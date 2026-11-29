@@ -1,4 +1,4 @@
-<!-- The Deploybot components, after the overview repo's docs/images/components.svg (more-than-code/deploybot).
+<!-- The Deploybot components, after the overview repo's docs/images/components.svg (more-than-code/deploybot-site).
      Landscape from sm up, portrait below, like PitchDiagram. Colours map to the console theme tokens through the
      classes in <style>, so dark mode follows the theme switch. -->
 <svg class="mx-auto hidden h-auto w-full max-w-[680px] sm:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 580" role="img" aria-labelledby="components-title" aria-describedby="components-desc" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">

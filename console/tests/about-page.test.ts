@@ -133,7 +133,7 @@ describe('About page', () => {
 			assert.equal(start.length, 1, id);
 			assert.ok(start[0]?.includes('data-sveltekit-reload'), id);
 		}
-		assert.equal(GITHUB_URL, 'https://github.com/more-than-code/deploybot');
+		assert.equal(GITHUB_URL, 'https://github.com/more-than-code/deploybot-site');
 		const hero = section('hero-title');
 		const github = anchors(hero).find((a) => a.includes(`href="${GITHUB_URL}"`)) ?? '';
 		assert.match(github, /target="_blank"/);
