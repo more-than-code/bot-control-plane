@@ -4,7 +4,7 @@ The Deploybot server side: the API (`api/`), the MCP gateway (`mcp/`) and the we
 
 Tenancy (api-v1 v1.24): an organization owns hosts and contains projects. Org owners and admins manage hosts, join tokens and per-project host access (`metrics` or `deploy`) and act as admin on every project in the org. Projects keep their own members and roles; a project member need not be in the org. The agent sees only project slugs. Detail: `api/docs/design.md` D38.
 
-The public site (deploybot.dev) is the static app `site/` in bot-control-plane (`site/README.md`), deployed to Cloudflare Pages by ops with `site/scripts/deploy.sh`; until the cutover the console still serves the same pages.
+The public site (deploybot.dev) lives in the repo more-than-code/deploybot-site (`docs/site.md` there), published by Cloudflare Pages from its `main` branch; until the cutover the console still serves the same pages, so a site content change goes into both repos. The site's tests compare its theme tokens and brand files with `console/`: a change to `console/src/app.css` or `console/static/brand/` needs the same change in deploybot-site.
 
 ## Rules for bot-control-plane
 
