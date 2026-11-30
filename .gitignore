@@ -17,3 +17,7 @@
 !/.agents/skills/deploybot-api-change/
 !/.agents/skills/deploybot-mcp-tool/
 /dist/
+
+# Personal Claude Code files: never committed
+/CLAUDE.local.md
+/.claude/settings.local.json
