@@ -2,7 +2,7 @@ import { avatarSrc } from '$lib/avatar';
 import { changelogEntries, latestVersion } from '$lib/server/changelog';
 import { importSeenVersion } from '$lib/server/notifications';
 import { present } from '$lib/server/redact';
-import { parseTheme, THEME_COOKIE } from '$lib/theme';
+import { cookieTheme, LEGACY_THEME_COOKIE, THEME_COOKIE } from '$lib/theme';
 import { parseTimeZone, systemTimeZone, TIME_ZONE_COOKIE } from '$lib/time-zone';
 import type { LayoutServerLoad } from './$types';
 
@@ -28,5 +28,5 @@ export const load: LayoutServerLoad = async (event) => {
 	const whatsNew = event.locals.user ? { version } : null;
 	// The retired seen-version cookie becomes a read mark once (§4 option B).
 	if (event.locals.user) await importSeenVersion(event, changelogEntries().map((entry) => entry.version));
-	return present(event, { user, orgs, projects, theme: parseTheme(event.cookies.get(THEME_COOKIE)), timeZone, whatsNew });
+	return present(event, { user, orgs, projects, theme: cookieTheme(event.cookies.get(THEME_COOKIE), event.cookies.get(LEGACY_THEME_COOKIE)), timeZone, whatsNew });
 };

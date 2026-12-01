@@ -5,7 +5,8 @@ D1–D6 as marked). §12 holds amendments: A1–A3, found while building PR 2,
 narrow the design and change no decision; A4–A6 record how PR 3 (#60) departed
 from §4.4 and §9, which Joe accepted on 2026-12-01 when #60 merged, on the
 condition that they are written here. A7 is a further departure, made in PR 4;
-Joe chose it on 2026-12-01 ("Reuse the code (A7)"). Tier 3: it changes the api-v1
+Joe chose it on 2026-12-01 ("Reuse the code (A7)"). A8 (PR 7a) splits PR 7 and renames
+the theme cookie D6 names, because the old one is HttpOnly. Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
@@ -260,8 +261,12 @@ release that still had it, or rebuild that console image from its tag.
    `(site)`; What's new and the bell (notifications) in the browser. 6c: the
    GitHub callback page (A2), with Connect GitHub and the connect page's
    Continue in the browser.
-7. Console: the shell (layout data from `/v1/me` in the browser), sign-in,
-   sign-out and the theme cookie (D6), with the static adapter (`ssr = false`,
+7. Console, in two PRs (A8). 7a: the Hosts tabs' host-list re-read, the
+   agent upgrade (start and poll) and the config-file apply poll in the
+   browser, replacing the Node JSON routes `hosts.json`, `agent-upgrade` and
+   `file-applies`; the theme switch writes its own cookie (D6, renamed, A8)
+   and `/theme` goes. 7b: the shell (layout data from `/v1/me` in the
+   browser), sign-in and sign-out, with the static adapter (`ssr = false`,
    `kit.csp`); then remove `adapter-node`, `hooks.server.ts`, the
    pass-through and `src/lib/server`.
 8. Server image builds the console in (Dockerfile; `release.yml` keeps both
@@ -379,3 +384,22 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   them, and a page is ported by moving its file rather than rewriting it.
   `connectGitHub` (and the connect page's Continue) stays a server action
   until A2's console callback page (PR 6c). PR 7 removes the Node transport with `lib/server`.
+
+- **A8, PR 7 split and the theme cookie (PR 7a).** PR 7 is split for review:
+  7a moves the last browser-facing Node JSON routes and the theme switch to
+  the browser while the Node console still renders; 7b switches to the static
+  adapter and removes the Node parts (§9). The Hosts tabs read
+  `/v1/projects/{id}/hosts` and `/v1/orgs/{id}/hosts` on the own origin with
+  the page load's parser; the Upgrade badge calls
+  `POST /v1/hosts/{id}/agent-upgrade` and polls
+  `GET /v1/hosts/{id}/agent-upgrades` through the shared code (a network
+  failure on the start is followed like the API's 503, since the upgrade may
+  have started); the config-file apply poll reads the runs the apply action
+  tracks, which live in the tab since PR 5 ported the action (before this,
+  the Node route saw none of them and the tab fell back to re-reading the
+  list). D6 names the cookie `bot_theme`, but the Node console set that
+  cookie HttpOnly, so `document.cookie` can neither read nor replace it: the
+  browser writes `bot_ui_theme` instead (plain, `SameSite=Lax`, `Secure` over
+  https, one year). While the Node console still serves pages, its hook moves
+  a `bot_theme` value to `bot_ui_theme` and clears `bot_theme`; a browser
+  that first loads the static console without that step shows System once.

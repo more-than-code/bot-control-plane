@@ -1,9 +1,12 @@
 /**
  * The project and org Hosts tabs re-read their hosts while open, so status, agent version and "Update available"
- * stay as current as the bell. Only the host list is fetched (`hosts.json` beside the page), never the whole load,
- * so a failed read leaves the page as it was. Kept out of the pages so it is tested with a stub document and timer.
+ * stay as current as the bell. Only the host list is read from the API, never the whole load, so a failed read
+ * leaves the page as it was. Kept out of the pages so it is tested with a stub document and timer.
  */
+import { apiCall } from './api';
 import type { Host } from './api-types';
+import { apiList } from './request-api';
+import { parseHost } from './shape';
 import { browserEvery, type Every } from './live-common';
 import type { VisibilityDoc } from './visibility';
 
@@ -71,11 +74,13 @@ export function startHostsRefresh({
 	};
 }
 
-/** Reads `{ hosts }` from a Hosts tab's `hosts.json`; throws on a failed answer or an odd body. */
-export async function fetchHosts(fetcher: typeof fetch, url: string): Promise<Host[]> {
-	const response = await fetcher(url, { headers: { accept: 'application/json' } });
-	if (!response.ok) throw new Error(`hosts ${response.status}`);
-	const body = (await response.json()) as { hosts?: unknown };
-	if (!Array.isArray(body?.hosts)) throw new Error('hosts body');
-	return body.hosts as Host[];
+/**
+ * One host list from the API on the page's own origin (`/v1/projects/{id}/hosts` or `/v1/orgs/{id}/hosts`, the list
+ * the page load reads), parsed the same way. Throws on any failure, a signed-out answer included: a background
+ * read never navigates.
+ */
+export async function readHosts(fetchFn: typeof fetch, path: string): Promise<Host[]> {
+	const api = (target: string, init?: RequestInit, timeoutMs?: number) => apiCall(fetchFn, target, { timeoutMs, signal: init?.signal ?? undefined });
+	const list = await apiList({ locals: { api } as unknown as App.Locals }, path, parseHost);
+	return list.items;
 }

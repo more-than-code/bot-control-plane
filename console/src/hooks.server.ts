@@ -9,7 +9,7 @@ import {
 	needsNoStore,
 	signinLocation
 } from '$lib/server/session';
-import { applyThemeMarker, parseTheme, THEME_COOKIE } from '$lib/theme';
+import { applyThemeMarker, cookieTheme, LEGACY_THEME_COOKIE, THEME_COOKIE, themeCookieOptions, type ThemeChoice } from '$lib/theme';
 
 import { referrerPolicyFor } from '$lib/referrer-policy';
 
@@ -59,13 +59,28 @@ function unavailable(pathname: string): Response {
 	});
 }
 
+/**
+ * The page's theme. A retired HttpOnly `bot_theme` (which `document.cookie` cannot replace) moves to the plain
+ * cookie the browser writes, and is cleared (spec-console-embedded §12 A8).
+ */
+function pageTheme(event: RequestEvent): ThemeChoice {
+	const current = event.cookies.get(THEME_COOKIE);
+	const legacy = event.cookies.get(LEGACY_THEME_COOKIE);
+	const theme = cookieTheme(current, legacy);
+	if (legacy !== undefined) {
+		if (current === undefined) event.cookies.set(THEME_COOKIE, theme, themeCookieOptions(event.url));
+		event.cookies.delete(LEGACY_THEME_COOKIE, { path: '/' });
+	}
+	return theme;
+}
+
 /** Resolves a page with the theme marker and the shared headers. */
 async function renderPage(
 	event: RequestEvent,
 	resolve: Parameters<Handle>[0]['resolve'],
 	path: string
 ): Promise<Response> {
-	const theme = parseTheme(event.cookies.get(THEME_COOKIE));
+	const theme = pageTheme(event);
 	const response = await resolve(event, { transformPageChunk: ({ html }) => applyThemeMarker(html, theme) });
 	return applyHeaders(path, response);
 }

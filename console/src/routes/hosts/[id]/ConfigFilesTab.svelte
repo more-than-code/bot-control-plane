@@ -19,6 +19,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { hostFileRuns } from '$lib/actions/host-files';
 	import { formatBytes } from '$lib/format';
 	import {
 		APPLY_POLL_MS,
@@ -52,7 +53,7 @@
 	 * Host config files (api-v1 v1.44, spec-host-config-files §2.8). Everyone who sees the host gets the list;
 	 * org owners and admins open a file: a plain file's editor, diff and versions, or a secret file's key names
 	 * (never a value), and Apply. Apply answers within about 25 s; a longer one comes back `running` and the tab
-	 * polls `/hosts/<id>/file-applies` every 3 s while visible until it ends.
+	 * reads the tab's tracked applies every 3 s while visible until it ends.
 	 */
 	let { hostId, files, form }: { hostId: string; files: HostFilesTab; form: unknown } = $props();
 
@@ -116,28 +117,18 @@
 	$effect(() => {
 		if (!browser || watches.length === 0 || !files.orgId) return;
 		const org = files.orgId;
-		let stopped = false;
 		const poll = async () => {
 			if (document.visibilityState === 'hidden') return;
-			let runs: HostFileRun[] | null = null;
-			try {
-				const response = await fetch(`/hosts/${hostId}/file-applies?org=${org}`, { headers: { accept: 'application/json' } });
-				if (response.ok) runs = ((await response.json()) as { runs: HostFileRun[] }).runs;
-			} catch {
-				runs = null;
-			}
-			if (stopped) return;
+			// The apply action runs in this tab (spec-console-embedded §9 PR 7a), so its tracked runs are here.
+			const runs = hostFileRuns(org, hostId);
 			const step = stepWatches(untrack(() => watches), runs, untrack(() => files.items), Date.now());
 			watches = step.watches;
 			for (const outcome of step.outcomes) settled(outcome.name, outcome.done);
-			// An ended run, or one the console lost (restart): read the list for its last apply.
+			// An ended run, or one no longer tracked (expired, page reloaded): read the list for its last apply.
 			if (step.outcomes.length > 0 || step.lost) await invalidate('host:files');
 		};
 		const timer = setInterval(() => void poll(), APPLY_POLL_MS);
-		return () => {
-			stopped = true;
-			clearInterval(timer);
-		};
+		return () => clearInterval(timer);
 	});
 
 	function running(name: string): boolean {

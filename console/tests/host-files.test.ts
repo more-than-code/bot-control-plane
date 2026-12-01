@@ -42,7 +42,6 @@ import {
 	hostFileRuns,
 	parseHostFileDetail
 } from '../src/lib/server/host-files.ts';
-import { GET as fileAppliesGet } from '../src/routes/hosts/[id]/file-applies/+server.ts';
 import { envelope, fakeEvent, installFetch, ORG, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import type { Org } from '../src/lib/api-types.ts';
@@ -513,18 +512,12 @@ describe('host config files: load and actions', { concurrency: false }, () => {
 		const member = await load(`http://console.example/hosts/${HOST_ID}?tab=files`, MEMBER);
 		assert.deepEqual(member.data.files?.runs, []);
 
-		const poll = async (orgs: Org[]) => {
-			const { event } = fakeEvent({ url: `http://console.example/hosts/${HOST_ID}/file-applies?org=${ORG.id}`, session: TOKEN, user: USER, orgs, params: { id: HOST_ID } });
-			const response = await fileAppliesGet(event as never);
-			return { status: response.status, body: (await response.json()) as { runs: Array<{ done: unknown }> } };
-		};
-		assert.equal((await poll(MEMBER)).status, 403);
-		assert.equal((await poll(ADMIN)).body.runs[0]?.done, null);
+		// The tab's poll reads the runs the apply action tracks (spec-console-embedded §9 PR 7a).
+		assert.equal(hostFileRuns(ORG.id, HOST_ID)[0]?.done, null);
 
 		finish(envelope({ outcome: 'succeeded', stage: null, reason: null, took_ms: 200000 }));
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		const after = await poll(ADMIN);
-		assert.deepEqual(after.body.runs[0]?.done, {
+		assert.deepEqual(hostFileRuns(ORG.id, HOST_ID)[0]?.done, {
 			apply: { name: 'dd-policy', version: 2, busy: false, result: { outcome: 'succeeded', stage: null, reason: null, took_ms: 200000 } },
 			message: null
 		});
@@ -539,8 +532,7 @@ describe('host config files: load and actions', { concurrency: false }, () => {
 		// undici's headers timeout surfaces as a failed fetch, not an API answer.
 		lose(Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } }));
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		const { event } = fakeEvent({ url: `http://console.example/hosts/${HOST_ID}/file-applies?org=${ORG.id}`, session: TOKEN, user: USER, orgs: ADMIN, params: { id: HOST_ID } });
-		const body = (await (await fileAppliesGet(event as never)).json()) as { runs: Array<{ done: unknown; unknown: boolean }> };
+		const body = { runs: hostFileRuns(ORG.id, HOST_ID) };
 		assert.equal(body.runs.length, 1);
 		assert.equal(body.runs[0]?.done, null);
 		assert.equal(body.runs[0]?.unknown, true);
@@ -591,15 +583,7 @@ describe('host config files: load and actions', { concurrency: false }, () => {
 		assert.equal(kept[0]?.version, 2);
 		assert.deepEqual(hostFileRuns(OTHER.id, HOST_ID), []);
 
-		// Neither sees it through the poll route or the load.
-		const poll = async (orgs: Org[], org: string) => {
-			const { event } = fakeEvent({ url: `http://console.example/hosts/${HOST_ID}/file-applies?org=${org}`, session: TOKEN, user: USER, orgs, params: { id: HOST_ID } });
-			const response = await fileAppliesGet(event as never);
-			return { status: response.status, body: (await response.json()) as { runs?: unknown[] } };
-		};
-		assert.equal((await poll([OTHER], ORG.id)).status, 403);
-		assert.deepEqual((await poll([OTHER], OTHER.id)).body.runs, []);
-		assert.equal((await poll(MEMBER, ORG.id)).status, 403);
+		// Neither sees it through the load.
 		const memberLoad = await load(`http://console.example/hosts/${HOST_ID}?tab=files`, MEMBER);
 		assert.deepEqual(memberLoad.data.files?.runs, []);
 		const otherLoad = await load(`http://console.example/hosts/${HOST_ID}?tab=files`, [OTHER]);
