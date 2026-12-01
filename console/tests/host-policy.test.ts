@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
-import { actions as hostActions, load as hostLoad } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import {
 	changeIsEmpty,
 	changeLines,

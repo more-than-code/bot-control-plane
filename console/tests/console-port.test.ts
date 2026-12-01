@@ -33,7 +33,7 @@ describe('client actions', () => {
 		assert.equal(typeof findClientAction(new URL('http://console.example/projects?/create')), 'function');
 		assert.equal(typeof findClientAction(new URL('http://console.example/account/apps?/revoke')), 'function');
 		// Not ported yet: the form posts to its server action.
-		assert.equal(findClientAction(new URL(`http://console.example/hosts/${PROJECT.id}?/rename`)), null);
+		assert.equal(findClientAction(new URL(`http://console.example/fill/${PROJECT.id}?/fill`)), null);
 		// A ported route with no such action, or a prototype key.
 		assert.equal(findClientAction(new URL('http://console.example/projects?/nope')), null);
 		assert.equal(findClientAction(new URL('http://console.example/projects?/constructor')), null);
@@ -230,5 +230,42 @@ describe('random ids outside a secure context', () => {
 		const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((file) => /\.(ts|svelte)$/.test(file));
 		const offenders = files.filter((file) => !file.startsWith('lib/server/') && file !== 'lib/uuid.ts' && file !== 'lib/live-common.ts' && readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').includes('crypto.randomUUID('));
 		assert.deepEqual(offenders, []);
+	});
+});
+
+describe('host and org pages in the browser (spec §9 PR 5)', () => {
+	test('every shared host and org action is registered for its route', async () => {
+		const host = await import('../src/lib/host-page.ts');
+		const org = await import('../src/lib/org-page.ts');
+		for (const name of Object.keys(host.actions)) {
+			assert.equal(typeof findClientAction(new URL(`http://console.example/hosts/${PROJECT.id}?/${name}`)), 'function', name);
+		}
+		for (const name of Object.keys(org.actions)) {
+			assert.equal(typeof findClientAction(new URL(`http://console.example/orgs/${ORG.id}?/${name}`)), 'function', name);
+		}
+	});
+
+	test('the org page loads through /v1 on its own origin', async () => {
+		const { load } = await import('../src/routes/orgs/[id]/+page.ts');
+		const calls = installFetch((call) => {
+			if (call.url.pathname === `/v1/orgs/${ORG.id}`) return envelope(ORG);
+			return envelope({ items: [], next_cursor: null });
+		});
+		const data = pageData(await runPageLoad(load, { url: `http://console.example/orgs/${ORG.id}?tab=members`, params: { id: ORG.id }, orgs: [ORG] }));
+		assert.ok(data);
+		assert.ok(calls.length >= 1);
+		for (const call of calls) {
+			assert.equal(call.url.origin, 'http://console.example');
+			assert.equal(call.authorization, null);
+		}
+	});
+
+	test('the host page loads through /v1 on its own origin', async () => {
+		const { load } = await import('../src/routes/hosts/[id]/+page.ts');
+		const calls = installFetch(() => envelope(null, 404, 'not_found', 'not found'));
+		const data = pageData(await runPageLoad(load, { url: `http://console.example/hosts/${PROJECT.id}`, params: { id: PROJECT.id }, orgs: [ORG] }));
+		assert.equal(data.message, 'not found');
+		assert.equal(calls[0]?.url.href, `http://console.example/v1/hosts/${PROJECT.id}`);
+		assert.equal(calls[0]?.authorization, null);
 	});
 });

@@ -9,7 +9,7 @@ import { serviceHostReachable } from '../src/lib/host-view.ts';
 import { chosenHost, COPIES_CAPPED_NOTE, hostChoices } from '../src/lib/catalog-copies.ts';
 import { nextRenameOpen, servicesRenameView } from '../src/lib/project-action.ts';
 import ProcessesTab from '../src/routes/hosts/[id]/ProcessesTab.svelte';
-import { load as hostLoad } from '../src/routes/hosts/[id]/+page.server.ts';
+import { load as hostLoad } from '../src/lib/host-page.ts';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import { formatLatency, formatWhen } from '../src/lib/format.ts';

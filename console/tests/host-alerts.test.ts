@@ -4,7 +4,7 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import HostAlertsSection from '../src/routes/hosts/[id]/HostAlertsSection.svelte';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
-import { actions as hostActions, load as hostLoad } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import { alertSettingsFromForm, alertsStagedFromUrl, DEFAULT_ALERT_SETTINGS } from '../src/lib/host-alerts.ts';
 import { METRIC_SPECS, overviewHref, parseDiskPath, withAvailablePercent } from '../src/lib/host-view.ts';
 import { problemKindOf } from '../src/lib/notifications.ts';

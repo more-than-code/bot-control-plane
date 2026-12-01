@@ -5,7 +5,7 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
-import { actions as hostActions, load as hostLoad } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import { METRIC_SPECS, type MetricChart } from '../src/lib/host-view.ts';
 import { actionUrlFrom } from '../src/lib/url.ts';
 import { RANGES, type RangeKey } from '../src/lib/ranges.ts';
@@ -297,7 +297,7 @@ describe('host page', { concurrency: false }, () => {
 		assert.doesNotMatch(processes, /serviceTabHref/);
 		assert.match(processes, /DataTable/);
 		assert.match(processes, /searchLabel="Search pid, process, service, user, or command"/);
-		const server = readFileSync(new URL('../src/routes/hosts/[id]/+page.server.ts', import.meta.url), 'utf8');
+		const server = readFileSync(new URL('../src/lib/host-page.ts', import.meta.url), 'utf8');
 		assert.match(server, /depends\('host:metrics'\)/);
 		for (const key of ['1h', '6h', '24h', '7d'] as RangeKey[]) {
 			assert.ok(RANGES[key]);

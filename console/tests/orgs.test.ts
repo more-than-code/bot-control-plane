@@ -9,7 +9,7 @@ import { orgTabOf } from '../src/lib/org-view.ts';
 import { isOrgAdmin, orgRoleOf } from '../src/lib/server/roles.ts';
 import { parseHostAccess, parseJoinToken, parseMe, parseOrg, parseOrgMember, parseProject } from '../src/lib/server/shape.ts';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
-import { actions as orgActions, load as orgLoad } from '../src/routes/orgs/[id]/+page.server.ts';
+import { actions as orgActions, load as orgLoad } from '../src/lib/org-page.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { projectsActions } from '../src/lib/actions/projects.ts';
 import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, runClientAction, TOKEN, useApi, USER } from './harness.ts';

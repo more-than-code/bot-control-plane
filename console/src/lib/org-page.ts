@@ -1,19 +1,21 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { Host, JoinToken, OrgDomain, OrgMember, Project } from '$lib/api-types';
 import { HOST_NAME_MESSAGE, validHostName } from '$lib/host-name';
 import { cleanOrgMemberRole, orgTabOf, type OrgScope } from '$lib/org-view';
-import { buildJoinTokenBody, cleanAccessLevel, removeAccessAction, revokeCredentialAction, setAccessAction, type JoinGrantBody } from '$lib/server/access-actions';
-import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, verifyDomain } from '$lib/server/edge-actions';
-import { parseDomainList } from '$lib/server/edge-shape';
-import { actionFailure, apiFetch, apiList, emptyList, loadFailure, loadList, type ListLoad } from '$lib/server/api';
-import { formText } from '$lib/server/form';
-import { requireUser } from '$lib/server/guard';
-import { present } from '$lib/server/redact';
-import { orgRoleAtLeast, orgRoleOf, uiOrgRole } from '$lib/server/roles';
-import { parseCreatedJoin, parseHost, parseJoinToken, parseOrg, parseOrgMember, parseProject } from '$lib/server/shape';
-import { cleanEmail, cleanName, isUuid } from '$lib/server/validate';
+import { buildJoinTokenBody, cleanAccessLevel, removeAccessAction, revokeCredentialAction, setAccessAction, type JoinGrantBody } from '$lib/actions/access-actions';
+import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, verifyDomain } from '$lib/actions/edge-actions';
+import { parseDomainList } from '$lib/edge-shape';
+import { actionFailure, apiFetch, apiList, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
+import { formText } from '$lib/form';
+import { requireUser } from '$lib/request-api';
+import { present } from '$lib/redact';
+import { orgRoleAtLeast, orgRoleOf, uiOrgRole } from '$lib/roles';
+import { parseCreatedJoin, parseHost, parseJoinToken, parseOrg, parseOrgMember, parseProject } from '$lib/shape';
+import { cleanEmail, cleanName, isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
+
+/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 function orgIdOf(params: { id?: string }): string {
 	if (!params.id || !isUuid(params.id)) error(404, 'Not found');
@@ -49,7 +51,11 @@ async function loadDomains(event: RequestEvent, orgId: string): Promise<ListLoad
 	}
 }
 
-export const load: PageServerLoad = async (event) => {
+/**
+ * The organization page (`/orgs/[id]`), shared by the browser and the Node console (spec-console-embedded §12 A7):
+ * `routes/orgs/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
+ */
+export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	const id = orgIdOf(event.params);
 	const userId = event.locals.user?.id ?? null;
@@ -88,13 +94,13 @@ async function projectSlug(event: RequestEvent, orgId: string, projectId: string
 	}
 }
 
-export const actions: Actions = {
+export const actions: Record<string, Action> = {
 	setAccess: setAccessAction('hosts'),
 	removeAccess: removeAccessAction('hosts'),
 	revokeCredential: revokeCredentialAction('hosts'),
 
 	/** PATCH /v1/hosts/{id} (api-v1 v1.38). A failure, the rule's or the API's, shows in that host's dialog. */
-	renameHost: async (event) => {
+	renameHost: async (event: RequestEvent) => {
 		requireUser(event);
 		orgIdOf(event.params);
 		const form = await event.request.formData();
@@ -111,7 +117,7 @@ export const actions: Actions = {
 		}
 	},
 	/** POST /v1/hosts/{id}/archive (api-v1 v1.40): remove a revoked host from the lists. A failure shows as the section Notice. */
-	removeHost: async (event) => {
+	removeHost: async (event: RequestEvent) => {
 		requireUser(event);
 		orgIdOf(event.params);
 		const hostId = formText(await event.request.formData(), 'host_id');
@@ -129,7 +135,7 @@ export const actions: Actions = {
 	deleteDomain,
 	confirmDomainDelete,
 
-	createProject: async (event) => {
+	createProject: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const name = cleanName(formText(await event.request.formData(), 'name'));
@@ -143,7 +149,7 @@ export const actions: Actions = {
 		}
 	},
 
-	createToken: async (event) => {
+	createToken: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const form = await event.request.formData();
@@ -176,7 +182,7 @@ export const actions: Actions = {
 		}
 	},
 
-	revokeToken: async (event) => {
+	revokeToken: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const tokenId = formText(await event.request.formData(), 'token_id');
@@ -189,7 +195,7 @@ export const actions: Actions = {
 		}
 	},
 
-	addMember: async (event) => {
+	addMember: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const form = await event.request.formData();
@@ -205,7 +211,7 @@ export const actions: Actions = {
 		}
 	},
 
-	changeRole: async (event) => {
+	changeRole: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const form = await event.request.formData();
@@ -221,7 +227,7 @@ export const actions: Actions = {
 		}
 	},
 
-	removeMember: async (event) => {
+	removeMember: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
@@ -236,7 +242,7 @@ export const actions: Actions = {
 		}
 	},
 
-	transfer: async (event) => {
+	transfer: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
@@ -249,7 +255,7 @@ export const actions: Actions = {
 		}
 	},
 
-	rename: async (event) => {
+	rename: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const name = cleanName(formText(await event.request.formData(), 'name'));
@@ -262,7 +268,7 @@ export const actions: Actions = {
 		}
 	},
 
-	deleteOrg: async (event) => {
+	deleteOrg: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const typed = formText(await event.request.formData(), 'confirm');

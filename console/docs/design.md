@@ -29,7 +29,7 @@ The console is being ported page by page to run in the browser, then built with 
 
 - A larger page keeps its load and actions as shared code written against a SvelteKit-style event (spec §12 A7): `$lib/project-page` and the helpers in `$lib/actions/` call `apiFetch(event, …)` from `$lib/request-api`, which uses `event.locals.api`. `hooks.server.ts` sets it to the Node console's bearer call (`serverApi`); in the browser `$lib/browser-event` builds the event with `$lib/api` and `fromEventActions` turns the actions into client actions. Dialogs that post an action themselves use `postAction` (`post` in `permissions-read`, `image-versions` and `logs-load`).
 
-Ported so far: `/projects`, `/account/apps` and `/projects/[id]` (all but Connect GitHub, which posts natively to its server action until the GitHub callback is a console page).
+Ported so far: `/projects`, `/account/apps`, `/projects/[id]`, `/hosts/[id]` (`$lib/host-page`) and `/orgs/[id]` (`$lib/org-page`) (all but Connect GitHub on the project page, which posts natively to its server action until the GitHub callback is a console page). The JSON routes the pages poll (`/projects/[id]/hosts.json`, `/orgs/[id]/hosts.json`, `/hosts/[id]/agent-upgrade`, `/hosts/[id]/file-applies`) are still Node routes until PR 7.
 
 ## Auth (BFF)
 
