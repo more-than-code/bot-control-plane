@@ -72,9 +72,8 @@ func gzipOf(t *testing.T, data []byte) []byte {
 }
 
 type platformImage struct {
-	user        string
-	healthcheck bool
-	binary      []byte // nil: no layer has the server binary
+	user   string
+	binary []byte // nil: no layer has the server binary
 }
 
 type archiveOpts struct {
@@ -92,9 +91,6 @@ func writeArchive(t *testing.T, path string, imgs map[string]platformImage, opts
 			continue
 		}
 		cfg := map[string]any{"User": img.user}
-		if img.healthcheck {
-			cfg["Healthcheck"] = map[string]any{"Test": []string{"CMD", "true"}}
-		}
 		config := b.addJSON("application/vnd.oci.image.config.v1+json", map[string]any{
 			"architecture": arch, "os": "linux", "config": cfg,
 		})
@@ -139,16 +135,9 @@ func goodServer() map[string]platformImage {
 	}
 }
 
-func goodConsole() map[string]platformImage {
-	return map[string]platformImage{
-		"amd64": {user: "node", healthcheck: true},
-		"arm64": {user: "node", healthcheck: true},
-	}
-}
-
-// run writes the two archives and the bundle binaries, runs the script and
+// run writes the server archive and the bundle binaries, runs the script and
 // returns its exit code and output.
-func run(t *testing.T, server, console map[string]platformImage, opts archiveOpts) (int, string) {
+func run(t *testing.T, server map[string]platformImage, opts archiveOpts) (int, string) {
 	t.Helper()
 	dir := t.TempDir()
 	images := filepath.Join(dir, "images")
@@ -159,7 +148,6 @@ func run(t *testing.T, server, console map[string]platformImage, opts archiveOpt
 		}
 	}
 	writeArchive(t, filepath.Join(images, "server.tar"), server, opts)
-	writeArchive(t, filepath.Join(images, "console.tar"), console, opts)
 	for _, arch := range []string{"amd64", "arm64"} {
 		if err := os.WriteFile(filepath.Join(dist, "deploybot-server-"+testTag+"-linux-"+arch), bundleBinary(arch), 0o755); err != nil {
 			t.Fatal(err)
@@ -178,12 +166,12 @@ func run(t *testing.T, server, console map[string]platformImage, opts archiveOpt
 
 func TestCheckImagesPasses(t *testing.T) {
 	for _, opts := range []archiveOpts{{}, {flatIndex: true}} {
-		code, out := run(t, goodServer(), goodConsole(), opts)
+		code, out := run(t, goodServer(), opts)
 		if code != 0 {
 			t.Fatalf("flatIndex=%v: exit %d\n%s", opts.flatIndex, code, out)
 		}
-		if n := strings.Count(out, "ok: "); n != 8 {
-			t.Errorf("flatIndex=%v: %d ok lines, want 8\n%s", opts.flatIndex, n, out)
+		if n := strings.Count(out, "ok: "); n != 4 {
+			t.Errorf("flatIndex=%v: %d ok lines, want 4\n%s", opts.flatIndex, n, out)
 		}
 	}
 }
@@ -191,48 +179,38 @@ func TestCheckImagesPasses(t *testing.T) {
 func TestCheckImagesFails(t *testing.T) {
 	cases := []struct {
 		name    string
-		edit    func(server, console map[string]platformImage)
+		edit    func(server map[string]platformImage)
 		wantOut string
 	}{
-		{"server root user", func(s, c map[string]platformImage) {
+		{"server root user", func(s map[string]platformImage) {
 			i := s["arm64"]
 			i.user = "root"
 			s["arm64"] = i
 		}, `server linux/arm64: runs as root (User "root")`},
-		{"server no user", func(s, c map[string]platformImage) {
+		{"server no user", func(s map[string]platformImage) {
 			i := s["amd64"]
 			i.user = ""
 			s["amd64"] = i
 		}, `server linux/amd64: runs as root (User "")`},
-		{"console uid 0", func(s, c map[string]platformImage) {
-			i := c["amd64"]
-			i.user = "0:0"
-			c["amd64"] = i
-		}, `console linux/amd64: runs as root (User "0:0")`},
-		{"console without healthcheck", func(s, c map[string]platformImage) {
-			i := c["arm64"]
-			i.healthcheck = false
-			c["arm64"] = i
-		}, "console linux/arm64: HEALTHCHECK is missing"},
-		{"server binary differs", func(s, c map[string]platformImage) {
+		{"server binary differs", func(s map[string]platformImage) {
 			i := s["arm64"]
 			i.binary = []byte("something else\n")
 			s["arm64"] = i
 		}, "server linux/arm64: binary differs from deploybot-server-v9.9.9-linux-arm64"},
-		{"server binary missing", func(s, c map[string]platformImage) {
+		{"server binary missing", func(s map[string]platformImage) {
 			i := s["amd64"]
 			i.binary = nil
 			s["amd64"] = i
 		}, "server linux/amd64: no layer has /usr/local/bin/deploybot-server"},
-		{"platform missing", func(s, c map[string]platformImage) {
+		{"platform missing", func(s map[string]platformImage) {
 			delete(s, "arm64")
 		}, "server linux/arm64: not exactly one manifest"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			server, console := goodServer(), goodConsole()
-			tc.edit(server, console)
-			code, out := run(t, server, console, archiveOpts{})
+			server := goodServer()
+			tc.edit(server)
+			code, out := run(t, server, archiveOpts{})
 			if code != 1 {
 				t.Fatalf("exit %d, want 1\n%s", code, out)
 			}

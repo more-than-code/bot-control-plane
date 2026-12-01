@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Check the release images before they are pushed (docs/spec-release-image-checks.md):
 # the checks the manual image build made on Joe's Mac, now on the CI archives.
-#   - each image's config sets a user that is not root, for every platform;
-#   - the console image keeps its HEALTHCHECK;
+#   - the image's config sets a user that is not root, for every platform;
 #   - the server binary in each platform's image is byte for byte the bundle
 #     binary deploybot-server-<tag>-linux-<arch> in DIST_DIR.
-# IMAGES_DIR holds server.tar and console.tar, multi-platform OCI archives as
-# `docker buildx build --output type=oci` writes them. Running the server image
-# (--help and the health smoke checks) is a workflow step, since it needs Docker.
+# IMAGES_DIR holds server.tar, a multi-platform OCI archive as
+# `docker buildx build --output type=oci` writes it. The console is built into
+# the server binary (docs/spec-console-embedded.md), so there is no console image.
+# Running the server image (--help and the health smoke checks) is a workflow
+# step, since it needs Docker.
 # Usage: scripts/check-images.sh vX.Y.Z IMAGES_DIR DIST_DIR
 # Needs bash, GNU tar, gzip and jq.
 set -euo pipefail
@@ -61,7 +62,7 @@ layer_file() {
   return 1
 }
 
-for img in server console; do
+for img in server; do
   ar="$images/$img.tar"
   [[ -f "$ar" ]] || { fail "$ar is missing"; continue; }
   idx="$(index "$ar")"
@@ -77,14 +78,6 @@ for img in server console; do
       ""|root|0|root:*|0:*) fail "$what: runs as root (User \"$user\")" ;;
       *) echo "ok: $what runs as $user" ;;
     esac
-
-    if [[ "$img" == console ]]; then
-      if [[ "$(jq -r '.config.Healthcheck.Test[0] // ""' <<<"$cfg")" == CMD ]]; then
-        echo "ok: $what has its HEALTHCHECK"
-      else
-        fail "$what: HEALTHCHECK is missing"
-      fi
-    fi
 
     if [[ "$img" == server ]]; then
       want="$dist/deploybot-server-$tag-linux-$arch"

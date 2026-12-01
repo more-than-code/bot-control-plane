@@ -7,7 +7,8 @@ from §4.4 and §9, which Joe accepted on 2026-12-01 when #60 merged, on the
 condition that they are written here. A7 is a further departure, made in PR 4;
 Joe chose it on 2026-12-01 ("Reuse the code (A7)"). A8 (PR 7a) splits PR 7 and renames
 the theme cookie D6 names, because the old one is HttpOnly. A9 (PR 7b) records how
-the static switch departs from §4.2, §4.4, §9 and D5. Tier 3: it changes the api-v1
+the static switch departs from §4.2, §4.4, §9 and D5. A10 (PR 8) records
+how the release change departs from §4.3, §4.5 and §9. Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
@@ -444,4 +445,25 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
     `release.yml`. Until PR 8 merges, `release.yml` would build a broken
     console image, so dev is not releasable between 7b and 8 (this changes
     the last paragraph of §9 for that window).
+
+- **A10, the release builds one image (PR 8).** With D5 settled as A9
+  says (the way back is the last release's Node console image), PR 8 does
+  in one step what §4.5 and §9 item 9 spread over two releases:
+  - The server image's Node stage builds the console and the Go stage
+    copies `console/build/` into `api/internal/consoleui/dist/` (§4.5).
+    `scripts/build-console-embed.sh` does the same for the release bundle,
+    and `scripts/release-bundle.sh` refuses to build without it, so the
+    bundle binaries, which the image check compares byte for byte with the
+    image's, embed the same console.
+  - Removed now, not one release after the cutover: `build/docker/console.Dockerfile`,
+    the console image in `release.yml`, its checks in `scripts/check-images.sh`
+    (the HEALTHCHECK check and the console archive) and the
+    `bot-console-<tag>.tar.gz` bundle asset. Nothing could build them
+    from the source after PR 7b.
+  - `TestConsoleEmbeddedPlaceholder` accepts either the placeholder or a
+    console build in `dist/`, so `go test` passes after a release build
+    in the same tree.
+  - The frozen api-v1 copy (`docs/contracts/api-v1.md`, v1.50 item 5) still
+    lists the `deploybot-console` image; Main Dev updates the umbrella
+    source and the copies at release (they are not edited here).
 
