@@ -164,7 +164,8 @@ type RunEntry = {
 };
 
 /**
- * Applies this console process started, by `org:host:name`. Lost on restart; the tab then falls back to the list.
+ * Applies this console started, by `org:host:name`: in the browser the apply action runs in the tab, so these are
+ * the tab's own (spec-console-embedded §9 PR 7a). Lost on reload; the tab then falls back to the list.
  * Only org owners and admins of that org start, see or replace one.
  */
 const runs = new Map<string, RunEntry>();

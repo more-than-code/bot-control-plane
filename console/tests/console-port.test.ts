@@ -397,3 +397,22 @@ describe('Connect GitHub in the browser (spec §9 PR 6c, §12 A2)', () => {
 		}
 	});
 });
+
+describe('the polls and the theme in the browser (spec §9 PR 7a, §12 A8)', () => {
+	test('no console JSON route or /theme is left; the pages call the API or read the tab', () => {
+		for (const gone of [
+			'src/routes/projects/[id]/hosts.json',
+			'src/routes/orgs/[id]/hosts.json',
+			'src/routes/hosts/[id]/agent-upgrade',
+			'src/routes/hosts/[id]/file-applies',
+			'src/routes/theme'
+		]) {
+			assert.equal(existsSync(gone), false, gone);
+		}
+		const tab = readFileSync('src/routes/hosts/[id]/ConfigFilesTab.svelte', 'utf8');
+		assert.match(tab, /const runs = hostFileRuns\(org, hostId\);/);
+		assert.equal(tab.includes('file-applies'), false);
+		const theme = readFileSync('src/lib/components/ThemeSwitch.svelte', 'utf8');
+		assert.equal(/<form\b/.test(theme), false);
+	});
+});

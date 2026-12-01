@@ -42,3 +42,32 @@ export async function loadAgentUpgrades(event: RequestEvent, hostId: string): Pr
 		return { items: [], message: loadFailure(err).message };
 	}
 }
+
+const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+
+export type UpgradeRequest = { follow: true } | { follow: false; message: string } | { signin: string };
+
+/**
+ * The "Update available" badge's Upgrade, in the browser (spec-console-embedded §9 PR 7a). `follow` means poll
+ * the history: the start was accepted, or the host did not answer in time (503) and may still have started.
+ */
+export async function requestAgentUpgrade(event: RequestEvent, hostId: string, version: string): Promise<UpgradeRequest> {
+	if (!VERSION.test(version)) return { follow: false, message: 'The upgrade could not start.' };
+	try {
+		const result = await startAgentUpgrade(event, hostId, version);
+		if (result.ok || result.status === 503) return { follow: true };
+		return { follow: false, message: result.message };
+	} catch (err) {
+		if (isRedirect(err)) return { signin: err.location };
+		return { follow: false, message: 'The upgrade could not start.' };
+	}
+}
+
+/** The newest upgrade row for the poll, or null on any failure (the poll then tries again). */
+export async function readNewestUpgrade(event: RequestEvent, hostId: string): Promise<AgentUpgrade | null> {
+	try {
+		return (await loadAgentUpgrades(event, hostId)).items[0] ?? null;
+	} catch {
+		return null;
+	}
+}

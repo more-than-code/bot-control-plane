@@ -1,4 +1,10 @@
-export const THEME_COOKIE = 'bot_theme';
+/**
+ * A plain cookie the browser writes (spec-console-embedded D6, §12 A8). Renamed from `bot_theme`, which the Node
+ * console set HttpOnly, so `document.cookie` can neither read nor replace it.
+ */
+export const THEME_COOKIE = 'bot_ui_theme';
+/** The retired HttpOnly cookie. The Node console moves its value to THEME_COOKIE and clears it (A8). */
+export const LEGACY_THEME_COOKIE = 'bot_theme';
 export const THEME_MAX_AGE = 31536000;
 
 export const THEME_CHOICES = ['system', 'light', 'dark'] as const;
@@ -23,20 +29,27 @@ export function applyThemeMarker(html: string, theme: ThemeChoice): string {
 	return html.replace('<html', `<html${themeMarker(theme)}`);
 }
 
-export function themeCookieOptions(url: URL): {
-	httpOnly: true;
-	sameSite: 'lax';
-	path: '/';
-	maxAge: number;
-	secure: boolean;
-} {
-	return {
-		httpOnly: true,
-		sameSite: 'lax',
-		path: '/',
-		maxAge: THEME_MAX_AGE,
-		secure: url.protocol === 'https:'
-	};
+/** The current cookie, else the retired one (A8), allowlisted. */
+export function cookieTheme(current: string | undefined, legacy: string | undefined): ThemeChoice {
+	return parseTheme(current ?? legacy);
+}
+
+/** The Node console's options when it moves a retired cookie's value over (A8): the same cookie the browser writes. */
+export function themeCookieOptions(url: URL): { httpOnly: false; sameSite: 'lax'; path: '/'; maxAge: number; secure: boolean } {
+	return { httpOnly: false, sameSite: 'lax', path: '/', maxAge: THEME_MAX_AGE, secure: url.protocol === 'https:' };
+}
+
+/** The `document.cookie` string; not HttpOnly, like the time-zone cookie: a preference, not a secret. */
+export function themeCookie(theme: ThemeChoice, secure: boolean): string {
+	const securePart = secure ? '; Secure' : '';
+	return `${THEME_COOKIE}=${theme}; Path=/; Max-Age=${THEME_MAX_AGE}; SameSite=Lax${securePart}`;
+}
+
+/** Stores the choice for the next page load. No-op during SSR. */
+export function rememberTheme(theme: ThemeChoice): void {
+	if (typeof document === 'undefined') return;
+	const secure = typeof location !== 'undefined' && location.protocol === 'https:';
+	document.cookie = themeCookie(theme, secure);
 }
 
 /**

@@ -1,7 +1,10 @@
 <script lang="ts">
 	import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
 	import { onDestroy, untrack } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import { readNewestUpgrade, requestAgentUpgrade } from '$lib/actions/agent-upgrade';
+	import { browserEvent } from '$lib/browser-event';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
@@ -9,7 +12,7 @@
 	import { UPGRADE_POLL_MS, upgradeOutcomeText, upgradePollNext } from '$lib/agent-upgrade';
 
 	// The Upgrade action of the "Update available" badge (api-v1 v1.48): a confirm dialog, then a running note
-	// polled from /hosts/<id>/agent-upgrade until the host reports back, then the outcome in plain words.
+	// polled from the API's upgrade history until the host reports back, then the outcome in plain words.
 	let {
 		hostId,
 		hostName,
@@ -37,19 +40,13 @@
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let pollStarted = 0;
 
-	async function readNewest(): Promise<AgentUpgrade | null> {
-		try {
-			const res = await fetch(`/hosts/${hostId}/agent-upgrade`, { headers: { accept: 'application/json' } });
-			if (!res.ok) return null;
-			const body = (await res.json()) as { items?: AgentUpgrade[] };
-			return body.items?.[0] ?? null;
-		} catch {
-			return null;
-		}
+	/** The API on the page's own origin, as the page's shared code sees it. */
+	function apiEvent() {
+		return browserEvent({ url: page.url, params: { id: hostId }, data: page.data });
 	}
 
 	async function poll() {
-		const row = await readNewest();
+		const row = await readNewestUpgrade(apiEvent(), hostId);
 		if (upgradePollNext(row, pollStarted, Date.now())) {
 			timer = setTimeout(poll, UPGRADE_POLL_MS);
 			return;
@@ -80,26 +77,17 @@
 		error = null;
 		outcome = null;
 		try {
-			const res = await fetch(`/hosts/${hostId}/agent-upgrade`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', accept: 'application/json' },
-				body: JSON.stringify({ version: latest })
-			});
-			const body = (await res.json().catch(() => ({}))) as { message?: string };
-			// 503: the host did not answer, but it may have started; the row stays open, so follow it.
-			if (res.status === 503) {
-				open = false;
-				startPolling();
+			const answer = await requestAgentUpgrade(apiEvent(), hostId, latest);
+			if ('signin' in answer) {
+				await goto(answer.signin);
 				return;
 			}
-			if (res.status !== 202) {
-				error = body.message ?? 'The upgrade could not start.';
+			if (!answer.follow) {
+				error = answer.message;
 				return;
 			}
 			open = false;
 			startPolling();
-		} catch {
-			error = 'The console could not reach the server.';
 		} finally {
 			busy = false;
 		}

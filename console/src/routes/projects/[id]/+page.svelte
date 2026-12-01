@@ -17,7 +17,7 @@
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import type { Host } from '$lib/api-types';
-	import { fetchHosts, startHostsRefresh } from '$lib/hosts-refresh';
+	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import MembersSection from './MembersSection.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -47,12 +47,12 @@
 	const hostsOpen = $derived(scope === 'hosts' && data.project != null);
 	$effect(() => {
 		if (!browser || !hostsOpen || !data.project) return;
-		const url = `/projects/${data.project.id}/hosts.json`;
+		const path = `/v1/projects/${data.project.id}/hosts`;
 		return startHostsRefresh({
 			doc: document,
 			refresh: async () => {
 				const base = data.hosts;
-				const next = await fetchHosts(fetch, url);
+				const next = await readHosts(fetch, path);
 				if (base === data.hosts) refreshed = { base, hosts: next };
 			}
 		});

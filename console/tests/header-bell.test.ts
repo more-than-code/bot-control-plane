@@ -365,7 +365,7 @@ describe("header render", () => {
     }).body;
     assert.match(
       out,
-      /<div class="sm:order-1 sm:ml-auto">\s*(<!--[^>]*-->\s*)*<form/,
+      /<div class="sm:order-1 sm:ml-auto">\s*(<!--[^>]*-->\s*)*<div class="flex items-center">/,
     );
     assert.equal(
       out.includes("data-popover-trigger"),
