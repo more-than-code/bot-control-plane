@@ -1,7 +1,8 @@
 # The console served by the API (one binary, no Node)
 
 Status: rev 1, approved by Joe 2026-12-01 ("yes", all six recommendations,
-D1–D6 as marked). Tier 3: it changes the api-v1
+D1–D6 as marked). §12 holds three amendments found while building PR 2; they
+narrow the design and change no decision. Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
@@ -115,7 +116,6 @@ They are what the console's `+server.ts` and sign-in actions do today:
 |---|---|
 | `POST /auth/signin` (`next`) | Calls the Google start, sets `bot_oauth` (`state`, `next`; 10 min, Lax, HttpOnly), answers `{authorize_url}` checked against `BOT_API_OAUTH_AUTHORIZE_HOSTS`. CSRF rule applies. |
 | `GET /auth/google/callback` | Checks `state` against `bot_oauth` (constant time), deletes it, exchanges the code (`redirect_uri` = console origin), sets `bot_session`, 303 to the safe `next`. Errors: a plain 400 page, never API text. |
-| `GET /auth/github/callback` | As the console's route today (`bot_github_return`, `?github=<code>` codes), then 303 to the project. |
 | `POST /auth/signout` | Revokes the session (`/v1/auth/signout`), clears the cookie. Works when `/v1/me` is down. |
 | everything else that is not `/v1`, `/oauth`, `/agent`, `/hooks`, `/health` | The embedded files: `/_app/immutable/*` with `cache-control: public, max-age=31536000, immutable`; any other path is the fallback page with `no-store`. |
 
@@ -124,10 +124,9 @@ the rest) stay unchanged while the Node console still exists (D5), and are
 reviewed for removal with it.
 
 Headers on every console-host response: `x-content-type-options: nosniff`,
-`x-frame-options: DENY`, the per-path `referrer-policy` from
-`src/lib/referrer-policy.ts` (ported to Go, same table), and a
-`content-security-policy` with `script-src 'self'` plus the build's hashes
-for the inline theme script (SvelteKit `kit.csp` in `hash` mode). Pages
+`x-frame-options: DENY`, `referrer-policy: same-origin` (§12 A1), and on
+HTML a `content-security-policy` (§12 A3; the script hashes come from the
+build's `<meta>` policy, SvelteKit `kit.csp` in `hash` mode). Pages
 the Node console marks `noindex` keep the meta tag in the static page.
 
 ### 4.3 Embedding (`console/` and a new `api/internal/consoleui`)
@@ -202,7 +201,7 @@ users), and one sentence in `docs/contract-status.md`.
 |---|---|---|
 | `/v1` auth | `Authorization: Bearer` only | Also the `bot_session` cookie, on the console host only, for `console` sessions only, without a header |
 | `/v1` writes | No CSRF rule (bearer only) | Cookie-authenticated writes need `X-Deploybot-Console: 1`, `Origin` = console origin, and no cross-site `Sec-Fetch-Site`; else `403 forbidden` |
-| Browser routes | In the Node console | `POST /auth/signin`, `GET /auth/google/callback`, `GET /auth/github/callback`, `POST /auth/signout` on the API, console host only |
+| Browser routes | In the Node console | `POST /auth/signin`, `GET /auth/google/callback`, `POST /auth/signout` on the API, console host only (§12 A2) |
 | Console files | Node server | `GET /*` fallback on the console host from the embedded build |
 | Settings | — | `BOT_API_CONSOLE_EMBED` (`on`/`off`, default `off` during the overlap, `on` after) |
 | Unchanged | | Every `/v1` route, body and code; `/oauth/*`; `/agent/v1/ws`; MCP; `console_url` links; cookie names and attributes |
@@ -287,3 +286,26 @@ touch the ~50 components that post `?/` actions.
 - Defect Drainer and Skill Forge's own embed code may have helpers worth
   matching (cache headers, CSP); the PR 2 author reads them if Joe points at
   the repos. They are outside this session's repositories.
+
+## 12. Amendments (found while building PR 2)
+
+- **A1, Referrer-Policy.** Every console-host response sends
+  `same-origin`, not the per-path table of `src/lib/referrer-policy.ts`.
+  Under `no-referrer` a browser sends `Origin: null` on a `fetch` POST, which
+  the CSRF rule (D4) must refuse; the table existed only to work around the
+  same problem for native form posts. `same-origin` still sends no Referer to
+  any other site.
+- **A2, GitHub callback.** `GET /auth/github/callback` is a page of the
+  static console, not an API route. It is signed in, it holds nothing secret,
+  and it does what the Node route does: it sends `{code, state}` (and the
+  connect request id) to `POST /v1/auth/github/callback` with the cookie and
+  the CSRF header, then goes to the project or connect page. The return
+  target is kept in `sessionStorage` by the page that started Connect GitHub,
+  instead of the `bot_github_return` and `bot_github_connect` cookies. The
+  API's browser routes are `POST /auth/signin`, `GET /auth/google/callback`
+  and `POST /auth/signout`.
+- **A3, CSP.** The API's header policy is
+  `base-uri 'self'; object-src 'none'; frame-ancestors 'none'` on every HTML
+  answer. The script hashes come from the build's own `<meta>` policy
+  (SvelteKit `kit.csp` hash mode, PR 3); a browser applies both. The API
+  does not compute hashes.
