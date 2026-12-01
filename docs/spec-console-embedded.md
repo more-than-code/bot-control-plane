@@ -437,8 +437,8 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   - `setHeaders` in the shared page code does nothing in the browser; the
     API sends the console's headers.
   - D5: after 7b the source has no Node console, so a release cannot build
-    the Node console image that D5 keeps as the way back. Proposed to Joe
-    (decision pending): the way back is the last release's Node console
+    the Node console image that D5 keeps as the way back. Joe chose on
+    2026-12-01 ("Keep last release's image (A)"): the way back is the last release's Node console
     image, already published and pinned by digest; the switch release builds
     only the server image, and PR 8 removes the console image build from
     `release.yml`. Until PR 8 merges, `release.yml` would build a broken
