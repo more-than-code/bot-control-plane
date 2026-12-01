@@ -268,6 +268,12 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		"handleOAuthRevoke":    true,
 		// api-v1 v1.62: authenticated by the GitHub webhook signature.
 		"handleAgentReleaseWebhook": true,
+		// api-v1 v1.65, console host only: static files and the sign-in
+		// routes; sign-out ends only the session in the caller's own cookie.
+		"handleConsoleFile":           true,
+		"handleConsoleSignIn":         true,
+		"handleConsoleGoogleCallback": true,
+		"handleConsoleSignOut":        true,
 	}
 	// The removed v1.24 routes answer 410 to any signed-in caller.
 	gone := map[string]bool{"handleSharesGone": true, "handleApprovalsGone": true}

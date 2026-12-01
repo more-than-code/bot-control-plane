@@ -1,0 +1,5 @@
+# The console build is copied here by the release build; only the
+# placeholder page is kept in git (docs/spec-console-embedded.md §4.3).
+/*
+!/.gitignore
+!/index.html
