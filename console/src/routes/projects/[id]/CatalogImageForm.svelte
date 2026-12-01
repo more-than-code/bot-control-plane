@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import InfoIcon from '@lucide/svelte/icons/info';

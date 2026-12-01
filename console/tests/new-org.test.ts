@@ -2,43 +2,37 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
-import { isActionFailure, isRedirect } from '@sveltejs/kit';
+import type { ActionResult } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { startSubmit, submitResultStep } from '../src/lib/dialog-open.ts';
 import { headerNav, mobileOrgItems, type NavOrg, type NavProject } from '../src/lib/header-nav.ts';
 import NewOrganization from '../src/lib/components/NewOrganization.svelte';
-import { actions } from '../src/routes/projects/+page.server.ts';
-import { envelope, fakeEvent, installFetch, ORG, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { projectsActions } from '../src/lib/actions/projects.ts';
+import { envelope, installFetch, ORG, runClientAction } from './harness.ts';
 
 const NEW_ORG = '00000000-0000-4000-8000-0000000000e1';
 const CREATED = { id: NEW_ORG, name: 'Kea Studio', slug: 'kea-studio', role: 'owner', created_at: '2026-11-22T00:00:00Z' };
 
-function createOrg(form: Record<string, string>, user = USER) {
-	return actions.createOrg(
-		fakeEvent({ url: 'http://console.example/projects?/createOrg', session: TOKEN, user, orgs: [ORG], form }).event as never
-	);
+function createOrg(form: Record<string, string>) {
+	return runClientAction(projectsActions, 'createOrg', { url: 'http://console.example/projects?/createOrg', orgs: [ORG], form });
 }
 
-function failureData(result: unknown): { status: number; message: unknown } {
-	assert.equal(isActionFailure(result), true);
+function failureData(result: ActionResult): { status: number; message: unknown } {
+	assert.equal(result.type, 'failure');
 	const failure = result as { status: number; data: { message?: unknown } };
 	return { status: failure.status, message: failure.data.message };
 }
 
+// The action runs in the browser (spec-console-embedded §9 PR 3): it calls /v1 on the console's own origin.
 describe('createOrg action', () => {
-	before(() => useApi('https://api.test'));
-	after(() => restoreEnv());
-
 	test('posts {"name"} once to /v1/orgs and lands on the new org Projects tab', async () => {
 		const calls = installFetch(() => envelope(CREATED, 201));
-		await assert.rejects(
-			async () => createOrg({ name: '  Kea Studio  ' }),
-			(err: unknown) => isRedirect(err) && err.status === 303 && err.location === `/orgs/${NEW_ORG}?tab=projects`
-		);
+		assert.deepEqual(await createOrg({ name: '  Kea Studio  ' }), { type: 'redirect', status: 303, location: `/orgs/${NEW_ORG}?tab=projects` });
 		assert.equal(calls.length, 1);
 		assert.equal(calls[0]?.method, 'POST');
-		assert.equal(calls[0]?.url.pathname, '/v1/orgs');
-		assert.equal(calls[0]?.authorization, `Bearer ${TOKEN}`);
+		assert.equal(calls[0]?.url.href, 'http://console.example/v1/orgs');
+		assert.equal(calls[0]?.authorization, null);
+		assert.equal(calls[0]?.headers.get('x-deploybot-console'), '1');
 		assert.equal(calls[0]?.body, JSON.stringify({ name: 'Kea Studio' }));
 	});
 
@@ -56,7 +50,7 @@ describe('createOrg action', () => {
 
 	test('an 80-character name is sent', async () => {
 		const calls = installFetch(() => envelope(CREATED, 201));
-		await assert.rejects(async () => createOrg({ name: 'x'.repeat(80) }), (err: unknown) => isRedirect(err));
+		assert.equal((await createOrg({ name: 'x'.repeat(80) })).type, 'redirect');
 		assert.equal(calls.length, 1);
 	});
 
@@ -81,16 +75,9 @@ describe('createOrg action', () => {
 		}
 	});
 
-	test('a signed-out post is sent to sign-in with no API call', async () => {
-		const calls = installFetch(() => envelope(CREATED, 201));
-		await assert.rejects(
-			async () =>
-				actions.createOrg(
-					fakeEvent({ url: 'http://console.example/projects?/createOrg', form: { name: 'Kea Studio' } }).event as never
-				),
-			(err: unknown) => isRedirect(err) && err.status === 303 && err.location.startsWith('/signin')
-		);
-		assert.equal(calls.length, 0);
+	test('a signed-out post is sent to sign-in and back to the page', async () => {
+		installFetch(() => envelope(null, 401, 'unauthorized', 'Sign in required.'));
+		assert.deepEqual(await createOrg({ name: 'Kea Studio' }), { type: 'redirect', status: 303, location: '/signin?next=%2Fprojects' });
 	});
 });
 

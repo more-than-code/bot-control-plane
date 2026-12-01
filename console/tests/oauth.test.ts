@@ -7,11 +7,12 @@ import { handle } from '../src/hooks.server.ts';
 import { parseGrants, parseOauthRedirect, parseOauthRequest } from '../src/lib/server/shape.ts';
 import { isPublicPath, safeNext } from '../src/lib/server/session.ts';
 import { consentRedirect } from '../src/lib/server/validate.ts';
-import { actions as appActions, load as appLoad } from '../src/routes/account/apps/+page.server.ts';
+import { accountAppsActions } from '../src/lib/actions/account-apps.ts';
+import { load as appLoad } from '../src/routes/account/apps/+page.ts';
 import AppsPage from '../src/routes/account/apps/+page.svelte';
 import { actions as consentActions, load as consentLoad } from '../src/routes/oauth/consent/+page.server.ts';
 import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, runClientAction, runPageLoad, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const REQUEST = '0123456789abcdef0123456789abcdef';
@@ -299,12 +300,12 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 	test('connected apps lists grants and an empty list is a notice', async () => {
 		installFetch((call) => {
 			assert.equal(call.method, 'GET');
-			assert.equal(call.url.pathname, '/v1/me/grants');
-			assert.equal(call.authorization, `Bearer ${TOKEN}`);
+			assert.equal(call.url.href, 'http://console.example/v1/me/grants');
+			assert.equal(call.authorization, null);
 			return envelope({ items: [grantBody()] });
 		});
 		setPageUrl('http://console.example/account/apps');
-		const loaded = pageData(await appLoad(fakeEvent({ url: 'http://console.example/account/apps', session: TOKEN, user: USER }).event as never));
+		const loaded = pageData(await runPageLoad(appLoad, { url: 'http://console.example/account/apps' }));
 		const html = decode(render(AppsPage, { props: { data: loaded, form: null } as never }).body);
 		assert.match(html, /Connected apps/);
 		assert.match(html, />App</);
@@ -323,13 +324,13 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		assert.match(appsSource, /value: grant\.id/);
 
 		installFetch(() => envelope({ items: [] }));
-		const empty = pageData(await appLoad(fakeEvent({ url: 'http://console.example/account/apps', session: TOKEN, user: USER }).event as never));
+		const empty = pageData(await runPageLoad(appLoad, { url: 'http://console.example/account/apps' }));
 		const emptyHtml = render(AppsPage, { props: { data: empty, form: null } as never }).body;
 		assert.match(emptyHtml, /No connected apps\./);
 		assert.equal(emptyHtml.includes('Sketch'), false);
 
 		installFetch(() => envelope({ items: [{ id: 'nope' }] }));
-		const bad = pageData(await appLoad(fakeEvent({ url: 'http://console.example/account/apps', session: TOKEN, user: USER }).event as never));
+		const bad = pageData(await runPageLoad(appLoad, { url: 'http://console.example/account/apps' }));
 		assert.equal(bad.message, UNEXPECTED);
 		const badHtml = render(AppsPage, { props: { data: bad, form: null } as never }).body;
 		assert.match(badHtml, new RegExp(UNEXPECTED));
@@ -337,52 +338,30 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 	});
 
 	test('revoke deletes the grant, and another error shows a notice', async () => {
+		const url = 'http://console.example/account/apps?/revoke';
 		const calls = installFetch((call) => {
 			assert.equal(call.method, 'DELETE');
 			assert.equal(call.url.pathname, `/v1/me/grants/${GRANT_ID}`);
-			assert.equal(call.authorization, `Bearer ${TOKEN}`);
+			assert.equal(call.headers.get('x-deploybot-console'), '1');
 			return envelope(null);
 		});
-		const { event } = fakeEvent({
-			url: 'http://console.example/account/apps',
-			session: TOKEN,
-			user: USER,
-			form: { grant_id: GRANT_ID }
+		assert.deepEqual(await runClientAction(accountAppsActions, 'revoke', { url, form: { grant_id: GRANT_ID } }), {
+			type: 'redirect',
+			status: 303,
+			location: '/account/apps'
 		});
-		await assert.rejects(
-			async () => {
-				await appActions.revoke(event as never);
-			},
-			(err: unknown) => isRedirect(err) && err.status === 303 && err.location === '/account/apps'
-		);
 		assert.equal(calls.length, 1);
 
 		const skipped = installFetch(() => {
 			throw new Error('api called');
 		});
-		const rejected = await appActions.revoke(
-			fakeEvent({
-				url: 'http://console.example/account/apps',
-				session: TOKEN,
-				user: USER,
-				form: { grant_id: '../not-a-grant' }
-			}).event as never
-		);
-		assert.equal(isActionFailure(rejected), true);
+		const rejected = await runClientAction(accountAppsActions, 'revoke', { url, form: { grant_id: '../not-a-grant' } });
+		assert.equal(rejected.type, 'failure');
 		assert.equal(skipped.length, 0);
 
 		installFetch(() => envelope(null, 500, 'error', 'Revoke failed.'));
-		const failure = await appActions.revoke(
-			fakeEvent({
-				url: 'http://console.example/account/apps',
-				session: TOKEN,
-				user: USER,
-				form: { grant_id: GRANT_ID }
-			}).event as never
-		);
-		assert.equal(isActionFailure(failure), true);
-		if (!isActionFailure(failure)) return;
-		assert.equal(failureMessage(failure.data), 'Revoke failed.');
+		const failure = await runClientAction(accountAppsActions, 'revoke', { url, form: { grant_id: GRANT_ID } });
+		if (failure.type !== 'failure') return assert.fail('expected a failure');
 		setPageUrl('http://console.example/account/apps');
 		const listed = parseGrants({ items: [grantBody()] });
 		assert.ok(listed?.[0]);

@@ -11,8 +11,8 @@ import { parseHostAccess, parseJoinToken, parseMe, parseOrg, parseOrgMember, par
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
 import { actions as orgActions, load as orgLoad } from '../src/routes/orgs/[id]/+page.server.ts';
 import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
-import { actions as projectsActions } from '../src/routes/projects/+page.server.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { projectsActions } from '../src/lib/actions/projects.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, runClientAction, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -244,46 +244,31 @@ describe('org routes', { concurrency: false }, () => {
 
 	test('a new project is created in the chosen org; no choice or a non-creatable org is refused', async () => {
 		const created = installFetch(() => envelope({ ...PROJECT }));
-		await assert.rejects(
-			async () =>
-				projectsActions.create(
-					fakeEvent({
-						url: 'http://console.example/projects?/create',
-						session: TOKEN,
-						user: USER,
-						orgs: [ORG],
-						form: { name: 'Lab', org_id: ORG.id }
-					}).event as never
-				),
-			(err: unknown) => isRedirect(err) && err.location === `/projects/${PROJECT.id}`
-		);
+		const url = 'http://console.example/projects?/create';
+		assert.deepEqual(await runClientAction(projectsActions, 'create', { url, orgs: [ORG], form: { name: 'Lab', org_id: ORG.id } }), {
+			type: 'redirect',
+			status: 303,
+			location: `/projects/${PROJECT.id}`
+		});
 		assert.equal(created[0]?.url.pathname, `/v1/orgs/${ORG.id}/projects`);
 
 		// Two orgs and none chosen: refused before any call.
 		const skipped = installFetch(() => envelope(null, 500, 'error', 'unexpected'));
-		const unchosen = await projectsActions.create(
-			fakeEvent({
-				url: 'http://console.example/projects?/create',
-				session: TOKEN,
-				user: USER,
-				orgs: [ORG, { ...ORG, id: OTHER_PROJECT, name: 'SaasifyEase', slug: 'saasifyease' }],
-				form: { name: 'Lab' }
-			}).event as never
-		);
-		assert.equal(isActionFailure(unchosen), true);
+		const unchosen = await runClientAction(projectsActions, 'create', {
+			url,
+			orgs: [ORG, { ...ORG, id: OTHER_PROJECT, name: 'SaasifyEase', slug: 'saasifyease' }],
+			form: { name: 'Lab' }
+		});
+		assert.equal(unchosen.type, 'failure');
 
 		// An org the caller does not administer, or not a UUID (item 8): refused before any call.
 		for (const org_id of [OTHER_PROJECT, 'not-a-uuid']) {
-			const refused = await projectsActions.create(
-				fakeEvent({
-					url: 'http://console.example/projects?/create',
-					session: TOKEN,
-					user: USER,
-					orgs: [ORG, { ...ORG, id: OTHER_PROJECT, role: 'member' }],
-					form: { name: 'Lab', org_id }
-				}).event as never
-			);
-			assert.equal(isActionFailure(refused), true, org_id);
+			const refused = await runClientAction(projectsActions, 'create', {
+				url,
+				orgs: [ORG, { ...ORG, id: OTHER_PROJECT, role: 'member' }],
+				form: { name: 'Lab', org_id }
+			});
+			assert.equal(refused.type, 'failure', org_id);
 		}
 		assert.equal(skipped.length, 0);
 	});

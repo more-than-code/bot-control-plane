@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import { untrack, type Snippet } from 'svelte';

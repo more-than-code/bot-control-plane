@@ -6,6 +6,9 @@ import { present } from './redact';
 import { clearSession, SESSION_COOKIE, signinLocation } from './session';
 import { isRecord, parseListPayload, parseMe } from './shape';
 import { isSessionToken } from './validate';
+import { ApiError, CODE_STATUS, readEnvelope } from '../api-envelope';
+
+export { ApiError } from '../api-envelope';
 
 export const API_TIMEOUT_MS = 35_000;
 export const BODY_LIMIT = 2_000_000;
@@ -26,43 +29,6 @@ const CLIENT_ADDRESS_HEADERS = [
 	'forwarded-for',
 	'x-originating-ip'
 ] as const;
-
-const CODE_STATUS: Record<string, number> = {
-	bad_request: 400,
-	unauthorized: 401,
-	forbidden: 403,
-	not_found: 404,
-	conflict: 409,
-	unavailable: 503,
-	timeout: 504,
-	error: 500,
-	authorization_pending: 400,
-	slow_down: 400,
-	expired_token: 400,
-	access_denied: 400,
-	not_implemented: 501
-};
-
-export class ApiError extends Error {
-	readonly status: number;
-	readonly code: string;
-	/** Message shown to other callers. At most 500 characters. */
-	readonly msg: string;
-	/** Uncut API message. The file-save path redacts this before it clips. */
-	readonly fullMsg: string;
-	/** Error envelope payload, for codes that carry one (for example `registry_unavailable` `{reason}`). Never shown as is. */
-	readonly payload: unknown;
-
-	constructor(status: number, code: string, msg: string, fullMsg?: string, payload: unknown = null) {
-		super(msg);
-		this.name = 'ApiError';
-		this.status = status;
-		this.code = code;
-		this.msg = msg;
-		this.fullMsg = fullMsg ?? msg;
-		this.payload = payload;
-	}
-}
 
 export type SessionResult =
 	| { kind: 'anonymous' }
@@ -382,17 +348,62 @@ async function readLimitedBody(response: Response): Promise<string> {
 	return new TextDecoder().decode(merged);
 }
 
-function readEnvelope(text: string, status: number): { code: string; msg: string; fullMsg: string; payload: unknown } {
-	let body: unknown;
+const PASS_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const CSRF_HEADER = 'x-deploybot-console';
+
+function passError(status: number, code: string, msg: string): Response {
+	return new Response(JSON.stringify({ code, msg, payload: null }), {
+		status,
+		headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+	});
+}
+
+/**
+ * The browser's own-origin `/v1` on the Node console (spec-console-embedded §9, PRs 3–6 only; removed with lib/server).
+ * It enforces the API's cookie-write CSRF rule (console.go consoleWriteAllowed) against this console's origin, then
+ * forwards the call with the session cookie as the bearer. The API's status and envelope come back as they are.
+ */
+export async function passThrough(event: RequestEvent): Promise<Response> {
+	const method = event.request.method;
+	if (!PASS_METHODS.has(method)) return passError(405, 'bad_request', 'Method not allowed.');
+	if (method !== 'GET') {
+		const site = event.request.headers.get('sec-fetch-site');
+		const allowed =
+			event.request.headers.get(CSRF_HEADER) === '1' &&
+			event.request.headers.get('origin') === event.url.origin &&
+			(site === null || site === 'same-origin');
+		if (!allowed) return passError(403, 'forbidden', 'This request was refused.');
+	}
+	let target: URL;
 	try {
-		body = text.length === 0 ? null : JSON.parse(text);
-	} catch {
-		throw new ApiError(status >= 400 ? status : 502, 'error', 'The API returned an unexpected response.');
+		target = endpointUrl(`${event.url.pathname}${event.url.search}`);
+	} catch (err) {
+		if (err instanceof ApiError) return passError(err.status, err.code, err.msg);
+		throw err;
 	}
-	if (!isRecord(body) || typeof body.code !== 'string' || typeof body.msg !== 'string' || !('payload' in body)) {
-		throw new ApiError(status >= 400 ? status : 502, 'error', 'The API returned an unexpected response.');
+	const raw = event.cookies.get(SESSION_COOKIE);
+	if (!isSessionToken(raw)) return passError(401, 'unauthorized', 'Sign in required.');
+	const headers = new Headers({ accept: 'application/json', authorization: `Bearer ${raw}` });
+	const contentType = event.request.headers.get('content-type');
+	if (contentType) headers.set('content-type', contentType);
+	const client = clientAddress(event);
+	if (client) headers.set('x-forwarded-for', client);
+	const body = method === 'GET' ? undefined : await event.request.arrayBuffer();
+	let response: Response;
+	try {
+		response = await fetch(target, { method, headers, body, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(API_TIMEOUT_MS) });
+	} catch (err) {
+		const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+		console.error(`bot api pass ${method} ${target.pathname} ${timedOut ? 'timeout' : 'unavailable'}`);
+		return timedOut ? passError(504, 'timeout', 'The API did not respond in time.') : passError(503, 'unavailable', 'The API is unavailable.');
 	}
-	const fullMsg = body.msg;
-	const msg = fullMsg.length > 500 ? fullMsg.slice(0, 500) : fullMsg;
-	return { code: body.code, msg, fullMsg, payload: body.payload };
+	let text: string;
+	try {
+		text = await readLimitedBody(response);
+	} catch (err) {
+		if (err instanceof ApiError) return passError(err.status, err.code, err.msg);
+		throw err;
+	}
+	if (response.status === 401) clearSession(event);
+	return new Response(text, { status: response.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }

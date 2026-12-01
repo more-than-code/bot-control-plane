@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import type { Snippet } from 'svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { formDialogOutcome, type DialogOutcome } from '$lib/dialog-open';

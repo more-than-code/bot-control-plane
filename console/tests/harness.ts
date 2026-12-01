@@ -1,6 +1,9 @@
 import type { Org, Project, User } from '$lib/api-types';
 import { env } from '$env/dynamic/private';
-import type { RequestEvent } from '@sveltejs/kit';
+import type { ActionResult, RequestEvent } from '@sveltejs/kit';
+import type { ClientAction } from '$lib/action-result';
+
+export const CONSOLE_ORIGIN = 'http://console.example';
 
 export const TOKEN = 'session-token-0123456789abcdef';
 export const JOIN = 'join-plain-0123456789abcdef';
@@ -87,7 +90,8 @@ export function installFetch(handler: (call: FetchCall) => Response | Promise<Re
 		const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 		const headers = new Headers(init?.headers);
 		const call: FetchCall = {
-			url: new URL(raw),
+			// The browser client ($lib/api) calls a relative /v1 path on the console's own origin.
+			url: new URL(raw, CONSOLE_ORIGIN),
 			method: init?.method ?? 'GET',
 			authorization: headers.get('authorization'),
 			body: typeof init?.body === 'string' ? init.body : null,
@@ -193,4 +197,37 @@ export function fakeEvent(input: {
 
 export function containsToken(value: unknown, token = TOKEN): boolean {
 	return JSON.stringify(value).includes(token);
+}
+
+/** Runs a client action ($lib/actions) as the browser would, with the layout's orgs in the page data. */
+export function runClientAction(
+	actions: Record<string, ClientAction>,
+	name: string,
+	input: { url: string; form?: Record<string, string>; params?: Record<string, string>; orgs?: Org[] }
+): Promise<ActionResult> {
+	const formData = new FormData();
+	for (const [key, value] of Object.entries(input.form ?? {})) formData.append(key, value);
+	const action = actions[name];
+	if (!action) throw new Error(`no client action ${name}`);
+	return action({ formData, params: input.params ?? {}, url: new URL(input.url), data: { orgs: input.orgs ?? [] } });
+}
+
+/** Runs a universal (+page.ts) load with the layout data its parent() gives. */
+export function runPageLoad<T>(
+	load: (event: never) => T,
+	input: { url: string; user?: User | null; orgs?: Org[]; projects?: Project[]; params?: Record<string, string> }
+): T {
+	const user = input.user === undefined ? USER : input.user;
+	const event = {
+		url: new URL(input.url),
+		params: input.params ?? {},
+		fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
+		parent: async () => ({ user: user ? { id: user.id, name: user.name, avatarUrl: null } : null, orgs: input.orgs ?? [], projects: input.projects ?? [] }),
+		depends() {},
+		untrack: <V>(fn: () => V) => fn(),
+		setHeaders() {},
+		route: { id: null },
+		data: null
+	};
+	return load(event as never);
 }

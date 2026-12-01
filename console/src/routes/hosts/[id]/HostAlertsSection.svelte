@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { HostAlertSettings } from '$lib/api-types';

@@ -2,7 +2,7 @@
 	import { createDraftFollower } from '$lib/draft-field';
 	import { untrack } from 'svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import Notice from '$lib/components/Notice.svelte';
