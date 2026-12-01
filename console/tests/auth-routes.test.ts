@@ -8,7 +8,7 @@ import { load as layoutLoad } from '../src/routes/+layout.server.ts';
 import { actions as signInActions, load as signInLoad } from '../src/routes/signin/+page.server.ts';
 import { actions as signOutActions } from '../src/routes/signout/+page.server.ts';
 import { actions as deviceActions, load as deviceLoad } from '../src/routes/device/+page.server.ts';
-import { load as projectsLoad } from '../src/routes/projects/+page.server.ts';
+import { load as projectsLoad } from '../src/routes/projects/+page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
 import { buttonVariants } from '../src/lib/components/ui/button/index.ts';
 import { cn } from '../src/lib/utils.ts';
@@ -25,6 +25,7 @@ import {
 	TOKEN,
 	useApi,
 	USER,
+	runPageLoad,
 	type FetchCall
 } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry } from './copies.ts';
@@ -260,9 +261,9 @@ describe('auth routes', { concurrency: false }, () => {
 			}
 			return envelope(null, 500, 'error', 'unexpected');
 		});
-		const listed = pageData(await projectsLoad(
-			fakeEvent({ url: 'http://console.example/projects', session: TOKEN, user: USER, projects: [PROJECT] }).event as never
-		));
+		// The browser load never holds the token; the API answer is still shown as parsed fields only.
+		const listed = await runPageLoad(projectsLoad, { url: 'http://console.example/projects', projects: [PROJECT] });
+		assert.ok(listed);
 		assert.equal(listed.projects[0]?.name, 'Lab');
 		assert.equal(containsToken(listed), false);
 

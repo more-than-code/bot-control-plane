@@ -1,4 +1,2 @@
-export function formText(form: FormData, name: string): string {
-	const value = form.get(name);
-	return typeof value === 'string' ? value : '';
-}
+// Moved to $lib/form (spec-console-embedded §4.4); this shim goes with lib/server.
+export * from '../form';

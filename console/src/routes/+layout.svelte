@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { clearOpenStorage, visitStorage } from '$lib/catalog-open';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';

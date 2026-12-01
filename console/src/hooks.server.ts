@@ -92,6 +92,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// homepage's /__data.json, rewritten by Caddy); only documents get SvelteKit's 308 first.
 	const path =
 		event.isDataRequest && logical.length > 1 && logical.endsWith('/') ? logical.slice(0, -1) : logical;
+	// The ported pages' own-origin /v1 (routes/v1/[...path]) forwards to the API, which checks the session itself.
+	if (path.startsWith('/v1/')) return applyHeaders(path, await resolve(event));
 	// The public site pages need no session, so they render even when the API is down or unset.
 	if (isSitePath(path)) return renderPage(event, resolve, path, { indexable: true });
 	if (!apiBaseUrl()) {

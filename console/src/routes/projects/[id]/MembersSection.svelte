@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';

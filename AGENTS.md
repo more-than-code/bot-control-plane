@@ -57,7 +57,7 @@ PORT=5180 HOST=0.0.0.0 node build
 
 Hard rules (detail in the design doc):
 
-- The browser never calls the API; server loads and form actions do. JavaScript is required; URL state and server form actions stay; no `?confirm=` or `?catalog.edit=` path.
+- The browser calls the API only on ported pages, through `$lib/api` on its own origin (`docs/spec-console-embedded.md`; the Node console forwards `/v1` with `src/routes/v1/[...path]`); other pages use server loads and form actions. Forms import `enhance` from `$lib/forms`. JavaScript is required; URL state and server form actions stay; no `?confirm=` or `?catalog.edit=` path.
 - Svelte 5 runes, Tailwind CSS v4, shadcn-svelte, bits-ui, `@lucide/svelte`. Do not edit `src/lib/components/ui/**` and do not add a dependency for a one-off widget.
 - Colours are tokens in `src/app.css` only: no colour literal or inline colour style in a `.svelte` file outside `ui/**`, and no `forceMount` or `portalProps` outside it.
 - Route pages use the shared components; `tests/components-reuse.test.ts` enforces it.

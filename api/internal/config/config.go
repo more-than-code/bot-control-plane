@@ -232,5 +232,10 @@ func checkConsoleOrigin(origin string) error {
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("%s", msg)
 	}
+	// A browser's Origin never names the default port, so with one written
+	// out every cookie write would fail the CSRF rule.
+	if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
+		return fmt.Errorf("BOT_API_CONSOLE_ORIGIN must not name the default port (%s)", u.Port())
+	}
 	return nil
 }

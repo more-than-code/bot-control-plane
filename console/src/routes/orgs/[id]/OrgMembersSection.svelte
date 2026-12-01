@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ORG_ERROR_ID } from '$lib/org-view';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import UserCog from '@lucide/svelte/icons/user-cog';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';

@@ -188,13 +188,14 @@ func TestConsoleEmbedSwitch(t *testing.T) {
 			t.Fatalf("%q: %v %v", val, cfg.ConsoleEmbed, err)
 		}
 	}
-	for _, origin := range []string{"https://console.example.com", "https://console.example.com/", "http://127.0.0.1:5180"} {
+	for _, origin := range []string{"https://console.example.com", "https://console.example.com/", "http://127.0.0.1:5180", "https://console.example.com:8443"} {
 		if _, err := load("on", origin); err != nil {
 			t.Fatalf("%q: %v", origin, err)
 		}
 	}
 	for _, origin := range []string{"", "console.example.com", "ftp://console.example.com", "https://console.example.com/app",
-		"https://u@console.example.com", "https://console.example.com?x=1", "https://"} {
+		"https://u@console.example.com", "https://console.example.com?x=1", "https://",
+		"https://console.example.com:443", "http://console.example.com:80"} {
 		if _, err := load("on", origin); err == nil || !strings.Contains(err.Error(), "BOT_API_CONSOLE_ORIGIN") {
 			t.Fatalf("%q: %v", origin, err)
 		}
