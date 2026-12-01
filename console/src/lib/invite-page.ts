@@ -1,10 +1,12 @@
-import { fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
-import { ApiError, apiFetch, loadFailure } from '$lib/server/api';
-import { requireUser } from '$lib/server/guard';
-import { present } from '$lib/server/redact';
-import { parseInviteAccept, parseInviteLookup } from '$lib/server/shape';
-import { isInviteToken } from '$lib/server/validate';
-import type { Actions, PageServerLoad } from './$types';
+import { fail, isHttpError, isRedirect, redirect, type RequestEvent, type Action } from '@sveltejs/kit';
+import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
+import { requireUser } from '$lib/request-api';
+import { present } from '$lib/redact';
+import { parseInviteAccept, parseInviteLookup } from '$lib/shape';
+import { isInviteToken } from '$lib/validate';
+
+/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 const UNEXPECTED = 'The API returned an unexpected response.';
 
@@ -47,7 +49,8 @@ function page(view: 'invalid' | 'error' | 'member' | 'join', extra: {
 	};
 }
 
-export const load: PageServerLoad = async (event) => {
+/** Shared by the browser and the Node console (spec-console-embedded §12 A7): `routes/invite/[token]/+page.ts` runs this load in the browser. */
+export const load = async (event: LoadEvent) => {
 	setInviteHeaders(event);
 	requireUser(event);
 	const token = tokenFrom(event.params);
@@ -72,8 +75,8 @@ export const load: PageServerLoad = async (event) => {
 	}
 };
 
-export const actions: Actions = {
-	accept: async (event) => {
+export const actions: Record<string, Action> = {
+	accept: async (event: RequestEvent) => {
 		event.setHeaders(INVITE_HEADERS);
 		requireUser(event);
 		const token = tokenFrom(event.params);

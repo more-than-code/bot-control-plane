@@ -9,7 +9,7 @@ import { apiCall, ApiError } from '../src/lib/api.ts';
 import { actionName, findClientAction, matchRoute } from '../src/lib/client-actions.ts';
 import { passThrough } from '../src/lib/server/api.ts';
 import { load as projectsLoad } from '../src/routes/projects/+page.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, runPageLoad, TOKEN, useApi } from './harness.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, runClientAction, runPageLoad, TOKEN, useApi } from './harness.ts';
 
 function pageData<T>(value: T): Exclude<T, void | undefined | null> {
 	if (value == null) assert.fail('expected page data');
@@ -33,7 +33,7 @@ describe('client actions', () => {
 		assert.equal(typeof findClientAction(new URL('http://console.example/projects?/create')), 'function');
 		assert.equal(typeof findClientAction(new URL('http://console.example/account/apps?/revoke')), 'function');
 		// Not ported yet: the form posts to its server action.
-		assert.equal(findClientAction(new URL(`http://console.example/fill/${PROJECT.id}?/fill`)), null);
+		assert.equal(findClientAction(new URL('http://console.example/theme?/set')), null);
 		// A ported route with no such action, or a prototype key.
 		assert.equal(findClientAction(new URL('http://console.example/projects?/nope')), null);
 		assert.equal(findClientAction(new URL('http://console.example/projects?/constructor')), null);
@@ -267,5 +267,56 @@ describe('host and org pages in the browser (spec §9 PR 5)', () => {
 		assert.equal(data.message, 'not found');
 		assert.equal(calls[0]?.url.href, `http://console.example/v1/hosts/${PROJECT.id}`);
 		assert.equal(calls[0]?.authorization, null);
+	});
+});
+
+describe('request pages in the browser (spec §9 PR 6a)', () => {
+	const REQUEST = '0123456789abcdef0123456789abcdef';
+	const REDIRECT = 'https://client.example/cb?code=abc&state=xyz';
+
+	test('every request page action is registered for its route but Continue on the connect page', async () => {
+		const pages: Array<[string, string]> = [
+			['consent', '/oauth/consent'],
+			['device', '/device'],
+			['invite', `/invite/${'a'.repeat(43)}`],
+			['fill', `/fill/${PROJECT.id}`],
+			['fill-file', `/fill-file/${PROJECT.id}`],
+			['connect', `/connect/${PROJECT.id}`]
+		];
+		for (const [name, path] of pages) {
+			const { actions } = await import(`../src/lib/${name}-page.ts`);
+			for (const action of Object.keys(actions)) {
+				const found = findClientAction(new URL(`http://console.example${path}?/${action}`));
+				if (name === 'connect' && action === 'continue') assert.equal(found, null, 'continue posts natively');
+				else assert.equal(typeof found, 'function', `${name} ${action}`);
+			}
+		}
+	});
+
+	test('open requests load through /v1 on its own origin', async () => {
+		const { load } = await import('../src/routes/requests/+page.ts');
+		const calls = installFetch(() => envelope({ items: [] }));
+		const data = pageData(await runPageLoad(load, { url: 'http://console.example/requests' }));
+		assert.deepEqual(data.requests, []);
+		assert.equal(calls[0]?.url.href, 'http://console.example/v1/me/requests');
+		assert.equal(calls[0]?.authorization, null);
+	});
+
+	test('the consent load still sets its anti-framing headers on a server-rendered response', async () => {
+		const { load } = await import('../src/routes/oauth/consent/+page.ts');
+		installFetch(() => envelope(null, 404, 'not_found', 'not found'));
+		const headers: Record<string, string> = {};
+		await runPageLoad(load, { url: `http://console.example/oauth/consent?request=${REQUEST}`, setHeaders: (h) => Object.assign(headers, h) });
+		assert.equal(headers['x-frame-options'], 'DENY');
+		assert.equal(headers['content-security-policy'], "frame-ancestors 'none'");
+		assert.equal(headers['cache-control'], 'no-store');
+	});
+
+	test('Allow in the browser follows the API redirect to the client', async () => {
+		const { consentActions } = await import('../src/lib/actions/request-pages.ts');
+		const calls = installFetch(() => envelope({ redirect_to: REDIRECT }));
+		const result = await runClientAction(consentActions, 'approve', { url: `http://console.example/oauth/consent?/approve`, form: { request: REQUEST } });
+		assert.deepEqual(result, { type: 'redirect', status: 303, location: REDIRECT });
+		assert.equal(calls[0]?.url.href, `http://console.example/v1/oauth/requests/${REQUEST}/approve`);
 	});
 });

@@ -1,13 +1,16 @@
-import { fail, redirect } from '@sveltejs/kit';
-import { actionFailure, apiFetch, loadFailure } from '$lib/server/api';
-import { formText } from '$lib/server/form';
-import { requireUser } from '$lib/server/guard';
-import { present } from '$lib/server/redact';
-import { parseDevice } from '$lib/server/shape';
-import { normalizeUserCode } from '$lib/server/validate';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { fail, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
+import { actionFailure, apiFetch, loadFailure } from '$lib/request-api';
+import { formText } from '$lib/form';
+import { requireUser } from '$lib/request-api';
+import { present } from '$lib/redact';
+import { parseDevice } from '$lib/shape';
+import { normalizeUserCode } from '$lib/validate';
 
-export const load: PageServerLoad = async (event) => {
+/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
+
+/** Shared by the browser and the Node console (spec-console-embedded §12 A7): `routes/device/+page.ts` runs this load in the browser. */
+export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	const raw = event.url.searchParams.get('code');
 	if (!raw) return present(event, { device: null, code: '', message: null });
@@ -44,7 +47,7 @@ async function decide(event: RequestEvent, action: 'approve' | 'deny') {
 	}
 }
 
-export const actions: Actions = {
+export const actions: Record<string, Action> = {
 	approve: (event) => decide(event, 'approve'),
 	deny: (event) => decide(event, 'deny')
 };

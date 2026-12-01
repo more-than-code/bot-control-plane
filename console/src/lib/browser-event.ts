@@ -34,6 +34,8 @@ type EventInput = {
 	/** The page the call is for (a signed-out answer comes back here). Defaults to `url` without its action query. */
 	pageUrl?: URL;
 	depends?: (...deps: `${string}:${string}`[]) => void;
+	/** The load's setHeaders: a page's own headers (consent, invite) still reach a server-rendered response. */
+	setHeaders?: (headers: Record<string, string>) => void;
 };
 
 function list<T>(value: unknown): T[] {
@@ -68,7 +70,7 @@ export function browserEvent(input: EventInput): BrowserEvent {
 		cookies: { get: () => undefined, getAll: () => [], set() {}, delete() {}, serialize: () => '' },
 		fetch: fetchFn,
 		depends: input.depends ?? (() => {}),
-		setHeaders() {},
+		setHeaders: input.setHeaders ?? (() => {}),
 		getClientAddress: () => '',
 		isDataRequest: false,
 		isSubRequest: false,

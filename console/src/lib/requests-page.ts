@@ -1,14 +1,18 @@
-import { apiFetch, loadFailure } from '$lib/server/api';
-import { requireUser } from '$lib/server/guard';
-import { present } from '$lib/server/redact';
+import { type RequestEvent, type Action } from '@sveltejs/kit';
+import { apiFetch, loadFailure } from '$lib/request-api';
+import { requireUser } from '$lib/request-api';
+import { present } from '$lib/redact';
 import { OPEN_REQUEST_TEXT, parseOpenRequests, type OpenRequest } from '$lib/open-requests';
-import type { PageServerLoad } from './$types';
+
+/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 /**
  * Open requests (api-v1 v1.33 item 8): the signed-in user's pending value, file and connect requests, each linking to
  * its fill page by handle. Names only: no reason, value or URL comes from the API.
  */
-export const load: PageServerLoad = async (event) => {
+/** Shared by the browser and the Node console (spec-console-embedded §12 A7): `routes/requests/+page.ts` runs this load in the browser. */
+export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	try {
 		const items = parseOpenRequests(await apiFetch(event, '/v1/me/requests'));
