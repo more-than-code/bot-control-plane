@@ -86,9 +86,10 @@ describe('auth session', { concurrency: false }, () => {
 		assert.equal(isPublicPath('/projects'), false);
 		assert.equal(isPublicPath('/api/overview'), false);
 		assert.equal(isPublicPath('/favicon.svg'), true);
-		assert.equal(isPublicPath('/about'), true);
-		assert.equal(isPublicPath('/privacy'), true);
-		assert.equal(isPublicPath('/terms/__data.json'), true);
+		// The public site left the console (spec-console-embedded §4.4): its old paths need a session like any page.
+		assert.equal(isPublicPath('/about'), false);
+		assert.equal(isPublicPath('/privacy'), false);
+		assert.equal(isPublicPath('/terms/__data.json'), false);
 		assert.equal(isPublicPath('/account'), false);
 		assert.equal(isPublicPath('/hosts/x'), false);
 		assert.equal(isPublicPath('/aboutx'), false);

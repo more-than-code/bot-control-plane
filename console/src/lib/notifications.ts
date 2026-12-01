@@ -1,12 +1,13 @@
 /**
- * The header bell (spec-header-org-project-bell §3.2): its accessible name and the console route it reads.
- * The browser calls only the console route `/notifications`, never the API.
+ * The header bell (spec-header-org-project-bell §3.2): its accessible name and the `/v1` paths it reads and marks
+ * through `$lib/api` (spec-console-embedded §9 PR 6b).
  */
 import type { Notification, NotificationList, ProblemKind } from './api-types';
 import { formatAgo, formatWhen } from './format';
 
-/** The console route the bell reads (GET) and marks read through (POST). */
-export const NOTIFICATIONS_ROUTE = '/notifications';
+/** The bell's list (GET) and its read marks (POST), api-v1 v1.37 items 1 and 2. */
+export const NOTIFICATIONS_PATH = '/v1/me/notifications';
+export const NOTIFICATIONS_READ_PATH = '/v1/me/notifications/read';
 
 export const NOTIFICATIONS_ERROR = 'Notifications could not be loaded.';
 
@@ -98,14 +99,6 @@ export function rowTime(item: Notification, now: number = Date.now()): string {
 /** The hover text of a bell row's time: the release date for a date-only release, else the full time in `timeZone`. */
 export function rowTitle(item: Notification, timeZone?: string): string | undefined {
 	return releaseDateOnly(item) ? releaseDateTitle(item) : formatWhen(item.at, timeZone);
-}
-
-/** The list the console route answers, or null for anything else (the bell then shows its error line). */
-export function readNotificationList(value: unknown): NotificationList | null {
-	if (value == null || typeof value !== 'object' || Array.isArray(value)) return null;
-	const record = value as Record<string, unknown>;
-	if (!Array.isArray(record.items) || typeof record.unread !== 'number') return null;
-	return value as NotificationList;
 }
 
 /** The read request body: one key from a row click, or every item from "Mark all read". */

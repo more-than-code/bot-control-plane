@@ -255,12 +255,15 @@ release that still had it, or rebuild that console image from its tag.
 4. Console: the project page (the largest: about 940 lines of actions), and
    these amendments.
 5. Console: hosts and orgs pages.
-6. Console, in two PRs (A6). 6a: the request pages (fill, fill-file,
-   connect, invite, device, OAuth consent) and open requests. 6b: the shell
-   (layout data from `/v1/me` in the browser), sign-in, sign-out, the GitHub
-   callback page (A2), notifications and theme. Removes `(site)`.
-7. Console: static adapter (`ssr = false`, `kit.csp`), then remove
-   `adapter-node`, `hooks.server.ts`, the pass-through and `src/lib/server`.
+6. Console, in three PRs (A6). 6a: the request pages (fill, fill-file,
+   connect, invite, device, OAuth consent) and open requests. 6b: removes
+   `(site)`; What's new and the bell (notifications) in the browser. 6c: the
+   GitHub callback page (A2), with Connect GitHub and the connect page's
+   Continue in the browser.
+7. Console: the shell (layout data from `/v1/me` in the browser), sign-in,
+   sign-out and the theme cookie (D6), with the static adapter (`ssr = false`,
+   `kit.csp`); then remove `adapter-node`, `hooks.server.ts`, the
+   pass-through and `src/lib/server`.
 8. Server image builds the console in (Dockerfile; `release.yml` keeps both
    images for the overlap). Tier 3, reviewed.
 9. Ops cutover (Caddy), then one release later: remove the console image,
@@ -346,8 +349,18 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   small pages rather than the static adapter and the shell; the shell,
   sign-in, sign-out, notifications and the `(site)` removal move to PR 6, and
   the static adapter and the removal of the Node parts become PR 7. The
-  later PRs are renumbered. PR 6 is split in two for review: 6a the request
-  pages, 6b the shell and the rest.
+  later PRs are renumbered. PR 6 is split for review: 6a the request pages, 6b
+  the `(site)` removal, What's new and the bell, 6c the GitHub callback. The
+  shell, sign-in, sign-out and the theme move to PR 7: on the Node console
+  the hook loads the session, gates every page and writes the theme marker
+  while it renders, and sign-in and sign-out need the API's browser routes
+  (§4.2), which only the embedded console has; they change together with
+  `ssr = false`. Two points for PR 7: the static console cannot read the
+  retired `bot_seen_version` cookie that the Node root layout imports once,
+  so PR 7 drops that import (a browser that never loaded a page since v1.37
+  sees its old release items unread once); and today's `bot_theme` cookie is
+  HttpOnly, which stops `document.cookie` from replacing it (D6), so PR 7
+  must clear or rename it.
 
 - **A7, shared page code (PR 4; Joe chose it 2026-12-01).** Rev 1 §4.4 rewrites each server load and
   action for the browser. PR 4 instead moves the project page's load and
@@ -365,4 +378,4 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   messages and redirects run in both places, the existing tests keep testing
   them, and a page is ported by moving its file rather than rewriting it.
   `connectGitHub` (and the connect page's Continue) stays a server action
-  until A2's console callback page (PR 6b). PR 7 removes the Node transport with `lib/server`.
+  until A2's console callback page (PR 6c). PR 7 removes the Node transport with `lib/server`.
