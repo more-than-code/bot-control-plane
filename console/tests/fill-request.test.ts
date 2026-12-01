@@ -5,7 +5,7 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { FILL_TEXT, fillBody, fillView, isValueRequestId, lineBreakCheck, parseFillRequest, withoutValue } from '../src/lib/fill-request.ts';
 import { safeNext } from '../src/lib/server/session.ts';
-import { actions, load } from '../src/routes/fill/[id]/+page.server.ts';
+import { actions, load } from '../src/lib/fill-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 

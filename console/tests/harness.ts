@@ -213,13 +213,20 @@ export function runClientAction(
 	for (const [key, value] of Object.entries(input.form ?? {})) formData.append(key, value);
 	const action = actions[name];
 	if (!action) throw new Error(`no client action ${name}`);
-	return action({ formData, params: input.params ?? {}, url: new URL(input.url), data: { orgs: input.orgs ?? [] } });
+	return action({ formData, params: input.params ?? {}, url: new URL(input.url), data: { user: { id: USER.id, name: USER.name, avatarUrl: null }, orgs: input.orgs ?? [] } });
 }
 
 /** Runs a universal (+page.ts) load with the layout data its parent() gives. */
 export function runPageLoad<T>(
 	load: (event: never) => T,
-	input: { url: string; user?: User | null; orgs?: Org[]; projects?: Project[]; params?: Record<string, string> }
+	input: {
+		url: string;
+		user?: User | null;
+		orgs?: Org[];
+		projects?: Project[];
+		params?: Record<string, string>;
+		setHeaders?: (headers: Record<string, string>) => void;
+	}
 ): T {
 	const user = input.user === undefined ? USER : input.user;
 	const event = {
@@ -229,7 +236,7 @@ export function runPageLoad<T>(
 		parent: async () => ({ user: user ? { id: user.id, name: user.name, avatarUrl: null } : null, orgs: input.orgs ?? [], projects: input.projects ?? [] }),
 		depends() {},
 		untrack: <V>(fn: () => V) => fn(),
-		setHeaders() {},
+		setHeaders: input.setHeaders ?? (() => {}),
 		route: { id: null },
 		data: null
 	};

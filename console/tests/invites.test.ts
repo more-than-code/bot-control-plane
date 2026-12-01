@@ -8,7 +8,7 @@ import { handle } from '../src/hooks.server.ts';
 import { parseCreatedInvite, parseInvite, parseInviteAccept, parseInviteLookup } from '../src/lib/server/shape.ts';
 import { safeNext } from '../src/lib/server/session.ts';
 import { acceptedInviteUrl } from '../src/lib/server/validate.ts';
-import { actions as inviteActions, load as inviteLoad } from '../src/routes/invite/[token]/+page.server.ts';
+import { actions as inviteActions, load as inviteLoad } from '../src/lib/invite-page.ts';
 import InvitePage from '../src/routes/invite/[token]/+page.svelte';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
@@ -640,7 +640,7 @@ describe('project invite links', { concurrency: false }, () => {
 		assert.equal(html.includes(INVITE), false);
 		const source = readFileSync(new URL('../src/routes/invite/[token]/+page.svelte', import.meta.url), 'utf8');
 		assert.match(source, /use:enhance/);
-		const server = readFileSync(new URL('../src/routes/invite/[token]/+page.server.ts', import.meta.url), 'utf8');
+		const server = readFileSync(new URL('../src/lib/invite-page.ts', import.meta.url), 'utf8');
 		assert.match(server, /\/v1\/invites\/lookup/);
 		assert.equal(server.includes("apiFetch(event, '/v1/invites/accept'"), true);
 		const loadSource = server.slice(0, server.indexOf('export const actions'));

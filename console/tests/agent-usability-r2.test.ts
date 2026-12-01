@@ -25,10 +25,10 @@ import {
 	snippetHostLabel
 } from '../src/lib/settings-auto.ts';
 import { parseEnvSet, parseEnvSetList, parseImageSpec } from '../src/lib/server/shape.ts';
-import { actions as fillActions, load as fillLoad } from '../src/routes/fill/[id]/+page.server.ts';
-import { load as fileLoad } from '../src/routes/fill-file/[id]/+page.server.ts';
+import { actions as fillActions, load as fillLoad } from '../src/lib/fill-page.ts';
+import { load as fileLoad } from '../src/lib/fill-file-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
-import { load as requestsLoad } from '../src/routes/requests/+page.server.ts';
+import { load as requestsLoad } from '../src/lib/requests-page.ts';
 import RequestsPage from '../src/routes/requests/+page.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';

@@ -7,7 +7,7 @@ import { GET } from '../src/routes/auth/google/callback/+server.ts';
 import { load as layoutLoad } from '../src/routes/+layout.server.ts';
 import { actions as signInActions, load as signInLoad } from '../src/routes/signin/+page.server.ts';
 import { actions as signOutActions } from '../src/routes/signout/+page.server.ts';
-import { actions as deviceActions, load as deviceLoad } from '../src/routes/device/+page.server.ts';
+import { actions as deviceActions, load as deviceLoad } from '../src/lib/device-page.ts';
 import { load as projectsLoad } from '../src/routes/projects/+page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import { buttonVariants } from '../src/lib/components/ui/button/index.ts';

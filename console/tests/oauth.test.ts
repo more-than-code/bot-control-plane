@@ -10,7 +10,7 @@ import { consentRedirect } from '../src/lib/server/validate.ts';
 import { accountAppsActions } from '../src/lib/actions/account-apps.ts';
 import { load as appLoad } from '../src/routes/account/apps/+page.ts';
 import AppsPage from '../src/routes/account/apps/+page.svelte';
-import { actions as consentActions, load as consentLoad } from '../src/routes/oauth/consent/+page.server.ts';
+import { actions as consentActions, load as consentLoad } from '../src/lib/consent-page.ts';
 import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, runClientAction, runPageLoad, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';

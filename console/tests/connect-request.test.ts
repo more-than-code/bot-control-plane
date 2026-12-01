@@ -6,7 +6,7 @@ import { GITHUB_NOTES } from '../src/lib/settings-auto.ts';
 import { CONNECT_TEXT, connectedText, connectView, isConnectRequestId, parseConnectRequest, replaceNote } from '../src/lib/connect-request.ts';
 import { safeNext } from '../src/lib/server/session.ts';
 import { GET as githubCallback } from '../src/routes/auth/github/callback/+server.ts';
-import { actions, load } from '../src/routes/connect/[id]/+page.server.ts';
+import { actions, load } from '../src/lib/connect-page.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';

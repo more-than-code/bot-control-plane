@@ -255,9 +255,10 @@ release that still had it, or rebuild that console image from its tag.
 4. Console: the project page (the largest: about 940 lines of actions), and
    these amendments.
 5. Console: hosts and orgs pages.
-6. Console: request pages (fill, fill-file, connect, invite, device, OAuth
-   consent), the shell (layout data from `/v1/me` in the browser), sign-in,
-   sign-out and notifications. Removes `(site)`.
+6. Console, in two PRs (A6). 6a: the request pages (fill, fill-file,
+   connect, invite, device, OAuth consent) and open requests. 6b: the shell
+   (layout data from `/v1/me` in the browser), sign-in, sign-out, the GitHub
+   callback page (A2), notifications and theme. Removes `(site)`.
 7. Console: static adapter (`ssr = false`, `kit.csp`), then remove
    `adapter-node`, `hooks.server.ts`, the pass-through and `src/lib/server`.
 8. Server image builds the console in (Dockerfile; `release.yml` keeps both
@@ -345,7 +346,8 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   small pages rather than the static adapter and the shell; the shell,
   sign-in, sign-out, notifications and the `(site)` removal move to PR 6, and
   the static adapter and the removal of the Node parts become PR 7. The
-  later PRs are renumbered.
+  later PRs are renumbered. PR 6 is split in two for review: 6a the request
+  pages, 6b the shell and the rest.
 
 - **A7, shared page code (PR 4; Joe chose it 2026-12-01).** Rev 1 §4.4 rewrites each server load and
   action for the browser. PR 4 instead moves the project page's load and
@@ -362,5 +364,5 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   `redirect` or `error` become the client action's result. The same checks,
   messages and redirects run in both places, the existing tests keep testing
   them, and a page is ported by moving its file rather than rewriting it.
-  `connectGitHub` stays a server action until A2's console callback page
-  (PR 6). PR 7 removes the Node transport with `lib/server`.
+  `connectGitHub` (and the connect page's Continue) stays a server action
+  until A2's console callback page (PR 6b). PR 7 removes the Node transport with `lib/server`.

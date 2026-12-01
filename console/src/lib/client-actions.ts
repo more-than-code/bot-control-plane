@@ -5,6 +5,7 @@ import { hostActions } from './actions/host';
 import { orgActions } from './actions/org';
 import { projectActions } from './actions/project';
 import { projectsActions } from './actions/projects';
+import { connectActions, consentActions, deviceActions, fillActions, fillFileActions, inviteActions } from './actions/request-pages';
 
 /**
  * Form actions that run in the browser (spec-console-embedded §4.4). Each entry is a route, as SvelteKit writes it
@@ -16,7 +17,13 @@ const ROUTES: Array<[route: string, actions: Record<string, ClientAction>]> = [
 	['/projects/[id]', projectActions],
 	['/hosts/[id]', hostActions],
 	['/orgs/[id]', orgActions],
-	['/account/apps', accountAppsActions]
+	['/account/apps', accountAppsActions],
+	['/oauth/consent', consentActions],
+	['/device', deviceActions],
+	['/invite/[token]', inviteActions],
+	['/connect/[id]', connectActions],
+	['/fill/[id]', fillActions],
+	['/fill-file/[id]', fillFileActions]
 ];
 
 /** The route's params when pathname matches it (`[name]` takes one non-empty segment), else null. */
