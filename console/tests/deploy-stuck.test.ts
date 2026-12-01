@@ -22,7 +22,7 @@ import { hasRunningConflict, reuseIdempotencyKey } from '../src/lib/catalog.ts';
 import { parseDeployPayload, parseImageDeploy, parseImageDeployList } from '../src/lib/server/shape.ts';
 import type { ImageDeployState } from '../src/lib/project-action.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 

@@ -30,7 +30,7 @@ import { load as fileLoad } from '../src/routes/fill-file/[id]/+page.server.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
 import { load as requestsLoad } from '../src/routes/requests/+page.server.ts';
 import RequestsPage from '../src/routes/requests/+page.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import NetworksCard from '../src/routes/projects/[id]/NetworksCard.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';

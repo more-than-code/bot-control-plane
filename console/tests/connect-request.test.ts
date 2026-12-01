@@ -8,7 +8,7 @@ import { safeNext } from '../src/lib/server/session.ts';
 import { GET as githubCallback } from '../src/routes/auth/github/callback/+server.ts';
 import { actions, load } from '../src/routes/connect/[id]/+page.server.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 
 // api-v1 v1.31 items 4–7, spec-settings-automatic §3.6.

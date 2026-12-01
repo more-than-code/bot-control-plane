@@ -20,7 +20,7 @@ import {
 import { parseHostPrograms, parseImageDeploy, parseImageSpec } from '../src/lib/server/shape.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';

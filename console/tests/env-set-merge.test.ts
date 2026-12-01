@@ -7,7 +7,7 @@ import type { EnvSet } from '../src/lib/api-types.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import { failureMessage, savedVariablesNote } from '../src/routes/projects/[id]/env-set-panel.ts';
 import { addTabFailed, closeAddVariables, initialAddDraft, initialAddVariables, pasteTabFailed, settleMerge, switchAddTab } from '../src/routes/projects/[id]/env-add-variable.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 

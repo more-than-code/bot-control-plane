@@ -16,7 +16,7 @@ import { actions as orgActions, load as orgLoad } from '../src/routes/orgs/[id]/
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
 import OrgSettingsSection from '../src/routes/orgs/[id]/OrgSettingsSection.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
 import type { Host, OrgMember } from '../src/lib/api-types.ts';
 import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';

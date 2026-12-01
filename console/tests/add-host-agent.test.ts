@@ -4,7 +4,7 @@ import { ENROL_WAIT_MS, agentPrompt, createEnrolPoller, enrolStatus, type EnrolS
 import type { VisibilityDoc } from '../src/lib/visibility.ts';
 import type { CreatedJoin, Host, JoinToken } from '../src/lib/api-types.ts';
 import { parseCreatedJoin } from '../src/lib/server/shape.ts';
-import { load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { load as projectLoad } from '../src/lib/project-page.ts';
 import { JOIN, PROJECT, USER, envelope, fakeEvent, installFetch, restoreEnv, useApi } from './harness.ts';
 
 const TOKEN_ID = '00000000-0000-4000-8000-000000000070';

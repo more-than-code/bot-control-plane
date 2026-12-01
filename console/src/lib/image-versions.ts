@@ -159,8 +159,8 @@ export function splitStale(items: readonly ImageVersion[]): { current: ImageVers
 }
 
 export type VersionsReadDeps = {
-	fetch: typeof fetch;
-	deserialize: (text: string) => ActionResult;
+	/** Posts a form action and returns its result: `$lib/forms` `postAction` (a client action, else the server action). */
+	post: (action: string, body: FormData, signal?: AbortSignal) => Promise<ActionResult>;
 	/** The `catalogImageVersions` action URL. */
 	action: string;
 	origin: string;
@@ -169,21 +169,15 @@ export type VersionsReadDeps = {
 export type VersionsRead = { kind: 'state'; state: VersionsState } | { kind: 'redirect'; path: string };
 
 /**
- * Reads the versions by posting the `catalogImageVersions` action with `fetch`: only the action runs, so the page
- * load does not re-run. The server calls the API; the browser never does. Never rejects.
+ * Reads the versions by posting the `catalogImageVersions` action: only the action runs, so the page
+ * load does not re-run. The action calls the API (in the browser once the page is ported). Never rejects.
  */
 export async function readImageVersions(deps: VersionsReadDeps, image: string, signal?: AbortSignal): Promise<VersionsRead> {
 	const failed = (message: string): VersionsRead => ({ kind: 'state', state: { state: 'failed', message } });
 	try {
 		const body = new FormData();
 		body.set('image', image);
-		const response = await deps.fetch(deps.action, {
-			method: 'POST',
-			body,
-			headers: { accept: 'application/json', 'x-sveltekit-action': 'true' },
-			signal
-		});
-		const result = deps.deserialize(await response.text());
+		const result = await deps.post(deps.action, body, signal);
 		if (result.type === 'redirect') {
 			const path = sameOriginPath(result.location, deps.origin);
 			return path == null ? failed(VERSIONS_FAILED) : { kind: 'redirect', path };

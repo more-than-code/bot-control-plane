@@ -2,6 +2,8 @@ import type { Org, Project, User } from '$lib/api-types';
 import { env } from '$env/dynamic/private';
 import type { ActionResult, RequestEvent } from '@sveltejs/kit';
 import type { ClientAction } from '$lib/action-result';
+import type { ApiTransport } from '$lib/request-api';
+import { serverApi } from '$lib/server/api';
 
 export const CONSOLE_ORIGIN = 'http://console.example';
 
@@ -160,7 +162,8 @@ export function fakeEvent(input: {
 			user: input.user ?? null,
 			projects: input.projects ?? [],
 			orgs: input.orgs ?? [],
-			sessionUnavailable: false
+			sessionUnavailable: false,
+			api: undefined as ApiTransport | undefined
 		},
 		cookies: {
 			get(name: string) {
@@ -192,6 +195,7 @@ export function fakeEvent(input: {
 		platform: undefined,
 		isRemoteRequest: false
 	};
+	event.locals.api = serverApi(event as unknown as RequestEvent);
 	return { event: event as unknown as RequestEvent, jar, sets };
 }
 
@@ -230,4 +234,15 @@ export function runPageLoad<T>(
 		data: null
 	};
 	return load(event as never);
+}
+
+/** A `post` dependency ($lib/forms `postAction`'s shape) built on a test fetch and decoder, as the server-action path posts. */
+export function postViaFetch(
+	fetchFn: (url: string, init: RequestInit) => Promise<Response>,
+	decode: (text: string) => ActionResult
+): (action: string, body: FormData, signal?: AbortSignal) => Promise<ActionResult> {
+	return async (action, body, signal) => {
+		const response = await fetchFn(action, { method: 'POST', body, headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }, signal });
+		return decode(await response.text());
+	};
 }

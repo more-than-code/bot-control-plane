@@ -47,7 +47,7 @@ import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte'
 import FileViewBody from '../src/routes/projects/[id]/FileViewBody.svelte';
 import ProjectFileForm from '../src/routes/projects/[id]/ProjectFileForm.svelte';
 import RegistryForm from '../src/routes/projects/[id]/RegistryForm.svelte';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import {
 	imageAuxFormSettle,
 	imageDialogReveal,

@@ -1,6 +1,7 @@
 import type { ActionResult } from '@sveltejs/kit';
 import type { ClientAction } from './action-result';
 import { accountAppsActions } from './actions/account-apps';
+import { projectActions } from './actions/project';
 import { projectsActions } from './actions/projects';
 
 /**
@@ -10,6 +11,7 @@ import { projectsActions } from './actions/projects';
  */
 const ROUTES: Array<[route: string, actions: Record<string, ClientAction>]> = [
 	['/projects', projectsActions],
+	['/projects/[id]', projectActions],
 	['/account/apps', accountAppsActions]
 ];
 

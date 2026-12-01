@@ -4,7 +4,8 @@ Status: rev 1, approved by Joe 2026-12-01 ("yes", all six recommendations,
 D1–D6 as marked). §12 holds amendments: A1–A3, found while building PR 2,
 narrow the design and change no decision; A4–A6 record how PR 3 (#60) departed
 from §4.4 and §9, which Joe accepted on 2026-12-01 when #60 merged, on the
-condition that they are written here. Tier 3: it changes the api-v1
+condition that they are written here. A7 is a further departure, made in PR 4
+and named in that PR for Joe's review. Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
@@ -345,3 +346,21 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   sign-in, sign-out, notifications and the `(site)` removal move to PR 6, and
   the static adapter and the removal of the Node parts become PR 7. The
   later PRs are renumbered.
+
+- **A7, shared page code (PR 4).** Rev 1 §4.4 rewrites each server load and
+  action for the browser. PR 4 instead moves the project page's load and
+  actions, and the action helpers they use (`lib/server/catalog-actions`,
+  `image-actions`, `edge-actions`, `settings-auto`, `image-versions`,
+  `access-actions`), unchanged into `src/lib/` (`$lib/project-page`,
+  `$lib/actions/*`), and runs them in the browser against a small event
+  (`$lib/browser-event`: url, params, the form data, the layout's user, orgs
+  and projects as `locals`). The code reaches the API only through
+  `$lib/request-api` `apiFetch(event, …)`, which calls `event.locals.api`: in
+  the browser that is `$lib/api` on the page's own origin; on the Node
+  console (unported pages, and the tests) it is `lib/server/api.ts`
+  `apiFetch`, set in `hooks.server.ts`. A returned `fail`, a thrown
+  `redirect` or `error` become the client action's result. The same checks,
+  messages and redirects run in both places, the existing tests keep testing
+  them, and a page is ported by moving its file rather than rewriting it.
+  `connectGitHub` stays a server action until A2's console callback page
+  (PR 6). PR 7 removes the Node transport with `lib/server`.

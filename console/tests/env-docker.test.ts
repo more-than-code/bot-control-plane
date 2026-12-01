@@ -13,7 +13,7 @@ import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import HealthChecks from '../src/routes/projects/[id]/HealthChecks.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import { initialEnvSetPanel, toggleEnvSet } from '../src/routes/projects/[id]/env-set-panel.ts';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import { renderCopies } from './copies.ts';
@@ -770,8 +770,8 @@ describe('env sets, docker health, and catalog edit', { concurrency: false }, ()
 	});
 
 	test('the plain and secret toggle is gone, and the table shows preview only for a secret', () => {
-		const actions = readFileSync(new URL('../src/lib/server/image-actions.ts', import.meta.url), 'utf8');
-		const page = readFileSync(new URL('../src/routes/projects/[id]/+page.server.ts', import.meta.url), 'utf8');
+		const actions = readFileSync(new URL('../src/lib/actions/image-actions.ts', import.meta.url), 'utf8');
+		const page = readFileSync(new URL('../src/lib/project-page.ts', import.meta.url), 'utf8');
 		const settings = readFileSync(new URL('../src/routes/projects/[id]/SettingsSection.svelte', import.meta.url), 'utf8');
 		assert.equal(actions.includes('patchEnvKey'), false);
 		assert.equal(actions.includes('function putEnvKey'), true);

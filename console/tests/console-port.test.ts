@@ -32,7 +32,7 @@ describe('client actions', () => {
 		assert.equal(typeof findClientAction(new URL('http://console.example/projects?/create')), 'function');
 		assert.equal(typeof findClientAction(new URL('http://console.example/account/apps?/revoke')), 'function');
 		// Not ported yet: the form posts to its server action.
-		assert.equal(findClientAction(new URL(`http://console.example/projects/${PROJECT.id}?/createToken`)), null);
+		assert.equal(findClientAction(new URL(`http://console.example/hosts/${PROJECT.id}?/rename`)), null);
 		// A ported route with no such action, or a prototype key.
 		assert.equal(findClientAction(new URL('http://console.example/projects?/nope')), null);
 		assert.equal(findClientAction(new URL('http://console.example/projects?/constructor')), null);
@@ -148,5 +148,63 @@ describe('Node console /v1 pass-through', () => {
 		assert.equal(response.status, 200);
 		assert.equal(response.headers.get('cache-control'), 'no-store');
 		assert.equal(calls.length, 0);
+	});
+});
+
+describe('shared page code in the browser (spec §12 A7)', () => {
+	test('a shared action runs through $lib/api: fail, redirect and success become action results', async () => {
+		const { actions } = await import('../src/lib/project-page.ts');
+		const { fromEventActions } = await import('../src/lib/browser-event.ts');
+		const client = fromEventActions({ rename: actions.rename!, addMember: actions.addMember! });
+		const url = new URL(`http://console.example/projects/${PROJECT.id}?tab=settings&/rename`);
+		const data = { user: { id: PROJECT.id, name: 'Ada', avatarUrl: null }, orgs: [ORG], projects: [PROJECT] };
+
+		const calls = installFetch(() => envelope(null));
+		const form = new FormData();
+		form.set('name', 'Lab two');
+		const renamed = await client.rename!({ formData: form, params: { id: PROJECT.id }, url, data });
+		assert.equal(renamed.type, 'redirect');
+		assert.equal(calls[0]?.url.href, `http://console.example/v1/projects/${PROJECT.id}`);
+		assert.equal(calls[0]?.method, 'PATCH');
+		assert.equal(calls[0]?.authorization, null);
+		assert.equal(calls[0]?.headers.get('x-deploybot-console'), '1');
+		assert.equal(calls[0]?.body, JSON.stringify({ name: 'Lab two' }));
+
+		const empty = new FormData();
+		const refused = await client.rename!({ formData: empty, params: { id: PROJECT.id }, url, data });
+		assert.equal(refused.type, 'failure');
+		assert.equal(refused.type === 'failure' && refused.status, 400);
+
+		installFetch(() => envelope(null, 401, 'unauthorized', 'Sign in required.'));
+		const member = new FormData();
+		member.set('email', 'bo@example.com');
+		member.set('role', 'viewer');
+		const signedOut = await client.addMember!({ formData: member, params: { id: PROJECT.id }, url, data });
+		assert.deepEqual(signedOut, { type: 'redirect', status: 303, location: `/signin?next=${encodeURIComponent(`/projects/${PROJECT.id}?tab=settings`)}` });
+	});
+
+	test('the project page registers every shared action but Connect GitHub', async () => {
+		const { projectActions } = await import('../src/lib/actions/project.ts');
+		const { actions } = await import('../src/lib/project-page.ts');
+		assert.deepEqual(Object.keys(projectActions).sort(), Object.keys(actions).filter((name) => name !== 'connectGitHub').sort());
+		assert.equal(findClientAction(new URL(`http://console.example/projects/${PROJECT.id}?/connectGitHub`)), null);
+		assert.equal(typeof findClientAction(new URL(`http://console.example/projects/${PROJECT.id}?/catalogDeploy`)), 'function');
+	});
+
+	test('the project page loads through /v1 on its own origin', async () => {
+		const { load } = await import('../src/routes/projects/[id]/+page.ts');
+		const calls = installFetch((call) => {
+			if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope(PROJECT);
+			return envelope({ items: [], next_cursor: null });
+		});
+		const data = pageData(await runPageLoad(load, { url: `http://console.example/projects/${PROJECT.id}?tab=members`, params: { id: PROJECT.id }, orgs: [ORG], projects: [PROJECT] }));
+		assert.equal(data.project?.id, PROJECT.id);
+		assert.equal(data.tab, 'members');
+		assert.equal(data.canAdmin, true);
+		assert.ok(calls.length >= 2);
+		for (const call of calls) {
+			assert.equal(call.url.origin, 'http://console.example');
+			assert.equal(call.authorization, null);
+		}
 	});
 });

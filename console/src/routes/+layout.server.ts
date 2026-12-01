@@ -18,7 +18,9 @@ export const load: LayoutServerLoad = async (event) => {
 				id: project.id,
 				name: project.name,
 				org_id: project.org_id,
-				org_name: project.org_name ?? null
+				org_name: project.org_name ?? null,
+				// The project page's role checks read it in the browser (spec-console-embedded §9 PR 4).
+				role: project.role
 			}))
 		: [];
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.

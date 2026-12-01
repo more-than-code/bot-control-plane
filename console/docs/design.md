@@ -27,7 +27,9 @@ The console is being ported page by page to run in the browser, then built with 
 - On the Node console, the browser's `/v1` is `src/routes/v1/[...path]/+server.ts` (`passThrough` in `lib/server/api.ts`). It forwards the call with the cookie as the bearer and enforces the API's cookie-write rule: header `X-Deploybot-Console: 1`, `Origin` equal to the console's origin, and `Sec-Fetch-Site` absent or `same-origin`. `hooks.server.ts` sends `/v1/` there without loading `/v1/me`. On the embedded console the same path is the API.
 - Pure modules moved out of `lib/server` (`shape`, `roles`, `form`, `validate`, `safe-next`, `api-envelope`); the old paths are shims that go with `lib/server`.
 
-Ported so far: `/projects` and `/account/apps`.
+- A larger page keeps its load and actions as shared code written against a SvelteKit-style event (spec §12 A7): `$lib/project-page` and the helpers in `$lib/actions/` call `apiFetch(event, …)` from `$lib/request-api`, which uses `event.locals.api`. `hooks.server.ts` sets it to the Node console's bearer call (`serverApi`); in the browser `$lib/browser-event` builds the event with `$lib/api` and `fromEventActions` turns the actions into client actions. Dialogs that post an action themselves use `postAction` (`post` in `permissions-read`, `image-versions` and `logs-load`).
+
+Ported so far: `/projects`, `/account/apps` and `/projects/[id]` (all but Connect GitHub, which posts natively to its server action until the GitHub callback is a console page).
 
 ## Auth (BFF)
 

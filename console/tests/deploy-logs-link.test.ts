@@ -20,7 +20,7 @@ import { openOnRequest } from '../src/lib/log-view.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import LogsDrawer from '../src/routes/projects/[id]/LogsDrawer.svelte';
 import { actionUrlFrom, backTo, onPlainClick } from '../src/lib/url.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { imageCatalogEntry, renderCopies } from './copies.ts';
 import { replaceState, replaceStateCalls } from './stubs/app-navigation.ts';

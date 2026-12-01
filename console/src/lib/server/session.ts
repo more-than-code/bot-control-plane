@@ -3,7 +3,8 @@ import { logicalPath, safeNext } from '../safe-next';
 // safeNext, signinLocation and logicalPath moved to $lib/safe-next (spec-console-embedded §4.4).
 export { logicalPath, safeNext, signinLocation } from '../safe-next';
 
-export const SESSION_COOKIE = 'bot_session';
+export { SESSION_COOKIE } from '../redact';
+import { SESSION_COOKIE } from '../redact';
 export const OAUTH_COOKIE = 'bot_oauth';
 export const SESSION_MAX_AGE = 604800;
 export const OAUTH_MAX_AGE = 600;

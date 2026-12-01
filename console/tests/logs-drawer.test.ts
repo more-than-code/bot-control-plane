@@ -23,9 +23,9 @@ import type { CatalogRunState } from '../src/lib/project-action.ts';
 import type { ServiceControls } from '../src/lib/service-actions.ts';
 import { parseImageLogs, parseProcessSample, parseProgramLogs } from '../src/lib/server/shape.ts';
 import type { VisibilityDoc } from '../src/lib/visibility.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import ServiceRowActions from '../src/routes/projects/[id]/ServiceRowActions.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, postViaFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-000000000020';
@@ -364,8 +364,7 @@ function loader(honourAbort = true) {
 	const gone: string[] = [];
 	const views: LogsView[] = [];
 	const logs = new LogsLoader({
-		fetch: fetcher.fn,
-		deserialize: (text) => JSON.parse(text) as ActionResult,
+		post: postViaFetch(fetcher.fn as (url: string, init: RequestInit) => Promise<Response>, (text) => JSON.parse(text) as ActionResult),
 		goto: async (path) => {
 			gone.push(path);
 		},
@@ -622,7 +621,7 @@ describe('Logs drawer', () => {
 
 	test('the drawer wires the loader, Live, Refresh, the regions and focus', () => {
 		const drawer = source('LogsDrawer.svelte');
-		assert.match(drawer, /new LogsLoader\(\{\s*fetch,\s*deserialize,\s*goto,\s*origin: location\.origin/);
+		assert.match(drawer, /new LogsLoader\(\{\s*post: postAction,\s*goto,\s*origin: location\.origin/);
 		assert.match(drawer, />\{text\}<\/pre>/);
 		assert.equal(drawer.includes('{@html'), false);
 		// Live has one owner: shown one way, changed in the handler and by the poller's end.

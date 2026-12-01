@@ -30,7 +30,7 @@ import { actions as hostActions } from '../src/routes/hosts/[id]/+page.server.ts
 import OrgDomainsSection from '../src/routes/orgs/[id]/OrgDomainsSection.svelte';
 import { actions as orgActions, load as orgLoad } from '../src/routes/orgs/[id]/+page.server.ts';
 import EntryRoutes from '../src/routes/projects/[id]/EntryRoutes.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { page, setPageUrl } from './stubs/app-state.ts';
 
