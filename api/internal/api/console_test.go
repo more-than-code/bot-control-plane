@@ -238,6 +238,10 @@ func TestConsoleSignIn(t *testing.T) {
 	if gotRedirect != "" {
 		t.Fatal("start ran without the CSRF header")
 	}
+	// An anonymous refusal writes no audit row (review of #59).
+	if n := countAction(k.mem.AllAudits(), audit.ActionConsoleCSRFDenied); n != 0 {
+		t.Fatalf("anonymous refusal audited: %d", n)
+	}
 	rec := k.do("POST", "/auth/signin", `{"next":"/hosts?x=1"}`, csrfOK())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("signin: %d %s", rec.Code, rec.Body.String())

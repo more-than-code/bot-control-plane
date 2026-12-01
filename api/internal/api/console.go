@@ -104,8 +104,14 @@ func (s *Server) consoleWriteAllowed(r *http.Request) bool {
 	return true
 }
 
-// refuseCSRF answers 403 and audits the refusal. actor may be nil.
+// refuseCSRF answers 403. A refusal with a signed-in actor is audited; one
+// without (the /auth routes) is not, so anonymous posts cannot fill the
+// audit log.
 func (s *Server) refuseCSRF(w http.ResponseWriter, r *http.Request, actor *store.User, pattern string) {
+	if actor == nil {
+		writeCode(w, "forbidden", "forbidden")
+		return
+	}
 	code := "forbidden"
 	row := store.AuditRow{
 		Via:       audit.ViaConsole,
@@ -114,9 +120,7 @@ func (s *Server) refuseCSRF(w http.ResponseWriter, r *http.Request, actor *store
 		ErrorCode: &code,
 		Detail:    map[string]any{"route": pattern},
 	}
-	if actor != nil {
-		row.ActorUserID = idPtr(actor.ID)
-	}
+	row.ActorUserID = idPtr(actor.ID)
 	s.Audit.Record(r.Context(), row)
 	writeCode(w, "forbidden", "forbidden")
 }

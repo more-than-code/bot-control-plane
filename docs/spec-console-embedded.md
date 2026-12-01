@@ -114,7 +114,7 @@ They are what the console's `+server.ts` and sign-in actions do today:
 
 | Route | Does |
 |---|---|
-| `POST /auth/signin` (`next`) | Calls the Google start, sets `bot_oauth` (`state`, `next`; 10 min, Lax, HttpOnly), answers `{authorize_url}` checked against `BOT_API_OAUTH_AUTHORIZE_HOSTS`. CSRF rule applies. |
+| `POST /auth/signin` (`next`) | Calls the Google start, sets `bot_oauth` (`state`, `next`; 10 min, Lax, HttpOnly), answers `{authorize_url}` (the API builds it, so the console's `BOT_API_OAUTH_AUTHORIZE_HOSTS` check is not needed). CSRF rule applies. |
 | `GET /auth/google/callback` | Checks `state` against `bot_oauth` (constant time), deletes it, exchanges the code (`redirect_uri` = console origin), sets `bot_session`, 303 to the safe `next`. Errors: a plain 400 page, never API text. |
 | `POST /auth/signout` | Revokes the session (`/v1/auth/signout`), clears the cookie. Works when `/v1/me` is down. |
 | everything else that is not `/v1`, `/oauth`, `/agent`, `/hooks`, `/health` | The embedded files: `/_app/immutable/*` with `cache-control: public, max-age=31536000, immutable`; any other path is the fallback page with `no-store`. |
