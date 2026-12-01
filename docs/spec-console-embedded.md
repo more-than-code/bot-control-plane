@@ -1,6 +1,7 @@
 # The console served by the API (one binary, no Node)
 
-Status: rev 1, draft for Joe's approval. Tier 3: it changes the api-v1
+Status: rev 1, approved by Joe 2026-12-01 ("yes", all six recommendations,
+D1–D6 as marked). Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
