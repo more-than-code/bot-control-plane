@@ -6,13 +6,13 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { accessSummary, grantableProjects, missingFromAllowlist } from '../src/lib/host-access.ts';
 import { orgTabOf } from '../src/lib/org-view.ts';
-import { isOrgAdmin, orgRoleOf } from '../src/lib/server/roles.ts';
-import { parseHostAccess, parseJoinToken, parseMe, parseOrg, parseOrgMember, parseProject } from '../src/lib/server/shape.ts';
+import { isOrgAdmin, orgRoleOf } from '../src/lib/roles.ts';
+import { parseHostAccess, parseJoinToken, parseMe, parseOrg, parseOrgMember, parseProject } from '../src/lib/shape.ts';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
 import { actions as orgActions, load as orgLoad } from '../src/lib/org-page.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { projectsActions } from '../src/lib/actions/projects.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, runClientAction, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, runClientAction, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -130,10 +130,8 @@ describe('host access view', () => {
 
 describe('org routes', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('a member sees Projects and Members only; an admin Hosts tab reads org hosts, projects and tokens', async () => {

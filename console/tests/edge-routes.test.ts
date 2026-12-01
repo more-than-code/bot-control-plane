@@ -22,16 +22,16 @@ import {
 	withoutAssignLink
 } from '../src/lib/edge-routes.ts';
 import { checkLabel, parseReadiness } from '../src/lib/settings-auto.ts';
-import { TXT_NOT_FOUND_HINT } from '../src/lib/server/edge-actions.ts';
-import { parseDomainList, parseEdgePlan, parseEdgeRoute, parseHostEdge, parseOrgDomain, parseRouteList } from '../src/lib/server/edge-shape.ts';
-import { parseHostPrograms } from '../src/lib/server/shape.ts';
+import { TXT_NOT_FOUND_HINT } from '../src/lib/actions/edge-actions.ts';
+import { parseDomainList, parseEdgePlan, parseEdgeRoute, parseHostEdge, parseOrgDomain, parseRouteList } from '../src/lib/edge-shape.ts';
+import { parseHostPrograms } from '../src/lib/shape.ts';
 import HostEdgeSection from '../src/routes/hosts/[id]/HostEdgeSection.svelte';
 import { actions as hostActions } from '../src/lib/host-page.ts';
 import OrgDomainsSection from '../src/routes/orgs/[id]/OrgDomainsSection.svelte';
 import { actions as orgActions, load as orgLoad } from '../src/lib/org-page.ts';
 import EntryRoutes from '../src/routes/projects/[id]/EntryRoutes.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER } from './harness.ts';
 import { page, setPageUrl } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000c1';
@@ -261,8 +261,6 @@ describe('v1.35 parsers', () => {
 });
 
 describe('v1.35 actions', () => {
-	before(() => useApi('https://api.test'));
-	after(() => restoreEnv());
 
 	const settings = `http://console.example/orgs/${ORG.id}?tab=settings`;
 

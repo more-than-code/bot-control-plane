@@ -1,7 +1,7 @@
 import { isRecord } from './shape';
 
-// The API's JSON envelope and error, shared by the browser client ($lib/api) and the Node console
-// ($lib/server/api); moved from lib/server/api.ts (spec-console-embedded §4.4).
+// The API's JSON envelope and error for the browser client ($lib/api); moved from lib/server/api.ts
+// (spec-console-embedded §4.4).
 
 export const CODE_STATUS: Record<string, number> = {
 	bad_request: 400,

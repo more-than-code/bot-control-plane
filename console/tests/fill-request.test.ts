@@ -4,10 +4,10 @@ import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { FILL_TEXT, fillBody, fillView, isValueRequestId, lineBreakCheck, parseFillRequest, withoutValue } from '../src/lib/fill-request.ts';
-import { safeNext } from '../src/lib/server/session.ts';
+import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 
 // api-v1 v1.28 items 4–6, spec-env-request-value §3.3 and AC 8.
 
@@ -53,10 +53,8 @@ function htmlOf(loaded: unknown, form: unknown = null): string {
 }
 
 describe('value request fill page', () => {
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('ids, shapes and bodies fail closed', () => {
@@ -98,7 +96,7 @@ describe('value request fill page', () => {
 		const calls = installFetch((call) => {
 			assert.equal(call.method, 'GET');
 			assert.equal(call.url.pathname, `/v1/value-requests/${ID}/fill`);
-			assert.equal(call.authorization, `Bearer ${TOKEN}`);
+			assert.equal(call.authorization, null);
 			return envelope(page({ reason }));
 		});
 		const loaded = data(await load(fillEvent() as never));

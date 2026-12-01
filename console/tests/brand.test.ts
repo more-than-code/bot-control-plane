@@ -12,7 +12,8 @@ test('app.html links the brand icons and manifest, and each file ships in static
 		'brand/favicon-32.png',
 		'brand/favicon-16.png',
 		'brand/apple-touch-icon.png',
-		'manifest.webmanifest'
+		'manifest.webmanifest',
+		'theme-init.js'
 	]);
 	for (const ref of refs) assert.ok(existsSync(new URL(`../static/${ref}`, import.meta.url)), ref);
 	const manifest = JSON.parse(read('static/manifest.webmanifest'));

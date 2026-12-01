@@ -27,9 +27,9 @@ import {
 	type UsedByEntry,
 	type AccessLineState
 } from '../src/lib/settings-auto.ts';
-import { parseRegistry } from '../src/lib/server/shape.ts';
-import { githubConnectOf } from '../src/lib/server/image-actions.ts';
-import { githubRefused } from '../src/lib/server/settings-auto.ts';
+import { parseRegistry } from '../src/lib/shape.ts';
+import { githubConnectOf } from '../src/lib/actions/image-actions.ts';
+import { githubRefused } from '../src/lib/actions/settings-auto.ts';
 import { githubCallback } from '../src/lib/github-callback-page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
@@ -37,7 +37,7 @@ import ReadinessList from '../src/routes/projects/[id]/ReadinessList.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import ImageAccessLine from '../src/routes/projects/[id]/ImageAccessLine.svelte';
 import GitHubConnect from '../src/routes/projects/[id]/GitHubConnect.svelte';
-import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, restoreEnv, TOKEN, useApi, useSessionStorage, USER } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, TOKEN, useSessionStorage, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const originalFetch = globalThis.fetch;
@@ -134,10 +134,8 @@ test('registry rows: source and connected_by, older API is manual', () => {
 });
 
 describe('Connect GitHub routes', { concurrency: false }, () => {
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('Connect GitHub follows the registries list github_connect (both values)', async () => {
@@ -167,7 +165,7 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		assert.deepEqual(redirectOf(err), { status: 303, location: AUTHORIZE });
 		assert.equal(calls[0].method, 'POST');
 		assert.equal(calls[0].url.pathname, `/v1/projects/${PROJECT.id}/registries/github/start`);
-		assert.equal(calls[0].authorization, `Bearer ${TOKEN}`);
+		assert.equal(calls[0].authorization, null);
 		// spec-console-embedded §12 A2: sessionStorage, no cookie.
 		const kept = JSON.parse(storage.items.get('deploybot.github_return') ?? '{}');
 		assert.equal(kept.project, PROJECT.id);
@@ -217,7 +215,7 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		assert.equal(calls.length, 1);
 		assert.equal(calls[0].url.pathname, '/v1/auth/github/callback');
 		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { code: 'abc123', state: STATE });
-		assert.equal(calls[0].authorization, `Bearer ${TOKEN}`);
+		assert.equal(calls[0].authorization, null);
 		assert.equal(left, 0, 'the kept target is taken once');
 	});
 
@@ -387,7 +385,6 @@ describe('Registries card and readiness markup', () => {
 });
 
 test('readiness with a Connect GitHub fix asks the registries list whether the API offers it', async () => {
-	useApi('https://api.test');
 	try {
 		for (const flag of [true, false]) {
 			const calls = installFetch((call) => {
@@ -401,7 +398,6 @@ test('readiness with a Connect GitHub fix asks the registries list whether the A
 		}
 	} finally {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	}
 });
 
@@ -646,7 +642,6 @@ describe('rendered readiness, access line and Used by states', () => {
 });
 
 test('the refused badge checks every ghcr.io repository once', async () => {
-	useApi('https://api.test');
 	try {
 		const asked: string[] = [];
 		installFetch((call) => {
@@ -663,7 +658,6 @@ test('the refused badge checks every ghcr.io repository once', async () => {
 		assert.equal(await githubRefused(event as never, PROJECT.id, [{ ...github, source: 'manual' }], catalog), false);
 	} finally {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	}
 });
 
@@ -715,7 +709,6 @@ test('a github_org_access fix links GitHub and is dropped without the link', () 
 });
 
 test('the refused badge carries the reasons, organizations first, once each', async () => {
-	useApi('https://api.test');
 	try {
 		installFetch((call) => {
 			const image = call.url.searchParams.get('image') ?? '';
@@ -749,6 +742,5 @@ test('the refused badge carries the reasons, organizations first, once each', as
 		assert.match(html, /data-refusal="no_package_access"/);
 	} finally {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	}
 });

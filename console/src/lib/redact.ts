@@ -1,6 +1,6 @@
 import { isSessionToken } from './validate';
 
-/** The session cookie's name (lib/server/session.ts re-exports it). */
+/** The session cookie's name. The browser never reads it (HttpOnly); `present` finds none to redact there. */
 export const SESSION_COOKIE = 'bot_session';
 
 /** Remove the session token from any string we are about to send to the browser. */

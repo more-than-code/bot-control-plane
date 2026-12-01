@@ -3,9 +3,9 @@ import { after, mock, test } from 'node:test';
 import { ENROL_WAIT_MS, agentPrompt, createEnrolPoller, enrolStatus, type EnrolStatus } from '../src/lib/add-host.ts';
 import type { VisibilityDoc } from '../src/lib/visibility.ts';
 import type { CreatedJoin, Host, JoinToken } from '../src/lib/api-types.ts';
-import { parseCreatedJoin } from '../src/lib/server/shape.ts';
+import { parseCreatedJoin } from '../src/lib/shape.ts';
 import { load as projectLoad } from '../src/lib/project-page.ts';
-import { JOIN, PROJECT, USER, envelope, fakeEvent, installFetch, restoreEnv, useApi } from './harness.ts';
+import { JOIN, PROJECT, USER, envelope, fakeEvent, installFetch } from './harness.ts';
 
 const TOKEN_ID = '00000000-0000-4000-8000-000000000070';
 const HOST_ID = '00000000-0000-4000-8000-000000000080';
@@ -45,7 +45,6 @@ const HOST: Host = {
 const originalFetch = globalThis.fetch;
 after(() => {
 	globalThis.fetch = originalFetch;
-	restoreEnv();
 });
 
 const used: JoinToken = { ...TOKEN, used_at: '2026-10-26T10:01:00Z', used_by_host_id: HOST_ID };
@@ -287,7 +286,6 @@ test('hidden for 16 minutes with the host enrolled at minute 10 settles on enrol
 });
 
 test('the Hosts tab load depends on project:enrol before any early return', async () => {
-	useApi('https://api.test');
 	installFetch(() => envelope(null, 500, 'error', 'unexpected'));
 	for (const [query, expected] of [
 		['?tab=hosts', ['project:enrol']],

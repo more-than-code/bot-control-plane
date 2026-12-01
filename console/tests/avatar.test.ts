@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { avatarInitial, avatarSrc } from '../src/lib/avatar.ts';
-import { load as layoutLoad } from '../src/routes/+layout.server.ts';
-import { fakeEvent, USER } from './harness.ts';
+import { load as layoutLoad } from '../src/routes/+layout.ts';
+import { envelope, installFetch, ORG, PROJECT, runLayoutLoad, USER } from './harness.ts';
 
 const AVATAR = 'https://lh3.googleusercontent.com/a/example=s96-c';
 
@@ -25,21 +25,15 @@ test('avatarInitial is the upper-cased first letter, or ? without a name', () =>
 });
 
 test('the layout load passes the avatar URL only when it is https', async () => {
-	const withAvatar = { ...USER, avatar_url: AVATAR };
-	const shown = (await layoutLoad(fakeEvent({ url: 'http://console.example/projects', user: withAvatar }).event as never)) as {
-		user: { avatarUrl: string | null } | null;
+	const load = async (url: string, avatar: string | null, signedIn = true) => {
+		installFetch(() =>
+			signedIn ? envelope({ user: { ...USER, avatar_url: avatar }, projects: [PROJECT], orgs: [ORG] }) : envelope(null, 401, 'unauthorized', 'sign in')
+		);
+		return (await runLayoutLoad(layoutLoad as never, url)) as { user: { avatarUrl: string | null } | null };
 	};
-	assert.equal(shown.user?.avatarUrl, AVATAR);
-
-	const plain = (await layoutLoad(
-		fakeEvent({ url: 'http://console.example/projects', user: { ...USER, avatar_url: 'http://example.com/a.png' } }).event as never
-	)) as { user: { avatarUrl: string | null } | null };
-	assert.equal(plain.user?.avatarUrl, null);
-
-	const signedOut = (await layoutLoad(fakeEvent({ url: 'http://console.example/signin', user: null }).event as never)) as {
-		user: unknown;
-	};
-	assert.equal(signedOut.user, null);
+	assert.equal((await load('http://console.example/projects', AVATAR)).user?.avatarUrl, AVATAR);
+	assert.equal((await load('http://console.example/projects', 'http://example.com/a.png')).user?.avatarUrl, null);
+	assert.equal((await load('http://console.example/signin', null, false)).user, null);
 });
 
 test('the header shows the avatar left of the name, with an initial fallback', () => {

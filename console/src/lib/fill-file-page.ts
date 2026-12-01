@@ -5,7 +5,7 @@ import { requireUser } from '$lib/request-api';
 import { requestPage } from '$lib/actions/request-page';
 import { FILE_FILL_TEXT, fileFillBody, isFileExistsMessage, isFileRequestId, parseFileFillRequest, postedContent } from '$lib/file-request';
 
-/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+/** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 /**
@@ -15,7 +15,7 @@ type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): voi
 
 const page = requestPage({ prefix: '/v1/file-requests/', parse: parseFileFillRequest, texts: FILE_FILL_TEXT });
 
-/** Shared by the browser and the Node console (spec-console-embedded §12 A7): `routes/fill-file/[id]/+page.ts` runs this load in the browser. */
+/** Page code run in the browser (spec-console-embedded §12 A7): `routes/fill-file/[id]/+page.ts` runs this load in the browser. */
 export const load = (event: LoadEvent) => page.load(event);
 
 /**

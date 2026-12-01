@@ -1,4 +1,4 @@
-// Input checks shared by the browser and the Node console (moved from lib/server, spec-console-embedded §4.4).
+// Input checks (moved from lib/server, spec-console-embedded §4.4).
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONTROL = /[\u0000-\u001F\u007F]/;
 const USER_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';

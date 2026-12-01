@@ -1,25 +1,41 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
-import type { Handle } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { handle } from '../src/hooks.server.ts';
-import { isPublicPath } from '../src/lib/server/session.ts';
+import { isPublicPage, load as layoutLoad } from '../src/routes/+layout.ts';
 import {
 	applyThemeClass,
-	applyThemeMarker,
-	cookieTheme,
-	LEGACY_THEME_COOKIE,
 	parseTheme,
 	rememberTheme,
+	savedTheme,
 	THEME_COOKIE,
 	THEME_MAX_AGE,
-	themeCookie,
-	themeCookieOptions
+	themeCookie
 } from '../src/lib/theme.ts';
 import ThemeSwitch from '../src/lib/components/ThemeSwitch.svelte';
-import { fakeEvent, useApi, restoreEnv } from './harness.ts';
+import { envelope, installFetch, runLayoutLoad } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
+
+/** Runs static/theme-init.js against a fake document with `cookie` and an OS preference; returns the html marker. */
+function runThemeInit(cookie: string, prefersDark: boolean): { dark: boolean; dataTheme: string | null } {
+	const classes = new Set<string>();
+	const attrs = new Map<string, string>();
+	const root = {
+		classList: {
+			add: (name: string) => void classes.add(name),
+			toggle: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name), on)
+		},
+		setAttribute: (name: string, value: string) => void attrs.set(name, value),
+		getAttribute: (name: string) => attrs.get(name) ?? null
+	};
+	const context = {
+		document: { cookie, documentElement: root },
+		window: { matchMedia: () => ({ matches: prefersDark, addEventListener() {} }) }
+	};
+	runInNewContext(readFileSync(new URL('../static/theme-init.js', import.meta.url), 'utf8'), context);
+	return { dark: classes.has('dark'), dataTheme: attrs.get('data-theme') ?? null };
+}
 
 test('an invalid theme cookie counts as system and is never copied through', () => {
 	assert.equal(parseTheme(undefined), 'system');
@@ -29,31 +45,52 @@ test('an invalid theme cookie counts as system and is never copied through', () 
 	assert.equal(parseTheme('system'), 'system');
 	assert.equal(parseTheme('light'), 'light');
 	assert.equal(parseTheme('dark'), 'dark');
-	const raw = '"><script>alert(1)</script>';
-	const html = applyThemeMarker('<html lang="en"><body>ok</body></html>', parseTheme(raw));
-	assert.equal(html, '<html data-theme="system" lang="en"><body>ok</body></html>');
-	assert.equal(html.includes(raw), false);
-	assert.equal(html.includes('class="dark"'), false);
+});
+
+test('the page sets the saved theme before paint from static/theme-init.js', () => {
+	for (const [cookie, prefersDark, expected] of [
+		['', false, { dark: false, dataTheme: 'system' }],
+		['', true, { dark: true, dataTheme: 'system' }],
+		['bot_ui_theme=system', true, { dark: true, dataTheme: 'system' }],
+		['a=1; bot_ui_theme=light', true, { dark: false, dataTheme: null }],
+		['bot_ui_theme=dark; b=2', false, { dark: true, dataTheme: null }],
+		['bot_ui_theme="><script>', false, { dark: false, dataTheme: 'system' }],
+		// The retired HttpOnly cookie is not readable here and is ignored by name too (§12 A8).
+		['bot_theme=dark', false, { dark: false, dataTheme: 'system' }]
+	] as const) {
+		assert.deepEqual(runThemeInit(cookie, prefersDark), expected, cookie);
+	}
 });
 
 test('the theme cookie is a plain browser cookie, renamed from the HttpOnly bot_theme (§12 A8)', () => {
 	assert.equal(THEME_COOKIE, 'bot_ui_theme');
-	assert.equal(LEGACY_THEME_COOKIE, 'bot_theme');
 	assert.equal(THEME_MAX_AGE, 31536000);
 	assert.equal(themeCookie('dark', false), 'bot_ui_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax');
 	assert.equal(themeCookie('light', true), 'bot_ui_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure');
 	assert.equal(themeCookie('system', true).includes('HttpOnly'), false);
-	const http = themeCookieOptions(new URL('http://console.example/projects'));
-	assert.deepEqual(http, { httpOnly: false, sameSite: 'lax', path: '/', maxAge: THEME_MAX_AGE, secure: false });
-	assert.equal(themeCookieOptions(new URL('https://console.example/projects')).secure, true);
-	// The current cookie wins; the retired one counts only while the current is missing; both allowlisted.
-	assert.equal(cookieTheme('light', 'dark'), 'light');
-	assert.equal(cookieTheme(undefined, 'dark'), 'dark');
-	assert.equal(cookieTheme(undefined, '"><x'), 'system');
-	assert.equal(cookieTheme(undefined, undefined), 'system');
 });
 
-test('rememberTheme writes the cookie in the browser, Secure over https, and does nothing during SSR', () => {
+test('savedTheme and the layout read the cookie; /theme is no page', async () => {
+	const g = globalThis as { document?: unknown };
+	const previous = g.document;
+	try {
+		g.document = undefined;
+		assert.equal(savedTheme(), 'system');
+		g.document = { cookie: 'x=1; bot_ui_theme=dark' };
+		assert.equal(savedTheme(), 'dark');
+		g.document = { cookie: 'bot_ui_theme=blue' };
+		assert.equal(savedTheme(), 'system');
+		g.document = { cookie: 'bot_ui_theme=light' };
+		installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
+		const data = (await runLayoutLoad(layoutLoad as never, 'http://console.example/signin')) as { theme: string };
+		assert.equal(data.theme, 'light');
+	} finally {
+		g.document = previous;
+	}
+	assert.equal(isPublicPage('/theme'), false);
+});
+
+test('rememberTheme writes the cookie in the browser, Secure over https, and does nothing outside the browser', () => {
 	const g = globalThis as { document?: unknown; location?: unknown };
 	const previous = { document: g.document, location: g.location };
 	try {
@@ -70,72 +107,6 @@ test('rememberTheme writes the cookie in the browser, Secure over https, and doe
 	} finally {
 		g.document = previous.document;
 		g.location = previous.location;
-	}
-});
-
-async function renderThroughHook(cookies: Record<string, string>) {
-	const { event, jar, sets } = fakeEvent({ url: 'http://console.example/signin' });
-	for (const [name, value] of Object.entries(cookies)) jar.set(name, value);
-	let seen = '';
-	const response = await handle({
-		event,
-		resolve: (async (_event: unknown, opts?: { transformPageChunk?: (chunk: { html: string }) => string }) => {
-			const html = '<html lang="en"><body>theme</body></html>';
-			seen = opts?.transformPageChunk ? opts.transformPageChunk({ html }) : html;
-			return new Response(seen);
-		}) as Parameters<Handle>[0]['resolve']
-	} as Parameters<Handle>[0]);
-	return { response, seen, jar, sets };
-}
-
-test('/theme is gone and the hook writes one marker from the cookie', async () => {
-	assert.equal(isPublicPath('/theme'), false);
-	useApi('https://api.test');
-	try {
-		for (const [cookie, expected] of [
-			[undefined, '<html data-theme="system" lang="en">'],
-			['system', '<html data-theme="system" lang="en">'],
-			['light', '<html lang="en">'],
-			['dark', '<html class="dark" lang="en">'],
-			['not-a-theme', '<html data-theme="system" lang="en">']
-		] as const) {
-			const { response, seen, sets } = await renderThroughHook(cookie ? { [THEME_COOKIE]: cookie } : {});
-			assert.equal(response.status, 200);
-			assert.equal(seen.startsWith(expected), true);
-			assert.equal((seen.match(/class="dark"/g) ?? []).length, cookie === 'dark' ? 1 : 0);
-			assert.equal((seen.match(/data-theme="system"/g) ?? []).length, cookie === 'light' || cookie === 'dark' ? 0 : 1);
-			if (cookie === 'not-a-theme') assert.equal(seen.includes('not-a-theme'), false);
-			assert.deepEqual(sets, []);
-		}
-	} finally {
-		restoreEnv();
-	}
-});
-
-test('the hook moves a retired HttpOnly bot_theme to the browser cookie and clears it (§12 A8)', async () => {
-	useApi('https://api.test');
-	try {
-		const moved = await renderThroughHook({ [LEGACY_THEME_COOKIE]: 'dark' });
-		assert.equal(moved.seen.startsWith('<html class="dark" lang="en">'), true);
-		assert.equal(moved.jar.get(THEME_COOKIE), 'dark');
-		assert.equal(moved.jar.has(LEGACY_THEME_COOKIE), false);
-		const set = moved.sets.find((op) => op.op === 'set');
-		assert.equal(set?.name, THEME_COOKIE);
-		assert.equal(set?.options?.httpOnly, false);
-		assert.equal(moved.sets.some((op) => op.op === 'delete' && op.name === LEGACY_THEME_COOKIE), true);
-
-		// Both present: the browser's choice wins and stays; the retired one is only cleared.
-		const both = await renderThroughHook({ [THEME_COOKIE]: 'light', [LEGACY_THEME_COOKIE]: 'dark' });
-		assert.equal(both.seen.startsWith('<html lang="en">'), true);
-		assert.equal(both.jar.get(THEME_COOKIE), 'light');
-		assert.equal(both.sets.some((op) => op.op === 'set'), false);
-		assert.equal(both.sets.some((op) => op.op === 'delete' && op.name === LEGACY_THEME_COOKIE), true);
-
-		// A junk retired value moves as system, never copied through.
-		const junk = await renderThroughHook({ [LEGACY_THEME_COOKIE]: '"><script>' });
-		assert.equal(junk.jar.get(THEME_COOKIE), 'system');
-	} finally {
-		restoreEnv();
 	}
 });
 
@@ -168,11 +139,11 @@ test('the layout mounts ThemeSwitch with the loaded theme', () => {
 	assert.match(layout, /<ThemeSwitch value=\{data\.theme\}/);
 });
 
-test('the app.html head script follows system and a dark OS preference', () => {
+test('app.html loads the theme script before paint, with no inline script or nonce', () => {
 	const html = readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
-	assert.match(html, /nonce="%sveltekit\.nonce%"/);
-	assert.match(html, /getAttribute\('data-theme'\) === 'system'/);
-	assert.match(html, /prefers-color-scheme:\s*dark/);
+	const head = html.slice(0, html.indexOf('%sveltekit.head%'));
+	assert.match(head, /<script src="%sveltekit\.assets%\/theme-init\.js"><\/script>/);
+	assert.equal(/<script>|nonce/.test(html), false);
 });
 
 test('applyThemeClass sets dark, light, and system on the document', () => {

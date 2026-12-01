@@ -28,7 +28,7 @@ import {
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
 import RuntimeBadge from '../src/routes/projects/[id]/RuntimeBadge.svelte';
 import { load as projectLoad } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -533,12 +533,10 @@ describe('copies load for row actions', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	function catalogItem(name: string, kind: 'image' | 'program', actions: string[] = [...ALL]) {

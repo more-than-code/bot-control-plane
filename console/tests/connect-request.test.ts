@@ -4,12 +4,12 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { GITHUB_NOTES } from '../src/lib/settings-auto.ts';
 import { CONNECT_TEXT, connectedText, connectView, isConnectRequestId, parseConnectRequest, replaceNote } from '../src/lib/connect-request.ts';
-import { safeNext } from '../src/lib/server/session.ts';
+import { safeNext } from '../src/lib/safe-next.ts';
 import { githubCallback } from '../src/lib/github-callback-page.ts';
 import { actions, load } from '../src/lib/connect-page.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, restoreEnv, TOKEN, useApi, useSessionStorage, USER } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, TOKEN, useSessionStorage, USER } from './harness.ts';
 
 // api-v1 v1.31 items 4–7, spec-settings-automatic §3.6.
 
@@ -62,10 +62,8 @@ function redirectOf(err: unknown): { status: number; location: string } {
 }
 
 describe('connect request page', () => {
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('ids, shapes and texts fail closed', () => {
@@ -108,7 +106,7 @@ describe('connect request page', () => {
 		const calls = installFetch((call) => {
 			assert.equal(call.method, 'GET');
 			assert.equal(call.url.pathname, `/v1/registry-connect-requests/${ID}/page`);
-			assert.equal(call.authorization, `Bearer ${TOKEN}`);
+			assert.equal(call.authorization, null);
 			return envelope(page({ reason, current_login: { source: 'github', username: 'octo' } }));
 		});
 		const loaded = data(await load(connectEvent().event as never));

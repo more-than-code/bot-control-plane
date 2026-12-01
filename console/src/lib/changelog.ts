@@ -74,6 +74,3 @@ export function compareVersions(a: string, b: string): number | null {
 	}
 	return 0;
 }
-
-/** The retired What's new cookie (spec-update-awareness §2.4). Read once and imported as a read mark, then deleted. */
-export const SEEN_VERSION_COOKIE = 'bot_seen_version';

@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import type { ImageEntry, ImageSpec } from '../src/lib/api-types.ts';
 import { blankImageDraft, imageDraftFromForm, imageRequestBody, imageSpecFromDraft } from '../src/lib/image-spec.ts';
-import { parseImageSpec } from '../src/lib/server/shape.ts';
+import { parseImageSpec } from '../src/lib/shape.ts';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import { PROJECT } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';

@@ -135,6 +135,10 @@ func (s *Server) withConsole(api http.Handler) http.Handler {
 	for _, p := range []string{"/v1/", "/oauth/", "/.well-known/", "/hooks/", "/health"} {
 		mux.Handle(p, api)
 	}
+	// The MCP consent page is a console page: /oauth/authorize sends the browser
+	// to <console origin>/oauth/consent (BOT_API_CONSOLE_ORIGIN). The rest of
+	// /oauth/ stays the API.
+	mux.HandleFunc("GET /oauth/consent", s.handleConsoleFile)
 	mux.HandleFunc("/", s.handleConsoleFile)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.onConsoleHost(r) {

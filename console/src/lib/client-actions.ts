@@ -5,12 +5,13 @@ import { hostActions } from './actions/host';
 import { orgActions } from './actions/org';
 import { projectActions } from './actions/project';
 import { projectsActions } from './actions/projects';
+import { signinActions, signoutActions } from './actions/session';
 import { connectActions, consentActions, deviceActions, fillActions, fillFileActions, inviteActions } from './actions/request-pages';
 
 /**
  * Form actions that run in the browser (spec-console-embedded §4.4). Each entry is a route, as SvelteKit writes it
  * (`/projects/[id]`), and its actions by name (`default` for a bare `?/` or no action). A page's server actions move
- * here when the page is ported; until every page is ported, a form without one still posts to its server action.
+ * here; a form without one finds no action (the console has no server).
  */
 const ROUTES: Array<[route: string, actions: Record<string, ClientAction>]> = [
 	['/projects', projectsActions],
@@ -23,7 +24,9 @@ const ROUTES: Array<[route: string, actions: Record<string, ClientAction>]> = [
 	['/invite/[token]', inviteActions],
 	['/connect/[id]', connectActions],
 	['/fill/[id]', fillActions],
-	['/fill-file/[id]', fillFileActions]
+	['/fill-file/[id]', fillFileActions],
+	['/signin', signinActions],
+	['/signout', signoutActions]
 ];
 
 /** The route's params when pathname matches it (`[name]` takes one non-empty segment), else null. */

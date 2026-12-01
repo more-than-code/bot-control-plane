@@ -34,15 +34,15 @@ import {
 } from '../src/lib/host-files.ts';
 import { secretInput } from '../src/lib/secret-input.ts';
 import { HOST_TABS, hostQuery, parseHostTab } from '../src/lib/host-view.ts';
-import { API_TIMEOUT_MS } from '../src/lib/server/api.ts';
+import { API_TIMEOUT_MS } from '../src/lib/api.ts';
 import {
 	clearHostFileRuns,
 	HOST_FILE_APPLY_WAIT_MS,
 	hostFileApplyTimings,
 	hostFileRuns,
 	parseHostFileDetail
-} from '../src/lib/server/host-files.ts';
-import { envelope, fakeEvent, installFetch, ORG, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
+} from '../src/lib/actions/host-files.ts';
+import { envelope, fakeEvent, installFetch, ORG, TOKEN, USER, type FetchCall } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import type { Org } from '../src/lib/api-types.ts';
 
@@ -353,7 +353,6 @@ describe('host config files: helpers', () => {
 describe('host config files: load and actions', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
 	before(async () => {
-		useApi('https://api.test');
 		// undici registers its global Agent on its first fetch, as the console's first API call does in production.
 		await originalFetch('data:,x');
 	});
@@ -365,7 +364,6 @@ describe('host config files: load and actions', { concurrency: false }, () => {
 		globalThis.fetch = originalFetch;
 		hostFileApplyTimings.fastWaitMs = 25_000;
 		clearHostFileRuns();
-		restoreEnv();
 	});
 
 	test('a member gets the list only, even with files.name', async () => {

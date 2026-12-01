@@ -399,7 +399,7 @@ func TestConsoleFiles(t *testing.T) {
 			t.Fatalf("%s headers: %v", what, h)
 		}
 	}
-	for _, p := range []string{"/", "/projects", "/projects/abc?tab=settings", "/signin", "/.gitignore", "/_app"} {
+	for _, p := range []string{"/", "/projects", "/projects/abc?tab=settings", "/signin", "/.gitignore", "/_app", "/oauth/consent?request=abc"} {
 		rec := k.do("GET", p, "")
 		page(rec, p)
 		if strings.Contains(rec.Body.String(), "secret-ish") {
@@ -441,6 +441,15 @@ func TestConsoleFiles(t *testing.T) {
 	}
 	if rec := k.do("GET", "/health", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok"`) {
 		t.Fatalf("health on the console host: %d", rec.Code)
+	}
+	// The rest of /oauth/ on the console host is the API, never the page.
+	for _, p := range []string{"/oauth/authorize", "/oauth/consent/x", "/oauth/nope"} {
+		if rec := k.do("GET", p, ""); strings.Contains(rec.Body.String(), "<title>Deploybot</title>") {
+			t.Fatalf("%s fell through to the page: %d", p, rec.Code)
+		}
+	}
+	if rec := k.do("POST", "/oauth/consent", ""); strings.Contains(rec.Body.String(), "<title>Deploybot</title>") {
+		t.Fatalf("POST /oauth/consent served the page: %d", rec.Code)
 	}
 	// /v1 on the console host is the API, never the page.
 	if rec := k.do("GET", "/v1/nope", ""); rec.Code == http.StatusOK || strings.Contains(rec.Body.String(), "<title>") {

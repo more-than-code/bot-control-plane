@@ -25,11 +25,11 @@ import { dotenvPairs, dotenvWarnings, envValueWarnings } from '../src/lib/env-li
 import { envRefHints, scanEnvRefs } from '../src/lib/env-references.ts';
 import { looksSecret, looksSecretLine, secretLookingKeys } from '../src/lib/env-secret-name.ts';
 import { envSource } from '../src/lib/env-precedence.ts';
-import { parseEnvSet, parseEnvSetList, parseHostPrograms } from '../src/lib/server/shape.ts';
+import { parseEnvSet, parseEnvSetList, parseHostPrograms } from '../src/lib/shape.ts';
 import { addFailed, addIsSecret, addKeyError, addKeyExistsMessage, addTabFailed, initialAddDraft, initialAddVariables, placeholderRule, setAddSecret, setAddSource } from '../src/routes/projects/[id]/env-add-variable.ts';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const REVEALED = 'Gen3ratedValueNeverInPageData0123456789ab';
@@ -65,8 +65,6 @@ const TABLE_PROPS = {
 };
 
 describe('generate for a new key (api-v1 v1.27 item 1)', () => {
-	before(() => useApi('https://api.example'));
-	after(() => restoreEnv());
 	const url = `http://console.example/projects/${PROJECT.id}?tab=settings&/putEnvKey`;
 
 	test('request bodies: password sends PASSWORD_LENGTH, hex and base64url send the kind only, always secret', () => {
@@ -145,8 +143,6 @@ describe('generate for a new key (api-v1 v1.27 item 1)', () => {
 });
 
 describe('reveal once (api-v1 v1.27 item 3)', () => {
-	before(() => useApi('https://api.example'));
-	after(() => restoreEnv());
 	const url = `http://console.example/projects/${PROJECT.id}?tab=settings&/revealEnvKey`;
 
 	test('the value is only in that action result, and the API path is …/reveal', async () => {

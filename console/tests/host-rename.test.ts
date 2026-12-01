@@ -10,7 +10,7 @@ import { canRenameHost, HOST_NAME_HINT, HOST_NAME_MESSAGE, hostLabel, nextRename
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
 import { actions as orgActions } from '../src/lib/org-page.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -205,10 +205,8 @@ test('project Hosts table lists revoked hosts last', () => {
 
 describe('renameHost action', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('a bad name or host id is refused without calling the API', async () => {

@@ -17,11 +17,11 @@ import {
 	rollbackChoices,
 	type ImageDraft
 } from '../src/lib/image-spec.ts';
-import { parseHostPrograms, parseImageDeploy, parseImageSpec } from '../src/lib/server/shape.ts';
+import { parseHostPrograms, parseImageDeploy, parseImageSpec } from '../src/lib/shape.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
 const OTHER_HOST_ID = '00000000-0000-4000-8000-0000000000ab';
@@ -641,10 +641,8 @@ describe('health failure policy: shape parsing', () => {
 
 describe('health failure policy: edit round trip', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('the edit form renders the four fields with the stored values', () => {

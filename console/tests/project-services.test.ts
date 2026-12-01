@@ -14,21 +14,9 @@ import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import { formatLatency, formatWhen } from '../src/lib/format.ts';
 
-import { parseHost, parseListPayload, parseProjectService, parseService, parseServicePage } from '../src/lib/server/shape.ts';
+import { parseHost, parseListPayload, parseProjectService, parseService, parseServicePage } from '../src/lib/shape.ts';
 import { actionUrlFrom } from '../src/lib/url.ts';
-import {
-	containsToken,
-	envelope,
-	fakeEvent,
-	installFetch,
-	ORG,
-	PROJECT,
-	restoreEnv,
-	TOKEN,
-	useApi,
-	USER,
-	type FetchCall
-} from './harness.ts';
+import { containsToken, envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
@@ -168,12 +156,10 @@ describe('project services', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	function loadAt(url: string, projects = [PROJECT]) {

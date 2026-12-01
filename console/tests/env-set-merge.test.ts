@@ -8,7 +8,7 @@ import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte'
 import { failureMessage, savedVariablesNote } from '../src/routes/projects/[id]/env-set-panel.ts';
 import { addTabFailed, closeAddVariables, initialAddDraft, initialAddVariables, pasteTabFailed, settleMerge, switchAddTab } from '../src/routes/projects/[id]/env-add-variable.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const SECRET = 'merge-secret-value-41';
@@ -47,8 +47,6 @@ const SETS: EnvSet[] = ['app', 'web'].map((name) => ({
 }));
 
 describe('Env set paste modes (api-v1 v1.19)', () => {
-	before(() => useApi('https://api.example'));
-	after(() => restoreEnv());
 
 	const base = { session: TOKEN, user: USER, projects: [PROJECT], params: { id: PROJECT.id } };
 	const run = (action: 'saveEnvSet' | 'mergeEnvSet', form: Record<string, string>) =>

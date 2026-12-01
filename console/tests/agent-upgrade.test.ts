@@ -11,7 +11,7 @@ import {
 	upgradeReasonText,
 	UPGRADE_POLL_LIMIT_MS
 } from '../src/lib/agent-upgrade.ts';
-import { parseAgentUpgrade, parseHost } from '../src/lib/server/shape.ts';
+import { parseAgentUpgrade, parseHost } from '../src/lib/shape.ts';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
 import { readNewestUpgrade, requestAgentUpgrade } from '../src/lib/actions/agent-upgrade.ts';
 import { browserEvent } from '../src/lib/browser-event.ts';

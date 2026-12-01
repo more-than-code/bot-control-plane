@@ -7,8 +7,8 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { isCatalogHost } from '../src/lib/catalog.ts';
 import { orgTabOf } from '../src/lib/org-view.ts';
-import { uiOrgRole } from '../src/lib/server/roles.ts';
-import { parseHost, parseJoinGrant } from '../src/lib/server/shape.ts';
+import { uiOrgRole } from '../src/lib/roles.ts';
+import { parseHost, parseJoinGrant } from '../src/lib/shape.ts';
 import RootLayout from '../src/routes/+layout.svelte';
 import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import OrgPage from '../src/routes/orgs/[id]/+page.svelte';
@@ -19,7 +19,7 @@ import OrgSettingsSection from '../src/routes/orgs/[id]/OrgSettingsSection.svelt
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
 import type { Host, OrgMember } from '../src/lib/api-types.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000c1';
@@ -108,10 +108,8 @@ describe('roles and parsing (items 22, 28, 33)', () => {
 
 describe('loads (items 27, 28)', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('host page: an org admin reads access and org projects; a failure keeps the page; omitted rows are counted', async () => {
@@ -184,10 +182,8 @@ describe('loads (items 27, 28)', { concurrency: false }, () => {
 
 describe('actions (items 29, 31, 32)', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('bad input is refused before any API call', async () => {

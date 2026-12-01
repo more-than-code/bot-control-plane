@@ -2,32 +2,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isHttpError, isRedirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { GET } from '../src/routes/auth/google/callback/+server.ts';
-import { load as layoutLoad } from '../src/routes/+layout.server.ts';
-import { actions as signInActions, load as signInLoad } from '../src/routes/signin/+page.server.ts';
-import { actions as signOutActions } from '../src/routes/signout/+page.server.ts';
+import { load as layoutLoad } from '../src/routes/+layout.ts';
+import { load as signInLoad } from '../src/routes/signin/+page.ts';
+import { signinActions, signoutActions } from '../src/lib/actions/session.ts';
 import { actions as deviceActions, load as deviceLoad } from '../src/lib/device-page.ts';
 import { load as projectsLoad } from '../src/routes/projects/+page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import { buttonVariants } from '../src/lib/components/ui/button/index.ts';
 import { cn } from '../src/lib/utils.ts';
 import { actions as hostActions } from '../src/lib/host-page.ts';
-import {
-	containsToken,
-	envelope,
-	fakeEvent,
-	installFetch,
-	JOIN,
-	ORG,
-	PROJECT,
-	restoreEnv,
-	TOKEN,
-	useApi,
-	USER,
-	runPageLoad,
-	type FetchCall
-} from './harness.ts';
+import { containsToken, envelope, fakeEvent, installFetch, JOIN, meEnvelope, ORG, PROJECT, TOKEN, USER, runClientAction, runLayoutLoad, runPageLoad, type FetchCall } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry } from './copies.ts';
 
 const originalFetch = globalThis.fetch;
@@ -43,212 +27,77 @@ const CHECK_ID = '00000000-0000-4000-8000-0000000000cc';
 
 describe('auth routes', { concurrency: false }, () => {
 	before(() => {
-		useApi(null);
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
-	test('callback rejects a state mismatch and does not call the API', async () => {
-		useApi('https://api.test');
-		const calls = installFetch(() => {
-			throw new Error('api called');
-		});
-		const { event, jar, sets } = fakeEvent({
-			url: 'http://console.example/auth/google/callback?code=abc&state=other-state-0123456789',
-			oauth: JSON.stringify({ state: STATE, next: '/projects' })
-		});
-		await assert.rejects(async () => {
-			await GET(event as never);
-		}, (err: unknown) => {
-			assert.equal(isHttpError(err), true);
-			if (!isHttpError(err)) return false;
-			assert.equal(err.status, 400);
-			return true;
-		});
-		assert.equal(calls.length, 0);
-		assert.equal(jar.has('bot_oauth'), false);
-		assert.equal(sets.some((entry) => entry.op === 'delete' && entry.name === 'bot_oauth'), true);
-		assert.equal(jar.has('bot_session'), false);
+	test('sign-in posts /auth/signin with the safe next and the CSRF header, then goes to the https authorize URL', async () => {
+		const calls = installFetch(() => envelope({ authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' }));
+		const result = await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?/', form: { next: '//evil.com' } });
+		assert.deepEqual(result, { type: 'redirect', status: 303, location: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' });
+		assert.equal(calls.length, 1);
+		assert.equal(calls[0].method, 'POST');
+		assert.equal(calls[0].url.href, 'http://console.example/auth/signin');
+		assert.equal(calls[0].headers.get('x-deploybot-console'), '1');
+		assert.equal(calls[0].authorization, null);
+		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { next: '/projects' });
+
+		// The form's next, else the page's ?next=.
+		const fromQuery = installFetch(() => envelope({ authorize_url: 'https://accounts.google.com/x' }));
+		await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?next=%2Fhosts%2Fh1&/', form: { next: '' } });
+		assert.deepEqual(JSON.parse(fromQuery[0].body ?? ''), { next: '/hosts/h1' });
 	});
 
-	test('callback sets the session cookie without putting the token in the redirect', async () => {
-		for (const [origin, secure] of [
-			['http://console.example', false],
-			['https://console.example', true]
-		] as const) {
-			useApi('https://api.test');
-			const issued = 'console-token-0123456789abcdef';
-			installFetch((call) => {
-				assert.equal(call.method, 'POST');
-				assert.equal(call.url.pathname, '/v1/auth/google/callback');
-				assert.equal(call.authorization, null);
-				assert.deepEqual(JSON.parse(call.body ?? ''), {
-					code: '4/abc',
-					state: STATE,
-					redirect_uri: `${origin}/auth/google/callback`
-				});
-				return envelope({ token: issued, expires_at: '2026-10-20T00:00:00Z', user: USER });
-			});
-			const { event, jar, sets } = fakeEvent({
-				url: `${origin}/auth/google/callback?code=4%2Fabc&state=${STATE}`,
-				oauth: JSON.stringify({ state: STATE, next: '/device?code=BCDF-GHJK' })
-			});
-			await assert.rejects(async () => {
-				await GET(event as never);
-			}, (err: unknown) => {
-				assert.equal(isRedirect(err), true);
-				if (!isRedirect(err)) return false;
-				assert.equal(err.status, 303);
-				assert.equal(err.location, '/device?code=BCDF-GHJK');
-				assert.equal(err.location.includes(issued), false);
-				return true;
-			});
-			assert.equal(jar.get('bot_session'), issued);
-			const set = sets.find((entry) => entry.op === 'set' && entry.name === 'bot_session');
-			assert.ok(set);
-			assert.equal(set.options.httpOnly, true);
-			assert.equal(set.options.sameSite, 'lax');
-			assert.equal(set.options.path, '/');
-			assert.equal(set.options.maxAge, 604800);
-			assert.equal(set.options.secure, secure);
+	test('sign-in refuses a non-https authorize URL and shows the API refusal', async () => {
+		for (const url of ['http://accounts.google.com/x', 'javascript:alert(1)', null]) {
+			installFetch(() => envelope({ authorize_url: url }));
+			const refused = await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?/', form: { next: '/projects' } });
+			assert.deepEqual(refused, { type: 'failure', status: 502, data: { message: 'Sign-in could not start.', next: '/projects' } });
 		}
-	});
-
-	test('sign-in stores a safe next path and rejects a non-https authorize URL', async () => {
-		useApi('https://api.test');
-		installFetch((call) => {
-			assert.equal(call.authorization, null);
-			return envelope({ authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth', state: STATE });
-		});
-		const { event, jar } = fakeEvent({
-			url: 'http://console.example/signin',
-			session: TOKEN,
-			form: { next: 'https://evil.example/phish' }
-		});
-		await assert.rejects(async () => {
-			await signInActions.default(event as never);
-		}, (err: unknown) => {
-			assert.equal(isRedirect(err), true);
-			if (!isRedirect(err)) return false;
-			assert.equal(err.location, 'https://accounts.google.com/o/oauth2/v2/auth');
-			return true;
-		});
-		const oauth = JSON.parse(jar.get('bot_oauth') ?? '{}') as { state?: string; next?: string };
-		assert.equal(oauth.state, STATE);
-		assert.equal(oauth.next, '/projects');
-		assert.equal(jar.get('bot_session'), TOKEN);
-
-		installFetch(() => envelope({ authorize_url: 'http://evil.example/auth', state: STATE }));
-		const again = fakeEvent({ url: 'http://console.example/signin', form: { next: '/projects' } });
-		const failure = await signInActions.default(again.event as never);
-		assert.equal(isActionFailure(failure), true);
-		if (!isActionFailure(failure)) return;
-		assert.equal(failure.status, 502);
-		assert.equal(containsToken(failure.data), false);
-		assert.equal(again.jar.has('bot_oauth'), false);
+		installFetch(() => envelope(null, 503, 'unavailable', 'Sign-in is temporarily unavailable.'));
+		const down = await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?/', form: { next: '/projects' } });
+		assert.deepEqual(down, { type: 'failure', status: 503, data: { message: 'Sign-in is temporarily unavailable.', next: '/projects' } });
 	});
 
 	test('a signed-in visitor skips the sign-in page and goes to the safe next path', async () => {
-		useApi('https://api.test');
-		const cases: Array<[string, string]> = [
-			['http://console.example/signin', '/projects'],
-			['http://console.example/signin?next=%2Fdevice%3Fcode%3DABCD-EFGH', '/device?code=ABCD-EFGH'],
-			['http://console.example/signin?next=/projects/p1', '/projects/p1'],
-			['http://console.example/signin?next=%2Foauth%2Fconsent%3Frequest%3Dr1', '/oauth/consent?request=r1'],
-			['http://console.example/signin?next=//evil.com', '/projects'],
-			['http://console.example/signin?next=/signin', '/projects']
-		];
-		for (const [url, location] of cases) {
-			const { event } = fakeEvent({ url, session: TOKEN, user: USER });
-			await assert.rejects(async () => {
-				await signInLoad(event as never);
-			}, (err: unknown) => {
-				assert.equal(isRedirect(err), true, url);
-				if (!isRedirect(err)) return false;
-				assert.equal(err.status, 303, url);
-				assert.equal(err.location, location, url);
-				return true;
-			});
+		for (const [url, location] of [
+			['http://console.example/signin?next=%2Fhosts%2Fh1', '/hosts/h1'],
+			['http://console.example/signin?next=//evil.com', '/projects']
+		] as const) {
+			await assert.rejects(Promise.resolve(runPageLoad(signInLoad as never, { url })), (err: unknown) => isRedirect(err) && err.location === location);
 		}
-
-		const signedOut = fakeEvent({ url: 'http://console.example/signin?next=/projects/p1' });
-		const data = pageData(await signInLoad(signedOut.event as never));
-		assert.equal(data.next, '/projects/p1');
-		assert.equal('signedInName' in data, false);
 	});
 
-	test('a public 401 does not clear an existing console session', async () => {
-		useApi('https://api.test');
-		installFetch(() => new Response('nope', { status: 401 }));
-		const { event, jar, sets } = fakeEvent({
-			url: 'http://console.example/signin',
-			session: TOKEN,
-			form: { next: '/projects' }
+	test('sign-out posts /auth/signout with the CSRF header and goes to /signin, also when the call fails', async () => {
+		const calls = installFetch(() => envelope(null));
+		assert.deepEqual(await runClientAction(signoutActions, 'default', { url: 'http://console.example/signout' }), {
+			type: 'redirect',
+			status: 303,
+			location: '/signin'
 		});
-		const failure = await signInActions.default(event as never);
-		assert.equal(isActionFailure(failure), true);
-		assert.equal(jar.get('bot_session'), TOKEN);
-		assert.equal(sets.some((entry) => entry.name === 'bot_session'), false);
-	});
-
-	test('sign-out calls the API with the bearer and then clears the cookie', async () => {
-		useApi('https://api.test');
-		const calls = installFetch((call) => {
-			assert.equal(call.method, 'POST');
-			assert.equal(call.url.pathname, '/v1/auth/signout');
-			assert.equal(call.authorization, `Bearer ${TOKEN}`);
-			return envelope(null);
+		assert.equal(calls[0].method, 'POST');
+		assert.equal(calls[0].url.href, 'http://console.example/auth/signout');
+		assert.equal(calls[0].headers.get('x-deploybot-console'), '1');
+		installFetch(() => {
+			throw new Error('down');
 		});
-		const { event, jar, sets } = fakeEvent({
-			url: 'http://console.example/signout',
-			method: 'POST',
-			session: TOKEN,
-			user: USER
+		assert.deepEqual(await runClientAction(signoutActions, 'default', { url: 'http://console.example/signout' }), {
+			type: 'redirect',
+			status: 303,
+			location: '/signin'
 		});
-		await assert.rejects(async () => {
-			await signOutActions.default(event as never);
-		}, (err: unknown) => {
-			assert.equal(isRedirect(err), true);
-			if (!isRedirect(err)) return false;
-			assert.equal(err.location, '/signin');
-			return true;
-		});
-		assert.equal(calls.length, 1);
-		assert.equal(jar.has('bot_session'), false);
-		const deleted = sets.find((entry) => entry.op === 'delete' && entry.name === 'bot_session');
-		assert.equal(deleted?.options.path, '/');
-
-		installFetch(() => new Response('nope', { status: 401 }));
-		const again = fakeEvent({
-			url: 'http://console.example/signout',
-			method: 'POST',
-			session: TOKEN,
-			user: USER
-		});
-		await assert.rejects(async () => {
-			await signOutActions.default(again.event as never);
-		}, (err: unknown) => isRedirect(err) && err.location === '/signin');
-		assert.equal(again.jar.has('bot_session'), false);
 	});
 
 	test('page data never includes the session token', async () => {
-		useApi('https://api.test');
-		const layout = fakeEvent({
-			url: 'http://console.example/',
-			session: TOKEN,
-			user: { ...USER, name: 'Ada' },
-			projects: [PROJECT]
-		});
-		const layoutData = pageData(await layoutLoad(layout.event as never));
+		installFetch(() => meEnvelope());
+		const layoutData = pageData(await runLayoutLoad(layoutLoad as never, 'http://console.example/projects')) as { user: { name: string } | null };
 		assert.equal(layoutData.user?.name, 'Ada');
 		assert.equal('email' in (layoutData.user ?? {}), false);
 		assert.equal(containsToken(layoutData), false);
 
-		const signIn = fakeEvent({ url: 'http://console.example/signin?next=//evil.com', session: TOKEN });
-		const signInData = pageData(await signInLoad(signIn.event as never));
+		const signInData = pageData(await runPageLoad(signInLoad as never, { url: 'http://console.example/signin?next=//evil.com', user: null })) as { next: string };
 		assert.equal(signInData.next, '/projects');
 		assert.equal(containsToken(signInData), false);
 
@@ -301,7 +150,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('a lower payload role hides admin fetches, and a row without health checks does not crash the services page', async () => {
-		useApi('https://api.test');
 		const calls = installFetch((call) => {
 			if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope({ ...PROJECT, role: 'viewer' });
 			if (call.url.pathname.endsWith('/hosts')) return envelope({ items: [], next_cursor: null });
@@ -373,7 +221,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('join-token create sends only the fields that were filled in', async () => {
-		useApi('https://api.test');
 		const calls = installFetch(() => envelope({ token: JOIN, install_command: 'sudo init' }));
 		await projectActions.createToken(
 			fakeEvent({
@@ -408,7 +255,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('delete requires the freshly loaded project name', async () => {
-		useApi('https://api.test');
 		const calls = installFetch((call) => {
 			if (call.method === 'DELETE') return envelope(null);
 			return envelope(PROJECT);
@@ -442,7 +288,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('delete without the typed project name does not call the API', async () => {
-		useApi('https://api.test');
 		const calls = installFetch(() => envelope(PROJECT));
 		const missing = await projectActions.deleteProject(
 			fakeEvent({
@@ -478,7 +323,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('remove member keeps the members table query', async () => {
-		useApi('https://api.test');
 		installFetch(() => envelope(null));
 		const userId = '00000000-0000-4000-8000-0000000000aa';
 		await assert.rejects(
@@ -500,7 +344,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('probe posts only check_id and a snapshot result drops the session token', async () => {
-		useApi('https://api.test');
 		const calls = installFetch((call) => {
 			if (call.url.pathname.endsWith('/probe')) return envelope({ service: 'api', protocol: 'http', port: 8080, path: '/health', result: 'up', http_status: 200, latency_ms: 3, checked_at: '2026-10-13T00:00:00Z' });
 			return envelope({
@@ -544,8 +387,8 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('layout returns the signed-in name and the header nav is Org / Project plus the user menu', async () => {
-		useApi('https://api.test');
-		const data = pageData(await layoutLoad(fakeEvent({ url: 'http://pi.local/projects', user: USER }).event as never));
+		installFetch(() => meEnvelope());
+		const data = pageData(await runLayoutLoad(layoutLoad as never, 'http://pi.local/projects')) as { user: { name: string } | null };
 		assert.equal(data.user?.name, 'Ada');
 		assert.equal(Object.hasOwn(data, 'authEnabled'), false);
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
@@ -586,72 +429,7 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(merged.includes('min-w-0'), true);
 	});
 
-	test('sign-in start sends redirect_uri and sets a 600 second Secure cookie on https', async () => {
-		useApi('https://api.test');
-		const calls = installFetch((call) => {
-			assert.equal(call.url.pathname, '/v1/auth/google/start');
-			assert.equal(call.url.searchParams.get('redirect_uri'), 'https://console.example/auth/google/callback');
-			assert.equal(call.authorization, null);
-			return envelope({ authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1', state: STATE });
-		});
-		const { event, sets } = fakeEvent({
-			url: 'https://console.example/signin',
-			form: { next: '/projects' }
-		});
-		await assert.rejects(async () => {
-			await signInActions.default(event as never);
-		}, (err: unknown) => {
-			assert.equal(isRedirect(err), true);
-			if (!isRedirect(err)) return false;
-			assert.equal(err.location, 'https://accounts.google.com/o/oauth2/v2/auth?x=1');
-			return true;
-		});
-		assert.equal(calls.length, 1);
-		const cookie = sets.find((entry) => entry.op === 'set' && entry.name === 'bot_oauth');
-		assert.ok(cookie);
-		assert.equal(cookie.options.secure, true);
-		assert.equal(cookie.options.maxAge, 600);
-		assert.equal(cookie.options.httpOnly, true);
-		assert.equal(cookie.options.path, '/');
-		assert.equal(cookie.options.sameSite, 'lax');
-	});
-
-	test('sign-in refuses a non-allowlisted host and redirects to the re-serialised URL', async () => {
-		useApi('https://api.test');
-		installFetch(() => envelope({ authorize_url: 'https://evil.example/o/oauth2/v2/auth', state: STATE }));
-		const refused = fakeEvent({
-			url: 'https://console.example/signin',
-			form: { next: '/projects' }
-		});
-		const failure = await signInActions.default(refused.event as never);
-		assert.equal(isActionFailure(failure), true);
-		if (!isActionFailure(failure)) return;
-		assert.equal(failure.status, 502);
-		assert.equal(refused.jar.has('bot_oauth'), false);
-		assert.equal(refused.sets.some((entry) => entry.name === 'bot_oauth'), false);
-
-		const raw = 'https://EVIL.example/o/oauth2/v2/auth?x=1';
-		useApi('https://api.test');
-		env.BOT_API_OAUTH_AUTHORIZE_HOSTS = 'evil.example';
-		process.env.BOT_API_OAUTH_AUTHORIZE_HOSTS = 'evil.example';
-		installFetch(() => envelope({ authorize_url: raw, state: STATE }));
-		const allowed = fakeEvent({
-			url: 'https://console.example/signin',
-			form: { next: '/projects' }
-		});
-		await assert.rejects(async () => {
-			await signInActions.default(allowed.event as never);
-		}, (err: unknown) => {
-			assert.equal(isRedirect(err), true);
-			if (!isRedirect(err)) return false;
-			assert.equal(err.location, 'https://evil.example/o/oauth2/v2/auth?x=1');
-			assert.notEqual(err.location, raw);
-			return true;
-		});
-	});
-
 	test('the old tokens tab lands on Hosts, the org admin Hosts tab lists org tokens, and create shows a token once', async () => {
-		useApi('https://api.test');
 		const admin = { ...PROJECT, role: 'admin' as const };
 		const row = {
 			id: '00000000-0000-4000-8000-0000000000d1',
@@ -819,7 +597,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('device load, approve, deny, a mismatched code, and an expired status', async () => {
-		useApi('https://api.test');
 		const pending = {
 			user_code: 'BCDF-GHJK',
 			client_name: 'laptop',
@@ -908,7 +685,6 @@ describe('auth routes', { concurrency: false }, () => {
 	});
 
 	test('the copies load reads health checks with the list in one call (api-v1 v1.18)', async () => {
-		useApi('https://api.test');
 		const row = (index: number, healthChecks: unknown) => ({
 			id: `00000000-0000-4000-8000-${(index + 1).toString(16).padStart(12, '0')}`,
 			host_id: HOST_ID,
