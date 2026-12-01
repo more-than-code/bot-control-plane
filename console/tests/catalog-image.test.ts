@@ -36,7 +36,7 @@ import {
 	shortDigest,
 	switchedHistoryHost
 } from '../src/lib/image-spec.ts';
-import { parseCatalogEntry, parseCatalogList, parseDeployPayload, parseHostPrograms, parseImageLogs, parseImageSpec, parseImageStatus, parseProjectFile, parseProjectFileContent, parseProjectFileList, parseService } from '../src/lib/server/shape.ts';
+import { parseCatalogEntry, parseCatalogList, parseDeployPayload, parseHostPrograms, parseImageLogs, parseImageSpec, parseImageStatus, parseProjectFile, parseProjectFileContent, parseProjectFileList, parseService } from '../src/lib/shape.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
@@ -47,7 +47,7 @@ import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte'
 import FileViewBody from '../src/routes/projects/[id]/FileViewBody.svelte';
 import ProjectFileForm from '../src/routes/projects/[id]/ProjectFileForm.svelte';
 import RegistryForm from '../src/routes/projects/[id]/RegistryForm.svelte';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import {
 	imageAuxFormSettle,
 	imageDialogReveal,
@@ -58,7 +58,7 @@ import {
 	settleImageForm
 } from '../src/lib/dialog-open.ts';
 import { parse } from 'svelte/compiler';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { assertDrawerForm } from './drawer-assert.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import { renderCopies } from './copies.ts';
@@ -282,13 +282,11 @@ describe('catalog images', { concurrency: false }, () => {
 	const originalTimeout = AbortSignal.timeout;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
 		Object.defineProperty(AbortSignal, 'timeout', { configurable: true, writable: true, value: originalTimeout });
-		restoreEnv();
 	});
 
 	test('an image form maps empty argv to null and a job forces restart no', () => {

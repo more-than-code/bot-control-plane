@@ -27,17 +27,17 @@ import {
 	type UsedByEntry,
 	type AccessLineState
 } from '../src/lib/settings-auto.ts';
-import { parseRegistry } from '../src/lib/server/shape.ts';
-import { githubConnectOf } from '../src/lib/server/image-actions.ts';
-import { githubRefused } from '../src/lib/server/settings-auto.ts';
-import { GET as githubCallback } from '../src/routes/auth/github/callback/+server.ts';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { parseRegistry } from '../src/lib/shape.ts';
+import { githubConnectOf } from '../src/lib/actions/image-actions.ts';
+import { githubRefused } from '../src/lib/actions/settings-auto.ts';
+import { githubCallback } from '../src/lib/github-callback-page.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessList from '../src/routes/projects/[id]/ReadinessList.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import ImageAccessLine from '../src/routes/projects/[id]/ImageAccessLine.svelte';
 import GitHubConnect from '../src/routes/projects/[id]/GitHubConnect.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, TOKEN, useSessionStorage, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const originalFetch = globalThis.fetch;
@@ -134,10 +134,8 @@ test('registry rows: source and connected_by, older API is manual', () => {
 });
 
 describe('Connect GitHub routes', { concurrency: false }, () => {
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('Connect GitHub follows the registries list github_connect (both values)', async () => {
@@ -156,8 +154,9 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		assert.equal(githubConnectOf({ items: [], github_connect: 'yes' }), false);
 	});
 
-	test('connectGitHub asks the API, keeps the project in a short cookie and goes to GitHub', async () => {
+	test('connectGitHub asks the API, keeps the project for the callback page and goes to GitHub', async () => {
 		const calls = installFetch(() => envelope({ authorize_url: AUTHORIZE }));
+		const storage = useSessionStorage();
 		const { event, sets } = fakeEvent({ url: `http://console.example/projects/${PROJECT.id}?tab=settings&/connectGitHub`, form: {}, params: { id: PROJECT.id }, user: USER, session: TOKEN });
 		const err = await Promise.resolve(projectActions.connectGitHub(event as never)).then(
 			() => assert.fail('no redirect'),
@@ -166,20 +165,23 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		assert.deepEqual(redirectOf(err), { status: 303, location: AUTHORIZE });
 		assert.equal(calls[0].method, 'POST');
 		assert.equal(calls[0].url.pathname, `/v1/projects/${PROJECT.id}/registries/github/start`);
-		assert.equal(calls[0].authorization, `Bearer ${TOKEN}`);
-		const cookie = sets.find((op) => op.name === 'bot_github_return');
-		assert.equal(cookie?.value, PROJECT.id);
-		assert.equal(cookie?.options.httpOnly, true);
-		assert.equal(cookie?.options.path, '/auth/github');
-		assert.equal(cookie?.options.maxAge, 600);
+		assert.equal(calls[0].authorization, null);
+		// spec-console-embedded §12 A2: sessionStorage, no cookie.
+		const kept = JSON.parse(storage.items.get('deploybot.github_return') ?? '{}');
+		assert.equal(kept.project, PROJECT.id);
+		assert.equal(kept.connect, '');
+		assert.equal(sets.length, 0);
+		storage.uninstall();
 	});
 
 	test('connectGitHub refuses an authorize URL that is not GitHub', async () => {
 		installFetch(() => envelope({ authorize_url: 'https://evil.example/login/oauth/authorize' }));
-		const { event, sets } = fakeEvent({ url: `http://console.example/projects/${PROJECT.id}?/connectGitHub`, form: {}, params: { id: PROJECT.id }, user: USER, session: TOKEN });
+		const storage = useSessionStorage();
+		const { event } = fakeEvent({ url: `http://console.example/projects/${PROJECT.id}?/connectGitHub`, form: {}, params: { id: PROJECT.id }, user: USER, session: TOKEN });
 		const res = (await projectActions.connectGitHub(event as never)) as { status: number; data: { message: string } };
 		assert.equal(res.status, 502);
-		assert.equal(sets.length, 0);
+		assert.equal(storage.items.size, 0);
+		storage.uninstall();
 	});
 
 	test('connectGitHub shows the API refusal (not configured)', async () => {
@@ -191,20 +193,21 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		assert.equal(res.data.scope, 'settings');
 	});
 
-	async function callback(url: string, reply: () => Response, cookie: string | null = PROJECT.id) {
+	async function callback(url: string, reply: () => Response, project: string | null = PROJECT.id) {
 		const calls = installFetch(reply);
-		const { event, jar, sets } = fakeEvent({ url, user: USER, session: TOKEN });
-		if (cookie) jar.set('bot_github_return', cookie);
-		const err = await (githubCallback(event as never) as Promise<Response>).then(
+		const storage = useSessionStorage(project ? githubReturnItem(project) : {});
+		const { event } = fakeEvent({ url, user: USER, session: TOKEN });
+		const err = await githubCallback(event as never).then(
 			() => assert.fail('no redirect'),
 			(e: unknown) => e
 		);
-		return { err, calls, sets };
+		storage.uninstall();
+		return { err, calls, left: storage.items.size };
 	}
 
 	test('callback posts code and state and returns to Settings → Registries', async () => {
 		const other = '00000000-0000-4000-8000-0000000000ff';
-		const { err, calls, sets } = await callback(`http://console.example/auth/github/callback?code=abc123&state=${STATE}`, () =>
+		const { err, calls, left } = await callback(`http://console.example/auth/github/callback?code=abc123&state=${STATE}`, () =>
 			envelope({ project_id: other, host: 'ghcr.io', username: 'octo', source: 'github' })
 		);
 		// The project comes from the API answer, which is bound to the state.
@@ -212,8 +215,8 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		assert.equal(calls.length, 1);
 		assert.equal(calls[0].url.pathname, '/v1/auth/github/callback');
 		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { code: 'abc123', state: STATE });
-		assert.equal(calls[0].authorization, `Bearer ${TOKEN}`);
-		assert.equal(sets.some((op) => op.op === 'delete' && op.name === 'bot_github_return'), true);
+		assert.equal(calls[0].authorization, null);
+		assert.equal(left, 0, 'the kept target is taken once');
 	});
 
 	test('callback maps refusals to short codes and never calls the API for a bad state', async () => {
@@ -231,7 +234,7 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		}
 	});
 
-	test('callback without the return cookie answers 400 with the note', async () => {
+	test('callback without a kept return target answers 400 with the note', async () => {
 		const { err } = await callback(`http://console.example/auth/github/callback?error=access_denied`, () => assert.fail('api called'), null);
 		assert.equal(isHttpError(err), true);
 		assert.equal((err as { status: number }).status, 400);
@@ -240,7 +243,7 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 	test('callback sends a signed-out browser to sign in first', async () => {
 		installFetch(() => assert.fail('api called'));
 		const { event } = fakeEvent({ url: `http://console.example/auth/github/callback?code=abc&state=${STATE}`, user: null });
-		const err = await (githubCallback(event as never) as Promise<Response>).then(
+		const err = await githubCallback(event as never).then(
 			() => assert.fail('no redirect'),
 			(e: unknown) => e
 		);
@@ -382,7 +385,6 @@ describe('Registries card and readiness markup', () => {
 });
 
 test('readiness with a Connect GitHub fix asks the registries list whether the API offers it', async () => {
-	useApi('https://api.test');
 	try {
 		for (const flag of [true, false]) {
 			const calls = installFetch((call) => {
@@ -396,7 +398,6 @@ test('readiness with a Connect GitHub fix asks the registries list whether the A
 		}
 	} finally {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	}
 });
 
@@ -641,7 +642,6 @@ describe('rendered readiness, access line and Used by states', () => {
 });
 
 test('the refused badge checks every ghcr.io repository once', async () => {
-	useApi('https://api.test');
 	try {
 		const asked: string[] = [];
 		installFetch((call) => {
@@ -658,7 +658,6 @@ test('the refused badge checks every ghcr.io repository once', async () => {
 		assert.equal(await githubRefused(event as never, PROJECT.id, [{ ...github, source: 'manual' }], catalog), false);
 	} finally {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	}
 });
 
@@ -710,7 +709,6 @@ test('a github_org_access fix links GitHub and is dropped without the link', () 
 });
 
 test('the refused badge carries the reasons, organizations first, once each', async () => {
-	useApi('https://api.test');
 	try {
 		installFetch((call) => {
 			const image = call.url.searchParams.get('image') ?? '';
@@ -744,6 +742,5 @@ test('the refused badge carries the reasons, organizations first, once each', as
 		assert.match(html, /data-refusal="no_package_access"/);
 	} finally {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	}
 });

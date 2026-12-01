@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import type { Snippet } from 'svelte';
 	import { confirmSubmitDisabled } from '$lib/confirm';
 	import { Button } from '$lib/components/ui/button';

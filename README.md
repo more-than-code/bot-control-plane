@@ -1,6 +1,6 @@
 # bot-control-plane
 
-The server side of [Deploybot](https://deploybot.dev): the API, the MCP gateway for AI agents, and the web console. Hosts run the separate agent, [bot-agent](https://github.com/more-than-code/bot-agent), which dials out to the API. The product overview lives in [more-than-code/deploybot](https://github.com/more-than-code/deploybot).
+The server side of [Deploybot](https://deploybot.dev): the API, the MCP gateway for AI agents, and the web console. Hosts run the separate agent, [bot-agent](https://github.com/more-than-code/bot-agent), which dials out to the API. The product overview and the public site live in [more-than-code/deploybot-site](https://github.com/more-than-code/deploybot-site).
 
 ![Deploybot components: people and AI agents reach the console and the MCP gateway in this repo; both go through the API, which alone writes PostgreSQL. bot-agent and its root runner on each host, shown faded, are outside this repo.](docs/images/components.svg)
 
@@ -59,15 +59,14 @@ cd console && pnpm dev
 
 One tag (`vX.Y.Z`) covers the whole repo and produces one GitHub release:
 
-- `deploybot-server-<tag>-linux-amd64` and `-linux-arm64`, the server binary for both the API and MCP;
-- `bot-console-<tag>.tar.gz`, the console build;
+- `deploybot-server-<tag>-linux-amd64` and `-linux-arm64`, the server binary for the API and MCP, with the console built in;
 - `SHA256SUMS` and `RELEASE.md` (the tag's `CHANGELOG.md` section). The release text adds the pushed image digests.
 
-Nobody tags by hand. When a release PR (the version commit: a new `CHANGELOG.md` heading and the same `console/package.json` version) merges into `main`, `.github/workflows/release.yml` runs the release gates, builds the bundle with `scripts/release-bundle.sh` and both images twice each and compares them, pushes the images to `ghcr.io`, tags the commit and publishes the release. A push to `main` without a new version does nothing. Deploying stays a separate step. Design: bot-agent `docs/spec-release-workflow.md`.
+Nobody tags by hand. When a release PR (the version commit: a new `CHANGELOG.md` heading and the same `console/package.json` version) merges into `main`, `.github/workflows/release.yml` runs the release gates, builds the bundle with `scripts/release-bundle.sh` and the server image twice each and compares them, pushes the image to `ghcr.io`, tags the commit and publishes the release. A push to `main` without a new version does nothing. Deploying stays a separate step. Design: bot-agent `docs/spec-release-workflow.md`.
 
 The `deploybot` CLI is not part of the server bundle. bot-agent is released from its own repo.
 
-Container images (`deploybot-server` and `deploybot-console`) are built from the same tag with `build/docker/*.Dockerfile`; see [docs/containers.md](docs/containers.md).
+The container image `deploybot-server` (console included) is built from the same tag with `build/docker/server.Dockerfile`; see [docs/containers.md](docs/containers.md).
 
 ## License
 

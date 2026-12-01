@@ -64,6 +64,8 @@ const problem = (n: number, patch: Partial<Notification> = {}): Notification =>
 	({ ...NEEDS, key: `problem:00000000-0000-4000-8000-00000000f${String(n).padStart(3, '0')}`, title: `p${n}`, ...patch }) as Notification;
 const list = (...items: Notification[]): NotificationList => ({ items, unread: items.filter((item) => !item.read).length });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+/** An API answer in its envelope: the bell reads /v1 through $lib/api (spec-console-embedded §9 PR 6b). */
+const ok = (payload: unknown) => json({ code: 'ok', msg: '', payload });
 
 /** A bell wired to the alerts exactly as `NotificationsBell.svelte` wires it, with stub toasts and no hub. */
 function wiredBell(lists: Array<NotificationList | Response>, storage = memoryStorage()) {
@@ -78,7 +80,7 @@ function wiredBell(lists: Array<NotificationList | Response>, storage = memorySt
 	const bell = createBell({
 		fetch: async () => {
 			const next = lists[Math.min(reads++, lists.length - 1)] ?? list();
-			return next instanceof Response ? next : json(next);
+			return next instanceof Response ? next : ok(next);
 		},
 		goto: async () => {},
 		update: () => {},
@@ -224,7 +226,7 @@ describe('the bell with alerts (§0 item 1, §5 item 6)', () => {
 		let allowed = false;
 		let reads = 0;
 		const timers: Array<{ fn: () => void; ms: number }> = [];
-		const bell = createBell({ fetch: async () => (reads++, json(list())), goto: async () => {}, update: () => {} });
+		const bell = createBell({ fetch: async () => (reads++, ok(list())), goto: async () => {}, update: () => {} });
 		bell.poll({ every: (fn, ms) => (timers.push({ fn, ms }), () => {}), visible: () => false, open: () => false, hiddenPoll: () => allowed });
 		assert.deepEqual(
 			timers.map((t) => t.ms),
@@ -419,14 +421,14 @@ describe('sign-out (§0 item 2)', () => {
 describe('View and a notification click mark that problem read, like a bell row (§0)', () => {
 	type Call = { method: string; body: string | null };
 
-	function bellWithCalls(markStatus = 204) {
+	function bellWithCalls(markStatus = 200) {
 		const calls: Call[] = [];
 		const went: string[] = [];
 		const bell = createBell({
 			fetch: async (_input, init) => {
 				calls.push({ method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : null });
-				if (init?.method === 'POST') return new Response(null, { status: markStatus });
-				return json(list(NEEDS));
+				if (init?.method === 'POST') return markStatus === 200 ? ok(null) : json({ code: 'error', msg: 'down', payload: null }, markStatus);
+				return ok(list(NEEDS));
 			},
 			goto: async (href) => void went.push(`goto ${href}`),
 			update: () => {}

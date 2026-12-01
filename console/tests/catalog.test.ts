@@ -16,7 +16,7 @@ import {
 } from '../src/lib/catalog.ts';
 import type { CatalogEditorState, CatalogRunState } from '../src/lib/project-action.ts';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
-import { actions as hostActions } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions } from '../src/lib/host-page.ts';
 import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
 import CatalogPermissionsForm from '../src/routes/projects/[id]/CatalogPermissionsForm.svelte';
 import CatalogRunDialog from '../src/routes/projects/[id]/CatalogRunDialog.svelte';
@@ -24,7 +24,7 @@ import CatalogRunForm from '../src/routes/projects/[id]/CatalogRunForm.svelte';
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import {
 	parseCatalogEntry,
 	parseCatalogGrants,
@@ -32,8 +32,8 @@ import {
 	parseHost,
 	parseProgramLogs,
 	parseService
-} from '../src/lib/server/shape.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+} from '../src/lib/shape.ts';
+import { envelope, fakeEvent, installFetch, postViaFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { assertDrawerForm, assertDrawerSource } from './drawer-assert.ts';
 import { PERMISSIONS_FAILED, readPermissions, saveRedirectOutcome } from '../src/lib/permissions-read.ts';
 import { entryMenuItems } from '../src/lib/row-menu.ts';
@@ -130,12 +130,10 @@ describe('catalog', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('row actions follow my_actions, and owner controls stay hidden for admin and viewer', () => {
@@ -748,11 +746,13 @@ describe('catalog', { concurrency: false }, () => {
 	test('the Permissions read posts the named action with fetch and maps every answer', async () => {
 		const sent: Array<{ url: string; init: RequestInit }> = [];
 		const deps = (answer: unknown) => ({
-			fetch: (async (url: string, init: RequestInit) => {
-				sent.push({ url, init });
-				return new Response(JSON.stringify(answer));
-			}) as unknown as typeof fetch,
-			deserialize: (text: string) => JSON.parse(text),
+			post: postViaFetch(
+				async (url: string, init: RequestInit) => {
+					sent.push({ url, init });
+					return new Response(JSON.stringify(answer));
+				},
+				(text: string) => JSON.parse(text)
+			),
 			action: '?tab=catalog&/catalogPermissionsRead',
 			origin: 'http://console.example'
 		});
@@ -786,7 +786,7 @@ describe('catalog', { concurrency: false }, () => {
 			kind: 'state',
 			state: { name: 'web', grants: [], message: PERMISSIONS_FAILED, loaded: false }
 		});
-		const offline = await readPermissions({ ...deps(null), fetch: (async () => Promise.reject(new Error('offline'))) as unknown as typeof fetch }, 'web');
+		const offline = await readPermissions({ ...deps(null), post: async () => Promise.reject(new Error('offline')) }, 'web');
 		assert.equal(offline.kind === 'state' && offline.state.message, PERMISSIONS_FAILED);
 	});
 

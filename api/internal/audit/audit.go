@@ -128,6 +128,9 @@ const (
 	ActionFileRequested       = "file.requested"
 	ActionFileRequestDeclined = "file.request_declined"
 	ActionDelegatedDenied     = "delegated.denied"
+	// ActionConsoleCSRFDenied is a cookie-authenticated console write
+	// refused by the CSRF rule (api-v1 v1.65).
+	ActionConsoleCSRFDenied = "console.csrf_denied"
 	// ActionServiceOwnerConflict is an owned services report that would have
 	// moved a row of another project, or an org-level row (review A2).
 	ActionServiceOwnerConflict = "service.owner_conflict"

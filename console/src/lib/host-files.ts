@@ -98,7 +98,7 @@ export type HostFileRunDone = { apply: HostFileApplyData | null; message: string
 
 /**
  * An apply the console started and is still waiting for (`done` null), or one that ended in the last 10 minutes.
- * The apply action returns after about 25 s with `running`; the tab then polls `/hosts/<id>/file-applies`.
+ * The apply action returns after about 25 s with `running`; the tab then reads its tracked applies (`hostFileRuns`).
  */
 export type HostFileRun = {
 	name: string;

@@ -9,13 +9,14 @@
 #   check    the release gates: the full Go suite against a PostgreSQL 18 +
 #            TimescaleDB test database with 0 skipped, the db package twice
 #            more, console install, check, test (non-root runner user)
-#   build    scripts/release-bundle.sh twice and the two images twice, each
-#            compared byte for byte; then scripts/check-images.sh (not root,
-#            console HEALTHCHECK, server binary equal to the bundle's) and
-#            the server smoke checks (--help, health)
-#   publish  creates tag vX.Y.Z on the commit, pushes the images to ghcr.io
-#            by tag (each pushed digest must be the built one), and publishes the GitHub release with the bundle; the
-#            release text is RELEASE.md plus the pushed image digests, and
+#   build    scripts/release-bundle.sh twice and the server image twice
+#            (the console is built into the binary, docs/spec-console-embedded.md),
+#            each compared byte for byte; then scripts/check-images.sh (not
+#            root, server binary equal to the bundle's) and the server smoke
+#            checks (--help, health)
+#   publish  creates tag vX.Y.Z on the commit, pushes the image to ghcr.io
+#            by tag (the pushed digest must be the built one), and publishes the GitHub release with the bundle; the
+#            release text is RELEASE.md plus the pushed image digest, and
 #            the RELEASE.md asset stays as hashed into SHA256SUMS.
 #            Deploying stays Joe's step.
 # No approval tap (spec D3): the merge into main is the approval. A tag pushed
@@ -41,7 +42,6 @@ defaults:
 env:
   GOFLAGS: -mod=readonly
   IMAGE_SERVER: ghcr.io/more-than-code/deploybot-server
-  IMAGE_CONSOLE: ghcr.io/more-than-code/deploybot-console
 
 jobs:
   meta:
@@ -159,12 +159,12 @@ jobs:
           (cd "$RUNNER_TEMP/a" && for f in *; do cmp "$f" "../b/$f"; done)
           mkdir -p dist && cp "$RUNNER_TEMP/a/"* dist/
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Images twice and compare
+      - name: Image twice and compare
         run: |
           set -euo pipefail
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           mkdir -p images
-          for img in server console; do
+          for img in server; do
             for run in a b; do
               docker buildx build --no-cache --platform linux/amd64,linux/arm64 \
                 --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH \
@@ -180,8 +180,8 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
-          # Not root, the console's HEALTHCHECK, and the server binary in each
-          # platform's image equal to the bundle binary (docs/spec-release-image-checks.md).
+          # Not root, and the server binary in each platform's image equal to
+          # the bundle binary (docs/spec-release-image-checks.md).
           scripts/check-images.sh "v$VERSION" images dist
           # The smoke checks in docs/containers.md, on the amd64 server image.
           img=deploybot-server-check:amd64
@@ -228,7 +228,7 @@ jobs:
         with:
           name: images
           path: images
-      - name: Push images by tag
+      - name: Push the image by tag
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.meta.outputs.version }}
@@ -245,8 +245,8 @@ jobs:
             echo "Deploy by digest (docs/containers.md); the tags are for people. These digests are in the release text only, not in the RELEASE.md asset."
             echo
           } >> "$RUNNER_TEMP/notes.md"
-          for img in server console; do
-            ref=$IMAGE_SERVER; [ "$img" = console ] && ref=$IMAGE_CONSOLE
+          for img in server; do
+            ref=$IMAGE_SERVER
             skopeo copy --all --preserve-digests --digestfile "$RUNNER_TEMP/$img.digest" \
               "oci-archive:images/$img.tar" "docker://$ref:v$VERSION"
             # The pushed digest is the one the build compared.
@@ -265,7 +265,7 @@ jobs:
           tag="v$VERSION"
           (cd dist && sha256sum -c --strict SHA256SUMS)
           assets=(dist/deploybot-server-"$tag"-linux-amd64 dist/deploybot-server-"$tag"-linux-arm64 \
-            "dist/bot-console-$tag.tar.gz" dist/RELEASE.md dist/SHA256SUMS)
+            dist/RELEASE.md dist/SHA256SUMS)
           if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           fi

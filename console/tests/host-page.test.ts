@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
-import { actions as hostActions, load as hostLoad } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import { METRIC_SPECS, type MetricChart } from '../src/lib/host-view.ts';
 import { actionUrlFrom } from '../src/lib/url.ts';
 import { RANGES, type RangeKey } from '../src/lib/ranges.ts';
-import { parseHealthChecks, parseProbe, parseProcessSample } from '../src/lib/server/shape.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
+import { parseHealthChecks, parseProbe, parseProcessSample } from '../src/lib/shape.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import type { Org, Project } from '../src/lib/api-types.ts';
 
@@ -90,12 +90,10 @@ describe('host page', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('each tab calls only its API routes, and breadcrumbs use the org name', async () => {
@@ -297,7 +295,7 @@ describe('host page', { concurrency: false }, () => {
 		assert.doesNotMatch(processes, /serviceTabHref/);
 		assert.match(processes, /DataTable/);
 		assert.match(processes, /searchLabel="Search pid, process, service, user, or command"/);
-		const server = readFileSync(new URL('../src/routes/hosts/[id]/+page.server.ts', import.meta.url), 'utf8');
+		const server = readFileSync(new URL('../src/lib/host-page.ts', import.meta.url), 'utf8');
 		assert.match(server, /depends\('host:metrics'\)/);
 		for (const key of ['1h', '6h', '24h', '7d'] as RangeKey[]) {
 			assert.ok(RANGES[key]);

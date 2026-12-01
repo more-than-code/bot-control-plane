@@ -4,10 +4,10 @@ import { after, before, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import DiskUsageCard from '../src/routes/hosts/[id]/DiskUsageCard.svelte';
-import { actions as hostActions } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions } from '../src/lib/host-page.ts';
 import { DOCKER_USAGE_WAIT_MS, dockerSums, dockerTotalRows, mountsByUse, parseDockerUsage, type DockerUsage } from '../src/lib/disk-usage.ts';
-import { parseHostDisks } from '../src/lib/server/host-alerts.ts';
-import { envelope, fakeEvent, installFetch, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { parseHostDisks } from '../src/lib/actions/host-alerts.ts';
+import { envelope, fakeEvent, installFetch, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // api-v1 v1.59 (spec-disk-usage-breakdown §10 item 4): the Disk usage card, its mounts table and Check Docker usage.
@@ -149,10 +149,8 @@ describe('Disk usage card', () => {
 
 describe('dockerUsage action', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	function event() {
@@ -185,7 +183,7 @@ describe('dockerUsage action', { concurrency: false }, () => {
 	});
 
 	test('the API call waits 55 s', () => {
-		const action = readFileSync(new URL('../src/lib/server/disk-usage.ts', import.meta.url), 'utf8');
+		const action = readFileSync(new URL('../src/lib/actions/disk-usage.ts', import.meta.url), 'utf8');
 		assert.match(action, /docker-usage`, \{ method: 'POST' \}, DOCKER_USAGE_WAIT_MS\)/);
 		assert.equal(DOCKER_USAGE_WAIT_MS, 55_000);
 	});

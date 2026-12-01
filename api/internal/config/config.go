@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
@@ -74,6 +75,10 @@ type Config struct {
 	SecretsKey         string
 	MCPClientSecret    string
 	GitHubClientSecret string
+	// ConsoleEmbed is BOT_API_CONSOLE_EMBED=on (api-v1 v1.65): the API
+	// serves the embedded console on the BOT_API_CONSOLE_ORIGIN host, with
+	// cookie sessions on /v1 there. Empty or off leaves it off.
+	ConsoleEmbed bool
 }
 
 const defaultIssuer = "https://accounts.google.com"
@@ -128,6 +133,8 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	cfg.GitHubRefreshOff = githubRefresh == "off"
 	releaseCheck := strings.TrimSpace(getenv("BOT_API_AGENT_RELEASE_CHECK"))
 	cfg.AgentReleaseCheckOff = releaseCheck == "off"
+	consoleEmbed := strings.TrimSpace(getenv("BOT_API_CONSOLE_EMBED"))
+	cfg.ConsoleEmbed = consoleEmbed == "on"
 	if cfg.GoogleIssuer == "" {
 		cfg.GoogleIssuer = defaultIssuer
 	}
@@ -188,6 +195,15 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	if releaseCheck != "" && releaseCheck != "on" && releaseCheck != "off" {
 		return Config{}, fmt.Errorf("BOT_API_AGENT_RELEASE_CHECK must be on or off")
 	}
+	// api-v1 v1.65.
+	if consoleEmbed != "" && consoleEmbed != "on" && consoleEmbed != "off" {
+		return Config{}, fmt.Errorf("BOT_API_CONSOLE_EMBED must be empty, on or off")
+	}
+	if cfg.ConsoleEmbed {
+		if err := checkConsoleOrigin(cfg.ConsoleOrigin); err != nil {
+			return Config{}, err
+		}
+	}
 	return cfg, nil
 }
 
@@ -204,4 +220,22 @@ func (c Config) RedirectAllowed(uri string) bool {
 		}
 	}
 	return false
+}
+
+// checkConsoleOrigin requires an http or https origin with no path, query or
+// user when the embedded console is on: its host picks the console requests
+// and it is the Origin the CSRF rule expects.
+func checkConsoleOrigin(origin string) error {
+	const msg = "BOT_API_CONSOLE_EMBED=on needs BOT_API_CONSOLE_ORIGIN set to an origin such as https://console.example.com"
+	u, err := url.Parse(strings.TrimRight(origin, "/"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
+		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("%s", msg)
+	}
+	// A browser's Origin never names the default port, so with one written
+	// out every cookie write would fail the CSRF rule.
+	if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
+		return fmt.Errorf("BOT_API_CONSOLE_ORIGIN must not name the default port (%s)", u.Port())
+	}
+	return nil
 }

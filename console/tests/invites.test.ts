@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
-import { isActionFailure, isRedirect, type Handle, type RequestEvent } from '@sveltejs/kit';
+import { isActionFailure, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { Invite } from '../src/lib/api-types.ts';
-import { handle } from '../src/hooks.server.ts';
-import { parseCreatedInvite, parseInvite, parseInviteAccept, parseInviteLookup } from '../src/lib/server/shape.ts';
-import { safeNext } from '../src/lib/server/session.ts';
-import { acceptedInviteUrl } from '../src/lib/server/validate.ts';
-import { actions as inviteActions, load as inviteLoad } from '../src/routes/invite/[token]/+page.server.ts';
+import { load as layoutLoad } from '../src/routes/+layout.ts';
+import { parseCreatedInvite, parseInvite, parseInviteAccept, parseInviteLookup } from '../src/lib/shape.ts';
+import { safeNext } from '../src/lib/safe-next.ts';
+import { acceptedInviteUrl } from '../src/lib/validate.ts';
+import { actions as inviteActions, load as inviteLoad } from '../src/lib/invite-page.ts';
 import InvitePage from '../src/routes/invite/[token]/+page.svelte';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
-import { containsToken, envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { containsToken, envelope, fakeEvent, installFetch, PROJECT, runLayoutLoad, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const INVITE = 'a'.repeat(43);
@@ -130,12 +130,10 @@ function memberProps(extra: Record<string, unknown> = {}) {
 
 describe('project invite links', { concurrency: false }, () => {
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('safeNext accepts an invite token path and still rejects hostile targets', () => {
@@ -497,16 +495,16 @@ describe('project invite links', { concurrency: false }, () => {
 	});
 
 	test('a signed-out invite redirects to sign-in with next', async () => {
-		const calls = installFetch(() => {
-			throw new Error('api called');
-		});
 		const next = `/invite/${INVITE}`;
 		const location = `/signin?next=${encodeURIComponent(next)}`;
-		const { event } = fakeEvent({ url: `http://console.example${next}` });
-		const redirected = await handle({ event, resolve: async () => new Response('no') } as Parameters<Handle>[0]);
-		assert.equal(redirected.status, 303);
-		assert.equal(redirected.headers.get('location'), location);
-		assertInviteHeaders(redirected.headers);
+		// The shell finds no session (spec-console-embedded §9 PR 7b) and keeps a well-formed invite as next.
+		const calls = installFetch(() => envelope(null, 401, 'unauthorized', 'Sign in required.'));
+		await assert.rejects(Promise.resolve(runLayoutLoad(layoutLoad as never, `http://console.example${next}`)), (err: unknown) => isRedirect(err) && err.location === location);
+		await assert.rejects(Promise.resolve(runLayoutLoad(layoutLoad as never, 'http://console.example/invite/short')), (err: unknown) =>
+			isRedirect(err) && err.location === `/signin?next=${encodeURIComponent('/projects')}`
+		);
+		assert.deepEqual(calls.map((call) => call.url.pathname), ['/v1/me', '/v1/me']);
+		// The page's own load does the same without calling the API.
 		const loaded = fakeEvent({ url: `http://console.example${next}`, params: { token: INVITE } });
 		await assert.rejects(
 			async () => {
@@ -514,45 +512,7 @@ describe('project invite links', { concurrency: false }, () => {
 			},
 			(err: unknown) => isRedirect(err) && err.status === 303 && err.location === location
 		);
-		assert.equal(calls.length, 0);
-
-		const dropped = fakeEvent({ url: 'http://console.example/invite/short' });
-		const short = await handle({
-			event: dropped.event,
-			resolve: async () => new Response('no')
-		} as Parameters<Handle>[0]);
-		assert.equal(short.status, 303);
-		assert.equal(short.headers.get('location'), `/signin?next=${encodeURIComponent('/projects')}`);
-		assertInviteHeaders(short.headers);
-
-		const dataEvent = fakeEvent({ url: `http://console.example${next}/__data.json` });
-		(dataEvent.event as { isDataRequest: boolean }).isDataRequest = true;
-		const data = await handle({
-			event: dataEvent.event,
-			resolve: async () => new Response('no')
-		} as Parameters<Handle>[0]);
-		assert.equal(data.status, 200);
-		assert.deepEqual(await data.json(), { type: 'redirect', location });
-		assertInviteHeaders(data.headers);
-
-		const signIn = await handle({
-			event: fakeEvent({ url: `http://console.example/signin?next=${encodeURIComponent(next)}` }).event,
-			resolve: async () => new Response('sign-in')
-		} as Parameters<Handle>[0]);
-		assert.equal(signIn.status, 200);
-		assert.equal(await signIn.text(), 'sign-in');
-		assert.equal(signIn.headers.get('referrer-policy'), 'no-referrer');
-		assert.equal(signIn.headers.get('cache-control'), 'no-store');
-
-		const toGoogle = await handle({
-			event: fakeEvent({ url: `${ORIGIN}/signin?next=${encodeURIComponent(next)}` }).event,
-			resolve: async () =>
-				new Response(null, { status: 303, headers: { location: 'https://accounts.google.com/o/oauth2/v2/auth' } })
-		} as Parameters<Handle>[0]);
-		assert.equal(toGoogle.status, 303);
-		assert.equal(toGoogle.headers.get('location'), 'https://accounts.google.com/o/oauth2/v2/auth');
-		assert.equal(toGoogle.headers.get('referrer-policy'), 'no-referrer');
-		assert.equal(toGoogle.headers.get('cache-control'), 'no-store');
+		assert.equal(calls.length, 2);
 	});
 
 	test('not_found renders the invalid notice and does not offer Join', async () => {
@@ -640,7 +600,7 @@ describe('project invite links', { concurrency: false }, () => {
 		assert.equal(html.includes(INVITE), false);
 		const source = readFileSync(new URL('../src/routes/invite/[token]/+page.svelte', import.meta.url), 'utf8');
 		assert.match(source, /use:enhance/);
-		const server = readFileSync(new URL('../src/routes/invite/[token]/+page.server.ts', import.meta.url), 'utf8');
+		const server = readFileSync(new URL('../src/lib/invite-page.ts', import.meta.url), 'utf8');
 		assert.match(server, /\/v1\/invites\/lookup/);
 		assert.equal(server.includes("apiFetch(event, '/v1/invites/accept'"), true);
 		const loadSource = server.slice(0, server.indexOf('export const actions'));

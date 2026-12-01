@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import Notice from '$lib/components/Notice.svelte';

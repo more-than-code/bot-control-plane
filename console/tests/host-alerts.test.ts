@@ -4,12 +4,12 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import HostAlertsSection from '../src/routes/hosts/[id]/HostAlertsSection.svelte';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
-import { actions as hostActions, load as hostLoad } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import { alertSettingsFromForm, alertsStagedFromUrl, DEFAULT_ALERT_SETTINGS } from '../src/lib/host-alerts.ts';
 import { METRIC_SPECS, overviewHref, parseDiskPath, withAvailablePercent } from '../src/lib/host-view.ts';
 import { problemKindOf } from '../src/lib/notifications.ts';
-import { parseAlertSettings, parseHostDisks } from '../src/lib/server/host-alerts.ts';
-import { envelope, fakeEvent, installFetch, ORG, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { parseAlertSettings, parseHostDisks } from '../src/lib/actions/host-alerts.ts';
+import { envelope, fakeEvent, installFetch, ORG, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import type { Host, Org } from '../src/lib/api-types.ts';
 
@@ -221,10 +221,8 @@ describe('Overview disk picker and memory chart', () => {
 
 describe('host page load and saveAlerts', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	async function load(url: string, orgs: Org[]) {

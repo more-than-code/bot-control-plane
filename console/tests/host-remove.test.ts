@@ -8,11 +8,11 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { Host } from '../src/lib/api-types.ts';
 import { afterHostRemoved, ORG_HOSTS_HEADING_ID } from '../src/lib/host-name.ts';
-import { parseHost } from '../src/lib/server/shape.ts';
+import { parseHost } from '../src/lib/shape.ts';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
-import { actions as orgActions } from '../src/routes/orgs/[id]/+page.server.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { actions as orgActions } from '../src/lib/org-page.ts';
+import { envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -104,10 +104,8 @@ describe('org Hosts table Remove', () => {
 
 describe('removeHost action', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('a bad host id is refused without calling the API', async () => {

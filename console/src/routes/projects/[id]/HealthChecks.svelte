@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import Activity from '@lucide/svelte/icons/activity';
 	import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 	import { tick, untrack } from 'svelte';

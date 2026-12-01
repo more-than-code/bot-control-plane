@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 
 	/**
 	 * A hidden form that posts some named fields to a named action and hands the answer back with those fields,

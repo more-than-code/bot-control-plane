@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -109,6 +110,16 @@ type Server struct {
 	// hostPolicyWaitTest, when non-zero, replaces the 70 s policy task
 	// wait. Tests only.
 	hostPolicyWaitTest time.Duration
+	// ConsoleEmbed is BOT_API_CONSOLE_EMBED=on (api-v1 v1.65): on the
+	// ConsoleOrigin host the API serves ConsoleFiles, the /auth browser
+	// routes and /v1 with the bot_session cookie (console.go).
+	ConsoleEmbed bool
+	// ConsoleFiles is the embedded console build (consoleui.Files()).
+	ConsoleFiles fs.FS
+	// googleStartTest and googleFinishTest replace the Google calls of the
+	// console browser routes. Tests only.
+	googleStartTest  func(redirect string) (auth.GoogleStart, error)
+	googleFinishTest func(code, state, redirect string) (auth.SessionIssue, error)
 }
 
 // delegatedPolicy says what an api_delegated session may do on a route.
@@ -375,7 +386,10 @@ func (s *Server) Handler() http.Handler {
 		s.route(mux, rt)
 	}
 	s.route(mux, route{pattern: "/", public: true, fn: (*Server).handleNotFound})
-	return mux
+	if !s.ConsoleEmbed {
+		return mux
+	}
+	return s.withConsole(mux)
 }
 
 func (s *Server) route(mux *http.ServeMux, rt route) {
@@ -406,9 +420,16 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 			return
 		}
 		if !rt.public {
-			sess, user, err := s.Auth.Authenticate(r.Context(), r.Header.Get("Authorization"))
-			if err != nil {
+			// api-v1 v1.65: on the console host the bot_session cookie is the
+			// credential when there is no Authorization header.
+			cred, fromCookie := s.credential(r)
+			sess, user, err := s.Auth.Authenticate(r.Context(), cred)
+			if err != nil || (fromCookie && sess.Kind != store.KindConsole) {
 				writeCode(sw, "unauthorized", "unauthorized")
+				return
+			}
+			if fromCookie && mutating(r.Method) && !s.consoleWriteAllowed(r) {
+				s.refuseCSRF(sw, r, &user, rt.pattern)
 				return
 			}
 			if s.now().Sub(sess.LastSeenAt) > time.Minute {

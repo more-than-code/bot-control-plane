@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -156,6 +157,51 @@ func TestServerHost(t *testing.T) {
 		}
 		if err != nil || got != want {
 			t.Fatalf("%q: %q %v", val, got, err)
+		}
+	}
+}
+
+// api-v1 v1.65: BOT_API_CONSOLE_EMBED=on serves the console from the API and
+// needs a plain BOT_API_CONSOLE_ORIGIN.
+func TestConsoleEmbedSwitch(t *testing.T) {
+	base := map[string]string{
+		"BOT_API_LISTEN": ":8090", "DATABASE_URL": "postgres://x", "BOT_API_GOOGLE_CLIENT_ID": "id",
+		"BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_DEVICE_VERIFICATION_URI": "http://127.0.0.1/device",
+		"BOT_API_AGENT_WS_URL": "ws://127.0.0.1/agent/v1/ws", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/cb",
+	}
+	load := func(embed, origin string) (Config, error) {
+		env := map[string]string{"BOT_API_CONSOLE_EMBED": embed, "BOT_API_CONSOLE_ORIGIN": origin}
+		for k, v := range base {
+			env[k] = v
+		}
+		return FromEnv(func(k string) string { return env[k] }, false)
+	}
+	for val, want := range map[string]string{"": "off", "off": "off", " on ": "on", "on": "on", "ON": "error", "1": "error"} {
+		cfg, err := load(val, "https://console.example.com")
+		if want == "error" {
+			if err == nil || err.Error() != "BOT_API_CONSOLE_EMBED must be empty, on or off" {
+				t.Fatalf("%q: %v", val, err)
+			}
+			continue
+		}
+		if err != nil || cfg.ConsoleEmbed != (want == "on") {
+			t.Fatalf("%q: %v %v", val, cfg.ConsoleEmbed, err)
+		}
+	}
+	for _, origin := range []string{"https://console.example.com", "https://console.example.com/", "http://127.0.0.1:5180", "https://console.example.com:8443"} {
+		if _, err := load("on", origin); err != nil {
+			t.Fatalf("%q: %v", origin, err)
+		}
+	}
+	for _, origin := range []string{"", "console.example.com", "ftp://console.example.com", "https://console.example.com/app",
+		"https://u@console.example.com", "https://console.example.com?x=1", "https://",
+		"https://console.example.com:443", "http://console.example.com:80"} {
+		if _, err := load("on", origin); err == nil || !strings.Contains(err.Error(), "BOT_API_CONSOLE_ORIGIN") {
+			t.Fatalf("%q: %v", origin, err)
+		}
+		// Off ignores the origin's shape, as before.
+		if _, err := load("off", origin); err != nil {
+			t.Fatalf("off %q: %v", origin, err)
 		}
 	}
 }

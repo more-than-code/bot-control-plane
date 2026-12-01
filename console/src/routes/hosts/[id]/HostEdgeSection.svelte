@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import Power from '@lucide/svelte/icons/power';
 	import { tick } from 'svelte';

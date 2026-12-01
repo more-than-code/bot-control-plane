@@ -2,7 +2,7 @@
  * The repository's CHANGELOG.md, parsed for the "What's new" page (spec-update-awareness §2.4).
  * Restricted format: `## vX.Y.Z — YYYY-MM-DD` headings, each followed by `- ` bullets; inline `code` is the only
  * markup. The text is turned into plain data here and rendered as Svelte elements: no markdown library and no raw HTML.
- * The file itself is read on the server only, in `$lib/server/changelog.ts`.
+ * The file itself is inlined at build time in `$lib/changelog-entries.ts`.
  */
 
 export type ChangelogPart = { code: boolean; text: string };
@@ -74,6 +74,3 @@ export function compareVersions(a: string, b: string): number | null {
 	}
 	return 0;
 }
-
-/** The retired What's new cookie (spec-update-awareness §2.4). Read once and imported as a read mark, then deleted. */
-export const SEEN_VERSION_COOKIE = 'bot_seen_version';

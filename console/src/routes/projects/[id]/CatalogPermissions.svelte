@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { deserialize } from '$app/forms';
+	import { postAction } from '$lib/forms';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import * as Sheet from '$lib/components/ui/sheet';
@@ -42,7 +42,7 @@
 	// One read per mount: the section remounts the drawer for each opening, and a later URL change does not re-read.
 	$effect(() => {
 		const controller = new AbortController();
-		const deps = untrack(() => ({ fetch, deserialize, action: readAction, origin: location.origin }));
+		const deps = untrack(() => ({ post: postAction, action: readAction, origin: location.origin }));
 		void readPermissions(deps, untrack(() => name), controller.signal).then((read) => {
 			if (controller.signal.aborted) return;
 			if (read.kind === 'redirect') void goto(read.path);

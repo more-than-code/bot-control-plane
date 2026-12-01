@@ -27,9 +27,9 @@ import {
 	validateHealthChecks,
 	type CheckDraft
 } from '../src/lib/health-checks.ts';
-import { parseHealthChecks } from '../src/lib/server/shape.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
-import { containsToken, envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { parseHealthChecks } from '../src/lib/shape.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
+import { containsToken, envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { programCatalogEntry, renderCopies } from './copies.ts';
 import { copyMenuItems } from '../src/lib/row-menu.ts';
 
@@ -475,11 +475,9 @@ describe('health check probe body', () => {
 
 describe('health check actions', () => {
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
-		restoreEnv();
 	});
 
 	test('save reads the service, PUTs the checks, and redirects back to the query', async () => {
@@ -732,11 +730,11 @@ test('the copy row editor calls the health-check functions', () => {
 		['routes/projects/[id]/HealthChecks.svelte', 'draftFromChecks('],
 		['routes/projects/[id]/+page.svelte', 'onHealthSaved={toastHealthSaved}'],
 		['routes/projects/[id]/+page.svelte', 'servicesHealthView('],
-		['routes/projects/[id]/+page.server.ts', 'validateHealthChecks('],
-		['routes/projects/[id]/+page.server.ts', 'draftsFromForm('],
-		['routes/projects/[id]/+page.server.ts', 'healthCheckPayload('],
-		['routes/projects/[id]/+page.server.ts', 'probeRequestBody('],
-		['routes/projects/[id]/+page.server.ts', 'fieldForHealthMessage('],
+		['lib/project-page.ts', 'validateHealthChecks('],
+		['lib/project-page.ts', 'draftsFromForm('],
+		['lib/project-page.ts', 'healthCheckPayload('],
+		['lib/project-page.ts', 'probeRequestBody('],
+		['lib/project-page.ts', 'fieldForHealthMessage('],
 		['routes/projects/[id]/CatalogCopyRow.svelte', 'canEditHealthChecks('],
 		['lib/success-toast.ts', 'toast.success(SAVED_HEALTH_CHECKS)'],
 		['routes/projects/[id]/CatalogCopyRow.svelte', '{#if renameAllowed}']

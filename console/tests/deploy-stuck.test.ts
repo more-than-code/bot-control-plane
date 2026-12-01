@@ -19,11 +19,11 @@ import {
 	runningRow
 } from '../src/lib/image-spec.ts';
 import { hasRunningConflict, reuseIdempotencyKey } from '../src/lib/catalog.ts';
-import { parseDeployPayload, parseImageDeploy, parseImageDeployList } from '../src/lib/server/shape.ts';
+import { parseDeployPayload, parseImageDeploy, parseImageDeployList } from '../src/lib/shape.ts';
 import type { ImageDeployState } from '../src/lib/project-action.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -191,13 +191,11 @@ describe('deploy stuck', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=catalog`);
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('the history parser accepts a running row and keeps finished rows unchanged', () => {

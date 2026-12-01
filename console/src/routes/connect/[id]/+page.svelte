@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { tick } from 'svelte';
 	import Plug from '@lucide/svelte/icons/plug';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -87,8 +87,8 @@
 	<div class="mt-6 grid max-w-xl gap-4">
 		<p class="text-muted-foreground text-sm">{CONNECT_TEXT.safety}</p>
 		<div class="flex flex-wrap gap-2">
-			<!-- A plain form post: the action answers with a redirect to github.com, which an enhanced form cannot follow. -->
-			<form method="POST" action="?/continue">
+			<!-- The browser action keeps the return target and redirects to github.com (spec-console-embedded §12 A2). -->
+			<form method="POST" action="?/continue" use:enhance>
 				<Button type="submit">
 					<Plug class="size-4" />
 					Continue to GitHub

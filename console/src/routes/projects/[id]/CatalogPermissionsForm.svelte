@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { saveRedirectOutcome } from '$lib/permissions-read';

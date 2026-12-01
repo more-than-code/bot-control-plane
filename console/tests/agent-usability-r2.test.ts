@@ -24,19 +24,19 @@ import {
 	sameSnippetAsk,
 	snippetHostLabel
 } from '../src/lib/settings-auto.ts';
-import { parseEnvSet, parseEnvSetList, parseImageSpec } from '../src/lib/server/shape.ts';
-import { actions as fillActions, load as fillLoad } from '../src/routes/fill/[id]/+page.server.ts';
-import { load as fileLoad } from '../src/routes/fill-file/[id]/+page.server.ts';
+import { parseEnvSet, parseEnvSetList, parseImageSpec } from '../src/lib/shape.ts';
+import { actions as fillActions, load as fillLoad } from '../src/lib/fill-page.ts';
+import { load as fileLoad } from '../src/lib/fill-file-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
-import { load as requestsLoad } from '../src/routes/requests/+page.server.ts';
+import { load as requestsLoad } from '../src/lib/requests-page.ts';
 import RequestsPage from '../src/routes/requests/+page.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import NetworksCard from '../src/routes/projects/[id]/NetworksCard.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import PrivateKeys from '../src/routes/projects/[id]/PrivateKeys.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // spec-agent-usability-1 rev 3 (G, H, F2 and the extras), api-v1 v1.33 items 4–8: console only.
@@ -135,10 +135,8 @@ function rawSet(name: string, extra: Record<string, unknown> = {}): Record<strin
 }
 
 describe('F2 handles and the /requests page', () => {
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('a fill, file or connect page id may be h- and 64 lowercase hex', () => {
@@ -288,7 +286,6 @@ describe('G: private sets, used_by, env_pairs', () => {
 	});
 
 	test('the catalogPrivateKeys action reads the entry and returns no value', async () => {
-		useApi('https://api.test');
 		const calls = installFetch(() => envelope({ name: 'serve', private_keys: [{ key: 'K', is_secret: true, needs_value: false, reveal_pending: false, value: 'leak' }] }));
 		const ev = fakeEvent({ url: `http://console.example/projects/${PROJECT.id}?/catalogPrivateKeys`, form: { entry: 'serve' }, params: { id: PROJECT.id }, user: USER, session: TOKEN }).event as never;
 		const result = (await projectActions.catalogPrivateKeys(ev)) as { privateKeys: unknown };
@@ -296,7 +293,6 @@ describe('G: private sets, used_by, env_pairs', () => {
 		assert.deepEqual(result.privateKeys, [{ key: 'K', is_secret: true, needs_value: false, reveal_pending: false, generated: false }]);
 		assert.equal(JSON.stringify(result).includes('leak'), false);
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('readiness accepts env_pairs, labelled "Env pairs", and a warn renders as Check', () => {
@@ -375,7 +371,6 @@ describe('H: shared networks in the console', () => {
 		assert.equal(parseNetworkSnippet({ snippet: 'shared_networks = []\n' }), 'shared_networks = []\n');
 		assert.equal(parseNetworkSnippet({ snippet: '' }), null);
 
-		useApi('https://api.test');
 		const calls = installFetch(() => envelope({ snippet: 'shared_networks = [{ name = "dd", subnet = "10.200.10.0/24" }]\n' }));
 		const ev = (form: Record<string, string>) =>
 			fakeEvent({ url: `http://console.example/projects/${PROJECT.id}?/networkSnippet`, form, params: { id: PROJECT.id }, user: USER, session: TOKEN }).event as never;
@@ -388,13 +383,11 @@ describe('H: shared networks in the console', () => {
 		assert.equal(bad.status, 400);
 		assert.equal(calls.length, 1);
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 });
 
 describe('Files dialog CRLF', () => {
 	test('pasted text posts with LF line breaks', async () => {
-		useApi('https://api.test');
 		const calls = installFetch(() => envelope({ name: 'conf.txt', is_secret: false, size: 4, updated_at: '2026-11-16T00:00:00Z', updated_by: USER.id }));
 		const ev = fakeEvent({
 			url: `http://console.example/projects/${PROJECT.id}?/saveProjectFile`,
@@ -408,7 +401,6 @@ describe('Files dialog CRLF', () => {
 		assert.ok(put);
 		assert.deepEqual(JSON.parse(put.body ?? '{}'), { content: 'a=1\nb=2\n', secret: false });
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 });
 
@@ -589,7 +581,6 @@ describe('B: an entry with private secrets saves, and keeps them', () => {
 	});
 
 	test('the server PUTs the private ref unchanged, and refuses another entry\'s', async () => {
-		useApi('https://api.test');
 		const calls = installFetch(() => envelope({}));
 		const form = (set: string) => ({
 			entry_kind: 'image',
@@ -613,13 +604,11 @@ describe('B: an entry with private secrets saves, and keeps them', () => {
 		assert.equal(refused.status, 400);
 		assert.equal(calls.length, before);
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 });
 
 describe('B: the program save path keeps its own private refs', () => {
 	test('a program update PUTs @<entry>.K unchanged, and an @other ref answers 400 with no API call', async () => {
-		useApi('https://api.test');
 		const programHost = host('pi1', policy());
 		const calls = installFetch((call) => {
 			if (call.url.pathname.endsWith('/hosts')) return envelope({ items: [programHost], next_cursor: null });
@@ -656,7 +645,6 @@ describe('B: the program save path keeps its own private refs', () => {
 		assert.equal(refused.status, 400);
 		assert.equal(writes(), before);
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 });
 
@@ -687,7 +675,6 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 	});
 
 	test('1: the fill page reveals a private value through the entry route, preferring the request entry', async () => {
-		useApi('https://api.test');
 		for (const [extra, entry] of [[{}, 'serve'], [{ entry: 'web' }, 'web']] as const) {
 			const calls = installFetch((call) => {
 				if (call.method === 'GET') return envelope(filled(extra));
@@ -703,11 +690,9 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		await fillActions.reveal(fillEv({ key: 'K' }));
 		assert.equal(calls.find((call) => call.method === 'POST')?.url.pathname, `/v1/projects/${PROJECT.id}/env-sets/services/keys/K/reveal`);
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('2: the Secrets band reveal action calls the route once, shows a conflict, and needs the dialog fetch', async () => {
-		useApi('https://api.test');
 		const ev = (form: Record<string, string>, withHeaders = true) =>
 			fakeEvent({
 				url: `http://console.example/projects/${PROJECT.id}?/revealPrivateKey`,
@@ -734,7 +719,6 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		assert.equal(((await projectActions.revealPrivateKey(ev({ set: '@serve', key: 'K' }, false))) as { status: number }).status, 400);
 		assert.equal(calls.length, 0);
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('2: the band offers Reveal once only for a pending generated secret, to admins', () => {
@@ -765,7 +749,6 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		const none = render(NetworksCard, { props: { hosts: [hosts[1]!], projectSlug: 'lab', catalog: [], snippetAction: '?/networkSnippet' } }).body;
 		assert.equal(none.includes('Ask for a network'), false);
 
-		useApi('https://api.test');
 		installFetch(() => envelope(null, 404, 'not_found', 'not found'));
 		const ev = fakeEvent({
 			url: `http://console.example/projects/${PROJECT.id}?/networkSnippet`,
@@ -779,7 +762,6 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		assert.equal(refused.data.networkSnippetMessage, NETWORK_SNIPPET_NO_ACCESS);
 		assert.equal(NETWORK_SNIPPET_NO_ACCESS, "This project can't deploy to that host.");
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 });
 

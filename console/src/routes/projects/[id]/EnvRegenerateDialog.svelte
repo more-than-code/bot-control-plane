@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { deserialize } from '$app/forms';
+	import { postAction } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import Notice from '$lib/components/Notice.svelte';
@@ -89,13 +89,8 @@
 		let next: Phase;
 		try {
 			// The action result is read here and never applied to the page, so the value is not in `form` or page data.
-			const response = await fetch(action, {
-				method: 'POST',
-				body,
-				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' },
-				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-			});
-			const answer = regenerateAnswer(deserialize(await response.text()), key);
+			const result = await postAction(action, body, AbortSignal.timeout(FETCH_TIMEOUT_MS));
+			const answer = regenerateAnswer(result, key);
 			next = answer.ok ? { status: 'shown', key, value: answer.value, usedBy: answer.usedBy } : { status: 'failed', key, message: answer.message };
 		} catch {
 			next = { status: 'failed', key, message: regenerateFailedText(key) };

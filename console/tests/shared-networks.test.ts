@@ -19,7 +19,7 @@ import {
 	imageSpecFromDraft,
 	parseDockerRun
 } from '../src/lib/image-spec.ts';
-import { parseHost, parseHostPrograms, parseImageSpec } from '../src/lib/server/shape.ts';
+import { parseHost, parseHostPrograms, parseImageSpec } from '../src/lib/shape.ts';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';

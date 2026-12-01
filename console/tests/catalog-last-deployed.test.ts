@@ -4,7 +4,7 @@ import { render } from 'svelte/server';
 import type { CatalogEntry } from '../src/lib/api-types.ts';
 import { catalogDefaultSort, LAST_DEPLOYED_SORT, lastDeployedValue } from '../src/lib/catalog.ts';
 import { formatAgo, formatWhen } from '../src/lib/format.ts';
-import { parseCatalogEntry } from '../src/lib/server/shape.ts';
+import { parseCatalogEntry } from '../src/lib/shape.ts';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import { PROJECT, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';

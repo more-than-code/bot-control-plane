@@ -1,12 +1,10 @@
-// The project and org Hosts tabs re-read their hosts while open (startHostsRefresh, the hosts.json endpoints).
+// The project and org Hosts tabs re-read their hosts while open (startHostsRefresh, readHosts on the API).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
-import { fetchHosts, HOSTS_REFRESH_MS, startHostsRefresh } from '../src/lib/hosts-refresh.ts';
+import { HOSTS_REFRESH_MS, readHosts, startHostsRefresh } from '../src/lib/hosts-refresh.ts';
 import type { VisibilityDoc } from '../src/lib/visibility.ts';
-import { GET as orgHostsGET } from '../src/routes/orgs/[id]/hosts.json/+server.ts';
-import { GET as projectHostsGET } from '../src/routes/projects/[id]/hosts.json/+server.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, installFetch, ORG, PROJECT } from './harness.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000d1';
 const RAW_HOST = {
@@ -204,72 +202,51 @@ test('a visible event while already visible does not double the timer', async (t
 	stop();
 });
 
-test('fetchHosts reads { hosts } and throws on a failed answer or an odd body', async () => {
-	const answer = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status });
-	assert.deepEqual(await fetchHosts(answer(200, { hosts: [{ id: 'a' }] }) as never, '/x'), [{ id: 'a' }]);
-	await assert.rejects(fetchHosts(answer(503, { message: 'Hosts could not be loaded.' }) as never, '/x'));
-	await assert.rejects(fetchHosts(answer(200, { hosts: 'no' }) as never, '/x'));
+const pageFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
+
+test('readHosts reads the API list on the own origin, parsed, every page', async () => {
+	for (const path of [`/v1/projects/${PROJECT.id}/hosts`, `/v1/orgs/${ORG.id}/hosts`]) {
+		const calls = installFetch((call) =>
+			call.url.searchParams.get('cursor')
+				? envelope({ items: [{ ...RAW_HOST, id: '00000000-0000-4000-8000-0000000000d2', name: 'b' }], next_cursor: null })
+				: envelope({ items: [RAW_HOST, { id: 'bad' }], next_cursor: 'c2' })
+		);
+		const hosts = await readHosts(pageFetch, path);
+		assert.deepEqual(hosts.map((host) => host.name), ['daikou', 'b']);
+		assert.equal(calls.length, 2);
+		assert.equal(calls[0].url.origin, 'http://console.example');
+		assert.equal(calls[0].url.pathname, path);
+		assert.equal(calls[0].method, 'GET');
+		assert.equal(calls[0].authorization, null);
+	}
 });
 
-test('both pages start the refresh only in the browser while Hosts shows, from hosts.json', () => {
-	for (const [file, url] of [
-		['src/routes/projects/[id]/+page.svelte', '/projects/${data.project.id}/hosts.json'],
-		['src/routes/orgs/[id]/+page.svelte', '/orgs/${data.org.id}/hosts.json']
+test('readHosts throws on a failure, a signed-out answer included, so the tab keeps its list', async () => {
+	for (const [status, code] of [
+		[503, 'unavailable'],
+		[403, 'forbidden'],
+		[401, 'unauthorized']
+	] as const) {
+		installFetch(() => envelope(null, status, code, 'database down at 10.0.0.5'));
+		await assert.rejects(readHosts(pageFetch, `/v1/orgs/${ORG.id}/hosts`), (err: unknown) => {
+			// A thrown error, never a navigation (a SvelteKit redirect has `location`).
+			assert.equal(typeof err === 'object' && err !== null && 'location' in err, false);
+			return true;
+		});
+	}
+});
+
+test('both pages start the refresh only in the browser while Hosts shows, from the API host list', () => {
+	for (const [file, path] of [
+		['src/routes/projects/[id]/+page.svelte', '/v1/projects/${data.project.id}/hosts'],
+		['src/routes/orgs/[id]/+page.svelte', '/v1/orgs/${data.org.id}/hosts']
 	] as const) {
 		const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-		assert.match(source, /import \{ fetchHosts, startHostsRefresh \} from '\$lib\/hosts-refresh';/, file);
+		assert.match(source, /import \{ readHosts, startHostsRefresh \} from '\$lib\/hosts-refresh';/, file);
 		assert.match(source, /const hostsOpen = \$derived\(scope === 'hosts' && /, file);
 		assert.match(source, /if \(!browser \|\| !hostsOpen \|\| /, file);
-		assert.equal(source.includes(url), true, file);
+		assert.equal(source.includes(path), true, file);
+		assert.equal(source.includes('hosts.json'), false, file);
 		assert.equal(source.includes('invalidate('), false, file);
 	}
-});
-
-const hostsEvent = (path: string, id: string, user = true) =>
-	fakeEvent({ url: `http://console.example${path}`, session: TOKEN, user: user ? USER : null, projects: [PROJECT], orgs: [ORG], params: { id } })
-		.event as never;
-
-after(() => restoreEnv());
-
-test('hosts.json returns the parsed API host list, no-store, for a project and an org', async () => {
-	useApi('https://api.test');
-	for (const [handler, id, apiPath] of [
-		[projectHostsGET, PROJECT.id, `/v1/projects/${PROJECT.id}/hosts`],
-		[orgHostsGET, ORG.id, `/v1/orgs/${ORG.id}/hosts`]
-	] as const) {
-		const calls = installFetch(() => envelope({ items: [RAW_HOST, { id: 'bad' }], next_cursor: null }));
-		const response = await handler(hostsEvent('/x/hosts.json', id));
-		assert.equal(response.status, 200);
-		assert.equal(response.headers.get('cache-control'), 'no-store');
-		const body = (await response.json()) as { hosts: { id: string; name: string }[] };
-		assert.deepEqual(body.hosts.map((host) => [host.id, host.name]), [[HOST_ID, 'daikou']]);
-		assert.equal(calls[0]?.url.pathname, apiPath);
-		assert.equal(calls[0]?.authorization, `Bearer ${TOKEN}`);
-	}
-});
-
-test('hosts.json: an API failure is an error status with a fixed message and no API detail', async () => {
-	useApi('https://api.test');
-	for (const [handler, id] of [
-		[projectHostsGET, PROJECT.id],
-		[orgHostsGET, ORG.id]
-	] as const) {
-		installFetch(() => envelope(null, 503, 'unavailable', 'database down at 10.0.0.5'));
-		const failed = await handler(hostsEvent('/x/hosts.json', id));
-		assert.equal(failed.status, 503);
-		assert.deepEqual(await failed.json(), { message: 'Hosts could not be loaded.' });
-
-		installFetch(() => envelope(null, 403, 'forbidden', 'not an org admin'));
-		const refused = await handler(hostsEvent('/x/hosts.json', id));
-		assert.equal(refused.status, 403);
-		assert.deepEqual(await refused.json(), { message: 'Hosts could not be loaded.' });
-	}
-});
-
-test('hosts.json refuses a signed-out caller and a bad id without calling the API', async () => {
-	useApi('https://api.test');
-	const calls = installFetch(() => envelope({ items: [], next_cursor: null }));
-	assert.equal((await projectHostsGET(hostsEvent('/x/hosts.json', PROJECT.id, false))).status, 401);
-	assert.equal((await orgHostsGET(hostsEvent('/x/hosts.json', 'not-a-uuid'))).status, 404);
-	assert.equal(calls.length, 0);
 });

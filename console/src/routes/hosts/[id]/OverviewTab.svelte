@@ -1,6 +1,6 @@
 <script lang="ts">
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import CommandText from '$lib/components/CommandText.svelte';
 	import DiskUsageCard from './DiskUsageCard.svelte';

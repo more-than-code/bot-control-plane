@@ -35,8 +35,8 @@ export function logsText(view: LogsView): string {
 export type LogsForm = { action: string; name: string; hostId: string; entryKind: 'program' | 'image' };
 
 export type LogsLoaderDeps = {
-	fetch: typeof fetch;
-	deserialize: (text: string) => ActionResult;
+	/** Posts a form action and returns its result: `$lib/forms` `postAction` (a client action, else the server action). */
+	post: (action: string, body: FormData, signal?: AbortSignal) => Promise<ActionResult>;
 	goto: (path: string) => Promise<unknown>;
 	/** `location.origin`, for redirects. */
 	origin: string;
@@ -103,13 +103,7 @@ export class LogsLoader {
 			body.set('host_id', hostId);
 			if (entryKind === 'image') body.set('entry_kind', 'image');
 			body.set('lines', String(this.lines));
-			const response = await this.deps.fetch(action, {
-				method: 'POST',
-				body,
-				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' },
-				signal: controller.signal
-			});
-			const outcome = logsOutcome(this.deps.deserialize(await response.text()));
+			const outcome = logsOutcome(await this.deps.post(action, body, controller.signal));
 			if (!current()) return false;
 			if (outcome.kind === 'logs') {
 				ok = true;

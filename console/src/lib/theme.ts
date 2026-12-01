@@ -1,4 +1,11 @@
-export const THEME_COOKIE = 'bot_theme';
+import { readCookie } from './cookies';
+
+/**
+ * A plain cookie the browser writes (spec-console-embedded D6, §12 A8). Renamed from `bot_theme`, which the Node
+ * console set HttpOnly, so `document.cookie` can neither read nor replace it. `static/theme-init.js` reads it
+ * before the first paint.
+ */
+export const THEME_COOKIE = 'bot_ui_theme';
 export const THEME_MAX_AGE = 31536000;
 
 export const THEME_CHOICES = ['system', 'light', 'dark'] as const;
@@ -11,37 +18,27 @@ export function parseTheme(value: string | null | undefined): ThemeChoice {
 	return 'system';
 }
 
-/** Exactly one marker. Light adds nothing. The raw cookie is never included. */
-export function themeMarker(theme: ThemeChoice): string {
-	if (theme === 'dark') return ' class="dark"';
-	if (theme === 'system') return ' data-theme="system"';
-	return '';
+/** The `document.cookie` string; not HttpOnly, like the time-zone cookie: a preference, not a secret. */
+export function themeCookie(theme: ThemeChoice, secure: boolean): string {
+	const securePart = secure ? '; Secure' : '';
+	return `${THEME_COOKIE}=${theme}; Path=/; Max-Age=${THEME_MAX_AGE}; SameSite=Lax${securePart}`;
 }
 
-/** Insert the marker on the first `<html` tag. */
-export function applyThemeMarker(html: string, theme: ThemeChoice): string {
-	return html.replace('<html', `<html${themeMarker(theme)}`);
+/** The saved choice (system when none). */
+export function savedTheme(): ThemeChoice {
+	return parseTheme(readCookie(THEME_COOKIE));
 }
 
-export function themeCookieOptions(url: URL): {
-	httpOnly: true;
-	sameSite: 'lax';
-	path: '/';
-	maxAge: number;
-	secure: boolean;
-} {
-	return {
-		httpOnly: true,
-		sameSite: 'lax',
-		path: '/',
-		maxAge: THEME_MAX_AGE,
-		secure: url.protocol === 'https:'
-	};
+/** Stores the choice for the next page load. No-op outside the browser. */
+export function rememberTheme(theme: ThemeChoice): void {
+	if (typeof document === 'undefined') return;
+	const secure = typeof location !== 'undefined' && location.protocol === 'https:';
+	document.cookie = themeCookie(theme, secure);
 }
 
 /**
  * The toaster's theme. The `dark` class on <html> is the live state for all three
- * choices (system resolves through app.html), so read it rather than the cookie.
+ * choices (system resolves through static/theme-init.js), so read it rather than the cookie.
  */
 export function toasterTheme(
 	root: { classList: { contains(token: string): boolean } } | null | undefined
@@ -49,7 +46,7 @@ export function toasterTheme(
 	return root?.classList.contains('dark') ? 'dark' : 'light';
 }
 
-/** Apply a choice on the document element. No-op during SSR. */
+/** Apply a choice on the document element. No-op outside the browser. */
 export function applyThemeClass(theme: ThemeChoice): void {
 	if (typeof document === 'undefined') return;
 	const root = document.documentElement;

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
@@ -10,10 +11,11 @@ import {
 	upgradeReasonText,
 	UPGRADE_POLL_LIMIT_MS
 } from '../src/lib/agent-upgrade.ts';
-import { parseAgentUpgrade, parseHost } from '../src/lib/server/shape.ts';
+import { parseAgentUpgrade, parseHost } from '../src/lib/shape.ts';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
-import { GET, POST } from '../src/routes/hosts/[id]/agent-upgrade/+server.ts';
-import { envelope, fakeEvent, installFetch, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { readNewestUpgrade, requestAgentUpgrade } from '../src/lib/actions/agent-upgrade.ts';
+import { browserEvent } from '../src/lib/browser-event.ts';
+import { envelope, installFetch, USER } from './harness.ts';
 
 // api-v1 v1.48: agent upgrades from the console.
 
@@ -130,65 +132,59 @@ describe('AgentVersion', () => {
 	});
 });
 
-describe('/hosts/[id]/agent-upgrade', () => {
-	const API = 'https://api.test';
-	const URL_ = `http://console.example/hosts/${HOST_ID}/agent-upgrade`;
-	function event(input: { user?: boolean; method?: string; body?: string; origin?: string; type?: string; id?: string }) {
-		const fake = fakeEvent({ url: URL_, session: TOKEN, user: input.user === false ? null : USER, params: { id: input.id ?? HOST_ID } });
-		const headers = new Headers();
-		if (input.origin !== undefined) headers.set('origin', input.origin);
-		if (input.type !== undefined) headers.set('content-type', input.type);
-		(fake.event as { request: Request }).request = new Request(URL_, { method: input.method ?? 'GET', headers, body: input.body });
-		return fake.event as never;
+describe('agent upgrade in the browser (spec-console-embedded §9 PR 7a)', () => {
+	const PAGE = `http://console.example/hosts/${HOST_ID}`;
+	function event() {
+		return browserEvent({ url: new URL(PAGE), params: { id: HOST_ID }, data: { user: { id: USER.id, name: USER.name, avatarUrl: null } } });
 	}
-	const ok = { method: 'POST', origin: 'http://console.example', type: 'application/json' };
 
-	test('POST: signed in, same origin, JSON, a version; then the API answer', async () => {
-		useApi(API);
+	test('start: POST /v1/hosts/{id}/agent-upgrade with the version and the CSRF header, then follow', async () => {
 		const calls = installFetch(() => envelope({ upgrade_id: ROW.id, state: 'running' }, 202));
-		try {
-			assert.equal((await POST(event({ ...ok, user: false, body: '{"version":"0.2.15"}' }))).status, 401);
-			assert.equal((await POST(event({ ...ok, origin: 'http://evil.example', body: '{"version":"0.2.15"}' }))).status, 403);
-			assert.equal((await POST(event({ ...ok, type: 'text/plain', body: '{"version":"0.2.15"}' }))).status, 415);
-			assert.equal((await POST(event({ ...ok, body: '{"version":"latest"}' }))).status, 400);
-			assert.equal((await POST(event({ ...ok, id: 'nope', body: '{"version":"0.2.15"}' }))).status, 404);
-			assert.equal(calls.length, 0);
-			const res = await POST(event({ ...ok, body: '{"version":"0.2.15"}' }));
-			assert.equal(res.status, 202);
-			assert.deepEqual(await res.json(), { upgrade_id: ROW.id, state: 'running' });
-			assert.equal(calls[0].method, 'POST');
-			assert.equal(calls[0].url.pathname, `/v1/hosts/${HOST_ID}/agent-upgrade`);
-			assert.equal(calls[0].body, '{"version":"0.2.15"}');
-		} finally {
-			restoreEnv();
-		}
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: true });
+		assert.equal(calls.length, 1);
+		assert.equal(calls[0].method, 'POST');
+		assert.equal(calls[0].url.href, `http://console.example/v1/hosts/${HOST_ID}/agent-upgrade`);
+		assert.equal(calls[0].body, '{"version":"0.2.15"}');
+		assert.equal(calls[0].headers.get('x-deploybot-console'), '1');
 	});
 
-	test('POST: an API refusal keeps its status and message', async () => {
-		useApi(API);
+	test('start: a malformed version never calls the API', async () => {
+		const calls = installFetch(() => envelope({}));
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, 'latest'), { follow: false, message: 'The upgrade could not start.' });
+		assert.equal(calls.length, 0);
+	});
+
+	test('start: an API refusal keeps its message; a 503 (host did not answer) is followed', async () => {
 		installFetch(() => envelope({ reason: 'busy' }, 409, 'conflict', 'the host is busy with another change; try again in a minute'));
-		try {
-			const res = await POST(event({ ...ok, body: '{"version":"0.2.15"}' }));
-			assert.equal(res.status, 409);
-			assert.deepEqual(await res.json(), { message: 'the host is busy with another change; try again in a minute' });
-		} finally {
-			restoreEnv();
-		}
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), {
+			follow: false,
+			message: 'the host is busy with another change; try again in a minute'
+		});
+		installFetch(() => envelope(null, 503, 'unavailable', 'the host did not answer'));
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: true });
 	});
 
-	test('GET: the history, parsed', async () => {
-		useApi(API);
-		const calls = installFetch(() => envelope({ items: [ROW, { state: 'bad' }] }));
-		try {
-			const res = await GET(event({}));
-			assert.equal(res.status, 200);
-			const body = (await res.json()) as { items: unknown[]; message: string | null };
-			assert.equal(body.items.length, 1);
-			assert.equal(body.message, null);
-			assert.equal(calls[0].url.pathname, `/v1/hosts/${HOST_ID}/agent-upgrades`);
-			assert.equal((await GET(event({ user: false }))).status, 401);
-		} finally {
-			restoreEnv();
-		}
+	test('start: signed out goes to sign-in and back to the host page', async () => {
+		installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
+		const answer = await requestAgentUpgrade(event(), HOST_ID, '0.2.15');
+		assert.deepEqual(answer, { signin: `/signin?next=${encodeURIComponent(`/hosts/${HOST_ID}`)}` });
+	});
+
+	test('poll: the newest parsed row from GET /v1/hosts/{id}/agent-upgrades; null on any failure', async () => {
+		const calls = installFetch(() => envelope({ items: [{ state: 'bad' }, ROW] }));
+		const row = await readNewestUpgrade(event(), HOST_ID);
+		assert.equal(row?.id, ROW.id);
+		assert.equal(calls[0].url.pathname, `/v1/hosts/${HOST_ID}/agent-upgrades`);
+		installFetch(() => envelope(null, 500, 'internal', 'boom'));
+		assert.equal(await readNewestUpgrade(event(), HOST_ID), null);
+		installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
+		assert.equal(await readNewestUpgrade(event(), HOST_ID), null);
+	});
+
+	test('the button calls the API through the shared code, not a console route', () => {
+		const source = readFileSync('src/lib/components/AgentUpgradeButton.svelte', 'utf8');
+		assert.match(source, /requestAgentUpgrade\(apiEvent\(\), hostId, latest\)/);
+		assert.match(source, /readNewestUpgrade\(apiEvent\(\), hostId\)/);
+		assert.equal(source.includes('fetch('), false);
 	});
 });

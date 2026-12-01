@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { deserialize } from '$app/forms';
+	import { postAction } from '$lib/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
@@ -60,7 +60,7 @@
 		const current = new AbortController();
 		controller = current;
 		view = { state: 'loading' };
-		const deps = { fetch, deserialize, action: readAction, origin: location.origin };
+		const deps = { post: postAction, action: readAction, origin: location.origin };
 		void readImageVersions(deps, image, current.signal).then((read) => {
 			if (current.signal.aborted) return;
 			if (read.kind === 'redirect') void goto(read.path);

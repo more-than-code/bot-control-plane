@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { deserialize } from '$app/forms';
+	import { postAction } from '$lib/forms';
 	import { goto } from '$app/navigation';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -105,8 +105,7 @@
 		if (!browser || !open) return;
 		const { current, polls } = untrack(() => {
 			const current = new LogsLoader({
-				fetch,
-				deserialize,
+				post: postAction,
 				goto,
 				origin: location.origin,
 				form: { action, name: entryName, hostId, entryKind },

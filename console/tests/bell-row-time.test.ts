@@ -4,7 +4,7 @@ import { render } from 'svelte/server';
 import type { Notification } from '../src/lib/api-types.ts';
 import { formatWhen } from '../src/lib/format.ts';
 import { RELEASE_DAY, releaseDateOnly, releaseDateTitle, rowTime, rowTitle } from '../src/lib/notifications.ts';
-import { parseNotification } from '../src/lib/server/notifications.ts';
+import { parseNotification } from '../src/lib/notification-shape.ts';
 import NotificationsList from '../src/lib/components/NotificationsList.svelte';
 
 // DEF-20261124-bell-release-rows-sink-below-today-s-ite-0kny: a release's `at` is only its CHANGELOG date (midnight

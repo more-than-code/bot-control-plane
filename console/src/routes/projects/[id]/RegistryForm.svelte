@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/forms';
 	import Notice from '$lib/components/Notice.svelte';
 	import { clearSecretField } from '$lib/secret-field';
 	import { Button } from '$lib/components/ui/button';

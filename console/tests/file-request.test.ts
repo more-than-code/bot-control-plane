@@ -23,10 +23,10 @@ import {
 	postedContent,
 	readLocalTextFile
 } from '../src/lib/file-request.ts';
-import { safeNext } from '../src/lib/server/session.ts';
-import { actions, load } from '../src/routes/fill-file/[id]/+page.server.ts';
+import { safeNext } from '../src/lib/safe-next.ts';
+import { actions, load } from '../src/lib/fill-file-page.ts';
 import FillFilePage from '../src/routes/fill-file/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 
 // api-v1 v1.30 items 4–6, spec-file-request §3.3 and AC 2, 4, 5, 7.
 
@@ -73,10 +73,8 @@ function htmlOf(loaded: unknown, form: unknown = null): string {
 const SOURCE = readFileSync(new URL('../src/routes/fill-file/[id]/+page.svelte', import.meta.url), 'utf8');
 
 describe('file request fill page', () => {
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('ids, shapes and bodies fail closed', () => {
@@ -186,7 +184,7 @@ describe('file request fill page', () => {
 		const calls = installFetch((call) => {
 			assert.equal(call.method, 'GET');
 			assert.equal(call.url.pathname, `/v1/file-requests/${ID}/fill`);
-			assert.equal(call.authorization, `Bearer ${TOKEN}`);
+			assert.equal(call.authorization, null);
 			return envelope(page({ reason }));
 		});
 		const loaded = data(await load(fillEvent() as never));

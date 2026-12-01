@@ -9,7 +9,7 @@
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { accessFailureOf } from '$lib/host-access';
-	import { fetchHosts, startHostsRefresh } from '$lib/hosts-refresh';
+	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import { joinGrantText, type OrgActionData, type OrgScope } from '$lib/org-view';
 	import { actionUrlFrom } from '$lib/url';
 	import OrgDomainsSection from './OrgDomainsSection.svelte';
@@ -35,12 +35,12 @@
 	const hostsOpen = $derived(scope === 'hosts' && data.org != null);
 	$effect(() => {
 		if (!browser || !hostsOpen || !data.org) return;
-		const url = `/orgs/${data.org.id}/hosts.json`;
+		const path = `/v1/orgs/${data.org.id}/hosts`;
 		return startHostsRefresh({
 			doc: document,
 			refresh: async () => {
 				const base = data.hosts.items;
-				const next = await fetchHosts(fetch, url);
+				const next = await readHosts(fetch, path);
 				if (base === data.hosts.items) refreshed = { base, hosts: next };
 			}
 		});

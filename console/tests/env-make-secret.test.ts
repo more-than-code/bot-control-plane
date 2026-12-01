@@ -8,8 +8,8 @@ import { confirmSettle, failureFocusTiming } from '../src/lib/dialog-open.ts';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import { MAKE_SECRET_MESSAGE, madeSecretNote } from '../src/routes/projects/[id]/env-set-panel.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const PLAIN = 'visible-plain-value-17';
@@ -49,8 +49,6 @@ function disabled(tag: string): boolean {
 }
 
 describe('Make secret row action (api-v1 v1.17)', () => {
-	before(() => useApi('https://api.example'));
-	after(() => restoreEnv());
 
 	const base = { session: TOKEN, user: USER, projects: [PROJECT], params: { id: PROJECT.id } };
 	const url = `http://console.example/projects/${PROJECT.id}?tab=settings&/makeEnvKeysSecret`;

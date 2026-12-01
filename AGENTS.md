@@ -4,7 +4,7 @@ The Deploybot server side: the API (`api/`), the MCP gateway (`mcp/`) and the we
 
 Tenancy (api-v1 v1.24): an organization owns hosts and contains projects. Org owners and admins manage hosts, join tokens and per-project host access (`metrics` or `deploy`) and act as admin on every project in the org. Projects keep their own members and roles; a project member need not be in the org. The agent sees only project slugs. Detail: `api/docs/design.md` D38.
 
-The public site (deploybot.dev) is the static app `site/` in bot-control-plane (`site/README.md`), deployed to Cloudflare Pages by ops with `site/scripts/deploy.sh`; until the cutover the console still serves the same pages.
+The public site (deploybot.dev) lives in the repo more-than-code/deploybot-site (`docs/site.md` there), published by Cloudflare Pages from its `main` branch; the console serves no site pages. The site's tests compare its theme tokens and brand files with `console/`: a change to `console/src/app.css` or `console/static/brand/` needs the same change in deploybot-site.
 
 ## Rules for bot-control-plane
 
@@ -43,21 +43,21 @@ From the bot-control-plane root: `go build ./... && go vet ./... && go test ./..
 
 ## Console (`console/` in bot-control-plane)
 
-SvelteKit 2 dashboard (not 3), a BFF for the API; adapter `@sveltejs/adapter-node`, config in `svelte.config.js`, imports via `$lib`, private env via `$env/dynamic/private`. `BOT_API_URL` is required; there is no Postgres login. Contract: `docs/contracts/api-v1.md`. Design, code map, conventions and shared components: `console/docs/design.md` (section "Code map and conventions").
+SvelteKit 2 dashboard (not 3), a static app the API serves from the server binary (`api/internal/consoleui`, spec `docs/spec-console-embedded.md`); adapter `@sveltejs/adapter-static` (`fallback: '200.html'`), `ssr = false`, `kit.csp` hash mode, config in `svelte.config.js`, imports via `$lib`. The browser calls `/v1` and the API's browser routes (`/auth/signin`, `/auth/signout`) on its own origin with the HttpOnly session cookie; it never holds a token. There is no Postgres login and no server code. `BOT_API_URL` is only where `pnpm dev` and `pnpm preview` proxy those paths. Contract: `docs/contracts/api-v1.md`. Design, code map, conventions and shared components: `console/docs/design.md` (section "Code map and conventions").
 
 Node 22 or newer (`console/package.json` engines); on a machine whose system Node is older, put a newer user-local Node first on `PATH` and do not change the system Node:
 
 ```bash
 export PATH="$HOME/.local/opt/node/bin:$PATH"
-cd console && pnpm install && pnpm check && pnpm test && pnpm build
-PORT=5180 HOST=0.0.0.0 node build
+cd console && pnpm install && pnpm check && pnpm test && pnpm build   # writes build/
+BOT_API_URL=http://127.0.0.1:8090 pnpm dev                            # proxies /v1 and /auth to that API
 ```
 
 `pnpm dev` and `pnpm preview` bind `0.0.0.0:5180` with `strictPort`. Do not leave a dev server running; a temporary one uses a port other than 5180 and 5176 and is stopped.
 
 Hard rules (detail in the design doc):
 
-- The browser never calls the API; server loads and form actions do. JavaScript is required; URL state and server form actions stay; no `?confirm=` or `?catalog.edit=` path.
+- Every page runs in the browser and calls the API through `$lib/api` on its own origin; shared page code calls `$lib/request-api` `apiFetch` with a `$lib/browser-event` event. Form actions are client actions registered in `$lib/client-actions`; forms import `enhance` from `$lib/forms`. No `+page.server.ts`, `+layout.server.ts`, `+server.ts` or `hooks.server.ts`. JavaScript is required; URL state stays; no `?confirm=` or `?catalog.edit=` path.
 - Svelte 5 runes, Tailwind CSS v4, shadcn-svelte, bits-ui, `@lucide/svelte`. Do not edit `src/lib/components/ui/**` and do not add a dependency for a one-off widget.
 - Colours are tokens in `src/app.css` only: no colour literal or inline colour style in a `.svelte` file outside `ui/**`, and no `forceMount` or `portalProps` outside it.
 - Route pages use the shared components; `tests/components-reuse.test.ts` enforces it.

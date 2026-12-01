@@ -30,8 +30,8 @@ import {
 	rowEditFailed,
 	secretEditRefusal
 } from '../src/routes/projects/[id]/env-set-panel.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const SECRET = 'stored-secret-value-42';
@@ -87,8 +87,6 @@ function editBlock(table: string): string {
 }
 
 describe('env-set inline edit and Add variable dialog', () => {
-	before(() => useApi('https://api.example'));
-	after(() => restoreEnv());
 
 	test('the panel has no New value bar and no inline add form', () => {
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=settings`);
