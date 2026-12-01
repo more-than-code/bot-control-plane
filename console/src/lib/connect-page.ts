@@ -2,7 +2,7 @@ import { fail, isHttpError, isRedirect, redirect, type RequestEvent, type Action
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
-import { GITHUB_CONNECT_COOKIE, GITHUB_RETURN_COOKIE, githubReturnCookieOptions } from '$lib/actions/settings-auto';
+import { rememberGitHubReturn } from '$lib/github-return';
 import { CONNECT_TEXT, connectView, GITHUB_OFF_MESSAGE, isConnectRequestId, parseConnectRequest, type ConnectRequest, type ConnectView } from '$lib/connect-request';
 import { GITHUB_NOTES, githubNoteCode, isGitHubAuthorizeUrl } from '$lib/settings-auto';
 
@@ -84,8 +84,7 @@ export const actions: Record<string, Action> = {
 			return failure(err);
 		}
 		if (!isGitHubAuthorizeUrl(target)) return fail(502, { message: CONNECT_TEXT.unexpected, closed: false });
-		event.cookies.set(GITHUB_RETURN_COOKIE, projectId, githubReturnCookieOptions(event.url));
-		event.cookies.set(GITHUB_CONNECT_COOKIE, id, githubReturnCookieOptions(event.url));
+		rememberGitHubReturn(projectId, id);
 		redirect(303, target);
 	},
 

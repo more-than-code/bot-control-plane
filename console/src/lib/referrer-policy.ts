@@ -1,6 +1,7 @@
 /**
- * The console's Referrer-Policy per path. `no-referrer` everywhere, except the pages whose Connect GitHub forms post
- * natively (so the browser follows the redirect to github.com). Under `no-referrer` a native form POST carries
+ * The console's Referrer-Policy per path. `no-referrer` everywhere, except the pages whose Connect GitHub forms posted
+ * natively (so the browser followed the redirect to github.com); since spec-console-embedded PR 6c they are browser
+ * actions, and §12 A1 replaces this table with `same-origin` everywhere in PR 7. Under `no-referrer` a native form POST carries
  * `Origin: null`, which SvelteKit's CSRF check refuses in production. `same-origin` sends the real Origin to the
  * console and still no Referer to github.com or any other site.
  *

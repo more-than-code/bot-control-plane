@@ -253,3 +253,28 @@ export function postViaFetch(
 		return decode(await response.text());
 	};
 }
+
+/**
+ * A fresh in-memory `sessionStorage` on globalThis (the GitHub return target, spec-console-embedded §12 A2), seeded
+ * with `initial`. Returns the backing map; `uninstall` removes it.
+ */
+export function useSessionStorage(initial: Record<string, string> = {}): { items: Map<string, string>; uninstall(): void } {
+	const items = new Map(Object.entries(initial));
+	const store = {
+		get length() {
+			return items.size;
+		},
+		key: (i: number) => [...items.keys()][i] ?? null,
+		getItem: (key: string) => items.get(key) ?? null,
+		setItem: (key: string, value: string) => void items.set(key, String(value)),
+		removeItem: (key: string) => void items.delete(key),
+		clear: () => items.clear()
+	};
+	Object.defineProperty(globalThis, 'sessionStorage', { value: store, configurable: true, writable: true });
+	return { items, uninstall: () => void delete (globalThis as { sessionStorage?: unknown }).sessionStorage };
+}
+
+/** A kept GitHub return target as `rememberGitHubReturn` writes it, `ageMs` old. */
+export function githubReturnItem(project: string, connect = '', ageMs = 0): Record<string, string> {
+	return { 'deploybot.github_return': JSON.stringify({ project, connect, at: Date.now() - ageMs }) };
+}

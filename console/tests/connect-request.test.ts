@@ -5,11 +5,11 @@ import { render } from 'svelte/server';
 import { GITHUB_NOTES } from '../src/lib/settings-auto.ts';
 import { CONNECT_TEXT, connectedText, connectView, isConnectRequestId, parseConnectRequest, replaceNote } from '../src/lib/connect-request.ts';
 import { safeNext } from '../src/lib/server/session.ts';
-import { GET as githubCallback } from '../src/routes/auth/github/callback/+server.ts';
+import { githubCallback } from '../src/lib/github-callback-page.ts';
 import { actions, load } from '../src/lib/connect-page.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, restoreEnv, TOKEN, useApi, useSessionStorage, USER } from './harness.ts';
 
 // api-v1 v1.31 items 4–7, spec-settings-automatic §3.6.
 
@@ -175,6 +175,7 @@ describe('connect request page', () => {
 			assert.equal(call.url.pathname, `/v1/projects/${PROJECT.id}/registries/github/start`);
 			return envelope({ authorize_url: AUTHORIZE });
 		});
+		const storage = useSessionStorage();
 		const { event, sets } = connectEvent({ form: {} });
 		const err = await (actions.continue(event as never) as Promise<unknown>).then(
 			() => assert.fail('no redirect'),
@@ -183,8 +184,11 @@ describe('connect request page', () => {
 		assert.deepEqual(redirectOf(err), { status: 303, location: AUTHORIZE });
 		assert.equal(calls.length, 2);
 		assert.deepEqual(JSON.parse(calls[1].body ?? ''), { connect_request_id: ID });
-		assert.equal(sets.some((op) => op.op === 'set' && op.name === 'bot_github_connect' && op.value === ID), true);
-		assert.equal(sets.some((op) => op.op === 'set' && op.name === 'bot_github_return' && op.value === PROJECT.id), true);
+		// spec-console-embedded §12 A2: the return target is in sessionStorage, not cookies.
+		const kept = JSON.parse(storage.items.get('deploybot.github_return') ?? '{}');
+		assert.deepEqual([kept.project, kept.connect], [PROJECT.id, ID]);
+		assert.equal(sets.length, 0);
+		storage.uninstall();
 	});
 
 	test('Continue refusals: not configured, used, expired, missing, and a non-GitHub URL', async () => {
@@ -199,13 +203,15 @@ describe('connect request page', () => {
 		];
 		for (const [response, text, closed] of cases) {
 			installFetch((call) => (call.method === 'GET' ? envelope(page()) : response.clone()));
-			const { event, sets } = connectEvent({ form: {} });
+			const storage = useSessionStorage();
+			const { event } = connectEvent({ form: {} });
 			const result = await actions.continue(event as never);
+			storage.uninstall();
 			assert.ok(isActionFailure(result), text);
 			const body = result.data as unknown as { message: string; closed: boolean };
 			assert.equal(body.message, text);
 			assert.equal(body.closed, closed, text);
-			assert.equal(sets.length, 0, 'no cookie on a refusal');
+			assert.equal(storage.items.size, 0, 'nothing kept on a refusal');
 		}
 		const calls = installFetch(() => assert.fail('no API call for a bad id'));
 		assert.ok(isActionFailure(await actions.continue(connectEvent({ id: 'bad', form: {} }).event as never)));
@@ -235,30 +241,37 @@ describe('connect request page', () => {
 		assert.equal(after.includes('<form'), false);
 	});
 
-	async function callback(url: string, reply: () => Response, cookies: Record<string, string>) {
+	/** The kept return target as the start wrote it: `project` and, from a connect page, `connect`. */
+	type Kept = { project: string; connect?: string; ageMs?: number };
+
+	async function callback(url: string, reply: () => Response, kept: Kept | null) {
 		installFetch(reply);
-		const { event, jar, sets } = fakeEvent({ url, user: USER, session: TOKEN });
-		for (const [name, value] of Object.entries(cookies)) jar.set(name, value);
-		const err = await (githubCallback(event as never) as Promise<Response>).then(
+		const storage = useSessionStorage(kept ? githubReturnItem(kept.project, kept.connect, kept.ageMs) : {});
+		const { event } = fakeEvent({ url, user: USER, session: TOKEN });
+		const err = await githubCallback(event as never).then(
 			() => assert.fail('no redirect'),
 			(e: unknown) => e
 		);
-		return { err, sets };
+		storage.uninstall();
+		return { err, left: storage.items.size };
 	}
 
-	test('the GitHub callback sends the connect cookie as connect_request_id (api-v1 v1.39)', async () => {
-		for (const [cookies, want] of [
-			[{ bot_github_return: PROJECT.id, bot_github_connect: ID }, { code: 'abc', state: STATE, connect_request_id: ID }],
-			[{ bot_github_return: PROJECT.id, bot_github_connect: '../evil' }, { code: 'abc', state: STATE }],
-			[{ bot_github_return: PROJECT.id }, { code: 'abc', state: STATE }]
+	test('the GitHub callback sends the kept connect request as connect_request_id (api-v1 v1.39)', async () => {
+		for (const [kept, want] of [
+			[{ project: PROJECT.id, connect: ID }, { code: 'abc', state: STATE, connect_request_id: ID }],
+			[{ project: PROJECT.id, connect: '../evil' }, { code: 'abc', state: STATE }],
+			[{ project: PROJECT.id }, { code: 'abc', state: STATE }],
+			// Older than 10 minutes: ignored, as the cookie's Max-Age did.
+			[{ project: PROJECT.id, connect: ID, ageMs: 11 * 60 * 1000 }, { code: 'abc', state: STATE }]
 		] as const) {
 			const calls = installFetch(() => envelope(null, 400, 'bad_request', 'GitHub did not grant read:packages'));
-			const { event, jar } = fakeEvent({ url: `http://console.example/auth/github/callback?code=abc&state=${STATE}`, user: USER, session: TOKEN });
-			for (const [name, value] of Object.entries(cookies)) jar.set(name, value);
-			await (githubCallback(event as never) as Promise<Response>).then(
+			const storage = useSessionStorage(githubReturnItem(kept.project, 'connect' in kept ? kept.connect : '', 'ageMs' in kept ? kept.ageMs : 0));
+			const { event } = fakeEvent({ url: `http://console.example/auth/github/callback?code=abc&state=${STATE}`, user: USER, session: TOKEN });
+			await githubCallback(event as never).then(
 				() => assert.fail('no redirect'),
 				(e: unknown) => e
 			);
+			storage.uninstall();
 			assert.equal(calls.length, 1);
 			assert.equal(calls[0].url.pathname, '/v1/auth/github/callback');
 			assert.deepEqual(JSON.parse(calls[0].body ?? ''), want);
@@ -267,12 +280,12 @@ describe('connect request page', () => {
 
 	test('the GitHub callback returns to /connect/<id> for a request, and to Settings without one', async () => {
 		const ok = () => envelope({ project_id: PROJECT.id, host: 'ghcr.io', username: 'octo', source: 'github', connect_request_id: ID });
-		const both = { bot_github_return: PROJECT.id, bot_github_connect: ID };
+		const both = { project: PROJECT.id, connect: ID };
 		let res = await callback(`http://console.example/auth/github/callback?code=abc&state=${STATE}`, ok, both);
 		assert.deepEqual(redirectOf(res.err), { status: 303, location: `/connect/${ID}?github=connected` });
-		assert.equal(res.sets.some((op) => op.op === 'delete' && op.name === 'bot_github_connect'), true);
-		// The API answer wins even without the cookie.
-		res = await callback(`http://console.example/auth/github/callback?code=abc&state=${STATE}`, ok, { bot_github_return: PROJECT.id });
+		assert.equal(res.left, 0, 'the kept target is taken once');
+		// The API answer wins even without a kept connect request.
+		res = await callback(`http://console.example/auth/github/callback?code=abc&state=${STATE}`, ok, { project: PROJECT.id });
 		assert.equal(redirectOf(res.err).location, `/connect/${ID}?github=connected`);
 		// A failure goes back to the connect page with a short code.
 		res = await callback(`http://console.example/auth/github/callback?error=access_denied&state=${STATE}`, () => assert.fail('api called'), both);
@@ -299,34 +312,35 @@ describe('connect request page', () => {
 		res = await callback(
 			`http://console.example/auth/github/callback?code=abc&state=${STATE}`,
 			() => envelope({ project_id: PROJECT.id, host: 'ghcr.io', username: 'octo', source: 'github' }),
-			{ bot_github_return: PROJECT.id }
+			{ project: PROJECT.id }
 		);
 		assert.equal(redirectOf(res.err).location, `/projects/${PROJECT.id}?tab=settings&github=connected#registries`);
-		// A malformed connect cookie is ignored.
+		// A malformed kept connect request is ignored.
 		res = await callback(`http://console.example/auth/github/callback?error=access_denied`, () => assert.fail('api called'), {
-			bot_github_return: PROJECT.id,
-			bot_github_connect: '../evil'
+			project: PROJECT.id,
+			connect: '../evil'
 		});
 		assert.equal(redirectOf(res.err).location, `/projects/${PROJECT.id}?tab=settings&github=denied#registries`);
 	});
 
-	test('a Settings Connect GitHub drops a leftover connect cookie, so it returns to Settings', async () => {
+	test('a Settings Connect GitHub drops a leftover connect request, so it returns to Settings', async () => {
 		const calls = installFetch(() => envelope({ authorize_url: AUTHORIZE }));
-		const { event, jar, sets } = fakeEvent({
+		const storage = useSessionStorage(githubReturnItem(PROJECT.id, ID));
+		const { event } = fakeEvent({
 			url: `http://console.example/projects/${PROJECT.id}?tab=settings&/connectGitHub`,
 			form: {},
 			params: { id: PROJECT.id },
 			user: USER,
 			session: TOKEN
 		});
-		jar.set('bot_github_connect', ID);
 		const err = await (projectActions.connectGitHub(event as never) as Promise<unknown>).then(
 			() => assert.fail('no redirect'),
 			(e: unknown) => e
 		);
 		assert.equal(redirectOf(err).location, AUTHORIZE);
 		assert.equal(calls[0].body, '{}');
-		assert.equal(sets.some((op) => op.op === 'delete' && op.name === 'bot_github_connect'), true);
+		assert.equal(JSON.parse(storage.items.get('deploybot.github_return') ?? '{}').connect, '');
+		storage.uninstall();
 	});
 
 	test('a transient Continue failure keeps the buttons under its message', async () => {

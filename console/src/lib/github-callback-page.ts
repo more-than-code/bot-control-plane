@@ -1,12 +1,10 @@
-import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
-import { ApiError, apiFetch } from '$lib/server/api';
-import { requireApi, requireUser } from '$lib/server/guard';
-import { isRecord } from '$lib/server/shape';
-import { GITHUB_CONNECT_COOKIE, GITHUB_RETURN_COOKIE, githubReturnCookieOptions } from '$lib/server/settings-auto';
+import { error, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
+import { ApiError, apiFetch, requireUser } from '$lib/request-api';
+import { isRecord } from '$lib/shape';
 import { isConnectRequestId } from '$lib/connect-request';
-import { isUuid } from '$lib/server/validate';
+import { isUuid } from '$lib/validate';
 import { githubFailureCode, GITHUB_NOTES, type GitHubNoteCode } from '$lib/settings-auto';
-import type { RequestHandler } from './$types';
+import { takeGitHubReturn } from '$lib/github-return';
 
 const OAUTH_CODE = /^[\x21-\x7E]{1,512}$/;
 const STATE = /^[A-Za-z0-9_-]{43}$/;
@@ -15,17 +13,14 @@ const STATE = /^[A-Za-z0-9_-]{43}$/;
  * GitHub returns here after Connect GitHub (api-v1 v1.29 item 3). The code and state go to the API, which checks the
  * state is this user's and unused; the browser then returns to the project's Settings → Registries with a short
  * `?github=` code. The token never reaches the console. A Connect GitHub started from chat (api-v1 v1.31) returns to
- * its connect page `/connect/<id>` instead: the id comes from the API answer, or from the connect cookie on a failure.
- * The cookie's id also rides in the callback body (api-v1 v1.39 item 1), so the API can record a failure on that request.
+ * its connect page `/connect/<id>` instead: the id comes from the API answer, or from the kept return target on a
+ * failure. That id also rides in the callback body (api-v1 v1.39 item 1), so the API can record a failure on that
+ * request. Since spec-console-embedded §12 A2 this is a console page: the return target comes from this tab's storage
+ * ($lib/github-return), not cookies, and `routes/auth/github/callback/+page.ts` runs it in the browser.
  */
-export const GET: RequestHandler = async (event) => {
-	requireApi();
+export async function githubCallback(event: RequestEvent): Promise<never> {
 	requireUser(event);
-	const project = event.cookies.get(GITHUB_RETURN_COOKIE) ?? '';
-	event.cookies.delete(GITHUB_RETURN_COOKIE, githubReturnCookieOptions(event.url));
-	const rawConnect = event.cookies.get(GITHUB_CONNECT_COOKIE);
-	const connect = isConnectRequestId(rawConnect) ? rawConnect : '';
-	if (rawConnect != null) event.cookies.delete(GITHUB_CONNECT_COOKIE, githubReturnCookieOptions(event.url));
+	const { project, connect } = takeGitHubReturn();
 	function back(code: GitHubNoteCode, id: string = project): never {
 		if (connect !== '') redirect(303, `/connect/${connect}?github=${code}`);
 		if (!isUuid(id)) error(400, GITHUB_NOTES[code].text);
@@ -49,8 +44,8 @@ export const GET: RequestHandler = async (event) => {
 		back('failed');
 	}
 	const projectId = isRecord(payload) && typeof payload.project_id === 'string' ? payload.project_id : '';
-	// The request the API bound to this state wins over the cookie.
+	// The request the API bound to this state wins over the kept target.
 	const requestId = isRecord(payload) ? payload.connect_request_id : undefined;
 	if (isConnectRequestId(requestId)) redirect(303, `/connect/${requestId}?github=connected`);
 	back('connected', isUuid(projectId) ? projectId : project);
-};
+}

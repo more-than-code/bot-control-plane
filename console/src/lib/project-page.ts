@@ -349,8 +349,7 @@ const empty = {
 /**
  * The project page (`/projects/[id]`), shared by the browser and the Node console (spec-console-embedded §12 A7):
  * `routes/projects/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
- * Only `connectGitHub` stays a server action (it sets the GitHub return cookie and posts natively) until the GitHub
- * callback becomes a console page (§12 A2, PR 6).
+ * `connectGitHub` keeps its return target ($lib/github-return) for the GitHub callback page (§12 A2, PR 6c).
  */
 export const load = async (event: RequestEvent & { depends(...deps: `${string}:${string}`[]): void }) => {
 	requireUser(event);

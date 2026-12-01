@@ -1,7 +1,7 @@
 // The console port's shared pieces (spec-console-embedded §4.4, §9 PR 3): the browser API client, client actions,
 // the ported loads, and the Node console's temporary /v1 pass-through.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isRedirect, type Handle } from '@sveltejs/kit';
 import { handle } from '../src/hooks.server.ts';
@@ -9,7 +9,7 @@ import { apiCall, ApiError } from '../src/lib/api.ts';
 import { actionName, findClientAction, matchRoute } from '../src/lib/client-actions.ts';
 import { passThrough } from '../src/lib/server/api.ts';
 import { load as projectsLoad } from '../src/routes/projects/+page.ts';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, runClientAction, runPageLoad, TOKEN, useApi } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, installFetch, ORG, PROJECT, restoreEnv, runClientAction, runPageLoad, TOKEN, useApi, useSessionStorage } from './harness.ts';
 
 function pageData<T>(value: T): Exclude<T, void | undefined | null> {
 	if (value == null) assert.fail('expected page data');
@@ -184,11 +184,11 @@ describe('shared page code in the browser (spec §12 A7)', () => {
 		assert.deepEqual(signedOut, { type: 'redirect', status: 303, location: `/signin?next=${encodeURIComponent(`/projects/${PROJECT.id}?tab=settings`)}` });
 	});
 
-	test('the project page registers every shared action but Connect GitHub', async () => {
+	test('the project page registers every shared action, Connect GitHub too (PR 6c)', async () => {
 		const { projectActions } = await import('../src/lib/actions/project.ts');
 		const { actions } = await import('../src/lib/project-page.ts');
-		assert.deepEqual(Object.keys(projectActions).sort(), Object.keys(actions).filter((name) => name !== 'connectGitHub').sort());
-		assert.equal(findClientAction(new URL(`http://console.example/projects/${PROJECT.id}?/connectGitHub`)), null);
+		assert.deepEqual(Object.keys(projectActions).sort(), Object.keys(actions).sort());
+		assert.equal(typeof findClientAction(new URL(`http://console.example/projects/${PROJECT.id}?/connectGitHub`)), 'function');
 		assert.equal(typeof findClientAction(new URL(`http://console.example/projects/${PROJECT.id}?/catalogDeploy`)), 'function');
 	});
 
@@ -274,7 +274,7 @@ describe('request pages in the browser (spec §9 PR 6a)', () => {
 	const REQUEST = '0123456789abcdef0123456789abcdef';
 	const REDIRECT = 'https://client.example/cb?code=abc&state=xyz';
 
-	test('every request page action is registered for its route but Continue on the connect page', async () => {
+	test('every request page action is registered for its route', async () => {
 		const pages: Array<[string, string]> = [
 			['consent', '/oauth/consent'],
 			['device', '/device'],
@@ -287,8 +287,7 @@ describe('request pages in the browser (spec §9 PR 6a)', () => {
 			const { actions } = await import(`../src/lib/${name}-page.ts`);
 			for (const action of Object.keys(actions)) {
 				const found = findClientAction(new URL(`http://console.example${path}?/${action}`));
-				if (name === 'connect' && action === 'continue') assert.equal(found, null, 'continue posts natively');
-				else assert.equal(typeof found, 'function', `${name} ${action}`);
+				assert.equal(typeof found, 'function', `${name} ${action}`);
 			}
 		}
 	});
@@ -355,5 +354,46 @@ describe('the bell and What\'s new in the browser (spec §9 PR 6b)', () => {
 
 	test('no console route is left for the bell', () => {
 		assert.equal(readdirSync(new URL('../src/routes/', import.meta.url)).includes('notifications'), false);
+	});
+});
+
+describe('Connect GitHub in the browser (spec §9 PR 6c, §12 A2)', () => {
+	const STATE = 'S'.repeat(43);
+	const AUTHORIZE = `https://github.com/login/oauth/authorize?client_id=c&state=${STATE}`;
+
+	test('Connect GitHub runs in the browser: the start goes through /v1, the target is kept, then github.com', async () => {
+		const { projectActions } = await import('../src/lib/actions/project.ts');
+		const storage = useSessionStorage();
+		const calls = installFetch(() => envelope({ authorize_url: AUTHORIZE }));
+		const result = await runClientAction(projectActions, 'connectGitHub', {
+			url: `http://console.example/projects/${PROJECT.id}?tab=settings&/connectGitHub`,
+			params: { id: PROJECT.id }
+		});
+		storage.uninstall();
+		assert.deepEqual(result, { type: 'redirect', status: 303, location: AUTHORIZE });
+		assert.equal(calls[0]?.url.href, `http://console.example/v1/projects/${PROJECT.id}/registries/github/start`);
+		assert.equal(calls[0]?.authorization, null);
+		assert.equal(JSON.parse(storage.items.get('deploybot.github_return') ?? '{}').project, PROJECT.id);
+	});
+
+	test('the callback page posts code and state through /v1 and returns to the kept project, in the browser only', async () => {
+		const page = await import('../src/routes/auth/github/callback/+page.ts');
+		assert.equal(page.ssr, false);
+		const storage = useSessionStorage(githubReturnItem(PROJECT.id));
+		const calls = installFetch(() => envelope({ project_id: PROJECT.id, host: 'ghcr.io', username: 'octo', source: 'github' }));
+		await assert.rejects(
+			async () => runPageLoad(page.load, { url: `http://console.example/auth/github/callback?code=abc&state=${STATE}` }),
+			(err: unknown) => isRedirect(err) && err.location === `/projects/${PROJECT.id}?tab=settings&github=connected#registries`
+		);
+		storage.uninstall();
+		assert.equal(calls[0]?.url.href, 'http://console.example/v1/auth/github/callback');
+		assert.equal(calls[0]?.authorization, null);
+		assert.equal(storage.items.size, 0);
+	});
+
+	test('no server route or server action is left for Connect GitHub', () => {
+		for (const path of ['routes/auth/github/callback/+server.ts', 'routes/projects/[id]/+page.server.ts', 'routes/connect/[id]/+page.server.ts']) {
+			assert.equal(existsSync(new URL(`../src/${path}`, import.meta.url)), false, path);
+		}
 	});
 });
