@@ -1,8 +1,7 @@
 import { isIP } from 'node:net';
 import { env } from '$env/dynamic/private';
-import { fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
+import { isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
 import type { Org, User, Project } from '../api-types';
-import { present } from './redact';
 import { clearSession, SESSION_COOKIE, signinLocation } from './session';
 import { isRecord, parseListPayload, parseMe } from './shape';
 import { isSessionToken } from './validate';
@@ -102,6 +101,11 @@ export function apiFetchPublic(event: RequestEvent, path: string, init?: Request
 	return callApi(event, path, init, { bearer: null, on401: 'throw', clearOn401: false });
 }
 
+/** The Node console's transport for shared page code ($lib/request-api): the cookie is the bearer. */
+export function serverApi(event: RequestEvent): ApiTransport {
+	return (path, init, timeoutMs) => apiFetch(event, path, init, timeoutMs);
+}
+
 export async function loadSession(event: RequestEvent): Promise<SessionResult> {
 	const raw = event.cookies.get(SESSION_COOKIE);
 	if (!raw) return { kind: 'anonymous' };
@@ -167,34 +171,16 @@ export async function apiList<T>(
 	return { items, omitted, truncated };
 }
 
-/** One page section's list: the items, or the section's message when the read failed. */
-export type ListLoad<T> = { items: T[]; omitted: number; truncated: boolean; message: string | null };
+// Shared with the browser (spec-console-embedded §12 A7).
+import { actionFailure, emptyList, loadFailure, type ApiTransport, type ListLoad } from '../request-api';
+export { actionFailure, emptyList, loadFailure, type ListLoad };
 
-export function emptyList<T>(): ListLoad<T> {
-	return { items: [], omitted: 0, truncated: false, message: null };
-}
-
-/** One section's list. A failure becomes the section's message; a redirect or HTTP error still throws. */
 export async function loadList<T>(event: RequestEvent, path: string, parse: (value: unknown) => T | null): Promise<ListLoad<T>> {
 	try {
 		return { ...(await apiList(event, path, parse)), message: null };
 	} catch (err) {
 		return { ...emptyList<T>(), message: loadFailure(err).message };
 	}
-}
-
-/** `field` names the form the failure belongs to, so its dialog shows the message instead of the page. */
-export function actionFailure(event: RequestEvent, err: unknown, scope?: string, field?: string) {
-	if (isRedirect(err) || isHttpError(err)) throw err;
-	const base = scope ? { scope, message: messageOf(err) } : { message: messageOf(err) };
-	const data = field ? { ...base, field } : base;
-	const status = err instanceof ApiError && err.status >= 400 && err.status <= 599 ? err.status : 503;
-	return fail(status, present(event, data));
-}
-
-export function loadFailure(err: unknown): { message: string } {
-	if (isRedirect(err) || isHttpError(err)) throw err;
-	return { message: messageOf(err) };
 }
 
 /** One IP from adapter-node, or nothing. Prerender and some tests throw; a chain or hostname is not forwarded. */
@@ -208,11 +194,6 @@ function clientAddress(event: RequestEvent): string | null {
 	}
 }
 
-function messageOf(err: unknown): string {
-	if (err instanceof ApiError) return err.msg;
-	console.error('bot api request failed');
-	return 'The API is unavailable.';
-}
 
 async function callApi(event: RequestEvent, path: string, init: RequestInit | undefined, options: CallOptions): Promise<unknown> {
 	const target = endpointUrl(path);

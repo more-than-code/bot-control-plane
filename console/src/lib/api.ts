@@ -19,7 +19,15 @@ const LIST_ITEM_CAP = 4000;
 
 type Fetch = typeof fetch;
 
-export type CallInit = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; timeoutMs?: number; signal?: AbortSignal };
+export type CallInit = {
+	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+	/** Sent as JSON. */
+	body?: unknown;
+	/** A body already serialized as JSON (shared page code passes `JSON.stringify(...)`). */
+	json?: string;
+	timeoutMs?: number;
+	signal?: AbortSignal;
+};
 
 /** A `/v1/...` path with no scheme, host, dot segment, backslash, fragment or NUL; else null. */
 function checkedPath(path: string): string | null {
@@ -40,7 +48,10 @@ export async function apiCall(fetchFn: Fetch, path: string, init: CallInit = {})
 	const headers: Record<string, string> = { accept: 'application/json' };
 	if (method !== 'GET') headers[CSRF_HEADER] = '1';
 	let body: string | undefined;
-	if (init.body !== undefined) {
+	if (init.json !== undefined) {
+		headers['content-type'] = 'application/json';
+		body = init.json;
+	} else if (init.body !== undefined) {
 		headers['content-type'] = 'application/json';
 		body = JSON.stringify(init.body);
 	}

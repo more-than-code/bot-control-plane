@@ -16,7 +16,7 @@ import {
 import { CATALOG_TABLE_ID } from '../src/lib/table.ts';
 import { parseCatalogEntry } from '../src/lib/server/shape.ts';
 import DockerHealthNote from '../src/routes/projects/[id]/DockerHealthNote.svelte';
-import { load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { load as projectLoad } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 

@@ -10,7 +10,7 @@ import { safeNext } from '../src/lib/server/session.ts';
 import { acceptedInviteUrl } from '../src/lib/server/validate.ts';
 import { actions as inviteActions, load as inviteLoad } from '../src/routes/invite/[token]/+page.server.ts';
 import InvitePage from '../src/routes/invite/[token]/+page.svelte';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import { containsToken, envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';

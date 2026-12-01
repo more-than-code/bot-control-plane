@@ -28,7 +28,7 @@ import {
 	type CheckDraft
 } from '../src/lib/health-checks.ts';
 import { parseHealthChecks } from '../src/lib/server/shape.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { containsToken, envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { programCatalogEntry, renderCopies } from './copies.ts';
 import { copyMenuItems } from '../src/lib/row-menu.ts';
@@ -732,11 +732,11 @@ test('the copy row editor calls the health-check functions', () => {
 		['routes/projects/[id]/HealthChecks.svelte', 'draftFromChecks('],
 		['routes/projects/[id]/+page.svelte', 'onHealthSaved={toastHealthSaved}'],
 		['routes/projects/[id]/+page.svelte', 'servicesHealthView('],
-		['routes/projects/[id]/+page.server.ts', 'validateHealthChecks('],
-		['routes/projects/[id]/+page.server.ts', 'draftsFromForm('],
-		['routes/projects/[id]/+page.server.ts', 'healthCheckPayload('],
-		['routes/projects/[id]/+page.server.ts', 'probeRequestBody('],
-		['routes/projects/[id]/+page.server.ts', 'fieldForHealthMessage('],
+		['lib/project-page.ts', 'validateHealthChecks('],
+		['lib/project-page.ts', 'draftsFromForm('],
+		['lib/project-page.ts', 'healthCheckPayload('],
+		['lib/project-page.ts', 'probeRequestBody('],
+		['lib/project-page.ts', 'fieldForHealthMessage('],
 		['routes/projects/[id]/CatalogCopyRow.svelte', 'canEditHealthChecks('],
 		['lib/success-toast.ts', 'toast.success(SAVED_HEALTH_CHECKS)'],
 		['routes/projects/[id]/CatalogCopyRow.svelte', '{#if renameAllowed}']

@@ -24,7 +24,7 @@ import {
 	validateHealthChecks,
 	type CheckDraft
 } from '../src/lib/health-checks.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { containsToken, envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { programCatalogEntry, renderCopies } from './copies.ts';
 import { copyMenuItems } from '../src/lib/row-menu.ts';
@@ -640,7 +640,7 @@ test('the health-check dialog wires failures, the close fallback, and the unread
 	assert.equal(dialog.includes('aria-describedby={describedBy('), true);
 	assert.equal(dialog.includes('focusInvalid('), true);
 	assert.equal(dialog.includes('kind="info"'), true);
-	const server = read('routes/projects/[id]/+page.server.ts');
+	const server = read('lib/project-page.ts');
 	assert.equal(server.includes('ports: detail.ports'), true);
 	assert.equal(server.includes('payloadHasConfirmation('), true);
 	assert.equal(server.includes('editorProbeFailure('), true);

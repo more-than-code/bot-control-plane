@@ -245,7 +245,7 @@ describe("header render", () => {
         data: {
           user,
           orgs: ORGS,
-          projects: PROJECTS,
+          projects: PROJECTS.map((p) => ({ ...p, role: "viewer" as const })),
           theme: "system" as const,
           timeZone: "UTC",
           whatsNew: { version: "0.2.39" },

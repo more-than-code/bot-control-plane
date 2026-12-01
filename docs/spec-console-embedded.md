@@ -1,8 +1,11 @@
 # The console served by the API (one binary, no Node)
 
 Status: rev 1, approved by Joe 2026-12-01 ("yes", all six recommendations,
-D1–D6 as marked). §12 holds three amendments found while building PR 2; they
-narrow the design and change no decision. Tier 3: it changes the api-v1
+D1–D6 as marked). §12 holds amendments: A1–A3, found while building PR 2,
+narrow the design and change no decision; A4–A6 record how PR 3 (#60) departed
+from §4.4 and §9, which Joe accepted on 2026-12-01 when #60 merged, on the
+condition that they are written here. A7 is a further departure, made in PR 4;
+Joe chose it on 2026-12-01 ("Reuse the code (A7)"). Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
@@ -151,8 +154,10 @@ the Node console marks `noindex` keep the meta tag in the static page.
 - Each `+page.server.ts` `load` becomes `+page.ts` calling `/v1` through one
   client module, `src/lib/api.ts` (fetch with the CSRF header, the error
   envelope, `401` → `/signin?next=`, the same messages `ApiError` shows now).
-- Each form action becomes a function in `src/lib/actions/` called from the
-  component instead of `use:enhance` posting `?/name`. The shaping,
+- Each form action becomes a function in `src/lib/actions/`, registered by
+  route in `src/lib/client-actions.ts`; components keep `use:enhance` with
+  `?/name`, imported from `$lib/forms`, which runs the registered function
+  (A5). The shaping,
   validation and redaction helpers in `src/lib/server/` move to `src/lib/` as
   they are (they are pure); `present`/`redact` stay, because API messages are
   still clipped and redacted before display.
@@ -244,20 +249,25 @@ release that still had it, or rebuild that console image from its tag.
 1. This spec.
 2. API: cookie sessions, CSRF, browser routes, `BOT_API_CONSOLE_EMBED`, the
    placeholder embed (§4.1–4.3). Go tests only.
-3. Console: static adapter, `src/lib/api.ts`, the shell, sign-in, sign-out,
-   projects list, account, notifications. Removes `(site)`.
-4. Console: the project page (the largest: about 940 lines of actions).
+3. Console (#60, merged): `src/lib/api.ts`, `$lib/forms` and the client
+   action registry (A5), the Node `/v1` pass-through (A4), the pure modules
+   out of `lib/server`, and the projects list and Connected apps pages.
+4. Console: the project page (the largest: about 940 lines of actions), and
+   these amendments.
 5. Console: hosts and orgs pages.
 6. Console: request pages (fill, fill-file, connect, invite, device, OAuth
-   consent), then remove `adapter-node` and `src/lib/server`.
-7. Server image builds the console in (Dockerfile; `release.yml` keeps both
+   consent), the shell (layout data from `/v1/me` in the browser), sign-in,
+   sign-out and notifications. Removes `(site)`.
+7. Console: static adapter (`ssr = false`, `kit.csp`), then remove
+   `adapter-node`, `hooks.server.ts`, the pass-through and `src/lib/server`.
+8. Server image builds the console in (Dockerfile; `release.yml` keeps both
    images for the overlap). Tier 3, reviewed.
-8. Ops cutover (Caddy), then one release later: remove the console image,
+9. Ops cutover (Caddy), then one release later: remove the console image,
    its checks and bundle (Tier 3, reviewed).
 
-PRs 3–6 merge into dev only together with PR 2 already in, and the Node
-console keeps building until PR 6, so dev is releasable at every step.
-Rough size: PR 2 about 1k lines of Go and tests; PRs 3–6 rewrite about 8.5k
+PRs 3–7 merge into dev only together with PR 2 already in, and the Node
+console keeps building until PR 7, so dev is releasable at every step (A6).
+Rough size: PR 2 about 1k lines of Go and tests; PRs 3–7 rewrite about 8.5k
 lines of server TypeScript and about 55 of the 106 console test files, and
 touch the ~50 components that post `?/` actions.
 
@@ -287,7 +297,7 @@ touch the ~50 components that post `?/` actions.
   matching (cache headers, CSP); the PR 2 author reads them if Joe points at
   the repos. They are outside this session's repositories.
 
-## 12. Amendments (found while building PR 2)
+## 12. Amendments
 
 - **A1, Referrer-Policy.** Every console-host response sends
   `same-origin`, not the per-path table of `src/lib/referrer-policy.ts`.
@@ -307,5 +317,50 @@ touch the ~50 components that post `?/` actions.
 - **A3, CSP.** The API's header policy is
   `base-uri 'self'; object-src 'none'; frame-ancestors 'none'` on every HTML
   answer. The script hashes come from the build's own `<meta>` policy
-  (SvelteKit `kit.csp` hash mode, PR 3); a browser applies both. The API
+  (SvelteKit `kit.csp` hash mode, PR 7); a browser applies both. The API
   does not compute hashes.
+
+The next three record how PR 3 (#60) departed from rev 1. Joe accepted them
+on 2026-12-01, when #60 merged, on the condition that they are written here.
+
+- **A4, Node `/v1` pass-through.** Until PR 7 the Node console answers the
+  browser's `/v1` itself (`src/routes/v1/[...path]`, `passThrough` in
+  `lib/server/api.ts`). It applies the API's cookie-write rule (D4) against
+  the console's own origin, forwards the call with the cookie as the bearer,
+  and returns the API's status and envelope unchanged; an API `401` clears the
+  cookie. `hooks.server.ts` sends `/v1/` there without loading `/v1/me`. A
+  ported page therefore runs the same code on the Node console and on the
+  embedded one, so pages can be ported one PR at a time. It goes in PR 7.
+- **A5, `$lib/forms` and the action registry.** Instead of each component
+  calling a `src/lib/actions/` function (rev 1 §4.4), components keep
+  `use:enhance` with `?/name`, imported from `$lib/forms`. Its `enhance` runs
+  the client action registered for the form's route and name in
+  `src/lib/client-actions.ts`, with SvelteKit's submit callback, `update()`
+  and `applyAction` behaviour; a form with no registered action falls back to
+  SvelteKit's own `enhance` and its server action. `postAction` does the same
+  for a component that posts its own action. This keeps the ~50 components
+  and their `form` props unchanged while pages move, and once every page is
+  ported the fallback has nothing left to post to.
+- **A6, PR split.** §9 is re-cut: PR 3 carried the shared pieces and two
+  small pages rather than the static adapter and the shell; the shell,
+  sign-in, sign-out, notifications and the `(site)` removal move to PR 6, and
+  the static adapter and the removal of the Node parts become PR 7. The
+  later PRs are renumbered.
+
+- **A7, shared page code (PR 4; Joe chose it 2026-12-01).** Rev 1 §4.4 rewrites each server load and
+  action for the browser. PR 4 instead moves the project page's load and
+  actions, and the action helpers they use (`lib/server/catalog-actions`,
+  `image-actions`, `edge-actions`, `settings-auto`, `image-versions`,
+  `access-actions`), unchanged into `src/lib/` (`$lib/project-page`,
+  `$lib/actions/*`), and runs them in the browser against a small event
+  (`$lib/browser-event`: url, params, the form data, the layout's user, orgs
+  and projects as `locals`). The code reaches the API only through
+  `$lib/request-api` `apiFetch(event, …)`, which calls `event.locals.api`: in
+  the browser that is `$lib/api` on the page's own origin; on the Node
+  console (unported pages, and the tests) it is `lib/server/api.ts`
+  `apiFetch`, set in `hooks.server.ts`. A returned `fail`, a thrown
+  `redirect` or `error` become the client action's result. The same checks,
+  messages and redirects run in both places, the existing tests keep testing
+  them, and a page is ported by moving its file rather than rewriting it.
+  `connectGitHub` stays a server action until A2's console callback page
+  (PR 6). PR 7 removes the Node transport with `lib/server`.

@@ -31,7 +31,7 @@ import { parseRegistry } from '../src/lib/server/shape.ts';
 import { githubConnectOf } from '../src/lib/server/image-actions.ts';
 import { githubRefused } from '../src/lib/server/settings-auto.ts';
 import { GET as githubCallback } from '../src/routes/auth/github/callback/+server.ts';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessList from '../src/routes/projects/[id]/ReadinessList.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';

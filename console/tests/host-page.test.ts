@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
 import { actions as hostActions, load as hostLoad } from '../src/routes/hosts/[id]/+page.server.ts';
 import { METRIC_SPECS, type MetricChart } from '../src/lib/host-view.ts';

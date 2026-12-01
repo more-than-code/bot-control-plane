@@ -18,6 +18,7 @@ import {
 	type ImageVersionsList
 } from '../src/lib/image-versions.ts';
 import { entryMenuItems } from '../src/lib/row-menu.ts';
+import { postViaFetch } from './harness.ts';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -113,12 +114,14 @@ describe('image versions (api-v1 v1.45)', () => {
 		const list = { items: [raw(1, A)], truncated: false, can_delete: true, can_delete_reason: null };
 		let posted: FormData | null = null;
 		const deps = (result: ActionResult | Error) => ({
-			fetch: (async (_url: string, init?: RequestInit) => {
-				posted = init?.body as FormData;
-				if (result instanceof Error) throw result;
-				return new Response('x');
-			}) as typeof fetch,
-			deserialize: () => result as ActionResult,
+			post: postViaFetch(
+				async (_url: string, init?: RequestInit) => {
+					posted = init?.body as FormData;
+					if (result instanceof Error) throw result;
+					return new Response('x');
+				},
+				() => result as ActionResult
+			),
 			action: '?/catalogImageVersions',
 			origin: 'http://console.test'
 		});

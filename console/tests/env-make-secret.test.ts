@@ -8,7 +8,7 @@ import { confirmSettle, failureFocusTiming } from '../src/lib/dialog-open.ts';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import { MAKE_SECRET_MESSAGE, madeSecretNote } from '../src/routes/projects/[id]/env-set-panel.ts';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 

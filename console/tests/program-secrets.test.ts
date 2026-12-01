@@ -22,7 +22,7 @@ import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
 import CatalogEntryDialog from '../src/routes/projects/[id]/CatalogEntryDialog.svelte';
 import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
 import CatalogRunForm from '../src/routes/projects/[id]/CatalogRunForm.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import { copyRow, programCatalogEntry, renderCopies } from './copies.ts';

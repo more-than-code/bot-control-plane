@@ -27,7 +27,7 @@ import {
 } from '../src/lib/service-actions.ts';
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
 import RuntimeBadge from '../src/routes/projects/[id]/RuntimeBadge.svelte';
-import { load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { load as projectLoad } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 

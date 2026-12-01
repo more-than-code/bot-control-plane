@@ -1,5 +1,5 @@
 import { redirect, type Handle, type RequestEvent } from '@sveltejs/kit';
-import { apiBaseUrl, loadSession, NOT_CONFIGURED_MESSAGE } from '$lib/server/api';
+import { apiBaseUrl, loadSession, NOT_CONFIGURED_MESSAGE, serverApi } from '$lib/server/api';
 import {
 	clearSessionCookieHeader,
 	isApiPath,
@@ -86,6 +86,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.projects = [];
 	event.locals.orgs = [];
 	event.locals.sessionUnavailable = false;
+	event.locals.api = serverApi(event);
 
 	const logical = logicalPath(event.url.pathname);
 	// A client data request with x-sveltekit-trailing-slash=1 arrives as e.g. /about/ (the apex

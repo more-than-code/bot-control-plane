@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { randomUuid } from '$lib/uuid';
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
 	import type { SubmitFunction } from '@sveltejs/kit';
@@ -249,13 +250,13 @@
 
 	$effect(() => {
 		if (!browser) return;
-		if (deployKey === '') deployKey = crypto.randomUUID();
-		if (confirmKey === '') confirmKey = crypto.randomUUID();
-		if (removeKey === '') removeKey = crypto.randomUUID();
+		if (deployKey === '') deployKey = randomUuid();
+		if (confirmKey === '') confirmKey = randomUuid();
+		if (removeKey === '') removeKey = randomUuid();
 	});
 
 	function freshKey(): string {
-		return crypto.randomUUID();
+		return randomUuid();
 	}
 
 	function failureData(actionResult: { type: string; data?: unknown }): unknown {

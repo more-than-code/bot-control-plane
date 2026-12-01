@@ -28,7 +28,7 @@ import { envSource } from '../src/lib/env-precedence.ts';
 import { parseEnvSet, parseEnvSetList, parseHostPrograms } from '../src/lib/server/shape.ts';
 import { addFailed, addIsSecret, addKeyError, addKeyExistsMessage, addTabFailed, initialAddDraft, initialAddVariables, placeholderRule, setAddSecret, setAddSource } from '../src/routes/projects/[id]/env-add-variable.ts';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
-import { actions as projectActions } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 

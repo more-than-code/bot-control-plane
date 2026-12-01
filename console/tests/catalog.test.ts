@@ -24,7 +24,7 @@ import CatalogRunForm from '../src/routes/projects/[id]/CatalogRunForm.svelte';
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
-import { actions as projectActions, load as projectLoad } from '../src/routes/projects/[id]/+page.server.ts';
+import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import {
 	parseCatalogEntry,
 	parseCatalogGrants,
@@ -33,7 +33,7 @@ import {
 	parseProgramLogs,
 	parseService
 } from '../src/lib/server/shape.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, postViaFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { assertDrawerForm, assertDrawerSource } from './drawer-assert.ts';
 import { PERMISSIONS_FAILED, readPermissions, saveRedirectOutcome } from '../src/lib/permissions-read.ts';
 import { entryMenuItems } from '../src/lib/row-menu.ts';
@@ -748,11 +748,13 @@ describe('catalog', { concurrency: false }, () => {
 	test('the Permissions read posts the named action with fetch and maps every answer', async () => {
 		const sent: Array<{ url: string; init: RequestInit }> = [];
 		const deps = (answer: unknown) => ({
-			fetch: (async (url: string, init: RequestInit) => {
-				sent.push({ url, init });
-				return new Response(JSON.stringify(answer));
-			}) as unknown as typeof fetch,
-			deserialize: (text: string) => JSON.parse(text),
+			post: postViaFetch(
+				async (url: string, init: RequestInit) => {
+					sent.push({ url, init });
+					return new Response(JSON.stringify(answer));
+				},
+				(text: string) => JSON.parse(text)
+			),
 			action: '?tab=catalog&/catalogPermissionsRead',
 			origin: 'http://console.example'
 		});
@@ -786,7 +788,7 @@ describe('catalog', { concurrency: false }, () => {
 			kind: 'state',
 			state: { name: 'web', grants: [], message: PERMISSIONS_FAILED, loaded: false }
 		});
-		const offline = await readPermissions({ ...deps(null), fetch: (async () => Promise.reject(new Error('offline'))) as unknown as typeof fetch }, 'web');
+		const offline = await readPermissions({ ...deps(null), post: async () => Promise.reject(new Error('offline')) }, 'web');
 		assert.equal(offline.kind === 'state' && offline.state.message, PERMISSIONS_FAILED);
 	});
 

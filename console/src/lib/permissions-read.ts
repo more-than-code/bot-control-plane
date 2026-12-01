@@ -5,8 +5,8 @@ import type { CatalogPermissionsState } from '$lib/project-action';
 export const PERMISSIONS_FAILED = 'Permissions could not be read. Close the drawer and try again.';
 
 export type PermissionsReadDeps = {
-	fetch: typeof fetch;
-	deserialize: (text: string) => ActionResult;
+	/** Posts a form action and returns its result: `$lib/forms` `postAction` (a client action, else the server action). */
+	post: (action: string, body: FormData, signal?: AbortSignal) => Promise<ActionResult>;
 	/** The `catalogPermissionsRead` action URL. */
 	action: string;
 	/** `location.origin`, for a redirect (an expired session goes to sign-in). */
@@ -20,21 +20,15 @@ function failed(name: string, message: string): PermissionsRead {
 }
 
 /**
- * Reads one entry's grants for the Permissions drawer by posting the `catalogPermissionsRead` action with `fetch`.
+ * Reads one entry's grants for the Permissions drawer by posting the `catalogPermissionsRead` action.
  * A plain action request runs only the action: the page load (catalog, copies, container states) does not re-run,
- * and nothing navigates. The server calls the API; the browser never does. Never rejects.
+ * and nothing navigates. The action calls the API (in the browser once the page is ported). Never rejects.
  */
 export async function readPermissions(deps: PermissionsReadDeps, name: string, signal?: AbortSignal): Promise<PermissionsRead> {
 	try {
 		const body = new FormData();
 		body.set('name', name);
-		const response = await deps.fetch(deps.action, {
-			method: 'POST',
-			body,
-			headers: { accept: 'application/json', 'x-sveltekit-action': 'true' },
-			signal
-		});
-		const result = deps.deserialize(await response.text());
+		const result = await deps.post(deps.action, body, signal);
 		if (result.type === 'redirect') {
 			const path = sameOriginPath(result.location, deps.origin);
 			return path == null ? failed(name, PERMISSIONS_FAILED) : { kind: 'redirect', path };

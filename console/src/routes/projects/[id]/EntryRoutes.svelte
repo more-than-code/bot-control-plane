@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { randomUuid } from '$lib/uuid';
 	import { page } from '$app/state';
 	import Globe from '@lucide/svelte/icons/globe';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -119,7 +120,7 @@
 		editMessage = null;
 		busy = true;
 		// Each review is a new request with a new key.
-		reviewKey = crypto.randomUUID();
+		reviewKey = randomUuid();
 		savePost?.send({ entry: entry.name, routes: JSON.stringify(built.routes), idempotency_key: reviewKey });
 	}
 
