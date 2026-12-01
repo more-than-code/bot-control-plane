@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.53 — 2026-12-02
+- The Deploybot server can now serve the console itself, from the same binary, so the console no longer needs its own Node process. It stays off until the operator turns it on (`BOT_API_CONSOLE_EMBED=on`) and points the console's hostname at the API.
+- After that switch, sign-in works as before; your theme choice may show System once.
+- Releases now publish one image, `deploybot-server`. The `deploybot-console` image and the console bundle are no longer built; keep running the v0.2.52 console image until the switch, and keep it as the way back.
+- No migration, no agent change. Hosts stay on bot-agent v0.2.20.
+
 ## v0.2.52 — 2026-11-28
 - The console's host Policy tab works again on a host whose runner.toml does not set `console_policy = true`. It showed "The API returned an unexpected response." because the API sent `images` as null instead of [].
 - The project, host and organization pages have a Refresh button that reloads the page's data in place, so you no longer need a browser reload to see new entries, deploys or host state. Rename fields keep what you typed.
