@@ -1,16 +1,16 @@
-import { error, fail, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
+import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { Host, HostAccess, HostEdge, ProcessSample, Project } from '$lib/api-types';
 import type { HostPage, MetricChart, ProcessSort, ServiceLink } from '$lib/host-view';
 import { hostQuery, MEM_API_SERIES, METRIC_SPECS, withAvailablePercent } from '$lib/host-view';
-import { loadAlertSettings, loadHostDisks, saveAlerts } from '$lib/server/host-alerts';
-import { checkDockerUsage } from '$lib/server/disk-usage';
+import { loadAlertSettings, loadHostDisks, saveAlerts } from '$lib/actions/host-alerts';
+import { checkDockerUsage } from '$lib/actions/disk-usage';
 import { rangeWindow, type RangeKey } from '$lib/ranges';
 import { processServiceHref, serviceLabel } from '$lib/service-label';
-import { removeAccessAction, setAccessAction } from '$lib/server/access-actions';
-import { actionFailure, apiFetch, apiList, loadFailure } from '$lib/server/api';
-import { requireUser } from '$lib/server/guard';
-import { present } from '$lib/server/redact';
-import { isOrgAdmin } from '$lib/server/roles';
+import { removeAccessAction, setAccessAction } from '$lib/actions/access-actions';
+import { actionFailure, apiFetch, apiList, loadFailure } from '$lib/request-api';
+import { requireUser } from '$lib/request-api';
+import { present } from '$lib/redact';
+import { isOrgAdmin } from '$lib/roles';
 import { isCatalogHost } from '$lib/catalog';
 import {
 	parseHost,
@@ -21,16 +21,17 @@ import {
 	parseProject,
 	parseService,
 	parseSnapshot
-} from '$lib/server/shape';
-import { isUuid } from '$lib/server/validate';
-import { setEdge } from '$lib/server/edge-actions';
-import { applyHostFile, loadHostFiles, saveHostFile, saveSecretHostFile } from '$lib/server/host-files';
-import { loadAgentUpgrades } from '$lib/server/agent-upgrade';
-import { applyHostPolicy, loadHostPolicy } from '$lib/server/host-policy';
-import { parseHostEdge } from '$lib/server/edge-shape';
-import type { Actions, PageServerLoad, RequestEvent } from './$types';
+} from '$lib/shape';
+import { isUuid } from '$lib/validate';
+import { setEdge } from '$lib/actions/edge-actions';
+import { applyHostFile, loadHostFiles, saveHostFile, saveSecretHostFile } from '$lib/actions/host-files';
+import { loadAgentUpgrades } from '$lib/actions/agent-upgrade';
+import { applyHostPolicy, loadHostPolicy } from '$lib/actions/host-policy';
+import { parseHostEdge } from '$lib/edge-shape';
 
-type LoadEvent = Parameters<PageServerLoad>[0];
+/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
+
 
 function hostId(params: { id?: string }): string {
 	if (!params.id || !isUuid(params.id)) error(404, 'Not found');
@@ -282,7 +283,11 @@ async function loadAccess(event: RequestEvent, host: Host): Promise<AccessData> 
 	}
 }
 
-export const load: PageServerLoad = async (event) => {
+/**
+ * The host page (`/hosts/[id]`), shared by the browser and the Node console (spec-console-embedded §12 A7):
+ * `routes/hosts/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
+ */
+export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	const id = hostId(event.params);
 	const query = hostQuery(event.url);
@@ -308,7 +313,7 @@ export const load: PageServerLoad = async (event) => {
 	}
 };
 
-export const actions: Actions = {
+export const actions: Record<string, Action> = {
 	setAccess: setAccessAction('access'),
 	removeAccess: removeAccessAction('access'),
 	setEdge,
@@ -318,7 +323,7 @@ export const actions: Actions = {
 	saveSecretFile: saveSecretHostFile,
 	applyFile: applyHostFile,
 	applyPolicy: applyHostPolicy,
-	snapshot: async (event) => {
+	snapshot: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = hostId(event.params);
 		try {

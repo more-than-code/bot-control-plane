@@ -16,7 +16,7 @@ import {
 } from '../src/lib/catalog.ts';
 import type { CatalogEditorState, CatalogRunState } from '../src/lib/project-action.ts';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
-import { actions as hostActions } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions } from '../src/lib/host-page.ts';
 import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
 import CatalogPermissionsForm from '../src/routes/projects/[id]/CatalogPermissionsForm.svelte';
 import CatalogRunDialog from '../src/routes/projects/[id]/CatalogRunDialog.svelte';

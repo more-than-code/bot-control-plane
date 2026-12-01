@@ -11,7 +11,7 @@ import { afterHostRemoved, ORG_HOSTS_HEADING_ID } from '../src/lib/host-name.ts'
 import { parseHost } from '../src/lib/server/shape.ts';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
-import { actions as orgActions } from '../src/routes/orgs/[id]/+page.server.ts';
+import { actions as orgActions } from '../src/lib/org-page.ts';
 import { envelope, fakeEvent, installFetch, ORG, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 

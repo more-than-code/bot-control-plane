@@ -12,7 +12,7 @@ import { load as projectsLoad } from '../src/routes/projects/+page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import { buttonVariants } from '../src/lib/components/ui/button/index.ts';
 import { cn } from '../src/lib/utils.ts';
-import { actions as hostActions } from '../src/routes/hosts/[id]/+page.server.ts';
+import { actions as hostActions } from '../src/lib/host-page.ts';
 import {
 	containsToken,
 	envelope,
