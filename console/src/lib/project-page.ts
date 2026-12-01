@@ -347,7 +347,7 @@ const empty = {
 };
 
 /**
- * The project page (`/projects/[id]`), shared by the browser and the Node console (spec-console-embedded §12 A7):
+ * The project page (`/projects/[id]`), run in the browser (spec-console-embedded §12 A7):
  * `routes/projects/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
  * `connectGitHub` keeps its return target ($lib/github-return) for the GitHub callback page (§12 A2, PR 6c).
  */

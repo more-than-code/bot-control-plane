@@ -6,7 +6,7 @@ import { render } from 'svelte/server';
 import type { EnvSet, Health, Host, ImageEntry, ImageSpec, ProjectServiceRow } from '../src/lib/api-types.ts';
 import { applyDockerPaste, blankImageDraft, dockerRunPreview, imageDraftFromForm, imageRequestBody, imageSpecFromDraft, loggingForPreview, parseDockerRun } from '../src/lib/image-spec.ts';
 import { healthSourceLabel } from '../src/lib/service-view.ts';
-import { parseEnvSet, parseHealthHistory, parseHealthPoint, parseImageSpec, parseService } from '../src/lib/server/shape.ts';
+import { parseEnvSet, parseHealthHistory, parseHealthPoint, parseImageSpec, parseService } from '../src/lib/shape.ts';
 import RuntimeBadge from '../src/routes/projects/[id]/RuntimeBadge.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
@@ -14,7 +14,7 @@ import HealthChecks from '../src/routes/projects/[id]/HealthChecks.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import { initialEnvSetPanel, toggleEnvSet } from '../src/routes/projects/[id]/env-set-panel.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import { renderCopies } from './copies.ts';
 
@@ -100,12 +100,10 @@ describe('env sets, docker health, and catalog edit', { concurrency: false }, ()
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('env keys keep a preview and drop every secret value', () => {

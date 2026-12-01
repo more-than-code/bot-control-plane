@@ -6,7 +6,7 @@ import { rememberGitHubReturn } from '$lib/github-return';
 import { CONNECT_TEXT, connectView, GITHUB_OFF_MESSAGE, isConnectRequestId, parseConnectRequest, type ConnectRequest, type ConnectView } from '$lib/connect-request';
 import { GITHUB_NOTES, githubNoteCode, isGitHubAuthorizeUrl } from '$lib/settings-auto';
 
-/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+/** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 /**
@@ -33,7 +33,7 @@ async function loadRequest(event: RequestEvent, id: string): Promise<Loaded> {
 	}
 }
 
-/** Shared by the browser and the Node console (spec-console-embedded §12 A7): `routes/connect/[id]/+page.ts` runs this load in the browser. */
+/** Page code run in the browser (spec-console-embedded §12 A7): `routes/connect/[id]/+page.ts` runs this load in the browser. */
 export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	const loaded = await loadRequest(event, event.params.id ?? '');

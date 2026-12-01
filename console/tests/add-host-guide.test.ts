@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { render } from 'svelte/server';
-import { parseCreatedJoin } from '../src/lib/server/shape.ts';
+import { parseCreatedJoin } from '../src/lib/shape.ts';
 import CommandBlock from '../src/lib/components/CommandBlock.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';

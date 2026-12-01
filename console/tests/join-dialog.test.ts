@@ -16,7 +16,7 @@ import {
 	type JoinDialogState
 } from '../src/lib/add-host.ts';
 import type { CreatedJoin } from '../src/lib/api-types.ts';
-import { acceptedInstallServer, acceptedServerUrl } from '../src/lib/server/validate.ts';
+import { acceptedInstallServer, acceptedServerUrl } from '../src/lib/validate.ts';
 import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
 import AddHostSection from '../src/lib/components/AddHostSection.svelte';
 import JoinTokenResult from '../src/lib/components/JoinTokenResult.svelte';

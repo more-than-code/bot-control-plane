@@ -6,10 +6,10 @@ import { present } from '$lib/redact';
 import { parseDevice } from '$lib/shape';
 import { normalizeUserCode } from '$lib/validate';
 
-/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+/** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
-/** Shared by the browser and the Node console (spec-console-embedded §12 A7): `routes/device/+page.ts` runs this load in the browser. */
+/** Page code run in the browser (spec-console-embedded §12 A7): `routes/device/+page.ts` runs this load in the browser. */
 export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	const raw = event.url.searchParams.get('code');

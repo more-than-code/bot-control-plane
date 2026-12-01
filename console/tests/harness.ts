@@ -1,9 +1,8 @@
 import type { Org, Project, User } from '$lib/api-types';
-import { env } from '$env/dynamic/private';
 import type { ActionResult, RequestEvent } from '@sveltejs/kit';
 import type { ClientAction } from '$lib/action-result';
 import type { ApiTransport } from '$lib/request-api';
-import { serverApi } from '$lib/server/api';
+import { browserTransport } from '$lib/browser-event';
 
 export const CONSOLE_ORIGIN = 'http://console.example';
 
@@ -35,33 +34,6 @@ export const ORG: Org = {
 	role: 'owner',
 	created_at: '2026-10-13T00:00:00Z'
 };
-
-const savedApiUrl = process.env.BOT_API_URL;
-
-function clearOptIns(): void {
-	delete env.BOT_API_ALLOW_INSECURE_HTTP;
-	delete process.env.BOT_API_ALLOW_INSECURE_HTTP;
-	delete env.BOT_API_OAUTH_AUTHORIZE_HOSTS;
-	delete process.env.BOT_API_OAUTH_AUTHORIZE_HOSTS;
-}
-
-export function useApi(url: string | null): void {
-	clearOptIns();
-	if (url) {
-		env.BOT_API_URL = url;
-		process.env.BOT_API_URL = url;
-		return;
-	}
-	delete env.BOT_API_URL;
-	delete process.env.BOT_API_URL;
-}
-
-export function restoreEnv(): void {
-	clearOptIns();
-	delete env.BOT_API_URL;
-	if (savedApiUrl === undefined) delete process.env.BOT_API_URL;
-	else process.env.BOT_API_URL = savedApiUrl;
-}
 
 export type CookieOp = {
 	op: 'set' | 'delete';
@@ -195,7 +167,8 @@ export function fakeEvent(input: {
 		platform: undefined,
 		isRemoteRequest: false
 	};
-	event.locals.api = serverApi(event as unknown as RequestEvent);
+	// The browser's transport: `/v1` on the console's own origin, no bearer (spec-console-embedded §12 A7).
+	event.locals.api = browserTransport((resource, init) => globalThis.fetch(resource, init), event.url);
 	return { event: event as unknown as RequestEvent, jar, sets };
 }
 
@@ -277,4 +250,25 @@ export function useSessionStorage(initial: Record<string, string> = {}): { items
 /** A kept GitHub return target as `rememberGitHubReturn` writes it, `ageMs` old. */
 export function githubReturnItem(project: string, connect = '', ageMs = 0): Record<string, string> {
 	return { 'deploybot.github_return': JSON.stringify({ project, connect, at: Date.now() - ageMs }) };
+}
+
+/** Runs the root layout's universal load (`src/routes/+layout.ts`) at `url`, with the test fetch. */
+export function runLayoutLoad<T>(load: (event: never) => T, url: string): T {
+	const event = {
+		url: new URL(url),
+		params: {},
+		fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
+		untrack: <V>(fn: () => V) => fn(),
+		depends() {},
+		parent: async () => ({}),
+		setHeaders() {},
+		route: { id: null },
+		data: null
+	};
+	return load(event as never);
+}
+
+/** `/v1/me` as the API answers it for USER with PROJECT in ORG. */
+export function meEnvelope(): Response {
+	return envelope({ user: USER, projects: [PROJECT], orgs: [ORG] });
 }

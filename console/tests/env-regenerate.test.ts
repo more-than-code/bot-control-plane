@@ -11,7 +11,7 @@ import {
 } from '../src/lib/env-generate.ts';
 import { privateKeyRegeneratePath } from '../src/lib/private-keys.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 
 // Regenerate a secret key and show the new value once (api-v1 v1.54).
 
@@ -78,8 +78,6 @@ describe('regenerate text', () => {
 });
 
 describe('regenerate actions', () => {
-	before(() => useApi('https://api.example'));
-	after(() => restoreEnv());
 	const url = `http://console.example/projects/${PROJECT.id}?tab=settings&/regenerateEnvKey`;
 
 	test('regenerate then reveal; the value is only in that action result', async () => {

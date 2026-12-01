@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
-import { isActionFailure, isRedirect, type Handle, type RequestEvent } from '@sveltejs/kit';
+import { isActionFailure, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { handle } from '../src/hooks.server.ts';
-import { parseGrants, parseOauthRedirect, parseOauthRequest } from '../src/lib/server/shape.ts';
-import { isPublicPath, safeNext } from '../src/lib/server/session.ts';
-import { consentRedirect } from '../src/lib/server/validate.ts';
+import { isPublicPage, load as layoutLoad } from '../src/routes/+layout.ts';
+import { parseGrants, parseOauthRedirect, parseOauthRequest } from '../src/lib/shape.ts';
+import { safeNext } from '../src/lib/safe-next.ts';
+import { consentRedirect } from '../src/lib/validate.ts';
 import { accountAppsActions } from '../src/lib/actions/account-apps.ts';
 import { load as appLoad } from '../src/routes/account/apps/+page.ts';
 import AppsPage from '../src/routes/account/apps/+page.svelte';
 import { actions as consentActions, load as consentLoad } from '../src/lib/consent-page.ts';
 import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, runClientAction, runPageLoad, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, runClientAction, runLayoutLoad, runPageLoad, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const REQUEST = '0123456789abcdef0123456789abcdef';
@@ -91,19 +91,17 @@ function consentEvent(input: { request?: string | null; user?: boolean; form?: R
 
 describe('oauth consent and connected apps', { concurrency: false }, () => {
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('safeNext keeps the consent and account paths', () => {
 		assert.equal(safeNext(`/oauth/consent?request=${REQUEST}`), `/oauth/consent?request=${REQUEST}`);
 		assert.equal(safeNext('/account/apps'), '/account/apps');
-		assert.equal(isPublicPath('/oauth/consent'), false);
-		assert.equal(isPublicPath('/account/apps'), false);
+		assert.equal(isPublicPage('/oauth/consent'), false);
+		assert.equal(isPublicPage('/account/apps'), false);
 	});
 
 	test('consent redirect allows https and loopback http only', () => {
@@ -140,18 +138,14 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 	});
 
 	test('a signed-out consent load redirects to sign-in with next', async () => {
-		const calls = installFetch(() => {
-			throw new Error('api called');
-		});
+		const calls = installFetch(() => envelope(null, 401, 'unauthorized', 'Sign in required.'));
 		const next = `/oauth/consent?request=${REQUEST}`;
 		const location = `/signin?next=${encodeURIComponent(next)}`;
-		const { event } = consentEvent({ user: false });
-		await assert.rejects(
-			async () => {
-				await handle({ event, resolve: async () => new Response('no') } as Parameters<Handle>[0]);
-			},
-			(err: unknown) => isRedirect(err) && err.status === 303 && err.location === location
+		await assert.rejects(Promise.resolve(runLayoutLoad(layoutLoad as never, `http://console.example${next}`)), (err: unknown) =>
+			isRedirect(err) && err.status === 303 && err.location === location
 		);
+		assert.deepEqual(calls.map((call) => call.url.pathname), ['/v1/me']);
+		calls.length = 0;
 		await assert.rejects(
 			async () => {
 				await consentLoad(consentEvent({ user: false }).event as never);
@@ -178,7 +172,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 
 	test('a remembered grant approves and redirects without rendering', async () => {
 		const calls = installFetch((call) => {
-			assert.equal(call.authorization, `Bearer ${TOKEN}`);
+			assert.equal(call.authorization, null);
 			if (call.method === 'GET') return envelope(oauthBody({ remembered: true }));
 			return envelope({ redirect_to: REDIRECT });
 		});
@@ -242,7 +236,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 			const calls = installFetch((call) => {
 				assert.equal(call.method, 'POST');
 				assert.equal(call.url.pathname, `/v1/oauth/requests/${REQUEST}/${action}`);
-				assert.equal(call.authorization, `Bearer ${TOKEN}`);
+				assert.equal(call.authorization, null);
 				return envelope({ redirect_to: action === 'approve' ? REDIRECT : LOOPBACK });
 			});
 			const { event, headers } = consentEvent({ form: { request: REQUEST } });
@@ -277,24 +271,6 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		assert.equal(isActionFailure(malformed), true);
 		if (!isActionFailure(malformed)) return;
 		assert.equal(failureMessage(malformed.data), UNEXPECTED);
-	});
-
-	test('the consent response from the hook is not stored and cannot be framed', async () => {
-		installFetch((call) => {
-			assert.equal(call.url.pathname, '/v1/me');
-			return envelope({ user: USER, projects: [PROJECT] });
-		});
-		const { event } = fakeEvent({
-			url: `http://console.example/oauth/consent?request=${REQUEST}`,
-			session: TOKEN
-		});
-		const response = await handle({
-			event,
-			resolve: async () => new Response('consent', { status: 200, headers: { 'content-type': 'text/html' } })
-		} as Parameters<Handle>[0]);
-		assert.equal(response.status, 200);
-		assert.equal(response.headers.get('cache-control'), 'no-store');
-		assert.equal(response.headers.get('x-frame-options'), 'DENY');
 	});
 
 	test('connected apps lists grants and an empty list is a notice', async () => {

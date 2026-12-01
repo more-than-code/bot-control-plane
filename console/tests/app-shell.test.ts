@@ -5,14 +5,15 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { isRedirect, type Handle, type RequestEvent, type ResolveOptions } from '@sveltejs/kit';
+import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import RootLayout from '../src/routes/+layout.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import { SITE_URL } from '../src/lib/site-url.ts';
-import { handle } from '../src/hooks.server.ts';
-import { fakeEvent, installFetch, restoreEnv, TOKEN, useApi, type FetchCall } from './harness.ts';
+import { load as layoutLoad } from '../src/routes/+layout.ts';
+import { load as rootLoad } from '../src/routes/+page.ts';
+import { envelope, installFetch, meEnvelope, runLayoutLoad } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -32,28 +33,11 @@ function text(html: string): string {
 		.trim();
 }
 
-/** Any API call fails, as when the API is down. */
-function apiDown(): FetchCall[] {
-	return installFetch(() => {
-		throw new Error('api called');
-	});
-}
-
-async function resolvePage(_event: RequestEvent, options?: ResolveOptions): Promise<Response> {
-	const html = (await options?.transformPageChunk?.({ html: APP_HTML, done: true })) ?? APP_HTML;
-	return new Response(html, { status: 200, headers: { 'content-type': 'text/html' } });
-}
-
-async function run(event: RequestEvent): Promise<Response> {
-	return handle({ event, resolve: resolvePage } as Parameters<Handle>[0]);
-}
-
 const savedFetch = globalThis.fetch;
 
 describe('app shell without the public site', () => {
 	after(() => {
 		globalThis.fetch = savedFetch;
-		restoreEnv();
 	});
 
 	test('the site pages, their modules and the apex reroute are gone', () => {
@@ -62,35 +46,60 @@ describe('app shell without the public site', () => {
 		}
 	});
 
-	test('signed out, every page path (the old site paths too) goes to /signin with no API call; / goes to /projects', async () => {
-		useApi('https://api.test');
-		const calls = apiDown();
-		for (const path of ['/about', '/privacy', '/terms', '/not-found', '/projects', '/account', '/hosts/x']) {
-			await assert.rejects(run(fakeEvent({ url: `http://pi.local${path}` }).event), (err: unknown) => {
+	test('signed out, every page but sign-in goes to /signin and back after one /v1/me read; / goes to /projects', async () => {
+		for (const path of ['/about', '/privacy', '/not-found', '/projects', '/account/apps', '/hosts/x']) {
+			const calls = installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
+			await assert.rejects(Promise.resolve(runLayoutLoad(layoutLoad as never, `http://pi.local${path}`)), (err: unknown) => {
 				assert.ok(isRedirect(err), path);
 				assert.equal(err.status, 303);
 				assert.equal(err.location, `/signin?next=${encodeURIComponent(path)}`);
 				return true;
 			});
+			assert.deepEqual(calls.map((call) => call.url.pathname), ['/v1/me'], path);
 		}
-		await assert.rejects(run(fakeEvent({ url: 'http://pi.local/' }).event), (err: unknown) => isRedirect(err) && err.location === '/projects');
-		assert.equal(calls.length, 0);
+		installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
+		const signin = (await runLayoutLoad(layoutLoad as never, 'http://pi.local/signin?next=/projects')) as { user: unknown };
+		assert.equal(signin.user, null);
+		assert.throws(() => (rootLoad as (event: never) => unknown)({} as never), (err: unknown) => isRedirect(err) && err.location === '/projects');
 	});
 
-	test('a session cookie on a page makes exactly one /v1/me call', async () => {
-		useApi('https://api.test');
-		const calls = apiDown();
-		const { event } = fakeEvent({ url: 'http://pi.local/projects', session: TOKEN });
-		assert.equal((await run(event)).status, 503);
-		assert.deepEqual(calls.map((call) => call.url.pathname), ['/v1/me']);
+	test('signed in, the shell reads /v1/me once: the user, the header orgs and projects, the What\'s new version', async () => {
+		const calls = installFetch(() => meEnvelope());
+		const data = (await runLayoutLoad(layoutLoad as never, 'http://pi.local/projects')) as {
+			user: { id: string; name: string; avatarUrl: string | null };
+			orgs: Array<{ id: string; role: string }>;
+			projects: Array<{ id: string; org_id: string; role: string }>;
+			theme: string;
+			whatsNew: { version: string | null };
+		};
+		assert.deepEqual(calls.map((call) => [call.method, call.url.origin, call.url.pathname, call.authorization]), [
+			['GET', 'http://console.example', '/v1/me', null]
+		]);
+		assert.equal(data.user.name, 'Ada');
+		assert.equal(data.orgs[0]?.role, 'owner');
+		assert.equal(data.projects[0]?.role, 'owner');
+		assert.equal(data.theme, 'system');
+		assert.match(data.whatsNew.version ?? '', /^\d+\.\d+\.\d+$/);
 	});
 
-	test('every page keeps noindex and the theme marker', async () => {
-		useApi('https://api.test');
-		apiDown();
-		const html = await (await run(fakeEvent({ url: 'http://pi.local/signin' }).event)).text();
-		assert.ok(html.includes(NOINDEX));
-		assert.ok(html.includes('<html data-theme="system" lang="en">'));
+	test('the API down is a 503 page, except on sign-in, which still shows', async () => {
+		installFetch(() => {
+			throw new Error('down');
+		});
+		await assert.rejects(Promise.resolve(runLayoutLoad(layoutLoad as never, 'http://pi.local/projects')), (err: unknown) => isHttpError(err) && err.status === 503);
+		installFetch(() => envelope({ unexpected: true }));
+		await assert.rejects(Promise.resolve(runLayoutLoad(layoutLoad as never, 'http://pi.local/projects')), (err: unknown) => isHttpError(err) && err.status === 503);
+		const signin = (await runLayoutLoad(layoutLoad as never, 'http://pi.local/signin')) as { user: unknown };
+		assert.equal(signin.user, null);
+	});
+
+	test('the page keeps noindex and sets the theme before paint from a static script', () => {
+		assert.ok(APP_HTML.includes(NOINDEX));
+		assert.ok(APP_HTML.includes('<script src="%sveltekit.assets%/theme-init.js"></script>'));
+		assert.equal(APP_HTML.includes('nonce'), false);
+		const init = readFileSync(join(root, 'static/theme-init.js'), 'utf8');
+		assert.match(init, /bot_ui_theme=\(system\|light\|dark\)/);
+		assert.match(init, /prefers-color-scheme: dark/);
 	});
 
 	test('no source file names the temporary hosts api2 or console2', () => {

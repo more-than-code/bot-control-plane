@@ -8,10 +8,8 @@ export { ApiError } from './api-envelope';
 
 /**
  * The API as an action or load sees it (spec-console-embedded §12 A7). Page code written against a SvelteKit-style
- * event calls `apiFetch(event, path, init)`; the event's `locals.api` decides how the call is made. On the Node
- * console it is `lib/server/api.ts` `apiFetch` (bearer from the cookie), set in `hooks.server.ts`; in the browser it
- * is `$lib/api` `apiCall` on the page's own origin (`$lib/browser-event`). A signed-out answer throws a redirect to
- * sign-in in both, so the same code runs in either place.
+ * event calls `apiFetch(event, path, init)`; the event's `locals.api` makes the call: `$lib/api` `apiCall` on the
+ * page's own origin (`$lib/browser-event`). A signed-out answer throws a redirect to sign-in.
  */
 export type ApiTransport = (path: string, init?: RequestInit, timeoutMs?: number) => Promise<unknown>;
 
@@ -37,7 +35,7 @@ export function apiFetch(event: { locals: App.Locals }, path: string, init?: Req
 	return transport(event)(path, init, timeoutMs);
 }
 
-/** Every page of a `/v1` list, capped like `lib/server/api.ts` `apiList`. */
+/** Every page of a `/v1` list, capped like `$lib/api` `apiList`. */
 export async function apiList<T>(
 	event: { locals: App.Locals },
 	path: string,
@@ -118,7 +116,7 @@ function messageOf(err: unknown): string {
 	return 'The API is unavailable.';
 }
 
-/** A signed-out caller goes to sign-in and back. (The Node console's hook has already checked the API is set.) */
+/** A signed-out caller goes to sign-in and back. */
 export function requireUser(event: Pick<ApiEvent, 'url' | 'locals'>): NonNullable<App.Locals['user']> {
 	if (!event.locals.user) redirect(303, signinLocation(event.url));
 	return event.locals.user;

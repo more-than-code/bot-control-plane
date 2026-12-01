@@ -7,8 +7,7 @@ export { ApiError } from './api-envelope';
 
 /**
  * The browser's API client (api-v1 v1.65, spec-console-embedded §4.4). The page calls `/v1` on its own origin with
- * the HttpOnly session cookie, which it never reads. On the embedded console that origin is the API; on the Node
- * console it is the temporary pass-through `src/routes/v1/[...path]/+server.ts`, which adds the bearer. Every write
+ * the HttpOnly session cookie, which it never reads; that origin is the API, which serves the console. Every write
  * carries the CSRF header the API requires of cookie writes.
  */
 export const CSRF_HEADER = 'x-deploybot-console';
@@ -30,7 +29,11 @@ export type CallInit = {
 };
 
 /** A `/v1/...` path with no scheme, host, dot segment, backslash, fragment or NUL; else null. */
+/** The API's browser routes on the console host (spec-console-embedded §4.2), besides `/v1`. */
+const BROWSER_ROUTES = new Set(['/auth/signin', '/auth/signout']);
+
 function checkedPath(path: string): string | null {
+	if (BROWSER_ROUTES.has(path)) return path;
 	if (!path.startsWith('/v1/') || path.includes('://') || path.includes('..') || path.includes('\\') || path.includes('#') || path.includes('\0')) {
 		return null;
 	}
@@ -79,7 +82,7 @@ export async function apiCall(fetchFn: Fetch, path: string, init: CallInit = {})
 	throw new ApiError(status, envelope.code, envelope.msg || 'The request failed.', envelope.fullMsg, envelope.payload);
 }
 
-/** Every page of a `/v1` list, with the Node console's caps (lib/server/api.ts apiList). */
+/** Every page of a `/v1` list, capped at 20 pages and 4,000 items. */
 export async function apiList<T>(
 	fetchFn: Fetch,
 	path: string,

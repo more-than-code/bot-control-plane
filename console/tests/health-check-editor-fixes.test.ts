@@ -25,7 +25,7 @@ import {
 	type CheckDraft
 } from '../src/lib/health-checks.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { containsToken, envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { containsToken, envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { programCatalogEntry, renderCopies } from './copies.ts';
 import { copyMenuItems } from '../src/lib/row-menu.ts';
 
@@ -405,11 +405,9 @@ describe('health check close announcement', () => {
 
 describe('health check editor fixes', () => {
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
-		restoreEnv();
 	});
 
 	test('an unread row disables Health checks and does not offer Save', () => {

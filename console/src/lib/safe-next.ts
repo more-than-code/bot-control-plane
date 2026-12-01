@@ -1,7 +1,6 @@
 import { isInviteToken } from './validate';
 
-// Where to go after sign-in, shared by the browser and the Node console (moved from lib/server/session.ts,
-// spec-console-embedded §4.4). The API's own copy is safeNext in api/internal/api/console.go.
+// Where to go after sign-in (moved from lib/server/session.ts, spec-console-embedded §4.4). The API's own copy is safeNext in api/internal/api/console.go.
 
 const CONTROL = /[\u0000-\u001F\u007F\\]/;
 const DANGEROUS_ENCODING = /%2f|%5c|%00|%09|%0a|%0d/i;

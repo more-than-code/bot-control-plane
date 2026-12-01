@@ -10,7 +10,7 @@ declare global {
 			/** The caller's organizations from `/v1/me` (api-v1 v1.24). */
 			orgs: Org[];
 			sessionUnavailable: boolean;
-			/** How shared page code calls the API (`$lib/request-api`); set in hooks.server.ts and by `$lib/browser-event`. */
+			/** How shared page code calls the API (`$lib/request-api`); set by `$lib/browser-event`. */
 			api?: ApiTransport;
 		}
 		// interface PageData {}

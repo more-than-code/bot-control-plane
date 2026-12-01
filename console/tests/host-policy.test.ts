@@ -15,8 +15,8 @@ import {
 	stagedFromUrl,
 	type HostPolicyTab
 } from '../src/lib/host-policy.ts';
-import { HOST_POLICY_APPLY_WAIT_MS } from '../src/lib/server/host-policy.ts';
-import { envelope, fakeEvent, installFetch, ORG, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
+import { HOST_POLICY_APPLY_WAIT_MS } from '../src/lib/actions/host-policy.ts';
+import { envelope, fakeEvent, installFetch, ORG, TOKEN, USER, type FetchCall } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import type { Org } from '../src/lib/api-types.ts';
 
@@ -115,10 +115,8 @@ describe('host policy: helpers', () => {
 
 describe('host policy: load, page and action', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
-	before(() => useApi('https://api.test'));
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('a member never reads the policy and gets Overview', async () => {

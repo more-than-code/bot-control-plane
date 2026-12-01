@@ -21,11 +21,11 @@ import { LogsLoader, canCopy, chooseLines, emptyLogsView, logsText, switchLive, 
 import { LIVE_DELAY_MS, LIVE_MAX_MS, LIVE_NOTE, LIVE_TIMEOUT_NOTE, createLogsPoller, type LiveEnd } from '../src/lib/logs-poll.ts';
 import type { CatalogRunState } from '../src/lib/project-action.ts';
 import type { ServiceControls } from '../src/lib/service-actions.ts';
-import { parseImageLogs, parseProcessSample, parseProgramLogs } from '../src/lib/server/shape.ts';
+import { parseImageLogs, parseProcessSample, parseProgramLogs } from '../src/lib/shape.ts';
 import type { VisibilityDoc } from '../src/lib/visibility.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import ServiceRowActions from '../src/routes/projects/[id]/ServiceRowActions.svelte';
-import { envelope, fakeEvent, installFetch, postViaFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, postViaFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-000000000020';
@@ -590,8 +590,6 @@ describe('log text', () => {
 });
 
 describe('Logs drawer', () => {
-	before(() => useApi('https://api.example'));
-	after(() => restoreEnv());
 
 	const controls: ServiceControls = {
 		entry: 'web',

@@ -15,7 +15,7 @@ import {
 } from '../src/lib/catalog.ts';
 import { hostPolicyLine } from '../src/lib/host-view.ts';
 import { cleanEnvSources, envSourcesFromForm } from '../src/lib/image-spec.ts';
-import { parseHost, parseHostPrograms, parseProgramSpec } from '../src/lib/server/shape.ts';
+import { parseHost, parseHostPrograms, parseProgramSpec } from '../src/lib/shape.ts';
 import { notRunningPairs, restartNote, serviceControls, startNote, stateTip, type ServiceEntryRef } from '../src/lib/service-actions.ts';
 import CatalogIdleRow from '../src/routes/projects/[id]/CatalogIdleRow.svelte';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
@@ -23,7 +23,7 @@ import CatalogEntryDialog from '../src/routes/projects/[id]/CatalogEntryDialog.s
 import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
 import CatalogRunForm from '../src/routes/projects/[id]/CatalogRunForm.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import { copyRow, programCatalogEntry, renderCopies } from './copies.ts';
 
@@ -81,8 +81,6 @@ function ref(secrets: boolean): ServiceEntryRef {
 const RAW_PROGRAMS = { enabled: true, run_as: ['joe'], allow_shell: false, policy_hash: 'policy-1' };
 
 describe('program secrets and the projects allowlist (console)', { concurrency: false }, () => {
-	before(() => useApi('https://api.test'));
-	after(() => restoreEnv());
 
 	test('HostPrograms reads secrets, projects and project_listed; older hellos read as false and unknown', () => {
 		const older = parseHostPrograms(RAW_PROGRAMS);

@@ -29,7 +29,7 @@ import { loadAgentUpgrades } from '$lib/actions/agent-upgrade';
 import { applyHostPolicy, loadHostPolicy } from '$lib/actions/host-policy';
 import { parseHostEdge } from '$lib/edge-shape';
 
-/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+/** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 
@@ -284,7 +284,7 @@ async function loadAccess(event: RequestEvent, host: Host): Promise<AccessData> 
 }
 
 /**
- * The host page (`/hosts/[id]`), shared by the browser and the Node console (spec-console-embedded §12 A7):
+ * The host page (`/hosts/[id]`), run in the browser (spec-console-embedded §12 A7):
  * `routes/hosts/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
  */
 export const load = async (event: LoadEvent) => {

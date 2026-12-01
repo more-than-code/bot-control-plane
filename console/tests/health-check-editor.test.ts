@@ -27,9 +27,9 @@ import {
 	validateHealthChecks,
 	type CheckDraft
 } from '../src/lib/health-checks.ts';
-import { parseHealthChecks } from '../src/lib/server/shape.ts';
+import { parseHealthChecks } from '../src/lib/shape.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { containsToken, envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { containsToken, envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { programCatalogEntry, renderCopies } from './copies.ts';
 import { copyMenuItems } from '../src/lib/row-menu.ts';
 
@@ -475,11 +475,9 @@ describe('health check probe body', () => {
 
 describe('health check actions', () => {
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
-		restoreEnv();
 	});
 
 	test('save reads the service, PUTs the checks, and redirects back to the query', async () => {

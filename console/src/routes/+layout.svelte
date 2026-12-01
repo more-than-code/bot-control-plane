@@ -20,7 +20,6 @@
 	import { browserTimeZone, provideTimeZone, rememberTimeZone } from '$lib/time-zone';
 	import { cn } from '$lib/utils';
 	import { SITE_URL } from '$lib/site-url';
-	import { referrerPolicyFor } from '$lib/referrer-policy';
 	import '../app.css';
 
 	let { children, data } = $props();
@@ -28,8 +27,8 @@
 	// A broken or blocked avatar image falls back to the initial.
 	let avatarFailed = $state(false);
 
-	// The server and the first client render share this value. After mount the
-	// browser replaces it when the viewer is in a different zone.
+	// The saved zone from the layout load. After mount the browser replaces it
+	// when the viewer is in a different zone.
 	let timeZone = $state(untrack(() => data.timeZone));
 	provideTimeZone({
 		get current() {
@@ -44,11 +43,6 @@
 		rememberTimeZone(local);
 	});
 
-	// The header's Referrer-Policy holds only for the document the server sent; a client-side navigation keeps it.
-	// This meta follows the route, so a project page reached from a `no-referrer` page still posts its Connect
-	// GitHub form with a real Origin ($lib/referrer-policy).
-	const referrerPolicy = $derived(referrerPolicyFor(page.url.pathname));
-
 	// Same link style as the sign-in line.
 	const footerLink =
 		'rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -57,10 +51,6 @@
 		page.route.id === '/hosts/[id]' ? ((page.data as { org?: { id?: string } | null }).org?.id ?? null) : null
 	);
 </script>
-
-<svelte:head>
-	<meta name="referrer" content={referrerPolicy} />
-</svelte:head>
 
 <a
 	class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"

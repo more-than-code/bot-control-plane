@@ -7,21 +7,19 @@ import { render } from 'svelte/server';
 import {
 	compareVersions,
 	inlineParts,
-	parseChangelog,
-	SEEN_VERSION_COOKIE
+	parseChangelog
 } from '../src/lib/changelog.ts';
 import { agentUpdateTooltip } from '../src/lib/agent-upgrade.ts';
 
 const agentUpdateText = (latest: string) => agentUpdateTooltip(latest, 'view');
-import { parseHost } from '../src/lib/server/shape.ts';
+import { parseHost } from '../src/lib/shape.ts';
 import { changelogEntries, latestVersion } from '../src/lib/changelog-entries.ts';
-import { IMPORT_TIMEOUT_MS } from '../src/lib/server/notifications.ts';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
-import { load as layoutLoad } from '../src/routes/+layout.server.ts';
+import { load as layoutLoad } from '../src/routes/+layout.ts';
 import RootLayout from '../src/routes/+layout.svelte';
 import { load as whatsNewLoad } from '../src/routes/whats-new/+page.ts';
 import WhatsNewPage from '../src/routes/whats-new/+page.svelte';
-import { envelope, fakeEvent, installFetch, restoreEnv, runPageLoad, TOKEN, useApi, USER } from './harness.ts';
+import { installFetch, meEnvelope, runLayoutLoad, runPageLoad, USER } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 // spec-update-awareness §2.4, §2.5 and §6 (console).
@@ -83,10 +81,6 @@ describe('changelog', () => {
 		assert.equal(compareVersions('v0.2.37', '0.2.37'), null);
 	});
 
-	test('the retired seen cookie keeps its name for the one-time import', () => {
-		assert.equal(SEEN_VERSION_COOKIE, 'bot_seen_version');
-	});
-
 	test('no markdown library, no {@html}, no localStorage', () => {
 		for (const file of ['src/lib/changelog.ts', 'src/lib/changelog-entries.ts', 'src/routes/whats-new/+page.svelte', 'src/routes/+layout.svelte']) {
 			const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -102,20 +96,16 @@ describe('changelog', () => {
 
 describe('/whats-new', () => {
 	test('a signed-out visitor is sent to sign-in', async () => {
-		useApi('https://api.example');
-		try {
+		{
 			await assert.rejects(
 				async () => runPageLoad(whatsNewLoad, { url: 'http://console.example/whats-new', user: null }),
 				(err: unknown) => isRedirect(err) && err.status === 303 && err.location.startsWith('/signin')
 			);
-		} finally {
-			restoreEnv();
 		}
 	});
 
 	test('renders every release, newest first, with inline code as <code>', async () => {
-		useApi('https://api.example');
-		try {
+		{
 			const data = (await runPageLoad(whatsNewLoad, { url: 'http://console.example/whats-new' })) as { entries: ReturnType<typeof parseChangelog> };
 			assert.deepEqual(data.entries, parseChangelog(CHANGELOG));
 			setPageUrl('http://console.example/whats-new');
@@ -131,8 +121,6 @@ describe('/whats-new', () => {
 			assert.match(html, /<code[^>]*>whats_new<\/code>/);
 			assert.match(html, new RegExp(`<time datetime="${data.entries[0].date}">${data.entries[0].date}</time>`));
 			assert.match(html, /<span aria-hidden="true">·<\/span>/);
-		} finally {
-			restoreEnv();
 		}
 	});
 });
@@ -140,87 +128,11 @@ describe('/whats-new', () => {
 // spec-header-org-project-bell §3.2 and §4 option B: the dot moved to the bell; the cookie is imported once.
 describe('What\'s new moves to the bell', () => {
 	const latest = latestVersion() as string;
-	const API = 'https://api.test';
-
-	async function layoutWith(cookie: string | undefined, status = 200) {
-		useApi(API);
-		const calls = installFetch(() => (status === 200 ? envelope(null) : envelope(null, status, 'error', 'down')));
-		const fake = fakeEvent({ url: 'http://console.example/projects', session: TOKEN, user: USER });
-		if (cookie !== undefined) fake.jar.set(SEEN_VERSION_COOKIE, cookie);
-		try {
-			const data = (await layoutLoad(fake.event as never)) as { whatsNew: { version: string | null } | null };
-			return { data, calls, jar: fake.jar, sets: fake.sets };
-		} finally {
-			restoreEnv();
-		}
-	}
-
-	test('the layout load passes the version only, no unseen flag', async () => {
-		const { data, calls } = await layoutWith(undefined);
+	test('the layout load passes the version only, no unseen flag, and imports no retired cookie (spec §12 A6)', async () => {
+		const calls = installFetch(() => meEnvelope());
+		const data = (await runLayoutLoad(layoutLoad as never, 'http://console.example/projects')) as { whatsNew: { version: string | null } | null };
 		assert.deepEqual(data.whatsNew, { version: latest });
-		assert.equal(calls.length, 0);
-	});
-
-	const newest = changelogEntries().slice(0, 5).map((entry) => entry.version);
-
-	test('a cookie naming the newest release marks every release item read once, then goes', async () => {
-		const { calls, jar, sets } = await layoutWith(latest);
-		assert.equal(calls.length, 1);
-		assert.equal(calls[0].method, 'POST');
-		assert.equal(calls[0].url.pathname, '/v1/me/notifications/read');
-		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { keys: newest.map((v) => `release:${v}`) });
-		assert.equal(jar.has(SEEN_VERSION_COOKIE), false);
-		assert.deepEqual(sets.find((op) => op.name === SEEN_VERSION_COOKIE), { op: 'delete', name: SEEN_VERSION_COOKIE, options: { path: '/' } });
-	});
-
-	test('after an upgrade, the releases at or below the seen version are marked, the newer ones stay unread', async () => {
-		const { calls, jar } = await layoutWith(newest[1]);
-		assert.equal(calls.length, 1);
-		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { keys: newest.slice(1).map((v) => `release:${v}`) });
-		assert.equal(jar.has(SEEN_VERSION_COOKIE), false);
-	});
-
-	test('the import is bounded at 2 s; a timeout keeps the cookie', async () => {
-		assert.equal(IMPORT_TIMEOUT_MS, 2000);
-		useApi(API);
-		const calls = installFetch(
-			(call) =>
-				new Promise<Response>((_, reject) => {
-					call.signal?.addEventListener('abort', () => reject(call.signal?.reason));
-				})
-		);
-		const fake = fakeEvent({ url: 'http://console.example/projects', session: TOKEN, user: USER });
-		fake.jar.set(SEEN_VERSION_COOKIE, latest);
-		const started = Date.now();
-		// AbortSignal.timeout uses an unref'd timer, and the stub fetch holds no
-		// handle, so nothing keeps the event loop alive while the load waits: Node
-		// would exit and cancel this test and every one after it. A server always
-		// holds the loop open; here a ref'd timer stands in for it.
-		const keepAlive = setTimeout(() => {}, 10_000);
-		try {
-			await layoutLoad(fake.event as never);
-		} finally {
-			clearTimeout(keepAlive);
-			restoreEnv();
-		}
-		const took = Date.now() - started;
-		assert.equal(calls.length, 1);
-		assert.ok(took >= 1900 && took < 5000, `took ${took} ms`);
-		assert.equal(fake.jar.get(SEEN_VERSION_COOKIE), latest);
-	});
-
-	test('an older or odd cookie is dropped without a read mark', async () => {
-		for (const value of ['0.0.1', 'odd']) {
-			const { calls, jar } = await layoutWith(value);
-			assert.equal(calls.length, 0, value);
-			assert.equal(jar.has(SEEN_VERSION_COOKIE), false, value);
-		}
-	});
-
-	test('a failed read mark keeps the cookie for the next load', async () => {
-		const { calls, jar } = await layoutWith(latest, 503);
-		assert.equal(calls.length, 1);
-		assert.equal(jar.get(SEEN_VERSION_COOKIE), latest);
+		assert.deepEqual(calls.map((call) => call.url.pathname), ['/v1/me']);
 	});
 
 	test('the account menu has a plain What\'s new item and no dot', () => {
@@ -239,8 +151,8 @@ describe('What\'s new moves to the bell', () => {
 		assert.match(layout, /v\{data\.whatsNew\.version\}/);
 		assert.match(layout, /<DropdownMenu\.Content align="end" class="w-auto min-w-56 max-w-\[calc\(100vw-2rem\)\]">/);
 		assert.doesNotMatch(layout, /data-unseen-dot|SEEN_VERSION_COOKIE|unseen/);
-		const server = readFileSync(new URL('../src/routes/+layout.server.ts', import.meta.url), 'utf8');
-		assert.doesNotMatch(server, /hasUnseenRelease|unseen/);
+		const shell = readFileSync(new URL('../src/routes/+layout.ts', import.meta.url), 'utf8');
+		assert.doesNotMatch(shell, /hasUnseenRelease|unseen|bot_seen_version/);
 	});
 
 	test('/whats-new no longer stores a cookie and anchors each release for the bell', () => {

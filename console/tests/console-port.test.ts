@@ -1,15 +1,13 @@
 // The console port's shared pieces (spec-console-embedded §4.4, §9 PR 3): the browser API client, client actions,
-// the ported loads, and the Node console's temporary /v1 pass-through.
+// the ported loads.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
-import { isRedirect, type Handle } from '@sveltejs/kit';
-import { handle } from '../src/hooks.server.ts';
+import { isRedirect } from '@sveltejs/kit';
 import { apiCall, ApiError } from '../src/lib/api.ts';
 import { actionName, findClientAction, matchRoute } from '../src/lib/client-actions.ts';
-import { passThrough } from '../src/lib/server/api.ts';
 import { load as projectsLoad } from '../src/routes/projects/+page.ts';
-import { envelope, fakeEvent, githubReturnItem, installFetch, ORG, PROJECT, restoreEnv, runClientAction, runPageLoad, TOKEN, useApi, useSessionStorage } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, installFetch, ORG, PROJECT, runClientAction, runPageLoad, TOKEN, useSessionStorage } from './harness.ts';
 
 function pageData<T>(value: T): Exclude<T, void | undefined | null> {
 	if (value == null) assert.fail('expected page data');
@@ -88,67 +86,6 @@ describe('ported loads', () => {
 		assert.equal(data.orgNames[ORG.id], ORG.name);
 		assert.equal(data.askOrgAdmin, false);
 		assert.equal(data.message, null);
-	});
-});
-
-describe('Node console /v1 pass-through', () => {
-	before(() => useApi('https://api.test'));
-	after(() => restoreEnv());
-
-	function writeEvent(headers: Record<string, string>, session: string | null = TOKEN) {
-		return fakeEvent({ url: 'http://console.example/v1/orgs', method: 'POST', session: session ?? undefined, requestHeaders: headers }).event;
-	}
-	const GOOD = { 'x-deploybot-console': '1', origin: 'http://console.example', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
-
-	test('a write without the header, from another origin or another site is refused with no API call', async () => {
-		const calls = installFetch(() => envelope({}));
-		for (const headers of [
-			{ ...GOOD, 'x-deploybot-console': '' },
-			{ ...GOOD, origin: 'http://evil.example' },
-			{ ...GOOD, origin: 'null' },
-			{ ...GOOD, 'sec-fetch-site': 'same-site' },
-			{ ...GOOD, 'sec-fetch-site': 'cross-site' }
-		]) {
-			const response = await passThrough(writeEvent(headers));
-			assert.equal(response.status, 403, JSON.stringify(headers));
-			assert.equal((await response.json()).code, 'forbidden');
-		}
-		assert.equal(calls.length, 0);
-	});
-
-	test('an allowed call goes to the API with the bearer and comes back as it is', async () => {
-		const calls = installFetch(() => envelope({ id: ORG.id }, 201));
-		const response = await passThrough(writeEvent(GOOD));
-		assert.equal(response.status, 201);
-		assert.equal((await response.json()).payload.id, ORG.id);
-		assert.equal(calls[0]?.url.href, 'https://api.test/v1/orgs');
-		assert.equal(calls[0]?.authorization, `Bearer ${TOKEN}`);
-		assert.equal(calls[0]?.redirect, 'error');
-		assert.equal(response.headers.get('set-cookie'), null);
-
-		const read = await passThrough(fakeEvent({ url: 'http://console.example/v1/projects?limit=200', session: TOKEN }).event);
-		assert.equal(read.status, 201);
-		assert.equal(calls[1]?.url.href, 'https://api.test/v1/projects?limit=200');
-	});
-
-	test('no session is a 401 with no call; an API 401 clears the cookie', async () => {
-		const calls = installFetch(() => envelope(null, 401, 'unauthorized', 'Sign in required.'));
-		const none = await passThrough(writeEvent(GOOD, null));
-		assert.equal(none.status, 401);
-		assert.equal(calls.length, 0);
-		const { event, jar } = fakeEvent({ url: 'http://console.example/v1/projects', session: TOKEN });
-		const ended = await passThrough(event);
-		assert.equal(ended.status, 401);
-		assert.equal(jar.has('bot_session'), false);
-	});
-
-	test('the hook hands /v1 to the route without loading the session', async () => {
-		const calls = installFetch(() => envelope({}));
-		const { event } = fakeEvent({ url: 'http://console.example/v1/projects', session: TOKEN });
-		const response = await handle({ event, resolve: async () => new Response('{}', { status: 200 }) } as Parameters<Handle>[0]);
-		assert.equal(response.status, 200);
-		assert.equal(response.headers.get('cache-control'), 'no-store');
-		assert.equal(calls.length, 0);
 	});
 });
 
@@ -414,5 +351,35 @@ describe('the polls and the theme in the browser (spec §9 PR 7a, §12 A8)', () 
 		assert.equal(tab.includes('file-applies'), false);
 		const theme = readFileSync('src/lib/components/ThemeSwitch.svelte', 'utf8');
 		assert.equal(/<form\b/.test(theme), false);
+	});
+});
+
+describe('the static console (spec §9 PR 7b, §12 A9)', () => {
+	function files(dir: string): string[] {
+		return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+			entry.isDirectory() ? files(`${dir}/${entry.name}`) : [`${dir}/${entry.name}`]
+		);
+	}
+
+	test('no server code is left: no server routes, server loads, hooks or $lib/server', () => {
+		const server = files('src').filter((path) => /(\+server|\+page\.server|\+layout\.server|hooks\.server)\.(ts|js)$/.test(path));
+		assert.deepEqual(server, []);
+		assert.equal(existsSync('src/lib/server'), false);
+		for (const path of files('src').filter((p) => /\.(ts|svelte)$/.test(p))) {
+			const source = readFileSync(path, 'utf8');
+			assert.equal(/\$env\/|\$lib\/server|\$app\/server/.test(source), false, path);
+		}
+	});
+
+	test('the build is adapter-static with a fallback page, no SSR and a hash CSP', () => {
+		const config = readFileSync('svelte.config.js', 'utf8');
+		assert.match(config, /from '@sveltejs\/adapter-static'/);
+		assert.match(config, /adapter\(\{ fallback: '200\.html' \}\)/);
+		assert.match(config, /mode: 'hash'/);
+		const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+		assert.equal('@sveltejs/adapter-node' in { ...pkg.dependencies, ...pkg.devDependencies }, false);
+		const layout = readFileSync('src/routes/+layout.ts', 'utf8');
+		assert.match(layout, /export const ssr = false;/);
+		assert.match(layout, /export const prerender = false;/);
 	});
 });

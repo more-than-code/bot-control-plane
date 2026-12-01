@@ -23,11 +23,11 @@ import {
 } from '../src/lib/image-tags.ts';
 import { comboboxKeyAction } from '../src/lib/components/ui/combobox/keys.ts';
 import { ImageTagLookup } from '../src/lib/image-tag-lookup.ts';
-import { parseImageDigest, parseImageTags } from '../src/lib/server/shape.ts';
+import { parseImageDigest, parseImageTags } from '../src/lib/shape.ts';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import ImageTagNotes from '../src/routes/projects/[id]/ImageTagNotes.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const DIGEST = `sha256:${'c143be'.repeat(10)}abcd`;
@@ -162,12 +162,10 @@ describe('image tag actions', () => {
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	test('catalogImageTags calls image-tags with the repository encoded', async () => {

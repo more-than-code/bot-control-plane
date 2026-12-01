@@ -1,0 +1,67 @@
+import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
+import { apiCall, isSignedOut } from '$lib/api';
+import { avatarSrc } from '$lib/avatar';
+import { latestVersion } from '$lib/changelog-entries';
+import { readCookie } from '$lib/cookies';
+import { signinLocation } from '$lib/safe-next';
+import { parseMe } from '$lib/shape';
+import type { Org, Project } from '$lib/api-types';
+import { savedTheme, type ThemeChoice } from '$lib/theme';
+import { parseTimeZone, systemTimeZone, TIME_ZONE_COOKIE } from '$lib/time-zone';
+import type { LayoutLoad } from './$types';
+
+/** A static app the API serves (spec-console-embedded §4.3): every page renders in the browser. */
+export const ssr = false;
+export const prerender = false;
+
+export type ShellData = {
+	user: { id: string; name: string; avatarUrl: string | null } | null;
+	orgs: Array<{ id: string; name: string; role: Org['role'] }>;
+	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role'] }>;
+	theme: ThemeChoice;
+	timeZone: string;
+	whatsNew: { version: string | null } | null;
+};
+
+/** Pages that show without a session. */
+export function isPublicPage(pathname: string): boolean {
+	return pathname === '/signin';
+}
+
+/**
+ * The shell's data from the session's `/v1/me` (spec-console-embedded §9 PR 7b): the user, and the header's
+ * Org ▾ / Project ▾ (spec-header-org-project-bell §3.1). Signed out, every page but sign-in goes to sign-in and back.
+ * The path is read untracked, so a navigation does not read `/v1/me` again; `invalidateAll` does.
+ */
+export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {
+	const theme = savedTheme();
+	const timeZone = parseTimeZone(readCookie(TIME_ZONE_COOKIE)) ?? systemTimeZone();
+	const signedOut: ShellData = { user: null, orgs: [], projects: [], theme, timeZone, whatsNew: null };
+	const path = untrack(() => url.pathname);
+	const pageUrl = untrack(() => new URL(url.href));
+	let me: ReturnType<typeof parseMe>;
+	try {
+		me = parseMe(await apiCall(fetch, '/v1/me'));
+	} catch (err) {
+		if (isRedirect(err) || isHttpError(err)) throw err;
+		if (isPublicPage(path)) return signedOut;
+		if (isSignedOut(err)) redirect(303, signinLocation(pageUrl));
+		error(503, 'Sign-in is temporarily unavailable.');
+	}
+	if (!me) {
+		if (isPublicPage(path)) return signedOut;
+		error(503, 'Sign-in is temporarily unavailable.');
+	}
+	const user = { id: me.user.id, name: me.user.name, avatarUrl: avatarSrc(me.user.avatar_url) };
+	const orgs = me.orgs.map((org) => ({ id: org.id, name: org.name, role: org.role }));
+	const projects = me.projects.map((project) => ({
+		id: project.id,
+		name: project.name,
+		org_id: project.org_id,
+		org_name: project.org_name ?? null,
+		// The project page's role checks read it in the browser (spec-console-embedded §9 PR 4).
+		role: project.role
+	}));
+	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
+	return { user, orgs, projects, theme, timeZone, whatsNew: { version: latestVersion() } };
+};

@@ -14,10 +14,10 @@ import {
 	formatArgv
 } from '../src/lib/health-checks.ts';
 import { CATALOG_TABLE_ID } from '../src/lib/table.ts';
-import { parseCatalogEntry } from '../src/lib/server/shape.ts';
+import { parseCatalogEntry } from '../src/lib/shape.ts';
 import DockerHealthNote from '../src/routes/projects/[id]/DockerHealthNote.svelte';
 import { load as projectLoad } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, installFetch, PROJECT, restoreEnv, TOKEN, useApi, USER, type FetchCall } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -219,12 +219,10 @@ describe('copies load with Docker health', { concurrency: false }, () => {
 	const originalFetch = globalThis.fetch;
 
 	before(() => {
-		useApi('https://api.test');
 	});
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-		restoreEnv();
 	});
 
 	function respond(items: unknown[], catalog: () => Response) {

@@ -19,23 +19,17 @@ import {
   MARK_ERROR,
   type BellState,
 } from "../src/lib/notifications-bell.ts";
-import type { Handle } from "@sveltejs/kit";
-import { handle } from "../src/hooks.server.ts";
 import {
   parseNotification,
   parseNotificationList,
 } from "../src/lib/notification-shape.ts";
-import { parseMe, parseProject } from "../src/lib/server/shape.ts";
+import { parseMe, parseProject } from "../src/lib/shape.ts";
 import NotificationsBell from "../src/lib/components/NotificationsBell.svelte";
 import NotificationsList from "../src/lib/components/NotificationsList.svelte";
 import RootLayout from "../src/routes/+layout.svelte";
 import {
   envelope,
-  fakeEvent,
   installFetch,
-  restoreEnv,
-  TOKEN,
-  useApi,
   USER,
 } from "./harness.ts";
 import { setPageUrl, setRouteId } from "./stubs/app-state.ts";

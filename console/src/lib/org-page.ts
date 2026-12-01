@@ -14,7 +14,7 @@ import { parseCreatedJoin, parseHost, parseJoinToken, parseOrg, parseOrgMember, 
 import { cleanEmail, cleanName, isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
 
-/** The load's event: in the browser `$lib/browser-event`, on the Node console SvelteKit's (spec §12 A7). */
+/** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 function orgIdOf(params: { id?: string }): string {
@@ -52,7 +52,7 @@ async function loadDomains(event: RequestEvent, orgId: string): Promise<ListLoad
 }
 
 /**
- * The organization page (`/orgs/[id]`), shared by the browser and the Node console (spec-console-embedded §12 A7):
+ * The organization page (`/orgs/[id]`), run in the browser (spec-console-embedded §12 A7):
  * `routes/orgs/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
  */
 export const load = async (event: LoadEvent) => {

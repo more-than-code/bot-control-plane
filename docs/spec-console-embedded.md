@@ -6,7 +6,8 @@ narrow the design and change no decision; A4–A6 record how PR 3 (#60) departed
 from §4.4 and §9, which Joe accepted on 2026-12-01 when #60 merged, on the
 condition that they are written here. A7 is a further departure, made in PR 4;
 Joe chose it on 2026-12-01 ("Reuse the code (A7)"). A8 (PR 7a) splits PR 7 and renames
-the theme cookie D6 names, because the old one is HttpOnly. Tier 3: it changes the api-v1
+the theme cookie D6 names, because the old one is HttpOnly. A9 (PR 7b) records how
+the static switch departs from §4.2, §4.4, §9 and D5. Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
@@ -121,7 +122,7 @@ They are what the console's `+server.ts` and sign-in actions do today:
 | `POST /auth/signin` (`next`) | Calls the Google start, sets `bot_oauth` (`state`, `next`; 10 min, Lax, HttpOnly), answers `{authorize_url}` (the API builds it, so the console's `BOT_API_OAUTH_AUTHORIZE_HOSTS` check is not needed). CSRF rule applies. |
 | `GET /auth/google/callback` | Checks `state` against `bot_oauth` (constant time), deletes it, exchanges the code (`redirect_uri` = console origin), sets `bot_session`, 303 to the safe `next`. Errors: a plain 400 page, never API text. |
 | `POST /auth/signout` | Revokes the session (`/v1/auth/signout`), clears the cookie. Works when `/v1/me` is down. |
-| everything else that is not `/v1`, `/oauth`, `/agent`, `/hooks`, `/health` | The embedded files: `/_app/immutable/*` with `cache-control: public, max-age=31536000, immutable`; any other path is the fallback page with `no-store`. |
+| everything else that is not `/v1`, `/oauth` (but `GET /oauth/consent` is the console's page, §12 A9), `/agent`, `/hooks`, `/health` | The embedded files: `/_app/immutable/*` with `cache-control: public, max-age=31536000, immutable`; any other path is the fallback page with `no-store`. |
 
 The existing token-returning routes (`POST /v1/auth/google/callback` and
 the rest) stay unchanged while the Node console still exists (D5), and are
@@ -268,14 +269,16 @@ release that still had it, or rebuild that console image from its tag.
    and `/theme` goes. 7b: the shell (layout data from `/v1/me` in the
    browser), sign-in and sign-out, with the static adapter (`ssr = false`,
    `kit.csp`); then remove `adapter-node`, `hooks.server.ts`, the
-   pass-through and `src/lib/server`.
+   pass-through and `src/lib/server`; the API serves `GET /oauth/consent`
+   as the console page (A9).
 8. Server image builds the console in (Dockerfile; `release.yml` keeps both
    images for the overlap). Tier 3, reviewed.
 9. Ops cutover (Caddy), then one release later: remove the console image,
    its checks and bundle (Tier 3, reviewed).
 
 PRs 3–7 merge into dev only together with PR 2 already in, and the Node
-console keeps building until PR 7, so dev is releasable at every step (A6).
+console keeps building until PR 7, so dev is releasable at every step (A6),
+except between 7b and 8 (A9).
 Rough size: PR 2 about 1k lines of Go and tests; PRs 3–7 rewrite about 8.5k
 lines of server TypeScript and about 55 of the 106 console test files, and
 touch the ~50 components that post `?/` actions.
@@ -403,3 +406,42 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   https, one year). While the Node console still serves pages, its hook moves
   a `bot_theme` value to `bot_ui_theme` and clears `bot_theme`; a browser
   that first loads the static console without that step shows System once.
+
+- **A9, the static console (PR 7b).** Departures found while switching to
+  the static build:
+  - `GET /oauth/consent` on the console host went to the API's `/oauth`
+    routes and answered 404, so the MCP consent page could not load. The
+    API now serves the console page for exactly `GET /oauth/consent`;
+    every other `/oauth` path and method stays the API's (§4.2 table).
+  - The before-paint theme script is `static/theme-init.js`, loaded from
+    `src/app.html`, not an inline script: `kit.csp` hash mode hashes only
+    SvelteKit's own inline scripts, and an external file from `'self'`
+    needs no hash. The page's CSP meta is `default-src 'self'; script-src
+    'self'` plus the build's hashes; `style-src 'self' 'unsafe-inline'`
+    (Svelte transitions and bits-ui positioning set inline styles);
+    `img-src 'self' data: https:` (Google avatars); `connect-src 'self'`;
+    `base-uri 'self'`; `object-src 'none'`. The API's header adds
+    `frame-ancestors 'none'` (A3).
+  - The static console ignores `bot_theme`: it is HttpOnly and only the Node
+    console could move it (A8). A browser that never loaded a 7a Node console
+    shows System once.
+  - The one-time `bot_seen_version` import (HttpOnly too) ends with the Node
+    console; releases seen before it was imported can show as unread once.
+  - When `/v1/me` cannot answer (not a 401), the root layout fails with 503
+    "Sign-in is temporarily unavailable." and SvelteKit shows its static
+    error page, which has no header, so no Sign out button (the Node page had
+    one). Reloading retries.
+  - `Referrer-Policy` is the API's `same-origin` header on every console page
+    (§4.2, A1); the Node console's per-path rule and the layout's referrer
+    meta are gone, because nothing posts a native form any more.
+  - `setHeaders` in the shared page code does nothing in the browser; the
+    API sends the console's headers.
+  - D5: after 7b the source has no Node console, so a release cannot build
+    the Node console image that D5 keeps as the way back. Proposed to Joe
+    (decision pending): the way back is the last release's Node console
+    image, already published and pinned by digest; the switch release builds
+    only the server image, and PR 8 removes the console image build from
+    `release.yml`. Until PR 8 merges, `release.yml` would build a broken
+    console image, so dev is not releasable between 7b and 8 (this changes
+    the last paragraph of §9 for that window).
+
