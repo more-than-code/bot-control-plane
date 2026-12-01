@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import type { Notification } from '../src/lib/api-types.ts';
 import { BELL_POLL_MS, bellLabel, needActionCount, problemAge, problemKindOf } from '../src/lib/notifications.ts';
 import { bellNeedAction, browserPoll, createBell, initialBellState } from '../src/lib/notifications-bell.ts';
-import { parseNotification, parseNotificationList } from '../src/lib/server/notifications.ts';
+import { parseNotification, parseNotificationList } from '../src/lib/notification-shape.ts';
 import NotificationsBell from '../src/lib/components/NotificationsBell.svelte';
 import NotificationsList from '../src/lib/components/NotificationsList.svelte';
 
@@ -192,7 +192,7 @@ describe('bell polling', () => {
 		const bell = createBell({
 			fetch: async () => {
 				calls++;
-				return new Response(JSON.stringify({ items: [], unread: 0 }), { status: 200 });
+				return new Response(JSON.stringify({ code: 'ok', msg: '', payload: { items: [], unread: 0 } }), { status: 200 });
 			},
 			goto: async () => {},
 			update: () => {}

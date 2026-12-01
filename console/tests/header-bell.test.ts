@@ -10,11 +10,7 @@ import {
   type NavOrg,
   type NavProject,
 } from "../src/lib/header-nav.ts";
-import {
-  bellLabel,
-  readBody,
-  readNotificationList,
-} from "../src/lib/notifications.ts";
+import { bellLabel, readBody } from "../src/lib/notifications.ts";
 import {
   bellUnread,
   canMarkAll,
@@ -28,13 +24,11 @@ import { handle } from "../src/hooks.server.ts";
 import {
   parseNotification,
   parseNotificationList,
-  parseReadBody,
-} from "../src/lib/server/notifications.ts";
+} from "../src/lib/notification-shape.ts";
 import { parseMe, parseProject } from "../src/lib/server/shape.ts";
 import NotificationsBell from "../src/lib/components/NotificationsBell.svelte";
 import NotificationsList from "../src/lib/components/NotificationsList.svelte";
 import RootLayout from "../src/routes/+layout.svelte";
-import { GET, POST } from "../src/routes/notifications/+server.ts";
 import {
   envelope,
   fakeEvent,
@@ -638,12 +632,14 @@ function bellHarness(
   return { bell, calls, events, state: () => state };
 }
 
+// The API's envelope (api-v1 v1.37): the bell reads /v1 through $lib/api (spec-console-embedded §9 PR 6b).
 const listResponse = (items: Notification[]) =>
   new Response(
-    JSON.stringify({ items, unread: items.filter((i) => !i.read).length }),
+    JSON.stringify({ code: "ok", msg: "", payload: { items, unread: items.filter((i) => !i.read).length } }),
     { status: 200 },
   );
-const noContent = () => new Response(null, { status: 204 });
+const noContent = () =>
+  new Response(JSON.stringify({ code: "ok", msg: "", payload: null }), { status: 200 });
 
 describe("bell behaviour (stub fetch and goto)", () => {
   test("the list is fetched after mount (start) and again on open, never on close", async () => {
@@ -651,7 +647,7 @@ describe("bell behaviour (stub fetch and goto)", () => {
     assert.equal(h.calls.length, 0);
     await h.bell.start();
     assert.equal(h.calls.length, 1);
-    assert.equal(h.calls[0].url, "/notifications");
+    assert.equal(h.calls[0].url, "/v1/me/notifications");
     assert.equal(h.state().list?.unread, 1);
     await h.bell.openChanged(true);
     assert.equal(h.calls.length, 2);
@@ -815,41 +811,6 @@ describe("bell behaviour (stub fetch and goto)", () => {
     assert.equal(h.state().marking, false);
     assert.equal(h.calls.length, 2);
     assert.equal(readBody(["k"]), '{"keys":["k"]}');
-    assert.equal(readNotificationList({ message: "x" }), null);
-  });
-});
-
-describe("hooks: /notifications signed out", () => {
-  test("a signed-out caller gets JSON 401 (no-store), not the sign-in redirect", async () => {
-    useApi("https://api.test");
-    const calls = installFetch(() => new Response("nope", { status: 401 }));
-    try {
-      const { event } = fakeEvent({
-        url: "http://console.example/notifications",
-        session: TOKEN,
-      });
-      const response = await handle({
-        event,
-        resolve: async () => new Response("should-not-run"),
-      } as Parameters<Handle>[0]);
-      assert.equal(response.status, 401);
-      assert.equal(response.headers.get("cache-control"), "no-store");
-      assert.match(
-        response.headers.get("content-type") ?? "",
-        /application\/json/,
-      );
-      assert.deepEqual(await response.json(), { message: "Sign in required." });
-      assert.equal(calls.length, 1, "only the session check");
-      // Without a session cookie too.
-      const bare = fakeEvent({ url: "http://console.example/notifications" });
-      const noCookie = await handle({
-        event: bare.event,
-        resolve: async () => new Response("no"),
-      } as Parameters<Handle>[0]);
-      assert.equal(noCookie.status, 401);
-    } finally {
-      restoreEnv();
-    }
   });
 });
 
@@ -868,150 +829,5 @@ describe("notification parsing (api-v1 v1.37 item 1)", () => {
     assert.deepEqual(list, { items: [ITEMS[0], ITEMS[1]], unread: 1 });
     assert.equal(parseNotification({ ...ITEMS[0], read: "no" }), null);
     assert.equal(parseNotificationList({}), null);
-  });
-
-  test("read body: keys (1–50, 1–200 chars) or all, never both", () => {
-    assert.deepEqual(parseReadBody({ keys: ["a"] }), { keys: ["a"] });
-    assert.deepEqual(parseReadBody({ all: true }), { all: true });
-    assert.equal(parseReadBody({ keys: ["a"], all: true }), null);
-    assert.equal(parseReadBody({}), null);
-    assert.equal(parseReadBody({ keys: [] }), null);
-    assert.equal(parseReadBody({ keys: [""] }), null);
-    assert.equal(parseReadBody({ keys: ["x".repeat(201)] }), null);
-    assert.equal(
-      parseReadBody({ keys: Array.from({ length: 51 }, (_, i) => `k${i}`) }),
-      null,
-    );
-    assert.equal(parseReadBody({ all: false }), null);
-  });
-});
-
-describe("/notifications console route", () => {
-  const API = "https://api.test";
-  const URL_ = "http://console.example/notifications";
-
-  function event(input: {
-    user?: boolean;
-    method?: string;
-    body?: string;
-    origin?: string;
-    type?: string;
-  }) {
-    const fake = fakeEvent({
-      url: URL_,
-      session: TOKEN,
-      user: input.user === false ? null : USER,
-    });
-    const headers = new Headers();
-    if (input.origin !== undefined) headers.set("origin", input.origin);
-    if (input.type !== undefined) headers.set("content-type", input.type);
-    (fake.event as { request: Request }).request = new Request(URL_, {
-      method: input.method ?? "GET",
-      headers,
-      body: input.body,
-    });
-    return fake.event as never;
-  }
-
-  test("signed out: 401 JSON, no API call", async () => {
-    useApi(API);
-    const calls = installFetch(() => envelope({ items: [], unread: 0 }));
-    try {
-      const get = await GET(event({ user: false }));
-      assert.equal(get.status, 401);
-      const post = await POST(
-        event({
-          user: false,
-          method: "POST",
-          body: '{"all":true}',
-          origin: "http://console.example",
-          type: "application/json",
-        }),
-      );
-      assert.equal(post.status, 401);
-      assert.equal(calls.length, 0);
-    } finally {
-      restoreEnv();
-    }
-  });
-
-  test("GET proxies /v1/me/notifications with the session bearer, no-store", async () => {
-    useApi(API);
-    const calls = installFetch(() => envelope({ items: ITEMS, unread: 1 }));
-    try {
-      const response = await GET(event({}));
-      assert.equal(response.status, 200);
-      assert.equal(response.headers.get("cache-control"), "no-store");
-      assert.deepEqual(await response.json(), { items: ITEMS, unread: 1 });
-      assert.equal(calls[0].url.pathname, "/v1/me/notifications");
-      assert.equal(calls[0].authorization, `Bearer ${TOKEN}`);
-    } finally {
-      restoreEnv();
-    }
-  });
-
-  test("GET: an API failure is a JSON error the bell shows as its error line", async () => {
-    useApi(API);
-    installFetch(() => envelope(null, 503, "unavailable", "down"));
-    try {
-      const response = await GET(event({}));
-      assert.equal(response.status, 503);
-      assert.equal(response.headers.get("cache-control"), "no-store");
-      assert.deepEqual(await response.json(), {
-        message: "Notifications could not be loaded.",
-      });
-    } finally {
-      restoreEnv();
-    }
-  });
-
-  test("POST: same origin and JSON only, a valid body, then proxied to the API", async () => {
-    useApi(API);
-    // The API answers the read mark with the usual envelope (api-v1 v1.37 item 2); the console route answers 204.
-    const calls = installFetch(() => envelope(null));
-    try {
-      const ok = {
-        method: "POST",
-        origin: "http://console.example",
-        type: "application/json",
-      };
-      assert.equal(
-        (
-          await POST(
-            event({
-              ...ok,
-              origin: "http://evil.example",
-              body: '{"all":true}',
-            }),
-          )
-        ).status,
-        403,
-      );
-      assert.equal(
-        (await POST(event({ ...ok, type: "text/plain", body: '{"all":true}' })))
-          .status,
-        415,
-      );
-      assert.equal(
-        (await POST(event({ ...ok, body: '{"keys":["a"],"all":true}' })))
-          .status,
-        400,
-      );
-      assert.equal((await POST(event({ ...ok, body: "nope" }))).status, 400);
-      assert.equal(calls.length, 0);
-      const response = await POST(
-        event({ ...ok, body: '{"keys":["release:0.2.40"]}' }),
-      );
-      assert.equal(response.status, 204);
-      assert.equal(response.headers.get("cache-control"), "no-store");
-      assert.equal(calls[0].method, "POST");
-      assert.equal(calls[0].url.pathname, "/v1/me/notifications/read");
-      assert.equal(calls[0].body, '{"keys":["release:0.2.40"]}');
-      const all = await POST(event({ ...ok, body: '{"all":true}' }));
-      assert.equal(all.status, 204);
-      assert.equal(calls[1].body, '{"all":true}');
-    } finally {
-      restoreEnv();
-    }
   });
 });

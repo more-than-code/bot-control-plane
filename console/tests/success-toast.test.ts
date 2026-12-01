@@ -36,20 +36,6 @@ describe('Toaster in the root layout', () => {
 		assert.equal(layout.match(/<Toaster\b/g)?.length, 1);
 		assert.notEqual(layout.indexOf('<Toaster position="bottom-center" />'), -1);
 	});
-
-	test('public site pages get no Toaster', () => {
-		setPageUrl('http://console.example/about');
-		setRouteId('/(site)/about');
-		const site = render(RootLayout, { props: { children, data } }).body;
-		assert.ok(site.includes('<p>child</p>'));
-		assert.equal(site.includes('aria-live'), false);
-		assert.equal(site.includes('Notifications'), false);
-		// The Toaster sits in the {:else} (app shell) branch, after `{#if sitePage}`.
-		const layout = read('src/routes/+layout.svelte');
-		const siteBranch = layout.slice(layout.indexOf('{#if sitePage}'), layout.indexOf('{:else}'));
-		assert.equal(siteBranch.includes('<Toaster'), false);
-		assert.ok(layout.indexOf('<Toaster') > layout.indexOf('{:else}'));
-	});
 });
 
 describe('success toasts', () => {

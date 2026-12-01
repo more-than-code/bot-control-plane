@@ -7,7 +7,7 @@ export function setPageUrl(url: string | URL): void {
 
 let routeId: string | null = null;
 
-/** Tests set the matched route id, e.g. '/(site)/about', before `render`. */
+/** Tests set the matched route id, e.g. '/projects/[id]', before `render`. */
 export function setRouteId(id: string | null): void {
 	routeId = id;
 }

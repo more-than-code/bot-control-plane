@@ -4,11 +4,11 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { SITE_URL } from '$lib/site/links';
+	import { SITE_URL } from '$lib/site-url';
 
 	let { data, form } = $props();
 	const next = $derived(form?.next ?? data.next);
-	// Same link style as the app-shell footer and the public site footer.
+	// Same link style as the app-shell footer.
 	const legalLink =
 		'rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 </script>

@@ -4,7 +4,9 @@
  */
 import type { Notification, NotificationList } from './api-types';
 import type { Every } from './live-common';
-import { BELL_POLL_MS, needActionCount, NOTIFICATIONS_ROUTE, readBody, readNotificationList } from './notifications';
+import { apiCall, ApiError } from './api';
+import { parseNotificationList } from './notification-shape';
+import { BELL_POLL_MS, NOTIFICATIONS_PATH, NOTIFICATIONS_READ_PATH, needActionCount, readBody } from './notifications';
 
 export const MARK_ERROR = 'Could not mark as read.';
 
@@ -99,6 +101,9 @@ export function createBell(deps: BellDeps, initial: BellState = initialBellState
 	/** A 401: no more reads from this bell. */
 	let stopped = false;
 
+	/** `$lib/api` calls a path on this origin; the stub-friendly `deps.fetch` takes it as a string. */
+	const fetchFn: typeof fetch = (input, init) => deps.fetch(String(input), init);
+
 	function set(patch: Partial<BellState>) {
 		state = { ...state, ...patch };
 		deps.update(state);
@@ -109,13 +114,12 @@ export function createBell(deps: BellDeps, initial: BellState = initialBellState
 		const id = ++latest;
 		let next: NotificationList | null = null;
 		try {
-			const response = await deps.fetch(NOTIFICATIONS_ROUTE, { headers: { accept: 'application/json' } });
-			if (response.status === 401) {
+			next = parseNotificationList(await apiCall(fetchFn, NOTIFICATIONS_PATH));
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 401) {
 				stopped = true;
 				deps.onSignedOut?.();
 			}
-			next = response.ok ? readNotificationList(await response.json()) : null;
-		} catch {
 			next = null;
 		}
 		if (id !== latest) return;
@@ -137,12 +141,8 @@ export function createBell(deps: BellDeps, initial: BellState = initialBellState
 
 	async function markRead(keys: string[] | 'all'): Promise<boolean> {
 		try {
-			const response = await deps.fetch(NOTIFICATIONS_ROUTE, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: readBody(keys)
-			});
-			return response.ok;
+			await apiCall(fetchFn, NOTIFICATIONS_READ_PATH, { method: 'POST', json: readBody(keys) });
+			return true;
 		} catch {
 			return false;
 		}

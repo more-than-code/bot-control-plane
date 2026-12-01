@@ -320,3 +320,40 @@ describe('request pages in the browser (spec §9 PR 6a)', () => {
 		assert.equal(calls[0]?.url.href, `http://console.example/v1/oauth/requests/${REQUEST}/approve`);
 	});
 });
+
+describe('the bell and What\'s new in the browser (spec §9 PR 6b)', () => {
+	test('the bell reads and marks /v1 on its own origin, the mark with the CSRF header; a 401 stops it', async () => {
+		const { createBell } = await import('../src/lib/notifications-bell.ts');
+		const calls: Array<{ url: string; method: string; csrf: string | null; body: unknown }> = [];
+		let signedOut = 0;
+		let status = 200;
+		const bell = createBell({
+			fetch: async (input, init) => {
+				const headers = new Headers(init?.headers);
+				calls.push({ url: input, method: init?.method ?? 'GET', csrf: headers.get('x-deploybot-console'), body: init?.body ?? null });
+				if (status === 401) return new Response(JSON.stringify({ code: 'unauthorized', msg: 'x', payload: null }), { status: 401 });
+				return new Response(JSON.stringify({ code: 'ok', msg: '', payload: init?.method === 'POST' ? null : { items: [], unread: 0 } }), { status: 200 });
+			},
+			goto: async () => {},
+			update: () => {},
+			onSignedOut: () => void signedOut++
+		});
+		await bell.start();
+		await bell.openKey('release:0.2.52', '/whats-new');
+		assert.deepEqual(calls.slice(0, 2).map((c) => [c.method, c.url, c.csrf]), [
+			['GET', '/v1/me/notifications', null],
+			['POST', '/v1/me/notifications/read', '1']
+		]);
+		assert.equal(calls[1]?.body, '{"keys":["release:0.2.52"]}');
+		status = 401;
+		const before = calls.length;
+		await bell.refresh();
+		await bell.refresh();
+		assert.equal(signedOut, 1);
+		assert.equal(calls.length, before + 1, 'no reads after a 401');
+	});
+
+	test('no console route is left for the bell', () => {
+		assert.equal(readdirSync(new URL('../src/routes/', import.meta.url)).includes('notifications'), false);
+	});
+});

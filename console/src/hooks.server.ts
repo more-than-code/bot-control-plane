@@ -4,13 +4,11 @@ import {
 	clearSessionCookieHeader,
 	isApiPath,
 	isPublicPath,
-	isSitePath,
 	isStaticAsset,
 	logicalPath,
 	needsNoStore,
 	signinLocation
 } from '$lib/server/session';
-import { NOTIFICATIONS_ROUTE } from '$lib/notifications';
 import { applyThemeMarker, parseTheme, THEME_COOKIE } from '$lib/theme';
 
 import { referrerPolicyFor } from '$lib/referrer-policy';
@@ -61,23 +59,14 @@ function unavailable(pathname: string): Response {
 	});
 }
 
-/** app.html marks every page noindex. Only the public site pages drop it. */
-const NOINDEX_META = '<meta name="robots" content="noindex" />';
-
 /** Resolves a page with the theme marker and the shared headers. */
 async function renderPage(
 	event: RequestEvent,
 	resolve: Parameters<Handle>[0]['resolve'],
-	path: string,
-	options: { indexable?: boolean } = {}
+	path: string
 ): Promise<Response> {
 	const theme = parseTheme(event.cookies.get(THEME_COOKIE));
-	const response = await resolve(event, {
-		transformPageChunk: ({ html }) => {
-			const marked = applyThemeMarker(html, theme);
-			return options.indexable ? marked.replace(NOINDEX_META, '') : marked;
-		}
-	});
+	const response = await resolve(event, { transformPageChunk: ({ html }) => applyThemeMarker(html, theme) });
 	return applyHeaders(path, response);
 }
 
@@ -88,15 +77,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.sessionUnavailable = false;
 	event.locals.api = serverApi(event);
 
-	const logical = logicalPath(event.url.pathname);
-	// A client data request with x-sveltekit-trailing-slash=1 arrives as e.g. /about/ (the apex
-	// homepage's /__data.json, rewritten by Caddy); only documents get SvelteKit's 308 first.
-	const path =
-		event.isDataRequest && logical.length > 1 && logical.endsWith('/') ? logical.slice(0, -1) : logical;
+	const path = logicalPath(event.url.pathname);
 	// The ported pages' own-origin /v1 (routes/v1/[...path]) forwards to the API, which checks the session itself.
 	if (path.startsWith('/v1/')) return applyHeaders(path, await resolve(event));
-	// The public site pages need no session, so they render even when the API is down or unset.
-	if (isSitePath(path)) return renderPage(event, resolve, path, { indexable: true });
 	if (!apiBaseUrl()) {
 		if (isStaticAsset(path)) {
 			const response = await resolve(event);
@@ -120,8 +103,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// POST /signout stays reachable when /v1/me is down so the browser can drop the cookie.
 	if (!event.locals.user && !isPublicPath(path) && !signOutPost) {
 		if (event.locals.sessionUnavailable) return applyHeaders(path, unavailable(path));
-		// The bell's console route is a fetch, not a page: it gets the JSON 401 too, never the sign-in redirect.
-		if (isApiPath(path) || path === NOTIFICATIONS_ROUTE) {
+		if (isApiPath(path)) {
 			const response = new Response(JSON.stringify({ message: 'Sign in required.' }), {
 				status: 401,
 				headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }

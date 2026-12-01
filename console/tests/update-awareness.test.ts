@@ -14,14 +14,14 @@ import { agentUpdateTooltip } from '../src/lib/agent-upgrade.ts';
 
 const agentUpdateText = (latest: string) => agentUpdateTooltip(latest, 'view');
 import { parseHost } from '../src/lib/server/shape.ts';
-import { changelogEntries, latestVersion } from '../src/lib/server/changelog.ts';
+import { changelogEntries, latestVersion } from '../src/lib/changelog-entries.ts';
 import { IMPORT_TIMEOUT_MS } from '../src/lib/server/notifications.ts';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
 import { load as layoutLoad } from '../src/routes/+layout.server.ts';
 import RootLayout from '../src/routes/+layout.svelte';
-import { load as whatsNewLoad } from '../src/routes/whats-new/+page.server.ts';
+import { load as whatsNewLoad } from '../src/routes/whats-new/+page.ts';
 import WhatsNewPage from '../src/routes/whats-new/+page.svelte';
-import { envelope, fakeEvent, installFetch, restoreEnv, TOKEN, useApi, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, restoreEnv, runPageLoad, TOKEN, useApi, USER } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 // spec-update-awareness §2.4, §2.5 and §6 (console).
@@ -88,25 +88,24 @@ describe('changelog', () => {
 	});
 
 	test('no markdown library, no {@html}, no localStorage', () => {
-		for (const file of ['src/lib/changelog.ts', 'src/lib/server/changelog.ts', 'src/routes/whats-new/+page.svelte', 'src/routes/+layout.svelte']) {
+		for (const file of ['src/lib/changelog.ts', 'src/lib/changelog-entries.ts', 'src/routes/whats-new/+page.svelte', 'src/routes/+layout.svelte']) {
 			const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 			assert.equal(source.includes('{@html'), false, file);
 			assert.equal(source.includes('localStorage'), false, file);
 			assert.equal(/from ['"](marked|markdown-it|mdsvex|remark)/.test(source), false, file);
 		}
-		// The file is read on the server only.
+		// The parser takes text; only changelog-entries inlines the file.
 		const client = readFileSync(new URL('../src/lib/changelog.ts', import.meta.url), 'utf8');
 		assert.equal(client.includes('?raw'), false);
 	});
 });
 
 describe('/whats-new', () => {
-	test('a signed-out visitor is sent to sign-in', () => {
+	test('a signed-out visitor is sent to sign-in', async () => {
 		useApi('https://api.example');
 		try {
-			const event = fakeEvent({ url: 'http://console.example/whats-new' }).event as never;
-			assert.throws(
-				() => whatsNewLoad(event),
+			await assert.rejects(
+				async () => runPageLoad(whatsNewLoad, { url: 'http://console.example/whats-new', user: null }),
 				(err: unknown) => isRedirect(err) && err.status === 303 && err.location.startsWith('/signin')
 			);
 		} finally {
@@ -114,11 +113,10 @@ describe('/whats-new', () => {
 		}
 	});
 
-	test('renders every release, newest first, with inline code as <code>', () => {
+	test('renders every release, newest first, with inline code as <code>', async () => {
 		useApi('https://api.example');
 		try {
-			const event = fakeEvent({ url: 'http://console.example/whats-new', session: TOKEN, user: USER }).event as never;
-			const data = whatsNewLoad(event) as { entries: ReturnType<typeof parseChangelog> };
+			const data = (await runPageLoad(whatsNewLoad, { url: 'http://console.example/whats-new' })) as { entries: ReturnType<typeof parseChangelog> };
 			assert.deepEqual(data.entries, parseChangelog(CHANGELOG));
 			setPageUrl('http://console.example/whats-new');
 			const html = strip(render(WhatsNewPage, { props: { data } as never }).body);
