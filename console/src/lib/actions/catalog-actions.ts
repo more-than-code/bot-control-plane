@@ -1,4 +1,5 @@
 import { error, fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
+import { randomUuid } from '$lib/uuid';
 import {
 	GRANT_ACTIONS,
 	IMAGE_GRANT_ACTIONS,
@@ -254,7 +255,7 @@ function runResult(
 	logs: CatalogRunState['logs'],
 	message: string | null
 ): CatalogRunState {
-	return { ...target, kind, resultId: crypto.randomUUID(), status, logs, message };
+	return { ...target, kind, resultId: randomUuid(), status, logs, message };
 }
 
 /** Run, stop, restart and logs are posted from a copy row, so the result goes back there. */

@@ -1,6 +1,7 @@
 // The console port's shared pieces (spec-console-embedded §4.4, §9 PR 3): the browser API client, client actions,
 // the ported loads, and the Node console's temporary /v1 pass-through.
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isRedirect, type Handle } from '@sveltejs/kit';
 import { handle } from '../src/hooks.server.ts';
@@ -206,5 +207,28 @@ describe('shared page code in the browser (spec §12 A7)', () => {
 			assert.equal(call.url.origin, 'http://console.example');
 			assert.equal(call.authorization, null);
 		}
+	});
+});
+
+describe('random ids outside a secure context', () => {
+	test('without crypto.randomUUID (plain http on a LAN) a v4 UUID still comes from getRandomValues', async () => {
+		const { randomUuid } = await import('../src/lib/uuid.ts');
+		const { isIdempotencyKey } = await import('../src/lib/catalog.ts');
+		const insecure = { getRandomValues: crypto.getRandomValues.bind(crypto) };
+		const seen = new Set<string>();
+		for (let i = 0; i < 50; i += 1) {
+			const id = randomUuid(insecure);
+			assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+			assert.equal(isIdempotencyKey(id), true);
+			seen.add(id);
+		}
+		assert.equal(seen.size, 50);
+		assert.match(randomUuid(), /^[0-9a-f-]{36}$/);
+	});
+
+	test('no browser code calls crypto.randomUUID directly', () => {
+		const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((file) => /\.(ts|svelte)$/.test(file));
+		const offenders = files.filter((file) => !file.startsWith('lib/server/') && file !== 'lib/uuid.ts' && file !== 'lib/live-common.ts' && readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').includes('crypto.randomUUID('));
+		assert.deepEqual(offenders, []);
 	});
 });

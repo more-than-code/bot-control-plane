@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { randomUuid } from '$lib/uuid';
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
@@ -56,7 +57,7 @@
 	$effect(() => {
 		const current = kind;
 		if (!browser || !keyed) return;
-		idempotencyKey = keyForKind(idempotencyKey, keyKind, current, () => crypto.randomUUID());
+		idempotencyKey = keyForKind(idempotencyKey, keyKind, current, () => randomUuid());
 		keyKind = current;
 	});
 </script>
@@ -72,7 +73,7 @@
 		}
 		if (keyed) {
 			submitting = true;
-			if (idempotencyKey === '') idempotencyKey = crypto.randomUUID();
+			if (idempotencyKey === '') idempotencyKey = randomUuid();
 			formData.set('idempotency_key', idempotencyKey);
 		}
 		return async ({ result, update }) => {
@@ -81,7 +82,7 @@
 			} finally {
 				if (keyed) {
 					submitting = false;
-					idempotencyKey = keyAfterResult(idempotencyKey, result, () => crypto.randomUUID());
+					idempotencyKey = keyAfterResult(idempotencyKey, result, () => randomUuid());
 				}
 			}
 		};

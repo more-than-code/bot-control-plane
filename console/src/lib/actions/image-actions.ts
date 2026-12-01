@@ -1,4 +1,5 @@
 import { error, fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
+import { randomUuid } from '$lib/uuid';
 import { ENV_KEY, byteLength, duplicateEntryMessage, isCatalogName, isIdempotencyKey } from '$lib/catalog';
 import { pastedText } from '$lib/file-request';
 import { ENTRY_NAME, privateKeyRegeneratePath, privateKeyRevealPath, privateSetEntry } from '$lib/private-keys';
@@ -104,7 +105,7 @@ function editorFailure(event: RequestEvent, status: number, mode: 'create' | 'ed
 }
 
 function deployState(input: Omit<ImageDeployState, 'resultId'>): ImageDeployState {
-	return { ...input, resultId: crypto.randomUUID() };
+	return { ...input, resultId: randomUuid() };
 }
 
 function deployFailure(event: RequestEvent, status: number, state: Omit<ImageDeployState, 'resultId'>) {

@@ -452,11 +452,11 @@ describe('v1.35 actions', () => {
 		const source = readFileSync(new URL('../src/routes/projects/[id]/EntryRoutes.svelte', import.meta.url), 'utf8');
 		assert.doesNotMatch(source, /confirmKey/);
 		const review = source.slice(source.indexOf('function review('), source.indexOf('function takePlan('));
-		assert.match(review, /reviewKey = crypto\.randomUUID\(\);/);
+		assert.match(review, /reviewKey = randomUuid\(\);/);
 		assert.match(review, /idempotency_key: reviewKey/);
 		const confirmPlan = source.slice(source.indexOf('function confirmPlan('), source.indexOf('function takeConfirm('));
 		assert.match(confirmPlan, /idempotency_key: reviewKey/);
-		assert.doesNotMatch(confirmPlan, /randomUUID/);
+		assert.doesNotMatch(confirmPlan, /randomUuid|randomUUID/);
 	});
 
 	test('entry routes: the API refusal text comes back; bad input never reaches the API', async () => {

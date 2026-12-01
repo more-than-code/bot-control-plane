@@ -1,4 +1,5 @@
 import { error, fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
+import { randomUuid } from '$lib/uuid';
 import type { DomainPattern, EdgeRoute } from '$lib/api-types';
 import { isCatalogName, isIdempotencyKey } from '$lib/catalog';
 import { ASSIGNMENTS_MAX, cleanDomainName, cleanDomainPattern, isDomainPattern, routesFromField, type DomainPlan } from '$lib/edge-routes';
@@ -135,7 +136,7 @@ export async function deleteDomain(event: RequestEvent) {
 	const domainId = formText(await event.request.formData(), 'domain_id');
 	if (!isDomainId(domainId)) return domainFailure(event, 400, 'That domain is not valid.', 'domain');
 	// The API binds the plan to this key: the DELETE carries it and the confirm must send it again.
-	const key = crypto.randomUUID();
+	const key = randomUuid();
 	try {
 		const plan = parseEdgePlan(
 			await apiFetch(event, `/v1/orgs/${orgId}/domains/${domainId}`, { method: 'DELETE', body: JSON.stringify({ idempotency_key: key }) })
