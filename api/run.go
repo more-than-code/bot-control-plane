@@ -20,6 +20,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/consoleui"
 	"github.com/more-than-code/bot-control-plane/api/internal/db"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
@@ -157,6 +158,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ProblemsOff:        cfg.ProblemsOff,
 		ServerHostID:       cfg.ServerHost,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
+		ConsoleEmbed:       cfg.ConsoleEmbed,
+		ConsoleFiles:       consoleui.Files(),
 	}
 	if gh != nil {
 		srv.GitHub = gh
@@ -171,6 +174,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	if cfg.RegistryAllowPrivate {
 		log.Warn("registry lookups may reach private addresses and other ports (BOT_API_REGISTRY_ALLOW_PRIVATE=1, dev only)")
+	}
+	if cfg.ConsoleEmbed {
+		log.Info("console is served by the API", "console_origin", cfg.ConsoleOrigin)
 	}
 	root := http.NewServeMux()
 	root.Handle("GET /agent/v1/ws", hub)
