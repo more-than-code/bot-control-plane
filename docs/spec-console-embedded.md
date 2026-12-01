@@ -4,8 +4,8 @@ Status: rev 1, approved by Joe 2026-12-01 ("yes", all six recommendations,
 D1–D6 as marked). §12 holds amendments: A1–A3, found while building PR 2,
 narrow the design and change no decision; A4–A6 record how PR 3 (#60) departed
 from §4.4 and §9, which Joe accepted on 2026-12-01 when #60 merged, on the
-condition that they are written here. A7 is a further departure, made in PR 4
-and named in that PR for Joe's review. Tier 3: it changes the api-v1
+condition that they are written here. A7 is a further departure, made in PR 4;
+Joe chose it on 2026-12-01 ("Reuse the code (A7)"). Tier 3: it changes the api-v1
 contract (cookie sessions on `/v1`, new browser routes), the release images and
 a user-visible flow (sign-in). api-v1 **v1.65** (v1.64 is claimed by PR #56,
 the database backup job). No migration, no agent-protocol change, no bot-agent
@@ -347,7 +347,7 @@ on 2026-12-01, when #60 merged, on the condition that they are written here.
   the static adapter and the removal of the Node parts become PR 7. The
   later PRs are renumbered.
 
-- **A7, shared page code (PR 4).** Rev 1 §4.4 rewrites each server load and
+- **A7, shared page code (PR 4; Joe chose it 2026-12-01).** Rev 1 §4.4 rewrites each server load and
   action for the browser. PR 4 instead moves the project page's load and
   actions, and the action helpers they use (`lib/server/catalog-actions`,
   `image-actions`, `edge-actions`, `settings-auto`, `image-versions`,
