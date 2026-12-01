@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -457,10 +458,18 @@ func TestConsoleFiles(t *testing.T) {
 	}
 }
 
+// The embedded files are the placeholder in git, or the console build after
+// scripts/build-console-embed.sh (a release build).
 func TestConsoleEmbeddedPlaceholder(t *testing.T) {
 	k := newConsoleKit(t, true)
 	k.srv.ConsoleFiles = consoleui.Files()
 	rec := k.do("GET", "/projects", "")
+	if _, err := fs.Stat(consoleui.Files(), "200.html"); err == nil {
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/_app/immutable/") {
+			t.Fatalf("console build: %d %s", rec.Code, rec.Body.String())
+		}
+		return
+	}
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "not built into this binary") {
 		t.Fatalf("placeholder: %d %s", rec.Code, rec.Body.String())
 	}
