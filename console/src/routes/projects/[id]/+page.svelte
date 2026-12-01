@@ -25,11 +25,14 @@
 
 	// The Connect GitHub note arrives once as `?github=` (api-v1 v1.29). Drop it from the address so later
 	// actions, which keep the query, do not show it again.
+	// On the next task, as DomainAssignmentsDialog does: during hydration the router has not started yet, and
+	// replaceState then threw "Cannot read properties of undefined (reading '$set')".
 	$effect(() => {
 		if (!page.url.searchParams.has('github')) return;
 		const url = new URL(page.url);
 		url.searchParams.delete('github');
-		replaceState(url, page.state);
+		const timer = setTimeout(() => replaceState(url, page.state));
+		return () => clearTimeout(timer);
 	});
 
 	const action = $derived((form ?? null) as ProjectActionData | null);

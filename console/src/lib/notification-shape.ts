@@ -10,7 +10,6 @@ import { isRecord } from './shape';
  * cap only bounds a broken answer.
  */
 const MAX_ITEMS = 200;
-const MAX_KEYS = 50;
 const MAX_KEY = 200;
 const CONTROL = /[\u0000-\u001F\u007F]/;
 /** A console path: one leading slash, no backslash, no whitespace. */

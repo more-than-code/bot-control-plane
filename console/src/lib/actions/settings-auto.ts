@@ -25,17 +25,9 @@ import {
 	type ImageAccessResult,
 	type Readiness
 } from '$lib/settings-auto';
+import { rememberGitHubReturn } from '$lib/github-return';
 
-/** The project a Connect GitHub returns to, kept for the callback (spec-settings-automatic §3.1). */
-export const GITHUB_RETURN_COOKIE = 'bot_github_return';
-/** The connect request a Connect GitHub started from chat returns to (api-v1 v1.31), kept for the callback. */
-export const GITHUB_CONNECT_COOKIE = 'bot_github_connect';
-const GITHUB_RETURN_MAX_AGE = 600;
 const UNEXPECTED = 'The API returned an unexpected response.';
-
-export function githubReturnCookieOptions(url: URL) {
-	return { httpOnly: true, sameSite: 'lax' as const, path: '/auth/github', maxAge: GITHUB_RETURN_MAX_AGE, secure: url.protocol === 'https:' };
-}
 
 function projectIdOf(params: { id?: string }): string {
 	if (!params.id || !isUuid(params.id)) error(404, 'Not found');
@@ -68,9 +60,9 @@ export async function connectGitHub(event: RequestEvent) {
 		return fail(apiStatus(err), present(event, { scope: 'settings' as const, message: apiMessage(err) }));
 	}
 	if (!isGitHubAuthorizeUrl(target)) return fail(502, present(event, { scope: 'settings' as const, message: UNEXPECTED }));
-	event.cookies.set(GITHUB_RETURN_COOKIE, id, githubReturnCookieOptions(event.url));
-	// A Settings start returns to Settings, even after an abandoned start from a connect page.
-	if (event.cookies.get(GITHUB_CONNECT_COOKIE) != null) event.cookies.delete(GITHUB_CONNECT_COOKIE, githubReturnCookieOptions(event.url));
+	// The callback page returns to this project's Settings (spec-console-embedded §12 A2); with no connect request, an
+	// abandoned start from a connect page no longer counts.
+	rememberGitHubReturn(id);
 	redirect(303, target);
 }
 

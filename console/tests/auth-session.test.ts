@@ -428,8 +428,10 @@ describe('auth session', { concurrency: false }, () => {
 			if (!file.endsWith(resolve(root, 'src/lib/drawer-width.ts')) && !file.endsWith(resolve(root, 'src/lib/desktop-notify.ts'))) {
 				assert.equal(text.includes('localStorage'), false, file);
 			}
-			// Only the Catalog & services open-entry names may use sessionStorage (no token, spec §10).
-			if (!file.endsWith(resolve(root, 'src/lib/catalog-open.ts'))) assert.equal(text.includes('sessionStorage'), false, file);
+			// Only the Catalog & services open-entry names (no token, spec §10) and the GitHub return target (a project and a
+			// connect request id, spec-console-embedded §12 A2) may use sessionStorage.
+			const sessionOk = ['src/lib/catalog-open.ts', 'src/lib/github-return.ts'].some((ok) => file.endsWith(resolve(root, ok)));
+			if (!sessionOk) assert.equal(text.includes('sessionStorage'), false, file);
 			if (file.endsWith('+page.server.ts') && !file.includes(`${resolve(root, 'src/routes/signout')}`)) {
 				assert.equal(text.includes('bot_session'), false, file);
 				assert.equal(text.includes('SESSION_COOKIE'), false, file);
