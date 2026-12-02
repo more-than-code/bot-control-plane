@@ -49,3 +49,8 @@ export function toastDomainVerified(name: string): void {
 export function toastAlertsSaved(): void {
 	toast.success('Saved alerts.');
 }
+
+/** "Cloned {source} as {name}." after a clone (api-v1 v1.66); the new entry's Edit dialog opens next. */
+export function toastCloned(source: string, name: string): void {
+	toast.success(`Cloned ${source} as ${name}.`);
+}

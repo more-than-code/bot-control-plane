@@ -107,6 +107,15 @@ func cloneCommitChecks(t *testing.T, ctx context.Context, st store.Store, owner,
 	if src, err := st.ListEnvMaterial(ctx, projectID, "@web"); err != nil || len(src) != 2 || string(src[0].Ciphertext) != "sealed-source-value" {
 		t.Fatalf("source material %+v %v", src, err)
 	}
+	// Private sets block the 0039 down test, which runs on the same database: delete both entries (and their sets).
+	for _, name := range []string{"web-2", "web"} {
+		if _, err := st.DeleteCatalogEntry(ctx, projectID, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.GetEnvSet(ctx, projectID, "@web-2"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("clone's private set after delete: %v", err)
+	}
 }
 
 func TestParityCatalogClone(t *testing.T) {

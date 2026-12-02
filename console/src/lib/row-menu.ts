@@ -3,7 +3,7 @@
  * [ ] [⋯] and a copy [Start/Stop] [Restart] [Logs] [⋯]; below `sm` only the ⋯ menu shows, so it then also
  * holds the icon actions (`phoneOnly`). Menu items are in a fixed order, destructive last.
  */
-export type MenuKey = 'deploy' | 'edit' | 'permissions' | 'versions' | 'delete' | 'state' | 'restart' | 'logs' | 'digest' | 'health' | 'rename';
+export type MenuKey = 'deploy' | 'edit' | 'permissions' | 'versions' | 'clone' | 'delete' | 'state' | 'restart' | 'logs' | 'digest' | 'health' | 'rename';
 
 export type MenuItem = {
 	key: MenuKey;
@@ -23,6 +23,8 @@ export function entryMenuItems(input: { name: string; deploy: boolean; edit: boo
 	// api-v1 v1.45: a ghcr.io image's package versions, for owners and admins.
 	if (input.versions) items.push({ key: 'versions', label: `Image versions ${input.name}`, phoneOnly: false });
 	if (input.owner) {
+		// api-v1 v1.66: Clone copies the definition into a new entry, like a create (owners).
+		items.push({ key: 'clone', label: `Clone ${input.name}`, phoneOnly: false });
 		items.push({ key: 'permissions', label: `Permissions ${input.name}`, phoneOnly: false });
 		items.push({ key: 'delete', label: `Delete ${input.name}`, phoneOnly: false, destructive: true });
 	}
