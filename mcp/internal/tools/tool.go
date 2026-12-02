@@ -60,6 +60,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerSetEntryImage(server, api)
 	registerListImageTags(server, api)
 	registerDeleteCatalogEntry(server, api)
+	registerCloneCatalogEntry(server, api)
 	registerCreateEnvSet(server, api)
 	registerListEnvSets(server, api)
 	registerUpdateEnvSet(server, api)

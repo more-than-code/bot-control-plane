@@ -381,6 +381,18 @@ func PlaceDiscovered(item Discovered, lookup func(slug, entry, kind string) (uui
 
 // PlanJSON is what a confirmed write is compared with: PlanBody when set,
 // else ImageRaw.
+// CloneSource is the source entry name of a clone plan body
+// {"source": name} (api-v1 v1.66), or "" when the body has none.
+func CloneSource(body json.RawMessage) string {
+	var b struct {
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(body, &b) != nil {
+		return ""
+	}
+	return b.Source
+}
+
 func (w CatalogWrite) PlanJSON() json.RawMessage {
 	if w.PlanBody != nil {
 		return w.PlanBody

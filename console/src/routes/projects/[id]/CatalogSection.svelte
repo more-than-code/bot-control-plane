@@ -95,6 +95,7 @@
 	import ServicesTable from './ServicesTable.svelte';
 	import CatalogEntryRow from './CatalogEntryRow.svelte';
 	import CatalogPermissions from './CatalogPermissions.svelte';
+	import { toastCloned } from '$lib/success-toast';
 
 	/** The row under an entry that holds its services table. */
 	function servicesRowId(entryId: string): string {
@@ -255,6 +256,15 @@
 
 	function permissionsClosed(opening: number) {
 		if (opening === permissionsOpening) permissionsName = null;
+	}
+	// After a clone (api-v1 v1.66) the new entry's Edit dialog opens, so its ports and the rest can change before
+	// the first deploy. The reload that shows the new entry ran before the clone dialog closed.
+	let cloneEdit = $state<{ name: string; request: number }>({ name: '', request: 0 });
+	const cloneTaken = $derived(entries.map((item) => item.name));
+
+	function cloned(source: string, name: string) {
+		toastCloned(source, name);
+		cloneEdit = { name, request: cloneEdit.request + 1 };
 	}
 	const permissionEntry = $derived(permissionsName ? (entries.find((item) => item.name === permissionsName) ?? null) : null);
 
@@ -614,6 +624,9 @@
 			imageDeploy={imageDeploy?.name === entry.name ? imageDeploy : null}
 			{onImageSaved}
 			onPermissions={() => openPermissions(entry.name)}
+			taken={cloneTaken}
+			editRequest={cloneEdit.name === entry.name ? cloneEdit.request : 0}
+			onCloned={(name) => cloned(entry.name, name)}
 			{now}
 			timeZone={zones?.current}
 		/>

@@ -31,6 +31,7 @@ import {
 import type { ActionField, ProjectScope } from '$lib/project-action';
 import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList } from '$lib/request-api';
 import {
+	catalogClone,
 	catalogCreate,
 	catalogDelete,
 	catalogLogs,
@@ -645,6 +646,7 @@ export const actions: Record<string, Action> = {
 	catalogCreate,
 	catalogUpdate,
 	catalogDelete,
+	catalogClone,
 	catalogParse,
 	catalogRun,
 	catalogStop,

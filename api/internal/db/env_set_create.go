@@ -136,9 +136,16 @@ func distinctCreateKeys(keys []store.EnvKeyCreate) bool {
 }
 
 // insertEnvCreateValue writes a generated secret (reveal_pending and
-// generated), a placeholder (an empty value with needs_value), or a plain
-// key with its value (api-v1 v1.32 item 2).
+// generated), a placeholder (an empty value with needs_value), a plain
+// key with its value (api-v1 v1.32 item 2), or a copied private secret
+// (api-v1 v1.66).
 func insertEnvCreateValue(ctx context.Context, tx pgx.Tx, projectID uuid.UUID, name string, k store.EnvKeyCreate) error {
+	if k.Copied {
+		return mapErr(exec(ctx, tx, `
+INSERT INTO app.env_values (project_id, set_name, key, is_secret, value, nonce, ciphertext, key_version, reveal_pending, needs_value, generated)
+VALUES ($1::uuid, $2, $3, true, NULL, $4, $5, $6, false, $7, $8)
+`, projectID.String(), name, k.Key, k.Nonce, k.Ciphertext, k.KeyVersion, k.NeedsValue, k.Generated))
+	}
 	if k.Generated || k.Secret {
 		return mapErr(exec(ctx, tx, `
 INSERT INTO app.env_values (project_id, set_name, key, is_secret, value, nonce, ciphertext, key_version, reveal_pending, needs_value, generated)

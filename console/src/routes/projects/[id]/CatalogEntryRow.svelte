@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import type { CatalogEntry, Host } from '$lib/api-types';
@@ -21,6 +22,7 @@
 	import CatalogEntryDialog from './CatalogEntryDialog.svelte';
 	import CatalogImageDialog from './CatalogImageDialog.svelte';
 	import ImageVersionsDialog from './ImageVersionsDialog.svelte';
+	import CatalogCloneDialog from './CatalogCloneDialog.svelte';
 	import { ghcrRepository } from '$lib/image-versions';
 
 	let {
@@ -42,6 +44,9 @@
 		imageDeploy = null,
 		onImageSaved,
 		onPermissions,
+		taken = [],
+		editRequest = 0,
+		onCloned,
 		now,
 		timeZone
 	}: {
@@ -70,6 +75,12 @@
 		onImageSaved?: (name: string) => void;
 		/** The ⋯ menu's Permissions item: the section opens the drawer, which reads the grants itself. */
 		onPermissions?: () => void;
+		/** The catalog's entry names, for the Clone dialog's default name. */
+		taken?: string[];
+		/** A new value (a counter) opens this entry's Edit dialog: the section asks for it after a clone made this entry. */
+		editRequest?: number;
+		/** A clone of this entry was made (api-v1 v1.66). */
+		onCloned?: (name: string) => void;
 		/** One clock for every row. */
 		now: number;
 		timeZone?: string;
@@ -97,6 +108,22 @@
 	// The ⋯ menu opens Deploy and Edit (below `sm`) and Delete by bumping these counters.
 	let requests = $state({ deploy: 0, edit: 0, delete: 0 });
 
+	// The section asks for this entry's Edit after cloning into it. The row may mount with the request already set
+	// (the reload that shows the new entry), so it starts from 0 rather than from the first value.
+	let editSeen = 0;
+	$effect(() => {
+		const request = editRequest;
+		if (request === editSeen) return;
+		editSeen = request;
+		untrack(() => (requests.edit += 1));
+	});
+	let showClone = $state(false);
+
+	function cloneClosed(name: string | null) {
+		showClone = false;
+		if (name) onCloned?.(name);
+	}
+
 	function onMenu(key: MenuKey) {
 		if (key === 'permissions') {
 			// The drawer takes focus and closes back to the ⋯ button.
@@ -105,6 +132,10 @@
 		}
 		if (key === 'versions') {
 			showVersions = true;
+			return;
+		}
+		if (key === 'clone') {
+			showClone = true;
 			return;
 		}
 		if (key === 'deploy' || key === 'edit' || key === 'delete') requests[key] += 1;
@@ -308,6 +339,15 @@
 					deleteAction={actionUrlFrom(page.url, 'catalogImageVersionDelete')}
 					returnFocusId={menuId}
 					onClosed={() => (showVersions = false)}
+				/>
+			{/if}
+			{#if showClone && canOwner}
+				<CatalogCloneDialog
+					{entry}
+					{taken}
+					action={actionUrlFrom(page.url, 'catalogClone')}
+					returnFocusId={menuId}
+					onClosed={cloneClosed}
 				/>
 			{/if}
 			{#if canOwner}
