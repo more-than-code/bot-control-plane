@@ -10,6 +10,7 @@ import {
 	clonePortWarnings,
 	cloneVolumes,
 	defaultCloneName,
+	opensEditFor,
 	parseCloneAnswer
 } from '../src/lib/catalog-clone.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
@@ -147,5 +148,21 @@ describe('clone a catalog entry (api-v1 v1.66)', () => {
 		assert.match(row, /if \(key === 'clone'\)/);
 		assert.match(section, /editRequest=\{cloneEdit\.name === entry\.name \? cloneEdit\.request : 0\}/);
 		assert.match(section, /toastCloned\(source, name\)/);
+		// The row reports the request used and the section clears it.
+		assert.match(row, /onEditRequestUsed\?\.\(\)/);
+		assert.match(section, /onEditRequestUsed=\{cloneEditUsed\}/);
+		assert.match(section, /cloneEdit = \{ name: '', request: cloneEdit\.request \}/);
+	});
+
+	test('Edit opens once per clone, and not again when the row mounts later', () => {
+		// The new row mounts with the request set (the reload after the clone): it opens Edit.
+		assert.equal(opensEditFor(1, 0), true);
+		// The same request seen again: nothing.
+		assert.equal(opensEditFor(1, 1), false);
+		// Cleared by the section, then the row unmounts and mounts again (a filter hid and showed it): nothing.
+		assert.equal(opensEditFor(0, 0), false);
+		assert.equal(opensEditFor(0, 1), false);
+		// A later clone into the same name opens it again.
+		assert.equal(opensEditFor(2, 1), true);
 	});
 });
