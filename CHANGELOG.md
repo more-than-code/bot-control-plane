@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.54 — 2026-12-03
+- Clone a service or job: the entry's menu has Clone, and MCP has `clone_catalog_entry`. The copy keeps the image, settings, env and secrets, starts with its own empty volumes, and does not copy routes, permissions or health checks. Over MCP you confirm the plan first.
+- A deployed entry no longer shows Not deployed when a hand-run container on the host had the same name. The old row is renamed (for example `adminer-3`) and kept with its history.
+- Migration 0043 (clone plans). Deploy migrate before the API. Hosts stay on bot-agent v0.2.20; v0.2.21 keeps a rolled-back container's own log.
+
 ## v0.2.53 — 2026-12-02
 - The Deploybot server can now serve the console itself, from the same binary, so the console no longer needs its own Node process. It stays off until the operator turns it on (`BOT_API_CONSOLE_EMBED=on`) and points the console's hostname at the API.
 - After that switch, sign-in works as before; your theme choice may show System once.
