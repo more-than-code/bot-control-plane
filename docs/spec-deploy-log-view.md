@@ -65,6 +65,6 @@ No migration and no stored data change. Rolling the API back restores the fixed 
 
 ## 7. Out of scope
 
-- Log lines for automatic agent actions (`auto_rolled_back`, `auto_gave_up`, `auto_failed`): those rows store no tail today, because the agent's `auto_action` frame carries none. Adding one is an agent-protocol change and its own spec.
+- Log lines for automatic agent actions (`auto_rolled_back`, `auto_gave_up`, `auto_failed`): those rows store no tail today, because the agent's `auto_action` frame carries none. That is `docs/spec-auto-action-logs.md` (api-v1 v1.68, agent-protocol v1.29); with it, "Show log" works for those rows with no further console change.
 - New toast rules (for example a toast for the person's own rollback while the drawer is closed).
 - Email or desktop notifications beyond what the bell already does.
