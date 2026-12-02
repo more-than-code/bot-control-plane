@@ -19,6 +19,12 @@ import (
 
 // envValueFromCreate is one new value as insertEnvCreateValue stores it.
 func envValueFromCreate(k store.EnvKeyCreate) envValueRec {
+	if k.Copied {
+		return envValueRec{
+			Key: k.Key, IsSecret: true, NeedsValue: k.NeedsValue, Generated: k.Generated,
+			Nonce: cloneBytes(k.Nonce), Ciphertext: cloneBytes(k.Ciphertext), KeyVersion: k.KeyVersion,
+		}
+	}
 	row := envValueRec{Key: k.Key, IsSecret: k.Secret || k.Generated, NeedsValue: !k.Generated}
 	if !row.IsSecret && k.Value != nil {
 		row.Plain = *k.Value

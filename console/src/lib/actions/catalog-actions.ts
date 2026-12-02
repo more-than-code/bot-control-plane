@@ -28,6 +28,7 @@ import { saveImageEntry } from '$lib/actions/image-actions';
 import { parseCatalogGrants, parseCatalogPreview, parseHost, parseImageLogs, parseImageStatus, parseMember, parseProgramLogs, parseProgramStatus } from '$lib/shape';
 import { isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
+import { parseCloneAnswer, type CloneResult } from '$lib/catalog-clone';
 
 const UNEXPECTED = 'The API returned an unexpected response.';
 const OWNER_ONLY = 'Only the project owner can change permissions.';
@@ -355,6 +356,31 @@ export async function catalogDelete(event: RequestEvent) {
 		redirect(303, backTo(event.url));
 	} catch (err) {
 		return actionFailure(event, err, 'catalog');
+	}
+}
+
+/** Clone an entry into a new one in the same project (api-v1 v1.66). The dialog then opens the new entry's Edit. */
+export async function catalogClone(event: RequestEvent) {
+	requireUser(event);
+	const id = projectIdOf(event.params);
+	const form = await event.request.formData();
+	const source = formText(form, 'source');
+	const name = formText(form, 'name').trim();
+	const answer = (result: CloneResult | null, message: string | null) =>
+		present(event, { scope: 'catalog' as const, catalogClone: { source, result, message } });
+	if (!isCatalogName(source)) return fail(400, answer(null, 'That catalog entry is not valid.'));
+	if (!isCatalogName(name)) return fail(400, answer(null, 'Use 1–48 lowercase letters, digits and hyphens, starting with a letter or digit.'));
+	try {
+		const payload = await apiFetch(event, `/v1/projects/${id}/catalog/${source}/clone`, {
+			method: 'POST',
+			body: JSON.stringify({ name })
+		});
+		const result = parseCloneAnswer(payload);
+		if (!result) return fail(502, answer(null, UNEXPECTED));
+		return answer(result, null);
+	} catch (err) {
+		if (isRedirect(err) || isHttpError(err)) throw err;
+		return fail(apiStatus(err), answer(null, apiMessage(err)));
 	}
 }
 

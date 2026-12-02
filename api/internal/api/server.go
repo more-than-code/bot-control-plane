@@ -232,6 +232,7 @@ func contractRoutes() []route {
 		{"GET /v1/projects/{id}/catalog/{name}", false, (*Server).handleCatalogGet, delegatedAllow},
 		{"PUT /v1/projects/{id}/catalog/{name}", false, (*Server).handleCatalogPut, delegatedHandler},
 		{"DELETE /v1/projects/{id}/catalog/{name}", false, (*Server).handleCatalogDelete, delegatedHandler},
+		{"POST /v1/projects/{id}/catalog/{name}/clone", false, (*Server).handleCatalogClone, delegatedHandler},
 		{"GET /v1/projects/{id}/catalog/{name}/permissions", false, (*Server).handleCatalogPermGet, delegatedAllow},
 		{"PUT /v1/projects/{id}/catalog/{name}/permissions", false, (*Server).handleCatalogPermPut, delegatedHandler},
 		{"POST /v1/projects/{id}/catalog/{name}/run", false, (*Server).handleCatalogRun, delegatedHandler},

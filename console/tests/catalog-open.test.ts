@@ -405,6 +405,7 @@ describe('row actions: fixed slots and ⋯ menus', () => {
 			[
 				['deploy', true, false],
 				['edit', true, false],
+				['clone', false, false],
 				['permissions', false, false],
 				['delete', false, true]
 			]

@@ -98,6 +98,30 @@ func (d *DB) CommitCatalogWrite(ctx context.Context, hash []byte, userID uuid.UU
 		if errors.Is(err, store.ErrConflict) {
 			return "", store.CatalogEntry{}, store.ErrConflict
 		}
+	case "clone":
+		// api-v1 v1.66: the source must still have the plan's spec_hash.
+		if in.Kind != "image" || !store.SameJSON(c.Body, in.PlanJSON()) {
+			return "", store.CatalogEntry{}, store.ErrConflict
+		}
+		var current string
+		err = tx.QueryRow(ctx, `
+SELECT spec_hash FROM app.catalog_entries
+WHERE project_id = $1::uuid AND name = $2
+FOR UPDATE
+`, c.ProjectID.String(), store.CloneSource(c.Body)).Scan(&current)
+		if err != nil {
+			if errors.Is(mapErr(err), store.ErrNotFound) {
+				return "", store.CatalogEntry{}, store.ErrConflict
+			}
+			return "", store.CatalogEntry{}, mapErr(err)
+		}
+		if current != c.BaseSpecHash {
+			return "", store.CatalogEntry{}, store.ErrConflict
+		}
+		entry, err = insertCatalogEntry(ctx, tx, c.ProjectID, in)
+		if errors.Is(err, store.ErrConflict) {
+			return "", store.CatalogEntry{}, store.ErrConflict
+		}
 	case "update":
 		if in.Kind != "image" || !store.SameJSON(c.Body, in.PlanJSON()) {
 			return "", store.CatalogEntry{}, store.ErrConflict

@@ -317,7 +317,16 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 		return
 	}
 	in := store.CatalogWrite{Name: c.EntryName, Actor: p.User.ID, At: now}
-	if c.Action != "delete" {
+	var clone cloneBuild
+	var cloneSource string
+	if c.Action == "clone" {
+		built, source, err := s.confirmCatalogClone(r.Context(), c, p.User.ID)
+		if err != nil {
+			s.cloneErr(w, err)
+			return
+		}
+		clone, cloneSource, in = built, source, built.write
+	} else if c.Action != "delete" {
 		built, err := s.rebuildCatalogWrite(r.Context(), c.ProjectID, c.EntryName, c.Body, p.User.ID, now)
 		if errors.Is(err, errSecretsKey) {
 			s.secretWriteErr(w, err)
@@ -347,7 +356,10 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 	status := http.StatusOK
 	var payload any
 	detail := withPrivateAudit(map[string]any{"name": entry.Name, "spec_hash": entry.SpecHash}, entry.Name, in.Private)
-	if c.Action == "create" || c.Action == "update" {
+	if c.Action == "clone" {
+		detail = cloneAudit(entry, cloneSource, clone)
+	}
+	if c.Action == "create" || c.Action == "update" || c.Action == "clone" {
 		actions, aerr := s.callerActions(r, c.ProjectID, p.User.ID, entry)
 		if aerr != nil {
 			s.fail(w, aerr)
@@ -359,6 +371,14 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 	case "create":
 		status = http.StatusCreated
 		payload = entry
+	case "clone":
+		status = http.StatusCreated
+		answer, aerr := cloneAnswer(entry, cloneSource, clone.warnings)
+		if aerr != nil {
+			s.fail(w, aerr)
+			return
+		}
+		payload = answer
 	case "update":
 		payload = entry
 		detail["old_spec_hash"] = old
