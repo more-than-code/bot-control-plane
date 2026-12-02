@@ -379,6 +379,54 @@ func PlaceDiscovered(item Discovered, lookup func(slug, entry, kind string) (uui
 	return name, "discovered", nil, nil
 }
 
+// workloadID names the container or systemd unit a service row or report
+// describes: "container:<name>" or "systemd:<scope>:<unit>", or "" when it
+// names neither (a process row, or a row without the field).
+func workloadID(kind string, container, unit, scope *string) string {
+	switch {
+	case kind == "container" && container != nil && *container != "":
+		return "container:" + *container
+	case kind == "systemd" && unit != nil && *unit != "":
+		s := ""
+		if scope != nil {
+			s = *scope
+		}
+		return "systemd:" + s + ":" + *unit
+	}
+	return ""
+}
+
+// DifferentWorkload reports whether an existing row (kind, container name,
+// systemd unit and scope) and a reported item both name a container or unit
+// and those differ (api-v1 v1.69). An org-level discovered row of a
+// different workload may give its name to an owned report; one of the same
+// workload, or one that names none, may not.
+func DifferentWorkload(kind string, container, unit, scope *string, item Discovered) bool {
+	a := workloadID(kind, container, unit, scope)
+	b := workloadID(item.Kind, item.ContainerName, item.SystemdUnit, item.SystemdScope)
+	return a != "" && b != "" && a != b
+}
+
+// ReportedNames is every name a services report may place a row under:
+// each item's name and each owner's entry. A row renamed out of an owned
+// report's way avoids them (api-v1 v1.69).
+func ReportedNames(items []Discovered) map[string]bool {
+	out := make(map[string]bool, len(items)*2)
+	for _, item := range items {
+		out[item.Name] = true
+		if item.Owner != nil && item.Owner.Entry != "" {
+			out[item.Owner.Entry] = true
+		}
+		if item.SystemdUnit != nil {
+			out[*item.SystemdUnit] = true
+		}
+	}
+	return out
+}
+
+// MaxServiceName is the cap on a name chosen for a renamed service row.
+const MaxServiceName = 63
+
 // PlanJSON is what a confirmed write is compared with: PlanBody when set,
 // else ImageRaw.
 // CloneSource is the source entry name of a clone plan body

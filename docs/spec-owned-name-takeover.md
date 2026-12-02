@@ -1,6 +1,6 @@
 # A deployed entry takes its name back from a different container (api-v1 v1.69)
 
-Rev 1, 2026-12-02. Draft, waiting for Joe's approval. DD `DEF-20261202-deployed-image-shows-not-deployed-when-a-b7n7`. Tier 3: changes an api-v1 rule (v1.24 item on `service.owner_conflict`, batch 2 item 31). No migration, no agent-protocol change, no MCP or console change.
+Rev 1, 2026-12-02. Approved by Joe 2026-12-02 (decision card: "Claim it if it's another container"). DD `DEF-20261202-deployed-image-shows-not-deployed-when-a-b7n7`. Tier 3: changes an api-v1 rule (v1.24 item on `service.owner_conflict`, batch 2 item 31). No migration, no agent-protocol change, no MCP or console change.
 
 ## Problem
 
@@ -19,8 +19,8 @@ The rule was written to stop an owned report from taking over **another project'
 
 In `ownerConflict` (both stores), when the existing row with the entry's name is org-level (`project_id` null, `source` `discovered`) **and describes a different workload** than the owned report, it is not a conflict:
 
-- *Same workload* means: same `kind`, and for `container` the same `container_name`; for `systemd` the same `systemd_unit` and `systemd_scope`. A `process` row, or a row with neither field, is never the same workload as an owned report.
-- The old row is **renamed out of the way** in the same transaction: its name becomes `store.Unique(name, 63, taken)` (so `adminer-3` here, since `adminer-2` exists) and `gone_at` is set to the report time unless the new name is in this report. Its id, display name, health checks and history stay with it, at org level. The owned row is then inserted under the entry's name with a new id, as for any first report.
+- A row or report names a workload when it is a `container` with a `container_name`, or `systemd` with a `systemd_unit` (with its `systemd_scope`). The two are *different* only when **both** name one and those differ (`store.DifferentWorkload`). A `process` row or report, or one without the field, names none, so it stays a conflict as today.
+- The old row is **renamed out of the way** in the same transaction: its name becomes `store.Unique(name, 63, taken)`, avoiding every row on the host and every name in this report (so `adminer-3` here, since `adminer-2` exists and is reported) and `gone_at` is set to the report time (the new name is never in this report). If no free name is found, the row is a conflict as before. Its id, display name, health checks and history stay with it, at org level. The owned row is then inserted under the entry's name with a new id, as for any first report.
 - Audit `service.owner_takeover` (via `agent`, org of the host, `service_id` of the renamed row), detail `{"name","renamed_to","project","entry"}`. Once per rename, so no window is needed.
 
 Unchanged:
@@ -33,7 +33,7 @@ Unchanged:
 
 Before (v1.24): "An owned report never moves a service row away from another project, or from an org-level row … Known limit in phase 1: an org-level row (after `?reassign=org`, or a discovered row whose name matches an entry) is never claimed by a later owned report."
 
-After: "An owned report never moves a service row away from another project, or from an org-level row of the same container or unit (for example after `?reassign=org`); that row stays and `service.owner_conflict` is audited. An org-level discovered row of a different container, unit or process that holds the entry's name is renamed (`<name>-N`, kept at org level with its history) and audited as `service.owner_takeover`, and the owned row takes the name." New audit action `service.owner_takeover`.
+After: "An owned report never moves a service row away from another project, or from an org-level row of the same container or unit (for example after `?reassign=org`); that row stays and `service.owner_conflict` is audited. An org-level discovered row of a different container or unit that holds the entry's name is renamed (`<name>-N`, kept at org level with its history) and audited as `service.owner_takeover`, and the owned row takes the name." New audit action `service.owner_takeover`.
 
 No route, field or status code changes. Consumers: the console and MCP read rows as before and simply see the owned row.
 
@@ -52,6 +52,6 @@ Nothing to backfill: on the first agent report after the release (within 60 s), 
 - db and memstore (parity): an org-level container row `foo` with `container_name` `foo`, then an owned report `foo` (`container_name` `p-foo`) plus discovered `foo-2` (`container_name` `foo`) → owned row `foo` in project p with `catalog_entry` `foo`; old row renamed `foo-3`, `gone_at` set, still org-level; one `service.owner_takeover` audit.
 - Same, but the org-level row has `container_name` `p-foo` (a reassigned row) → conflict as today, no rename.
 - A row of another project → conflict as today.
-- Systemd: same unit → conflict; different unit → takeover.
+- A systemd row versus an owned container → takeover; same container → conflict; a process row → conflict (`store` unit test for each case).
 - As the `deploybot_api` role: the rename and audit run with the existing grants (`TestValueRequestsAsAPIRole` pattern).
-- Docs: `api/docs/design.md` review rules, `api/README.md`, `docs/contract-status.md` (one sentence), `CHANGELOG.md` bullet.
+- Docs: `api/docs/design.md` review rules, `api/README.md`, `docs/contract-status.md` (one sentence). The `CHANGELOG.md` bullet is written by the release thread, as for v1.66 (the file has no unreleased section).
