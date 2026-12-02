@@ -249,3 +249,43 @@ func TestCatalogCloneDelegated(t *testing.T) {
 		t.Fatal("stale plan applied")
 	}
 }
+
+// TestCatalogCloneJobAndRoutes: a job clones as a job, and routes stay with
+// the source (a hostname is unique across the instance).
+func TestCatalogCloneJobAndRoutes(t *testing.T) {
+	c := newEdgeCast(t)
+	w := c.w
+	c.verifiedDomain(t, "example.com")
+	createImage(t, w, c.tok, c.sc.project.ID, "web", webSpec)
+	c.planAndConfirm(t, c.tok, "web", `[{"hostname":"app.example.com","port":8788}]`, "r1")
+
+	status, env, raw := mustCall(t, w, c.tok, http.MethodPost, catalogItem(c.sc.project.ID, "web")+"/clone", `{"name":"web-2"}`)
+	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+	if objectPayload(t, env)["name"] != "web-2" {
+		t.Fatalf("clone %s", raw)
+	}
+	status, env, raw = mustCall(t, w, c.tok, http.MethodGet, c.entryPath("web-2"), "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	if routes, ok := objectPayload(t, env)["items"].([]any); !ok || len(routes) != 0 {
+		t.Fatalf("routes copied %s", raw)
+	}
+	status, env, raw = mustCall(t, w, c.tok, http.MethodGet, c.entryPath("web"), "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	if routes, ok := objectPayload(t, env)["items"].([]any); !ok || len(routes) != 1 {
+		t.Fatalf("source routes %s", raw)
+	}
+
+	job := `{"kind":"job","image":"busybox:1.36","command":["sh","-c","echo hi"],"timeout_sec":120}`
+	createImage(t, w, c.tok, c.sc.project.ID, "migrate", job)
+	src := createImageGet(t, w, c.tok, c.sc.project.ID, "migrate")
+	status, env, raw = mustCall(t, w, c.tok, http.MethodPost, catalogItem(c.sc.project.ID, "migrate")+"/clone", `{"name":"migrate-2"}`)
+	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+	got := objectPayload(t, env)
+	spec := got["spec"].(map[string]any)
+	if got["kind"] != "image" || spec["kind"] != "job" || spec["timeout_sec"] != float64(120) || got["spec_hash"] != src["spec_hash"] {
+		t.Fatalf("job clone %s (source %v)", raw, src)
+	}
+	if warnings := got["warnings"].([]any); len(warnings) != 0 {
+		t.Fatalf("job warnings %v", warnings)
+	}
+}

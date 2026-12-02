@@ -69,3 +69,12 @@ export function cloneOutcome(data: unknown): { result: CloneResult | null; messa
 	const message = typeof clone.message === 'string' && clone.message !== '' ? clone.message : null;
 	return { result, message: result ? null : (message ?? CLONE_FAILED) };
 }
+
+/**
+ * Whether a row opens Edit for the section's clone request: a new, non-zero request. The section clears the request
+ * (back to 0) once the row has used it, so a row that unmounts and mounts again later (a filter hides and shows it)
+ * does not open Edit again.
+ */
+export function opensEditFor(request: number, seen: number): boolean {
+	return request !== 0 && request !== seen;
+}
