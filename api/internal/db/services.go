@@ -325,13 +325,14 @@ func (d *DB) UpsertDiscovered(ctx context.Context, hostID uuid.UUID, items []sto
 	}
 	defer tx.Rollback(ctx)
 	names := make([]string, 0, len(items))
+	reportNames := store.ReportedNames(items)
 	for _, item := range items {
 		name, source, projectID, catalogEntry := store.PlaceDiscovered(item, func(slug, entry, kind string) (uuid.UUID, bool) {
 			return d.ownerLookup(ctx, tx, hostID, slug, entry, kind)
 		})
 		names = append(names, name)
 		if source == "owned" {
-			conflict, err := ownerConflict(ctx, tx, hostID, name, projectID, item, at)
+			conflict, err := ownerConflict(ctx, tx, hostID, name, projectID, item, reportNames, at)
 			if err != nil {
 				return err
 			}
@@ -407,14 +408,17 @@ WHERE host_id = $1::uuid
 // (host, name) and an owned row is named after its entry, so two projects'
 // entries can share a name. The row is left as it is and the conflict is
 // audited (service.owner_conflict, via agent) in the same transaction.
-func ownerConflict(ctx context.Context, tx pgx.Tx, hostID uuid.UUID, name string, projectID *uuid.UUID, item store.Discovered, at time.Time) (bool, error) {
-	var serviceText, source string
-	var current *string
+// An org-level discovered row of a different container or unit is renamed
+// out of the way instead (ownerTakeover, api-v1 v1.69), and that is no
+// conflict.
+func ownerConflict(ctx context.Context, tx pgx.Tx, hostID uuid.UUID, name string, projectID *uuid.UUID, item store.Discovered, reportNames map[string]bool, at time.Time) (bool, error) {
+	var serviceText, source, kind string
+	var current, container, unit, scope *string
 	err := tx.QueryRow(ctx, `
-SELECT id::text, source, project_id::text FROM app.services
+SELECT id::text, source, project_id::text, kind, container_name, systemd_unit, systemd_scope FROM app.services
 WHERE host_id = $1::uuid AND name = $2
 FOR UPDATE
-`, hostID.String(), name).Scan(&serviceText, &source, &current)
+`, hostID.String(), name).Scan(&serviceText, &source, &current, &kind, &container, &unit, &scope)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -423,6 +427,12 @@ FOR UPDATE
 	}
 	if source == "declared" || (current != nil && projectID != nil && *current == projectID.String()) {
 		return false, nil
+	}
+	if source == "discovered" && current == nil && store.DifferentWorkload(kind, container, unit, scope, item) {
+		renamed, err := ownerTakeover(ctx, tx, hostID, serviceText, name, item, reportNames, at)
+		if err != nil || renamed {
+			return false, err
+		}
 	}
 	owner := ""
 	entry := ""
@@ -447,6 +457,48 @@ WHERE h.id = $2::uuid
   )
 `, at, hostID.String(), serviceText, audit.ActionServiceOwnerConflict,
 		auditDetail(map[string]any{"name": name, "project": owner, "entry": entry}), owner, entry, at.Add(-audit.OwnerConflictWindow)); err != nil {
+		return false, mapErr(err)
+	}
+	return true, nil
+}
+
+// ownerTakeover renames the org-level row serviceText (named name) to a
+// free name, base-N, avoiding every row on the host and every name in this
+// report, and marks it gone; its id, display name, checks and history stay
+// at org level. service.owner_takeover is audited. It reports false when no
+// free name was found, and the caller then treats the row as a conflict.
+func ownerTakeover(ctx context.Context, tx pgx.Tx, hostID uuid.UUID, serviceText, name string, item store.Discovered, reportNames map[string]bool, at time.Time) (bool, error) {
+	var lookupErr error
+	newName, err := store.Unique(name, store.MaxServiceName, func(c string) bool {
+		if reportNames[c] {
+			return true
+		}
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app.services WHERE host_id = $1::uuid AND name = $2)`, hostID.String(), c).Scan(&taken); err != nil {
+			lookupErr = err
+			return true
+		}
+		return taken
+	})
+	if lookupErr != nil {
+		return false, mapErr(lookupErr)
+	}
+	if err != nil {
+		return false, nil
+	}
+	if err := exec(ctx, tx, `
+UPDATE app.services SET name = $2, gone_at = COALESCE(gone_at, $3)
+WHERE id = $1::uuid
+`, serviceText, newName, at); err != nil {
+		return false, mapErr(err)
+	}
+	if err := exec(ctx, tx, `
+INSERT INTO app.audit_log (at, via, org_id, host_id, service_id, action, decision, detail)
+SELECT $1, 'agent', h.org_id, h.id, $3::uuid, $4, 'allowed', $5::jsonb
+FROM app.hosts h
+WHERE h.id = $2::uuid
+`, at, hostID.String(), serviceText, audit.ActionServiceOwnerTakeover,
+		auditDetail(map[string]any{"name": name, "renamed_to": newName, "project": item.Owner.Project, "entry": item.Owner.Entry})); err != nil {
 		return false, mapErr(err)
 	}
 	return true, nil
