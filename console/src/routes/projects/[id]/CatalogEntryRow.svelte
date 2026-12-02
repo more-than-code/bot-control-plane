@@ -23,6 +23,7 @@
 	import CatalogImageDialog from './CatalogImageDialog.svelte';
 	import ImageVersionsDialog from './ImageVersionsDialog.svelte';
 	import CatalogCloneDialog from './CatalogCloneDialog.svelte';
+	import { opensEditFor } from '$lib/catalog-clone';
 	import { ghcrRepository } from '$lib/image-versions';
 
 	let {
@@ -46,6 +47,7 @@
 		onPermissions,
 		taken = [],
 		editRequest = 0,
+		onEditRequestUsed,
 		onCloned,
 		now,
 		timeZone
@@ -79,6 +81,8 @@
 		taken?: string[];
 		/** A new value (a counter) opens this entry's Edit dialog: the section asks for it after a clone made this entry. */
 		editRequest?: number;
+		/** The row opened Edit for `editRequest`: the section clears it, so a row that mounts again later does not reopen it. */
+		onEditRequestUsed?: () => void;
 		/** A clone of this entry was made (api-v1 v1.66). */
 		onCloned?: (name: string) => void;
 		/** One clock for every row. */
@@ -113,9 +117,12 @@
 	let editSeen = 0;
 	$effect(() => {
 		const request = editRequest;
-		if (request === editSeen) return;
+		if (!opensEditFor(request, editSeen)) return;
 		editSeen = request;
-		untrack(() => (requests.edit += 1));
+		untrack(() => {
+			requests.edit += 1;
+			onEditRequestUsed?.();
+		});
 	});
 	let showClone = $state(false);
 

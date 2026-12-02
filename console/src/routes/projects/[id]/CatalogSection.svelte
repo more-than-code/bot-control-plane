@@ -266,6 +266,11 @@
 		toastCloned(source, name);
 		cloneEdit = { name, request: cloneEdit.request + 1 };
 	}
+
+	/** The new entry's row opened its Edit dialog: forget the request, so a later remount of that row does not reopen it. */
+	function cloneEditUsed() {
+		cloneEdit = { name: '', request: cloneEdit.request };
+	}
 	const permissionEntry = $derived(permissionsName ? (entries.find((item) => item.name === permissionsName) ?? null) : null);
 
 	// Host filter (`catalog.host`): hosts with deploy access. Anything else is ignored with a notice.
@@ -626,6 +631,7 @@
 			onPermissions={() => openPermissions(entry.name)}
 			taken={cloneTaken}
 			editRequest={cloneEdit.name === entry.name ? cloneEdit.request : 0}
+			onEditRequestUsed={cloneEditUsed}
 			onCloned={(name) => cloned(entry.name, name)}
 			{now}
 			timeZone={zones?.current}
