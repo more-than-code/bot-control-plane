@@ -252,7 +252,7 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
-		case tool.Name == "create_catalog_entry" || tool.Name == "update_catalog_entry" || tool.Name == "delete_catalog_entry" || tool.Name == "set_entry_image":
+		case tool.Name == "create_catalog_entry" || tool.Name == "update_catalog_entry" || tool.Name == "delete_catalog_entry" || tool.Name == "set_entry_image" || tool.Name == "clone_catalog_entry":
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
@@ -266,7 +266,7 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
-			if tool.Name != "delete_catalog_entry" && tool.Name != "set_entry_image" && !strings.Contains(tool.Description, "env sets") {
+			if tool.Name != "delete_catalog_entry" && tool.Name != "set_entry_image" && tool.Name != "clone_catalog_entry" && !strings.Contains(tool.Description, "env sets") {
 				t.Errorf("%s description %q missing env sets", tool.Name, tool.Description)
 			}
 			if tool.Name == "delete_catalog_entry" && !strings.Contains(tool.Description, "not stopped") {
@@ -388,7 +388,7 @@ func TestTools(t *testing.T) {
 		"list_processes", "service_health_history", "get_health_checks", "host_snapshot", "probe_service",
 		"list_catalog", "run_entry", "stop_entry", "restart_entry",
 		"deploy_entry", "rollback_entry", "set_health_checks",
-		"create_catalog_entry", "update_catalog_entry", "delete_catalog_entry",
+		"create_catalog_entry", "update_catalog_entry", "delete_catalog_entry", "clone_catalog_entry",
 		"get_catalog_entry", "set_entry_image", "list_image_tags", "deploy_history",
 		"confirm", "entry_logs", "entry_status", "create_env_set", "list_env_sets",
 		"request_env_value", "get_env_value_request", "request_file", "get_file_request",
@@ -406,8 +406,8 @@ func TestTools(t *testing.T) {
 	// list_routes, plus list_problems (v1.41), plus get_catalog_entry and
 	// set_entry_image, plus list_image_tags (v1.46), plus deploy_history (v1.47),
 	// plus upgrade_agent (v1.48), plus get_alert_settings and set_alert_settings (v1.49),
-	// plus host_disk_usage (v1.59).
-	if len(seen) != 49 {
+	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66).
+	if len(seen) != 50 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

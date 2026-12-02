@@ -1,6 +1,6 @@
 # Clone a catalog entry (api-v1 v1.66)
 
-Rev 1, 2026-12-02, draft for Joe's approval. DD `DEF-20261202-clone-a-catalog-entry-service-or-job-fro-xsve`. Tier 3: a new api-v1 route, migration 0043, a new MCP tool and a console flow. No agent-protocol change.
+Rev 1, 2026-12-02. Approved by Joe 2026-12-02 ("yes", with the three recommended choices). DD `DEF-20261202-clone-a-catalog-entry-service-or-job-fro-xsve`. Tier 3: a new api-v1 route, migration 0043, a new MCP tool and a console flow. No agent-protocol change.
 
 ## Problem
 
@@ -56,3 +56,10 @@ Roll back the API first; then migration 0043 down (it deletes pending clone plan
 1. **Volumes:** renamed so the clone starts empty (recommended), or kept, so on one host both share the same data.
 2. **Private secrets:** copied with their values, server side (recommended; the agent never sees them), or made empty placeholders the person fills in the console.
 3. **Target:** the same project only (recommended for now), or also another project.
+
+## Amendments as implemented (2026-12-02)
+
+- A. The `idempotency_key` is required for a delegated (MCP) session and optional for a console session, as on `POST …/catalog`.
+- B. The plan is bound to the source's `spec_hash`, which covers its private key names (v1.8 `env_keys`). The values copied are the ones stored when the plan is confirmed.
+- C. A program entry's `port` gives the warning `port N is also used by <source>; change it before running both on one host`.
+- D. `CHANGELOG.md` gets its bullet in the release commit, as for every feature.

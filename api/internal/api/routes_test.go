@@ -96,6 +96,7 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/projects/{id}/catalog/{name}",
 		"PUT /v1/projects/{id}/catalog/{name}",
 		"DELETE /v1/projects/{id}/catalog/{name}",
+		"POST /v1/projects/{id}/catalog/{name}/clone",
 		"GET /v1/projects/{id}/catalog/{name}/permissions",
 		"PUT /v1/projects/{id}/catalog/{name}/permissions",
 		"POST /v1/projects/{id}/catalog/{name}/run",

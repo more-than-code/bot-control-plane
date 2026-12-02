@@ -67,6 +67,18 @@ func (m *Mem) CommitCatalogWrite(_ context.Context, hash []byte, userID uuid.UUI
 		if errors.Is(err, store.ErrConflict) {
 			return "", store.CatalogEntry{}, store.ErrConflict
 		}
+	case "clone":
+		if in.Kind != "image" || !store.SameJSON(c.Body, in.PlanJSON()) {
+			return "", store.CatalogEntry{}, store.ErrConflict
+		}
+		id, found := m.entryByName[entryKey(c.ProjectID, store.CloneSource(c.Body))]
+		if !found || m.entries[id].SpecHash != c.BaseSpecHash {
+			return "", store.CatalogEntry{}, store.ErrConflict
+		}
+		entry, err = m.createCatalogEntryLocked(c.ProjectID, in)
+		if errors.Is(err, store.ErrConflict) {
+			return "", store.CatalogEntry{}, store.ErrConflict
+		}
 	case "update":
 		if in.Kind != "image" || !store.SameJSON(c.Body, in.PlanJSON()) {
 			return "", store.CatalogEntry{}, store.ErrConflict
