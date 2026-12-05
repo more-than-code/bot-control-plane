@@ -72,6 +72,10 @@ type HostPrograms struct {
 	// on_unhealthy acts and that has no healthcheck of its own (api-v1 v1.63
 	// item 2). The API never puts it on a Host answer.
 	ImageHealthcheckPolicy bool `json:"image_healthcheck_policy,omitempty"`
+	// AutoActionLines is hello.programs.auto_action_lines (agent-protocol
+	// v1.29, api-v1 v1.68): the agent sends auto_action lines once the
+	// config enables them.
+	AutoActionLines bool `json:"auto_action_lines,omitempty"`
 	// ConsolePolicy is hello.programs.console_policy (agent-protocol v1.22
 	// item 1, api-v1 v1.51); absent = false. The host's root lets org owners
 	// and admins change edge, images and projects from the console.

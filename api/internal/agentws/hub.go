@@ -61,6 +61,9 @@ type Hub struct {
 	// deployHook evaluates the deploy problem after an auto action row
 	// (api-v1 v1.41); nil when unset.
 	deployHook DeployHook
+	// tailHook prepares auto action lines for storage (api-v1 v1.68); nil
+	// stores none.
+	tailHook TailHook
 	// upgradeHook settles agent upgrade rows (api-v1 v1.48); nil when unset.
 	upgradeHook UpgradeHook
 	// lateHook settles a deploy from a result no waiter took (api-v1 v1.50
@@ -339,8 +342,9 @@ func (h *Hub) agentConfig(ctx context.Context, hostID uuid.UUID) (configBody, er
 		})
 	}
 	// A host lookup failure still sends the checks. The flag stays omitted.
-	if host, err := h.st.GetHost(ctx, hostID); err == nil && host.Programs != nil && host.Programs.DockerHealth {
-		body.DockerHealth = true
+	if host, err := h.st.GetHost(ctx, hostID); err == nil && host.Programs != nil {
+		body.DockerHealth = host.Programs.DockerHealth
+		body.AutoActionLines = host.Programs.AutoActionLines
 	}
 	return body, nil
 }

@@ -107,6 +107,9 @@ type AutoAction struct {
 	Outcome string
 	Digest  *string
 	At      time.Time
+	// LogTail is the unhealthy container's redacted log tail (api-v1
+	// v1.68), stored in log_tail; nil stores none.
+	LogTail []string
 }
 
 // IsAutoOutcome reports the automatic deploy-row outcomes.

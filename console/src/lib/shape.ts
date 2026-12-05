@@ -1687,6 +1687,19 @@ export function parseRemovePayload(value: unknown): RemovePayload | null {
 	return status ? { kind: 'status', status } : null;
 }
 
+/**
+ * One stored deploy and its log tail (api-v1 v1.47 item 5): `lines` is null when the caller holds neither the
+ * logs nor the deploy action, `[]` when nothing was stored.
+ */
+export function parseImageDeployDetail(payload: unknown): { deploy: ImageDeploy; lines: string[] | null } | null {
+	if (!isRecord(payload)) return null;
+	const deploy = parseImageDeploy(payload.deploy);
+	if (!deploy) return null;
+	if (payload.lines == null) return { deploy, lines: null };
+	const lines = parseLogLines(payload.lines);
+	return lines ? { deploy, lines: lines.lines } : null;
+}
+
 export function parseImageDeployList(payload: unknown): { items: ImageDeploy[]; omitted: number } | null {
 	const page = parseListPayload(payload);
 	if (!page) return null;

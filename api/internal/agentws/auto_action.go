@@ -94,6 +94,7 @@ func (h *Hub) onAutoAction(ac *agentConn, f frame) error {
 		Outcome: outcome,
 		Digest:  digest,
 		At:      h.now(),
+		LogTail: h.autoTail(ac.parent, target.ProjectID, img, in.Lines),
 	})
 	if errors.Is(err, store.ErrAutoActionLimit) {
 		key := target.EntryID.String() + "/" + ac.hostID.String()

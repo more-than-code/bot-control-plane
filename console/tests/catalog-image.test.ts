@@ -827,6 +827,7 @@ describe('catalog images', { concurrency: false }, () => {
 					removeAction: '?/catalogRemove',
 					confirmAction: '?/catalogConfirm',
 					historyAction: '?/catalogDeploys',
+					logAction: '?/catalogDeployLog',
 					result: null
 				}
 			}).body;
@@ -940,6 +941,7 @@ describe('catalog images', { concurrency: false }, () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				result: {
 					name: 'web',
 					resultId: '00000000-0000-4000-8000-0000000000e9',
@@ -983,6 +985,7 @@ describe('catalog images', { concurrency: false }, () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				result: {
 					name: 'web',
 					resultId: '00000000-0000-4000-8000-0000000000ea',
@@ -1017,6 +1020,7 @@ describe('catalog images', { concurrency: false }, () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				result: {
 					name: 'web',
 					resultId: '00000000-0000-4000-8000-0000000000eb',
@@ -1051,6 +1055,7 @@ describe('catalog images', { concurrency: false }, () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				result: {
 					name: 'web',
 					resultId: '00000000-0000-4000-8000-0000000000ec',
@@ -1966,7 +1971,8 @@ describe('catalog images', { concurrency: false }, () => {
 			rollbackAction: '?/catalogRollback',
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
-			historyAction: '?/catalogDeploys'
+			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog'
 		};
 		const waiting = render(CatalogDeployForm, { props: { ...props, result: null } }).body;
 		assert.equal(waiting.includes('Loading history'), false);
@@ -2060,6 +2066,7 @@ describe('catalog images', { concurrency: false }, () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				result: {
 					name: 'web',
 					resultId: '00000000-0000-4000-8000-0000000000ed',
@@ -2232,6 +2239,7 @@ describe('catalog images', { concurrency: false }, () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				result: {
 					name: 'web',
 					resultId: '00000000-0000-4000-8000-0000000000f3',
@@ -2520,6 +2528,7 @@ describe('catalog images', { concurrency: false }, () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				result: null
 			}
 		}).body;
@@ -2547,7 +2556,8 @@ describe('catalog images', { concurrency: false }, () => {
 			rollbackAction: '?/catalogRollback',
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
-			historyAction: '?/catalogDeploys'
+			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog'
 		};
 		function buttons(html: string): string[] {
 			return [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map((match) => match[0]);
@@ -2661,7 +2671,8 @@ describe('catalog images', { concurrency: false }, () => {
 			rollbackAction: '?/catalogRollback',
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
-			historyAction: '?/catalogDeploys'
+			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog'
 		};
 		const html = render(CatalogDeployForm, {
 			props: {
@@ -3619,6 +3630,7 @@ describe('catalog images', { concurrency: false }, () => {
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
 			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog',
 			result: null
 		};
 		const blocked = render(CatalogDeployForm, { props: { ...props, entry: withFiles, hosts: [plainHost] } }).body;
@@ -3690,6 +3702,7 @@ describe('catalog images', { concurrency: false }, () => {
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
 			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog',
 			result: null
 		};
 		const reason = "This host's agent does not support log settings";

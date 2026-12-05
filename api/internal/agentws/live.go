@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/ingest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -100,6 +101,37 @@ func (h *Hub) SetEdgeHook(fn func(hostID uuid.UUID, hello bool)) {
 // DeployHook is called after a stored agent auto action, with the entry's
 // project, id and name and the host.
 type DeployHook func(ctx context.Context, projectID, entryID uuid.UUID, entry string, hostID uuid.UUID)
+
+// TailHook redacts an auto action's log lines with the entry's secret
+// values and caps them for storage (api-v1 v1.68 item 2). ok false means a
+// secret could not be opened: the lines are then not stored.
+type TailHook func(ctx context.Context, projectID uuid.UUID, img catalog.Image, lines []string) (tail []string, ok bool)
+
+// SetTailHook sets the function that prepares auto action lines for storage.
+// Without one, lines are not stored.
+func (h *Hub) SetTailHook(fn TailHook) {
+	h.mu.Lock()
+	h.tailHook = fn
+	h.mu.Unlock()
+}
+
+// autoTail is the stored tail of an auto action, or nil.
+func (h *Hub) autoTail(ctx context.Context, projectID uuid.UUID, img catalog.Image, lines []string) []string {
+	if len(lines) == 0 {
+		return nil
+	}
+	h.mu.Lock()
+	fn := h.tailHook
+	h.mu.Unlock()
+	if fn == nil {
+		return nil
+	}
+	tail, ok := fn(ctx, projectID, img, lines)
+	if !ok {
+		return nil
+	}
+	return tail
+}
 
 // SetDeployHook sets the function that evaluates the deploy problem after
 // an auto action is stored (api-v1 v1.41). It runs in its own goroutine so

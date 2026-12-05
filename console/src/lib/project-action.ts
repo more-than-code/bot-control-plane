@@ -103,6 +103,15 @@ export type CatalogPermissionsState = {
 	loaded: boolean;
 };
 
+/** The Deploy log view's answer: the row and its stored lines, or a message. `lines` null: no logs or deploy action. */
+export type DeployLogState = {
+	deployId: string;
+	hostId: string;
+	deploy: ImageDeploy | null;
+	lines: string[] | null;
+	message: string | null;
+};
+
 export type ProjectActionData = {
 	scope: ProjectScope;
 	/** Set by createToken and addMember. */
@@ -134,6 +143,8 @@ export type ProjectActionData = {
 	permissions?: CatalogPermissionsState;
 	imageEditor?: ImageEditorState;
 	imageDeploy?: ImageDeployState;
+	/** One stored deploy and its log tail for the Deploy log view (api-v1 v1.67). */
+	deployLog?: DeployLogState;
 	/** Names and key names only. Values are never included. */
 	catalogSets?: KnownSet[];
 	catalogSetsMessage?: string | null;

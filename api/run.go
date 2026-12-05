@@ -193,6 +193,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	hub.SetUpgradeHook(srv.UpgradeHook)
 	// api-v1 v1.50: a deploy result no waiter took settles its row from Postgres.
 	hub.SetLateHook(srv.LateResultHook)
+	hub.SetTailHook(srv.AutoTailHook)
 	go srv.RunAgentUpgrades(ctx)
 	if releases == nil {
 		log.Info("agent release check is off (BOT_API_AGENT_RELEASE_CHECK=off)")
