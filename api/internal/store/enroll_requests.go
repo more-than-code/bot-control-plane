@@ -75,6 +75,9 @@ type EnrollRequestStore interface {
 	// true. A user code already taken is ErrConflict; the caller retries
 	// with a new code.
 	OpenEnrollRequest(ctx context.Context, in EnrollRequest) (EnrollRequest, bool, error)
+	// EnrollRequestByHash returns the request with that secret hash, or
+	// ErrNotFound.
+	EnrollRequestByHash(ctx context.Context, hash []byte) (EnrollRequest, error)
 	// CountEnrollRequests is the number of requests created from addr at or
 	// after since, and the number pending and unexpired at now in all.
 	CountEnrollRequests(ctx context.Context, addr string, since, now time.Time) (fromAddr, pending int, err error)

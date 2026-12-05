@@ -57,6 +57,16 @@ func (m *Mem) CountEnrollRequests(_ context.Context, addr string, since, now tim
 	return fromAddr, pending, nil
 }
 
+func (m *Mem) EnrollRequestByHash(_ context.Context, hash []byte) (store.EnrollRequest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id, ok := m.enrollByHash[hashKey(hash)]
+	if !ok {
+		return store.EnrollRequest{}, store.ErrNotFound
+	}
+	return cloneEnrollRequest(m.enrollRequests[id]), nil
+}
+
 func (m *Mem) EnrollRequestByCode(_ context.Context, code string) (store.EnrollRequest, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -11,9 +11,11 @@ import (
 var errClosed = errors.New("closed")
 
 type frame struct {
-	V                int             `json:"v"`
-	Type             string          `json:"type"`
-	JoinToken        string          `json:"join_token"`
+	V         int    `json:"v"`
+	Type      string `json:"type"`
+	JoinToken string `json:"join_token"`
+	// RequestSecret is enroll_request (agent-protocol v1.30).
+	RequestSecret    string          `json:"request_secret"`
 	Hostname         string          `json:"hostname"`
 	AgentVersion     string          `json:"agent_version"`
 	OS               string          `json:"os"`
@@ -53,6 +55,18 @@ type enrolledFrame struct {
 	HostID       uuid.UUID `json:"host_id"`
 	CredentialID uuid.UUID `json:"credential_id"`
 	Credential   string    `json:"credential"`
+}
+
+// enrollPendingFrame answers an enroll_request still waiting for approval
+// (agent-protocol v1.30).
+type enrollPendingFrame struct {
+	V                       int    `json:"v"`
+	Type                    string `json:"type"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	ExpiresAt               string `json:"expires_at"`
+	Interval                int    `json:"interval"`
 }
 
 type helloOKFrame struct {

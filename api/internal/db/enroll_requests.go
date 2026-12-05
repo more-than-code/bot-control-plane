@@ -96,6 +96,10 @@ FROM app.enroll_requests
 	return fromAddr, pending, nil
 }
 
+func (d *DB) EnrollRequestByHash(ctx context.Context, hash []byte) (store.EnrollRequest, error) {
+	return scanEnrollRequest(d.pool.QueryRow(ctx, `SELECT `+enrollCols+` FROM app.enroll_requests WHERE secret_hash = $1`, hash))
+}
+
 func (d *DB) EnrollRequestByCode(ctx context.Context, code string) (store.EnrollRequest, error) {
 	return scanEnrollRequest(d.pool.QueryRow(ctx, `SELECT `+enrollCols+` FROM app.enroll_requests WHERE user_code = $1`, code))
 }

@@ -4,7 +4,9 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -79,6 +81,13 @@ type Config struct {
 	// serves the embedded console on the BOT_API_CONSOLE_ORIGIN host, with
 	// cookie sessions on /v1 there. Empty or off leaves it off.
 	ConsoleEmbed bool
+	// EnrollApprovalOff is BOT_API_ENROLL_APPROVAL=off (api-v1 v1.70): no
+	// enrol by approval; join tokens still work. Empty or on leaves it on
+	// when BOT_API_CONSOLE_ORIGIN is set (the approval page lives there).
+	EnrollApprovalOff bool
+	// EnrollRequestTTL is BOT_API_ENROLL_REQUEST_TTL in minutes, 5 to 60
+	// (default 15): how long an enrol request waits for approval.
+	EnrollRequestTTL time.Duration
 }
 
 const defaultIssuer = "https://accounts.google.com"
@@ -135,6 +144,16 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	cfg.AgentReleaseCheckOff = releaseCheck == "off"
 	consoleEmbed := strings.TrimSpace(getenv("BOT_API_CONSOLE_EMBED"))
 	cfg.ConsoleEmbed = consoleEmbed == "on"
+	enrollApproval := strings.TrimSpace(getenv("BOT_API_ENROLL_APPROVAL"))
+	cfg.EnrollApprovalOff = enrollApproval == "off"
+	cfg.EnrollRequestTTL = 15 * time.Minute
+	if v := strings.TrimSpace(getenv("BOT_API_ENROLL_REQUEST_TTL")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 5 || n > 60 {
+			return Config{}, fmt.Errorf("BOT_API_ENROLL_REQUEST_TTL must be minutes from 5 to 60")
+		}
+		cfg.EnrollRequestTTL = time.Duration(n) * time.Minute
+	}
 	if cfg.GoogleIssuer == "" {
 		cfg.GoogleIssuer = defaultIssuer
 	}
@@ -194,6 +213,10 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	// api-v1 v1.62.
 	if releaseCheck != "" && releaseCheck != "on" && releaseCheck != "off" {
 		return Config{}, fmt.Errorf("BOT_API_AGENT_RELEASE_CHECK must be on or off")
+	}
+	// api-v1 v1.70.
+	if enrollApproval != "" && enrollApproval != "on" && enrollApproval != "off" {
+		return Config{}, fmt.Errorf("BOT_API_ENROLL_APPROVAL must be empty, on or off")
 	}
 	// api-v1 v1.65.
 	if consoleEmbed != "" && consoleEmbed != "on" && consoleEmbed != "off" {

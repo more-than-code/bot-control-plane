@@ -66,6 +66,8 @@ type Hub struct {
 	// lateHook settles a deploy from a result no waiter took (api-v1 v1.50
 	// item 3); nil when unset.
 	lateHook LateHook
+	// enrollCfg is enrol by approval (agent-protocol v1.30).
+	enrollCfg EnrollConfig
 	// hooks counts deploy hook calls still running off the read loop.
 	hooks sync.WaitGroup
 }
