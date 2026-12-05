@@ -6,7 +6,7 @@ Deploybot is a control plane for your own hosts: Raspberry Pis, VPSs and cloud V
 
 Website: https://deploybot.dev/
 
-Hosted service: console at https://console.deploybot.dev, MCP server at https://mcp.deploybot.dev/mcp. Sign-in is with Google. The source is public on GitHub, and you can self-host it.
+Hosted service: console at https://console.deploybot.dev, MCP server at https://mcp.deploybot.dev/mcp, enrol server URL wss://api.deploybot.dev (the `--server` value for hosts). Sign-in is with Google. The source is public on GitHub, and you can self-host it.
 
 ## How the safety model works
 
@@ -29,7 +29,14 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 ## Connect an MCP client
 
 - [MCP server README](https://github.com/more-than-code/bot-control-plane/blob/main/mcp/README.md): the full tool reference, the OAuth sign-in, and `deploybot login` for clients without a browser.
-- Claude Code example: `claude mcp add --transport http deploybot https://mcp.deploybot.dev/mcp`. Any client with Streamable HTTP and OAuth can connect the same way; it discovers sign-in from `https://mcp.deploybot.dev/.well-known/oauth-protected-resource`.
+- Claude Code example: `claude mcp add --transport http deploybot https://mcp.deploybot.dev/mcp`.
+- Any other client with Streamable HTTP and OAuth connects natively, with no `mcp-remote` wrapper. In a JSON config (`mcpServers`, or `servers` in some clients):
+
+  ```json
+  { "mcpServers": { "deploybot": { "url": "https://mcp.deploybot.dev/mcp" } } }
+  ```
+
+  The client discovers sign-in from `https://mcp.deploybot.dev/.well-known/oauth-protected-resource`.
 
 ## MCP tools
 
@@ -49,8 +56,8 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 ## Add a host
 
 - The user needs a project in the console first. Hosts belong to the user's organization, and an org owner or admin gives each project metrics or deploy access to a host. Creating a project and creating a join token are console-only; there is no MCP tool for either, so tell the user before you prepare the host.
-- AI agents: follow "Enrol with an AI agent" in the install guide below. The user gives you access to the host (their SSH, a shell on the host, their cloud console, or commands they paste); you run the download, checks and install with the policy flags they agree to, then hand them the enrol command from the install output. The user creates the join token in the console, which gives them instructions for you that include the server URL; put exactly that URL into the enrol command, never a guessed one. The user types the token at the enrol prompt themselves. Never ask for, read or handle the join token.
-- [Install bot-agent](https://github.com/more-than-code/bot-agent/blob/main/docs/install.md): `install.sh`, enrolling with a one-time join token, the optional root runner for catalog entries, and the host allowlist (`/etc/bot-agent/runner.toml`).
+- AI agents: follow the [AI agent enrol runbook](https://github.com/more-than-code/bot-agent/blob/main/docs/enrol-agent.md), a short page with every step. Read the full install guide only for a section the runbook names. The user gives you access to the host (their SSH, a shell on the host, their cloud console, or commands they paste); you run the download, checks and install with the policy flags they agree to, then hand them the enrol command from the install output. For `--server`, use the URL from the console instructions the user gives you; if they have none and use the hosted service, use wss://api.deploybot.dev and ask them to check it matches the join token card. A self-hosted server has its own URL, shown in its console; never use a guessed one. The user types the token at the enrol prompt themselves. Never ask for, read or handle the join token.
+- [Install bot-agent](https://github.com/more-than-code/bot-agent/blob/main/docs/install.md): the full reference for people: `install.sh`, enrolling with a one-time join token, the optional root runner for catalog entries, and the host allowlist (`/etc/bot-agent/runner.toml`).
 - [bot-agent README](https://github.com/more-than-code/bot-agent/blob/main/README.md): what the agent collects, how it deploys images and programs, and health checks.
 
 ## Features

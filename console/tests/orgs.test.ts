@@ -44,6 +44,15 @@ describe('org parsing', () => {
 		assert.deepEqual(parseMe({ user: USER, projects: [good], orgs: 'x' })?.orgs, []);
 	});
 
+	test('parseMe keeps agent_server_url only when it is a safe server URL (api-v1 v1.71)', () => {
+		const base = { user: USER, projects: [], orgs: [] };
+		assert.equal(parseMe({ ...base, agent_server_url: 'wss://api.example/agent/v1/ws' })?.agentServerUrl, 'wss://api.example/agent/v1/ws');
+		assert.equal(parseMe(base)?.agentServerUrl, null);
+		for (const bad of ["wss://x/'; rm -rf /", 'https://api.example', 'wss://x/$(id)', 42]) {
+			assert.equal(parseMe({ ...base, agent_server_url: bad })?.agentServerUrl, null, String(bad));
+		}
+	});
+
 	test('a project carries org_id and via; a bad value drops it', () => {
 		const { org_id: _org, via: _via, ...older } = PROJECT;
 		assert.deepEqual([parseProject(older)?.org_id, parseProject(older)?.via], [null, 'member']);

@@ -19,7 +19,7 @@ export function agentPrompt(slug: string | null, server?: string | null): string
 	const flag = slug ?? '<project slug>';
 	return [
 		`Help me add a host to my Deploybot ${target}. Run the steps on <host> with the access I give you (my SSH, a shell on the host, my cloud console, or commands I paste).`,
-		'Follow https://deploybot.dev/llms.txt and the section "Enrol with an AI agent" in the bot-agent install guide it links.',
+		'Follow https://deploybot.dev/llms.txt and the AI agent enrol runbook it links.',
 		`Before you install, show me the install command and stop until I agree. If this host only runs catalog images, it uses the policy flags (--project ${flag}, the --image patterns, --enable).`,
 		enrol,
 		'Never ask for, read, or handle the join token.'
@@ -45,6 +45,19 @@ export const PLACEHOLDER_SERVER = '<your server URL>';
  */
 export function enrolCommand(server: string | null): string {
 	return `sudo ./install.sh enroll --server '${server ?? PLACEHOLDER_SERVER}' --runner${loopbackWs(server) ? ' --insecure-dev' : ''}`;
+}
+
+/** Placeholders for the ssh form: the console knows neither the host nor where the bundle was unpacked. */
+export const PLACEHOLDER_SSH_HOST = '<host>';
+export const PLACEHOLDER_BUNDLE_DIR = '<bundle dir>';
+
+/**
+ * The enrol command run from another machine over `ssh -t` (the prompt for the token needs a terminal).
+ * `server` was checked by `acceptedServerUrl` (no `$`, backticks or quotes), so it is safe in single quotes
+ * inside the double-quoted remote command.
+ */
+export function sshEnrolCommand(server: string | null): string {
+	return `ssh -t ${PLACEHOLDER_SSH_HOST} "${enrolCommand(server).replace('./install.sh', `${PLACEHOLDER_BUNDLE_DIR}/install.sh`)}"`;
 }
 
 /**

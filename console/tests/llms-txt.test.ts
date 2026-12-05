@@ -19,6 +19,11 @@ test('llms.txt links point at main, the latest release', () => {
 	assert.match(LLMS, /bot-agent\/blob\/main\/docs\/install\.md/);
 });
 
+test('llms.txt sends AI agents to the short enrol runbook and gives a generic Streamable HTTP config', () => {
+	assert.ok(LLMS.includes('https://github.com/more-than-code/bot-agent/blob/main/docs/enrol-agent.md'));
+	assert.ok(LLMS.includes('{ "mcpServers": { "deploybot": { "url": "https://mcp.deploybot.dev/mcp" } } }'));
+});
+
 test('llms.txt links the server parts in bot-control-plane, not the retired repos', () => {
 	for (const path of ['README.md', 'api/README.md', 'mcp/README.md', 'console/README.md', 'docs/contracts/api-v1.md']) {
 		assert.ok(LLMS.includes(`https://github.com/more-than-code/bot-control-plane/blob/main/${path}`), path);
