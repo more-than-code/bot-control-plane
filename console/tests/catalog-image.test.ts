@@ -1292,7 +1292,7 @@ describe('catalog images', { concurrency: false }, () => {
 			if (path === `/v1/projects/${PROJECT.id}`) return envelope({ ...PROJECT, role: 'admin' });
 			if (path === `/v1/projects/${PROJECT.id}/hosts`) return envelope({ items: [host()], next_cursor: null });
 			if (path === `/v1/projects/${PROJECT.id}/members`) return envelope({ items: [], next_cursor: null });
-			if (path.endsWith('/join-tokens') || path.endsWith('/invites')) return envelope({ items: [], next_cursor: null });
+			if (path.endsWith('/invites')) return envelope({ items: [], next_cursor: null });
 			if (path === `/v1/projects/${PROJECT.id}/env-sets`) {
 				return envelope({
 					items: [{ name: 'app', keys: [{ key: 'API_TOKEN', is_secret: true, value: SECRET }], updated_at: '2026-10-14T00:00:00Z', updated_by: USER.id }]
@@ -1708,10 +1708,6 @@ describe('catalog images', { concurrency: false }, () => {
 			membersOmitted: 0,
 			membersTruncated: false,
 			membersMessage: null,
-			tokens: [],
-			tokensOmitted: 0,
-			tokensTruncated: false,
-			tokensMessage: null,
 			invites: [],
 			invitesOmitted: 0,
 			invitesTruncated: false,

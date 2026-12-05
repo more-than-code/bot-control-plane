@@ -1,6 +1,6 @@
 # Add a host by approval only (console, docs, llms.txt)
 
-Rev 1, 2026-12-05. Draft, waiting for Joe's approval. Defect Drainer `DEF-20261205-make-approval-enrolment-the-only-way-to-37c3` (requirement). Tier 3: a user-visible flow. Reverses decision D1 of `docs/spec-host-enroll-approve.md` ("join tokens kept") for the console and the docs.
+Rev 1, 2026-12-05. Approved by Joe 2026-12-05 (decision card: "Approve: hide tokens now", D1 = a). Defect Drainer `DEF-20261205-make-approval-enrolment-the-only-way-to-37c3` (requirement). Tier 3: a user-visible flow. Reverses decision D1 of `docs/spec-host-enroll-approve.md` ("join tokens kept") for the console and the docs.
 
 ## Problem
 

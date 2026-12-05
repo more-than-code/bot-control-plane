@@ -11,7 +11,7 @@ import { actions as projectActions, load as projectLoad } from '../src/lib/proje
 import { buttonVariants } from '../src/lib/components/ui/button/index.ts';
 import { cn } from '../src/lib/utils.ts';
 import { actions as hostActions } from '../src/lib/host-page.ts';
-import { containsToken, envelope, fakeEvent, installFetch, JOIN, meEnvelope, ORG, PROJECT, TOKEN, USER, runClientAction, runLayoutLoad, runPageLoad, type FetchCall } from './harness.ts';
+import { containsToken, envelope, fakeEvent, installFetch, meEnvelope, ORG, PROJECT, TOKEN, USER, runClientAction, runLayoutLoad, runPageLoad } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry } from './copies.ts';
 
 const originalFetch = globalThis.fetch;
@@ -115,38 +115,6 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.ok(listed);
 		assert.equal(listed.projects[0]?.name, 'Lab');
 		assert.equal(containsToken(listed), false);
-
-		installFetch((call: FetchCall) => {
-			if (call.method === 'POST' && call.url.pathname.endsWith('/join-tokens')) {
-				return envelope({
-					id: '00000000-0000-4000-8000-0000000000d2',
-					token: JOIN,
-					install_command: `printf '%s' '${JOIN}' | sudo -u bot-agent bot-agent init --server 'wss://api.example/${TOKEN}' --join-token-stdin`
-				});
-			}
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		const created = await projectActions.createToken(
-			fakeEvent({
-				url: `http://console.example/projects/${PROJECT.id}?tab=hosts`,
-				session: TOKEN,
-				user: USER,
-				projects: [PROJECT],
-				params: { id: PROJECT.id },
-				form: { host_name_hint: '', expires_in_sec: '' }
-			}).event as never
-		);
-		assert.equal(isRedirect(created), false);
-		assert.equal(isActionFailure(created), false);
-		if (!created || isRedirect(created) || isActionFailure(created)) {
-			assert.fail('expected the join token result');
-		}
-		assert.equal(created.created?.token, JOIN);
-		assert.equal(created.created?.server, 'wss://api.example/[redacted]');
-		assert.equal(created.message, null);
-		assert.equal(JSON.stringify(created).includes('install_command'), false);
-		assert.equal(containsToken(created), false);
-		assert.equal(containsToken(created, JOIN), true);
 	});
 
 	test('a lower payload role hides admin fetches, and a row without health checks does not crash the services page', async () => {
@@ -218,40 +186,6 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(services.copies.api?.[0]?.name, 'api');
 		assert.equal(services.copies.api?.[0]?.checksMessage, 'Health checks need API v1.18 or later.');
 		assert.equal(containsToken(services), false);
-	});
-
-	test('join-token create sends only the fields that were filled in', async () => {
-		const calls = installFetch(() => envelope({ token: JOIN, install_command: 'sudo init' }));
-		await projectActions.createToken(
-			fakeEvent({
-				url: `http://console.example/projects/${PROJECT.id}`,
-				session: TOKEN,
-				user: USER,
-				projects: [PROJECT],
-				params: { id: PROJECT.id },
-				form: { host_name_hint: 'pi1', expires_in_sec: '3600' }
-			}).event as never
-		);
-		assert.equal(calls[0]?.url.pathname, `/v1/orgs/${PROJECT.org_id}/join-tokens`);
-		assert.equal(
-			calls[0]?.body,
-			JSON.stringify({ grant: { project_id: PROJECT.id, level: 'deploy' }, host_name_hint: 'pi1', expires_in_sec: 3600 })
-		);
-
-		// A project with no org in the session cannot make a token; nothing is sent.
-		const none = installFetch(() => envelope(null, 500, 'error', 'unexpected'));
-		const refused = await projectActions.createToken(
-			fakeEvent({
-				url: `http://console.example/projects/${PROJECT.id}`,
-				session: TOKEN,
-				user: USER,
-				projects: [{ ...PROJECT, org_id: null }],
-				params: { id: PROJECT.id },
-				form: { host_name_hint: 'pi1', expires_in_sec: '3600' }
-			}).event as never
-		);
-		assert.equal(isActionFailure(refused), true);
-		assert.equal(none.length, 0);
 	});
 
 	test('delete requires the freshly loaded project name', async () => {
@@ -429,171 +363,38 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(merged.includes('min-w-0'), true);
 	});
 
-	test('the old tokens tab lands on Hosts, the org admin Hosts tab lists org tokens, and create shows a token once', async () => {
+	test('the old tokens tab lands on Hosts, and no Hosts tab reads join tokens', async () => {
 		const admin = { ...PROJECT, role: 'admin' as const };
-		const row = {
-			id: '00000000-0000-4000-8000-0000000000d1',
-			host_name_hint: 'pi1',
-			created_by: USER.id,
-			created_at: '2026-10-13T00:00:00Z',
-			expires_at: null,
-			used_at: null,
-			used_by_host_id: null,
-			revoked_at: null,
-			token: JOIN
-		};
-		const calls = installFetch((call) => {
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope(admin);
-			if (call.url.pathname.endsWith('/hosts')) return envelope({ items: [], next_cursor: null });
-			if (call.url.pathname.endsWith('/members')) return envelope({ items: [], next_cursor: null });
-			if (call.url.pathname.endsWith('/join-tokens')) return envelope({ items: [row], next_cursor: null });
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		const loaded = pageData(await projectLoad(
-			fakeEvent({
-				url: `http://console.example/projects/${PROJECT.id}?tab=tokens`,
-				session: TOKEN,
-				user: USER,
-				projects: [admin],
-				params: { id: PROJECT.id }
-			}).event as never
-		));
-		// A project admin who is not an org admin: no tokens are read (they belong to the org).
-		assert.equal(loaded.tab, 'hosts');
-		assert.equal(loaded.canAdmin, true);
-		assert.equal(loaded.canOrgAdmin, false);
-		assert.equal(loaded.tokens.length, 0);
-		assert.equal(calls.some((call) => call.url.pathname.endsWith('/join-tokens')), false);
-		assert.equal(containsToken(loaded, JOIN), false);
-
-		// An org admin's Hosts tab lists the org's join tokens, to see when the created one is used.
-		const hostsCalls = installFetch((call) => {
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope(admin);
-			if (call.url.pathname.endsWith('/hosts')) return envelope({ items: [], next_cursor: null });
-			if (call.url.pathname.endsWith('/join-tokens')) return envelope({ items: [row], next_cursor: null });
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		const hostsTab = pageData(await projectLoad(
-			fakeEvent({
-				url: `http://console.example/projects/${PROJECT.id}?tab=hosts`,
-				session: TOKEN,
-				user: USER,
-				projects: [admin],
-				orgs: [ORG],
-				params: { id: PROJECT.id }
-			}).event as never
-		));
-		assert.equal(hostsTab.tab, 'hosts');
-		assert.equal(hostsTab.canOrgAdmin, true);
-		assert.equal(hostsTab.tokens.length, 1);
-		assert.equal(hostsCalls.some((call) => call.url.pathname === `/v1/orgs/${ORG.id}/join-tokens`), true);
-		assert.equal(containsToken(hostsTab, JOIN), false);
-
-		const command = `printf '%s' '${JOIN}' | sudo -u bot-agent bot-agent init --server 'wss://api.example/agent' --join-token-stdin`;
-		const hostile = `${command}; rm -rf / ${TOKEN}`;
-		const other = 'bbbbbbbbbbbbbbbb';
-		const mismatched = `printf '%s' '${other}' | sudo -u bot-agent bot-agent init --server 'wss://api.example/agent' --join-token-stdin`;
-		const substitution = `printf '%s' '${JOIN}' | sudo -u bot-agent bot-agent init --server 'wss://api.example/$(id)' --join-token-stdin`;
-		const oldStyle = `sudo -u bot-agent bot-agent init --server 'wss://api.example/agent' --join-token '${JOIN}'`;
-		const issued = [
-			{ id: row.id, token: JOIN, install_command: command },
-			{ id: row.id, token: JOIN, install_command: hostile },
-			{ id: row.id, token: JOIN, install_command: mismatched },
-			{ id: row.id, token: JOIN, install_command: substitution },
-			{ id: row.id, token: JOIN, install_command: oldStyle },
-			{ id: row.id, token: 'aaaaaaaaaaaaaaa', install_command: command }
-		];
-		let step = 0;
-		installFetch((call) => {
-			assert.equal(call.method, 'POST');
-			// api-v1 v1.24: an org token that grants this project deploy.
-			assert.equal(call.url.pathname, `/v1/orgs/${PROJECT.org_id}/join-tokens`);
-			assert.deepEqual(JSON.parse(String(call.body)).grant, { project_id: PROJECT.id, level: 'deploy' });
-			const body = issued[step];
-			step += 1;
-			return envelope(body);
-		});
-		async function create() {
-			return projectActions.createToken(
+		for (const [query, orgs] of [
+			['?tab=tokens', []],
+			['?tab=hosts', [ORG]]
+		] as const) {
+			const calls = installFetch((call) => {
+				if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope(admin);
+				if (call.url.pathname.endsWith('/hosts')) return envelope({ items: [], next_cursor: null });
+				if (call.url.pathname.endsWith('/members')) return envelope({ items: [], next_cursor: null });
+				return envelope(null, 500, 'error', 'unexpected');
+			});
+			const loaded = pageData(await projectLoad(
 				fakeEvent({
-					url: `http://console.example/projects/${PROJECT.id}?tab=hosts`,
+					url: `http://console.example/projects/${PROJECT.id}${query}`,
 					session: TOKEN,
 					user: USER,
 					projects: [admin],
-					params: { id: PROJECT.id },
-					form: { host_name_hint: '', expires_in_sec: '' }
+					orgs: [...orgs],
+					params: { id: PROJECT.id }
 				}).event as never
-			);
+			));
+			assert.equal(loaded.tab, 'hosts', query);
+			assert.equal(loaded.canOrgAdmin, orgs.length > 0, query);
+			assert.equal(calls.some((call) => call.url.pathname.includes('/join-tokens')), false, query);
 		}
-		const shown = await create();
-		assert.equal(isRedirect(shown), false);
-		assert.equal(isActionFailure(shown), false);
-		if (!shown || isRedirect(shown) || isActionFailure(shown)) assert.fail('expected the join token');
-		assert.equal(shown.scope, 'hosts');
-		assert.equal(shown.created?.token, JOIN);
-		assert.equal(shown.created?.id, row.id);
-		assert.equal(shown.created?.server, 'wss://api.example/agent');
-		assert.equal(shown.message, null);
-		assert.equal(JSON.stringify(shown).includes('install_command'), false);
-		assert.equal(JSON.stringify(shown).split(JOIN).length - 1, 1);
-
-		const hidden = await create();
-		if (!hidden || isRedirect(hidden) || isActionFailure(hidden)) assert.fail('expected the join token');
-		assert.equal(hidden.created?.token, JOIN);
-		assert.equal(hidden.created?.server, null);
-		assert.equal(hidden.message, 'Server URL not shown: unexpected format');
-		assert.equal(JSON.stringify(hidden).includes('rm -rf'), false);
-		assert.equal(containsToken(hidden), false);
-
-		const mismatch = await create();
-		if (!mismatch || isRedirect(mismatch) || isActionFailure(mismatch)) assert.fail('expected the join token');
-		assert.equal(mismatch.created?.server, null);
-		assert.equal(mismatch.message, 'Server URL not shown: unexpected format');
-		assert.equal(JSON.stringify(mismatch).includes(other), false);
-
-		const substituted = await create();
-		if (!substituted || isRedirect(substituted) || isActionFailure(substituted)) assert.fail('expected the join token');
-		assert.equal(substituted.created?.server, null);
-		assert.equal(substituted.message, 'Server URL not shown: unexpected format');
-		assert.equal(JSON.stringify(substituted).includes('$('), false);
-
-		const legacy = await create();
-		if (!legacy || isRedirect(legacy) || isActionFailure(legacy)) assert.fail('expected the join token');
-		assert.equal(legacy.created?.server, null);
-		assert.equal(legacy.message, 'Server URL not shown: unexpected format');
-		assert.equal(JSON.stringify(legacy).includes('--join-token '), false);
-
-		const rejected = await create();
-		assert.equal(isActionFailure(rejected), true);
-		if (!isActionFailure(rejected)) return;
-		assert.equal(rejected.status, 502);
-		assert.equal(JSON.stringify(rejected.data).includes('aaaaaaaaaaaaaaa'), false);
-
-		installFetch((call) => {
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope(admin);
-			if (call.url.pathname.endsWith('/join-tokens')) return envelope({ items: [row], next_cursor: null });
-			return envelope({ items: [], next_cursor: null });
-		});
-		const again = pageData(await projectLoad(
-			fakeEvent({
-				url: `http://console.example/projects/${PROJECT.id}?tab=tokens`,
-				session: TOKEN,
-				user: USER,
-				projects: [admin],
-				params: { id: PROJECT.id }
-			}).event as never
-		));
-		assert.equal(containsToken(again, JOIN), false);
-		const addHost = ['AddHostSection.svelte', 'JoinTokenResult.svelte']
+		const addHost = ['AddHostSection.svelte', 'AddHostGuide.svelte']
 			.map((name) => readFileSync(new URL(`../src/lib/components/${name}`, import.meta.url), 'utf8'))
 			.join('\n');
 		assert.equal(addHost.includes('install_command'), false);
-		assert.equal(addHost.includes('Copy install command'), false);
-		assert.match(addHost, /Copy token/);
+		assert.doesNotMatch(addHost, /Copy token|join token|createToken/i);
 		assert.match(addHost, /Copy enrol command/);
-		const tokensPage = readFileSync(new URL('../src/routes/orgs/[id]/TokensSection.svelte', import.meta.url), 'utf8');
-		assert.equal(tokensPage.includes('created.token'), false);
-		assert.equal(tokensPage.includes('createToken'), false);
 	});
 
 	test('device load, approve, deny, a mismatched code, and an expired status', async () => {

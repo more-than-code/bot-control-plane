@@ -8,7 +8,7 @@ import { render } from 'svelte/server';
 import { isCatalogHost } from '../src/lib/catalog.ts';
 import { orgTabOf } from '../src/lib/org-view.ts';
 import { uiOrgRole } from '../src/lib/roles.ts';
-import { parseHost, parseJoinGrant } from '../src/lib/shape.ts';
+import { parseHost } from '../src/lib/shape.ts';
 import RootLayout from '../src/routes/+layout.svelte';
 import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import OrgPage from '../src/routes/orgs/[id]/+page.svelte';
@@ -78,14 +78,9 @@ describe('roles and parsing (items 22, 28, 33)', () => {
 		assert.equal(uiOrgRole('admin', null), 'admin');
 		assert.equal(uiOrgRole(null, null), null);
 		assert.equal(orgTabOf('tokens', false), 'projects');
+		// The old Join tokens tab opens Hosts for an admin.
+		assert.equal(orgTabOf('tokens', true), 'hosts');
 		assert.equal(orgTabOf('settings', false), 'projects');
-	});
-
-	test('parseJoinGrant refuses a non-object or a bad project id', () => {
-		assert.equal(parseJoinGrant('deploy'), undefined);
-		assert.equal(parseJoinGrant(['x']), undefined);
-		assert.equal(parseJoinGrant({ project_id: 'nope', level: 'deploy' }), undefined);
-		assert.equal(parseJoinGrant(undefined), null);
 	});
 
 	test('parseHost access: not an array or over the cap fails the host; a bad row is dropped', () => {
@@ -193,12 +188,10 @@ describe('actions (items 29, 31, 32)', { concurrency: false }, () => {
 			['setAccess project', () => orgActions.setAccess(orgEvent(org, { host_id: HOST_ID, project_id: 'x', level: 'deploy' }))],
 			['removeAccess host', () => orgActions.removeAccess(orgEvent(org, { host_id: 'x', project_id: PROJECT.id }))],
 			['removeAccess project', () => orgActions.removeAccess(orgEvent(org, { host_id: HOST_ID, project_id: 'x' }))],
-			['createToken grant', () => orgActions.createToken(orgEvent(org, { grant_project_id: 'x', grant_level: 'deploy' }))],
 			['changeRole user', () => orgActions.changeRole(orgEvent(org, { user_id: 'x', role: 'admin' }))],
 			['changeRole role', () => orgActions.changeRole(orgEvent(org, { user_id: MEMBER_ID, role: 'owner' }))],
 			['removeMember user', () => orgActions.removeMember(orgEvent(org, { user_id: 'x' }))],
 			['transfer user', () => orgActions.transfer(orgEvent(org, { user_id: 'x' }))],
-			['revokeToken', () => orgActions.revokeToken(orgEvent(org, { token_id: 'x' }))],
 			['revokeCredential', () => orgActions.revokeCredential(orgEvent(org, { host_id: 'x' }))],
 			['addMember role', () => orgActions.addMember(orgEvent(org, { email: 'a@example.com', role: 'owner' }))],
 			['addMember email', () => orgActions.addMember(orgEvent(org, { email: 'not-an-email', role: 'member' }))],
@@ -274,13 +267,6 @@ describe('actions (items 29, 31, 32)', { concurrency: false }, () => {
 		assert.equal(transfer[0]?.url.pathname, `/v1/orgs/${ORG.id}/transfer-ownership`);
 		assert.equal(transfer[0]?.body, JSON.stringify({ user_id: MEMBER_ID }));
 
-		const token = installFetch(() => envelope(null));
-		await assert.rejects(
-			async () => orgActions.revokeToken(orgEvent(`http://console.example/orgs/${ORG.id}?tab=tokens`, { token_id: MEMBER_ID })),
-			redirectTo(`/orgs/${ORG.id}?tab=tokens`)
-		);
-		assert.equal(token[0]?.url.pathname, `/v1/orgs/${ORG.id}/join-tokens/${MEMBER_ID}`);
-
 		const rename = installFetch(() => envelope(null));
 		await assert.rejects(
 			async () => orgActions.rename(orgEvent(`http://console.example/orgs/${ORG.id}?tab=settings`, { name: 'Lab Org' })),
@@ -337,15 +323,16 @@ describe('rendered visibility (item 30)', () => {
 			userId: USER.id,
 			projects: list,
 			hosts: list,
-			members: list,
-			tokens: list
+			members: list
 		});
 		const member = render(OrgPage, { props: { data: data(false) as never, form: null } }).body;
 		assert.equal(member.includes('?tab=hosts'), false);
 		assert.equal(member.includes('?tab=settings'), false);
 		assert.equal(member.includes('?tab=members'), true);
 		const admin = render(OrgPage, { props: { data: data(true) as never, form: null } }).body;
-		for (const tab of ['hosts', 'tokens', 'settings']) assert.equal(admin.includes(`?tab=${tab}`), true, tab);
+		for (const tab of ['hosts', 'settings']) assert.equal(admin.includes(`?tab=${tab}`), true, tab);
+		assert.equal(admin.includes('?tab=tokens'), false);
+		assert.equal(admin.includes('Join tokens'), false);
 
 		const settings = (canOwner: boolean) => render(OrgSettingsSection, { props: { org: ORG, canOwner, message: null } }).body;
 		assert.equal(settings(true).includes('Delete organization'), true);

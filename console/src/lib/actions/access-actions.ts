@@ -5,11 +5,11 @@ import { ApiError, actionFailure, apiFetch } from '$lib/request-api';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
-import { cleanExpiry, cleanHint, isUuid } from '$lib/validate';
+import { isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
 
 /**
- * Host access and credential writes and the join-token body (api-v1 v1.24 item 3), shared by the host page,
+ * Host access and credential writes (api-v1 v1.24 item 3), shared by the host page,
  * the org page and the project Hosts tab ("Leave"). Every access form posts `host_id` and `project_id`; the API
  * decides who may do it.
  */
@@ -93,21 +93,4 @@ export function revokeCredentialAction(scope: string) {
 		}
 		redirect(303, backTo(event.url));
 	};
-}
-
-export type JoinGrantBody = { project_id: string; level: AccessLevel };
-export type JoinTokenBody = { host_name_hint?: string; expires_in_sec?: number; grant?: JoinGrantBody };
-
-/** `POST /v1/orgs/{id}/join-tokens` body from the Add a host form: the optional hint and expiry, and `grant` when given. */
-export function buildJoinTokenBody(form: FormData, grant: JoinGrantBody | null): { ok: true; body: JoinTokenBody } | { ok: false; message: string } {
-	const hintText = formText(form, 'host_name_hint');
-	const hint = hintText.trim() ? cleanHint(hintText) : null;
-	if (hintText.trim() && !hint) return { ok: false, message: 'Host name hint must be 1–80 characters.' };
-	const expiry = cleanExpiry(formText(form, 'expires_in_sec'));
-	if (!expiry.ok) return { ok: false, message: 'Expiry must be between 300 and 604800 seconds, or blank.' };
-	const body: JoinTokenBody = {};
-	if (grant) body.grant = grant;
-	if (hint) body.host_name_hint = hint;
-	if (expiry.seconds != null) body.expires_in_sec = expiry.seconds;
-	return { ok: true, body };
 }

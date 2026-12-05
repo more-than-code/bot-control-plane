@@ -3,13 +3,12 @@ import { test } from 'node:test';
 import { render } from 'svelte/server';
 import Tabs from '../src/lib/components/Tabs.svelte';
 
-// The project strip (no Join tokens since api-v1 v1.24) and the org strip's Projects and Join tokens tabs.
+// The project strip and the org strip's Projects tab.
 const items = [
 	{ key: 'projects', label: 'Projects', href: '/orgs/home?tab=projects' },
 	{ key: 'hosts', label: 'Hosts', href: '/projects/lab?tab=hosts' },
 	{ key: 'catalog', label: 'Catalog & services', href: '/projects/lab?tab=catalog' },
 	{ key: 'members', label: 'Members', href: '/projects/lab?tab=members' },
-	{ key: 'tokens', label: 'Join tokens', href: '/orgs/home?tab=tokens' },
 	{ key: 'settings', label: 'Settings', href: '/projects/lab?tab=settings' }
 ];
 
@@ -20,7 +19,6 @@ test('each project section tab shows an icon after its label', () => {
 		['Hosts', 'lucide-server'],
 		['Catalog &amp; services', 'lucide-library'],
 		['Members', 'lucide-users'],
-		['Join tokens', 'lucide-key-round'],
 		['Settings', 'lucide-settings']
 	] as const;
 	for (const [label, icon] of icons) {

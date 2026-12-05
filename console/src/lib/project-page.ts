@@ -1,5 +1,5 @@
 import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
-import type { CatalogEntry, EnvSet, Host, Invite, JoinToken, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
+import type { CatalogEntry, EnvSet, Host, Invite, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
 import { catalogForCaller } from '$lib/catalog';
 import { COPIES_CAPPED_NOTE, COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies, STATUS_READ_LIMIT } from '$lib/catalog-copies';
 import {
@@ -79,17 +79,15 @@ import { catalogImageVersionDelete, catalogImageVersions } from '$lib/actions/im
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { isOrgAdmin, roleAtLeast, uiRole } from '$lib/roles';
-import { buildJoinTokenBody, removeAccessAction, revokeCredentialAction } from '$lib/actions/access-actions';
+import { removeAccessAction, revokeCredentialAction } from '$lib/actions/access-actions';
 import {
 	isRecord,
 	parseCatalogList,
 	parseCreatedInvite,
-	parseCreatedJoin,
 	parseHealthChecks,
 	parseHost,
 	parseImageStatus,
 	parseInvite,
-	parseJoinToken,
 	parseMember,
 	parseProbe,
 	parseProject,
@@ -115,7 +113,7 @@ function tabOf(value: string | null, canAdmin: boolean): ProjectScope {
 	if (value === 'members') return 'members';
 	// `services` is the old Services tab, now part of Catalog & services.
 	if (value === 'catalog' || value === 'services') return 'catalog';
-	// Anything else lands on Hosts, including an old `?tab=tokens` link: join tokens moved to the org (api-v1 v1.24).
+	// Anything else lands on Hosts, including an old `?tab=tokens` link.
 	return 'hosts';
 }
 
@@ -327,8 +325,6 @@ const empty = {
 	membersTruncated: false,
 	membersMessage: null as string | null,
 	canOrgAdmin: false,
-	tokens: [] as JoinToken[],
-	tokensMessage: null as string | null,
 	invites: [] as Invite[],
 	invitesOmitted: 0,
 	invitesTruncated: false,
@@ -353,13 +349,12 @@ const empty = {
  * `routes/projects/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
  * `connectGitHub` keeps its return target ($lib/github-return) for the GitHub callback page (§12 A2, PR 6c).
  */
-export const load = async (event: RequestEvent & { depends(...deps: `${string}:${string}`[]): void }) => {
+export const load = async (event: RequestEvent) => {
 	requireUser(event);
 	// Old Services tab links (bookmarks, other pages) land on Catalog & services with their params mapped.
 	const legacy = servicesTabTarget(event.url);
 	if (legacy && event.request.method === 'GET') redirect(303, legacy);
 	// The Hosts tab's created-token card polls this key while it waits for the new host.
-	if (tabOf(event.url.searchParams.get('tab'), true) === 'hosts') event.depends('project:enrol');
 	const id = projectId(event.params);
 	let project;
 	try {
@@ -375,7 +370,7 @@ export const load = async (event: RequestEvent & { depends(...deps: `${string}:$
 	const canAdmin = roleAtLeast(role, 'admin');
 	const canOwner = roleAtLeast(role, 'owner');
 	const tab = tabOf(event.url.searchParams.get('tab'), canAdmin);
-	// Hosts and join tokens belong to the org: only its owners and admins add hosts or revoke credentials.
+	// Hosts belong to the org: only its owners and admins add hosts or revoke credentials.
 	const orgId = project.org_id;
 	const canOrgAdmin = isOrgAdmin(event.locals.orgs, orgId);
 
@@ -397,11 +392,9 @@ export const load = async (event: RequestEvent & { depends(...deps: `${string}:$
 						: noCopies
 				)
 			: Promise.resolve(noCopies);
-	const [hostList, memberList, tokenList, inviteList, copiesData, catalogLoad, settings] = await Promise.all([
+	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings] = await Promise.all([
 		hostsLoad,
 		tab === 'members' || tab === 'catalog' ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
-		// The Hosts tab reads the org's tokens only to see whether a newly created token was used.
-		tab === 'hosts' && canOrgAdmin && orgId ? loadList(event, `/v1/orgs/${orgId}/join-tokens`, parseJoinToken) : emptyList<JoinToken>(),
 		tab === 'members' && canAdmin ? loadList(event, `/v1/projects/${id}/invites`, parseInvite) : emptyList<Invite>(),
 		copiesLoad,
 		catalogRead,
@@ -416,8 +409,6 @@ export const load = async (event: RequestEvent & { depends(...deps: `${string}:$
 	const membersOmitted = memberList.omitted;
 	const membersTruncated = memberList.truncated;
 	const membersMessage = memberList.message;
-	const tokens = tokenList.items;
-	const tokensMessage = tokenList.message;
 	const invites = inviteList.items;
 	const invitesOmitted = inviteList.omitted;
 	const invitesTruncated = inviteList.truncated;
@@ -455,8 +446,6 @@ export const load = async (event: RequestEvent & { depends(...deps: `${string}:$
 			membersOmitted,
 			membersTruncated,
 			membersMessage,
-			tokens,
-			tokensMessage,
 			invites,
 			invitesOmitted,
 			invitesTruncated,
@@ -808,35 +797,6 @@ export const actions: Record<string, Action> = {
 			redirect(303, backTo(event.url));
 		} catch (err) {
 			return actionFailure(event, err, 'members');
-		}
-	},
-
-	createToken: async (event: RequestEvent) => {
-		requireUser(event);
-		const id = projectId(event.params);
-		// The token belongs to the project's org and grants this project deploy (api-v1 v1.24 item 3).
-		const orgId = event.locals.projects.find((item) => item.id === id)?.org_id ?? null;
-		if (!orgId) return invalid(event, 'hosts', 'This project has no organization. Ask an org admin to add a host.', 'createToken');
-		const built = buildJoinTokenBody(await event.request.formData(), { project_id: id, level: 'deploy' });
-		if (!built.ok) return invalid(event, 'hosts', built.message, 'createToken');
-		const body = built.body;
-		try {
-			const created = parseCreatedJoin(
-				await apiFetch(event, `/v1/orgs/${orgId}/join-tokens`, {
-					method: 'POST',
-					body: JSON.stringify(body)
-				})
-			);
-			if (!created) return fail(502, present(event, { scope: 'hosts', field: 'createToken' as const, message: 'The API returned an unexpected response.' }));
-			// Stay on this response so the plaintext token is shown once. A reload is a GET and drops it.
-			return present(event, {
-				scope: 'hosts' as const,
-				field: 'createToken' as const,
-				created,
-				message: created.server ? null : 'Server URL not shown: unexpected format'
-			});
-		} catch (err) {
-			return actionFailure(event, err, 'hosts', 'createToken');
 		}
 	},
 

@@ -2,7 +2,6 @@ import type {
 	CatalogGrant,
 	CatalogPreview,
 	CatalogRestart,
-	CreatedJoin,
 	ImageDeploy,
 	ImageLogs,
 	ImageStatus,
@@ -21,7 +20,7 @@ import type { HostPolicySnippet, ImageAccessResult, Readiness } from '$lib/setti
 export type ProjectScope = 'hosts' | 'catalog' | 'members' | 'settings';
 
 /** The dialog form an action result belongs to. Its message shows in that dialog, not on the page. */
-export type ActionField = 'createToken' | 'addMember';
+export type ActionField = 'addMember';
 
 /** Catalog actions on a copy row. A container's status is the row's badge tooltip, not an action. */
 export type CatalogRunKind = 'run' | 'stop' | 'restart' | 'logs';
@@ -114,11 +113,10 @@ export type DeployLogState = {
 
 export type ProjectActionData = {
 	scope: ProjectScope;
-	/** Set by createToken and addMember. */
+	/** Set by addMember. */
 	field?: ActionField;
 	message?: string;
 	confirmHostId?: string;
-	created?: CreatedJoin;
 	probe?: ProbeView;
 	probeServiceId?: string;
 	/** Set when the probe was the editor's unsaved row, not a saved check id. */

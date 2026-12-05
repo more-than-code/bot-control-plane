@@ -322,7 +322,7 @@ describe('project invite links', { concurrency: false }, () => {
 				assert.equal(call.url.searchParams.has('token'), false);
 				return envelope({ items: [{ ...inviteRow(), token: INVITE, url: INVITE_URL }], next_cursor: null });
 			}
-			if (call.url.pathname.endsWith('/hosts') || call.url.pathname.endsWith('/members') || call.url.pathname.endsWith('/join-tokens')) {
+			if (call.url.pathname.endsWith('/hosts') || call.url.pathname.endsWith('/members')) {
 				return envelope({ items: [], next_cursor: null });
 			}
 			return envelope(null, 500, 'error', 'unexpected');
