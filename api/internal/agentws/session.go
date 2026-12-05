@@ -78,11 +78,14 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				authed = true
 				continue
 			}
-			if f.Type != "enroll" {
+			switch f.Type {
+			case "enroll":
+				h.enroll(ac, f)
+			case "enroll_request":
+				h.enrollRequest(ac, f, agentAddr(r, h.enrollConfig().TrustedProxy))
+			default:
 				ac.fail(websocket.StatusPolicyViolation, "unauthenticated", "unauthenticated")
-				return
 			}
-			h.enroll(ac, f)
 			return
 		}
 		if err := h.dispatch(ac, f); err != nil {

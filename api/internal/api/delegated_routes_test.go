@@ -77,6 +77,8 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/orgs/{id}/hosts/{host_id}/files/{name}/apply",
 	"POST /v1/orgs/{id}/hosts/{host_id}/policy",
 	"PUT /v1/hosts/{id}/alert-settings",
+	"POST /v1/enroll-requests/{user_code}/approve",
+	"POST /v1/enroll-requests/{user_code}/deny",
 }
 
 var delegatedAllowPatterns = []string{
@@ -124,6 +126,21 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	domain, err := w.mem.CreateOrgDomain(ctx, sc.project.OrgID, "example.com", strings.Repeat("t", 43), owner.ID, w.now)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// api-v1 v1.70: a pending enrol request the delegated calls must not decide.
+	_, enrollHash, _ := secret.NewToken()
+	enrollCode := "BCDF-GHJK"
+	if _, _, err := w.mem.OpenEnrollRequest(ctx, store.EnrollRequest{ID: uuid.New(), Hash: enrollHash, UserCode: enrollCode, Hostname: "pi0",
+		OS: "linux", Arch: "arm64", AgentVersion: "0.2.22", RemoteAddr: "192.0.2.1", CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	enrollSnap := func(t *testing.T) string {
+		t.Helper()
+		r, err := w.mem.EnrollRequestByCode(ctx, enrollCode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Status
 	}
 	domainSnap := func(t *testing.T) string {
 		t.Helper()
@@ -330,6 +347,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return fmt.Sprintf("%v %v", s.AlertsEnabled, s.DiskMaxUsedPercent)
 		}},
+		{"POST /v1/enroll-requests/{user_code}/approve", http.MethodPost, "/v1/enroll-requests/" + enrollCode + "/approve",
+			`{"org_id":"` + sc.project.OrgID.String() + `"}`, enrollSnap},
+		{"POST /v1/enroll-requests/{user_code}/deny", http.MethodPost, "/v1/enroll-requests/" + enrollCode + "/deny", "", enrollSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

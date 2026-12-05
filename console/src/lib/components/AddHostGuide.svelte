@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
-	import { enrolCommand, sshEnrolCommand } from '$lib/add-host';
+	import { approveEnrolCommand, enrolCommand, sshEnrolCommand } from '$lib/add-host';
 	import * as Card from '$lib/components/ui/card';
 
 	const RELEASES = 'https://github.com/more-than-code/bot-agent/releases/latest';
@@ -50,6 +50,8 @@
 			</li>
 			<li>The host appears in the list below as online.</li>
 		</ol>
+		<p>No token needed with bot-agent v0.2.22 or later: in step 5, run this instead. It prints a link; open it, on your phone or here, to approve the host and choose its project.</p>
+		<CommandBlock command={approveEnrolCommand(server)} label="Copy approval enrol command" ariaLabel="Enrol command without a token" />
 		<p>
 			<a class="text-primary underline-offset-4 hover:underline" href={GUIDE} rel="noopener noreferrer" target="_blank">Full guide, including troubleshooting<span class="sr-only">{' (opens in a new tab)'}</span></a>
 		</p>

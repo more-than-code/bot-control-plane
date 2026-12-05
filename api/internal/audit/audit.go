@@ -27,6 +27,10 @@ const (
 	ActionHostRevoke      = "host.revoke"
 	ActionHostRename      = "host.rename"
 	ActionHostArchive     = "host.archive"
+	// api-v1 v1.70: an org owner or admin approved or denied an enrol
+	// request. Detail: user code, hostname, remote address, grant.
+	ActionEnrollApprove = "host.enroll_request.approve"
+	ActionEnrollDeny    = "host.enroll_request.deny"
 	// ActionHostAlertSettings is a change of a host's alert settings
 	// (api-v1 v1.49 item 3). Detail: host and the changed fields.
 	ActionHostAlertSettings = "host.alert_settings"

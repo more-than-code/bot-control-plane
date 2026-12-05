@@ -43,6 +43,9 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/auth/device/{user_code}",
 		"POST /v1/auth/device/{user_code}/approve",
 		"POST /v1/auth/device/{user_code}/deny",
+		"GET /v1/enroll-requests/{user_code}",
+		"POST /v1/enroll-requests/{user_code}/approve",
+		"POST /v1/enroll-requests/{user_code}/deny",
 		"POST /v1/orgs",
 		"GET /v1/orgs/{id}",
 		"PATCH /v1/orgs/{id}",
@@ -323,7 +326,7 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
-		if ok && (sel.Sel.Name == "Authorize" || sel.Sel.Name == "AuthorizeHost" || sel.Sel.Name == "AuthorizeAccessRemove" || sel.Sel.Name == "gateHost" || sel.Sel.Name == "orgGate" || sel.Sel.Name == "projectOrgAdmin" || sel.Sel.Name == "fileProject" || sel.Sel.Name == "hostFileGate") {
+		if ok && (sel.Sel.Name == "Authorize" || sel.Sel.Name == "AuthorizeHost" || sel.Sel.Name == "AuthorizeAccessRemove" || sel.Sel.Name == "gateHost" || sel.Sel.Name == "orgGate" || sel.Sel.Name == "projectOrgAdmin" || sel.Sel.Name == "fileProject" || sel.Sel.Name == "hostFileGate" || sel.Sel.Name == "enrollCaller") {
 			found = true
 		}
 		// loadOwnRequest (requests.go) calls authz.Authorize for every request handler.

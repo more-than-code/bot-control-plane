@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -202,6 +203,49 @@ func TestConsoleEmbedSwitch(t *testing.T) {
 		// Off ignores the origin's shape, as before.
 		if _, err := load("off", origin); err != nil {
 			t.Fatalf("off %q: %v", origin, err)
+		}
+	}
+}
+
+// api-v1 v1.70: BOT_API_ENROLL_APPROVAL and BOT_API_ENROLL_REQUEST_TTL.
+func TestEnrollApprovalSettings(t *testing.T) {
+	base := map[string]string{
+		"BOT_API_LISTEN": ":8090", "DATABASE_URL": "postgres://x", "BOT_API_GOOGLE_CLIENT_ID": "id",
+		"BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_DEVICE_VERIFICATION_URI": "http://127.0.0.1/device",
+		"BOT_API_AGENT_WS_URL": "ws://127.0.0.1/agent/v1/ws", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/cb",
+	}
+	load := func(extra map[string]string) (Config, error) {
+		env := map[string]string{}
+		for k, v := range base {
+			env[k] = v
+		}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return FromEnv(func(k string) string { return env[k] }, false)
+	}
+	for val, want := range map[string]string{"": "on", "on": "on", "off": "off", "no": "error"} {
+		cfg, err := load(map[string]string{"BOT_API_ENROLL_APPROVAL": val})
+		if want == "error" {
+			if err == nil || err.Error() != "BOT_API_ENROLL_APPROVAL must be empty, on or off" {
+				t.Fatalf("%q: %v", val, err)
+			}
+			continue
+		}
+		if err != nil || cfg.EnrollApprovalOff != (want == "off") {
+			t.Fatalf("%q: %v %v", val, cfg.EnrollApprovalOff, err)
+		}
+	}
+	for val, want := range map[string]time.Duration{"": 15 * time.Minute, "5": 5 * time.Minute, "60": time.Hour, "4": 0, "61": 0, "x": 0} {
+		cfg, err := load(map[string]string{"BOT_API_ENROLL_REQUEST_TTL": val})
+		if want == 0 {
+			if err == nil {
+				t.Fatalf("%q accepted", val)
+			}
+			continue
+		}
+		if err != nil || cfg.EnrollRequestTTL != want {
+			t.Fatalf("%q: %v %v", val, cfg.EnrollRequestTTL, err)
 		}
 	}
 }

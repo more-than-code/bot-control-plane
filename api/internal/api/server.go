@@ -120,6 +120,10 @@ type Server struct {
 	// console browser routes. Tests only.
 	googleStartTest  func(redirect string) (auth.GoogleStart, error)
 	googleFinishTest func(code, state, redirect string) (auth.SessionIssue, error)
+	// EnrollApproval turns on the enrol request routes (api-v1 v1.70);
+	// off, they answer not_found.
+	EnrollApproval bool
+	enrollMiss     enrollMisses
 }
 
 // delegatedPolicy says what an api_delegated session may do on a route.
@@ -175,6 +179,10 @@ func contractRoutes() []route {
 		{"GET /v1/auth/device/{user_code}", false, (*Server).handleDeviceGet, delegatedAllow},
 		{"POST /v1/auth/device/{user_code}/approve", false, (*Server).handleDeviceApprove, delegatedHandler},
 		{"POST /v1/auth/device/{user_code}/deny", false, (*Server).handleDeviceDeny, delegatedHandler},
+		// api-v1 v1.70: approve or deny a host's enrol request, console only.
+		{"GET /v1/enroll-requests/{user_code}", false, (*Server).handleEnrollGet, delegatedDenyRead},
+		{"POST /v1/enroll-requests/{user_code}/approve", false, (*Server).handleEnrollApprove, delegatedDeny},
+		{"POST /v1/enroll-requests/{user_code}/deny", false, (*Server).handleEnrollDeny, delegatedDeny},
 		{"POST /v1/orgs", false, (*Server).handleOrgCreate, delegatedDeny},
 		{"GET /v1/orgs/{id}", false, (*Server).handleOrgGet, delegatedAllow},
 		{"PATCH /v1/orgs/{id}", false, (*Server).handleOrgPatch, delegatedDeny},

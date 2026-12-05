@@ -7,6 +7,7 @@ import {
 	agentPrompt,
 	closeNeedsConfirm,
 	enrolCommand,
+	approveEnrolCommand,
 	sshEnrolCommand,
 	PLACEHOLDER_BUNDLE_DIR,
 	PLACEHOLDER_SSH_HOST,
@@ -117,6 +118,11 @@ test('the enrol command quotes the server, adds --insecure-dev only for loopback
 		assert.equal(loopbackWs(remote), false, String(remote));
 	}
 	assert.equal(enrolCommand(SERVER).includes(JOIN), false);
+});
+
+test('the approval enrol command is the enrol command with --approve (api-v1 v1.70)', () => {
+	assert.equal(approveEnrolCommand(SERVER), `sudo ./install.sh enroll --server '${SERVER}' --runner --approve`);
+	assert.equal(approveEnrolCommand(null), `sudo ./install.sh enroll --server '${PLACEHOLDER_SERVER}' --runner --approve`);
 });
 
 test('closing asks first only while the host may still enrol', () => {
