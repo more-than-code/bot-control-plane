@@ -747,7 +747,7 @@ describe('env sets, docker health, and catalog edit', { concurrency: false }, ()
 				});
 			}
 			if (call.url.pathname.endsWith('/hosts')) return envelope({ items: [], next_cursor: null });
-			if (call.url.pathname.endsWith('/members') || call.url.pathname.endsWith('/join-tokens') || call.url.pathname.endsWith('/invites')) {
+			if (call.url.pathname.endsWith('/members') || call.url.pathname.endsWith('/invites')) {
 				return envelope({ items: [], next_cursor: null });
 			}
 			if (call.url.pathname.endsWith('/registries') || call.url.pathname.endsWith('/files')) return envelope({ items: [] });

@@ -53,23 +53,6 @@ export function cleanRole(value: string): 'admin' | 'viewer' | null {
 	return null;
 }
 
-export function cleanHint(value: string): string | null {
-	const hint = value.trim();
-	if (!hint) return null;
-	if (hint.length > 80 || CONTROL.test(hint)) return null;
-	return hint;
-}
-
-/** Empty input means the server default. A non-empty invalid value is rejected. */
-export function cleanExpiry(value: string): { ok: true; seconds: number | null } | { ok: false } {
-	const trimmed = value.trim();
-	if (!trimmed) return { ok: true, seconds: null };
-	if (!/^\d+$/.test(trimmed)) return { ok: false };
-	const seconds = Number(trimmed);
-	if (!Number.isInteger(seconds) || seconds < 300 || seconds > 604800) return { ok: false };
-	return { ok: true, seconds };
-}
-
 export function isHttpsUrl(value: unknown): value is string {
 	if (typeof value !== 'string' || value.length < 8 || value.length > 4096 || CONTROL.test(value)) return false;
 	try {
@@ -84,7 +67,6 @@ export function isJoinSecret(value: unknown): value is string {
 	return typeof value === 'string' && value.length >= 1 && value.length <= 4096 && !CONTROL.test(value);
 }
 
-const JOIN_TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 /** 256-bit unpadded base64url. One path segment, nothing else. */
 const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -117,11 +99,6 @@ export function acceptedInviteUrl(token: string, raw: unknown, origin: string): 
 	if (url.search !== '' || url.hash !== '') return null;
 	if (url.pathname !== `/invite/${token}`) return null;
 	return url.href;
-}
-const INSTALL_COMMAND = /^printf '%s' '([A-Za-z0-9_-]+)' \| sudo -u bot-agent bot-agent init --server '([^'\s]+)' --join-token-stdin$/;
-
-export function isJoinToken(value: string): boolean {
-	return JOIN_TOKEN.test(value);
 }
 
 /** Opaque consent id. At least 128 bits, and safe to place in one path segment. */
@@ -177,15 +154,3 @@ export function acceptedServerUrl(server: string): string | null {
 	return server;
 }
 
-/**
- * Server URL from the API install command. Null when the command is not the
- * fixed form, embeds a different token, the server itself contains the token,
- * or the server fails `acceptedServerUrl`. The console never shows that command.
- */
-export function acceptedInstallServer(command: string, token: string): string | null {
-	const match = INSTALL_COMMAND.exec(command);
-	if (!match || match[1] !== token) return null;
-	const server = match[2];
-	if (!server || server.includes(token)) return null;
-	return acceptedServerUrl(server);
-}

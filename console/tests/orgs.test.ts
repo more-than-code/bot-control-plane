@@ -7,7 +7,7 @@ import { render } from 'svelte/server';
 import { accessSummary, grantableProjects, missingFromAllowlist } from '../src/lib/host-access.ts';
 import { orgTabOf } from '../src/lib/org-view.ts';
 import { isOrgAdmin, orgRoleOf } from '../src/lib/roles.ts';
-import { parseHostAccess, parseJoinToken, parseMe, parseOrg, parseOrgMember, parseProject } from '../src/lib/shape.ts';
+import { parseHostAccess, parseMe, parseOrg, parseOrgMember, parseProject } from '../src/lib/shape.ts';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
 import { actions as orgActions, load as orgLoad } from '../src/lib/org-page.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
@@ -69,19 +69,6 @@ describe('org parsing', () => {
 		const access = { project_id: PROJECT.id, project_name: 'Lab', level: 'deploy', granted_by: null, granted_at: null };
 		assert.equal(parseHostAccess(access)?.level, 'deploy');
 		assert.equal(parseHostAccess({ ...access, level: 'owner' }), null);
-		const token = {
-			id: TOKEN_ID,
-			host_name_hint: null,
-			created_by: USER.id,
-			created_at: ORG.created_at,
-			expires_at: null,
-			used_at: null,
-			used_by_host_id: null,
-			revoked_at: null
-		};
-		assert.equal(parseJoinToken(token)?.grant, null);
-		assert.deepEqual(parseJoinToken({ ...token, grant: { project_id: PROJECT.id, level: 'metrics' } })?.grant, { project_id: PROJECT.id, level: 'metrics' });
-		assert.equal(parseJoinToken({ ...token, grant: { project_id: PROJECT.id, level: 'all' } }), null);
 	});
 
 	test('org roles: owner and admin manage, a member does not', () => {
@@ -143,7 +130,7 @@ describe('org routes', { concurrency: false }, () => {
 		globalThis.fetch = originalFetch;
 	});
 
-	test('a member sees Projects and Members only; an admin Hosts tab reads org hosts, projects and tokens', async () => {
+	test('a member sees Projects and Members only; an admin Hosts tab reads org hosts and projects, never join tokens', async () => {
 		installFetch((call) => {
 			if (call.url.pathname === `/v1/orgs/${ORG.id}`) return envelope({ ...RAW_ORG, role: 'member' });
 			return envelope({ items: [], next_cursor: null });
@@ -160,37 +147,8 @@ describe('org routes', { concurrency: false }, () => {
 		assert.equal(admin.tab, 'hosts');
 		assert.deepEqual(
 			calls.map((call) => call.url.pathname).filter((path) => path !== `/v1/orgs/${ORG.id}`).sort(),
-			[`/v1/orgs/${ORG.id}/hosts`, `/v1/orgs/${ORG.id}/join-tokens`, `/v1/orgs/${ORG.id}/projects`]
+			[`/v1/orgs/${ORG.id}/hosts`, `/v1/orgs/${ORG.id}/projects`]
 		);
-	});
-
-	test('an org join token carries the grant only when a project is chosen', async () => {
-		const join = { id: TOKEN_ID, token: 'join-plain-0123456789abcdef' };
-		const calls = installFetch((call) => {
-			if (call.method === 'POST') return envelope(join);
-			return envelope({ items: [{ ...PROJECT }], next_cursor: null });
-		});
-		const granted = await orgActions.createToken(
-			orgEvent(`http://console.example/orgs/${ORG.id}?tab=hosts`, { host_name_hint: '', expires_in_sec: '', grant_project_id: PROJECT.id, grant_level: 'metrics' })
-		);
-		assert.equal(calls[0]?.url.pathname, `/v1/orgs/${ORG.id}/join-tokens`);
-		assert.equal(calls[0]?.body, JSON.stringify({ grant: { project_id: PROJECT.id, level: 'metrics' } }));
-		if (!granted || isActionFailure(granted)) assert.fail('expected a token');
-		assert.equal(granted.createdSlug, PROJECT.slug);
-		assert.deepEqual(granted.createdGrant, { project_id: PROJECT.id, level: 'metrics' });
-
-		const plain = installFetch(() => envelope(join));
-		const ungranted = await orgActions.createToken(orgEvent(`http://console.example/orgs/${ORG.id}?tab=hosts`, { host_name_hint: 'pi9', expires_in_sec: '' }));
-		assert.equal(plain[0]?.body, JSON.stringify({ host_name_hint: 'pi9' }));
-		if (!ungranted || isActionFailure(ungranted)) assert.fail('expected a token');
-		assert.equal(ungranted.createdGrant, null);
-
-		const none = installFetch(() => envelope(null, 500, 'error', 'unexpected'));
-		const bad = await orgActions.createToken(
-			orgEvent(`http://console.example/orgs/${ORG.id}?tab=hosts`, { grant_project_id: PROJECT.id, grant_level: 'owner' })
-		);
-		assert.equal(isActionFailure(bad), true);
-		assert.equal(none.length, 0);
 	});
 
 	test('remove access: 409 returns the conflict; reassign sends ?reassign=org', async () => {

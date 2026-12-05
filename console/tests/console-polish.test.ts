@@ -4,58 +4,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { render } from 'svelte/server';
-import type { EnvSet, JoinToken, ProjectFile, Registry } from '../src/lib/api-types.ts';
-import { joinGrantText, joinTokenState } from '../src/lib/org-view.ts';
-import TokensSection from '../src/routes/orgs/[id]/TokensSection.svelte';
+import type { EnvSet, ProjectFile, Registry } from '../src/lib/api-types.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import { ORG, PROJECT } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
-
-const NOW = Date.parse('2026-11-14T12:00:00Z');
-const PAST = '2026-11-14T11:59:59Z';
-const FUTURE = '2026-11-15T12:00:00Z';
-
-function token(overrides: Partial<JoinToken> = {}): JoinToken {
-	return {
-		id: '00000000-0000-4000-8000-000000000e01',
-		host_name_hint: 'pi5',
-		created_by: '00000000-0000-4000-8000-000000000e02',
-		created_at: '2026-11-14T10:00:00Z',
-		expires_at: FUTURE,
-		used_at: null,
-		used_by_host_id: null,
-		revoked_at: null,
-		grant: null,
-		...overrides
-	};
-}
-
-test('join token state: revoked, then used, then expired, then active', () => {
-	assert.equal(joinTokenState(token(), NOW), 'active');
-	assert.equal(joinTokenState(token({ expires_at: PAST }), NOW), 'expired');
-	// The expiry instant itself is no longer active.
-	assert.equal(joinTokenState(token({ expires_at: new Date(NOW).toISOString() }), NOW), 'expired');
-	assert.equal(joinTokenState(token({ expires_at: 'not a time' }), NOW), 'expired');
-	assert.equal(joinTokenState(token({ expires_at: null }), NOW), 'expired');
-	assert.equal(joinTokenState(token({ expires_at: PAST, used_at: PAST }), NOW), 'used');
-	assert.equal(joinTokenState(token({ used_at: PAST }), NOW), 'used');
-	assert.equal(joinTokenState(token({ expires_at: PAST, used_at: PAST, revoked_at: PAST }), NOW), 'revoked');
-	assert.equal(joinTokenState(token({ revoked_at: PAST }), NOW), 'revoked');
-});
-
-test('the Join tokens tab offers Revoke only on an active token', () => {
-	setPageUrl(`http://console.example/orgs/${ORG.id}?tab=tokens`);
-	const active = token({ id: '00000000-0000-4000-8000-000000000e11', host_name_hint: 'live', expires_at: '2999-01-01T00:00:00Z' });
-	const expired = token({ id: '00000000-0000-4000-8000-000000000e12', host_name_hint: 'stale', expires_at: '2000-01-01T00:00:00Z' });
-	const used = token({ id: '00000000-0000-4000-8000-000000000e13', host_name_hint: 'taken', used_at: '2000-01-01T00:00:00Z' });
-	const html = render(TokensSection, { props: { tokens: [active, expired, used], omitted: 0, truncated: false, message: null } }).body;
-	assert.equal(html.includes('aria-label="Revoke live"'), true);
-	assert.equal(html.includes('Revoke stale'), false);
-	assert.equal(html.includes('Revoke taken'), false);
-	assert.match(html, />expired</);
-	assert.match(html, />used</);
-	assert.match(html, />active</);
-});
 
 test('the Settings Delete buttons name the env set, file or registry they delete', () => {
 	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=settings`);
@@ -159,11 +111,4 @@ test('every data-<word>: variant used in ui/ is mapped to the attribute bits-ui 
 	for (const word of ['horizontal', 'vertical']) {
 		assert.match(mapped.get(word) ?? '', new RegExp(`\\[data-orientation="?${word}"?\\]`), `data-${word}`);
 	}
-});
-
-test('a created token grant reads as "<project> (<level>)", with a fallback for an unknown project', () => {
-	const names = { [PROJECT.id]: 'Lab' };
-	assert.equal(joinGrantText({ project_id: PROJECT.id, level: 'metrics' }, names), 'Lab (metrics)');
-	assert.equal(joinGrantText({ project_id: '00000000-0000-4000-8000-0000000000ff', level: 'deploy' }, names), 'a project (deploy)');
-	assert.equal(joinGrantText(null, names), null);
 });

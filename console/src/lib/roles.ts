@@ -41,7 +41,7 @@ export function orgRoleAtLeast(role: OrgRole | null | undefined, minimum: OrgRol
 	return ORG_RANK[role] >= ORG_RANK[minimum];
 }
 
-/** Org owner or admin: manages the org's hosts, join tokens and host access (api-v1 v1.24 item 2). */
+/** Org owner or admin: manages the org's hosts, host enrolment and host access (api-v1 v1.24 item 2). */
 export function isOrgAdmin(orgs: readonly Org[], orgId: string | null | undefined): boolean {
 	return orgRoleAtLeast(orgRoleOf(orgs, orgId), 'admin');
 }

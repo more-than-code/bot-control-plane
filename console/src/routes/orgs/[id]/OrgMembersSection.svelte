@@ -60,7 +60,7 @@
 	</div>
 {/if}
 <p class="text-muted-foreground mb-4 text-sm">
-	Owners and admins manage the organization's hosts, join tokens and host access, and act as admin on every project in it.
+	Owners and admins manage the organization's hosts, approve new hosts and set host access, and act as admin on every project in it.
 	Members see only the projects they belong to.
 </p>
 {#if omitted > 0}

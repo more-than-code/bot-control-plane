@@ -1,28 +1,25 @@
 import { error, fail, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
-import type { Host, JoinToken, OrgDomain, OrgMember, Project } from '$lib/api-types';
+import type { Host, OrgDomain, OrgMember, Project } from '$lib/api-types';
 import { HOST_NAME_MESSAGE, validHostName } from '$lib/host-name';
 import { cleanOrgMemberRole, orgTabOf, type OrgScope } from '$lib/org-view';
-import { buildJoinTokenBody, cleanAccessLevel, removeAccessAction, revokeCredentialAction, setAccessAction, type JoinGrantBody } from '$lib/actions/access-actions';
+import { removeAccessAction, revokeCredentialAction, setAccessAction } from '$lib/actions/access-actions';
 import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, verifyDomain } from '$lib/actions/edge-actions';
 import { parseDomainList } from '$lib/edge-shape';
-import { actionFailure, apiFetch, apiList, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
+import { actionFailure, apiFetch, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { orgRoleAtLeast, orgRoleOf, uiOrgRole } from '$lib/roles';
-import { parseCreatedJoin, parseHost, parseJoinToken, parseOrg, parseOrgMember, parseProject } from '$lib/shape';
+import { parseHost, parseOrg, parseOrgMember, parseProject } from '$lib/shape';
 import { cleanEmail, cleanName, isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
-
-/** The load's event: `$lib/browser-event` (spec §12 A7). */
-type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
 
 function orgIdOf(params: { id?: string }): string {
 	if (!params.id || !isUuid(params.id)) error(404, 'Not found');
 	return params.id;
 }
 
-function invalid(event: RequestEvent, scope: OrgScope, message: string, field?: 'createToken' | 'addMember' | 'createProject') {
+function invalid(event: RequestEvent, scope: OrgScope, message: string, field?: 'addMember' | 'createProject') {
 	return fail(400, present(event, field ? { scope, message, field } : { scope, message }));
 }
 
@@ -36,7 +33,6 @@ const empty = {
 	projects: emptyList<Project>(),
 	hosts: emptyList<Host>(),
 	members: emptyList<OrgMember>(),
-	tokens: emptyList<JoinToken>(),
 	domains: emptyList<OrgDomain>()
 };
 
@@ -55,7 +51,7 @@ async function loadDomains(event: RequestEvent, orgId: string): Promise<ListLoad
  * The organization page (`/orgs/[id]`), run in the browser (spec-console-embedded §12 A7):
  * `routes/orgs/[id]/+page.ts` runs this load in the browser, and `$lib/client-actions` runs these actions there.
  */
-export const load = async (event: LoadEvent) => {
+export const load = async (event: RequestEvent) => {
 	requireUser(event);
 	const id = orgIdOf(event.params);
 	const userId = event.locals.user?.id ?? null;
@@ -71,28 +67,14 @@ export const load = async (event: LoadEvent) => {
 	const canAdmin = orgRoleAtLeast(role, 'admin');
 	const canOwner = role === 'owner';
 	const tab = orgTabOf(event.url.searchParams.get('tab'), canAdmin);
-	// The Add a host dialog polls this key while it waits for the new host.
-	if (tab === 'hosts') event.depends('org:enrol');
-
-	const [projects, hosts, members, tokens, domains] = await Promise.all([
-		tab === 'projects' || tab === 'hosts' || tab === 'tokens' || tab === 'settings' ? loadList(event, `/v1/orgs/${id}/projects`, parseProject) : emptyList<Project>(),
+	const [projects, hosts, members, domains] = await Promise.all([
+		tab === 'projects' || tab === 'hosts' || tab === 'settings' ? loadList(event, `/v1/orgs/${id}/projects`, parseProject) : emptyList<Project>(),
 		tab === 'hosts' ? loadList(event, `/v1/orgs/${id}/hosts`, parseHost) : emptyList<Host>(),
 		tab === 'members' ? loadList(event, `/v1/orgs/${id}/members`, parseOrgMember) : emptyList<OrgMember>(),
-		(tab === 'tokens' || tab === 'hosts') && canAdmin ? loadList(event, `/v1/orgs/${id}/join-tokens`, parseJoinToken) : emptyList<JoinToken>(),
 		tab === 'settings' && canAdmin ? loadDomains(event, id) : emptyList<OrgDomain>()
 	]);
-	return present(event, { org, message: null, tab, canAdmin, canOwner, userId, projects, hosts, members, tokens, domains });
+	return present(event, { org, message: null, tab, canAdmin, canOwner, userId, projects, hosts, members, domains });
 };
-
-/** The slug of an org project, for the created token's agent instructions. Null when it cannot be read. */
-async function projectSlug(event: RequestEvent, orgId: string, projectId: string): Promise<string | null> {
-	try {
-		const list = await apiList(event, `/v1/orgs/${orgId}/projects`, parseProject);
-		return list.items.find((project) => project.id === projectId)?.slug ?? null;
-	} catch {
-		return null;
-	}
-}
 
 export const actions: Record<string, Action> = {
 	setAccess: setAccessAction('hosts'),
@@ -146,52 +128,6 @@ export const actions: Record<string, Action> = {
 			redirect(303, `/projects/${project.id}`);
 		} catch (err) {
 			return actionFailure(event, err, 'projects', 'createProject');
-		}
-	},
-
-	createToken: async (event: RequestEvent) => {
-		requireUser(event);
-		const id = orgIdOf(event.params);
-		const form = await event.request.formData();
-		const grantProject = formText(form, 'grant_project_id');
-		let grant: JoinGrantBody | null = null;
-		if (grantProject !== '') {
-			const level = cleanAccessLevel(formText(form, 'grant_level'));
-			if (!isUuid(grantProject)) return invalid(event, 'hosts', 'Choose a project.', 'createToken');
-			if (!level) return invalid(event, 'hosts', 'Choose metrics or deploy.', 'createToken');
-			grant = { project_id: grantProject, level };
-		}
-		const built = buildJoinTokenBody(form, grant);
-		if (!built.ok) return invalid(event, 'hosts', built.message, 'createToken');
-		const body = built.body;
-		try {
-			const created = parseCreatedJoin(await apiFetch(event, `/v1/orgs/${id}/join-tokens`, { method: 'POST', body: JSON.stringify(body) }));
-			if (!created) return fail(502, present(event, { scope: 'hosts' as const, field: 'createToken' as const, message: 'The API returned an unexpected response.' }));
-			const createdSlug = body.grant ? await projectSlug(event, id, body.grant.project_id) : null;
-			// Stay on this response so the plaintext token is shown once. A reload is a GET and drops it.
-			return present(event, {
-				scope: 'hosts' as const,
-				field: 'createToken' as const,
-				created,
-				createdSlug,
-				createdGrant: body.grant ?? null,
-				message: created.server ? null : 'Server URL not shown: unexpected format'
-			});
-		} catch (err) {
-			return actionFailure(event, err, 'hosts', 'createToken');
-		}
-	},
-
-	revokeToken: async (event: RequestEvent) => {
-		requireUser(event);
-		const id = orgIdOf(event.params);
-		const tokenId = formText(await event.request.formData(), 'token_id');
-		if (!isUuid(tokenId)) return invalid(event, 'tokens', 'That join token is not valid.');
-		try {
-			await apiFetch(event, `/v1/orgs/${id}/join-tokens/${tokenId}`, { method: 'DELETE' });
-			redirect(303, backTo(event.url));
-		} catch (err) {
-			return actionFailure(event, err, 'tokens');
 		}
 	},
 
