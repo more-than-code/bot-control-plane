@@ -61,7 +61,7 @@ Revert the API, MCP and console commits; the field disappears and both clients f
 
 ## Decisions for Joe
 
-1. **Scope:** (a) all of the above: API field, MCP, console and docs (recommended: works for self-hosted servers too and keeps "from the server you signed in to"); (b) docs only: llms.txt and the runbook name the hosted URL, no code.
+1. **Scope:** chosen by Joe 2026-12-05: (a). (a) all of the above: API field, MCP, console and docs (recommended: works for self-hosted servers too and keeps "from the server you signed in to"); (b) docs only: llms.txt and the runbook name the hosted URL, no code.
 2. **Hosted URL in llms.txt:** confirm the hosted value is `wss://api.deploybot.dev` (the installer adds `/agent/v1/ws`), and that llms.txt may name it as the hosted default (recommended yes, with the "self-hosted has its own" note).
 3. **ssh -t variant in the console:** add it with `<host>` and `<bundle dir>` placeholders (recommended), or leave the console as it is and let agents build the ssh form.
 4. **Installer default:** `install.sh enroll` with no `--server` keeps failing (recommended), rather than defaulting to the hosted server, which would send a self-hosted user's token to the hosted service.
