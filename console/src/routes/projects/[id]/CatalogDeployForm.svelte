@@ -4,7 +4,7 @@
 	import { enhance } from '$lib/forms';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
-	import { untrack, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
@@ -38,7 +38,8 @@
 	} from '$lib/image-spec';
 	import { formatClock } from '$lib/format';
 	import { timeZoneSource } from '$lib/time-zone';
-	import type { ImageDeployState } from '$lib/project-action';
+	import type { DeployLogState, ImageDeployState } from '$lib/project-action';
+	import { DEPLOY_NOT_FOUND, canShowLog, deployLogNote } from '$lib/deploy-log';
 	import { serviceLogsHref } from '$lib/service-label';
 	import { onPlainClick } from '$lib/url';
 	import FlightStatus from './FlightStatus.svelte';
@@ -52,6 +53,8 @@
 		removeAction,
 		confirmAction,
 		historyAction,
+		logAction,
+		logRequest = null,
 		result = null,
 		active = true,
 		historyInFlight = false,
@@ -71,6 +74,10 @@
 		removeAction: string;
 		confirmAction: string;
 		historyAction: string;
+		/** Reads one stored deploy and its log for the Deploy log view (api-v1 v1.67). */
+		logAction: string;
+		/** Open on this deploy's log (a `catalog.deploy` link); a new `n` asks again. */
+		logRequest?: { hostId: string; deployId: string; n: number } | null;
 		result?: ImageDeployState | null;
 		active?: boolean;
 		/** Initial history fetch. The drawer leaves this false; the effect sets it when the request starts. */
@@ -173,6 +180,52 @@
 	const noticeText = $derived(
 		result?.message && !noticeCleared ? localConflictMessage(result.message, result.conflict ?? null, zones?.current) : null
 	);
+	// The Deploy log view (api-v1 v1.67): one History row's stored reason and log, in place of the list.
+	let logForm = $state<HTMLFormElement | null>(null);
+	let logDeployId = $state('');
+	let logHost = $state('');
+	let logView = $state<DeployLogState | null>(null);
+	let logPending = $state(false);
+	let logBackEl = $state<HTMLButtonElement | null>(null);
+	/** "That deploy was not found." over the History list (an unknown or stale `catalog.deploy` link). */
+	let logMissing = $state(false);
+	const logOpen = $derived(logPending || logView != null);
+
+	async function showLog(id: string) {
+		logDeployId = id;
+		logHost = hostId;
+		logView = null;
+		logMissing = false;
+		logPending = true;
+		await tick();
+		logForm?.requestSubmit();
+	}
+
+	function closeLog() {
+		logView = null;
+		logMissing = false;
+		logPending = false;
+		logDeployId = '';
+	}
+
+	let logRequestSeen = untrack(() => 0);
+	$effect(() => {
+		const request = logRequest;
+		if (!browser || request == null || request.n === logRequestSeen || logForm == null) return;
+		logRequestSeen = request.n;
+		untrack(() => {
+			if (eligible.some((host) => host.id === request.hostId)) hostId = request.hostId;
+			void showLog(request.deployId);
+		});
+	});
+	// Another host shows its own History.
+	$effect(() => {
+		if (hostId !== logHost) untrack(closeLog);
+	});
+	$effect(() => {
+		if (browser && logView != null) logBackEl?.focus();
+	});
+
 	/** Said once when a running row in History finishes; the row itself is not a live region. */
 	let finishedNote = $state('');
 
@@ -406,6 +459,33 @@
 	<Input type="hidden" name="wait_sec" value={String(waitSec)} />
 </form>
 
+<form
+	bind:this={logForm}
+	method="POST"
+	action={logAction}
+	class="hidden"
+	use:enhance={() => {
+		const requested = logDeployId;
+		return async ({ result: actionResult }) => {
+			if (actionResult.type !== 'success' && actionResult.type !== 'failure') return;
+			const data = actionResult.data as { deployLog?: DeployLogState } | undefined;
+			// A late answer for a log that was closed or replaced is dropped.
+			if (requested !== logDeployId || !logPending) return;
+			logPending = false;
+			if (data?.deployLog?.message === DEPLOY_NOT_FOUND) {
+				logMissing = true;
+				logDeployId = '';
+				return;
+			}
+			logView = data?.deployLog ?? { deployId: requested, hostId: logHost, deploy: null, lines: null, message: 'The log could not be read.' };
+		};
+	}}
+>
+	<Input type="hidden" name="name" value={entry.name} />
+	<Input type="hidden" name="host_id" value={logHost} />
+	<Input type="hidden" name="deploy_id" value={logDeployId} />
+</form>
+
 <!-- Body and footer share one column, so the footer sits right under the body like the other drawers. -->
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-py-4 px-4 pb-4" data-slot="deploy-body">
@@ -562,8 +642,52 @@
 		{/if}
 
 		<div class="mt-4 grid gap-2">
-			<h3 class="text-sm font-medium">History</h3>
+			<h3 class="text-sm font-medium">{logOpen ? 'Deploy log' : 'History'}</h3>
 			<p class="sr-only" role="status">{finishedNote}</p>
+			{#if logOpen}
+				<div class="grid gap-2" data-deploy-log>
+					<div>
+						<Button type="button" variant="outline" size="sm" bind:ref={logBackEl} onclick={closeLog}>Back to history</Button>
+					</div>
+					{#if logPending}
+						<p class="text-muted-foreground text-sm" role="status">Loading log…</p>
+					{:else if logView?.message}
+						<div class="max-w-full min-w-0 break-words">
+							<Notice kind="error">{logView.message}</Notice>
+						</div>
+					{:else if logView?.deploy}
+						<p class="flex flex-wrap items-center gap-2 text-sm" role="status">
+							<StatusBadge status={logView.deploy.outcome} />
+							{#if logView.deploy.outcome !== 'auto_failed'}
+								<span class="font-mono">{shortDigest(logView.deploy.digest) ?? 'no digest'}</span>
+							{/if}
+							<span class="text-muted-foreground"><LocalTime iso={logView.deploy.finished_at ?? logView.deploy.started_at} /></span>
+							{#if logView.deploy.via === 'agent'}
+								<span class="text-muted-foreground">Deploybot agent</span>
+							{/if}
+							{#if logView.deploy.reason}
+								<span class="w-full break-words">{logView.deploy.reason}</span>
+							{/if}
+						</p>
+						{#if deployLogNote(logView.lines)}
+							<p class="text-muted-foreground text-sm">{deployLogNote(logView.lines)}</p>
+						{:else}
+							<!-- Like the deploy result's log: half the screen at most, scrolling inside. -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<pre
+								role="region"
+								tabindex="0"
+								aria-label="Stored deploy log"
+								class="bg-muted h-[min(50dvh,32rem)] min-h-40 shrink-0 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap contain-size focus-visible:ring-3 focus-visible:ring-ring">{(logView.lines ?? []).join('\n')}</pre>
+						{/if}
+					{/if}
+				</div>
+			{:else}
+			{#if logMissing}
+				<div class="max-w-full min-w-0 break-words">
+					<Notice kind="info">{DEPLOY_NOT_FOUND}</Notice>
+				</div>
+			{/if}
 			{#if historyError}
 				<div class="max-w-full min-w-0 break-words">
 					<Notice kind="error">{historyError}</Notice>
@@ -594,6 +718,9 @@
 							{/if}
 							{#if item.via === 'agent'}
 								<span class="text-muted-foreground">Deploybot agent</span>
+							{/if}
+							{#if canShowLog(item)}
+								<Button type="button" variant="link" size="sm" class="h-auto p-0" data-show-log onclick={() => showLog(item.id)}>Show log</Button>
 							{/if}
 							{#if item.reason}
 								<span class="text-muted-foreground w-full break-words">{item.reason}</span>
@@ -663,6 +790,7 @@
 						{/if}
 					</form>
 				{/each}
+			{/if}
 			{/if}
 			{#if hostId !== '' && hostLabel !== ''}
 				<div class="mt-2">

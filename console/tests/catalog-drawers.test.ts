@@ -87,6 +87,7 @@ function deployHtml(state: ImageDeployState | null): string {
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
 			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog',
 			projectId: PROJECT.id,
 			result: state
 		}

@@ -269,6 +269,7 @@ function deployHtml(history: ImageDeploy[]): string {
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
 			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog',
 			result: {
 				name: 'web',
 				resultId: '00000000-0000-4000-8000-000000000199',

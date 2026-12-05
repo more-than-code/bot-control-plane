@@ -487,6 +487,9 @@ func (m *Mem) RecordAutoAction(ctx context.Context, in store.AutoAction) (store.
 		ID: uuid.New(), EntryID: in.EntryID, HostID: in.HostID, Digest: cloneString(digest),
 		SpecHash: specHash, Outcome: in.Outcome, StartedAt: at, FinishedAt: &at, Via: "agent",
 	}
+	if in.LogTail != nil {
+		row.LogTail = append([]string{}, in.LogTail...)
+	}
 	m.imageDeploys[row.ID] = row
 	m.autoActions[in.ID] = struct{}{}
 	return copyDeploy(row), true, nil

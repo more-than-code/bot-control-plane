@@ -497,11 +497,17 @@ func (s *Server) DeployHook(ctx context.Context, projectID, entryID uuid.UUID, e
 	if !ok {
 		return
 	}
+	// api-v1 v1.67 item 1: the stored reason of that row, else the fixed
+	// sentence. Reasons hold no log line or secret (v1.47 item 3).
+	detail := d.detail
+	if r := rows[0].Reason; r != nil && *r != "" {
+		detail = *r
+	}
 	pid, eid, hid := projectID, entryID, hostID
 	s.openProblem(ctx, store.ProblemOpen{
 		Kind: store.ProblemDeploy, Subject: subject, OrgID: host.OrgID,
 		ProjectID: &pid, HostID: &hid, EntryID: &eid,
-		Level: d.level, Title: fmt.Sprintf(d.title, entryName, host.Name), Detail: d.detail,
+		Level: d.level, Title: fmt.Sprintf(d.title, entryName, host.Name), Detail: detail,
 	})
 }
 
@@ -697,8 +703,35 @@ func (r *problemReader) href(ctx context.Context, p store.Problem) string {
 		if name := r.entryName(ctx, *p.ProjectID, *p.EntryID); name != "" {
 			q.Set("catalog.q", name)
 		}
+		// api-v1 v1.67 item 2: an open deploy problem links to the newest
+		// failing deploy, whose log the console then opens.
+		if p.Kind == store.ProblemDeploy && p.ResolvedAt == nil && p.HostID != nil {
+			if id, ok := r.failingDeploy(ctx, *p.EntryID, *p.HostID); ok {
+				q.Set("catalog.deploy", id.String())
+			}
+		}
 	}
 	return "/projects/" + p.ProjectID.String() + "?" + q.Encode()
+}
+
+// failingDeploy is the newest finished deploy row of an entry on a host
+// whose outcome opens a deploy problem: the row that last opened or
+// updated it (rows that leave a problem as it is, such as auto_restarted,
+// are skipped). A read error gives no link.
+func (r *problemReader) failingDeploy(ctx context.Context, entryID, hostID uuid.UUID) (uuid.UUID, bool) {
+	rows, err := r.s.Store.ListImageDeploys(ctx, entryID, hostID)
+	if err != nil {
+		return uuid.UUID{}, false
+	}
+	for _, row := range rows {
+		if row.Outcome == "succeeded" || row.Outcome == "unchanged" {
+			return uuid.UUID{}, false
+		}
+		if _, failing := deployProblems[row.Outcome]; failing {
+			return row.ID, true
+		}
+	}
+	return uuid.UUID{}, false
 }
 
 func (r *problemReader) entryName(ctx context.Context, projectID, entryID uuid.UUID) string {
