@@ -315,6 +315,7 @@ describe('Catalog Deploy dialog link', () => {
 				removeAction: '?/catalogRemove',
 				confirmAction: '?/catalogConfirm',
 				historyAction: '?/catalogDeploys',
+				logAction: '?/catalogDeployLog',
 				projectId: PROJECT.id,
 				...props
 			}

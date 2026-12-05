@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -50,6 +51,17 @@ func finalStatus(st imageStatusBody) *store.DeployFinalStatus {
 		out.ExitCode = &n
 	}
 	return out
+}
+
+// AutoTailHook redacts an agent auto action's lines with the entry's
+// secret values and caps them like a deploy tail (api-v1 v1.68 item 2).
+// When a secret cannot be opened it stores nothing (fails closed).
+func (s *Server) AutoTailHook(ctx context.Context, projectID uuid.UUID, img catalog.Image, lines []string) ([]string, bool) {
+	forms, failed := s.redactValuesCheck(ctx, projectID, img)
+	if failed {
+		return nil, false
+	}
+	return storedTail(redactLines(lines, forms)), true
 }
 
 // storedTail keeps the newest lines that fit maxStoredTail.

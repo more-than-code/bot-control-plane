@@ -134,7 +134,8 @@ const DEPLOY_PROPS = {
 	rollbackAction: '?/catalogRollback',
 	removeAction: '?/catalogRemove',
 	confirmAction: '?/catalogConfirm',
-	historyAction: '?/catalogDeploys'
+	historyAction: '?/catalogDeploys',
+	logAction: '?/catalogDeployLog'
 };
 
 function deployRow(id: string, imageDigest: string): ImageDeploy {
@@ -342,6 +343,7 @@ describe('shared networks (api-v1 v1.25)', () => {
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
 			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog',
 			result: null,
 			projectSlug: 'defect-drainer'
 		};

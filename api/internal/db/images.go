@@ -520,16 +520,22 @@ LIMIT 1
 	if in.Outcome == "auto_failed" {
 		digest = nil
 	}
+	var tail []byte
+	if in.LogTail != nil {
+		if tail, err = json.Marshal(in.LogTail); err != nil {
+			return store.ImageDeploy{}, false, err
+		}
+	}
 	row, err := scanDeploy(tx.QueryRow(ctx, `
 INSERT INTO app.image_deploys (
     id, entry_id, host_id, digest, spec_hash, outcome, exit_code,
-    started_at, finished_at, by_user, via, in_flight, in_flight_until, auto_action_id
+    started_at, finished_at, by_user, via, in_flight, in_flight_until, auto_action_id, log_tail
 ) VALUES (
     $1::uuid, $2::uuid, $3::uuid, $4, $5, $6, NULL,
-    $7, $7, NULL, 'agent', false, NULL, $8::uuid
+    $7, $7, NULL, 'agent', false, NULL, $8::uuid, $9::jsonb
 )
 ON CONFLICT (auto_action_id) DO NOTHING
-RETURNING `+deployCols, uuid.New().String(), in.EntryID.String(), in.HostID.String(), digest, specHash, in.Outcome, in.At, in.ID.String()))
+RETURNING `+deployCols, uuid.New().String(), in.EntryID.String(), in.HostID.String(), digest, specHash, in.Outcome, in.At, in.ID.String(), nullJSON(tail)))
 	if errors.Is(err, store.ErrNotFound) {
 		return store.ImageDeploy{}, false, nil
 	}
