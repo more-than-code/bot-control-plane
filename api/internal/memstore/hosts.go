@@ -90,25 +90,40 @@ func (m *Mem) ConsumeJoinToken(_ context.Context, tokenHash []byte, in store.Enr
 	if tok.UsedAt != nil || tok.RevokedAt != nil || !at.Before(tok.ExpiresAt) {
 		return store.Host{}, store.ErrUnauthorized
 	}
-	if _, ok := m.liveOrgLocked(tok.OrgID); !ok {
+	host, err := m.enrolHostLocked(tok.OrgID, tok.CreatedBy, in, tok.Grant, credentialID, credentialHash, at)
+	if err != nil {
+		return store.Host{}, err
+	}
+	tok.UsedAt = &at
+	tok.UsedByHostID = &host.ID
+	m.tokens[id] = tok
+	return host, nil
+}
+
+// enrolHostLocked is the shared part of an enrolment (api-v1 v1.70), as
+// db.enrolHost: the org live and by still its owner or admin, the grant
+// dropped if its project is gone, a unique name, then the host, its access
+// and its credential. The caller holds m.mu.
+func (m *Mem) enrolHostLocked(orgID, by uuid.UUID, in store.EnrollInput, want *store.TokenGrant, credentialID uuid.UUID, credentialHash []byte, at time.Time) (store.Host, error) {
+	if _, ok := m.liveOrgLocked(orgID); !ok {
 		return store.Host{}, store.ErrUnauthorized
 	}
 	// The creator must still own or administer the org (review A7).
-	if !store.OrgAdmin(m.orgRoleLocked(tok.OrgID, tok.CreatedBy)) {
+	if !store.OrgAdmin(m.orgRoleLocked(orgID, by)) {
 		return store.Host{}, store.ErrUnauthorized
 	}
 	// A grant whose project has since been deleted (or moved) is dropped;
 	// the host still joins the org.
 	var grant *store.TokenGrant
-	if tok.Grant != nil {
-		if p, ok := m.projects[tok.Grant.ProjectID]; ok && p.DeletedAt == nil && p.OrgID == tok.OrgID {
-			grant = tok.Grant
+	if want != nil {
+		if p, ok := m.projects[want.ProjectID]; ok && p.DeletedAt == nil && p.OrgID == orgID {
+			grant = want
 		}
 	}
 	// Only live hosts hold a name (api-v1 v1.38).
 	name, err := store.Unique(in.Name, 63, func(candidate string) bool {
 		for _, h := range m.hosts {
-			if h.OrgID == tok.OrgID && h.Name == candidate && h.RevokedAt == nil {
+			if h.OrgID == orgID && h.Name == candidate && h.RevokedAt == nil {
 				return true
 			}
 		}
@@ -119,7 +134,7 @@ func (m *Mem) ConsumeJoinToken(_ context.Context, tokenHash []byte, in store.Enr
 	}
 	host := store.Host{
 		ID:           uuid.New(),
-		OrgID:        tok.OrgID,
+		OrgID:        orgID,
 		Name:         name,
 		NodeType:     in.NodeType,
 		OS:           in.OS,
@@ -131,7 +146,7 @@ func (m *Mem) ConsumeJoinToken(_ context.Context, tokenHash []byte, in store.Enr
 	}
 	if grant != nil {
 		pid := grant.ProjectID
-		by := tok.CreatedBy
+		by := by
 		if grant.Level == "deploy" {
 			m.enrolGrant[host.ID] = pid
 		}
@@ -144,9 +159,6 @@ func (m *Mem) ConsumeJoinToken(_ context.Context, tokenHash []byte, in store.Enr
 		Hash:   cloneBytes(credentialHash),
 	}}
 	m.credByHash[hashKey(credentialHash)] = credentialID
-	tok.UsedAt = &at
-	tok.UsedByHostID = &host.ID
-	m.tokens[id] = tok
 	out := cloneHost(host)
 	if grant != nil {
 		pid := grant.ProjectID
