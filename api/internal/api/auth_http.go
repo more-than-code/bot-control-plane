@@ -142,6 +142,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"identities": view,
 		"projects":   projectView,
 		"orgs":       nonNilSlice(orgs),
+		// The enrol server URL, as install_command uses it (api-v1 v1.71).
+		"agent_server_url": s.AgentWSURL,
 	})
 }
 
