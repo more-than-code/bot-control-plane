@@ -1,6 +1,6 @@
 # Spec: see why a past deploy failed, from the console and the bell
 
-Rev 1 (2026-12-02), draft for Joe's approval. api-v1 **v1.67** (no migration, no agent-protocol change). Defect Drainer requirement `DEF-20261202-console-show-a-past-deploy-s-reason-and-mqle`. Pairs with bot-agent PR #28 (`DEF-20261202-rolled-back-deploy-stores-the-old-contai-jgrg`), which makes the stored log tail of a rolled-back deploy the failed container's instead of the restored one's.
+Rev 1 (2026-12-02), approved by Joe 2026-12-05 ("I would say yes", then "ok" after the briefing in the thread "Show why a deploy rolled back"). api-v1 **v1.67** (no migration, no agent-protocol change). Defect Drainer requirement `DEF-20261202-console-show-a-past-deploy-s-reason-and-mqle`. Pairs with bot-agent PR #28 (`DEF-20261202-rolled-back-deploy-stores-the-old-contai-jgrg`), which makes the stored log tail of a rolled-back deploy the failed container's instead of the restored one's.
 
 ## 1. Problem
 

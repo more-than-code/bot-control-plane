@@ -1,6 +1,6 @@
 # Spec: keep the logs of a container the agent acted on by itself
 
-Rev 1 (2026-12-02), draft for Joe's approval. api-v1 **v1.68**, agent-protocol **v1.29** (bot-agent), no migration. Defect Drainer `DEF-20261202-automatic-rollbacks-and-restarts-save-no-gvwy`. Joe asked for it on 2026-12-02 ("do it") after `docs/spec-deploy-log-view.md` (api-v1 v1.67) left it out of scope.
+Rev 1 (2026-12-02), approved by Joe 2026-12-05 ("I would say yes", then "ok" after the briefing in the thread "Show why a deploy rolled back"). api-v1 **v1.68**, agent-protocol **v1.29** (bot-agent), no migration. Defect Drainer `DEF-20261202-automatic-rollbacks-and-restarts-save-no-gvwy`. Joe asked for it on 2026-12-02 ("do it") after `docs/spec-deploy-log-view.md` (api-v1 v1.67) left it out of scope.
 
 ## 1. Problem
 
