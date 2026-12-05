@@ -42,6 +42,9 @@
 			<li>The host appears in the list below as online.</li>
 		</ol>
 		<p>
+			No token needed with bot-agent v0.2.22 or later: run <code>sudo ./install.sh enroll --server '&lt;server URL&gt;' --approve</code> in step 5 instead. It prints a link; open it, on your phone or here, to approve the host and choose its project.
+		</p>
+		<p>
 			<a class="text-primary underline-offset-4 hover:underline" href={GUIDE} rel="noopener noreferrer" target="_blank">Full guide, including troubleshooting<span class="sr-only">{' (opens in a new tab)'}</span></a>
 		</p>
 	</details>

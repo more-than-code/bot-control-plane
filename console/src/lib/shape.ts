@@ -9,6 +9,7 @@ import type {
 	CreatedInvite,
 	CreatedJoin,
 	DeviceView,
+	EnrollRequestView,
 	EnvSet,
 	EnvSetKey,
 	Grant,
@@ -845,6 +846,39 @@ export function parseDevice(value: unknown): DeviceView | null {
 		return null;
 	}
 	return { user_code, client_name, expires_at, status: value.status };
+}
+
+const ENROLL_STATUSES = ['pending', 'approved', 'denied', 'expired', 'consumed'] as const;
+
+/** An enrol request (api-v1 v1.70). A pending one must carry its host facts; a decided one may carry none. */
+export function parseEnrollRequest(value: unknown): EnrollRequestView | null {
+	if (!isRecord(value)) return null;
+	const user_code = text(value.user_code, 9);
+	const expires_at = timestamp(value.expires_at);
+	const status = ENROLL_STATUSES.find((s) => s === value.status);
+	if (!user_code || !expires_at || !status) return null;
+	const hostname = optionalText(value.hostname, 63);
+	const os = optionalText(value.os, 32);
+	const arch = optionalText(value.arch, 32);
+	const agent_version = optionalText(value.agent_version, 64);
+	const remote_addr = optionalText(value.remote_addr, 64);
+	const created_at = optionalText(value.created_at, 64);
+	const host_id = optionalText(value.host_id, 36);
+	if ([hostname, os, arch, agent_version, remote_addr, created_at, host_id].includes(undefined)) return null;
+	if (host_id && !isUuid(host_id)) return null;
+	if (status === 'pending' && (!hostname || !os || !arch || !remote_addr || !created_at)) return null;
+	return {
+		user_code,
+		status,
+		expires_at,
+		hostname: hostname ?? null,
+		os: os ?? null,
+		arch: arch ?? null,
+		agent_version: agent_version ?? null,
+		remote_addr: remote_addr ?? null,
+		created_at: created_at ?? null,
+		host_id: host_id ?? null
+	};
 }
 
 export function parseCreatedJoin(value: unknown): CreatedJoin | null {
