@@ -164,7 +164,7 @@ test('the add-a-host guide shows the slug and both links, and starts open with n
 	);
 	assert.match(open, /sudo \.\/install\.sh check --runner --project lab --image (?:'|&#39;)&lt;pattern(?:>|&gt;)(?:'|&#39;) --enable/);
 	assert.match(open, /sudo \.\/install\.sh install --runner --project lab --image (?:'|&#39;)&lt;pattern(?:>|&gt;)(?:'|&#39;) --enable/);
-	assert.match(open, /Create a join token with the button below\. Run the enrol command from the install output's <code>next:<\/code> line, with the server URL shown with the token\./);
+	assert.match(open, /Create a join token with the button below, then run the enrol command from the bundle folder \(the install output's <code>next:<\/code> line has its full path\)\. The token is typed at the prompt\./);
 	assert.equal(open.includes('Copy instructions for your AI agent'), false);
 	assert.equal(open.includes('sha256sum -c'), true);
 	assert.match(open, /The host appears in the list below as online\./);

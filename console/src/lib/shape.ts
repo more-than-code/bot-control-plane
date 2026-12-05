@@ -81,7 +81,7 @@ import {
 import { DIGEST_PATTERN, TAG_PATTERN } from './image-tags';
 import { stripAnsi } from './ansi';
 import { isOrgRole, isRole } from './roles';
-import { acceptedInstallServer, acceptedInviteUrl, consentRedirect, isJoinToken, isOauthRequestId, isUuid } from './validate';
+import { acceptedInstallServer, acceptedInviteUrl, acceptedServerUrl, consentRedirect, isJoinToken, isOauthRequestId, isUuid } from './validate';
 
 const CONTROL = /[\u0000-\u001F\u007F]/;
 const CONTROL_ALL = new RegExp(CONTROL.source, 'g');
@@ -199,7 +199,7 @@ export function parseOrgMember(value: unknown): OrgMember | null {
  * The session. A project or org that does not parse (an unknown role, a bad id) is left out: one bad
  * item must not sign the user out of everything. A missing `orgs` (an API before v1.24) is no orgs.
  */
-export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[] } | null {
+export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null } | null {
 	if (!isRecord(payload)) return null;
 	const user = parseUser(payload.user);
 	if (!user || !Array.isArray(payload.projects)) return null;
@@ -207,7 +207,9 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	// A missing or malformed `orgs` (an API before v1.24) is no orgs, not a lost session.
 	const rawOrgs: unknown[] = Array.isArray(payload.orgs) ? payload.orgs : [];
 	const orgs = rawOrgs.map(parseOrg).filter((org): org is Org => org != null);
-	return { user, projects, orgs };
+	// api-v1 v1.71: the enrol server URL. Missing (an older API) or not safe in a shell command is null.
+	const agentServerUrl = typeof payload.agent_server_url === 'string' ? acceptedServerUrl(payload.agent_server_url) : null;
+	return { user, projects, orgs, agentServerUrl };
 }
 
 export function parseMember(value: unknown): Member | null {

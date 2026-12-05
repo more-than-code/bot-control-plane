@@ -7,6 +7,9 @@ import {
 	agentPrompt,
 	closeNeedsConfirm,
 	enrolCommand,
+	sshEnrolCommand,
+	PLACEHOLDER_BUNDLE_DIR,
+	PLACEHOLDER_SSH_HOST,
 	joinPollId,
 	loopbackWs,
 	nextJoinDialog,
@@ -21,7 +24,7 @@ import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
 import AddHostSection from '../src/lib/components/AddHostSection.svelte';
 import JoinTokenResult from '../src/lib/components/JoinTokenResult.svelte';
 import { JOIN, PROJECT } from './harness.ts';
-import { setPageUrl } from './stubs/app-state.ts';
+import { page, setPageUrl } from './stubs/app-state.ts';
 
 const ID = '00000000-0000-4000-8000-000000000070';
 const OTHER_ID = '00000000-0000-4000-8000-000000000071';
@@ -225,4 +228,32 @@ test('the Hosts tab: the token is only ever inside the dialog, and the guide has
 	const guide = strip(render(AddHostGuide, { props: { slug: PROJECT.slug, open: true } }).body);
 	assert.equal(guide.includes('Copy instructions for your AI agent'), false);
 	assert.match(guide, /Create a join token to get instructions for your AI agent\./);
+});
+
+test('the ssh enrol command wraps the enrol command for the bundle dir on <host>', () => {
+	assert.equal(sshEnrolCommand(SERVER), `ssh -t ${PLACEHOLDER_SSH_HOST} "sudo ${PLACEHOLDER_BUNDLE_DIR}/install.sh enroll --server '${SERVER}' --runner"`);
+	assert.equal(sshEnrolCommand(null), `ssh -t <host> "sudo <bundle dir>/install.sh enroll --server '${PLACEHOLDER_SERVER}' --runner"`);
+	assert.match(sshEnrolCommand('ws://127.0.0.1:8090/agent/v1/ws'), / --runner --insecure-dev"$/);
+});
+
+test('the Add a host guide shows the enrol command with the server URL from /v1/me before any token', () => {
+	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=hosts`);
+	const data = page.data as Record<string, unknown>;
+	try {
+		data.agentServerUrl = SERVER;
+		const withUrl = strip(render(AddHostGuide, { props: { slug: PROJECT.slug, open: true } }).body);
+		assert.match(withUrl, /sudo \.\/install\.sh enroll --server (?:'|&#39;)wss:\/\/api\.example\/agent\/v1\/ws(?:'|&#39;) --runner</);
+		assert.match(withUrl, /ssh -t &lt;host(?:>|&gt;) "sudo &lt;bundle dir(?:>|&gt;)\/install\.sh enroll/);
+		delete data.agentServerUrl;
+		const older = strip(render(AddHostGuide, { props: { slug: PROJECT.slug, open: true } }).body);
+		assert.match(older, /--server (?:'|&#39;)&lt;your server URL(?:>|&gt;)/);
+	} finally {
+		delete data.agentServerUrl;
+	}
+});
+
+test('the created-token card offers the ssh enrol command too', () => {
+	const html = strip(render(JoinTokenResult, { props: { created: CREATED, slug: PROJECT.slug, enrolment: null, copyId: 'c' } }).body);
+	assert.match(html, /ssh -t &lt;host(?:>|&gt;)/);
+	assert.equal(html.split(JOIN).length - 1, 1, 'the token appears once, never in a command');
 });

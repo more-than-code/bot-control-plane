@@ -3,7 +3,7 @@
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
-	import { agentPrompt, enrolCommand, type EnrolStatus } from '$lib/add-host';
+	import { agentPrompt, enrolCommand, sshEnrolCommand, type EnrolStatus } from '$lib/add-host';
 	import type { CreatedJoin } from '$lib/api-types';
 
 	let {
@@ -29,6 +29,7 @@
 
 	const prompt = $derived(agentPrompt(slug, created.server));
 	const enrol = $derived(enrolCommand(created.server));
+	const sshEnrol = $derived(sshEnrolCommand(created.server));
 </script>
 
 <div class="grid min-w-0 gap-2" translate="no">
@@ -52,6 +53,8 @@
 	{/if}
 	<p class="text-muted-foreground text-sm">Or enrol the host yourself:</p>
 	<CommandBlock command={enrol} label="Copy enrol command" ariaLabel="Enrol command" />
+	<p class="text-muted-foreground text-sm">From another machine (replace &lt;host&gt; and &lt;bundle dir&gt;):</p>
+	<CommandBlock command={sshEnrol} label="Copy ssh enrol command" ariaLabel="Enrol command over ssh" />
 	<p class="text-sm">Paste the join token at the hidden prompt. Do not put it on the command line.</p>
 	<p class="text-sm" aria-live="polite">
 		{#if enrolment?.kind === 'enrolled'}
