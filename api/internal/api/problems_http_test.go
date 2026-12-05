@@ -623,7 +623,9 @@ func TestProblemsDeployOutcomes(t *testing.T) {
 	}
 	// Agent auto actions: needs_action for gave_up and failed, heads_up for a rollback.
 	ctx := context.Background()
-	for outcome, level := range map[string]string{"auto_gave_up": "needs_action", "auto_failed": "needs_action", "auto_rolled_back": "heads_up"} {
+	// A slice, not a map: the link check below needs auto_rolled_back last.
+	for _, c := range []struct{ outcome, level string }{{"auto_gave_up", "needs_action"}, {"auto_failed", "needs_action"}, {"auto_rolled_back", "heads_up"}} {
+		outcome, level := c.outcome, c.level
 		at = at.Add(time.Minute)
 		if _, _, err := d.w.mem.RecordAutoAction(ctx, store.AutoAction{ID: uuid.New(), EntryID: d.entry.ID, HostID: d.host.ID, Outcome: outcome, At: at}); err != nil {
 			t.Fatal(err)

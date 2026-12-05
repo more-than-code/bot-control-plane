@@ -1,6 +1,6 @@
 # Spec: keep the logs of a container the agent acted on by itself
 
-Rev 1 (2026-12-02), approved by Joe 2026-12-05 ("I would say yes", then "ok" after the briefing in the thread "Show why a deploy rolled back"). api-v1 **v1.68**, agent-protocol **v1.29** (bot-agent), no migration. Defect Drainer `DEF-20261202-automatic-rollbacks-and-restarts-save-no-gvwy`. Joe asked for it on 2026-12-02 ("do it") after `docs/spec-deploy-log-view.md` (api-v1 v1.67) left it out of scope.
+Rev 2 (2026-12-05): corrects the rollout in §2 item 4, §5 and acceptance 4 (review of PR #72 found that rev 1 overstated mixed-version safety); waits for Joe's OK. Rev 1 (2026-12-02), approved by Joe 2026-12-05 ("I would say yes", then "ok" after the briefing in the thread "Show why a deploy rolled back"). api-v1 **v1.68**, agent-protocol **v1.29** (bot-agent), no migration. Defect Drainer `DEF-20261202-automatic-rollbacks-and-restarts-save-no-gvwy`. Joe asked for it on 2026-12-02 ("do it") after `docs/spec-deploy-log-view.md` (api-v1 v1.67) left it out of scope.
 
 ## 1. Problem
 
@@ -13,7 +13,7 @@ So after an automatic rollback the unhealthy container is removed and its logs a
 1. **Read the tail before acting.** For `restart` and `rollback`, the supervisor calls helper `container_logs` for the entry (the current, unhealthy container) **before** `container_restart` / `container_rollback`, with `lines` 50. For `gave_up` it reads the same tail when it reports. A failed or refused read gives no lines; the action goes ahead as today.
 2. **Redaction.** The helper redacts as for every `container_logs` call: the v1.0.1 patterns and the host's own env-file values. The supervisor holds no task, so it has no project env secret values or registry token to pass in `redact` / `redact_env`; the API redacts those before storing (§3.2), as it already does for deploy tails. The agent applies its line and byte caps (≤ 50 lines, each ≤ 2048 chars, ≤ 16 KiB in all, newest kept).
 3. **`auto_action` frame** gains optional `"lines": [string]`, sent only when the server enabled it (item 4). Absent means no lines (older agents, read failed, gate off). The unacknowledged queue (cap 100) keeps the lines with the frame, so a resend after a reconnect carries them; worst case about 1.6 MiB of memory.
-4. **Gate, both ways** (as `docker_health`, v1.6): `hello.programs` gains `"auto_action_lines": true` from an agent that implements this section. The server sends `config.auto_action_lines: true` in `hello_ok` and `config_update` only to a host that advertised it (an older agent refuses unknown config keys). An older server never sends it, and the agent then never adds `lines` (an older server rejects an `auto_action` with an unknown key as a bad shape and drops the action).
+4. **Gate:** `hello.programs` gains `"auto_action_lines": true` from an agent that implements this section. The server sends `config.auto_action_lines: true` in `hello_ok` and `config_update` only to a host that advertised it. An older server never sends it, and the agent then never adds `lines` (an older server rejects an `auto_action` with an unknown key as a bad shape and drops the action); a queued frame is sent without its lines on a connection whose config does not enable them. **But** an API before v1.68 parses `hello.programs` strictly and refuses a programs object with an unknown key, so it treats a new agent's host as having no programs (no deploys, no automatic actions accepted) until the API is upgraded. This is the same as `image_healthcheck_policy` in v1.28 (api-v1 v1.63): the API must be released first (§5).
 5. Nothing else changes: same actions, thresholds, limits, ack and replay rules; the root helper and `runner.toml` are untouched (the helper's `container_logs` verb is used as it is today).
 
 ## 3. API (api-v1 v1.68)
@@ -37,16 +37,18 @@ Consumers: the API's agent hub (ingest), the agent's supervisor, MCP `deploy_his
 
 ## 5. Rollout and rollback
 
-- Order: API first (accepts and enables), then the agent release. Either side alone changes nothing: an old agent never advertises the flag, an old server never enables it.
-- Rolling the API back: it stops sending the flag, so new agents stop sending lines; stored tails stay in `log_tail` (the column predates this change).
+- Order: **API first** (accepts and enables), then the agent release. A new API with an old agent changes nothing: an old agent never advertises the flag.
+- A new agent with an API before v1.68 is **not** safe: that API refuses the host's `programs` object (unknown key `auto_action_lines`), so the host loses deploys and automatic actions until the API is upgraded. So the agent release waits for a server release with v1.68 live on us1.
+- Rolling the API back: never below v1.68 while any agent at or above the v1.29 release connects; roll those agents back first. Stored tails stay in `log_tail` (the column predates this change).
 - Rolling the agent back: it stops advertising; nothing else to undo.
+- Follow-up (not in this change): DD `DEF-20261205-api-should-ignore-unknown-hello-programs-yimp` asks whether the API should ignore unknown hello `programs` keys, which would make later flags safe in either order.
 
 ## 6. Acceptance criteria
 
 1. With both sides on the new versions, an automatic rollback stores the last ≤ 50 lines of the container that was unhealthy (not of `-prev`), and `deploy_history` and the console's "Show log" show them.
 2. The same for `auto_restarted` and `auto_gave_up`; `auto_failed` (the helper call failed) stores the tail read before the call.
 3. A project env secret value that appears in the container's output is stored redacted.
-4. An old agent with a new API, and a new agent with an old API, behave exactly as today (no lines, no dropped actions).
+4. An old agent with a new API behaves exactly as today (no lines, no dropped actions). A new agent is released only after the API with v1.68 is live (§5).
 5. A replayed frame does not store or change lines.
 
 ## 7. Tests
