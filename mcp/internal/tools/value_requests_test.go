@@ -110,14 +110,16 @@ func callVRResult(res *mcp.CallToolResult) (*mcp.CallToolResult, string, map[str
 	return res, textOfResult(res), structured
 }
 
+// textOfResult returns the summary, the first text block; the second block
+// is the structured result as JSON (present).
 func textOfResult(res *mcp.CallToolResult) string {
-	text := ""
-	for _, c := range res.Content {
-		if tc, ok := c.(*mcp.TextContent); ok {
-			text += tc.Text
-		}
+	if len(res.Content) == 0 {
+		return ""
 	}
-	return text
+	if tc, ok := res.Content[0].(*mcp.TextContent); ok {
+		return tc.Text
+	}
+	return ""
 }
 
 var vrArgs = map[string]any{"project_id": vrProject, "set": "services", "key": "STRIPE_API_KEY", "reason": "Checkout needs it"}
