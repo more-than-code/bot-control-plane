@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.55 — 2026-12-06
+- Enrol a host without a join token: run `install.sh enroll --approve` on the host (bot-agent v0.2.22 or later) and open the link it prints, on your phone or computer. An org owner or admin checks the host, picks the org, name and project access, and taps Approve host.
+- See why a past deploy failed: each finished deploy in an entry's History has Show log, and a failed deploy in the bell shows the deploy's own reason and opens its log.
+- When the agent restarts or rolls back an unhealthy container by itself, the container's last log lines are kept with that action (needs bot-agent v0.2.22), so Show log and MCP `deploy_history` show why.
+- Agents connected over MCP get the enrol server URL from `list_orgs`, and the console's Add a host card shows a ready enrol command (also over `ssh -t`) before you make a token.
+- MCP results also carry their data as JSON text, so clients that pass on only text (such as mcp-remote) see org, project and host ids.
+- The console's instructions for AI agents and llms.txt point to a short enrol runbook, and llms.txt shows a plain MCP config for clients other than Claude Code.
+- The server now ignores agent hello flags it does not know, so from this release on a new agent flag no longer needs the server released first.
+- Migration 0044 (enrol requests). Deploy migrate before the API. Goes with bot-agent v0.2.22: deploy this server before upgrading any host to v0.2.22, and do not roll it back below v0.2.55 while hosts run v0.2.22.
+
 ## v0.2.54 — 2026-12-03
 - Clone a service or job: the entry's menu has Clone, and MCP has `clone_catalog_entry`. The copy keeps the image, settings, env and secrets, starts with its own empty volumes, and does not copy routes, permissions or health checks. Over MCP you confirm the plan first.
 - A deployed entry no longer shows Not deployed when a hand-run container on the host had the same name. The old row is renamed (for example `adminer-3`) and kept with its history.
