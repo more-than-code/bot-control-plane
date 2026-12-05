@@ -21,6 +21,8 @@ export type ShellData = {
 	theme: ThemeChoice;
 	timeZone: string;
 	whatsNew: { version: string | null } | null;
+	/** The enrol server URL from `/v1/me` (api-v1 v1.71), checked by `acceptedServerUrl`; null when absent. */
+	agentServerUrl?: string | null;
 };
 
 /** Pages that show without a session. */
@@ -36,7 +38,7 @@ export function isPublicPage(pathname: string): boolean {
 export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {
 	const theme = savedTheme();
 	const timeZone = parseTimeZone(readCookie(TIME_ZONE_COOKIE)) ?? systemTimeZone();
-	const signedOut: ShellData = { user: null, orgs: [], projects: [], theme, timeZone, whatsNew: null };
+	const signedOut: ShellData = { user: null, orgs: [], projects: [], theme, timeZone, whatsNew: null, agentServerUrl: null };
 	const path = untrack(() => url.pathname);
 	const pageUrl = untrack(() => new URL(url.href));
 	let me: ReturnType<typeof parseMe>;
@@ -63,5 +65,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		role: project.role
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, theme, timeZone, whatsNew: { version: latestVersion() } };
+	return { user, orgs, projects, theme, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl };
 };

@@ -3,6 +3,7 @@
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
+	import { CATALOG_DEPLOY_PARAM, deployLogRequest, withoutDeployLog } from '$lib/deploy-log';
 	import { MediaQuery } from 'svelte/reactivity';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -386,6 +387,15 @@
 		untrack(() => (choices = openReducer(choices, { type: 'filters-changed' })));
 	});
 
+	// A `catalog.deploy` link (the bell, api-v1 v1.67): open that entry's Deploy drawer on the deploy's log. The
+	// param stays while the drawer is open, so a reload opens it again; closing the drawer drops it.
+	const deployLink = $derived(deployLogRequest(page.url.searchParams));
+
+	function deployLogClosed() {
+		if (!browser || page.url.searchParams.get(CATALOG_DEPLOY_PARAM) == null) return;
+		void goto(withoutDeployLog(page.url), { replaceState: true, keepFocus: true, noScroll: true });
+	}
+
 	// The Deploy drawer's "View logs" link (`catalog.logs`): highlight that copy and open its Logs once.
 	const logsEntry = $derived(serviceLogsEntry(page.url.searchParams.get(CATALOG_LOGS_PARAM)));
 	/**
@@ -633,6 +643,8 @@
 			editRequest={cloneEdit.name === entry.name ? cloneEdit.request : 0}
 			onEditRequestUsed={cloneEditUsed}
 			onCloned={(name) => cloned(entry.name, name)}
+			deployLog={deployLink?.entry === entry.name ? deployLink : null}
+			onDeployLogClosed={deployLogClosed}
 			{now}
 			timeZone={zones?.current}
 		/>

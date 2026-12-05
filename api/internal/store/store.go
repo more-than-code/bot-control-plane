@@ -532,6 +532,7 @@ type Device struct {
 // Store is the full phase-1 persistence surface.
 type Store interface {
 	ValueRequestStore
+	EnrollRequestStore
 	FileRequestStore
 	ConnectRequestStore
 	EdgeStore

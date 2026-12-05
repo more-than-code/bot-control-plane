@@ -4,6 +4,10 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/more-than-code/bot-control-plane/api/internal/secret"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 func TestInstallCommandExact(t *testing.T) {
@@ -41,5 +45,31 @@ func TestJoinCreateInstallCommand(t *testing.T) {
 	}
 	if got != "printf '%s' '"+token+"' | sudo -u bot-agent bot-agent init --server '"+url+"' --join-token-stdin" {
 		t.Fatalf("command %q", got)
+	}
+}
+
+// api-v1 v1.71: GET /v1/me carries the enrol server URL for console and
+// delegated (MCP) sessions alike.
+func TestMeAgentServerURL(t *testing.T) {
+	w := newWorld(t)
+	const url = "wss://api.example/agent/v1/ws"
+	w.srv.AgentWSURL = url
+	owner := w.user("owner@ex.com", "Owner")
+	plain, hash, err := secret.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.mem.CreateSession(context.Background(), owner.ID, hash, store.KindDelegated, w.now.Add(time.Hour), w.now); err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{w.token(owner.ID), plain} {
+		code, env := w.do(tok, http.MethodGet, "/v1/me", "")
+		if code != http.StatusOK {
+			t.Fatalf("status %d %#v", code, env)
+		}
+		payload, _ := env.Payload.(map[string]any)
+		if got, _ := payload["agent_server_url"].(string); got != url {
+			t.Fatalf("agent_server_url %q", got)
+		}
 	}
 }

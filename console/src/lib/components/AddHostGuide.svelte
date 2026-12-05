@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
+	import { approveEnrolCommand, enrolCommand, sshEnrolCommand } from '$lib/add-host';
 	import * as Card from '$lib/components/ui/card';
 
 	const RELEASES = 'https://github.com/more-than-code/bot-agent/releases/latest';
@@ -11,6 +13,8 @@
 	// Initial state only: a later host count change (the token card polls) must not collapse or expand it.
 	const startOpen = untrack(() => open);
 	// Policy flags need bundle v0.2.7+; <pattern> stays for the admin to fill in.
+	// The enrol server URL from /v1/me (api-v1 v1.71); null on an older API, which keeps the placeholder.
+	const server = $derived((page.data.agentServerUrl as string | null | undefined) ?? null);
 	const policyFlags = $derived(`--runner --project ${slug ?? "'<project slug>'"} --image '<pattern>' --enable`);
 </script>
 
@@ -38,9 +42,16 @@
 				<CommandBlock command={`sudo ./install.sh install ${policyFlags}`} label="Copy runner install command" ariaLabel="Runner install command" />
 			</li>
 			<li>For programs, or a policy the flags can't express, install with --runner only and edit /etc/bot-agent/runner.toml by hand (see the full guide).</li>
-			<li>Create a join token with the button below. Run the enrol command from the install output's <code>next:</code> line, with the server URL shown with the token. The token is typed at the prompt.</li>
+			<li>
+				<p>Create a join token with the button below, then run the enrol command from the bundle folder (the install output's <code>next:</code> line has its full path). The token is typed at the prompt.</p>
+				<CommandBlock command={enrolCommand(server)} label="Copy enrol command" ariaLabel="Enrol command" />
+				<p class="text-muted-foreground mt-2 text-sm">From another machine (replace &lt;host&gt; and &lt;bundle dir&gt;):</p>
+				<CommandBlock command={sshEnrolCommand(server)} label="Copy ssh enrol command" ariaLabel="Enrol command over ssh" />
+			</li>
 			<li>The host appears in the list below as online.</li>
 		</ol>
+		<p>No token needed with bot-agent v0.2.22 or later: in step 5, run this instead. It prints a link; open it, on your phone or here, to approve the host and choose its project.</p>
+		<CommandBlock command={approveEnrolCommand(server)} label="Copy approval enrol command" ariaLabel="Enrol command without a token" />
 		<p>
 			<a class="text-primary underline-offset-4 hover:underline" href={GUIDE} rel="noopener noreferrer" target="_blank">Full guide, including troubleshooting<span class="sr-only">{' (opens in a new tab)'}</span></a>
 		</p>

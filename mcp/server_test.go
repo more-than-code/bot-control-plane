@@ -457,11 +457,11 @@ func TestTools(t *testing.T) {
 
 	res = mustCall(t, cs, "list_orgs", map[string]any{})
 	assertLast(t, fake, http.MethodGet, "/v1/me", "", "")
-	if textOf(t, res) != "1 orgs: Home Lab (owner)" {
+	if textOf(t, res) != "1 orgs: Home Lab (owner)\nEnrol server URL (from this Deploybot server): wss://api.example/agent/v1/ws" {
 		t.Fatalf("list_orgs text %q", textOf(t, res))
 	}
 	orgBody := structuredMap(t, res)
-	if _, ok := orgBody["user"]; ok || len(orgBody) != 1 {
+	if _, ok := orgBody["user"]; ok || len(orgBody) != 2 || orgBody["enrol_server_url"] != "wss://api.example/agent/v1/ws" {
 		t.Fatalf("list_orgs returned more than orgs: %#v", orgBody)
 	}
 	if o := orgBody["orgs"].([]any)[0].(map[string]any); o["id"] != orgID || o["slug"] != "home-lab" || o["role"] != "owner" {
@@ -1775,6 +1775,10 @@ func (f *fakeAPI) reply(r *http.Request) (int, string, string, any) {
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/me" {
 			return http.StatusOK, "ok", "", map[string]any{"user": map[string]any{}, "orgs": []any{}, "projects": []any{}}
 		}
+	case "me-unsafe-url":
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/me" {
+			return http.StatusOK, "ok", "", map[string]any{"user": map[string]any{}, "orgs": []any{}, "projects": []any{}, "agent_server_url": "wss://x/'; rm -rf /"}
+		}
 	case "me-bad":
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/me" {
 			return http.StatusOK, "ok", "", map[string]any{"user": map[string]any{}, "orgs": "not a list"}
@@ -1822,8 +1826,9 @@ func (f *fakeAPI) reply(r *http.Request) (int, string, string, any) {
 		}
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/me":
 		return http.StatusOK, "ok", "", map[string]any{
-			"user":       map[string]any{"id": "55555555-5555-4555-8555-555555555555", "email": "ada@example", "name": "Ada", "avatar_url": nil},
-			"identities": []any{map[string]any{"provider": "google", "email": "ada@example"}},
+			"user":             map[string]any{"id": "55555555-5555-4555-8555-555555555555", "email": "ada@example", "name": "Ada", "avatar_url": nil},
+			"identities":       []any{map[string]any{"provider": "google", "email": "ada@example"}},
+			"agent_server_url": "wss://api.example/agent/v1/ws",
 			"orgs": []any{map[string]any{
 				"id": orgID, "name": "Home Lab", "slug": "home-lab", "role": "owner", "created_at": "2026-10-01T00:00:00Z",
 			}},
@@ -2562,6 +2567,7 @@ func TestListOrgsBodies(t *testing.T) {
 	}{
 		{mode: "me-no-orgs", text: "0 orgs: this API predates organizations"},
 		{mode: "me-empty-orgs", text: "0 orgs"},
+		{mode: "me-unsafe-url", text: "0 orgs"},
 		{mode: "me-bad", text: "error: status response was not usable", isError: true},
 	}
 	for _, tc := range cases {

@@ -49,6 +49,8 @@
 		editRequest = 0,
 		onEditRequestUsed,
 		onCloned,
+		deployLog = null,
+		onDeployLogClosed,
 		now,
 		timeZone
 	}: {
@@ -85,6 +87,10 @@
 		onEditRequestUsed?: () => void;
 		/** A clone of this entry was made (api-v1 v1.66). */
 		onCloned?: (name: string) => void;
+		/** A `catalog.deploy` link for this entry (api-v1 v1.67): open Deploy on that deploy's log. */
+		deployLog?: { hostId: string; deployId: string } | null;
+		/** The Deploy drawer opened for `deployLog` closed. */
+		onDeployLogClosed?: () => void;
 		/** One clock for every row. */
 		now: number;
 		timeZone?: string;
@@ -125,6 +131,21 @@
 		});
 	});
 	let showClone = $state(false);
+
+	// A new `catalog.deploy` link opens Deploy on that deploy's log, once per link.
+	let logSeen = '';
+	let logRequest = $state<{ hostId: string; deployId: string; n: number } | null>(null);
+	$effect(() => {
+		const link = deployLog;
+		const key = link ? `${link.hostId}/${link.deployId}` : '';
+		if (key === logSeen) return;
+		logSeen = key;
+		if (link == null || !deploys) return;
+		untrack(() => {
+			logRequest = { hostId: link.hostId, deployId: link.deployId, n: (logRequest?.n ?? 0) + 1 };
+			requests.deploy += 1;
+		});
+	});
 
 	function cloneClosed(name: string | null) {
 		showClone = false;
@@ -279,6 +300,9 @@
 						removeAction={actionUrlFrom(page.url, 'catalogRemove')}
 						confirmAction={actionUrlFrom(page.url, 'catalogConfirm')}
 						historyAction={actionUrlFrom(page.url, 'catalogDeploys')}
+						logAction={actionUrlFrom(page.url, 'catalogDeployLog')}
+						{logRequest}
+						onClosed={logRequest ? onDeployLogClosed : undefined}
 						result={imageDeploy?.name === entry.name ? imageDeploy : null}
 						disabled={rowBusy}
 						onRowBusy={setRowBusy}

@@ -156,6 +156,7 @@ function formHtml(result: ImageDeployState): string {
 			removeAction: '?/catalogRemove',
 			confirmAction: '?/catalogConfirm',
 			historyAction: '?/catalogDeploys',
+			logAction: '?/catalogDeployLog',
 			result
 		}
 	}).body;

@@ -160,6 +160,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
+		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
 	}
 	if gh != nil {
 		srv.GitHub = gh
@@ -193,6 +194,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	hub.SetUpgradeHook(srv.UpgradeHook)
 	// api-v1 v1.50: a deploy result no waiter took settles its row from Postgres.
 	hub.SetLateHook(srv.LateResultHook)
+	hub.SetTailHook(srv.AutoTailHook)
+	// api-v1 v1.70: enrol by approval, approved on the console's /enroll page.
+	hub.SetEnroll(enrollConfig(cfg))
+	if enrollConfig(cfg).VerificationURI == "" {
+		log.Info("enrol by approval is off: BOT_API_ENROLL_APPROVAL=off or BOT_API_CONSOLE_ORIGIN is not set")
+	}
 	go srv.RunAgentUpgrades(ctx)
 	if releases == nil {
 		log.Info("agent release check is off (BOT_API_AGENT_RELEASE_CHECK=off)")
@@ -212,6 +219,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	// Last before serving, so a start that fails earlier stamps no time.
 	recordReleaseServed(ctx, pool, changelog.Version(), now(), log)
 	return d.serve(cfg.Listen, root, hub.CloseAll)
+}
+
+// enrollConfig is the hub's enrol-by-approval config (api-v1 v1.70): the
+// approval page is BOT_API_CONSOLE_ORIGIN/enroll, so without that origin, or
+// with BOT_API_ENROLL_APPROVAL=off, enroll_request is answered unsupported.
+func enrollConfig(cfg config.Config) agentws.EnrollConfig {
+	out := agentws.EnrollConfig{Off: cfg.EnrollApprovalOff, TTL: cfg.EnrollRequestTTL, TrustedProxy: cfg.TrustedProxy}
+	if !cfg.EnrollApprovalOff && cfg.ConsoleOrigin != "" {
+		out.VerificationURI = strings.TrimRight(cfg.ConsoleOrigin, "/") + "/enroll"
+	}
+	return out
 }
 
 // startBackground starts the problem detectors (startProblems) and the
@@ -274,6 +292,9 @@ func housekeep(ctx context.Context, pool *db.DB, authn *auth.Service, now func()
 			}
 			if err := authn.PurgeOAuthClients(ctx); err != nil {
 				slog.Error("oauth client purge failed")
+			}
+			if err := pool.DeleteOldEnrollRequests(ctx, now().Add(-24*time.Hour)); err != nil {
+				slog.Error("enrol request purge failed")
 			}
 			if err := pool.DeleteOldBatches(ctx, now().Add(-48*time.Hour)); err != nil {
 				slog.Error("batch purge failed")

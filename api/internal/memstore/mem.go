@@ -56,6 +56,11 @@ type Mem struct {
 	// was deploy. Only the test seed helpers (PutDeclared, PutDiscovered)
 	// read it, through firstDeployProjectLocked.
 	enrolGrant map[uuid.UUID]uuid.UUID
+	// enrollRequests are api-v1 v1.70 enrol requests, by id, secret hash
+	// and user code.
+	enrollRequests map[uuid.UUID]store.EnrollRequest
+	enrollByHash   map[string]uuid.UUID
+	enrollByCode   map[string]uuid.UUID
 
 	services map[uuid.UUID]store.Service
 	checks   map[uuid.UUID]store.HealthCheck
@@ -192,6 +197,9 @@ func New() *Mem {
 		credByHash:                map[string]uuid.UUID{},
 		access:                    map[string]store.HostAccess{},
 		enrolGrant:                map[uuid.UUID]uuid.UUID{},
+		enrollRequests:            map[uuid.UUID]store.EnrollRequest{},
+		enrollByHash:              map[string]uuid.UUID{},
+		enrollByCode:              map[string]uuid.UUID{},
 		services:                  map[uuid.UUID]store.Service{},
 		checks:                    map[uuid.UUID]store.HealthCheck{},
 		batches:                   map[string]time.Time{},

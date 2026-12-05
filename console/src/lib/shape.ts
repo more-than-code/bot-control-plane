@@ -9,6 +9,7 @@ import type {
 	CreatedInvite,
 	CreatedJoin,
 	DeviceView,
+	EnrollRequestView,
 	EnvSet,
 	EnvSetKey,
 	Grant,
@@ -81,7 +82,7 @@ import {
 import { DIGEST_PATTERN, TAG_PATTERN } from './image-tags';
 import { stripAnsi } from './ansi';
 import { isOrgRole, isRole } from './roles';
-import { acceptedInstallServer, acceptedInviteUrl, consentRedirect, isJoinToken, isOauthRequestId, isUuid } from './validate';
+import { acceptedInstallServer, acceptedInviteUrl, acceptedServerUrl, consentRedirect, isJoinToken, isOauthRequestId, isUuid } from './validate';
 
 const CONTROL = /[\u0000-\u001F\u007F]/;
 const CONTROL_ALL = new RegExp(CONTROL.source, 'g');
@@ -199,7 +200,7 @@ export function parseOrgMember(value: unknown): OrgMember | null {
  * The session. A project or org that does not parse (an unknown role, a bad id) is left out: one bad
  * item must not sign the user out of everything. A missing `orgs` (an API before v1.24) is no orgs.
  */
-export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[] } | null {
+export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null } | null {
 	if (!isRecord(payload)) return null;
 	const user = parseUser(payload.user);
 	if (!user || !Array.isArray(payload.projects)) return null;
@@ -207,7 +208,9 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	// A missing or malformed `orgs` (an API before v1.24) is no orgs, not a lost session.
 	const rawOrgs: unknown[] = Array.isArray(payload.orgs) ? payload.orgs : [];
 	const orgs = rawOrgs.map(parseOrg).filter((org): org is Org => org != null);
-	return { user, projects, orgs };
+	// api-v1 v1.71: the enrol server URL. Missing (an older API) or not safe in a shell command is null.
+	const agentServerUrl = typeof payload.agent_server_url === 'string' ? acceptedServerUrl(payload.agent_server_url) : null;
+	return { user, projects, orgs, agentServerUrl };
 }
 
 export function parseMember(value: unknown): Member | null {
@@ -845,6 +848,39 @@ export function parseDevice(value: unknown): DeviceView | null {
 		return null;
 	}
 	return { user_code, client_name, expires_at, status: value.status };
+}
+
+const ENROLL_STATUSES = ['pending', 'approved', 'denied', 'expired', 'consumed'] as const;
+
+/** An enrol request (api-v1 v1.70). A pending one must carry its host facts; a decided one may carry none. */
+export function parseEnrollRequest(value: unknown): EnrollRequestView | null {
+	if (!isRecord(value)) return null;
+	const user_code = text(value.user_code, 9);
+	const expires_at = timestamp(value.expires_at);
+	const status = ENROLL_STATUSES.find((s) => s === value.status);
+	if (!user_code || !expires_at || !status) return null;
+	const hostname = optionalText(value.hostname, 63);
+	const os = optionalText(value.os, 32);
+	const arch = optionalText(value.arch, 32);
+	const agent_version = optionalText(value.agent_version, 64);
+	const remote_addr = optionalText(value.remote_addr, 64);
+	const created_at = optionalText(value.created_at, 64);
+	const host_id = optionalText(value.host_id, 36);
+	if ([hostname, os, arch, agent_version, remote_addr, created_at, host_id].includes(undefined)) return null;
+	if (host_id && !isUuid(host_id)) return null;
+	if (status === 'pending' && (!hostname || !os || !arch || !remote_addr || !created_at)) return null;
+	return {
+		user_code,
+		status,
+		expires_at,
+		hostname: hostname ?? null,
+		os: os ?? null,
+		arch: arch ?? null,
+		agent_version: agent_version ?? null,
+		remote_addr: remote_addr ?? null,
+		created_at: created_at ?? null,
+		host_id: host_id ?? null
+	};
 }
 
 export function parseCreatedJoin(value: unknown): CreatedJoin | null {
@@ -1683,6 +1719,19 @@ export function parseRemovePayload(value: unknown): RemovePayload | null {
 	}
 	const status = parseImageStatus(value.status);
 	return status ? { kind: 'status', status } : null;
+}
+
+/**
+ * One stored deploy and its log tail (api-v1 v1.47 item 5): `lines` is null when the caller holds neither the
+ * logs nor the deploy action, `[]` when nothing was stored.
+ */
+export function parseImageDeployDetail(payload: unknown): { deploy: ImageDeploy; lines: string[] | null } | null {
+	if (!isRecord(payload)) return null;
+	const deploy = parseImageDeploy(payload.deploy);
+	if (!deploy) return null;
+	if (payload.lines == null) return { deploy, lines: null };
+	const lines = parseLogLines(payload.lines);
+	return lines ? { deploy, lines: lines.lines } : null;
 }
 
 export function parseImageDeployList(payload: unknown): { items: ImageDeploy[]; omitted: number } | null {

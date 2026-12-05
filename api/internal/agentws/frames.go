@@ -11,9 +11,11 @@ import (
 var errClosed = errors.New("closed")
 
 type frame struct {
-	V                int             `json:"v"`
-	Type             string          `json:"type"`
-	JoinToken        string          `json:"join_token"`
+	V         int    `json:"v"`
+	Type      string `json:"type"`
+	JoinToken string `json:"join_token"`
+	// RequestSecret is enroll_request (agent-protocol v1.30).
+	RequestSecret    string          `json:"request_secret"`
 	Hostname         string          `json:"hostname"`
 	AgentVersion     string          `json:"agent_version"`
 	OS               string          `json:"os"`
@@ -55,6 +57,18 @@ type enrolledFrame struct {
 	Credential   string    `json:"credential"`
 }
 
+// enrollPendingFrame answers an enroll_request still waiting for approval
+// (agent-protocol v1.30).
+type enrollPendingFrame struct {
+	V                       int    `json:"v"`
+	Type                    string `json:"type"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	ExpiresAt               string `json:"expires_at"`
+	Interval                int    `json:"interval"`
+}
+
 type helloOKFrame struct {
 	V            int        `json:"v"`
 	Type         string     `json:"type"`
@@ -77,6 +91,9 @@ type configBody struct {
 	// DockerHealth is sent only when the host advertised programs.docker_health.
 	// Older agents refuse unknown config keys, so false is omitted.
 	DockerHealth bool `json:"docker_health,omitempty"`
+	// AutoActionLines is sent only when the host advertised
+	// programs.auto_action_lines (agent-protocol v1.29).
+	AutoActionLines bool `json:"auto_action_lines,omitempty"`
 }
 
 type checkJSON struct {
