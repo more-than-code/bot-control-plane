@@ -673,7 +673,8 @@ func TestHelloProgramsAndOwnedIngest(t *testing.T) {
 		t.Fatalf("services cleared programs %#v", programs)
 	}
 
-	helloAgent(t, w, sc.host, sc.credPlain, sc.credID, map[string]any{"enabled": true, "dirs": []string{"/tmp"}}, nil)
+	// A known key with the wrong type is invalid; an unknown key is ignored (agent-protocol v1.31).
+	helloAgent(t, w, sc.host, sc.credPlain, sc.credID, map[string]any{"enabled": true, "run_as": "root", "dirs": []string{"/tmp"}}, nil)
 	status, env = w.do(tok, http.MethodGet, "/v1/hosts/"+sc.host.ID.String(), "")
 	programs, _ = objectPayload(t, env)["programs"].(map[string]any)
 	runAs, _ := programs["run_as"].([]any)
