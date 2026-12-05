@@ -1,6 +1,6 @@
 # Spec: the API ignores unknown hello.programs keys (agent-protocol v1.31)
 
-Rev 1, 2026-12-05. Defect Drainer DEF-20261205-api-should-ignore-unknown-hello-programs-yimp (requirement; Joe, 2026-12-05: "I think it should ignore it since it doesn't know about the contract"). Tier 3 (agent-protocol contract). Waits for Joe's approval before code.
+Rev 1, 2026-12-05, approved by Joe 2026-12-05 (decision card). Implementation notes in §7. Defect Drainer DEF-20261205-api-should-ignore-unknown-hello-programs-yimp (requirement; Joe, 2026-12-05: "I think it should ignore it since it doesn't know about the contract"). Tier 3 (agent-protocol contract). Waits for Joe's approval before code.
 
 ## 1. Problem
 
@@ -53,3 +53,10 @@ So the asymmetry is deliberate: capabilities the agent *advertises* are tolerant
 4. `docs/contracts/` is not edited (frozen copies); the v1.31 section goes into `docs/contract-status.md` and the umbrella source at release, as usual. `CHANGELOG.md` gets one plain bullet.
 
 Gates: gofmt, `go build ./...`, `go vet ./...`, `go test -count=1 ./api/internal/agentws/...` as a non-root user. No database change.
+
+## 7. Implementation notes (code on this PR)
+
+- Only **top-level** keys of `hello.programs` are dropped when unknown. The value of a known key keeps its strict shape, nested objects included: an unknown key inside `edge`, a `host_files` item (`content` is refused on purpose) or a `shared_networks` item still makes the object invalid, as today. This is item 2 ("known keys keep every check").
+- Keys match exactly. Before, Go's decoder matched a known key case-insensitively (`Docker` counted as `docker`); now `Docker` is an unknown key and ignored. No agent sends such keys.
+- The known keys are the JSON names of `store.HostPrograms`, so a new flag joins by adding its field there, as before.
+- CHANGELOG: no bullet on this PR; the release thread writes the release's CHANGELOG section (the file has no unreleased section). The release notes should say "agent flags no longer need the API released first, from this version on".
