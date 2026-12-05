@@ -137,23 +137,56 @@ FOR UPDATE
 	if tok.OrgID, err = parseID(orgText); err != nil {
 		return store.Host{}, err
 	}
+	var grant *store.TokenGrant
+	if grantText != nil && grantLevel != nil {
+		pid, err := parseID(*grantText)
+		if err != nil {
+			return store.Host{}, err
+		}
+		grant = &store.TokenGrant{ProjectID: pid, Level: *grantLevel}
+	}
+	host, err := enrolHost(ctx, tx, tok.OrgID, creatorText, in, grant, credentialID, credentialHash, at)
+	if err != nil {
+		return store.Host{}, err
+	}
+	hostID := host.ID
+	if err := exec(ctx, tx, `
+UPDATE app.join_tokens
+SET used_at = $2, used_by_host_id = $3::uuid
+WHERE id = $1::uuid
+`, tok.ID.String(), at, hostID.String()); err != nil {
+		return store.Host{}, mapErr(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return store.Host{}, mapErr(err)
+	}
+	return host, nil
+}
+
+// enrolHost is the shared part of an enrolment (api-v1 v1.70: join tokens
+// and approved enrol requests): the org must be live and by (the token's
+// creator or the approver) still its owner or admin (review A7), else
+// ErrUnauthorized; a grant whose project is no longer a live project of the
+// org is dropped; the name is made unique among the org's live hosts; then
+// the host, its access row and its credential are inserted in tx.
+func enrolHost(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by string, in store.EnrollInput, want *store.TokenGrant, credentialID uuid.UUID, credentialHash []byte, at time.Time) (store.Host, error) {
 	var deleted *time.Time
-	err = tx.QueryRow(ctx, `SELECT deleted_at FROM app.orgs WHERE id = $1::uuid`, tok.OrgID.String()).Scan(&deleted)
+	err := tx.QueryRow(ctx, `SELECT deleted_at FROM app.orgs WHERE id = $1::uuid`, orgID.String()).Scan(&deleted)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && deleted != nil) {
 		return store.Host{}, store.ErrUnauthorized
 	}
 	if err != nil {
 		return store.Host{}, mapErr(err)
 	}
-	// The creator must still own or administer the org (review A7);
-	// otherwise the token is as good as unknown.
+	// The token's creator or the approver must still own or administer
+	// the org (review A7); otherwise the token is as good as unknown.
 	var creatorAdmin bool
 	if err := tx.QueryRow(ctx, `
 SELECT EXISTS (
     SELECT 1 FROM app.org_members
     WHERE org_id = $1::uuid AND user_id = $2::uuid AND role IN ('owner', 'admin')
 )
-`, tok.OrgID.String(), creatorText).Scan(&creatorAdmin); err != nil {
+`, orgID.String(), by).Scan(&creatorAdmin); err != nil {
 		return store.Host{}, mapErr(err)
 	}
 	if !creatorAdmin {
@@ -162,19 +195,15 @@ SELECT EXISTS (
 	// A grant whose project has since been deleted is dropped; the host
 	// still joins the org.
 	var grant *store.TokenGrant
-	if grantText != nil && grantLevel != nil {
+	if want != nil {
 		var live bool
 		if err := tx.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::uuid AND deleted_at IS NULL)
-`, *grantText, tok.OrgID.String()).Scan(&live); err != nil {
+`, want.ProjectID.String(), orgID.String()).Scan(&live); err != nil {
 			return store.Host{}, mapErr(err)
 		}
 		if live {
-			pid, err := parseID(*grantText)
-			if err != nil {
-				return store.Host{}, err
-			}
-			grant = &store.TokenGrant{ProjectID: pid, Level: *grantLevel}
+			grant = want
 		}
 	}
 	// Only live hosts hold a name (api-v1 v1.38): the partial unique index
@@ -187,7 +216,7 @@ SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::u
 		var exists bool
 		qerr := tx.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM app.hosts WHERE org_id = $1::uuid AND name = $2 AND revoked_at IS NULL)
-`, tok.OrgID.String(), candidate).Scan(&exists)
+`, orgID.String(), candidate).Scan(&exists)
 		if qerr != nil {
 			takenErr = qerr
 			return true
@@ -211,7 +240,7 @@ SELECT EXISTS (SELECT 1 FROM app.hosts WHERE org_id = $1::uuid AND name = $2 AND
 INSERT INTO app.hosts (
     id, org_id, name, node_type, os, arch, always_on, agent_version, last_seen_at, enrolled_at
 ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $9)
-`, hostID.String(), tok.OrgID.String(), name, in.NodeType, in.OS, in.Arch, in.AlwaysOn, in.AgentVersion, at)
+`, hostID.String(), orgID.String(), name, in.NodeType, in.OS, in.Arch, in.AlwaysOn, in.AgentVersion, at)
 		if err == nil {
 			break
 		}
@@ -231,7 +260,7 @@ INSERT INTO app.hosts (
 		if err := exec(ctx, tx, `
 INSERT INTO app.host_access (host_id, project_id, level, granted_by, granted_at)
 VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5)
-`, hostID.String(), grant.ProjectID.String(), grant.Level, creatorText, at); err != nil {
+`, hostID.String(), grant.ProjectID.String(), grant.Level, by, at); err != nil {
 			return store.Host{}, mapErr(err)
 		}
 	}
@@ -241,20 +270,10 @@ VALUES ($1::uuid, $2::uuid, $3, $4)
 `, credentialID.String(), hostID.String(), credentialHash, at); err != nil {
 		return store.Host{}, mapErr(err)
 	}
-	if err := exec(ctx, tx, `
-UPDATE app.join_tokens
-SET used_at = $2, used_by_host_id = $3::uuid
-WHERE id = $1::uuid
-`, tok.ID.String(), at, hostID.String()); err != nil {
-		return store.Host{}, mapErr(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return store.Host{}, mapErr(err)
-	}
 	seen := at
 	host := store.Host{
 		ID:           hostID,
-		OrgID:        tok.OrgID,
+		OrgID:        orgID,
 		Name:         name,
 		NodeType:     in.NodeType,
 		OS:           in.OS,

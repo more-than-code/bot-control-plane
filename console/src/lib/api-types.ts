@@ -719,6 +719,20 @@ export type DeviceView = {
 	status: 'pending' | 'approved' | 'denied' | 'expired';
 };
 
+/** A host's enrol request (api-v1 v1.70). Host facts are present only while it is pending. */
+export type EnrollRequestView = {
+	user_code: string;
+	status: 'pending' | 'approved' | 'denied' | 'expired' | 'consumed';
+	expires_at: string;
+	hostname: string | null;
+	os: string | null;
+	arch: string | null;
+	agent_version: string | null;
+	remote_addr: string | null;
+	created_at: string | null;
+	host_id: string | null;
+};
+
 /** Token id and plaintext from create, plus the server URL taken from the API install command. The command itself is not kept. */
 export type CreatedJoin = {
 	id: string;
