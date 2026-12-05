@@ -1,6 +1,6 @@
 # Enrol a host by approving it in the browser (api-v1 v1.70, agent-protocol v1.30, migration 0044)
 
-Rev 1 draft, 2026-12-05. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261205-browser-approved-device-code-host-enroll-d89t` (requirement). Tier 3: a new api-v1 route set, new agent-protocol frames, a migration, the installer and a new user-visible flow. Code lands as one PR per repo: bot-control-plane (migration, API, console, docs) and bot-agent (agent, `install.sh`, `docs/install.md`), each naming the other.
+Rev 1, 2026-12-05. Approved by Joe 2026-12-05 (decision card: "Approve as written", so D1–D4 as recommended). Defect Drainer `DEF-20261205-browser-approved-device-code-host-enroll-d89t` (requirement). Tier 3: a new api-v1 route set, new agent-protocol frames, a migration, the installer and a new user-visible flow. Code lands as one PR per repo: bot-control-plane (migration, API, console, docs) and bot-agent (agent, `install.sh`, `docs/install.md`), each naming the other.
 
 Related: the hosted server URL prefill (DEF `…z7s4`, spec `docs/spec-enrol-server-url.md`, api-v1 v1.71) adds `agent_server_url` to `GET /v1/me`. This flow uses that same value as the `--server` URL; nothing here changes `install_command` or the join-token routes.
 
