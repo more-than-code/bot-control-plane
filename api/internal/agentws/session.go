@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -329,15 +330,52 @@ func (h *Hub) storePrograms(ac *agentConn, raw json.RawMessage) {
 	}
 }
 
+// programsKeys are the hello.programs keys this API knows: the JSON names
+// of store.HostPrograms, which also carries project_listed.
+var programsKeys = func() map[string]bool {
+	keys := map[string]bool{}
+	t := reflect.TypeFor[store.HostPrograms]()
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			keys[name] = true
+		}
+	}
+	return keys
+}()
+
+// knownProgramsKeys drops the top-level keys of a hello.programs object that
+// this API does not know (agent-protocol v1.31), so an agent may advertise a
+// new capability before the API that uses it. The values of known keys,
+// nested objects included, are left for the strict decode in parsePrograms.
+// A value that is not a JSON object is refused.
+func knownProgramsKeys(raw json.RawMessage) (json.RawMessage, bool) {
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &all); err != nil || all == nil {
+		return nil, false
+	}
+	for k := range all {
+		if !programsKeys[k] {
+			delete(all, k)
+		}
+	}
+	out, err := json.Marshal(all)
+	return out, err == nil
+}
+
 func parsePrograms(raw json.RawMessage) (*store.HostPrograms, bool) {
 	if len(bytes.TrimSpace(raw)) == 0 || string(raw) == "null" {
 		return nil, true
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
+	known, ok := knownProgramsKeys(raw)
+	if !ok {
+		return nil, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(known))
 	dec.DisallowUnknownFields()
 	// project_listed is computed by the API (api-v1 v1.23); it is not a hello
 	// field. The outer field shadows the embedded one so a hello that sends
-	// it is refused like any other unknown field.
+	// it is refused.
 	var wire struct {
 		store.HostPrograms
 		ProjectListed json.RawMessage `json:"project_listed"`
