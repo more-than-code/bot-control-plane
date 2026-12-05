@@ -61,6 +61,7 @@ func (m *Mem) UpsertDiscovered(_ context.Context, hostID uuid.UUID, items []stor
 		return store.ErrNotFound
 	}
 	reported := make(map[string]struct{}, len(items))
+	reportNames := store.ReportedNames(items)
 	lookup := func(slug, entry, kind string) (uuid.UUID, bool) {
 		return m.lookupOwnerLocked(hostID, slug, entry, kind)
 	}
@@ -79,34 +80,21 @@ func (m *Mem) UpsertDiscovered(_ context.Context, hostID uuid.UUID, items []stor
 			}
 		}
 		if !ok {
-			id := uuid.New()
-			m.services[id] = store.Service{
-				ID:            id,
-				HostID:        hostID,
-				ProjectID:     cloneID(projectID),
-				Name:          name,
-				Source:        source,
-				Kind:          item.Kind,
-				Ports:         copyInts(item.Ports),
-				SystemdUnit:   cloneString(item.SystemdUnit),
-				SystemdScope:  cloneString(item.SystemdScope),
-				ContainerName: cloneString(item.ContainerName),
-				ImageDigest:   cloneString(item.ImageDigest),
-				ProcessName:   cloneString(item.ProcessName),
-				OwnerUser:     store.NormalizeOwnerUser(item.OwnerUser),
-				CatalogEntry:  cloneString(catalogEntry),
-				FirstSeenAt:   at,
-				LastSeenAt:    at,
-			}
+			m.insertReportedLocked(hostID, name, source, item, projectID, catalogEntry, at)
 			continue
 		}
 		// Rows are keyed by (host, name), and an owned row is named after its
 		// entry, so two projects' entries (or an org-level row) can share a
 		// name. An owned report never moves a row away from a different
 		// project or from the org: the row is left as it is and the conflict
-		// is audited.
+		// is audited. An org-level discovered row of a different container
+		// or unit is renamed out of the way instead (api-v1 v1.69).
 		if source == "owned" && existing.Source != "declared" && !sameProject(existing.ProjectID, projectID) {
-			m.ownerConflictLocked(hostID, existing, item, at)
+			if !m.ownerTakeoverLocked(hostID, existing, item, reportNames, at) {
+				m.ownerConflictLocked(hostID, existing, item, at)
+				continue
+			}
+			m.insertReportedLocked(hostID, name, source, item, projectID, catalogEntry, at)
 			continue
 		}
 		existing.LastSeenAt = at
@@ -456,6 +444,75 @@ func serviceMatches(row store.ProjectService, q string) bool {
 
 func sameProject(a, b *uuid.UUID) bool {
 	return a != nil && b != nil && *a == *b
+}
+
+// insertReportedLocked adds a new row for one reported item. The caller
+// holds m.mu.
+func (m *Mem) insertReportedLocked(hostID uuid.UUID, name, source string, item store.Discovered, projectID *uuid.UUID, catalogEntry *string, at time.Time) {
+	id := uuid.New()
+	m.services[id] = store.Service{
+		ID:            id,
+		HostID:        hostID,
+		ProjectID:     cloneID(projectID),
+		Name:          name,
+		Source:        source,
+		Kind:          item.Kind,
+		Ports:         copyInts(item.Ports),
+		SystemdUnit:   cloneString(item.SystemdUnit),
+		SystemdScope:  cloneString(item.SystemdScope),
+		ContainerName: cloneString(item.ContainerName),
+		ImageDigest:   cloneString(item.ImageDigest),
+		ProcessName:   cloneString(item.ProcessName),
+		OwnerUser:     store.NormalizeOwnerUser(item.OwnerUser),
+		CatalogEntry:  cloneString(catalogEntry),
+		FirstSeenAt:   at,
+		LastSeenAt:    at,
+	}
+}
+
+// ownerTakeoverLocked renames an org-level discovered row of a different
+// container or unit out of an owned report's way (api-v1 v1.69): it gets a
+// free name (base-N, avoiding every row on the host and every name in this
+// report), is marked gone, keeps its id, display name, checks and history at
+// org level, and service.owner_takeover is audited. It reports whether it
+// renamed the row. The caller holds m.mu.
+func (m *Mem) ownerTakeoverLocked(hostID uuid.UUID, existing store.Service, item store.Discovered, reportNames map[string]bool, at time.Time) bool {
+	if existing.Source != "discovered" || existing.ProjectID != nil {
+		return false
+	}
+	if !store.DifferentWorkload(existing.Kind, existing.ContainerName, existing.SystemdUnit, existing.SystemdScope, item) {
+		return false
+	}
+	newName, err := store.Unique(existing.Name, store.MaxServiceName, func(c string) bool {
+		if reportNames[c] {
+			return true
+		}
+		for _, s := range m.services {
+			if s.HostID == hostID && s.Name == c {
+				return true
+			}
+		}
+		return false
+	})
+	if err != nil {
+		return false
+	}
+	old := existing.Name
+	existing.Name = newName
+	if existing.GoneAt == nil {
+		gone := at
+		existing.GoneAt = &gone
+	}
+	m.services[existing.ID] = existing
+	org := m.hosts[hostID].OrgID
+	host := hostID
+	svc := existing.ID
+	m.insertAuditLocked(store.AuditRow{
+		At: at, Via: "agent", OrgID: &org, HostID: &host, ServiceID: &svc,
+		Action: audit.ActionServiceOwnerTakeover, Decision: "allowed",
+		Detail: map[string]any{"name": old, "renamed_to": newName, "project": item.Owner.Project, "entry": item.Owner.Entry},
+	})
+	return true
 }
 
 // ownerConflictLocked records a refused owned report (audit

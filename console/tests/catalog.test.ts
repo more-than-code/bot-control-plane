@@ -181,7 +181,7 @@ describe('catalog', { concurrency: false }, () => {
 		assert.equal(ownerLabels.includes('More actions for web'), true);
 		assert.deepEqual(
 			entryMenuItems({ name: 'web', deploy: false, edit: true, owner: true }).map((item) => item.label),
-			['Edit web', 'Permissions web', 'Delete web']
+			['Edit web', 'Clone web', 'Permissions web', 'Delete web']
 		);
 		assert.deepEqual(
 			entryMenuItems({ name: 'web', deploy: false, edit: true, owner: false }).map((item) => item.label),

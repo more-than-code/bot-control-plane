@@ -262,6 +262,7 @@ src/lib/host-files.ts        config files: status and outcome words, line diff, 
 src/lib/actions/host-files.ts  config files load and actions (save, secret save, apply with a 25 s answer, tracked runs, a lost answer kept as result unknown)
 src/lib/image-versions.ts    image versions of a ghcr.io entry: parse, stale groups, holder and delete text, the dialog read (api-v1 v1.45)
 src/lib/actions/image-versions.ts  image versions list and guarded delete actions
+src/lib/catalog-clone.ts     clone an entry: default name, name check, renamed volumes, port warnings, the action result (api-v1 v1.66; spec docs/spec-catalog-clone.md)
 src/lib/host-access.ts       access level text, grant choices, runner.toml note, access failure shape
 src/lib/host-name.ts         host-name rule, revoked hosts last, rename eligibility (api-v1 v1.38)
 src/lib/org-view.ts          org tabs, org member roles, org action data

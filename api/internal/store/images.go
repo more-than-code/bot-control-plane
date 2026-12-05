@@ -269,6 +269,11 @@ type EnvKeyCreate struct {
 	Nonce      []byte
 	Ciphertext []byte
 	KeyVersion int
+	// Copied is a private key cloned from another entry's private set
+	// (api-v1 v1.66): a sealed secret stored with Generated and NeedsValue
+	// as given, never reveal_pending.
+	Copied     bool
+	NeedsValue bool
 }
 
 // EnvSetConfirmation is a single-use delegated env set create (api-v1 v1.27

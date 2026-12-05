@@ -25,6 +25,8 @@ internal/tools/       one file per tool; schemas and handlers
 
 ## Phase 1 tools
 
+**Result text (2026-12-05, DD ogp1).** A successful tool result has two text blocks: the summary line first (hints such as `withConfirmHint` are added to it), then the structured result as JSON, the same value as `structuredContent` (`present` in `internal/tools/tool.go`). The MCP spec advises this for clients that read only text: a bridge such as `mcp-remote` in some hosts passes the text and drops `structuredContent`, and with the summary alone the model never saw the org, project and host ids that `list_hosts` and the other tools need. An empty or null payload adds no JSON block. Errors stay one `code: msg` block.
+
 | Tool | Args | API |
 |---|---|---|
 | `list_orgs` | — | GET `/v1/me` (orgs only) |
@@ -87,6 +89,7 @@ Added 2026-10-15. Image deploy and rollback added with api-v1 v1.8. Every call s
 | `create_catalog_entry` | `project_id`, `name`, `spec`, `idempotency_key` | POST `/v1/projects/{id}/catalog` |
 | `update_catalog_entry` | `project_id`, `name`, `spec`, `idempotency_key` | PUT `/v1/projects/{id}/catalog/{name}` |
 | `delete_catalog_entry` | `project_id`, `name`, `idempotency_key` | DELETE `/v1/projects/{id}/catalog/{name}` |
+| `clone_catalog_entry` | `project_id`, `source`, `name`, `idempotency_key` | POST `/v1/projects/{id}/catalog/{source}/clone` (api-v1 v1.66): the plan; `confirm` returns the new entry projected like `create_catalog_entry`'s, plus `cloned_from` and `warnings` |
 | `set_entry_image` | `project_id`, `name`, `image`, `idempotency_key` | GET then PUT `/v1/projects/{id}/catalog/{name}` |
 | `confirm` | `confirmation_id`, `idempotency_key`, `project_id?`, `entry?` | POST `/v1/confirmations/{confirmation_id}` |
 | `entry_logs` | `project_id`, `entry`, `host_id`, `lines?` | POST `…/catalog/{entry}/logs` |

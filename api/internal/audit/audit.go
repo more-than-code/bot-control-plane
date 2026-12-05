@@ -132,8 +132,13 @@ const (
 	// refused by the CSRF rule (api-v1 v1.65).
 	ActionConsoleCSRFDenied = "console.csrf_denied"
 	// ActionServiceOwnerConflict is an owned services report that would have
-	// moved a row of another project, or an org-level row (review A2).
+	// moved a row of another project, or an org-level row of the same
+	// container or unit (review A2, api-v1 v1.69).
 	ActionServiceOwnerConflict = "service.owner_conflict"
+	// ActionServiceOwnerTakeover is an org-level discovered row of a
+	// different container or unit renamed so an owned report could take its
+	// name (api-v1 v1.69).
+	ActionServiceOwnerTakeover = "service.owner_takeover"
 
 	ViaConsole = "console"
 	ViaMCP     = "mcp"

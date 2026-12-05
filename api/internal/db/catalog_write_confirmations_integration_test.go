@@ -361,7 +361,9 @@ SELECT token_hash, body::text FROM app.catalog_write_confirmations WHERE entry_n
 	if gone != nil {
 		t.Fatalf("table remains %s", *gone)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '0013_catalog_write_confirmations.sql'`); err != nil {
+	// 0043 changed this table: forget it too, so the re-created table gets
+	// its checks again.
+	if _, err := conn.Exec(ctx, forgetCatalogWriteMigrations); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, url); err != nil {
@@ -389,6 +391,9 @@ func restoreCatalogWriteTable(url string) {
 		return
 	}
 	if table == nil {
+		if _, err := d.pool.Exec(ctx, forgetCatalogWriteMigrations); err != nil {
+			return
+		}
 		_ = Migrate(ctx, url)
 	}
 }

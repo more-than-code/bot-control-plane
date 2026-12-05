@@ -668,11 +668,18 @@ func catalogWriteResult(payload json.RawMessage, verb string) *mcp.CallToolResul
 		Kind  string `json:"kind"`
 	}
 	_ = json.Unmarshal(projected, &row)
+	projected, source, warnings := withClone(payload, projected)
 	text := verb + " catalog entry " + summaryField(row.Name)
+	if source != "" {
+		text = "cloned " + summaryField(source) + " into catalog entry " + summaryField(row.Name)
+	}
 	if row.Image != "" {
 		text += " (" + summaryField(row.Image) + ")"
 	}
 	text += "."
+	for _, w := range warnings {
+		text += " " + replaceControls(w.(string)) + "."
+	}
 	return present(projected, text)
 }
 

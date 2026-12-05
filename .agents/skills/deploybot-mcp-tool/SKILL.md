@@ -24,7 +24,7 @@ MCP tools act as the signed-in user, through the delegated token only, and call 
 
 ## Result shape
 
-- Return JSON with stable field names, plus a short summary line where the other tools have one. Never return secret values or file contents.
+- Return JSON with stable field names, plus a short summary line where the other tools have one, through `present`: it sends the summary and the JSON as two text blocks as well as `structuredContent`, so text-only clients see the ids. Never return secret values or file contents.
 - Errors: map API codes to short messages capped by `maxErrorBytes`, with no token or URL query in them.
 
 ## Docs and tests
