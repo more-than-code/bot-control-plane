@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
@@ -622,7 +623,9 @@ func TestProblemsDeployOutcomes(t *testing.T) {
 	}
 	// Agent auto actions: needs_action for gave_up and failed, heads_up for a rollback.
 	ctx := context.Background()
-	for outcome, level := range map[string]string{"auto_gave_up": "needs_action", "auto_failed": "needs_action", "auto_rolled_back": "heads_up"} {
+	// A slice, not a map: the link check below needs auto_rolled_back last.
+	for _, c := range []struct{ outcome, level string }{{"auto_gave_up", "needs_action"}, {"auto_failed", "needs_action"}, {"auto_rolled_back", "heads_up"}} {
+		outcome, level := c.outcome, c.level
 		at = at.Add(time.Minute)
 		if _, _, err := d.w.mem.RecordAutoAction(ctx, store.AutoAction{ID: uuid.New(), EntryID: d.entry.ID, HostID: d.host.ID, Outcome: outcome, At: at}); err != nil {
 			t.Fatal(err)
@@ -641,9 +644,15 @@ func TestProblemsDeployOutcomes(t *testing.T) {
 	if p, _ := problemOf(t, d.w, store.ProblemDeploy, subject); p.ResolvedAt != nil {
 		t.Fatalf("auto_restarted resolved %+v", p)
 	}
-	// The bell link opens the entry in Catalog & services on that host.
+	// The bell link opens the entry in Catalog & services on that host, on
+	// the log of the newest failing row (api-v1 v1.67): auto_restarted is
+	// skipped, so it is the auto_rolled_back row.
+	rows, err := d.w.mem.ListImageDeploys(ctx, d.entry.ID, d.host.ID)
+	if err != nil || len(rows) < 2 || rows[0].Outcome != "auto_restarted" || rows[1].Outcome != "auto_rolled_back" {
+		t.Fatalf("rows %+v %v", rows, err)
+	}
 	items := getProblems(t, d.w, d.w.token(d.owner.ID), "/v1/projects/"+d.project.ID.String()+"/problems")
-	want := "/projects/" + d.project.ID.String() + "?catalog.host=" + d.host.ID.String() + "&catalog.q=web&tab=catalog"
+	want := "/projects/" + d.project.ID.String() + "?catalog.deploy=" + rows[1].ID.String() + "&catalog.host=" + d.host.ID.String() + "&catalog.q=web&tab=catalog"
 	if len(items) != 1 || items[0].Href != want {
 		t.Fatalf("href %+v want %s", items, want)
 	}
@@ -697,7 +706,7 @@ func TestProblemsDeployHTTP(t *testing.T) {
 	status, env, _ := postImage(t, w, tok, project, "web", "deploy", host, "p-1", nil)
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	if p, ok := problemOf(t, w, store.ProblemDeploy, subject); !ok || p.Title != "web deploy rolled back on pi4" ||
-		p.Detail != "Unhealthy after deploy; the previous version is running." || p.Level != store.ProblemHeadsUp {
+		p.Detail != "the new container did not become healthy; rolled back; the previous version is running again" || p.Level != store.ProblemHeadsUp {
 		t.Fatalf("rolled back %+v", p)
 	}
 	set(w.now.Add(time.Second))
@@ -1064,5 +1073,48 @@ func TestProblemsOff(t *testing.T) {
 	}
 	if len(allProblems(t, w)) != before {
 		t.Fatal("changed")
+	}
+}
+
+// TestProblemsDeployDetail: the detail is the row's stored reason, clipped
+// to the problem text limit, else the fixed sentence (api-v1 v1.67 item 1);
+// a resolved problem's link has no deploy.
+func TestProblemsDeployDetail(t *testing.T) {
+	d := newDeployScene(t)
+	ctx := context.Background()
+	subject := d.entry.ID.String() + ":" + d.host.ID.String()
+	at := d.w.now
+	// An auto row stores no reason: the fixed sentence.
+	if _, _, err := d.w.mem.RecordAutoAction(ctx, store.AutoAction{ID: uuid.New(), EntryID: d.entry.ID, HostID: d.host.ID, Outcome: "auto_rolled_back", At: at}); err != nil {
+		t.Fatal(err)
+	}
+	d.w.srv.DeployHook(ctx, d.project.ID, d.entry.ID, d.entry.Name, d.host.ID)
+	if p, _ := problemOf(t, d.w, store.ProblemDeploy, subject); p.Detail != "Unhealthy; the agent rolled back to the previous version." {
+		t.Fatalf("fixed %+v", p)
+	}
+	// A long stored reason is clipped to the problem text limit.
+	long := strings.Repeat("é", store.MaxProblemText+50)
+	row, err := d.w.mem.BeginImageOp(ctx, d.entry.ID, d.host.ID, "h", d.owner.ID, "console", at, at.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.w.mem.FinishImageDeployWith(ctx, row.ID, store.DeployFinish{Outcome: "rolled_back", At: at.Add(time.Second), Reason: &long}); err != nil {
+		t.Fatal(err)
+	}
+	d.w.srv.DeployHook(ctx, d.project.ID, d.entry.ID, d.entry.Name, d.host.ID)
+	p, _ := problemOf(t, d.w, store.ProblemDeploy, subject)
+	if n := utf8.RuneCountInString(p.Detail); n > store.MaxProblemText || !strings.HasPrefix(p.Detail, "ééé") {
+		t.Fatalf("clipped %d %q", n, p.Detail)
+	}
+	// Resolved: the link has no deploy.
+	d.finish(t, "succeeded", at.Add(time.Minute))
+	items := getProblems(t, d.w, d.w.token(d.owner.ID), "/v1/projects/"+d.project.ID.String()+"/problems?resolved=1")
+	if len(items) != 1 || items[0].ResolvedAt == nil {
+		t.Fatalf("resolved items %+v", items)
+	}
+	for _, it := range items {
+		if strings.Contains(it.Href, "catalog.deploy") {
+			t.Fatalf("resolved href %+v", it)
+		}
 	}
 }

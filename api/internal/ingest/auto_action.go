@@ -14,6 +14,26 @@ import (
 // MaxAutoReason is the agent-protocol v1.9 item 5 limit on reason, in bytes.
 const MaxAutoReason = 200
 
+// auto_action lines limits (agent-protocol v1.29 item 3).
+const (
+	MaxAutoLines     = 50
+	MaxAutoLineBytes = 2048
+)
+
+// validAutoLines accepts absent lines, or at most MaxAutoLines valid UTF-8
+// strings of at most MaxAutoLineBytes each.
+func validAutoLines(lines []string) bool {
+	if len(lines) > MaxAutoLines {
+		return false
+	}
+	for _, l := range lines {
+		if len(l) > MaxAutoLineBytes || !utf8.ValidString(l) {
+			return false
+		}
+	}
+	return true
+}
+
 // autoOutcomes maps the frame action to the image_deploys outcome.
 var autoOutcomes = map[string]string{
 	"restart":  "auto_restarted",
@@ -33,6 +53,9 @@ type AutoAction struct {
 	Reason    string
 	Result    string
 	Digest    *string
+	// Lines is the unhealthy container's log tail (agent-protocol v1.29),
+	// not yet redacted with the entry's secrets; nil when absent.
+	Lines []string
 }
 
 // ParseAutoActionID reads only the frame id, so an invalid frame can still
@@ -60,17 +83,18 @@ func ValidateAutoAction(raw []byte) (AutoAction, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	var in struct {
-		V         int     `json:"v"`
-		Type      string  `json:"type"`
-		ID        string  `json:"id"`
-		T         string  `json:"t"`
-		Project   string  `json:"project"`
-		Entry     string  `json:"entry"`
-		Container string  `json:"container"`
-		Action    string  `json:"action"`
-		Reason    string  `json:"reason"`
-		Result    string  `json:"result"`
-		Digest    *string `json:"digest"`
+		V         int      `json:"v"`
+		Type      string   `json:"type"`
+		ID        string   `json:"id"`
+		T         string   `json:"t"`
+		Project   string   `json:"project"`
+		Entry     string   `json:"entry"`
+		Container string   `json:"container"`
+		Action    string   `json:"action"`
+		Reason    string   `json:"reason"`
+		Result    string   `json:"result"`
+		Digest    *string  `json:"digest"`
+		Lines     []string `json:"lines"`
 	}
 	if err := dec.Decode(&in); err != nil {
 		return AutoAction{}, &Reject{Reason: "shape"}
@@ -108,6 +132,9 @@ func ValidateAutoAction(raw []byte) (AutoAction, error) {
 	if in.Digest != nil && !catalog.ValidDigest(*in.Digest) {
 		return AutoAction{}, &Reject{Reason: "digest"}
 	}
+	if !validAutoLines(in.Lines) {
+		return AutoAction{}, &Reject{Reason: "lines"}
+	}
 	return AutoAction{
 		ID:        id,
 		At:        at.UTC(),
@@ -119,6 +146,7 @@ func ValidateAutoAction(raw []byte) (AutoAction, error) {
 		Reason:    in.Reason,
 		Result:    in.Result,
 		Digest:    in.Digest,
+		Lines:     in.Lines,
 	}, nil
 }
 

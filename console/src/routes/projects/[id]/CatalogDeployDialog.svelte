@@ -21,6 +21,9 @@
 		removeAction,
 		confirmAction,
 		historyAction,
+		logAction,
+		logRequest = null,
+		onClosed,
 		result = null,
 		disabled = false,
 		onRowBusy,
@@ -37,6 +40,12 @@
 		removeAction: string;
 		confirmAction: string;
 		historyAction: string;
+		/** The Deploy log view's action (api-v1 v1.67). */
+		logAction: string;
+		/** Open on this deploy's log (a `catalog.deploy` link); a new `n` asks again. */
+		logRequest?: { hostId: string; deployId: string; n: number } | null;
+		/** The drawer closed. */
+		onClosed?: () => void;
 		result?: ImageDeployState | null;
 		disabled?: boolean;
 		onRowBusy?: (busy: boolean) => void;
@@ -64,7 +73,10 @@
 	let openBefore = untrack(() => open);
 	$effect(() => {
 		const now = open;
-		if (openBefore && !now) focusFallbackAfterClose(untrack(() => fallbackFocusId));
+		if (openBefore && !now) {
+			focusFallbackAfterClose(untrack(() => fallbackFocusId));
+			untrack(() => onClosed?.());
+		}
 		openBefore = now;
 	});
 	let seen = $state<string | null>(untrack(() => result?.resultId ?? null));
@@ -128,6 +140,8 @@
 			{removeAction}
 			{confirmAction}
 			{historyAction}
+			{logAction}
+			{logRequest}
 			{result}
 			active={open}
 			{onBusy}

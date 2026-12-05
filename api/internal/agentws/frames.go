@@ -91,6 +91,9 @@ type configBody struct {
 	// DockerHealth is sent only when the host advertised programs.docker_health.
 	// Older agents refuse unknown config keys, so false is omitted.
 	DockerHealth bool `json:"docker_health,omitempty"`
+	// AutoActionLines is sent only when the host advertised
+	// programs.auto_action_lines (agent-protocol v1.29).
+	AutoActionLines bool `json:"auto_action_lines,omitempty"`
 }
 
 type checkJSON struct {

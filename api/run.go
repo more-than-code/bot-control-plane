@@ -194,6 +194,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	hub.SetUpgradeHook(srv.UpgradeHook)
 	// api-v1 v1.50: a deploy result no waiter took settles its row from Postgres.
 	hub.SetLateHook(srv.LateResultHook)
+	hub.SetTailHook(srv.AutoTailHook)
 	// api-v1 v1.70: enrol by approval, approved on the console's /enroll page.
 	hub.SetEnroll(enrollConfig(cfg))
 	if enrollConfig(cfg).VerificationURI == "" {

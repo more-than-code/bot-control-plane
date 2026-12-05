@@ -245,7 +245,8 @@ test('an in-flight deploy shows a spinner, a label, and a timer', () => {
 		rollbackAction: '?/catalogRollback',
 		removeAction: '?/catalogRemove',
 		confirmAction: '?/catalogConfirm',
-		historyAction: '?/catalogDeploys'
+		historyAction: '?/catalogDeploys',
+		logAction: '?/catalogDeployLog'
 	};
 	const deploying = render(CatalogDeployForm, { props: { ...props, result: null, inFlight: 'deploy' as const } }).body;
 	assert.match(deploying, /Deploying…/);

@@ -24,7 +24,8 @@ import {
 import { generateRequestBody, isGenerateKind, regenerateFailedText, revealFailedText } from '$lib/env-generate';
 import { imageRepository, isTaggedRef, tagLookupError, type ImageDigestResult, type ImageTagsResult, type TagLookupError } from '$lib/image-tags';
 import type { EnvSet, ProjectFile, Registry } from '$lib/api-types';
-import type { ConflictTimes, ImageDeployState, ImageEditorState } from '$lib/project-action';
+import type { ConflictTimes, DeployLogState, ImageDeployState, ImageEditorState } from '$lib/project-action';
+import { DEPLOY_NOT_FOUND } from '$lib/deploy-log';
 import { ApiError, apiFetch } from '$lib/request-api';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
@@ -32,6 +33,7 @@ import { present } from '$lib/redact';
 import {
 	parseDeployPayload,
 	parseEnvSetList,
+	parseImageDeployDetail,
 	parseImageDeployList,
 	parseImageDigest,
 	parseImageTags,
@@ -358,6 +360,32 @@ export async function catalogDeploys(event: RequestEvent) {
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		return deployFailure(event, apiStatus(err), { ...base, message: apiMessage(err) });
+	}
+}
+
+/** One stored deploy and its log tail (api-v1 v1.47 item 5) for the Deploy log view (api-v1 v1.67). */
+export async function catalogDeployLog(event: RequestEvent) {
+	requireUser(event);
+	const id = projectIdOf(event.params);
+	const form = await event.request.formData();
+	const name = named(form);
+	const hostId = formText(form, 'host_id');
+	const deployId = formText(form, 'deploy_id');
+	const answer = (status: number, state: Omit<DeployLogState, 'deployId' | 'hostId'>) => {
+		const deployLog: DeployLogState = { deployId, hostId, ...state };
+		const data = present(event, { scope: 'catalog' as const, deployLog });
+		return status === 200 ? data : fail(status, data);
+	};
+	if (!name || !isUuid(hostId) || !isUuid(deployId)) return answer(400, { deploy: null, lines: null, message: DEPLOY_NOT_FOUND });
+	try {
+		const payload = await apiFetch(event, `/v1/projects/${id}/catalog/${name}/deploys/${deployId}?host_id=${hostId}`);
+		const detail = parseImageDeployDetail(payload);
+		if (!detail) return answer(502, { deploy: null, lines: null, message: UNEXPECTED });
+		return answer(200, { deploy: detail.deploy, lines: detail.lines, message: null });
+	} catch (err) {
+		if (isRedirect(err) || isHttpError(err)) throw err;
+		const status = apiStatus(err);
+		return answer(status, { deploy: null, lines: null, message: status === 404 || status === 400 ? DEPLOY_NOT_FOUND : apiMessage(err) });
 	}
 }
 
