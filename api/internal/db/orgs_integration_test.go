@@ -497,6 +497,8 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	dropEdgeSchema(t, ctx, conn)
 	// 0027 (app.problems) references app.orgs too.
 	dropProblemsSchema(t, ctx, conn)
+	// 0044 (app.enroll_requests) references app.orgs and app.hosts.
+	dropEnrollSchema(t, ctx, conn)
 	if _, err := conn.Exec(ctx, fillHostMirrorSQL); err != nil {
 		t.Fatal(err)
 	}

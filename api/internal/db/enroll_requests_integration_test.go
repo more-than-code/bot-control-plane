@@ -195,3 +195,20 @@ func restoreEnrollMigration(url string) {
 	}
 	_ = Migrate(ctx, url)
 }
+
+// dropEnrollSchema runs the 0044 down script on conn (already
+// deploybot_owner) and forgets 0044, so Migrate applies it again. Older
+// down scripts that drop app.orgs or app.hosts call it first.
+func dropEnrollSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
+	t.Helper()
+	body, err := migrations.FS.ReadFile("0044_enroll_requests.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
+		t.Fatalf("0044 down: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+enrollMigration+`'`); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -167,3 +167,17 @@ Rollback: `BOT_API_ENROLL_APPROVAL=off` stops the flow at once without a deploy 
 - **D2. Default project access on the approval page.** Recommended: no project preselected; when a project is picked, the level defaults to **Deploy**, the same as a project join token, so Joe's usual case is one pick and one tap. Alternative: default **Metrics**, safer against a phished approval but one more tap each time.
 - **D3. Should `install.sh enroll --approve` wait for the approval?** Recommended: no, print the link and return at once (agent shells time out; Joe may approve later from his phone), with `install.sh check` to follow. Alternative: block up to 15 minutes like `tailscale up`.
 - **D4. Notify org admins of a waiting request (bell or email)?** Recommended: no. A request belongs to no org until approved, so a notice would go to every admin of every org, which helps a phisher; the link printed on the host is the notice.
+
+## Amendments as implemented
+
+Recorded while building (2026-12-05); none changes what Joe approved.
+
+- **A1. The server does not hold a pending socket.** It answers `enroll_pending` and closes normally (1000) at once; the agent reconnects every `interval` seconds (5). Holding sockets open for 60 s with 2 s checks would keep up to 200 idle connections and a ticker each, for no gain: approval reaches the agent within one interval either way.
+- **A2. `remote_addr` is stored as `text`**, the address string the API already derives for its source-address rules, not `inet`. The rate limit compares it for equality only.
+- **A3. A decided request shows less.** `GET` answers the full `EnrollRequest` only while `pending`. Once approved, denied, expired or consumed it answers `user_code`, `status` and `expires_at`, plus `org_id`, `name`, `grant` and `host_id` to an owner or admin of the org it went to. Someone else holding the code learns only that it is used.
+- **A4. Every caller must own or administer an org**, for `GET` and `deny` as well as `approve` (the table above already says so); a member of no such org gets `forbidden` before any lookup and the lookup is not counted.
+- **A5. Consume re-checks the approval.** At collect time the org must still exist and the approver must still be its owner or admin; a grant whose project has been deleted is dropped. Join tokens go through the same helper (`enrolHost`).
+- **A6. The sweep is hourly**, with the other housekeeping, deleting rows 24 hours after they ended; expiry itself is computed from `expires_at`, so the sweep's period does not matter for correctness.
+- **A7. Add a host card.** Until v1.71 (`agent_server_url`) is on `dev`, the card shows the approval command as a note under the steps with a `<server URL>` placeholder, and keeps the join-token steps as they are. Making it the first option with the URL filled in follows once v1.71 merges.
+- **A8. No MCP server-instructions change.** Enrolment guidance for agents lives in bot-agent `docs/enrol-agent.md` (DEF fc8w), which gains the `--approve` path in the paired bot-agent PR.
+- **A9. `CHANGELOG.md`** has no unreleased section (its parser accepts only versioned headings), so the bullet above is added by the release that ships this.
