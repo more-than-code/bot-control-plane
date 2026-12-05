@@ -25,6 +25,8 @@ internal/tools/       one file per tool; schemas and handlers
 
 ## Phase 1 tools
 
+**Result text (2026-12-05, DD ogp1).** A successful tool result has two text blocks: the summary line first (hints such as `withConfirmHint` are added to it), then the structured result as JSON, the same value as `structuredContent` (`present` in `internal/tools/tool.go`). The MCP spec advises this for clients that read only text: a bridge such as `mcp-remote` in some hosts passes the text and drops `structuredContent`, and with the summary alone the model never saw the org, project and host ids that `list_hosts` and the other tools need. An empty or null payload adds no JSON block. Errors stay one `code: msg` block.
+
 | Tool | Args | API |
 |---|---|---|
 | `list_orgs` | — | GET `/v1/me` (orgs only) |

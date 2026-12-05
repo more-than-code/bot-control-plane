@@ -673,13 +673,22 @@ func replaceControls(s string) string {
 	return clampField(s, n)
 }
 
+// present returns the summary as the first text block and the structured
+// result. The structured result is also sent as a second text block of JSON,
+// as the MCP spec advises for clients that read only text: without it a
+// client that drops structuredContent never sees the ids a next call needs.
+// Content[0] stays the summary; the hints added later go there.
 func present(payload json.RawMessage, summary string) *mcp.CallToolResult {
 	out, note := truncateLists(redactLines(payload), maxListItems)
 	if note != "" {
 		summary = strings.TrimRight(summary, " ") + " " + note
 	}
+	content := []mcp.Content{&mcp.TextContent{Text: summary}}
+	if trimmed := bytes.TrimSpace(out); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		content = append(content, &mcp.TextContent{Text: string(trimmed)})
+	}
 	return &mcp.CallToolResult{
-		Content:           []mcp.Content{&mcp.TextContent{Text: summary}},
+		Content:           content,
 		StructuredContent: out,
 	}
 }
