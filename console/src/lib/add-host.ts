@@ -19,7 +19,7 @@ export function agentPrompt(slug: string | null, server?: string | null): string
 	const flag = slug ?? '<project slug>';
 	return [
 		`Help me add a host to my Deploybot ${target}. Run the steps on <host> with the access I give you (my SSH, a shell on the host, my cloud console, or commands I paste).`,
-		'Follow https://deploybot.dev/llms.txt and the section "Enrol with an AI agent" in the bot-agent install guide it links.',
+		'Follow https://deploybot.dev/llms.txt and the AI agent enrol runbook it links.',
 		`Before you install, show me the install command and stop until I agree. If this host only runs catalog images, it uses the policy flags (--project ${flag}, the --image patterns, --enable).`,
 		enrol,
 		'Never ask for, read, or handle the join token.'
