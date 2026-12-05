@@ -54,7 +54,7 @@ test('the agent prompt names the slug, the guide and the stop rules, and carries
 	assert.match(prompt, /Deploybot project "lab"/);
 	assert.equal(prompt.includes('--project lab'), true);
 	assert.equal(prompt.includes('https://deploybot.dev/llms.txt'), true);
-	assert.equal(prompt.includes('"Enrol with an AI agent"'), true);
+	assert.equal(prompt.includes('the AI agent enrol runbook it links'), true);
 	assert.match(prompt, /show me the install command and stop until I agree\. If this host only runs catalog images, it uses the policy flags \(--project lab, the --image patterns, --enable\)/);
 	assert.match(prompt, /Stop before enrolment\. Give me the enrol command from the "next:" line[^\n]*<server URL> left as is[^\n]*run it myself\./);
 	assert.match(prompt, /Never ask for, read, or handle the join token\./);
