@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -356,16 +357,44 @@ func servicePayload(t *testing.T, n int, project bool) json.RawMessage {
 	return raw
 }
 
+// toolText returns the summary, the first text block. A second block, when
+// there is one, must be the structured result as JSON (present).
 func toolText(t *testing.T, res *mcp.CallToolResult) string {
 	t.Helper()
-	if res == nil || len(res.Content) != 1 {
+	if res == nil || len(res.Content) == 0 || len(res.Content) > 2 {
 		t.Fatalf("content %#v", res)
 	}
 	text, ok := res.Content[0].(*mcp.TextContent)
 	if !ok {
 		t.Fatalf("content %T", res.Content[0])
 	}
+	if len(res.Content) == 2 {
+		checkJSONBlock(t, res)
+	}
 	return text.Text
+}
+
+// checkJSONBlock checks that the second text block is the structured result.
+func checkJSONBlock(t *testing.T, res *mcp.CallToolResult) {
+	t.Helper()
+	block, ok := res.Content[1].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("second content %T", res.Content[1])
+	}
+	want, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, exp any
+	if err := json.Unmarshal([]byte(block.Text), &got); err != nil {
+		t.Fatalf("second block is not JSON: %v", err)
+	}
+	if err := json.Unmarshal(want, &exp); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, exp) {
+		t.Fatalf("second block %s, structured %s", block.Text, want)
+	}
 }
 
 func structuredNames(t *testing.T, res *mcp.CallToolResult) []string {
@@ -451,6 +480,51 @@ func TestProjectOrgs(t *testing.T) {
 	for _, bad := range []string{`[]`, `null`, `"x"`, `{"orgs":null}`, `{"orgs":{}}`, `{"orgs":[1]}`, `{"orgs":[null]}`} {
 		if _, _, err := projectOrgs([]byte(bad)); err == nil {
 			t.Errorf("projectOrgs(%s) accepted a malformed body", bad)
+		}
+	}
+}
+
+// TestPresentTextCarriesIDs: a client that reads only text content (and drops
+// structuredContent) still gets every project's id, also past the eight the
+// summary names, so it can call list_hosts next (DD ogp1).
+func TestPresentTextCarriesIDs(t *testing.T) {
+	var items []map[string]any
+	for i := 0; i < 9; i++ {
+		items = append(items, map[string]any{
+			"id":   fmt.Sprintf("11111111-1111-4111-8111-%012d", i),
+			"slug": fmt.Sprintf("p%d", i),
+			"name": fmt.Sprintf("Project %d", i),
+			"role": "owner",
+		})
+	}
+	payload, err := json.Marshal(map[string]any{"projects": items})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := present(payload, summarizeProjects(payload))
+	if len(res.Content) != 2 {
+		t.Fatalf("content blocks %d, want summary and JSON", len(res.Content))
+	}
+	summary := toolText(t, res)
+	if !strings.Contains(summary, "and 1 more") {
+		t.Fatalf("summary %q", summary)
+	}
+	text := ""
+	for _, c := range res.Content {
+		text += c.(*mcp.TextContent).Text + "\n"
+	}
+	for _, it := range items {
+		if !strings.Contains(text, it["id"].(string)) {
+			t.Errorf("text lacks %s", it["id"])
+		}
+	}
+}
+
+// TestPresentNoPayloadOneBlock: an empty or null payload adds no JSON block.
+func TestPresentNoPayloadOneBlock(t *testing.T) {
+	for _, raw := range []string{"", "null", " "} {
+		if res := present(json.RawMessage(raw), "done"); len(res.Content) != 1 {
+			t.Errorf("%q: content blocks %d", raw, len(res.Content))
 		}
 	}
 }
