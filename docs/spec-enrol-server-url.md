@@ -1,6 +1,6 @@
 # Enrol server URL without hand-editing (api-v1 v1.71)
 
-Rev 1, 2026-12-05. Draft, waiting for Joe's approval. DD `DEF-20261205-hosted-enroll-server-url-placeholder-fri-z7s4` (requirement, P2). Tier 3: an api-v1 field, an MCP result and a console flow. No migration, no agent-protocol change, no installer change.
+Rev 1, 2026-12-05. Approved by Joe 2026-12-05 ("yes": scope (a), and the recommended answers to decisions 2–4). DD `DEF-20261205-hosted-enroll-server-url-placeholder-fri-z7s4` (requirement, P2). Tier 3: an api-v1 field, an MCP result and a console flow. No migration, no agent-protocol change, no installer change.
 
 Pairs with: the browser-approved enrolment spec (`docs/spec-host-enroll-approve.md`, DD `…-d89t`, api-v1 v1.70), and the short agent enrol runbook (DD `…-fc8w`) that moves the agent steps out of bot-agent `docs/install.md`.
 
@@ -26,7 +26,7 @@ The "never guess" rule stays: the join token is typed into whatever server the c
 ### MCP
 
 3. `list_orgs` adds `enrol_server_url` to its result and one line to its text: `Enrol server URL (from this Deploybot server): <url>`. Its description says: use this value for `--server` in the enrol command; never another.
-4. `CHANGELOG.md` bullet: "Agents connected over MCP get the enrol server URL from `list_orgs`, so the enrol command they hand you is ready to run."
+4. `CHANGELOG.md` bullet at release (the changelog is written by the release commit): "Agents connected over MCP get the enrol server URL from `list_orgs`, and the console's Add a host card shows a ready enrol command (also over `ssh -t`) before you make a token."
 
 ### Console
 

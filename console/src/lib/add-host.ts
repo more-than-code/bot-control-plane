@@ -47,6 +47,19 @@ export function enrolCommand(server: string | null): string {
 	return `sudo ./install.sh enroll --server '${server ?? PLACEHOLDER_SERVER}' --runner${loopbackWs(server) ? ' --insecure-dev' : ''}`;
 }
 
+/** Placeholders for the ssh form: the console knows neither the host nor where the bundle was unpacked. */
+export const PLACEHOLDER_SSH_HOST = '<host>';
+export const PLACEHOLDER_BUNDLE_DIR = '<bundle dir>';
+
+/**
+ * The enrol command run from another machine over `ssh -t` (the prompt for the token needs a terminal).
+ * `server` was checked by `acceptedServerUrl` (no `$`, backticks or quotes), so it is safe in single quotes
+ * inside the double-quoted remote command.
+ */
+export function sshEnrolCommand(server: string | null): string {
+	return `ssh -t ${PLACEHOLDER_SSH_HOST} "${enrolCommand(server).replace('./install.sh', `${PLACEHOLDER_BUNDLE_DIR}/install.sh`)}"`;
+}
+
 /**
  * Closing the join token dialog asks first while the token may still be needed: the host has not enrolled
  * and the token has not ended. Enrolled or ended closes at once.
