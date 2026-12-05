@@ -47,6 +47,11 @@ export function enrolCommand(server: string | null): string {
 	return `sudo ./install.sh enroll --server '${server ?? PLACEHOLDER_SERVER}' --runner${loopbackWs(server) ? ' --insecure-dev' : ''}`;
 }
 
+/** The enrol command without a token (api-v1 v1.70, bot-agent v0.2.22): the host prints a link to approve it. */
+export function approveEnrolCommand(server: string | null): string {
+	return `${enrolCommand(server)} --approve`;
+}
+
 /** Placeholders for the ssh form: the console knows neither the host nor where the bundle was unpacked. */
 export const PLACEHOLDER_SSH_HOST = '<host>';
 export const PLACEHOLDER_BUNDLE_DIR = '<bundle dir>';
