@@ -1,6 +1,6 @@
 # Console on phone screens
 
-**Status:** draft, waiting for Joe's approval. **Tier:** 3 (user-visible flows). **Contract:** none. **Migration:** none.
+**Status:** approved by Joe on 2026-12-06 ("Approve, build all three PRs", bell as a bottom sheet). **Tier:** 3 (user-visible flows). **Contract:** none. **Migration:** none.
 **DD:** DEF-20261206-console-make-the-phone-experience-usable-ua0u. **Date:** 2026-12-06.
 
 ## Recommendation
@@ -65,6 +65,25 @@ Projects come first (the common switch), organizations second.
 ![Dialog](images/console-phone/dialog.png)
 
 ## 3. The patterns
+
+### 3.0 The boundary: when a sheet, when a popover
+
+**One rule: the screen's width.** Below 640 px wide (Tailwind `sm`) the phone layout applies; from 640 px up nothing changes. The width decides because the problem is room, not the finger: a tablet or a touch laptop has room for a popover next to its button, and a narrow desktop window has not. The rule lives in one place (`$lib/phone.svelte.ts` for components that swap, `max-sm:` classes and one block in `src/app.css` for sizes), so no component picks its own boundary.
+
+| Element | Below 640 px | 640 px and wider |
+|---|---|---|
+| Menu of actions or places (project switcher, account menu, row "⋯") | bottom sheet | dropdown at its button |
+| Bell | bottom sheet | popover at the bell |
+| Small dialog (one short form or a confirm) | sheet anchored to the bottom | centred dialog |
+| Large editor (Edit, Deploy, Logs, Image versions) | full-screen drawer, as today | side drawer, as today |
+| Select (Host, Kind, Role, Lines) | dropdown, as today | dropdown |
+| Toast | bottom, as today | bottom |
+| Table | stacked rows | table |
+| Header | one sticky row | as today |
+
+One thing follows the input instead of the width: **tooltips**. A device that cannot hover (`hover: none`) shows none, whatever its width, because a tooltip there only appears by accident.
+
+How to choose for a new element: if it is a short list to pick from or a short form, it is a sheet on a phone; if it needs the whole screen to work in, it is a full-screen drawer; if it is one value in a form, it stays a select.
 
 ### 3.1 Bottom sheet
 
