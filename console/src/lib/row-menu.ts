@@ -64,3 +64,15 @@ export function menuOnWide(items: readonly MenuItem[]): boolean {
 export function catalogEntryMenuId(entryId: string): string {
 	return `catalog-menu-${entryId}`;
 }
+
+/**
+ * An item's text in the phone sheet (spec-console-phone §3.1): the sheet's title names the row, so the item
+ * drops that name ("Deploy api" under the title "api" reads "Deploy"). `subjects` are the names to drop from
+ * the end, tried in order; a label that ends with none of them is shown whole.
+ */
+export function sheetItemLabel(label: string, subjects: readonly string[]): string {
+	for (const subject of subjects) {
+		if (subject !== '' && label.endsWith(` ${subject}`)) return label.slice(0, -subject.length - 1);
+	}
+	return label;
+}

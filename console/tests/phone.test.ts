@@ -56,7 +56,7 @@ describe('bottom sheet (§3.1)', () => {
 		assert.match(source, /<div class="flex min-h-0 flex-col overflow-y-auto[^"]*">\s*\{@render children\(\)\}/);
 		// The footer stays outside the scrolling part.
 		assert.ok(source.indexOf('{@render children()}') < source.indexOf('{@render footer?.()}'));
-		assert.match(source, /<Sheet\.Trigger id=\{triggerId\} class=\{triggerClass\} aria-label=\{triggerLabel\}>/);
+		assert.match(source, /<Sheet\.Trigger \{\.\.\.triggerProps\} id=\{triggerId\} class=\{triggerClass\} aria-label=\{triggerLabel\}>/);
 	});
 
 	test('a sheet row is at least 48 px high and its text may wrap', () => {
@@ -145,7 +145,7 @@ describe('control sizes and tabs (§3.4, §3.5)', () => {
 	test('the stylesheet sets 44 px once for the phone: height for controls, width for icon buttons', () => {
 		const css = read('src/app.css');
 		const block = css.slice(css.indexOf('@media (max-width: 639.98px)'));
-		assert.match(block, /button:not\(\[role='switch'\], \[role='checkbox'\]\),[\s\S]*?\{\s*min-height: 2\.75rem;/);
+		assert.match(block, /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-cut-text\]\),[\s\S]*?\{\s*min-height: 2\.75rem;/);
 		assert.match(block, /input:not\(\[type='checkbox'\], \[type='radio'\], \[type='hidden'\], \[type='file'\]\)/);
 		assert.match(block, /\[class~='size-7'\][\s\S]*?\{\s*min-width: 2\.75rem;/);
 		assert.equal((css.match(/@media \(max-width/g) ?? []).length, 1);

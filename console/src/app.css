@@ -160,7 +160,7 @@
  * A switch and a checkbox keep their drawn size; their label row is the target.
  */
 @media (max-width: 639.98px) {
-	button:not([role='switch'], [role='checkbox']),
+	button:not([role='switch'], [role='checkbox'], [data-cut-text]),
 	input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']),
 	[data-slot='button'],
 	[data-slot='select-trigger'],
@@ -170,6 +170,24 @@
 	:is(button, a):is([class~='size-6'], [class~='size-7'], [class~='size-8'], [class~='size-9']),
 	button[role='radio'] {
 		min-width: 2.75rem;
+	}
+
+	/*
+	 * Dialogs and confirms come up from the bottom, full width, above the on-screen keyboard (§3.1;
+	 * `--keyboard-inset` is kept by `watchKeyboard` in `$lib/phone`). Large editors are sheets and are not touched.
+	 */
+	[data-slot='dialog-content'],
+	[data-slot='alert-dialog-content'] {
+		top: auto;
+		bottom: var(--keyboard-inset, 0px);
+		left: 0;
+		translate: 0 0;
+		width: 100%;
+		max-width: none;
+		max-height: min(85dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
+		overflow-y: auto;
+		border-radius: 1rem 1rem 0 0;
+		padding-bottom: max(1rem, env(safe-area-inset-bottom));
 	}
 
 	/*
@@ -240,5 +258,12 @@
 	[data-phone-stack] td[data-stack='actions'] {
 		order: 1;
 		margin-left: auto;
+	}
+}
+
+/* A screen that cannot hover shows no tooltip, at any width: there it only opens by accident (§3.0). */
+@media (hover: none) {
+	[data-slot='tooltip-content'] {
+		display: none;
 	}
 }

@@ -81,5 +81,5 @@
 </tr>
 
 {#snippet menu()}
-	<RowMenu id={menuId} label="More actions for {entry} on {host.name}" {items} onSelect={onMenu} />
+	<RowMenu id={menuId} label="More actions for {entry} on {host.name}" subject="{entry} on {host.name}" {items} onSelect={onMenu} />
 {/snippet}

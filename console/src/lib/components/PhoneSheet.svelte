@@ -16,6 +16,7 @@
 		triggerId,
 		triggerClass,
 		triggerLabel,
+		triggerProps = {},
 		trigger,
 		lead,
 		actions,
@@ -33,6 +34,8 @@
 		triggerClass?: string;
 		/** The trigger's accessible name. */
 		triggerLabel: string;
+		/** More attributes for the trigger button (`disabled`, `title`, `data-*`). */
+		triggerProps?: Record<string, unknown>;
 		trigger: Snippet;
 		/** Before the title (an avatar). */
 		lead?: Snippet;
@@ -54,7 +57,7 @@
 		if (!isOpen) onCloseComplete?.();
 	}}
 >
-	<Sheet.Trigger id={triggerId} class={triggerClass} aria-label={triggerLabel}>
+	<Sheet.Trigger {...triggerProps} id={triggerId} class={triggerClass} aria-label={triggerLabel}>
 		{@render trigger()}
 	</Sheet.Trigger>
 	<Sheet.Content
