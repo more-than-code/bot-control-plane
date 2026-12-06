@@ -248,12 +248,15 @@ const enrollTakenText = "this enrol request was already approved by someone else
 
 // enrollConflict answers an approve or deny of a request that is no longer
 // pending. req may be stale (a concurrent decision), so it is read again.
+// The approver and the owners and admins of the org the host went to get
+// the plain status; anyone else is told the host was taken.
 func (s *Server) enrollConflict(w http.ResponseWriter, r *http.Request, req store.EnrollRequest, p principal, now time.Time) {
 	if cur, err := s.Store.EnrollRequestByCode(r.Context(), req.UserCode); err == nil {
 		req = cur
 	}
 	status := store.EnrollRequestStatus(req, now)
-	if (status == store.EnrollApproved || status == store.EnrollConsumed) && (req.DecidedBy == nil || *req.DecidedBy != p.User.ID) {
+	mine := (req.DecidedBy != nil && *req.DecidedBy == p.User.ID) || s.orgAdminOf(r, req.OrgID, p.User.ID)
+	if (status == store.EnrollApproved || status == store.EnrollConsumed) && !mine {
 		writeCode(w, "conflict", enrollTakenText)
 		return
 	}
