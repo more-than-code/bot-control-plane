@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.56 — 2026-12-06
+- The console works on a phone: below 640 px the bell, project switcher, account menu and row menus open as bottom sheets, tables stack into rows with a Sort button, dialogs sit above the keyboard, and buttons and fields are 44 px tall.
+- Add a host shows one way in: `install.sh enroll --approve` on the host, then approve it from the printed link. The console no longer makes join tokens; hosts already enrolled with one keep working.
+- If someone else approved a host before you, approving or denying it now says "already approved by someone else", and with bot-agent v0.2.23 `install.sh check` on the host shows which org it joined.
+- The console's buttons, fields and tables and the API's token code now come from the shared product-kit library. Nothing changes in how they look or work, and existing sign-ins and tokens keep working.
+- No migration. Goes with bot-agent v0.2.23, in either order.
+
 ## v0.2.55 — 2026-12-06
 - Enrol a host without a join token: run `install.sh enroll --approve` on the host (bot-agent v0.2.22 or later) and open the link it prints, on your phone or computer. An org owner or admin checks the host, picks the org, name and project access, and taps Approve host.
 - See why a past deploy failed: each finished deploy in an entry's History has Show log, and a failed deploy in the bell shows the deploy's own reason and opens its log.
