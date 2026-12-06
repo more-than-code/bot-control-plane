@@ -70,6 +70,11 @@ func TestDockerHealthGateAndConfig(t *testing.T) {
 	if hello["type"] != "hello_ok" {
 		t.Fatalf("hello %#v", hello)
 	}
+	// agent-protocol v1.32: hello_ok names the host's org by slug.
+	org, err := st.GetOrg(ctx, project.OrgID)
+	if err != nil || org.Slug == "" || hello["org"] != org.Slug {
+		t.Fatalf("hello_ok org %#v, want %q (%v)", hello["org"], org.Slug, err)
+	}
 	if _, ok := cfg["docker_health"]; ok {
 		t.Fatalf("ungated config %#v", cfg)
 	}

@@ -256,6 +256,13 @@ func (h *Hub) hello(ac *agentConn, token string, f frame) bool {
 		ServerTime:   h.now().UTC().Format(time.RFC3339),
 		Config:       cfg,
 	}
+	// agent-protocol v1.32: the host's org slug. Without it the agent
+	// reports the org as unknown, so a failed read does not stop the hello.
+	if org, err := h.st.GetOrg(ac.parent, host.OrgID); err == nil {
+		msg.Org = org.Slug
+	} else {
+		h.log.Error("org lookup failed", "host_id", host.ID.String())
+	}
 	if err := ac.write(msg); err != nil {
 		h.unregister(ac)
 		h.log.Error("hello_ok write failed", "host_id", host.ID.String())
