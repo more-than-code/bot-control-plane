@@ -280,7 +280,14 @@
 </tr>
 
 {#snippet copyActions()}
-	<RowMenu id={menuId} label="More actions for {label} on {copy.host_name}" items={menuItems} onSelect={onMenu} />
+	<RowMenu
+		id={menuId}
+		label="More actions for {label} on {copy.host_name}"
+		subject="{label} on {copy.host_name}"
+		drop={[`${copy.catalog_entry ?? ''} on ${copy.host_name}`, label]}
+		items={menuItems}
+		onSelect={onMenu}
+	/>
 	{#if renameAllowed}
 		<RenameService
 			action={actionUrlFrom(page.url, 'rename')}

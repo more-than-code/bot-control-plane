@@ -26,3 +26,23 @@ export const SHEET_ROW =
 export const SHEET_HEADING = 'text-muted-foreground px-3 pt-1 pb-1 text-xs font-medium';
 /** A rule between the groups of a bottom sheet. */
 export const SHEET_RULE = 'bg-border my-2 h-px shrink-0';
+
+/**
+ * Keeps `--keyboard-inset` on the root element equal to the height the on-screen keyboard covers, so a dialog
+ * anchored to the bottom sits above it (docs/spec-console-phone.md §3.1). Returns the cleanup.
+ */
+export function watchKeyboard(win: Window = window): () => void {
+	const view = win.visualViewport;
+	if (!view) return () => {};
+	const set = () => {
+		const inset = Math.max(0, Math.round(win.innerHeight - view.height - view.offsetTop));
+		win.document.documentElement.style.setProperty('--keyboard-inset', `${inset}px`);
+	};
+	set();
+	view.addEventListener('resize', set);
+	view.addEventListener('scroll', set);
+	return () => {
+		view.removeEventListener('resize', set);
+		view.removeEventListener('scroll', set);
+	};
+}

@@ -3,6 +3,7 @@
 	import { clearOpenStorage, visitStorage } from '$lib/catalog-open';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
+	import { watchKeyboard } from '$lib/phone';
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -43,6 +44,9 @@
 		timeZone = local;
 		rememberTimeZone(local);
 	});
+
+	// A dialog anchored to the bottom of a phone screen stays above the on-screen keyboard.
+	onMount(() => watchKeyboard());
 
 	/** Signing out also forgets which catalog entries were open in this tab, its alert keys and the desktop notifications choice. */
 	function forgetTab() {

@@ -365,7 +365,11 @@ test('Kind, Command, Services and Last deployed are hidden below sm on the heade
 	assert.match(html, /<td class="p-2 align-middle max-sm:w-full max-sm:max-w-0">/);
 	// Below sm the Name cell carries the kind and the muted command instead.
 	assert.match(html, /data-phone-kind/);
-	assert.match(html, /<div class="text-muted-foreground min-w-0 truncate text-sm sm:hidden" data-phone-command="">/);
+	// The command is cut to one line; a tap shows it in full (spec-console-phone rule 8).
+	const cut = /<div class="min-w-0 sm:hidden" data-phone-command="">(?:<!--[^>]*-->)*(<button[^>]*>)/.exec(html)?.[1] ?? '';
+	assert.match(cut, /data-cut-text/);
+	assert.match(cut, /class="[^"]*\btruncate\b[^"]*"/);
+	assert.match(cut, /aria-expanded="false"/);
 	// The actions are fixed icon slots, four from sm up; below sm only the 44 px ⋯ menu.
 	const fieldset = /<fieldset[^>]*class="([^"]*)"/.exec(html)?.[1] ?? '';
 	assert.match(fieldset, /(^|\s)grid(\s|$)/);
