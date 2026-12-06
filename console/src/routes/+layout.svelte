@@ -10,6 +10,7 @@
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Toaster } from '$lib/components/ui/sonner';
+	import AccountSheet from '$lib/components/AccountSheet.svelte';
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
 	import DesktopNotifySwitch from '$lib/components/DesktopNotifySwitch.svelte';
 	import { browserPrefs } from '$lib/desktop-notify';
@@ -43,9 +44,15 @@
 		rememberTimeZone(local);
 	});
 
+	/** Signing out also forgets which catalog entries were open in this tab, its alert keys and the desktop notifications choice. */
+	function forgetTab() {
+		clearOpenStorage(visitStorage());
+		signOutCleanup(visitStorage(), browserPrefs());
+	}
+
 	// Same link style as the sign-in line.
 	const footerLink =
-		'rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+		'rounded-sm underline underline-offset-4 max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 	// The host page names its org in its own data; the header's Org ▾ follows it there.
 	const pageOrgId = $derived(
 		page.route.id === '/hosts/[id]' ? ((page.data as { org?: { id?: string } | null }).org?.id ?? null) : null
@@ -57,23 +64,39 @@
 	href="#content">Skip to content</a
 >
 <div class="mx-auto w-full min-w-0 max-w-6xl px-4">
-	<header class="flex flex-col gap-y-2 py-3 sm:flex-row sm:items-center sm:gap-x-3">
+	<!-- Below sm, signed in (spec-console-phone §3.2): one row that sticks to the top. Logo mark, project switcher,
+	     bell, avatar; the account links, the theme and Sign out are in the avatar's sheet. -->
+	<header
+		data-phone-header={data.user ? 'app' : 'signed-out'}
+		class={cn(
+			'flex flex-col gap-y-2 py-3 sm:flex-row sm:items-center sm:gap-x-3',
+			data.user && 'bg-background max-sm:sticky max-sm:top-0 max-sm:z-30 max-sm:-mx-4 max-sm:border-b max-sm:px-4 max-sm:py-1.5'
+		)}
+	>
 		<div class="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:contents">
-			<!-- Below sm: logo, project menu and bell stay on one row; only the nav shrinks. -->
-			<div data-header-main class="flex w-full min-w-0 flex-nowrap items-center gap-x-3 sm:contents">
-				<a class="shrink-0" href="/projects" aria-label="Deploybot">
-					<img src="/brand/lockup-light.svg" alt="" class="h-6 w-auto dark:hidden" />
-					<img src="/brand/lockup-dark.svg" alt="" class="hidden h-6 w-auto dark:block" />
+			<!-- Below sm: logo, project switcher, bell and avatar stay on one row; only the nav shrinks. -->
+			<div data-header-main class={cn('flex w-full min-w-0 flex-nowrap items-center gap-x-3 sm:contents', data.user && 'max-sm:gap-x-1')}>
+				<a class={cn('shrink-0', data.user && 'max-sm:flex max-sm:size-11 max-sm:items-center')} href="/projects" aria-label="Deploybot">
+					{#if data.user}<img src="/brand/favicon.svg" alt="" class="size-7 sm:hidden" />{/if}
+					<img src="/brand/lockup-light.svg" alt="" class={cn('h-6 w-auto dark:hidden', data.user && 'max-sm:hidden')} />
+					<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-6 w-auto dark:block', data.user && 'max-sm:dark:hidden')} />
 				</a>
 				{#if data.user}
 					<HeaderNav orgs={data.orgs ?? []} projects={data.projects ?? []} {pageOrgId} />
-					<div class="ml-auto shrink-0 sm:order-1">
+					<div class="ml-auto flex shrink-0 items-center sm:order-1">
 						<NotificationsBell />
+						<AccountSheet
+							user={data.user}
+							theme={data.theme}
+							showWhatsNew={data.whatsNew != null}
+							whatsNewVersion={data.whatsNew?.version ?? null}
+							onSignOut={forgetTab}
+						/>
 					</div>
 				{/if}
 			</div>
 			{#if data.user}
-				<div class="flex min-w-0 max-w-full items-center gap-2 sm:order-2">
+				<div class="flex min-w-0 max-w-full items-center gap-2 max-sm:hidden sm:order-2">
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger
 							class={cn(
@@ -123,22 +146,18 @@
 							<DesktopNotifySwitch />
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
-					<!-- Signing out also forgets which catalog entries were open in this tab, its alert keys and the desktop notifications choice. -->
-					<form class="shrink-0" method="POST" action="/signout" use:enhance onsubmit={() => {
-							clearOpenStorage(visitStorage());
-							signOutCleanup(visitStorage(), browserPrefs());
-						}}>
+					<form class="shrink-0" method="POST" action="/signout" use:enhance onsubmit={forgetTab}>
 						<Button type="submit" variant="outline" size="sm"><LogOut class="size-4" />Sign out</Button>
 					</form>
 				</div>
 			{/if}
 		</div>
 		<!-- Signed out there is no bell, so the theme switch takes the right edge itself. -->
-		<div class={cn('sm:order-1', !data.user && 'sm:ml-auto')}>
+		<div class={cn('sm:order-1', data.user ? 'max-sm:hidden' : 'sm:ml-auto')}>
 			<ThemeSwitch value={data.theme} />
 		</div>
 	</header>
-	<main id="content" class="min-w-0 pb-10">
+	<main id="content" class={cn('min-w-0 pb-10', data.user && 'max-sm:pt-3')}>
 		{@render children()}
 	</main>
 	<footer class="text-muted-foreground border-t py-4 text-sm">
