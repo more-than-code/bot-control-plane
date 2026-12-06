@@ -7,7 +7,7 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { enhance } from '$lib/forms';
 	import { avatarInitial } from '$lib/avatar';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import PhoneSheet from '$lib/components/PhoneSheet.svelte';
 	import ThemeSwitch from '$lib/components/ThemeSwitch.svelte';

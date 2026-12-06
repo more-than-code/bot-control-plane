@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { EnvSetKey } from '$lib/api-types';
 	import Notice from '$lib/components/Notice.svelte';
-	import { Input } from '$lib/components/ui/input';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { editValueField } from './env-set-panel';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 

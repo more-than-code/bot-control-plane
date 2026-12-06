@@ -17,8 +17,8 @@
 	import type { Column } from '$lib/table';
 	import { actionUrlFrom } from '$lib/url';
 	import { RANGES, type RangeKey } from '$lib/ranges';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
 
 	let {
 		host,

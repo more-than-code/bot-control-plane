@@ -6,10 +6,10 @@
 	import RowAction from '$lib/components/RowAction.svelte';
 	import { secretKeyProblem, secretValueProblem } from '$lib/host-files';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 
 	/**
 	 * Stage one key's value of a secret host file, or a new key (`key` null). Nothing is posted here: the value

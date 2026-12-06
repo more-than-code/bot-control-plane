@@ -170,7 +170,7 @@ describe('resizable drawers', () => {
 			assert.equal(content[1], type, file);
 			assert.equal(source.split('<DrawerResize').length - 1, 1, `${file}: one handle`);
 		}
-		const sheet = readFileSync(resolve(root, 'src/lib/components/ui/sheet/sheet-content.svelte'), 'utf8');
+		const sheet = readFileSync(resolve(root, 'node_modules/@more-than-code/product-kit-web/dist/components/sheet/sheet-content.svelte'), 'utf8');
 		const close = sheet.indexOf('</SheetPrimitive.Close>');
 		const after = sheet.indexOf('{@render after?.()}');
 		assert.ok(close !== -1 && after > close && after < sheet.indexOf('</SheetPrimitive.Content>'), 'after renders last inside the content');

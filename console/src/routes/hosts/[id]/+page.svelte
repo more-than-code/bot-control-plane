@@ -9,7 +9,7 @@
 	import { METRIC_REFRESH_MS } from '$lib/host-view';
 	import HostAccessEditor from '$lib/components/HostAccessEditor.svelte';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { page } from '$app/state';
 	import { actionUrlFrom } from '$lib/url';
 	import { accessFailureOf } from '$lib/host-access';

@@ -5,7 +5,7 @@
 	import { toast } from 'svelte-sonner';
 	import { browserProblemAlerts } from '$lib/problem-alerts';
 	import NotificationsList from '$lib/components/NotificationsList.svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Popover from '$lib/components/ui/popover';
 	import PhoneSheet from '$lib/components/PhoneSheet.svelte';
 	import { phone } from '$lib/phone';

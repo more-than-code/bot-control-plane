@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import Funnel from '@lucide/svelte/icons/funnel';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { cn } from '$lib/utils';
 

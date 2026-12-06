@@ -2,8 +2,8 @@
 	import { untrack } from 'svelte';
 	import { postAction } from '$lib/forms';
 	import { goto } from '$app/navigation';
-	import { Button } from '$lib/components/ui/button';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import DrawerResize from '$lib/components/DrawerResize.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { Member } from '$lib/api-types';

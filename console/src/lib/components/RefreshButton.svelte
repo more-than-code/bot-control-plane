@@ -1,7 +1,7 @@
 <script lang="ts">
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { invalidateAll } from '$app/navigation';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { singleRefresh } from '$lib/page-refresh';
 
 	/** Re-reads the page's data in place; open forms and dialogs keep what was typed. */

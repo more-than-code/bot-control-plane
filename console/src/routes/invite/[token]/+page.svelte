@@ -2,7 +2,7 @@
 	import { enhance } from '$lib/forms';
 	import Notice from '$lib/components/Notice.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 
 	let { data, form } = $props();
 	const state = $derived(form ?? data);

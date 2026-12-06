@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 </script>
 

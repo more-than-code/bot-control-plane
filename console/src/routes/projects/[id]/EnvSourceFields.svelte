@@ -1,10 +1,10 @@
 <script lang="ts">
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import type { Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import Notice from '$lib/components/Notice.svelte';
 	import { secretOverrideNote, setConflictNotes, setOrderLine, type EnvOverrides } from '$lib/env-precedence';
 	import { isOwnPrivateRow, type KnownSet } from '$lib/image-spec';

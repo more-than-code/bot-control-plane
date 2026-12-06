@@ -16,10 +16,10 @@
 	import { COPY_FAILED_NOTE } from '$lib/copy-text';
 	import { envKeyLink, envRowActions } from '$lib/env-generate';
 	import { stackRows } from '$lib/phone-stack';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Table from '$lib/components/ui/table';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import * as Table from '@more-than-code/product-kit-web/table';
 	import EnvAddVariablesDialog from './EnvAddVariablesDialog.svelte';
 	import EnvRegenerateDialog from './EnvRegenerateDialog.svelte';
 	import EnvRevealDialog from './EnvRevealDialog.svelte';

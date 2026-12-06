@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Label } from '$lib/components/ui/label';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import { GENERATE_KINDS, GENERATE_LABELS, isGenerateKind, type GenerateKind } from '$lib/env-generate';

@@ -9,7 +9,7 @@
 	import { confirmIsDestructive } from '$lib/confirm';
 	import { confirmSettle, focusFallbackAfterClose } from '$lib/dialog-open';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 
 	type TypeToConfirm = {
 		name: string;

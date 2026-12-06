@@ -5,7 +5,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { headerNav, mobileOrgItems, orgTriggerName, projectTriggerName, type NavOrg, type NavProject } from '$lib/header-nav';
 	import PhoneSheet from '$lib/components/PhoneSheet.svelte';

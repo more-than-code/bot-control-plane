@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Plug from '@lucide/svelte/icons/plug';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { accessLineText, type AccessLineState } from '$lib/settings-auto';
 
 	/**

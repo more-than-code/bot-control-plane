@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import CutText from './CutText.svelte';
 
 	let { value }: { value: string } = $props();

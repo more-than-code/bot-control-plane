@@ -16,9 +16,9 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { hostFileRuns } from '$lib/actions/host-files';
 	import { formatBytes } from '$lib/format';
 	import {

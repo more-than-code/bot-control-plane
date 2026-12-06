@@ -4,7 +4,7 @@
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import { agentPrompt, enrolCommand, sshEnrolCommand } from '$lib/add-host';
-	import * as Card from '$lib/components/ui/card';
+	import * as Card from '@more-than-code/product-kit-web/card';
 
 	const RELEASES = 'https://github.com/more-than-code/bot-agent/releases/latest';
 	const GUIDE = 'https://github.com/more-than-code/bot-agent/blob/main/docs/install.md';

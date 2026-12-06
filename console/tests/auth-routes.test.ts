@@ -8,7 +8,7 @@ import { signinActions, signoutActions } from '../src/lib/actions/session.ts';
 import { actions as deviceActions, load as deviceLoad } from '../src/lib/device-page.ts';
 import { load as projectsLoad } from '../src/routes/projects/+page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
-import { buttonVariants } from '../src/lib/components/ui/button/index.ts';
+import { buttonVariants } from '@more-than-code/product-kit-web/button';
 import { cn } from '../src/lib/utils.ts';
 import { actions as hostActions } from '../src/lib/host-page.ts';
 import { containsToken, envelope, fakeEvent, installFetch, meEnvelope, ORG, PROJECT, TOKEN, USER, runClientAction, runLayoutLoad, runPageLoad } from './harness.ts';

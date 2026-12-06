@@ -1,13 +1,5 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-	return twMerge(clsx(inputs));
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type WithoutChild<T> = T extends { child?: any } ? Omit<T, "child"> : T;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type WithoutChildren<T> = T extends { children?: any } ? Omit<T, "children"> : T;
-export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;
-export type WithElementRef<T, U extends HTMLElement = HTMLElement> = T & { ref?: U | null };
+// cn() and the shadcn helper types come from product-kit. This file stays so
+// the generated primitives under components/ui (and the shadcn CLI) keep
+// importing them from $lib/utils.
+export { cn } from '@more-than-code/product-kit-web';
+export type { WithElementRef, WithoutChild, WithoutChildren, WithoutChildrenOrChild } from '@more-than-code/product-kit-web';

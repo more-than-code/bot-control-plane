@@ -3,7 +3,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { formDialogOutcome, nextFormDialog } from '$lib/dialog-open';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 
 	let {

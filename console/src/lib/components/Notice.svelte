@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Alert } from '$lib/components/ui/alert';
+	import { Alert } from '@more-than-code/product-kit-web/alert';
 
 	let {
 		kind,

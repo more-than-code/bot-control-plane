@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import AgentUpgradeButton from '$lib/components/AgentUpgradeButton.svelte';
 	import type { Host } from '$lib/api-types';
 	import { agentUpdateTooltip, upgradeOffer } from '$lib/agent-upgrade';

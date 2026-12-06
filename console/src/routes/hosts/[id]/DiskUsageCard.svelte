@@ -17,9 +17,9 @@
 	import { formatDecimalBytes, formatPercent } from '$lib/format';
 	import type { Column } from '$lib/table';
 	import { actionUrlFrom } from '$lib/url';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 
 	/** What fills the host's disk (api-v1 v1.59): mount sizes for everyone, Docker usage for org owners and admins. */
 	let {

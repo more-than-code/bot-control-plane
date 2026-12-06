@@ -59,6 +59,7 @@ Hard rules (detail in the design doc):
 
 - Every page runs in the browser and calls the API through `$lib/api` on its own origin; shared page code calls `$lib/request-api` `apiFetch` with a `$lib/browser-event` event. Form actions are client actions registered in `$lib/client-actions`; forms import `enhance` from `$lib/forms`. No `+page.server.ts`, `+layout.server.ts`, `+server.ts` or `hooks.server.ts`. JavaScript is required; URL state stays; no `?confirm=` or `?catalog.edit=` path.
 - Svelte 5 runes, Tailwind CSS v4, shadcn-svelte, bits-ui, `@lucide/svelte`. Do not edit `src/lib/components/ui/**` and do not add a dependency for a one-off widget.
+- Product-kit (Joe, 2026-12-06): the token code (`github.com/more-than-code/product-kit/server/token`, wrapped by `api/internal/secret`) and the primitives `alert`, `badge`, `button`, `card`, `input`, `label`, `sheet`, `table`, `tooltip` plus `cn()` (`@more-than-code/product-kit-web`) are frozen here. Never copy or patch them in this repo: file the change in the DD project "Product Kit" and adopt the new kit tag.
 - Colours are tokens in `src/app.css` only: no colour literal or inline colour style in a `.svelte` file outside `ui/**`, and no `forceMount` or `portalProps` outside it.
 - Route pages use the shared components; `tests/components-reuse.test.ts` enforces it.
 - `node --test` loads TypeScript directly: a value import from a module under test ends in `.ts`.

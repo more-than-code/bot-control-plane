@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 
 	/**
 	 * The phone's bottom sheet (docs/spec-console-phone.md §3.1): what a menu, the bell or a small dialog opens

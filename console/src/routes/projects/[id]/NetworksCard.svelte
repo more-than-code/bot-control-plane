@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DataTable from '$lib/components/DataTable.svelte';
-	import * as Card from '$lib/components/ui/card';
+	import * as Card from '@more-than-code/product-kit-web/card';
 	import type { CatalogEntry, Host } from '$lib/api-types';
 	import { imageHostBlockReason, projectNetworkRows, type ProjectNetworkRow } from '$lib/catalog';
 	import { networkSnippetHosts } from '$lib/settings-auto';

@@ -2,13 +2,13 @@
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
 	import { untrack, type Snippet } from 'svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { Host, ProgramEntry } from '$lib/api-types';
 	import InfoIcon from '@lucide/svelte/icons/info';

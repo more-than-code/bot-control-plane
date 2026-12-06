@@ -8,9 +8,9 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { hasManagedUrl, hostFileHref, insertManagedUrl, plainSaveAllowed, unsavedLeave, versionText } from '$lib/host-files';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import { actionUrlFrom } from '$lib/url';
 	import FileDiff from './FileDiff.svelte';
 
