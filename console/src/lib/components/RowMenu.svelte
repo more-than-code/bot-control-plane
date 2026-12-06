@@ -3,7 +3,7 @@
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { phone, SHEET_ROW } from '$lib/phone';
-	import { menuOnWide, sheetItemLabel, type MenuItem, type MenuKey } from '$lib/row-menu';
+	import { menuOnWide, sheetChoice, sheetItemLabel, sheetItemName, type MenuItem, type MenuKey } from '$lib/row-menu';
 	import { cn } from '$lib/utils';
 	import PhoneSheet from './PhoneSheet.svelte';
 
@@ -38,19 +38,11 @@
 
 	// The phone sheet (spec-console-phone §3.1): the chosen action runs once the sheet has finished closing.
 	let sheetOpen = $state(false);
-	let chosen: MenuKey | null = null;
 	const dropped = $derived(drop.length > 0 ? drop : subject ? [subject] : []);
-
-	function choose(key: MenuKey) {
-		chosen = key;
-		sheetOpen = false;
-	}
-
-	function sheetClosed() {
-		const key = chosen;
-		chosen = null;
-		if (key) onSelect(key);
-	}
+	const choice = sheetChoice(
+		(key) => onSelect(key),
+		() => (sheetOpen = false)
+	);
 
 	$effect(() => {
 		if (!phone.current) sheetOpen = false;
@@ -72,7 +64,7 @@
 			triggerClass={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'max-sm:size-11', !wide && 'sm:hidden')}
 			triggerLabel={label}
 			triggerProps={{ disabled, 'data-row-menu': items.map((item) => item.key).join(' ') }}
-			onCloseComplete={sheetClosed}
+			onCloseComplete={choice.closed}
 		>
 			{#snippet trigger()}
 				<Ellipsis class="size-4" />
@@ -81,12 +73,10 @@
 				<button
 					type="button"
 					class={cn(SHEET_ROW, item.destructive && 'text-destructive', item.disabledReason != null && 'text-muted-foreground')}
-					aria-label={item.label}
+					aria-label={sheetItemName(item)}
 					aria-disabled={item.disabledReason != null ? 'true' : undefined}
 					data-menu-key={item.key}
-					onclick={() => {
-						if (item.disabledReason == null) choose(item.key);
-					}}
+					onclick={() => choice.choose(item)}
 				>
 					<span class="flex min-w-0 flex-col">
 						<span class="break-words">{sheetItemLabel(item.label, dropped)}</span>

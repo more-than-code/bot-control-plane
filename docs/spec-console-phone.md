@@ -68,7 +68,7 @@ Projects come first (the common switch), organizations second.
 
 ### 3.0 The boundary: when a sheet, when a popover
 
-**One rule: the screen's width.** Below 640 px wide (Tailwind `sm`) the phone layout applies; from 640 px up nothing changes. The width decides because the problem is room, not the finger: a tablet or a touch laptop has room for a popover next to its button, and a narrow desktop window has not. The rule lives in one place (`$lib/phone.svelte.ts` for components that swap, `max-sm:` classes and one block in `src/app.css` for sizes), so no component picks its own boundary.
+**One rule: the screen's width.** Below 640 px wide (Tailwind `sm`) the phone layout applies; from 640 px up nothing changes. The width decides because the problem is room, not the finger: a tablet or a touch laptop has room for a popover next to its button, and a narrow desktop window has not. The rule lives in one place (`$lib/phone.ts` for components that swap, `max-sm:` classes and one block in `src/app.css` for sizes), so no component picks its own boundary.
 
 | Element | Below 640 px | 640 px and wider |
 |---|---|---|
@@ -81,7 +81,7 @@ Projects come first (the common switch), organizations second.
 | Table | stacked rows | table |
 | Header | one sticky row | as today |
 
-One thing follows the input instead of the width: **tooltips**. A device that cannot hover (`hover: none`) shows none, whatever its width, because a tooltip there only appears by accident.
+One thing follows the input instead of the width: **tooltips**. A device that cannot hover (`hover: none`) shows none, whatever its width, because a tooltip there only appears by accident. Text that a line cuts follows the same rule: where there is no tooltip to show it (below 640 px, or a screen that cannot hover) a tap opens it in full with Copy; on a wide screen with a mouse it is unchanged.
 
 How to choose for a new element: if it is a short list to pick from or a short form, it is a sheet on a phone; if it needs the whole screen to work in, it is a full-screen drawer; if it is one value in a form, it stays a select.
 

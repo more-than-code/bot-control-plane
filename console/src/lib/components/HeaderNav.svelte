@@ -51,9 +51,9 @@
 	}
 
 	// 44 px touch targets below sm (like RowMenu), the normal size from sm.
-	const trigger = cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'max-w-48 min-w-0 font-normal max-sm:h-11');
+	const trigger = cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'max-w-48 min-w-0 shrink font-normal max-sm:h-11');
 	// Below sm the project trigger takes the room the logo mark, bell and avatar leave, and its name truncates.
-	const mobileTrigger = cn(trigger, 'max-w-none shrink sm:hidden');
+	const mobileTrigger = cn(trigger, 'max-w-none sm:hidden');
 
 	let sheetOpen = $state(false);
 	/** New project and New organization open their dialog once the sheet has closed, so focus lands in the dialog. */

@@ -243,8 +243,14 @@
 	[data-phone-stack] td[data-stack='wide'] {
 		flex: 1 1 100%;
 	}
-	[data-phone-stack] td[data-stack='field'][data-stack-empty] {
+	[data-phone-stack] td[data-stack='field']:is([data-stack-empty], [data-stack-skip]) {
 		display: none;
+	}
+	[data-phone-stack] td[data-stack='field'] a,
+	[data-slot='breadcrumb-link'] {
+		display: inline-flex;
+		min-height: 2.75rem;
+		align-items: center;
 	}
 	[data-phone-stack] td[data-stack='field']::before {
 		content: attr(data-label) ' ';

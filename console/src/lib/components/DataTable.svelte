@@ -199,7 +199,8 @@
 	{/if}
 	<div data-phone-stack={stack ? '' : undefined} {@attach stack ? stackRows(columns) : undefined}>
 	<Table.Root aria-labelledby={labelledBy}>
-		<Table.Header>
+		<!-- A table with its own phone layout shows one column there: the Sort sheet stands in for its header. -->
+		<Table.Header class={!stack && sortable.length > 0 ? 'max-sm:hidden' : undefined}>
 			<Table.Row>
 				{#each columns as column (column.key)}
 					<Table.Head
