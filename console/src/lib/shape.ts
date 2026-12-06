@@ -832,9 +832,10 @@ export function parseEnrollRequest(value: unknown): EnrollRequestView | null {
 	const agent_version = optionalText(value.agent_version, 64);
 	const remote_addr = optionalText(value.remote_addr, 64);
 	const created_at = optionalText(value.created_at, 64);
+	const org_id = optionalText(value.org_id, 36);
 	const host_id = optionalText(value.host_id, 36);
-	if ([hostname, os, arch, agent_version, remote_addr, created_at, host_id].includes(undefined)) return null;
-	if (host_id && !isUuid(host_id)) return null;
+	if ([hostname, os, arch, agent_version, remote_addr, created_at, org_id, host_id].includes(undefined)) return null;
+	if ((org_id && !isUuid(org_id)) || (host_id && !isUuid(host_id))) return null;
 	if (status === 'pending' && (!hostname || !os || !arch || !remote_addr || !created_at)) return null;
 	return {
 		user_code,
@@ -846,6 +847,7 @@ export function parseEnrollRequest(value: unknown): EnrollRequestView | null {
 		agent_version: agent_version ?? null,
 		remote_addr: remote_addr ?? null,
 		created_at: created_at ?? null,
+		org_id: org_id ?? null,
 		host_id: host_id ?? null
 	};
 }
