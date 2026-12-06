@@ -1,3 +1,2 @@
 allowBuilds:
   esbuild: true
-  '@more-than-code/product-kit-web': true
