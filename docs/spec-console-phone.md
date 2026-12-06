@@ -121,7 +121,7 @@ One row, scrolls sideways, edge to edge, 40 px tabs; the current tab is scrolled
 | 2 | Stacked table rows with the Sort sheet; env set rows | 3, 9 |
 | 3 | Row "⋯" sheets, small dialogs from the bottom, tap-to-expand for cut text, no tooltips on touch | 6, 7, 10, 12 |
 
-Each PR carries before and after screenshots at 390×844 in light and dark, and updates `console/docs/design.md` and `CHANGELOG.md`.
+Each PR carries before and after screenshots at 390×844 in light and dark, and updates `console/docs/design.md`. `CHANGELOG.md` has no unreleased section, so each PR body carries the bullet for the release that ships it.
 
 ## 5. Acceptance
 

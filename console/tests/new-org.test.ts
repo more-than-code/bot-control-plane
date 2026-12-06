@@ -182,13 +182,13 @@ describe('header model: New organization', () => {
 		assert.equal(mobileOrgItems(projectOnly), false);
 		assert.equal('canCreateOrg' in projectOnly, false);
 		const source = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
-		// orgItems (which holds New organization) renders only inside the Org menu and the phone org group.
-		assert.equal(source.match(/\{@render orgItems\(/g)?.length, 2);
+		// New organization is offered only inside the Org menu (orgItems) and the phone sheet's org group.
+		assert.equal(source.match(/\{@render orgItems\(/g)?.length, 1);
 		assert.match(source, /\{#if nav\.org\.menu\}[\s\S]*?\{@render orgItems\(ORG_ID\)\}/);
-		assert.match(source, /\{#if mobileOrgItems\(nav\)\}[\s\S]*?\{@render orgItems\(PROJECT_MOBILE_ID\)\}/);
+		assert.match(source, /\{#if mobileOrgItems\(nav\)\}[\s\S]*?data-sheet-group="orgs"[\s\S]*?newOrg\(PROJECT_MOBILE_ID\)/);
 	});
 
-	test('the Org menu: org list, New organization, separator, org page, All projects; the phone menu reuses it', () => {
+	test('the Org menu: org list, New organization, separator, org page, All projects; the phone sheet lists the same', () => {
 		const source = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		const start = source.indexOf('{#snippet orgItems(from: string)}');
 		const items = source.slice(start, source.indexOf('{#snippet projectItems'));
@@ -198,12 +198,14 @@ describe('header model: New organization', () => {
 		assert.ok(order.every((index) => index >= 0), JSON.stringify(order));
 		assert.deepEqual([...order].sort((a, b) => a - b), order);
 		assert.match(items, /<DropdownMenu\.Item onSelect=\{\(\) => newOrg\(from\)\}><Plus class="size-4" \/>New organization/);
-		// Desktop and phone render the same items; the phone one before the project items.
 		assert.match(source, /\{@render orgItems\(ORG_ID\)\}/);
-		const mobile = source.slice(source.indexOf('id={PROJECT_MOBILE_ID}'));
-		assert.ok(mobile.indexOf('{@render orgItems(PROJECT_MOBILE_ID)}') >= 0);
-		assert.ok(mobile.indexOf('{@render orgItems(PROJECT_MOBILE_ID)}') < mobile.indexOf('{@render projectItems(PROJECT_MOBILE_ID)}'));
-		// The phone menu has org items (so New organization) whenever the caller is in an org.
+		// The phone sheet's org group (spec-console-phone §3.1): org list, New organization, org page; after the projects.
+		const orgs = source.slice(source.indexOf('data-sheet-group="orgs"'));
+		const phone = ['{#each nav.orgs as org', 'New organization', 'nav.orgPage'].map((text) => orgs.indexOf(text));
+		assert.ok(phone.every((index) => index >= 0), JSON.stringify(phone));
+		assert.deepEqual([...phone].sort((a, b) => a - b), phone);
+		assert.ok(source.indexOf('data-sheet-group="projects"') < source.indexOf('data-sheet-group="orgs"'));
+		// The phone sheet has org rows (so New organization) whenever the caller is in an org.
 		assert.equal(mobileOrgItems(headerNav({ path: `/orgs/${C}`, orgs: ORGS, projects: PROJECTS })), true);
 	});
 });
