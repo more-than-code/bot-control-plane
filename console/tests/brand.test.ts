@@ -24,10 +24,10 @@ test('app.html links the brand icons and manifest, and each file ships in static
 test('the header shows the lockup for each theme and names the link Deploybot', () => {
 	const layout = read('src/routes/+layout.svelte');
 	assert.match(layout, /<a class=\{cn\('shrink-0', [^}]*\)\} href="\/projects" aria-label="Deploybot">/);
-	assert.match(layout, /src="\/brand\/lockup-light\.svg" alt="" class=\{cn\('h-6 w-auto dark:hidden', data\.user && 'max-sm:hidden'\)\}/);
-	assert.match(layout, /src="\/brand\/lockup-dark\.svg" alt="" class=\{cn\('hidden h-6 w-auto dark:block', data\.user && 'max-sm:dark:hidden'\)\}/);
+	assert.match(layout, /src="\/brand\/lockup-light\.svg" alt="" class=\{cn\('h-6 w-auto dark:hidden', data\.user && 'max-md:hidden'\)\}/);
+	assert.match(layout, /src="\/brand\/lockup-dark\.svg" alt="" class=\{cn\('hidden h-6 w-auto dark:block', data\.user && 'max-md:dark:hidden'\)\}/);
 	// Signed in on a phone the mark stands for the lockup (spec-console-phone §3.2); signed out keeps the lockup.
-	assert.match(layout, /\{#if data\.user\}<img src="\/brand\/favicon\.svg" alt="" class="size-7 sm:hidden" \/>\{\/if\}/);
+	assert.match(layout, /\{#if data\.user\}<img src="\/brand\/favicon\.svg" alt="" class="size-7 md:hidden" \/>\{\/if\}/);
 	assert.ok(existsSync(new URL('../static/brand/favicon.svg', import.meta.url)));
 	for (const file of ['lockup-light.svg', 'lockup-dark.svg'])
 		assert.ok(existsSync(new URL(`../static/brand/${file}`, import.meta.url)), file);
