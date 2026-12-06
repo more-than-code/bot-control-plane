@@ -3,14 +3,14 @@
 	import { clearOpenStorage, visitStorage } from '$lib/catalog-open';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
-	import { watchKeyboard } from '$lib/phone';
+	import { watchKeyboard } from '@more-than-code/product-kit-web';
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Toaster } from '$lib/components/ui/sonner';
+	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
+	import { Toaster } from '@more-than-code/product-kit-web/sonner';
 	import AccountSheet from '$lib/components/AccountSheet.svelte';
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
 	import DesktopNotifySwitch from '$lib/components/DesktopNotifySwitch.svelte';

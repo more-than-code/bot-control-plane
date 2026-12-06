@@ -8,7 +8,7 @@
 	import RowAction from '$lib/components/RowAction.svelte';
 	import { confirmIsDestructive } from '$lib/confirm';
 	import { confirmSettle, focusFallbackAfterClose } from '$lib/dialog-open';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 
 	type TypeToConfirm = {

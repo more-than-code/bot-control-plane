@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { withCsrf } from '@more-than-code/product-kit-web';
 import { ApiError, readEnvelope } from './api-envelope';
 import { signinLocation } from './safe-next';
 import { parseListPayload } from './shape';
@@ -49,7 +50,6 @@ export async function apiCall(fetchFn: Fetch, path: string, init: CallInit = {})
 	if (!target) throw new ApiError(400, 'bad_request', 'The API request was rejected.');
 	const method = init.method ?? 'GET';
 	const headers: Record<string, string> = { accept: 'application/json' };
-	if (method !== 'GET') headers[CSRF_HEADER] = '1';
 	let body: string | undefined;
 	if (init.json !== undefined) {
 		headers['content-type'] = 'application/json';
@@ -62,7 +62,10 @@ export async function apiCall(fetchFn: Fetch, path: string, init: CallInit = {})
 	const signal = init.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
 	let response: Response;
 	try {
-		response = await fetchFn(target, { method, headers, body, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal });
+		response = await fetchFn(
+			target,
+			withCsrf(CSRF_HEADER, { method, headers, body, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal })
+		);
 	} catch (err) {
 		const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
 		if (timedOut) throw new ApiError(504, 'timeout', 'The API did not respond in time.');

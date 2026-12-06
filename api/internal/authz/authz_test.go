@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/product-kit/server/role"
 )
 
 // Expected grants are the phase-1 matrix. They are written out here so the
@@ -41,22 +42,22 @@ func TestAuthorizeMatrix(t *testing.T) {
 	}
 	caps := []string{session, read, probe, joinToken, members, projectWrite, catalogEdit, healthWrite, auditRead}
 	projectID := uuid.New()
-	for _, role := range []string{RoleViewer, RoleAdmin, RoleOwner} {
+	for _, projectRole := range []string{RoleViewer, RoleAdmin, RoleOwner} {
 		userID := uuid.New()
 		ctx := WithLookup(context.Background(), func(context.Context, uuid.UUID, uuid.UUID) (ProjectFacts, error) {
-			return ProjectFacts{Found: true, MemberRole: role, OrgRole: OrgMember}, nil
+			return ProjectFacts{Found: true, MemberRole: projectRole, OrgRole: role.Member}, nil
 		})
 		for _, cap := range caps {
 			err := Authorize(ctx, userID, projectID, cap)
-			if allowed[role][cap] {
+			if allowed[projectRole][cap] {
 				if err != nil {
-					t.Fatalf("%s %s: %v", role, cap, err)
+					t.Fatalf("%s %s: %v", projectRole, cap, err)
 				}
 				continue
 			}
 			var denied *Denied
 			if !errors.As(err, &denied) || denied.Code != "forbidden" {
-				t.Fatalf("%s %s: got %v, want forbidden", role, cap, err)
+				t.Fatalf("%s %s: got %v, want forbidden", projectRole, cap, err)
 			}
 		}
 	}
@@ -65,7 +66,7 @@ func TestAuthorizeMatrix(t *testing.T) {
 func TestAuthorizeNonMember(t *testing.T) {
 	// A missing project, a stranger, and an org member without a project role
 	// (api-v1 v1.24 item 2) are all not_found.
-	for _, facts := range []ProjectFacts{{}, {Found: true}, {Found: true, OrgRole: OrgMember}} {
+	for _, facts := range []ProjectFacts{{}, {Found: true}, {Found: true, OrgRole: role.Member}} {
 		ctx := WithLookup(context.Background(), func(context.Context, uuid.UUID, uuid.UUID) (ProjectFacts, error) {
 			return facts, nil
 		})
@@ -96,9 +97,9 @@ func TestAuthorizeOrgReach(t *testing.T) {
 		facts ProjectFacts
 		write bool
 	}{
-		{"org admin, no member row", ProjectFacts{Found: true, OrgRole: OrgAdmin}, false},
-		{"org owner, no member row", ProjectFacts{Found: true, OrgRole: OrgOwner}, true},
-		{"viewer and org admin", ProjectFacts{Found: true, MemberRole: RoleViewer, OrgRole: OrgAdmin}, false},
+		{"org admin, no member row", ProjectFacts{Found: true, OrgRole: role.Admin}, false},
+		{"org owner, no member row", ProjectFacts{Found: true, OrgRole: role.Owner}, true},
+		{"viewer and org admin", ProjectFacts{Found: true, MemberRole: RoleViewer, OrgRole: role.Admin}, false},
 		{"project owner, outside the org", ProjectFacts{Found: true, MemberRole: RoleOwner}, true},
 	}
 	for _, tc := range cases {

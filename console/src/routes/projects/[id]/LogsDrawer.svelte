@@ -10,11 +10,11 @@
 	import RowAction from '$lib/components/RowAction.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import DrawerResize from '$lib/components/DrawerResize.svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { Switch } from '$lib/components/ui/switch';
+	import { Skeleton } from '@more-than-code/product-kit-web/skeleton';
+	import { Switch } from '@more-than-code/product-kit-web/switch';
 	import { formatTime } from '$lib/format';
 	import { DEFAULT_LOG_LINES, TRUNCATED_NOTE, linesKept, pickerChoices, type LinesState } from '$lib/log-lines';
 	import { LogsLoader, canCopy, chooseLines, emptyLogsView, logsText, switchLive, type LogsView } from '$lib/logs-load';

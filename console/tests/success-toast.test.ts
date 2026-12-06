@@ -5,17 +5,11 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { toast } from 'svelte-sonner';
 import RootLayout from '../src/routes/+layout.svelte';
-import Toaster from '../src/lib/components/ui/sonner/sonner.svelte';
+import { Toaster } from '@more-than-code/product-kit-web/sonner';
 import { toastHealthSaved, toastImageSaved, toastMemberAdded } from '../src/lib/success-toast.ts';
-import { toasterTheme } from '../src/lib/theme.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-
-/** Same check the public-site tests use: the code that can import. */
-function scriptOf(source: string): string {
-	return [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '').join('\n');
-}
 
 describe('Toaster in the root layout', () => {
 	const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
@@ -100,35 +94,11 @@ describe('success toasts', () => {
 	});
 });
 
-describe('Toaster theme', () => {
-	function rootWith(classes: string[]) {
-		return { classList: { contains: (token: string) => classes.includes(token) } };
-	}
-
-	test('the dark class on <html> maps to dark, anything else to light', () => {
-		assert.equal(toasterTheme(rootWith(['dark'])), 'dark');
-		assert.equal(toasterTheme(rootWith([])), 'light');
-		assert.equal(toasterTheme(rootWith(['darker'])), 'light');
-		assert.equal(toasterTheme(null), 'light');
-		assert.equal(toasterTheme(undefined), 'light');
-	});
-
-	test('the toaster follows the console theme, not mode-watcher, and uses the popover tokens', () => {
-		const source = read('src/lib/components/ui/sonner/sonner.svelte');
-		const script = scriptOf(source);
-		assert.doesNotMatch(script, /from\s+['"]mode-watcher['"]/);
-		assert.notEqual(script.indexOf('toasterTheme('), -1);
-		assert.notEqual(script.indexOf("attributeFilter: [\"class\"]"), -1);
-		assert.notEqual(source.indexOf('{theme}'), -1);
+describe('Toaster', () => {
+	test('svelte-sonner stays the kit Toaster\'s pinned peer, without mode-watcher', () => {
 		const pkg = JSON.parse(read('package.json')) as { devDependencies: Record<string, string> };
 		assert.equal(pkg.devDependencies['svelte-sonner'], '1.2.1');
 		assert.equal('mode-watcher' in pkg.devDependencies, false);
-
-		// svelte-sonner adds no toast during SSR, so the rendered theme is not observable here.
-		// The source checks above pin the wiring; this pins the colours to the console tokens.
-		assert.match(source, /--normal-bg: var\(--color-popover\)/);
-		assert.match(source, /--normal-text: var\(--color-popover-foreground\)/);
-		assert.match(source, /--normal-border: var\(--color-border\)/);
 		// The server render still works (no document) and adds only the live region.
 		const html = render(Toaster, { props: { position: 'bottom-center' } }).body;
 		assert.match(html, /aria-live="polite"/);

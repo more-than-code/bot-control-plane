@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/product-kit/server/role"
 )
 
 const (
@@ -28,11 +29,6 @@ const (
 	RoleOwner  = "owner"
 	RoleAdmin  = "admin"
 	RoleViewer = "viewer"
-
-	// Org roles (api-v1 v1.24).
-	OrgOwner  = "owner"
-	OrgAdmin  = "admin"
-	OrgMember = "member"
 )
 
 // ProjectFacts is the caller's standing in one project. MemberRole is their
@@ -81,8 +77,8 @@ func Allows(role, capability string) bool {
 }
 
 // orgAdminRole reports whether an org role manages the org.
-func orgAdminRole(role string) bool {
-	return role == OrgOwner || role == OrgAdmin
+func orgAdminRole(orgRole string) bool {
+	return orgRole == role.Owner || orgRole == role.Admin
 }
 
 // AllowsProject is the v1.24 project rule (item 2): a project member's role,
@@ -98,7 +94,7 @@ func AllowsProject(f ProjectFacts, capability string) bool {
 	if orgAdminRole(f.OrgRole) && Allows(RoleAdmin, capability) {
 		return true
 	}
-	return f.OrgRole == OrgOwner && capability == CapProjectWrite
+	return f.OrgRole == role.Owner && capability == CapProjectWrite
 }
 
 // Reaches reports whether the caller sees the project at all: a member, or

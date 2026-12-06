@@ -27,9 +27,9 @@
 	} from '$lib/table';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { stackRows } from '$lib/phone-stack';
-	import { SHEET_ROW } from '$lib/phone';
+	import { SHEET_ROW } from '@more-than-code/product-kit-web';
 	import { cn } from '$lib/utils';
-	import PhoneSheet from './PhoneSheet.svelte';
+	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
 	import SearchField from './SearchField.svelte';
 	import TableFilter from './TableFilter.svelte';
 

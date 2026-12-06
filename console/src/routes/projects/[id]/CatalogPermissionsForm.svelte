@@ -5,10 +5,10 @@
 	import { saveRedirectOutcome } from '$lib/permissions-read';
 	import { untrack, type Snippet } from 'svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { CatalogGrant, CatalogGrantAction, Member } from '$lib/api-types';

@@ -8,8 +8,8 @@
 	import { enhance } from '$lib/forms';
 	import { avatarInitial } from '$lib/avatar';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
-	import { Switch } from '$lib/components/ui/switch';
-	import PhoneSheet from '$lib/components/PhoneSheet.svelte';
+	import { Switch } from '@more-than-code/product-kit-web/switch';
+	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
 	import ThemeSwitch from '$lib/components/ThemeSwitch.svelte';
 	import {
 		BLOCKED_TEXT,
@@ -21,7 +21,7 @@
 		toggleDesktop,
 		type SwitchView
 	} from '$lib/desktop-notify';
-	import { phone, SHEET_ROW, SHEET_RULE } from '$lib/phone';
+	import { phone, SHEET_RULE, SHEET_ROW } from '@more-than-code/product-kit-web';
 	import type { ThemeChoice } from '$lib/theme';
 	import { cn } from '$lib/utils';
 

@@ -7,12 +7,12 @@
 	import { nextFormDialog } from '$lib/dialog-open';
 	import { updateInPlace } from '$lib/form-redirect';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
-	import * as Tabs from '$lib/components/ui/tabs';
+	import * as Select from '@more-than-code/product-kit-web/select';
+	import * as Tabs from '@more-than-code/product-kit-web/tabs';
 	import ValueSourceFields from '$lib/components/ValueSourceFields.svelte';
 	import { dotenvWarnings, envValueWarnings } from '$lib/env-lint';
 	import { looksSecret, looksSecretLine, secretLookingKeys } from '$lib/env-secret-name';

@@ -4,7 +4,7 @@ import { afterEach, describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import CutText from '../src/lib/components/CutText.svelte';
 import RowMenu from '../src/lib/components/RowMenu.svelte';
-import { forcePhone, watchKeyboard } from '../src/lib/phone.ts';
+import { forcePhone, watchKeyboard } from '@more-than-code/product-kit-web';
 import { entryMenuItems, sheetChoice, sheetItemLabel, sheetItemName } from '../src/lib/row-menu.ts';
 
 // docs/spec-console-phone.md, PR 3: row menus as sheets, dialogs from the bottom, cut text, tooltips.
@@ -162,7 +162,7 @@ describe('nothing depends on hover (rule 8)', () => {
 		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /<CutText\s+value=\{label\}/);
 		// It opens wherever no tooltip can show the text: the phone layout, or a screen that cannot hover.
 		assert.match(source, /\{#if tapToOpen\.current\}/);
-		assert.match(read('src/lib/phone.ts'), /new MediaQuery\('\(hover: none\)', false\);[\s\S]*?return forced \?\? \(query\.current \|\| hoverless\.current\);/);
+		// `tapToOpen` (the phone layout or a screen with no hover) is the kit's, tested there.
 		// It keeps the line's height: the 44 px rule leaves it out.
 		assert.match(read('src/app.css'), /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-cut-text\]\)/);
 		assert.match(read('src/lib/components/CommandText.svelte'), /<CutText \{\.\.\.props\} value=\{text\} class="max-w-64 font-mono" \/>/);

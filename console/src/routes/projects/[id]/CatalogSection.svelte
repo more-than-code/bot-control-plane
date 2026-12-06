@@ -12,7 +12,7 @@
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 	import type { CatalogEntry, Host, Member, ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import {
 		CATALOG_KIND_OPTIONS,

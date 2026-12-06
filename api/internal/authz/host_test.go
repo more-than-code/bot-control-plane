@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/product-kit/server/role"
 )
 
 // TestAuthorizeHostMatrix is spec-organizations §3.2 (api-v1 v1.24 item 2) at
@@ -17,12 +18,12 @@ func TestAuthorizeHostMatrix(t *testing.T) {
 	other := uuid.MustParse("00000000-0000-4000-8000-0000000000c2")
 	org := uuid.MustParse("00000000-0000-4000-8000-0000000000a0")
 
-	orgOwner := Relate(org, OrgOwner, nil)
-	orgAdmin := Relate(org, OrgAdmin, nil)
+	orgOwner := Relate(org, role.Owner, nil)
+	orgAdmin := Relate(org, role.Admin, nil)
 	deployAdmin := Relate(org, "", []Access{{ProjectID: own, Level: LevelDeploy, Role: RoleAdmin}})
 	deployViewer := Relate(org, "", []Access{{ProjectID: own, Level: LevelDeploy, Role: RoleViewer}})
 	metrics := Relate(org, "", []Access{{ProjectID: own, Level: LevelMetrics, Role: RoleOwner}})
-	orgMember := Relate(org, OrgMember, nil)
+	orgMember := Relate(org, role.Member, nil)
 	none := Relate(org, "", nil)
 
 	ok, no, miss := "", "forbidden", "not_found"
@@ -88,14 +89,14 @@ func TestRelateDropsUnusableRows(t *testing.T) {
 
 func TestServiceProjectFilter(t *testing.T) {
 	a, b := uuid.New(), uuid.New()
-	if got := ServiceProjectFilter(Relate(uuid.New(), OrgAdmin, nil)); got != nil {
+	if got := ServiceProjectFilter(Relate(uuid.New(), role.Admin, nil)); got != nil {
 		t.Fatalf("org admin filter %v, want nil (every service)", got)
 	}
 	// An org admin who is also a deploy member still sees every service.
-	if got := ServiceProjectFilter(Relate(uuid.New(), OrgOwner, []Access{{ProjectID: a, Level: LevelDeploy, Role: RoleViewer}})); got != nil {
+	if got := ServiceProjectFilter(Relate(uuid.New(), role.Owner, []Access{{ProjectID: a, Level: LevelDeploy, Role: RoleViewer}})); got != nil {
 		t.Fatalf("org owner filter %v", got)
 	}
-	got := ServiceProjectFilter(Relate(uuid.New(), OrgMember, []Access{
+	got := ServiceProjectFilter(Relate(uuid.New(), role.Member, []Access{
 		{ProjectID: a, Level: LevelDeploy, Role: RoleViewer},
 		{ProjectID: b, Level: LevelMetrics, Role: RoleAdmin},
 	}))
@@ -131,13 +132,13 @@ func TestAuthorizeAccessRemove(t *testing.T) {
 		role string
 		want string
 	}{
-		{"org admin", Relate(uuid.New(), OrgAdmin, nil), "", ""},
+		{"org admin", Relate(uuid.New(), role.Admin, nil), "", ""},
 		{"project admin leaving", Relate(uuid.New(), "", []Access{{ProjectID: p, Level: LevelMetrics, Role: RoleAdmin}}), RoleAdmin, ""},
 		{"project owner leaving", Relate(uuid.New(), "", []Access{{ProjectID: p, Level: LevelDeploy, Role: RoleOwner}}), RoleOwner, ""},
 		{"project viewer", Relate(uuid.New(), "", []Access{{ProjectID: p, Level: LevelDeploy, Role: RoleViewer}}), RoleViewer, "forbidden"},
 		{"admin of another project", Relate(uuid.New(), "", []Access{{ProjectID: uuid.New(), Level: LevelDeploy, Role: RoleAdmin}}), "", "forbidden"},
 		{"stranger", Relate(uuid.New(), "", nil), RoleAdmin, "not_found"},
-		{"org member", Relate(uuid.New(), OrgMember, nil), "", "not_found"},
+		{"org member", Relate(uuid.New(), role.Member, nil), "", "not_found"},
 	}
 	for _, tc := range cases {
 		err := AuthorizeAccessRemove(tc.rel, tc.role)
@@ -183,12 +184,12 @@ func TestHostRelationNeedsUserAndLookup(t *testing.T) {
 	if _, err := HostRelation(context.Background(), uuid.New(), uuid.New()); err == nil {
 		t.Fatal("missing lookup accepted")
 	}
-	want := Relate(uuid.New(), OrgAdmin, nil)
+	want := Relate(uuid.New(), role.Admin, nil)
 	ctx := WithHostLookup(context.Background(), func(context.Context, uuid.UUID, uuid.UUID) (Relation, error) {
 		return want, nil
 	})
 	got, err := HostRelation(ctx, uuid.New(), uuid.New())
-	if err != nil || got.OrgRole != OrgAdmin {
+	if err != nil || got.OrgRole != role.Admin {
 		t.Fatalf("lookup: %+v %v", got, err)
 	}
 }

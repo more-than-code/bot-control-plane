@@ -5,7 +5,7 @@
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { settleFileSave } from '$lib/secret-field';
 	import { Button } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 

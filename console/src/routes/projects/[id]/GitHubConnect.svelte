@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Plug from '@lucide/svelte/icons/plug';
 	import { enhance } from '$lib/forms';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 

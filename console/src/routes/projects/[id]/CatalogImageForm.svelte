@@ -6,11 +6,11 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { Button } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import * as Combobox from '$lib/components/ui/combobox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import Notice from '$lib/components/Notice.svelte';
