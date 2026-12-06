@@ -61,7 +61,7 @@ describe('enrol approval page (api-v1 v1.70)', { concurrency: false }, () => {
 		assert.equal(parseEnrollRequest({ ...pending, status: 'consumed', org_id: 'not-a-uuid' }), null);
 	});
 
-		test('load reads the normalized code; no code or a bad code makes no call', async () => {
+	test('load reads the normalized code; no code or a bad code makes no call', async () => {
 		const calls = installFetch((call) => {
 			assert.equal(call.method, 'GET');
 			assert.equal(call.url.pathname, '/v1/enroll-requests/BCDF-GHJK');
