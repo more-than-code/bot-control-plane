@@ -15,8 +15,8 @@ importers:
         specifier: 1.23.0
         version: 1.23.0(svelte@5.57.2)
       '@more-than-code/product-kit-web':
-        specifier: https://github.com/more-than-code/product-kit/releases/download/web/v0.4.0/more-than-code-product-kit-web-0.4.0.tgz
-        version: https://github.com/more-than-code/product-kit/releases/download/web/v0.4.0/more-than-code-product-kit-web-0.4.0.tgz(@lucide/svelte@1.23.0(svelte@5.57.2))(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(bits-ui@2.18.1(@internationalized/date@3.12.2)(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2))(clsx@2.1.1)(svelte-sonner@1.2.1(svelte@5.57.2))(svelte@5.57.2)(tailwind-merge@3.6.0)(tailwind-variants@3.3.1(tailwind-merge@3.6.0)(tailwindcss@4.3.2))
+        specifier: https://github.com/more-than-code/product-kit/releases/download/web/v0.4.1/more-than-code-product-kit-web-0.4.1.tgz
+        version: https://github.com/more-than-code/product-kit/releases/download/web/v0.4.1/more-than-code-product-kit-web-0.4.1.tgz(@lucide/svelte@1.23.0(svelte@5.57.2))(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(bits-ui@2.18.1(@internationalized/date@3.12.2)(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2))(clsx@2.1.1)(svelte-sonner@1.2.1(svelte@5.57.2))(svelte@5.57.2)(tailwind-merge@3.6.0)(tailwind-variants@3.3.1(tailwind-merge@3.6.0)(tailwindcss@4.3.2))
       '@sveltejs/adapter-static':
         specifier: 3.0.11
         version: 3.0.11(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))
@@ -260,9 +260,9 @@ packages:
     peerDependencies:
       svelte: ^5
 
-  '@more-than-code/product-kit-web@https://github.com/more-than-code/product-kit/releases/download/web/v0.4.0/more-than-code-product-kit-web-0.4.0.tgz':
-    resolution: {integrity: sha512-0LGwzECmPbnDJ5wxKSjtAuU1CeocjBnTUpvRhMQKCCy89veNp7v0TllNpLw/SY6qApdwb7K53Im/v2dE2tdlJQ==, tarball: https://github.com/more-than-code/product-kit/releases/download/web/v0.4.0/more-than-code-product-kit-web-0.4.0.tgz}
-    version: 0.4.0
+  '@more-than-code/product-kit-web@https://github.com/more-than-code/product-kit/releases/download/web/v0.4.1/more-than-code-product-kit-web-0.4.1.tgz':
+    resolution: {integrity: sha512-e9ZpvZL/6eLYVSqcz8Phqdg6DxQI+L2SIS8tSbukC7s5geEEsmGiGOoFqELe8VSFKl2OJ0jlhP9NrnVz5SVruQ==, tarball: https://github.com/more-than-code/product-kit/releases/download/web/v0.4.1/more-than-code-product-kit-web-0.4.1.tgz}
+    version: 0.4.1
     engines: {node: '>=22'}
     peerDependencies:
       '@lucide/svelte': ^1.23.0
@@ -1060,7 +1060,7 @@ snapshots:
     dependencies:
       svelte: 5.57.2
 
-  '@more-than-code/product-kit-web@https://github.com/more-than-code/product-kit/releases/download/web/v0.4.0/more-than-code-product-kit-web-0.4.0.tgz(@lucide/svelte@1.23.0(svelte@5.57.2))(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(bits-ui@2.18.1(@internationalized/date@3.12.2)(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2))(clsx@2.1.1)(svelte-sonner@1.2.1(svelte@5.57.2))(svelte@5.57.2)(tailwind-merge@3.6.0)(tailwind-variants@3.3.1(tailwind-merge@3.6.0)(tailwindcss@4.3.2))':
+  '@more-than-code/product-kit-web@https://github.com/more-than-code/product-kit/releases/download/web/v0.4.1/more-than-code-product-kit-web-0.4.1.tgz(@lucide/svelte@1.23.0(svelte@5.57.2))(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(bits-ui@2.18.1(@internationalized/date@3.12.2)(@sveltejs/kit@2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2))(clsx@2.1.1)(svelte-sonner@1.2.1(svelte@5.57.2))(svelte@5.57.2)(tailwind-merge@3.6.0)(tailwind-variants@3.3.1(tailwind-merge@3.6.0)(tailwindcss@4.3.2))':
     dependencies:
       '@lucide/svelte': 1.23.0(svelte@5.57.2)
       '@sveltejs/kit': 2.70.3(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.57.2)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)))(svelte@5.57.2)(typescript@5.9.3)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0))

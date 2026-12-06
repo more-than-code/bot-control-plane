@@ -21,8 +21,7 @@
 		toggleDesktop,
 		type SwitchView
 	} from '$lib/desktop-notify';
-	import { phone, SHEET_RULE } from '@more-than-code/product-kit-web';
-	import { SHEET_ROW } from '$lib/phone';
+	import { phone, SHEET_RULE, SHEET_ROW } from '@more-than-code/product-kit-web';
 	import type { ThemeChoice } from '$lib/theme';
 	import { cn } from '$lib/utils';
 

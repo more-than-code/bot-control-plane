@@ -9,8 +9,7 @@
 	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
 	import { headerNav, mobileOrgItems, orgTriggerName, projectTriggerName, type NavOrg, type NavProject } from '$lib/header-nav';
 	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
-	import { phone, SHEET_HEADING, SHEET_RULE } from '@more-than-code/product-kit-web';
-	import { SHEET_ROW } from '$lib/phone';
+	import { phone, SHEET_HEADING, SHEET_RULE, SHEET_ROW } from '@more-than-code/product-kit-web';
 	import { cn } from '$lib/utils';
 
 	/**
