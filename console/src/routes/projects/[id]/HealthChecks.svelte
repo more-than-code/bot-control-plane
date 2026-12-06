@@ -9,11 +9,11 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 	import { focusFallbackAfterClose, formDialogOutcome } from '$lib/dialog-open';
 	import { formatLatency } from '$lib/format';

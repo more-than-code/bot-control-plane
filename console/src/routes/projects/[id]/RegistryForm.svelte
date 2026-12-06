@@ -3,9 +3,9 @@
 	import { enhance } from '$lib/forms';
 	import Notice from '$lib/components/Notice.svelte';
 	import { clearSecretField } from '$lib/secret-field';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
 	// A masked secret is a CSS-masked text input where the browser can, so no "save password?" prompt ($lib/secret-input).

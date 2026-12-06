@@ -3,8 +3,8 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Notice from '$lib/components/Notice.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import {
 		checkLabel,
 		fixAsk,

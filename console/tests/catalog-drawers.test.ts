@@ -119,7 +119,7 @@ describe('Catalog drawers', () => {
 	test('the saved-image toast still waits for the drawer to finish closing', () => {
 		assert.match(source('CatalogImageDialog.svelte'), /<Sheet\.Root bind:open onOpenChangeComplete=\{onDialogOpenChangeComplete\}>/);
 		// Sheet.Root is bits-ui's Dialog.Root and passes every other prop on, so the callback reaches bits-ui.
-		const root = readFileSync(new URL('../src/lib/components/ui/sheet/sheet.svelte', import.meta.url), 'utf8');
+		const root = readFileSync(new URL('../node_modules/@more-than-code/product-kit-web/dist/components/sheet/sheet.svelte', import.meta.url), 'utf8');
 		assert.match(root, /import \{ Dialog as SheetPrimitive \} from "bits-ui";/);
 		assert.match(root, /<SheetPrimitive\.Root bind:open \{\.\.\.restProps\} \/>/);
 	});

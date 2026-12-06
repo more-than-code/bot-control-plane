@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
 	import type { Host, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
-	import * as Table from '$lib/components/ui/table';
+	import * as Table from '@more-than-code/product-kit-web/table';
 	import type { CopyState } from '$lib/catalog-copies';
 	import type { ServiceControls, ServiceEntryRef } from '$lib/service-actions';
 	import CatalogCopyRow from './CatalogCopyRow.svelte';

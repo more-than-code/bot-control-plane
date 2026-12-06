@@ -9,9 +9,9 @@
 	import CutText from '$lib/components/CutText.svelte';
 	import RowMenu from '$lib/components/RowMenu.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import { catalogKindInfo } from '$lib/catalog';
 	import { CATALOG_CELL, hostsText, NOT_DEPLOYED, worstState, type CopySummary } from '$lib/catalog-copies';
 	import { rowClickToggles } from '$lib/catalog-open';

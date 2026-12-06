@@ -5,8 +5,8 @@
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 	import X from '@lucide/svelte/icons/x';
-	import { Button } from '$lib/components/ui/button';
-	import * as Table from '$lib/components/ui/table';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Table from '@more-than-code/product-kit-web/table';
 	import {
 		applyTable,
 		ariaSort,
@@ -25,7 +25,7 @@
 		type Column,
 		type SortDir
 	} from '$lib/table';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { stackRows } from '$lib/phone-stack';
 	import { SHEET_ROW } from '$lib/phone';
 	import { cn } from '$lib/utils';

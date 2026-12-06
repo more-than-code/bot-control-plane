@@ -7,10 +7,10 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { actionUrl } from '$lib/url';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 
 	let { data, form } = $props();

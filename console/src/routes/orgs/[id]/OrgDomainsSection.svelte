@@ -16,10 +16,10 @@
 	import { toastDomainVerified } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import DomainAssignmentsDialog from './DomainAssignmentsDialog.svelte';
 
 	/**

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { phone, SHEET_ROW } from '$lib/phone';
 	import { menuOnWide, sheetChoice, sheetItemLabel, sheetItemName, type MenuItem, type MenuKey } from '$lib/row-menu';

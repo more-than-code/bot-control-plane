@@ -4,7 +4,7 @@
 	import type { ProjectFile } from '$lib/api-types';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { formatBytes } from '$lib/format';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 
 	let {

@@ -11,8 +11,8 @@
 	import type { HostEdge } from '$lib/api-types';
 	import { EDGE_POLICY_LINE, edgeStatusBadge } from '$lib/edge-routes';
 	import { actionUrlFrom } from '$lib/url';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 
 	/**
 	 * The host's edge (api-v1 v1.35 item 2): one Deploybot-managed Caddy on 80/443 that serves the routes of entries

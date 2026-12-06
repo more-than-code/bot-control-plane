@@ -2,8 +2,8 @@
 	import Plug from '@lucide/svelte/icons/plug';
 	import { enhance } from '$lib/forms';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 
 	/**
 	 * Connect GitHub or Reconnect (api-v1 v1.29 item 2). The browser action keeps the return target and answers with a
