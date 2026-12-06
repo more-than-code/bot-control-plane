@@ -5,14 +5,17 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { headerNav, mobileOrgItems, orgTriggerName, projectTriggerName, type NavOrg, type NavProject } from '$lib/header-nav';
+	import PhoneSheet from '$lib/components/PhoneSheet.svelte';
+	import { phone, SHEET_HEADING, SHEET_ROW, SHEET_RULE } from '$lib/phone';
 	import { cn } from '$lib/utils';
 
 	/**
 	 * The header's `Org ▾ / Project ▾` (spec-header-org-project-bell §3.1). Below `sm` only the Project ▾ part
-	 * shows, and its menu starts with the org items.
+	 * shows, and it opens the "Switch project" bottom sheet (spec-console-phone §3.1): the org's projects first,
+	 * then the organizations.
 	 */
 	let {
 		orgs,
@@ -48,9 +51,29 @@
 	}
 
 	// 44 px touch targets below sm (like RowMenu), the normal size from sm.
-	const trigger = cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'max-w-48 min-w-0 font-normal max-sm:h-11');
-	// Below sm the project trigger takes at most 40vw, so logo, trigger and bell fit one row at 375 px.
-	const mobileTrigger = cn(trigger, 'max-w-[40vw] sm:max-w-48 sm:hidden');
+	const trigger = cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'max-w-48 min-w-0 shrink font-normal max-sm:h-11');
+	// Below sm the project trigger takes the room the logo mark, bell and avatar leave, and its name truncates.
+	const mobileTrigger = cn(trigger, 'max-w-none sm:hidden');
+
+	let sheetOpen = $state(false);
+	/** New project and New organization open their dialog once the sheet has closed, so focus lands in the dialog. */
+	let afterClose: (() => void) | null = null;
+
+	function fromSheet(run: () => void) {
+		afterClose = run;
+		sheetOpen = false;
+	}
+
+	function sheetClosed() {
+		const run = afterClose;
+		afterClose = null;
+		run?.();
+	}
+
+	// The sheet belongs to the phone layout: a window widened past sm while it is open closes it.
+	$effect(() => {
+		if (!phone.current) sheetOpen = false;
+	});
 	const menu = 'w-auto min-w-56 max-w-[calc(100vw-2rem)]';
 </script>
 
@@ -109,6 +132,15 @@
 	{/if}
 {/snippet}
 
+<!-- One row of the phone sheet: a project or an organization, with a check on the current one. -->
+{#snippet place(item: { name: string; href: string; current: boolean })}
+	<a href={item.href} aria-current={item.current ? 'page' : undefined} class={SHEET_ROW} onclick={() => (sheetOpen = false)}>
+		<Check aria-hidden="true" class={cn('size-5 shrink-0', item.current ? 'text-primary' : 'invisible')} />
+		<span class={cn('min-w-0 break-words', item.current && 'font-medium')}>{item.name}</span>
+		{#if item.current}<span class="sr-only"> (current)</span>{/if}
+	</a>
+{/snippet}
+
 <nav class="flex min-w-0 items-center gap-1" aria-label="Organization and project">
 	{#if nav.org}
 		{@render slash('hidden sm:inline')}
@@ -131,9 +163,9 @@
 		{/if}
 	{/if}
 	{@render slash('hidden sm:inline')}
-	<!-- The Project menu renders twice: this desktop one (sm and up) and the phone one below, which adds the org
-	     items. Only one trigger is visible at a time, so New project returns focus to the trigger it came from
-	     (fallbackFocusId); after a resize across sm that trigger is hidden and focus falls back to the page. -->
+	<!-- The project switcher renders twice: this dropdown (sm and up) and the phone sheet below, which adds the
+	     organizations. Only one trigger is visible at a time, so New project returns focus to the trigger it came
+	     from (fallbackFocusId); after a resize across sm that trigger is hidden and focus falls back to the page. -->
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger id={PROJECT_ID} class={cn(trigger, 'hidden sm:inline-flex')} aria-label={projectTriggerName(nav.projectLabel)}>
 			<span class={cn('min-w-0 truncate', nav.projectId ? '' : 'text-muted-foreground')}>{nav.projectLabel}</span>
@@ -143,25 +175,51 @@
 			{@render projectItems(PROJECT_ID)}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger id={PROJECT_MOBILE_ID} class={mobileTrigger} aria-label={projectTriggerName(nav.projectLabel)}>
+	<PhoneSheet
+		bind:open={sheetOpen}
+		title="Switch project"
+		triggerId={PROJECT_MOBILE_ID}
+		triggerClass={mobileTrigger}
+		triggerLabel={projectTriggerName(nav.projectLabel)}
+		onCloseComplete={sheetClosed}
+	>
+		{#snippet trigger()}
 			<span class={cn('min-w-0 truncate', nav.projectId ? '' : 'text-muted-foreground')}>{nav.projectLabel}</span>
 			<ChevronDown class="size-4" />
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="start" class={menu}>
-			{#if mobileOrgItems(nav)}
-				<DropdownMenu.Group data-menu-group="orgs">
-					<DropdownMenu.GroupHeading>Organizations</DropdownMenu.GroupHeading>
-					{@render orgItems(PROJECT_MOBILE_ID)}
-				</DropdownMenu.Group>
-				<DropdownMenu.Separator />
+		{/snippet}
+		<div role="group" aria-labelledby="switch-projects" data-sheet-group="projects" class="flex flex-col">
+			<p id="switch-projects" class={SHEET_HEADING}>{nav.org ? `Projects in ${nav.org.name}` : 'Projects'}</p>
+			{#each nav.projects as project (project.id)}
+				{@render place(project)}
+			{:else}
+				<p class="text-muted-foreground px-3 py-2">No projects here yet.</p>
+			{/each}
+			{#if nav.canCreateProject}
+				<button type="button" class={SHEET_ROW} onclick={() => fromSheet(() => newProject(PROJECT_MOBILE_ID))}>
+					<Plus class="size-5 shrink-0" />New project
+				</button>
 			{/if}
-			<DropdownMenu.Group data-menu-group="projects">
-				<DropdownMenu.GroupHeading>{nav.org ? `Projects in ${nav.org.name}` : 'Projects'}</DropdownMenu.GroupHeading>
-				{@render projectItems(PROJECT_MOBILE_ID)}
-			</DropdownMenu.Group>
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+			<a href="/projects" class={SHEET_ROW} onclick={() => (sheetOpen = false)}><span class="size-5 shrink-0"></span>All projects</a>
+		</div>
+		{#if mobileOrgItems(nav)}
+			<div class={SHEET_RULE}></div>
+			<div role="group" aria-labelledby="switch-orgs" data-sheet-group="orgs" class="flex flex-col">
+				<p id="switch-orgs" class={SHEET_HEADING}>Organizations</p>
+				{#each nav.orgs as org (org.id)}
+					{@render place(org)}
+				{/each}
+				<!-- spec-new-org: offered wherever the org items render. -->
+				<button type="button" class={SHEET_ROW} onclick={() => fromSheet(() => newOrg(PROJECT_MOBILE_ID))}>
+					<Plus class="size-5 shrink-0" />New organization
+				</button>
+				{#if nav.orgPage}
+					<a href={nav.orgPage.href} class={SHEET_ROW} onclick={() => (sheetOpen = false)}
+						><span class="size-5 shrink-0"></span>{nav.orgPage.label}</a
+					>
+				{/if}
+			</div>
+		{/if}
+	</PhoneSheet>
 </nav>
 {#if nav.canCreateProject}
 	<!-- Keyed on the org: the dialog's org is read once when it mounts. -->

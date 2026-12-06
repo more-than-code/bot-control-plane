@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
-import { actions, load } from '../src/lib/enroll-page.ts';
+import { actions, ENROLL_TAKEN, decidedEnrollText, load } from '../src/lib/enroll-page.ts';
 import { parseEnrollRequest } from '../src/lib/shape.ts';
 import { matchRoute } from '../src/lib/client-actions.ts';
 import { envelope, fakeEvent, installFetch, TOKEN, USER } from './harness.ts';
@@ -47,6 +47,18 @@ describe('enrol approval page (api-v1 v1.70)', { concurrency: false }, () => {
 		assert.equal(parseEnrollRequest({ ...pending, hostname: null }), null);
 		assert.equal(parseEnrollRequest({ ...pending, status: 'weird' }), null);
 		assert.equal(parseEnrollRequest({ ...pending, host_id: 'not-a-uuid' }), null);
+	});
+
+	test('a decided request without org_id went to someone else: the page says so (DD cfv3)', () => {
+		const decided = (status: string, org_id: string | null) =>
+			parseEnrollRequest({ user_code: 'BCDF-GHJK', status, expires_at: pending.expires_at, org_id, host_id: null })!;
+		assert.equal(decidedEnrollText(decided('approved', null)), ENROLL_TAKEN);
+		assert.equal(decidedEnrollText(decided('consumed', null)), ENROLL_TAKEN);
+		assert.match(ENROLL_TAKEN, /already approved by someone else\. If you did not, run install\.sh remove and enrol again\./);
+		assert.match(decidedEnrollText(decided('approved', ORG_ID)), /^Approved\./);
+		assert.equal(decidedEnrollText(decided('consumed', ORG_ID)), 'This host is enrolled.');
+		assert.match(decidedEnrollText(decided('denied', null)), /^This request was denied\./);
+		assert.equal(parseEnrollRequest({ ...pending, status: 'consumed', org_id: 'not-a-uuid' }), null);
 	});
 
 	test('load reads the normalized code; no code or a bad code makes no call', async () => {

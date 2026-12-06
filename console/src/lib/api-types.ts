@@ -79,25 +79,6 @@ export type InviteLookup = {
 	already_member: boolean;
 };
 
-/** The project access a join token gives the host it enrols (api-v1 v1.24 item 3). */
-export type JoinGrant = {
-	project_id: string;
-	level: AccessLevel;
-};
-
-export type JoinToken = {
-	id: string;
-	host_name_hint: string | null;
-	created_by: string;
-	created_at: string;
-	expires_at: string | null;
-	used_at: string | null;
-	used_by_host_id: string | null;
-	revoked_at: string | null;
-	/** Null when the token carries no grant, or the API is older than v1.24. */
-	grant: JoinGrant | null;
-};
-
 export type HostStatus = 'online' | 'offline' | 'asleep' | 'revoked';
 
 /** A project's access to a host (api-v1 v1.24): `metrics` reads only, `deploy` runs its catalog there. */
@@ -730,14 +711,9 @@ export type EnrollRequestView = {
 	agent_version: string | null;
 	remote_addr: string | null;
 	created_at: string | null;
+	/** Set on a decided request only for an owner or admin of the org it went to. */
+	org_id: string | null;
 	host_id: string | null;
-};
-
-/** Token id and plaintext from create, plus the server URL taken from the API install command. The command itself is not kept. */
-export type CreatedJoin = {
-	id: string;
-	token: string;
-	server: string | null;
 };
 
 /** One row of `GET /v1/hosts/{id}/processes`. */

@@ -216,7 +216,7 @@ func (s *Server) handleEnrollApprove(w http.ResponseWriter, r *http.Request) {
 	}, now)
 	switch {
 	case errors.Is(err, store.ErrState):
-		writeCode(w, "conflict", "this enrol request is "+store.EnrollRequestStatus(req, now))
+		s.enrollConflict(w, r, req, p, now)
 		return
 	case errors.Is(err, store.ErrNotFound):
 		writeCode(w, "not_found", "the project is not in this organization")
@@ -241,6 +241,28 @@ func (s *Server) handleEnrollApprove(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, enrollView(done, now, true))
 }
 
+// enrollTakenText answers a person whose code someone else approved
+// (DD cfv3): any signed-in user who learns the code can approve the host
+// into an org they own, so the person setting up the host must learn it.
+const enrollTakenText = "this enrol request was already approved by someone else. If you did not, run install.sh remove and enrol again."
+
+// enrollConflict answers an approve or deny of a request that is no longer
+// pending. req may be stale (a concurrent decision), so it is read again.
+// The approver and the owners and admins of the org the host went to get
+// the plain status; anyone else is told the host was taken.
+func (s *Server) enrollConflict(w http.ResponseWriter, r *http.Request, req store.EnrollRequest, p principal, now time.Time) {
+	if cur, err := s.Store.EnrollRequestByCode(r.Context(), req.UserCode); err == nil {
+		req = cur
+	}
+	status := store.EnrollRequestStatus(req, now)
+	mine := (req.DecidedBy != nil && *req.DecidedBy == p.User.ID) || s.orgAdminOf(r, req.OrgID, p.User.ID)
+	if (status == store.EnrollApproved || status == store.EnrollConsumed) && !mine {
+		writeCode(w, "conflict", enrollTakenText)
+		return
+	}
+	writeCode(w, "conflict", "this enrol request is "+status)
+}
+
 func (s *Server) handleEnrollDeny(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.enrollCaller(w, r, audit.ActionEnrollDeny)
 	if !ok {
@@ -253,7 +275,7 @@ func (s *Server) handleEnrollDeny(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	err := s.Store.DenyEnrollRequest(r.Context(), req.UserCode, p.User.ID, now)
 	if errors.Is(err, store.ErrState) {
-		writeCode(w, "conflict", "this enrol request is "+store.EnrollRequestStatus(req, now))
+		s.enrollConflict(w, r, req, p, now)
 		return
 	}
 	if err != nil {

@@ -2,9 +2,9 @@
 	import { enhance } from '$lib/forms';
 	import type { Snippet } from 'svelte';
 	import { confirmSubmitDisabled } from '$lib/confirm';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 
 	type TypeToConfirm = {
 		name: string;

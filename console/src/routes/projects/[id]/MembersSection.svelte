@@ -17,11 +17,11 @@
 	import Link from '@lucide/svelte/icons/link';
 	import UserCog from '@lucide/svelte/icons/user-cog';
 	import RowAction from '$lib/components/RowAction.svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 
 	let {
@@ -157,7 +157,7 @@
 				{/if}
 			</td>
 			<td class="p-2 align-middle">{member.email}</td>
-			<td class="p-2 align-middle">{member.role}</td>
+			<td class="p-2 align-middle" data-stack-skip={canAdmin && member.role !== 'owner' ? '' : undefined}>{member.role}</td>
 			<td class="p-2 align-middle"><LocalTime iso={member.created_at} /></td>
 			{#if canAdmin}
 				<td class="p-2 align-middle whitespace-normal">

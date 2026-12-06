@@ -4,6 +4,7 @@
 	import Fingerprint from '@lucide/svelte/icons/fingerprint';
 	import type { ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import CopyButton from '$lib/components/CopyButton.svelte';
+	import CutText from '$lib/components/CutText.svelte';
 	import { COPY_FAILED_NOTE, COPY_FAILURE_MS, COPIED_NOTE, copyText, shownDigestFailure } from '$lib/copy-text';
 	import { canEditHealthChecks } from '$lib/health-checks';
 	import { serviceDomId } from '$lib/host-view';
@@ -222,12 +223,13 @@
 		</div>
 		<div class="text-muted-foreground min-w-0">
 			<span class="sr-only">{'Label '}</span>
-			<span
-				class="inline-block max-w-48 min-w-0 truncate align-bottom text-xs"
+			<CutText
+				value={label}
+				class="inline-block max-w-48 align-bottom text-xs"
 				title={copy.kind === 'container' && copy.container_name && copy.container_name !== label
 					? `${label} (container ${copy.container_name})`
-					: label}>{label}</span
-			>
+					: label}
+			/>
 		</div>
 		{#if phoneLine}
 			<div class="text-muted-foreground font-mono text-xs sm:hidden" data-phone-detail>{phoneLine}</div>
@@ -280,7 +282,14 @@
 </tr>
 
 {#snippet copyActions()}
-	<RowMenu id={menuId} label="More actions for {label} on {copy.host_name}" items={menuItems} onSelect={onMenu} />
+	<RowMenu
+		id={menuId}
+		label="More actions for {label} on {copy.host_name}"
+		subject="{label} on {copy.host_name}"
+		drop={[`${copy.catalog_entry ?? ''} on ${copy.host_name}`, label]}
+		items={menuItems}
+		onSelect={onMenu}
+	/>
 	{#if renameAllowed}
 		<RenameService
 			action={actionUrlFrom(page.url, 'rename')}

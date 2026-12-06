@@ -14,7 +14,7 @@
 	import RegistryForm from './RegistryForm.svelte';
 	import GitHubConnect from './GitHubConnect.svelte';
 	import NetworksCard from './NetworksCard.svelte';
-	import { Badge } from '$lib/components/ui/badge';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import {
 		envSetUsers,
 		fileUsers,
@@ -31,10 +31,10 @@
 	import type { CatalogEntry, EnvSet, Host, Project, ProjectFile, Registry } from '$lib/api-types';
 	import { formatBytes } from '$lib/format';
 	import { actionUrlFrom } from '$lib/url';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 
 	let {
 		project,

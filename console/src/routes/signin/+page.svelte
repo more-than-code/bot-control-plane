@@ -2,8 +2,8 @@
 	import { enhance } from '$lib/forms';
 	import Notice from '$lib/components/Notice.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { SITE_URL } from '$lib/site-url';
 
 	let { data, form } = $props();

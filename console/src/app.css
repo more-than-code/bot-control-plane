@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
+@source "../node_modules/@more-than-code/product-kit-web";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -150,5 +151,126 @@
 	}
 	html {
 		@apply font-sans;
+	}
+}
+
+/*
+ * Phone layout (docs/spec-console-phone.md §3.4). Below sm a finger is the pointer: every control is at least
+ * 44 px high, and an icon button is 44 px wide too. Set here once so no component picks its own size. The
+ * selectors name elements, not data-slot: a trigger that renders a Button as its child replaces the slot name.
+ * A switch and a checkbox keep their drawn size; their label row is the target.
+ */
+@media (max-width: 639.98px) {
+	button:not([role='switch'], [role='checkbox'], [data-cut-text]),
+	input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']),
+	[data-slot='button'],
+	[data-slot='select-trigger'],
+	a:is([class~='h-7'], [class~='h-8'], [class~='h-9']) {
+		min-height: 2.75rem;
+	}
+	:is(button, a):is([class~='size-6'], [class~='size-7'], [class~='size-8'], [class~='size-9']),
+	button[role='radio'] {
+		min-width: 2.75rem;
+	}
+
+	/*
+	 * Dialogs and confirms come up from the bottom, full width, above the on-screen keyboard (§3.1;
+	 * `--keyboard-inset` is kept by `watchKeyboard` in `$lib/phone`). Large editors are sheets and are not touched.
+	 */
+	[data-slot='dialog-content'],
+	[data-slot='alert-dialog-content'] {
+		top: auto;
+		bottom: var(--keyboard-inset, 0px);
+		left: 0;
+		translate: 0 0;
+		width: 100%;
+		max-width: none;
+		max-height: min(85dvh, calc(100dvh - var(--keyboard-inset, 0px) - 1rem));
+		overflow-y: auto;
+		border-radius: 1rem 1rem 0 0;
+		padding-bottom: max(1rem, env(safe-area-inset-bottom));
+	}
+
+	/*
+	 * Stacked table rows (§3.3). `$lib/phone-stack` marks the cells; a table inside [data-phone-stack] shows each
+	 * row as a block: the title, then "Label value" pairs that wrap, then the actions at the right.
+	 */
+	[data-phone-stack] > [data-slot='table-container'] {
+		overflow-x: visible;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table,
+	[data-phone-stack] > [data-slot='table-container'] > table > tbody {
+		display: block;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table > thead {
+		display: none;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table > tbody > tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 1rem;
+		row-gap: 0.25rem;
+		padding: 0.75rem 0;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table > tbody > tr > td {
+		display: block;
+		min-width: 0;
+		max-width: 100%;
+		padding: 0;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	[data-phone-stack] td[data-stack='title'] {
+		order: -1;
+		flex: 1 1 100%;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	[data-phone-stack] td[data-stack='title'] a {
+		display: inline-flex;
+		min-height: 2.75rem;
+		align-items: center;
+	}
+	/* Text a wide column cuts with "…" wraps here instead: the row has the room. */
+	[data-phone-stack] td[data-stack] .truncate {
+		max-width: none;
+		overflow: visible;
+		text-overflow: clip;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	[data-phone-stack] td[data-stack='wide'] {
+		flex: 1 1 100%;
+	}
+	[data-phone-stack] td[data-stack='field']:is([data-stack-empty], [data-stack-skip]) {
+		display: none;
+	}
+	[data-phone-stack] td[data-stack='field'] a,
+	[data-slot='breadcrumb-link'] {
+		display: inline-flex;
+		min-height: 2.75rem;
+		align-items: center;
+	}
+	[data-phone-stack] td[data-stack='field']::before {
+		content: attr(data-label) ' ';
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+	}
+	[data-phone-stack] td[data-stack='field'] > * {
+		display: inline-flex;
+		vertical-align: middle;
+	}
+	[data-phone-stack] td[data-stack='actions'] {
+		order: 1;
+		margin-left: auto;
+	}
+}
+
+/* A screen that cannot hover shows no tooltip, at any width: there it only opens by accident (§3.0). */
+@media (hover: none) {
+	[data-slot='tooltip-content'] {
+		display: none;
 	}
 }

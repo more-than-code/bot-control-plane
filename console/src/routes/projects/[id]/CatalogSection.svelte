@@ -8,10 +8,10 @@
 	import DataTable from '$lib/components/DataTable.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 	import type { CatalogEntry, Host, Member, ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import {

@@ -163,7 +163,7 @@ describe('project services', { concurrency: false }, () => {
 	});
 
 	function loadAt(url: string, projects = [PROJECT]) {
-		// The caller owns PROJECT's org, so the Hosts tab reads the org's join tokens.
+		// The caller owns PROJECT's org; the Hosts tab still reads only the project's hosts.
 		return projectLoad(
 			fakeEvent({ url, session: TOKEN, user: USER, projects, orgs: [ORG], params: { id: PROJECT.id } }).event as never
 		);
@@ -186,8 +186,8 @@ describe('project services', { concurrency: false }, () => {
 			return envelope({ items: [], next_cursor: null });
 		};
 		const expected: Record<string, string[]> = {
-			// An org admin's Hosts tab also lists the org's join tokens for the Add a host card.
-			hosts: ['hosts', 'org:join-tokens'],
+			// An org admin's Hosts tab reads no join tokens (the Add a host card is approval enrol only).
+			hosts: ['hosts'],
 			// Catalog & services: the entries, their running copies, the hosts they run on, and members for Permissions.
 			catalog: ['catalog', 'hosts', 'members', 'services'],
 			members: ['invites', 'members'],
@@ -203,14 +203,14 @@ describe('project services', { concurrency: false }, () => {
 			const sections = calls
 				.map((call) => call.url.pathname)
 				.filter((path) => path !== `/v1/projects/${id}`)
-				.map((path) => (path === `/v1/orgs/${ORG.id}/join-tokens` ? 'org:join-tokens' : path.slice(`/v1/projects/${id}/`.length)))
+				.map((path) => path.slice(`/v1/projects/${id}/`.length))
 				.sort();
 			assert.deepEqual(sections, want, tab);
 			overlap[tab] = maxInFlight;
 		}
 		assert.equal(overlap.catalog, 4);
 		assert.equal(overlap.members, 2);
-		assert.equal(overlap.hosts, 2);
+		assert.equal(overlap.hosts, 1);
 	});
 
 	test('an old tab=services link redirects to the merged tab with its params mapped', async () => {

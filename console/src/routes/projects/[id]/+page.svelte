@@ -58,9 +58,8 @@
 		});
 	});
 
-	// A dialog form's message (createToken, addMember) shows in its dialog, not on the page.
+	// A dialog form's message (addMember) shows in its dialog, not on the page.
 	const sectionMessage = $derived(action?.scope === scope && !action.field ? (action.message ?? null) : null);
-	const createTokenMessage = $derived(action?.field === 'createToken' ? (action.message ?? null) : null);
 	const accessFailure = $derived(accessFailureOf(form));
 	const addMemberMessage = $derived(action?.field === 'addMember' ? (action.message ?? null) : null);
 	const rename = $derived(servicesRenameView(action));
@@ -148,16 +147,7 @@
 			{accessFailure}
 		>
 			{#if data.canOrgAdmin}
-				<AddHostSection
-					tokens={data.tokens}
-					{hosts}
-					created={action?.scope === 'hosts' ? (action.created ?? null) : null}
-					slug={data.project.slug}
-					grant="{data.project.name} (deploy)"
-					open={data.hosts.length === 0 && !data.hostsMessage}
-					message={createTokenMessage}
-					tokensMessage={data.tokensMessage ?? null}
-				/>
+				<AddHostSection slug={data.project.slug} open={data.hosts.length === 0 && !data.hostsMessage} />
 			{/if}
 		</HostsSection>
 	{:else if scope === 'catalog'}

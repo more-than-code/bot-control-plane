@@ -10,14 +10,13 @@
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { accessFailureOf } from '$lib/host-access';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
-	import { joinGrantText, type OrgActionData, type OrgScope } from '$lib/org-view';
+	import type { OrgActionData, OrgScope } from '$lib/org-view';
 	import { actionUrlFrom } from '$lib/url';
 	import OrgDomainsSection from './OrgDomainsSection.svelte';
 	import OrgHostsSection from './OrgHostsSection.svelte';
 	import OrgMembersSection from './OrgMembersSection.svelte';
 	import OrgProjectsSection from './OrgProjectsSection.svelte';
 	import OrgSettingsSection from './OrgSettingsSection.svelte';
-	import TokensSection from './TokensSection.svelte';
 
 	let { data, form } = $props();
 
@@ -50,7 +49,6 @@
 	const sectionMessage = $derived(action?.scope === scope && !action.field && !accessFailure ? (action.message ?? null) : null);
 	const fieldMessage = (field: OrgActionData['field']) => (action?.field === field ? (action?.message ?? null) : null);
 	const accessProjects = $derived(data.projects.items.map((project) => ({ id: project.id, name: project.name, slug: project.slug })));
-	const projectNames = $derived(Object.fromEntries(data.projects.items.map((project) => [project.id, project.name])));
 
 	const tabs = $derived(
 		data.org
@@ -58,12 +56,7 @@
 					{ key: 'projects', label: 'Projects', href: `/orgs/${data.org.id}?tab=projects` },
 					...(data.canAdmin ? [{ key: 'hosts', label: 'Hosts', href: `/orgs/${data.org.id}?tab=hosts` }] : []),
 					{ key: 'members', label: 'Members', href: `/orgs/${data.org.id}?tab=members` },
-					...(data.canAdmin
-						? [
-								{ key: 'tokens', label: 'Join tokens', href: `/orgs/${data.org.id}?tab=tokens` },
-								{ key: 'settings', label: 'Settings', href: `/orgs/${data.org.id}?tab=settings` }
-							]
-						: [])
+					...(data.canAdmin ? [{ key: 'settings', label: 'Settings', href: `/orgs/${data.org.id}?tab=settings` }] : [])
 				]
 			: []
 	);
@@ -112,19 +105,7 @@
 			{accessFailure}
 			{renameFailure}
 		>
-			<AddHostSection
-				tokens={data.tokens.items}
-				{hosts}
-				created={action?.field === 'createToken' ? (action.created ?? null) : null}
-				slug={action?.field === 'createToken' ? (action.createdSlug ?? null) : null}
-				grant={action?.field === 'createToken' ? joinGrantText(action.createdGrant ?? null, projectNames) : null}
-				open={data.hosts.items.length === 0 && !data.hosts.message}
-				message={fieldMessage('createToken')}
-				tokensMessage={data.tokens.message}
-				pollKey="org:enrol"
-				grantProjects={accessProjects}
-				description="The host joins this organization. You can give one project access with the token."
-			/>
+			<AddHostSection slug={null} open={data.hosts.items.length === 0 && !data.hosts.message} />
 		</OrgHostsSection>
 	{:else if scope === 'members'}
 		<OrgMembersSection
@@ -136,14 +117,6 @@
 			currentUserId={data.userId}
 			message={sectionMessage ?? data.members.message}
 			addMemberMessage={fieldMessage('addMember')}
-		/>
-	{:else if scope === 'tokens'}
-		<TokensSection
-			tokens={data.tokens.items}
-			omitted={data.tokens.omitted}
-			truncated={data.tokens.truncated}
-			message={sectionMessage ?? data.tokens.message}
-			{projectNames}
 		/>
 	{:else if scope === 'settings'}
 		<OrgDomainsSection

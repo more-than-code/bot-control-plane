@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import { cn } from '$lib/utils';
 
 	/** The dialog trigger only needs these. The tooltip handlers stay on the object at runtime. */

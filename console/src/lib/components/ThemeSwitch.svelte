@@ -5,7 +5,7 @@
 	import { untrack } from 'svelte';
 	import type { Component } from 'svelte';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import { applyThemeClass, rememberTheme, type ThemeChoice } from '$lib/theme';
 
 	let { value }: { value: ThemeChoice } = $props();
@@ -49,7 +49,7 @@
 								aria-current={choice.value === current ? 'true' : undefined}
 							>
 								<Icon class="size-4" />
-								<span class="max-[640px]:hidden">{choice.label}</span>
+								<span class="max-lg:hidden">{choice.label}</span>
 							</ToggleGroup.Item>
 						{/snippet}
 					</Tooltip.Trigger>

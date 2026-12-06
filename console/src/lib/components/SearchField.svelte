@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { untrack, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { SEARCH_DEBOUNCE_MS, SEARCH_MAX } from '$lib/table-query';
 
 	let {

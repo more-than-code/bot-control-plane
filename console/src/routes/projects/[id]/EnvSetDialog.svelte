@@ -5,11 +5,11 @@
 	import { tick, untrack } from 'svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import { dotenvWarnings } from '$lib/env-lint';
 	import { looksSecretLine, secretLookingKeys } from '$lib/env-secret-name';
 	import { ENV_SET_STATUS_ID, savedEnvSetNote, settleEnvSetSave } from './env-set-panel';

@@ -3,8 +3,8 @@
 	import { browser } from '$app/environment';
 	import { untrack } from 'svelte';
 	import { focusFallbackAfterClose } from '$lib/dialog-open';
-	import { buttonVariants } from '$lib/components/ui/button';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import { buttonVariants } from '@more-than-code/product-kit-web/button';
+	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import DrawerResize from '$lib/components/DrawerResize.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import type { Host, ImageEntry } from '$lib/api-types';

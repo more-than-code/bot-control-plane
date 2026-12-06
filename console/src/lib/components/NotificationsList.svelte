@@ -23,12 +23,15 @@
 	let {
 		items,
 		failed = false,
+		roomy = false,
 		onOpen
 	}: {
 		/** Null until a list has loaded. */
 		items: Notification[] | null;
 		/** The latest read failed: the error line shows above the last list that loaded, if any. */
 		failed?: boolean;
+		/** The phone sheet: taller rows, and the title and detail wrap to two lines each instead of one. */
+		roomy?: boolean;
 		/** A row was clicked: mark it read, then go to its page. */
 		onOpen?: (item: Notification) => void;
 	} = $props();
@@ -60,7 +63,7 @@
 {:else if items.length === 0}
 	<p class="text-muted-foreground px-1 py-2 text-sm">Nothing new.</p>
 {:else}
-	<ul class="-mx-1 flex max-h-96 flex-col overflow-y-auto">
+	<ul class={roomy ? 'flex flex-col' : '-mx-1 flex max-h-96 flex-col overflow-y-auto'}>
 		{#each items as item (item.key)}
 			{@const Icon = iconOf(item)}
 			{@const urgent = needsAction(item)}
@@ -72,6 +75,7 @@
 					data-state={item.state}
 					class={cn(
 						'hover:bg-muted focus-visible:outline-ring flex min-w-0 items-start gap-2 rounded-md px-2 py-2 focus-visible:outline-2',
+						roomy && 'min-h-14 gap-3 py-3',
 						item.read ? 'text-muted-foreground' : 'text-foreground'
 					)}
 					onclick={(event) => {
@@ -86,14 +90,14 @@
 					></span>
 					<Icon class={cn('mt-0.5 size-4 shrink-0', urgent && 'text-destructive')} />
 					<span class="flex min-w-0 flex-col">
-						<span class={cn('truncate text-sm', item.read ? '' : 'font-medium')} title={item.title}>
+						<span class={cn(roomy ? 'line-clamp-2 text-base' : 'truncate text-sm', item.read ? '' : 'font-medium')} title={item.title}>
 							{#if !item.read}<span class="sr-only">Unread:</span>{/if}
 							{item.title}
 						</span>
-						<span class="text-muted-foreground flex min-w-0 gap-1 text-xs">
+						<span class={roomy ? 'text-muted-foreground min-w-0 text-sm [&>[aria-hidden]]:hidden' : 'text-muted-foreground flex min-w-0 gap-1 text-xs'}>
 							{#if urgent}<span class="sr-only">Needs action:</span>{/if}
 							{#if item.detail}
-								<span class="truncate" title={item.detail}>{item.detail}</span>
+								<span class={roomy ? 'line-clamp-2' : 'truncate'} title={item.detail}>{item.detail}</span>
 								<span aria-hidden="true">·</span>
 							{/if}
 							<time datetime={item.at} title={rowTitle(item, zones?.current)} class="shrink-0">{rowTime(item)}</time>

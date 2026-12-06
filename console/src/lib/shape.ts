@@ -7,7 +7,6 @@ import type {
 	CatalogGrantAction,
 	CatalogPreview,
 	CreatedInvite,
-	CreatedJoin,
 	DeviceView,
 	EnrollRequestView,
 	EnvSet,
@@ -37,13 +36,11 @@ import type {
 	AccessLevel,
 	HostAccess,
 	HostAccessSummary,
-	JoinGrant,
 	Org,
 	OrgMember,
 	OrgRole,
 	Invite,
 	InviteLookup,
-	JoinToken,
 	Member,
 	PendingConfirmation,
 	ProbeView,
@@ -82,7 +79,7 @@ import {
 import { DIGEST_PATTERN, TAG_PATTERN } from './image-tags';
 import { stripAnsi } from './ansi';
 import { isOrgRole, isRole } from './roles';
-import { acceptedInstallServer, acceptedInviteUrl, acceptedServerUrl, consentRedirect, isJoinToken, isOauthRequestId, isUuid } from './validate';
+import { acceptedInviteUrl, acceptedServerUrl, consentRedirect, isOauthRequestId, isUuid } from './validate';
 
 const CONTROL = /[\u0000-\u001F\u007F]/;
 const CONTROL_ALL = new RegExp(CONTROL.source, 'g');
@@ -496,36 +493,6 @@ function reportedBool(value: Record<string, unknown>, key: string): boolean | nu
 	return typeof value[key] === 'boolean' ? value[key] : null;
 }
 
-export function parseJoinToken(value: unknown): JoinToken | null {
-	if (!isRecord(value)) return null;
-	const id = text(value.id, 36);
-	const created_by = text(value.created_by, 36);
-	const created_at = timestamp(value.created_at);
-	const host_name_hint = optionalText(value.host_name_hint, 80);
-	const expires_at = optionalText(value.expires_at, 64);
-	const used_at = optionalText(value.used_at, 64);
-	const revoked_at = optionalText(value.revoked_at, 64);
-	const used_by_host_id = optionalText(value.used_by_host_id, 36);
-	if (!id || !isUuid(id) || !created_by || !isUuid(created_by) || !created_at) return null;
-	if (host_name_hint === undefined || expires_at === undefined || used_at === undefined || revoked_at === undefined) {
-		return null;
-	}
-	if (used_by_host_id === undefined) return null;
-	if (used_by_host_id !== null && !isUuid(used_by_host_id)) return null;
-	const grant = parseJoinGrant(value.grant);
-	if (grant === undefined) return null;
-	return { id, host_name_hint, created_by, created_at, expires_at, used_at, used_by_host_id, revoked_at, grant };
-}
-
-/** Missing or null: no grant. A present grant must name a project and a level. */
-export function parseJoinGrant(value: unknown): JoinGrant | null | undefined {
-	if (value == null) return null;
-	if (!isRecord(value)) return undefined;
-	const project_id = text(value.project_id, 36);
-	if (!project_id || !isUuid(project_id) || !isAccessLevel(value.level)) return undefined;
-	return { project_id, level: value.level };
-}
-
 function inviteRole(value: unknown): Invite['role'] | null {
 	if (value === 'admin' || value === 'viewer') return value;
 	return null;
@@ -865,9 +832,10 @@ export function parseEnrollRequest(value: unknown): EnrollRequestView | null {
 	const agent_version = optionalText(value.agent_version, 64);
 	const remote_addr = optionalText(value.remote_addr, 64);
 	const created_at = optionalText(value.created_at, 64);
+	const org_id = optionalText(value.org_id, 36);
 	const host_id = optionalText(value.host_id, 36);
-	if ([hostname, os, arch, agent_version, remote_addr, created_at, host_id].includes(undefined)) return null;
-	if (host_id && !isUuid(host_id)) return null;
+	if ([hostname, os, arch, agent_version, remote_addr, created_at, org_id, host_id].includes(undefined)) return null;
+	if ((org_id && !isUuid(org_id)) || (host_id && !isUuid(host_id))) return null;
 	if (status === 'pending' && (!hostname || !os || !arch || !remote_addr || !created_at)) return null;
 	return {
 		user_code,
@@ -879,17 +847,9 @@ export function parseEnrollRequest(value: unknown): EnrollRequestView | null {
 		agent_version: agent_version ?? null,
 		remote_addr: remote_addr ?? null,
 		created_at: created_at ?? null,
+		org_id: org_id ?? null,
 		host_id: host_id ?? null
 	};
-}
-
-export function parseCreatedJoin(value: unknown): CreatedJoin | null {
-	if (!isRecord(value)) return null;
-	const id = text(value.id, 36);
-	const token = text(value.token, 128);
-	if (!id || !isUuid(id) || !token || !isJoinToken(token)) return null;
-	const command = text(value.install_command, 4096);
-	return { id, token, server: command ? acceptedInstallServer(command, token) : null };
 }
 
 export type ListPage = { raw: unknown[]; next: string | null };

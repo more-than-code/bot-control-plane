@@ -3,10 +3,10 @@
 	import { enhance } from '$lib/forms';
 	import type { CatalogEntry } from '$lib/api-types';
 	import Notice from '$lib/components/Notice.svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { CLONE_FAILED, cloneNameMessage, cloneOutcome, clonePortWarnings, cloneVolumes, defaultCloneName } from '$lib/catalog-clone';
 

@@ -1019,7 +1019,7 @@ describe('catalog', { concurrency: false }, () => {
 			if (path === `/v1/projects/${PROJECT.id}/hosts`) return envelope({ items: [host()], next_cursor: null });
 			if (path === `/v1/projects/${PROJECT.id}/members`) return envelope({ items: [], next_cursor: null });
 			if (path === `/v1/projects/${PROJECT.id}`) return envelope({ ...PROJECT, role: 'viewer' });
-			if (path.endsWith('/join-tokens') || path.endsWith('/invites')) return envelope({ items: [], next_cursor: null });
+			if (path.endsWith('/invites')) return envelope({ items: [], next_cursor: null });
 			return envelope(null, 500, 'error', path);
 		}
 		installFetch(answer);
@@ -1142,10 +1142,6 @@ function projectData(canOwner: boolean) {
 		membersOmitted: 0,
 		membersTruncated: false,
 		membersMessage: null,
-		tokens: [],
-		tokensOmitted: 0,
-		tokensTruncated: false,
-		tokensMessage: null,
 		invites: [],
 		invitesOmitted: 0,
 		invitesTruncated: false,

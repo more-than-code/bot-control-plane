@@ -15,9 +15,9 @@
 		type AccessProject
 	} from '$lib/host-access';
 	import type { Column } from '$lib/table';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 
 	type AccessRow = { project_id: string; project_name: string; level: AccessLevel; granted_at?: string | null };

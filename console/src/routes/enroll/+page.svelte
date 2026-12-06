@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { invalidate } from '$app/navigation';
+	import { decidedEnrollText } from '$lib/enroll-page';
 	import { enhance } from '$lib/forms';
 	import Notice from '$lib/components/Notice.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { actionUrl } from '$lib/url';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 
 	let { data, form } = $props();
@@ -22,16 +23,9 @@
 	const chosenOrg = $derived(orgId || (adminOrgs.length === 1 ? adminOrgs[0].id : ''));
 	const orgProjects = $derived(data.projects.filter((project) => project.org_id === chosenOrg));
 
-	const statusText: Record<string, string> = {
-		approved: 'Approved. The host collects its credential in a few seconds.',
-		consumed: 'This host is enrolled.',
-		denied: 'This request was denied. To try again, run the enrol command on the host again.',
-		expired: 'This request has expired. Run the enrol command on the host again to get a new link.'
-	};
-
 	// After approval the agent collects its credential on its next check (every 5 s): reload until it has.
 	$effect(() => {
-		if (!browser || data.request?.status !== 'approved') return;
+		if (!browser || data.request?.status !== 'approved' || !data.request.org_id) return;
 		let left = 24;
 		const timer = setInterval(() => {
 			left -= 1;
@@ -130,7 +124,7 @@
 		</form>
 	{/if}
 {:else if data.request}
-	<p class="mb-2">{statusText[data.request.status] ?? 'This request cannot be used.'}</p>
+	<p class="mb-2">{decidedEnrollText(data.request)}</p>
 	{#if data.request.host_id}
 		<p><a class="text-primary underline-offset-4 hover:underline" href={`/hosts/${data.request.host_id}`}>Open the host</a></p>
 	{/if}

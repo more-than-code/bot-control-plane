@@ -4,12 +4,12 @@
 	import { page } from '$app/state';
 	import { saveRedirectOutcome } from '$lib/permissions-read';
 	import { untrack, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { CatalogGrant, CatalogGrantAction, Member } from '$lib/api-types';
 	import type { CatalogPermissionsState } from '$lib/project-action';

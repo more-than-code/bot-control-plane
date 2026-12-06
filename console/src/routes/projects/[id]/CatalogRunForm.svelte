@@ -4,8 +4,8 @@
 	import { enhance } from '$lib/forms';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import { onDestroy, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { blockInFlightSubmit, flightLabel, flightOfRunKind } from '$lib/catalog-flight';
 	import type { CatalogRunKind } from '$lib/project-action';
 	import { RUN_LABEL } from '$lib/run-actions';

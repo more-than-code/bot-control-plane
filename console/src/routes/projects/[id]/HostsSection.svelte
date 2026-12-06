@@ -13,7 +13,7 @@
 	import { hostLabel, revokedLast } from '$lib/host-name';
 	import type { Column } from '$lib/table';
 	import { actionUrlFrom } from '$lib/url';
-	import { Badge } from '$lib/components/ui/badge';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
 
 	let {
 		hosts,

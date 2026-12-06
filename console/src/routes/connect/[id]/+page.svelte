@@ -5,7 +5,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { CONNECT_TEXT, connectedText, replaceNote } from '$lib/connect-request';
 
 	let { data, form } = $props();

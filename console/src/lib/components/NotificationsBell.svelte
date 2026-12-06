@@ -5,8 +5,10 @@
 	import { toast } from 'svelte-sonner';
 	import { browserProblemAlerts } from '$lib/problem-alerts';
 	import NotificationsList from '$lib/components/NotificationsList.svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Popover from '$lib/components/ui/popover';
+	import PhoneSheet from '$lib/components/PhoneSheet.svelte';
+	import { phone } from '$lib/phone';
 	import type { NotificationList } from '$lib/api-types';
 	import { bellLabel } from '$lib/notifications';
 	import {
@@ -26,7 +28,8 @@
 	 * whenever the popover opens, and every 2 minutes while the tab is visible and the popover is closed
 	 * (spec-bell-problems §3.3), so no page load waits on it. A problem that newly needs action is alerted once, and with
 	 * desktop notifications on a hidden tab may read every 60 s (spec-console-live-updates §0). Opening marks nothing read. The dot is red while an unread open problem needs action. The
-	 * behaviour is `$lib/notifications-bell.ts`; this component only holds its state.
+	 * behaviour is `$lib/notifications-bell.ts`; this component only holds its state. Below `sm` the popover is a bottom
+	 * sheet with the same list, where a notice's title and detail wrap (spec-console-phone §3.1).
 	 */
 	let {
 		initial = null
@@ -82,43 +85,80 @@
 	});
 </script>
 
-<Popover.Root bind:open onOpenChange={(next) => void controller.openChanged(next)}>
-	<Popover.Trigger
-		class={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'relative shrink-0 max-sm:size-11')}
-		aria-label={bellLabel(unread, needAction)}
-	>
-		<Bell class="size-4" />
-		{#if unread}
-			<span
-				aria-hidden="true"
-				data-bell-dot={needAction > 0 ? 'needs-action' : 'unread'}
-				class={cn('absolute top-1.5 right-1.5 size-2 rounded-full', needAction > 0 ? 'bg-destructive' : 'bg-primary')}
-			></span>
-		{/if}
-	</Popover.Trigger>
-	<Popover.Content align="end" class="w-80 max-w-[calc(100vw-2rem)]" aria-labelledby={TITLE_ID}>
-		<div class="flex items-center justify-between gap-2">
-			<Popover.Title id={TITLE_ID} tabindex={-1} bind:ref={titleEl}>Notifications</Popover.Title>
-			{#if (bell.list?.items.length ?? 0) > 0}
-				<Button
-					variant="link"
-					size="sm"
-					class="h-auto px-0"
-					disabled={!canMarkAll(bell)}
-					onclick={(event) => void markAll(event.currentTarget)}>Mark all read</Button
-				>
-			{/if}
-		</div>
-		{#if bell.markFailed}
-			<p data-mark-error class="text-destructive px-1 text-sm">{MARK_ERROR}</p>
-		{/if}
-		<NotificationsList
-			items={bell.list?.items ?? null}
-			failed={bell.loadFailed}
-			onOpen={(item) => void controller.openItem(item, () => (open = false))}
-		/>
-		<a class="text-primary border-t pt-2 text-sm underline-offset-4 hover:underline" href="/whats-new" onclick={() => (open = false)}
-			>See all changes</a
+{#snippet dot()}
+	{#if unread}
+		<span
+			aria-hidden="true"
+			data-bell-dot={needAction > 0 ? 'needs-action' : 'unread'}
+			class={cn('absolute top-1.5 right-1.5 size-2 rounded-full', needAction > 0 ? 'bg-destructive' : 'bg-primary')}
+		></span>
+	{/if}
+{/snippet}
+{#snippet markAllButton()}
+	{#if (bell.list?.items.length ?? 0) > 0}
+		<Button
+			variant="link"
+			size="sm"
+			class="h-auto px-0"
+			disabled={!canMarkAll(bell)}
+			onclick={(event) => void markAll(event.currentTarget)}>Mark all read</Button
 		>
-	</Popover.Content>
-</Popover.Root>
+	{/if}
+{/snippet}
+{#snippet list()}
+	{#if bell.markFailed}
+		<p data-mark-error class="text-destructive px-1 text-sm">{MARK_ERROR}</p>
+	{/if}
+	<NotificationsList
+		items={bell.list?.items ?? null}
+		failed={bell.loadFailed}
+		roomy={phone.current}
+		onOpen={(item) => void controller.openItem(item, () => (open = false))}
+	/>
+{/snippet}
+
+{#if phone.current}
+	<PhoneSheet
+		bind:open
+		title="Notifications"
+		titleId={TITLE_ID}
+		bind:titleRef={titleEl}
+		triggerClass={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'relative size-11 shrink-0')}
+		triggerLabel={bellLabel(unread, needAction)}
+		onOpenChange={(next) => void controller.openChanged(next)}
+		actions={markAllButton}
+	>
+		{#snippet trigger()}
+			<Bell class="size-5" />
+			{@render dot()}
+		{/snippet}
+		{@render list()}
+		{#snippet footer()}
+			<a
+				class="text-primary mx-4 flex min-h-12 items-center border-t text-sm underline-offset-4 hover:underline"
+				href="/whats-new"
+				onclick={() => (open = false)}>See all changes</a
+			>
+		{/snippet}
+	</PhoneSheet>
+{:else}
+	<Popover.Root bind:open onOpenChange={(next) => void controller.openChanged(next)}>
+		<Popover.Trigger
+			class={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'relative shrink-0 max-sm:size-11')}
+			aria-label={bellLabel(unread, needAction)}
+		>
+			<Bell class="size-4" />
+			{@render dot()}
+		</Popover.Trigger>
+		<Popover.Content align="end" class="w-80 max-w-[calc(100vw-2rem)]" aria-labelledby={TITLE_ID}>
+			<div class="flex items-center justify-between gap-2">
+				<Popover.Title id={TITLE_ID} tabindex={-1} bind:ref={titleEl}>Notifications</Popover.Title>
+				{@render markAllButton()}
+			</div>
+			{@render list()}
+			<a class="text-primary border-t pt-2 text-sm underline-offset-4 hover:underline" href="/whats-new" onclick={() => (open = false)}
+				>See all changes</a
+			>
+		</Popover.Content>
+	</Popover.Root>
+{/if}

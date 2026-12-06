@@ -76,6 +76,9 @@ type helloOKFrame struct {
 	HeartbeatSec int        `json:"heartbeat_sec"`
 	ServerTime   string     `json:"server_time"`
 	Config       configBody `json:"config"`
+	// Org is the slug of the org that owns the host (agent-protocol
+	// v1.32), so the host can show where it was enrolled (DD cfv3).
+	Org string `json:"org,omitempty"`
 }
 
 type configUpdate struct {

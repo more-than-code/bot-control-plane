@@ -13,10 +13,10 @@
 	import { toastMemberAdded } from '$lib/success-toast';
 	import type { Column } from '$lib/table';
 	import { actionUrlFrom } from '$lib/url';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '$lib/components/ui/select';
 
 	let {
@@ -60,7 +60,7 @@
 	</div>
 {/if}
 <p class="text-muted-foreground mb-4 text-sm">
-	Owners and admins manage the organization's hosts, join tokens and host access, and act as admin on every project in it.
+	Owners and admins manage the organization's hosts, approve new hosts and set host access, and act as admin on every project in it.
 	Members see only the projects they belong to.
 </p>
 {#if omitted > 0}
@@ -81,7 +81,7 @@
 				{/if}
 			</td>
 			<td class="p-2 align-middle">{member.email}</td>
-			<td class="p-2 align-middle">{member.role}</td>
+			<td class="p-2 align-middle" data-stack-skip={canAdmin && member.role !== 'owner' ? '' : undefined}>{member.role}</td>
 			<td class="p-2 align-middle"><LocalTime iso={member.added_at} /></td>
 			<td class="p-2 align-middle whitespace-normal">
 				{#if member.role !== 'owner'}

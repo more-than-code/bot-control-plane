@@ -20,7 +20,9 @@ export type Column<Row> = {
 	srLabel?: boolean;
 	/** Direction the first time this column is chosen. Default ascending. */
 	firstDir?: SortDir;
-	/** Hidden below the `sm` breakpoint: the header gets `max-sm:hidden`; the row snippet must put it on the cell too. */
+	/** The row's title when rows stack below `sm` (spec-console-phone §3.3). Default: the first column with a visible label. */
+	phoneTitle?: boolean;
+	/** Hidden below the `sm` breakpoint (a table with such a column keeps its own phone layout and does not stack): the header gets `max-sm:hidden`; the row snippet must put it on the cell too. */
 	hideBelowSm?: boolean;
 	/** Header filter menu: it narrows the rows the page already has. */
 	filter?: ColumnFilter<Row>;

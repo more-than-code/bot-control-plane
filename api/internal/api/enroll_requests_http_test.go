@@ -95,6 +95,19 @@ func TestEnrollRequestHTTP(t *testing.T) {
 	}
 	status, env = w.do(tok, http.MethodPost, path+"/approve", `{"org_id":"`+org.String()+`"}`)
 	mustHTTP(t, status, env, http.StatusConflict, "conflict", "this enrol request is approved")
+	// Someone else's later approve or deny learns the request was taken (DD cfv3).
+	otherOrg := w.mem.PersonalOrg(other.ID)
+	status, env = w.do(otherTok, http.MethodPost, path+"/approve", `{"org_id":"`+otherOrg.String()+`"}`)
+	mustHTTP(t, status, env, http.StatusConflict, "conflict", enrollTakenText)
+	status, env = w.do(otherTok, http.MethodPost, path+"/deny", "")
+	mustHTTP(t, status, env, http.StatusConflict, "conflict", enrollTakenText)
+	// A co-admin of the org the host went to is not warned (DD z0f9).
+	coadmin := w.user("coadmin@ex.com", "Coadmin")
+	if _, err := w.mem.AddOrgMember(ctx, org, coadmin.ID, "admin", owner.ID, w.now); err != nil {
+		t.Fatal(err)
+	}
+	status, env = w.do(w.token(coadmin.ID), http.MethodPost, path+"/approve", `{"org_id":"`+org.String()+`"}`)
+	mustHTTP(t, status, env, http.StatusConflict, "conflict", "this enrol request is approved")
 
 	enrolled := w.enrollAsk(plain, "pi0")
 	if enrolled["type"] != "enrolled" {

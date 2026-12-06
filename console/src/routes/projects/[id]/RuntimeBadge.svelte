@@ -1,8 +1,8 @@
 <script lang="ts">
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import { statusTooltipText } from '$lib/service-view';
 	import { timeZoneSource } from '$lib/time-zone';
 

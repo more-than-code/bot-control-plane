@@ -9,9 +9,9 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { untrack } from 'svelte';
 	import { keysAfter, secretSaveBody, unsavedLeave, type HostFileKey, type StagedChange } from '$lib/host-files';
 	import type { Column } from '$lib/table';

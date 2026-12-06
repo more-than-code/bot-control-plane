@@ -6,10 +6,10 @@
 	import RowAction from '$lib/components/RowAction.svelte';
 	import { formDialogOutcome, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
 	import { HOST_NAME_HINT, HOST_NAME_MESSAGE, validHostName, type HostRename } from '$lib/host-name';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 
 	// Rename a host (api-v1 v1.38), from the org Hosts table. Org owners and admins only, live hosts only.
 	let {

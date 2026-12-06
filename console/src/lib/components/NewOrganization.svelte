@@ -4,10 +4,10 @@
 	import { untrack } from 'svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { focusFallbackAfterClose, nextFormDialog, startSubmit, submitResultStep, type DialogOutcome } from '$lib/dialog-open';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 
 	/** New organization (spec-new-org §2): any signed-in user may create one and becomes its owner. */
 	let {

@@ -1292,7 +1292,7 @@ describe('catalog images', { concurrency: false }, () => {
 			if (path === `/v1/projects/${PROJECT.id}`) return envelope({ ...PROJECT, role: 'admin' });
 			if (path === `/v1/projects/${PROJECT.id}/hosts`) return envelope({ items: [host()], next_cursor: null });
 			if (path === `/v1/projects/${PROJECT.id}/members`) return envelope({ items: [], next_cursor: null });
-			if (path.endsWith('/join-tokens') || path.endsWith('/invites')) return envelope({ items: [], next_cursor: null });
+			if (path.endsWith('/invites')) return envelope({ items: [], next_cursor: null });
 			if (path === `/v1/projects/${PROJECT.id}/env-sets`) {
 				return envelope({
 					items: [{ name: 'app', keys: [{ key: 'API_TOKEN', is_secret: true, value: SECRET }], updated_at: '2026-10-14T00:00:00Z', updated_by: USER.id }]
@@ -1708,10 +1708,6 @@ describe('catalog images', { concurrency: false }, () => {
 			membersOmitted: 0,
 			membersTruncated: false,
 			membersMessage: null,
-			tokens: [],
-			tokensOmitted: 0,
-			tokensTruncated: false,
-			tokensMessage: null,
 			invites: [],
 			invitesOmitted: 0,
 			invitesTruncated: false,
@@ -1845,7 +1841,7 @@ describe('catalog images', { concurrency: false }, () => {
 		const newSet = dotenvHtml.match(/<button\b[^>]*id="new-env-set"[^>]*>/)?.[0] ?? '';
 		assert.equal(newSet.includes('aria-expanded="true"'), true);
 		// A long key without an underscore is capped and breaks inside its box instead of widening the table.
-		assert.match(dotenvHtml, new RegExp(`max-w-28[^"]*break-words[^>]*>(?:<!--[^>]*-->)*${'A'.repeat(64)}`));
+		assert.match(dotenvHtml, new RegExp(`max-w-full[^"]*break-words[^>]*>(?:<!--[^>]*-->)*${'A'.repeat(64)}`));
 		assert.equal(dotenvHtml.includes(SECRET), false);
 		const dialog = readFileSync(new URL('../src/routes/projects/[id]/EnvSetDialog.svelte', import.meta.url), 'utf8');
 		const areaAt = dialog.indexOf('id="env-set-dotenv"');

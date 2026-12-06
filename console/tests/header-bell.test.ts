@@ -272,16 +272,18 @@ describe("header render", () => {
       source,
       /class=\{cn\(trigger, 'hidden sm:inline-flex'\)\} aria-label=\{orgTriggerName/,
     );
-    assert.match(source, /id=\{PROJECT_MOBILE_ID\} class=\{mobileTrigger\}/);
+    assert.match(source, /triggerId=\{PROJECT_MOBILE_ID\}\s+triggerClass=\{mobileTrigger\}/);
     assert.match(
       source,
       /const mobileTrigger = cn\(trigger, '[^']*\bsm:hidden\b/,
     );
-    // The phone menu starts with the org name and the org items.
-    const mobile = source.slice(source.indexOf("id={PROJECT_MOBILE_ID}"));
+    // The phone trigger opens the "Switch project" sheet: projects first, then the organizations.
+    const mobile = source.slice(source.indexOf("triggerId={PROJECT_MOBILE_ID}"));
+    assert.match(source, /<PhoneSheet\s+bind:open=\{sheetOpen\}\s+title="Switch project"\s+triggerId=\{PROJECT_MOBILE_ID\}/);
+    assert.ok(mobile.indexOf('data-sheet-group="projects"') > 0);
     assert.ok(
-      mobile.indexOf("{@render orgItems(PROJECT_MOBILE_ID)}") <
-        mobile.indexOf("{@render projectItems(PROJECT_MOBILE_ID)}"),
+      mobile.indexOf('data-sheet-group="projects"') <
+        mobile.indexOf('data-sheet-group="orgs"'),
     );
     assert.match(
       source,
@@ -312,20 +314,20 @@ describe("header render", () => {
     );
     assert.match(
       main,
-      /<a class="shrink-0" href="\/projects" aria-label="Deploybot">/,
+      /<a class="shrink-0 [^"]*max-sm:size-11[^"]*" href="\/projects" aria-label="Deploybot">/,
     );
     assert.match(
       html,
       /<nav class="flex min-w-0 [^"]*" aria-label="Organization and project">/,
     );
-    assert.match(html, /<div class="ml-auto shrink-0 sm:order-1">/);
-    // The phone project trigger: at most 40vw below sm, 12rem from sm, 44 px tall below sm.
+    assert.match(html, /<div class="ml-auto flex shrink-0 items-center sm:order-1">/);
+    // The phone project trigger: takes the room the mark, bell and avatar leave and truncates; 44 px tall.
     const mobile =
       /<button[^>]*id="header-project-mobile"[^>]*>/.exec(html)?.[0] ?? "";
     const cls = /class="([^"]*)"/.exec(mobile)?.[1] ?? "";
     for (const want of [
-      "max-w-[40vw]",
-      "sm:max-w-48",
+      "max-w-none",
+      "shrink",
       "sm:hidden",
       "max-sm:h-11",
       "min-w-0",
@@ -393,20 +395,24 @@ describe("header render", () => {
     );
   });
 
-  test("phone menu: org and project items are labelled groups", () => {
+  test("phone sheet: project and org rows are labelled groups, projects first", () => {
     const source = readFileSync(
       new URL("../src/lib/components/HeaderNav.svelte", import.meta.url),
       "utf8",
     );
-    const mobile = source.slice(source.indexOf("id={PROJECT_MOBILE_ID}"));
+    const mobile = source.slice(source.indexOf("triggerId={PROJECT_MOBILE_ID}"));
     assert.match(
       mobile,
-      /\{#if mobileOrgItems\(nav\)\}\s*<DropdownMenu\.Group data-menu-group="orgs">\s*<DropdownMenu\.GroupHeading>Organizations<\/DropdownMenu\.GroupHeading>\s*\{@render orgItems\(PROJECT_MOBILE_ID\)\}/,
+      /<div role="group" aria-labelledby="switch-projects" data-sheet-group="projects"[^>]*>\s*<p id="switch-projects" class=\{SHEET_HEADING\}>[^<]*Projects[^<]*<\/p>/,
     );
     assert.match(
       mobile,
-      /<DropdownMenu\.Group data-menu-group="projects">\s*<DropdownMenu\.GroupHeading>[^<]*Projects[^<]*<\/DropdownMenu\.GroupHeading>\s*\{@render projectItems\(PROJECT_MOBILE_ID\)\}/,
+      /\{#if mobileOrgItems\(nav\)\}\s*<div class=\{SHEET_RULE\}><\/div>\s*<div role="group" aria-labelledby="switch-orgs" data-sheet-group="orgs"[^>]*>\s*<p id="switch-orgs" class=\{SHEET_HEADING\}>Organizations<\/p>/,
     );
+    // A dialog opens only after the sheet has closed, so focus lands in the dialog and returns to the trigger.
+    assert.match(mobile, /onclick=\{\(\) => fromSheet\(\(\) => newProject\(PROJECT_MOBILE_ID\)\)\}/);
+    assert.match(mobile, /onclick=\{\(\) => fromSheet\(\(\) => newOrg\(PROJECT_MOBILE_ID\)\)\}/);
+    assert.match(source, /onCloseComplete=\{sheetClosed\}/);
   });
 });
 

@@ -64,3 +64,40 @@ export function menuOnWide(items: readonly MenuItem[]): boolean {
 export function catalogEntryMenuId(entryId: string): string {
 	return `catalog-menu-${entryId}`;
 }
+
+/**
+ * An item's text in the phone sheet (spec-console-phone §3.1): the sheet's title names the row, so the item
+ * drops that name ("Deploy api" under the title "api" reads "Deploy"). `subjects` are the names to drop from
+ * the end, tried in order; a label that ends with none of them is shown whole.
+ */
+export function sheetItemLabel(label: string, subjects: readonly string[]): string {
+	for (const subject of subjects) {
+		if (subject !== '' && label.endsWith(` ${subject}`)) return label.slice(0, -subject.length - 1);
+	}
+	return label;
+}
+
+/** A sheet item's accessible name: its full label and, when it is blocked, why (the wide menu says the same). */
+export function sheetItemName(item: MenuItem): string {
+	return item.disabledReason ? `${item.label}. ${item.disabledReason}` : item.label;
+}
+
+/**
+ * What a tap in the phone sheet does: it closes the sheet, and the action runs once the sheet has finished
+ * closing (`closed`), so the dialog it opens keeps focus. A blocked item does nothing and the sheet stays open.
+ */
+export function sheetChoice(onSelect: (key: MenuKey) => void, close: () => void): { choose: (item: MenuItem) => void; closed: () => void } {
+	let chosen: MenuKey | null = null;
+	return {
+		choose(item) {
+			if (item.disabledReason != null) return;
+			chosen = item.key;
+			close();
+		},
+		closed() {
+			const key = chosen;
+			chosen = null;
+			if (key) onSelect(key);
+		}
+	};
+}

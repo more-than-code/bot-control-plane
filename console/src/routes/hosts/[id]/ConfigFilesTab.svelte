@@ -16,9 +16,9 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { hostFileRuns } from '$lib/actions/host-files';
 	import { formatBytes } from '$lib/format';
 	import {
@@ -185,10 +185,10 @@
 	const listColumns = $derived<Column<HostFile>[]>([
 		{ key: 'name', label: 'Name', sortable: true, searchable: true, value: (row) => row.name },
 		{ key: 'path', label: 'Path', sortable: true, searchable: true, value: (row) => row.path },
-		{ key: 'unit', label: 'Unit', sortable: true, searchable: true, hideBelowSm: true, value: (row) => row.unit },
+		{ key: 'unit', label: 'Unit', sortable: true, searchable: true, value: (row) => row.unit },
 		{ key: 'applied', label: 'Applied', numeric: true, sortable: true, value: (row) => row.applied_version },
 		{ key: 'status', label: 'On host', sortable: true, value: (row) => hostFileStatusBadge(row.status).text },
-		{ key: 'last', label: 'Last apply', sortable: true, hideBelowSm: true, value: (row) => row.last_apply?.at ?? null },
+		{ key: 'last', label: 'Last apply', sortable: true, value: (row) => row.last_apply?.at ?? null },
 		...(files.canEdit ? [{ key: 'actions', label: 'Actions', srLabel: true }] : [])
 	]);
 
@@ -196,7 +196,7 @@
 		{ key: 'version', label: 'Version', numeric: true, sortable: true, firstDir: 'desc', value: (row) => row.version },
 		{ key: 'size', label: 'Size', numeric: true, sortable: true, value: (row) => row.size },
 		{ key: 'at', label: 'Saved', sortable: true, value: (row) => row.at },
-		{ key: 'by', label: 'By', hideBelowSm: true, value: (row) => row.by },
+		{ key: 'by', label: 'By', value: (row) => row.by },
 		{ key: 'actions', label: 'Actions', srLabel: true }
 	];
 </script>
@@ -240,10 +240,10 @@
 			<tr data-file={row.name}>
 				<td class="p-2 align-middle font-mono">{row.name}{#if row.secret}<Badge variant="outline" class="ml-2">secret</Badge>{/if}</td>
 				<td class="p-2 align-middle font-mono text-xs">{row.path}</td>
-				<td class="p-2 align-middle font-mono text-xs max-sm:hidden">{row.unit}</td>
+				<td class="p-2 align-middle font-mono text-xs">{row.unit}</td>
 				<td class="p-2 text-right align-middle font-mono">{versionText(row.applied_version)}</td>
 				<td class="p-2 align-middle"><StatusBadge status={badge.status} text={badge.text} /></td>
-				<td class="p-2 align-middle max-sm:hidden">
+				<td class="p-2 align-middle">
 					{#if row.last_apply}
 						{@const outcome = hostFileOutcomeBadge(row.last_apply.outcome)}
 						<span class="inline-flex flex-wrap items-center gap-1.5">
@@ -416,7 +416,7 @@
 						</td>
 						<td class="p-2 text-right align-middle font-mono">{formatBytes(row.size)}</td>
 						<td class="p-2 align-middle"><LocalTime iso={row.at} /></td>
-						<td class="p-2 align-middle font-mono text-xs max-sm:hidden" title={row.by}>{row.by.slice(0, 8)}</td>
+						<td class="p-2 align-middle font-mono text-xs" title={row.by}>{row.by.slice(0, 8)}</td>
 						<td class="p-2 text-right align-middle">
 							<span class="inline-flex items-center gap-1">
 								{#if !detail.secret}

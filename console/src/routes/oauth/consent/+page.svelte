@@ -2,9 +2,9 @@
 	import { enhance } from '$lib/forms';
 	import Notice from '$lib/components/Notice.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Input } from '@more-than-code/product-kit-web/input';
 	import { actionUrl } from '$lib/url';
 
 	let { data, form } = $props();
@@ -30,7 +30,7 @@
 		{/if}
 	</p>
 	<p class="mb-2 font-mono text-sm break-all">{data.request.redirect_host}</p>
-	<p class="mb-4">acts as you, with your role in each of your {data.request.projects_count} projects (as an organization admin, that includes your organization's projects). It cannot change organizations, members, join tokens or host access.</p>
+	<p class="mb-4">acts as you, with your role in each of your {data.request.projects_count} projects (as an organization admin, that includes your organization's projects). It cannot change organizations, members or host access, or approve a new host.</p>
 	<form method="POST" class="flex flex-wrap gap-2" use:enhance>
 		<Input type="hidden" name="request" value={data.request.id} />
 		<Button type="submit" formaction={approveAction}>Allow</Button>

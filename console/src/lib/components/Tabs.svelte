@@ -2,13 +2,13 @@
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import FileCog from '@lucide/svelte/icons/file-cog';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
-	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Library from '@lucide/svelte/icons/library';
 	import Server from '@lucide/svelte/icons/server';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import Users from '@lucide/svelte/icons/users';
 	import type { Component } from 'svelte';
+	import { stripScrollBy } from '$lib/phone';
 
 	let {
 		items,
@@ -21,6 +21,16 @@
 		label: string;
 	} = $props();
 
+	/**
+	 * Brings the current tab into view when the row scrolls (the phone layout), also after the tab changes. It
+	 * moves only the row sideways, never the page.
+	 */
+	function showCurrent(nav: HTMLElement) {
+		void current;
+		const tab = nav.querySelector('[aria-current="page"]');
+		if (tab) nav.scrollLeft += stripScrollBy(nav.getBoundingClientRect(), tab.getBoundingClientRect());
+	}
+
 	const icons: Record<string, Component> = {
 		Projects: FolderKanban,
 		Hosts: Server,
@@ -29,18 +39,22 @@
 		'Config files': FileCog,
 		Policy: ShieldCheck,
 		Members: Users,
-		'Join tokens': KeyRound,
 		Settings: SettingsIcon
 	};
 </script>
 
-<nav class="bg-muted mb-4 inline-flex max-w-full flex-wrap gap-1 rounded-lg p-1" aria-label={label}>
+<!-- Below sm the tabs are one row, edge to edge, that scrolls sideways (spec-console-phone §3.5); from sm they wrap. -->
+<nav
+	class="bg-muted mb-4 flex gap-1 overflow-x-auto p-1 max-sm:-mx-4 max-sm:px-4 sm:inline-flex sm:max-w-full sm:flex-wrap sm:rounded-lg"
+	aria-label={label}
+	{@attach showCurrent}
+>
 	{#each items as item (item.key)}
 		{@const Icon = icons[item.label]}
 		<a
 			href={item.href}
 			data-sveltekit-preload-data={item.preload}
-			class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium {item.key === current
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium whitespace-nowrap max-sm:min-h-11 max-sm:px-3 {item.key === current
 				? 'bg-background text-foreground shadow-sm'
 				: 'text-muted-foreground hover:text-foreground'}"
 			aria-current={item.key === current ? 'page' : undefined}>{item.label}{#if Icon}<Icon class="size-4" />{/if}</a>

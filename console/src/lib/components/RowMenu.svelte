@@ -1,16 +1,20 @@
 <script lang="ts">
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import { Button } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { menuOnWide, type MenuItem, type MenuKey } from '$lib/row-menu';
+	import { phone, SHEET_ROW } from '$lib/phone';
+	import { menuOnWide, sheetChoice, sheetItemLabel, sheetItemName, type MenuItem, type MenuKey } from '$lib/row-menu';
 	import { cn } from '$lib/utils';
+	import PhoneSheet from './PhoneSheet.svelte';
 
 	let {
 		id,
 		label,
 		items,
 		onSelect,
-		disabled = false
+		disabled = false,
+		subject,
+		drop = []
 	}: {
 		/** The ⋯ button's id: dialogs opened from the menu return focus here. */
 		id: string;
@@ -19,6 +23,10 @@
 		items: MenuItem[];
 		onSelect: (key: MenuKey) => void;
 		disabled?: boolean;
+		/** The row's name: the title of the phone sheet. Default: `label`. */
+		subject?: string;
+		/** Names the phone sheet drops from the end of each item, because its title says them. Default: `subject`. */
+		drop?: string[];
 	} = $props();
 
 	const wide = $derived(menuOnWide(items));
@@ -27,6 +35,18 @@
 	function select(key: MenuKey) {
 		setTimeout(() => onSelect(key), 0);
 	}
+
+	// The phone sheet (spec-console-phone §3.1): the chosen action runs once the sheet has finished closing.
+	let sheetOpen = $state(false);
+	const dropped = $derived(drop.length > 0 ? drop : subject ? [subject] : []);
+	const choice = sheetChoice(
+		(key) => onSelect(key),
+		() => (sheetOpen = false)
+	);
+
+	$effect(() => {
+		if (!phone.current) sheetOpen = false;
+	});
 </script>
 
 <!-- One slot of the row's icon grid. From `sm` up it is empty when every item has its own icon there. -->
@@ -36,6 +56,36 @@
 	{#if !wide}
 		<span class="size-7 max-sm:hidden" aria-hidden="true" data-empty-slot></span>
 	{/if}
+	{#if phone.current}
+		<PhoneSheet
+			bind:open={sheetOpen}
+			title={subject ?? label}
+			triggerId={id}
+			triggerClass={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'max-sm:size-11', !wide && 'sm:hidden')}
+			triggerLabel={label}
+			triggerProps={{ disabled, 'data-row-menu': items.map((item) => item.key).join(' ') }}
+			onCloseComplete={choice.closed}
+		>
+			{#snippet trigger()}
+				<Ellipsis class="size-4" />
+			{/snippet}
+			{#each items as item (item.key)}
+				<button
+					type="button"
+					class={cn(SHEET_ROW, item.destructive && 'text-destructive', item.disabledReason != null && 'text-muted-foreground')}
+					aria-label={sheetItemName(item)}
+					aria-disabled={item.disabledReason != null ? 'true' : undefined}
+					data-menu-key={item.key}
+					onclick={() => choice.choose(item)}
+				>
+					<span class="flex min-w-0 flex-col">
+						<span class="break-words">{sheetItemLabel(item.label, dropped)}</span>
+						{#if item.disabledReason}<span class="text-sm">{item.disabledReason}</span>{/if}
+					</span>
+				</button>
+			{/each}
+		</PhoneSheet>
+	{:else}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -69,4 +119,5 @@
 			{/each}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
+	{/if}
 {/if}

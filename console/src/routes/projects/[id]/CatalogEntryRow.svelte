@@ -6,11 +6,12 @@
 	import type { CatalogEntry, Host } from '$lib/api-types';
 	import CommandText from '$lib/components/CommandText.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
+	import CutText from '$lib/components/CutText.svelte';
 	import RowMenu from '$lib/components/RowMenu.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import { catalogKindInfo } from '$lib/catalog';
 	import { CATALOG_CELL, hostsText, NOT_DEPLOYED, worstState, type CopySummary } from '$lib/catalog-copies';
 	import { rowClickToggles } from '$lib/catalog-open';
@@ -209,7 +210,7 @@
 			<span class="min-w-0 truncate font-semibold" data-entry-name>{entry.name}</span>
 			<span class="sm:hidden" data-phone-kind><Badge variant="outline">{kind.label}</Badge></span>
 		</div>
-		<div class="text-muted-foreground min-w-0 truncate text-sm sm:hidden" data-phone-command>{entry.command_display}</div>
+		<div class="min-w-0 sm:hidden" data-phone-command><CutText value={entry.command_display} class="text-muted-foreground text-sm" /></div>
 		<!-- Below sm the Services column hides, so a problem stays visible here: the worst state and where it runs. -->
 		{#if summary.total > 0}
 			<div class="flex min-w-0 items-center gap-1 text-sm sm:hidden" data-phone-summary>
@@ -219,7 +220,7 @@
 				{:else if worst}
 					<StatusBadge status={worst.tone} text={worst.text} />
 				{/if}
-				<span class="text-muted-foreground min-w-0 truncate">{summary.total} on {hostsText(summary.hosts)}</span>
+				<CutText value="{summary.total} on {hostsText(summary.hosts)}" class="text-muted-foreground" />
 			</div>
 		{:else if copiesComplete}
 			<div class="sm:hidden" data-phone-summary><StatusBadge status="unknown" text={NOT_DEPLOYED} /></div>
@@ -358,6 +359,7 @@
 			<RowMenu
 				id={menuId}
 				label="More actions for {entry.name}"
+				subject={entry.name}
 				items={menuItems}
 				onSelect={onMenu}
 			/>

@@ -138,7 +138,7 @@ test('Members: Add member is a dialog trigger; its failure opens the dialog and 
 	assert.match(trigger(role, 'add-member'), /aria-expanded="false"/);
 });
 
-test('Hosts: a createToken message is not repeated in the page notice', () => {
+test('Hosts: a section message shows in the page notice', () => {
 	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=hosts`);
 	const data = {
 		project: PROJECT,
@@ -150,13 +150,9 @@ test('Hosts: a createToken message is not repeated in the page notice', () => {
 		hosts: [],
 		hostsOmitted: 0,
 		hostsTruncated: false,
-		hostsMessage: null,
-		tokens: []
+		hostsMessage: null
 	};
 	const page = (form: object) => render(ProjectPage, { props: { data: data as never, form: form as never } }).body;
-	assert.equal(page({ scope: 'hosts', field: 'createToken', message: 'Expiry must be between 300 and 604800 seconds, or blank.' }).includes('Expiry must be'), false);
-	const note = page({ scope: 'hosts', field: 'createToken', created: { id: '00000000-0000-4000-8000-000000000070', token: 'join-plain-0123456789abcdef', server: null }, message: 'Server URL not shown: unexpected format' });
-	assert.equal(note.includes('Server URL not shown'), false);
 	assert.match(page({ scope: 'hosts', message: 'That host is not valid.' }), /That host is not valid\./);
 });
 

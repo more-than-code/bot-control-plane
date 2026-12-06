@@ -1,40 +1,29 @@
 // Package secret mints high-entropy tokens and compares only their SHA-256.
-// Plaintext tokens are never stored.
+// Plaintext tokens are never stored. Token minting, hashing and comparison
+// come from product-kit's token package; this package is a thin wrapper so
+// its callers keep their imports. NewUserCode is Deploybot's own.
 package secret
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
+
+	"github.com/more-than-code/product-kit/server/token"
 )
 
-const tokenBytes = 32
-
 // NewToken returns a 32-byte token as unpadded base64url (43 characters)
-// and the SHA-256 of that string.
+// and the SHA-256 of that string. The error is always nil: crypto/rand
+// never fails since Go 1.24. It stays so callers need not change.
 func NewToken() (plain string, hash []byte, err error) {
-	buf := make([]byte, tokenBytes)
-	if _, err = rand.Read(buf); err != nil {
-		return "", nil, err
-	}
-	plain = base64.RawURLEncoding.EncodeToString(buf)
-	return plain, Hash(plain), nil
+	plain, hash = token.NewHashed("")
+	return plain, hash, nil
 }
 
 // Hash is the SHA-256 of the plaintext token string the client presents.
-func Hash(plain string) []byte {
-	sum := sha256.Sum256([]byte(plain))
-	return append([]byte(nil), sum[:]...)
-}
+func Hash(plain string) []byte { return token.Hash(plain) }
 
-// Equal compares two digests in constant time. Length mismatches fail.
-func Equal(a, b []byte) bool {
-	if len(a) != len(b) || len(a) == 0 {
-		return false
-	}
-	return subtle.ConstantTimeCompare(a, b) == 1
-}
+// Equal compares two digests in constant time. Empty values and length
+// mismatches fail.
+func Equal(a, b []byte) bool { return token.Equal(a, b) }
 
 // UserCodeAlphabet is the device-flow alphabet from the REST contract.
 const UserCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"

@@ -4,10 +4,10 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { actionUrl } from '$lib/url';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Input } from '@more-than-code/product-kit-web/input';
+	import { Label } from '@more-than-code/product-kit-web/label';
 
 	let { data, form } = $props();
 
@@ -30,7 +30,7 @@
 
 {#if data.device}
 	<p>
-		<strong>{data.device.client_name}</strong> acts as you, with your project roles. If you are an organization owner or admin, that includes admin on your organization's projects. It cannot change organizations, members, join tokens or host access.
+		<strong>{data.device.client_name}</strong> acts as you, with your project roles. If you are an organization owner or admin, that includes admin on your organization's projects. It cannot change organizations, members or host access, or approve a new host.
 	</p>
 	<p class="text-muted-foreground text-sm">Code <span class="text-foreground font-mono">{data.device.user_code}</span>. Expires <LocalTime iso={data.device.expires_at} />.</p>
 	<p class="text-muted-foreground mb-4 text-sm">{statusText[data.device.status] ?? 'This code cannot be used.'}</p>

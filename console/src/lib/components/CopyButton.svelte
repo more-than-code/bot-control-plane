@@ -2,8 +2,8 @@
 	import type { Component } from 'svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import { COPY_FAILED_NOTE, COPIED_NOTE, copyText } from '$lib/copy-text';
 	import { cn } from '$lib/utils';
 
