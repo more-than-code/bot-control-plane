@@ -55,7 +55,7 @@
 		{ key: 'used', label: 'Used', numeric: true },
 		{ key: 'total', label: 'Size', numeric: true },
 		{ key: 'used_percent', label: '%', numeric: true },
-		{ key: 'at', label: 'As of', hideBelowSm: true }
+		{ key: 'at', label: 'As of' }
 	];
 	const totalColumns: Column<TotalRow>[] = [
 		{ key: 'label', label: 'Type' },
@@ -94,7 +94,7 @@
 					<td class="p-2 text-right align-middle">{formatDecimalBytes(disk.used)}</td>
 					<td class="p-2 text-right align-middle">{formatDecimalBytes(disk.total)}</td>
 					<td class="p-2 text-right align-middle">{formatPercent(disk.used_percent)}</td>
-					<td class="p-2 align-middle max-sm:hidden"><LocalTime iso={disk.at ?? null} /></td>
+					<td class="p-2 align-middle"><LocalTime iso={disk.at ?? null} /></td>
 				</tr>
 			{/snippet}
 		</DataTable>

@@ -25,7 +25,11 @@
 		type Column,
 		type SortDir
 	} from '$lib/table';
+	import { buttonVariants } from '$lib/components/ui/button';
+	import { stackRows } from '$lib/phone-stack';
+	import { SHEET_ROW } from '$lib/phone';
 	import { cn } from '$lib/utils';
+	import PhoneSheet from './PhoneSheet.svelte';
 	import SearchField from './SearchField.svelte';
 	import TableFilter from './TableFilter.svelte';
 
@@ -98,6 +102,13 @@
 		return href;
 	});
 
+	/** Below sm the rows stack (spec-console-phone §3.3). A table that hides columns there has its own phone layout. */
+	const stack = $derived(!columns.some((column) => column.hideBelowSm));
+	/** The headers are hidden or cut on a phone, so sorting has a sheet there. */
+	const sortable = $derived(columns.filter((column) => column.sortable));
+	const sorted = $derived(sortable.find((column) => column.key === query.sort) ?? null);
+	let sortOpen = $state(false);
+
 	function sortName(column: Column<Row>): string {
 		if (query.sort === column.key) return `Sorted by ${column.label}`;
 		return `Sort by ${column.label}`;
@@ -159,6 +170,34 @@
 {#if shown.length === 0 && filters.length === 0}
 	<p class="text-muted-foreground text-sm">{empty}{#if emptyExtra}{@render emptyExtra()}{/if}</p>
 {:else}
+	{#if sortable.length > 0}
+		<PhoneSheet
+			bind:open={sortOpen}
+			title="Sort"
+			triggerClass={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'mb-1 w-fit sm:hidden')}
+			triggerLabel={sorted ? `Sort: ${sorted.label}, ${query.dir === 'asc' ? 'ascending' : 'descending'}` : 'Sort'}
+		>
+			{#snippet trigger()}
+				<ArrowUpDown class="size-3.5" aria-hidden="true" />{sorted ? `Sort: ${sorted.label}` : 'Sort'}
+				{#if sorted && query.dir === 'asc'}<ArrowUp class="size-3.5" aria-hidden="true" />{:else if sorted}<ArrowDown class="size-3.5" aria-hidden="true" />{/if}
+			{/snippet}
+			{#each sortable as column (column.key)}
+				<a href={sortLink(column)} class={SHEET_ROW} aria-label={sortName(column)} aria-current={query.sort === column.key ? 'true' : undefined} onclick={() => (sortOpen = false)}>
+					<span class="flex size-5 shrink-0 items-center justify-center">
+						{#if query.sort !== column.key}
+							<span></span>
+						{:else if query.dir === 'asc'}
+							<ArrowUp class="text-primary size-5" aria-hidden="true" />
+						{:else}
+							<ArrowDown class="text-primary size-5" aria-hidden="true" />
+						{/if}
+					</span>
+					<span class={cn('min-w-0 break-words', query.sort === column.key && 'font-medium')}>{column.label}</span>
+				</a>
+			{/each}
+		</PhoneSheet>
+	{/if}
+	<div data-phone-stack={stack ? '' : undefined} {@attach stack ? stackRows(columns) : undefined}>
 	<Table.Root aria-labelledby={labelledBy}>
 		<Table.Header>
 			<Table.Row>
@@ -198,6 +237,7 @@
 			{/each}
 		</Table.Body>
 	</Table.Root>
+	</div>
 	{#if showPager}
 		<nav class="pager mt-3 flex flex-wrap items-center gap-2 text-sm" aria-label="Pagination">
 			<span>{pagerText}</span>

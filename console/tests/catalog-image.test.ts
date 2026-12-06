@@ -1841,7 +1841,7 @@ describe('catalog images', { concurrency: false }, () => {
 		const newSet = dotenvHtml.match(/<button\b[^>]*id="new-env-set"[^>]*>/)?.[0] ?? '';
 		assert.equal(newSet.includes('aria-expanded="true"'), true);
 		// A long key without an underscore is capped and breaks inside its box instead of widening the table.
-		assert.match(dotenvHtml, new RegExp(`max-w-28[^"]*break-words[^>]*>(?:<!--[^>]*-->)*${'A'.repeat(64)}`));
+		assert.match(dotenvHtml, new RegExp(`max-w-full[^"]*break-words[^>]*>(?:<!--[^>]*-->)*${'A'.repeat(64)}`));
 		assert.equal(dotenvHtml.includes(SECRET), false);
 		const dialog = readFileSync(new URL('../src/routes/projects/[id]/EnvSetDialog.svelte', import.meta.url), 'utf8');
 		const areaAt = dialog.indexOf('id="env-set-dotenv"');

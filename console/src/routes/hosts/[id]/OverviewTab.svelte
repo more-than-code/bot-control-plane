@@ -83,7 +83,7 @@
 	];
 	const topColumns: Column<Top>[] = [
 		{ key: 'pid', label: 'PID' },
-		{ key: 'process', label: 'Process' },
+		{ key: 'process', label: 'Process', phoneTitle: true },
 		{ key: 'user', label: 'User' },
 		{ key: 'cpu', label: 'CPU' },
 		{ key: 'rss', label: 'RSS' }
