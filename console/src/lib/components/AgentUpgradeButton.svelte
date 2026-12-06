@@ -6,7 +6,7 @@
 	import { readNewestUpgrade, requestAgentUpgrade } from '$lib/actions/agent-upgrade';
 	import { browserEvent } from '$lib/browser-event';
 	import RowAction from '$lib/components/RowAction.svelte';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import type { AgentUpgrade } from '$lib/api-types';
 	import { UPGRADE_POLL_MS, upgradeOutcomeText, upgradePollNext } from '$lib/agent-upgrade';

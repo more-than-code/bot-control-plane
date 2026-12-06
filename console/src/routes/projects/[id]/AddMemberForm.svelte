@@ -5,7 +5,7 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 
 	let {
 		action,

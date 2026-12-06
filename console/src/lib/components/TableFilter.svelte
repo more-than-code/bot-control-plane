@@ -3,7 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Funnel from '@lucide/svelte/icons/funnel';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
 	import { cn } from '$lib/utils';
 
 	let {

@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import type { CatalogEntry, ImageSpec } from '../src/lib/api-types.ts';
 import DataTable from '../src/lib/components/DataTable.svelte';
 import { CATALOG_KIND_OPTIONS, catalogKindInfo } from '../src/lib/catalog.ts';
-import { forcePhone } from '../src/lib/phone.ts';
+import { forcePhone } from '@more-than-code/product-kit-web';
 import { filterHref, filterRows, readFilters, type Column } from '../src/lib/table.ts';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import { PROJECT, USER } from './harness.ts';

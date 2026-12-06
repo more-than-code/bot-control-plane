@@ -16,7 +16,7 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import { Switch } from '$lib/components/ui/switch';
+	import { Switch } from '@more-than-code/product-kit-web/switch';
 	import {
 		applyBadge,
 		applyStateText,

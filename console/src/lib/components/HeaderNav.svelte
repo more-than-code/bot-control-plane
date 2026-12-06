@@ -6,10 +6,11 @@
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
 	import { headerNav, mobileOrgItems, orgTriggerName, projectTriggerName, type NavOrg, type NavProject } from '$lib/header-nav';
-	import PhoneSheet from '$lib/components/PhoneSheet.svelte';
-	import { phone, SHEET_HEADING, SHEET_ROW, SHEET_RULE } from '$lib/phone';
+	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
+	import { phone, SHEET_HEADING, SHEET_RULE } from '@more-than-code/product-kit-web';
+	import { SHEET_ROW } from '$lib/phone';
 	import { cn } from '$lib/utils';
 
 	/**

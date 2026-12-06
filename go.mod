@@ -8,7 +8,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.7.4
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/more-than-code/product-kit/server v0.2.0
+	github.com/more-than-code/product-kit/server v0.3.0
 	golang.org/x/oauth2 v0.35.0
 )
 

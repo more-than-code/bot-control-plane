@@ -6,7 +6,7 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';

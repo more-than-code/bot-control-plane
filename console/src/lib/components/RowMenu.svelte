@@ -1,11 +1,12 @@
 <script lang="ts">
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { phone, SHEET_ROW } from '$lib/phone';
+	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
+	import { phone } from '@more-than-code/product-kit-web';
+	import { SHEET_ROW } from '$lib/phone';
 	import { menuOnWide, sheetChoice, sheetItemLabel, sheetItemName, type MenuItem, type MenuKey } from '$lib/row-menu';
 	import { cn } from '$lib/utils';
-	import PhoneSheet from './PhoneSheet.svelte';
+	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
 
 	let {
 		id,

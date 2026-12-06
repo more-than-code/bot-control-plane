@@ -36,16 +36,6 @@ export function rememberTheme(theme: ThemeChoice): void {
 	document.cookie = themeCookie(theme, secure);
 }
 
-/**
- * The toaster's theme. The `dark` class on <html> is the live state for all three
- * choices (system resolves through static/theme-init.js), so read it rather than the cookie.
- */
-export function toasterTheme(
-	root: { classList: { contains(token: string): boolean } } | null | undefined
-): 'light' | 'dark' {
-	return root?.classList.contains('dark') ? 'dark' : 'light';
-}
-
 /** Apply a choice on the document element. No-op outside the browser. */
 export function applyThemeClass(theme: ThemeChoice): void {
 	if (typeof document === 'undefined') return;

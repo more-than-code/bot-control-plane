@@ -15,7 +15,7 @@
 	import { assignmentText, domainStatusBadge, type DomainPlan } from '$lib/edge-routes';
 	import { toastDomainVerified } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Input } from '@more-than-code/product-kit-web/input';

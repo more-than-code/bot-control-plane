@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Bell from '@lucide/svelte/icons/bell';
 	import BellOff from '@lucide/svelte/icons/bell-off';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
 	import {
 		BLOCKED_TEXT,
 		browserNotifications,

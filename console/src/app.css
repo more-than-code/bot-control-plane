@@ -175,7 +175,7 @@
 
 	/*
 	 * Dialogs and confirms come up from the bottom, full width, above the on-screen keyboard (§3.1;
-	 * `--keyboard-inset` is kept by `watchKeyboard` in `$lib/phone`). Large editors are sheets and are not touched.
+	 * `--keyboard-inset` is kept by `watchKeyboard` from `@more-than-code/product-kit-web`). Large editors are sheets and are not touched.
 	 */
 	[data-slot='dialog-content'],
 	[data-slot='alert-dialog-content'] {

@@ -91,7 +91,10 @@ test('every data-<word>: variant used in ui/ is mapped to the attribute bits-ui 
 	const shadcnDir = join(root, 'node_modules/shadcn-svelte');
 	const shadcnPackage = JSON.parse(readFileSync(join(shadcnDir, 'package.json'), 'utf8'));
 	const shadcnCss = readFileSync(join(shadcnDir, shadcnPackage.exports['./tailwind.css'].style), 'utf8');
-	const sources = svelteFiles(join(root, 'src/lib/components/ui')).map((file) => readFileSync(file, 'utf8'));
+	// The kit's components are styled by this app.css too, so the scan covers them with the local ui/ ones.
+	const sources = [join(root, 'src/lib/components/ui'), join(root, 'node_modules/@more-than-code/product-kit-web/dist/components')]
+		.flatMap((dir) => svelteFiles(dir))
+		.map((file) => readFileSync(file, 'utf8'));
 	assert.ok(sources.some((source) => source.includes('data-open:')) && sources.some((source) => source.includes('data-checked:')), 'the scan sees the generated variants');
 
 	const missing = unmappedVariants([shadcnCss, appCss], sources);

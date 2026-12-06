@@ -6,7 +6,8 @@ import { render } from 'svelte/server';
 import type { Notification } from '../src/lib/api-types.ts';
 import NotificationsBell from '../src/lib/components/NotificationsBell.svelte';
 import NotificationsList from '../src/lib/components/NotificationsList.svelte';
-import { forcePhone, phone, SHEET_ROW, stripScrollBy } from '../src/lib/phone.ts';
+import { forcePhone, phone } from '@more-than-code/product-kit-web';
+import { SHEET_ROW, stripScrollBy } from '../src/lib/phone.ts';
 import RootLayout from '../src/routes/+layout.svelte';
 import { USER } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
@@ -29,8 +30,7 @@ afterEach(() => forcePhone(null));
 
 describe('phone boundary (§3.0)', () => {
 	test('one media query, below sm; the server render is the wide layout unless a test forces the phone one', () => {
-		const source = read('src/lib/phone.ts');
-		assert.match(source, /new MediaQuery\('\(max-width: 639\.98px\)', false\)/);
+		// The query itself is the kit's (product-kit-web phone), tested there.
 		assert.equal(phone.current, false);
 		forcePhone(true);
 		assert.equal(phone.current, true);
@@ -41,7 +41,7 @@ describe('phone boundary (§3.0)', () => {
 	});
 
 	test('no component asks the screen width by itself', () => {
-		for (const file of ['HeaderNav', 'NotificationsBell', 'AccountSheet', 'PhoneSheet', 'Tabs']) {
+		for (const file of ['HeaderNav', 'NotificationsBell', 'AccountSheet', 'Tabs']) {
 			const source = read(`src/lib/components/${file}.svelte`);
 			assert.doesNotMatch(source, /matchMedia|MediaQuery|innerWidth/, file);
 		}
@@ -49,15 +49,7 @@ describe('phone boundary (§3.0)', () => {
 });
 
 describe('bottom sheet (§3.1)', () => {
-	test('PhoneSheet: from the bottom, at most 85% high, scrolls inside, safe-area padding, a title', () => {
-		const source = read('src/lib/components/PhoneSheet.svelte');
-		assert.match(source, /<Sheet\.Content\s+side="bottom"\s+data-phone-sheet\s+class="max-h-\[85dvh\] [^"]*pb-\[env\(safe-area-inset-bottom\)\]"/);
-		assert.match(source, /<Sheet\.Title [^>]*>\{title\}<\/Sheet\.Title>/);
-		assert.match(source, /<div class="flex min-h-0 flex-col overflow-y-auto[^"]*">\s*\{@render children\(\)\}/);
-		// The footer stays outside the scrolling part.
-		assert.ok(source.indexOf('{@render children()}') < source.indexOf('{@render footer?.()}'));
-		assert.match(source, /<Sheet\.Trigger \{\.\.\.triggerProps\} id=\{triggerId\} class=\{triggerClass\} aria-label=\{triggerLabel\}>/);
-	});
+	// The sheet itself is the kit's BottomSheet (product-kit-web bottom-sheet), tested there.
 
 	test('a sheet row is at least 48 px high and its text may wrap', () => {
 		// `!`: a row that is a button would otherwise take the 44 px button rule of the phone block.

@@ -9,7 +9,7 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import { Switch } from '$lib/components/ui/switch';
+	import { Switch } from '@more-than-code/product-kit-web/switch';
 
 	/**
 	 * Resource alerts (api-v1 v1.49 item 3): org owners and admins edit; anyone else who sees the host reads them.

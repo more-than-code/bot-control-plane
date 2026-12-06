@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { COPY_FAILED_NOTE } from '$lib/copy-text';
-	import { tapToOpen } from '$lib/phone';
+	import { tapToOpen } from '@more-than-code/product-kit-web';
 	import { cn } from '$lib/utils';
 	import CopyButton from './CopyButton.svelte';
 
