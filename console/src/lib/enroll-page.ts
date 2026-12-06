@@ -1,4 +1,5 @@
 import { fail, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
+import type { EnrollRequestView } from '$lib/api-types';
 import { actionFailure, apiFetch, loadFailure, requireUser } from '$lib/request-api';
 import { formText } from '$lib/form';
 import { present } from '$lib/redact';
@@ -7,6 +8,26 @@ import { isUuid, normalizeUserCode } from '$lib/validate';
 
 /** The load's event: `$lib/browser-event` (spec-console-embedded §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
+
+const STATUS_TEXT: Record<string, string> = {
+	approved: 'Approved. The host collects its credential in a few seconds.',
+	consumed: 'This host is enrolled.',
+	denied: 'This request was denied. To try again, run the enrol command on the host again.',
+	expired: 'This request has expired. Run the enrol command on the host again to get a new link.'
+};
+
+/** Same words as the API's conflict answer (DD cfv3). */
+export const ENROLL_TAKEN = 'This host was already approved by someone else. If you did not, run install.sh remove and enrol again.';
+
+/**
+ * The line for a decided request. Only an owner or admin of the org it went to
+ * gets its org_id, so an approved request without one went to someone else's org:
+ * anyone who saw the code could approve it (DD cfv3).
+ */
+export function decidedEnrollText(request: EnrollRequestView): string {
+	if ((request.status === 'approved' || request.status === 'consumed') && !request.org_id) return ENROLL_TAKEN;
+	return STATUS_TEXT[request.status] ?? 'This request cannot be used.';
+}
 
 const BAD_CODE = 'That code is not valid. Check the code the host printed and try again.';
 

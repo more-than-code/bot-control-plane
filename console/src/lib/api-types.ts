@@ -711,6 +711,8 @@ export type EnrollRequestView = {
 	agent_version: string | null;
 	remote_addr: string | null;
 	created_at: string | null;
+	/** Set on a decided request only for an owner or admin of the org it went to. */
+	org_id: string | null;
 	host_id: string | null;
 };
 
