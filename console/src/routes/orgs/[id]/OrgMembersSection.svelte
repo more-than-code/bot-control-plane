@@ -81,7 +81,7 @@
 				{/if}
 			</td>
 			<td class="p-2 align-middle">{member.email}</td>
-			<td class="p-2 align-middle">{member.role}</td>
+			<td class="p-2 align-middle" data-stack-skip={canAdmin && member.role !== 'owner' ? '' : undefined}>{member.role}</td>
 			<td class="p-2 align-middle"><LocalTime iso={member.added_at} /></td>
 			<td class="p-2 align-middle whitespace-normal">
 				{#if member.role !== 'owner'}

@@ -8,6 +8,7 @@
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import Users from '@lucide/svelte/icons/users';
 	import type { Component } from 'svelte';
+	import { stripScrollBy } from '$lib/phone';
 
 	let {
 		items,
@@ -20,10 +21,14 @@
 		label: string;
 	} = $props();
 
-	/** Brings the current tab into view when the row scrolls (the phone layout), also after the tab changes. */
+	/**
+	 * Brings the current tab into view when the row scrolls (the phone layout), also after the tab changes. It
+	 * moves only the row sideways, never the page.
+	 */
 	function showCurrent(nav: HTMLElement) {
 		void current;
-		nav.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		const tab = nav.querySelector('[aria-current="page"]');
+		if (tab) nav.scrollLeft += stripScrollBy(nav.getBoundingClientRect(), tab.getBoundingClientRect());
 	}
 
 	const icons: Record<string, Component> = {

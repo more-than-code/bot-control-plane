@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import CutText from '../src/lib/components/CutText.svelte';
 import RowMenu from '../src/lib/components/RowMenu.svelte';
 import { forcePhone, watchKeyboard } from '../src/lib/phone.ts';
-import { entryMenuItems, sheetItemLabel } from '../src/lib/row-menu.ts';
+import { entryMenuItems, sheetChoice, sheetItemLabel, sheetItemName } from '../src/lib/row-menu.ts';
 
 // docs/spec-console-phone.md, PR 3: row menus as sheets, dialogs from the bottom, cut text, tooltips.
 
@@ -44,13 +44,39 @@ describe('row menu sheet (§3.1)', () => {
 	test('the chosen action runs after the sheet has closed; a blocked item says why and does nothing', () => {
 		const source = read('src/lib/components/RowMenu.svelte');
 		assert.match(source, /title=\{subject \?\? label\}/);
-		assert.match(source, /onCloseComplete=\{sheetClosed\}/);
-		assert.match(source, /function sheetClosed\(\) \{\s*const key = chosen;\s*chosen = null;\s*if \(key\) onSelect\(key\);/);
-		assert.match(source, /if \(item\.disabledReason == null\) choose\(item\.key\);/);
+		assert.match(source, /onCloseComplete=\{choice\.closed\}/);
+		assert.match(source, /onclick=\{\(\) => choice\.choose\(item\)\}/);
+		// The behaviour itself: nothing runs on the tap, the action runs once after the close.
+		const ran: string[] = [];
+		let closes = 0;
+		const choice = sheetChoice(
+			(key) => ran.push(key),
+			() => closes++
+		);
+		const [deploy] = entryMenuItems({ name: 'api', deploy: true, edit: false, owner: false });
+		choice.closed();
+		assert.deepEqual(ran, []);
+		choice.choose(deploy);
+		assert.equal(closes, 1);
+		assert.deepEqual(ran, []);
+		choice.closed();
+		choice.closed();
+		assert.deepEqual(ran, ['deploy']);
+		// A blocked item neither closes the sheet nor runs later.
+		const blocked = { ...deploy, disabledReason: 'Host offline.' };
+		choice.choose(blocked);
+		choice.closed();
+		assert.equal(closes, 1);
+		assert.deepEqual(ran, ['deploy']);
 		assert.match(source, /\{#if item\.disabledReason\}<span class="text-sm">\{item\.disabledReason\}<\/span>\{\/if\}/);
 		assert.match(source, /item\.destructive && 'text-destructive'/);
-		// The full label stays the accessible name.
-		assert.match(source, /aria-label=\{item\.label\}/);
+		// The full label stays the accessible name, and a blocked item's name says why.
+		assert.match(source, /aria-label=\{sheetItemName\(item\)\}/);
+		assert.equal(sheetItemName(deploy), 'Deploy api');
+		assert.equal(sheetItemName(blocked), 'Deploy api. Host offline.');
+		forcePhone(true);
+		const html = render(RowMenu, { props: { id: 'm', label: 'More actions for api', subject: 'api', items: [blocked], onSelect: () => {} } }).body;
+		assert.match(html, /data-row-menu="deploy"/);
 	});
 
 	test('the catalog rows name their sheet', () => {
@@ -109,8 +135,14 @@ describe('nothing depends on hover (rule 8)', () => {
 		assert.match(css, /@media \(hover: none\) \{\s*\[data-slot='tooltip-content'\] \{\s*display: none;\s*\}\s*\}/);
 	});
 
-	test('cut text is a button: a tap shows it in full', () => {
-		const html = render(CutText, { props: { value: '/usr/bin/caddy reload --config /etc/caddy/Caddyfile', class: 'font-mono' } }).body;
+	test('cut text is a button on a phone: a tap shows it in full, with Copy', () => {
+		const props = { value: '/usr/bin/caddy reload --config /etc/caddy/Caddyfile', class: 'font-mono' };
+		// On a wide screen with a mouse it is the plain cut line with the full text in title, as before the phone work.
+		const wide = render(CutText, { props }).body;
+		assert.doesNotMatch(wide, /<button|data-cut-text/);
+		assert.match(wide, /<span class="[^"]*\btruncate\b[^"]*font-mono" title="\/usr\/bin\/caddy reload --config \/etc\/caddy\/Caddyfile">/);
+		forcePhone(true);
+		const html = render(CutText, { props }).body;
 		assert.match(html, /<button[^>]*type="button"/);
 		assert.match(html, /data-cut-text/);
 		assert.match(html, /class="[^"]*\btruncate\b[^"]*font-mono"/);
@@ -119,6 +151,12 @@ describe('nothing depends on hover (rule 8)', () => {
 		const source = read('src/lib/components/CutText.svelte');
 		assert.match(source, /open \? 'break-words whitespace-normal \[overflow-wrap:anywhere\]' : 'truncate'/);
 		assert.match(source, /onclick=\{\(\) => \(open = !open\)\}/);
+		// Opened, Copy sits beside the text: a button's text cannot be selected on a phone (problem 10).
+		assert.match(source, /\{#if open\}\s*<CopyButton \{value\} label="Copy" tip="Copy" iconOnly/);
+		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /<CutText\s+value=\{label\}/);
+		// It opens wherever no tooltip can show the text: the phone layout, or a screen that cannot hover.
+		assert.match(source, /\{#if tapToOpen\.current\}/);
+		assert.match(read('src/lib/phone.ts'), /new MediaQuery\('\(hover: none\)', false\);[\s\S]*?return forced \?\? \(query\.current \|\| hoverless\.current\);/);
 		// It keeps the line's height: the 44 px rule leaves it out.
 		assert.match(read('src/app.css'), /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-cut-text\]\)/);
 		assert.match(read('src/lib/components/CommandText.svelte'), /<CutText \{\.\.\.props\} value=\{text\} class="max-w-64 font-mono" \/>/);

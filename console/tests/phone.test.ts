@@ -6,7 +6,7 @@ import { render } from 'svelte/server';
 import type { Notification } from '../src/lib/api-types.ts';
 import NotificationsBell from '../src/lib/components/NotificationsBell.svelte';
 import NotificationsList from '../src/lib/components/NotificationsList.svelte';
-import { forcePhone, phone, SHEET_ROW } from '../src/lib/phone.ts';
+import { forcePhone, phone, SHEET_ROW, stripScrollBy } from '../src/lib/phone.ts';
 import RootLayout from '../src/routes/+layout.svelte';
 import { USER } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
@@ -60,7 +60,8 @@ describe('bottom sheet (§3.1)', () => {
 	});
 
 	test('a sheet row is at least 48 px high and its text may wrap', () => {
-		assert.ok(SHEET_ROW.split(' ').includes('min-h-12'));
+		// `!`: a row that is a button would otherwise take the 44 px button rule of the phone block.
+		assert.ok(SHEET_ROW.split(' ').includes('min-h-12!'));
 		assert.equal(/truncate|whitespace-nowrap/.test(SHEET_ROW), false);
 	});
 
@@ -157,7 +158,17 @@ describe('control sizes and tabs (§3.4, §3.5)', () => {
 		for (const want of ['flex', 'overflow-x-auto', 'sm:inline-flex', 'sm:flex-wrap']) assert.ok(nav.split(' ').includes(want), `${want} in ${nav}`);
 		assert.equal(nav.split(' ').includes('flex-wrap'), false, nav);
 		assert.match(source, /class="inline-flex shrink-0 [^"]*whitespace-nowrap max-sm:min-h-11 /);
-		// The current tab is scrolled into view when the row opens.
-		assert.match(source, /scrollIntoView\(/);
+		// The current tab is scrolled into view when the row opens: only the row moves, never the page.
+		assert.doesNotMatch(source, /scrollIntoView\(/);
+		assert.match(source, /nav\.scrollLeft \+= stripScrollBy\(nav\.getBoundingClientRect\(\), tab\.getBoundingClientRect\(\)\);/);
+		const strip = { left: 16, right: 374 };
+		assert.equal(stripScrollBy(strip, { left: 100, right: 200 }), 0);
+		assert.equal(stripScrollBy(strip, { left: 330, right: 430 }), 56);
+		assert.equal(stripScrollBy(strip, { left: -40, right: 60 }), -56);
+	});
+
+	test('the wide header fits from 640 px: the org and project names shrink and the theme labels wait for lg', () => {
+		assert.match(read('src/lib/components/HeaderNav.svelte'), /const trigger = cn\(buttonVariants\(\{ variant: 'ghost', size: 'sm' \}\), 'max-w-48 min-w-0 shrink font-normal max-sm:h-11'\);/);
+		assert.match(read('src/lib/components/ThemeSwitch.svelte'), /<span class="max-lg:hidden">\{choice\.label\}<\/span>/);
 	});
 });

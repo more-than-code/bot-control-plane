@@ -49,7 +49,7 @@
 								aria-current={choice.value === current ? 'true' : undefined}
 							>
 								<Icon class="size-4" />
-								<span class="max-[640px]:hidden">{choice.label}</span>
+								<span class="max-lg:hidden">{choice.label}</span>
 							</ToggleGroup.Item>
 						{/snippet}
 					</Tooltip.Trigger>

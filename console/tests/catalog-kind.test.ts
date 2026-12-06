@@ -5,6 +5,7 @@ import { render } from 'svelte/server';
 import type { CatalogEntry, ImageSpec } from '../src/lib/api-types.ts';
 import DataTable from '../src/lib/components/DataTable.svelte';
 import { CATALOG_KIND_OPTIONS, catalogKindInfo } from '../src/lib/catalog.ts';
+import { forcePhone } from '../src/lib/phone.ts';
 import { filterHref, filterRows, readFilters, type Column } from '../src/lib/table.ts';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import { PROJECT, USER } from './harness.ts';
@@ -365,9 +366,14 @@ test('Kind, Command, Services and Last deployed are hidden below sm on the heade
 	assert.match(html, /<td class="p-2 align-middle max-sm:w-full max-sm:max-w-0">/);
 	// Below sm the Name cell carries the kind and the muted command instead.
 	assert.match(html, /data-phone-kind/);
-	// The command is cut to one line; a tap shows it in full (spec-console-phone rule 8).
-	const cut = /<div class="min-w-0 sm:hidden" data-phone-command="">(?:<!--[^>]*-->)*(<button[^>]*>)/.exec(html)?.[1] ?? '';
+	// The command is cut to one line; on a phone a tap shows it in full (spec-console-phone rule 8).
+	forcePhone(true);
+	const small = section();
+	forcePhone(null);
+	const cut = /<div class="min-w-0 sm:hidden" data-phone-command="">(?:<!--[^>]*-->)*<span[^>]*data-cut-text-box[^>]*>(?:<!--[^>]*-->)*(<button[^>]*>)/.exec(small)?.[1] ?? '';
 	assert.match(cut, /data-cut-text/);
+	// The Sort sheet stands in for the header there, so the old Name sort link does not show as well.
+	assert.match(html, /<thead[^>]*class="[^"]*\bmax-sm:hidden\b/);
 	assert.match(cut, /class="[^"]*\btruncate\b[^"]*"/);
 	assert.match(cut, /aria-expanded="false"/);
 	// The actions are fixed icon slots, four from sm up; below sm only the 44 px ⋯ menu.
