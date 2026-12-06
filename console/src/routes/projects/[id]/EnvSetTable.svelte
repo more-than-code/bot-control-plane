@@ -15,6 +15,7 @@
 	import type { EnvSet, EnvSetKey } from '$lib/api-types';
 	import { COPY_FAILED_NOTE } from '$lib/copy-text';
 	import { envKeyLink, envRowActions } from '$lib/env-generate';
+	import { stackRows } from '$lib/phone-stack';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -145,6 +146,7 @@
 	let plainDraft = $state('');
 
 	const tableId = $derived(`env-table-${set.name}`);
+	const ENV_COLUMNS = [{ label: 'Key' }, { label: 'Value' }, { label: 'Kind' }, { label: 'Actions', srLabel: true }];
 
 	function domId(part: string, key = ''): string {
 		return envDomId(set.name, part, key);
@@ -284,7 +286,8 @@
 		</div>
 	</div>
 	<p id={domId('status')} role="status" tabindex="-1" class={statusNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{statusNote}</p>
-	<div class="grid gap-3" hidden={!panel.open}>
+	<!-- Below sm each key is a stacked row: the key, its value and kind, the actions (spec-console-phone §3.3). -->
+	<div class="grid gap-3" hidden={!panel.open} data-phone-stack {@attach stackRows(ENV_COLUMNS)}>
 		<Table.Root id={tableId} aria-label="{set.name} variables">
 		<Table.Header>
 			<Table.Row>
@@ -307,7 +310,7 @@
 				<Table.Row onkeydown={editingRow ? onRowKeydown(item.key) : undefined}>
 					<Table.Cell class="whitespace-normal">
 						<!-- Wraps after an underscore (<wbr>); only a part wider than the cap breaks inside. -->
-						<span class="inline-block max-w-28 font-mono break-words sm:max-w-48">{#each keyWrapParts(item.key) as part, i}{#if i > 0}<wbr />{/if}{part}{/each}</span>
+						<span class="inline-block max-w-full font-mono break-words sm:max-w-48">{#each keyWrapParts(item.key) as part, i}{#if i > 0}<wbr />{/if}{part}{/each}</span>
 					</Table.Cell>
 					{#if editingRow}
 						<!-- Spans Value, Kind and Actions so Save and Cancel stay on screen at 375 px. -->

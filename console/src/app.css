@@ -171,4 +171,74 @@
 	button[role='radio'] {
 		min-width: 2.75rem;
 	}
+
+	/*
+	 * Stacked table rows (§3.3). `$lib/phone-stack` marks the cells; a table inside [data-phone-stack] shows each
+	 * row as a block: the title, then "Label value" pairs that wrap, then the actions at the right.
+	 */
+	[data-phone-stack] > [data-slot='table-container'] {
+		overflow-x: visible;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table,
+	[data-phone-stack] > [data-slot='table-container'] > table > tbody {
+		display: block;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table > thead {
+		display: none;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table > tbody > tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 1rem;
+		row-gap: 0.25rem;
+		padding: 0.75rem 0;
+	}
+	[data-phone-stack] > [data-slot='table-container'] > table > tbody > tr > td {
+		display: block;
+		min-width: 0;
+		max-width: 100%;
+		padding: 0;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	[data-phone-stack] td[data-stack='title'] {
+		order: -1;
+		flex: 1 1 100%;
+		font-size: 1rem;
+		font-weight: 500;
+	}
+	[data-phone-stack] td[data-stack='title'] a {
+		display: inline-flex;
+		min-height: 2.75rem;
+		align-items: center;
+	}
+	/* Text a wide column cuts with "…" wraps here instead: the row has the room. */
+	[data-phone-stack] td[data-stack] .truncate {
+		max-width: none;
+		overflow: visible;
+		text-overflow: clip;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	[data-phone-stack] td[data-stack='wide'] {
+		flex: 1 1 100%;
+	}
+	[data-phone-stack] td[data-stack='field'][data-stack-empty] {
+		display: none;
+	}
+	[data-phone-stack] td[data-stack='field']::before {
+		content: attr(data-label) ' ';
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+	}
+	[data-phone-stack] td[data-stack='field'] > * {
+		display: inline-flex;
+		vertical-align: middle;
+	}
+	[data-phone-stack] td[data-stack='actions'] {
+		order: 1;
+		margin-left: auto;
+	}
 }

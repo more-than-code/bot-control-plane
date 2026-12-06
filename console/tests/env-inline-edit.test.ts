@@ -337,7 +337,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		const classes = key[1]!.split(' ');
 		// No break-all: it broke keys every two letters while a row was edited.
 		assert.equal(classes.includes('break-all'), false);
-		for (const name of ['inline-block', 'max-w-28', 'sm:max-w-48', 'break-words', 'font-mono']) assert.ok(classes.includes(name), name);
+		for (const name of ['inline-block', 'max-w-full', 'sm:max-w-48', 'break-words', 'font-mono']) assert.ok(classes.includes(name), name);
 	});
 
 	test('while a row is edited it has only Save and Cancel', () => {

@@ -254,7 +254,7 @@ export function processServiceText(
 
 export const PROCESS_COLUMNS: Column<ProcessItem>[] = [
 	{ key: 'pid', label: 'PID', numeric: true, sortable: true, searchable: true, value: (row) => row.pid },
-	{ key: 'process', label: 'Process', sortable: true, searchable: true, value: (row) => row.process_name },
+	{ key: 'process', label: 'Process', sortable: true, searchable: true, phoneTitle: true, value: (row) => row.process_name },
 	{
 		key: 'service',
 		label: 'Service',
