@@ -225,7 +225,7 @@
 			<span class="sr-only">{'Label '}</span>
 			<CutText
 				value={label}
-				class="inline-block max-w-48 min-w-0 truncate align-bottom text-xs"
+				class="inline-block max-w-48 align-bottom text-xs"
 				title={copy.kind === 'container' && copy.container_name && copy.container_name !== label
 					? `${label} (container ${copy.container_name})`
 					: label}

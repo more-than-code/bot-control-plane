@@ -207,7 +207,7 @@ test('the service label uses a definite max width and its tooltip carries the co
 		checksMessage: null
 	};
 	const html = renderCopies({ rows: [row], hosts: [host()] });
-	assert.match(html, /class="inline-block max-w-48 min-w-0 truncate align-bottom text-xs"/);
+	assert.match(html, /class="min-w-0 truncate inline-block max-w-48 align-bottom text-xs"/);
 	assert.equal(html.includes('font-mono text-sm" title="a-very-long-container-name"'), false);
 	assert.equal(
 		html.includes('title="A very long service label that should truncate (container a-very-long-container-name)"'),

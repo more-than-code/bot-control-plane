@@ -127,7 +127,9 @@ describe('one sticky header row (§3.2)', () => {
 		for (const want of ['max-sm:sticky', 'max-sm:top-0', 'max-sm:z-30', 'max-sm:border-b', 'bg-background'])
 			assert.ok(header.split(' ').includes(want), `${want} in ${header}`);
 		assert.match(html, new RegExp(`<button[^>]*aria-label="Account: ${USER.name}"`));
-		assert.match(html, /<img src="\/brand\/favicon\.svg" alt="" class="size-7 sm:hidden"\/?>/);
+		assert.match(html, /<img src="\/brand\/favicon\.svg" alt="" class="size-7 md:hidden"\/?>/);
+		// Below md the wide header keeps the mark and shows Sign out as an icon, so the names have room from 640 px.
+		assert.match(html, /<span class="max-md:sr-only">Sign out<\/span>/);
 		assert.match(html, /<div class="flex min-w-0 max-w-full items-center gap-2 max-sm:hidden sm:order-2">/);
 		assert.match(html, /<div class="sm:order-1 max-sm:hidden">/);
 	});

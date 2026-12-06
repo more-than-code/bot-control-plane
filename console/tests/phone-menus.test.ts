@@ -145,11 +145,17 @@ describe('nothing depends on hover (rule 8)', () => {
 		const html = render(CutText, { props }).body;
 		assert.match(html, /<button[^>]*type="button"/);
 		assert.match(html, /data-cut-text/);
-		assert.match(html, /class="[^"]*\btruncate\b[^"]*font-mono"/);
+		assert.match(html, /class="[^"]*\bfont-mono\b[^"]*\btruncate\b[^"]*"/);
 		assert.match(html, /aria-expanded="false"/);
 		assert.match(html, /title="\/usr\/bin\/caddy reload --config \/etc\/caddy\/Caddyfile"/);
 		const source = read('src/lib/components/CutText.svelte');
-		assert.match(source, /open \? 'break-words whitespace-normal \[overflow-wrap:anywhere\]' : 'truncate'/);
+		// `truncate` is only in the closed state, after the caller's classes; opened, Copy sits at the text's right.
+		assert.match(source, /className, open \? 'max-w-full flex-1 break-words whitespace-normal \[overflow-wrap:anywhere\]' : 'truncate'\)/);
+		assert.doesNotMatch(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /<CutText[^>]*class="[^"]*truncate/);
+		// A caller's own title is kept in tap mode too.
+		const titled = render(CutText, { props: { value: 'web', title: 'web (container lab-web)' } }).body;
+		assert.match(titled, /<button[^>]*title="web \(container lab-web\)"/);
+		assert.doesNotMatch(titled, /title="web"/);
 		assert.match(source, /onclick=\{\(\) => \(open = !open\)\}/);
 		// Opened, Copy sits beside the text: a button's text cannot be selected on a phone (problem 10).
 		assert.match(source, /\{#if open\}\s*<CopyButton \{value\} label="Copy" tip="Copy" iconOnly/);

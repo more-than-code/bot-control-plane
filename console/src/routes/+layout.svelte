@@ -78,12 +78,13 @@
 		)}
 	>
 		<div class="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:contents">
-			<!-- Below sm: logo, project switcher, bell and avatar stay on one row; only the nav shrinks. -->
+			<!-- Below sm: logo, project switcher, bell and avatar stay on one row; only the nav shrinks. Below md the
+			     logo is the mark and Sign out an icon, so the org and project names have room from 640 px. -->
 			<div data-header-main class={cn('flex w-full min-w-0 flex-nowrap items-center gap-x-3 sm:contents', data.user && 'max-sm:gap-x-1')}>
 				<a class={cn('shrink-0', data.user && 'max-sm:flex max-sm:size-11 max-sm:items-center')} href="/projects" aria-label="Deploybot">
-					{#if data.user}<img src="/brand/favicon.svg" alt="" class="size-7 sm:hidden" />{/if}
-					<img src="/brand/lockup-light.svg" alt="" class={cn('h-6 w-auto dark:hidden', data.user && 'max-sm:hidden')} />
-					<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-6 w-auto dark:block', data.user && 'max-sm:dark:hidden')} />
+					{#if data.user}<img src="/brand/favicon.svg" alt="" class="size-7 md:hidden" />{/if}
+					<img src="/brand/lockup-light.svg" alt="" class={cn('h-6 w-auto dark:hidden', data.user && 'max-md:hidden')} />
+					<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-6 w-auto dark:block', data.user && 'max-md:dark:hidden')} />
 				</a>
 				{#if data.user}
 					<HeaderNav orgs={data.orgs ?? []} projects={data.projects ?? []} {pageOrgId} />
@@ -151,7 +152,7 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 					<form class="shrink-0" method="POST" action="/signout" use:enhance onsubmit={forgetTab}>
-						<Button type="submit" variant="outline" size="sm"><LogOut class="size-4" />Sign out</Button>
+						<Button type="submit" variant="outline" size="sm"><LogOut class="size-4" /><span class="max-md:sr-only">Sign out</span></Button>
 					</form>
 				</div>
 			{/if}
