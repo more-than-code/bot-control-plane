@@ -3,12 +3,15 @@ package config
 
 import (
 	"fmt"
+	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/product-kit/server/clientip"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 )
@@ -261,4 +264,21 @@ func checkConsoleOrigin(origin string) error {
 		return fmt.Errorf("BOT_API_CONSOLE_ORIGIN must not name the default port (%s)", u.Port())
 	}
 	return nil
+}
+
+// CallerAddr is the caller's address for r, as the kit's clientip decides it
+// with trustedProxy (BOT_API_TRUSTED_PROXY) as the one trusted proxy: the TCP
+// peer, or behind that proxy the nearest X-Forwarded-For hop that is not the
+// proxy itself. It is "" when the peer address cannot be read. A
+// trustedProxy that is not an IP address trusts nothing.
+func CallerAddr(r *http.Request, trustedProxy string) string {
+	var who clientip.Resolver
+	if ip, err := netip.ParseAddr(trustedProxy); err == nil {
+		ip = ip.Unmap()
+		who.Trusted = []netip.Prefix{netip.PrefixFrom(ip, ip.BitLen())}
+	}
+	if a := who.Addr(r); a.IsValid() {
+		return a.String()
+	}
+	return ""
 }

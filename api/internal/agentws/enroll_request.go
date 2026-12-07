@@ -2,7 +2,6 @@ package agentws
 
 import (
 	"errors"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -12,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -60,20 +60,7 @@ func (h *Hub) enrollConfig() EnrollConfig {
 
 // agentAddr is the agent's address, as the API's clientIP decides it.
 func agentAddr(r *http.Request, trusted string) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil || host == "" {
-		host = r.RemoteAddr
-	}
-	if trusted == "" || host != trusted {
-		return host
-	}
-	parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-	for i := len(parts) - 1; i >= 0; i-- {
-		if ip := strings.TrimSpace(parts[i]); net.ParseIP(ip) != nil {
-			return ip
-		}
-	}
-	return host
+	return config.CallerAddr(r, trusted)
 }
 
 // VerificationComplete is uri with ?code= (or &code=) for the user code.

@@ -181,7 +181,7 @@ func (s *Server) cachedLookup(ctx context.Context, w http.ResponseWriter, p prin
 		return nil, false
 	}
 	defer release()
-	if ok, wait := svc.Limiter.Allow(p.User.ID.String(), s.now()); !ok {
+	if ok, wait := s.registryAllow(ctx, p.User.ID.String()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 		writeCode(w, "rate_limited", "rate limited")
 		return nil, false

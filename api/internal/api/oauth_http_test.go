@@ -1143,7 +1143,9 @@ func TestOAuthRateLimits(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests || rec.Body.String() != `{"error":"rate_limited"}` {
 		t.Fatalf("token limit %d %s", rec.Code, rec.Body.String())
 	}
-	f.clk.Advance(59 * time.Second)
+	// Fixed clock windows (the kit's ratelimit): the token loop ran at
+	// 13:02:01, so 13:02:59 is still its window and 13:03:01 the next one.
+	f.clk.Advance(58 * time.Second)
 	insideReq := httptest.NewRequest(http.MethodPost, "/oauth/token", strings.NewReader("grant_type=authorization_code"))
 	insideReq.RemoteAddr = "192.0.2.1:1234"
 	insideReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")

@@ -16,29 +16,32 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 	"golang.org/x/oauth2"
 )
 
 const (
-	oauthStateTTL       = 10 * time.Minute
-	oauthSweepEvery     = time.Minute
-	oauthStateCap       = 10000
-	consoleSessionTTL   = 7 * 24 * time.Hour
-	mcpSessionTTL       = 30 * 24 * time.Hour
-	sessionConsole      = "console"
-	sessionMCP          = "mcp"
-	deviceIPLimit       = 10
-	tokenIPLimit        = 30
-	googleIPLimit       = 20
-	deviceIPWindow      = time.Minute
-	pollCap             = 10000
-	oauthRegisterLimit  = 10
-	oauthRegisterWindow = time.Hour
-	oauthMinuteLimit    = 60
-	oauthMinuteWindow   = time.Minute
-	inviteUserLimit     = 30
-	inviteIPLimit       = 60
-	inviteWindow        = time.Minute
+	oauthStateTTL     = 10 * time.Minute
+	oauthSweepEvery   = time.Minute
+	oauthStateCap     = 10000
+	consoleSessionTTL = 7 * 24 * time.Hour
+	mcpSessionTTL     = 30 * 24 * time.Hour
+	sessionConsole    = "console"
+	sessionMCP        = "mcp"
+	pollCap           = 10000
+)
+
+// The per-address and per-user limits, counted in fixed clock windows by the
+// kit's ratelimit (a one-minute window starts on the minute).
+var (
+	deviceIPRule       = ratelimit.Rule{Kind: "device-code-ip", Window: time.Minute, Limit: 10}
+	tokenIPRule        = ratelimit.Rule{Kind: "device-token-ip", Window: time.Minute, Limit: 30}
+	googleIPRule       = ratelimit.Rule{Kind: "google-ip", Window: time.Minute, Limit: 20}
+	oauthRegisterRule  = ratelimit.Rule{Kind: "oauth-register-ip", Window: time.Hour, Limit: 10}
+	oauthAuthorizeRule = ratelimit.Rule{Kind: "oauth-authorize-ip", Window: time.Minute, Limit: 60}
+	oauthTokenRule     = ratelimit.Rule{Kind: "oauth-token-ip", Window: time.Minute, Limit: 60}
+	inviteUserRule     = ratelimit.Rule{Kind: "invite-user", Window: time.Minute, Limit: 30}
+	inviteIPRule       = ratelimit.Rule{Kind: "invite-ip", Window: time.Minute, Limit: 60}
 )
 
 var (
@@ -55,24 +58,17 @@ var (
 
 // Service is the Google and device-flow authenticator.
 type Service struct {
-	st          store.Store
-	cfg         config.Config
-	clock       func() time.Time
-	mu          sync.Mutex
-	client      *http.Client
-	prov        *oidc.Provider
-	states      map[string]oauthState
-	polls       map[string]pollRec
-	ips         map[string][]time.Time
-	tokenIPs    map[string][]time.Time
-	googleIPs   map[string][]time.Time
-	oauthRegIPs map[string][]time.Time
-	oauthAzIPs  map[string][]time.Time
-	oauthTokIPs map[string][]time.Time
-	inviteUsers map[string][]time.Time
-	inviteIPs   map[string][]time.Time
-	mcpSecret   []byte
-	lastSweep   time.Time
+	st        store.Store
+	cfg       config.Config
+	clock     func() time.Time
+	mu        sync.Mutex
+	client    *http.Client
+	prov      *oidc.Provider
+	states    map[string]oauthState
+	polls     map[string]pollRec
+	limits    *ratelimit.Limiter
+	mcpSecret []byte
+	lastSweep time.Time
 }
 
 type oauthState struct {
@@ -97,21 +93,15 @@ type SessionIssue struct {
 
 // New returns a service. A nil clock uses time.Now().UTC.
 func New(st store.Store, cfg config.Config, now func() time.Time) *Service {
-	return &Service{
-		st:          st,
-		cfg:         cfg,
-		clock:       now,
-		states:      map[string]oauthState{},
-		polls:       map[string]pollRec{},
-		ips:         map[string][]time.Time{},
-		tokenIPs:    map[string][]time.Time{},
-		googleIPs:   map[string][]time.Time{},
-		oauthRegIPs: map[string][]time.Time{},
-		oauthAzIPs:  map[string][]time.Time{},
-		oauthTokIPs: map[string][]time.Time{},
-		inviteUsers: map[string][]time.Time{},
-		inviteIPs:   map[string][]time.Time{},
+	s := &Service{
+		st:     st,
+		cfg:    cfg,
+		clock:  now,
+		states: map[string]oauthState{},
+		polls:  map[string]pollRec{},
 	}
+	s.limits = newLimiter(s.now)
+	return s
 }
 
 // SetHTTPClient sets the client used for discovery and token exchange.
@@ -224,7 +214,8 @@ func (s *Service) putState(plain, verifier, redirectURI string) error {
 	return nil
 }
 
-// Sweep drops expired OAuth state, idle device-poll records, and old IP windows.
+// Sweep drops expired OAuth state and idle device-poll records. The rate
+// limiter drops its own old windows.
 // It runs at most once a minute.
 func (s *Service) Sweep(now time.Time) {
 	s.mu.Lock()
@@ -242,15 +233,6 @@ func (s *Service) sweepLocked(now time.Time) {
 			delete(s.states, key)
 		}
 	}
-	cut := now.Add(-deviceIPWindow)
-	pruneIPBucket(s.ips, cut)
-	pruneIPBucket(s.tokenIPs, cut)
-	pruneIPBucket(s.googleIPs, cut)
-	pruneIPBucket(s.oauthRegIPs, now.Add(-oauthRegisterWindow))
-	pruneIPBucket(s.oauthAzIPs, now.Add(-oauthMinuteWindow))
-	pruneIPBucket(s.oauthTokIPs, now.Add(-oauthMinuteWindow))
-	pruneIPBucket(s.inviteUsers, now.Add(-inviteWindow))
-	pruneIPBucket(s.inviteIPs, now.Add(-inviteWindow))
 	for key, rec := range s.polls {
 		expired := !rec.expires.IsZero() && !now.Before(rec.expires)
 		idle := rec.seen && !rec.last.IsZero() && now.Sub(rec.last) > 24*time.Hour
@@ -260,87 +242,48 @@ func (s *Service) sweepLocked(now time.Time) {
 	}
 }
 
-func pruneIPBucket(bucket map[string][]time.Time, cut time.Time) {
-	for ip, hits := range bucket {
-		kept := make([]time.Time, 0, len(hits))
-		for _, at := range hits {
-			if at.After(cut) {
-				kept = append(kept, at)
-			}
-		}
-		if len(kept) == 0 {
-			delete(bucket, ip)
-			continue
-		}
-		bucket[ip] = kept
-	}
-}
-
 // AllowDeviceIP counts one code request for ip. More than 10 in a minute returns ErrIPLimited.
 func (s *Service) AllowDeviceIP(ip string) error {
-	return s.hitIP(s.ips, ip, deviceIPLimit, deviceIPWindow, ErrIPLimited)
+	return s.allow(deviceIPRule, ip, ErrIPLimited)
 }
 
 // AllowDeviceTokenIP counts one token poll for ip. More than 30 in a minute returns ErrIPLimited.
 func (s *Service) AllowDeviceTokenIP(ip string) error {
-	return s.hitIP(s.tokenIPs, ip, tokenIPLimit, deviceIPWindow, ErrIPLimited)
+	return s.allow(tokenIPRule, ip, ErrIPLimited)
 }
 
 // AllowGoogleIP counts one authorization start for ip. More than 20 in a minute returns ErrUnavailable.
 func (s *Service) AllowGoogleIP(ip string) error {
-	return s.hitIP(s.googleIPs, ip, googleIPLimit, deviceIPWindow, ErrUnavailable)
+	return s.allow(googleIPRule, ip, ErrUnavailable)
 }
 
 // AllowOAuthRegister counts one dynamic registration for ip. More than 10 in an hour returns ErrRateLimited.
 func (s *Service) AllowOAuthRegister(ip string) error {
-	return s.hitIP(s.oauthRegIPs, ip, oauthRegisterLimit, oauthRegisterWindow, ErrRateLimited)
+	return s.allow(oauthRegisterRule, ip, ErrRateLimited)
 }
 
 // AllowOAuthAuthorize counts one authorization request for ip. More than 60 in a minute returns ErrRateLimited.
 func (s *Service) AllowOAuthAuthorize(ip string) error {
-	return s.hitIP(s.oauthAzIPs, ip, oauthMinuteLimit, oauthMinuteWindow, ErrRateLimited)
+	return s.allow(oauthAuthorizeRule, ip, ErrRateLimited)
 }
 
 // AllowOAuthToken counts one token request for ip. More than 60 in a minute returns ErrRateLimited.
 func (s *Service) AllowOAuthToken(ip string) error {
-	return s.hitIP(s.oauthTokIPs, ip, oauthMinuteLimit, oauthMinuteWindow, ErrRateLimited)
+	return s.allow(oauthTokenRule, ip, ErrRateLimited)
 }
 
 // AllowInvite counts one invite lookup or accept. More than 30 in a minute
-// for the user, or 60 in a minute for the IP, returns ErrRateLimited.
-// A rejected call is not counted.
+// for the user, or 60 in a minute for the IP, returns ErrRateLimited. The
+// user is counted first; a call the user's limit refuses does not count for
+// the IP.
 func (s *Service) AllowInvite(userID, ip string) error {
 	if userID == "" {
 		userID = "unknown"
 	}
-	if ip == "" {
-		ip = "unknown"
+	if err := s.allow(inviteUserRule, userID, ErrRateLimited); err != nil {
+		return err
 	}
-	now := s.now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sweepLocked(now)
-	users := freshHits(s.inviteUsers[userID], now, inviteWindow)
-	ips := freshHits(s.inviteIPs[ip], now, inviteWindow)
-	if len(users) >= inviteUserLimit || len(ips) >= inviteIPLimit {
-		s.inviteUsers[userID] = users
-		s.inviteIPs[ip] = ips
-		return ErrRateLimited
-	}
-	s.inviteUsers[userID] = append(users, now)
-	s.inviteIPs[ip] = append(ips, now)
-	return nil
-}
-
-func freshHits(hits []time.Time, now time.Time, window time.Duration) []time.Time {
-	cut := now.Add(-window)
-	kept := make([]time.Time, 0, len(hits)+1)
-	for _, at := range hits {
-		if at.After(cut) {
-			kept = append(kept, at)
-		}
-	}
-	return kept
+	return s.allow(inviteIPRule, ip, ErrRateLimited)
 }
 
 // TokenRateExempt reports a token request that authenticated as bot-mcp-server.
@@ -353,26 +296,25 @@ func (s *Service) TokenRateExempt(user, pass string, hasBasic bool) bool {
 	return user == store.ClientMCP && match
 }
 
-func (s *Service) hitIP(bucket map[string][]time.Time, ip string, limit int, window time.Duration, over error) error {
-	if ip == "" {
-		ip = "unknown"
+// newLimiter is the in-memory limiter for one API process.
+func newLimiter(now func() time.Time) *ratelimit.Limiter {
+	l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
+	if err != nil {
+		panic(err) // only for a nil store
 	}
-	now := s.now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sweepLocked(now)
-	cut := now.Add(-window)
-	kept := make([]time.Time, 0, len(bucket[ip])+1)
-	for _, at := range bucket[ip] {
-		if at.After(cut) {
-			kept = append(kept, at)
-		}
+	return l
+}
+
+// allow takes one slot of rule for key ("unknown" when empty) and returns
+// over when there is none. A limiter error refuses too.
+func (s *Service) allow(rule ratelimit.Rule, key string, over error) error {
+	if key == "" {
+		key = "unknown"
 	}
-	if len(kept) >= limit {
-		bucket[ip] = kept
+	ok, _, err := s.limits.Allow(context.Background(), rule, key)
+	if err != nil || !ok {
 		return over
 	}
-	bucket[ip] = append(kept, now)
 	return nil
 }
 

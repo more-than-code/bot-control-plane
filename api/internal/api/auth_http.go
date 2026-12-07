@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"unicode"
@@ -12,6 +11,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -147,37 +147,10 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func remoteHost(addr string) string {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil || host == "" {
-		return addr
-	}
-	return host
-}
-
-// clientIP is the TCP peer. X-Forwarded-For is used only when that peer is
-// TrustedProxy, and then only the rightmost address, which is the one the
-// trusted proxy appended.
+// clientIP is the caller's address: the TCP peer, or behind TrustedProxy the
+// nearest X-Forwarded-For hop that is not the proxy (the kit's clientip).
 func (s *Server) clientIP(r *http.Request) string {
-	host := remoteHost(r.RemoteAddr)
-	if s.TrustedProxy == "" || host != s.TrustedProxy {
-		return host
-	}
-	if ip := forwardedClient(r.Header.Get("X-Forwarded-For")); ip != "" {
-		return ip
-	}
-	return host
-}
-
-func forwardedClient(header string) string {
-	parts := strings.Split(header, ",")
-	for i := len(parts) - 1; i >= 0; i-- {
-		ip := strings.TrimSpace(parts[i])
-		if net.ParseIP(ip) != nil {
-			return ip
-		}
-	}
-	return ""
+	return config.CallerAddr(r, s.TrustedProxy)
 }
 
 func (s *Server) handleDeviceCode(w http.ResponseWriter, r *http.Request) {
