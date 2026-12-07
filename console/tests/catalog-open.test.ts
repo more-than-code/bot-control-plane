@@ -394,11 +394,9 @@ describe('collapsible entries', () => {
 		assert.equal(clearOpenStorage(null), 0);
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
 		assert.match(layout, /function forgetTab\(\) \{\s*clearOpenStorage\(visitStorage\(\)\);/);
-		assert.match(layout, /action="\/signout"[^>]*onsubmit=\{forgetTab\}/);
-		// The phone account sheet signs out through the same cleanup.
-		assert.match(layout, /<AccountSheet[^>]*onSignOut=\{forgetTab\}/);
-		const sheet = readFileSync(new URL('../src/lib/components/AccountSheet.svelte', import.meta.url), 'utf8');
-		assert.match(sheet, /action="\/signout" use:enhance onsubmit=\{onSignOut\}/);
+		// The account menu (dropdown and phone sheet) signs out through the same cleanup, then the /signout client action.
+		assert.match(layout, /async function signOut\(\) \{\s*forgetTab\(\);\s*await applyAction\(await postAction\('\/signout', new FormData\(\)\)\);/);
+		assert.match(layout, /<AccountMenu [^>]*onsignout=\{signOut\}/);
 	});
 });
 

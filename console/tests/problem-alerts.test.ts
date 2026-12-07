@@ -408,13 +408,12 @@ describe('sign-out (§0 item 2)', () => {
 			user: { id: 'u', email: 'ada@example.com', name: 'Ada', avatarUrl: null },
 			orgs: [],
 			projects: [],
-			theme: 'system' as const,
 			timeZone: 'UTC',
 			whatsNew: null
 		};
 		const body = render(RootLayout, { props: { children, data } }).body;
 		assert.ok(body.includes('aria-label="Notifications"'));
-		assert.ok(body.includes('action="/signout"'));
+		assert.ok(body.includes('aria-label="Account: Ada"'));
 	});
 });
 

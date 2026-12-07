@@ -234,7 +234,6 @@ describe("header render", () => {
           user,
           orgs: ORGS,
           projects: PROJECTS.map((p) => ({ ...p, role: "viewer" as const })),
-          theme: "system" as const,
           timeZone: "UTC",
           whatsNew: { version: "0.2.39" },
         },
@@ -292,35 +291,29 @@ describe("header render", () => {
     assert.match(source, /\{#if nav\.canCreateProject\}[\s\S]*New project/);
   });
 
-  test("the bell sits before the theme switch and the account menu", () => {
+  test("the bell sits before the account menu; the theme switch is in the account menu", () => {
     const html = page("/projects", "/projects");
     const bell = html.indexOf('aria-label="Notifications"');
     assert.ok(bell > 0);
-    const toggle = html.indexOf('data-slot="toggle-group"');
-    assert.ok(toggle > 0, "theme switch missing");
-    assert.ok(bell < toggle);
-    assert.ok(bell < html.indexOf(USER.name));
+    assert.ok(bell < html.indexOf(`aria-label="Account: ${USER.name}"`));
+    // The menu content mounts only when it opens, so the header shows no toggle group signed in.
+    assert.equal(html.includes('data-slot="theme-switch"'), false);
   });
 
-  test("below sm: logo, project trigger and bell share one no-wrap row; only the nav shrinks", () => {
+  test("below sm: logo, project trigger, bell and avatar share the kit's one sticky row; only the nav shrinks", () => {
     const html = page(`/projects/${P2}`, "/projects/[id]");
-    const row =
-      /<div data-header-main="" class="([^"]*)"/.exec(html)?.[1] ?? "";
-    assert.match(row, /\bflex-nowrap\b/);
-    assert.match(row, /\bsm:contents\b/);
-    const main = html.slice(
-      html.indexOf("data-header-main"),
-      html.indexOf("</nav>"),
-    );
+    const header =
+      /<header class="([^"]*)" data-slot="app-shell-header"/.exec(html)?.[1] ?? "";
+    for (const want of ["flex", "max-sm:sticky", "max-sm:top-0"])
+      assert.ok(header.split(" ").includes(want), `${want} in ${header}`);
     assert.match(
-      main,
+      html,
       /<a class="shrink-0 [^"]*max-sm:size-11[^"]*" href="\/projects" aria-label="Deploybot">/,
     );
     assert.match(
       html,
-      /<nav class="flex min-w-0 [^"]*" aria-label="Organization and project">/,
+      /<div class="flex min-w-0 items-center gap-x-1" data-slot="app-shell-context"><!--\[0--><nav class="flex min-w-0 [^"]*" aria-label="Organization and project">/,
     );
-    assert.match(html, /<div class="ml-auto flex shrink-0 items-center sm:order-1">/);
     // The phone project trigger: takes the room the mark, bell and avatar leave and truncates; 44 px tall.
     const mobile =
       /<button[^>]*id="header-project-mobile"[^>]*>/.exec(html)?.[0] ?? "";
@@ -343,7 +336,7 @@ describe("header render", () => {
     );
   });
 
-  test("the theme switch keeps sm:ml-auto when signed out (no bell), not when signed in", () => {
+  test("signed out the theme switch takes the bell's place; signed in there is none in the header", () => {
     setPageUrl("http://console.example/signin");
     setRouteId("/signin");
     const out = render(RootLayout, {
@@ -353,7 +346,6 @@ describe("header render", () => {
           user: null,
           orgs: [],
           projects: [],
-          theme: "system" as const,
           timeZone: "UTC",
           whatsNew: null,
         },
@@ -361,15 +353,16 @@ describe("header render", () => {
     }).body;
     assert.match(
       out,
-      /<div class="sm:order-1 sm:ml-auto">\s*(<!--[^>]*-->\s*)*<div class="flex items-center">/,
+      /<div class="ml-auto flex shrink-0 items-center gap-x-1">(<!--[^>]*-->|\s)*<div data-slot="theme-switch"/,
     );
     assert.equal(
       out.includes("data-popover-trigger"),
       false,
       "no bell when signed out",
     );
+    assert.equal(out.includes('aria-label="Account:'), false);
     const signedIn = page("/projects", "/projects");
-    assert.equal(signedIn.includes("sm:order-1 sm:ml-auto"), false);
+    assert.equal(signedIn.includes('data-slot="theme-switch"'), false);
   });
 
   test('menu items: the current org and project carry sr-only "(current)", the check icon is hidden', () => {

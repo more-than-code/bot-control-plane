@@ -41,7 +41,7 @@ describe('phone boundary (§3.0)', () => {
 	});
 
 	test('no component asks the screen width by itself', () => {
-		for (const file of ['HeaderNav', 'NotificationsBell', 'AccountSheet', 'Tabs']) {
+		for (const file of ['HeaderNav', 'NotificationsBell', 'DesktopNotifySwitch', 'Tabs']) {
 			const source = read(`src/lib/components/${file}.svelte`);
 			assert.doesNotMatch(source, /matchMedia|MediaQuery|innerWidth/, file);
 		}
@@ -87,16 +87,17 @@ describe('bottom sheet (§3.1)', () => {
 		assert.doesNotMatch(plain, /line-clamp-2|min-h-14/);
 	});
 
-	test('the account sheet holds what the wide header shows: links, desktop notifications, theme, sign out', () => {
-		const source = read('src/lib/components/AccountSheet.svelte');
-		const order = ['href="/account/apps"', 'href="/requests"', 'href="/whats-new"', 'DESKTOP_LABEL', '<ThemeSwitch', 'action="/signout"'].map((text) =>
-			source.indexOf(text, source.indexOf('<PhoneSheet'))
+	test("the account sheet is the kit's AccountMenu: the links, desktop notifications as its extra row, theme, sign out", () => {
+		const layout = read('src/routes/+layout.svelte');
+		const order = ["href: '/account/apps'", "href: '/requests'", "href: '/whats-new'", '<AccountMenu', '<DesktopNotifySwitch {where} />'].map((text) =>
+			layout.indexOf(text)
 		);
 		assert.ok(order.every((index) => index > 0), JSON.stringify(order));
 		assert.deepEqual([...order].sort((a, b) => a - b), order);
-		assert.match(source, /triggerLabel="Account: \{name\}"/);
-		assert.match(source, /triggerClass=\{cn\(buttonVariants\(\{ variant: 'ghost', size: 'icon' \}\), 'size-11 shrink-0 sm:hidden'\)\}/);
-		assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b|rgb\(|oklch\(/);
+		assert.match(layout, /extra=\{accountExtra\} \{theme\} onsignout=\{signOut\}/);
+		// In the sheet the desktop row is a 48 px sheet row with a switch, after a rule.
+		const row = read('src/lib/components/DesktopNotifySwitch.svelte');
+		assert.match(row, /\{:else if view\.shown\}\s*<div class=\{SHEET_RULE\}><\/div>[\s\S]*<label data-desktop-notify="switch" class=\{SHEET_ROW\}>[\s\S]*<Switch /);
 	});
 });
 
@@ -108,31 +109,28 @@ describe('one sticky header row (§3.2)', () => {
 		return render(RootLayout, {
 			props: {
 				children,
-				data: { user, orgs: [], projects: [], theme: 'system' as const, timeZone: 'UTC', whatsNew: user ? { version: '0.2.55' } : null }
+				data: { user, orgs: [], projects: [], timeZone: 'UTC', whatsNew: user ? { version: '0.2.55' } : null }
 			}
 		}).body;
 	};
 
-	test('signed in: the header sticks below sm; the wide account block and theme switch hide there; the avatar opens the sheet', () => {
+	test("signed in: the kit's header sticks below sm with the mark; the avatar opens the account sheet there", () => {
 		const html = layout({ id: USER.id, name: USER.name, avatarUrl: null });
-		const header = /<header data-phone-header="app" class="([^"]*)"/.exec(html)?.[1] ?? '';
+		const header = /<header class="([^"]*)" data-slot="app-shell-header"/.exec(html)?.[1] ?? '';
 		for (const want of ['max-sm:sticky', 'max-sm:top-0', 'max-sm:z-30', 'max-sm:border-b', 'bg-background'])
 			assert.ok(header.split(' ').includes(want), `${want} in ${header}`);
-		assert.match(html, new RegExp(`<button[^>]*aria-label="Account: ${USER.name}"`));
+		assert.match(html, new RegExp(`<button[^>]*class="[^"]*size-11 shrink-0 sm:hidden"[^>]*aria-label="Account: ${USER.name}"`));
 		assert.match(html, /<img src="\/brand\/favicon\.svg" alt="" class="size-7 md:hidden"\/?>/);
-		// Below md the wide header keeps the mark and shows Sign out as an icon, so the names have room from 640 px.
-		assert.match(html, /<span class="max-md:sr-only">Sign out<\/span>/);
-		assert.match(html, /<div class="flex min-w-0 max-w-full items-center gap-2 max-sm:hidden sm:order-2">/);
-		assert.match(html, /<div class="sm:order-1 max-sm:hidden">/);
+		// From sm the account dropdown holds Sign out; there is no separate Sign out button in the header.
+		assert.match(html, /<div class="max-sm:hidden" data-slot="account-menu">/);
+		assert.equal(html.includes('>Sign out<'), false);
 	});
 
-	test('signed out: no sticky row, the lockup and the theme switch stay', () => {
+	test('signed out: the lockup and the theme switch, no avatar', () => {
 		const html = layout(null);
-		const header = /<header data-phone-header="signed-out" class="([^"]*)"/.exec(html)?.[1] ?? '';
-		assert.equal(header.includes('sticky'), false, header);
 		assert.equal(html.includes('/brand/favicon.svg" alt="" class="size-7'), false);
 		assert.equal(html.includes('aria-label="Account:'), false);
-		assert.match(html, /data-slot="toggle-group"/);
+		assert.match(html, /data-slot="theme-switch"/);
 	});
 });
 
@@ -161,8 +159,7 @@ describe('control sizes and tabs (§3.4, §3.5)', () => {
 		assert.equal(stripScrollBy(strip, { left: -40, right: 60 }), -56);
 	});
 
-	test('the wide header fits from 640 px: the org and project names shrink and the theme labels wait for lg', () => {
+	test('the wide header fits from 640 px: the org and project names shrink', () => {
 		assert.match(read('src/lib/components/HeaderNav.svelte'), /const trigger = cn\(buttonVariants\(\{ variant: 'ghost', size: 'sm' \}\), 'max-w-48 min-w-0 shrink font-normal max-sm:h-11'\);/);
-		assert.match(read('src/lib/components/ThemeSwitch.svelte'), /<span class="max-lg:hidden">\{choice\.label\}<\/span>/);
 	});
 });

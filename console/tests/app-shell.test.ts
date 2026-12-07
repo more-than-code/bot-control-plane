@@ -19,7 +19,7 @@ import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const APP_HTML = readFileSync(join(root, 'src/app.html'), 'utf8');
 const NOINDEX = '<meta name="robots" content="noindex" />';
-const LAYOUT = { user: null, orgs: [], projects: [], theme: 'system' as const, timeZone: 'UTC', whatsNew: null };
+const LAYOUT = { user: null, orgs: [], projects: [], timeZone: 'UTC', whatsNew: null };
 
 function hrefs(html: string): string[] {
 	return [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => m[1] ?? '');
@@ -69,7 +69,6 @@ describe('app shell without the public site', () => {
 			user: { id: string; name: string; avatarUrl: string | null };
 			orgs: Array<{ id: string; role: string }>;
 			projects: Array<{ id: string; org_id: string; role: string }>;
-			theme: string;
 			whatsNew: { version: string | null };
 		};
 		assert.deepEqual(calls.map((call) => [call.method, call.url.origin, call.url.pathname, call.authorization]), [
@@ -78,7 +77,7 @@ describe('app shell without the public site', () => {
 		assert.equal(data.user.name, 'Ada');
 		assert.equal(data.orgs[0]?.role, 'owner');
 		assert.equal(data.projects[0]?.role, 'owner');
-		assert.equal(data.theme, 'system');
+		assert.equal('theme' in data, false);
 		assert.match(data.whatsNew.version ?? '', /^\d+\.\d+\.\d+$/);
 	});
 
@@ -95,10 +94,9 @@ describe('app shell without the public site', () => {
 
 	test('the page keeps noindex and sets the theme before paint from a static script', () => {
 		assert.ok(APP_HTML.includes(NOINDEX));
-		assert.ok(APP_HTML.includes('<script src="%sveltekit.assets%/theme-init.js"></script>'));
+		assert.ok(APP_HTML.includes('<script src="%sveltekit.assets%/theme-init.js" data-key="deploybot.theme"></script>'));
 		assert.equal(APP_HTML.includes('nonce'), false);
 		const init = readFileSync(join(root, 'static/theme-init.js'), 'utf8');
-		assert.match(init, /bot_ui_theme=\(system\|light\|dark\)/);
 		assert.match(init, /prefers-color-scheme: dark/);
 	});
 

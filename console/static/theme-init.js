@@ -1,17 +1,20 @@
-// The theme before the first paint (spec-console-embedded D6, §12 A8). bot_ui_theme is system, light or dark; any
-// other value, or none, is system. System follows the OS while the choice stays system.
+// The saved theme before the first paint, the same for every product console. Copy this file into
+// the console's static/ and load it in app.html's <head>, naming the product's localStorage key:
+//   <script src="%sveltekit.assets%/theme-init.js" data-key="product.theme"></script>
+// An external file, so the CSP needs no hash. Same rule as the kit's parseTheme and applyTheme:
+// "light" or "dark" (any case, trimmed) wins; anything else is system, which follows the OS.
+// After start-up the kit's createTheme takes over, including following the OS.
 (function () {
 	var root = document.documentElement;
-	var match = /(?:^|;\s*)bot_ui_theme=(system|light|dark)(?:;|$)/.exec(document.cookie);
-	var theme = match ? match[1] : 'system';
-	if (theme === 'dark') root.classList.add('dark');
-	if (theme === 'system') root.setAttribute('data-theme', 'system');
-	var media = window.matchMedia('(prefers-color-scheme: dark)');
-	function apply() {
-		if (root.getAttribute('data-theme') === 'system') {
-			root.classList.toggle('dark', media.matches);
-		}
-	}
-	apply();
-	media.addEventListener('change', apply);
+	var script = document.currentScript;
+	var key = script && script.getAttribute("data-key");
+	var choice = "system";
+	try {
+		var saved = key ? (localStorage.getItem(key) || "").trim().toLowerCase() : "";
+		if (saved === "light" || saved === "dark") choice = saved;
+	} catch (e) {}
+	var systemDark = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+	var dark = choice === "dark" || (choice === "system" && systemDark);
+	root.classList.toggle("dark", dark);
+	root.style.colorScheme = dark ? "dark" : "light";
 })();

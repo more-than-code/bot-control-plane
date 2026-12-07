@@ -8,6 +8,6 @@
 <DropdownMenu.Root open={true}>
 	<DropdownMenu.Trigger>Account</DropdownMenu.Trigger>
 	<DropdownMenu.Content portalProps={{ disabled: true }} forceMount>
-		<DesktopNotifySwitch />
+		<DesktopNotifySwitch where="menu" />
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

@@ -1,12 +1,11 @@
 import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 import { apiCall, isSignedOut } from '$lib/api';
-import { avatarSrc } from '$lib/avatar';
+import { avatarSrc } from '@more-than-code/product-kit-web/account-menu';
 import { latestVersion } from '$lib/changelog-entries';
 import { readCookie } from '$lib/cookies';
 import { signinLocation } from '$lib/safe-next';
 import { parseMe } from '$lib/shape';
 import type { Org, Project } from '$lib/api-types';
-import { savedTheme, type ThemeChoice } from '$lib/theme';
 import { parseTimeZone, systemTimeZone, TIME_ZONE_COOKIE } from '$lib/time-zone';
 import type { LayoutLoad } from './$types';
 
@@ -18,7 +17,6 @@ export type ShellData = {
 	user: { id: string; name: string; avatarUrl: string | null } | null;
 	orgs: Array<{ id: string; name: string; role: Org['role'] }>;
 	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role'] }>;
-	theme: ThemeChoice;
 	timeZone: string;
 	whatsNew: { version: string | null } | null;
 	/** The enrol server URL from `/v1/me` (api-v1 v1.71), checked by `acceptedServerUrl`; null when absent. */
@@ -36,9 +34,8 @@ export function isPublicPage(pathname: string): boolean {
  * The path is read untracked, so a navigation does not read `/v1/me` again; `invalidateAll` does.
  */
 export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {
-	const theme = savedTheme();
 	const timeZone = parseTimeZone(readCookie(TIME_ZONE_COOKIE)) ?? systemTimeZone();
-	const signedOut: ShellData = { user: null, orgs: [], projects: [], theme, timeZone, whatsNew: null, agentServerUrl: null };
+	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null };
 	const path = untrack(() => url.pathname);
 	const pageUrl = untrack(() => new URL(url.href));
 	let me: ReturnType<typeof parseMe>;
@@ -65,5 +62,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		role: project.role
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, theme, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl };
 };
