@@ -7,7 +7,7 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
@@ -564,7 +564,7 @@
 			</Label>
 			{#if noticeText}
 				<div bind:this={noticeEl} tabindex="-1" class="max-w-full min-w-0 focus-visible:ring-3 focus-visible:ring-ring break-words">
-					<Notice kind={infoNotice ? 'info' : 'error'}>{noticeText}</Notice>
+					<Notice tone={infoNotice ? 'info' : 'error'}>{noticeText}</Notice>
 				</div>
 			{/if}
 			{#if result?.outcome}
@@ -633,7 +633,7 @@
 				<Input type="hidden" name="confirm_kind" value={result.confirmKind} />
 				<Input type="hidden" name="idempotency_key" value={confirmKey} />
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind="info">{result.confirmation.plan}</Notice>
+					<Notice tone="info">{result.confirmation.plan}</Notice>
 				</div>
 				<div>
 					<Button type="submit" disabled={busy || submitting}>Confirm</Button>
@@ -653,7 +653,7 @@
 						<p class="text-muted-foreground text-sm" role="status">Loading log…</p>
 					{:else if logView?.message}
 						<div class="max-w-full min-w-0 break-words">
-							<Notice kind="error">{logView.message}</Notice>
+							<Notice tone="error">{logView.message}</Notice>
 						</div>
 					{:else if logView?.deploy}
 						<p class="flex flex-wrap items-center gap-2 text-sm" role="status">
@@ -685,12 +685,12 @@
 			{:else}
 			{#if logMissing}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind="info">{DEPLOY_NOT_FOUND}</Notice>
+					<Notice tone="info">{DEPLOY_NOT_FOUND}</Notice>
 				</div>
 			{/if}
 			{#if historyError}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind="error">{historyError}</Notice>
+					<Notice tone="error">{historyError}</Notice>
 				</div>
 			{/if}
 			{#if historyError || historyPending || (result?.message && result.history == null && !historyReady)}

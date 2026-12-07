@@ -3,11 +3,11 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import CopyButton from '$lib/components/CopyButton.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import FormDialog from '$lib/components/FormDialog.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Invite, InviteRole, Member } from '$lib/api-types';
 	import AddMemberForm from './AddMemberForm.svelte';
 	import { formDialogOutcome, nextFormDialog, nextInviteSecret, type DialogOutcome } from '$lib/dialog-open';
@@ -16,7 +16,7 @@
 	import { toastMemberAdded } from '$lib/success-toast';
 	import Link from '@lucide/svelte/icons/link';
 	import UserCog from '@lucide/svelte/icons/user-cog';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -135,7 +135,7 @@
 </script>
 
 {#if message}
-	<Notice kind="error">{message}</Notice>
+	<Notice tone="error">{message}</Notice>
 {/if}
 {#if omitted > 0}
 	<p class="text-muted-foreground mb-2 text-sm">{omitted} more {omitted === 1 ? 'row' : 'rows'} left out.</p>
@@ -241,7 +241,7 @@
 						}}
 					>
 						{#if inviteMessage}
-							<Notice kind="error">{inviteMessage}</Notice>
+							<Notice tone="error">{inviteMessage}</Notice>
 						{/if}
 						<div class="grid gap-1.5">
 							<Label for="invite-role">Role</Label>
@@ -292,7 +292,7 @@
 	</div>
 
 	{#if invitesMessage}
-		<Notice kind="error">{invitesMessage}</Notice>
+		<Notice tone="error">{invitesMessage}</Notice>
 	{/if}
 	{#if invitesOmitted > 0}
 		<p class="text-muted-foreground mb-2 text-sm">{invitesOmitted} more {invitesOmitted === 1 ? 'row' : 'rows'} left out.</p>

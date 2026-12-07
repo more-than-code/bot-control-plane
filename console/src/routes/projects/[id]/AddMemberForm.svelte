@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$lib/forms';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -41,7 +41,7 @@
 >
 	{#if error}
 		<div id="add-member-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice kind="error">{error}</Notice>
+			<Notice tone="error">{error}</Notice>
 		</div>
 	{/if}
 	<Label class="grid gap-1.5" for="member-email">

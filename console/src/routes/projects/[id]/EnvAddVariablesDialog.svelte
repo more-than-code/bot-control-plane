@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { nextFormDialog } from '$lib/dialog-open';
@@ -284,7 +284,7 @@
 						{/if}
 						{#if view.draft.error}
 							<div id={id('add-error')} tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-								<Notice kind="error">{addErrorText(view.draft)}</Notice>
+								<Notice tone="error">{addErrorText(view.draft)}</Notice>
 							</div>
 						{/if}
 					</form>
@@ -324,7 +324,7 @@
 						{/if}
 						{#if view.pasteError}
 							<div id={id('merge-error')} tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-								<Notice kind="error">{view.pasteError}</Notice>
+								<Notice tone="error">{view.pasteError}</Notice>
 							</div>
 						{/if}
 					</form>

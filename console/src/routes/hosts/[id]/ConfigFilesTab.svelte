@@ -14,8 +14,8 @@
 	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -220,9 +220,9 @@
 </p>
 
 {#if !files.available}
-	<Notice kind="info">Config files are not available for this host: it does not belong to an organization.</Notice>
+	<Notice tone="info">Config files are not available for this host: it does not belong to an organization.</Notice>
 {:else if files.message}
-	<Notice kind="error">{files.message}</Notice>
+	<Notice tone="error">{files.message}</Notice>
 {:else if files.items.length === 0}
 	<p class="text-muted-foreground text-sm">
 		This host declares no config files. Its runner.toml has no host_files lines, or its bot-agent is older than the release
@@ -279,7 +279,7 @@
 		{/snippet}
 	</DataTable>
 	{#if files.notFound}
-		<Notice kind="info">This host has no config file by that name.</Notice>
+		<Notice tone="info">This host has no config file by that name.</Notice>
 	{/if}
 {/if}
 
@@ -294,31 +294,31 @@
 		</div>
 		<div id={FILES_ERROR_ID} tabindex="-1" class="outline-none">
 			{#if selected.message}
-				<Notice kind="error">{selected.message}</Notice>
+				<Notice tone="error">{selected.message}</Notice>
 			{/if}
 			{#if pageMessage}
-				<Notice kind="error">{pageMessage}</Notice>
+				<Notice tone="error">{pageMessage}</Notice>
 			{/if}
 			{#if result.saved && result.saved.name === file.name && !pageMessage}
-				<Notice kind="success">Saved v{result.saved.version}. Apply it to put it on the host.</Notice>
+				<Notice tone="success">Saved v{result.saved.version}. Apply it to put it on the host.</Notice>
 			{/if}
 		</div>
 
 		<!-- One live region for the apply: its progress, then its outcome. -->
 		<div aria-live="polite" aria-atomic="true" data-apply-status>
 			{#if busyHere}
-				<Notice kind="info">{applyProgressText(file.unit)}</Notice>
+				<Notice tone="info">{applyProgressText(file.unit)}</Notice>
 			{:else if shownOutcome?.apply?.busy}
-				<Notice kind="info">{WORKER_BUSY_TEXT}</Notice>
+				<Notice tone="info">{WORKER_BUSY_TEXT}</Notice>
 			{:else if shownOutcome?.apply?.result}
 				{@const outcome = applyOutcomeMessage(shownOutcome.apply.version, shownOutcome.apply.result)}
-				<Notice kind={outcome.kind}>
+				<Notice tone={outcome.kind}>
 					<span data-apply-outcome={shownOutcome.apply.result.outcome}
 						>{#each outcome.parts as part, index (index)}{#if part.mono}<code class="font-mono">{part.text}</code>{:else}{part.text}{/if}{/each}</span
 					>
 				</Notice>
 			{:else if shownOutcome?.message}
-				<Notice kind="error">{shownOutcome.message}</Notice>
+				<Notice tone="error">{shownOutcome.message}</Notice>
 			{/if}
 		</div>
 		<!-- Outside the live region's branches, so it does not vanish while the note changes. -->

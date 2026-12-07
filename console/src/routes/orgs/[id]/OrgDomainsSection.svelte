@@ -6,10 +6,10 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { tick } from 'svelte';
-	import CopyButton from '$lib/components/CopyButton.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import FormDialog from '$lib/components/FormDialog.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { OrgDomain, Project } from '$lib/api-types';
 	import { assignmentText, domainStatusBadge, type DomainPlan } from '$lib/edge-routes';
@@ -177,7 +177,7 @@
 							}}
 					>
 						{#if addMessage}
-							<div class="max-w-full min-w-0 break-words"><Notice kind="error">{addMessage}</Notice></div>
+							<div class="max-w-full min-w-0 break-words"><Notice tone="error">{addMessage}</Notice></div>
 						{/if}
 						<Label class="grid gap-1.5" for="add-domain-name">
 							Domain
@@ -194,7 +194,7 @@
 	</Card.Header>
 	<Card.Content class="grid gap-4">
 		{#if message}
-			<Notice kind="error">{message}</Notice>
+			<Notice tone="error">{message}</Notice>
 		{:else if domains.length === 0}
 			<p class="text-muted-foreground text-sm">No domains yet.</p>
 		{/if}
@@ -213,12 +213,12 @@
 					</div>
 					{#if rowMessageId === domain.id && rowMessage}
 						<div id={errorId(domain.id)} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring">
-							<Notice kind="error">{rowMessage}</Notice>
+							<Notice tone="error">{rowMessage}</Notice>
 						</div>
 					{/if}
 					{#if status === 'lapsed'}
 						<div class="max-w-full min-w-0 break-words">
-							<Notice kind="info">
+							<Notice tone="info">
 								The TXT record was not found for 7 days. Routes under this domain keep serving, but no new route is accepted. Add the record again and verify.
 							</Notice>
 						</div>
@@ -302,7 +302,7 @@
 			<AlertDialog.Description class="break-words whitespace-pre-line" data-domain-plan>{plan?.plan ?? ''}</AlertDialog.Description>
 		</AlertDialog.Header>
 		{#if planMessage}
-			<div class="max-w-full min-w-0 break-words" data-domain-plan-error><Notice kind="error">{planMessage}</Notice></div>
+			<div class="max-w-full min-w-0 break-words" data-domain-plan-error><Notice tone="error">{planMessage}</Notice></div>
 		{/if}
 		{#if plan}
 			<form method="POST" action={actionUrlFrom(page.url, 'confirmDomainDelete')} use:enhance={confirmEnhance}>

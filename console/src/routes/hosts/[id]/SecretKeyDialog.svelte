@@ -2,8 +2,8 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { onMount } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { secretKeyProblem, secretValueProblem } from '$lib/host-files';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -72,7 +72,7 @@
 		</Dialog.Header>
 		<form class="grid gap-3" autocomplete="off" onsubmit={submit}>
 			{#if message}
-				<Notice kind="error">{message}</Notice>
+				<Notice tone="error">{message}</Notice>
 			{/if}
 			{#if !key}
 				<Label class="grid gap-1.5">

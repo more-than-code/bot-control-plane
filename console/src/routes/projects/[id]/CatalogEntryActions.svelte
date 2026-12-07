@@ -4,10 +4,10 @@
 	import { untrack } from 'svelte';
 	import type { CatalogEntry, Host } from '$lib/api-types';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import RowMenu from '$lib/components/RowMenu.svelte';
+	import { RowMenu } from '@more-than-code/product-kit-web/row-menu';
 	import { CATALOG_CELL } from '$lib/catalog-copies';
 	import type { CatalogEditorState, ImageDeployState, ImageEditorState } from '$lib/project-action';
-	import { catalogEntryMenuId, entryMenuItems, type MenuKey } from '$lib/row-menu';
+	import { catalogEntryMenuId, entryMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
 	import { actionUrlFrom } from '$lib/url';
 	import CatalogDeployDialog from './CatalogDeployDialog.svelte';
 	import CatalogEntryDialog from './CatalogEntryDialog.svelte';
@@ -211,8 +211,8 @@
 		id={menuId}
 		label="More actions for {entry.name}"
 		subject={entry.name}
-		items={menuItems}
-		onSelect={onMenu}
+		items={rowMenuItems(menuItems, onMenu)}
+		keepSlot
 	/>
 	{#if showVersions && versionsImage}
 		<ImageVersionsDialog

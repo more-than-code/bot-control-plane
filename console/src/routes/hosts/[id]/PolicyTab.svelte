@@ -10,8 +10,8 @@
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -133,11 +133,11 @@
 	</p>
 	{#if formMessage}
 		<div id={POLICY_ERROR_ID} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice kind="error">{formMessage}</Notice>
+			<Notice tone="error">{formMessage}</Notice>
 		</div>
 	{/if}
 	{#if tab.message}
-		<Notice kind="error">{tab.message}</Notice>
+		<Notice tone="error">{tab.message}</Notice>
 	{:else if policy && (!policy.managed || !policy.policy_hash)}
 		<div class="grid min-w-0 gap-2" data-policy-unmanaged>
 			<p class="text-sm">
@@ -164,7 +164,7 @@
 			</div>
 		{/if}
 		{#if dropped > 0}
-			<Notice kind="info">The link asked for {dropped} {dropped === 1 ? 'change that is' : 'changes that are'} not valid; {dropped === 1 ? 'it was' : 'they were'} left out.</Notice>
+			<Notice tone="info">The link asked for {dropped} {dropped === 1 ? 'change that is' : 'changes that are'} not valid; {dropped === 1 ? 'it was' : 'they were'} left out.</Notice>
 		{/if}
 
 		<fieldset class="grid min-w-0 gap-4" disabled={running}>

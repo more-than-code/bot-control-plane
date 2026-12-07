@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Host } from '$lib/api-types';
-	import RowMenu from '$lib/components/RowMenu.svelte';
+	import { RowMenu } from '@more-than-code/product-kit-web/row-menu';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { programRunBlockReason } from '$lib/catalog';
 	import { CATALOG_CELL, NOT_STARTED, SERVICES_CELL } from '$lib/catalog-copies';
 	import type { CatalogRunState } from '$lib/project-action';
-	import { copyMenuItems, type MenuKey } from '$lib/row-menu';
+	import { copyMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
 	import { serviceControls, type ServiceEntryRef } from '$lib/service-actions';
 	import ServiceRowActions from './ServiceRowActions.svelte';
 
@@ -81,5 +81,5 @@
 </tr>
 
 {#snippet menu()}
-	<RowMenu id={menuId} label="More actions for {entry} on {host.name}" subject="{entry} on {host.name}" {items} onSelect={onMenu} />
+	<RowMenu id={menuId} label="More actions for {entry} on {host.name}" subject="{entry} on {host.name}" items={rowMenuItems(items, onMenu)} keepSlot />
 {/snippet}

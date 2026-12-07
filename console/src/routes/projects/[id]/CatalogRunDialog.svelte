@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import { focusFallbackAfterClose } from '$lib/dialog-open';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { flightFocusReturn } from '$lib/catalog-flight';
 	import type { CatalogRunKind, CatalogRunState } from '$lib/project-action';
 	import { RUN_ICON, RUN_LABEL, runResultTitle, shownOnOpen } from '$lib/run-actions';

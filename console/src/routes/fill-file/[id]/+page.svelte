@@ -2,8 +2,8 @@
 	import { enhance } from '$lib/forms';
 	import { tick } from 'svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
@@ -99,16 +99,16 @@
 <div id="fill-result" tabindex="-1" class="grid gap-2 outline-none">
 	{#if message}
 		<div id="fill-error">
-			<Notice kind="error">{message}</Notice>
+			<Notice tone="error">{message}</Notice>
 		</div>
 	{/if}
 	{#if problem}
-		<Notice kind="info">{problem}</Notice>
+		<Notice tone="info">{problem}</Notice>
 	{/if}
 	{#if saved}
-		<Notice kind="success">{FILE_FILL_TEXT.saved}</Notice>
+		<Notice tone="success">{FILE_FILL_TEXT.saved}</Notice>
 	{:else if declined}
-		<Notice kind="info">{FILE_FILL_TEXT.declined}</Notice>
+		<Notice tone="info">{FILE_FILL_TEXT.declined}</Notice>
 	{/if}
 </div>
 
@@ -174,7 +174,7 @@
 			{/if}
 			{#if pick.error}
 				<div id="fill-pick-error">
-					<Notice kind="error">{pick.error}</Notice>
+					<Notice tone="error">{pick.error}</Notice>
 				</div>
 			{/if}
 		</div>

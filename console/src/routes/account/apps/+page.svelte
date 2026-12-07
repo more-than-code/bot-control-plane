@@ -2,9 +2,9 @@
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import type { Grant } from '$lib/api-types';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
@@ -28,10 +28,10 @@
 
 <PageHeader title="Connected apps" />
 {#if form?.message || data.message}
-	<Notice kind="error">{form?.message ?? data.message}</Notice>
+	<Notice tone="error">{form?.message ?? data.message}</Notice>
 {/if}
 {#if data.grants.length === 0 && !data.message}
-	<Notice kind="info">No connected apps.</Notice>
+	<Notice tone="info">No connected apps.</Notice>
 {:else if data.grants.length > 0}
 	<h2 class="sr-only">Connected apps</h2>
 	<DataTable

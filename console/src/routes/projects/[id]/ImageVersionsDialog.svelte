@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -146,14 +146,14 @@
 		<div class="grid min-w-0 gap-3">
 			{#if failure}
 				<div id={noticeId} tabindex="-1" class="max-w-full min-w-0 break-words">
-					<Notice kind="error">{failure}</Notice>
+					<Notice tone="error">{failure}</Notice>
 				</div>
 			{/if}
 			{#if view.state === 'loading'}
 				<p class="text-muted-foreground text-sm">Loading…</p>
 			{:else if view.state === 'failed'}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind="error">{view.message}</Notice>
+					<Notice tone="error">{view.message}</Notice>
 				</div>
 			{:else}
 				{#if view.list.can_delete_reason}

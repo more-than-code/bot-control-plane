@@ -7,7 +7,7 @@
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -478,16 +478,16 @@
 </script>
 
 {#if message}
-	<Notice kind="error">{message}</Notice>
+	<Notice tone="error">{message}</Notice>
 {/if}
 {#if copiesMessage}
-	<Notice kind={copiesMessage === COPIES_CAPPED_NOTE ? 'info' : 'error'}>{copiesMessage}</Notice>
+	<Notice tone={copiesMessage === COPIES_CAPPED_NOTE ? 'info' : 'error'}>{copiesMessage}</Notice>
 {/if}
 {#if hostNotice}
-	<Notice kind="error">{hostNotice}</Notice>
+	<Notice tone="error">{hostNotice}</Notice>
 {/if}
 {#if statusCapped}
-	<Notice kind="info">{STATUS_CAPPED_NOTE}</Notice>
+	<Notice tone="info">{STATUS_CAPPED_NOTE}</Notice>
 {/if}
 <p class="sr-only" role="status" data-states-note>{statesNote}</p>
 {#if logsMissing}

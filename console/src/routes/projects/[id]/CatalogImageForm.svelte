@@ -13,7 +13,7 @@
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import Textarea from '$lib/components/Textarea.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Host, ImageEntry } from '$lib/api-types';
 	import { addNetworkByName, networkChoices, networksLimitText, openSharedNetworks, toggleNetwork } from '$lib/catalog';
 	import {
@@ -423,7 +423,7 @@
 		{#snippet fieldNotice(name: string)}
 			{#if message && field === name}
 				<div id="{fieldId}-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-					<Notice kind="error">{message}</Notice>
+					<Notice tone="error">{message}</Notice>
 				</div>
 			{/if}
 		{/snippet}
@@ -487,7 +487,7 @@
 			</div>
 			{#if pasteNote}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind="error">{pasteNote}</Notice>
+					<Notice tone="error">{pasteNote}</Notice>
 				</div>
 			{/if}
 			{#if unsupported.length > 0}
@@ -618,7 +618,7 @@
 			{#if filesStatus === 'loading'}
 				<p class="text-muted-foreground text-sm">Loading files…</p>
 			{:else if filesStatus === 'error'}
-				<Notice kind="error">{filesMessage ?? 'Files could not be loaded.'}</Notice>
+				<Notice tone="error">{filesMessage ?? 'Files could not be loaded.'}</Notice>
 				{#if retryFiles}
 					<Button type="button" variant="outline" onclick={retryFiles}>Retry</Button>
 				{/if}
@@ -994,7 +994,7 @@
 		</div>
 		{#if message && field == null}
 			<div id="{fieldId}-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-				<Notice kind="error">{message}</Notice>
+				<Notice tone="error">{message}</Notice>
 			</div>
 		{/if}
 	</div>

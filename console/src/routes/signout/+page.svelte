@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import LogOut from '@lucide/svelte/icons/log-out';
 </script>

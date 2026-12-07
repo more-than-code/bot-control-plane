@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { Button } from '@more-than-code/product-kit-web/button';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 </script>
 
 <svelte:head>

@@ -2,7 +2,7 @@
 	import { enhance } from '$lib/forms';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { focusFallbackAfterClose, formDialogOutcome, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -112,7 +112,7 @@
 			}}
 		>
 			{#if shownMessage}
-				<Notice kind="error">{shownMessage}</Notice>
+				<Notice tone="error">{shownMessage}</Notice>
 			{/if}
 			{#if orgs.length === 1}
 				<Input type="hidden" name="org_id" value={orgId} />

@@ -88,8 +88,8 @@ describe('success toasts', () => {
 			'src/routes/projects/[id]/MembersSection.svelte'
 		]) {
 			const source = read(file);
-			assert.equal(source.includes('kind="success"'), false, file);
-			assert.equal(source.includes('<Notice kind="error">'), true, file);
+			assert.equal(source.includes('tone="success"'), false, file);
+			assert.equal(source.includes('<Notice tone="error">'), true, file);
 		}
 	});
 });

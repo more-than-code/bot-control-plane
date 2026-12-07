@@ -2,7 +2,7 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import { untrack } from 'svelte';
 	import RenameForm from '$lib/components/RenameForm.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { focusFallbackAfterClose, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 

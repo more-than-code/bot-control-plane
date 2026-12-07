@@ -6,7 +6,7 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { Host } from '$lib/api-types';
 	import type { AccessActionData } from '$lib/host-access';
@@ -64,12 +64,12 @@
 </script>
 
 {#if message}
-	<Notice kind="error">{message}</Notice>
+	<Notice tone="error">{message}</Notice>
 {/if}
 {#if accessFailure}
 	<div id={leaveFailureId} tabindex="-1" class="mb-4 grid gap-2 rounded-md focus-visible:ring-3 focus-visible:ring-ring">
 		{#if conflictHost}
-			<Notice kind="error">This project still has services on {conflictHost.name}. Move them to the organization and leave?</Notice>
+			<Notice tone="error">This project still has services on {conflictHost.name}. Move them to the organization and leave?</Notice>
 			<div>
 				<ConfirmAction
 					id="leave-reassign-{conflictHost.id}"
@@ -85,7 +85,7 @@
 				/>
 			</div>
 		{:else}
-			<Notice kind="error">{accessFailure.message}</Notice>
+			<Notice tone="error">{accessFailure.message}</Notice>
 		{/if}
 	</div>
 {/if}

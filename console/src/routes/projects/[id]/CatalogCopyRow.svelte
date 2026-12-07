@@ -3,9 +3,10 @@
 	import { page } from '$app/state';
 	import Fingerprint from '@lucide/svelte/icons/fingerprint';
 	import type { ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
-	import CopyButton from '$lib/components/CopyButton.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CutText from '$lib/components/CutText.svelte';
-	import { COPY_FAILED_NOTE, COPY_FAILURE_MS, COPIED_NOTE, copyText, shownDigestFailure } from '$lib/copy-text';
+	import { COPY_FAILED_NOTE, COPY_FAILURE_MS, shownDigestFailure } from '$lib/copy-failure';
+	import { copyText } from '@more-than-code/product-kit-web/copy-button';
 	import { canEditHealthChecks } from '$lib/health-checks';
 	import { serviceDomId } from '$lib/host-view';
 	import type { CatalogRunState } from '$lib/project-action';
@@ -23,9 +24,9 @@
 		SERVICES_CELL,
 		type CopyState
 	} from '$lib/catalog-copies';
-	import RowMenu from '$lib/components/RowMenu.svelte';
+	import { RowMenu } from '@more-than-code/product-kit-web/row-menu';
 	import { shortDigest } from '$lib/image-spec';
-	import { copyMenuItems, type MenuKey } from '$lib/row-menu';
+	import { copyMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
 	import { UNREAD_HEALTH_CHECKS } from '$lib/health-checks';
 	import { actionUrlFrom } from '$lib/url';
 	import HealthChecks from './HealthChecks.svelte';
@@ -163,7 +164,7 @@
 		if (key === 'digest') {
 			if (digest == null) return;
 			const value = digest;
-			void copyText(value, (text) => navigator.clipboard.writeText(text)).then((note) => onDigestResult(value, note));
+			void copyText(value).then((copied) => onDigestResult(value, copied));
 			return;
 		}
 		requests[key] += 1;
@@ -172,9 +173,8 @@
 	type DigestFailure = { value: string; failedAt: number };
 	let digestFailure = $state<DigestFailure | null>(null);
 
-	function onDigestResult(value: string, note: string) {
-		if (note === COPIED_NOTE) digestFailure = null;
-		else if (note === COPY_FAILED_NOTE) digestFailure = { value, failedAt: Date.now() };
+	function onDigestResult(value: string, copied: boolean) {
+		digestFailure = copied ? null : { value, failedAt: Date.now() };
 	}
 
 	$effect(() => {
@@ -256,7 +256,7 @@
 		{#if digest}
 			<span class="inline-flex items-center gap-1">
 				<span class="font-mono text-xs" data-digest>{short ?? digest}</span>
-				<CopyButton value={digest} label="Image digest {digest}" icon={Fingerprint} iconOnly onResult={(note) => onDigestResult(digest, note)} />
+				<CopyButton value={digest} label="Image digest {digest}" icon={Fingerprint} iconOnly onResult={(copied) => onDigestResult(digest, copied)} />
 			</span>
 		{/if}
 	</td>
@@ -287,8 +287,8 @@
 		label="More actions for {label} on {copy.host_name}"
 		subject="{label} on {copy.host_name}"
 		drop={[`${copy.catalog_entry ?? ''} on ${copy.host_name}`, label]}
-		items={menuItems}
-		onSelect={onMenu}
+		items={rowMenuItems(menuItems, onMenu)}
+		keepSlot
 	/>
 	{#if renameAllowed}
 		<RenameService

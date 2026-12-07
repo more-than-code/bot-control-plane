@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import type { Project } from '$lib/api-types';
 	import { tableUrl } from '$lib/table-url';
 	import { CELL_LINK } from '$lib/table-cells';
@@ -41,7 +41,7 @@
 	{/snippet}
 </PageHeader>
 {#if data.message}
-	<Notice kind="error">{data.message}</Notice>
+	<Notice tone="error">{data.message}</Notice>
 {/if}
 
 

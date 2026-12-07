@@ -7,7 +7,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { toastRoutesSaved } from '$lib/success-toast';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import type { CatalogEntry, EdgeRoute } from '$lib/api-types';
 	import {
@@ -285,10 +285,10 @@
 							</Button>
 						</div>
 						{#if editMessage}
-							<div class="max-w-full min-w-0 break-words" data-routes-error><Notice kind="error">{editMessage}</Notice></div>
+							<div class="max-w-full min-w-0 break-words" data-routes-error><Notice tone="error">{editMessage}</Notice></div>
 						{/if}
 						{#if plan}
-							<div class="max-w-full min-w-0 break-words whitespace-pre-line" data-routes-plan><Notice kind="info">{plan.plan}</Notice></div>
+							<div class="max-w-full min-w-0 break-words whitespace-pre-line" data-routes-plan><Notice tone="info">{plan.plan}</Notice></div>
 							{#if plan.expires_at}
 								<p class="text-muted-foreground text-sm" data-routes-plan-expiry>Confirm before <LocalTime iso={plan.expires_at} />.</p>
 							{/if}

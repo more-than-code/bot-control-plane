@@ -6,8 +6,8 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import FormDialog from '$lib/components/FormDialog.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { OrgMember } from '$lib/api-types';
 	import { toastMemberAdded } from '$lib/success-toast';
 	import { tableUrl } from '$lib/table-url';
@@ -68,7 +68,7 @@
 
 {#if message}
 	<div id={ORG_ERROR_ID} tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	</div>
 {/if}
 <p class="text-muted-foreground mb-4 text-sm">
@@ -172,7 +172,7 @@
 					}}
 				>
 					{#if addMemberMessage}
-						<Notice kind="error">{addMemberMessage}</Notice>
+						<Notice tone="error">{addMemberMessage}</Notice>
 					{/if}
 					<Label class="grid gap-1.5" for="org-member-email">
 						Email

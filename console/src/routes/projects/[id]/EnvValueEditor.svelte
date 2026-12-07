@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { EnvSetKey } from '$lib/api-types';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { editValueField } from './env-set-panel';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
@@ -74,7 +74,7 @@
 	{#if error}
 		<!-- Notice renders the shared alert role. -->
 		<div id={errorId} class="max-w-full min-w-0 break-words">
-			<Notice kind="error">{error}</Notice>
+			<Notice tone="error">{error}</Notice>
 		</div>
 	{/if}
 </div>

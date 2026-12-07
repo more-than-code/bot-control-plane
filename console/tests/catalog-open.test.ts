@@ -21,7 +21,8 @@ import {
 import { runtimeFromImageState } from '../src/lib/service-actions.ts';
 import { shownOnOpen } from '../src/lib/run-actions.ts';
 import type { ImageState } from '../src/lib/api-types.ts';
-import { copyMenuItems, entryMenuItems, menuOnWide } from '../src/lib/row-menu.ts';
+import { menuOnWide } from '@more-than-code/product-kit-web/row-menu';
+import { copyMenuItems, entryMenuItems } from '../src/lib/row-menu.ts';
 import { copyHost, copyRow, entryDetail, entryToggle, imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 import { PROJECT } from './harness.ts';
 

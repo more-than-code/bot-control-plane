@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import Network from '@lucide/svelte/icons/network';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -148,7 +148,7 @@
 		<div bind:this={resultEl} class="grid min-w-0 gap-3" aria-live="polite">
 			{#if message}
 				<div class="max-w-full min-w-0 break-words outline-none" tabindex="-1" data-snippet-error>
-					<Notice kind="error">{message}</Notice>
+					<Notice tone="error">{message}</Notice>
 				</div>
 			{:else if result}
 				<p class="text-sm break-words">{networkSnippetHeading(result)}</p>

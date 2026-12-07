@@ -3,8 +3,8 @@
 	import { tick } from 'svelte';
 	import Plug from '@lucide/svelte/icons/plug';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { CONNECT_TEXT, connectedText, replaceNote } from '$lib/connect-request';
 
@@ -49,16 +49,16 @@
 <PageHeader title="Connect GitHub" subtitle="An AI agent asked to connect GitHub for a project. Only you can approve it." />
 <div id="connect-result" tabindex="-1" class="grid gap-2 outline-none">
 	{#if message}
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	{/if}
 	{#if data.note && showButtons}
-		<Notice kind={data.note.kind}>{data.note.text}</Notice>
+		<Notice tone={data.note.kind}>{data.note.text}</Notice>
 	{/if}
 	{#if outcome}
-		<Notice kind={outcome.kind}>{outcome.text}</Notice>
+		<Notice tone={outcome.kind}>{outcome.text}</Notice>
 	{/if}
 	{#if declined}
-		<Notice kind="info">{CONNECT_TEXT.declinedNow}</Notice>
+		<Notice tone="info">{CONNECT_TEXT.declinedNow}</Notice>
 	{/if}
 </div>
 

@@ -5,7 +5,7 @@
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { secretOverrideNote, setConflictNotes, setOrderLine, type EnvOverrides } from '$lib/env-precedence';
 	import { isOwnPrivateRow, type KnownSet } from '$lib/image-spec';
 
@@ -99,7 +99,7 @@
 	{#if setsStatus === 'loading'}
 		<p class="text-muted-foreground text-sm">Loading env sets…</p>
 	{:else if setsStatus === 'error'}
-		<Notice kind="error">{setsMessage ?? 'Env sets could not be loaded.'}</Notice>
+		<Notice tone="error">{setsMessage ?? 'Env sets could not be loaded.'}</Notice>
 		{#if retrySets}
 			<Button type="button" variant="outline" onclick={retrySets}>Retry</Button>
 		{/if}
