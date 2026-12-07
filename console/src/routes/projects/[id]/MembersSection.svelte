@@ -115,11 +115,12 @@
 	});
 	const columns = $derived<Column<Member>[]>([
 		{ key: 'name', label: 'Name', class: 'whitespace-normal break-words' },
-		{ key: 'email', label: 'Email', class: 'whitespace-normal break-all' },
+		{ key: 'email', label: 'Email', class: 'whitespace-normal break-words' },
 		// Blank where the Access column's role select already shows it: a stacked phone row leaves the field out.
 		{ key: 'role', label: 'Role', value: (member) => (canAdmin && member.role !== 'owner' ? '' : member.role) },
 		{ key: 'joined', label: 'Joined' },
-		...(canAdmin ? [{ key: 'access', label: 'Access', class: 'whitespace-normal' }] : [])
+		// Blank for the owner, who has no controls: a stacked phone row leaves the field out.
+		...(canAdmin ? [{ key: 'access', label: 'Access', class: 'whitespace-normal', value: (member: Member) => (member.role === 'owner' ? '' : member.role) }] : [])
 	]);
 	const memberTable = tableUrl('members');
 	const inviteTable = tableUrl('invites');
@@ -164,7 +165,8 @@
 		{:else if column.key === 'joined'}
 			<LocalTime iso={member.created_at} />
 		{:else if member.role !== 'owner'}
-			<div class="flex flex-wrap items-end gap-2">
+			<!-- Inline below sm, so the stacked row's "Access" label sits beside the select. -->
+			<div class="flex flex-wrap items-end gap-2 max-sm:inline-flex max-sm:align-middle">
 				<form method="POST" action={actionUrlFrom(page.url, 'changeRole')} class="flex flex-wrap items-end gap-2" use:enhance>
 					<Input type="hidden" name="user_id" value={member.user_id} />
 					<Label class="sr-only" for="member-role-{member.user_id}">Role for {member.email}</Label>
