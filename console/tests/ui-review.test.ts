@@ -217,7 +217,7 @@ test('the service label uses a definite max width and its tooltip carries the co
 
 test('the edit form sits in its row and the add form in a dialog', () => {
 	const source = readRoute('EnvSetTable.svelte');
-	const eachAt = source.indexOf('{#each set.keys');
+	const eachAt = source.indexOf('{#snippet cell(item, column)}');
 	const editAt = source.indexOf("id={domId('edit-form', item.key)}");
 	assert.ok(eachAt > 0 && editAt > eachAt);
 	// The add form is no longer in the panel: it is the Add variables dialog's One variable tab.

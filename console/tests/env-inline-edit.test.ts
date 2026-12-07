@@ -80,10 +80,12 @@ function inputTag(html: string): string {
 }
 
 /** The markup of a row in edit state: one cell spanning Value, Kind and Actions. */
+/** The edited row's cells in the kit table's `cell` snippet: the Value cell's editor, then the Actions cell's form. */
 function editBlock(table: string): string {
-	const at = table.indexOf('{#if editingRow}');
-	assert.ok(at > 0, 'no edit block in the row');
-	return table.slice(at, table.indexOf('{:else}', at));
+	const value = table.indexOf("{:else if column.key === 'value' && editingRow}");
+	const actions = table.indexOf('{:else if editingRow}');
+	assert.ok(value > 0 && actions > value, 'no edit block in the row');
+	return table.slice(value, table.indexOf("{:else if column.key === 'value'}", value)) + table.slice(actions, table.indexOf('{:else}', actions));
 }
 
 describe('env-set inline edit and Add variable dialog', () => {
@@ -264,7 +266,8 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.equal(isCancelKey({ key: 'Enter' }), false);
 		assert.equal(isCancelKey({ key: 'Esc' }), false);
 		const table = source('EnvSetTable.svelte');
-		assert.match(table, /<Table\.Row onkeydown=\{editingRow \? onRowKeydown\(item\.key\) : undefined\}>/);
+		// The kit draws the row, so the editor's cell and the Save and Cancel cell each listen.
+		assert.equal(editBlock(table).match(/<div [^>]*role="presentation" onkeydown=\{onRowKeydown\(item\.key\)\}>/g)?.length, 2);
 		assert.equal(source('EnvValueEditor.svelte').includes('onkeydown'), false);
 		// T1: cancel focuses the row's Edit button.
 		const cancel = table.slice(table.indexOf('async function cancelEdit'), table.indexOf('function onRowKeydown'));
@@ -297,19 +300,14 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.match(save, /if \(free\) focusById\(focusAfterEditSave\(/);
 	});
 
-	test('an edited row spans Value, Kind and Actions, with Save and Cancel under the input on narrow screens', () => {
+	test('an edited row keeps its cells: the editor in Value, Save and Cancel in Actions, stacked by the kit on a phone', () => {
 		const table = source('EnvSetTable.svelte');
 		const block = editBlock(table);
-		// One cell replaces Value, Kind and Actions, so the row is no wider than the others at 375 px.
-		assert.match(block, /^\{#if editingRow\}\s*<!--[^>]*-->\s*<Table\.Cell colspan=\{3\} class="whitespace-normal">/);
-		assert.equal(block.match(/<Table\.Cell\b/g)?.length, 1);
-		assert.equal(block.includes('<Badge'), false);
-		// Narrow: a grid, the input first and the form with Save and Cancel below. sm: side by side.
-		assert.match(block, /<div class="grid gap-2 sm:flex sm:items-start">\s*<div class="min-w-0 sm:flex-1">\s*<EnvValueEditor\b[\s\S]*?\/>\s*<\/div>\s*<form\b/);
+		// No spanning cell: below 640 px the kit stacks the row, so Save and Cancel stay inside the box at 375 px.
+		assert.equal(table.includes('colspan'), false);
+		assert.match(block, /<EnvValueEditor\b[\s\S]*?formId=\{domId\('edit-form', item\.key\)\}/);
 		assert.ok(block.indexOf('<EnvValueEditor') < block.indexOf('<form'));
-		// The rows that are not edited keep their four cells.
-		const rest = table.slice(table.indexOf('{:else}', table.indexOf('{#if editingRow}')), table.indexOf('</Table.Row>\n\t\t\t{/each}'));
-		assert.equal(rest.match(/<Table\.Cell\b/g)?.length, 3);
+		assert.equal(block.includes('<Badge'), false);
 		// The input no longer forces 12rem on a phone.
 		assert.equal(source('EnvValueEditor.svelte').match(/class="min-w-40 sm:min-w-48( \{secretField\.maskClass\})?"/g)?.length, 2);
 	});
@@ -473,10 +471,10 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 		assert.match(row, /id=\{id \?\? \(props\.id as string \| undefined\)\}\s*onclick=\{\(event: MouseEvent\) => runClick\(props\.onclick, event\)\}/);
 	});
 
-	test('the Actions header is visible only from sm and stays for screen readers', () => {
+	test('the Actions header is for screen readers only, as on every kit table', () => {
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=settings`);
 		const html = render(EnvSetTable, { props: { set: SET, ...TABLE_PROPS } }).body;
-		assert.match(html, /<th\b[^>]*><span class="sr-only sm:not-sr-only">Actions<\/span>(?:<!--[^>]*-->)*<\/th>/);
+		assert.match(html, /<th\b[^>]*>(?:<!--[^>]*-->)*<span class="sr-only">Actions<\/span>/);
 	});
 
 	test('Delete keeps its confirm, closeOnFailure and failure focus; Copy keeps its feedback', () => {
