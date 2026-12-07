@@ -15,11 +15,10 @@
 	import type { EnvSet, EnvSetKey } from '$lib/api-types';
 	import { COPY_FAILED_NOTE } from '$lib/copy-text';
 	import { envKeyLink, envRowActions } from '$lib/env-generate';
-	import { stackRows } from '$lib/phone-stack';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
-	import * as Table from '@more-than-code/product-kit-web/table';
+	import { DataTable, type Column, type Sort } from '@more-than-code/product-kit-web/data-table';
 	import EnvAddVariablesDialog from './EnvAddVariablesDialog.svelte';
 	import EnvRegenerateDialog from './EnvRegenerateDialog.svelte';
 	import EnvRevealDialog from './EnvRevealDialog.svelte';
@@ -146,7 +145,14 @@
 	let plainDraft = $state('');
 
 	const tableId = $derived(`env-table-${set.name}`);
-	const ENV_COLUMNS = [{ label: 'Key' }, { label: 'Value' }, { label: 'Kind' }, { label: 'Actions', srLabel: true }];
+	// Several sets share the Settings tab, so each keeps its sort in the page, not the URL; none keeps the API's order.
+	let sort = $state<Sort>(null);
+	const ENV_COLUMNS: Column<EnvSetKey>[] = [
+		{ key: 'key', label: 'Key', value: (item) => item.key, sortable: true, class: 'whitespace-normal' },
+		{ key: 'value', label: 'Value', class: 'max-w-md whitespace-normal' },
+		{ key: 'kind', label: 'Kind', value: (item) => (item.is_secret ? 'Secret' : 'Plain'), sortable: true },
+		{ key: 'actions', label: 'Actions', srLabel: true, class: 'whitespace-normal' }
+	];
 
 	function domId(part: string, key = ''): string {
 		return envDomId(set.name, part, key);
@@ -286,143 +292,119 @@
 		</div>
 	</div>
 	<p id={domId('status')} role="status" tabindex="-1" class={statusNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{statusNote}</p>
-	<!-- Below sm each key is a stacked row: the key, its value and kind, the actions (spec-console-phone §3.3). -->
-	<div class="grid gap-3" hidden={!panel.open} data-phone-stack {@attach stackRows(ENV_COLUMNS)}>
-		<Table.Root id={tableId} aria-label="{set.name} variables">
-		<Table.Header>
-			<Table.Row>
-				<Table.Head>Key</Table.Head>
-				<Table.Head>Value</Table.Head>
-				<Table.Head>Kind</Table.Head>
-				<!-- Below sm the word would set the column wider than its icons; it stays for screen readers. -->
-				<Table.Head><span class="sr-only sm:not-sr-only">Actions</span></Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#if set.keys.length === 0}
-				<Table.Row>
-					<Table.Cell colspan={4} class="text-muted-foreground whitespace-normal">No keys.</Table.Cell>
-				</Table.Row>
-			{/if}
-			{#each set.keys as item (`${set.name}:${item.key}`)}
+	<!-- Below sm each key is a stacked row with a Sort button: the key, its value and kind, the actions (spec-console-phone §3.3). -->
+	<div id={tableId} class="grid gap-3" hidden={!panel.open}>
+		<DataTable rows={set.keys} columns={ENV_COLUMNS} label="{set.name} variables" empty="No keys." rowKey={(item) => item.key} bind:sort>
+			{#snippet cell(item, column)}
 				{@const editingRow = edit?.key === item.key}
-				{@const rowActions = envRowActions(item)}
-				<Table.Row onkeydown={editingRow ? onRowKeydown(item.key) : undefined}>
-					<Table.Cell class="whitespace-normal">
-						<!-- Wraps after an underscore (<wbr>); only a part wider than the cap breaks inside. -->
-						<span class="inline-block max-w-full font-mono break-words sm:max-w-48">{#each keyWrapParts(item.key) as part, i}{#if i > 0}<wbr />{/if}{part}{/each}</span>
-					</Table.Cell>
-					{#if editingRow}
-						<!-- Spans Value, Kind and Actions so Save and Cancel stay on screen at 375 px. -->
-						<Table.Cell colspan={3} class="whitespace-normal">
-							<div class="grid gap-2 sm:flex sm:items-start">
-								<div class="min-w-0 sm:flex-1">
-									<EnvValueEditor
-										{item}
-										inputId={domId('value', item.key)}
-										errorId={domId('value-error', item.key)}
-										formId={domId('edit-form', item.key)}
-										error={rowEditErrorText(edit)}
-										bind:draft={plainDraft}
-										onInput={clearRowError}
-									/>
-								</div>
-								<form
-									id={domId('edit-form', item.key)}
-									method="POST"
-									action={putAction}
-									class="flex flex-wrap items-center gap-2"
-									aria-label="Edit {item.key} in {set.name} ({item.is_secret ? 'secret' : 'plain'})"
-									use:enhance={saveEdit(item)}
-								>
-									<Input type="hidden" name="set" value={set.name} />
-									<Input type="hidden" name="key" value={item.key} />
-									<Button type="submit" size="sm" aria-label="Save {item.key}">Save</Button>
-									<Button type="button" variant="outline" size="sm" aria-label="Cancel editing {item.key}" onclick={() => cancelEdit(item.key)}>Cancel</Button>
-								</form>
-							</div>
-						</Table.Cell>
+				{#if column.key === 'key'}
+					<!-- Wraps after an underscore (<wbr>); only a part wider than the cap breaks inside. -->
+					<span class="inline-block max-w-full font-mono break-words sm:max-w-48">{#each keyWrapParts(item.key) as part, i}{#if i > 0}<wbr />{/if}{part}{/each}</span>
+				{:else if column.key === 'value' && editingRow}
+					<!-- Escape cancels the edit from the input or from Save and Cancel. -->
+					<div class="min-w-0" role="presentation" onkeydown={onRowKeydown(item.key)}>
+						<EnvValueEditor
+							{item}
+							inputId={domId('value', item.key)}
+							errorId={domId('value-error', item.key)}
+							formId={domId('edit-form', item.key)}
+							error={rowEditErrorText(edit)}
+							bind:draft={plainDraft}
+							onInput={clearRowError}
+						/>
+					</div>
+				{:else if column.key === 'value'}
+					{#if item.is_secret}
+						<span class="font-mono text-sm">
+							<span class="sr-only">secret, preview only</span>
+							<span class="select-none" aria-hidden="true">{item.preview ?? ''}</span>
+						</span>
 					{:else}
-						<Table.Cell class="max-w-md whitespace-normal">
-							{#if item.is_secret}
-								<span class="font-mono text-sm">
-									<span class="sr-only">secret, preview only</span>
-									<span class="select-none" aria-hidden="true">{item.preview ?? ''}</span>
-								</span>
-							{:else}
-								<!-- Wraps at spaces and hyphens first; only a token wider than the column breaks inside. -->
-								<span class="font-mono text-sm [overflow-wrap:anywhere]">{item.value ?? ''}</span>
-							{/if}
-						</Table.Cell>
-						<Table.Cell>
-							<div class="flex flex-wrap items-center gap-1">
-								<Badge variant="outline">{item.is_secret ? 'Secret' : 'Plain'}</Badge>
-								{#if item.needs_value}
-									<!-- api-v1 v1.27 item 4: a placeholder; a deploy that uses it is refused until it has a value. -->
-									<Badge id={domId('needs', item.key)} variant="secondary">Needs value</Badge>
-								{/if}
-							</div>
-						</Table.Cell>
-						<Table.Cell class="whitespace-normal">
-							<div class="flex flex-wrap items-center gap-1">
-								<RowAction
-									id={domId('edit', item.key)}
-									label="Edit {item.key}"
-									icon={Pencil}
-									describedBy={item.needs_value ? domId('needs', item.key) : undefined}
-									onclick={() => startEdit(item)}
-								/>
-								{#if rowActions.revealOnce}
-									<RowAction id={domId('reveal', item.key)} label="Reveal {item.key} once" icon={Eye} onclick={() => showOnce(item.key)} />
-								{/if}
-								{#if rowActions.regenerate && regenerateAction}
-									<RowAction id={domId('regenerate', item.key)} label="Regenerate {item.key}" icon={RotateCcw} onclick={() => (regenKey = item.key)} />
-								{/if}
-								{#if !item.is_secret}
-									<CopyButton value={item.value ?? ''} label="Copy {item.key}" tip="Copy {item.key}" iconOnly onResult={copyResult} />
-								{/if}
-								{#if !item.is_secret}
-									<!-- `label` stays fixed so a key name such as DELETE_ME never makes it destructive. -->
-									<ConfirmAction
-										id={domId('make-secret', item.key)}
-										action={makeSecretAction}
-										label="Make secret"
-										rowLabel="Make {item.key} secret"
-										icon={Lock}
-										confirmLabel="Make secret"
-										message="Make {item.key} secret? {MAKE_SECRET_MESSAGE}"
-										messageClass="max-w-full min-w-0 break-words"
-										closeOnFailure
-										failureFocusId="settings-error"
-										onSuccess={afterMakeSecret}
-										hidden={[
-											{ name: 'set', value: set.name },
-											{ name: 'keys', value: item.key }
-										]}
-									/>
-								{/if}
-								<ConfirmAction
-									id={domId('delete', item.key)}
-									action={deleteAction}
-									label="Delete {item.key}"
-									rowLabel="Delete {item.key}"
-									confirmLabel="Delete"
-									message="Delete {item.key} from {set.name}?"
-									onSuccess={onAction}
-									closeOnFailure
-									failureFocusId="settings-error"
-									hidden={[
-										{ name: 'set', value: set.name },
-										{ name: 'key', value: item.key }
-									]}
-								/>
-							</div>
-						</Table.Cell>
+						<!-- Wraps at spaces and hyphens first; only a token wider than the column breaks inside. -->
+						<span class="font-mono text-sm [overflow-wrap:anywhere]">{item.value ?? ''}</span>
 					{/if}
-				</Table.Row>
-			{/each}
-		</Table.Body>
-		</Table.Root>
+				{:else if column.key === 'kind'}
+					<div class="flex flex-wrap items-center gap-1">
+						<Badge variant="outline">{item.is_secret ? 'Secret' : 'Plain'}</Badge>
+						{#if item.needs_value}
+							<!-- api-v1 v1.27 item 4: a placeholder; a deploy that uses it is refused until it has a value. -->
+							<Badge id={domId('needs', item.key)} variant="secondary">Needs value</Badge>
+						{/if}
+					</div>
+				{:else if editingRow}
+					<div role="presentation" onkeydown={onRowKeydown(item.key)}>
+						<form
+							id={domId('edit-form', item.key)}
+							method="POST"
+							action={putAction}
+							class="flex flex-wrap items-center gap-2"
+							aria-label="Edit {item.key} in {set.name} ({item.is_secret ? 'secret' : 'plain'})"
+							use:enhance={saveEdit(item)}
+						>
+							<Input type="hidden" name="set" value={set.name} />
+							<Input type="hidden" name="key" value={item.key} />
+							<Button type="submit" size="sm" aria-label="Save {item.key}">Save</Button>
+							<Button type="button" variant="outline" size="sm" aria-label="Cancel editing {item.key}" onclick={() => cancelEdit(item.key)}>Cancel</Button>
+						</form>
+					</div>
+				{:else}
+					{@const rowActions = envRowActions(item)}
+					<div class="flex flex-wrap items-center gap-1">
+						<RowAction
+							id={domId('edit', item.key)}
+							label="Edit {item.key}"
+							icon={Pencil}
+							describedBy={item.needs_value ? domId('needs', item.key) : undefined}
+							onclick={() => startEdit(item)}
+						/>
+						{#if rowActions.revealOnce}
+							<RowAction id={domId('reveal', item.key)} label="Reveal {item.key} once" icon={Eye} onclick={() => showOnce(item.key)} />
+						{/if}
+						{#if rowActions.regenerate && regenerateAction}
+							<RowAction id={domId('regenerate', item.key)} label="Regenerate {item.key}" icon={RotateCcw} onclick={() => (regenKey = item.key)} />
+						{/if}
+						{#if !item.is_secret}
+							<CopyButton value={item.value ?? ''} label="Copy {item.key}" tip="Copy {item.key}" iconOnly onResult={copyResult} />
+						{/if}
+						{#if !item.is_secret}
+							<!-- `label` stays fixed so a key name such as DELETE_ME never makes it destructive. -->
+							<ConfirmAction
+								id={domId('make-secret', item.key)}
+								action={makeSecretAction}
+								label="Make secret"
+								rowLabel="Make {item.key} secret"
+								icon={Lock}
+								confirmLabel="Make secret"
+								message="Make {item.key} secret? {MAKE_SECRET_MESSAGE}"
+								messageClass="max-w-full min-w-0 break-words"
+								closeOnFailure
+								failureFocusId="settings-error"
+								onSuccess={afterMakeSecret}
+								hidden={[
+									{ name: 'set', value: set.name },
+									{ name: 'keys', value: item.key }
+								]}
+							/>
+						{/if}
+						<ConfirmAction
+							id={domId('delete', item.key)}
+							action={deleteAction}
+							label="Delete {item.key}"
+							rowLabel="Delete {item.key}"
+							confirmLabel="Delete"
+							message="Delete {item.key} from {set.name}?"
+							onSuccess={onAction}
+							closeOnFailure
+							failureFocusId="settings-error"
+							hidden={[
+								{ name: 'set', value: set.name },
+								{ name: 'key', value: item.key }
+							]}
+						/>
+					</div>
+				{/if}
+			{/snippet}
+		</DataTable>
 	</div>
 	<EnvRevealDialog setName={set.name} {revealKey} action={revealAction} onClose={afterReveal} />
 	<EnvRegenerateDialog setName={set.name} {regenKey} usedBy={set.used_by} action={regenerateAction} onClose={afterRegenerate} />

@@ -1,9 +1,11 @@
 // Product-kit phase 3 (DD 0t9w): the console's tables are the kit's DataTable, with search, sort and page in the URL
 // under the table's id through `tableUrl` (the kit's urlFilters), batch by batch (guide 02-deploybot.md).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
+import { stackKinds } from '@more-than-code/product-kit-web/data-table';
+import { PROCESS_COLUMNS } from '../src/lib/host-view.ts';
 import { tableUrl } from '../src/lib/table-url.ts';
 import ProjectsPage from '../src/routes/projects/+page.svelte';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
@@ -194,5 +196,45 @@ describe('the kit table', () => {
 		const body = render(OrgProjectsSection, { props: { projects, omitted: 0, truncated: false, message: null } as never }).body;
 		assert.match(body, />beta<\/a>/);
 		assert.doesNotMatch(body, />alpha<\/a>/);
+	});
+});
+
+// Moved from tests/phone-stack.test.ts when the last local table went (phase 3, DD 0t9w): the kit stacks every table now.
+describe('stacked rows on the kit table', () => {
+	test('a network with no entries says None in a stacked row too, not a missing field (DD 9xq5)', () => {
+		assert.match(read('src/routes/projects/[id]/NetworksCard.svelte'), /key: 'entries', label: 'Entries', value: \(row\) => row\.entries\.join\(', '\) \|\| 'None'/);
+	});
+
+	test('a member row leaves the Role field out where the role select already shows it', () => {
+		for (const file of ['src/routes/projects/[id]/MembersSection.svelte', 'src/routes/orgs/[id]/OrgMembersSection.svelte'])
+			assert.match(read(file), /value: \(member\) => \(canAdmin && member\.role !== 'owner' \? '' : member\.role\)/, file);
+	});
+
+	test('Processes rows are titled by the process name, not the PID', () => {
+		const kinds = stackKinds(PROCESS_COLUMNS);
+		assert.equal(PROCESS_COLUMNS[kinds.indexOf('title')]?.label, 'Process');
+		assert.equal(kinds[0], 'field');
+		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: 'Process', phoneTitle: true[,}]/);
+	});
+
+	test('env set keys are a stacked kit table with a Sort button: Key the title, Actions last, Key and Kind sortable', () => {
+		const env = read('src/routes/projects/[id]/EnvSetTable.svelte');
+		assert.match(env, /<DataTable rows=\{set\.keys\} columns=\{ENV_COLUMNS\} label="\{set\.name\} variables" empty="No keys\." rowKey=\{\(item\) => item\.key\} bind:sort>/);
+		// The default stack: no `stack={false}`, so rows stack below 640 px and the Sort sheet shows.
+		assert.doesNotMatch(env, /stack=\{false\}/);
+		assert.match(env, /\{ key: 'key', label: 'Key', value: \(item\) => item\.key, sortable: true/);
+		assert.match(env, /\{ key: 'kind', label: 'Kind', value: \(item\) => \(item\.is_secret \? 'Secret' : 'Plain'\), sortable: true \}/);
+		assert.match(env, /\{ key: 'actions', label: 'Actions', srLabel: true/);
+		// The disclosure button still controls the wrapper the table hides in.
+		assert.match(env, /<div id=\{tableId\} class="grid gap-3" hidden=\{!panel\.open\}>/);
+	});
+
+	test('no local table code is left', () => {
+		for (const gone of ['src/lib/phone-stack.ts', 'src/lib/components/DataTable.svelte']) assert.equal(existsSync(new URL(`../${gone}`, import.meta.url)), false, gone);
+		const css = read('src/app.css');
+		assert.doesNotMatch(css, /data-phone-stack|data-stack/);
+		// A breadcrumb link stays a 44 px target.
+		assert.match(css, /\[data-slot='breadcrumb-link'\] \{\s*display: inline-flex;\s*min-height: 2\.75rem;/);
+		assert.equal((css.match(/@media \(max-width/g) ?? []).length, 1);
 	});
 });
