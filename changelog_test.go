@@ -96,3 +96,32 @@ func TestEntriesCountAndCopy(t *testing.T) {
 		t.Fatal("Entries shares its slice")
 	}
 }
+
+// The kit format allows an "## Unreleased" section first; it is not a
+// release, so Version, Latest and Entries skip it.
+func TestParseUnreleasedLeftOut(t *testing.T) {
+	got, err := Parse("# Changelog\n\n## Unreleased\n- Merged, not released.\n\n## v1.10.0 — 2026-11-20\n- Released.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Version != "1.10.0" || got[0].Items[0] != "Released." {
+		t.Fatalf("got %#v", got)
+	}
+	for name, text := range map[string]string{
+		"only unreleased":  "## Unreleased\n- a\n",
+		"unreleased later": "## v0.2.0 — 2026-11-01\n- a\n## Unreleased\n- b\n",
+		"release name":     "## release-2026-12-06c — 2026-12-06\n- a\n",
+	} {
+		if _, err := Parse(text); err == nil {
+			t.Errorf("%s: parsed", name)
+		}
+	}
+}
+
+func TestHighlights(t *testing.T) {
+	latest, _ := Latest()
+	want := strings.TrimRight(latest.Items[0], ".")
+	if got := Highlights(1); got != want {
+		t.Fatalf("Highlights(1) %q, want %q", got, want)
+	}
+}

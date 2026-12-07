@@ -4,16 +4,12 @@ import { describe, test } from 'node:test';
 import { isRedirect } from '@sveltejs/kit';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import {
-	compareVersions,
-	inlineParts,
-	parseChangelog
-} from '../src/lib/changelog.ts';
+import { latestRelease, parseChangelog, releaseAnchor, type Release } from '@more-than-code/product-kit-web/release-notes';
 import { agentUpdateTooltip } from '../src/lib/agent-upgrade.ts';
 
 const agentUpdateText = (latest: string) => agentUpdateTooltip(latest, 'view');
 import { parseHost } from '../src/lib/shape.ts';
-import { changelogEntries, latestVersion } from '../src/lib/changelog-entries.ts';
+import { changelogReleases, latestVersion } from '../src/lib/changelog-entries.ts';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
 import { load as layoutLoad } from '../src/routes/+layout.ts';
 import RootLayout from '../src/routes/+layout.svelte';
@@ -30,67 +26,34 @@ const strip = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
 
 describe('changelog', () => {
 	test('the newest CHANGELOG.md release is the console package version (§5 item 1)', () => {
-		const entries = parseChangelog(CHANGELOG);
-		assert.ok(entries.length >= 2);
-		assert.equal(entries[0].version, PACKAGE.version);
+		const releases = parseChangelog(CHANGELOG);
+		assert.ok(releases.length >= 2);
+		assert.equal(latestRelease(releases)?.version, PACKAGE.version);
 		assert.equal(latestVersion(), PACKAGE.version);
-		for (let i = 1; i < entries.length; i++) assert.equal(compareVersions(entries[i].version, entries[i - 1].version), -1);
+		assert.deepEqual(changelogReleases(), releases);
 	});
 
-	test('parses headings and bullets, skips the title and prose, drops what does not fit', () => {
-		const entries = parseChangelog('# Changelog\n\nProse.\n\n## v1.10.0 — 2026-11-20\n- New `tool` and `x`.\n- Plain.\n* star\n## bad heading\n## v1.9.0 — 2026-11-01\n\n## v1.8.0 — 2026-10-01\r\n- Old.\r\n');
+	// The kit parser (web/v0.12.0) reads every existing entry the same as the Go side; an "## Unreleased" first is
+	// shown but is not the latest release.
+	test('an Unreleased section is kept first and skipped as the latest release', () => {
+		const releases = parseChangelog('# Changelog\n\n## Unreleased\n- Merged.\n\n## v1.10.0 — 2026-11-20\n- New `tool`.\n');
 		assert.deepEqual(
-			entries.map((e) => [e.version, e.date, e.items.length]),
+			releases.map((r: Release) => [r.version, r.date ?? '', r.changes.length]),
 			[
-				['1.10.0', '2026-11-20', 2],
-				['1.8.0', '2026-10-01', 1]
+				['unreleased', '', 1],
+				['1.10.0', '2026-11-20', 1]
 			]
 		);
-		assert.deepEqual(entries[0].items[0], [
-			{ code: false, text: 'New ' },
-			{ code: true, text: 'tool' },
-			{ code: false, text: ' and ' },
-			{ code: true, text: 'x' },
-			{ code: false, text: '.' }
-		]);
-	});
-
-	test('an empty bullet is skipped, and headings follow the Go rule (no leading zeros, 9 digits)', () => {
-		const entries = parseChangelog('## v1.0.0 — 2026-11-20\n- ``\n- Kept.\n## v0.02.0 — 2026-11-01\n- Dropped.\n## v1234567890.0.0 — 2026-11-01\n- Dropped.\n## v0.0.1 — 2026-10-01\n- Old.\n');
-		assert.deepEqual(
-			entries.map((e) => [e.version, e.items.length]),
-			[
-				['1.0.0', 1],
-				['0.0.1', 1]
-			]
-		);
-	});
-
-	test('inline code: an unmatched backtick stays text, markup is never interpreted', () => {
-		assert.deepEqual(inlineParts('a `b'), [{ code: false, text: 'a `b' }]);
-		assert.deepEqual(inlineParts('<b>x</b> `<i>`'), [
-			{ code: false, text: '<b>x</b> ' },
-			{ code: true, text: '<i>' }
-		]);
-	});
-
-	test('version order', () => {
-		assert.equal(compareVersions('0.2.9', '0.2.10'), -1);
-		assert.equal(compareVersions('0.10.0', '0.9.9'), 1);
-		assert.equal(compareVersions('0.2.37', '0.2.37'), 0);
-		assert.equal(compareVersions('v0.2.37', '0.2.37'), null);
+		assert.equal(latestRelease(releases)?.version, '1.10.0');
 	});
 
 	test('no markdown library, no {@html}, no localStorage', () => {
-		for (const file of ['src/lib/changelog.ts', 'src/lib/changelog-entries.ts', 'src/routes/whats-new/+page.svelte', 'src/routes/+layout.svelte']) {
+		for (const file of ['src/lib/changelog-entries.ts', 'src/routes/whats-new/+page.svelte', 'src/routes/+layout.svelte']) {
 			const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 			assert.equal(source.includes('{@html'), false, file);
 			assert.equal(source.includes('localStorage'), false, file);
 			assert.equal(/from ['"](marked|markdown-it|mdsvex|remark)/.test(source), false, file);
 		}
-		// The parser takes text; only changelog-entries inlines the file.
-		const client = readFileSync(new URL('../src/lib/changelog.ts', import.meta.url), 'utf8');
-		assert.equal(client.includes('?raw'), false);
 	});
 });
 
@@ -106,20 +69,21 @@ describe('/whats-new', () => {
 
 	test('renders every release, newest first, with inline code as <code>', async () => {
 		{
-			const data = (await runPageLoad(whatsNewLoad, { url: 'http://console.example/whats-new' })) as { entries: ReturnType<typeof parseChangelog> };
-			assert.deepEqual(data.entries, parseChangelog(CHANGELOG));
+			const data = (await runPageLoad(whatsNewLoad, { url: 'http://console.example/whats-new' })) as { releases: Release[] };
+			assert.deepEqual(data.releases, parseChangelog(CHANGELOG));
 			setPageUrl('http://console.example/whats-new');
 			const html = strip(render(WhatsNewPage, { props: { data } as never }).body);
 			assert.match(html, /<h1[^>]*>What's new<\/h1>/);
 			let last = -1;
-			for (const entry of data.entries) {
-				const at = html.indexOf(`id="release-${entry.version}"`);
-				assert.ok(at > last, entry.version);
+			for (const release of data.releases) {
+				const at = html.indexOf(`id="${releaseAnchor(release.version)}"`);
+				assert.ok(at > last, release.version);
 				last = at;
-				assert.equal(html.includes(entry.date), true);
+				assert.equal(html.includes(release.date ?? ''), true);
 			}
 			assert.match(html, /<code[^>]*>whats_new<\/code>/);
-			assert.match(html, new RegExp(`<time datetime="${data.entries[0].date}">${data.entries[0].date}</time>`));
+			const dated = data.releases.find((release) => release.date);
+			assert.match(html, new RegExp(`<time datetime="${dated?.date}">${dated?.date}</time>`));
 			assert.match(html, /<span aria-hidden="true">·<\/span>/);
 		}
 	});
@@ -157,7 +121,8 @@ describe('What\'s new moves to the bell', () => {
 	test('/whats-new no longer stores a cookie and anchors each release for the bell', () => {
 		const page = readFileSync(new URL('../src/routes/whats-new/+page.svelte', import.meta.url), 'utf8');
 		assert.doesNotMatch(page, /rememberSeenVersion|document\.cookie/);
-		assert.match(page, /<section id="v\{entry\.version\}"/);
+		// The kit's ReleaseList gives each release the id v0.2.56 (releaseAnchor), which the bell links to.
+		assert.match(page, /<ReleaseList releases=\{data\.releases\}/);
 	});
 });
 

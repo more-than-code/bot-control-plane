@@ -89,13 +89,5 @@ func Instructions() string {
 	if !ok {
 		return text
 	}
-	items := latest.Items
-	if len(items) > 3 {
-		items = items[:3]
-	}
-	parts := make([]string, len(items))
-	for i, item := range items {
-		parts[i] = strings.TrimRight(item, ".")
-	}
-	return fmt.Sprintf("%s Server v%s (%s). New in this release: %s. Call whats_new for the full list.", text, latest.Version, latest.Date, strings.Join(parts, "; "))
+	return fmt.Sprintf("%s Server v%s (%s). New in this release: %s. Call whats_new for the full list.", text, latest.Version, latest.Date, changelog.Highlights(3))
 }

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Image tag and access lookups refuse a registry whose name points at any private or reserved address, even when it also has public ones, and a few more reserved ranges are refused. Public registries such as Docker Hub and GitHub's work as before.
+
 ## v0.2.56 — 2026-12-06
 - The console works on a phone: below 640 px the bell, project switcher, account menu and row menus open as bottom sheets, tables stack into rows with a Sort button, dialogs sit above the keyboard, and buttons and fields are 44 px tall.
 - Add a host shows one way in: `install.sh enroll --approve` on the host, then approve it from the printed link. The console no longer makes join tokens; hosts already enrolled with one keep working.
