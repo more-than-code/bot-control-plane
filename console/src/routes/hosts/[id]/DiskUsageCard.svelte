@@ -163,66 +163,66 @@
 				Docker uses {formatDecimalBytes(sums.size)}, of which {formatDecimalBytes(sums.reclaimable)} can be reclaimed. Checked <LocalTime iso={usage.at} />.
 			</p>
 			<DataTable
-			rows={totals}
-			columns={totalColumns}
-			label="Docker totals"
-			empty="No Docker data."
-			rowKey={(t) => t.key}
-			pageSize={25}
-			bind:page={() => tables.totals.page, (next) => (tables.totals.page = next)}
-		>
+				rows={totals}
+				columns={totalColumns}
+				label="Docker totals"
+				empty="No Docker data."
+				rowKey={(t) => t.key}
+				pageSize={25}
+				bind:page={() => tables.totals.page, (next) => (tables.totals.page = next)}
+			>
 				{#snippet cell(t, column)}
 					{#if column.key === 'label'}{t.label}
 					{:else if column.key === 'count'}<span class="font-mono">{t.count}</span>
 					{:else if column.key === 'size'}{formatDecimalBytes(t.size)}
 					{:else}{formatDecimalBytes(t.reclaimable)}{/if}
 				{/snippet}
-		</DataTable>
+			</DataTable>
 			<DataTable
-			rows={usage.images}
-			columns={imageColumns}
-			label="Largest images"
-			empty="No images."
-			rowKey={(im) => `${im.ref} ${im.id}`}
-			pageSize={25}
-			bind:page={() => tables.images.page, (next) => (tables.images.page = next)}
-		>
+				rows={usage.images}
+				columns={imageColumns}
+				label="Largest images"
+				empty="No images."
+				rowKey={(im) => `${im.ref} ${im.id}`}
+				pageSize={25}
+				bind:page={() => tables.images.page, (next) => (tables.images.page = next)}
+			>
 				{#snippet cell(im, column)}
 					{#if column.key === 'ref'}{@render cut(im.ref, im.id)}
 					{:else if column.key === 'size'}{formatDecimalBytes(im.size)}
 					{:else}<span class="font-mono">{im.containers}</span>{/if}
 				{/snippet}
-		</DataTable>
+			</DataTable>
 			<DataTable
-			rows={usage.volumes}
-			columns={volumeColumns}
-			label="Largest volumes"
-			empty="No volumes."
-			rowKey={(v) => v.name}
-			pageSize={25}
-			bind:page={() => tables.volumes.page, (next) => (tables.volumes.page = next)}
-		>
+				rows={usage.volumes}
+				columns={volumeColumns}
+				label="Largest volumes"
+				empty="No volumes."
+				rowKey={(v) => v.name}
+				pageSize={25}
+				bind:page={() => tables.volumes.page, (next) => (tables.volumes.page = next)}
+			>
 				{#snippet cell(v, column)}
 					{#if column.key === 'name'}{@render cut(v.name)}
 					{:else if column.key === 'size'}{formatDecimalBytes(v.size)}
 					{:else}{v.in_use ? 'yes' : 'no'}{/if}
 				{/snippet}
-		</DataTable>
+			</DataTable>
 			<DataTable
-			rows={usage.containers}
-			columns={containerColumns}
-			label="Largest containers"
-			empty="No containers."
-			rowKey={(c) => c.name}
-			pageSize={25}
-			bind:page={() => tables.containers.page, (next) => (tables.containers.page = next)}
-		>
+				rows={usage.containers}
+				columns={containerColumns}
+				label="Largest containers"
+				empty="No containers."
+				rowKey={(c) => c.name}
+				pageSize={25}
+				bind:page={() => tables.containers.page, (next) => (tables.containers.page = next)}
+			>
 				{#snippet cell(c, column)}
 					{#if column.key === 'name'}{@render cut(c.name)}
 					{:else if column.key === 'state'}{c.state}
 					{:else}{formatDecimalBytes(c.size)}{/if}
 				{/snippet}
-		</DataTable>
+			</DataTable>
 			<p class="text-muted-foreground text-sm" data-reclaim-note>
 				Reclaim on the host with <code>docker image prune</code>, <code>docker builder prune</code> and <code>docker container prune</code>.
 				Check a volume before removing it: it may hold data.
