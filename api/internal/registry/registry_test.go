@@ -16,6 +16,7 @@ import (
 
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry/registrytest"
+	"github.com/more-than-code/product-kit/server/safefetch"
 )
 
 const bearer = "Bearer tok-123"
@@ -482,13 +483,15 @@ func TestBlocked(t *testing.T) {
 		"168.63.129.16", "64:ff9b::a9fe:a9fe", "64:ff9b:1::1", "::7f00:1", "2002:7f00:1::", "100::1", "fec0::1",
 		"::ffff:192.0.2.1",
 		"64:ff9b::a9fe:a9fe%x", "::a00:1%1", "2002:7f00:1::%x", "fec0::1%x", "fe80::1%eth0", "2606:4700::1%x",
+		// Wider in the kit (DD bnhs): four more reserved ranges and IPv4-translated addresses.
+		"192.88.99.1", "2001::1", "2001:10::1", "2001:db8::1", "::ffff:0:7f00:1", "::ffff:0:a00:1",
 	} {
-		if !registry.Blocked(netip.MustParseAddr(a)) {
+		if !safefetch.Blocked(netip.MustParseAddr(a)) {
 			t.Errorf("%s is not blocked", a)
 		}
 	}
 	for _, a := range []string{"93.184.216.10", "140.82.112.33", "2606:4700::1", "100.128.0.1", "168.63.129.17", "64:ff9b:2::1", "2003::1"} {
-		if registry.Blocked(netip.MustParseAddr(a)) {
+		if safefetch.Blocked(netip.MustParseAddr(a)) {
 			t.Errorf("%s is blocked", a)
 		}
 	}
@@ -522,14 +525,31 @@ func TestGuardRefusesIPLiteralHost(t *testing.T) {
 	}
 }
 
-func TestGuardSkipsBlockedAndDialsPublic(t *testing.T) {
+// A host with one blocked address among several is refused whole (the kit's
+// rule since DD bnhs; before, the blocked ones were skipped).
+func TestGuardRefusesMixedAnswer(t *testing.T) {
 	f := registrytest.New(t)
 	f.Handle(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"tags":["a"]}`) })
 	f.Resolve("ghcr.io", "127.0.0.1", "93.184.216.20")
+	_, _, err := f.Client().Tags(context.Background(), registry.Repo{Host: "ghcr.io", Path: "o/app"})
+	if code(t, err) != registry.CodeUnreachable {
+		t.Fatalf("err %v", err)
+	}
+	if d := f.Dialed(); len(d) != 0 {
+		t.Fatalf("dialled %v", d)
+	}
+}
+
+// Every public address is tried in order.
+func TestGuardTriesNextPublicAddress(t *testing.T) {
+	f := registrytest.New(t)
+	f.Handle(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"tags":["a"]}`) })
+	f.Resolve("ghcr.io", "93.184.216.30", "93.184.216.20")
+	f.FailDial("93.184.216.30:443")
 	if _, _, err := f.Client().Tags(context.Background(), registry.Repo{Host: "ghcr.io", Path: "o/app"}); err != nil {
 		t.Fatal(err)
 	}
-	if d := f.Dialed(); len(d) != 1 || d[0] != "93.184.216.20:443" {
+	if d := f.Dialed(); len(d) != 2 || d[1] != "93.184.216.20:443" {
 		t.Fatalf("dialled %v", d)
 	}
 }
@@ -758,18 +778,12 @@ func TestGuardPublicThenPrivate(t *testing.T) {
 	f := registrytest.New(t)
 	f.Handle(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"tags":["a"]}`) })
 	f.Resolve("ghcr.io", "93.184.216.30", "10.0.0.5")
-	f.FailDial("93.184.216.30:443")
 	_, _, err := f.Client().Tags(context.Background(), registry.Repo{Host: "ghcr.io", Path: "o/app"})
 	if code(t, err) != registry.CodeUnreachable {
 		t.Fatalf("err %v", err)
 	}
-	for _, d := range f.Dialed() {
-		if d != "93.184.216.30:443" {
-			t.Fatalf("dialled %s", d)
-		}
-	}
-	if len(f.Dialed()) == 0 {
-		t.Fatal("public address was not tried")
+	if d := f.Dialed(); len(d) != 0 {
+		t.Fatalf("a host with a private address was dialled: %v", d)
 	}
 }
 
