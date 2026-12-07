@@ -2,6 +2,8 @@
 	import Bell from '@lucide/svelte/icons/bell';
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
+	import { Switch } from '@more-than-code/product-kit-web/switch';
+	import { SHEET_ROW, SHEET_RULE } from '@more-than-code/product-kit-web';
 	import {
 		BLOCKED_TEXT,
 		browserNotifications,
@@ -12,14 +14,18 @@
 		toggleDesktop,
 		type SwitchView
 	} from '$lib/desktop-notify';
+	import { cn } from '$lib/utils';
 
 	/**
-	 * The account menu's "Desktop notifications" switch (spec-console-live-updates §0 item 2, §2.6). Off by default;
-	 * turning it on asks the browser's permission from this click only. Its state is read at once (the menu content
-	 * mounts only when open, so there is no pop-in) and bound through `toggleDesktop`, so a dismissed prompt or a
-	 * failed save shows off. Hidden without browser support; "Blocked in this browser's settings" once the browser
-	 * denied. The rules are `$lib/desktop-notify.ts`.
+	 * The account menu's "Desktop notifications" row (spec-console-live-updates §0 item 2, §2.6), passed to the kit's
+	 * `AccountMenu` as its `extra`: a checkbox item in the dropdown (`where="menu"`), a switch row in the phone's sheet
+	 * (`where="sheet"`). Off by default; turning it on asks the browser's permission from this click only. Its state is
+	 * read at once (the menu and the sheet mount their content only when open, so there is no pop-in) and bound through
+	 * `toggleDesktop`, so a dismissed prompt or a failed save shows off. Hidden without browser support; "Blocked in this
+	 * browser's settings" once the browser denied. The rules are `$lib/desktop-notify.ts`.
 	 */
+	let { where }: { where: 'menu' | 'sheet' } = $props();
+
 	let view = $state<SwitchView>(switchView(browserNotifications(), readPref(browserPrefs())));
 
 	async function changed(next: boolean): Promise<void> {
@@ -27,7 +33,7 @@
 	}
 </script>
 
-{#if view.shown}
+{#if view.shown && where === 'menu'}
 	<DropdownMenu.Separator />
 	{#if view.blocked}
 		<!-- An item, not a disabled one: arrow keys reach it, it reads at full opacity, and choosing it keeps the menu open. -->
@@ -48,5 +54,22 @@
 			<!-- The vendored indicator shows a check only when on; this word shows the state either way. -->
 			<span data-desktop-notify-state class="text-muted-foreground ml-auto pl-2 text-xs">{view.checked ? 'On' : 'Off'}</span>
 		</DropdownMenu.CheckboxItem>
+	{/if}
+{:else if view.shown}
+	<div class={SHEET_RULE}></div>
+	{#if view.blocked}
+		<p data-desktop-notify="blocked" class={cn(SHEET_ROW, 'hover:bg-transparent')}>
+			<BellOff class="size-5 shrink-0" />
+			<span class="grid min-w-0">
+				<span>{DESKTOP_LABEL}</span>
+				<span class="text-muted-foreground text-sm">{BLOCKED_TEXT}</span>
+			</span>
+		</p>
+	{:else}
+		<label data-desktop-notify="switch" class={SHEET_ROW}>
+			<Bell class="size-5 shrink-0" />
+			<span class="min-w-0 flex-1">{DESKTOP_LABEL}</span>
+			<Switch bind:checked={() => view.checked, (next) => void changed(next)} />
+		</label>
 	{/if}
 {/if}

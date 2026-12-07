@@ -357,7 +357,7 @@ describe('rendered visibility (item 30)', () => {
 		const html = render(RootLayout, {
 			props: {
 				children,
-				data: { user, orgs: [{ id: ORG.id, name: ORG.name, role: ORG.role }], projects: [], theme: 'system' as const, timeZone: 'UTC', whatsNew: null }
+				data: { user, orgs: [{ id: ORG.id, name: ORG.name, role: ORG.role }], projects: [], timeZone: 'UTC', whatsNew: null }
 			}
 		}).body;
 		assert.match(html, /aria-label="Organization: Home Lab"/);

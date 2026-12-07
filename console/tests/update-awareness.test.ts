@@ -141,15 +141,14 @@ describe('What\'s new moves to the bell', () => {
 		const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
 		const user = { id: USER.id, name: USER.name, avatarUrl: null };
 		const html = render(RootLayout, {
-			props: { children, data: { user, orgs: [], projects: [], theme: 'system' as const, timeZone: 'UTC', whatsNew: { version: latest } } }
+			props: { children, data: { user, orgs: [], projects: [], timeZone: 'UTC', whatsNew: { version: latest } } }
 		}).body;
 		assert.equal(html.includes('data-unseen-dot'), false);
 		assert.equal(html.includes('(new release)'), false);
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
-		assert.match(layout, /href="\/whats-new"/);
+		assert.match(layout, /href: '\/whats-new'/);
 		assert.match(layout, /What's new/);
-		assert.match(layout, /v\{data\.whatsNew\.version\}/);
-		assert.match(layout, /<DropdownMenu\.Content align="end" class="w-auto min-w-56 max-w-\[calc\(100vw-2rem\)\]">/);
+		assert.match(layout, /meta: data\.whatsNew\.version \? `v\$\{data\.whatsNew\.version\}` : undefined/);
 		assert.doesNotMatch(layout, /data-unseen-dot|SEEN_VERSION_COOKIE|unseen/);
 		const shell = readFileSync(new URL('../src/routes/+layout.ts', import.meta.url), 'utf8');
 		assert.doesNotMatch(shell, /hasUnseenRelease|unseen|bot_seen_version/);
