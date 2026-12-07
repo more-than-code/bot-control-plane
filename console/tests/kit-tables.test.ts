@@ -9,6 +9,7 @@ import ProjectsPage from '../src/routes/projects/+page.svelte';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
 import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
 import OrgProjectsSection from '../src/routes/orgs/[id]/OrgProjectsSection.svelte';
+import type { OrgMember } from '../src/lib/api-types';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -167,7 +168,7 @@ describe('the kit table', () => {
 
 	test('org members sort by role from members.sort, even where the role cell is blank for the select', () => {
 		const at = '2026-12-01T00:00:00Z';
-		const members = [
+		const members: OrgMember[] = [
 			{ user_id: 'u1', email: 'm@example.com', name: 'Mia', role: 'member', added_at: at },
 			{ user_id: 'u2', email: 'o@example.com', name: 'Olu', role: 'owner', added_at: at },
 			{ user_id: 'u3', email: 'a@example.com', name: 'Ada', role: 'admin', added_at: at }
