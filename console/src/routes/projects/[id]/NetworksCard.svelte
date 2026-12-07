@@ -37,7 +37,8 @@
 		{ key: 'host', label: 'Host', value: (row) => row.host, class: 'whitespace-normal break-words' },
 		{ key: 'name', label: 'Network', value: (row) => row.name, class: 'whitespace-normal break-all' },
 		{ key: 'subnet', label: 'Subnet', value: (row) => row.subnet },
-		{ key: 'entries', label: 'Entries', value: (row) => row.entries.join(', '), class: 'whitespace-normal break-words' }
+		// "None" rather than blank: a stacked phone row leaves a blank field out, and the wide table says None.
+		{ key: 'entries', label: 'Entries', value: (row) => row.entries.join(', ') || 'None', class: 'whitespace-normal break-words' }
 	];
 	const table = tableUrl('networks');
 </script>

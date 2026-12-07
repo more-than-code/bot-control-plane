@@ -78,6 +78,10 @@ describe('stacked rows: marking the cells', () => {
 		assert.match(source, /row\.closest\('table'\)\?\.setAttribute\('role', 'table'\);/);
 	});
 
+	test('a network with no entries says None in a stacked row too, not a missing field (DD 9xq5)', () => {
+		assert.match(read('src/routes/projects/[id]/NetworksCard.svelte'), /key: 'entries', label: 'Entries', value: \(row\) => row\.entries\.join\(', '\) \|\| 'None'/);
+	});
+
 	test('a member row leaves the Role field out where the role select already shows it', () => {
 		// On the kit table (phase 3) a blank column value leaves the stacked field out.
 		for (const file of ['src/routes/projects/[id]/MembersSection.svelte', 'src/routes/orgs/[id]/OrgMembersSection.svelte'])
