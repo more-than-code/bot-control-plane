@@ -16,7 +16,11 @@ const CONVERTED: Array<[string, string]> = [
 	['src/routes/projects/+page.svelte', 'projects'],
 	['src/routes/requests/+page.svelte', 'requests'],
 	['src/routes/account/apps/+page.svelte', 'apps'],
-	['src/lib/components/HostAccessEditor.svelte', 'tableId']
+	['src/lib/components/HostAccessEditor.svelte', 'tableId'],
+	['src/routes/projects/[id]/HostsSection.svelte', 'hosts'],
+	['src/routes/projects/[id]/MembersSection.svelte', 'members'],
+	['src/routes/projects/[id]/MembersSection.svelte', 'invites'],
+	['src/routes/projects/[id]/NetworksCard.svelte', 'networks']
 ];
 
 describe('tableUrl', () => {
@@ -51,7 +55,7 @@ describe('tableUrl', () => {
 	});
 });
 
-describe('batch 1: the kit table', () => {
+describe('batches 1 and 2: the kit table', () => {
 	test('each converted file uses the kit DataTable with a cell snippet and its URL id, not the local one', () => {
 		for (const [file, id] of CONVERTED) {
 			const source = read(file);
@@ -60,7 +64,7 @@ describe('batch 1: the kit table', () => {
 			assert.match(source, /\{#snippet cell\(\w+, column\)\}/, file);
 			assert.match(source, id === 'tableId' ? /tableUrl\(tableId\)/ : new RegExp(`tableUrl\\('${id}'\\)`), file);
 			assert.match(source, /pageSize=\{25\}/, file);
-			assert.match(source, /bind:page=\{\(\) => table\.page, \(next\) => \(table\.page = next\)\}/, file);
+			assert.match(source, /bind:page=\{\(\) => (\w*[tT]able)\.page, \(next\) => \(\1\.page = next\)\}/, file);
 		}
 	});
 

@@ -4,14 +4,14 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { Host } from '$lib/api-types';
 	import type { AccessActionData } from '$lib/host-access';
 	import { hostLabel, revokedLast } from '$lib/host-name';
-	import type { Column } from '$lib/table';
+	import { CELL_LINK, tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 
@@ -46,7 +46,7 @@
 	} = $props();
 
 	const columns = $derived<Column<Host>[]>([
-		{ key: 'name', label: 'Name' },
+		{ key: 'name', label: 'Name', class: 'whitespace-normal break-words' },
 		{ key: 'access', label: 'Access' },
 		{ key: 'status', label: 'Status' },
 		{ key: 'seen', label: 'Last seen' },
@@ -59,6 +59,7 @@
 	const leaveFailureId = 'leave-host-error';
 	// Revoked hosts after live ones (api-v1 v1.38: a revoked host keeps its name, which a live one may share).
 	const rows = $derived(revokedLast(hosts));
+	const table = tableUrl('hosts');
 </script>
 
 {#if message}
@@ -97,10 +98,16 @@
 {#if truncated}
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
-<h2 id="hosts-heading" class="sr-only">Hosts</h2>
-<DataTable {rows} {columns} id="hosts" labelledBy="hosts-heading" empty="No hosts yet." rowKey={(host) => host.id}>
-	{#snippet emptyExtra()}
-		{#if !hostsMessage}
+<DataTable
+	{rows}
+	{columns}
+	label="Hosts"
+	rowKey={(host) => host.id}
+	pageSize={25}
+	bind:page={() => table.page, (next) => (table.page = next)}
+>
+	{#snippet empty()}
+		No hosts yet.{#if !hostsMessage}
 			{#if canOrgAdmin}
 				{' '}<a class="text-primary underline underline-offset-4" href="#new-host">Add a host</a>
 			{:else if !canAdmin}
@@ -108,53 +115,52 @@
 			{/if}
 		{/if}
 	{/snippet}
-	{#snippet row(host)}
-		<tr>
-			<td class="p-2 align-middle"><a class="text-primary underline-offset-4 hover:underline" href="/hosts/{host.id}" aria-label={host.status === 'revoked' ? hostLabel(host) : undefined}>{host.name}</a></td>
-			<td class="p-2 align-middle">
-				{#if host.access_level}
-					<Badge variant="outline">{host.access_level}</Badge>
-				{:else}
-					n/a
-				{/if}
-			</td>
-			<td class="p-2 align-middle"><StatusBadge status={host.status} /></td>
-			<td class="p-2 align-middle"><LocalTime iso={host.last_seen_at} /></td>
-			<td class="p-2 align-middle"><AgentVersion {host} canUpgrade={canOrgAdmin} compact /></td>
-			{#if canAdmin || canOrgAdmin}
-				<td class="p-2 align-middle">
-					<div class="flex items-center gap-1">
-						{#if canAdmin}
-							<ConfirmAction
-								id="leave-host-{host.id}"
-								action={actionUrlFrom(page.url, 'leaveAccess')}
-								label="Leave"
-								confirmLabel="Leave host"
-								message="Remove this project's access to {host.name}? The host stays in the organization."
-								hidden={[
-									{ name: 'host_id', value: host.id },
-									{ name: 'project_id', value: projectId }
-								]}
-								rowLabel="Leave {hostLabel(host)}"
-								icon={LogOut}
-								closeOnFailure
-								failureFocusId={leaveFailureId}
-							/>
-						{/if}
-						{#if canOrgAdmin && host.org_id === orgId && host.status !== 'revoked'}
-							<ConfirmAction
-								id="revoke-host-{host.id}"
-								action={actionUrlFrom(page.url, 'revokeCredential')}
-								label="Revoke credential"
-								confirmLabel="Revoke credential"
-								message="Revoke the credential for {host.name}? The agent connection closes for every project that uses it."
-								hidden={[{ name: 'host_id', value: host.id }]}
-								rowLabel="Revoke credential {host.name}"
-							/>
-						{/if}
-					</div>
-				</td>
+	{#snippet cell(host, column)}
+		{#if column.key === 'name'}
+			<a class={CELL_LINK} href="/hosts/{host.id}" aria-label={host.status === 'revoked' ? hostLabel(host) : undefined}>{host.name}</a>
+		{:else if column.key === 'access'}
+			{#if host.access_level}
+				<Badge variant="outline">{host.access_level}</Badge>
+			{:else}
+				n/a
 			{/if}
-		</tr>
+		{:else if column.key === 'status'}
+			<StatusBadge status={host.status} />
+		{:else if column.key === 'seen'}
+			<LocalTime iso={host.last_seen_at} />
+		{:else if column.key === 'version'}
+			<AgentVersion {host} canUpgrade={canOrgAdmin} compact />
+		{:else}
+			<div class="flex items-center gap-1">
+				{#if canAdmin}
+					<ConfirmAction
+						id="leave-host-{host.id}"
+						action={actionUrlFrom(page.url, 'leaveAccess')}
+						label="Leave"
+						confirmLabel="Leave host"
+						message="Remove this project's access to {host.name}? The host stays in the organization."
+						hidden={[
+							{ name: 'host_id', value: host.id },
+							{ name: 'project_id', value: projectId }
+						]}
+						rowLabel="Leave {hostLabel(host)}"
+						icon={LogOut}
+						closeOnFailure
+						failureFocusId={leaveFailureId}
+					/>
+				{/if}
+				{#if canOrgAdmin && host.org_id === orgId && host.status !== 'revoked'}
+					<ConfirmAction
+						id="revoke-host-{host.id}"
+						action={actionUrlFrom(page.url, 'revokeCredential')}
+						label="Revoke credential"
+						confirmLabel="Revoke credential"
+						message="Revoke the credential for {host.name}? The agent connection closes for every project that uses it."
+						hidden={[{ name: 'host_id', value: host.id }]}
+						rowLabel="Revoke credential {host.name}"
+					/>
+				{/if}
+			</div>
+		{/if}
 	{/snippet}
 </DataTable>

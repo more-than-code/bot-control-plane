@@ -4,14 +4,14 @@
 	import { untrack } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import FormDialog from '$lib/components/FormDialog.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { Invite, InviteRole, Member } from '$lib/api-types';
 	import AddMemberForm from './AddMemberForm.svelte';
 	import { formDialogOutcome, nextFormDialog, nextInviteSecret, type DialogOutcome } from '$lib/dialog-open';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { toastMemberAdded } from '$lib/success-toast';
 	import Link from '@lucide/svelte/icons/link';
@@ -114,12 +114,15 @@
 		}
 	});
 	const columns = $derived<Column<Member>[]>([
-		{ key: 'name', label: 'Name' },
-		{ key: 'email', label: 'Email' },
-		{ key: 'role', label: 'Role' },
+		{ key: 'name', label: 'Name', class: 'whitespace-normal break-words' },
+		{ key: 'email', label: 'Email', class: 'whitespace-normal break-all' },
+		// Blank where the Access column's role select already shows it: a stacked phone row leaves the field out.
+		{ key: 'role', label: 'Role', value: (member) => (canAdmin && member.role !== 'owner' ? '' : member.role) },
 		{ key: 'joined', label: 'Joined' },
-		...(canAdmin ? [{ key: 'access', label: 'Access' }] : [])
+		...(canAdmin ? [{ key: 'access', label: 'Access', class: 'whitespace-normal' }] : [])
 	]);
+	const memberTable = tableUrl('members');
+	const inviteTable = tableUrl('invites');
 	const inviteColumns = $derived<Column<Invite>[]>([
 		{ key: 'role', label: 'Role' },
 		{ key: 'created_by', label: 'Created by' },
@@ -139,58 +142,54 @@
 {#if truncated}
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
-<h2 id="members-heading" class="sr-only">Members</h2>
 <DataTable
 	rows={members}
 	{columns}
-	id="members"
-	labelledBy="members-heading"
+	label="Members"
 	empty="No members returned."
 	rowKey={(member) => member.user_id}
+	pageSize={25}
+	bind:page={() => memberTable.page, (next) => (memberTable.page = next)}
 >
-	{#snippet row(member)}
-		<tr>
-			<td class="p-2 align-middle">
-				{member.name}
-				{#if member.user_id === currentUserId}
-					<span class="text-muted-foreground text-sm">(you)</span>
-				{/if}
-			</td>
-			<td class="p-2 align-middle">{member.email}</td>
-			<td class="p-2 align-middle" data-stack-skip={canAdmin && member.role !== 'owner' ? '' : undefined}>{member.role}</td>
-			<td class="p-2 align-middle"><LocalTime iso={member.created_at} /></td>
-			{#if canAdmin}
-				<td class="p-2 align-middle whitespace-normal">
-					{#if member.role !== 'owner'}
-						<div class="flex flex-wrap items-end gap-2">
-							<form method="POST" action={actionUrlFrom(page.url, 'changeRole')} class="flex flex-wrap items-end gap-2" use:enhance>
-								<Input type="hidden" name="user_id" value={member.user_id} />
-								<Label class="sr-only" for="member-role-{member.user_id}">Role for {member.email}</Label>
-								<Select.Root type="single" name="role" value={member.role === 'admin' ? 'admin' : 'viewer'}>
-									<Select.Trigger id="member-role-{member.user_id}" class="w-28">
-										<Select.Value />
-									</Select.Trigger>
-									<Select.Content>
-										<Select.Item value="admin">admin</Select.Item>
-										<Select.Item value="viewer">viewer</Select.Item>
-									</Select.Content>
-								</Select.Root>
-								<RowAction type="submit" label="Change role {member.email}" icon={UserCog} />
-							</form>
-							<ConfirmAction
-								id="remove-member-{member.user_id}"
-								action={actionUrlFrom(page.url, 'removeMember')}
-								label="Remove"
-								confirmLabel="Remove"
-								message="Remove {member.email} from this project?"
-								hidden={[{ name: 'user_id', value: member.user_id }]}
-								rowLabel="Remove {member.email}"
-							/>
-						</div>
-					{/if}
-				</td>
+	{#snippet cell(member, column)}
+		{#if column.key === 'name'}
+			{member.name}
+			{#if member.user_id === currentUserId}
+				<span class="text-muted-foreground text-sm">(you)</span>
 			{/if}
-		</tr>
+		{:else if column.key === 'email'}
+			{member.email}
+		{:else if column.key === 'role'}
+			{member.role}
+		{:else if column.key === 'joined'}
+			<LocalTime iso={member.created_at} />
+		{:else if member.role !== 'owner'}
+			<div class="flex flex-wrap items-end gap-2">
+				<form method="POST" action={actionUrlFrom(page.url, 'changeRole')} class="flex flex-wrap items-end gap-2" use:enhance>
+					<Input type="hidden" name="user_id" value={member.user_id} />
+					<Label class="sr-only" for="member-role-{member.user_id}">Role for {member.email}</Label>
+					<Select.Root type="single" name="role" value={member.role === 'admin' ? 'admin' : 'viewer'}>
+						<Select.Trigger id="member-role-{member.user_id}" class="w-28">
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="admin">admin</Select.Item>
+							<Select.Item value="viewer">viewer</Select.Item>
+						</Select.Content>
+					</Select.Root>
+					<RowAction type="submit" label="Change role {member.email}" icon={UserCog} />
+				</form>
+				<ConfirmAction
+					id="remove-member-{member.user_id}"
+					action={actionUrlFrom(page.url, 'removeMember')}
+					label="Remove"
+					confirmLabel="Remove"
+					message="Remove {member.email} from this project?"
+					hidden={[{ name: 'user_id', value: member.user_id }]}
+					rowLabel="Remove {member.email}"
+				/>
+			</div>
+		{/if}
 	{/snippet}
 </DataTable>
 
@@ -302,32 +301,34 @@
 	<DataTable
 		rows={invites}
 		columns={inviteColumns}
-		id="invites"
-		labelledBy="invites-heading"
+		label="Pending invites"
 		empty="No pending invites."
 		rowKey={(invite) => invite.id}
+		pageSize={25}
+		bind:page={() => inviteTable.page, (next) => (inviteTable.page = next)}
 	>
-		{#snippet row(invite)}
-			<tr>
-				<td class="p-2 align-middle">{invite.role}</td>
-				<td class="p-2 align-middle">{invite.created_by}</td>
-				<td class="p-2 align-middle"><LocalTime iso={invite.expires_at} /></td>
-				<td class="p-2 align-middle">{invite.uses}/{invite.max_uses}</td>
-				<td class="p-2 align-middle">{inviteStatus(invite)}</td>
-				<td class="p-2 align-middle">
-					{#if !invite.revoked_at}
-						<ConfirmAction
-							id="revoke-invite-{invite.id}"
-							action={actionUrlFrom(page.url, 'revokeInvite')}
-							label="Revoke"
-							confirmLabel="Revoke"
-							message="Revoke this invite link? It will stop working."
-							hidden={[{ name: 'invite_id', value: invite.id }]}
-							rowLabel="Revoke invite {invite.id}"
-						/>
-					{/if}
-				</td>
-			</tr>
+		{#snippet cell(invite, column)}
+			{#if column.key === 'role'}
+				{invite.role}
+			{:else if column.key === 'created_by'}
+				{invite.created_by}
+			{:else if column.key === 'expires'}
+				<LocalTime iso={invite.expires_at} />
+			{:else if column.key === 'uses'}
+				{invite.uses}/{invite.max_uses}
+			{:else if column.key === 'status'}
+				{inviteStatus(invite)}
+			{:else if !invite.revoked_at}
+				<ConfirmAction
+					id="revoke-invite-{invite.id}"
+					action={actionUrlFrom(page.url, 'revokeInvite')}
+					label="Revoke"
+					confirmLabel="Revoke"
+					message="Revoke this invite link? It will stop working."
+					hidden={[{ name: 'invite_id', value: invite.id }]}
+					rowLabel="Revoke invite {invite.id}"
+				/>
+			{/if}
 		{/snippet}
 	</DataTable>
 
