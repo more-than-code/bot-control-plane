@@ -5,7 +5,8 @@
 	import Save from '@lucide/svelte/icons/save';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import Notice from '$lib/components/Notice.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
@@ -14,7 +15,7 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { untrack } from 'svelte';
 	import { keysAfter, secretSaveBody, unsavedLeave, type HostFileKey, type StagedChange } from '$lib/host-files';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import SecretKeyDialog from './SecretKeyDialog.svelte';
 
@@ -101,57 +102,68 @@
 
 	const columns: Column<HostFileKey>[] = [
 		{ key: 'name', label: 'Key', sortable: true, searchable: true, value: (row) => row.name },
-		{ key: 'set', label: 'Value', sortable: true, value: (row) => (row.set ? 'set' : 'unset') },
-		{ key: 'staged', label: 'Change', value: (row) => staged[row.name]?.op ?? '' },
-		{ key: 'actions', label: 'Actions', srLabel: true }
+		{ key: 'set', label: 'Value', sortable: true, searchable: false, value: (row) => (row.set ? 'set' : 'unset') },
+		{ key: 'staged', label: 'Change', searchable: false, value: (row) => staged[row.name]?.op ?? '' },
+		{ key: 'actions', label: 'Actions', srLabel: true, class: 'text-right' }
 	];
+	const table = tableUrl('filekeys');
+	const shown = $derived(searchRows(rows, columns, table.values.q));
 </script>
 
 <p class="text-muted-foreground text-sm">
 	Values are stored encrypted and never shown. Set value, Remove and Add key are staged here; Save makes one new version, and
 	Apply puts the latest version on the host.
 </p>
-<DataTable
-	{rows}
-	{columns}
-	id="filekeys"
-	labelledBy="host-file-heading"
-	empty={rows.length === 0 ? 'No keys yet. Add one.' : 'No matching keys.'}
-	rowKey={(row) => row.name}
-	defaultSort="name"
+<FilterBar
+	bind:query={() => table.values.q, (next) => (table.values.q = next)}
 	searchLabel="Search keys"
+	count={shown.length}
+	total={rows.length}
+	active={table.values.q !== ''}
+	onclear={() => table.reset(['q'])}
+/>
+<DataTable
+	rows={shown}
+	{columns}
+	label="Keys of {name}"
+	empty="No keys yet. Add one."
+	emptyFiltered="No matching keys."
+	total={rows.length}
+	rowKey={(row) => row.name}
+	defaultSort={{ key: 'name', dir: 'asc' }}
+	pageSize={25}
+	resetOn={[table.values.q]}
+	bind:sort={() => table.sort, (next) => (table.sort = next)}
+	bind:page={() => table.page, (next) => (table.page = next)}
 >
-	{#snippet row(row)}
+	{#snippet cell(row, column)}
 		{@const change = staged[row.name]}
-		<tr data-key={row.name}>
-			<td class="p-2 align-middle font-mono">{row.name}</td>
-			<td class="p-2 align-middle">
-				{#if keys.some((item) => item.name === row.name)}
-					<StatusBadge status={row.set ? 'up' : 'unknown'} text={row.set ? 'set' : 'unset'} />
+		{#if column.key === 'name'}
+			<span class="font-mono">{row.name}</span>
+		{:else if column.key === 'set'}
+			{#if keys.some((item) => item.name === row.name)}
+				<StatusBadge status={row.set ? 'up' : 'unknown'} text={row.set ? 'set' : 'unset'} />
+			{:else}
+				<span class="text-muted-foreground">new</span>
+			{/if}
+		{:else if column.key === 'staged'}
+			{#if change}<Badge variant="outline" data-staged={change.op}>{change.op === 'set' ? 'will be set' : 'will be removed'}</Badge>{/if}
+		{:else}
+			<span class="inline-flex items-center gap-1">
+				{#if change}
+					<RowAction label="Undo {row.name}" icon={Undo2} onclick={() => unstage(row.name)} />
 				{:else}
-					<span class="text-muted-foreground">new</span>
+					<SecretKeyDialog key={row.name} onStage={stage} />
+					<RowAction
+						label="Remove {row.name}"
+						icon={Trash2}
+						destructive
+						blockedReason={keysAfter(keys, { ...staged, [row.name]: { op: 'remove' } }) === 0 ? 'A secret file keeps at least one key.' : null}
+						onclick={() => stageRemove(row.name)}
+					/>
 				{/if}
-			</td>
-			<td class="p-2 align-middle">
-				{#if change}<Badge variant="outline" data-staged={change.op}>{change.op === 'set' ? 'will be set' : 'will be removed'}</Badge>{/if}
-			</td>
-			<td class="p-2 text-right align-middle">
-				<span class="inline-flex items-center gap-1">
-					{#if change}
-						<RowAction label="Undo {row.name}" icon={Undo2} onclick={() => unstage(row.name)} />
-					{:else}
-						<SecretKeyDialog key={row.name} onStage={stage} />
-						<RowAction
-							label="Remove {row.name}"
-							icon={Trash2}
-							destructive
-							blockedReason={keysAfter(keys, { ...staged, [row.name]: { op: 'remove' } }) === 0 ? 'A secret file keeps at least one key.' : null}
-							onclick={() => stageRemove(row.name)}
-						/>
-					{/if}
-				</span>
-			</td>
-		</tr>
+			</span>
+		{/if}
 	{/snippet}
 </DataTable>
 

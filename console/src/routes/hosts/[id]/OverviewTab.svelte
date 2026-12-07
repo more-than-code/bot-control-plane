@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import CommandText from '$lib/components/CommandText.svelte';
 	import DiskUsageCard from './DiskUsageCard.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LineChart from '$lib/components/LineChart.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
@@ -14,7 +14,7 @@
 	import { upgradeLine } from '$lib/agent-upgrade';
 	import { formatBytes, formatCapacity, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
 	import { alignSeries, hostPolicyLine, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { RANGES, type RangeKey } from '$lib/ranges';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -85,9 +85,11 @@
 		{ key: 'pid', label: 'PID' },
 		{ key: 'process', label: 'Process', phoneTitle: true },
 		{ key: 'user', label: 'User' },
-		{ key: 'cpu', label: 'CPU' },
-		{ key: 'rss', label: 'RSS' }
+		{ key: 'cpu', label: 'CPU', numeric: true },
+		{ key: 'rss', label: 'RSS', numeric: true }
 	];
+	const diskTable = tableUrl('snapshot-disks');
+	const topTable = tableUrl('snapshot-top');
 
 	function rawNumber(value: number | null): string {
 		if (value == null || !Number.isFinite(value)) return 'n/a';
@@ -186,41 +188,46 @@
 				<div><dt class="text-muted-foreground text-sm">Uptime</dt><dd>{formatUptime(snapshot.uptime_sec)}</dd></div>
 			</dl>
 			{#if snapshot.disks.length > 0}
-				<span id="snapshot-disks" class="sr-only">Disks</span>
 				<DataTable
 					rows={snapshot.disks}
 					columns={diskColumns}
-					id="snapshot-disks"
-					labelledBy="snapshot-disks"
+					label="Disks"
 					empty="No disks."
 					rowKey={(disk) => disk.path}
+					pageSize={25}
+					bind:page={() => diskTable.page, (next) => (diskTable.page = next)}
 				>
-					{#snippet row(disk)}
-						<tr>
-							<td class="p-2 align-middle font-mono">{disk.path}</td>
-							<td class="p-2 align-middle">{formatCapacity(disk.used, disk.total, disk.used_percent)}</td>
-						</tr>
+					{#snippet cell(disk, column)}
+						{#if column.key === 'path'}
+							<span class="font-mono">{disk.path}</span>
+						{:else}
+							{formatCapacity(disk.used, disk.total, disk.used_percent)}
+						{/if}
 					{/snippet}
 				</DataTable>
 			{/if}
 			{#if snapshot.top.length > 0}
-				<span id="snapshot-top" class="sr-only">Top processes</span>
 				<DataTable
 					rows={snapshot.top}
 					columns={topColumns}
-					id="snapshot-top"
-					labelledBy="snapshot-top"
+					label="Top processes"
 					empty="No processes."
-					rowKey={(row) => row.pid}
+					rowKey={(row) => String(row.pid)}
+					pageSize={25}
+					bind:page={() => topTable.page, (next) => (topTable.page = next)}
 				>
-					{#snippet row(row)}
-						<tr>
-							<td class="p-2 align-middle font-mono">{row.pid}</td>
-							<td class="max-w-64 p-2 align-middle"><CommandText value={row.cmdline || row.process_name || 'n/a'} /></td>
-							<td class="p-2 align-middle">{row.user || 'n/a'}</td>
-							<td class="p-2 text-right font-mono align-middle">{rawNumber(row.cpu_usage)}</td>
-							<td class="p-2 text-right font-mono align-middle">{formatBytes(row.memory_rss)}</td>
-						</tr>
+					{#snippet cell(row, column)}
+						{#if column.key === 'pid'}
+							<span class="font-mono">{row.pid}</span>
+						{:else if column.key === 'process'}
+							<span class="block max-w-64"><CommandText value={row.cmdline || row.process_name || 'n/a'} /></span>
+						{:else if column.key === 'user'}
+							{row.user || 'n/a'}
+						{:else if column.key === 'cpu'}
+							<span class="font-mono">{rawNumber(row.cpu_usage)}</span>
+						{:else}
+							<span class="font-mono">{formatBytes(row.memory_rss)}</span>
+						{/if}
 					{/snippet}
 				</DataTable>
 			{/if}

@@ -97,10 +97,9 @@ test('process numeric cells stay right-aligned with their headers', () => {
 		'{formatPercent(row.memory_usage)}',
 		'{count(row.num_threads)}'
 	]) {
-		assert.match(processes, new RegExp(`<td class="p-2 text-right font-mono align-middle">${cell.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</td>`));
+		// The kit table right-aligns a numeric column's header and cells (`text-right tabular-nums`).
+		assert.match(processes, new RegExp(`<span class="font-mono">${cell.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</span>`));
 	}
-	const table = readFileSync(new URL('../src/lib/components/DataTable.svelte', import.meta.url), 'utf8');
-	assert.match(table, /column\.numeric \? 'text-right'/);
 });
 
 test('an expanded entry holds a nested services table; its rows have one cell per header', () => {

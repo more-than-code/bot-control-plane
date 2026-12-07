@@ -20,7 +20,25 @@ const CONVERTED: Array<[string, string]> = [
 	['src/routes/projects/[id]/HostsSection.svelte', 'hosts'],
 	['src/routes/projects/[id]/MembersSection.svelte', 'members'],
 	['src/routes/projects/[id]/MembersSection.svelte', 'invites'],
-	['src/routes/projects/[id]/NetworksCard.svelte', 'networks']
+	['src/routes/projects/[id]/NetworksCard.svelte', 'networks'],
+	['src/routes/hosts/[id]/ConfigFilesTab.svelte', 'files'],
+	['src/routes/hosts/[id]/ConfigFilesTab.svelte', 'fileversions'],
+	['src/routes/hosts/[id]/DiskUsageCard.svelte', 'disk-usage-mounts'],
+	['src/routes/hosts/[id]/DiskUsageCard.svelte', 'docker-usage-totals'],
+	['src/routes/hosts/[id]/DiskUsageCard.svelte', 'docker-usage-images'],
+	['src/routes/hosts/[id]/DiskUsageCard.svelte', 'docker-usage-volumes'],
+	['src/routes/hosts/[id]/DiskUsageCard.svelte', 'docker-usage-containers'],
+	['src/routes/hosts/[id]/OverviewTab.svelte', 'snapshot-disks'],
+	['src/routes/hosts/[id]/OverviewTab.svelte', 'snapshot-top'],
+	['src/routes/hosts/[id]/ProcessesTab.svelte', 'processes'],
+	['src/routes/hosts/[id]/SecretFileEditor.svelte', 'filekeys']
+];
+
+/** The tables with a search box: a kit FilterBar bound to `<id>.q`, the rows matched with the kit's searchRows. */
+const SEARCHED = [
+	'src/routes/hosts/[id]/ConfigFilesTab.svelte',
+	'src/routes/hosts/[id]/ProcessesTab.svelte',
+	'src/routes/hosts/[id]/SecretFileEditor.svelte'
 ];
 
 describe('tableUrl', () => {
@@ -55,16 +73,26 @@ describe('tableUrl', () => {
 	});
 });
 
-describe('batches 1 and 2: the kit table', () => {
+describe('the kit table', () => {
 	test('each converted file uses the kit DataTable with a cell snippet and its URL id, not the local one', () => {
 		for (const [file, id] of CONVERTED) {
 			const source = read(file);
-			assert.match(source, /import \{ DataTable, type Column \} from '@more-than-code\/product-kit-web\/data-table';/, file);
+			assert.match(source, /import \{ DataTable[\w, ]*\} from '@more-than-code\/product-kit-web\/data-table';/, file);
 			assert.doesNotMatch(source, /components\/DataTable\.svelte|\$lib\/table'|labelledBy|\{#snippet row\(/, file);
 			assert.match(source, /\{#snippet cell\(\w+, column\)\}/, file);
 			assert.match(source, id === 'tableId' ? /tableUrl\(tableId\)/ : new RegExp(`tableUrl\\('${id}'\\)`), file);
 			assert.match(source, /pageSize=\{25\}/, file);
-			assert.match(source, /bind:page=\{\(\) => (\w*[tT]able)\.page, \(next\) => \(\1\.page = next\)\}/, file);
+			assert.match(source, /bind:page=\{\(\) => ([\w.]+)\.page, \(next\) => \(\1\.page = next\)\}/, file);
+		}
+	});
+
+	test('a table with a search box has a FilterBar on <id>.q and starts again at page 1 on a new search', () => {
+		for (const file of SEARCHED) {
+			const source = read(file);
+			assert.match(source, /<FilterBar\s+bind:query=\{\(\) => (\w+)\.values\.q, \(next\) => \(\1\.values\.q = next\)\}/, file);
+			assert.match(source, /searchRows\(/, file);
+			assert.match(source, /resetOn=\{\[\w+\.values\.q\]\}/, file);
+			assert.match(source, /bind:sort=\{\(\) => (\w+)\.sort, \(next\) => \(\1\.sort = next\)\}/, file);
 		}
 	});
 

@@ -1,11 +1,13 @@
 <script lang="ts">
 	import CommandText from '$lib/components/CommandText.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, searchRows } from '@more-than-code/product-kit-web/data-table';
+	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { ProcessSample } from '$lib/api-types';
 	import { formatBytes, formatPercent } from '$lib/format';
 	import { hasProcessSample, processColumns, processServiceText, type ProcessSort, type ServiceLink } from '$lib/host-view';
+	import { CELL_LINK, tableUrl } from '$lib/table-url';
 
 	let {
 		sort,
@@ -21,6 +23,9 @@
 
 	const sample = $derived(hasProcessSample(processes) ? processes : null);
 	const columns = $derived(processColumns(serviceLinks));
+	const table = tableUrl('processes');
+	const all = $derived(sample?.items ?? []);
+	const shown = $derived(searchRows(all, columns, table.values.q));
 
 	function count(value: number | null): string {
 		if (value == null || !Number.isFinite(value)) return 'n/a';
@@ -33,7 +38,7 @@
 	{@const href = row.service_id ? (serviceLinks[row.service_id]?.href ?? null) : null}
 	{#if href}
 		<!-- No hover preload: the Catalog & services load reads container status from the hosts. -->
-		<a class="text-primary underline-offset-4 hover:underline" href={href} data-sveltekit-preload-data="off">{text}</a>
+		<a class={CELL_LINK} href={href} data-sveltekit-preload-data="off">{text}</a>
 	{:else}
 		{text}
 	{/if}
@@ -51,30 +56,50 @@
 		<p class="text-muted-foreground mb-2 text-sm">{sample.skipped} rows skipped</p>
 	{/if}
 	{#if sample.items.length > 0}
-		<DataTable
-			rows={sample.items}
-			{columns}
-			id="processes"
-			labelledBy="processes-heading"
-			empty="No matching processes."
-			rowKey={(row) => `${row.pid}-${row.started_at ?? ''}`}
-			defaultSort={sort}
-			defaultDir="desc"
+		<FilterBar
+			bind:query={() => table.values.q, (next) => (table.values.q = next)}
 			searchLabel="Search pid, process, service, user, or command"
+			count={shown.length}
+			total={all.length}
+			active={table.values.q !== ''}
+			onclear={() => table.reset(['q'])}
+		/>
+		<DataTable
+			rows={shown}
+			{columns}
+			label="Processes"
+			empty="No matching processes."
+			emptyFiltered="No processes match this search."
+			total={all.length}
+			rowKey={(row) => `${row.pid}-${row.started_at ?? ''}`}
+			defaultSort={{ key: sort, dir: 'desc' }}
+			pageSize={25}
+			resetOn={[table.values.q]}
+			bind:sort={() => table.sort, (next) => (table.sort = next)}
+			bind:page={() => table.page, (next) => (table.page = next)}
 		>
-			{#snippet row(row)}
-				<tr>
-					<td class="p-2 text-right font-mono align-middle">{row.pid}</td>
-					<td class="p-2 align-middle">{row.process_name || 'n/a'}</td>
-					<td class="p-2 align-middle">{@render serviceCell(row)}</td>
-					<td class="p-2 align-middle">{row.user || 'n/a'}</td>
-					<td class="max-w-64 p-2 align-middle"><CommandText value={row.cmdline || 'n/a'} /></td>
-					<td class="p-2 text-right font-mono align-middle">{formatPercent(row.cpu_usage)}</td>
-					<td class="p-2 text-right font-mono align-middle">{formatBytes(row.memory_rss)}</td>
-					<td class="p-2 text-right font-mono align-middle">{formatPercent(row.memory_usage)}</td>
-					<td class="p-2 text-right font-mono align-middle">{count(row.num_threads)}</td>
-					<td class="p-2 align-middle"><LocalTime iso={row.started_at} /></td>
-				</tr>
+			{#snippet cell(row, column)}
+				{#if column.key === 'pid'}
+					<span class="font-mono">{row.pid}</span>
+				{:else if column.key === 'process'}
+					{row.process_name || 'n/a'}
+				{:else if column.key === 'service'}
+					{@render serviceCell(row)}
+				{:else if column.key === 'user'}
+					{row.user || 'n/a'}
+				{:else if column.key === 'command'}
+					<span class="block max-w-64"><CommandText value={row.cmdline || 'n/a'} /></span>
+				{:else if column.key === 'cpu'}
+					<span class="font-mono">{formatPercent(row.cpu_usage)}</span>
+				{:else if column.key === 'rss'}
+					<span class="font-mono">{formatBytes(row.memory_rss)}</span>
+				{:else if column.key === 'memory'}
+					<span class="font-mono">{formatPercent(row.memory_usage)}</span>
+				{:else if column.key === 'threads'}
+					<span class="font-mono">{count(row.num_threads)}</span>
+				{:else}
+					<LocalTime iso={row.started_at} />
+				{/if}
 			{/snippet}
 		</DataTable>
 	{/if}

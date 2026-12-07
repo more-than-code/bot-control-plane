@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { HostDisk } from '$lib/api-types';
@@ -15,7 +15,7 @@
 		type DockerUsageVolume
 	} from '$lib/disk-usage';
 	import { formatDecimalBytes, formatPercent } from '$lib/format';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -78,7 +78,19 @@
 		{ key: 'state', label: 'State' },
 		{ key: 'size', label: 'Size', numeric: true }
 	];
+	const tables = {
+		mounts: tableUrl('disk-usage-mounts'),
+		totals: tableUrl('docker-usage-totals'),
+		images: tableUrl('docker-usage-images'),
+		volumes: tableUrl('docker-usage-volumes'),
+		containers: tableUrl('docker-usage-containers')
+	};
 </script>
+
+<!-- A long name is cut to one line, whole in its tooltip. -->
+{#snippet cut(text: string, extra?: string)}
+	<span class="block max-w-64 truncate font-mono" title={text}>{text}{#if extra}{' '}<span class="text-muted-foreground">{extra}</span>{/if}</span>
+{/snippet}
 
 <Card.Root class="mb-4" data-disk-usage>
 	<Card.Header>
@@ -86,16 +98,21 @@
 		<Card.Description>Each mount's newest sample from the last 24 hours.</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid min-w-0 gap-3">
-		<span id="disk-usage-mounts" class="sr-only">Mounts</span>
-		<DataTable rows={mounts} columns={mountColumns} id="disk-usage-mounts" labelledBy="disk-usage-mounts" empty="No disk data" rowKey={(disk) => disk.path}>
-			{#snippet row(disk)}
-				<tr>
-					<td class="max-w-64 truncate p-2 align-middle font-mono" title={disk.path}>{disk.path}</td>
-					<td class="p-2 text-right align-middle">{formatDecimalBytes(disk.used)}</td>
-					<td class="p-2 text-right align-middle">{formatDecimalBytes(disk.total)}</td>
-					<td class="p-2 text-right align-middle">{formatPercent(disk.used_percent)}</td>
-					<td class="p-2 align-middle"><LocalTime iso={disk.at ?? null} /></td>
-				</tr>
+		<DataTable
+			rows={mounts}
+			columns={mountColumns}
+			label="Mounts"
+			empty="No disk data"
+			rowKey={(disk) => disk.path}
+			pageSize={25}
+			bind:page={() => tables.mounts.page, (next) => (tables.mounts.page = next)}
+		>
+			{#snippet cell(disk, column)}
+				{#if column.key === 'path'}{@render cut(disk.path)}
+				{:else if column.key === 'used'}{formatDecimalBytes(disk.used)}
+				{:else if column.key === 'total'}{formatDecimalBytes(disk.total)}
+				{:else if column.key === 'used_percent'}{formatPercent(disk.used_percent)}
+				{:else}<LocalTime iso={disk.at ?? null} />{/if}
 			{/snippet}
 		</DataTable>
 
@@ -144,47 +161,67 @@
 			<p class="text-sm">
 				Docker uses {formatDecimalBytes(sums.size)}, of which {formatDecimalBytes(sums.reclaimable)} can be reclaimed. Checked <LocalTime iso={usage.at} />.
 			</p>
-			<span id="docker-usage-totals" class="sr-only">Docker totals</span>
-			<DataTable rows={totals} columns={totalColumns} id="docker-usage-totals" labelledBy="docker-usage-totals" empty="No Docker data." rowKey={(t) => t.key}>
-				{#snippet row(t)}
-					<tr>
-						<td class="p-2 align-middle">{t.label}</td>
-						<td class="p-2 text-right font-mono align-middle">{t.count}</td>
-						<td class="p-2 text-right align-middle">{formatDecimalBytes(t.size)}</td>
-						<td class="p-2 text-right align-middle">{formatDecimalBytes(t.reclaimable)}</td>
-					</tr>
+			<DataTable
+			rows={totals}
+			columns={totalColumns}
+			label="Docker totals"
+			empty="No Docker data."
+			rowKey={(t) => t.key}
+			pageSize={25}
+			bind:page={() => tables.totals.page, (next) => (tables.totals.page = next)}
+		>
+				{#snippet cell(t, column)}
+					{#if column.key === 'label'}{t.label}
+					{:else if column.key === 'count'}<span class="font-mono">{t.count}</span>
+					{:else if column.key === 'size'}{formatDecimalBytes(t.size)}
+					{:else}{formatDecimalBytes(t.reclaimable)}{/if}
 				{/snippet}
-			</DataTable>
-			<span id="docker-usage-images" class="sr-only">Largest images</span>
-			<DataTable rows={usage.images} columns={imageColumns} id="docker-usage-images" labelledBy="docker-usage-images" empty="No images." rowKey={(im) => `${im.ref} ${im.id}`}>
-				{#snippet row(im)}
-					<tr>
-						<td class="max-w-64 truncate p-2 align-middle font-mono" title={im.ref}>{im.ref} <span class="text-muted-foreground">{im.id}</span></td>
-						<td class="p-2 text-right align-middle">{formatDecimalBytes(im.size)}</td>
-						<td class="p-2 text-right font-mono align-middle">{im.containers}</td>
-					</tr>
+		</DataTable>
+			<DataTable
+			rows={usage.images}
+			columns={imageColumns}
+			label="Largest images"
+			empty="No images."
+			rowKey={(im) => `${im.ref} ${im.id}`}
+			pageSize={25}
+			bind:page={() => tables.images.page, (next) => (tables.images.page = next)}
+		>
+				{#snippet cell(im, column)}
+					{#if column.key === 'ref'}{@render cut(im.ref, im.id)}
+					{:else if column.key === 'size'}{formatDecimalBytes(im.size)}
+					{:else}<span class="font-mono">{im.containers}</span>{/if}
 				{/snippet}
-			</DataTable>
-			<span id="docker-usage-volumes" class="sr-only">Largest volumes</span>
-			<DataTable rows={usage.volumes} columns={volumeColumns} id="docker-usage-volumes" labelledBy="docker-usage-volumes" empty="No volumes." rowKey={(v) => v.name}>
-				{#snippet row(v)}
-					<tr>
-						<td class="max-w-64 truncate p-2 align-middle font-mono" title={v.name}>{v.name}</td>
-						<td class="p-2 text-right align-middle">{formatDecimalBytes(v.size)}</td>
-						<td class="p-2 align-middle">{v.in_use ? 'yes' : 'no'}</td>
-					</tr>
+		</DataTable>
+			<DataTable
+			rows={usage.volumes}
+			columns={volumeColumns}
+			label="Largest volumes"
+			empty="No volumes."
+			rowKey={(v) => v.name}
+			pageSize={25}
+			bind:page={() => tables.volumes.page, (next) => (tables.volumes.page = next)}
+		>
+				{#snippet cell(v, column)}
+					{#if column.key === 'name'}{@render cut(v.name)}
+					{:else if column.key === 'size'}{formatDecimalBytes(v.size)}
+					{:else}{v.in_use ? 'yes' : 'no'}{/if}
 				{/snippet}
-			</DataTable>
-			<span id="docker-usage-containers" class="sr-only">Largest containers</span>
-			<DataTable rows={usage.containers} columns={containerColumns} id="docker-usage-containers" labelledBy="docker-usage-containers" empty="No containers." rowKey={(c) => c.name}>
-				{#snippet row(c)}
-					<tr>
-						<td class="max-w-64 truncate p-2 align-middle font-mono" title={c.name}>{c.name}</td>
-						<td class="p-2 align-middle">{c.state}</td>
-						<td class="p-2 text-right align-middle">{formatDecimalBytes(c.size)}</td>
-					</tr>
+		</DataTable>
+			<DataTable
+			rows={usage.containers}
+			columns={containerColumns}
+			label="Largest containers"
+			empty="No containers."
+			rowKey={(c) => c.name}
+			pageSize={25}
+			bind:page={() => tables.containers.page, (next) => (tables.containers.page = next)}
+		>
+				{#snippet cell(c, column)}
+					{#if column.key === 'name'}{@render cut(c.name)}
+					{:else if column.key === 'state'}{c.state}
+					{:else}{formatDecimalBytes(c.size)}{/if}
 				{/snippet}
-			</DataTable>
+		</DataTable>
 			<p class="text-muted-foreground text-sm" data-reclaim-note>
 				Reclaim on the host with <code>docker image prune</code>, <code>docker builder prune</code> and <code>docker container prune</code>.
 				Check a volume before removing it: it may hold data.
