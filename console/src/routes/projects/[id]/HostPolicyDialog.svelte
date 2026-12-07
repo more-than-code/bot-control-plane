@@ -2,7 +2,7 @@
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import Notice from '$lib/components/Notice.svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import type { HostPolicySnippet } from '$lib/settings-auto';
 	import FieldsPost from './FieldsPost.svelte';

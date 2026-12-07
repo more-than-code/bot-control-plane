@@ -8,7 +8,7 @@
 	import { updateInPlace } from '$lib/form-redirect';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';

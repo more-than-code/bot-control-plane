@@ -8,7 +8,7 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import {
 		confirmCode,

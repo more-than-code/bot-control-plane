@@ -41,7 +41,8 @@ test('the Settings Delete buttons name the env set, file or registry they delete
  * already matches it: bits-ui sets `data-disabled=""`, `data-highlighted=""` and `data-placeholder=""`, and the
  * generated menu components set `data-inset` themselves.
  */
-const BARE_ATTRIBUTES = new Set(['disabled', 'highlighted', 'placeholder', 'inset']);
+// bits-ui sets these as bare attributes (`data-selected=""` on the kit's `command` items), which Tailwind's `data-<word>:` already matches.
+const BARE_ATTRIBUTES = new Set(['disabled', 'highlighted', 'placeholder', 'inset', 'selected']);
 
 function svelteFiles(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
@@ -75,10 +76,10 @@ function unmappedVariants(css: readonly string[], sources: readonly string[]): s
 }
 
 test('the variant check reports unmapped and commented-out variants', () => {
-	const css = '@custom-variant data-open {\n\t&:where([data-state="open"]) {\n\t\t@slot;\n\t}\n}\n/* @custom-variant data-selected {\n\t&:where([data-selected="true"]) {\n\t\t@slot;\n\t}\n} */';
-	assert.deepEqual(unmappedVariants([css], ['class="data-open:block data-foo:flex data-selected:bg-muted data-[state=on]:bg-muted data-disabled:opacity-50"']), [
-		'foo',
-		'selected'
+	const css = '@custom-variant data-open {\n\t&:where([data-state="open"]) {\n\t\t@slot;\n\t}\n}\n/* @custom-variant data-active {\n\t&:where([data-active="true"]) {\n\t\t@slot;\n\t}\n} */';
+	assert.deepEqual(unmappedVariants([css], ['class="data-open:block data-foo:flex data-active:bg-muted data-[state=on]:bg-muted data-disabled:opacity-50"']), [
+		'active',
+		'foo'
 	]);
 	assert.deepEqual(unmappedVariants([css, '@custom-variant data-foo (&[data-state=foo]);'], ['group-data-foo/x:flex not-data-open:hidden']), []);
 });
