@@ -1,0 +1,114 @@
+// Product-kit phase 3 (DD 0t9w): the console's tables are the kit's DataTable, with search, sort and page in the URL
+// under the table's id through `tableUrl` (the kit's urlFilters), batch by batch (guide 02-deploybot.md).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, test } from 'node:test';
+import { render } from 'svelte/server';
+import { tableUrl } from '../src/lib/table-url.ts';
+import ProjectsPage from '../src/routes/projects/+page.svelte';
+import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
+import { setPageUrl } from './stubs/app-state.ts';
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+/** The files each batch moves to the kit table, and the URL id each keeps. */
+const CONVERTED: Array<[string, string]> = [
+	['src/routes/projects/+page.svelte', 'projects'],
+	['src/routes/requests/+page.svelte', 'requests'],
+	['src/routes/account/apps/+page.svelte', 'apps'],
+	['src/lib/components/HostAccessEditor.svelte', 'tableId']
+];
+
+describe('tableUrl', () => {
+	test('reads <id>.sort, <id>.dir and <id>.page, and ignores other tables', () => {
+		setPageUrl('http://console.example/x?access.sort=level&access.dir=desc&access.page=3&other.page=9');
+		const table = tableUrl('access');
+		assert.deepEqual(table.sort, { key: 'level', dir: 'desc' });
+		assert.equal(table.page, 3);
+		assert.equal(table.values.q, '');
+	});
+
+	test('no sort is null, a sort without a direction is ascending, a bad page is page 1', () => {
+		setPageUrl('http://console.example/x');
+		assert.equal(tableUrl('access').sort, null);
+		for (const page of ['0', '-2', 'abc', '1.5', '99999999999']) {
+			setPageUrl(`http://console.example/x?access.sort=project&access.page=${page}`);
+			const table = tableUrl('access');
+			assert.deepEqual(table.sort, { key: 'project', dir: 'asc' });
+			assert.equal(table.page, 1, page);
+		}
+	});
+
+	test('setting sort and page writes the values the URL keeps', () => {
+		setPageUrl('http://console.example/x');
+		const table = tableUrl('access');
+		table.sort = { key: 'level', dir: 'desc' };
+		table.page = 2;
+		assert.deepEqual({ ...table.values }, { q: '', sort: 'level', dir: 'desc', page: '2' });
+		table.sort = null;
+		assert.equal(table.values.sort, '');
+		assert.equal(table.values.dir, '');
+	});
+});
+
+describe('batch 1: the kit table', () => {
+	test('each converted file uses the kit DataTable with a cell snippet and its URL id, not the local one', () => {
+		for (const [file, id] of CONVERTED) {
+			const source = read(file);
+			assert.match(source, /import \{ DataTable, type Column \} from '@more-than-code\/product-kit-web\/data-table';/, file);
+			assert.doesNotMatch(source, /components\/DataTable\.svelte|\$lib\/table'|labelledBy|\{#snippet row\(/, file);
+			assert.match(source, /\{#snippet cell\(\w+, column\)\}/, file);
+			assert.match(source, id === 'tableId' ? /tableUrl\(tableId\)/ : new RegExp(`tableUrl\\('${id}'\\)`), file);
+			assert.match(source, /pageSize=\{25\}/, file);
+			assert.match(source, /bind:page=\{\(\) => table\.page, \(next\) => \(table\.page = next\)\}/, file);
+		}
+	});
+
+	test('the projects table pages at 25 from projects.page and links each name and organization', () => {
+		const projects = Array.from({ length: 30 }, (_, index) => ({
+			id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+			name: `Project ${String(index).padStart(2, '0')}`,
+			slug: `p${index}`,
+			org_id: 'org-1',
+			role: 'owner',
+			via: index === 0 ? 'org' : undefined,
+			created_at: '2026-12-01T00:00:00Z'
+		}));
+		const data = { projects, orgs: [], orgNames: { 'org-1': 'Acme' }, omitted: 0, truncated: false, message: null, askOrgAdmin: false };
+		setPageUrl('http://console.example/projects');
+		const first = render(ProjectsPage, { props: { data, form: null } as never }).body;
+		assert.match(first, /aria-label="Projects"/);
+		assert.match(first, /href="\/projects\/00000000-0000-4000-8000-000000000000">Project 00<\/a>/);
+		assert.match(first, /href="\/orgs\/org-1">Acme<\/a>/);
+		assert.match(first, /owner \(org\)/);
+		assert.match(first, /1–25 of 30/);
+		setPageUrl('http://console.example/projects?projects.page=2');
+		const second = render(ProjectsPage, { props: { data, form: null } as never }).body;
+		assert.match(second, /26–30 of 30/);
+		assert.match(second, />Project 29<\/a>/);
+		assert.doesNotMatch(second, />Project 00<\/a>/);
+	});
+
+	test('host access sorts from <tableId>.sort and keeps its level form and remove action in the cells', () => {
+		const rows = [
+			{ project_id: 'p-a', project_name: 'Alpha', level: 'deploy' as const },
+			{ project_id: 'p-b', project_name: 'Beta', level: 'metrics' as const }
+		];
+		const props = {
+			hostId: 'h1',
+			hostName: 'pi4',
+			rows,
+			projects: [],
+			setAction: '/hosts/h1?/setAccess',
+			removeAction: '/hosts/h1?/removeAccess',
+			tableId: 'hostaccess'
+		};
+		setPageUrl('http://console.example/orgs/o1?hostaccess.sort=project&hostaccess.dir=desc');
+		const body = render(HostAccessEditor, { props }).body;
+		assert.match(body, /aria-label="Project access to pi4"/);
+		assert.ok(body.indexOf('Beta') < body.indexOf('Alpha'), 'descending by project');
+		assert.match(body, /aria-sort="descending"/);
+		assert.match(body, /id="access-level-h1-p-a"/);
+		assert.match(body, /Remove access Alpha/);
+	});
+});
