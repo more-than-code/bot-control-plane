@@ -190,3 +190,40 @@ func TestRefusedAuthLabel(t *testing.T) {
 		}
 	}
 }
+
+// Each rule has its own store: one that a flood of fresh addresses fills
+// (the hour-long registration rule) refuses new callers of that rule only.
+func TestFullRuleDoesNotRefuseOtherRules(t *testing.T) {
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	svc := New(memstore.New(), config.Config{}, func() time.Time { return now })
+	svc.limits = newLimiters(svc.now, 3)
+	for i := 0; i < 3; i++ {
+		if err := svc.AllowOAuthRegister(fmt.Sprintf("2001:db8::%d", i)); err != nil {
+			t.Fatalf("register %d: %v", i, err)
+		}
+	}
+	if err := svc.AllowOAuthRegister("2001:db8::99"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("register store full: %v", err)
+	}
+	fresh := "198.51.100.7"
+	checks := map[string]error{
+		"device code":  svc.AllowDeviceIP(fresh),
+		"device token": svc.AllowDeviceTokenIP(fresh),
+		"google":       svc.AllowGoogleIP(fresh),
+		"authorize":    svc.AllowOAuthAuthorize(fresh),
+		"token":        svc.AllowOAuthToken(fresh),
+		"invite":       svc.AllowInvite("u1", fresh),
+	}
+	for name, err := range checks {
+		if err != nil {
+			t.Errorf("%s refused after the register store filled: %v", name, err)
+		}
+	}
+}
+
+func TestEveryRuleHasALimiter(t *testing.T) {
+	l := newLimiters(time.Now, 0)
+	if len(l) != len(limitRules) {
+		t.Fatalf("limiters %d, rules %d (duplicate Kind?)", len(l), len(limitRules))
+	}
+}

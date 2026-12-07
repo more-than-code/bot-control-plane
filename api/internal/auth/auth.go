@@ -32,7 +32,9 @@ const (
 )
 
 // The per-address and per-user limits, counted in fixed clock windows by the
-// kit's ratelimit (a one-minute window starts on the minute).
+// kit's ratelimit (a one-minute window starts on the minute). Each rule has
+// its own bounded store (limitRules, newLimiters), so a flood of fresh keys
+// that fills one rule's store refuses new callers of that rule only.
 var (
 	deviceIPRule       = ratelimit.Rule{Kind: "device-code-ip", Window: time.Minute, Limit: 10}
 	tokenIPRule        = ratelimit.Rule{Kind: "device-token-ip", Window: time.Minute, Limit: 30}
@@ -42,6 +44,9 @@ var (
 	oauthTokenRule     = ratelimit.Rule{Kind: "oauth-token-ip", Window: time.Minute, Limit: 60}
 	inviteUserRule     = ratelimit.Rule{Kind: "invite-user", Window: time.Minute, Limit: 30}
 	inviteIPRule       = ratelimit.Rule{Kind: "invite-ip", Window: time.Minute, Limit: 60}
+
+	limitRules = []ratelimit.Rule{deviceIPRule, tokenIPRule, googleIPRule, oauthRegisterRule,
+		oauthAuthorizeRule, oauthTokenRule, inviteUserRule, inviteIPRule}
 )
 
 var (
@@ -66,7 +71,7 @@ type Service struct {
 	prov      *oidc.Provider
 	states    map[string]oauthState
 	polls     map[string]pollRec
-	limits    *ratelimit.Limiter
+	limits    map[string]*ratelimit.Limiter // by rule Kind
 	mcpSecret []byte
 	lastSweep time.Time
 }
@@ -100,7 +105,7 @@ func New(st store.Store, cfg config.Config, now func() time.Time) *Service {
 		states: map[string]oauthState{},
 		polls:  map[string]pollRec{},
 	}
-	s.limits = newLimiter(s.now)
+	s.limits = newLimiters(s.now, 0)
 	return s
 }
 
@@ -296,13 +301,19 @@ func (s *Service) TokenRateExempt(user, pass string, hasBasic bool) bool {
 	return user == store.ClientMCP && match
 }
 
-// newLimiter is the in-memory limiter for one API process.
-func newLimiter(now func() time.Time) *ratelimit.Limiter {
-	l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
-	if err != nil {
-		panic(err) // only for a nil store
+// newLimiters makes the in-memory limiters for one API process: one per rule
+// in limitRules, each over its own MemStore of maxBuckets (zero is the kit's
+// default).
+func newLimiters(now func() time.Time, maxBuckets int) map[string]*ratelimit.Limiter {
+	out := make(map[string]*ratelimit.Limiter, len(limitRules))
+	for _, rule := range limitRules {
+		l, err := ratelimit.New(ratelimit.NewMemStore(maxBuckets), now)
+		if err != nil {
+			panic(err) // only for a nil store
+		}
+		out[rule.Kind] = l
 	}
-	return l
+	return out
 }
 
 // allow takes one slot of rule for key ("unknown" when empty) and returns
@@ -311,7 +322,11 @@ func (s *Service) allow(rule ratelimit.Rule, key string, over error) error {
 	if key == "" {
 		key = "unknown"
 	}
-	ok, _, err := s.limits.Allow(context.Background(), rule, key)
+	l := s.limits[rule.Kind]
+	if l == nil {
+		return over
+	}
+	ok, _, err := l.Allow(context.Background(), rule, key)
 	if err != nil || !ok {
 		return over
 	}
