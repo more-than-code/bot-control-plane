@@ -188,19 +188,3 @@ export function forcedNames(rows: readonly CatalogRow[], q: string, hostChosen: 
 export function openableNames(rows: readonly CatalogRow[]): string[] {
 	return rows.filter(canOpen).map((row) => row.entry.name);
 }
-
-/** Controls inside a row act on their own; a click on them does not toggle the entry. */
-export const ROW_CLICK_IGNORE = 'button, a, input, select, textarea, label, form, [role="menuitem"], [role="menu"], [data-no-row-toggle]';
-
-/**
- * True when the click landed on the row itself, not on a control inside it, and did not end a text
- * selection (so selecting a word in the row, or double-clicking it, does not toggle).
- */
-export function rowClickToggles(
-	target: { closest(selector: string): unknown } | null,
-	selection: { isCollapsed: boolean } | null = null
-): boolean {
-	if (target == null) return false;
-	if (selection != null && !selection.isCollapsed) return false;
-	return target.closest(ROW_CLICK_IGNORE) == null;
-}

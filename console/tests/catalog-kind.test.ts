@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { CatalogEntry, ImageSpec } from '../src/lib/api-types.ts';
-import DataTable from '../src/lib/components/DataTable.svelte';
 import { CATALOG_KIND_OPTIONS, catalogKindInfo } from '../src/lib/catalog.ts';
 import { forcePhone } from '@more-than-code/product-kit-web';
-import { filterHref, filterRows, readFilters, type Column } from '../src/lib/table.ts';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
+import { entryRowOf } from './copies.ts';
 import { PROJECT, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
@@ -105,12 +103,9 @@ function tbody(html: string): string {
 	return html.slice(start, html.indexOf('</tbody>', start));
 }
 
-/** Row names in table order (the first cell of each row). */
+/** Entry names in table order (the Name cell of each entry row). */
 function rowNames(html: string): string[] {
-	const entries = [...tbody(html).matchAll(/<tr data-entry="([^"]+)"/g)].map((match) => match[1]);
-	if (entries.length > 0) return entries;
-	// A plain DataTable (no entry rows): the first cell of each row.
-	return [...tbody(html).matchAll(/<tr[^>]*>\s*<td class="p-2 align-middle">([^<]+)<\/td>/g)].map((match) => match[1]);
+	return [...tbody(html).matchAll(/data-entry="([^"]+)"/g)].map((match) => match[1]);
 }
 
 /** Header cells: [attributes, inner HTML]. */
@@ -122,18 +117,11 @@ function classOf(attrs: string): string {
 	return attrs.match(/class="([^"]*)"/)?.[1] ?? '';
 }
 
-/** The opening tag of the filter trigger (the no-JS <summary>). */
-function trigger(html: string): string {
-	const tag = html.match(/<summary\b[^>]*>/)?.[0];
-	assert.ok(tag, 'filter trigger');
-	return tag;
-}
-
-/** The funnel icon's opening tag inside the trigger. */
-function funnel(html: string): string {
-	const tag = html.match(/<svg[^>]*lucide-funnel[^>]*>/)?.[0];
-	assert.ok(tag, 'funnel icon');
-	return tag;
+/** The Kind select's trigger text. */
+function kindShown(html: string): string {
+	const at = html.indexOf('id="catalog-kind"');
+	const value = html.slice(at).match(/data-select-value="">([\s\S]*?)<\/span>/)?.[1] ?? '';
+	return value.replace(/<[^>]+>/g, '').trim();
 }
 
 test('catalog kind labels: program, image service, image job, and an unknown value', () => {
@@ -150,36 +138,12 @@ test('catalog kind labels: program, image service, image job, and an unknown val
 	]);
 });
 
-test('table filter helpers read, apply, set and clear a namespaced param', () => {
-	type Row = { name: string; kind: string };
-	const columns: Column<Row>[] = [
-		{ key: 'name', label: 'Name' },
-		{
-			key: 'kind',
-			label: 'Kind',
-			filter: { param: 'kind', label: 'Kind', options: [{ value: 'a', label: 'As' }, { value: 'b', label: 'Bs' }], value: (row) => row.kind }
-		}
-	];
-	const rows: Row[] = [{ name: 'x', kind: 'a' }, { name: 'y', kind: 'b' }, { name: 'z', kind: 'a' }];
-	const active = readFilters(new URLSearchParams('t.kind=a'), 't', columns);
-	assert.deepEqual(active, [{ column: 'kind', param: 'kind', value: 'a', label: 'As' }]);
-	assert.deepEqual(filterRows(rows, columns, active).map((row) => row.name), ['x', 'z']);
-	assert.deepEqual(readFilters(new URLSearchParams('t.kind=nope'), 't', columns), []);
-	assert.deepEqual(readFilters(new URLSearchParams('kind=a&other.kind=a'), 't', columns), []);
-	assert.equal(filterRows(rows, columns, []).length, 3);
-
-	const url = new URL('http://console.example/p?tab=catalog&t.page=3&t.q=x&other.page=2');
-	assert.equal(filterHref(url, 't', 'kind', 'b'), '/p?tab=catalog&t.q=x&other.page=2&t.kind=b');
-	const filtered = new URL('http://console.example/p?tab=catalog&t.kind=b&t.page=2');
-	assert.equal(filterHref(filtered, 't', 'kind', null), '/p?tab=catalog');
-});
-
 test('catalog has a Kind column after Name with a badge, tooltip and accessible description', () => {
 	const html = section();
 	const heads = headers(html);
 	assert.equal(heads.length, 7);
 	// The arrow column comes first (its label is for screen readers only).
-	assert.match(heads[0][1], /<span class="sr-only">Expand<\/span>/);
+	assert.match(heads[0][1], /<span class="sr-only">/);
 	assert.match(heads[1][1], /Name/);
 	assert.match(heads[2][1], /Kind/);
 	assert.match(heads[3][1], /Command/);
@@ -217,126 +181,68 @@ test('catalog search matches the kind label, name and command, case-insensitivel
 	assert.deepEqual(rowNames(section('&catalog.q=cron')), ['echo']);
 });
 
-test('catalog Kind filter: button name, menu links, current option, chip, and URL state', () => {
-	const plain = section('&catalog.page=1');
-	assert.match(trigger(plain), /aria-label="Filter Kind"/);
-	assert.doesNotMatch(plain, /Filtered:/);
-	// Before hydration the menu is plain links, so it works without JavaScript; the list is in flow.
-	assert.match(plain, /<details class="inline-block">/);
-	const list = plain.match(/<summary[\s\S]*?<\/summary>\s*(?:<!--[^>]*-->\s*)*<ul class="([^"]*)"/);
-	assert.ok(list, 'options list');
-	assert.doesNotMatch(list[1], /absolute|fixed/);
-	const links = [...plain.matchAll(/<a class="[^"]*" href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
-		.filter((match) => /lucide-check/.test(match[2]))
-		.map((match) => ({ href: match[1], html: match[2], text: match[2].replace(/<[^>]+>/g, '').trim() }));
-	assert.deepEqual(
-		links.map((link) => [link.text, link.href]),
-		[
-			['All (current)', `/projects/${PROJECT.id}?tab=catalog`],
-			['Programs', `/projects/${PROJECT.id}?tab=catalog&catalog.kind=program`],
-			['Services', `/projects/${PROJECT.id}?tab=catalog&catalog.kind=service`],
-			['Jobs', `/projects/${PROJECT.id}?tab=catalog&catalog.kind=job`]
-		]
-	);
-	// The current option has a visible, aria-hidden check; the others keep the space with an invisible one.
-	assert.match(links[0].html, /<svg[^>]*class="[^"]*lucide-check(?![^"]*invisible)[^"]*"[^>]*aria-hidden="true"/);
-	for (const link of links.slice(1)) assert.match(link.html, /<svg[^>]*class="[^"]*lucide-check[^"]*invisible[^"]*"[^>]*aria-hidden="true"/);
+test('catalog Kind filter: the select shows and writes catalog.kind; an unknown value is no filter', () => {
+	const plain = section();
+	assert.equal(kindShown(plain), 'All kinds');
 	assert.deepEqual(rowNames(plain), ALL);
+	assert.match(plain, /role="status"[^>]*>5 of 5</);
 
 	const jobs = section('&catalog.kind=job');
 	assert.deepEqual(rowNames(jobs), ['alpha']);
-	assert.match(trigger(jobs), /aria-label="Filter Kind: Jobs"/);
-	assert.match(jobs, /aria-current="true">[\s\S]*?Jobs(?:<!--[^>]*-->)*<span class="sr-only"> \(current\)<\/span>/);
-	const chip = jobs.match(/<a href="([^"]+)" class="([^"]*)">Filtered: Jobs<span class="sr-only"> \(clear filter\)<\/span>/);
-	assert.ok(chip, 'clearable chip');
-	assert.equal(chip[1], `/projects/${PROJECT.id}?tab=catalog`);
-	assert.match(chip[2], /outline-none/);
-	assert.match(chip[2], /focus-visible:ring-3/);
-	assert.match(chip[2], /focus-visible:ring-ring\/50/);
-	// The chip sits in the search form, beside the field, and the form keeps the filter.
-	const form = jobs.slice(jobs.indexOf('role="search"'), jobs.indexOf('</form>', jobs.indexOf('role="search"')));
-	assert.ok(form.includes('Filtered: Jobs'));
-	assert.match(form, /type="hidden" value="job" name="catalog.kind"/);
+	assert.equal(kindShown(jobs), 'Jobs');
+	assert.match(jobs, /role="status"[^>]*>1 of 5</);
 
-	// Each option excludes the unknown kind; All and an unrecognised value show every row.
+	// Each option excludes the unknown kind; an unrecognised value shows every row.
 	assert.deepEqual(rowNames(section('&catalog.kind=program')), ['bravo', 'delta']);
 	assert.deepEqual(rowNames(section('&catalog.kind=service')), ['charlie']);
 	const unknown = section('&catalog.kind=cron');
 	assert.deepEqual(rowNames(unknown), ALL);
-	assert.match(trigger(unknown), /aria-label="Filter Kind"/);
-	assert.doesNotMatch(unknown, /Filtered:/);
+	assert.equal(kindShown(unknown), 'All kinds');
 });
 
-test('filter trigger contrast: muted and outlined when inactive, primary and filled when active', () => {
-	const off = section();
-	assert.match(trigger(off), /text-muted-foreground/);
-	assert.doesNotMatch(trigger(off), /text-primary/);
-	assert.doesNotMatch(funnel(off), /fill-current/);
-	assert.match(funnel(off), /aria-hidden="true"/);
-	const on = section('&catalog.kind=service');
-	assert.match(trigger(on), /text-primary/);
-	assert.doesNotMatch(trigger(on), /text-muted-foreground/);
-	assert.match(funnel(on), /fill-current/);
-});
-
-test('filter works with sort and search, and sort links keep the filter and drop the page', () => {
+test('the Kind filter works with sort and search', () => {
 	assert.deepEqual(rowNames(section('&catalog.kind=program&catalog.sort=name&catalog.dir=desc')), ['delta', 'bravo']);
 	assert.deepEqual(rowNames(section('&catalog.kind=program&catalog.q=delta')), ['delta']);
-	const html = section('&catalog.kind=job&catalog.page=2');
-	const hrefs = headers(html).flatMap(([, inner]) => [...inner.matchAll(/aria-label="Sort[^"]*"|href="([^"]+)"[^>]*aria-label="Sort/g)].map((m) => m[1]).filter(Boolean));
-	assert.equal(hrefs.length, 4);
-	for (const href of hrefs) {
-		assert.ok(href.includes('catalog.kind=job'), href);
-		assert.equal(href.includes('catalog.page'), false, href);
-	}
 });
 
-test('zero matches with a filter keep the header and offer Clear filter; without a filter the empty text stays', () => {
+test('zero matches with a filter or search say so; an empty catalog says it has no entries', () => {
 	const none = section('&catalog.kind=job&catalog.q=bravo');
-	assert.equal(headers(none).length, 7);
-	assert.match(trigger(none), /aria-label="Filter Kind: Jobs"/);
-	const body = tbody(none);
-	assert.match(body, /<td[^>]*colspan="7"[^>]*>[\s\S]*No entries match this filter\./);
-	const clear = body.match(/<a [^>]*href="([^"]+)"[^>]*>Clear filter<\/a>/);
-	assert.ok(clear, 'Clear filter link');
-	assert.equal(clear[1], `/projects/${PROJECT.id}?tab=catalog&catalog.q=bravo`);
+	assert.match(none, /data-slot="data-table-empty"[^>]*>(?:<!--[^>]*-->|\s)*No entries match this search or filter\./);
 	assert.doesNotMatch(none, /No catalog entries\./);
+	assert.match(section('&catalog.q=zzz'), /No entries match this search or filter\./);
 
-	const empty = section('&catalog.q=zzz');
+	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=catalog`);
+	const empty = render(CatalogSection, {
+		props: { canOwner: false, entries: [], omitted: 0, truncated: false, message: null, hosts: [], members: [] }
+	}).body;
 	assert.match(empty, /No catalog entries\./);
-	assert.doesNotMatch(empty, /No entries match this filter/);
 	assert.doesNotMatch(empty, /<table/);
 });
 
-test('every sortable header shows the right aria-hidden icon, aria-sort and name in asc and desc', () => {
+test('every sortable header shows aria-sort and its aria-hidden icon in asc and desc', () => {
 	const unsorted = headers(section());
 	for (const [, label, index] of SORTABLE) {
 		const [attrs, inner] = unsorted[index];
 		assert.match(attrs, /aria-sort="none"/, label);
-		assert.match(inner, new RegExp(`aria-label="Sort by ${label}"`));
-		assert.match(inner, /<svg[^>]*class="[^"]*lucide-arrow-up-down[^"]*text-muted-foreground[^"]*"[^>]*aria-hidden="true"/, label);
+		assert.match(inner, new RegExp(`<button[^>]*>(?:<!--[^>]*-->)*${label}`));
+		assert.match(inner, /<svg[^>]*aria-hidden="true"[^>]*data-sort-icon="none"/, label);
 	}
 	for (const index of [0, 4, 6]) {
-		assert.doesNotMatch(unsorted[index][1], /<svg|aria-label="Sort/);
+		assert.doesNotMatch(unsorted[index][1], /<button|data-sort-icon/);
 		assert.equal(unsorted[index][0].includes('aria-sort'), false);
 	}
 
 	for (const dir of ['asc', 'desc'] as const) {
 		for (const [key, activeLabel, activeIndex] of SORTABLE) {
 			const heads = headers(section(`&catalog.sort=${key}&catalog.dir=${dir}`));
-			for (const [, label, index] of SORTABLE) {
+			for (const [, , index] of SORTABLE) {
 				const [attrs, inner] = heads[index];
-				for (const svg of inner.match(/<svg[^>]*>/g) ?? []) assert.match(svg, /aria-hidden="true"/);
 				if (index === activeIndex) {
 					assert.match(attrs, new RegExp(`aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"`), `${activeLabel} ${dir}`);
-					assert.match(inner, new RegExp(`aria-label="Sorted by ${label}"`));
-					const icon = inner.match(new RegExp(`<svg[^>]*lucide-arrow-${dir === 'asc' ? 'up' : 'down'}\\b[^>]*>`))?.[0];
-					assert.ok(icon, `${label} ${dir} icon`);
-					assert.doesNotMatch(icon, /text-muted-foreground|lucide-arrow-up-down/);
+					assert.match(inner, new RegExp(`data-sort-icon="${dir}"`));
 				} else {
 					assert.match(attrs, /aria-sort="none"/);
-					assert.match(inner, new RegExp(`aria-label="Sort by ${label}"`));
-					assert.match(inner, /lucide-arrow-up-down[^"]*text-muted-foreground/);
+					assert.match(inner, /data-sort-icon="none"/);
 				}
 			}
 		}
@@ -349,10 +255,10 @@ test('Kind, Command, Services and Last deployed are hidden below sm on the heade
 	const hidden = new Set([2, 3, 4, 5]);
 	for (const [index, cls] of heads.entries()) {
 		if (hidden.has(index)) assert.match(cls, /(^|\s)max-sm:hidden(\s|$)/, `th ${index}`);
-		else assert.doesNotMatch(cls, /max-sm:/, `th ${index}`);
+		else assert.doesNotMatch(cls, /max-sm:hidden/, `th ${index}`);
 	}
 	assert.doesNotMatch(html, /max-sm:sr-only/);
-	const rows = [...tbody(html).matchAll(/<tr data-entry[^>]*>([\s\S]*?)<\/tr>/g)].map((match) => match[1]);
+	const rows = ALL.map((name) => entryRowOf(html, name));
 	assert.equal(rows.length, 5);
 	for (const row of rows) {
 		const cells = [...row.matchAll(/<td\b([^>]*)>/g)].map((match) => classOf(match[1]));
@@ -363,7 +269,7 @@ test('Kind, Command, Services and Last deployed are hidden below sm on the heade
 		}
 	}
 	// Below sm the Name cell is bounded, so its command line truncates instead of widening the table.
-	assert.match(html, /<td class="p-2 align-middle max-sm:w-full max-sm:max-w-0">/);
+	assert.match(html, /<td[^>]*class="[^"]*p-2 align-middle max-sm:w-full max-sm:max-w-0"/);
 	// Below sm the Name cell carries the kind and the muted command instead.
 	assert.match(html, /data-phone-kind/);
 	// The command is cut to one line; on a phone a tap shows it in full (spec-console-phone rule 8).
@@ -372,8 +278,6 @@ test('Kind, Command, Services and Last deployed are hidden below sm on the heade
 	forcePhone(null);
 	const cut = /<div class="min-w-0 sm:hidden" data-phone-command="">(?:<!--[^>]*-->)*<span[^>]*data-cut-text-box[^>]*>(?:<!--[^>]*-->)*(<button[^>]*>)/.exec(small)?.[1] ?? '';
 	assert.match(cut, /data-cut-text/);
-	// The Sort sheet stands in for the header there, so the old Name sort link does not show as well.
-	assert.match(html, /<thead[^>]*class="[^"]*\bmax-sm:hidden\b/);
 	assert.match(cut, /class="[^"]*\btruncate\b[^"]*"/);
 	assert.match(cut, /aria-expanded="false"/);
 	// The actions are fixed icon slots, four from sm up; below sm only the 44 px ⋯ menu.
@@ -381,56 +285,4 @@ test('Kind, Command, Services and Last deployed are hidden below sm on the heade
 	assert.match(fieldset, /(^|\s)grid(\s|$)/);
 	assert.match(fieldset, /(^|\s)grid-cols-\[repeat\(4,1\.75rem\)\](\s|$)/);
 	assert.match(fieldset, /(^|\s)max-sm:grid-cols-\[2\.75rem\](\s|$)/);
-});
-
-type Item = { name: string; size: number; kind: string };
-const ITEMS: Item[] = [
-	{ name: 'a', size: 2, kind: 'x' },
-	{ name: 'b', size: 1, kind: 'y' }
-];
-const ITEM_COLUMNS: Column<Item>[] = [
-	{ key: 'name', label: 'Name', sortable: true, searchable: true, value: (row) => row.name },
-	{ key: 'size', label: 'Size', numeric: true, sortable: true, value: (row) => row.size },
-	{
-		key: 'kind',
-		label: 'Kind',
-		sortable: true,
-		value: (row) => row.kind,
-		filter: { param: 'kind', label: 'Kind', options: [{ value: 'x', label: 'Xs' }], value: (row) => row.kind }
-	}
-];
-const itemRow = createRawSnippet((item: () => Item) => ({
-	render: () => `<tr><td class="p-2 align-middle">${item().name}</td><td>${item().size}</td><td>${item().kind}</td></tr>`
-}));
-
-function table(query: string, columns: Column<Item>[]): string {
-	setPageUrl(`http://console.example/list?${query}`);
-	return decode(
-		render(DataTable<Item>, {
-			props: {
-				rows: ITEMS,
-				columns,
-				id: 't',
-				labelledBy: 'h',
-				empty: 'Nothing.',
-				row: itemRow
-			}
-		}).body
-	);
-}
-
-test('DataTable plain client table: no menu or chip; numeric headers stay right-aligned with -mr-2', () => {
-	const plain = ITEM_COLUMNS.map(({ filter: _filter, ...column }) => column);
-	// A filter param in the URL is ignored when no column declares a filter.
-	const html = table('t.sort=name&t.kind=x', plain);
-	assert.doesNotMatch(html, /<details|lucide-funnel|Filtered:/);
-	assert.deepEqual(rowNames(html), ['a', 'b']);
-	const heads = headers(html);
-	assert.match(classOf(heads[1][0]), /text-right/);
-	const sizeLink = heads[1][1].match(/<a [^>]*class="([^"]*)"/)?.[1] ?? '';
-	assert.match(sizeLink, /(^|\s)-mr-2(\s|$)/);
-	assert.doesNotMatch(sizeLink, /-ml-2/);
-	const nameLink = heads[0][1].match(/<a [^>]*class="([^"]*)"/)?.[1] ?? '';
-	assert.match(nameLink, /(^|\s)-ml-2(\s|$)/);
-	assert.doesNotMatch(classOf(heads[0][0]), /text-right/);
 });

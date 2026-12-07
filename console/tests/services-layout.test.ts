@@ -6,7 +6,7 @@ import { COPY_FAILED_NOTE, COPIED_NOTE, copyText } from '../src/lib/copy-text.ts
 import { PROCESS_COLUMNS } from '../src/lib/host-view.ts';
 import { imageDigestText } from '../src/lib/service-view.ts';
 import { CATALOG_CELL, SERVICES_CELL } from '../src/lib/catalog-copies.ts';
-import { copyRow, renderCopies } from './copies.ts';
+import { copyRow, entryDetail, renderCopies } from './copies.ts';
 
 const DIGEST = `sha256:${'ab'.repeat(32)}`;
 
@@ -117,12 +117,12 @@ test('an expanded entry holds a nested services table; its rows have one cell pe
 		assert.ok(at >= 0, marker);
 		return tbody.slice(tbody.lastIndexOf('<tr', at), tbody.indexOf('</tr>', at));
 	};
-	// The services row: an empty first cell, then one cell spanning the other columns, holding the panel.
-	const servicesAt = html.indexOf('data-services-row="web"');
-	const servicesTr = html.slice(html.lastIndexOf('<tr', servicesAt), html.indexOf('data-services-table', servicesAt));
+	// The services row (the kit detail row): an empty cell under the arrow, then one cell spanning the other
+	// columns, holding the panel.
+	const servicesTr = entryDetail(html, 'web').body;
 	const outerHeads = [...html.slice(0, html.indexOf('</thead>')).matchAll(/<th\b/g)].length;
-	assert.match(servicesTr, /<td class="w-px p-2 align-middle"><\/td>/);
-	assert.match(servicesTr, new RegExp(`<td colspan="${outerHeads - 1}"`));
+	assert.match(servicesTr, /<td[^>]*colspan="1"[^>]*>(?:<!--[^>]*-->)*<\/td>/);
+	assert.match(servicesTr, new RegExp(`<td[^>]*colspan="${outerHeads - 1}"`));
 	assert.match(html, /<div class="bg-muted\/40 rounded-lg px-1 py-1" data-services-table="">/);
 	// The nested table: Host | Status | Port | Digest | Uptime | actions, with a cell for each.
 	const nested = html.slice(html.indexOf('data-services-table'));

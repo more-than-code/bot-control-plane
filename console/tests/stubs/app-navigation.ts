@@ -1,4 +1,4 @@
-/** Server render does not navigate. SearchField still imports these. */
+/** Server render does not navigate. Pages and the kit url-filters import these. */
 export function goto(): Promise<void> {
 	return Promise.resolve();
 }

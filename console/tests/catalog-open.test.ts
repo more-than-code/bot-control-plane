@@ -16,15 +16,13 @@ import {
 	openReducer,
 	openStorageKey,
 	readOpen,
-	ROW_CLICK_IGNORE,
-	rowClickToggles,
 	writeOpen
 } from '../src/lib/catalog-open.ts';
 import { runtimeFromImageState } from '../src/lib/service-actions.ts';
 import { shownOnOpen } from '../src/lib/run-actions.ts';
 import type { ImageState } from '../src/lib/api-types.ts';
 import { copyMenuItems, entryMenuItems, menuOnWide } from '../src/lib/row-menu.ts';
-import { copyHost, copyRow, imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
+import { copyHost, copyRow, entryDetail, entryToggle, imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 import { PROJECT } from './harness.ts';
 
 const PI1 = '00000000-0000-4000-8000-0000000000a1';
@@ -209,15 +207,11 @@ describe('collapsible entries', () => {
 	const base = `http://console.example/projects/${PROJECT.id}?tab=catalog&catalog.sort=name&catalog.dir=asc`;
 	const view = (query = '') => renderCopies({ rows, entries, hosts: HOSTS, url: `${base}${query}`, collapsed: true });
 
-	function toggleTag(html: string, name: string): string {
-		const at = html.indexOf(`data-entry="${name}"`);
-		const end = html.indexOf('</tr>', at);
-		return html.slice(at, end).match(/<button\b[^>]*data-toggle[^>]*>/)?.[0] ?? '';
-	}
+	const toggleTag = entryToggle;
 
-	/** The entry's services row (a nested table) is in the page but hidden while collapsed. */
+	/** The entry's services row (the kit detail row) is in the page but hidden while collapsed. */
 	function servicesHidden(html: string, name: string): boolean {
-		const tag = html.match(new RegExp(`<tr[^>]*data-services-row="${name}"[^>]*>`))?.[0] ?? '';
+		const { tag } = entryDetail(html, name);
 		assert.notEqual(tag, '', `services of ${name}`);
 		return / hidden/.test(tag);
 	}
@@ -226,8 +220,9 @@ describe('collapsible entries', () => {
 		const html = view();
 		const tag = toggleTag(html, 'web');
 		assert.match(tag, /aria-expanded="false"/);
-		assert.match(tag, /aria-controls="services-entry-web"/);
-		assert.match(html, /<tr id="services-entry-web"/);
+		const controls = tag.match(/aria-controls="([^"]+)"/)?.[1] ?? '';
+		assert.notEqual(controls, '');
+		assert.match(html, new RegExp(`<tr[^>]*id="${controls}"`));
 		// A constant name; aria-expanded carries the state.
 		assert.match(tag, /aria-label="Services of web"/);
 		// Collapsed: the services row is there (for aria-controls) but empty and hidden.
@@ -295,48 +290,6 @@ describe('collapsible entries', () => {
 		assert.deepEqual([...state.open].sort(), ['api', 'db']);
 		const same = openReducer({ open: new Set(), closed: new Set() }, { type: 'filters-changed' });
 		assert.equal(same.closed.size, 0);
-	});
-
-	test('a row click toggles only on the row background, and not when it ends a text selection', () => {
-		// A tiny element tree whose `closest` checks the selector list for real (tag names, [role], [data-*]).
-		type Node = { tag: string; attrs: Record<string, string>; parent: Node | null };
-		function matches(node: Node, selector: string): boolean {
-			const role = /^\[role="([^"]+)"\]$/.exec(selector);
-			if (role) return node.attrs.role === role[1];
-			const data = /^\[([a-z-]+)\]$/.exec(selector);
-			if (data) return data[1] in node.attrs;
-			return node.tag === selector;
-		}
-		function element(node: Node) {
-			return {
-				closest(list: string) {
-					const selectors = list.split(',').map((item) => item.trim());
-					for (let at: Node | null = node; at; at = at.parent) if (selectors.some((selector) => matches(at!, selector))) return at;
-					return null;
-				}
-			};
-		}
-		const tr: Node = { tag: 'tr', attrs: {}, parent: null };
-		const td: Node = { tag: 'td', attrs: {}, parent: tr };
-		const span: Node = { tag: 'span', attrs: {}, parent: td };
-		const button: Node = { tag: 'button', attrs: {}, parent: td };
-		const icon: Node = { tag: 'svg', attrs: {}, parent: button };
-		const link: Node = { tag: 'a', attrs: {}, parent: td };
-		const item: Node = { tag: 'div', attrs: { role: 'menuitem' }, parent: null };
-		const marked: Node = { tag: 'div', attrs: { 'data-no-row-toggle': '' }, parent: td };
-		assert.equal(rowClickToggles(element(span)), true);
-		assert.equal(rowClickToggles(element(td)), true);
-		assert.equal(rowClickToggles(element(icon)), false);
-		assert.equal(rowClickToggles(element(link)), false);
-		assert.equal(rowClickToggles(element(item)), false);
-		assert.equal(rowClickToggles(element(marked)), false);
-		assert.equal(rowClickToggles(null), false);
-		for (const selector of ['button', 'a', 'input', 'select', 'textarea', 'label', 'form', '[role="menuitem"]']) {
-			assert.ok(ROW_CLICK_IGNORE.split(', ').includes(selector), selector);
-		}
-		// A click that ends a selection (or a double-click word select) does not toggle; a plain click does.
-		assert.equal(rowClickToggles(element(span), { isCollapsed: false }), false);
-		assert.equal(rowClickToggles(element(span), { isCollapsed: true }), true);
 	});
 
 	test('the open set is kept per project in session storage, capped, and works without it', () => {
@@ -467,12 +420,13 @@ describe('row actions: fixed slots and ⋯ menus', () => {
 		assert.match(row, /data-row-menu="logs health rename"/);
 	});
 
-	test('below sm only the 44 px ⋯ menu shows; the host filter is full width above the search', () => {
+	test('below sm only the 44 px ⋯ menu shows; Host and Kind are filter bar fields', () => {
 		const html = renderCopies({ rows: [copy(1, 'web', PI1, 'pi1')], entries: [imageCatalogEntry('web', ['deploy', 'logs'])], hosts: HOSTS, canOwner: true });
 		const menu = html.match(/<button\b[^>]*data-row-menu="[^"]*"[^>]*>/)?.[0] ?? '';
 		assert.match(menu, /max-sm:size-11/);
 		assert.match(html, /data-slot-deploy="" class="max-sm:hidden"|class="max-sm:hidden" data-slot-deploy=""/);
-		assert.match(html, /<form class="mb-3 grid min-w-0 basis-full gap-1.5 sm:w-56 sm:basis-auto" method="GET"/);
+		// The Host and Kind selects are the filter bar's fields (a bottom sheet below sm).
+		assert.match(html, /data-slot="filter-bar"[\s\S]*id="catalog-host"[\s\S]*id="catalog-kind"/);
 		assert.match(html, /data-phone-kind/);
 		assert.match(html, /data-phone-command/);
 	});
@@ -497,24 +451,23 @@ describe('review round 2: phone summary, two services cells, Kind select, busy t
 
 	test('the services row has a wide and a narrow cell, each hidden in the other layout, and a busy table', () => {
 		const html = renderCopies({ rows, entries, hosts: HOSTS, url: base });
-		const start = html.indexOf('data-services-row="web"');
-		const row = html.slice(start);
-		assert.match(row, /<td colspan="6" class="[^"]*max-sm:hidden" data-services-cell="wide">/);
-		assert.match(row, /<td colspan="2" class="[^"]*sm:hidden" data-services-cell="narrow">/);
+		const { body: row } = entryDetail(html, 'web');
+		// Six columns wide; below sm only Name and the actions show, so the narrow cell spans two.
+		assert.match(row, /<td[^>]*class="[^"]*max-sm:hidden"[^>]*colspan="6"/);
+		assert.match(row, /<td[^>]*class="[^"]*sm:hidden"[^>]*colspan="2"/);
 		// The server renders the table in the wide cell only.
-		const wide = row.slice(row.indexOf('data-services-cell="wide"'), row.indexOf('data-services-cell="narrow"'));
-		assert.match(wide, /data-services-table/);
-		assert.equal(row.slice(row.indexOf('data-services-cell="narrow"')).includes('data-services-table'), false);
+		const narrowAt = row.search(/<td[^>]*class="[^"]*sm:hidden"[^>]*colspan="2"/);
+		assert.match(row.slice(0, narrowAt), /data-services-table/);
+		assert.equal(row.slice(narrowAt).includes('data-services-table'), false);
 		// web's container is still being read: the table says it is busy.
 		assert.match(row, /<table[^>]*aria-busy="true"/);
-		const db = html.slice(html.indexOf('data-services-row="db"'), start);
-		assert.equal(db.includes('aria-busy'), false);
+		assert.equal(entryDetail(html, 'db').body.includes('aria-busy'), false);
 		assert.match(html, /<p class="sr-only" role="status" data-states-note=""><\/p>/);
 	});
 
-	test('below sm a Kind select writes catalog.kind; Expand all acts on the entries on view', () => {
+	test('a Kind select writes catalog.kind; Expand all acts on the entries on view', () => {
 		const html = renderCopies({ rows, entries, hosts: HOSTS, url: `${base}&catalog.kind=service`, collapsed: true });
-		assert.match(html, /<div class="mb-3 grid min-w-0 basis-full gap-1.5 sm:hidden" data-kind-select="">/);
+		assert.match(html, /<div class="grid min-w-0 gap-1.5 sm:w-44" data-kind-select="">/);
 		assert.match(html, /id="catalog-kind"/);
 		assert.match(html, /data-expand-all="true"[^>]*>(?:<!--[^>]*-->|\s)*Expand all/);
 		assert.equal(/aria-pressed/.test(html.slice(html.indexOf('data-expand-all') - 400, html.indexOf('data-expand-all'))), false);

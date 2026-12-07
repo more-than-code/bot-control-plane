@@ -1,24 +1,21 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { CATALOG_DEPLOY_PARAM, deployLogRequest, withoutDeployLog } from '$lib/deploy-log';
-	import { MediaQuery } from 'svelte/reactivity';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
-	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import type { CatalogEntry, Host, Member, ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import {
 		CATALOG_KIND_OPTIONS,
-		catalogDefaultSort,
 		catalogKindInfo,
-		catalogKindOf,
 		LAST_DEPLOYED_SORT,
 		lastDeployedValue,
 		programRunBlockReason
@@ -78,32 +75,16 @@
 		serviceLogsRow,
 		serviceLogsStep
 	} from '$lib/service-view';
-	import {
-		CATALOG_TABLE_ID,
-		DEFAULT_PAGE_SIZE,
-		hostFilterHiddenFields,
-		pageHrefKeepingAll,
-		filterHref,
-		readFilters,
-		readSearch,
-		rowPage,
-		visibleRows,
-		tableParam,
-		type Column
-	} from '$lib/table';
+	import { CATALOG_PAGE_SIZE, catalogDefaultSort, catalogKindFilter, catalogShownRows, catalogView, rowPageOf } from '$lib/catalog-table';
+	import { CATALOG_TABLE_ID, readSearch } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { timeZoneSource } from '$lib/time-zone';
 	import { actionUrlFrom } from '$lib/url';
 	import ServicesTable from './ServicesTable.svelte';
-	import CatalogEntryRow from './CatalogEntryRow.svelte';
+	import CatalogEntryActions from './CatalogEntryActions.svelte';
+	import CatalogEntryCell from './CatalogEntryCell.svelte';
 	import CatalogPermissions from './CatalogPermissions.svelte';
 	import { toastCloned } from '$lib/success-toast';
-
-	/** The row under an entry that holds its services table. */
-	function servicesRowId(entryId: string): string {
-		return `services-${entryId}`;
-	}
-
-	const HOST_PARAM = tableParam(CATALOG_TABLE_ID, 'host');
 
 	let {
 		canOwner,
@@ -196,47 +177,47 @@
 		onHealthSaved?: (serviceId: string) => void;
 	} = $props();
 
+	// Search, sort, page and the Kind and Host filters in the URL: `catalog.q`, `.sort`, `.dir`, `.page`, `.kind`, `.host`.
+	const table = tableUrl(CATALOG_TABLE_ID, { kind: '', host: '' });
+
+	// Below sm only Name and the actions show; the kit table keeps its table layout (`stack={false}`).
 	const columns: Column<CatalogRow>[] = [
-		// The arrow that shows the entry's services.
-		{ key: 'toggle', label: 'Expand', srLabel: true },
 		{
 			key: 'name',
 			label: 'Name',
 			sortable: true,
-			searchable: true,
 			value: (row) => row.entry.name,
 			// A copy's host or label finds its entry, which is then shown with all its copies.
-			searchValue: (row) => `${row.entry.name}\n${copySearchText(row)}`
+			searchValue: (row) => `${row.entry.name}\n${copySearchText(row)}`,
+			class: CATALOG_CELL.name
 		},
 		{
 			key: 'kind',
 			label: 'Kind',
 			sortable: true,
-			searchable: true,
 			// Program, Service, Job, then by name.
 			value: (row) => `${catalogKindInfo(row.entry).order}:${row.entry.name}`,
 			searchValue: (row) => catalogKindInfo(row.entry).label,
 			hideBelowSm: true,
-			filter: { param: 'kind', label: 'Kind', options: CATALOG_KIND_OPTIONS, value: (row) => catalogKindOf(row.entry) }
+			class: CATALOG_CELL.kind
 		},
-		{ key: 'command', label: 'Command', sortable: true, searchable: true, hideBelowSm: true, value: (row) => row.entry.command_display },
+		{ key: 'command', label: 'Command', sortable: true, hideBelowSm: true, value: (row) => row.entry.command_display, class: CATALOG_CELL.command },
 		// The copies' summary: not sortable (it changes as the states stream in).
-		{ key: 'services', label: 'Services', hideBelowSm: true },
+		{ key: 'services', label: 'Services', hideBelowSm: true, class: CATALOG_CELL.services },
 		{
 			key: LAST_DEPLOYED_SORT,
 			label: 'Last deployed',
 			sortable: true,
+			searchable: false,
 			hideBelowSm: true,
 			firstDir: 'desc',
-			value: (row) => lastDeployedValue(row.entry)
+			value: (row) => lastDeployedValue(row.entry),
+			class: CATALOG_CELL.lastDeployed
 		},
-		{ key: 'actions', label: 'Actions', srLabel: true }
+		{ key: 'actions', label: 'Actions', srLabel: true, class: CATALOG_CELL.actions }
 	];
 
-	const sortableKeys = columns.filter((column) => column.sortable).map((column) => column.key);
-	const tableDefaults = $derived(
-		catalogDefaultSort(entries, page.url.searchParams.get(tableParam(CATALOG_TABLE_ID, 'sort')), sortableKeys)
-	);
+	const defaultSort = $derived(catalogDefaultSort(entries));
 
 	const zones = timeZoneSource();
 	/** One clock for every row, read again whenever the entries reload. */
@@ -276,39 +257,26 @@
 
 	// Host filter (`catalog.host`): hosts with deploy access. Anything else is ignored with a notice.
 	const serviceHosts = $derived(hostChoices(hosts));
-	const hostFilter = $derived(chosenHost(page.url.searchParams.get(HOST_PARAM), serviceHosts));
+	const hostFilter = $derived(chosenHost(table.values.host || null, serviceHosts));
 	const selectedHost = $derived(hostFilter.hostId);
 	const hostChosen = $derived(selectedHost != null);
 	const hostNotice = $derived(hostFilter.notice);
-	const hostHidden = $derived(hostFilterHiddenFields(page.url.searchParams, CATALOG_TABLE_ID));
-	let hostValue = $state(untrack(() => (hostChosen && selectedHost ? selectedHost : 'all')));
+	const hostValue = $derived(hostChosen && selectedHost ? selectedHost : 'all');
 	const hostLabel = $derived(
 		hostValue === 'all' ? 'All hosts' : (serviceHosts.find((host) => host.id === hostValue)?.name ?? 'All hosts')
 	);
 
-	$effect(() => {
-		hostValue = hostChosen && selectedHost ? selectedHost : 'all';
-	});
-
-	let filterForm = $state<HTMLFormElement | null>(null);
-
-	// The phone Kind select writes the same `catalog.kind` as the Kind header filter.
-	const kindFilter = $derived(readFilters(page.url.searchParams, CATALOG_TABLE_ID, columns).find((item) => item.param === 'kind') ?? null);
-	const kindValue = $derived(kindFilter?.value ?? 'all');
-	const kindLabel = $derived(kindFilter?.label ?? 'All kinds');
-
-	function applyKind(value: string) {
-		void goto(filterHref(page.url, CATALOG_TABLE_ID, 'kind', value === 'all' ? null : value), { keepFocus: true, noScroll: true });
-	}
-
-	// The host filter applies as soon as it changes. Wait for the hidden field to take the new value first.
-	async function applyHost() {
-		await tick();
-		filterForm?.requestSubmit();
-	}
+	// Kind filter (`catalog.kind`): Programs, Services or Jobs. Anything else is ignored.
+	const kindValue = $derived(catalogKindFilter(table.values.kind) ?? 'all');
+	const kindLabel = $derived(CATALOG_KIND_OPTIONS.find((option) => option.value === kindValue)?.label ?? 'All kinds');
+	const searchText = $derived(readSearch(table.values.q));
 
 	const refs = $derived(entries.map(entryRef).filter((entry) => entry.my_actions.length > 0));
 	const rows = $derived(rowsOnHost(catalogRows(entries, copies, notRunning), selectedHost));
+	/** The rows the search and the Kind filter leave, which the table sorts and pages. */
+	const shownRows = $derived(catalogShownRows(rows, columns, searchText, kindValue === 'all' ? null : kindValue));
+	/** Sorted as the table sorts them, and the page on view. */
+	const view = $derived(catalogView(shownRows, columns, table.sort, defaultSort, table.page));
 
 	const allCopies = $derived(Object.values(copies).flat());
 
@@ -362,7 +330,6 @@
 
 	// Which entries are open (collapsed by default). The user's own choices are kept for the visit (per-tab
 	// storage, per project); entries a filter or the "View logs" link opens are derived, never stored.
-	const searchText = $derived(readSearch(page.url.searchParams.get(tableParam(CATALOG_TABLE_ID, 'q'))));
 	let choices = $state.raw<OpenState>(untrack(() => openReducer(NO_CHOICES, { type: 'expand', names: initialOpen })));
 	let storageRead = false;
 	let choiceFilters = untrack(() => serviceFilterKey(page.url.searchParams));
@@ -399,8 +366,8 @@
 	// The Deploy drawer's "View logs" link (`catalog.logs`): highlight that copy and open its Logs once.
 	const logsEntry = $derived(serviceLogsEntry(page.url.searchParams.get(CATALOG_LOGS_PARAM)));
 	/**
-	 * The navigation whose link was used: the copy was found and its controls were read. `replaceState`
-	 * leaves `page.url` as it was, and a new navigation (even to the same link) gives a new one.
+	 * The navigation whose link was used: the copy was found and its controls were read. A new navigation
+	 * (even to the same link) gives a new one.
 	 */
 	let logsUsedOn = $state.raw<URL | null>(null);
 	const logsDone = $derived(logsUsedOn === page.url);
@@ -419,14 +386,11 @@
 		return isEntryOpen(choices, name, forced);
 	}
 
-	function toggler(name: string): () => void {
-		return () => dispatch({ type: 'toggle', name, forced: forced.has(name) });
-	}
+	/** The open entries, by row key, for the kit table. */
+	const expanded = $derived(new Set(rows.filter((row) => canOpen(row) && isOpenEntry(row.entry.name)).map((row) => row.entry.id)));
 
 	// Expand all / Collapse all act on the entries on view (search, Kind filter, host filter and page).
-	const shownNames = $derived(
-		openableNames(visibleRows(rows, columns, page.url.searchParams, CATALOG_TABLE_ID, tableDefaults, DEFAULT_PAGE_SIZE))
-	);
+	const shownNames = $derived(openableNames(view.rows));
 	const allOpen = $derived(shownNames.length > 0 && shownNames.every((name) => isOpenEntry(name)));
 
 	function toggleAll() {
@@ -436,9 +400,7 @@
 	/** The table page that shows the target's entry (null when the Kind filter or the search hides it). */
 	const logsPage = $derived(
 		logsTarget
-			? rowPage(rows, columns, page.url.searchParams, CATALOG_TABLE_ID, tableDefaults, DEFAULT_PAGE_SIZE, (row) =>
-					row.copies.some((copy) => copy.id === logsTarget.id)
-				)
+			? { page: rowPageOf(view.sorted, (row) => row.copies.some((copy) => copy.id === logsTarget.id), CATALOG_PAGE_SIZE), current: view.page }
 			: null
 	);
 	const currentId = $derived(
@@ -473,7 +435,7 @@
 		if (step === 'go-to-page' && where?.page != null) {
 			// Keep `catalog.logs`: the request is used once the copy's row is on screen.
 			const target = where.page;
-			untrack(() => void goto(pageHrefKeepingAll(page.url, CATALOG_TABLE_ID, target), { replaceState: true, keepFocus: true, noScroll: true }));
+			untrack(() => (table.page = target));
 			return;
 		}
 		if (step !== 'open-and-clear' || copy == null) return;
@@ -482,11 +444,15 @@
 			logsUsedOn = page.url;
 			document.getElementById(serviceDomId(copy.id))?.scrollIntoView({ block: 'center' });
 			const pathname = page.url.pathname;
-			// A macrotask, so the router has started when this runs during hydration.
+			// A macrotask, so the router has started when this runs during hydration. A navigation, not a shallow
+			// `replaceState`, so `page.url` drops `catalog.logs` too: the table's URL writes start from `page.url`,
+			// and one that kept the param would open the Logs drawer again. The load reads no catalog param.
 			if (dropTimer != null) clearTimeout(dropTimer);
 			dropTimer = setTimeout(() => {
 				dropTimer = null;
-				dropServiceLogs(new URL(location.href), pathname, request.entry, (href) => replaceState(href, page.state));
+				dropServiceLogs(new URL(location.href), pathname, request.entry, (href) =>
+					void goto(href, { replaceState: true, keepFocus: true, noScroll: true })
+				);
 			}, 0);
 		});
 	});
@@ -500,18 +466,12 @@
 		return element != null && element.closest('[hidden]') == null;
 	}
 
-	// Tailwind `sm`; the server renders the wide cell. The colspans are fixed (one cell per layout, see the
-	// services row); this only picks which cell holds the table after the page has loaded.
-	const wideQuery = new MediaQuery('min-width: 40rem', true);
-	const wideSpan = columns.length - 1;
-	const narrowSpan = columns.filter((column) => !column.hideBelowSm).length - 1;
-
 	const probed = $derived(allCopies.find((copy) => copy.id === probeServiceId) ?? null);
 	const emptyText = $derived(
 		catalogEmptyText({
 			hostChosen,
-			searching: readSearch(page.url.searchParams.get(tableParam(CATALOG_TABLE_ID, 'q'))) !== '',
-			kindFiltered: readFilters(page.url.searchParams, CATALOG_TABLE_ID, columns).length > 0,
+			searching: searchText !== '',
+			kindFiltered: kindValue !== 'all',
 			entries: entries.length
 		})
 	);
@@ -564,104 +524,107 @@
 	<p class="text-muted-foreground mb-2 text-sm">Hosts a program never ran on could not be listed.</p>
 {/if}
 <h2 id="catalog-heading" class="sr-only">Catalog & services</h2>
+<div class="mb-3">
+	<FilterBar
+		bind:query={() => table.values.q, (next) => (table.values.q = next)}
+		searchLabel="Search name, kind, command, host or label"
+		count={shownRows.length}
+		total={rows.length}
+		changed={table.changed(['kind', 'host'])}
+		active={table.changed(['q', 'kind', 'host']) > 0}
+		onclear={() => table.reset(['q', 'kind', 'host'])}
+	>
+		{#snippet fields()}
+			<div class="grid min-w-0 gap-1.5 sm:w-56">
+				<Label for="catalog-host">Host</Label>
+				<Select.Root type="single" value={hostValue} onValueChange={(value) => (table.values.host = value === 'all' ? '' : value)}>
+					<Select.Trigger id="catalog-host" class="w-full min-w-0">
+						<Select.Value class="min-w-0 truncate" placeholder="All hosts">{hostLabel}</Select.Value>
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="all">All hosts</Select.Item>
+						{#each serviceHosts as host (host.id)}
+							<Select.Item value={host.id}>{host.name}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</div>
+			<div class="grid min-w-0 gap-1.5 sm:w-44" data-kind-select>
+				<Label for="catalog-kind">Kind</Label>
+				<Select.Root type="single" value={kindValue} onValueChange={(value) => (table.values.kind = value === 'all' ? '' : value)}>
+					<Select.Trigger id="catalog-kind" class="w-full min-w-0">
+						<Select.Value class="min-w-0 truncate" placeholder="All kinds">{kindLabel}</Select.Value>
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="all">All kinds</Select.Item>
+						{#each CATALOG_KIND_OPTIONS as option (option.value)}
+							<Select.Item value={option.value}>{option.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</div>
+		{/snippet}
+	</FilterBar>
+	{#if shownNames.length > 0}
+		<Button type="button" variant="outline" class="mt-1 max-sm:min-h-11" onclick={toggleAll} data-expand-all>
+			{allOpen ? 'Collapse all' : 'Expand all'}
+		</Button>
+	{/if}
+</div>
+<!-- Collapsed by default. The arrow, or a click on the row background, shows an entry's services under it. -->
 <DataTable
-	{rows}
+	rows={shownRows}
 	{columns}
-	id={CATALOG_TABLE_ID}
-	labelledBy="catalog-heading"
+	label="Catalog & services"
 	empty={emptyText}
+	total={rows.length}
+	emptyFiltered="No entries match this search or filter."
 	rowKey={(row) => row.entry.id}
-	searchLabel="Search name, kind, command, host or label"
-	defaultSort={tableDefaults.sort}
-	defaultDir={tableDefaults.dir}
+	stack={false}
+	{defaultSort}
+	pageSize={CATALOG_PAGE_SIZE}
+	resetOn={[table.values.q, table.values.kind, table.values.host]}
+	bind:sort={() => table.sort, (next) => (table.sort = next)}
+	bind:page={() => table.page, (next) => (table.page = next)}
+	detail={servicesOf}
+	{expanded}
+	ontoggle={(row) => dispatch({ type: 'toggle', name: row.entry.name, forced: forced.has(row.entry.name) })}
+	expandable={canOpen}
+	expandLabel={(row) => `Services of ${row.entry.name}`}
 >
-	{#snippet toolbar()}
-		<!-- Beside the search, on one wrapping row. A filter applies as soon as it changes. -->
-		<form class="mb-3 grid min-w-0 basis-full gap-1.5 sm:w-56 sm:basis-auto" method="GET" action={page.url.pathname} bind:this={filterForm}>
-			{#each hostHidden as field, index (index)}
-				<Input type="hidden" name={field.name} value={field.value} />
-			{/each}
-			<Input type="hidden" name={HOST_PARAM} value={hostValue === 'all' ? '' : hostValue} />
-			<Label for="catalog-host">Host</Label>
-			<Select.Root type="single" bind:value={hostValue} onValueChange={applyHost}>
-				<Select.Trigger id="catalog-host" class="w-full min-w-0">
-					<Select.Value class="min-w-0 truncate" placeholder="All hosts">{hostLabel}</Select.Value>
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Item value="all">All hosts</Select.Item>
-					{#each serviceHosts as host (host.id)}
-						<Select.Item value={host.id}>{host.name}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</form>
-		<!-- Below sm the Kind column (and its header filter) hides, so the same filter is a select here. -->
-		<div class="mb-3 grid min-w-0 basis-full gap-1.5 sm:hidden" data-kind-select>
-			<Label for="catalog-kind">Kind</Label>
-			<Select.Root type="single" value={kindValue} onValueChange={applyKind}>
-				<Select.Trigger id="catalog-kind" class="w-full min-w-0">
-					<Select.Value class="min-w-0 truncate" placeholder="All kinds">{kindLabel}</Select.Value>
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Item value="all">All kinds</Select.Item>
-					{#each CATALOG_KIND_OPTIONS as option (option.value)}
-						<Select.Item value={option.value}>{option.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</div>
-		{#if shownNames.length > 0}
-			<Button type="button" variant="outline" class="mb-3 max-sm:min-h-11" onclick={toggleAll} data-expand-all>
-				{allOpen ? 'Collapse all' : 'Expand all'}
-			</Button>
-		{/if}
-	{/snippet}
-	{#snippet row(catalogRow)}
+	{#snippet cell(catalogRow, column)}
 		{@const entry = catalogRow.entry}
-		{@const opens = canOpen(catalogRow)}
-		{@const isOpen = opens && isOpenEntry(entry.name)}
-		<CatalogEntryRow
-			{entry}
-			summary={copySummary(catalogRow, copyStateOf)}
-			{opens}
-			{isOpen}
-			controlsId={servicesRowId(entry.id)}
-			onToggle={toggler(entry.name)}
-			{canOwner}
-			{canAdmin}
-			{hosts}
-			{projectId}
-			{projectSlug}
-			{hostsIncomplete}
-			{copiesComplete}
-			editor={editor?.mode === 'edit' && editor.name === entry.name ? editor : null}
-			imageEditor={imageEditor?.mode === 'edit' && imageEditor.name === entry.name ? imageEditor : null}
-			imageDeploy={imageDeploy?.name === entry.name ? imageDeploy : null}
-			{onImageSaved}
-			onPermissions={() => openPermissions(entry.name)}
-			taken={cloneTaken}
-			editRequest={cloneEdit.name === entry.name ? cloneEdit.request : 0}
-			onEditRequestUsed={cloneEditUsed}
-			onCloned={(name) => cloned(entry.name, name)}
-			deployLog={deployLink?.entry === entry.name ? deployLink : null}
-			onDeployLogClosed={deployLogClosed}
-			{now}
-			timeZone={zones?.current}
-		/>
-		{#if opens}
-			<!-- The entry's services: one row, kept in the page (hidden) while collapsed so the arrow's aria-controls
-			     always names it. Two cells: the wide one spans every column after the arrow and hides below sm; the
-			     narrow one spans the columns shown below sm, so neither adds empty columns. The table renders in
-			     one of them, and only while the entry is open. -->
-			<tr id={servicesRowId(entry.id)} hidden={!isOpen} data-services-row={entry.name}>
-				<td class={CATALOG_CELL.toggle}></td>
-				<td colspan={wideSpan} class="px-2 pt-0 pb-3 align-top max-sm:hidden" data-services-cell="wide">
-					{#if isOpen && wideQuery.current}{@render servicesOf(catalogRow)}{/if}
-				</td>
-				<td colspan={narrowSpan} class="px-2 pt-0 pb-3 align-top sm:hidden" data-services-cell="narrow">
-					{#if isOpen && !wideQuery.current}{@render servicesOf(catalogRow)}{/if}
-				</td>
-			</tr>
+		{#if column.key === 'actions'}
+			<CatalogEntryActions
+				{entry}
+				{canOwner}
+				{canAdmin}
+				{hosts}
+				{projectId}
+				{projectSlug}
+				{hostsIncomplete}
+				editor={editor?.mode === 'edit' && editor.name === entry.name ? editor : null}
+				imageEditor={imageEditor?.mode === 'edit' && imageEditor.name === entry.name ? imageEditor : null}
+				imageDeploy={imageDeploy?.name === entry.name ? imageDeploy : null}
+				{onImageSaved}
+				onPermissions={() => openPermissions(entry.name)}
+				taken={cloneTaken}
+				editRequest={cloneEdit.name === entry.name ? cloneEdit.request : 0}
+				onEditRequestUsed={cloneEditUsed}
+				onCloned={(name) => cloned(entry.name, name)}
+				deployLog={deployLink?.entry === entry.name ? deployLink : null}
+				onDeployLogClosed={deployLogClosed}
+			/>
+		{:else}
+			<CatalogEntryCell
+				column={column.key}
+				{entry}
+				summary={copySummary(catalogRow, copyStateOf)}
+				isOpen={canOpen(catalogRow) && isOpenEntry(entry.name)}
+				{copiesComplete}
+				{now}
+				timeZone={zones?.current}
+			/>
 		{/if}
 	{/snippet}
 </DataTable>

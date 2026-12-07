@@ -1150,7 +1150,7 @@ describe('catalog images', { concurrency: false }, () => {
 		assert.equal(section[0]?.attrs.includes('onImageSaved'), true);
 		assert.notEqual(pageSource.indexOf('onSaved={toastImageSaved}'), -1);
 		assert.notEqual(pageSource.indexOf('onImageSaved={toastImageSaved}'), -1);
-		const edit = inlineAttributes(readSource('../src/routes/projects/[id]/CatalogEntryRow.svelte')).filter(
+		const edit = inlineAttributes(readSource('../src/routes/projects/[id]/CatalogEntryActions.svelte')).filter(
 			(item) => item.name === 'CatalogImageDialog'
 		);
 		assert.equal(edit.length, 1);
@@ -1568,7 +1568,7 @@ describe('catalog images', { concurrency: false }, () => {
 
 	test('the delete confirmation names what keeps running for each entry kind', () => {
 		// The dialog body renders only when open, so check the source as dialog-open.test.ts does.
-		const section = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryRow.svelte', import.meta.url), 'utf8');
+		const section = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryActions.svelte', import.meta.url), 'utf8');
 		assert.match(
 			section,
 			/entry\.kind === 'image'\s*\?\s*`Delete \$\{entry\.name\}\? Its containers keep running on their hosts\.`\s*:\s*`Delete \$\{entry\.name\}\? Running units are not stopped\.`/
