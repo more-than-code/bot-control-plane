@@ -101,6 +101,7 @@
 			</div>
 		</div>
 	{/if}
+	<h3 class="sr-only">Project access to {hostName}</h3>
 	<DataTable
 		{rows}
 		{columns}

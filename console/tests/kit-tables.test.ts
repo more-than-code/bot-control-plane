@@ -68,6 +68,17 @@ describe('batches 1 and 2: the kit table', () => {
 		}
 	});
 
+	test('tables without a visible heading keep their sr-only heading (DD azqe)', () => {
+		for (const [file, heading] of [
+			['src/routes/requests/+page.svelte', '<h2 class="sr-only">Open requests</h2>'],
+			['src/routes/account/apps/+page.svelte', '<h2 class="sr-only">Connected apps</h2>'],
+			['src/lib/components/HostAccessEditor.svelte', '<h3 class="sr-only">Project access to {hostName}</h3>'],
+			['src/routes/projects/[id]/HostsSection.svelte', '<h2 class="sr-only">Hosts</h2>'],
+			['src/routes/projects/[id]/MembersSection.svelte', '<h2 class="sr-only">Members</h2>']
+		])
+			assert.ok(read(file).includes(heading), file);
+	});
+
 	test('the projects table pages at 25 from projects.page and links each name and organization', () => {
 		const projects = Array.from({ length: 30 }, (_, index) => ({
 			id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,

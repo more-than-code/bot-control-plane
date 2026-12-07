@@ -98,6 +98,7 @@
 {#if truncated}
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
+<h2 class="sr-only">Hosts</h2>
 <DataTable
 	{rows}
 	{columns}

@@ -143,6 +143,7 @@
 {#if truncated}
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
+<h2 class="sr-only">Members</h2>
 <DataTable
 	rows={members}
 	{columns}

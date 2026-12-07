@@ -33,6 +33,7 @@
 {#if data.grants.length === 0 && !data.message}
 	<Notice kind="info">No connected apps.</Notice>
 {:else if data.grants.length > 0}
+	<h2 class="sr-only">Connected apps</h2>
 	<DataTable
 		rows={data.grants}
 		{columns}
