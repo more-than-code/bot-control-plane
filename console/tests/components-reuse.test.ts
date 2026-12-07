@@ -199,7 +199,7 @@ test('colour, style, and raw-control rules each flag a fixture', () => {
 
 	assert.equal(scanPortalLock('<Dialog.Content forceMount>', 'src/routes/fixture.svelte').length, 1);
 	assert.equal(scanPortalLock('<Select.Content portalProps={{ disabled: true }}>', 'src/lib/components/Foo.svelte').length, 1);
-	assert.deepEqual(scanPortalLock('<Dialog.Content portalProps={portalProps}>', 'src/lib/components/ui/dialog/dialog-content.svelte'), []);
+	assert.deepEqual(scanPortalLock('<Dialog.Content portalProps={portalProps}>', 'src/lib/components/ui/combobox/combobox-content.svelte'), []);
 
 	const labelled = '{#snippet row(item)}\n<Button type="submit">Save</Button>\n<button>Remove</button>\n{/snippet}';
 	assert.deepEqual(

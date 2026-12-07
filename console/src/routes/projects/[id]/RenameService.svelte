@@ -4,7 +4,7 @@
 	import RenameForm from '$lib/components/RenameForm.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import { focusFallbackAfterClose, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 
 	let {
 		action,

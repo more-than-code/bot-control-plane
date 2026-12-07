@@ -21,7 +21,7 @@
 	import { CELL_LINK } from '$lib/table-cells';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 
 	let {
 		hosts,

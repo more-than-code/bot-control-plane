@@ -7,7 +7,7 @@
 	import { formDialogOutcome, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
 	import { HOST_NAME_HINT, HOST_NAME_MESSAGE, validHostName, type HostRename } from '$lib/host-name';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 
