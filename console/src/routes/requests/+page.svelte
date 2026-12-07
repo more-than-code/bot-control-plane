@@ -4,7 +4,7 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { OPEN_REQUEST_TEXT, openRequestHref, openRequestTypeLabel, type OpenRequest } from '$lib/open-requests';
-	import { tableUrl } from '$lib/table-url';
+	import { CELL_LINK, tableUrl } from '$lib/table-url';
 
 	let { data } = $props();
 
@@ -39,7 +39,7 @@
 	>
 		{#snippet cell(request, column)}
 			{#if column.key === 'type'}
-				<a class="text-primary underline-offset-4 hover:underline" href={openRequestHref(request)}
+				<a class={CELL_LINK} href={openRequestHref(request)}
 					>{openRequestTypeLabel(request.type)}<span class="sr-only">{` ${request.subject} in ${request.project_name}`}</span></a
 				>
 			{:else if column.key === 'project'}

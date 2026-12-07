@@ -82,6 +82,8 @@ describe('batch 1: the kit table', () => {
 		assert.match(first, /href="\/orgs\/org-1">Acme<\/a>/);
 		assert.match(first, /owner \(org\)/);
 		assert.match(first, /1–25 of 30/);
+		// Links stay 44 px tall to tap when the rows stack.
+		assert.match(first, /class="[^"]*max-sm:min-h-11[^"]*" href="\/projects\//);
 		setPageUrl('http://console.example/projects?projects.page=2');
 		const second = render(ProjectsPage, { props: { data, form: null } as never }).body;
 		assert.match(second, /26–30 of 30/);

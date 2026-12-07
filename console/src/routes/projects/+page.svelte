@@ -5,7 +5,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import type { Project } from '$lib/api-types';
-	import { tableUrl } from '$lib/table-url';
+	import { CELL_LINK, tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
@@ -61,12 +61,12 @@
 >
 	{#snippet cell(project, column)}
 		{#if column.key === 'name'}
-			<a class="text-primary underline-offset-4 hover:underline" href="/projects/{project.id}">{project.name}</a>
+			<a class={CELL_LINK} href="/projects/{project.id}">{project.name}</a>
 		{:else if column.key === 'slug'}
 			{project.slug}
 		{:else if column.key === 'org'}
 			{#if project.org_id && data.orgNames[project.org_id]}
-				<a class="text-primary underline-offset-4 hover:underline" href="/orgs/{project.org_id}">{data.orgNames[project.org_id]}</a>
+				<a class={CELL_LINK} href="/orgs/{project.org_id}">{data.orgNames[project.org_id]}</a>
 			{:else}
 				n/a
 			{/if}
