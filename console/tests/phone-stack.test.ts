@@ -79,8 +79,13 @@ describe('stacked rows: marking the cells', () => {
 	});
 
 	test('a member row leaves the Role field out where the role select already shows it', () => {
-		for (const file of ['src/routes/projects/[id]/MembersSection.svelte', 'src/routes/orgs/[id]/OrgMembersSection.svelte'])
+		for (const file of ['src/routes/orgs/[id]/OrgMembersSection.svelte'])
 			assert.match(read(file), /data-stack-skip=\{canAdmin && member\.role !== 'owner' \? '' : undefined\}>\{member\.role\}<\/td>/, file);
+		// On the kit table (phase 3) a blank column value leaves the stacked field out.
+		assert.match(
+			read('src/routes/projects/[id]/MembersSection.svelte'),
+			/\{ key: 'role', label: 'Role', value: \(member\) => \(canAdmin && member\.role !== 'owner' \? '' : member\.role\) \}/
+		);
 	});
 });
 

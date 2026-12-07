@@ -28,6 +28,7 @@
 {#if data.requests.length === 0 && !data.message}
 	<Notice kind="info">{OPEN_REQUEST_TEXT.empty}</Notice>
 {:else if data.requests.length > 0}
+	<h2 class="sr-only">Open requests</h2>
 	<DataTable
 		rows={data.requests}
 		{columns}

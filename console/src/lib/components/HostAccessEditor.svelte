@@ -101,6 +101,7 @@
 			</div>
 		</div>
 	{/if}
+	<h3 class="sr-only">Project access to {hostName}</h3>
 	<DataTable
 		{rows}
 		{columns}
@@ -116,7 +117,7 @@
 			{#if column.key === 'project'}
 				{item.project_name}
 			{:else if column.key === 'level'}
-				<form method="POST" action={setAction} class="flex flex-wrap items-center gap-2" use:enhance>
+				<form method="POST" action={setAction} class="flex flex-wrap items-center gap-2 max-sm:inline-flex max-sm:align-middle" use:enhance>
 					<Input type="hidden" name="host_id" value={hostId} />
 					<Input type="hidden" name="project_id" value={item.project_id} />
 					<Label class="sr-only" for="access-level-{hostId}-{item.project_id}">Level for {item.project_name}</Label>

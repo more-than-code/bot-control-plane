@@ -1,10 +1,10 @@
 <script lang="ts">
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import type { CatalogEntry, Host } from '$lib/api-types';
 	import { imageHostBlockReason, projectNetworkRows, type ProjectNetworkRow } from '$lib/catalog';
 	import { networkSnippetHosts } from '$lib/settings-auto';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import NetworkSnippetDialog from './NetworkSnippetDialog.svelte';
 
 	/**
@@ -34,11 +34,12 @@
 	const snippetHosts = $derived(networkSnippetHosts(hosts, (host) => imageHostBlockReason(host) == null));
 
 	const columns: Column<ProjectNetworkRow>[] = [
-		{ key: 'host', label: 'Host', value: (row) => row.host },
-		{ key: 'name', label: 'Network', value: (row) => row.name },
+		{ key: 'host', label: 'Host', value: (row) => row.host, class: 'whitespace-normal break-words' },
+		{ key: 'name', label: 'Network', value: (row) => row.name, class: 'whitespace-normal break-all' },
 		{ key: 'subnet', label: 'Subnet', value: (row) => row.subnet },
-		{ key: 'entries', label: 'Entries', value: (row) => row.entries.join(', ') }
+		{ key: 'entries', label: 'Entries', value: (row) => row.entries.join(', '), class: 'whitespace-normal break-words' }
 	];
+	const table = tableUrl('networks');
 </script>
 
 <Card.Root id="networks" class="mt-4">
@@ -57,16 +58,27 @@
 		{:else if rows.length === 0}
 			<p class="text-muted-foreground text-sm" data-networks-empty>No shared network is open to this project. Ask the host's root to add one.</p>
 		{:else}
-			<DataTable {rows} {columns} id="networks" labelledBy="networks-heading" empty="No shared networks." rowKey={(row) => `${row.host}-${row.name}`}>
-				{#snippet row(item)}
-					<tr>
-						<td class="p-2 align-middle break-words">{item.host}</td>
-						<td class="p-2 align-middle font-mono break-all">{item.name}</td>
-						<td class="p-2 align-middle font-mono">{item.subnet}</td>
-						<td class="p-2 align-middle break-words">
-							{#if item.entries.length > 0}{item.entries.join(', ')}{:else}<span class="text-muted-foreground">None</span>{/if}
-						</td>
-					</tr>
+			<DataTable
+				{rows}
+				{columns}
+				label="Networks"
+				empty="No shared networks."
+				rowKey={(row) => `${row.host}-${row.name}`}
+				pageSize={25}
+				bind:page={() => table.page, (next) => (table.page = next)}
+			>
+				{#snippet cell(item, column)}
+					{#if column.key === 'host'}
+						{item.host}
+					{:else if column.key === 'name'}
+						<span class="font-mono">{item.name}</span>
+					{:else if column.key === 'subnet'}
+						<span class="font-mono">{item.subnet}</span>
+					{:else if item.entries.length > 0}
+						{item.entries.join(', ')}
+					{:else}
+						<span class="text-muted-foreground">None</span>
+					{/if}
 				{/snippet}
 			</DataTable>
 		{/if}
