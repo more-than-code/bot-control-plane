@@ -3,9 +3,9 @@
 	import { invalidate } from '$app/navigation';
 	import { decidedEnrollText } from '$lib/enroll-page';
 	import { enhance } from '$lib/forms';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { actionUrl } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -42,7 +42,7 @@
 
 <PageHeader title="Approve a host" />
 {#if form?.message || data.message}
-	<Notice kind="error">{form?.message ?? data.message}</Notice>
+	<Notice tone="error">{form?.message ?? data.message}</Notice>
 {/if}
 
 {#if data.request && data.request.status === 'pending'}
@@ -67,7 +67,7 @@
 		</Card.Content>
 	</Card.Root>
 	{#if adminOrgs.length === 0}
-		<Notice kind="error">Only an organization owner or admin can approve a host. Ask one of them to open this link.</Notice>
+		<Notice tone="error">Only an organization owner or admin can approve a host. Ask one of them to open this link.</Notice>
 	{:else}
 		<form method="POST" action={actionUrl('approve', { code: data.code || undefined })} use:enhance class="mb-4 grid max-w-lg gap-3">
 			<Input type="hidden" name="code" value={data.code} />

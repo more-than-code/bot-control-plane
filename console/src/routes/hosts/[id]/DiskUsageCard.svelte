@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { HostDisk } from '$lib/api-types';
 	import {
 		dockerSums,
@@ -155,7 +155,7 @@
 		{/if}
 
 		{#if message}
-			<Notice kind="error">{message}</Notice>
+			<Notice tone="error">{message}</Notice>
 		{/if}
 
 		{#if usage && sums}

@@ -4,8 +4,8 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -93,15 +93,15 @@
 />
 <div id="fill-result" tabindex="-1" class="grid gap-2 outline-none">
 	{#if message}
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	{/if}
 	{#if problem}
-		<Notice kind="info">{problem}</Notice>
+		<Notice tone="info">{problem}</Notice>
 	{/if}
 	{#if saved}
-		<Notice kind="success">{FILL_TEXT.saved}</Notice>
+		<Notice tone="success">{FILL_TEXT.saved}</Notice>
 	{:else if declined}
-		<Notice kind="info">{FILL_TEXT.declined}</Notice>
+		<Notice tone="info">{FILL_TEXT.declined}</Notice>
 	{/if}
 </div>
 
@@ -174,7 +174,7 @@
 				</div>
 				<p id="fill-value-hint" class="text-muted-foreground text-sm">{FILL_TEXT.lineBreakHint}</p>
 				{#if lineBreak}
-					<div id="fill-value-error"><Notice kind="error">{FILL_TEXT.lineBreak}</Notice></div>
+					<div id="fill-value-error"><Notice tone="error">{FILL_TEXT.lineBreak}</Notice></div>
 				{/if}
 			</div>
 		{/if}

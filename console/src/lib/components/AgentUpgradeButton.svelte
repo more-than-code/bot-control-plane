@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { readNewestUpgrade, requestAgentUpgrade } from '$lib/actions/agent-upgrade';
 	import { browserEvent } from '$lib/browser-event';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import type { AgentUpgrade } from '$lib/api-types';

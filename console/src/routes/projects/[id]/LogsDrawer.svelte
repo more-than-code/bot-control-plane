@@ -6,8 +6,8 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { tick, untrack } from 'svelte';
 	import { focusFallbackAfterClose } from '$lib/dialog-open';
-	import CopyButton from '$lib/components/CopyButton.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';

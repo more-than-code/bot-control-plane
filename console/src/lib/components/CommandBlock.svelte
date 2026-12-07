@@ -1,5 +1,5 @@
 <script lang="ts">
-	import CopyButton from './CopyButton.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 
 	let {
 		command,

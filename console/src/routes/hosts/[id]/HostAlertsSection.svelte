@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { HostAlertSettings } from '$lib/api-types';
 	import { ALERT_FIELDS, ALERT_LINK_KEYS, alertsStagedFromUrl, alertValueText, hasAlertLink } from '$lib/host-alerts';
 	import { toastAlertsSaved } from '$lib/success-toast';
@@ -51,19 +51,19 @@
 	</p>
 	{#if actionMessage}
 		<div id={ERROR_ID}>
-			<Notice kind="error">{actionMessage}</Notice>
+			<Notice tone="error">{actionMessage}</Notice>
 		</div>
 	{/if}
 	{#if loadMessage}
-		<Notice kind="error">{loadMessage}</Notice>
+		<Notice tone="error">{loadMessage}</Notice>
 	{:else if settings && canEdit && shown}
 		{#if staged && staged.changes.length > 0}
 			<div data-alerts-staged>
-				<Notice kind="info">A link filled in this change: {staged.changes.join('; ')}. Nothing is saved until you tap Save.</Notice>
+				<Notice tone="info">A link filled in this change: {staged.changes.join('; ')}. Nothing is saved until you tap Save.</Notice>
 			</div>
 		{/if}
 		{#if staged && staged.dropped > 0}
-			<Notice kind="error">{staged.dropped === 1 ? '1 value in the link was not valid and was left out.' : `${staged.dropped} values in the link were not valid and were left out.`}</Notice>
+			<Notice tone="error">{staged.dropped === 1 ? '1 value in the link was not valid and was left out.' : `${staged.dropped} values in the link were not valid and were left out.`}</Notice>
 		{/if}
 		<form
 			method="POST"

@@ -171,7 +171,7 @@ describe('org Hosts table', () => {
 		assert.match(dialog, /spellcheck=\{false\}/);
 		assert.match(dialog, /aria-invalid=\{shownMessage \? 'true' : undefined\}/);
 		assert.match(dialog, /aria-describedby=\{shownMessage \? `\$\{messageId\} \$\{hintId\}` : hintId\}/);
-		assert.match(dialog, /<div id=\{messageId\}><Notice kind="error">\{shownMessage\}<\/Notice><\/div>/);
+		assert.match(dialog, /<div id=\{messageId\}><Notice tone="error">\{shownMessage\}<\/Notice><\/div>/);
 		assert.match(dialog, /cancel\(\);\s*void tick\(\)\.then\(\(\) => input\?\.focus\(\)\);/);
 		const section = read('src/routes/orgs/[id]/OrgHostsSection.svelte');
 		assert.match(section, /toastHostRenamed\(next\.fire\.from, next\.fire\.to\)/);

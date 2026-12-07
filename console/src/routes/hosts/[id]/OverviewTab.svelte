@@ -7,7 +7,7 @@
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LineChart from '$lib/components/LineChart.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { AgentUpgrade, Host, HostDisk, SnapshotView } from '$lib/api-types';
 	import type { DockerUsage } from '$lib/disk-usage';
@@ -115,7 +115,7 @@
 			<dt class="text-muted-foreground text-sm">Agent upgrades</dt>
 			<dd>
 				{#if upgradesMessage}
-					<Notice kind="error">{upgradesMessage}</Notice>
+					<Notice tone="error">{upgradesMessage}</Notice>
 				{:else}
 					<ul class="grid gap-0.5 text-sm">
 						{#each upgrades.slice(0, 5) as row (row.id)}
@@ -266,7 +266,7 @@
 		{#if item.chart?.message}
 			<figure class="bg-card min-w-0 rounded-xl p-3 ring-1 ring-foreground/10">
 				<h2 class="mb-2 text-base font-medium">{item.title}</h2>
-				<Notice kind="error">{item.chart.message}</Notice>
+				<Notice tone="error">{item.chart.message}</Notice>
 			</figure>
 		{:else}
 			<LineChart

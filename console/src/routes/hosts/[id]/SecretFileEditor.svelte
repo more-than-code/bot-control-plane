@@ -7,8 +7,8 @@
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -180,13 +180,13 @@
 			{/each}
 		</ul>
 		{#if warned}
-			<Notice kind="info">You have staged changes. Save them, or follow the link again to leave without saving.</Notice>
+			<Notice tone="info">You have staged changes. Save them, or follow the link again to leave without saving.</Notice>
 		{/if}
 		{#if conflict}
-			<Notice kind="info">The file changed since you opened it (now {latest == null ? 'no version' : `v${latest}`}). Your staged changes are kept; Save puts them on top of it.</Notice>
+			<Notice tone="info">The file changed since you opened it (now {latest == null ? 'no version' : `v${latest}`}). Your staged changes are kept; Save puts them on top of it.</Notice>
 		{/if}
 		{#if message}
-			<Notice kind="error">{message}</Notice>
+			<Notice tone="error">{message}</Notice>
 		{/if}
 		<form
 			method="POST"

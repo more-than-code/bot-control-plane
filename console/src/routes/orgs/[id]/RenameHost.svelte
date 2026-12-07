@@ -2,8 +2,8 @@
 	import { enhance } from '$lib/forms';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import { onDestroy, tick, untrack } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { formDialogOutcome, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
 	import { HOST_NAME_HINT, HOST_NAME_MESSAGE, validHostName, type HostRename } from '$lib/host-name';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -115,7 +115,7 @@
 			}}
 		>
 			{#if shownMessage}
-				<div id={messageId}><Notice kind="error">{shownMessage}</Notice></div>
+				<div id={messageId}><Notice tone="error">{shownMessage}</Notice></div>
 			{/if}
 			<Input type="hidden" name="host_id" value={hostId} />
 			<Label class="grid gap-1.5">

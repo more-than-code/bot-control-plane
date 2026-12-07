@@ -4,8 +4,8 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { AccessLevel, HostPrograms } from '$lib/api-types';
 	import {
 		ACCESS_HELP,
@@ -78,11 +78,11 @@
 <div class="grid gap-3">
 	<p class="text-muted-foreground text-sm">{ACCESS_HELP}</p>
 	{#if message && !conflict}
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	{/if}
 	{#if conflict}
 		<div id={conflictNoticeId} tabindex="-1" class="grid gap-2 rounded-md focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice kind="error">
+			<Notice tone="error">
 				{conflict.project_name} still has services on {hostName}. Remove its access and move those services to the organization?
 			</Notice>
 			<div>

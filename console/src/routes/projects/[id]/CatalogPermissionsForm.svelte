@@ -10,7 +10,7 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { CatalogGrant, CatalogGrantAction, Member } from '$lib/api-types';
 	import type { CatalogPermissionsState } from '$lib/project-action';
 	import { GRANT_ACTIONS, IMAGE_GRANT_ACTIONS } from '$lib/catalog';
@@ -119,7 +119,7 @@
 >
 	<div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scroll-py-4 px-4 pb-4" data-slot="form-body">
 		{#if message}
-			<Notice kind="error">{message}</Notice>
+			<Notice tone="error">{message}</Notice>
 		{/if}
 		<Input type="hidden" name="name" value={name} />
 		{#if includeDeploy}

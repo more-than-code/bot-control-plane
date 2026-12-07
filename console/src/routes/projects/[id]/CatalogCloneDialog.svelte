@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$lib/forms';
 	import type { CatalogEntry } from '$lib/api-types';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -92,7 +92,7 @@
 			}}
 		>
 			{#if message}
-				<div id={noticeId} class="max-w-full min-w-0 break-words" data-clone-error><Notice kind="error">{message}</Notice></div>
+				<div id={noticeId} class="max-w-full min-w-0 break-words" data-clone-error><Notice tone="error">{message}</Notice></div>
 			{/if}
 			<Input type="hidden" name="source" value={entry.name} />
 			<Label class="grid gap-1.5">
@@ -123,7 +123,7 @@
 				<li>Not copied: routes, permissions and health checks.</li>
 			</ul>
 			{#each portWarnings as warning (warning)}
-				<Notice kind="info">{warning}</Notice>
+				<Notice tone="info">{warning}</Notice>
 			{/each}
 			<div class="flex flex-wrap items-center gap-2">
 				<Button type="submit" disabled={busy || nameProblem != null || trimmed === ''}>{busy ? 'Cloning…' : 'Clone'}</Button>

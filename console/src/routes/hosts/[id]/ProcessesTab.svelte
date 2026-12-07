@@ -3,7 +3,7 @@
 	import { DataTable, searchRows } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { ProcessSample } from '$lib/api-types';
 	import { formatBytes, formatPercent } from '$lib/format';
 	import { hasProcessSample, processColumns, processServiceText, type ProcessSort, type ServiceLink } from '$lib/host-view';
@@ -48,7 +48,7 @@
 <h2 id="processes-heading" class="mb-1 text-base font-medium">Processes</h2>
 <p class="text-muted-foreground mb-3 text-sm">CPU % is irix mode: 100 means one core. RSS is resident memory.</p>
 {#if message}
-	<Notice kind="error">{message}</Notice>
+	<Notice tone="error">{message}</Notice>
 {:else if !sample}
 	<p class="text-muted-foreground text-sm">No process sample yet</p>
 {:else}

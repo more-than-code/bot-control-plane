@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { COPY_FAILED_NOTE } from '$lib/copy-text';
+	import { COPY_FAILED_NOTE } from '$lib/copy-failure';
 	import { tapToOpen } from '@more-than-code/product-kit-web';
 	import { cn } from '$lib/utils';
-	import CopyButton from './CopyButton.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 
 	/**
 	 * Text that one line cuts with "…" (docs/spec-console-phone.md rule 8: nothing depends on hover). Where
@@ -15,7 +15,7 @@
 	 */
 	let { value, class: className = '', ...rest }: { value: string; class?: string; [key: string]: unknown } = $props();
 	let open = $state(false);
-	let note = $state('');
+	let failed = $state(false);
 </script>
 
 {#if tapToOpen.current}
@@ -30,8 +30,8 @@
 			onclick={() => (open = !open)}>{value}</button
 		>
 		{#if open}
-			<CopyButton {value} label="Copy" tip="Copy" iconOnly onResult={(result) => (note = result)} />
-			{#if note === COPY_FAILED_NOTE}<span class="text-muted-foreground basis-full text-sm" role="status">{note}</span>{/if}
+			<CopyButton {value} label="Copy" tip="Copy" iconOnly onResult={(copied) => (failed = !copied)} />
+			{#if failed}<span class="text-muted-foreground basis-full text-sm" role="status">{COPY_FAILED_NOTE}</span>{/if}
 		{/if}
 	</span>
 {:else}

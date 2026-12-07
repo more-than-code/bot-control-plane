@@ -10,10 +10,10 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import CopyButton from '$lib/components/CopyButton.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { EnvSet, EnvSetKey } from '$lib/api-types';
-	import { COPY_FAILED_NOTE } from '$lib/copy-text';
+	import { COPY_FAILED_NOTE } from '$lib/copy-failure';
 	import { envKeyLink, envRowActions } from '$lib/env-generate';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -84,8 +84,8 @@
 	}
 
 	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line.
-	function copyResult(note: string) {
-		if (note === COPY_FAILED_NOTE) statusNote = note;
+	function copyResult(copied: boolean) {
+		if (!copied) statusNote = COPY_FAILED_NOTE;
 		else if (statusNote === COPY_FAILED_NOTE) statusNote = '';
 	}
 

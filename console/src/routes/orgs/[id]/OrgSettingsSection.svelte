@@ -5,7 +5,7 @@
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Org } from '$lib/api-types';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -26,7 +26,7 @@
 
 {#if message}
 	<div id={ORG_ERROR_ID} tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	</div>
 {/if}
 <Card.Root class="mb-4">

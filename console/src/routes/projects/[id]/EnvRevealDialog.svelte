@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { postAction } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
-	import CopyButton from '$lib/components/CopyButton.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import {
 		REVEAL_CLOSED,
 		REVEAL_ONCE_NOTE,
@@ -138,7 +138,7 @@
 				</div>
 			{:else if frame.status === 'failed'}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind="error">{frame.message}</Notice>
+					<Notice tone="error">{frame.message}</Notice>
 				</div>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">

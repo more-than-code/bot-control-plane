@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -20,7 +20,7 @@
 
 <PageHeader title="Allow access?" />
 {#if message}
-	<Notice kind="error">{message}</Notice>
+	<Notice tone="error">{message}</Notice>
 {/if}
 {#if data.request}
 	<p class="mb-2 flex flex-wrap items-center gap-2">

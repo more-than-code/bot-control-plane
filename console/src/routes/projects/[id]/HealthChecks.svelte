@@ -6,8 +6,8 @@
 	import { tick, untrack } from 'svelte';
 	import type { DockerCheckView, Health, HealthCheck, ProbeView } from '$lib/api-types';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
@@ -303,10 +303,10 @@
 				{/if}
 			</p>
 			{#if redundancy}
-				<Notice kind="info">{redundancy}</Notice>
+				<Notice tone="info">{redundancy}</Notice>
 			{/if}
 			{#if checksIssue || shown(null, 'form')}
-				<Notice kind="error">
+				<Notice tone="error">
 					{#if checksIssue}
 						<span id={errorId(null, 'checks')} tabindex="-1" class="focus-visible:ring-3 focus-visible:ring-ring">{checksIssue}</span>
 					{/if}
@@ -338,7 +338,7 @@
 								</Select.Content>
 							</Select.Root>
 							{#if shown(index, 'protocol')}
-								<Notice kind="error"><span id={errorId(index, 'protocol')}>{shown(index, 'protocol')}</span></Notice>
+								<Notice tone="error"><span id={errorId(index, 'protocol')}>{shown(index, 'protocol')}</span></Notice>
 							{/if}
 						</div>
 						<div class="grid gap-1.5">
@@ -367,7 +367,7 @@
 								</Select.Root>
 							{/if}
 							{#if shown(index, 'port')}
-								<Notice kind="error"><span id={errorId(index, 'port')}>{shown(index, 'port')}</span></Notice>
+								<Notice tone="error"><span id={errorId(index, 'port')}>{shown(index, 'port')}</span></Notice>
 							{/if}
 						</div>
 					</div>
@@ -385,7 +385,7 @@
 							/>
 						</Label>
 						{#if shown(index, 'path')}
-							<Notice kind="error"><span id={errorId(index, 'path')}>{shown(index, 'path')}</span></Notice>
+							<Notice tone="error"><span id={errorId(index, 'path')}>{shown(index, 'path')}</span></Notice>
 						{/if}
 					{/if}
 					<Label class="grid gap-1.5" for={fieldId(index, 'interval')}>
@@ -402,7 +402,7 @@
 						/>
 					</Label>
 					{#if shown(index, 'interval')}
-						<Notice kind="error"><span id={errorId(index, 'interval')}>{shown(index, 'interval')}</span></Notice>
+						<Notice tone="error"><span id={errorId(index, 'interval')}>{shown(index, 'interval')}</span></Notice>
 					{/if}
 					{#if row.protocol === 'http'}
 						<div class="grid gap-2 sm:grid-cols-2">
@@ -434,14 +434,14 @@
 							</Label>
 						</div>
 						{#if shown(index, 'expect')}
-							<Notice kind="error"><span id={errorId(index, 'expect')}>{shown(index, 'expect')}</span></Notice>
+							<Notice tone="error"><span id={errorId(index, 'expect')}>{shown(index, 'expect')}</span></Notice>
 						{/if}
 					{/if}
 					{#if probeMessage && probeMessage !== dismissedProbeText && probeIndex === index}
-						<Notice kind="error"><span id={fieldId(index, 'probe-error')}>{probeMessage}</span></Notice>
+						<Notice tone="error"><span id={fieldId(index, 'probe-error')}>{probeMessage}</span></Notice>
 					{/if}
 					{#if showProbe && probe && probeIndex === index}
-						<Notice kind="info">
+						<Notice tone="info">
 							<div id={fieldId(index, 'probe')}>
 								<dl class="grid gap-2 sm:grid-cols-2">
 									<div><dt class="text-muted-foreground text-sm">Service</dt><dd>{probe.service ?? 'n/a'}</dd></div>

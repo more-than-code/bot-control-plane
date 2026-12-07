@@ -129,7 +129,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 	test('the dialog resets its draft on close, shows the paste-again hint, and links its fields', () => {
 		const dialog = source('EnvAddVariablesDialog.svelte');
 		assert.match(dialog, /function onOpenChange\(\) \{\s*view = closeAddVariables\(view\);\s*\}/);
-		assert.match(dialog, /<Notice kind="error">\{addErrorText\(view\.draft\)\}<\/Notice>/);
+		assert.match(dialog, /<Notice tone="error">\{addErrorText\(view\.draft\)\}<\/Notice>/);
 		// Key is marked invalid only for a key error; Value always points at the error.
 		assert.match(dialog, /aria-invalid=\{keyError \? true : undefined\}\s*aria-describedby=\{keyError \? id\('add-error'\) : undefined\}/);
 		assert.match(dialog, /aria-describedby=\{\[view\.draft\.error \? id\('add-error'\) : null, valueWarnings\.length > 0 \? id\('add-warnings'\) : null\]/);
@@ -233,7 +233,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		const input = inputTag(html);
 		assert.match(input, /aria-describedby="env-value-error-app-API_TOKEN"/);
 		assert.match(input, /aria-invalid="true"/);
-		assert.match(html, /<div id="env-value-error-app-API_TOKEN"[^>]*><div data-slot="alert" role="alert"[\s\S]*?too long Paste the value again\./);
+		assert.match(html, /<div id="env-value-error-app-API_TOKEN"[^>]*>(?:<!--[^>]*-->)*<div data-slot="notice" role="alert"[\s\S]*?too long Paste the value again\./);
 		// The editor clears the error on input; the table wires that to clearRowError.
 		assert.equal(source('EnvValueEditor.svelte').match(/oninput=\{onInput\}/g)?.length, 2);
 		assert.match(source('EnvSetTable.svelte'), /onInput=\{clearRowError\}/);
@@ -361,7 +361,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		const refused = rowEditFailed({ key: secret.key, error: '', retype: false }, secret.key, EMPTY_SECRET_MESSAGE, false);
 		const html = editor(secret, rowEditErrorText(refused));
 		assert.match(inputTag(html), /aria-describedby="env-value-error-app-API_TOKEN"/);
-		assert.match(html, /<div id="env-value-error-app-API_TOKEN"[^>]*><div data-slot="alert" role="alert"[\s\S]*?Enter a new value, or Cancel to keep the current one\./);
+		assert.match(html, /<div id="env-value-error-app-API_TOKEN"[^>]*>(?:<!--[^>]*-->)*<div data-slot="notice" role="alert"[\s\S]*?Enter a new value, or Cancel to keep the current one\./);
 		assert.equal(html.includes(RETYPE_VALUE), false);
 		// The table cancels the submit before putEnvKey is called and keeps the row in edit state.
 		const table = source('EnvSetTable.svelte');
@@ -465,10 +465,6 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 		}
 		const table = source('EnvSetTable.svelte');
 		assert.match(table, /<RowAction\s+id=\{domId\('edit', item\.key\)\}\s+label="Edit \{item\.key\}"\s+icon=\{Pencil\}\s+describedBy=\{item\.needs_value \? domId\('needs', item\.key\) : undefined\}\s+onclick=\{\(\) => startEdit\(item\)\}\s*\/>/);
-		// RowAction runs the tooltip's own click handler before the caller's.
-		const row = readFileSync(new URL('../src/lib/components/RowAction.svelte', import.meta.url), 'utf8');
-		assert.match(row, /if \(typeof tooltipClick === 'function'\) tooltipClick\(event\);\s*onclick\?\.\(event\);/);
-		assert.match(row, /id=\{id \?\? \(props\.id as string \| undefined\)\}\s*onclick=\{\(event: MouseEvent\) => runClick\(props\.onclick, event\)\}/);
 	});
 
 	test('the Actions header is for screen readers only, as on every kit table', () => {
@@ -486,13 +482,8 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 		assert.match(keyDelete, /\scloseOnFailure\s/);
 		assert.match(keyDelete, /failureFocusId="settings-error"/);
 		assert.match(table, /<CopyButton value=\{item\.value \?\? ''\} label="Copy \{item\.key\}" tip="Copy \{item\.key\}" iconOnly onResult=\{copyResult\} \/>/);
-		// Copied: the button shows a check and announces "Copied" (aria-live); a failure goes to the status line.
-		const copyButton = readFileSync(new URL('../src/lib/components/CopyButton.svelte', import.meta.url), 'utf8');
-		const icon = copyButton.slice(copyButton.indexOf('{#if iconOnly}'), copyButton.indexOf('{:else}\n\t<Button'));
-		assert.match(icon, /aria-live="polite"/);
-		assert.match(icon, /<span class="sr-only">Copied<\/span>/);
-		assert.match(icon, /\{tip \?\? value\}/);
-		assert.match(table, /function copyResult\(note: string\) \{\s*if \(note === COPY_FAILED_NOTE\) statusNote = note;/);
+		// Copied shows on the kit CopyButton itself; a failure goes to the status line.
+		assert.match(table, /function copyResult\(copied: boolean\) \{\s*if \(!copied\) statusNote = COPY_FAILED_NOTE;/);
 	});
 
 	test('a plain value wraps at spaces and hyphens before breaking a token', () => {

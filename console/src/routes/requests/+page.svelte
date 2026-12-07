@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { OPEN_REQUEST_TEXT, openRequestHref, openRequestTypeLabel, type OpenRequest } from '$lib/open-requests';
 	import { tableUrl } from '$lib/table-url';
 	import { CELL_LINK } from '$lib/table-cells';
@@ -24,10 +24,10 @@
 
 <PageHeader title="Open requests" subtitle="Values, files and GitHub connections an AI agent asked you for. Each link works for 15 minutes." />
 {#if data.message}
-	<Notice kind="error">{data.message}</Notice>
+	<Notice tone="error">{data.message}</Notice>
 {/if}
 {#if data.requests.length === 0 && !data.message}
-	<Notice kind="info">{OPEN_REQUEST_TEXT.empty}</Notice>
+	<Notice tone="info">{OPEN_REQUEST_TEXT.empty}</Notice>
 {:else if data.requests.length > 0}
 	<h2 class="sr-only">Open requests</h2>
 	<DataTable

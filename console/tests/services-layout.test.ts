@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { HealthCheck, ProjectServiceRow } from '../src/lib/api-types.ts';
-import { COPY_FAILED_NOTE, COPIED_NOTE, copyText } from '../src/lib/copy-text.ts';
 import { PROCESS_COLUMNS } from '../src/lib/host-view.ts';
 import { imageDigestText } from '../src/lib/service-view.ts';
 import { CATALOG_CELL, SERVICES_CELL } from '../src/lib/catalog-copies.ts';
@@ -38,7 +37,7 @@ test('a service row has Port, Digest and Uptime columns, and a phone line with a
 test('a copy row shows the digest icon with the short digest text', () => {
 	const html = renderRow(row({ image_digest: DIGEST }));
 	assert.equal(html.includes(`aria-label="Image digest ${DIGEST}"`), true);
-	assert.equal(html.includes(`title="${DIGEST}"`), true);
+	// The full digest is the kit CopyButton's tooltip (no native title).
 	// The container name is in the label's tooltip, not shown beside it.
 	assert.equal(html.includes('title="Web (container web-1)"'), true);
 	assert.equal(html.replace(/ title="[^"]*"/g, '').includes('web-1'), false);
@@ -52,23 +51,6 @@ test('a copy row shows the digest icon with the short digest text', () => {
 	assert.equal(imageDigestText(null), null);
 	assert.equal(imageDigestText('  '), null);
 	assert.equal(imageDigestText(DIGEST), DIGEST);
-});
-
-test('copyText writes the full value and reports the copy notes', async () => {
-	const seen: string[] = [];
-	assert.equal(
-		await copyText(DIGEST, async (text) => {
-			seen.push(text);
-		}),
-		COPIED_NOTE
-	);
-	assert.deepEqual(seen, [DIGEST]);
-	assert.equal(
-		await copyText(DIGEST, async () => {
-			throw new Error('denied');
-		}),
-		COPY_FAILED_NOTE
-	);
 });
 
 test('health-check lines and Probe are not in the services table (they are in the dialog)', () => {
@@ -106,10 +88,6 @@ test('an expanded entry holds a nested services table; its rows have one cell pe
 	const source = readFileSync(new URL('../src/routes/projects/[id]/CatalogCopyRow.svelte', import.meta.url), 'utf8');
 	assert.equal(source.includes('<LocalTime iso={copy.last_seen_at}'), false);
 	assert.match(source, /icon=\{Fingerprint\} iconOnly/);
-	assert.match(
-		readFileSync(new URL('../src/lib/components/CopyButton.svelte', import.meta.url), 'utf8'),
-		/Tooltip\.Content class=\{tip \? 'max-w-sm' : 'max-w-sm font-mono break-all'\}/
-	);
 	const html = renderRow(row());
 	const tbody = html.slice(html.indexOf('<tbody'));
 	const rowAt = (marker: string) => {

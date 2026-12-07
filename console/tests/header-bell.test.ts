@@ -426,7 +426,7 @@ describe("breadcrumbs move to the header", () => {
       new URL("../src/routes/hosts/[id]/+page.svelte", import.meta.url),
       "utf8",
     );
-    assert.match(host, /breadcrumbs=\{crumbs\}/);
+    assert.match(host, /<Breadcrumbs items=\{crumbs\} \/>/);
   });
 });
 

@@ -10,8 +10,8 @@
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import HostAccessEditor from '$lib/components/HostAccessEditor.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { Host } from '$lib/api-types';
 	import { accessSummary, type AccessActionData, type AccessProject } from '$lib/host-access';
@@ -83,7 +83,7 @@
 
 {#if message}
 	<div id={ORG_ERROR_ID} tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	</div>
 {/if}
 {@render children?.()}

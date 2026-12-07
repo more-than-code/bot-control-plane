@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ReleaseList } from '@more-than-code/product-kit-web/release-notes';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 
 	let { data } = $props();
 </script>

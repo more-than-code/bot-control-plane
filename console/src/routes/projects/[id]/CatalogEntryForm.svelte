@@ -9,7 +9,7 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Host, ProgramEntry } from '$lib/api-types';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import {
@@ -195,7 +195,7 @@
 >
 	<div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scroll-py-4 px-4 pb-4" data-slot="form-body">
 		{#if saveMessage}
-			<Notice kind="error">{saveMessage}</Notice>
+			<Notice tone="error">{saveMessage}</Notice>
 		{/if}
 		<Input type="hidden" name="editor_mode" value={mode === 'edit' ? 'edit' : 'create'} />
 		{#if mode === 'edit' && entry}
@@ -296,7 +296,7 @@
 			</p>
 		{/if}
 		{#if previewMessage}
-			<Notice kind="error">{previewMessage}</Notice>
+			<Notice tone="error">{previewMessage}</Notice>
 		{/if}
 	</div>
 	<Sheet.Footer class="bg-popover flex-row flex-wrap items-center border-t">
