@@ -16,6 +16,7 @@
 	} from '$lib/disk-usage';
 	import { formatDecimalBytes, formatPercent } from '$lib/format';
 	import { tableUrl } from '$lib/table-url';
+	import { CELL_UNCUT } from '$lib/table-cells';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -51,7 +52,7 @@
 
 	type TotalRow = (typeof totals)[number];
 	const mountColumns: Column<HostDisk>[] = [
-		{ key: 'path', label: 'Mount' },
+		{ key: 'path', label: 'Mount', class: CELL_UNCUT },
 		{ key: 'used', label: 'Used', numeric: true },
 		{ key: 'total', label: 'Size', numeric: true },
 		{ key: 'used_percent', label: '%', numeric: true },
@@ -64,17 +65,17 @@
 		{ key: 'reclaimable', label: 'Reclaimable', numeric: true }
 	];
 	const imageColumns: Column<DockerUsageImage>[] = [
-		{ key: 'ref', label: 'Image' },
+		{ key: 'ref', label: 'Image', class: CELL_UNCUT },
 		{ key: 'size', label: 'Size', numeric: true },
 		{ key: 'containers', label: 'Containers', numeric: true }
 	];
 	const volumeColumns: Column<DockerUsageVolume>[] = [
-		{ key: 'name', label: 'Volume' },
+		{ key: 'name', label: 'Volume', class: CELL_UNCUT },
 		{ key: 'size', label: 'Size', numeric: true },
 		{ key: 'in_use', label: 'In use' }
 	];
 	const containerColumns: Column<DockerUsageContainer>[] = [
-		{ key: 'name', label: 'Container' },
+		{ key: 'name', label: 'Container', class: CELL_UNCUT },
 		{ key: 'state', label: 'State' },
 		{ key: 'size', label: 'Size', numeric: true }
 	];
@@ -89,7 +90,7 @@
 
 <!-- A long name is cut to one line, whole in its tooltip. -->
 {#snippet cut(text: string, extra?: string)}
-	<span class="block max-w-64 truncate font-mono" title={text}>{text}{#if extra}{' '}<span class="text-muted-foreground">{extra}</span>{/if}</span>
+	<span class="block truncate font-mono sm:max-w-64" title={text}>{text}{#if extra}{' '}<span class="text-muted-foreground">{extra}</span>{/if}</span>
 {/snippet}
 
 <Card.Root class="mb-4" data-disk-usage>

@@ -4,7 +4,8 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { OPEN_REQUEST_TEXT, openRequestHref, openRequestTypeLabel, type OpenRequest } from '$lib/open-requests';
-	import { CELL_LINK, tableUrl } from '$lib/table-url';
+	import { tableUrl } from '$lib/table-url';
+	import { CELL_LINK } from '$lib/table-cells';
 
 	let { data } = $props();
 

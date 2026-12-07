@@ -39,9 +39,3 @@ export function tableUrl<Extra extends Record<string, string> = Record<never, st
 		}
 	};
 }
-
-/**
- * A link in a kit `DataTable` cell: 44 px tall to tap when rows stack below 640 px, as the local table's rows were.
- * A stand-in until the kit does it (Product Kit DD l9ev); drop it then.
- */
-export const CELL_LINK = 'text-primary underline-offset-4 hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center';

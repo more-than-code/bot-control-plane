@@ -7,7 +7,8 @@
 	import type { ProcessSample } from '$lib/api-types';
 	import { formatBytes, formatPercent } from '$lib/format';
 	import { hasProcessSample, processColumns, processServiceText, type ProcessSort, type ServiceLink } from '$lib/host-view';
-	import { CELL_LINK, tableUrl } from '$lib/table-url';
+	import { tableUrl } from '$lib/table-url';
+	import { CELL_LINK } from '$lib/table-cells';
 
 	let {
 		sort,
@@ -88,7 +89,7 @@
 				{:else if column.key === 'user'}
 					{row.user || 'n/a'}
 				{:else if column.key === 'command'}
-					<span class="block max-w-64"><CommandText value={row.cmdline || 'n/a'} /></span>
+					<span class="block sm:max-w-64"><CommandText value={row.cmdline || 'n/a'} /></span>
 				{:else if column.key === 'cpu'}
 					<span class="font-mono">{formatPercent(row.cpu_usage)}</span>
 				{:else if column.key === 'rss'}

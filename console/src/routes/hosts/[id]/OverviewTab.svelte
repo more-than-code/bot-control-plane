@@ -15,6 +15,7 @@
 	import { formatBytes, formatCapacity, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
 	import { alignSeries, hostPolicyLine, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { tableUrl } from '$lib/table-url';
+	import { CELL_UNCUT } from '$lib/table-cells';
 	import { actionUrlFrom } from '$lib/url';
 	import { RANGES, type RangeKey } from '$lib/ranges';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -83,7 +84,7 @@
 	];
 	const topColumns: Column<Top>[] = [
 		{ key: 'pid', label: 'PID' },
-		{ key: 'process', label: 'Process', phoneTitle: true },
+		{ key: 'process', label: 'Process', phoneTitle: true, class: CELL_UNCUT },
 		{ key: 'user', label: 'User' },
 		{ key: 'cpu', label: 'CPU', numeric: true },
 		{ key: 'rss', label: 'RSS', numeric: true }
@@ -220,7 +221,7 @@
 						{#if column.key === 'pid'}
 							<span class="font-mono">{row.pid}</span>
 						{:else if column.key === 'process'}
-							<span class="block max-w-64"><CommandText value={row.cmdline || row.process_name || 'n/a'} /></span>
+							<span class="block sm:max-w-64"><CommandText value={row.cmdline || row.process_name || 'n/a'} /></span>
 						{:else if column.key === 'user'}
 							{row.user || 'n/a'}
 						{:else if column.key === 'cpu'}

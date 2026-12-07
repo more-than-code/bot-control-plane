@@ -3,6 +3,7 @@ import type { HostFilesTab } from './host-files';
 import type { HostPolicyTab } from './host-policy';
 import { isCatalogHost } from './catalog';
 import { parseRange, type RangeKey } from './ranges';
+import { CELL_UNCUT } from './table-cells';
 import type { Column } from '@more-than-code/product-kit-web/data-table';
 
 export const METRIC_REFRESH_MS = 30_000;
@@ -264,7 +265,7 @@ export const PROCESS_COLUMNS: Column<ProcessItem>[] = [
 		class: 'whitespace-normal'
 	},
 	{ key: 'user', label: 'User', sortable: true, searchable: true, value: (row) => row.user },
-	{ key: 'command', label: 'Command', sortable: true, searchable: true, value: (row) => row.cmdline ?? '', class: 'whitespace-normal' },
+	{ key: 'command', label: 'Command', sortable: true, searchable: true, value: (row) => row.cmdline ?? '', class: `whitespace-normal ${CELL_UNCUT}` },
 	{ key: 'cpu', label: 'CPU %', numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.cpu_usage },
 	{ key: 'rss', label: 'RSS', numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.memory_rss },
 	{ key: 'memory', label: 'Mem %', numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.memory_usage },

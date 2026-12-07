@@ -11,7 +11,8 @@
 	import type { Host } from '$lib/api-types';
 	import type { AccessActionData } from '$lib/host-access';
 	import { hostLabel, revokedLast } from '$lib/host-name';
-	import { CELL_LINK, tableUrl } from '$lib/table-url';
+	import { tableUrl } from '$lib/table-url';
+	import { CELL_LINK } from '$lib/table-cells';
 	import { actionUrlFrom } from '$lib/url';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 

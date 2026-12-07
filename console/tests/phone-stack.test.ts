@@ -109,7 +109,7 @@ describe('stacked rows: which cell is what', () => {
 		const kinds = stackKinds(PROCESS_COLUMNS);
 		assert.equal(kinds.find((item) => item.kind === 'title')?.label, 'Process');
 		assert.equal(kinds[0].kind, 'field');
-		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: 'Process', phoneTitle: true \}/);
+		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: 'Process', phoneTitle: true[,}]/);
 	});
 });
 
