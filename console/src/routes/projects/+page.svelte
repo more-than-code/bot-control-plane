@@ -5,7 +5,8 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import type { Project } from '$lib/api-types';
-	import { CELL_LINK, tableUrl } from '$lib/table-url';
+	import { tableUrl } from '$lib/table-url';
+	import { CELL_LINK } from '$lib/table-cells';
 	import { actionUrlFrom } from '$lib/url';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
