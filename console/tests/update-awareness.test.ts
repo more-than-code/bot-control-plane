@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import { isRedirect } from '@sveltejs/kit';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import { latestRelease, parseChangelog, type Release } from '@more-than-code/product-kit-web/release-notes';
+import { latestRelease, parseChangelog, releaseAnchor, type Release } from '@more-than-code/product-kit-web/release-notes';
 import { agentUpdateTooltip } from '../src/lib/agent-upgrade.ts';
 
 const agentUpdateText = (latest: string) => agentUpdateTooltip(latest, 'view');
@@ -76,13 +76,14 @@ describe('/whats-new', () => {
 			assert.match(html, /<h1[^>]*>What's new<\/h1>/);
 			let last = -1;
 			for (const release of data.releases) {
-				const at = html.indexOf(`id="v${release.version}"`);
+				const at = html.indexOf(`id="${releaseAnchor(release.version)}"`);
 				assert.ok(at > last, release.version);
 				last = at;
 				assert.equal(html.includes(release.date ?? ''), true);
 			}
 			assert.match(html, /<code[^>]*>whats_new<\/code>/);
-			assert.match(html, new RegExp(`<time datetime="${data.releases[0].date}">${data.releases[0].date}</time>`));
+			const dated = data.releases.find((release) => release.date);
+			assert.match(html, new RegExp(`<time datetime="${dated?.date}">${dated?.date}</time>`));
 			assert.match(html, /<span aria-hidden="true">·<\/span>/);
 		}
 	});
