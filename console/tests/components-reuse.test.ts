@@ -185,7 +185,7 @@ test('colour, style, and raw-control rules each flag a fixture', () => {
 	assert.equal(scanRawControls('<Button />\n<input type="hidden" />', route).length, 1);
 	assert.equal(scanRawControls('<button type="button">No</button>', route).length, 1);
 	assert.deepEqual(scanRawControls('<button type="button">Ok</button>', 'src/lib/components/ui/button/button.svelte'), []);
-	assert.deepEqual(scanRawControls('<input type="search" />', 'src/lib/components/SearchField.svelte'), []);
+	assert.deepEqual(scanRawControls('<input type="search" />', 'src/lib/components/CommandText.svelte'), []);
 
 	assert.equal(scanColours('style:color="#fff"', 'src/routes/fixture.svelte').length, 1);
 	assert.equal(scanStyleColours('style:color="#fff"', 'src/routes/fixture.svelte').length, 1);

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { ProjectServiceRow } from '../src/lib/api-types.ts';
 import { serviceDomId } from '../src/lib/host-view.ts';
-import { hostFilterHiddenFields } from '../src/lib/table.ts';
 import { copyHost, copyRow, renderCopies } from './copies.ts';
 import { PROJECT } from './harness.ts';
 
@@ -64,25 +63,6 @@ function triggerText(html: string, id: string): string {
 	return textOf(html.slice(start, end));
 }
 
-function formSlice(html: string, method: string): string {
-	const attr = `method="${method}"`;
-	const at = html.indexOf(attr);
-	assert.ok(at >= 0, method);
-	const start = html.lastIndexOf('<form', at);
-	const end = html.indexOf('</form>', at);
-	assert.ok(start >= 0 && end > start);
-	return html.slice(start, end);
-}
-
-function hiddenValues(html: string, name: string): string[] {
-	return [...html.matchAll(/<input\b[^>]*>/g)].flatMap((match) => {
-		const tag = match[0];
-		if (!tag.includes('type="hidden"') || !tag.includes(`name="${name}"`)) return [];
-		const value = tag.match(/value="([^"]*)"/);
-		return [decode(value?.[1] ?? '')];
-	});
-}
-
 test('a stopped copy stays under its entry and says Stopped; a live one with health down says Unhealthy', () => {
 	const url = `http://console.example/projects/${PROJECT.id}?tab=catalog`;
 	const html = renderServices(url, [row(OWNED, GONE, 'up', 'api'), row(PRESENT, null, 'down', 'web')]);
@@ -104,35 +84,30 @@ test('there is no Show select and no discovered listeners link', () => {
 	assert.equal(html.includes('No catalog entries.'), true);
 });
 
-test('the host select lists hosts with deploy access and submits one catalog.host', () => {
+test('the host select lists hosts with deploy access and writes catalog.host', () => {
 	const source = readFileSync(new URL('../src/routes/projects/[id]/CatalogSection.svelte', import.meta.url), 'utf8');
 	assert.equal(source.includes('<select'), false);
 	assert.match(source, /id="catalog-host"/);
 	assert.match(source, /<Select\.Value[^>]*>\{hostLabel\}<\/Select\.Value>/);
-	// One wrapping row with the search: the select's form comes first inside the table's toolbar.
-	assert.equal(source.includes('class="mb-3 grid min-w-0 basis-full gap-1.5 sm:w-56 sm:basis-auto"'), true);
-	assert.match(source, /\{#snippet toolbar\(\)\}/);
+	// A filter bar field (a bottom sheet below sm); a change writes `catalog.host` in place, with no form.
+	assert.match(source, /\{#snippet fields\(\)\}/);
+	assert.match(source, /table\.values\.host = value === 'all' \? '' : value/);
 
 	const hosts = [
 		copyHost(),
 		copyHost({ id: SHARED_ID, name: 'hk', access_level: 'deploy' }),
 		copyHost({ id: VIEW_ID, name: 'peek', access_level: 'metrics' })
 	];
-	const base = `http://console.example/projects/${PROJECT.id}?tab=catalog&catalog.q=api&catalog.sort=name&catalog.page=2&catalog.logs=api`;
+	const base = `http://console.example/projects/${PROJECT.id}?tab=catalog&catalog.q=api&catalog.sort=name&catalog.page=2`;
 	const html = renderServices(`${base}&catalog.host=${HOST_ID}`, [row(PRESENT, null, 'up', 'api')], hosts);
 	assert.equal(triggerText(html, 'catalog-host'), 'pi1');
-	const hostForm = formSlice(html, 'GET');
-	assert.deepEqual(hiddenValues(hostForm, 'catalog.host'), [HOST_ID]);
-	assert.deepEqual(hiddenValues(hostForm, 'catalog.q'), ['api']);
-	assert.deepEqual(hiddenValues(hostForm, 'catalog.sort'), ['name']);
-	assert.deepEqual(hiddenValues(hostForm, 'catalog.page'), []);
-	assert.deepEqual(hiddenValues(hostForm, 'catalog.logs'), []);
-	assert.deepEqual(
-		hostFilterHiddenFields(new URL(base).searchParams, 'catalog').map((field) => field.name),
-		['tab', 'catalog.q', 'catalog.sort']
-	);
+	assert.equal(html.includes('method="GET"'), false);
 
-	const all = renderServices(base.replace('&catalog.logs=api', ''), [row(PRESENT, null, 'up', 'api')], hosts);
+	const all = renderServices(base, [row(PRESENT, null, 'up', 'api')], hosts);
 	assert.equal(triggerText(all, 'catalog-host'), 'All hosts');
-	assert.deepEqual(hiddenValues(formSlice(all, 'GET'), 'catalog.host'), ['']);
+	// A host the project cannot deploy to is not a choice: it is ignored with a notice.
+	const peek = renderServices(`${base}&catalog.host=${VIEW_ID}`, [row(PRESENT, null, 'up', 'api')], hosts);
+	assert.equal(triggerText(peek, 'catalog-host'), 'All hosts');
+	assert.match(peek, /That host is not available for this project\./);
 });
+

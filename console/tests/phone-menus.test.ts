@@ -80,7 +80,7 @@ describe('row menu sheet (§3.1)', () => {
 	});
 
 	test('the catalog rows name their sheet', () => {
-		assert.match(read('src/routes/projects/[id]/CatalogEntryRow.svelte'), /subject=\{entry\.name\}/);
+		assert.match(read('src/routes/projects/[id]/CatalogEntryActions.svelte'), /subject=\{entry\.name\}/);
 		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /subject="\{label\} on \{copy\.host_name\}"\s+drop=\{\[`\$\{copy\.catalog_entry \?\? ''\} on \$\{copy\.host_name\}`, label\]\}/);
 		assert.match(read('src/routes/projects/[id]/CatalogIdleRow.svelte'), /subject="\{entry\} on \{host\.name\}"/);
 	});

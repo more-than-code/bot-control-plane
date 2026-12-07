@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { render } from 'svelte/server';
 import type { CatalogEntry } from '../src/lib/api-types.ts';
-import { catalogDefaultSort, LAST_DEPLOYED_SORT, lastDeployedValue } from '../src/lib/catalog.ts';
+import { LAST_DEPLOYED_SORT, lastDeployedValue } from '../src/lib/catalog.ts';
+import { catalogDefaultSort } from '../src/lib/catalog-table.ts';
 import { formatAgo, formatWhen } from '../src/lib/format.ts';
 import { parseCatalogEntry } from '../src/lib/shape.ts';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
@@ -12,7 +13,6 @@ import { setPageUrl } from './stubs/app-state.ts';
 const HASH = 'cd'.repeat(32);
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const SORTABLE_KEYS = ['name', 'kind', 'command', 'run_as', 'port', LAST_DEPLOYED_SORT];
 
 /** A program entry as the API sends it. `last` is left out when undefined (an older API). */
 function raw(id: string, name: string, last?: unknown): Record<string, unknown> {
@@ -63,12 +63,12 @@ function tbody(html: string): string {
 }
 
 function rowNames(html: string): string[] {
-	return [...tbody(html).matchAll(/<tr data-entry="([^"]+)"/g)].map((match) => match[1]);
+	return [...tbody(html).matchAll(/data-entry="([^"]+)"/g)].map((match) => match[1]);
 }
 
 /** Inner HTML of each row's Last deployed cell, in table order. */
 function lastCells(html: string): string[] {
-	return [...tbody(html).matchAll(/<td [^>]*data-last-deployed[^>]*>([\s\S]*?)<\/td>/g)].map((match) => match[1].replace(/<!--[\s\S]*?-->/g, '').trim());
+	return [...tbody(html).matchAll(/<span data-last-deployed[^>]*>([\s\S]*?)<\/span>(?:<!--[^>]*-->|\s)*<\/td>/g)].map((match) => match[1].replace(/<!--[\s\S]*?-->/g, '').trim());
 }
 
 function headers(html: string): Array<[string, string]> {
@@ -117,14 +117,10 @@ test('lastDeployedValue sorts across offsets and is null for never or unknown', 
 	assert.equal(lastDeployedValue({}), null);
 });
 
-test('catalogDefaultSort: Last deployed newest first, ascending for another explicit column, none on an older API', () => {
-	const known = [{ last_deployed_at: null }, {}];
-	assert.deepEqual(catalogDefaultSort(known, null, SORTABLE_KEYS), { sort: LAST_DEPLOYED_SORT, dir: 'desc' });
-	assert.deepEqual(catalogDefaultSort(known, LAST_DEPLOYED_SORT, SORTABLE_KEYS), { sort: LAST_DEPLOYED_SORT, dir: 'desc' });
-	assert.deepEqual(catalogDefaultSort(known, 'bogus', SORTABLE_KEYS), { sort: LAST_DEPLOYED_SORT, dir: 'desc' });
-	assert.deepEqual(catalogDefaultSort(known, 'name', SORTABLE_KEYS), { sort: LAST_DEPLOYED_SORT, dir: 'asc' });
-	assert.deepEqual(catalogDefaultSort([{}, {}], null, SORTABLE_KEYS), { sort: null, dir: 'asc' });
-	assert.deepEqual(catalogDefaultSort([], null, SORTABLE_KEYS), { sort: null, dir: 'asc' });
+test('catalogDefaultSort: Last deployed newest first once the API sends it, none on an older API', () => {
+	assert.deepEqual(catalogDefaultSort([{ last_deployed_at: null }, {}]), { key: LAST_DEPLOYED_SORT, dir: 'desc' });
+	assert.equal(catalogDefaultSort([{}, {}]), null);
+	assert.equal(catalogDefaultSort([]), null);
 });
 
 test('the Last deployed column follows Services, is sortable newest first and hidden below sm', () => {
@@ -136,13 +132,11 @@ test('the Last deployed column follows Services, is sortable newest first and hi
 	assert.doesNotMatch(heads[5][0], /text-right/);
 	// Default sort is this column, descending.
 	assert.match(heads[5][0], /aria-sort="descending"/);
-	assert.match(heads[5][1], /aria-label="Sorted by Last deployed"/);
+	assert.match(heads[5][1], /data-sort-icon="desc"/);
 	assert.match(heads[1][0], /aria-sort="none"/);
-	// Clicking Name starts ascending; the active Last deployed header toggles to ascending.
-	assert.match(heads[1][1], /href="[^"]*catalog\.sort=name&catalog\.dir=asc"/);
-	assert.match(heads[5][1], /href="[^"]*catalog\.sort=last_deployed&catalog\.dir=asc"/);
 	const byName = headers(section([entry('b1', 'alpha', iso(Date.now() - HOUR))], '&catalog.sort=name&catalog.dir=asc'));
-	assert.match(byName[5][1], /href="[^"]*catalog\.sort=last_deployed&catalog\.dir=desc"/);
+	assert.match(byName[1][0], /aria-sort="ascending"/);
+	assert.match(byName[5][0], /aria-sort="none"/);
 });
 
 test('cells show relative time with the absolute time as tooltip, Never for null, and blank when unknown', () => {
@@ -157,9 +151,10 @@ test('cells show relative time with the absolute time as tooltip, Never for null
 	assert.equal(never, 'Never');
 	assert.equal(unknown.replace(/<!--[^>]*-->/g, '').trim(), '');
 	assert.match(lastCells(section([entry('c4', 'delta', iso(Date.now()))]))[0], /just now/);
-	for (const cell of [...tbody(html).matchAll(/<td ([^>]*data-last-deployed[^>]*)>/g)]) {
+	for (const cell of [...tbody(html).matchAll(/<td ([^>]*)>(?:<!--[^>]*-->|\s)*<span data-last-deployed/g)]) {
 		assert.match(cell[1], /max-sm:hidden/);
 	}
+	assert.equal([...tbody(html).matchAll(/<span data-last-deployed/g)].length, 3);
 });
 
 test('default order is newest Last deployed first, never-deployed last in name order', () => {
@@ -185,7 +180,7 @@ test('default order is newest Last deployed first, never-deployed last in name o
 		'charlie',
 		'foxtrot'
 	]);
-	assert.deepEqual(rowNames(section(entries, '&catalog.sort=last_deployed')), ['delta', 'bravo', 'echo', 'alpha', 'charlie', 'foxtrot']);
+	assert.deepEqual(rowNames(section(entries, '&catalog.sort=last_deployed&catalog.dir=desc')), ['delta', 'bravo', 'echo', 'alpha', 'charlie', 'foxtrot']);
 	assert.deepEqual(rowNames(section(entries, '&catalog.sort=name&catalog.dir=asc')), ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot']);
 	assert.deepEqual(rowNames(section(entries, '&catalog.sort=name')), ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot']);
 	assert.deepEqual(rowNames(section(entries, '&catalog.sort=name&catalog.dir=desc')), ['foxtrot', 'echo', 'delta', 'charlie', 'bravo', 'alpha']);

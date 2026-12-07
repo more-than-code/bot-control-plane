@@ -15,7 +15,8 @@ import {
 	serviceLogsStep,
 	withoutServiceLogs
 } from '../src/lib/service-view.ts';
-import { filterHref, hostFilterHiddenFields, pageHrefKeepingAll, rowPage, searchHiddenFields, sortHref, tableHref, type Column } from '../src/lib/table.ts';
+import type { Column } from '@more-than-code/product-kit-web/data-table';
+import { CATALOG_PAGE_SIZE, catalogView, rowPageOf } from '../src/lib/catalog-table.ts';
 import { openOnRequest } from '../src/lib/log-view.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import LogsDrawer from '../src/routes/projects/[id]/LogsDrawer.svelte';
@@ -150,16 +151,12 @@ describe('catalog.logs link helpers', () => {
 		assert.equal(next.searchParams.get('tab'), 'catalog');
 	});
 
-	test('table links and filter forms never carry catalog.logs on', () => {
-		// After use the param leaves the address bar, but `page.url` keeps it, so every link must drop it.
-		const url = new URL(catalogUrl({ 'catalog.host': HOST_ID, 'catalog.q': 'web', 'catalog.logs': 'web' }));
-		const names = (fields: Array<{ name: string }>) => fields.map((field) => field.name);
-		assert.equal(names(hostFilterHiddenFields(url.searchParams, 'catalog')).includes(CATALOG_LOGS_PARAM), false);
-		assert.equal(names(searchHiddenFields(url.searchParams, 'catalog')).includes(CATALOG_LOGS_PARAM), false);
-		assert.equal(tableHref(url, 'catalog', { page: 2 }).includes('catalog.logs'), false);
-		assert.equal(sortHref(url, 'catalog', { key: 'name' }, { sort: null, dir: 'asc' }).includes('catalog.logs'), false);
-		assert.equal(filterHref(url, 'catalog', 'kind', 'service').includes('catalog.logs'), false);
-		assert.equal(tableHref(url, 'catalog', { page: 2 }).includes(`catalog.host=${HOST_ID}`), true);
+	test('the table drops catalog.logs from page.url once used, so its URL writes never carry it on', () => {
+		// The kit table writes its search, sort and page from `page.url`. A shallow `replaceState` would leave
+		// `catalog.logs` there, and the next write would bring it back and open the Logs drawer again.
+		const source = readFileSync(new URL('../src/routes/projects/[id]/CatalogSection.svelte', import.meta.url), 'utf8');
+		assert.match(source, /dropServiceLogs\([^;]*void goto\(href, \{ replaceState: true, keepFocus: true, noScroll: true \}\)/);
+		assert.equal(/\breplaceState\(href/.test(source), false);
 		assert.equal(serviceLogsMissingNote('web'), "web isn't listed on this host yet. Refresh in a moment.");
 	});
 });
@@ -194,29 +191,18 @@ describe('catalog.logs after use', () => {
 		assert.equal(serviceLogsStep({ done: false, rowId: SERVICE_ID, controls: { logs: true }, ...here, page: null }), 'hidden');
 	});
 
-	test('the page switch keeps catalog.logs and every other param', () => {
-		const url = new URL(catalogUrl({ 'catalog.host': HOST_ID, 'catalog.q': 'web', 'catalog.logs': 'web', 'catalog.page': '1' }));
-		assert.equal(
-			pageHrefKeepingAll(url, 'catalog', 2),
-			`/projects/${PROJECT.id}?tab=catalog&catalog.host=${HOST_ID}&catalog.q=web&catalog.logs=web&catalog.page=2`
-		);
-		assert.equal(pageHrefKeepingAll(url, 'catalog', 1), `/projects/${PROJECT.id}?tab=catalog&catalog.host=${HOST_ID}&catalog.q=web&catalog.logs=web`);
-	});
-
-	test('rowPage finds the table page of a row after filters, search and sort', () => {
-		type Item = { name: string; kind: string };
-		const columns: Column<Item>[] = [
-			{ key: 'name', label: 'Name', sortable: true, searchable: true, value: (item) => item.name },
-			{ key: 'kind', label: 'Kind', value: (item) => item.kind, filter: { param: 'kind', label: 'Kind', options: [{ value: 'a', label: 'As' }], value: (item) => item.kind } }
-		];
-		const items: Item[] = Array.from({ length: 30 }, (_, n) => ({ name: `web-${String(n).padStart(2, '0')}`, kind: n === 27 ? 'b' : 'a' }));
-		const at = (query: string, name: string) =>
-			rowPage(items, columns, new URLSearchParams(query), 't', { sort: 'name', dir: 'asc' }, 25, (item) => item.name === name);
-		assert.deepEqual(at('', 'web-26'), { page: 2, current: 1 });
-		assert.deepEqual(at('t.page=2', 'web-26'), { page: 2, current: 2 });
-		assert.deepEqual(at('t.dir=desc', 'web-26'), { page: 1, current: 1 });
-		assert.deepEqual(at('t.kind=a', 'web-27'), { page: null, current: 1 });
-		assert.deepEqual(at('t.q=web-03', 'web-26'), { page: null, current: 1 });
+	test('rowPageOf finds the table page of a row after search and sort', () => {
+		type Item = { name: string };
+		const columns: Column<Item>[] = [{ key: 'name', label: 'Name', sortable: true, value: (item) => item.name }];
+		const items: Item[] = Array.from({ length: 30 }, (_, n) => ({ name: `web-${String(n).padStart(2, '0')}` }));
+		const asc = catalogView(items, columns, { key: 'name', dir: 'asc' }, null, 1);
+		assert.equal(rowPageOf(asc.sorted, (item) => item.name === 'web-26', CATALOG_PAGE_SIZE), 2);
+		assert.equal(asc.page, 1);
+		const desc = catalogView(items, columns, { key: 'name', dir: 'desc' }, null, 9);
+		assert.equal(rowPageOf(desc.sorted, (item) => item.name === 'web-26', CATALOG_PAGE_SIZE), 1);
+		// A page past the end shows the last one.
+		assert.equal(desc.page, 2);
+		assert.equal(rowPageOf(desc.sorted, (item) => item.name === 'nope', CATALOG_PAGE_SIZE), null);
 	});
 
 	test('dropServiceLogs replaces once with the URL without catalog.logs', () => {

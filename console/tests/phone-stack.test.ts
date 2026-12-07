@@ -113,25 +113,9 @@ describe('stacked rows: which cell is what', () => {
 	});
 });
 
-describe('stacked rows: DataTable and the stylesheet', () => {
-	const table = read('src/lib/components/DataTable.svelte');
+describe('stacked rows: the stylesheet (the env set keys table, until it moves to the kit)', () => {
 	const css = read('src/app.css');
 	const block = css.slice(css.indexOf('@media (max-width: 639.98px)'));
-
-	test('DataTable stacks unless a column is hidden below sm (the catalog keeps its own phone layout)', () => {
-		assert.match(table, /const stack = \$derived\(!columns\.some\(\(column\) => column\.hideBelowSm\)\);/);
-		assert.match(table, /<div data-phone-stack=\{stack \? '' : undefined\} \{@attach stack \? stackRows\(columns\) : undefined\}>\s*<Table\.Root/);
-		// Only the catalog still hides columns on a phone.
-		for (const file of ['src/routes/hosts/[id]/ConfigFilesTab.svelte', 'src/routes/hosts/[id]/DiskUsageCard.svelte'])
-			assert.doesNotMatch(read(file), /hideBelowSm|max-sm:hidden/, file);
-		assert.match(read('src/routes/projects/[id]/CatalogSection.svelte'), /hideBelowSm: true/);
-	});
-
-	test('the Sort sheet lists the sortable columns as the header links do, below sm only', () => {
-		assert.match(table, /\{#if sortable\.length > 0\}\s*<PhoneSheet\s+bind:open=\{sortOpen\}\s+title="Sort"/);
-		assert.match(table, /triggerClass=\{cn\(buttonVariants\(\{ variant: 'outline', size: 'sm' \}\), '[^']*\bsm:hidden\b[^']*'\)\}/);
-		assert.match(table, /\{#each sortable as column \(column\.key\)\}\s*<a href=\{sortLink\(column\)\} class=\{SHEET_ROW\} aria-label=\{sortName\(column\)\}/);
-	});
 
 	test('the phone block lays a marked row out as a block and hides the header and empty fields', () => {
 		assert.match(block, /\[data-phone-stack\] > \[data-slot='table-container'\] > table > thead \{\s*display: none;/);
