@@ -19,14 +19,15 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/console"
+	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/writecheck"
 )
 
 const (
-	sessionCookie    = "bot_session"
-	oauthCookie      = "bot_oauth"
-	sessionMaxAge    = 604800
-	oauthMaxAge      = 600
-	consoleCSRFValue = "1"
+	sessionCookie = "bot_session"
+	oauthCookie   = "bot_oauth"
+	sessionMaxAge = 604800
+	oauthMaxAge   = 600
 	// ConsoleCSRFHeader must be "1" on every cookie-authenticated write and
 	// on the /auth routes. A custom header makes a cross-site fetch preflight,
 	// and the API answers no CORS.
@@ -85,20 +86,15 @@ func validCookieToken(v string) bool {
 	return true
 }
 
-// consoleWriteAllowed is the CSRF rule (spec D4): the custom header, an
-// Origin equal to the console origin, and no cross-site Sec-Fetch-Site.
+// consoleWriteAllowed is the CSRF rule (spec D4), the kit's writecheck: the
+// custom header, exactly one Origin equal to the console origin, and no
+// cross-site Sec-Fetch-Site. Reads pass; callers ask only on writes.
 func (s *Server) consoleWriteAllowed(r *http.Request) bool {
-	if r.Header.Get(ConsoleCSRFHeader) != consoleCSRFValue {
-		return false
+	p := writecheck.Policy{Header: ConsoleCSRFHeader, SameOriginOnly: true}
+	if o := s.consoleOrigin(); o != "" {
+		p.Origins = []string{o}
 	}
-	origin := strings.ToLower(r.Header.Get("Origin"))
-	if origin == "" || origin != s.consoleOrigin() {
-		return false
-	}
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		return false
-	}
-	return true
+	return p.Allowed(r)
 }
 
 // refuseCSRF answers 403. A refusal with a signed-in actor is audited; one
@@ -137,18 +133,16 @@ func (s *Server) withConsole(api http.Handler) http.Handler {
 	// /oauth/ stays the API.
 	mux.HandleFunc("GET /oauth/consent", s.handleConsoleFile)
 	mux.HandleFunc("/", s.handleConsoleFile)
+	// The kit's safety headers: nosniff, frame DENY, and the referrer policy
+	// same-origin, not no-referrer: under no-referrer a fetch POST sends
+	// Origin: null, which the CSRF rule refuses. No Referer leaves the site.
+	page := httpx.Headers{Referrer: "same-origin"}.Wrap(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.onConsoleHost(r) {
 			api.ServeHTTP(w, r)
 			return
 		}
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		// same-origin, not no-referrer: under no-referrer a fetch POST sends
-		// Origin: null, which the CSRF rule refuses. No Referer leaves the site.
-		h.Set("Referrer-Policy", "same-origin")
-		mux.ServeHTTP(w, r)
+		page.ServeHTTP(w, r)
 	})
 }
 

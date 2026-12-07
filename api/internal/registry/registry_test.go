@@ -722,26 +722,6 @@ func TestDigestErrors(t *testing.T) {
 	}
 }
 
-func TestLimiter(t *testing.T) {
-	l := registry.NewLimiter(2, time.Minute)
-	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
-	for i := 0; i < 2; i++ {
-		if ok, _ := l.Allow("u", now.Add(time.Duration(i)*time.Second)); !ok {
-			t.Fatal("under limit refused")
-		}
-	}
-	ok, wait := l.Allow("u", now.Add(10*time.Second))
-	if ok || wait != 50*time.Second {
-		t.Fatalf("over limit %v wait %v", ok, wait)
-	}
-	if ok, _ := l.Allow("other", now); !ok {
-		t.Fatal("buckets are not per key")
-	}
-	if ok, _ := l.Allow("u", now.Add(61*time.Second)); !ok {
-		t.Fatal("window did not slide")
-	}
-}
-
 func TestCache(t *testing.T) {
 	c := registry.NewCache(time.Minute, 2)
 	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)

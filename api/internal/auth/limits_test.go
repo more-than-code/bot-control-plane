@@ -80,7 +80,7 @@ func TestPollMapCap(t *testing.T) {
 func TestIPLimitsAreSeparate(t *testing.T) {
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 	svc := New(memstore.New(), config.Config{}, func() time.Time { return now })
-	for i := 0; i < deviceIPLimit; i++ {
+	for i := 0; i < deviceIPRule.Limit; i++ {
 		if err := svc.AllowDeviceIP("203.0.113.8"); err != nil {
 			t.Fatalf("code %d: %v", i, err)
 		}
@@ -88,7 +88,7 @@ func TestIPLimitsAreSeparate(t *testing.T) {
 	if err := svc.AllowDeviceIP("203.0.113.8"); !errors.Is(err, ErrIPLimited) {
 		t.Fatalf("code over: %v", err)
 	}
-	for i := 0; i < tokenIPLimit; i++ {
+	for i := 0; i < tokenIPRule.Limit; i++ {
 		if err := svc.AllowDeviceTokenIP("203.0.113.8"); err != nil {
 			t.Fatalf("token %d: %v", i, err)
 		}
@@ -98,6 +98,53 @@ func TestIPLimitsAreSeparate(t *testing.T) {
 	}
 	if err := svc.AllowGoogleIP("203.0.113.8"); err != nil {
 		t.Fatalf("google: %v", err)
+	}
+}
+
+// The limits count in fixed clock windows (the kit's ratelimit): a full
+// minute frees on the next minute, not a minute after the first hit.
+func TestIPLimitsUseClockWindows(t *testing.T) {
+	now := time.Date(2026, 10, 14, 12, 0, 50, 0, time.UTC)
+	svc := New(memstore.New(), config.Config{}, func() time.Time { return now })
+	for i := 0; i < deviceIPRule.Limit; i++ {
+		if err := svc.AllowDeviceIP("203.0.113.8"); err != nil {
+			t.Fatalf("code %d: %v", i, err)
+		}
+	}
+	if err := svc.AllowDeviceIP("203.0.113.8"); !errors.Is(err, ErrIPLimited) {
+		t.Fatalf("over: %v", err)
+	}
+	if err := svc.AllowDeviceIP("198.51.100.9"); err != nil {
+		t.Fatalf("other address: %v", err)
+	}
+	now = now.Add(10 * time.Second) // 12:01:00, a new window
+	if err := svc.AllowDeviceIP("203.0.113.8"); err != nil {
+		t.Fatalf("next window: %v", err)
+	}
+}
+
+func TestInviteLimits(t *testing.T) {
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	svc := New(memstore.New(), config.Config{}, func() time.Time { return now })
+	for i := 0; i < inviteUserRule.Limit; i++ {
+		if err := svc.AllowInvite("u1", fmt.Sprintf("203.0.113.%d", i%2)); err != nil {
+			t.Fatalf("invite %d: %v", i, err)
+		}
+	}
+	if err := svc.AllowInvite("u1", "203.0.113.9"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("user over: %v", err)
+	}
+	// The refused call did not count for 203.0.113.9: it still has its whole limit.
+	for i := 0; i < inviteIPRule.Limit; i++ {
+		if err := svc.AllowInvite(fmt.Sprintf("v%d", i), "203.0.113.9"); err != nil {
+			t.Fatalf("ip %d: %v", i, err)
+		}
+	}
+	if err := svc.AllowInvite("fresh", "203.0.113.9"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("ip over: %v", err)
+	}
+	if err := svc.AllowInvite("", ""); err != nil {
+		t.Fatalf("unknown caller: %v", err)
 	}
 }
 
@@ -141,5 +188,42 @@ func TestRefusedAuthLabel(t *testing.T) {
 		if got := refusedAuthLabel(in); got != want {
 			t.Errorf("refusedAuthLabel(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Each rule has its own store: one that a flood of fresh addresses fills
+// (the hour-long registration rule) refuses new callers of that rule only.
+func TestFullRuleDoesNotRefuseOtherRules(t *testing.T) {
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	svc := New(memstore.New(), config.Config{}, func() time.Time { return now })
+	svc.limits = newLimiters(svc.now, 3)
+	for i := 0; i < 3; i++ {
+		if err := svc.AllowOAuthRegister(fmt.Sprintf("2001:db8::%d", i)); err != nil {
+			t.Fatalf("register %d: %v", i, err)
+		}
+	}
+	if err := svc.AllowOAuthRegister("2001:db8::99"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("register store full: %v", err)
+	}
+	fresh := "198.51.100.7"
+	checks := map[string]error{
+		"device code":  svc.AllowDeviceIP(fresh),
+		"device token": svc.AllowDeviceTokenIP(fresh),
+		"google":       svc.AllowGoogleIP(fresh),
+		"authorize":    svc.AllowOAuthAuthorize(fresh),
+		"token":        svc.AllowOAuthToken(fresh),
+		"invite":       svc.AllowInvite("u1", fresh),
+	}
+	for name, err := range checks {
+		if err != nil {
+			t.Errorf("%s refused after the register store filled: %v", name, err)
+		}
+	}
+}
+
+func TestEveryRuleHasALimiter(t *testing.T) {
+	l := newLimiters(time.Now, 0)
+	if len(l) != len(limitRules) {
+		t.Fatalf("limiters %d, rules %d (duplicate Kind?)", len(l), len(limitRules))
 	}
 }

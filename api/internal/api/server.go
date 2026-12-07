@@ -22,6 +22,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
 var errBadCursor = errors.New("bad cursor")
@@ -104,6 +105,8 @@ type Server struct {
 	// dockerUsageRuns holds the host ids with a Docker usage check in
 	// flight (api-v1 v1.59: one per host at a time).
 	dockerUsageRuns sync.Map
+	// registryLimits counts registry lookups per user (registry.LookupRule).
+	registryLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
@@ -490,6 +493,30 @@ func withPrincipal(ctx context.Context, p principal) context.Context {
 func principalFrom(ctx context.Context) (principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(principal)
 	return p, ok
+}
+
+// lazyLimiter is an in-memory kit rate limiter made on first use, over the
+// server's clock.
+type lazyLimiter struct {
+	once sync.Once
+	l    *ratelimit.Limiter
+}
+
+// registryAllow takes one registry lookup for key. When refused, wait is the
+// time left in the window, at least a second. A limiter error refuses too.
+func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait time.Duration) {
+	s.registryLimits.once.Do(func() {
+		l, err := ratelimit.New(ratelimit.NewMemStore(0), s.now)
+		if err != nil {
+			panic(err) // only for a nil store
+		}
+		s.registryLimits.l = l
+	})
+	ok, wait, err := s.registryLimits.l.Allow(ctx, registry.LookupRule, key)
+	if err != nil {
+		return false, time.Second
+	}
+	return ok, wait
 }
 
 func (s *Server) now() time.Time {
