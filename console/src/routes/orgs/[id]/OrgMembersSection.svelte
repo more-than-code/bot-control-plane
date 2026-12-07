@@ -4,16 +4,17 @@
 	import { page } from '$app/state';
 	import UserCog from '@lucide/svelte/icons/user-cog';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
 	import FormDialog from '$lib/components/FormDialog.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import RowAction from '$lib/components/RowAction.svelte';
 	import type { OrgMember } from '$lib/api-types';
 	import { toastMemberAdded } from '$lib/success-toast';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -40,12 +41,23 @@
 	} = $props();
 
 	const columns = $derived<Column<OrgMember>[]>([
-		{ key: 'name', label: 'Name', sortable: true, searchable: true, value: (member) => member.name },
-		{ key: 'email', label: 'Email', sortable: true, searchable: true, value: (member) => member.email },
-		{ key: 'role', label: 'Role', sortable: true, value: (member) => member.role },
-		{ key: 'added', label: 'Added', sortable: true, value: (member) => member.added_at },
-		{ key: 'actions', label: 'Actions', srLabel: true }
+		{ key: 'name', label: 'Name', sortable: true, value: (member) => member.name, class: 'whitespace-normal break-words' },
+		{ key: 'email', label: 'Email', sortable: true, value: (member) => member.email, class: 'whitespace-normal break-words' },
+		// Blank where the Actions column's role select already shows it: a stacked phone row leaves the field out.
+		{
+			key: 'role',
+			label: 'Role',
+			sortable: true,
+			searchable: false,
+			value: (member) => (canAdmin && member.role !== 'owner' ? '' : member.role),
+			compare: (a, b) => a.role.localeCompare(b.role)
+		},
+		{ key: 'added', label: 'Added', sortable: true, searchable: false, value: (member) => member.added_at },
+		// Blank for the owner, who has no controls: a stacked phone row leaves the field out.
+		{ key: 'actions', label: 'Actions', srLabel: true, searchable: false, class: 'whitespace-normal', value: (member) => (member.role === 'owner' ? '' : member.role) }
 	]);
+	const table = tableUrl('members');
+	const shown = $derived(searchRows(members, columns, table.values.q));
 
 	let addedEmail = '';
 	const successors = $derived(members.filter((member) => member.role !== 'owner'));
@@ -70,55 +82,75 @@
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
 <h2 id="org-members-heading" class="sr-only">Members</h2>
-<DataTable rows={members} {columns} id="members" labelledBy="org-members-heading" empty="No members returned." rowKey={(member) => member.user_id}>
-	{#snippet row(member)}
+<FilterBar
+	bind:query={() => table.values.q, (next) => (table.values.q = next)}
+	searchLabel="Search name or email"
+	count={shown.length}
+	total={members.length}
+	active={table.values.q !== ''}
+	onclear={() => table.reset(['q'])}
+/>
+<DataTable
+	rows={shown}
+	{columns}
+	label="Members"
+	empty="No members returned."
+	emptyFiltered="No members match this search."
+	total={members.length}
+	rowKey={(member) => member.user_id}
+	pageSize={25}
+	resetOn={[table.values.q]}
+	bind:sort={() => table.sort, (next) => (table.sort = next)}
+	bind:page={() => table.page, (next) => (table.page = next)}
+>
+	{#snippet cell(member, column)}
 		{@const self = member.user_id === currentUserId}
-		<tr>
-			<td class="p-2 align-middle">
-				{member.name}
-				{#if self}
-					<span class="text-muted-foreground text-sm">(you)</span>
-				{/if}
-			</td>
-			<td class="p-2 align-middle">{member.email}</td>
-			<td class="p-2 align-middle" data-stack-skip={canAdmin && member.role !== 'owner' ? '' : undefined}>{member.role}</td>
-			<td class="p-2 align-middle"><LocalTime iso={member.added_at} /></td>
-			<td class="p-2 align-middle whitespace-normal">
-				{#if member.role !== 'owner'}
-					<div class="flex flex-wrap items-end gap-2">
-						{#if canAdmin}
-							<form method="POST" action={actionUrlFrom(page.url, 'changeRole')} class="flex flex-wrap items-end gap-2" use:enhance>
-								<Input type="hidden" name="user_id" value={member.user_id} />
-								<Label class="sr-only" for="org-member-role-{member.user_id}">Role for {member.email}</Label>
-								<Select.Root type="single" name="role" value={member.role === 'admin' ? 'admin' : 'member'}>
-									<Select.Trigger id="org-member-role-{member.user_id}" class="w-28">
-										<Select.Value />
-									</Select.Trigger>
-									<Select.Content>
-										<Select.Item value="admin">admin</Select.Item>
-										<Select.Item value="member">member</Select.Item>
-									</Select.Content>
-								</Select.Root>
-								<RowAction type="submit" label="Change role {member.email}" icon={UserCog} />
-							</form>
-						{/if}
-						{#if canAdmin || self}
-							<ConfirmAction
-								closeOnFailure
-								failureFocusId={ORG_ERROR_ID}
-								id="remove-org-member-{member.user_id}"
-								action={actionUrlFrom(page.url, 'removeMember')}
-								label="Remove"
-								confirmLabel={self ? 'Leave organization' : 'Remove'}
-								message={self ? 'Leave this organization? Projects you are a member of keep your project role.' : `Remove ${member.email} from this organization? Their project roles stay.`}
-								hidden={[{ name: 'user_id', value: member.user_id }]}
-								rowLabel={self ? 'Leave organization' : `Remove ${member.email}`}
-							/>
-						{/if}
-					</div>
-				{/if}
-			</td>
-		</tr>
+		{#if column.key === 'name'}
+			{member.name}
+			{#if self}
+				<span class="text-muted-foreground text-sm">(you)</span>
+			{/if}
+		{:else if column.key === 'email'}
+			{member.email}
+		{:else if column.key === 'role'}
+			{member.role}
+		{:else if column.key === 'added'}
+			<LocalTime iso={member.added_at} />
+		{:else}
+			{#if member.role !== 'owner'}
+				<div class="flex flex-wrap items-end gap-2">
+					{#if canAdmin}
+						<form method="POST" action={actionUrlFrom(page.url, 'changeRole')} class="flex flex-wrap items-end gap-2" use:enhance>
+							<Input type="hidden" name="user_id" value={member.user_id} />
+							<Label class="sr-only" for="org-member-role-{member.user_id}">Role for {member.email}</Label>
+							<Select.Root type="single" name="role" value={member.role === 'admin' ? 'admin' : 'member'}>
+								<Select.Trigger id="org-member-role-{member.user_id}" class="w-28">
+									<Select.Value />
+								</Select.Trigger>
+								<Select.Content>
+									<Select.Item value="admin">admin</Select.Item>
+									<Select.Item value="member">member</Select.Item>
+								</Select.Content>
+							</Select.Root>
+							<RowAction type="submit" label="Change role {member.email}" icon={UserCog} />
+						</form>
+					{/if}
+					{#if canAdmin || self}
+						<ConfirmAction
+							closeOnFailure
+							failureFocusId={ORG_ERROR_ID}
+							id="remove-org-member-{member.user_id}"
+							action={actionUrlFrom(page.url, 'removeMember')}
+							label="Remove"
+							confirmLabel={self ? 'Leave organization' : 'Remove'}
+							message={self ? 'Leave this organization? Projects you are a member of keep your project role.' : `Remove ${member.email} from this organization? Their project roles stay.`}
+							hidden={[{ name: 'user_id', value: member.user_id }]}
+							rowLabel={self ? 'Leave organization' : `Remove ${member.email}`}
+						/>
+					{/if}
+				</div>
+			{/if}
+		{/if}
 	{/snippet}
 </DataTable>
 

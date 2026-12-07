@@ -7,6 +7,8 @@ import { render } from 'svelte/server';
 import { tableUrl } from '../src/lib/table-url.ts';
 import ProjectsPage from '../src/routes/projects/+page.svelte';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
+import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
+import OrgProjectsSection from '../src/routes/orgs/[id]/OrgProjectsSection.svelte';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -31,14 +33,20 @@ const CONVERTED: Array<[string, string]> = [
 	['src/routes/hosts/[id]/OverviewTab.svelte', 'snapshot-disks'],
 	['src/routes/hosts/[id]/OverviewTab.svelte', 'snapshot-top'],
 	['src/routes/hosts/[id]/ProcessesTab.svelte', 'processes'],
-	['src/routes/hosts/[id]/SecretFileEditor.svelte', 'filekeys']
+	['src/routes/hosts/[id]/SecretFileEditor.svelte', 'filekeys'],
+	['src/routes/orgs/[id]/OrgProjectsSection.svelte', 'projects'],
+	['src/routes/orgs/[id]/OrgHostsSection.svelte', 'hosts'],
+	['src/routes/orgs/[id]/OrgMembersSection.svelte', 'members']
 ];
 
 /** The tables with a search box: a kit FilterBar bound to `<id>.q`, the rows matched with the kit's searchRows. */
 const SEARCHED = [
 	'src/routes/hosts/[id]/ConfigFilesTab.svelte',
 	'src/routes/hosts/[id]/ProcessesTab.svelte',
-	'src/routes/hosts/[id]/SecretFileEditor.svelte'
+	'src/routes/hosts/[id]/SecretFileEditor.svelte',
+	'src/routes/orgs/[id]/OrgProjectsSection.svelte',
+	'src/routes/orgs/[id]/OrgHostsSection.svelte',
+	'src/routes/orgs/[id]/OrgMembersSection.svelte'
 ];
 
 describe('tableUrl', () => {
@@ -155,5 +163,35 @@ describe('the kit table', () => {
 		assert.match(body, /aria-sort="descending"/);
 		assert.match(body, /id="access-level-h1-p-a"/);
 		assert.match(body, /Remove access Alpha/);
+	});
+
+	test('org members sort by role from members.sort, even where the role cell is blank for the select', () => {
+		const at = '2026-12-01T00:00:00Z';
+		const members = [
+			{ user_id: 'u1', email: 'm@example.com', name: 'Mia', role: 'member', added_at: at },
+			{ user_id: 'u2', email: 'o@example.com', name: 'Olu', role: 'owner', added_at: at },
+			{ user_id: 'u3', email: 'a@example.com', name: 'Ada', role: 'admin', added_at: at }
+		];
+		const props = { members, omitted: 0, truncated: false, canAdmin: true, canOwner: false, currentUserId: 'u2', message: null };
+		setPageUrl('http://console.example/orgs/o1?tab=members&members.sort=role');
+		const body = render(OrgMembersSection, { props }).body;
+		assert.match(body, /aria-label="Members"/);
+		assert.ok(body.indexOf('Ada') < body.indexOf('Mia') && body.indexOf('Mia') < body.indexOf('Olu'), 'admin, member, owner');
+		assert.match(body, /id="org-member-role-u1"/);
+	});
+
+	test('org projects match a search in projects.q on name or slug', () => {
+		const projects = ['alpha', 'beta'].map((name, index) => ({
+			id: `p${index}`,
+			name,
+			slug: `${name}-slug`,
+			org_id: 'o1',
+			role: 'owner',
+			created_at: '2026-12-01T00:00:00Z'
+		}));
+		setPageUrl('http://console.example/orgs/o1?projects.q=beta');
+		const body = render(OrgProjectsSection, { props: { projects, omitted: 0, truncated: false, message: null } as never }).body;
+		assert.match(body, />beta<\/a>/);
+		assert.doesNotMatch(body, />alpha<\/a>/);
 	});
 });

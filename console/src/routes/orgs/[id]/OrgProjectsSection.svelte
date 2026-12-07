@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { ORG_ERROR_ID } from '$lib/org-view';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 	import type { Project } from '$lib/api-types';
-	import type { Column } from '$lib/table';
+	import { CELL_LINK } from '$lib/table-cells';
+	import { tableUrl } from '$lib/table-url';
 
 	let {
 		projects,
@@ -23,11 +25,13 @@
 	} = $props();
 
 	const columns: Column<Project>[] = [
-		{ key: 'name', label: 'Name', sortable: true, searchable: true, value: (project) => project.name },
-		{ key: 'slug', label: 'Slug', sortable: true, searchable: true, value: (project) => project.slug },
-		{ key: 'role', label: 'Your role', value: (project) => project.role },
-		{ key: 'created', label: 'Created', sortable: true, value: (project) => project.created_at }
+		{ key: 'name', label: 'Name', sortable: true, value: (project) => project.name, class: 'whitespace-normal break-words' },
+		{ key: 'slug', label: 'Slug', sortable: true, value: (project) => project.slug, class: 'whitespace-normal break-words' },
+		{ key: 'role', label: 'Your role', searchable: false, value: (project) => project.role },
+		{ key: 'created', label: 'Created', sortable: true, searchable: false, value: (project) => project.created_at }
 	];
+	const table = tableUrl('projects');
+	const shown = $derived(searchRows(projects, columns, table.values.q));
 </script>
 
 {#if message}
@@ -42,18 +46,40 @@
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
 <h2 id="org-projects-heading" class="sr-only">Projects</h2>
-<DataTable rows={projects} {columns} id="projects" labelledBy="org-projects-heading" empty="No projects yet." rowKey={(project) => project.id}>
-	{#snippet emptyExtra()}
-		{#if !message}
+<FilterBar
+	bind:query={() => table.values.q, (next) => (table.values.q = next)}
+	searchLabel="Search name or slug"
+	count={shown.length}
+	total={projects.length}
+	active={table.values.q !== ''}
+	onclear={() => table.reset(['q'])}
+/>
+<DataTable
+	rows={shown}
+	{columns}
+	label="Projects"
+	emptyFiltered="No projects match this search."
+	total={projects.length}
+	rowKey={(project) => project.id}
+	pageSize={25}
+	resetOn={[table.values.q]}
+	bind:sort={() => table.sort, (next) => (table.sort = next)}
+	bind:page={() => table.page, (next) => (table.page = next)}
+>
+	{#snippet empty()}
+		No projects yet.{#if !message}
 			{' '}{canAdmin ? 'Create one with New project.' : 'You see the projects you belong to.'}
 		{/if}
 	{/snippet}
-	{#snippet row(project)}
-		<tr>
-			<td class="p-2 align-middle"><a class="text-primary underline-offset-4 hover:underline" href="/projects/{project.id}">{project.name}</a></td>
-			<td class="p-2 align-middle">{project.slug}</td>
-			<td class="p-2 align-middle">{project.role}{project.via === 'org' ? ' (org)' : ''}</td>
-			<td class="p-2 align-middle"><LocalTime iso={project.created_at} /></td>
-		</tr>
+	{#snippet cell(project, column)}
+		{#if column.key === 'name'}
+			<a class={CELL_LINK} href="/projects/{project.id}">{project.name}</a>
+		{:else if column.key === 'slug'}
+			{project.slug}
+		{:else if column.key === 'role'}
+			{project.role}{project.via === 'org' ? ' (org)' : ''}
+		{:else}
+			<LocalTime iso={project.created_at} />
+		{/if}
 	{/snippet}
 </DataTable>

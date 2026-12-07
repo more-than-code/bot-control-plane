@@ -63,7 +63,7 @@
 	const reasonId = $props.id();
 	const hover = $derived(blockedReason ? `${label}. ${blockedReason}` : tip ? `${label}. ${tip}` : label);
 	const controlClass = $derived(
-		cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), destructive && 'text-destructive')
+		cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'max-sm:size-11', destructive && 'text-destructive')
 	);
 </script>
 
