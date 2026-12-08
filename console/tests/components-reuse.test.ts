@@ -184,16 +184,16 @@ test('colour, style, and raw-control rules each flag a fixture', () => {
 	const route = 'src/routes/fixture.svelte';
 	assert.equal(scanRawControls('<Button />\n<input type="hidden" />', route).length, 1);
 	assert.equal(scanRawControls('<button type="button">No</button>', route).length, 1);
-	assert.deepEqual(scanRawControls('<button type="button">Ok</button>', 'src/lib/components/ui/button/button.svelte'), []);
+	assert.deepEqual(scanRawControls('<button type="button">Ok</button>', 'src/lib/components/ui/combobox/combobox-content.svelte'), []);
 	assert.deepEqual(scanRawControls('<input type="search" />', 'src/lib/components/CommandText.svelte'), []);
 
 	assert.equal(scanColours('style:color="#fff"', 'src/routes/fixture.svelte').length, 1);
 	assert.equal(scanStyleColours('style:color="#fff"', 'src/routes/fixture.svelte').length, 1);
 	const mix = 'class="bg-[color-mix(in oklch, var(--a), white)]"';
 	assert.equal(scanColours(mix, 'src/routes/fixture.svelte').length, 1);
-	assert.deepEqual(scanColours(mix, 'src/lib/components/ui/button/button.svelte'), []);
+	assert.deepEqual(scanColours(mix, 'src/lib/components/ui/combobox/combobox-content.svelte'), []);
 	assert.deepEqual(
-		scanColours('class="bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"', 'src/lib/components/ui/button/button.svelte'),
+		scanColours('class="bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"', 'src/lib/components/ui/combobox/combobox-content.svelte'),
 		[]
 	);
 
