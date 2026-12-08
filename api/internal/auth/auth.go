@@ -33,8 +33,9 @@ const (
 
 // The per-address and per-user limits, counted in fixed clock windows by the
 // kit's ratelimit (a one-minute window starts on the minute). Each rule has
-// its own bounded store (limitRules, newLimiters), so a flood of fresh keys
-// that fills one rule's store refuses new callers of that rule only.
+// its own bounded store (limitRules, newLimiters). A full store gives up a
+// bucket under its limit to take a new caller, so a flood of fresh keys
+// refuses no one, and a key held at its limit stays held.
 var (
 	deviceIPRule       = ratelimit.Rule{Kind: "device-code-ip", Window: time.Minute, Limit: 10}
 	tokenIPRule        = ratelimit.Rule{Kind: "device-token-ip", Window: time.Minute, Limit: 30}
