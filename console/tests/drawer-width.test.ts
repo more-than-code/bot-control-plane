@@ -16,6 +16,7 @@ import {
 	WIDTH_MIN,
 	clampWidth,
 	clearWidth,
+	commitChanges,
 	maxWidth,
 	parseWidth,
 	readWidth,
@@ -126,6 +127,14 @@ describe('resizable drawers', () => {
 		assert.doesNotThrow(() => saveWidth(null, 'logs', 800));
 	});
 
+	test('a commit saves only a width that differs from the saved one as the window shows it', () => {
+		// A stored 1500 in a 1280 px window shows as 1152 (90%); a click that ends at 1152 changes nothing.
+		assert.equal(commitChanges(1152, 1500, 1280), false);
+		assert.equal(commitChanges(1136, 1500, 1280), true);
+		assert.equal(commitChanges(560, 560, 1280), false);
+		assert.equal(commitChanges(576, 560, 1280), true);
+	});
+
 	test('the handle is the kit\'s labelled vertical separator, focusable, hidden below md, with our steps and reset', () => {
 		for (const type of DRAWER_TYPES) {
 			const html = render(DrawerResize, { props: { type } }).body;
@@ -145,7 +154,7 @@ describe('resizable drawers', () => {
 		assert.match(source, /step=\{KEY_STEP\}\s+largeStep=\{KEY_STEP_LARGE\}/);
 		assert.match(source, /\{oncommit\}\s+\{onreset\}/);
 		assert.match(source, /function onreset\(\) \{[\s\S]*?DRAWER_DEFAULT_WIDTH\[type\];\s*clearWidth\(widthStorage\(\), type\);/);
-		assert.match(source, /function oncommit\(next: number\) \{\s*if \(!wide \|\| next === committed\) return;/);
+		assert.match(source, /function oncommit\(next: number\) \{\s*if \(!wide \|\| !commitChanges\(next, committed, windowWidth\)\) return;/);
 		assert.match(source, /window\.matchMedia\(WIDE_QUERY\)/);
 		assert.equal(KEY_STEP, 16);
 		assert.equal(KEY_STEP_LARGE, 64);
