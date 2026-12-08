@@ -93,3 +93,11 @@ export function clearWidth(storage: WidthStorage | null, type: DrawerType): void
 		// Nothing to do.
 	}
 }
+
+/**
+ * Whether a width the handle committed differs from the saved one as this window shows it (clamped), so a
+ * click or a key that changes nothing never rewrites a stored width wider than the window.
+ */
+export function commitChanges(next: number, saved: number, windowWidth: number): boolean {
+	return next !== clampWidth(saved, windowWidth);
+}

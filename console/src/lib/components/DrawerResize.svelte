@@ -10,6 +10,7 @@
 		WIDTH_MIN,
 		clampWidth,
 		clearWidth,
+		commitChanges,
 		maxWidth,
 		readWidth,
 		saveWidth,
@@ -31,7 +32,7 @@
 	let windowWidth = $state(0);
 	/** The chosen width, not clamped to the window: clamping never rewrites what is saved. */
 	let preferred = $state(untrack(() => DRAWER_DEFAULT_WIDTH[type]));
-	/** The width last read or saved, so a click that changes nothing writes nothing. */
+	/** The width last read or saved, unclamped; a commit that matches it as the window shows it writes nothing. */
 	let committed = untrack(() => DRAWER_DEFAULT_WIDTH[type]);
 	let read = false;
 
@@ -71,7 +72,7 @@
 	});
 
 	function oncommit(next: number) {
-		if (!wide || next === committed) return;
+		if (!wide || !commitChanges(next, committed, windowWidth)) return;
 		committed = next;
 		saveWidth(widthStorage(), type, next);
 	}
