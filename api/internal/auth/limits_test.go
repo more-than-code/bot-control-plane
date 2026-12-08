@@ -191,19 +191,27 @@ func TestRefusedAuthLabel(t *testing.T) {
 	}
 }
 
-// Each rule has its own store: one that a flood of fresh addresses fills
-// (the hour-long registration rule) refuses new callers of that rule only.
-func TestFullRuleDoesNotRefuseOtherRules(t *testing.T) {
+// A rule's store full of live buckets still takes a new caller (the kit
+// gives up a bucket under its limit, from server/v0.10.1), keeps refusing a
+// caller already held at the limit, and never touches the other rules.
+func TestFullRuleStoreTakesNewCallers(t *testing.T) {
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 	svc := New(memstore.New(), config.Config{}, func() time.Time { return now })
-	svc.limits = newLimiters(svc.now, 3)
-	for i := 0; i < 3; i++ {
-		if err := svc.AllowOAuthRegister(fmt.Sprintf("2001:db8::%d", i)); err != nil {
-			t.Fatalf("register %d: %v", i, err)
+	const maxBuckets = 20
+	svc.limits = newLimiters(svc.now, maxBuckets)
+	held := "203.0.113.5"
+	for i := 0; i < oauthRegisterRule.Limit; i++ {
+		if err := svc.AllowOAuthRegister(held); err != nil {
+			t.Fatalf("held caller hit %d: %v", i, err)
 		}
 	}
-	if err := svc.AllowOAuthRegister("2001:db8::99"); !errors.Is(err, ErrRateLimited) {
-		t.Fatalf("register store full: %v", err)
+	for i := 0; i < 3*maxBuckets; i++ {
+		if err := svc.AllowOAuthRegister(fmt.Sprintf("2001:db8::%d", i)); err != nil {
+			t.Fatalf("fresh caller %d refused by a full register store: %v", i, err)
+		}
+	}
+	if err := svc.AllowOAuthRegister(held); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("caller at its limit after the flood: %v, want ErrRateLimited", err)
 	}
 	fresh := "198.51.100.7"
 	checks := map[string]error{
