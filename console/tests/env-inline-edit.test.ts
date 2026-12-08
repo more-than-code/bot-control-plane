@@ -79,7 +79,6 @@ function inputTag(html: string): string {
 	return html.match(/<input\b[^>]*>/)?.[0] ?? '';
 }
 
-/** The markup of a row in edit state: one cell spanning Value, Kind and Actions. */
 /** The edited row's cells in the kit table's `cell` snippet: the Value cell's editor, then the Actions cell's form. */
 function editBlock(table: string): string {
 	const value = table.indexOf("{:else if column.key === 'value' && editingRow}");
