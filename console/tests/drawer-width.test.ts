@@ -9,12 +9,13 @@ import {
 	DRAWER_DEFAULT_WIDTH,
 	DRAWER_LABEL,
 	DRAWER_TYPES,
+	KEY_STEP,
+	KEY_STEP_LARGE,
 	STORED_WIDTH_MAX,
 	WIDE_QUERY,
 	WIDTH_MIN,
 	clampWidth,
 	clearWidth,
-	keyWidth,
 	maxWidth,
 	parseWidth,
 	readWidth,
@@ -125,40 +126,29 @@ describe('resizable drawers', () => {
 		assert.doesNotThrow(() => saveWidth(null, 'logs', 800));
 	});
 
-	test('keys: Left widens, Right narrows, Shift steps 64, Home is the maximum, End the minimum', () => {
-		assert.equal(keyWidth('ArrowLeft', false, 720, 1440), 736);
-		assert.equal(keyWidth('ArrowRight', false, 720, 1440), 704);
-		assert.equal(keyWidth('ArrowLeft', true, 720, 1440), 784);
-		assert.equal(keyWidth('ArrowRight', true, 720, 1440), 656);
-		assert.equal(keyWidth('ArrowRight', true, 380, 1440), 360);
-		assert.equal(keyWidth('ArrowLeft', true, 1290, 1440), 1296);
-		assert.equal(keyWidth('Home', false, 720, 1440), 1296);
-		assert.equal(keyWidth('End', false, 720, 1440), 360);
-		assert.equal(keyWidth('ArrowUp', false, 720, 1440), null);
-		assert.equal(keyWidth('Enter', false, 720, 1440), null);
-	});
-
-	test('the handle is a labelled vertical separator, focusable, and hidden below md', () => {
+	test('the handle is the kit\'s labelled vertical separator, focusable, hidden below md, with our steps and reset', () => {
 		for (const type of DRAWER_TYPES) {
 			const html = render(DrawerResize, { props: { type } }).body;
-			const tag = /<div[^>]*data-slot="drawer-resize"[^>]*>/.exec(html)?.[0] ?? '';
+			const tag = /<div[^>]*data-slot="sheet-resize"[^>]*>/.exec(html)?.[0] ?? '';
 			assert.notEqual(tag, '', type);
 			assert.match(tag, /role="separator"/, type);
 			assert.match(tag, /aria-orientation="vertical"/, type);
 			assert.match(tag, new RegExp(`aria-label="Resize ${DRAWER_LABEL[type]} panel"`), type);
 			assert.match(tag, new RegExp(`aria-valuenow="${DRAWER_DEFAULT_WIDTH[type]}"`), type);
 			assert.match(tag, /aria-valuemin="360"/, type);
-			assert.match(tag, /aria-valuemax="\d+"/, type);
 			assert.match(tag, /tabindex="0"/, type);
-			const classes = (/class="([^"]*)"/.exec(tag)?.[1] ?? '').split(/\s+/);
-			for (const name of ['hidden', 'md:block', 'cursor-col-resize', 'w-1.5', 'touch-none', 'hover:after:bg-border', 'focus-visible:after:bg-border']) {
-				assert.ok(classes.includes(name), `${type}: ${name}`);
-			}
+			assert.match(tag, /max-md:hidden/, type);
+			assert.match(html, /<span hidden=""><\/span>/, `${type}: the marker that finds the drawer`);
 		}
 		const source = readFileSync(resolve(root, 'src/lib/components/DrawerResize.svelte'), 'utf8');
-		assert.match(source, /setPointerCapture/);
-		assert.match(source, /userSelect = 'none'/);
+		assert.match(source, /import \{ SheetResize \} from '@more-than-code\/product-kit-web\/sheet-resize';/);
+		assert.match(source, /step=\{KEY_STEP\}\s+largeStep=\{KEY_STEP_LARGE\}/);
+		assert.match(source, /\{oncommit\}\s+\{onreset\}/);
+		assert.match(source, /function onreset\(\) \{[\s\S]*?DRAWER_DEFAULT_WIDTH\[type\];\s*clearWidth\(widthStorage\(\), type\);/);
+		assert.match(source, /function oncommit\(next: number\) \{\s*if \(!wide \|\| next === committed\) return;/);
 		assert.match(source, /window\.matchMedia\(WIDE_QUERY\)/);
+		assert.equal(KEY_STEP, 16);
+		assert.equal(KEY_STEP_LARGE, 64);
 	});
 
 	test('each of the five drawers renders its handle after the close button', () => {
