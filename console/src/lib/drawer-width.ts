@@ -1,6 +1,6 @@
 /**
  * Resizable drawers (umbrella `docs/spec-resizable-drawers.md`): one remembered width per drawer type.
- * From `md` up the drawer's left edge can be dragged; the width is kept in localStorage as whole pixels,
+ * From `md` up the drawer's left edge (the kit's `SheetResize`) can be dragged; the width is kept in localStorage as whole pixels,
  * one key per type. Nothing else is stored; the auth-session test allows this one file to use localStorage.
  */
 
@@ -30,6 +30,7 @@ export const WIDTH_MIN = 360;
 export const WIDTH_MAX_SHARE = 0.9;
 /** A stored value above this is junk, whatever the window. */
 export const STORED_WIDTH_MAX = 10000;
+/** Pixels an arrow key on the kit's handle moves the edge, and with Shift. */
 export const KEY_STEP = 16;
 export const KEY_STEP_LARGE = 64;
 /** Tailwind's `md` breakpoint: below it the drawer is full width with no handle, and nothing is read or saved. */
@@ -90,25 +91,5 @@ export function clearWidth(storage: WidthStorage | null, type: DrawerType): void
 		storage?.removeItem(widthKey(type));
 	} catch {
 		// Nothing to do.
-	}
-}
-
-/**
- * The width after a key on the handle, or null for any other key. The handle is the drawer's left edge,
- * so Left widens and Right narrows; Shift makes the step larger; Home is the maximum and End the minimum.
- */
-export function keyWidth(key: string, shift: boolean, width: number, windowWidth: number): number | null {
-	const step = shift ? KEY_STEP_LARGE : KEY_STEP;
-	switch (key) {
-		case 'ArrowLeft':
-			return clampWidth(width + step, windowWidth);
-		case 'ArrowRight':
-			return clampWidth(width - step, windowWidth);
-		case 'Home':
-			return maxWidth(windowWidth);
-		case 'End':
-			return WIDTH_MIN;
-		default:
-			return null;
 	}
 }

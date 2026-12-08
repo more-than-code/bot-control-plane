@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- In a resizable drawer (Logs, Deploy, Program, Container, Permissions), Home on the edge handle now makes the drawer narrowest and End widest, the usual rule for a split handle, and the handle shows a tint on hover and focus.
 - Image tag and access lookups refuse a registry whose name points at any private or reserved address, even when it also has public ones, and a few more reserved ranges are refused. Public registries such as Docker Hub and GitHub's work as before.
 
 ## v0.2.56 — 2026-12-06
