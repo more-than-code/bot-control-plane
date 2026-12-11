@@ -333,8 +333,15 @@
 	const accessId = $derived(`${fieldId}-image-access`);
 	const connectAction = $derived(actionUrlFrom(page.url, 'connectGitHub'));
 	let connectError = $state<string | null>(null);
+	let connecting = false;
 	async function connectGitHub() {
-		connectError = await connectGitHubInNewTab(connectAction, postAction);
+		if (connecting) return;
+		connecting = true;
+		try {
+			connectError = await connectGitHubInNewTab(connectAction, postAction);
+		} finally {
+			connecting = false;
+		}
 	}
 	$effect(() => {
 		const image = draft.image.trim();

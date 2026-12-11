@@ -604,6 +604,7 @@ describe('rendered readiness, access line and Used by states', () => {
 		// DD 6he4: no plain form post (the console has no server); the client action runs and a new tab goes to GitHub.
 		assert.equal(/<form[^>]*target="_blank"/.test(form), false);
 		assert.match(form, /connectGitHubInNewTab\(connectAction, postAction\)/);
+		assert.match(form, /if \(connecting\) return;/);
 	});
 
 	test('Used by says usage is unknown when the catalog is incomplete', () => {
@@ -799,6 +800,13 @@ describe('Connect GitHub from the Image field (DD 6he4)', () => {
 		assert.equal(line, 'Could not start Connect GitHub.');
 		assert.equal(elsewhere.tab.location.href, 'about:blank');
 		assert.equal(elsewhere.tab.closed, true);
+	});
+
+	test('a post that throws closes the tab with a plain line', async () => {
+		const thrown = fakeTab();
+		const line = await connectGitHubInNewTab('?/connectGitHub', async () => { throw new Error('network'); }, thrown.open);
+		assert.equal(line, 'Could not start Connect GitHub.');
+		assert.equal(thrown.tab.closed, true);
 	});
 
 	test('a blocked pop-up says so and posts nothing', async () => {
