@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Connect GitHub under a container's Image field opens GitHub in a new tab again, instead of a "method not allowed" page. If the browser blocks the tab, the drawer says so.
 - In a resizable drawer (Logs, Deploy, Program, Container, Permissions), Home on the edge handle now makes the drawer narrowest and End widest, the usual rule for a split handle, and the handle shows a tint on hover and focus.
 - Image tag and access lookups refuse a registry whose name points at any private or reserved address, even when it also has public ones, and a few more reserved ranges are refused. Public registries such as Docker Hub and GitHub's work as before.
 
