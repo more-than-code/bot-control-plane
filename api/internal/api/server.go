@@ -22,6 +22,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/httpx"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
@@ -372,25 +373,6 @@ func Patterns() []string {
 	return out
 }
 
-type statusWriter struct {
-	http.ResponseWriter
-	code int
-}
-
-func (s *statusWriter) WriteHeader(code int) {
-	if s.code == 0 {
-		s.code = code
-	}
-	s.ResponseWriter.WriteHeader(code)
-}
-
-func (s *statusWriter) Write(b []byte) (int, error) {
-	if s.code == 0 {
-		s.code = http.StatusOK
-	}
-	return s.ResponseWriter.Write(b)
-}
-
 // Handler is the REST mux. It does not serve the agent WebSocket.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -405,21 +387,18 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) route(mux *http.ServeMux, rt route) {
-	mux.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) {
-		sw := &statusWriter{ResponseWriter: w}
-		start := time.Now()
+	// The kit's access log wraps the route's handler directly, so it reads the
+	// pattern the mux matched; the panic answer below is Deploybot's envelope.
+	// The logger is read per request, as s.Log may be set after Handler.
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sw := httpx.NewRecorder(w)
 		defer func() {
 			if rec := recover(); rec != nil {
-				s.logger().Error("panic", "pattern", r.Pattern)
-				if sw.code == 0 {
+				s.logger().Error("panic", "route", r.Pattern)
+				if sw.Status() == 0 {
 					writeCode(sw, "error", "internal error")
 				}
 			}
-			code := sw.code
-			if code == 0 {
-				code = http.StatusOK
-			}
-			s.logger().Info("request", "method", r.Method, "pattern", r.Pattern, "status", code, "ms", time.Since(start).Milliseconds())
 		}()
 		if strings.Contains(rt.pattern, " /v1/") && s.rejectMCPAudience(sw, r) {
 			return
@@ -453,6 +432,9 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 			r = r.WithContext(ctx)
 		}
 		rt.fn(s, sw, r)
+	})
+	mux.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) {
+		httpx.AccessLog(s.logger(), httpx.LogOptions{})(h).ServeHTTP(w, r)
 	})
 }
 
