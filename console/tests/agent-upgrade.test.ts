@@ -5,11 +5,14 @@ import { render } from 'svelte/server';
 import {
 	agentUpdateTooltip,
 	upgradeLine,
+	upgradeNotStartedText,
 	upgradeOffer,
 	upgradeOutcomeText,
 	upgradePollNext,
 	upgradeReasonText,
-	UPGRADE_POLL_LIMIT_MS
+	UPGRADE_CLOCK_SLACK_MS,
+	UPGRADE_POLL_LIMIT_MS,
+	UPGRADE_START_WAIT_MS
 } from '../src/lib/agent-upgrade.ts';
 import { parseAgentUpgrade, parseHost } from '../src/lib/shape.ts';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
@@ -34,6 +37,7 @@ const ROW = {
 const base = {
 	id: HOST_ID,
 	name: 'pi3',
+	status: 'online' as const,
 	agent_version: '0.2.14',
 	latest_agent_version: '0.2.15',
 	update_available: true,
@@ -45,6 +49,10 @@ describe('upgrade offer and words', () => {
 		assert.equal(upgradeOffer({ ...base, agent_upgrade_allowed: true, agent_upgrade: null }, true), 'upgrade');
 		assert.equal(upgradeOffer({ ...base, agent_upgrade_allowed: false }, true), 'opt-in');
 		assert.equal(upgradeOffer({ ...base, agent_upgrade_allowed: true }, false), 'view');
+		// An offline or asleep host: the API answers host_offline, so no button (DD i5fm).
+		assert.equal(upgradeOffer({ ...base, status: 'offline', agent_upgrade_allowed: true }, true), 'offline');
+		assert.equal(upgradeOffer({ ...base, status: 'asleep', agent_upgrade_allowed: true }, true), 'offline');
+		assert.equal(upgradeOffer({ ...base, status: 'offline', agent_upgrade_allowed: false }, true), 'opt-in');
 		assert.equal(upgradeOffer({ ...base, update_available: false, agent_upgrade_allowed: true }, true), 'none');
 		assert.equal(upgradeOffer({ ...base, revoked_at: '2026-11-23T00:00:00Z', agent_upgrade_allowed: true }, true), 'none');
 		const running = parseAgentUpgrade({ ...ROW, state: 'running', reason: null, finished_at: null });
@@ -55,6 +63,7 @@ describe('upgrade offer and words', () => {
 		assert.match(agentUpdateTooltip('0.2.15', 'opt-in'), /agent_upgrade = true.*runner\.toml.*0\.2\.15 or later/);
 		assert.match(agentUpdateTooltip('0.2.15', 'upgrade'), /puts the old agent back by itself/);
 		assert.match(agentUpdateTooltip('0.2.15', 'view'), /owner or admin/);
+		assert.match(agentUpdateTooltip('0.2.15', 'offline'), /host is offline/);
 	});
 
 	test('states and reasons in plain words', () => {
@@ -67,11 +76,32 @@ describe('upgrade offer and words', () => {
 		assert.equal(upgradeReasonText(null), null);
 	});
 
-	test('the poll goes on while the row is open or unread, up to the limit', () => {
-		assert.equal(upgradePollNext({ state: 'running' }, 0, 1000), true);
-		assert.equal(upgradePollNext(null, 0, 1000), true);
-		assert.equal(upgradePollNext({ state: 'succeeded' }, 0, 1000), false);
-		assert.equal(upgradePollNext({ state: 'running' }, 0, UPGRADE_POLL_LIMIT_MS), false);
+	test('the poll follows the started upgrade while it is open, up to the limit', () => {
+		const target = { upgradeId: ROW.id, clickedMs: 0 };
+		const row = { id: ROW.id, started_at: ROW.started_at };
+		assert.equal(upgradePollNext({ ...row, state: 'running' }, target, 0, 1000), 'wait');
+		assert.equal(upgradePollNext(null, target, 0, 1000), 'wait');
+		assert.equal(upgradePollNext({ ...row, state: 'succeeded' }, target, 0, 1000), 'done');
+		assert.equal(upgradePollNext({ ...row, state: 'running' }, target, 0, UPGRADE_POLL_LIMIT_MS), 'done');
+	});
+
+	test('an older upgrade is never shown as this one; with none, the upgrade did not start (DD i5fm)', () => {
+		const clickedMs = Date.parse('2026-12-11T02:00:00Z');
+		const older = { id: ROW.id, state: 'rolled_back' as const, started_at: ROW.started_at };
+		const byTime = { upgradeId: null, clickedMs };
+		// No upgrade history, or only an older row: wait, then say it did not start.
+		assert.equal(upgradePollNext(null, byTime, clickedMs, clickedMs + 5_000), 'wait');
+		assert.equal(upgradePollNext(older, byTime, clickedMs, clickedMs + 5_000), 'wait');
+		assert.equal(upgradePollNext(null, byTime, clickedMs, clickedMs + UPGRADE_START_WAIT_MS), 'not-started');
+		assert.equal(upgradePollNext(older, byTime, clickedMs, clickedMs + UPGRADE_START_WAIT_MS), 'not-started');
+		// Followed by id: another row does not count, even a new one.
+		const other = { id: '0f6f8a7e-1111-4c0c-b2b2-031b56272c15', state: 'succeeded' as const, started_at: '2026-12-11T02:00:01Z' };
+		assert.equal(upgradePollNext(other, { upgradeId: ROW.id, clickedMs }, clickedMs, clickedMs + UPGRADE_START_WAIT_MS), 'not-started');
+		// Followed by time (the host did not answer): a row started after the click, within the clock slack, counts.
+		const slack = new Date(clickedMs - UPGRADE_CLOCK_SLACK_MS + 1_000).toISOString();
+		assert.equal(upgradePollNext({ ...other, state: 'running', started_at: slack }, byTime, clickedMs, clickedMs + 5_000), 'wait');
+		assert.equal(upgradePollNext({ ...other, started_at: slack }, byTime, clickedMs, clickedMs + 5_000), 'done');
+		assert.equal(upgradeNotStartedText('pi3'), 'The upgrade did not start. Check that pi3 is online and try again.');
 	});
 });
 
@@ -123,6 +153,9 @@ describe('AgentVersion', () => {
 		const optIn = render(AgentVersion, { props: { host: { ...base, agent_upgrade_allowed: false }, canUpgrade: true } }).body;
 		assert.equal(optIn.includes(agentUpdateTooltip('0.2.15', 'opt-in')), true);
 		assert.equal(/>\s*Upgrade\s*</.test(optIn), false);
+		const offline = render(AgentVersion, { props: { host: { ...base, status: 'offline', agent_upgrade_allowed: true }, canUpgrade: true } }).body;
+		assert.equal(offline.includes(agentUpdateTooltip('0.2.15', 'offline')), true);
+		assert.equal(/>\s*Upgrade\s*</.test(offline), false);
 		const viewer = render(AgentVersion, { props: { host: { ...base, agent_upgrade_allowed: true } } }).body;
 		assert.equal(/>\s*Upgrade\s*</.test(viewer), false);
 		const running = parseAgentUpgrade({ ...ROW, state: 'running', reason: null, finished_at: null });
@@ -140,7 +173,7 @@ describe('agent upgrade in the browser (spec-console-embedded §9 PR 7a)', () =>
 
 	test('start: POST /v1/hosts/{id}/agent-upgrade with the version and the CSRF header, then follow', async () => {
 		const calls = installFetch(() => envelope({ upgrade_id: ROW.id, state: 'running' }, 202));
-		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: true });
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: true, upgradeId: ROW.id });
 		assert.equal(calls.length, 1);
 		assert.equal(calls[0].method, 'POST');
 		assert.equal(calls[0].url.href, `http://console.example/v1/hosts/${HOST_ID}/agent-upgrade`);
@@ -161,7 +194,16 @@ describe('agent upgrade in the browser (spec-console-embedded §9 PR 7a)', () =>
 			message: 'the host is busy with another change; try again in a minute'
 		});
 		installFetch(() => envelope(null, 503, 'unavailable', 'the host did not answer'));
-		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: true });
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: true, upgradeId: null });
+	});
+
+	test('start: host_offline (also a 503) and a console timeout keep their message and start no poll (DD i5fm)', async () => {
+		installFetch(() => envelope(null, 503, 'host_offline', 'pi3 is offline'));
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: false, message: 'pi3 is offline' });
+		installFetch(() => {
+			throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+		});
+		assert.deepEqual(await requestAgentUpgrade(event(), HOST_ID, '0.2.15'), { follow: false, message: 'The API did not respond in time.' });
 	});
 
 	test('start: signed out goes to sign-in and back to the host page', async () => {

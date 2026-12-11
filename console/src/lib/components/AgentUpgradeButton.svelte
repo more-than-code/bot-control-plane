@@ -9,7 +9,7 @@
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import type { AgentUpgrade } from '$lib/api-types';
-	import { UPGRADE_POLL_MS, upgradeOutcomeText, upgradePollNext } from '$lib/agent-upgrade';
+	import { UPGRADE_POLL_MS, upgradeNotStartedText, upgradeOutcomeText, upgradePollNext, type UpgradeTarget } from '$lib/agent-upgrade';
 
 	// The Upgrade action of the "Update available" badge (api-v1 v1.48): a confirm dialog, then a running note
 	// polled from the API's upgrade history until the host reports back, then the outcome in plain words.
@@ -19,6 +19,7 @@
 		from,
 		latest,
 		running = false,
+		runningId = null,
 		compact = false
 	}: {
 		hostId: string;
@@ -27,6 +28,8 @@
 		latest: string;
 		/** An upgrade is already running (from the host read): start polling instead of offering the button. */
 		running?: boolean;
+		/** The running upgrade's id (from the host read): the poll follows only that row. */
+		runningId?: string | null;
 		/** In a table row: an icon-only RowAction trigger. */
 		compact?: boolean;
 	} = $props();
@@ -37,8 +40,10 @@
 	let polling = $state(untrack(() => running));
 	let error = $state<string | null>(null);
 	let outcome = $state<AgentUpgrade | null>(null);
+	let notStarted = $state(false);
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let pollStarted = 0;
+	let target: UpgradeTarget = { upgradeId: null, clickedMs: 0 };
 
 	/** The API on the page's own origin, as the page's shared code sees it. */
 	function apiEvent() {
@@ -47,25 +52,28 @@
 
 	async function poll() {
 		const row = await readNewestUpgrade(apiEvent(), hostId);
-		if (upgradePollNext(row, pollStarted, Date.now())) {
+		const step = upgradePollNext(row, target, pollStarted, Date.now());
+		if (step === 'wait') {
 			timer = setTimeout(poll, UPGRADE_POLL_MS);
 			return;
 		}
 		timer = null;
 		polling = false;
-		outcome = row;
+		if (step === 'not-started') notStarted = true;
+		else outcome = row;
 		await invalidateAll();
 	}
 
-	function startPolling() {
+	function startPolling(follow: UpgradeTarget) {
 		if (timer) return;
+		target = follow;
 		polling = true;
 		pollStarted = Date.now();
 		timer = setTimeout(poll, UPGRADE_POLL_MS);
 	}
 
 	$effect(() => {
-		if (running) startPolling();
+		if (running) startPolling({ upgradeId: runningId, clickedMs: Date.now() });
 	});
 
 	onDestroy(() => {
@@ -76,6 +84,8 @@
 		busy = true;
 		error = null;
 		outcome = null;
+		notStarted = false;
+		const clickedMs = Date.now();
 		try {
 			const answer = await requestAgentUpgrade(apiEvent(), hostId, latest);
 			if ('signin' in answer) {
@@ -87,7 +97,7 @@
 				return;
 			}
 			open = false;
-			startPolling();
+			startPolling({ upgradeId: answer.upgradeId, clickedMs });
 		} finally {
 			busy = false;
 		}
@@ -134,4 +144,6 @@
 {/if}
 {#if outcome && !polling}
 	<span class={outcome.state === 'succeeded' ? 'text-status-up text-sm' : 'text-destructive text-sm'} role="status">{upgradeOutcomeText(outcome)}</span>
+{:else if notStarted && !polling}
+	<span class="text-destructive text-sm" role="status">{upgradeNotStartedText(hostName)}</span>
 {/if}

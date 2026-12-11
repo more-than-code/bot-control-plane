@@ -2,6 +2,7 @@
 
 ## Unreleased
 - In a resizable drawer (Logs, Deploy, Program, Container, Permissions), Home on the edge handle now makes the drawer narrowest and End widest, the usual rule for a split handle, and the handle shows a tint on hover and focus.
+- Upgrade bot-agent no longer looks like it runs on an offline host: the console offers Upgrade only while the host is online, shows the API's error when the upgrade cannot start, and says "The upgrade did not start" when no upgrade appears within 30 seconds instead of showing an earlier upgrade's result.
 - Image tag and access lookups refuse a registry whose name points at any private or reserved address, even when it also has public ones, and a few more reserved ranges are refused. Public registries such as Docker Hub and GitHub's work as before.
 
 ## v0.2.56 — 2026-12-06
