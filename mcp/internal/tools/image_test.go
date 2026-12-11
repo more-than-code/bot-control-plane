@@ -509,3 +509,37 @@ func TestProjectHistoryRefused(t *testing.T) {
 		t.Fatalf("history %#v", got)
 	}
 }
+
+// DD rjvw: the confirmation keeps the reason of a row that did not
+// succeed, in the text and the structured history; a success has none.
+func TestPendingConfirmationHistoryKeepsReason(t *testing.T) {
+	ab := "sha256:" + strings.Repeat("ab", 32)
+	cd := "sha256:" + strings.Repeat("cd", 32)
+	const id = "Abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE"
+	plan := []byte(`{"confirmation_id":"` + id + `","plan":"will deploy web (ghcr.io/example/web:latest) on pi1","expires_at":"2026-10-15T00:05:00Z"}`)
+	hist := []byte(`{"items":[
+		{"digest":"` + ab + `","outcome":"rolled_back","finished_at":"2026-10-15T02:00:00Z","reason":"health check GET :80/ answered 503"},
+		{"digest":"` + cd + `","outcome":"succeeded","finished_at":"2026-10-15T01:00:00Z","reason":"ignored on success"}
+	]}`)
+	res := pendingConfirmation(attachHistory(plan, hist))
+	text := toolText(t, res)
+	if !strings.Contains(text, "rolled_back 2026-10-15T02:00:00Z: health check GET :80/ answered 503") || strings.Contains(text, "ignored on success") {
+		t.Fatalf("text %q", text)
+	}
+	raw, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body struct {
+		History []struct {
+			Outcome string  `json:"outcome"`
+			Reason  *string `json:"reason"`
+		} `json:"history"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.History) != 2 || body.History[0].Reason == nil || *body.History[0].Reason != "health check GET :80/ answered 503" || body.History[1].Reason != nil {
+		t.Fatalf("structured %s", raw)
+	}
+}

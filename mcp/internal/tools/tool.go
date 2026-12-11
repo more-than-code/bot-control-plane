@@ -643,6 +643,10 @@ func projectHistoryRows(items []any) []any {
 		if endsBy := stringField(row, "ends_by"); endsBy != "" {
 			item["ends_by"] = publicString(endsBy)
 		}
+		// projectHistory sets reason only on a row that did not succeed.
+		if reason := stringField(row, "reason"); reason != "" {
+			item["reason"] = publicString(reason)
+		}
 		out = append(out, item)
 	}
 	return out
