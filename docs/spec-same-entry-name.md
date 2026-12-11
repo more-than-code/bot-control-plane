@@ -1,4 +1,4 @@
-# Two projects' entries with the same name on one host (api-v1 v1.72)
+# Two projects' entries with the same name on one host (api-v1 v1.73)
 
 Rev 1, 2026-12-11. Waiting for Joe's approval. DD `DEF-20261201-same-entry-name-in-two-projects-on-one-h-gwga`. Tier 3: changes an api-v1 rule (v1.4 "owned services": `name` = the entry name; v1.24 and v1.69 on `service.owner_conflict`). No migration, no agent-protocol change, no MCP or console change.
 
@@ -37,7 +37,7 @@ Which row gets the plain name is first come, first served: whichever project's r
 
 Stop, restart, logs and rollback are already addressed by project slug and entry (the agent's container `<slug>-<entry>`), not by the row name, so they act on the right container (the reporter left `skill-forge-serve` running for fear that a stop resolved by name; it does not).
 
-## Contract diff (api-v1 v1.72)
+## Contract diff (api-v1 v1.73)
 
 Before (v1.4): "a `services` report entry with `owner` … is stored with `source='owned'`, `name` = the entry name, `catalog_entry` = the entry name …". Before (v1.24/v1.69): "An owned report never moves a service row away from another project …; that row stays and `service.owner_conflict` is audited."
 
