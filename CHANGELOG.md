@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The recent deploys that `deploy_entry` lists before you confirm now show the reason for each one that did not succeed, as the tool description promised.
 - In a resizable drawer (Logs, Deploy, Program, Container, Permissions), Home on the edge handle now makes the drawer narrowest and End widest, the usual rule for a split handle, and the handle shows a tint on hover and focus.
 - Image tag and access lookups refuse a registry whose name points at any private or reserved address, even when it also has public ones, and a few more reserved ranges are refused. Public registries such as Docker Hub and GitHub's work as before.
 
