@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { enhance } from '$lib/forms';
+	import { enhance, postAction } from '$lib/forms';
 	import { page } from '$app/state';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import InfoIcon from '@lucide/svelte/icons/info';
@@ -59,6 +59,7 @@
 	import type { AccessLineState, ImageAccessResult } from '$lib/settings-auto';
 	import ImageAccessLine from './ImageAccessLine.svelte';
 	import { actionUrlFrom } from '$lib/url';
+	import { connectGitHubInNewTab } from '$lib/github-connect-tab';
 	import EnvSourceFields from './EnvSourceFields.svelte';
 	import ImageTagNotes from './ImageTagNotes.svelte';
 
@@ -331,7 +332,17 @@
 	const accessShown = $derived(access != null && access.image === draft.image.trim() ? access : null);
 	const accessId = $derived(`${fieldId}-image-access`);
 	const connectAction = $derived(actionUrlFrom(page.url, 'connectGitHub'));
-	let connectForm = $state<HTMLFormElement | null>(null);
+	let connectError = $state<string | null>(null);
+	let connecting = false;
+	async function connectGitHub() {
+		if (connecting) return;
+		connecting = true;
+		try {
+			connectError = await connectGitHubInNewTab(connectAction, postAction);
+		} finally {
+			connecting = false;
+		}
+	}
 	$effect(() => {
 		const image = draft.image.trim();
 		if (!browser || image === '' || image.length > 512 || /\s/.test(image) || access?.image === image) return;
@@ -475,8 +486,11 @@
 				state={accessShown.line}
 				{settingsHref}
 				canConnect={accessShown.githubConnect && page.data.canAdmin === true}
-				onConnect={() => connectForm?.submit()}
+				onConnect={connectGitHub}
 			/>
+			{#if connectError}
+				<Notice tone="error">{connectError}</Notice>
+			{/if}
 		{/if}
 		{@render fieldNotice('image')}
 		<div class="grid gap-1.5">
@@ -1013,5 +1027,3 @@
 	<ImageLookupPost bind:this={digestPost} action={digestAction} onResult={takeDigest} />
 {/if}
 <ImageLookupPost bind:this={accessPost} action={accessAction} onResult={takeAccess} />
-<!-- Connect GitHub from the Image field: a plain post in a new tab, so this drawer keeps its unsaved edit. -->
-<form bind:this={connectForm} method="POST" action={connectAction} target="_blank" class="hidden"></form>
