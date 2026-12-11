@@ -1,4 +1,4 @@
-# Keep redacting a replaced secret while running copies still hold it (api-v1 v1.72, migration 0045)
+# Keep redacting a replaced secret while running copies still hold it (api-v1 v1.74, migration 0045)
 
 Rev 1, 2026-12-11. DD `DEF-20261123-after-regenerate-the-old-secret-still-in-89hd` (P2, found in the 2026-11-23 security review of PR 15). Tier 3: a migration and a change to the redaction promise. No agent-protocol change, no new route, no MCP or console change.
 
@@ -18,7 +18,7 @@ Expected: a secret value stays redacted for as long as a running copy may still 
 4. **Pruning.** A retired row is deleted once it is live for no image entry in the project. Checked (a) after a deploy or rollback finishes with `success`, for that project, and (b) by the existing problems sweep, once an hour, for all projects. No age cap: a cap would bring the leak back for a container that keeps running. Deleting a project cascades.
 5. **Programs.** Program entries get env per Run and keep no running copy between Runs, so rule 2 applies to image entries only. If a program entry turns out to be long-running in practice, it joins rule 2 with its newest successful Run; the implementation checks this and says so in the PR.
 
-## Contract (api-v1 v1.72)
+## Contract (api-v1 v1.74)
 
 No shape change. Text amendment to v1.54 item 5 and v1.27 item 7: "After a secret value is replaced or removed (Regenerate, an edit, a key or set delete), the old value stays redacted in the entry's logs, status, deploy history and audit details until the entry has a successful deploy or rollback on every host it ran on." One sentence in `docs/contract-status.md`.
 
