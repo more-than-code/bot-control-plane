@@ -9,7 +9,7 @@
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import type { AgentUpgrade } from '$lib/api-types';
-	import { UPGRADE_POLL_MS, upgradeNotStartedText, upgradeOutcomeText, upgradePollNext, type UpgradeTarget } from '$lib/agent-upgrade';
+	import { UPGRADE_POLL_MS, isTargetUpgrade, upgradeNotStartedText, upgradeOutcomeText, upgradePollNext, type UpgradeTarget } from '$lib/agent-upgrade';
 
 	// The Upgrade action of the "Update available" badge (api-v1 v1.48): a confirm dialog, then a running note
 	// polled from the API's upgrade history until the host reports back, then the outcome in plain words.
@@ -60,7 +60,7 @@
 		timer = null;
 		polling = false;
 		if (step === 'not-started') notStarted = true;
-		else outcome = row;
+		else if (row && isTargetUpgrade(row, target)) outcome = row;
 		await invalidateAll();
 	}
 

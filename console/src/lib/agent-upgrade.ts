@@ -131,7 +131,8 @@ export type UpgradePollStep =
 
 /**
  * One poll step. `row` is the newest row the read returned (null when it failed). Only the followed upgrade's row
- * counts: an older upgrade's outcome is never shown as this one's.
+ * counts: an older upgrade's outcome is never shown as this one's. `done` with a row that is not the followed one
+ * shows no outcome.
  */
 export function upgradePollNext(
 	row: Pick<AgentUpgrade, 'id' | 'state' | 'started_at'> | null,
@@ -141,6 +142,9 @@ export function upgradePollNext(
 ): UpgradePollStep {
 	const elapsed = nowMs - startedMs;
 	if (row == null || !isTargetUpgrade(row, target)) {
+		// With the API's upgrade id the row exists: a failed read keeps polling up to the limit. Only a start the
+		// host did not answer (followed by time) may have made no row, so only it ends as not started.
+		if (target.upgradeId) return elapsed >= UPGRADE_POLL_LIMIT_MS ? 'done' : 'wait';
 		return elapsed >= UPGRADE_START_WAIT_MS ? 'not-started' : 'wait';
 	}
 	if (elapsed >= UPGRADE_POLL_LIMIT_MS) return 'done';

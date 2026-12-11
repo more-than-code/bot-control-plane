@@ -94,9 +94,13 @@ describe('upgrade offer and words', () => {
 		assert.equal(upgradePollNext(older, byTime, clickedMs, clickedMs + 5_000), 'wait');
 		assert.equal(upgradePollNext(null, byTime, clickedMs, clickedMs + UPGRADE_START_WAIT_MS), 'not-started');
 		assert.equal(upgradePollNext(older, byTime, clickedMs, clickedMs + UPGRADE_START_WAIT_MS), 'not-started');
-		// Followed by id: another row does not count, even a new one.
+		// Followed by id (the API accepted it, or the page loaded with it running): the row exists, so a failed read or
+		// another row keeps polling up to the limit and never says it did not start (review of PR 123).
+		const byId = { upgradeId: ROW.id, clickedMs };
 		const other = { id: '0f6f8a7e-1111-4c0c-b2b2-031b56272c15', state: 'succeeded' as const, started_at: '2026-12-11T02:00:01Z' };
-		assert.equal(upgradePollNext(other, { upgradeId: ROW.id, clickedMs }, clickedMs, clickedMs + UPGRADE_START_WAIT_MS), 'not-started');
+		assert.equal(upgradePollNext(null, byId, clickedMs, clickedMs + UPGRADE_START_WAIT_MS + 1_000), 'wait');
+		assert.equal(upgradePollNext(other, byId, clickedMs, clickedMs + UPGRADE_START_WAIT_MS + 1_000), 'wait');
+		assert.equal(upgradePollNext(null, byId, clickedMs, clickedMs + UPGRADE_POLL_LIMIT_MS), 'done');
 		// Followed by time (the host did not answer): a row started after the click, within the clock slack, counts.
 		const slack = new Date(clickedMs - UPGRADE_CLOCK_SLACK_MS + 1_000).toISOString();
 		assert.equal(upgradePollNext({ ...other, state: 'running', started_at: slack }, byTime, clickedMs, clickedMs + 5_000), 'wait');
