@@ -14,7 +14,7 @@
 		compact = false
 	}: {
 		host: Pick<Host, 'agent_version'> &
-			Partial<Pick<Host, 'id' | 'name' | 'latest_agent_version' | 'update_available' | 'agent_upgrade_allowed' | 'agent_upgrade' | 'revoked_at'>>;
+			Partial<Pick<Host, 'id' | 'name' | 'status' | 'latest_agent_version' | 'update_available' | 'agent_upgrade_allowed' | 'agent_upgrade' | 'revoked_at'>>;
 		/** Org owner or admin of the host's org. */
 		canUpgrade?: boolean;
 		/** In a table row: the Upgrade trigger is icon-only. */
@@ -61,6 +61,7 @@
 			from={host.agent_version}
 			latest={host.agent_upgrade && offer === 'running' ? host.agent_upgrade.to : (latest ?? '')}
 			running={offer === 'running'}
+			runningId={offer === 'running' ? (host.agent_upgrade?.id ?? null) : null}
 			{compact}
 		/>
 	{/if}
