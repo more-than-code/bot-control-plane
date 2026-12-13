@@ -51,5 +51,8 @@ CREATE INDEX setup_requests_open_idx
 -- The 7-day cleanup.
 CREATE INDEX setup_requests_expires_idx ON app.setup_requests (expires_at);
 
+-- The API updates only these columns: replace sets expires_at, an approval
+-- sets project_id, steps, state and done_at, a decline state and done_at.
 REVOKE ALL ON TABLE app.setup_requests FROM deploybot_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE app.setup_requests TO deploybot_api;
+GRANT SELECT, INSERT, DELETE ON TABLE app.setup_requests TO deploybot_api;
+GRANT UPDATE (project_id, steps, state, done_at, expires_at) ON TABLE app.setup_requests TO deploybot_api;
