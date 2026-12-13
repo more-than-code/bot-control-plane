@@ -345,7 +345,7 @@ func TestSetupRequestsAsAPIRole(t *testing.T) {
 		return hash
 	}
 	old := create(at.Add(-store.SetupRequestTTL - store.RequestKeep - time.Hour))
-	first := create(at) // prunes old
+	first := create(at)  // prunes old
 	second := create(at) // replaces first: UPDATE expires_at
 	if _, err := api.GetSetupRequest(ctx, old); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("old not pruned: %v", err)
