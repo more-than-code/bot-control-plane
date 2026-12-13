@@ -1,6 +1,6 @@
 # Agents propose a project's host setup; the person approves it on one page (api-v1 v1.76, migration 0046)
 
-Rev 1, 2026-12-13. **Waiting for Joe's approval; no code yet.** Defect Drainer `DEF-20261213-let-agents-propose-host-access-host-poli-7dkk` (requirement). Tier 3: new api-v1 routes, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 1, 2026-12-13. Approved by Joe 2026-12-13 (decision card: "Approve as written", so D4 to D7 as recommended; D1 to D3 by their own cards). Defect Drainer `DEF-20261213-let-agents-propose-host-access-host-poli-7dkk` (requirement). Tier 3: new api-v1 routes, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 ## Problem
 
