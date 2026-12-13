@@ -365,3 +365,20 @@ func TestSetupRequestsAsAPIRole(t *testing.T) {
 		t.Fatalf("open list as deploybot_api: %v", err)
 	}
 }
+
+// dropSetupSchema runs the 0046 down script on conn (already
+// deploybot_owner) and forgets 0046, so Migrate applies it again. Tests that
+// take an older migration down, whose tables 0046 references, call it first.
+func dropSetupSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
+	t.Helper()
+	body, err := migrations.FS.ReadFile("0046_setup_requests.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
+		t.Fatalf("0046 down: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+setupMigration+`'`); err != nil {
+		t.Fatal(err)
+	}
+}
