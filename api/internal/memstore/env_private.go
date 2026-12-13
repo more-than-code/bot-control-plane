@@ -254,6 +254,26 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 	for key, r := range m.connectRequests {
 		add(store.RequestTypeConnect, key, r.RequestMeta, "ghcr.io")
 	}
+	for key, r := range m.setupRequests {
+		if !m.setupAliveLocked(r) || r.UserID != userID || r.StateAt(at) != store.RequestPending {
+			continue
+		}
+		hash, err := hex.DecodeString(key)
+		if err != nil {
+			continue
+		}
+		name, subject := r.ProjectName, ""
+		if r.ProjectID != uuid.Nil {
+			name = m.projects[r.ProjectID].Name
+		}
+		if r.HostID != nil {
+			subject = m.hosts[*r.HostID].Name
+		}
+		out = append(out, store.OpenRequest{
+			Type: store.RequestTypeSetup, Hash: hash, ProjectID: r.ProjectID, ProjectName: name,
+			Subject: subject, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt,
+		})
+	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
 			return out[i].CreatedAt.After(out[j].CreatedAt)

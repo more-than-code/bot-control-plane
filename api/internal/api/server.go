@@ -111,6 +111,8 @@ type Server struct {
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
+	// setupRuns is the setup request approvals in flight (api-v1 v1.76).
+	setupRuns setupRuns
 	// hostPolicyWaitTest, when non-zero, replaces the 70 s policy task
 	// wait. Tests only.
 	hostPolicyWaitTest time.Duration
@@ -296,6 +298,14 @@ func contractRoutes() []route {
 		{"GET /v1/registry-connect-requests/{request_id}", false, (*Server).handleConnectRequestGet, delegatedAllow},
 		{"GET /v1/registry-connect-requests/{request_id}/page", false, (*Server).handleConnectRequestPage, delegatedDenyRead},
 		{"POST /v1/registry-connect-requests/{request_id}/decline", false, (*Server).handleConnectRequestDecline, delegatedDeny},
+		// api-v1 v1.76 setup requests: create decides in its handler (it only
+		// stores a proposal); the read is for the agent too; the page,
+		// approve and decline are console only.
+		{"POST /v1/orgs/{id}/setup-requests", false, (*Server).handleSetupRequestCreate, delegatedHandler},
+		{"GET /v1/setup-requests/{request_id}", false, (*Server).handleSetupRequestGet, delegatedAllow},
+		{"GET /v1/setup-requests/{request_id}/page", false, (*Server).handleSetupRequestPage, delegatedDenyRead},
+		{"POST /v1/setup-requests/{request_id}/approve", false, (*Server).handleSetupRequestApprove, delegatedDeny},
+		{"POST /v1/setup-requests/{request_id}/decline", false, (*Server).handleSetupRequestDecline, delegatedDeny},
 		// api-v1 v1.29 image access, readiness and the host-policy snippet: console or delegated.
 		{"GET /v1/projects/{id}/image-access", false, (*Server).handleImageAccess, delegatedAllow},
 		{"GET /v1/projects/{id}/catalog/{name}/readiness", false, (*Server).handleReadiness, delegatedAllow},
