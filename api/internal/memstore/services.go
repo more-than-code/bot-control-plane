@@ -504,7 +504,8 @@ func (m *Mem) ownedFallbackLocked(hostID uuid.UUID, name string, projectID uuid.
 		if !ok {
 			return nil, nil
 		}
-		return &store.FallbackRow{Source: s.Source, Same: s.ProjectID != nil && *s.ProjectID == projectID, OrgLevel: s.ProjectID == nil, CatalogEntry: s.CatalogEntry}, nil
+		return &store.FallbackRow{Source: s.Source, Same: s.ProjectID != nil && *s.ProjectID == projectID, OrgLevel: s.ProjectID == nil, CatalogEntry: s.CatalogEntry,
+			Kind: s.Kind, Container: s.ContainerName, Unit: s.SystemdUnit, Scope: s.SystemdScope}, nil
 	}
 	held, ok := m.serviceByNameLocked(hostID, name)
 	if !ok || held.Source == "declared" || held.ProjectID == nil || *held.ProjectID == projectID {
