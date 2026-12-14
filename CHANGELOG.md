@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Readiness now says when a host's allowlist does not include the project, instead of reporting ready while every deploy is refused. In the console, Allow on host opens the host's Policy tab with the project staged; over MCP, `check_readiness` and `host_policy_snippet` give the same link, staging the image too when it is also missing.
+- Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
 
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
