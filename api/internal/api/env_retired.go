@@ -48,6 +48,6 @@ func (s *Server) retiredForms(ctx context.Context, projectID, entryID uuid.UUID)
 // only delays pruning; the hourly sweep tries again.
 func (s *Server) pruneRetired(ctx context.Context, projectID *uuid.UUID) {
 	if _, err := s.Store.PruneRetired(ctx, projectID); err != nil {
-		s.logger().Warn("could not prune retired secret values")
+		s.logger().Warn("could not prune retired values")
 	}
 }

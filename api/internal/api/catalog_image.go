@@ -1010,7 +1010,7 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 	other = append(other, more...)
 	retired, retiredFailed := s.retiredForms(ctx, projectID, entryID)
 	if retiredFailed {
-		s.logger().Error("could not open a retired secret value")
+		s.logger().Error("could not open a retired value")
 	}
 	return mergeSecretForms(envForms, retired, redactedValueForms(other)), failed || retiredFailed
 }

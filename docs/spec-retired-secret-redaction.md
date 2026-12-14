@@ -1,6 +1,6 @@
-# Keep redacting a replaced secret while running copies still hold it (api-v1 v1.74, migration 0045)
+# Keep redacting a replaced secret while running copies still hold it (api-v1 v1.74, migration 0047)
 
-Rev 1, 2026-12-11. DD `DEF-20261123-after-regenerate-the-old-secret-still-in-89hd` (P2, found in the 2026-11-23 security review of PR 15). Tier 3: a migration and a change to the redaction promise. No agent-protocol change, no new route, no MCP or console change.
+Rev 1, 2026-12-11; approved by Joe 2026-12-14 ("Approve as written"). Rev 2, 2026-12-14: implementation notes (section below); migration renumbered to 0047 because 0045 and 0046 were taken on dev. DD `DEF-20261123-after-regenerate-the-old-secret-still-in-89hd` (P2, found in the 2026-11-23 security review of PR 15). Tier 3: a migration and a change to the redaction promise. No agent-protocol change, no new route, no MCP or console change.
 
 ## Problem
 
@@ -24,7 +24,7 @@ No shape change. Text amendment to v1.54 item 5 and v1.27 item 7: "After a secre
 
 Before: redacted values = the values stored now. After: the values stored now, plus replaced values still live for the entry (rule 2).
 
-## Migration 0045
+## Migration 0047
 
 ```sql
 CREATE TABLE app.env_retired_values (
@@ -63,3 +63,12 @@ Roll the API back to the previous release after running the down migration, or l
 - Withhold logs for `used_by` entries until they are redeployed (the DD item's second suggestion): simpler redaction, but hides all logs right when a person is checking a suspected leak, and still needs a stored marker, so still a migration.
 - Keep retired values in memory only: no migration, but an API restart (every release) brings the leak back.
 - Compare a per-deploy hash of the secret values: the API never hashes secret values today (`envPlain` reads plain ones only), and a hash still cannot produce the old string to redact.
+
+## Implementation notes (rev 2)
+
+- **A trigger does the retiring.** `app.env_values_retire`, a deferred constraint trigger on `app.env_values` (AFTER UPDATE OR DELETE, checked at commit), so every write path retires inside its own transaction: the five writes of rule 1 and also a confirmed MCP change (`ApplyEnvSetChange`), a filled value request, a private set sync and a set delete. At commit it compares with the final rows, so a write that keeps a key's ciphertext (reveal, or a set replace that deletes and reinserts the same material) retires nothing, and a failed or rolled-back write retires nothing. A project delete retires nothing. memstore retires in one helper (`setEnvValuesLocked`) with the same comparison. The migration also revokes all on the table from `deploybot_api` before the grant, as 0046 does.
+- **retired_at** is the transaction time (`now()`) in Postgres and the write time in memstore.
+- **Rule 2, stricter.** A host's newest swap is its newest `succeeded` deploy or rollback, or an `auto_rolled_back` agent row (`rolled_back` and `unchanged` keep the container that was running). Only a deploy that started after `retired_at` counts as fresh: a rollback, user or agent, may bring back a container with older values, so it keeps the value redacted. Known limit: a rollback after the row was pruned can start a container that holds a value no longer redacted.
+- **Pruning** runs at the start of `DeployHook` (every finished deploy, rollback and agent auto action, also with `BOT_API_PROBLEMS=off`) for the project, and in the hourly problems work for all projects.
+- **Programs** (rule 5) are left out: a program Run gets its env per Run and keeps no running copy, so only image entries count.
+- **Deploy and rollback frames.** Their result tail is redacted with the frame's forms plus the retired forms, because the container being replaced may print an old value.
