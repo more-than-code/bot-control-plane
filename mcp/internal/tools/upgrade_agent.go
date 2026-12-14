@@ -133,6 +133,9 @@ func confirmUpgrade(ctx context.Context, api *apiclient.Client, id, key string) 
 		return present(out, "The host has not answered yet; this is not a failure and the upgrade may still start. Do not confirm again. list_hosts shows agent_upgrade for this host in a few minutes."), true
 	}
 	if fail != nil {
+		// The API refused it: nothing started, so a second confirm says
+		// to ask for a new plan (DD kl0j).
+		pendingUpgrades.refused(caller, id)
 		return fail, true
 	}
 	var body struct {
