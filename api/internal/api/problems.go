@@ -200,6 +200,7 @@ func (s *Server) hourlyProblems(ctx context.Context, now time.Time) {
 	if _, err := s.Store.PruneProblems(ctx, now.Add(-store.ProblemRetention)); err != nil {
 		s.logger().Error("problem prune failed")
 	}
+	s.pruneRetired(ctx, nil)
 }
 
 // sweepHosts opens host_offline for an always-on live host silent for more
@@ -472,13 +473,16 @@ func deploySubject(entryID, hostID uuid.UUID) string {
 // DeployHook evaluates the newest finished deploy row of an entry on a
 // host (after FinishImageDeploy and an agent auto action): a failing
 // outcome opens or updates the deploy problem, succeeded or unchanged
-// resolves it, anything else (auto_restarted) leaves it as it is.
+// resolves it, anything else (auto_restarted) leaves it as it is. It
+// first prunes the project's retired secret values (api-v1 v1.74), with
+// BOT_API_PROBLEMS=off too.
 func (s *Server) DeployHook(ctx context.Context, projectID, entryID uuid.UUID, entryName string, hostID uuid.UUID) {
+	ctx, cancel := problemCtx(ctx)
+	defer cancel()
+	s.pruneRetired(ctx, &projectID)
 	if !s.problemsOn() {
 		return
 	}
-	ctx, cancel := problemCtx(ctx)
-	defer cancel()
 	rows, err := s.Store.ListImageDeploys(ctx, entryID, hostID)
 	if err != nil || len(rows) == 0 {
 		return

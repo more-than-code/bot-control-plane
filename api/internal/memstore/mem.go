@@ -93,6 +93,9 @@ type Mem struct {
 	// row id (migration 0034 columns task_id and task_action).
 	deployTasks map[uuid.UUID]deployTaskRec
 	autoActions map[uuid.UUID]struct{}
+	// retired holds replaced secret values (api-v1 v1.74, migration 0048).
+	retired    []retiredRec
+	retiredSeq int
 	// valueRequests is keyed by hashKey(id hash); see value_requests.go.
 	valueRequests map[string]store.ValueRequest
 	// fileRequests is keyed by hashKey(id hash); see file_requests.go.
