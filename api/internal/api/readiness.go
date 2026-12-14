@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -42,6 +43,8 @@ const (
 	fixGitHubOrgAccess = "github_org_access"
 	// api-v1 v1.52: assign one name of a verified domain to the project.
 	fixAssignDomain = "assign_domain"
+	// api-v1 v1.72: allow the project in the host's projects allowlist.
+	fixAllowProject = "allow_project"
 )
 
 // readyCheck is one readiness row. Message names keys, sets, files, hosts
@@ -76,6 +79,9 @@ type readyFix struct {
 	// fix fills in (api-v1 v1.52); Name is that pattern written out.
 	DomainID *uuid.UUID `json:"domain_id,omitempty"`
 	Pattern  string     `json:"pattern,omitempty"`
+	// Project is the slug an allow_project fix adds to the host's projects
+	// allowlist (api-v1 v1.72).
+	Project string `json:"project,omitempty"`
 }
 
 type readyList struct {
@@ -627,8 +633,8 @@ func (s *Server) checkRegistry(ctx context.Context, p principal, rd readiness, l
 	return nil
 }
 
-// checkHost adds host_access, host_online, host_images, host_policy and
-// networks. A program entry skips host_images and networks.
+// checkHost adds host_access, host_online, host_images, host_projects,
+// host_policy and networks. A program entry skips host_images and networks.
 func (s *Server) checkHost(ctx context.Context, rd readiness, host store.Host, level string, list *readyList) error {
 	if level == authz.LevelDeploy {
 		list.add("host_access", readyOK, "the project has deploy access to "+host.Name, readyFix{})
@@ -646,6 +652,9 @@ func (s *Server) checkHost(ctx context.Context, rd readiness, host store.Host, l
 		} else {
 			list.add("host_images", readyMissing, reasonNoContainers, readyFix{})
 		}
+	}
+	if err := s.checkHostProjects(ctx, rd, host, list); err != nil {
+		return err
 	}
 	if err := s.checkHostPolicy(ctx, rd, host, list); err != nil {
 		return err
@@ -676,6 +685,27 @@ func (s *Server) checkHost(ctx context.Context, rd readiness, host store.Host, l
 	} else {
 		list.add("networks", readyOK, "every shared network is open to this project", readyFix{})
 	}
+	return nil
+}
+
+// checkHostProjects is api-v1 v1.72: the host's projects allowlist, as
+// hello reported it (the list unlistedReason refuses deploys by). An agent
+// that did not report it leaves the check unknown.
+func (s *Server) checkHostProjects(ctx context.Context, rd readiness, host store.Host, list *readyList) error {
+	if host.Programs == nil || host.Programs.Projects == nil {
+		list.add("host_projects", readyUnknown, "the host's project allowlist is checked at deploy", readyFix{})
+		return nil
+	}
+	project, err := s.Store.GetProject(ctx, rd.projectID)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(host.Programs.Projects, project.Slug) {
+		list.add("host_projects", readyOK, host.Name+" allows project "+project.Slug, readyFix{})
+		return nil
+	}
+	list.add("host_projects", readyMissing, "this host does not allow project "+project.Slug+"; an org admin allows it on the host's Policy tab",
+		readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug})
 	return nil
 }
 
