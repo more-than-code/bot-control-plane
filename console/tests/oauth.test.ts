@@ -208,7 +208,9 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		assert.match(html, /Unverified app/);
 		assert.match(html, /127\.0\.0\.1:9876/);
 		assert.match(html, /font-mono/);
-		assert.match(html, /acts as you, with your role in each of your 3 projects/);
+		assert.match(html, /acts as you, with your role in each of your 3 projects/i);
+		// The kit's ConsentCard (product-kit web/consent) draws the card, warning and buttons.
+		assert.match(html, /data-slot="consent-card"/);
 		const forms = html.match(/<form\b/g) ?? [];
 		assert.equal(forms.length, 1);
 		assert.match(html, /formaction="[^"]*\/approve"/);
@@ -228,7 +230,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		assert.equal(escaped.includes('<lab>'), false);
 		assert.match(escaped, /Sketch &lt;lab>/);
 		const consentSource = readFileSync(new URL('../src/routes/oauth/consent/+page.svelte', import.meta.url), 'utf8');
-		assert.match(consentSource, /use:enhance/);
+		assert.match(consentSource, /const attach = fromAction\(enhance,/);
 	});
 
 	test('approve and deny follow the API redirect and refuse a bad address', async () => {
