@@ -65,8 +65,12 @@ func (m *Mem) UpsertDiscovered(_ context.Context, hostID uuid.UUID, items []stor
 	lookup := func(slug, entry, kind string) (uuid.UUID, bool) {
 		return m.lookupOwnerLocked(hostID, slug, entry, kind)
 	}
-	for _, item := range items {
+	for i, item := range items {
 		name, source, projectID, catalogEntry := store.PlaceDiscovered(item, lookup)
+		var renamed map[string]any
+		if source == "owned" {
+			name, renamed = m.ownedFallbackLocked(hostID, name, *projectID, items, i)
+		}
 		reported[name] = struct{}{}
 		var found uuid.UUID
 		var existing store.Service
@@ -80,7 +84,15 @@ func (m *Mem) UpsertDiscovered(_ context.Context, hostID uuid.UUID, items []stor
 			}
 		}
 		if !ok {
-			m.insertReportedLocked(hostID, name, source, item, projectID, catalogEntry, at)
+			id := m.insertReportedLocked(hostID, name, source, item, projectID, catalogEntry, at)
+			if renamed != nil {
+				org := m.hosts[hostID].OrgID
+				host := hostID
+				m.insertAuditLocked(store.AuditRow{
+					At: at, Via: "agent", OrgID: &org, HostID: &host, ProjectID: cloneID(projectID), ServiceID: &id,
+					Action: audit.ActionServiceOwnerRenamed, Decision: "allowed", Detail: renamed,
+				})
+			}
 			continue
 		}
 		// Rows are keyed by (host, name), and an owned row is named after its
@@ -448,7 +460,7 @@ func sameProject(a, b *uuid.UUID) bool {
 
 // insertReportedLocked adds a new row for one reported item. The caller
 // holds m.mu.
-func (m *Mem) insertReportedLocked(hostID uuid.UUID, name, source string, item store.Discovered, projectID *uuid.UUID, catalogEntry *string, at time.Time) {
+func (m *Mem) insertReportedLocked(hostID uuid.UUID, name, source string, item store.Discovered, projectID *uuid.UUID, catalogEntry *string, at time.Time) uuid.UUID {
 	id := uuid.New()
 	m.services[id] = store.Service{
 		ID:            id,
@@ -468,6 +480,45 @@ func (m *Mem) insertReportedLocked(hostID uuid.UUID, name, source string, item s
 		FirstSeenAt:   at,
 		LastSeenAt:    at,
 	}
+	return id
+}
+
+// serviceByNameLocked is the row on the host with that name. The caller
+// holds m.mu.
+func (m *Mem) serviceByNameLocked(hostID uuid.UUID, name string) (store.Service, bool) {
+	for _, s := range m.services {
+		if s.HostID == hostID && s.Name == name {
+			return s, true
+		}
+	}
+	return store.Service{}, false
+}
+
+// ownedFallbackLocked mirrors db ownedFallback (api-v1 v1.73): the name the
+// owned report items[self] of projectID is stored under, and the
+// service.owner_renamed detail when that name has no row yet. The caller
+// holds m.mu.
+func (m *Mem) ownedFallbackLocked(hostID uuid.UUID, name string, projectID uuid.UUID, items []store.Discovered, self int) (string, map[string]any) {
+	row := func(n string) (*store.FallbackRow, error) {
+		s, ok := m.serviceByNameLocked(hostID, n)
+		if !ok {
+			return nil, nil
+		}
+		return &store.FallbackRow{Source: s.Source, Same: s.ProjectID != nil && *s.ProjectID == projectID, OrgLevel: s.ProjectID == nil, CatalogEntry: s.CatalogEntry}, nil
+	}
+	held, ok := m.serviceByNameLocked(hostID, name)
+	if !ok || held.Source == "declared" || held.ProjectID == nil || *held.ProjectID == projectID {
+		return name, nil
+	}
+	item := items[self]
+	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, items, self, row)
+	if err != nil {
+		return name, nil
+	}
+	if _, ok := m.serviceByNameLocked(hostID, fallback); ok {
+		return fallback, nil
+	}
+	return fallback, map[string]any{"name": name, "stored_as": fallback, "project": item.Owner.Project, "entry": item.Owner.Entry, "held_by_project": held.ProjectID.String()}
 }
 
 // ownerTakeoverLocked renames an org-level discovered row of a different

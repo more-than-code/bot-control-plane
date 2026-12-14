@@ -143,6 +143,10 @@ const (
 	// different container or unit renamed so an owned report could take its
 	// name (api-v1 v1.69).
 	ActionServiceOwnerTakeover = "service.owner_takeover"
+	// ActionServiceOwnerRenamed is an owned row stored under
+	// <slug>-<entry> because a row of another project holds the entry's
+	// name on the host (api-v1 v1.73).
+	ActionServiceOwnerRenamed = "service.owner_renamed"
 
 	ViaConsole = "console"
 	ViaMCP     = "mcp"
