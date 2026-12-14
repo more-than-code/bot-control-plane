@@ -244,6 +244,19 @@ func (e *EmptySecretKeyError) Is(target error) bool { return target == ErrSecret
 
 // EnvMaterial is a stored env value, including ciphertext. It is not returned over HTTP.
 // Generated is the v1.27 generated flag (see EnvKey).
+// RetiredValue is a secret env value that a write replaced or removed,
+// kept sealed under its original AAD (project, set, key) so it stays
+// redacted while a running container may still hold it (api-v1 v1.74).
+type RetiredValue struct {
+	SetName    string
+	Key        string
+	Nonce      []byte
+	Ciphertext []byte
+	KeyVersion int
+	Generated  bool
+	RetiredAt  time.Time
+}
+
 type EnvMaterial struct {
 	Key        string
 	IsSecret   bool

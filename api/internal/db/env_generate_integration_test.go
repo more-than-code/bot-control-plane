@@ -130,6 +130,8 @@ func TestEnvGenerateMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0048 (the env_values retire trigger) reads columns the 0017 down drops.
+	dropRetiredSchema(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0017_env_generate.down.sql")
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- After you Regenerate or change a secret env value, or delete a secret key or set, the old value stays hidden in the entry's logs, status, deploy history and audit details until the entry is redeployed on every host it ran on. Before, a running container that printed the old value showed it in full.
 - When a host refuses a deploy or rollback under its runner.toml, the message, the deploy history and readiness now say which rule refused it (images off, the project not allowed, the image, a pinned digest, a shared network or host networking) and what to change, instead of one sentence that always pointed at the image allowlist. This needs bot-agent with agent-protocol v1.33; older agents get the old sentence.
 - The Allow access page for an agent now shows a card: who is asking, a clear warning for an unverified app, where you go back to, and who you're signed in as, with full-width Allow and Deny on a phone. An expired request says so with a link back to your projects.
 - Right after an agent upgrade, a host's edge and its routes no longer show error for up to 5 minutes: while the host is busy finishing the upgrade the edge shows pending with the reason, and the API sends the config again within seconds. The previous config kept serving the whole time.

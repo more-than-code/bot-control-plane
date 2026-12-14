@@ -26,7 +26,7 @@ func TestAutoTailHook(t *testing.T) {
 		lines = append(lines, "tick")
 	}
 	lines = append(lines, "password "+refPassword+" refused")
-	tail, ok := w.srv.AutoTailHook(context.Background(), sc.project.ID, img, lines)
+	tail, ok := w.srv.AutoTailHook(context.Background(), sc.project.ID, entry.ID, img, lines)
 	if !ok {
 		t.Fatal("hook failed")
 	}
