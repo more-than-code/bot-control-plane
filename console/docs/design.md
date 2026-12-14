@@ -264,7 +264,7 @@ src/lib/catalog-copies.ts    group service rows under catalog entries, host filt
 src/lib/table.ts             the Catalog & services table id (`catalog`) and its search reader
 src/lib/catalog-table.ts     Catalog & services on the kit DataTable: Kind filter, search, sort and page in the page
 src/lib/table-url.ts         kit DataTable search, sort and page in the URL (`<id>.q`, `.sort`, `.dir`, `.page`)
-src/lib/table-cells.ts       kit DataTable cell classes the kit lacks: `CELL_LINK` (l9ev), `CELL_UNCUT` (gee3)
+src/lib/table-cells.ts       `CELL_LINK`, the link colour for a kit DataTable cell (the kit stacks rows, wraps cut text and makes links 44 px below 640 px; `CELL_UNCUT` is gone, DD 4rj6)
 src/lib/url.ts               actionUrl, actionUrlFrom, and backTo for named form actions
 src/lib/confirm.ts           type-to-confirm match and submit disabled state
 src/lib/legacy-theme.ts      theme storage key; one-time copy of the old bot_ui_theme cookie
