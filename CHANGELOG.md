@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- When a host refuses a deploy or rollback under its runner.toml, the message, the deploy history and readiness now say which rule refused it (images off, the project not allowed, the image, a pinned digest, a shared network or host networking) and what to change, instead of one sentence that always pointed at the image allowlist. This needs bot-agent with agent-protocol v1.33; older agents get the old sentence.
 - Right after an agent upgrade, a host's edge and its routes no longer show error for up to 5 minutes: while the host is busy finishing the upgrade the edge shows pending with the reason, and the API sends the config again within seconds. The previous config kept serving the whole time.
 - After a host's root allows an image and restarts bot-agent, Refresh under Readiness no longer keeps saying the host does not allow it; Allow on host gives the exact check and restart commands.
 - When two projects deploy an entry with the same name to one host, the second project's copy now keeps its row (and its display name, health checks and history) when a lower `<project>-<entry>` name frees up, instead of moving to a new row for one report.
