@@ -229,7 +229,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 
 	addTool(server, &mcp.Tool{
 		Name:        "list_routes",
-		Description: "List a project's routes, or one entry's: hostname, path_prefix, port, options, the host and the state (live, pending until the entry runs on a host whose edge is on and the config is applied, or error). Reads stored API data. Does not contact any host.",
+		Description: "List a project's routes, or one entry's: hostname, path_prefix, port, options, the host and the state (live, pending until the entry runs on a host whose edge is on and the config is applied, or error). With no routes yet, console_url is the org's Domains page, where an org owner or admin adds, verifies and assigns the project's first domain. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listRoutesSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -260,8 +260,47 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 		if err := json.Unmarshal(payload, &body); err != nil {
 			return toolError("error", "routes response was not usable")
 		}
-		return present(payload, summarizeRoutes(fmt.Sprintf("%d routes", len(body.Items)), body.Items))
+		summary := summarizeRoutes(fmt.Sprintf("%d routes", len(body.Items)), body.Items)
+		if len(body.Items) == 0 {
+			if link := projectDomainsURL(ctx, api, in.ProjectID); link != "" {
+				payload = withConsoleURL(payload, link)
+				summary += ". A route's hostname must be under a domain an org owner or admin verified and assigned to this project; for a first domain, console_url opens the org's Domains page, where they add, verify and assign it. " + linkRule
+			}
+		}
+		return present(payload, summary)
 	})
+}
+
+// projectDomainsURL is the Domains page of the project's org, or "" when
+// the project or its org cannot be read. Before a project's first route,
+// no other result links there (DD 3g3q).
+func projectDomainsURL(ctx context.Context, api *apiclient.Client, projectID string) string {
+	payload, fail := get(ctx, api, idPath("v1", "projects", projectID), nil)
+	if fail != nil {
+		return ""
+	}
+	var p struct {
+		OrgID string `json:"org_id"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return ""
+	}
+	return orgDomainsURL(api, p.OrgID)
+}
+
+// withConsoleURL adds console_url to a JSON object payload; any other
+// payload is returned unchanged.
+func withConsoleURL(payload json.RawMessage, link string) json.RawMessage {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(payload, &m) != nil || m == nil {
+		return payload
+	}
+	m["console_url"], _ = json.Marshal(link)
+	b, err := json.Marshal(m)
+	if err != nil {
+		return payload
+	}
+	return b
 }
 
 type routeRow struct {

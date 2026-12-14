@@ -108,7 +108,8 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser); " +
 			"you can start connect_github with connect_registry, and the person approves on github.com. " +
 			"Fixes for the person (add_registry_login, grant_deploy_access, host_policy_snippet, allow_edge, turn_on_edge, verify_domain, assign_domain): the fix carries console_url, the console page for that step, already pointed at the change; post it for the person. " +
-			"Never edit a host's runner.toml or enter a secret yourself. For host_policy_snippet on a host whose root has not let the console manage its policy, also call host_policy_snippet and show the person the snippet. " + linkRule + " Advisory only: deploy keeps its own refusals. " +
+			"Never edit a host's runner.toml or enter a secret yourself. For host_policy_snippet on a host whose root has not let the console manage its policy, also call host_policy_snippet and show the person the snippet. " +
+			"Several missing setup steps (deploy access, host policy, a domain name) can go into one propose_setup, so the person approves them on one page. " + linkRule + " Advisory only: deploy keeps its own refusals. " +
 			"Needs owner or admin, or the entry's deploy permission on a host the project deploys to. Reads stored API data and may ask the image registry (cached). Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(checkReadinessSchema),
@@ -235,7 +236,7 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		Name: "host_policy_snippet",
 		Description: noSecretRule + " Get the lines a host's root adds to /etc/bot-agent/runner.toml so the host allows this image entry: the image pattern (the entry's repository), " +
 			"the project slug, the runner.toml lines and the matching install.sh command. Show the snippet to the person: only the host's root can apply it, " +
-			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image on the host's console Policy tab (console_url opens it with the change staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing. Needs owner or admin. Text only. Does not contact any host.",
+			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image on the host's console Policy tab (console_url opens it with the change staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing; several missing setup steps can go into one propose_setup instead. Needs owner or admin. Text only. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(hostPolicySnippetSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {

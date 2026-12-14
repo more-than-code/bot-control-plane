@@ -135,8 +135,9 @@ func fetchDeploys(ctx context.Context, api *apiclient.Client, projectID, entry, 
 	return payload, true
 }
 
-// attachHistory keeps digest, outcome, and time for the newest 3 non-automatic
-// rows (outcomes starting with auto_ are skipped).
+// attachHistory keeps digest, outcome, time, and the reason of a row that did
+// not succeed, for the newest 3 non-automatic rows (outcomes starting with
+// auto_ are skipped).
 // The digest stays full so rollback_entry can use it. Other fields, including
 // anything that could carry an env value, are dropped.
 func attachHistory(raw, deploys json.RawMessage) json.RawMessage {

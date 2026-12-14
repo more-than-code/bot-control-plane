@@ -30,6 +30,19 @@ export function rememberGitHubReturn(project: string, connect = '', now = Date.n
 	}
 }
 
+/** A same-origin tab this page opened, whose storage can take the kept target. */
+export type ReturnTab = { sessionStorage: Pick<Storage, 'setItem'> };
+
+/** Copies the kept target into a new tab's storage (Connect GitHub in a new tab, DD 6he4); best effort. */
+export function copyGitHubReturn(tab: ReturnTab): void {
+	try {
+		const kept = storage()?.getItem(GITHUB_RETURN_KEY);
+		if (kept != null) tab.sessionStorage.setItem(GITHUB_RETURN_KEY, kept);
+	} catch {
+		// Storage blocked: the callback page falls back to the API's project.
+	}
+}
+
 /** The kept target, removed as it is read. A missing, expired or malformed value is empty strings. */
 export function takeGitHubReturn(now = Date.now()): GitHubReturn {
 	const store = storage();

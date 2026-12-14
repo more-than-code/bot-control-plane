@@ -72,6 +72,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerValueRequests(server, api)
 	registerFileRequests(server, api)
 	registerConnectRequests(server, api)
+	registerSetupRequests(server, api)
 	registerReadiness(server, api)
 	registerSharedNetworkSnippet(server, api)
 	registerWhatsNew(server)
@@ -642,6 +643,10 @@ func projectHistoryRows(items []any) []any {
 		}
 		if endsBy := stringField(row, "ends_by"); endsBy != "" {
 			item["ends_by"] = publicString(endsBy)
+		}
+		// projectHistory sets reason only on a row that did not succeed.
+		if reason := stringField(row, "reason"); reason != "" {
+			item["reason"] = publicString(reason)
 		}
 		out = append(out, item)
 	}

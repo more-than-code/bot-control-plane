@@ -22,7 +22,7 @@
 	<title>Open requests · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Open requests" subtitle="Values, files and GitHub connections an AI agent asked you for. Each link works for 15 minutes." />
+<PageHeader title="Open requests" subtitle="Values, files, GitHub connections and project setups an AI agent asked you for. Each link works for 15 minutes; a setup link for 24 hours." />
 {#if data.message}
 	<Notice tone="error">{data.message}</Notice>
 {/if}
