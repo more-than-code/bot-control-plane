@@ -168,7 +168,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		srv.GitHubFailures = github.NewFailures()
 		log.Info("connect github ready")
 	} else if cfg.GitHubClientID != "" || cfg.GitHubClientSecretFile != "" || cfg.GitHubClientSecret != "" {
-		log.Warn("connect github is off: it needs BOT_API_GITHUB_CLIENT_ID, BOT_API_GITHUB_CLIENT_SECRET_FILE (or BOT_API_GITHUB_CLIENT_SECRET) and BOT_API_CONSOLE_ORIGIN")
+		log.Warn("connect github is off (it needs BOT_API_GITHUB_CLIENT_ID, BOT_API_CONSOLE_ORIGIN and BOT_API_GITHUB_CLIENT_SECRET_FILE/BOT_API_GITHUB_CLIENT_SECRET)")
 	}
 	if cfg.EdgeTLSIssuer == config.EdgeIssuerInternal {
 		log.Warn("host edges use Caddy's internal CA, not ACME (BOT_API_EDGE_TLS_ISSUER=internal, dev and test hosts only)")
@@ -205,7 +205,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		log.Info("agent release check is off (BOT_API_AGENT_RELEASE_CHECK=off)")
 	} else {
 		if len(releases.WebhookSecret) == 0 {
-			log.Info("agent release webhook is off: BOT_API_AGENT_RELEASE_WEBHOOK_SECRET is not set")
+			log.Info("agent release webhook is off (no BOT_API_AGENT_RELEASE_WEBHOOK_SECRET)")
 		}
 		go srv.RunAgentReleaseCheck(ctx)
 	}
@@ -239,7 +239,7 @@ func enrollConfig(cfg config.Config) agentws.EnrollConfig {
 func startBackground(ctx context.Context, cfg config.Config, log *slog.Logger, setDeployHook func(), sweep, upkeep func(context.Context)) {
 	startProblems(ctx, cfg.ProblemsOff, log, setDeployHook, sweep)
 	if cfg.GitHubRefreshOff {
-		log.Warn("connect github token refresh is off (BOT_API_GITHUB_REFRESH=off)")
+		log.Warn("connect github refresh is off (BOT_API_GITHUB_REFRESH=off)")
 	}
 	go upkeep(ctx)
 }

@@ -213,7 +213,7 @@ func (h *Hub) hello(ac *agentConn, token string, f frame) bool {
 			ac.fail(websocket.StatusPolicyViolation, "unauthenticated", "unauthenticated")
 			return false
 		}
-		h.log.Error("credential lookup failed")
+		h.log.Error("could not look up the host credential")
 		ac.fail(websocket.StatusInternalError, "error", "unavailable")
 		return false
 	}
