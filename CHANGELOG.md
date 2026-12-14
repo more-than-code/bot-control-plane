@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
+
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
 - Before a project has any route, `list_routes` now links the org's Domains page, so an agent can send an org owner or admin straight there to add, verify and assign the project's first domain.
