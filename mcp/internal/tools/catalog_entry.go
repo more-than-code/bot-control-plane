@@ -19,27 +19,50 @@ var errCatalogEntryShape = errors.New("catalog entry response was not usable")
 // The API parses the reference and names any other problem.
 const maxImageRefBytes = 1024
 
+// entryOrNameProps is the entry argument every entry tool takes, with name,
+// its older spelling here, kept as an alias for a release (DD 5jel).
+const entryOrNameProps = `"entry": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$", "description": "Catalog entry name."},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$", "description": "Older spelling of entry; give one of entry or name."}`
+
+const entryOrNameOneOf = `"oneOf": [{"required": ["entry"]}, {"required": ["name"]}]`
+
 const getCatalogEntrySchema = `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["project_id", "name"],
+  "required": ["project_id"],
   "properties": {
     "project_id": {"type": "string", "format": "uuid"},
-    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"}
-  }
+    ` + entryOrNameProps + `
+  },
+  ` + entryOrNameOneOf + `
 }`
 
 const setEntryImageSchema = `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["project_id", "name", "image", "idempotency_key"],
+  "required": ["project_id", "image", "idempotency_key"],
   "properties": {
     "project_id": {"type": "string", "format": "uuid"},
-    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"},
+    ` + entryOrNameProps + `,
     "image": {"type": "string", "minLength": 1, "maxLength": 1024},
     "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"}
-  }
+  },
+  ` + entryOrNameOneOf + `
 }`
+
+// entryOrName is the entry an entry tool names: entry, or name, its older
+// spelling on get_catalog_entry and set_entry_image (DD 5jel).
+func entryOrName(entry, name string) (string, error) {
+	switch {
+	case entry != "" && name != "":
+		return "", errors.New("give entry or name, not both")
+	case entry != "":
+		return entry, nil
+	case name != "":
+		return name, nil
+	}
+	return "", errors.New("entry is required")
+}
 
 func registerGetCatalogEntry(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
@@ -50,12 +73,17 @@ func registerGetCatalogEntry(server *mcp.Server, api *apiclient.Client) {
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
 		var in struct {
 			ProjectID string `json:"project_id"`
+			Entry     string `json:"entry"`
 			Name      string `json:"name"`
 		}
 		if err := decodeArgs(raw, &in); err != nil {
 			return badRequest(err)
 		}
 		if err := requireUUID("project_id", in.ProjectID); err != nil {
+			return badRequest(err)
+		}
+		var err error
+		if in.Name, err = entryOrName(in.Entry, in.Name); err != nil {
 			return badRequest(err)
 		}
 		if err := requireCatalogName(in.Name); err != nil {
@@ -93,6 +121,7 @@ func registerSetEntryImage(server *mcp.Server, api *apiclient.Client) {
 	), func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
 		var in struct {
 			ProjectID      string `json:"project_id"`
+			Entry          string `json:"entry"`
 			Name           string `json:"name"`
 			Image          string `json:"image"`
 			IdempotencyKey string `json:"idempotency_key"`
@@ -101,6 +130,10 @@ func registerSetEntryImage(server *mcp.Server, api *apiclient.Client) {
 			return badRequest(err)
 		}
 		if err := requireUUID("project_id", in.ProjectID); err != nil {
+			return badRequest(err)
+		}
+		var err error
+		if in.Name, err = entryOrName(in.Entry, in.Name); err != nil {
 			return badRequest(err)
 		}
 		if err := requireCatalogName(in.Name); err != nil {

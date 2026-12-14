@@ -110,3 +110,28 @@ func TestHelloUnknownProgramsKeyKeepsHostEnabled(t *testing.T) {
 		t.Fatalf("stored programs %#v %v", host.Programs, err)
 	}
 }
+
+// programsKeys keeps only fields with a JSON name, so a HostPrograms field
+// without one (or an embedded struct) would be dropped from every hello and
+// always read as its zero value. Every exported field must carry a name.
+func TestHostProgramsFieldsHaveJSONNames(t *testing.T) {
+	ty := reflect.TypeFor[store.HostPrograms]()
+	for i := range ty.NumField() {
+		f := ty.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		if f.Anonymous {
+			t.Errorf("HostPrograms.%s is embedded; hello.programs keys come from named fields only", f.Name)
+			continue
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" || name == "-" {
+			t.Errorf("HostPrograms.%s has no json name; knownProgramsKeys would drop it from hello.programs", f.Name)
+			continue
+		}
+		if !programsKeys[name] {
+			t.Errorf("HostPrograms.%s (%q) missing from programsKeys", f.Name, name)
+		}
+	}
+}

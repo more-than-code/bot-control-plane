@@ -64,11 +64,11 @@ func TestUpgradeAgentConfirmFlow(t *testing.T) {
 	if len(calls) != 2 || calls[1].Method != http.MethodPost || calls[1].Path != "/v1/hosts/"+uaHost+"/agent-upgrade" || calls[1].Body != `{"version":"0.2.15"}` {
 		t.Fatalf("confirm calls %#v", calls)
 	}
-	// Used once: a second confirm is no longer this server's plan and goes
-	// to the API's confirmations route (which answers not_found).
-	_, _, _ = callVR(t, cs, "confirm", map[string]any{"confirmation_id": id, "idempotency_key": "up-1"})
-	if len(seen()) != 3 || seen()[2].Path != "/v1/confirmations/"+id {
-		t.Fatal("a used plan went to the host again")
+	// Used once: a second confirm is told the plan was used and where the
+	// outcome shows, and calls nothing (DD ez2c).
+	res, text, _ = callVR(t, cs, "confirm", map[string]any{"confirmation_id": id, "idempotency_key": "up-1"})
+	if !res.IsError || text != "conflict: this confirmation was already used; do not confirm again: list_hosts shows agent_upgrade for this host" || len(seen()) != 2 {
+		t.Fatalf("a used plan: %s, %d calls", text, len(seen()))
 	}
 }
 

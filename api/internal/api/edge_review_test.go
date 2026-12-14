@@ -75,8 +75,20 @@ func TestRouteUpstreamBinding(t *testing.T) {
 		catalogImagePutBody(`{"kind":"service","image":"nginx","ports":[{"host":5432,"container":8788}]}`, ""))
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	writeFrame(t, conn, map[string]any{"v": 1, "type": "services", "services": []any{ownedWeb(18788), otherDB}})
-	waitFor(t, func() bool { return countKind(tasks, "edge_apply") == 2 })
-	if cfg := lastConfig(t, tasks); strings.Contains(cfg, "127.0.0.1:5432") || strings.Contains(cfg, "app.example.com") {
+	// An apply already under way may still carry the old route (DD qfgq):
+	// wait for the one that dropped it, and fail if none does.
+	var cfg string
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if countKind(tasks, "edge_apply") >= 2 {
+			if cfg = lastConfig(t, tasks); !strings.Contains(cfg, "app.example.com") {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no apply dropped the route: %s", cfg)
+		}
+	}
+	if strings.Contains(cfg, "127.0.0.1:5432") {
 		t.Fatalf("config reaches a foreign port: %s", cfg)
 	}
 	if st := entryRouteState(t, c, "web"); st["state"] != "pending" {

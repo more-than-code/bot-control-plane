@@ -1,10 +1,13 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const newImageRef = "ghcr.io/example/webadmin@sha256:7ae70445f971af10ef94d07f7f3693d2bd6917c88e60b430a829c731a6cfdba5"
@@ -160,5 +163,31 @@ func TestSetEntryImageKeepsSpec(t *testing.T) {
 	}
 	if fake.v1Count() != before+1 || fake.last().Method != http.MethodGet {
 		t.Fatal("program entry was written")
+	}
+}
+
+// TestCatalogEntryTakesEntry: get_catalog_entry and set_entry_image take
+// entry like the other entry tools; name stays as an alias, and both at
+// once is refused (DD 5jel).
+func TestCatalogEntryTakesEntry(t *testing.T) {
+	fake := &fakeAPI{token: userToken}
+	mcpSrv, _ := newTestServer(t, fake)
+	cs, _ := connectMCP(t, mcpSrv, userToken)
+
+	res := mustCall(t, cs, "get_catalog_entry", map[string]any{"project_id": projectID, "entry": imageEntry})
+	if res.IsError {
+		t.Fatalf("get with entry: %s", textOf(t, res))
+	}
+	assertLast(t, fake, http.MethodGet, "/v1/projects/"+projectID+"/catalog/"+imageEntry, "", "")
+	for _, tool := range []string{"get_catalog_entry", "set_entry_image"} {
+		args := map[string]any{"project_id": projectID, "entry": imageEntry, "name": imageEntry}
+		if tool == "set_entry_image" {
+			args["image"] = "ghcr.io/example/webadmin:1.1"
+			args["idempotency_key"] = "img-both"
+		}
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err == nil && !res.IsError {
+			t.Fatalf("%s accepted entry and name together", tool)
+		}
 	}
 }
