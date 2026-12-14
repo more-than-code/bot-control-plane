@@ -458,7 +458,17 @@ WHERE host_id = $1::uuid AND name = $2
 		return name, nil, nil
 	}
 	item := items[self]
-	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, items, self, row)
+	var keep string
+	err = tx.QueryRow(ctx, `
+SELECT name FROM app.services
+WHERE host_id = $1::uuid AND project_id = $2::uuid AND catalog_entry = $3 AND source = 'owned'
+  AND gone_at IS NULL AND name <> $4
+ORDER BY name LIMIT 1
+`, hostID.String(), projectID.String(), item.Owner.Entry, name).Scan(&keep)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, mapErr(err)
+	}
+	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, keep, items, self, row)
 	if errors.Is(err, store.ErrConflict) {
 		return name, nil, nil
 	}
