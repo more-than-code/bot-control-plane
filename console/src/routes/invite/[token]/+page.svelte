@@ -2,7 +2,7 @@
 	import { enhance } from '$lib/forms';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { Button } from '@more-than-code/product-kit-web/button';
 
 	let { data, form } = $props();

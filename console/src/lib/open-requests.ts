@@ -1,19 +1,20 @@
 /**
- * The signed-in user's open requests (api-v1 v1.33 item 8, spec-agent-usability-1 F2): value, file and connect
- * requests an agent asked for and that still wait. The API sends a handle (the stored SHA-256 of the id), never
+ * The signed-in user's open requests (api-v1 v1.33 item 8, spec-agent-usability-1 F2): value, file, connect and
+ * setup (v1.76) requests an agent asked for and that still wait. The API sends a handle (the stored SHA-256 of the id), never
  * the id, and no reason, value or URL. Each row links to its fill page by `h-<handle>`.
  */
 import { boundedText, isRequestHandle, UUID } from '$lib/request-shape';
 
-export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect'] as const;
+export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup'] as const;
 export type OpenRequestType = (typeof OPEN_REQUEST_TYPES)[number];
 
 export type OpenRequest = {
 	type: OpenRequestType;
 	handle: string;
-	project_id: string;
+	/** Null for a setup request whose project is not created yet. */
+	project_id: string | null;
 	project_name: string;
-	/** `set.KEY`, the file name, or `ghcr.io`. Plain text. */
+	/** `set.KEY`, the file name, `ghcr.io`, or a setup request's host name (empty without a host). Plain text. */
 	subject: string;
 	expires_at: string;
 	created_at: string;
@@ -23,11 +24,11 @@ export type OpenRequest = {
 export const OPEN_REQUESTS_MAX = 60;
 
 export const OPEN_REQUEST_TEXT = {
-	empty: 'No open requests. When an AI agent asks you for a value, a file or a GitHub connection, it shows here until you answer it or it expires.',
+	empty: 'No open requests. When an AI agent asks you for a value, a file, a GitHub connection or a project setup, it shows here until you answer it or it expires.',
 	unexpected: 'The API returned an unexpected response.'
 } as const;
 
-const TYPE_LABELS: Record<OpenRequestType, string> = { value: 'Env value', file: 'File', connect: 'Connect GitHub' };
+const TYPE_LABELS: Record<OpenRequestType, string> = { value: 'Env value', file: 'File', connect: 'Connect GitHub', setup: 'Set up project' };
 
 export function openRequestTypeLabel(type: OpenRequestType): string {
 	return TYPE_LABELS[type];
@@ -35,7 +36,7 @@ export function openRequestTypeLabel(type: OpenRequestType): string {
 
 /** The fill page of a request, by its handle. */
 export function openRequestHref(request: Pick<OpenRequest, 'type' | 'handle'>): string {
-	const base = request.type === 'value' ? '/fill' : request.type === 'file' ? '/fill-file' : '/connect';
+	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup' }[request.type];
 	return `${base}/h-${request.handle}`;
 }
 
@@ -46,12 +47,16 @@ function parseItem(value: unknown): OpenRequest | null {
 	if (typeof type !== 'string' || !(OPEN_REQUEST_TYPES as readonly string[]).includes(type)) return null;
 	const handle = record.handle;
 	if (!isRequestHandle(handle)) return null;
-	const project_id = boundedText(record, 'project_id', 36);
+	// Only a setup request may have no project yet.
+	const noProject = record.project_id == null && type === 'setup';
+	const project_id = noProject ? null : boundedText(record, 'project_id', 36);
 	const project_name = boundedText(record, 'project_name', 200);
 	const subject = boundedText(record, 'subject', 200);
 	const expires_at = boundedText(record, 'expires_at', 64);
 	const created_at = boundedText(record, 'created_at', 64);
-	if (!project_id || !UUID.test(project_id) || project_name == null || !subject || !expires_at || !created_at) return null;
+	if (!noProject && (!project_id || !UUID.test(project_id))) return null;
+	// A setup request without a host has no subject.
+	if (project_name == null || subject == null || (subject === '' && type !== 'setup') || !expires_at || !created_at) return null;
 	if (Number.isNaN(Date.parse(expires_at)) || Number.isNaN(Date.parse(created_at))) return null;
 	return { type: type as OpenRequestType, handle, project_id, project_name, subject, expires_at, created_at };
 }

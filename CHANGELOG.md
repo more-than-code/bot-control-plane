@@ -1,8 +1,25 @@
 # Changelog
 
 ## Unreleased
-- In a resizable drawer (Logs, Deploy, Program, Container, Permissions), Home on the edge handle now makes the drawer narrowest and End widest, the usual rule for a split handle, and the handle shows a tint on hover and focus.
+- When a host refuses a deploy or rollback before running it, the kept plan now stays usable for 30 minutes instead of 5, so there is time to upgrade the agent, change the host's runner.toml or fill in an env value before confirming again.
+- The server's own log lines that name a token, secret or credential (such as `github login refreshed` and `connect github refresh is off`) now read in full in entry logs and the deploy log tail; the agent's log redaction used to cut them and break their JSON. Update any log search on the old wording (`github token refreshed`, `secrets key not configured`, `credential lookup failed`, `token exchange failed`).
+- Readiness now says when a host's allowlist does not include the project, instead of reporting ready while every deploy is refused. In the console, Allow on host opens the host's Policy tab with the project staged; over MCP, `check_readiness` and `host_policy_snippet` give the same link, staging the image too when it is also missing.
+- Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
+- The MCP server's request log line now comes from product-kit, like the API's: it adds `route=/mcp`, logs the HTTP method as sent (it was `other` for an unusual method), and a request whose handler crashed before answering logs `status=500` instead of `aborted=true` (one that crashed after it began answering logs the status it sent, with no marker). `rpc`, `tool` and `client_closed` are unchanged.
+- Agents send you a link instead of written console steps: the MCP instructions point them to `request_env_value`, `request_file` and `connect_registry`, and `list_problems` gives each problem's console link as `console_url`.
+- A deploy still running when `confirm` stops waiting is no longer an error, so agents stop confirming it again and read `deploy_history` instead. A second confirm of an agent upgrade says it was already started.
+- `get_catalog_entry` and `set_entry_image` take `entry` like the other entry tools (`name` still works), and `check_readiness` says what to do for a closed shared network, host networking, or a host without containers.
+- `request_env_value` on a plain key with a value tells the agent to use `update_env_set` instead of sending you to the console.
+
+## v0.2.57 — 2026-12-14
+- Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
+- Before a project has any route, `list_routes` now links the org's Domains page, so an agent can send an org owner or admin straight there to add, verify and assign the project's first domain.
+- Connect GitHub under a container's Image field opens GitHub in a new tab again instead of a "method not allowed" page, and `deploy_entry` now shows why each recent deploy failed before you confirm.
+- The API's request log line now names the matched route under `route` (it was `pattern`), the same line as the other products built on product-kit. Update any log search that filters on `pattern=`.
+- Resizable drawers (Logs, Deploy, Program, Container, Permissions): Home on the edge handle makes the drawer narrowest and End widest, screen readers hear its real width range, and a drag cut short keeps the width it reached.
+- Upgrade bot-agent no longer looks like it runs on an offline host: the console offers it only while the host is online, shows the API's error when the upgrade cannot start, and says "The upgrade did not start" when nothing happens within 30 seconds.
 - Image tag and access lookups refuse a registry whose name points at any private or reserved address, even when it also has public ones, and a few more reserved ranges are refused. Public registries such as Docker Hub and GitHub's work as before.
+- Migration 0046 (setup requests): migrate, then the API. No bot-agent release is needed; hosts stay on bot-agent v0.2.23.
 
 ## v0.2.56 — 2026-12-06
 - The console works on a phone: below 640 px the bell, project switcher, account menu and row menus open as bottom sheets, tables stack into rows with a Sort button, dialogs sit above the keyboard, and buttons and fields are 44 px tall.

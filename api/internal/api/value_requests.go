@@ -147,7 +147,7 @@ func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p pr
 	}
 	// A request that could never be filled is not handed out.
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
@@ -266,7 +266,7 @@ func (s *Server) handleValueRequestFill(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}

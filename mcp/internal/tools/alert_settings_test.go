@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // api-v1 v1.49 item 6 and v1.60: get_alert_settings, set_alert_settings as
@@ -112,7 +114,7 @@ func TestAlertSettingsTools(t *testing.T) {
 
 // TestLocalPlans: 10 pending per caller, a 10-minute TTL, used once.
 func TestLocalPlans(t *testing.T) {
-	store := newLocalPlans[int](10*time.Minute, "test ")
+	store := newLocalPlans[int](10*time.Minute, "test ", "see the outcome")
 	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
 	store.now = func() time.Time { return now }
 	a, b := [32]byte{1}, [32]byte{2}
@@ -133,8 +135,13 @@ func TestLocalPlans(t *testing.T) {
 	if v, found, fail := store.take(a, ids[3], "k"); !found || fail != nil || v != 3 {
 		t.Fatalf("take %v %v %v", v, found, fail)
 	}
-	if _, found, _ := store.take(a, ids[3], "k"); found {
-		t.Fatal("used twice")
+	// A used plan is refused as used, not passed on to the API (DD ez2c).
+	if _, found, fail := store.take(a, ids[3], "k"); !found || fail == nil || !strings.Contains(fail.Content[0].(*mcp.TextContent).Text, "conflict: this confirmation was already used; see the outcome") {
+		t.Fatalf("used twice: %v %v", found, fail)
+	}
+	// A used plan no longer counts toward the caller's cap.
+	if _, _, err := store.add(a, "k", 98); err != nil {
+		t.Fatalf("add after use: %v", err)
 	}
 	now = now.Add(10 * time.Minute)
 	if _, found, fail := store.take(a, ids[4], "k"); !found || fail == nil {

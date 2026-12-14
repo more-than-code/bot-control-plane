@@ -22,6 +22,10 @@ const (
 	maxLocalPlans = 1000
 	// maxLocalPlansPerCaller caps one caller's pending plans in one store.
 	maxLocalPlansPerCaller = 10
+	// maxUsedPerCaller caps the used-plan marks one caller keeps in one
+	// store; the oldest goes first. Marks count toward no other cap, so a
+	// caller who confirms often cannot fill the store (DD kl0j).
+	maxUsedPerCaller = 10
 )
 
 type localPlan[T any] struct {
@@ -31,19 +35,33 @@ type localPlan[T any] struct {
 	value   T
 }
 
+// usedPlan marks a plan confirm already took, until it would have expired,
+// so a second confirm is told so instead of reaching the API (DD ez2c).
+// refused is set when the API refused the action, so nothing started.
+type usedPlan struct {
+	caller  [32]byte
+	expires time.Time
+	at      time.Time
+	refused bool
+}
+
 type localPlans[T any] struct {
 	mu    sync.Mutex
 	plans map[string]localPlan[T]
+	used  map[string]usedPlan
 	now   func() time.Time
 	// ttl is how long a plan waits for confirm.
 	ttl time.Duration
 	// noun names the plans in the refusals ("upgrade " gives "too many
 	// pending upgrade confirmations").
 	noun string
+	// usedHint follows "this confirmation was already used; " and names
+	// where the outcome shows.
+	usedHint string
 }
 
-func newLocalPlans[T any](ttl time.Duration, noun string) *localPlans[T] {
-	return &localPlans[T]{plans: map[string]localPlan[T]{}, now: time.Now, ttl: ttl, noun: noun}
+func newLocalPlans[T any](ttl time.Duration, noun, usedHint string) *localPlans[T] {
+	return &localPlans[T]{plans: map[string]localPlan[T]{}, used: map[string]usedPlan{}, now: time.Now, ttl: ttl, noun: noun, usedHint: usedHint}
 }
 
 // add stores value for caller and key under a new 43-character id (the
@@ -69,6 +87,11 @@ func (s *localPlans[T]) add(caller [32]byte, key string, value T) (string, time.
 			mine++
 		}
 	}
+	for k, v := range s.used {
+		if !now.Before(v.expires) {
+			delete(s.used, k)
+		}
+	}
 	if len(s.plans) >= maxLocalPlans {
 		return "", time.Time{}, fmt.Errorf("too many pending %sconfirmations; try again later", s.noun)
 	}
@@ -82,10 +105,21 @@ func (s *localPlans[T]) add(caller [32]byte, key string, value T) (string, time.
 
 // take returns the plan for id. found is false for an id this store did
 // not issue and for another caller's plan, which is left alone. A key
-// mismatch keeps the plan; an expired plan is dropped.
+// mismatch keeps the plan; an expired plan is dropped; a plan already
+// taken is refused until it would have expired.
 func (s *localPlans[T]) take(caller [32]byte, id, key string) (value T, found bool, fail *mcp.CallToolResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if u, ok := s.used[id]; ok && u.caller == caller {
+		if !s.now().Before(u.expires) {
+			delete(s.used, id)
+			return value, true, toolError("conflict", "this confirmation expired; call the tool again for a new one")
+		}
+		if u.refused {
+			return value, true, toolError("conflict", "this confirmation was refused and nothing started; call the tool again for a new plan")
+		}
+		return value, true, toolError("conflict", "this confirmation was already used; "+s.usedHint)
+	}
 	p, ok := s.plans[id]
 	if !ok || p.caller != caller {
 		return value, false, nil
@@ -93,9 +127,45 @@ func (s *localPlans[T]) take(caller [32]byte, id, key string) (value T, found bo
 	if p.key != key {
 		return value, true, toolError("conflict", "idempotency_key does not match the request that issued this confirmation")
 	}
-	delete(s.plans, id)
 	if !s.now().Before(p.expires) {
+		delete(s.plans, id)
 		return value, true, toolError("conflict", "this confirmation expired; call the tool again for a new one")
 	}
+	delete(s.plans, id)
+	s.markUsed(caller, id, p.expires)
 	return p.value, true, nil
+}
+
+// markUsed records id as used for caller, dropping the caller's oldest
+// marks past maxUsedPerCaller. The caller holds s.mu.
+func (s *localPlans[T]) markUsed(caller [32]byte, id string, expires time.Time) {
+	now := s.now()
+	for {
+		oldest, n := "", 0
+		for k, v := range s.used {
+			if v.caller != caller {
+				continue
+			}
+			n++
+			if oldest == "" || v.at.Before(s.used[oldest].at) {
+				oldest = k
+			}
+		}
+		if n < maxUsedPerCaller {
+			break
+		}
+		delete(s.used, oldest)
+	}
+	s.used[id] = usedPlan{caller: caller, expires: expires, at: now}
+}
+
+// refused marks a used plan whose action the API refused, so a second
+// confirm says nothing started.
+func (s *localPlans[T]) refused(caller [32]byte, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u, ok := s.used[id]; ok && u.caller == caller {
+		u.refused = true
+		s.used[id] = u
+	}
 }

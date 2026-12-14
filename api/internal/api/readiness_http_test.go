@@ -237,7 +237,7 @@ func TestReadinessChecksAndFixes(t *testing.T) {
 	})
 
 	ready, checks, raw := readinessOf(t, f.w, f.owner, project, "web", host)
-	want := "env_sets:missing,env_values:missing,env_refs:missing,env_pairs:ok,files:missing,registry:missing,host_access:ok,host_online:ok,host_images:ok,host_policy:unknown,networks:ok"
+	want := "env_sets:missing,env_values:missing,env_refs:missing,env_pairs:ok,files:missing,registry:missing,host_access:ok,host_online:ok,host_images:ok,host_projects:unknown,host_policy:unknown,networks:ok"
 	if ready || checkNames(checks) != want {
 		t.Fatalf("checks %s ready %v", checkNames(checks), ready)
 	}
@@ -251,12 +251,13 @@ func TestReadinessChecksAndFixes(t *testing.T) {
 		msg string
 		fix fx
 	}{
-		"env_sets":    {"env set gone does not exist", fx{"action": "create_env_set", "set": "gone"}},
-		"env_values":  {"env TOKEN in set app has no value yet; set it in the console", fx{"action": "fill_value", "set": "app", "key": "TOKEN"}},
-		"env_refs":    {"env URL references ${MISSING_KEY}, which is not set for this entry", fx{"action": "fill_value", "set": "app", "key": "MISSING_KEY"}},
-		"files":       {"file missing.txt does not exist", fx{"action": "add_file", "name": "missing.txt"}},
-		"registry":    {"private or missing; connect GitHub", fx{"action": "connect_github", "registry": "ghcr.io"}},
-		"host_policy": {"the host's image allowlist is checked at deploy", fx{"action": "none"}},
+		"env_sets":      {"env set gone does not exist", fx{"action": "create_env_set", "set": "gone"}},
+		"env_values":    {"env TOKEN in set app has no value yet; set it in the console", fx{"action": "fill_value", "set": "app", "key": "TOKEN"}},
+		"env_refs":      {"env URL references ${MISSING_KEY}, which is not set for this entry", fx{"action": "fill_value", "set": "app", "key": "MISSING_KEY"}},
+		"files":         {"file missing.txt does not exist", fx{"action": "add_file", "name": "missing.txt"}},
+		"registry":      {"private or missing; connect GitHub", fx{"action": "connect_github", "registry": "ghcr.io"}},
+		"host_policy":   {"the host's image allowlist is checked at deploy", fx{"action": "none"}},
+		"host_projects": {"the host's project allowlist is checked at deploy", fx{"action": "none"}},
 	}
 	for name, e := range expect {
 		c := findCheck(t, checks, name)
@@ -347,6 +348,25 @@ func TestReadinessChecksAndFixes(t *testing.T) {
 	if _, checks, _ = readinessOf(t, f.w, f.owner, project, "web", host); findCheck(t, checks, "host_policy").Status != "ok" {
 		t.Fatal("a matching pattern should pass")
 	}
+
+	// api-v1 v1.72: a host that reports its projects allowlist makes
+	// host_projects exact; a missing project is a missing check with an
+	// allow_project fix naming the host and the slug.
+	listed := *h.Programs
+	listed.Projects = []string{"other"}
+	setPrograms(t, f.w, f.sc.host.ID, &listed)
+	ready, checks, _ = readinessOf(t, f.w, f.owner, project, "web", host)
+	c = findCheck(t, checks, "host_projects")
+	if ready || c.Status != "missing" || c.Message != "this host does not allow project proj; an org admin allows it on the host's Policy tab" ||
+		c.Fix["action"] != "allow_project" || c.Fix["host_id"] != host || c.Fix["project"] != "proj" {
+		t.Fatalf("project not listed %+v ready %v", c, ready)
+	}
+	listed.Projects = []string{"other", "proj"}
+	setPrograms(t, f.w, f.sc.host.ID, &listed)
+	ready, checks, _ = readinessOf(t, f.w, f.owner, project, "web", host)
+	if c := findCheck(t, checks, "host_projects"); !ready || c.Status != "ok" || c.Message != "pi4 allows project proj" || c.Fix["action"] != "none" {
+		t.Fatalf("project listed %+v ready %v", c, ready)
+	}
 	setPrograms(t, f.w, f.sc.host.ID, h.Programs)
 
 	// No deploy access: host_access missing with grant_deploy_access.
@@ -377,7 +397,7 @@ func TestReadinessAccessRules(t *testing.T) {
 		t.Fatalf("offline %q", c.Message)
 	}
 	// A program skips registry, host_images and networks.
-	if _, checks, _ := readinessOf(t, f.w, f.owner, project, "job", host); checkNames(checks) != "env_sets:ok,env_values:ok,env_refs:ok,env_pairs:ok,files:ok,host_access:ok,host_online:warn,host_policy:unknown" {
+	if _, checks, _ := readinessOf(t, f.w, f.owner, project, "job", host); checkNames(checks) != "env_sets:ok,env_values:ok,env_refs:ok,env_pairs:ok,files:ok,host_access:ok,host_online:warn,host_projects:unknown,host_policy:unknown" {
 		t.Fatalf("program %s", checkNames(checks))
 	}
 	path := "/v1/projects/" + project + "/catalog/web/readiness"

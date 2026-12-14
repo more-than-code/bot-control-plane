@@ -11,6 +11,8 @@ import {
 	imageRegistryHost,
 	registryUsers,
 	usedByText,
+	checkLabel,
+	fixAsk,
 	fixHref,
 	fixLabel,
 	githubFailureCode,
@@ -31,6 +33,7 @@ import { parseRegistry } from '../src/lib/shape.ts';
 import { githubConnectOf } from '../src/lib/actions/image-actions.ts';
 import { githubRefused } from '../src/lib/actions/settings-auto.ts';
 import { githubCallback } from '../src/lib/github-callback-page.ts';
+import { connectGitHubInNewTab, CONNECT_TAB_BLOCKED } from '../src/lib/github-connect-tab.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessList from '../src/routes/projects/[id]/ReadinessList.svelte';
@@ -85,6 +88,22 @@ test('readiness: only allowlisted fields survive, and fixes map to buttons and l
 	assert.equal(fixHref(parsed.checks[2].fix, '/projects/p'), '/hosts/00000000-0000-4000-8000-0000000000aa');
 	assert.equal(fixLabel({ action: 'host_policy_snippet' }), 'Allow on host');
 	assert.equal(fixLabel({ action: 'none' }), null);
+	// api-v1 v1.72: host_projects and allow_project, a link to the host's Policy tab with the project staged.
+	const listed = parseReadiness({
+		ready: false,
+		checks: [
+			{ check: 'host_projects', status: 'missing', message: 'this host does not allow project lab', fix: { action: 'allow_project', host_id: '00000000-0000-4000-8000-0000000000aa', project: 'lab', extra: LEAK } },
+			{ check: 'host_projects', status: 'missing', message: 'bad slug', fix: { action: 'allow_project', host_id: '00000000-0000-4000-8000-0000000000aa', project: 'Lab X' } }
+		]
+	});
+	assert.ok(listed);
+	assert.equal(checkLabel('host_projects'), 'Host projects');
+	assert.deepEqual(listed.checks[0].fix, { action: 'allow_project', host_id: '00000000-0000-4000-8000-0000000000aa', project: 'lab' });
+	assert.deepEqual(listed.checks[1].fix, { action: 'none' });
+	assert.equal(fixLabel(listed.checks[0].fix), 'Allow on host');
+	assert.equal(fixHref(listed.checks[0].fix, '/projects/p'), '/hosts/00000000-0000-4000-8000-0000000000aa?tab=policy&policy.add_project=lab');
+	assert.equal(fixAsk(listed.checks[0].fix, { canAdmin: true, canOrgAdmin: false, githubConnect: false }), "Ask an org admin to allow project lab on the host's Policy tab.");
+	assert.equal(fixAsk(listed.checks[0].fix, { canAdmin: true, canOrgAdmin: true, githubConnect: false }), null);
 	assert.equal(parseReadiness({ ready: true, checks: [{ check: 'mystery', status: 'ok', message: '', fix: {} }] }), null);
 	assert.equal(readinessSummary({ ready: true, checks: [] }).startsWith('Ready'), true);
 });
@@ -600,7 +619,10 @@ describe('rendered readiness, access line and Used by states', () => {
 		assert.match(line({ failed: true }), /Image access could not be checked\./);
 		const form = readFileSync(new URL('../src/routes/projects/[id]/CatalogImageForm.svelte', import.meta.url), 'utf8');
 		assert.match(form, /accessShown \? accessId : null/);
-		assert.match(form, /target="_blank"/);
+		// DD 6he4: no plain form post (the console has no server); the client action runs and a new tab goes to GitHub.
+		assert.equal(/<form[^>]*target="_blank"/.test(form), false);
+		assert.match(form, /connectGitHubInNewTab\(connectAction, postAction\)/);
+		assert.match(form, /if \(connecting\) return;/);
 	});
 
 	test('Used by says usage is unknown when the catalog is incomplete', () => {
@@ -743,4 +765,72 @@ test('the refused badge carries the reasons, organizations first, once each', as
 	} finally {
 		globalThis.fetch = originalFetch;
 	}
+});
+
+describe('Connect GitHub from the Image field (DD 6he4)', () => {
+	const AUTHORIZE = 'https://github.com/login/oauth/authorize?client_id=x&state=s';
+	function fakeTab() {
+		const tab = { opener: {} as unknown, closed: false, location: { href: 'about:blank' }, storage: new Map<string, string>() };
+		return {
+			tab,
+			open: () =>
+				({
+					get opener() {
+						return tab.opener;
+					},
+					set opener(v: unknown) {
+						tab.opener = v;
+					},
+					location: tab.location,
+					close: () => void (tab.closed = true),
+					sessionStorage: { setItem: (k: string, v: string) => void tab.storage.set(k, v) }
+				}) as never
+		};
+	}
+
+	test('runs the client action and sends the new tab to GitHub with the return target', async () => {
+		const store = useSessionStorage(githubReturnItem(PROJECT.id));
+		try {
+			const { tab, open } = fakeTab();
+			const posted: string[] = [];
+			const post = async (action: string) => {
+				posted.push(action);
+				return { type: 'redirect', status: 303, location: AUTHORIZE } as const;
+			};
+			assert.equal(await connectGitHubInNewTab('?tab=catalog&/connectGitHub', post, open), null);
+			assert.deepEqual(posted, ['?tab=catalog&/connectGitHub']);
+			assert.equal(tab.location.href, AUTHORIZE);
+			assert.equal(tab.opener, null);
+			assert.equal(tab.closed, false);
+			assert.equal(tab.storage.get('deploybot.github_return'), store.items.get('deploybot.github_return'));
+		} finally {
+			store.uninstall();
+		}
+	});
+
+	test('closes the tab and shows the refusal, or a plain line for a non-GitHub target', async () => {
+		const refused = fakeTab();
+		const message = await connectGitHubInNewTab('?/connectGitHub', async () => ({ type: 'failure', status: 503, data: { message: 'Connect GitHub is not set up.' } }), refused.open);
+		assert.equal(message, 'Connect GitHub is not set up.');
+		assert.equal(refused.tab.closed, true);
+		const elsewhere = fakeTab();
+		const line = await connectGitHubInNewTab('?/connectGitHub', async () => ({ type: 'redirect', status: 303, location: 'https://evil.example/' }), elsewhere.open);
+		assert.equal(line, 'Could not start Connect GitHub.');
+		assert.equal(elsewhere.tab.location.href, 'about:blank');
+		assert.equal(elsewhere.tab.closed, true);
+	});
+
+	test('a post that throws closes the tab with a plain line', async () => {
+		const thrown = fakeTab();
+		const line = await connectGitHubInNewTab('?/connectGitHub', async () => { throw new Error('network'); }, thrown.open);
+		assert.equal(line, 'Could not start Connect GitHub.');
+		assert.equal(thrown.tab.closed, true);
+	});
+
+	test('a blocked pop-up says so and posts nothing', async () => {
+		let posted = false;
+		const line = await connectGitHubInNewTab('?/connectGitHub', async () => ((posted = true), { type: 'success', status: 200 }), () => null);
+		assert.equal(line, CONNECT_TAB_BLOCKED);
+		assert.equal(posted, false);
+	});
 });

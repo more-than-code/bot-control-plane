@@ -171,11 +171,16 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 	}
 	payload, fail := post(ctx, api, in.createPath(), body)
 	if fail != nil {
-		link := projectSettingsURL(api, in.ProjectID, "env-sets")
-		if in.Entry != "" {
-			link = entryURL(api, in.ProjectID, in.Entry)
+		fixed := in.Key + " already has a value; edit it in the console"
+		if in.Entry == "" {
+			// The API refuses only a plain key with a value (api-v1 v1.33
+			// item 3): the agent changes it itself (DD mdho).
+			if kept := keepFixedMessage(fail, "conflict", fixed); kept != fail {
+				return toolError("conflict", fmt.Sprintf("%s is a plain key with a value: change it with update_env_set (set %s); nothing for the person to do", in.Key, in.Set))
+			}
+			return fail
 		}
-		return keepFixedLinked(fail, "conflict", in.Key+" already has a value; edit it in the console", link)
+		return keepFixedLinked(fail, "conflict", fixed, entryURL(api, in.ProjectID, in.Entry))
 	}
 	created, ok := valueRequestKind.parseCreated(payload)
 	if !ok {
@@ -188,7 +193,7 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 // the request's state and never creates a second request; the set and key
 // must match.
 func requestEnvValueRetry(ctx context.Context, api *apiclient.Client, in requestEnvValueArgs, call requestCall) *mcp.CallToolResult {
-	created, ok := valueRequestKind.decodeState(call.state)
+	created, ok := valueRequestKind.decodeState(api, call.state)
 	if !ok {
 		return badRequest(errors.New("requestState is not one this tool returned"))
 	}

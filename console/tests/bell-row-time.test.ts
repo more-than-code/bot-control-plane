@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { render } from 'svelte/server';
 import type { Notification } from '../src/lib/api-types.ts';
 import { formatWhen } from '../src/lib/format.ts';
 import { RELEASE_DAY, releaseDateOnly, releaseDateTitle, rowTime, rowTitle } from '../src/lib/notifications.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import NotificationsList from '../src/lib/components/NotificationsList.svelte';
+import { bellRows } from '../src/lib/bell-rows.ts';
 
 // DEF-20261124-bell-release-rows-sink-below-today-s-ite-0kny: a release's `at` is only its CHANGELOG date (midnight
 // UTC), so its row shows that date, not an age counted from midnight; and the time stays visible when the detail is
@@ -56,8 +55,8 @@ describe('bell row time', () => {
 	test('the tooltip of a release row is its date only, with no invented clock time', () => {
 		assert.equal(releaseDateTitle(RELEASE), 'Released 24 Nov 2026');
 		assert.equal(releaseDateTitle({ ...RELEASE, at: 'nope' }), undefined);
-		const html = render(NotificationsList, { props: { items: [RELEASE] } }).body;
-		assert.match(html, /<time datetime="2026-11-24T00:00:00Z" title="Released 24 Nov 2026"/);
+		const [row] = bellRows([RELEASE], 'UTC', NOW);
+		assert.deepEqual([row.at, row.timeTitle, row.time], ['2026-11-24T00:00:00Z', 'Released 24 Nov 2026', '24 Nov']);
 	});
 
 	test('other rows keep their age', () => {
@@ -65,24 +64,13 @@ describe('bell row time', () => {
 		assert.equal(rowTime(RESOLVED, NOW), 'resolved 1 h ago');
 	});
 
-	test('the time follows the truncated detail as a sibling, so a long detail cannot hide it', () => {
-		const html = render(NotificationsList, { props: { items: [RELEASE, UPDATE, RESOLVED] } }).body;
-		for (const item of [RELEASE, UPDATE, RESOLVED]) {
-			const row = new RegExp(
-				`<span class="truncate"[^>]*>[^<]*</span> <span aria-hidden="true">·</span><!--\\]--> <time datetime="${item.at}"[^>]*class="shrink-0"`
-			);
-			assert.match(html, row, item.key);
-		}
-		assert.match(html, /class="shrink-0">24 Nov<\/time>/);
-	});
-
-	test('a row without a detail shows the time alone', () => {
-		const html = render(NotificationsList, { props: { items: [{ ...UPDATE, detail: '' }] } }).body;
-		// The component ages from the real clock, so only the shape is fixed here (rowTime pins the text with a fixed now).
-		assert.match(html, /<time datetime="2026-11-24T00:29:00Z"[^>]*class="shrink-0">\d+ (min|h|d) ago<\/time>/);
-		assert.doesNotMatch(html, /aria-hidden="true">·</);
-		// The only truncated text left is the title.
-		assert.equal((html.match(/class="truncate[ "]/g) ?? []).length, 1);
+	test('each row carries its time; a row without a detail has none', () => {
+		// The kit's NotificationsBell puts the time after the truncated detail, so a long detail cannot hide it
+		// (product-kit web/notifications-bell); Deploybot gives each row its time.
+		const rows = bellRows([RELEASE, UPDATE, RESOLVED], 'UTC', NOW);
+		assert.deepEqual(rows.map((r) => r.time), ['24 Nov', '2 h ago', 'resolved 1 h ago']);
+		assert.deepEqual(rows.map((r) => r.at), [RELEASE.at, UPDATE.at, RESOLVED.at]);
+		assert.equal(bellRows([{ ...UPDATE, detail: '' }], 'UTC', NOW)[0].detail, undefined);
 	});
 });
 
@@ -93,10 +81,9 @@ describe('bell release row with a first-served time', () => {
 		const served = { ...RELEASE, at: '2026-11-24T01:24:00Z', date_only: false };
 		assert.equal(rowTime(served, NOW), '1 h ago');
 		assert.equal(rowTitle(served, 'UTC'), formatWhen(served.at, 'UTC'));
-		const html = render(NotificationsList, { props: { items: [served] } }).body;
-		const tip = html.match(/<time datetime="2026-11-24T01:24:00Z" title="([^"]*)"/)?.[1];
-		assert.ok(tip && tip.includes('2026') && !tip.startsWith('Released'), String(tip));
-		assert.match(html, /class="shrink-0">\d+ (min|h|d) ago<\/time>/);
+		const [row] = bellRows([served], 'UTC', NOW);
+		assert.equal(row.time, '1 h ago');
+		assert.ok(row.timeTitle && row.timeTitle.includes('2026') && !row.timeTitle.startsWith('Released'), String(row.timeTitle));
 		// A clock ahead of the server's shows "just now", not a negative age.
 		assert.equal(rowTime({ ...served, at: '2026-11-24T02:35:00Z' }, NOW), 'just now');
 	});

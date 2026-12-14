@@ -453,11 +453,15 @@ func TestOwnedReportNeverMovesRows(t *testing.T) {
 	if !sameID(web.ProjectID, one.ID) {
 		t.Fatalf("first owner %+v", web)
 	}
-	// The same name owned by the other project: the row stays one's.
+	// The same name owned by the other project: the row stays one's, and
+	// two's row is stored as <slug>-<entry> (api-v1 v1.73), no conflict.
 	report("a2two")
 	items, _ = mem.ListServices(ctx, host.ID, nil, at)
 	if got := findService(t, items, "web"); !sameID(got.ProjectID, one.ID) || got.Source != "owned" {
 		t.Fatalf("takeover %+v", got)
+	}
+	if got := findService(t, items, "a2two-web"); !sameID(got.ProjectID, two.ID) || got.CatalogEntry == nil || *got.CatalogEntry != "web" {
+		t.Fatalf("two's row %+v", got)
 	}
 	// An org-level row with an entry's name is not claimed either.
 	mem.PutDiscovered(host.ID, "sshd", "process", nil, nil, at)
@@ -481,7 +485,7 @@ func TestOwnedReportNeverMovesRows(t *testing.T) {
 			}
 		}
 	}
-	if conflicts != 2 {
+	if conflicts != 1 {
 		t.Fatalf("conflict audits %d", conflicts)
 	}
 }

@@ -41,6 +41,7 @@ func restorePhase1Schema(t *testing.T, ctx context.Context, url string) {
 	stmts = append(stmts,
 		`ALTER TABLE app.hosts ADD COLUMN project_id uuid REFERENCES app.projects (id)`,
 		fillHostMirrorSQL,
+		renameMirrorDuplicatesSQL,
 		`ALTER TABLE app.hosts ADD CONSTRAINT hosts_project_name_unique UNIQUE (project_id, name)`,
 		`DELETE FROM app.schema_migrations WHERE name = '0016_orgs_phase2.sql'`,
 	)
@@ -66,6 +67,23 @@ func restorePhase1Schema(t *testing.T, ctx context.Context, url string) {
 		t.Fatal(err)
 	}
 }
+
+// renameMirrorDuplicatesSQL renames hosts that the mirror put in one
+// project under one name, so hosts_project_name_unique can come back. A real
+// phase 1 database never holds such rows; on the shared test database other
+// tests leave them (a revoked and a live host of the same name, DD luz9).
+// The live host, then the first enrolled, keeps the name.
+const renameMirrorDuplicatesSQL = `
+UPDATE app.hosts AS h
+SET name = left(h.name, 50) || '-' || left(replace(h.id::text, '-', ''), 12)
+FROM (
+    SELECT id, row_number() OVER (
+        PARTITION BY project_id, name ORDER BY (revoked_at IS NULL) DESC, enrolled_at, id
+    ) AS n
+    FROM app.hosts
+    WHERE project_id IS NOT NULL
+) AS dup
+WHERE h.id = dup.id AND dup.n > 1`
 
 // fillHostMirrorSQL sets a NULL hosts.project_id the way the v1.24 API did
 // at enrolment (review A6): the project with deploy access granted first,
