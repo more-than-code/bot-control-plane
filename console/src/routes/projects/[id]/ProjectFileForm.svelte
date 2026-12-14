@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$lib/forms';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import Textarea from '$lib/components/Textarea.svelte';
+	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import { settleFileSave } from '$lib/secret-field';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
@@ -64,6 +64,7 @@
 			name="content"
 			bind:value={fileContent}
 			rows={6}
+			class="field-sizing-fixed"
 			spellcheck="false"
 			autocomplete="off"
 			aria-label="File content"

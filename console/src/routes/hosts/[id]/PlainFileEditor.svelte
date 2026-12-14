@@ -6,7 +6,7 @@
 	import Save from '@lucide/svelte/icons/save';
 	import { untrack } from 'svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import Textarea from '$lib/components/Textarea.svelte';
+	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import { hasManagedUrl, hostFileHref, insertManagedUrl, plainSaveAllowed, unsavedLeave, versionText } from '$lib/host-files';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -147,7 +147,7 @@
 	<Textarea
 		id="host-file-content"
 		name="content"
-		class="min-h-72 font-mono text-xs"
+		class="field-sizing-fixed min-h-72 font-mono text-xs"
 		spellcheck={false}
 		autocomplete="off"
 		bind:value={draft}

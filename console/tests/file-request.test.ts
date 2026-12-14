@@ -321,7 +321,7 @@ describe('file request fill page', () => {
 		assert.match(html, /<div id="fill-error">/);
 		// Before any save the textarea is not marked.
 		const fresh = htmlOf(data(await load(fillEvent() as never)));
-		assert.equal(/<textarea[^>]*aria-invalid/.test(fresh), false);
+		assert.equal(/<textarea[^>]*aria-invalid=/.test(fresh), false); // the kit class names hold aria-invalid: variants
 		const closedHtml = htmlOf(data(await load(fillEvent() as never)), { message: 'this request was already used', closed: true });
 		assert.equal(closedHtml.includes('<form'), false);
 		assert.equal(closedHtml.includes('Note from the agent'), false);
