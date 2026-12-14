@@ -184,7 +184,7 @@ Recorded while building (2026-12-05); none changes what Joe approved.
 
 ## Amendment B (2026-12-14, DD hdf3, api-v1 v1.80): an IPv6 /64 counts as one address
 
-Waits for Joe's approval: it changes the v1.70 limit in api-v1 item 4.
+Approved by Joe 2026-12-14 ("Approve as written"). It changes the v1.70 limit in api-v1 item 4.
 
 Problem: the per-address limit compares `remote_addr` for equality (A2). One holder of an IPv6 /64 has 2^64 addresses, so it can open 5 requests from each of 40 addresses, fill the 200-pending cap and block approval enrol for everyone for up to 15 minutes.
 
