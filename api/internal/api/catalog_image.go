@@ -2550,6 +2550,11 @@ func (s *Server) recordImageDeny(ctx context.Context, p principal, projectID uui
 	if host.Name != "" {
 		detail["host"] = host.Name
 	}
+	// api-v1 v1.75: a policy refusal names the runner.toml it was refused
+	// under, so readiness can tell when the host's policy has changed.
+	if msg == agentws.PolicyDenied && hostPolicyHash(host) != "" {
+		detail["policy_hash"] = hostPolicyHash(host)
+	}
 	if redact {
 		detail = redactDetail(detail, forms)
 	}
