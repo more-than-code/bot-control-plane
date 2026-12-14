@@ -599,14 +599,14 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 			if reason == "" {
 				reason = got.msg
 			}
-			s.auditImageDeny(ctx, p, projectID, host, entry.Name, action, got.code, reason, forms)
+			s.recordImageDeny(ctx, p, projectID, host, entry.Name, action, got.code, reason, got.cause, forms, true)
 			// A deploy or rollback the host refused stays in history as
 			// refused (api-v1 v1.47 item 2). A failed write keeps the row in
 			// flight for the sweep and sends no ack (api-v1 v1.50 item 9).
 			if (action == "deploy" || action == "rollback") && hostRejection(got.code) && !got.maybeSent {
 				err := s.settle(func(c context.Context) error {
 					_, ferr := s.Store.FinishImageDeployWith(c, opID, store.DeployFinish{
-						Outcome: "refused", Reason: refusedReason(got.code, reason), At: s.now(),
+						Outcome: "refused", Reason: refusedReason(got.code, historyReason(got, reason)), At: s.now(),
 					})
 					return ferr
 				})
@@ -1837,6 +1837,9 @@ type imageCall struct {
 	// maybeSent: the host became unavailable after the frame may have
 	// been sent, so the task may have run. Such a row is not refused.
 	maybeSent bool
+	// cause is the agent's policy_denied cause (agent-protocol v1.33); the
+	// audit keeps reason PolicyDenied and stores the cause beside it.
+	cause string
 }
 
 func takeImage(action string, res agentws.LiveResult, err error, forms []secretForm) imageCall {
@@ -1897,6 +1900,10 @@ func takeDeploy(res agentws.LiveResult, err error, forms []secretForm) imageCall
 			// Say what the code means, with the field when the agent named it.
 			msg := specRefused(call.Field)
 			return imageCall{request: true, code: call.Code, msg: msg, reason: msg, maybeSent: call.MaybeSent}
+		}
+		if call.Agent == "policy_denied" && call.Cause != "" {
+			// Say which host check refused it, with the step that fixes it.
+			return imageCall{request: true, code: call.Code, msg: agentws.PolicyCauseMessage(call.Cause), reason: agentws.PolicyDenied, maybeSent: call.MaybeSent, cause: call.Cause}
 		}
 		return requestCall(call, forms)
 	}
@@ -2511,7 +2518,7 @@ func (s *Server) auditTaskBuildErr(ctx context.Context, p principal, projectID u
 	call := refCall(err)
 	switch {
 	case call != nil: // a bad ${KEY} reference; refCall built the answer
-		s.recordImageDeny(ctx, p, projectID, host, entry, action, call.Code, call.Msg, nil, false)
+		s.recordImageDeny(ctx, p, projectID, host, entry, action, call.Code, call.Msg, "", nil, false)
 	case errors.Is(err, errDecrypt):
 		s.auditImageDeny(ctx, p, projectID, host, entry, action, "error", "decrypt failed", nil)
 	case errors.Is(err, errSecretsKey):
@@ -2520,14 +2527,26 @@ func (s *Server) auditTaskBuildErr(ctx context.Context, p principal, projectID u
 }
 
 func (s *Server) auditImageDeny(ctx context.Context, p principal, projectID uuid.UUID, host store.Host, entry, action, code, msg string, forms []secretForm) {
-	s.recordImageDeny(ctx, p, projectID, host, entry, action, code, msg, forms, true)
+	s.recordImageDeny(ctx, p, projectID, host, entry, action, code, msg, "", forms, true)
+}
+
+// historyReason is the deploy history's refused reason: the cause's
+// sentence for a policy refusal that named one (agent-protocol v1.33),
+// else the audit reason.
+func historyReason(got imageCall, reason string) string {
+	if got.cause != "" {
+		return agentws.PolicyCauseMessage(got.cause)
+	}
+	return reason
 }
 
 // recordImageDeny writes one deny row. With redact false the reason is
 // stored as given: only for a RefError message, which is built from
 // validated key names and fixed text. RedactCmdline would otherwise read a
 // key such as SECRET_URL followed by a word as a secret pair.
-func (s *Server) recordImageDeny(ctx context.Context, p principal, projectID uuid.UUID, host store.Host, entry, action, code, msg string, forms []secretForm, redact bool) {
+// cause is the agent's policy_denied cause (agent-protocol v1.33), already
+// checked by agentws.RejectCause, or "".
+func (s *Server) recordImageDeny(ctx context.Context, p principal, projectID uuid.UUID, host store.Host, entry, action, code, msg, cause string, forms []secretForm, redact bool) {
 	name := catalogActionName(action)
 	if name == "" {
 		return
@@ -2545,6 +2564,9 @@ func (s *Server) recordImageDeny(ctx context.Context, p principal, projectID uui
 	// under, so readiness can tell when the host's policy has changed.
 	if msg == agentws.PolicyDenied && hostPolicyHash(host) != "" {
 		detail["policy_hash"] = hostPolicyHash(host)
+	}
+	if msg == agentws.PolicyDenied && cause != "" {
+		detail["cause"] = cause
 	}
 	if redact {
 		detail = redactDetail(detail, forms)
