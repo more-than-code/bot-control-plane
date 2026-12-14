@@ -9,7 +9,7 @@ func TestOwnedFallbackName(t *testing.T) {
 	str := func(s string) *string { return &s }
 	items := []Discovered{
 		{Name: "serve", Owner: &DiscoveredOwner{Kind: "image", Project: "a", Entry: "serve"}},
-		{Name: "serve-2", Owner: &DiscoveredOwner{Kind: "image", Project: "b", Entry: "serve"}},
+		{Name: "serve-2", Kind: "container", ContainerName: str("b-serve"), Owner: &DiscoveredOwner{Kind: "image", Project: "b", Entry: "serve"}},
 		{Name: "b-serve-3", Kind: "container"},
 	}
 	rows := map[string]*FallbackRow{}
@@ -22,6 +22,8 @@ func TestOwnedFallbackName(t *testing.T) {
 		{"free", nil, "b-serve"},
 		{"own row for the entry", map[string]*FallbackRow{"b-serve": {Source: "owned", Same: true, CatalogEntry: str("serve")}}, "b-serve"},
 		{"own row whose ownership ended", map[string]*FallbackRow{"b-serve": {Source: "discovered", Same: true}}, "b-serve"},
+		{"own row, ownership ended, same container", map[string]*FallbackRow{"b-serve": {Source: "discovered", Same: true, Kind: "container", Container: str("b-serve")}}, "b-serve"},
+		{"own row, ownership ended, another container", map[string]*FallbackRow{"b-serve": {Source: "discovered", Same: true, Kind: "container", Container: str("other")}}, "b-serve-2"},
 		{"org-level row: v1.69 decides", map[string]*FallbackRow{"b-serve": {Source: "discovered", OrgLevel: true}}, "b-serve"},
 		{"own row of another entry", map[string]*FallbackRow{"b-serve": {Source: "owned", Same: true, CatalogEntry: str("b-serve")}}, "b-serve-2"},
 		{"another project's row, then reported name", map[string]*FallbackRow{"b-serve": {Source: "owned"}, "b-serve-2": {Source: "declared", Same: true}}, "b-serve-4"},
