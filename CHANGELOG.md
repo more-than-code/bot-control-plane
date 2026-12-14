@@ -26,6 +26,7 @@
 - Links from agents say when they cannot be used: an env-key link names a key that is gone or an action that is not offered (and no longer puts focus on Reveal once), an Assign link whose domain, project or name no longer fits says so, and a link to an admin-only tab (host Policy, project Settings, org Hosts and Settings) says who can use it. A tap outside the Assign dialog no longer drops the rows you typed.
 - After a successful agent upgrade a toast says the new version is running, so the message no longer vanishes when the page reloads.
 - Setup requests: Decline waits while an approval of the same request runs, each step's result is kept as soon as it runs (so a retry never tries to create the project twice), and the Done page links to the new project and the host.
+- The server takes go-jose v4.1.6 (through product-kit server v0.17.0) for three published advisories in the library that checks Google sign-in tokens. Request log lines now show an HTTP method that net/http does not name as `other`.
 - Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
 
 ## v0.2.57 — 2026-12-14
