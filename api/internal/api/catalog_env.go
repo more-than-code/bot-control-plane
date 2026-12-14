@@ -168,7 +168,7 @@ func (s *Server) handleEnvSetPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
@@ -330,7 +330,7 @@ func (s *Server) handleEnvKeyPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
@@ -452,7 +452,7 @@ func (s *Server) handleEnvKeyReveal(w http.ResponseWriter, r *http.Request) {
 // item 3), for a shared or a private set.
 func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, id uuid.UUID, name, key string) {
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
@@ -574,7 +574,7 @@ func (s *Server) handleEnvKeysSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
@@ -706,7 +706,7 @@ func (s *Server) handleRegistryPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
@@ -845,7 +845,7 @@ func credentialOK(v string, max int) bool {
 func (s *Server) secretWriteErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errSecretsKey):
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 	case errors.Is(err, errDecrypt):
 		s.logger().Error("decrypt failed")
@@ -906,7 +906,7 @@ func (s *Server) withPreviews(w http.ResponseWriter, r *http.Request, projectID 
 		return set, true
 	}
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return store.EnvSet{}, false
 	}

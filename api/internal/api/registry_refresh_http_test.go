@@ -483,7 +483,7 @@ func TestGitHubRefreshOnUse(t *testing.T) {
 	if _, _, n := rf.gh.state(); n != 1 {
 		t.Fatalf("refreshed again with a new token: %d", n)
 	}
-	if !strings.Contains(rf.log.String(), `msg="github token refreshed" project_id=`+rf.project+` host=ghcr.io`) {
+	if !strings.Contains(rf.log.String(), `msg="github login refreshed" project_id=`+rf.project+` host=ghcr.io`) {
 		t.Fatal("no refresh Info line")
 	}
 	rf.assertNoTokens(t)
