@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The bell's agent upgrade problem now opens the host with its Agent row in view, instead of the top of the page. On a phone, opening a cut name or image shows Copy on the same line as one-line text.
 - The Allow access page for an agent now shows a card: who is asking, a clear warning for an unverified app, where you go back to, and who you're signed in as, with full-width Allow and Deny on a phone. An expired request says so with a link back to your projects.
 - Right after an agent upgrade, a host's edge and its routes no longer show error for up to 5 minutes: while the host is busy finishing the upgrade the edge shows pending with the reason, and the API sends the config again within seconds. The previous config kept serving the whole time.
 - After a host's root allows an image and restarts bot-agent, Refresh under Readiness no longer keeps saying the host does not allow it; Allow on host gives the exact check and restart commands.
