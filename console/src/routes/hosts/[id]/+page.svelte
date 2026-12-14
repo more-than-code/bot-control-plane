@@ -100,7 +100,7 @@
 	{/if}
 	<Tabs label="Host sections" current={data.tab} items={tabs} />
 	{#if refusedNote}
-		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
+		<div class="my-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}
 
 	{#if data.tab === 'overview'}
