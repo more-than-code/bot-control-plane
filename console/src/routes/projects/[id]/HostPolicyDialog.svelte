@@ -70,7 +70,7 @@
 				<CommandBlock command={snippet.toml} label="Copy runner.toml lines" ariaLabel="runner.toml lines" />
 				<p class="text-sm">Then check the file and restart the agent, which reads it only when it starts:</p>
 				<CommandBlock command={RESTART_COMMANDS} label="Copy check and restart commands" ariaLabel="Check and restart commands" />
-				<p class="text-sm">Then press Refresh under Readiness.</p>
+				<p class="text-sm">Then press Check readiness again (the refresh icon under Readiness).</p>
 				<p class="text-sm">Or, on a host with no policy yet:</p>
 				<CommandBlock command={snippet.command} label="Copy install command" ariaLabel="Install command" />
 				{#if snippet.note}
