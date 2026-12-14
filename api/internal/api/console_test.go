@@ -507,3 +507,21 @@ func TestSafeNext(t *testing.T) {
 		}
 	}
 }
+
+// DD tb70: a setup request's approve and decline take the console's CSRF
+// check like every cookie write; without it the route never runs.
+func TestConsoleCSRFSetupRequest(t *testing.T) {
+	k := newConsoleKit(t, true)
+	_, tok := k.session(store.KindConsole)
+	id := strings.Repeat("A", 43)
+	for _, action := range []string{"approve", "decline"} {
+		target := "/v1/setup-requests/" + id + "/" + action
+		if rec := k.do("POST", target, `{"steps":[]}`, withHeader("Origin", testConsoleOrigin), withCookie(sessionCookie, tok)); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s without the header: %d %s", action, rec.Code, rec.Body.String())
+		}
+		// With it, the route runs (and finds no such request).
+		if rec := k.do("POST", target, `{"steps":[]}`, csrfOK(), withCookie(sessionCookie, tok)); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s with the header: %d %s", action, rec.Code, rec.Body.String())
+		}
+	}
+}

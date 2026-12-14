@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -377,5 +378,65 @@ func TestSetupRequestPolicyAddOnly(t *testing.T) {
 		if widePattern(p) != wide {
 			t.Fatalf("widePattern(%s) = %v", p, !wide)
 		}
+	}
+}
+
+// DD tb70: Decline while an approval of the same request runs answers
+// conflict, so the request never reads declined after its steps ran.
+func TestSetupRequestDeclineWhileApproving(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase))
+	id, _ := c.create(t, c.agentTok, c.fullBody())
+	hash, _ := requestHash(id, false)
+	if !c.w.srv.setupRuns.begin(hash) {
+		t.Fatal("begin")
+	}
+	c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/decline", "", http.StatusConflict, "conflict")
+	c.w.srv.setupRuns.end(hash)
+	if got := objectPayload(t, c.call(t, c.agentTok, http.MethodGet, "/v1/setup-requests/"+id, "", http.StatusOK, "ok")); got["state"] != "pending" {
+		t.Fatalf("state %v", got["state"])
+	}
+	// Once the approval is over, Decline works.
+	c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/decline", "", http.StatusOK, "ok")
+}
+
+// failSaveStore fails SaveSetupRequest from its failFrom-th call on.
+type failSaveStore struct {
+	store.Store
+	calls, failFrom int
+}
+
+func (f *failSaveStore) SaveSetupRequest(ctx context.Context, hash []byte, userID uuid.UUID, projectID uuid.UUID, steps []store.SetupStep, approved bool, at time.Time) error {
+	f.calls++
+	if f.calls >= f.failFrom {
+		return errors.New("save failed")
+	}
+	return f.Store.SaveSetupRequest(ctx, hash, userID, projectID, steps, approved, at)
+}
+
+// DD tb70: each step's result is kept as it runs, so a save that fails
+// later does not lose a created project, and a retry does not try to
+// create it again (the slug would be taken).
+func TestSetupRequestKeepsStepResults(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase))
+	id, _ := c.create(t, c.agentTok, c.fullBody())
+	wrapped := &failSaveStore{Store: c.w.srv.Store, failFrom: 2}
+	c.w.srv.Store = wrapped
+	status, _ := c.w.do(c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(allSetupSteps...))
+	if status == http.StatusOK {
+		t.Fatal("approve answered ok although a save failed")
+	}
+	c.w.srv.Store = wrapped.Store
+	got := objectPayload(t, c.call(t, c.agentTok, http.MethodGet, "/v1/setup-requests/"+id, "", http.StatusOK, "ok"))
+	if s := stepStates(t, got); !strings.HasPrefix(s, "create_project=done") || got["project_id"] == nil || got["state"] != "pending" {
+		t.Fatalf("after failed save %s %v", s, got)
+	}
+	// The retry runs the rest and does not create the project again. The
+	// access grant ran before the failed save, so it now reads already.
+	got = objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(allSetupSteps...), http.StatusOK, "ok"))
+	if s := stepStates(t, got); s != "create_project=done host_access=already domain=done host_policy=done" || got["state"] != "approved" {
+		t.Fatalf("retry %s %v", s, got)
+	}
+	if rows := auditsOf(c.hfCast, audit.ActionProjectCreate); len(rows) != 1 {
+		t.Fatalf("project created %d times", len(rows))
 	}
 }
