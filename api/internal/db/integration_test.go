@@ -130,6 +130,7 @@ TRUNCATE TABLE
     app.host_alert_settings,
     app.enroll_requests,
     app.setup_requests,
+    app.env_retired_values,
     app.hosts,
     app.project_members,
     app.sessions,

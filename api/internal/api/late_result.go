@@ -113,7 +113,7 @@ func (s *Server) lateForms(ctx context.Context, task store.DeployTask) (forms []
 			return nil, false
 		}
 	}
-	forms, failed := s.redactValuesCheck(ctx, task.ProjectID, img)
+	forms, failed := s.redactValuesCheck(ctx, task.ProjectID, entry.ID, img)
 	return forms, !failed
 }
 

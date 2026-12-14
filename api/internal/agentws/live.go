@@ -109,7 +109,7 @@ type DeployHook func(ctx context.Context, projectID, entryID uuid.UUID, entry st
 // TailHook redacts an auto action's log lines with the entry's secret
 // values and caps them for storage (api-v1 v1.68 item 2). ok false means a
 // secret could not be opened: the lines are then not stored.
-type TailHook func(ctx context.Context, projectID uuid.UUID, img catalog.Image, lines []string) (tail []string, ok bool)
+type TailHook func(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image, lines []string) (tail []string, ok bool)
 
 // SetTailHook sets the function that prepares auto action lines for storage.
 // Without one, lines are not stored.
@@ -120,7 +120,7 @@ func (h *Hub) SetTailHook(fn TailHook) {
 }
 
 // autoTail is the stored tail of an auto action, or nil.
-func (h *Hub) autoTail(ctx context.Context, projectID uuid.UUID, img catalog.Image, lines []string) []string {
+func (h *Hub) autoTail(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image, lines []string) []string {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -130,7 +130,7 @@ func (h *Hub) autoTail(ctx context.Context, projectID uuid.UUID, img catalog.Ima
 	if fn == nil {
 		return nil
 	}
-	tail, ok := fn(ctx, projectID, img, lines)
+	tail, ok := fn(ctx, projectID, entryID, img, lines)
 	if !ok {
 		return nil
 	}
