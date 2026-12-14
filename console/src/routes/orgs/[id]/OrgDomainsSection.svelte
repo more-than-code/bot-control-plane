@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { applyAction, enhance } from '$lib/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidateAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import Globe from '@lucide/svelte/icons/globe';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import FormDialog from '$lib/components/FormDialog.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { OrgDomain, Project } from '$lib/api-types';
-	import { assignmentText, domainStatusBadge, type DomainPlan } from '$lib/edge-routes';
+	import { assignLinkProblem, assignmentText, domainStatusBadge, withoutAssignLink, type DomainPlan } from '$lib/edge-routes';
 	import { toastDomainVerified } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
@@ -49,6 +49,17 @@
 		/** The domain a Verify just verified: shown as verified until the list is read again. */
 		verifiedId?: string | null;
 	} = $props();
+
+	// An Assign link that fits no domain row opens nothing, so this section says why (read once: the link then
+	// leaves the URL). One for a domain that is gone is stripped here; the domain's own dialog strips the rest.
+	const linkProblem = untrack(() => assignLinkProblem(page.url.searchParams, domains, projects.map((project) => project.id)));
+	onMount(() => {
+		const id = page.url.searchParams.get('domains.assign');
+		if (id == null || message || domains.some((domain) => domain.id === id)) return;
+		// A macrotask, so the router has started when this runs during hydration.
+		const timer = setTimeout(() => replaceState(withoutAssignLink(new URL(location.href)), page.state));
+		return () => clearTimeout(timer);
+	});
 
 	/** `delete:<id>` while that post runs. */
 	let pending = $state<string | null>(null);
@@ -193,6 +204,11 @@
 		</Card.Action>
 	</Card.Header>
 	<Card.Content class="grid gap-4">
+		{#if linkProblem && !message}
+			<div class="max-w-full min-w-0 break-words" data-assign-link-problem>
+				<Notice tone="info">{linkProblem}</Notice>
+			</div>
+		{/if}
 		{#if message}
 			<Notice tone="error">{message}</Notice>
 		{:else if domains.length === 0}

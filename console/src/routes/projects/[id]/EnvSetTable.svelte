@@ -14,7 +14,8 @@
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { EnvSet, EnvSetKey } from '$lib/api-types';
 	import { COPY_FAILED_NOTE } from '$lib/copy-failure';
-	import { envKeyLink, envRowActions } from '$lib/env-generate';
+	import { envKeyLink, envLinkNote, envRowActions } from '$lib/env-generate';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -122,8 +123,10 @@
 	// Collapse hides the table. It does not clear an edit in progress.
 	let panel = $state(initialEnvSetPanel());
 
-	// An agent's deep link (api-v1 v1.54: env.set, env.key, env.do) opens this set and focuses that row's Reveal once
-	// or Regenerate button. It never presses it: the person does. Read once, when the table mounts.
+	// An agent's deep link (api-v1 v1.54: env.set, env.key, env.do) opens this set and says which row and button to
+	// use, or why the link's key or action is not available. It never presses a button and never focuses one (a
+	// stray Enter on Reveal once would use up the only reveal): focus goes to the note. Read once, when the table mounts.
+	let linkNote = $state<{ tone: 'info' | 'error'; text: string } | null>(null);
 	let linkFollowed = false;
 	$effect(() => {
 		if (linkFollowed) return;
@@ -133,12 +136,16 @@
 		if (!link || link.set !== untrack(() => set.name)) return;
 		untrack(() => {
 			panel = { ...panel, open: true };
+			linkNote = envLinkNote(link, set.keys);
 		});
-		void tick().then(() => {
-			const button = document.getElementById(domId(link.action, link.key)) ?? document.getElementById(domId('edit', link.key));
-			button?.scrollIntoView({ block: 'center' });
-			button?.focus();
-		});
+		// A macrotask: on a first load the router resets focus once it has started, after this effect.
+		void tick().then(() =>
+			setTimeout(() => {
+				const note = document.getElementById(domId('link'));
+				note?.scrollIntoView({ block: 'center' });
+				note?.focus();
+			})
+		);
 	});
 	// One row at a time is in edit state; Edit on another row replaces it.
 	let edit = $state<RowEdit>(null);
@@ -292,6 +299,11 @@
 		</div>
 	</div>
 	<p id={domId('status')} role="status" tabindex="-1" class={statusNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{statusNote}</p>
+	{#if linkNote}
+		<div id={domId('link')} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring" data-env-link>
+			<Notice tone={linkNote.tone}>{linkNote.text}</Notice>
+		</div>
+	{/if}
 	<!-- Below sm each key is a stacked row with a Sort button: the key, its value and kind, the actions (spec-console-phone §3.3). -->
 	<div id={tableId} class="grid gap-3" hidden={!panel.open}>
 		<DataTable rows={set.keys} columns={ENV_COLUMNS} label="{set.name} variables" empty="No keys." rowKey={(item) => item.key} bind:sort>
