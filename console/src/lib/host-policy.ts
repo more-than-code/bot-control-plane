@@ -97,35 +97,69 @@ export function projectProblem(value: string, current: readonly string[]): strin
 	return null;
 }
 
+/** The deep link's params, all starting `policy.`. */
+const LINK_PREFIX = 'policy.';
+/** A link value shown back to the person is cut to this many characters. */
+const LINK_VALUE_SHOWN = 100;
+
+/** The link's `policy.*` params as a query string, '' when it has none: a change of it is a new link. */
+export function policyLinkQuery(params: URLSearchParams): string {
+	const out = new URLSearchParams();
+	for (const [key, value] of params) if (key.startsWith(LINK_PREFIX)) out.append(key, value);
+	return out.toString();
+}
+
+/** The URL without the link's `policy.*` params, so a reload or a later policy read does not stage it again. */
+export function withoutPolicyLink(url: URL): URL {
+	const next = new URL(url);
+	for (const key of [...next.searchParams.keys()]) if (key.startsWith(LINK_PREFIX)) next.searchParams.delete(key);
+	return next;
+}
+
+function shown(value: string): string {
+	return value.length > LINK_VALUE_SHOWN ? `${value.slice(0, LINK_VALUE_SHOWN)}…` : value;
+}
+
 /**
  * The change a deep link stages on top of the host's values: `policy.edge=on|off`, then each valid
- * `policy.add_image` and `policy.add_project` not already present. Invalid or repeated values are dropped and
- * counted, so the tab can say so. The link never applies anything.
+ * `policy.add_image` and `policy.add_project` not already present. `dropped` names the values that are not valid
+ * (cut to 100 characters) and `already` what the host already has, so the tab can say why nothing was staged.
+ * The link never applies anything.
  */
-export function stagedFromUrl(params: URLSearchParams, base: PolicyValues): { values: PolicyValues; dropped: number } {
+export function stagedFromUrl(params: URLSearchParams, base: PolicyValues): { values: PolicyValues; dropped: string[]; already: string[] } {
 	const values: PolicyValues = { edge: base.edge, images: [...base.images], projects: [...base.projects] };
-	let dropped = 0;
+	const dropped: string[] = [];
+	const already: string[] = [];
 	const edge = params.get('policy.edge');
-	if (edge === 'on') values.edge = true;
-	else if (edge === 'off') values.edge = false;
-	else if (edge != null) dropped++;
+	if (edge === 'on' || edge === 'off') {
+		values.edge = edge === 'on';
+		if (values.edge === base.edge) already.push(`the edge is ${edge}`);
+	} else if (edge != null) dropped.push(`policy.edge=${shown(edge)}`);
 	for (const raw of params.getAll('policy.add_image').slice(0, POLICY_MAX_IMAGES)) {
 		const value = raw.trim();
+		if (base.images.includes(value)) {
+			if (!already.includes(`images ${value} are allowed`)) already.push(`images ${value} are allowed`);
+			continue;
+		}
 		if (imagePatternProblem(value, values.images)) {
-			if (!base.images.includes(value)) dropped++;
+			if (!values.images.includes(value)) dropped.push(shown(value));
 			continue;
 		}
 		values.images.push(value);
 	}
 	for (const raw of params.getAll('policy.add_project').slice(0, POLICY_MAX_PROJECTS)) {
 		const value = raw.trim();
+		if (base.projects.includes(value)) {
+			if (!already.includes(`project ${value} is listed`)) already.push(`project ${value} is listed`);
+			continue;
+		}
 		if (projectProblem(value, values.projects)) {
-			if (!base.projects.includes(value)) dropped++;
+			if (!values.projects.includes(value)) dropped.push(shown(value));
 			continue;
 		}
 		values.projects.push(value);
 	}
-	return { values, dropped };
+	return { values, dropped, already };
 }
 
 /** The change from `a` to `b`, in the API's shape. */

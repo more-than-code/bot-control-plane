@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { invalidate } from '$app/navigation';
+	import { invalidate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -26,12 +26,14 @@
 		imagePatternProblem,
 		POLICY_POLL_MS,
 		policyDiff,
+		policyLinkQuery,
 		projectProblem,
 		projectsBeforeApply,
 		stagedFromUrl,
 		type HostPolicyTab,
 		type PolicyApply,
-		type PolicyValues
+		type PolicyValues,
+		withoutPolicyLink
 	} from '$lib/host-policy';
 	import { actionUrlFrom } from '$lib/url';
 
@@ -53,19 +55,55 @@
 	const policy = $derived(tab.policy);
 	const base: PolicyValues = $derived(policy ? { edge: policy.edge, images: policy.images, projects: policy.projects } : { edge: false, images: [], projects: [] });
 
-	// The staged values start from the host's values plus what the link asks for, and start again whenever the
-	// host reports a new policy.
-	const initial = untrack(() => stagedFromUrl(page.url.searchParams, base));
+	const managed = $derived(!!policy && policy.managed && !!policy.policy_hash);
+
+	// What a deep link did: the lines it staged, the values that were not valid, what the host already has, or
+	// that the host does not take console changes yet. Shown until the policy changes.
+	type LinkResult = { lines: string[]; dropped: string[]; already: string[]; unmanaged: boolean };
+
+	function baseCopy(): PolicyValues {
+		return { edge: base.edge, images: [...base.images], projects: [...base.projects] };
+	}
+
+	function stageLink(query: string): { values: PolicyValues; link: LinkResult | null } {
+		if (!query || !policy) return { values: baseCopy(), link: null };
+		const from = stagedFromUrl(new URLSearchParams(query), base);
+		const lines = changeLines(policyDiff(base, from.values), base.projects);
+		if (!managed) return { values: baseCopy(), link: { lines, dropped: from.dropped, already: [], unmanaged: true } };
+		return { values: from.values, link: { lines, dropped: from.dropped, already: from.already, unmanaged: false } };
+	}
+
+	// A link stages its change once: on top of the host's values, then its policy.* params leave the URL, so a
+	// reload or the policy read after an apply does not stage it again. A new link (the Edge section's) stages anew.
+	const linkQuery = $derived(policyLinkQuery(page.url.searchParams));
+	const initial = untrack(() => stageLink(linkQuery));
 	let staged: PolicyValues = $state(initial.values);
-	let dropped = $state(initial.dropped);
+	let link: LinkResult | null = $state(initial.link);
+	let linkSeen = untrack(() => linkQuery);
+	$effect(() => {
+		const query = linkQuery;
+		if (query && query !== linkSeen) {
+			const next = untrack(() => stageLink(query));
+			staged = next.values;
+			link = next.link;
+		}
+		linkSeen = query;
+		if (!query) return;
+		// A macrotask, so the router has started when this runs during hydration.
+		const timer = setTimeout(() => replaceState(withoutPolicyLink(new URL(location.href)), page.state));
+		return () => clearTimeout(timer);
+	});
+
+	// The staged values start again from the host's values whenever the host reports a new policy.
 	let stagedFor: string | null = untrack(() => policy?.policy_hash ?? null);
 	$effect(() => {
 		const key = policy?.policy_hash ?? null;
 		if (key === stagedFor) return;
 		stagedFor = key;
-		const from = untrack(() => stagedFromUrl(page.url.searchParams, base));
-		staged = from.values;
-		dropped = from.dropped;
+		untrack(() => {
+			staged = baseCopy();
+			link = null;
+		});
 	});
 
 	const apply = $derived(policy?.apply ?? formApply);
@@ -98,8 +136,8 @@
 	}
 
 	function reset() {
-		staged = { edge: base.edge, images: [...base.images], projects: [...base.projects] };
-		dropped = 0;
+		staged = baseCopy();
+		link = null;
 	}
 
 	const hidden = $derived([
@@ -142,8 +180,11 @@
 	{/if}
 	{#if tab.message}
 		<Notice tone="error">{tab.message}</Notice>
-	{:else if policy && (!policy.managed || !policy.policy_hash)}
+	{:else if policy && !managed}
 		<div class="grid min-w-0 gap-2" data-policy-unmanaged>
+			{#if link && (link.lines.length > 0 || link.dropped.length > 0)}
+				<Notice tone="info">This link asked to change the policy{link.lines.length > 0 ? ` (${link.lines.join('; ')})` : ''}, but nothing was staged: {hostName} does not let the console change its policy yet.</Notice>
+			{/if}
 			<p class="text-sm">
 				{hostName} does not let the console change its policy yet. Its root adds this line to /etc/bot-agent/runner.toml once and restarts bot-agent (version 0.2.15 or later):
 			</p>
@@ -168,8 +209,18 @@
 				{/if}
 			</div>
 		{/if}
-		{#if dropped > 0}
-			<Notice tone="info">The link asked for {dropped} {dropped === 1 ? 'change that is' : 'changes that are'} not valid; {dropped === 1 ? 'it was' : 'they were'} left out.</Notice>
+		{#if link && !link.unmanaged}
+			<div class="grid min-w-0 gap-2" data-policy-link>
+				{#if link.lines.length > 0}
+					<Notice tone="info">This link staged: {link.lines.join('; ')}. Check the change below; nothing applies until you confirm Apply.</Notice>
+				{/if}
+				{#if link.already.length > 0}
+					<Notice tone="info">Already set on {hostName}: {link.already.join('; ')}.</Notice>
+				{/if}
+				{#if link.dropped.length > 0}
+					<Notice tone="info"><span class="break-all">The link asked for {link.dropped.length === 1 ? 'a value that is' : 'values that are'} not valid, left out: {link.dropped.join(', ')}.</span></Notice>
+				{/if}
+			</div>
 		{/if}
 
 		<fieldset class="grid min-w-0 gap-4" disabled={running}>
