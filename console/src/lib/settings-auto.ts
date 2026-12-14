@@ -149,7 +149,7 @@ export function accessLine(result: ImageAccessResult): { text: string; connect: 
 	}
 }
 
-export const READY_CHECKS = ['env_sets', 'env_values', 'env_refs', 'files', 'registry', 'host_access', 'host_online', 'host_images', 'host_policy', 'networks', 'env_pairs', 'routes'] as const;
+export const READY_CHECKS = ['env_sets', 'env_values', 'env_refs', 'files', 'registry', 'host_access', 'host_online', 'host_images', 'host_policy', 'networks', 'env_pairs', 'routes', 'host_projects'] as const;
 export type ReadyCheckName = (typeof READY_CHECKS)[number];
 export const READY_STATUSES = ['ok', 'missing', 'warn', 'unknown'] as const;
 export type ReadyStatus = (typeof READY_STATUSES)[number];
@@ -162,12 +162,16 @@ export const FIX_ACTIONS = [
 	'grant_deploy_access',
 	'host_policy_snippet',
 	'github_org_access',
+	'allow_project',
 	'none'
 ] as const;
 export type FixAction = (typeof FIX_ACTIONS)[number];
 
-/** `owner` and `url` are a github_org_access fix's organization and GitHub's grant page (api-v1 v1.53). */
-export type ReadinessFix = { action: FixAction; set?: string; key?: string; name?: string; registry?: string; host_id?: string; owner?: string; url?: string };
+/**
+ * `owner` and `url` are a github_org_access fix's organization and GitHub's grant page (api-v1 v1.53); `project` is the
+ * slug an allow_project fix adds to the host's projects allowlist (api-v1 v1.72).
+ */
+export type ReadinessFix = { action: FixAction; set?: string; key?: string; name?: string; registry?: string; host_id?: string; owner?: string; url?: string; project?: string };
 export type ReadinessCheck = { check: ReadyCheckName; status: ReadyStatus; message: string; fix: ReadinessFix };
 export type Readiness = { ready: boolean; checks: ReadinessCheck[] };
 
@@ -182,8 +186,10 @@ function parseFix(value: unknown): ReadinessFix {
 	if (typeof v.host_id === 'string' && UUID.test(v.host_id)) fix.host_id = v.host_id;
 	if (typeof v.owner === 'string' && GITHUB_LOGIN.test(v.owner)) fix.owner = v.owner;
 	if (typeof v.url === 'string' && GITHUB_GRANT_URL.test(v.url)) fix.url = v.url;
+	if (typeof v.project === 'string' && PROJECT_SLUG.test(v.project)) fix.project = v.project;
 	// Without GitHub's page there is nothing to link: the message says what to do.
 	if (fix.action === 'github_org_access' && !fix.url) return { action: 'none' };
+	if (fix.action === 'allow_project' && (!fix.host_id || !fix.project)) return { action: 'none' };
 	return fix;
 }
 
@@ -214,7 +220,9 @@ const CHECK_LABELS: Record<ReadyCheckName, string> = {
 	/** api-v1 v1.33 item 5: a client ID and its secret come from different places. Advisory (`warn`). */
 	env_pairs: 'Env pairs',
 	/** api-v1 v1.35 item 4: the entry's public addresses (domain, published port, the host's edge). Advisory (`warn`). */
-	routes: 'Public addresses'
+	routes: 'Public addresses',
+	/** api-v1 v1.72: the host's projects allowlist in runner.toml. */
+	host_projects: 'Host projects'
 };
 
 export function checkLabel(name: ReadyCheckName): string {
@@ -268,6 +276,7 @@ export function fixLabel(fix: ReadinessFix): string | null {
 		case 'grant_deploy_access':
 			return 'Grant access';
 		case 'host_policy_snippet':
+		case 'allow_project':
 			return 'Allow on host';
 		case 'github_org_access':
 			return 'Grant on GitHub';
@@ -277,7 +286,8 @@ export function fixLabel(fix: ReadinessFix): string | null {
 }
 
 /**
- * Where a link fix goes: the Settings cards of `projectPath` (`/projects/<id>`), or the host page's Access section.
+ * Where a link fix goes: the Settings cards of `projectPath` (`/projects/<id>`), the host page's Access section, or
+ * the host's Policy tab with a project staged.
  * Connect GitHub and Allow on host are not links (a form post and a dialog), so they return null.
  */
 export function fixHref(fix: ReadinessFix, projectPath: string): string | null {
@@ -296,6 +306,9 @@ export function fixHref(fix: ReadinessFix, projectPath: string): string | null {
 			return fix.host_id ? `/hosts/${fix.host_id}` : null;
 		case 'github_org_access':
 			return fix.url ?? null;
+		case 'allow_project':
+			// The host's Policy tab with the project staged (api-v1 v1.51 item 6); Apply there allows it.
+			return fix.host_id && fix.project ? `/hosts/${fix.host_id}?tab=policy&policy.add_project=${fix.project}` : null;
 		default:
 			return null;
 	}
@@ -476,6 +489,8 @@ export function fixAsk(fix: ReadinessFix, rights: FixRights): string | null {
 			return rights.canAdmin ? null : 'Ask an admin for the host policy lines.';
 		case 'grant_deploy_access':
 			return rights.canOrgAdmin ? null : 'Ask an org admin to grant deploy access.';
+		case 'allow_project':
+			return rights.canOrgAdmin ? null : `Ask an org admin to allow project ${fix.project ?? 'this project'} on the host's Policy tab.`;
 		default:
 			return null;
 	}

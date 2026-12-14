@@ -81,7 +81,7 @@ const hostPolicySnippetSchema = `{
 var (
 	readyCheckNames = map[string]bool{
 		"env_sets": true, "env_values": true, "env_refs": true, "env_pairs": true, "files": true, "registry": true,
-		"host_access": true, "host_online": true, "host_images": true, "host_policy": true, "networks": true, "routes": true,
+		"host_access": true, "host_online": true, "host_images": true, "host_projects": true, "host_policy": true, "networks": true, "routes": true,
 	}
 	readyStatuses = map[string]bool{"ok": true, "missing": true, "warn": true, "unknown": true}
 	imageAccesses = map[string]bool{
@@ -104,10 +104,10 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name: "check_readiness",
 		Description: noSecretRule + " Check whether a catalog entry is ready to deploy, before deploy_entry, or whether an image spec would be, before create_catalog_entry: pass exactly one of entry (a stored entry) or spec (the ImageSpec create_catalog_entry takes; nothing is stored, and env sets, keys and files it names may still be missing). Checks: env sets exist, env keys have values, ${KEY} references resolve, managed files exist, " +
-			"the image registry is reachable with the stored login, and, with host_id, deploy access, the host being online, containers, the host's image policy and shared networks, and for an entry with routes (set_routes), the routes check: a verified domain, a published port and the edge on the entry's host (an org admin turns the edge on in the console). " +
+			"the image registry is reachable with the stored login, and, with host_id, deploy access, the host being online, containers, the host's project allowlist and image policy and shared networks, and for an entry with routes (set_routes), the routes check: a verified domain, a published port and the edge on the entry's host (an org admin turns the edge on in the console). " +
 			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser); " +
 			"you can start connect_github with connect_registry, and the person approves on github.com. " +
-			"Fixes for the person (add_registry_login, grant_deploy_access, host_policy_snippet, allow_edge, turn_on_edge, verify_domain, assign_domain): the fix carries console_url, the console page for that step, already pointed at the change; post it for the person. " +
+			"Fixes for the person (add_registry_login, grant_deploy_access, allow_project, host_policy_snippet, allow_edge, turn_on_edge, verify_domain, assign_domain): the fix carries console_url, the console page for that step, already pointed at the change; post it for the person. " +
 			"Never edit a host's runner.toml or enter a secret yourself. For host_policy_snippet on a host whose root has not let the console manage its policy, also call host_policy_snippet and show the person the snippet. " +
 			"Several missing setup steps (deploy access, host policy, a domain name) can go into one propose_setup, so the person approves them on one page. " + linkRule + " Advisory only: deploy keeps its own refusals. " +
 			"Needs owner or admin, or the entry's deploy permission on a host the project deploys to. Reads stored API data and may ask the image registry (cached). Does not contact any host.",
@@ -236,7 +236,7 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		Name: "host_policy_snippet",
 		Description: noSecretRule + " Get the lines a host's root adds to /etc/bot-agent/runner.toml so the host allows this image entry: the image pattern (the entry's repository), " +
 			"the project slug, the runner.toml lines and the matching install.sh command. Show the snippet to the person: only the host's root can apply it, " +
-			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image on the host's console Policy tab (console_url opens it with the change staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing; several missing setup steps can go into one propose_setup instead. Needs owner or admin. Text only. Does not contact any host.",
+			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image and the project on the host's console Policy tab (console_url opens it with both staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing; several missing setup steps can go into one propose_setup instead. Needs owner or admin. Text only. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(hostPolicySnippetSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -275,7 +275,7 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		toml := fmt.Sprintf("images = [%q]\nprojects = [%q]\n", body.ImagePattern, body.Project)
 		command := fmt.Sprintf("sudo ./install.sh install --runner --project %s --image '%s'", body.Project, body.ImagePattern)
 		note := clip(publicString(body.Note), maxErrorBytes)
-		link := hostPolicyURL(api, in.HostID, false, body.ImagePattern)
+		link := hostPolicyURL(api, in.HostID, false, body.ImagePattern, body.Project)
 		result := map[string]any{
 			"image_pattern": body.ImagePattern, "project": body.Project, "toml": toml, "command": command, "note": note,
 		}
@@ -289,7 +289,7 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		summary := "Show this to the person; the host's root applies it (Deploybot never edits runner.toml).\n" +
 			"Add to /etc/bot-agent/runner.toml, keeping the entries already there:\n" + toml + "Or, for a new policy: " + command + "\n" + note
 		if link != "" {
-			summary = "Send the person this link: on a host whose root set console_policy = true, an org owner or admin allows the image on the host's Policy tab, with the change already staged: " + link + "\n" +
+			summary = "Send the person this link: on a host whose root set console_policy = true, an org owner or admin allows the image and the project on the host's Policy tab, with the change already staged: " + link + "\n" +
 				"On a host without it, the host's root applies the snippet instead.\n" + summary
 		}
 		return present(out, summary)
@@ -326,14 +326,19 @@ func projectReadinessLinks(api *apiclient.Client, payload json.RawMessage, proje
 	if err := json.Unmarshal(payload, &body); err != nil || len(body.Checks) == 0 || len(body.Checks) > 200 {
 		return nil, "", errStatusShape
 	}
-	rows := make([]readyRow, 0, len(body.Checks))
-	var b strings.Builder
-	missing := 0
-	for _, c := range body.Checks {
+	fixes := make([]map[string]any, len(body.Checks))
+	for i, c := range body.Checks {
 		if !readyCheckNames[c.Check] || !readyStatuses[c.Status] {
 			return nil, "", errStatusShape
 		}
-		fix := projectFix(c.Fix)
+		fixes[i] = projectFix(c.Fix)
+	}
+	staged := policyStaged(fixes)
+	rows := make([]readyRow, 0, len(body.Checks))
+	var b strings.Builder
+	missing := 0
+	for i, c := range body.Checks {
+		fix := fixes[i]
 		row := readyRow{Check: c.Check, Status: c.Status, Message: readinessMessage(c.Message), Fix: fix}
 		if c.Status != "ok" {
 			// A step the agent does with a tool gets no console link: the
@@ -341,6 +346,11 @@ func projectReadinessLinks(api *apiclient.Client, payload json.RawMessage, proje
 			link := ""
 			if personStep(fix) {
 				link = fixURL(api, fix, projectID)
+			}
+			if p, ok := staged[fixHost(fix)]; ok && (fix["action"] == "host_policy_snippet" || fix["action"] == "allow_project") {
+				// api-v1 v1.72: one Policy tab link stages both the image
+				// and the project, so one Apply allows both.
+				link = hostPolicyURL(api, fixHost(fix), false, p.image, p.project)
 			}
 			row.Next = nextStep(fix, projectID, entry, link)
 			if link != "" {
@@ -370,6 +380,36 @@ func projectReadinessLinks(api *apiclient.Client, payload json.RawMessage, proje
 	return out, head + " No value or token is shown." + b.String(), nil
 }
 
+// policyChange is what a host's Policy tab link stages for readiness.
+type policyChange struct{ image, project string }
+
+func fixHost(fix map[string]any) string { s, _ := fix["host_id"].(string); return s }
+
+// policyStaged is, per host that has both a host_policy_snippet and an
+// allow_project fix, the image and the project to stage together.
+func policyStaged(fixes []map[string]any) map[string]policyChange {
+	all := map[string]policyChange{}
+	for _, fix := range fixes {
+		p := all[fixHost(fix)]
+		switch fix["action"] {
+		case "host_policy_snippet":
+			p.image, _ = fix["image_pattern"].(string)
+		case "allow_project":
+			p.project, _ = fix["project"].(string)
+		default:
+			continue
+		}
+		all[fixHost(fix)] = p
+	}
+	both := map[string]policyChange{}
+	for host, p := range all {
+		if host != "" && p.image != "" && p.project != "" {
+			both[host] = p
+		}
+	}
+	return both
+}
+
 // missingKeyMsg is the readiness text for a secret_env source key that does
 // not exist. Like the v1.27 env refusals it holds names only.
 var missingKeyMsg = regexp.MustCompile(`^env [A-Z_][A-Z0-9_]{0,63} in set @?[a-z0-9][a-z0-9-]{0,47} does not exist$`)
@@ -395,7 +435,7 @@ func readinessMessage(msg string) string {
 func projectFix(in map[string]any) map[string]any {
 	action, _ := in["action"].(string)
 	switch action {
-	case "create_env_set", "fill_value", "add_file", "connect_github", "add_registry_login", "grant_deploy_access", "host_policy_snippet",
+	case "create_env_set", "fill_value", "add_file", "connect_github", "add_registry_login", "grant_deploy_access", "host_policy_snippet", "allow_project",
 		"allow_edge", "turn_on_edge", "verify_domain", "assign_domain", "github_org_access", "none":
 	default:
 		return map[string]any{"action": "none"}
@@ -413,6 +453,13 @@ func projectFix(in map[string]any) map[string]any {
 	keep("host_id", uuidPattern)
 	keep("org_id", uuidPattern)
 	keep("image_pattern", imagePatternRule)
+	if action == "allow_project" {
+		// api-v1 v1.72: the host and the slug to add to its allowlist.
+		keep("project", projectSlugPattern)
+		if out["host_id"] == nil || out["project"] == nil {
+			return map[string]any{"action": "none"}
+		}
+	}
 	if action == "github_org_access" {
 		// api-v1 v1.53: the organization and GitHub's grant page.
 		keep("owner", githubLoginPattern)
@@ -501,6 +548,9 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 	case "host_policy_snippet":
 		return askPerson(admin, "allow the image on the host's Policy tab", "the host's Policy tab", link) +
 			fmt.Sprintf(" If the host's root has not set console_policy = true, call host_policy_snippet with project_id %s, entry %s and host_id %s, and show the person the snippet.", projectID, entry, str("host_id"))
+	case "allow_project":
+		return askPerson(admin, "allow project "+str("project")+" on the host's Policy tab", "the host's Policy tab", link) +
+			fmt.Sprintf(" If the host's root has not set console_policy = true, the root adds %s to projects in /etc/bot-agent/runner.toml (host_policy_snippet shows the lines for an image entry). Then run check_readiness again.", str("project"))
 	case "allow_edge":
 		return askPerson(admin, "allow the edge", "the host's Policy tab", link) +
 			" The host's root must have set console_policy = true; otherwise the root adds edge = true to runner.toml."

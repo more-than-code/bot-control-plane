@@ -1,6 +1,6 @@
 # Readiness reports a host's project allowlist (api-v1 v1.72)
 
-Rev 1, 2026-12-11. Waiting for Joe's approval. DD `DEF-20261123-project-not-in-a-host-s-allowlist-check-8yg3` (P2). Tier 3: a readiness check in api-v1 and the MCP `check_readiness` and `host_policy_snippet` results. No migration, no agent-protocol change, no console change.
+Rev 1, 2026-12-11. Approved by Joe 2026-12-14 ("Approve as written"), with amendment A below. DD `DEF-20261123-project-not-in-a-host-s-allowlist-check-8yg3` (P2). Tier 3: a readiness check in api-v1 and the MCP `check_readiness` and `host_policy_snippet` results. No migration, no agent-protocol change.
 
 ## Problem
 
@@ -43,3 +43,7 @@ The project slug is not secret: the caller already reads it on the project. The 
 ## Rollback
 
 Revert the commit: readiness loses one check, MCP loses one fix. Nothing is stored.
+
+## Amendment A (2026-12-14, while building)
+
+The console's readiness parser refuses the whole answer when it meets a check name it does not know, so without a console change every readiness view with a host would show an error. The console learns `host_projects` (label "Host projects") and `allow_project` (button "Allow on host", a link to the host's Policy tab with `policy.add_project=<slug>` staged; a member who is not an org owner or admin sees "Ask an org admin to allow project <slug> on the host's Policy tab."). The MCP `next` text drops the entry name, since the same text serves the from-spec check.
