@@ -29,6 +29,9 @@ type localPlan[T any] struct {
 	key     string
 	expires time.Time
 	value   T
+	// used marks a plan confirm already took. It stays until it expires,
+	// so a second confirm is told so instead of reaching the API (DD ez2c).
+	used bool
 }
 
 type localPlans[T any] struct {
@@ -40,10 +43,13 @@ type localPlans[T any] struct {
 	// noun names the plans in the refusals ("upgrade " gives "too many
 	// pending upgrade confirmations").
 	noun string
+	// usedHint follows "this confirmation was already used; " and names
+	// where the outcome shows.
+	usedHint string
 }
 
-func newLocalPlans[T any](ttl time.Duration, noun string) *localPlans[T] {
-	return &localPlans[T]{plans: map[string]localPlan[T]{}, now: time.Now, ttl: ttl, noun: noun}
+func newLocalPlans[T any](ttl time.Duration, noun, usedHint string) *localPlans[T] {
+	return &localPlans[T]{plans: map[string]localPlan[T]{}, now: time.Now, ttl: ttl, noun: noun, usedHint: usedHint}
 }
 
 // add stores value for caller and key under a new 43-character id (the
@@ -65,7 +71,7 @@ func (s *localPlans[T]) add(caller [32]byte, key string, value T) (string, time.
 			delete(s.plans, k)
 			continue
 		}
-		if v.caller == caller {
+		if v.caller == caller && !v.used {
 			mine++
 		}
 	}
@@ -82,7 +88,8 @@ func (s *localPlans[T]) add(caller [32]byte, key string, value T) (string, time.
 
 // take returns the plan for id. found is false for an id this store did
 // not issue and for another caller's plan, which is left alone. A key
-// mismatch keeps the plan; an expired plan is dropped.
+// mismatch keeps the plan; an expired plan is dropped; a plan already
+// taken is refused until it would have expired.
 func (s *localPlans[T]) take(caller [32]byte, id, key string) (value T, found bool, fail *mcp.CallToolResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -93,9 +100,13 @@ func (s *localPlans[T]) take(caller [32]byte, id, key string) (value T, found bo
 	if p.key != key {
 		return value, true, toolError("conflict", "idempotency_key does not match the request that issued this confirmation")
 	}
-	delete(s.plans, id)
 	if !s.now().Before(p.expires) {
+		delete(s.plans, id)
 		return value, true, toolError("conflict", "this confirmation expired; call the tool again for a new one")
 	}
+	if p.used {
+		return value, true, toolError("conflict", "this confirmation was already used; "+s.usedHint)
+	}
+	s.plans[id] = localPlan[T]{caller: p.caller, key: p.key, expires: p.expires, used: true}
 	return p.value, true, nil
 }

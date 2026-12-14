@@ -40,7 +40,7 @@ type upgradePlan struct {
 }
 
 // pendingUpgrades holds upgrade_agent plans for 10 minutes, 10 per caller.
-var pendingUpgrades = newLocalPlans[upgradePlan](10*time.Minute, "upgrade ")
+var pendingUpgrades = newLocalPlans[upgradePlan](10*time.Minute, "upgrade ", "do not confirm again: list_hosts shows agent_upgrade for this host")
 
 func registerUpgradeAgent(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
@@ -128,7 +128,9 @@ func confirmUpgrade(ctx context.Context, api *apiclient.Client, id, key string) 
 	extendWriteBudget(ctx, apiclient.MaxCallTimeout)
 	status, payload, fail, deadline := postWithin(ctx, api, idPath("v1", "hosts", plan.hostID, "agent-upgrade"), map[string]string{"version": plan.version}, apiclient.MaxCallTimeout)
 	if deadline {
-		return toolError("error", "the host has not answered yet; the upgrade may still start. list_hosts shows agent_upgrade for this host in a few minutes"), true
+		// Not a failure (DD ez2c): the API may still start it.
+		out, _ := json.Marshal(map[string]any{"upgrade_id": nil, "state": "pending", "host_id": plan.hostID, "to": plan.version})
+		return present(out, "The host has not answered yet; this is not a failure and the upgrade may still start. Do not confirm again. list_hosts shows agent_upgrade for this host in a few minutes."), true
 	}
 	if fail != nil {
 		return fail, true

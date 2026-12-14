@@ -134,10 +134,11 @@ func TestListProblemsDescription(t *testing.T) {
 }
 
 // spec-deploy-stuck §2.4: a confirm past its wait names the end time and
-// points at the deploy history, not entry_status.
+// points at deploy_history, not entry_status or deploy_entry (DD ez2c).
 func TestConfirmDescriptionNamesDeployHistory(t *testing.T) {
 	d := listToolDescriptions(t)["confirm"]
-	if !strings.Contains(d, "ends by at the latest") || !strings.Contains(d, "deploy history (deploy_entry for that host)") || strings.Contains(d, "check entry_status for the outcome") {
+	if !strings.Contains(d, "ends by at the latest") || !strings.Contains(d, "call deploy_history for that entry and host") || !strings.Contains(d, "not an error") ||
+		strings.Contains(d, "deploy_entry for that host") || strings.Contains(d, "check entry_status for the outcome") {
 		t.Errorf("confirm description: %q", d)
 	}
 }
