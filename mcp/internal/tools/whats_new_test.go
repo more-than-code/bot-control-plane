@@ -82,3 +82,15 @@ func TestSummarizeHostsAgentUpdate(t *testing.T) {
 		t.Fatalf("org got %q", got)
 	}
 }
+
+// TestInstructionsNameRequestToolsAndLinkFields: the instructions send the
+// agent to the link-making tools (DD 47fs) and name every field a link for
+// the person is in (DD 9h8s).
+func TestInstructionsNameRequestToolsAndLinkFields(t *testing.T) {
+	got := Instructions()
+	for _, want := range []string{"request_env_value", "request_file", "connect_registry", "propose_setup", "console_url", "url (", "github_url", "never write out console steps"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("instructions lack %q", want)
+		}
+	}
+}
