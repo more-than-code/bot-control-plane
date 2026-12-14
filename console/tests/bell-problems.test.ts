@@ -7,7 +7,14 @@ import { BELL_POLL_MS, bellLabel, needActionCount, problemAge, problemKindOf } f
 import { bellNeedAction, browserPoll, createBell, initialBellState } from '../src/lib/notifications-bell.ts';
 import { parseNotification, parseNotificationList } from '../src/lib/notification-shape.ts';
 import NotificationsBell from '../src/lib/components/NotificationsBell.svelte';
-import NotificationsList from '../src/lib/components/NotificationsList.svelte';
+import { bellIcon, bellRows } from '../src/lib/bell-rows.ts';
+import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
+import DatabaseZap from '@lucide/svelte/icons/database-zap';
+import FileWarning from '@lucide/svelte/icons/file-warning';
+import KeyRound from '@lucide/svelte/icons/key-round';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import ServerOff from '@lucide/svelte/icons/server-off';
+import Sparkles from '@lucide/svelte/icons/sparkles';
 
 // spec-bell-problems §3.3; api-v1 v1.41 item 3.
 
@@ -71,23 +78,19 @@ describe('bell problem rows', () => {
 	});
 
 	test('icons by kind, detail and age, resolved rows muted, needs action marked', () => {
-		const html = render(NotificationsList, { props: { items: [HOST_OPEN, REGISTRY_OPEN, DEPLOY_RESOLVED, RELEASE] } }).body;
-		assert.match(html, /lucide-server-off/);
-		assert.match(html, /lucide-key-round/);
-		assert.match(html, /lucide-rotate-ccw/);
-		assert.match(html, /lucide-sparkles/);
-		assert.match(html, /<span class="truncate"[^>]*>No report for 25 min\.<\/span> <span aria-hidden="true">·<\/span>/);
-		assert.match(html, />open \d+ (min|h|d)<\/time>/);
-		assert.match(html, />resolved \d+ (min|h|d) ago<\/time>/);
-		assert.match(html, /data-state="resolved"[^>]*class="[^"]*text-muted-foreground/);
-		assert.match(html, /data-state="open"[^>]*class="[^"]*text-foreground/);
-		assert.equal((html.match(/<span class="sr-only">Needs action:<\/span>/g) ?? []).length, 2);
-		assert.match(html, /bg-destructive/);
+		// The kit's NotificationsBell draws the rows (product-kit web/notifications-bell); Deploybot builds them.
+		assert.deepEqual([HOST_OPEN, REGISTRY_OPEN, DEPLOY_RESOLVED, RELEASE].map(bellIcon), [ServerOff, KeyRound, RotateCcw, Sparkles]);
+		const now = Date.parse('2026-11-21T08:25:30Z');
+		const rows = bellRows([HOST_OPEN, REGISTRY_OPEN, DEPLOY_RESOLVED, RELEASE], 'UTC', now);
+		assert.equal(rows[0].detail, 'No report for 25 min.');
+		assert.equal(rows[0].time, 'open 25 min');
+		assert.equal(rows[2].time, 'resolved 3 h ago');
+		// A resolved problem is read, so the kit mutes it; the two unread open needs_action rows are urgent.
+		assert.deepEqual(rows.map((r) => r.unread), [true, true, false, true]);
+		assert.deepEqual(rows.map((r) => r.urgent), [true, true, false, false]);
 		// The rows link to the place that fixes the problem.
-		assert.match(html, new RegExp(`href="/hosts/${HOST}"`));
-		assert.match(html, /href="\/projects\/[^"]+\?tab=settings#registries"/);
-		const source = readFileSync(new URL('../src/lib/components/NotificationsList.svelte', import.meta.url), 'utf8');
-		assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b|rgb\(|oklch\(/);
+		assert.equal(rows[0].href, `/hosts/${HOST}`);
+		assert.match(rows[1].href, /^\/projects\/[^"]+\?tab=settings#registries$/);
 	});
 });
 
@@ -108,10 +111,8 @@ describe('bell: host config file problems (api-v1 v1.44 item 8)', () => {
 	});
 
 	test('its row has the file warning icon and links to the file', () => {
-		const html = render(NotificationsList, { props: { items: [HOST_FILE_OPEN] } }).body.replaceAll('&amp;', '&');
-		assert.match(html, /lucide-file-(warning|exclamation-point)/);
-		assert.doesNotMatch(html, /lucide-server-off/);
-		assert.match(html, new RegExp(`href="/hosts/${HOST}\\?tab=files&files\\.name=dd-policy"`));
+		assert.equal(bellIcon(HOST_FILE_OPEN), FileWarning);
+		assert.equal(bellRows([HOST_FILE_OPEN])[0].href, `/hosts/${HOST}?tab=files&files.name=dd-policy`);
 		assert.equal(needActionCount({ items: [HOST_FILE_OPEN], unread: 1 } as never), 1);
 	});
 });
@@ -131,10 +132,8 @@ describe('bell: agent upgrade problems (api-v1 v1.48 item 6)', () => {
 	});
 
 	test('its row has the upgrade icon, not the offline one, and links to the host', () => {
-		const html = render(NotificationsList, { props: { items: [UPGRADE_OPEN] } }).body;
-		assert.match(html, /lucide-circle-arrow-up/);
-		assert.doesNotMatch(html, /lucide-server-off/);
-		assert.match(html, new RegExp(`href="/hosts/${HOST}#agent-upgrade"`));
+		assert.equal(bellIcon(UPGRADE_OPEN), CircleArrowUp);
+		assert.equal(bellRows([UPGRADE_OPEN])[0].href, `/hosts/${HOST}#agent-upgrade`);
 	});
 });
 
@@ -171,7 +170,7 @@ describe('bell dot and label', () => {
 			}).body;
 		const red = html([HOST_OPEN, RELEASE]);
 		assert.match(red, /aria-label="Notifications, 2 unread, 1 need action"/);
-		assert.match(red, /data-bell-dot="needs-action"[^>]*class="[^"]*bg-destructive/);
+		assert.match(red, /data-bell-dot="urgent"[^>]*class="[^"]*bg-destructive/);
 		const normal = html([{ ...HOST_OPEN, level: 'heads_up' }, RELEASE]);
 		assert.match(normal, /aria-label="Notifications, 2 unread"/);
 		assert.match(normal, /data-bell-dot="unread"[^>]*class="[^"]*bg-primary/);
@@ -294,9 +293,8 @@ describe('bell: metrics retention problems (api-v1 v1.58)', () => {
 
 	test('kind from the link, with its icon', () => {
 		assert.equal(problemKindOf(RETENTION), 'metrics_retention');
-		const html = render(NotificationsList, { props: { items: [RETENTION] } }).body;
-		assert.match(html, /lucide-database-zap/);
-		assert.match(html, /href="\/orgs\/[^"]+\?tab=settings#metrics-retention"/);
+		assert.equal(bellIcon(RETENTION), DatabaseZap);
+		assert.match(bellRows([RETENTION])[0].href, /^\/orgs\/[^"]+\?tab=settings#metrics-retention$/);
 	});
 
 	test('the org Settings tab has the anchor the problem links to', () => {

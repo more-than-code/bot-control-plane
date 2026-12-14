@@ -25,7 +25,9 @@ import {
 } from "../src/lib/notification-shape.ts";
 import { parseMe, parseProject } from "../src/lib/shape.ts";
 import NotificationsBell from "../src/lib/components/NotificationsBell.svelte";
-import NotificationsList from "../src/lib/components/NotificationsList.svelte";
+import { bellIcon, bellRows } from "../src/lib/bell-rows.ts";
+import ServerCog from "@lucide/svelte/icons/server-cog";
+import Sparkles from "@lucide/svelte/icons/sparkles";
 import RootLayout from "../src/routes/+layout.svelte";
 import {
   envelope,
@@ -506,42 +508,21 @@ describe("bell", () => {
     assert.match(failed, /aria-label="Notifications"/);
   });
 
-  test("rows: newest first as sent, unread marked, read rows muted, icon by kind", () => {
-    const html = render(NotificationsList, { props: { items: ITEMS } }).body;
-    assert.ok(
-      html.indexOf("Deploybot v0.2.40 is out") <
-        html.indexOf("Update available on pi1"),
+  test("rows: newest first as sent, unread marked, icon by kind", () => {
+    // The kit's NotificationsBell draws the rows, the empty, loading and error lines, the popover title and the
+    // focus after Mark all read (product-kit web/notifications-bell tests); Deploybot builds the rows.
+    const rows = bellRows(ITEMS, "UTC");
+    assert.deepEqual(
+      rows.map((r) => [r.key, r.title, r.unread, r.href]),
+      ITEMS.map((i) => [i.key, i.title, !i.read, i.href]),
     );
-    assert.match(
-      html,
-      /href="\/whats-new#v0\.2\.40"[^>]*data-read="false"[^>]*class="[^"]*text-foreground/,
-    );
-    assert.match(
-      html,
-      /href="\/hosts\/[^"]+"[^>]*data-read="true"[^>]*class="[^"]*text-muted-foreground/,
-    );
-    assert.equal(
-      (html.match(/<span class="sr-only">Unread:<\/span>/g) ?? []).length,
-      1,
-    );
-    assert.match(html, /lucide-sparkles/);
-    assert.match(html, /lucide-server-cog/);
-    assert.match(html, /bot-agent 0\.2\.10 \(this host: 0\.2\.9\)/);
-    assert.match(html, /<time datetime="2026-11-19T00:00:00Z"/);
+    assert.equal(rows[1].detail, "bot-agent 0.2.10 (this host: 0.2.9)");
+    assert.equal(rows[0].at, "2026-11-19T00:00:00Z");
+    assert.deepEqual(ITEMS.map(bellIcon), [Sparkles, ServerCog]);
+    assert.equal(bellRows([{ ...ITEMS[0], detail: "" }])[0].detail, undefined);
   });
 
-  test("error and empty states", () => {
-    assert.match(
-      render(NotificationsList, { props: { items: null, failed: true } }).body,
-      /Notifications could not be loaded\./,
-    );
-    assert.match(
-      render(NotificationsList, { props: { items: [] } }).body,
-      /Nothing new\./,
-    );
-  });
-
-  test("the popover has an accessible name from its title", () => {
+  test("the bell passes its state to the kit view", () => {
     const source = readFileSync(
       new URL(
         "../src/lib/components/NotificationsBell.svelte",
@@ -549,48 +530,14 @@ describe("bell", () => {
       ),
       "utf8",
     );
-    assert.match(source, /<Popover\.Content[^>]*aria-labelledby=\{TITLE_ID\}/);
-    assert.match(
-      source,
-      /<Popover\.Title id=\{TITLE_ID\} tabindex=\{-1\} bind:ref=\{titleEl\}>Notifications<\/Popover\.Title>/,
-    );
+    assert.match(source, /<KitBell\s+\{rows\}\s+bind:open/);
+    assert.match(source, /loadError=\{bell\.loadFailed \? NOTIFICATIONS_ERROR : undefined\}/);
+    assert.match(source, /markError=\{bell\.markFailed \? MARK_ERROR : undefined\}/);
+    assert.match(source, /marking=\{bell\.marking\}/);
+    assert.match(source, /onmarkall=\{\(\) => controller\.markAll\(\)\}/);
+    assert.match(source, /label=\{\(\) => bellLabel\(unread, needAction\)\}/);
+    assert.match(source, /href="\/whats-new"/);
     assert.doesNotMatch(source, /BOT_API_URL|\/v1\//);
-  });
-
-  test("Mark all read keeps focus in the popover when it disables itself (browser check 2026-11-19)", () => {
-    const source = readFileSync(
-      new URL(
-        "../src/lib/components/NotificationsBell.svelte",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    assert.match(
-      source,
-      /onclick=\{\(event\) => void markAll\(event\.currentTarget\)\}>Mark all read/,
-    );
-    assert.match(
-      source,
-      /await controller\.markAll\(\);\s*if \(button\.matches\(':disabled'\) && \(document\.activeElement === button \|\| document\.activeElement === document\.body\)\) titleEl\?\.focus\(\);/,
-    );
-  });
-
-  test("rows carry the full title and detail as a tooltip", () => {
-    const html = render(NotificationsList, { props: { items: ITEMS } }).body;
-    assert.match(html, /title="Deploybot v0\.2\.40 is out"/);
-    assert.match(html, /title="bot-agent 0\.2\.10 \(this host: 0\.2\.9\)"/);
-  });
-
-  test("a failed refresh shows the error line above the last list that loaded", () => {
-    const html = render(NotificationsList, {
-      props: { items: ITEMS, failed: true },
-    }).body;
-    assert.ok(html.indexOf("Notifications could not be loaded.") >= 0);
-    assert.ok(
-      html.indexOf("Notifications could not be loaded.") <
-        html.indexOf("Deploybot v0.2.40 is out"),
-    );
-    assert.equal(html.includes("Loading…"), false);
   });
 });
 
@@ -675,13 +622,6 @@ describe("bell behaviour (stub fetch and goto)", () => {
       markFailed: false,
     });
     assert.equal(bellUnread(h.state()), null);
-    const html = render(NotificationsList, {
-      props: {
-        items: h.state().list?.items ?? null,
-        failed: h.state().loadFailed,
-      },
-    }).body;
-    assert.match(html, /Notifications could not be loaded\./);
     const bellHtml = render(NotificationsBell, {
       props: { initial: { list: null, failed: true } },
     }).body;
@@ -788,8 +728,8 @@ describe("bell behaviour (stub fetch and goto)", () => {
       ),
       "utf8",
     );
-    assert.match(source, /disabled=\{!canMarkAll\(bell\)\}/);
-    assert.match(source, /\{#if bell\.markFailed\}[\s\S]*\{MARK_ERROR\}/);
+    assert.match(source, /marking=\{bell\.marking\}/);
+    assert.match(source, /markError=\{bell\.markFailed \? MARK_ERROR : undefined\}/);
   });
 
   test("a failed Mark all read shows the inline error and does not refresh", async () => {
