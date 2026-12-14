@@ -1,35 +1,31 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import Bell from '@lucide/svelte/icons/bell';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { browserProblemAlerts } from '$lib/problem-alerts';
-	import NotificationsList from '$lib/components/NotificationsList.svelte';
-	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as Popover from '@more-than-code/product-kit-web/popover';
-	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
-	import { phone } from '@more-than-code/product-kit-web';
+	import { NotificationsBell as KitBell } from '@more-than-code/product-kit-web/notifications-bell';
 	import type { NotificationList } from '$lib/api-types';
-	import { bellLabel } from '$lib/notifications';
+	import { bellIcon, bellRows } from '$lib/bell-rows';
+	import { bellLabel, NOTIFICATIONS_ERROR } from '$lib/notifications';
+	import { timeZoneSource } from '$lib/time-zone';
 	import {
 		bellNeedAction,
 		bellUnread,
 		browserPoll,
-		canMarkAll,
 		createBell,
 		initialBellState,
 		MARK_ERROR,
 		type BellState
 	} from '$lib/notifications-bell';
-	import { cn } from '$lib/utils';
 
 	/**
 	 * The header bell (spec-header-org-project-bell §3.2). It reads the console route after the page has loaded, again
 	 * whenever the popover opens, and every 2 minutes while the tab is visible and the popover is closed
 	 * (spec-bell-problems §3.3), so no page load waits on it. A problem that newly needs action is alerted once, and with
 	 * desktop notifications on a hidden tab may read every 60 s (spec-console-live-updates §0). Opening marks nothing read. The dot is red while an unread open problem needs action. The
-	 * behaviour is `$lib/notifications-bell.ts`; this component only holds its state. Below `sm` the popover is a bottom
-	 * sheet with the same list, where a notice's title and detail wrap (spec-console-phone §3.1).
+	 * behaviour is `$lib/notifications-bell.ts`; this component only holds its state. The view is the kit's
+	 * `NotificationsBell` (a popover, below `sm` a bottom sheet where a row's title and detail wrap, spec-console-phone
+	 * §3.1); `$lib/bell-rows.ts` builds its rows and icons.
 	 */
 	let {
 		initial = null
@@ -61,17 +57,17 @@
 		},
 		untrack(() => bell)
 	);
-	let titleEl = $state<HTMLElement | null>(null);
-
-	/** Mark all read disables itself when nothing is left unread; keep focus in the popover on the title then. */
-	async function markAll(button: HTMLElement): Promise<void> {
-		await controller.markAll();
-		if (button.matches(':disabled') && (document.activeElement === button || document.activeElement === document.body)) titleEl?.focus();
-	}
-
-	const TITLE_ID = 'notifications-title';
+	const zones = timeZoneSource();
 	const unread = $derived(bellUnread(bell));
 	const needAction = $derived(bellNeedAction(bell));
+	const items = $derived(bell.list?.items ?? null);
+	const rows = $derived(items ? bellRows(items, zones?.current) : null);
+
+	/** A row click: mark it read, then go to its page (the kit has already closed the bell). */
+	function openRow(key: string): void {
+		const item = items?.find((i) => i.key === key);
+		if (item) void controller.openItem(item, () => (open = false));
+	}
 
 	onMount(() => {
 		void controller.start();
@@ -85,80 +81,32 @@
 	});
 </script>
 
-{#snippet dot()}
-	{#if unread}
-		<span
-			aria-hidden="true"
-			data-bell-dot={needAction > 0 ? 'needs-action' : 'unread'}
-			class={cn('absolute top-1.5 right-1.5 size-2 rounded-full', needAction > 0 ? 'bg-destructive' : 'bg-primary')}
-		></span>
-	{/if}
-{/snippet}
-{#snippet markAllButton()}
-	{#if (bell.list?.items.length ?? 0) > 0}
-		<Button
-			variant="link"
-			size="sm"
-			class="h-auto px-0"
-			disabled={!canMarkAll(bell)}
-			onclick={(event) => void markAll(event.currentTarget)}>Mark all read</Button
+<KitBell
+	{rows}
+	bind:open
+	onOpenChange={(next) => void controller.openChanged(next)}
+	unread={unread ?? 0}
+	label={() => bellLabel(unread, needAction)}
+	loadError={bell.loadFailed ? NOTIFICATIONS_ERROR : undefined}
+	markError={bell.markFailed ? MARK_ERROR : undefined}
+	marking={bell.marking}
+	onopen={(row) => openRow(row.key)}
+	onmarkall={() => controller.markAll()}
+>
+	{#snippet icon(row)}
+		{@const item = items?.find((i) => i.key === row.key)}
+		{#if item}
+			{@const Icon = bellIcon(item)}
+			<Icon />
+		{/if}
+	{/snippet}
+	{#snippet footer(where)}
+		<a
+			class={where === 'sheet'
+				? 'text-primary flex min-h-12 items-center text-sm underline-offset-4 hover:underline'
+				: 'text-primary text-sm underline-offset-4 hover:underline'}
+			href="/whats-new"
+			onclick={() => (open = false)}>See all changes</a
 		>
-	{/if}
-{/snippet}
-{#snippet list()}
-	{#if bell.markFailed}
-		<p data-mark-error class="text-destructive px-1 text-sm">{MARK_ERROR}</p>
-	{/if}
-	<NotificationsList
-		items={bell.list?.items ?? null}
-		failed={bell.loadFailed}
-		roomy={phone.current}
-		onOpen={(item) => void controller.openItem(item, () => (open = false))}
-	/>
-{/snippet}
-
-{#if phone.current}
-	<PhoneSheet
-		bind:open
-		title="Notifications"
-		titleId={TITLE_ID}
-		bind:titleRef={titleEl}
-		triggerClass={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'relative size-11 shrink-0')}
-		triggerLabel={bellLabel(unread, needAction)}
-		onOpenChange={(next) => void controller.openChanged(next)}
-		actions={markAllButton}
-	>
-		{#snippet trigger()}
-			<Bell class="size-5" />
-			{@render dot()}
-		{/snippet}
-		{@render list()}
-		{#snippet footer()}
-			<a
-				class="text-primary mx-4 flex min-h-12 items-center border-t text-sm underline-offset-4 hover:underline"
-				href="/whats-new"
-				onclick={() => (open = false)}>See all changes</a
-			>
-		{/snippet}
-	</PhoneSheet>
-{:else}
-	<Popover.Root bind:open onOpenChange={(next) => void controller.openChanged(next)}>
-		<Popover.Trigger
-			class={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'relative shrink-0 max-sm:size-11')}
-			aria-label={bellLabel(unread, needAction)}
-		>
-			<Bell class="size-4" />
-			{@render dot()}
-		</Popover.Trigger>
-		<Popover.Content align="end" class="w-80 max-w-[calc(100vw-2rem)]" aria-labelledby={TITLE_ID}>
-			<div class="flex items-center justify-between gap-2">
-				<Popover.Title id={TITLE_ID} tabindex={-1} bind:ref={titleEl}>Notifications</Popover.Title>
-				{@render markAllButton()}
-			</div>
-			{@render list()}
-			<a class="text-primary border-t pt-2 text-sm underline-offset-4 hover:underline" href="/whats-new" onclick={() => (open = false)}
-				>See all changes</a
-			>
-		</Popover.Content>
-	</Popover.Root>
-{/if}
+	{/snippet}
+</KitBell>
