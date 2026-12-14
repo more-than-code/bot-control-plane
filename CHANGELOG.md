@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
 - Connect GitHub under a container's Image field opens GitHub in a new tab again, instead of a "method not allowed" page. If the browser blocks the tab, the drawer says so.
 - The API's request log line now names the matched route under `route` (it was `pattern`), the same line as the other products built on product-kit. Update any log search that filters on `pattern=`.
 - The recent deploys that `deploy_entry` lists before you confirm now show the reason for each one that did not succeed, as the tool description promised.

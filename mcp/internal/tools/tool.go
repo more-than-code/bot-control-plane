@@ -72,6 +72,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerValueRequests(server, api)
 	registerFileRequests(server, api)
 	registerConnectRequests(server, api)
+	registerSetupRequests(server, api)
 	registerReadiness(server, api)
 	registerSharedNetworkSnippet(server, api)
 	registerWhatsNew(server)
