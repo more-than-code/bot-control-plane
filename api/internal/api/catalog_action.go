@@ -668,7 +668,7 @@ func (s *Server) programEnvErr(err error) error {
 		s.logger().Error("decrypt failed")
 		return &agentws.CallError{Code: "error", Msg: "internal error"}
 	case errors.Is(err, errSecretsKey):
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		return &agentws.CallError{Code: "unavailable", Msg: errSecretsKey.Error()}
 	case errors.Is(err, store.ErrNotFound):
 		return &agentws.CallError{Code: "not_found", Msg: "not found"}

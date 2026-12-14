@@ -83,7 +83,7 @@ func TestRequestFileNoInputRequest(t *testing.T) {
 func TestRequestFileLegacyRetry(t *testing.T) {
 	for action, want := range map[string]string{"accept": elicitAccepted, "decline": elicitDeclined, "cancel": elicitCancelled} {
 		t.Run(action, func(t *testing.T) {
-			cs, seen := vrSession(t, nil, fileCreatedReply)
+			cs, seen := vrSessionLegacy(t, fileCreatedReply)
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
 				Name:           "request_file",
 				Arguments:      frArgs,
@@ -118,7 +118,7 @@ func TestRequestFileOldProtocol(t *testing.T) {
 // TestRequestFileBadState: a forged requestState, or a value-request state,
 // is refused before the API; a state for another file is refused after the read.
 func TestRequestFileBadState(t *testing.T) {
-	cs, seen := vrSession(t, nil, fileCreatedReply)
+	cs, seen := vrSessionLegacy(t, fileCreatedReply)
 	for _, state := range []string{
 		"not-base64!",
 		encodeRequestState(createdRequest{RequestID: frID, URL: "https://evil.example/x"}),

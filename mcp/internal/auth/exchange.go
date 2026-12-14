@@ -196,7 +196,7 @@ func (e *Exchanger) classify(status int, body []byte) (string, time.Time, error)
 }
 
 func (e *Exchanger) logFailure(status int, oauthError string) {
-	e.logger.Error("token exchange failed", "status", status, "oauth_error", oauthErrorCode(oauthError))
+	e.logger.Error("could not exchange the user token", "status", status, "oauth_error", oauthErrorCode(oauthError))
 }
 
 func oauthErrorCode(code string) string {

@@ -247,12 +247,18 @@ func postWithin(ctx context.Context, api *apiclient.Client, path string, body an
 // stillRunning answers a deploy or rollback that outlived the call deadline
 // (spec-deploy-stuck §2.4). endsBy is the running row's ends_by (api-v1
 // v1.42 item 1), or "" when it is not known.
+// It is a normal result, not an error (DD ez2c): the action goes on, and
+// an agent that read an error would confirm again.
 func stillRunning(endsBy string) *mcp.CallToolResult {
-	msg := "still running on the host"
+	out := map[string]any{"state": "running", "ends_by": nil}
+	msg := "Still running on the host; this is not a failure. Do not confirm again."
+	when := ""
 	if t, err := time.Parse(time.RFC3339, endsBy); err == nil {
-		msg += ", ends by " + t.UTC().Format("15:04") + " UTC at the latest"
+		out["ends_by"] = t.UTC().Format(time.RFC3339)
+		when = " after " + t.UTC().Format("15:04") + " UTC (it ends by then at the latest)"
 	}
-	return toolError("error", msg+"; deploy_history for that entry and host shows the outcome and why")
+	raw, _ := json.Marshal(out)
+	return present(raw, msg+" Call deploy_history with the project_id, entry and host_id"+when+" for the outcome and why.")
 }
 
 // actedOrPending reports a program status only for HTTP 200.
@@ -690,6 +696,12 @@ func present(payload json.RawMessage, summary string) *mcp.CallToolResult {
 	}
 	content := []mcp.Content{&mcp.TextContent{Text: summary}}
 	if trimmed := bytes.TrimSpace(out); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		// The text copy is compact JSON: clients that pass both copies to
+		// the model pay for it twice, so it carries no indentation (DD qlu1).
+		var compact bytes.Buffer
+		if json.Compact(&compact, trimmed) == nil {
+			trimmed = compact.Bytes()
+		}
 		content = append(content, &mcp.TextContent{Text: string(trimmed)})
 	}
 	return &mcp.CallToolResult{

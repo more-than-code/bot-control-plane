@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/more-than-code/bot-control-plane/mcp/internal/apiclient"
 )
 
 func TestSummarizeProblems(t *testing.T) {
@@ -45,5 +47,31 @@ func TestSummarizeMetricsRetentionProblem(t *testing.T) {
 	}})
 	if text := summarizeProblems(payload); !strings.Contains(text, "Metrics retention isn't running on this server since 2026-11-24 05:00 UTC (heads_up) — the database host's TimescaleDB retention jobs fail or do not run") {
 		t.Fatalf("summary %q", text)
+	}
+}
+
+// TestProblemConsoleURL: each problem carries console_url built from its
+// href on the console origin (DD 9h8s); with no origin, none.
+func TestProblemConsoleURL(t *testing.T) {
+	payload := json.RawMessage(`{"items":[{"kind":"deploy","href":"/projects/p?tab=catalog"},{"kind":"deploy","href":"//evil.example/x"}]}`)
+	api, err := apiclient.New("http://127.0.0.1:1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(withProblemLinks(api, payload)); strings.Contains(got, "console_url") {
+		t.Fatalf("no origin, got %s", got)
+	}
+	api.SetConsoleOrigin("https://console.example")
+	var out struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(withProblemLinks(api, payload), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Items[0]["console_url"] != "https://console.example/projects/p?tab=catalog" || out.Items[0]["href"] != "/projects/p?tab=catalog" {
+		t.Fatalf("item 0 %v", out.Items[0])
+	}
+	if _, ok := out.Items[1]["console_url"]; ok {
+		t.Fatalf("item 1 %v", out.Items[1])
 	}
 }

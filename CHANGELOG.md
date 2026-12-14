@@ -1,9 +1,15 @@
 # Changelog
 
 ## Unreleased
+- When a host refuses a deploy or rollback before running it, the kept plan now stays usable for 30 minutes instead of 5, so there is time to upgrade the agent, change the host's runner.toml or fill in an env value before confirming again.
+- The server's own log lines that name a token, secret or credential (such as `github login refreshed` and `connect github refresh is off`) now read in full in entry logs and the deploy log tail; the agent's log redaction used to cut them and break their JSON. Update any log search on the old wording (`github token refreshed`, `secrets key not configured`, `credential lookup failed`, `token exchange failed`).
 - Readiness now says when a host's allowlist does not include the project, instead of reporting ready while every deploy is refused. In the console, Allow on host opens the host's Policy tab with the project staged; over MCP, `check_readiness` and `host_policy_snippet` give the same link, staging the image too when it is also missing.
 - Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
 - The MCP server's request log line now comes from product-kit, like the API's: it adds `route=/mcp`, logs the HTTP method as sent (it was `other` for an unusual method), and a request whose handler crashed before answering logs `status=500` instead of `aborted=true` (one that crashed after it began answering logs the status it sent, with no marker). `rpc`, `tool` and `client_closed` are unchanged.
+- Agents send you a link instead of written console steps: the MCP instructions point them to `request_env_value`, `request_file` and `connect_registry`, and `list_problems` gives each problem's console link as `console_url`.
+- A deploy still running when `confirm` stops waiting is no longer an error, so agents stop confirming it again and read `deploy_history` instead. A second confirm of an agent upgrade says it was already started.
+- `get_catalog_entry` and `set_entry_image` take `entry` like the other entry tools (`name` still works), and `check_readiness` says what to do for a closed shared network, host networking, or a host without containers.
+- `request_env_value` on a plain key with a value tells the agent to use `update_env_set` instead of sending you to the console.
 
 - Host Policy tab: a link stages its change once and says what it staged, what the host already has and which values it left out; the change list says plainly when adding the first project limits deploys to it and when removing the last one opens the host to every project; Apply shows "Applying…" while the host answers and stays off, with a note, while the host is offline.
 - A deploy refused because the host's allowlist leaves the project out now points at the host's Policy tab (with a link that stages the project) instead of runner.toml, and a refused deploy no longer shows "exit none".

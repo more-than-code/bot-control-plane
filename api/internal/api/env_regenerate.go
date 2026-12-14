@@ -100,7 +100,7 @@ func (s *Server) regenerateKey(w http.ResponseWriter, r *http.Request, p princip
 		return
 	}
 	if s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
