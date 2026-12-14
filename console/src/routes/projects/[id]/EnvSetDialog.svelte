@@ -3,11 +3,11 @@
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { dotenvWarnings } from '$lib/env-lint';
@@ -147,7 +147,7 @@
 			{/if}
 			{#if settingsField === 'dotenv' && message}
 				<div id="env-set-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-					<Notice kind="error">{message}</Notice>
+					<Notice tone="error">{message}</Notice>
 				</div>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">

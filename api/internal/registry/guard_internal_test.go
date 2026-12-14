@@ -8,46 +8,9 @@ import (
 	"time"
 )
 
-func TestDialerControlRechecksAddress(t *testing.T) {
-	g := &guard{}
-	for _, addr := range []string{"127.0.0.1:443", "[::1]:443", "10.0.0.1:443", "[::ffff:169.254.169.254]:443", "100.64.0.1:443", "93.184.216.10:8443"} {
-		if err := g.control("tcp", addr, nil); !errors.Is(err, errBlocked) {
-			t.Fatalf("%s: %v", addr, err)
-		}
-	}
-	if err := g.control("tcp", "93.184.216.10:443", nil); err != nil {
-		t.Fatalf("public: %v", err)
-	}
-	g.allowPrivate = true
-	if err := g.control("tcp", "127.0.0.1:443", nil); err != nil {
-		t.Fatalf("allow private: %v", err)
-	}
-}
-
-// TestRealDialerRefusesLoopback dials a real local listener with the
-// production dialer, bypassing dialContext, so only Control can refuse it.
-func TestRealDialerRefusesLoopback(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	conn, err := (&guard{}).dialer().DialContext(ctx, "tcp", ln.Addr().String())
-	if err == nil {
-		conn.Close()
-		t.Fatal("dialled loopback")
-	}
-	if !errors.Is(err, errBlocked) {
-		t.Fatalf("err %v, want errBlocked", err)
-	}
-	conn, err = (&guard{allowPrivate: true}).dialer().DialContext(ctx, "tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatalf("allow private: %v", err)
-	}
-	conn.Close()
-}
+// The guard's own socket and dialer checks (TestDialerControlRechecksAddress,
+// TestRealDialerRefusesLoopback) moved to the kit with the guard
+// (product-kit server/safefetch, guard_internal_test.go).
 
 // TestNewServiceGuardsByDefault is the main.go construction: no test hooks,
 // AllowPrivate false, the system resolver. A loopback literal host is

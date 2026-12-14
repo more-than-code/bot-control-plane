@@ -1,8 +1,8 @@
 <script lang="ts">
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import {
@@ -136,7 +136,7 @@
 		<p class="text-muted-foreground text-sm" role="status">Checking…</p>
 	{:else if message}
 		<div class="max-w-full min-w-0 break-words">
-			<Notice kind="error">{message}</Notice>
+			<Notice tone="error">{message}</Notice>
 		</div>
 	{:else if result && !compact}
 		<p class="text-sm break-words" role="status">{readinessSummary(result)}</p>

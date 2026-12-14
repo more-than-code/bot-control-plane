@@ -4,14 +4,14 @@
 	import { page } from '$app/state';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { onMount, tick } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { DomainPattern, OrgDomain, Project } from '$lib/api-types';
 	import { ASSIGNMENTS_MAX, assignLinkRow, assignmentText, cleanDomainPattern, withoutAssignLink } from '$lib/edge-routes';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 
 	/**
 	 * Which projects of the org may route under a domain (api-v1 v1.35 item 1): one row per project and pattern, `@` for
@@ -108,7 +108,7 @@
 			<Input type="hidden" name="domain_id" value={domain.id} />
 			<Input type="hidden" name="domain_name" value={domain.name} />
 			{#if message}
-				<div class="max-w-full min-w-0 break-words" data-assignments-error><Notice kind="error">{message}</Notice></div>
+				<div class="max-w-full min-w-0 break-words" data-assignments-error><Notice tone="error">{message}</Notice></div>
 			{/if}
 			{#if rows.length === 0}
 				<p class="text-muted-foreground text-sm">No project is assigned. Saving with no rows removes every assignment.</p>

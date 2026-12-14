@@ -6,30 +6,28 @@ package api
 // bot_session cookie as the credential. Other hosts are unchanged.
 
 import (
-	"bytes"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"html"
-	"io/fs"
 	"net/http"
 	"net/url"
-	"path"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/console"
+	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/writecheck"
 )
 
 const (
-	sessionCookie    = "bot_session"
-	oauthCookie      = "bot_oauth"
-	sessionMaxAge    = 604800
-	oauthMaxAge      = 600
-	consoleCSRFValue = "1"
+	sessionCookie = "bot_session"
+	oauthCookie   = "bot_oauth"
+	sessionMaxAge = 604800
+	oauthMaxAge   = 600
 	// ConsoleCSRFHeader must be "1" on every cookie-authenticated write and
 	// on the /auth routes. A custom header makes a cross-site fetch preflight,
 	// and the API answers no CORS.
@@ -88,20 +86,15 @@ func validCookieToken(v string) bool {
 	return true
 }
 
-// consoleWriteAllowed is the CSRF rule (spec D4): the custom header, an
-// Origin equal to the console origin, and no cross-site Sec-Fetch-Site.
+// consoleWriteAllowed is the CSRF rule (spec D4), the kit's writecheck: the
+// custom header, exactly one Origin equal to the console origin, and no
+// cross-site Sec-Fetch-Site. Reads pass; callers ask only on writes.
 func (s *Server) consoleWriteAllowed(r *http.Request) bool {
-	if r.Header.Get(ConsoleCSRFHeader) != consoleCSRFValue {
-		return false
+	p := writecheck.Policy{Header: ConsoleCSRFHeader, SameOriginOnly: true}
+	if o := s.consoleOrigin(); o != "" {
+		p.Origins = []string{o}
 	}
-	origin := strings.ToLower(r.Header.Get("Origin"))
-	if origin == "" || origin != s.consoleOrigin() {
-		return false
-	}
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		return false
-	}
-	return true
+	return p.Allowed(r)
 }
 
 // refuseCSRF answers 403. A refusal with a signed-in actor is audited; one
@@ -140,18 +133,16 @@ func (s *Server) withConsole(api http.Handler) http.Handler {
 	// /oauth/ stays the API.
 	mux.HandleFunc("GET /oauth/consent", s.handleConsoleFile)
 	mux.HandleFunc("/", s.handleConsoleFile)
+	// The kit's safety headers: nosniff, frame DENY, and the referrer policy
+	// same-origin, not no-referrer: under no-referrer a fetch POST sends
+	// Origin: null, which the CSRF rule refuses. No Referer leaves the site.
+	page := httpx.Headers{Referrer: "same-origin"}.Wrap(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.onConsoleHost(r) {
 			api.ServeHTTP(w, r)
 			return
 		}
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		// same-origin, not no-referrer: under no-referrer a fetch POST sends
-		// Origin: null, which the CSRF rule refuses. No Referer leaves the site.
-		h.Set("Referrer-Policy", "same-origin")
-		mux.ServeHTTP(w, r)
+		page.ServeHTTP(w, r)
 	})
 }
 
@@ -159,95 +150,23 @@ func (s *Server) withConsole(api http.Handler) http.Handler {
 // <meta> policy (SvelteKit kit.csp); both apply.
 const consoleCSP = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'"
 
-// immutablePrefix holds SvelteKit's content-hashed files.
-const immutablePrefix = "_app/immutable/"
+// consoleFileOptions are Deploybot's choices for the kit's console handler:
+// the CSP on every response, the adapter-static fallback page first, and a
+// page that is never stored.
+var consoleFileOptions = console.Options{
+	Header:           http.Header{"Content-Security-Policy": {consoleCSP}},
+	Pages:            []string{"200.html", "index.html"},
+	PageCacheControl: "no-store",
+}
 
+// handleConsoleFile serves the embedded console build (product-kit
+// server/console). Without a build it is 404.
 func (s *Server) handleConsoleFile(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	files := s.ConsoleFiles
-	if files == nil {
+	if s.ConsoleFiles == nil {
 		http.NotFound(w, r)
 		return
 	}
-	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-	if name != "" && servableName(name) {
-		if body, err := fs.ReadFile(files, name); err == nil {
-			cache := "no-cache"
-			if strings.HasPrefix(name, immutablePrefix) {
-				cache = "public, max-age=31536000, immutable"
-			}
-			s.serveConsoleBytes(w, r, name, body, contentTypeFor(name), cache)
-			return
-		}
-	}
-	// A missing build file is a 404, never the page: a script tag must not get HTML.
-	if strings.HasPrefix(name, "_app/") {
-		http.NotFound(w, r)
-		return
-	}
-	for _, page := range []string{"200.html", "index.html"} {
-		if body, err := fs.ReadFile(files, page); err == nil {
-			w.Header().Set("Content-Security-Policy", consoleCSP)
-			s.serveConsoleBytes(w, r, page, body, "text/html; charset=utf-8", "no-store")
-			return
-		}
-	}
-	http.NotFound(w, r)
-}
-
-func (s *Server) serveConsoleBytes(w http.ResponseWriter, r *http.Request, name string, body []byte, ctype, cache string) {
-	h := w.Header()
-	h.Set("Content-Type", ctype)
-	h.Set("Cache-Control", cache)
-	if strings.HasSuffix(name, ".html") {
-		h.Set("Content-Security-Policy", consoleCSP)
-	}
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
-}
-
-// servableName refuses dot files and anything fs.ValidPath refuses.
-func servableName(name string) bool {
-	if !fs.ValidPath(name) {
-		return false
-	}
-	for _, seg := range strings.Split(name, "/") {
-		if strings.HasPrefix(seg, ".") {
-			return false
-		}
-	}
-	return true
-}
-
-var consoleTypes = map[string]string{
-	".html":        "text/html; charset=utf-8",
-	".js":          "text/javascript; charset=utf-8",
-	".mjs":         "text/javascript; charset=utf-8",
-	".css":         "text/css; charset=utf-8",
-	".json":        "application/json",
-	".webmanifest": "application/manifest+json",
-	".svg":         "image/svg+xml",
-	".png":         "image/png",
-	".ico":         "image/x-icon",
-	".webp":        "image/webp",
-	".jpg":         "image/jpeg",
-	".jpeg":        "image/jpeg",
-	".gif":         "image/gif",
-	".woff2":       "font/woff2",
-	".woff":        "font/woff",
-	".txt":         "text/plain; charset=utf-8",
-	".xml":         "application/xml",
-	".map":         "application/json",
-}
-
-func contentTypeFor(name string) string {
-	if t, ok := consoleTypes[strings.ToLower(path.Ext(name))]; ok {
-		return t
-	}
-	return "application/octet-stream"
+	console.Handler(s.ConsoleFiles, consoleFileOptions).ServeHTTP(w, r)
 }
 
 // consoleRedirectURI is the Google redirect for the console's own callback.

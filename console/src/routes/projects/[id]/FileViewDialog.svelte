@@ -5,7 +5,7 @@
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { formatBytes } from '$lib/format';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 
 	let {
 		file,

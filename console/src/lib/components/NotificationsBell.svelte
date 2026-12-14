@@ -6,9 +6,9 @@
 	import { browserProblemAlerts } from '$lib/problem-alerts';
 	import NotificationsList from '$lib/components/NotificationsList.svelte';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as Popover from '$lib/components/ui/popover';
-	import PhoneSheet from '$lib/components/PhoneSheet.svelte';
-	import { phone } from '$lib/phone';
+	import * as Popover from '@more-than-code/product-kit-web/popover';
+	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
+	import { phone } from '@more-than-code/product-kit-web';
 	import type { NotificationList } from '$lib/api-types';
 	import { bellLabel } from '$lib/notifications';
 	import {

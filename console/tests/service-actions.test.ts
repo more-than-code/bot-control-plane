@@ -503,7 +503,7 @@ describe('copy rows', () => {
 		assert.match(idle, /Not started/);
 		assert.equal(idle.includes('not running yet'), false);
 		// Collapsed (the page default): the services row is in the page but hidden until its entry opens.
-		assert.match(renderSection([], [program()], { notRunning: [pair], collapsed: true }), /<tr id="services-[^"]*" hidden/);
+		assert.match(renderSection([], [program()], { notRunning: [pair], collapsed: true }), /<tr[^>]*id="[^"]*-detail-0"[^>]*hidden/);
 		// Start sits in the Actions cell, in the entry row's icon grid; the other slots stay empty.
 		assert.match(idle, /<td class="px-2 py-1.5 align-middle text-right">(?:<!--[^>]*-->)*<fieldset class="m-0 ml-auto grid w-max min-w-0 grid-cols-\[repeat\(4,1\.75rem\)\]/);
 		assert.equal([...idle.matchAll(/data-empty-slot/g)].length >= 2, true);
@@ -522,8 +522,9 @@ describe('copy rows', () => {
 
 	test('an image entry with no copy says Not deployed in its summary, unless the copies could not be read', () => {
 		const html = renderSection([], [image()]);
-		assert.match(html, /<td class="p-2 align-middle max-sm:hidden" data-summary="">[\s\S]*Not deployed/);
-		assert.equal(html.includes('data-toggle'), false);
+		assert.match(html, /<div data-summary="">[\s\S]*Not deployed/);
+		// No services to show: no arrow.
+		assert.equal(html.includes('aria-controls='), false);
 		assert.equal(renderSection([row({ runtime: running })], [image()]).includes('Not deployed'), false);
 		assert.equal(renderSection([], [image()], { copiesComplete: false }).includes('Not deployed'), false);
 	});

@@ -5,7 +5,7 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import DrawerResize from '$lib/components/DrawerResize.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Member } from '$lib/api-types';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { readPermissions } from '$lib/permissions-read';
@@ -91,7 +91,7 @@
 			</CatalogPermissionsForm>
 		{:else}
 			<div class="px-4 pb-4">
-				<Notice kind="info">Loading permissions…</Notice>
+				<Notice tone="info">Loading permissions…</Notice>
 			</div>
 		{/if}
 	</Sheet.Content>

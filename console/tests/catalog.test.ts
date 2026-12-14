@@ -461,8 +461,7 @@ describe('catalog', { concurrency: false }, () => {
 		assert.equal(body.includes('>Apply<'), false);
 		// The change handler runs only in the browser, so check its wiring in the source.
 		const section = readFileSync(new URL('../src/routes/projects/[id]/CatalogSection.svelte', import.meta.url), 'utf8');
-		assert.match(section, /bind:value=\{hostValue\} onValueChange=\{applyHost\}/);
-		assert.match(section, /await tick\(\);\s*filterForm\?\.requestSubmit\(\);/);
+		assert.match(section, /value=\{hostValue\} onValueChange=\{\(value\) => \(table\.values\.host = value === 'all' \? '' : value\)\}/);
 	});
 
 	test('the Program button is owner-only', () => {
@@ -737,7 +736,7 @@ describe('catalog', { concurrency: false }, () => {
 			}).body
 		);
 		assert.match(section, new RegExp(`<button[^>]*id="catalog-menu-${ENTRY_ID}"[^>]*aria-label="More actions for web"`));
-		const rowSource = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryRow.svelte', import.meta.url), 'utf8');
+		const rowSource = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryActions.svelte', import.meta.url), 'utf8');
 		assert.equal(/goto\(|permissionsOpenHref/.test(rowSource), false);
 		const sectionSource = readFileSync(new URL('../src/routes/projects/[id]/CatalogSection.svelte', import.meta.url), 'utf8');
 		assert.match(sectionSource, /readAction=\{actionUrlFrom\(page\.url, 'catalogPermissionsRead'\)\}/);

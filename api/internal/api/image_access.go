@@ -149,7 +149,7 @@ func (s *Server) lookupImageAccessAs(ctx context.Context, limitKey string, proje
 	}
 	defer release()
 	if limitKey != "" {
-		if ok, wait := svc.Limiter.Allow(limitKey, s.now()); !ok {
+		if ok, wait := s.registryAllow(ctx, limitKey); !ok {
 			return out, &accessLimited{retry: max(1, int(math.Ceil(wait.Seconds())))}
 		}
 	}

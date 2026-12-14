@@ -6,7 +6,7 @@
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import DrawerResize from '$lib/components/DrawerResize.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { Host, ImageEntry } from '$lib/api-types';
 	import { IMAGE_DEPLOY_TIP } from '$lib/catalog';
 	import { flightFocusReturn } from '$lib/catalog-flight';

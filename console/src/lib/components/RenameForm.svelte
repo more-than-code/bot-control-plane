@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import type { Snippet } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { formDialogOutcome, type DialogOutcome } from '$lib/dialog-open';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -36,7 +36,7 @@
 	}}
 >
 	{#if message}
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	{/if}
 	<Input type="hidden" name="service_id" value={serviceId} />
 	<Label class="grid gap-1.5">

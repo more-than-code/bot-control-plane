@@ -535,15 +535,17 @@ type Store interface {
 	EnrollRequestStore
 	FileRequestStore
 	ConnectRequestStore
+	SetupRequestStore
 	EdgeStore
 	NotificationStore
 	ProblemStore
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore
-	// ListOpenRequests is the user's pending, unexpired value, file and
-	// connect requests at at, newest first, at most max (api-v1 v1.33 item
-	// 8), in projects that are not deleted.
+	// ListOpenRequests is the user's pending, unexpired value, file,
+	// connect and setup requests at at, newest first, at most max (api-v1
+	// v1.33 item 8, v1.76), in projects that are not deleted (a setup
+	// request: in an org that is not deleted).
 	ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Time, max int) ([]OpenRequest, error)
 
 	// UpsertGoogleUser creates the user on first sign-in together with a

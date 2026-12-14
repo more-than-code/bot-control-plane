@@ -11,10 +11,11 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -43,7 +44,7 @@
 		type HostFilesTab,
 		type HostFileVersion
 	} from '$lib/host-files';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import FileDiff from './FileDiff.svelte';
 	import PlainFileEditor from './PlainFileEditor.svelte';
@@ -184,20 +185,23 @@
 
 	const listColumns = $derived<Column<HostFile>[]>([
 		{ key: 'name', label: 'Name', sortable: true, searchable: true, value: (row) => row.name },
-		{ key: 'path', label: 'Path', sortable: true, searchable: true, value: (row) => row.path },
+		{ key: 'path', label: 'Path', sortable: true, searchable: true, value: (row) => row.path, class: 'whitespace-normal break-all' },
 		{ key: 'unit', label: 'Unit', sortable: true, searchable: true, value: (row) => row.unit },
-		{ key: 'applied', label: 'Applied', numeric: true, sortable: true, value: (row) => row.applied_version },
-		{ key: 'status', label: 'On host', sortable: true, value: (row) => hostFileStatusBadge(row.status).text },
-		{ key: 'last', label: 'Last apply', sortable: true, value: (row) => row.last_apply?.at ?? null },
-		...(files.canEdit ? [{ key: 'actions', label: 'Actions', srLabel: true }] : [])
+		{ key: 'applied', label: 'Applied', numeric: true, sortable: true, searchable: false, value: (row) => row.applied_version },
+		{ key: 'status', label: 'On host', sortable: true, searchable: false, value: (row) => hostFileStatusBadge(row.status).text },
+		{ key: 'last', label: 'Last apply', sortable: true, searchable: false, value: (row) => row.last_apply?.at ?? null },
+		...(files.canEdit ? [{ key: 'actions', label: 'Actions', srLabel: true, class: 'text-right' }] : [])
 	]);
+	const listTable = tableUrl('files');
+	const versionTable = tableUrl('fileversions');
+	const listShown = $derived(searchRows(files.items, listColumns, listTable.values.q));
 
 	const versionColumns: Column<HostFileVersion>[] = [
 		{ key: 'version', label: 'Version', numeric: true, sortable: true, firstDir: 'desc', value: (row) => row.version },
 		{ key: 'size', label: 'Size', numeric: true, sortable: true, value: (row) => row.size },
 		{ key: 'at', label: 'Saved', sortable: true, value: (row) => row.at },
 		{ key: 'by', label: 'By', value: (row) => row.by },
-		{ key: 'actions', label: 'Actions', srLabel: true }
+		{ key: 'actions', label: 'Actions', srLabel: true, class: 'text-right' }
 	];
 </script>
 
@@ -216,52 +220,66 @@
 </p>
 
 {#if !files.available}
-	<Notice kind="info">Config files are not available for this host: it does not belong to an organization.</Notice>
+	<Notice tone="info">Config files are not available for this host: it does not belong to an organization.</Notice>
 {:else if files.message}
-	<Notice kind="error">{files.message}</Notice>
+	<Notice tone="error">{files.message}</Notice>
 {:else if files.items.length === 0}
 	<p class="text-muted-foreground text-sm">
 		This host declares no config files. Its runner.toml has no host_files lines, or its bot-agent is older than the release
 		that supports them.
 	</p>
 {:else}
-	<DataTable
-		rows={files.items}
-		columns={listColumns}
-		id="files"
-		labelledBy="host-files-heading"
-		empty="No matching files."
-		rowKey={(row) => row.name}
-		defaultSort="name"
+	<FilterBar
+		bind:query={() => listTable.values.q, (next) => (listTable.values.q = next)}
 		searchLabel="Search name, path, or unit"
+		count={listShown.length}
+		total={files.items.length}
+		active={listTable.values.q !== ''}
+		onclear={() => listTable.reset(['q'])}
+	/>
+	<DataTable
+		rows={listShown}
+		columns={listColumns}
+		label="Config files"
+		empty="No matching files."
+		emptyFiltered="No files match this search."
+		total={files.items.length}
+		rowKey={(row) => row.name}
+		defaultSort={{ key: 'name', dir: 'asc' }}
+		pageSize={25}
+		resetOn={[listTable.values.q]}
+		bind:sort={() => listTable.sort, (next) => (listTable.sort = next)}
+		bind:page={() => listTable.page, (next) => (listTable.page = next)}
 	>
-		{#snippet row(row)}
-			{@const badge = hostFileStatusBadge(row.status)}
-			<tr data-file={row.name}>
-				<td class="p-2 align-middle font-mono">{row.name}{#if row.secret}<Badge variant="outline" class="ml-2">secret</Badge>{/if}</td>
-				<td class="p-2 align-middle font-mono text-xs">{row.path}</td>
-				<td class="p-2 align-middle font-mono text-xs">{row.unit}</td>
-				<td class="p-2 text-right align-middle font-mono">{versionText(row.applied_version)}</td>
-				<td class="p-2 align-middle"><StatusBadge status={badge.status} text={badge.text} /></td>
-				<td class="p-2 align-middle">
-					{#if row.last_apply}
-						{@const outcome = hostFileOutcomeBadge(row.last_apply.outcome)}
-						<span class="inline-flex flex-wrap items-center gap-1.5">
-							<StatusBadge status={outcome.status} text={outcome.text} />
-							<span class="text-muted-foreground text-xs">v{row.last_apply.version}, <LocalTime iso={row.last_apply.at} /></span>
-						</span>
-					{:else}
-						<span class="text-muted-foreground">none</span>
-					{/if}
-				</td>
-				{#if files.canEdit}
-					<td class="p-2 text-right align-middle">{@render linkAction(hostFileHref(hostId, row.name), `Open ${row.name}`, FileText)}</td>
+		{#snippet cell(row, column)}
+			{#if column.key === 'name'}
+				<span class="font-mono">{row.name}</span>{#if row.secret}<Badge variant="outline" class="ml-2">secret</Badge>{/if}
+			{:else if column.key === 'path'}
+				<span class="font-mono text-xs">{row.path}</span>
+			{:else if column.key === 'unit'}
+				<span class="font-mono text-xs">{row.unit}</span>
+			{:else if column.key === 'applied'}
+				<span class="font-mono">{versionText(row.applied_version)}</span>
+			{:else if column.key === 'status'}
+				{@const badge = hostFileStatusBadge(row.status)}
+				<StatusBadge status={badge.status} text={badge.text} />
+			{:else if column.key === 'last'}
+				{#if row.last_apply}
+					{@const outcome = hostFileOutcomeBadge(row.last_apply.outcome)}
+					<span class="inline-flex flex-wrap items-center gap-1.5">
+						<StatusBadge status={outcome.status} text={outcome.text} />
+						<span class="text-muted-foreground text-xs">v{row.last_apply.version}, <LocalTime iso={row.last_apply.at} /></span>
+					</span>
+				{:else}
+					<span class="text-muted-foreground">none</span>
 				{/if}
-			</tr>
+			{:else}
+				{@render linkAction(hostFileHref(hostId, row.name), `Open ${row.name}`, FileText)}
+			{/if}
 		{/snippet}
 	</DataTable>
 	{#if files.notFound}
-		<Notice kind="info">This host has no config file by that name.</Notice>
+		<Notice tone="info">This host has no config file by that name.</Notice>
 	{/if}
 {/if}
 
@@ -276,31 +294,31 @@
 		</div>
 		<div id={FILES_ERROR_ID} tabindex="-1" class="outline-none">
 			{#if selected.message}
-				<Notice kind="error">{selected.message}</Notice>
+				<Notice tone="error">{selected.message}</Notice>
 			{/if}
 			{#if pageMessage}
-				<Notice kind="error">{pageMessage}</Notice>
+				<Notice tone="error">{pageMessage}</Notice>
 			{/if}
 			{#if result.saved && result.saved.name === file.name && !pageMessage}
-				<Notice kind="success">Saved v{result.saved.version}. Apply it to put it on the host.</Notice>
+				<Notice tone="success">Saved v{result.saved.version}. Apply it to put it on the host.</Notice>
 			{/if}
 		</div>
 
 		<!-- One live region for the apply: its progress, then its outcome. -->
 		<div aria-live="polite" aria-atomic="true" data-apply-status>
 			{#if busyHere}
-				<Notice kind="info">{applyProgressText(file.unit)}</Notice>
+				<Notice tone="info">{applyProgressText(file.unit)}</Notice>
 			{:else if shownOutcome?.apply?.busy}
-				<Notice kind="info">{WORKER_BUSY_TEXT}</Notice>
+				<Notice tone="info">{WORKER_BUSY_TEXT}</Notice>
 			{:else if shownOutcome?.apply?.result}
 				{@const outcome = applyOutcomeMessage(shownOutcome.apply.version, shownOutcome.apply.result)}
-				<Notice kind={outcome.kind}>
+				<Notice tone={outcome.kind}>
 					<span data-apply-outcome={shownOutcome.apply.result.outcome}
 						>{#each outcome.parts as part, index (index)}{#if part.mono}<code class="font-mono">{part.text}</code>{:else}{part.text}{/if}{/each}</span
 					>
 				</Notice>
 			{:else if shownOutcome?.message}
-				<Notice kind="error">{shownOutcome.message}</Notice>
+				<Notice tone="error">{shownOutcome.message}</Notice>
 			{/if}
 		</div>
 		<!-- Outside the live region's branches, so it does not vanish while the note changes. -->
@@ -398,45 +416,46 @@
 			<DataTable
 				rows={detail.versions}
 				columns={versionColumns}
-				id="fileversions"
-				labelledBy="host-file-versions-heading"
+				label="Versions"
 				empty="No versions."
-				rowKey={(row) => row.version}
-				defaultSort="version"
-				defaultDir="desc"
+				rowKey={(row) => String(row.version)}
+				defaultSort={{ key: 'version', dir: 'desc' }}
+				pageSize={25}
+				bind:sort={() => versionTable.sort, (next) => (versionTable.sort = next)}
+				bind:page={() => versionTable.page, (next) => (versionTable.page = next)}
 			>
-				{#snippet row(row)}
-					<tr data-version={row.version}>
-						<td class="p-2 text-right align-middle font-mono">
-							<span class="inline-flex items-center gap-1.5">
-								v{row.version}
-								{#if row.applied}<Badge variant="outline">applied</Badge>{/if}
-								{#if row.version === latest}<Badge variant="outline">latest</Badge>{/if}
-							</span>
-						</td>
-						<td class="p-2 text-right align-middle font-mono">{formatBytes(row.size)}</td>
-						<td class="p-2 align-middle"><LocalTime iso={row.at} /></td>
-						<td class="p-2 align-middle font-mono text-xs" title={row.by}>{row.by.slice(0, 8)}</td>
-						<td class="p-2 text-right align-middle">
-							<span class="inline-flex items-center gap-1">
-								{#if !detail.secret}
-									{@render linkAction(hostFileQuery(hostId, file.name, row.version, 'view'), `View v${row.version}`, Eye)}
-									{@render linkAction(hostFileQuery(hostId, file.name, row.version, 'diff'), `Diff v${row.version}`, FileDiffIcon)}
-								{/if}
-								<form method="POST" action={actionUrlFrom(page.url, 'applyFile')} use:enhance={applySubmit(file.name, row.version)}>
-									<Input type="hidden" name="org" value={files.orgId ?? ''} />
-									<Input type="hidden" name="name" value={file.name} />
-									<Input type="hidden" name="version" value={String(row.version)} />
-									<RowAction
-										type="submit"
-										label={applyLabel(row.version, latest)}
-										icon={latest != null && row.version < latest ? RotateCcw : Upload}
-										blockedReason={busyHere ? 'An apply of this file is running.' : null}
-									/>
-								</form>
-							</span>
-						</td>
-					</tr>
+				{#snippet cell(row, column)}
+					{#if column.key === 'version'}
+						<span class="inline-flex items-center gap-1.5 font-mono">
+							v{row.version}
+							{#if row.applied}<Badge variant="outline">applied</Badge>{/if}
+							{#if row.version === latest}<Badge variant="outline">latest</Badge>{/if}
+						</span>
+					{:else if column.key === 'size'}
+						<span class="font-mono">{formatBytes(row.size)}</span>
+					{:else if column.key === 'at'}
+						<LocalTime iso={row.at} />
+					{:else if column.key === 'by'}
+						<span class="font-mono text-xs" title={row.by}>{row.by.slice(0, 8)}</span>
+					{:else}
+						<span class="inline-flex items-center gap-1">
+							{#if !detail.secret}
+								{@render linkAction(hostFileQuery(hostId, file.name, row.version, 'view'), `View v${row.version}`, Eye)}
+								{@render linkAction(hostFileQuery(hostId, file.name, row.version, 'diff'), `Diff v${row.version}`, FileDiffIcon)}
+							{/if}
+							<form method="POST" action={actionUrlFrom(page.url, 'applyFile')} use:enhance={applySubmit(file.name, row.version)}>
+								<Input type="hidden" name="org" value={files.orgId ?? ''} />
+								<Input type="hidden" name="name" value={file.name} />
+								<Input type="hidden" name="version" value={String(row.version)} />
+								<RowAction
+									type="submit"
+									label={applyLabel(row.version, latest)}
+									icon={latest != null && row.version < latest ? RotateCcw : Upload}
+									blockedReason={busyHere ? 'An apply of this file is running.' : null}
+								/>
+							</form>
+						</span>
+					{/if}
 				{/snippet}
 			</DataTable>
 		{/if}

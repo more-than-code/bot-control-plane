@@ -491,7 +491,7 @@ describe('project invite links', { concurrency: false }, () => {
 		const source = readFileSync(new URL('../src/routes/projects/[id]/MembersSection.svelte', import.meta.url), 'utf8');
 		assert.match(source, /action=\{actionUrlFrom\(page\.url, 'revokeInvite'\)\}/);
 		assert.match(source, /name: 'invite_id', value: invite\.id/);
-		assert.match(source, /\{#if !invite\.revoked_at\}/);
+		assert.match(source, /\{:else if !invite\.revoked_at\}/);
 	});
 
 	test('a signed-out invite redirects to sign-in with next', async () => {

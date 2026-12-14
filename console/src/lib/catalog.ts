@@ -1,5 +1,4 @@
 import type { CatalogEntry, CatalogPreview, Host } from '$lib/api-types';
-import type { SortDir } from '$lib/table';
 
 export const GRANT_ACTIONS = ['run', 'stop', 'restart', 'logs'] as const;
 
@@ -59,25 +58,6 @@ export function lastDeployedValue(entry: { last_deployed_at?: string | null }): 
 	if (!entry.last_deployed_at) return null;
 	const time = Date.parse(entry.last_deployed_at);
 	return Number.isFinite(time) ? new Date(time).toISOString() : null;
-}
-
-/**
- * DataTable defaults for the Catalog & services tab (spec-catalog-last-deployed §3.2).
- * When any entry carries `last_deployed_at`: Last deployed, newest first. Never-deployed entries
- * sort last and keep the API's name order (the sort is stable). An older API without the field
- * gets no default sort, as before this column: rows stay in the API's name order (Name A–Z).
- * A `catalog.sort` naming another column without `catalog.dir` stays ascending, as before,
- * so `catalog.sort=name` is A–Z.
- */
-export function catalogDefaultSort(
-	entries: readonly { last_deployed_at?: string | null }[],
-	rawSort: string | null,
-	sortableKeys: readonly string[]
-): { sort: string | null; dir: SortDir } {
-	const known = entries.some((entry) => entry.last_deployed_at !== undefined);
-	if (!known) return { sort: null, dir: 'asc' };
-	const otherColumn = rawSort != null && rawSort !== LAST_DEPLOYED_SORT && sortableKeys.includes(rawSort);
-	return { sort: LAST_DEPLOYED_SORT, dir: otherColumn ? 'asc' : 'desc' };
 }
 
 /** Header filter options for the catalog Kind column. */

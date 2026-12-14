@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 
 	let { data, form } = $props();
@@ -13,10 +14,12 @@
 	<title>{title} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={title} breadcrumbs={[{ label: 'Projects', href: '/projects' }, { label: 'Invite' }]} />
+<PageHeader title={title}>
+	{#snippet before()}<Breadcrumbs items={[{ label: 'Projects', href: '/projects' }, { label: 'Invite' }]} />{/snippet}
+</PageHeader>
 
 {#if state.view === 'error'}
-	<Notice kind="error">{state.message ?? 'The API is unavailable.'}</Notice>
+	<Notice tone="error">{state.message ?? 'The API is unavailable.'}</Notice>
 {:else if state.view === 'member' && state.projectId && state.projectName}
 	<p>
 		You're already a member of <a class="text-primary underline-offset-4 hover:underline" href="/projects/{state.projectId}"
@@ -29,7 +32,7 @@
 		<Button type="submit">Join</Button>
 	</form>
 {:else}
-	<Notice kind="error">
+	<Notice tone="error">
 		This invite link is invalid, expired or already used.
 		<a class="text-primary underline-offset-4 hover:underline" href="/projects">Back to projects</a>
 	</Notice>

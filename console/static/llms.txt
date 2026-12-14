@@ -60,6 +60,10 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 - [Install bot-agent](https://github.com/more-than-code/bot-agent/blob/main/docs/install.md): the full reference for people: `install.sh`, enrolling a host you approve from a link, the optional root runner for catalog entries, and the host allowlist (`/etc/bot-agent/runner.toml`).
 - [bot-agent README](https://github.com/more-than-code/bot-agent/blob/main/README.md): what the agent collects, how it deploys images and programs, and health checks.
 
+## Guides
+
+- [Run a Defect Drainer worker on a Deploybot host](https://deploybot.dev/guides/defect-drainer-worker): the worker is a host service with its own installer, not a catalog entry; Deploybot manages its `policy.toml` and `secrets.env` as host config files, edited by org owners and admins in the console's Config files tab. There is no MCP tool for host config files.
+
 ## Features
 
 - Safety: Catalog (only approved images and programs run); Plan and confirm (every change waits for the user's yes); Acts as you (the user's role, no more); Host allowlist (each host's own, root-owned); Secret requests (one-time page); Audit log.

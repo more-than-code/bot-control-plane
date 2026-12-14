@@ -288,9 +288,8 @@ describe('Env set paste modes (api-v1 v1.19)', () => {
 		assert.match(table, /onAdded=\{\(key\) => \{\s*onAction\(\);\s*statusNote = `Added \$\{key\}\.`;/);
 	});
 
-	test('the tab panel shows a focus ring and the tab list is a taller touch target', () => {
-		const content = readFileSync(new URL('../src/lib/components/ui/tabs/tabs-content.svelte', import.meta.url), 'utf8');
-		assert.match(content, /focus-visible:ring-3 focus-visible:ring-ring/);
+	// The tab panel's focus ring is the kit's tabs component (product-kit-web), tested there.
+	test('the tab list is a taller touch target', () => {
 		assert.match(source('EnvAddVariablesDialog.svelte'), /<Tabs\.List [^>]*class="group-data-\[orientation=horizontal\]\/tabs:h-10"/);
 	});
 });

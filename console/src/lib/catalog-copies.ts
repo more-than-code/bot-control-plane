@@ -105,7 +105,7 @@ export const CATALOG_CELL = {
 	name: 'p-2 align-middle max-sm:w-full max-sm:max-w-0',
 	kind: 'p-2 align-middle max-sm:hidden',
 	command: 'p-2 align-middle max-sm:hidden',
-	services: 'p-2 align-middle max-sm:hidden',
+	services: 'p-2 align-middle whitespace-normal max-sm:hidden',
 	lastDeployed: 'p-2 align-middle whitespace-nowrap max-sm:hidden',
 	actions: 'p-2 align-middle whitespace-normal',
 	/**

@@ -11,7 +11,7 @@ import {
 } from '../src/lib/host-view.ts';
 import { processServiceHref } from '../src/lib/service-label.ts';
 import { parseRange, rangeWindow, RANGES } from '../src/lib/ranges.ts';
-import { searchRows } from '../src/lib/table.ts';
+import { searchRows } from '@more-than-code/product-kit-web/data-table';
 
 const row = (overrides: Partial<ProcessItem>): ProcessItem => ({
 	pid: 1,
@@ -106,7 +106,7 @@ test('process search matches pid, process, user, and command', () => {
 	);
 	const processes = readFileSync(new URL('../src/routes/hosts/[id]/ProcessesTab.svelte', import.meta.url), 'utf8');
 	assert.match(processes, /processColumns\(serviceLinks\)/);
-	assert.match(processes, /defaultDir="desc"/);
+	assert.match(processes, /defaultSort=\{\{ key: sort, dir: 'desc' \}\}/);
 });
 
 test('process API sort follows the table column and falls back to cpu', () => {

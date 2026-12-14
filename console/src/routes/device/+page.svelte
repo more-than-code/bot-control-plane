@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { actionUrl } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -25,7 +25,7 @@
 
 <PageHeader title="Device approval" />
 {#if form?.message || data.message}
-	<Notice kind="error">{form?.message ?? data.message}</Notice>
+	<Notice tone="error">{form?.message ?? data.message}</Notice>
 {/if}
 
 {#if data.device}

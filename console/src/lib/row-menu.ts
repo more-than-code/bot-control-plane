@@ -1,3 +1,5 @@
+import type { RowMenuItem } from '@more-than-code/product-kit-web/row-menu';
+
 /**
  * The "⋯" row menus of the Catalog & services tab (spec §10). From `sm` up an entry shows [Deploy] [Edit]
  * [ ] [⋯] and a copy [Start/Stop] [Restart] [Logs] [⋯]; below `sm` only the ⋯ menu shows, so it then also
@@ -55,49 +57,12 @@ export function copyMenuItems(input: {
 	return items;
 }
 
-/** The ⋯ button shows on a wide screen only when some item is not phone-only. */
-export function menuOnWide(items: readonly MenuItem[]): boolean {
-	return items.some((item) => !item.phoneOnly);
-}
-
 /** The entry row's ⋯ button id: dialogs opened from its menu, and the Permissions drawer, return focus here. */
 export function catalogEntryMenuId(entryId: string): string {
 	return `catalog-menu-${entryId}`;
 }
 
-/**
- * An item's text in the phone sheet (spec-console-phone §3.1): the sheet's title names the row, so the item
- * drops that name ("Deploy api" under the title "api" reads "Deploy"). `subjects` are the names to drop from
- * the end, tried in order; a label that ends with none of them is shown whole.
- */
-export function sheetItemLabel(label: string, subjects: readonly string[]): string {
-	for (const subject of subjects) {
-		if (subject !== '' && label.endsWith(` ${subject}`)) return label.slice(0, -subject.length - 1);
-	}
-	return label;
-}
-
-/** A sheet item's accessible name: its full label and, when it is blocked, why (the wide menu says the same). */
-export function sheetItemName(item: MenuItem): string {
-	return item.disabledReason ? `${item.label}. ${item.disabledReason}` : item.label;
-}
-
-/**
- * What a tap in the phone sheet does: it closes the sheet, and the action runs once the sheet has finished
- * closing (`closed`), so the dialog it opens keeps focus. A blocked item does nothing and the sheet stays open.
- */
-export function sheetChoice(onSelect: (key: MenuKey) => void, close: () => void): { choose: (item: MenuItem) => void; closed: () => void } {
-	let chosen: MenuKey | null = null;
-	return {
-		choose(item) {
-			if (item.disabledReason != null) return;
-			chosen = item.key;
-			close();
-		},
-		closed() {
-			const key = chosen;
-			chosen = null;
-			if (key) onSelect(key);
-		}
-	};
+/** The kit `RowMenu`'s items: each runs `onSelect` with its key once the menu or phone sheet has closed. */
+export function rowMenuItems(items: readonly MenuItem[], onSelect: (key: MenuKey) => void): RowMenuItem[] {
+	return items.map((item) => ({ ...item, onselect: () => onSelect(item.key) }));
 }

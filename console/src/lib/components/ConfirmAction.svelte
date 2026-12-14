@@ -5,10 +5,10 @@
 	import UserMinus from '@lucide/svelte/icons/user-minus';
 	import { tick, untrack, type Component } from 'svelte';
 	import ConfirmForm from '$lib/components/ConfirmForm.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { confirmIsDestructive } from '$lib/confirm';
 	import { confirmSettle, focusFallbackAfterClose } from '$lib/dialog-open';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 
 	type TypeToConfirm = {

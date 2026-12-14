@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import type { Snippet } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { ImageStatus, ProgramStatus } from '$lib/api-types';
 	import { shortDigest } from '$lib/image-spec';
@@ -43,7 +43,7 @@
 <div class="grid gap-3">
 	{#if result.message}
 		<div bind:this={focusEl} tabindex="-1" class="max-w-full min-w-0 focus-visible:ring-3 focus-visible:ring-ring break-words">
-			<Notice kind="error">{result.message}</Notice>
+			<Notice tone="error">{result.message}</Notice>
 		</div>
 	{/if}
 	{#if result.status && !('active_state' in result.status) && result.status.state === 'unknown'}

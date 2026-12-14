@@ -433,7 +433,7 @@ describe('health check editor fixes', () => {
 			assert.equal(dialog.includes(`errorId(index, '${field}')`), true, field);
 		}
 		assert.equal(dialog.includes('aria-invalid='), true);
-		assert.equal(dialog.includes('kind="error"'), true);
+		assert.equal(dialog.includes('tone="error"'), true);
 		assert.equal(dialog.includes('role="alert"'), false);
 		assert.equal(dialog.includes('focusInvalid('), true);
 		assert.equal(dialog.includes("for={fieldId(index, 'protocol')}"), true);
@@ -447,7 +447,7 @@ describe('health check editor fixes', () => {
 		const dialog = readFileSync(new URL('../src/routes/projects/[id]/HealthChecks.svelte', import.meta.url), 'utf8');
 		const probeAt = dialog.indexOf("fieldId(index, 'probe')");
 		assert.equal(probeAt > 0, true);
-		const infoAt = dialog.lastIndexOf('kind="info"', probeAt);
+		const infoAt = dialog.lastIndexOf('tone="info"', probeAt);
 		assert.equal(infoAt > 0 && probeAt - infoAt < 400, true);
 		assert.equal(dialog.includes("fieldId(index, 'probe-error')"), true);
 		assert.equal(dialog.includes("getElementById(fieldId(probeIndex, 'probe'))"), true);
@@ -637,7 +637,7 @@ test('the health-check dialog wires failures, the close fallback, and the unread
 	assert.equal(dialog.includes('UNREAD_HEALTH_CHECKS'), true);
 	assert.equal(dialog.includes('aria-describedby={describedBy('), true);
 	assert.equal(dialog.includes('focusInvalid('), true);
-	assert.equal(dialog.includes('kind="info"'), true);
+	assert.equal(dialog.includes('tone="info"'), true);
 	const server = read('lib/project-page.ts');
 	assert.equal(server.includes('ports: detail.ports'), true);
 	assert.equal(server.includes('payloadHasConfirmation('), true);

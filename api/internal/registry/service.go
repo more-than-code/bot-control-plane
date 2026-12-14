@@ -3,16 +3,20 @@ package registry
 import (
 	"net"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
 // Lookup limits (api-v1 v1.16).
 const (
 	cacheTTL      = 60 * time.Second
 	cacheMax      = 1024
-	userLimit     = 20
-	userWindow    = time.Minute
 	maxConcurrent = 32
 )
+
+// LookupRule is the per-user lookup limit (api-v1 v1.16): 20 a minute,
+// counted by the API in fixed clock windows (the kit's ratelimit).
+var LookupRule = ratelimit.Rule{Kind: "registry-lookup", Window: time.Minute, Limit: 20}
 
 // publicHosts may be looked up without a stored registry.
 var publicHosts = map[string]bool{
@@ -25,12 +29,12 @@ var publicHosts = map[string]bool{
 	"mcr.microsoft.com":   true,
 }
 
-// Service is the API's lookup state: the guarded client, the per-user
-// limiter, the result cache, and the global concurrency cap.
+// Service is the API's lookup state: the guarded client, the result cache,
+// and the global concurrency cap. The per-user limit is the API's
+// (LookupRule).
 type Service struct {
-	Client  *Client
-	Limiter *Limiter
-	Cache   *Cache
+	Client *Client
+	Cache  *Cache
 
 	sem          chan struct{}
 	allowPrivate bool
@@ -44,7 +48,6 @@ func NewService(opts Options) *Service {
 	}
 	return &Service{
 		Client:       New(opts),
-		Limiter:      NewLimiter(userLimit, userWindow),
 		Cache:        NewCache(cacheTTL, cacheMax),
 		sem:          make(chan struct{}, n),
 		allowPrivate: opts.AllowPrivate,

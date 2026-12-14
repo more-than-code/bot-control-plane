@@ -288,7 +288,7 @@ func (s *Server) startVersions(w http.ResponseWriter, r *http.Request, p princip
 	default:
 		c.canDelete = true
 	}
-	if ok, wait := s.Registry.Limiter.Allow(p.User.ID.String(), s.now()); !ok {
+	if ok, wait := s.registryAllow(r.Context(), p.User.ID.String()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 		writeCode(w, "rate_limited", "rate limited")
 		return versionsCall{}, false

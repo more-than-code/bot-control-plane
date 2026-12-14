@@ -1,8 +1,8 @@
 <script lang="ts">
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import type { HostPolicySnippet } from '$lib/settings-auto';
 	import FieldsPost from './FieldsPost.svelte';
@@ -58,7 +58,7 @@
 		<div class="grid min-w-0 gap-3">
 			{#if message}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind="error">{message}</Notice>
+					<Notice tone="error">{message}</Notice>
 				</div>
 			{:else if snippet == null}
 				<p class="text-muted-foreground text-sm">Loading…</p>

@@ -162,3 +162,30 @@ export function renderCopies(props: CopiesProps): string {
 		}
 	}).body;
 }
+
+/** The kit table row that holds an entry (its Name cell carries `data-entry`), from `<tr` to `</tr>`. */
+export function entryRowOf(html: string, name: string): string {
+	const at = html.indexOf(`data-entry="${name}"`);
+	if (at < 0) return '';
+	const start = html.lastIndexOf('<tr', at);
+	return html.slice(start, html.indexOf('</tr>', at));
+}
+
+/** The opening tag of an entry's arrow (the kit table's toggle), or '' when the entry has none. */
+export function entryToggle(html: string, name: string): string {
+	return entryRowOf(html, name).match(/<button\b[^>]*aria-controls="[^"]*"[^>]*>/)?.[0] ?? '';
+}
+
+/**
+ * An entry's detail row (its services): the opening tag and what follows it up to the next entry's
+ * row or detail row. The row stays in the page, `hidden`, while the entry is closed.
+ */
+export function entryDetail(html: string, name: string): { tag: string; body: string } {
+	const id = entryToggle(html, name).match(/aria-controls="([^"]+)"/)?.[1];
+	if (!id) return { tag: '', body: '' };
+	const at = html.indexOf(`id="${id}"`);
+	const start = html.lastIndexOf('<tr', at);
+	const tag = html.slice(start, html.indexOf('>', at) + 1);
+	const ends = [html.indexOf('data-slot="data-table-detail"', at), html.indexOf('data-entry="', at)].filter((index) => index >= 0);
+	return { tag, body: html.slice(start, ends.length > 0 ? Math.min(...ends) : html.length) };
+}

@@ -1150,7 +1150,7 @@ describe('catalog images', { concurrency: false }, () => {
 		assert.equal(section[0]?.attrs.includes('onImageSaved'), true);
 		assert.notEqual(pageSource.indexOf('onSaved={toastImageSaved}'), -1);
 		assert.notEqual(pageSource.indexOf('onImageSaved={toastImageSaved}'), -1);
-		const edit = inlineAttributes(readSource('../src/routes/projects/[id]/CatalogEntryRow.svelte')).filter(
+		const edit = inlineAttributes(readSource('../src/routes/projects/[id]/CatalogEntryActions.svelte')).filter(
 			(item) => item.name === 'CatalogImageDialog'
 		);
 		assert.equal(edit.length, 1);
@@ -1487,14 +1487,12 @@ describe('catalog images', { concurrency: false }, () => {
 		const section = readFileSync(new URL('../src/routes/projects/[id]/ServiceRowActions.svelte', import.meta.url), 'utf8');
 		const run = readFileSync(new URL('../src/routes/projects/[id]/CatalogRunDialog.svelte', import.meta.url), 'utf8');
 		const deploy = readFileSync(new URL('../src/routes/projects/[id]/CatalogDeployDialog.svelte', import.meta.url), 'utf8');
-		const row = readFileSync(new URL('../src/lib/components/RowAction.svelte', import.meta.url), 'utf8');
 		const actions = readFileSync(new URL('../src/lib/service-actions.ts', import.meta.url), 'utf8');
 		assert.match(actions, /state\.stateAction === 'run' && state\.entryKind === 'image'\) return IMAGE_RUN_TIP/);
 		assert.match(section, /tip=\{stateTip\(live\)\}/);
 		assert.match(run, /label="\{label\} \{entryName\} on \{hostName\}" \{tip\}/);
 		assert.match(deploy, /label="Deploy \{entry\.name\}" tip=\{IMAGE_DEPLOY_TIP\}/);
-		assert.match(row, /const hover = \$derived\(blockedReason \? `\$\{label\}\. \$\{blockedReason\}` : tip \? `\$\{label\}\. \$\{tip\}` : label\)/);
-		assert.match(row, /<Tooltip\.Content>\{hover\}<\/Tooltip\.Content>/);
+		// The tooltip is the label then the tip: the kit RowAction's rule (product-kit web row-action).
 		assert.equal(IMAGE_RUN_TIP, 'Starts the container already on this host.');
 		assert.equal(IMAGE_DEPLOY_TIP, 'Pulls the image and creates or replaces the container from this catalog entry.');
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=catalog`);
@@ -1562,13 +1560,13 @@ describe('catalog images', { concurrency: false }, () => {
 		// New keys are secret starts unticked and resets to unticked (Joe 2026-10-25).
 		assert.match(settings, /let newKeysSecret = \$state\(false\);/);
 		// The note is on the card's status line now, not inside the dialog.
-		assert.equal(settings.includes('kind="success"'), false);
+		assert.equal(settings.includes('tone="success"'), false);
 		assert.equal(settings.includes('savedSet'), false);
 	});
 
 	test('the delete confirmation names what keeps running for each entry kind', () => {
 		// The dialog body renders only when open, so check the source as dialog-open.test.ts does.
-		const section = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryRow.svelte', import.meta.url), 'utf8');
+		const section = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryActions.svelte', import.meta.url), 'utf8');
 		assert.match(
 			section,
 			/entry\.kind === 'image'\s*\?\s*`Delete \$\{entry\.name\}\? Its containers keep running on their hosts\.`\s*:\s*`Delete \$\{entry\.name\}\? Running units are not stopped\.`/
@@ -1603,7 +1601,7 @@ describe('catalog images', { concurrency: false }, () => {
 		assert.equal(owned.includes('Web'), true);
 		const full = digest('a');
 		assert.equal(owned.includes(`aria-label="Image digest ${full}"`), true);
-		assert.equal(owned.includes(`title="${full}"`), true);
+		// The full digest is the kit CopyButton's tooltip (no native title).
 		// The Digest column shows the short digest in mono, with the copy icon for the full digest.
 		assert.match(owned, new RegExp(`data-digest="">${shortDigest(full)}<`));
 		const unnamed = { ...row, display_name: null };

@@ -10,7 +10,7 @@ import {
 	flightFocusReturn,
 	flightFocusTarget
 } from '../src/lib/catalog-flight.ts';
-import { COPY_FAILED_NOTE, COPY_FAILURE_MS, shownDigestFailure } from '../src/lib/copy-text.ts';
+import { COPY_FAILED_NOTE, COPY_FAILURE_MS, shownDigestFailure } from '../src/lib/copy-failure.ts';
 import CatalogRunForm from '../src/routes/projects/[id]/CatalogRunForm.svelte';
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
@@ -172,13 +172,8 @@ test('an icon-only copy failure shows the digest below the name line and then cl
 	assert.ok(lineAt > 0 && failureAt > lineEnd);
 	assert.match(services, /class="font-mono text-sm break-all select-text"/);
 	assert.match(services, /\{COPY_FAILED_NOTE\}/);
-	assert.match(services, /note === COPIED_NOTE/);
+	assert.match(services, /digestFailure = copied \? null : \{ value, failedAt: Date\.now\(\) \}/);
 	assert.match(services, /shownDigestFailure\(failure\.value, failure\.failedAt, Date\.now\(\)\)/);
-	const copy = readLib('components/CopyButton.svelte');
-	const template = copy.slice(copy.indexOf('{#if iconOnly}'));
-	const labeledAt = template.indexOf('{:else}');
-	assert.equal(template.slice(0, labeledAt).includes('COPY_FAILED_NOTE'), false);
-	assert.equal(template.slice(labeledAt).includes('note === COPY_FAILED_NOTE'), true);
 	assert.equal(COPY_FAILED_NOTE, 'Copy failed. Select the text and copy it manually.');
 });
 
@@ -217,7 +212,7 @@ test('the service label uses a definite max width and its tooltip carries the co
 
 test('the edit form sits in its row and the add form in a dialog', () => {
 	const source = readRoute('EnvSetTable.svelte');
-	const eachAt = source.indexOf('{#each set.keys');
+	const eachAt = source.indexOf('{#snippet cell(item, column)}');
 	const editAt = source.indexOf("id={domId('edit-form', item.key)}");
 	assert.ok(eachAt > 0 && editAt > eachAt);
 	// The add form is no longer in the panel: it is the Add variables dialog's One variable tab.

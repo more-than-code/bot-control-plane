@@ -322,7 +322,7 @@ test('an in-flight deploy shows a spinner, a label, and a timer', () => {
 	assert.match(runDialog, /<Dialog\.Close type="button" disabled=\{flight\}>Cancel<\/Dialog\.Close>/);
 	// Deploy is a drawer now; its Cancel is the Sheet's close, still blocked in flight.
 	assert.match(deployDialog, /<Sheet\.Close type="button" class=\{buttonVariants\(\{ variant: 'outline' \}\)\} disabled=\{flight\}>Cancel<\/Sheet\.Close>/);
-	assert.equal(readSource('CatalogEntryRow.svelte').includes('disabled={rowBusy}'), true);
+	assert.equal(readSource('CatalogEntryActions.svelte').includes('disabled={rowBusy}'), true);
 	assert.equal(readSource('ServiceRowActions.svelte').includes('<fieldset disabled={busy}'), true);
 	assert.equal(runDialog.includes('<CatalogRunForm'), true);
 	assert.equal(deployDialog.includes('<CatalogDeployForm'), true);

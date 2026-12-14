@@ -1269,7 +1269,8 @@ test('the host filter lists hosts this project has deploy access to', () => {
 			]
 		})
 	);
-	assert.match(html, /name="catalog\.host"/);
+	// The Host select (a filter bar field) writes `catalog.host`; its options render when it opens.
+	assert.match(html, /id="catalog-host"/);
 	assert.match(html, /All hosts/);
 	assert.match(html, />pi1</);
 	assert.equal(html.includes('metrics-box'), false);
@@ -1286,12 +1287,6 @@ test('the host filter lists hosts this project has deploy access to', () => {
 	assert.deepEqual(chosenHost('not-a-uuid', choices), { hostId: null, notice: 'That host is not available for this project.' });
 	assert.deepEqual(chosenHost(null, choices), { hostId: null, notice: null });
 	assert.deepEqual(chosenHost('', choices), { hostId: null, notice: null });
-	const methodAt = html.indexOf('method="GET"');
-	const hostForm = html.slice(html.lastIndexOf('<form', methodAt), html.indexOf('</form>', methodAt));
-	assert.equal(hiddenInput(hostForm, 'catalog.q', 'widget'), true);
-	assert.equal(hiddenInput(hostForm, 'catalog.sort', 'name'), true);
-	assert.equal(hiddenInput(hostForm, 'catalog.dir', 'desc'), true);
-	assert.equal(hostForm.includes('catalog.page'), false);
 });
 
 function hiddenInput(html: string, name: string, value: string): boolean {

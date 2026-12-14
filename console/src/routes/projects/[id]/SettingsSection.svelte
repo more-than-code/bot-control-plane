@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import FormDialog from '$lib/components/FormDialog.svelte';
 	import EnvSetDialog from './EnvSetDialog.svelte';
 	import EnvSetTable from './EnvSetTable.svelte';
@@ -141,17 +141,17 @@
 
 {#if message && !settingsField && !settingsName}
 	<div id="settings-error" tabindex="-1" class="mb-4 max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	</div>
 {/if}
 {#if envSetsMessage}
-	<Notice kind="error">{envSetsMessage}</Notice>
+	<Notice tone="error">{envSetsMessage}</Notice>
 {/if}
 {#if filesMessage}
-	<Notice kind="error">{filesMessage}</Notice>
+	<Notice tone="error">{filesMessage}</Notice>
 {/if}
 {#if registriesMessage}
-	<Notice kind="error">{registriesMessage}</Notice>
+	<Notice tone="error">{registriesMessage}</Notice>
 {/if}
 {#if canOwner}
 	<Card.Root class="mb-4">
@@ -290,13 +290,13 @@
 					</div>
 					{#if message && !settingsField && settingsName === file.name}
 						<div class="max-w-full min-w-0 break-all">
-							<Notice kind="error">{message}</Notice>
+							<Notice tone="error">{message}</Notice>
 						</div>
 					{/if}
 				</div>
 			{/each}
 			{#if savedFile}
-				<Notice kind="success">Saved file {savedFile}.</Notice>
+				<Notice tone="success">Saved file {savedFile}.</Notice>
 			{/if}
 			{#if viewedRow && viewedFile}
 				<FileViewDialog
@@ -341,11 +341,11 @@
 		<Card.Content class="grid gap-4">
 			{#if note}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice kind={note.kind}>{note.text}</Notice>
+					<Notice tone={note.kind}>{note.text}</Notice>
 				</div>
 			{/if}
 			{#if savedRegistry}
-				<Notice kind="success">Saved registry {savedRegistry}.</Notice>
+				<Notice tone="success">Saved registry {savedRegistry}.</Notice>
 			{/if}
 			{#if registries.length === 0}
 				<p class="text-muted-foreground text-sm">No registries.</p>

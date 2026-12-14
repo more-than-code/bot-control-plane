@@ -5,7 +5,7 @@
 	import Link from '@lucide/svelte/icons/link';
 	import Save from '@lucide/svelte/icons/save';
 	import { untrack } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { hasManagedUrl, hostFileHref, insertManagedUrl, plainSaveAllowed, unsavedLeave, versionText } from '$lib/host-files';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -139,10 +139,10 @@
 	<Input type="hidden" name="name" value={name} />
 	<Label for="host-file-content">Content (latest saved: {versionText(latest)})</Label>
 	{#if changedTo != null && unsaved}
-		<Notice kind="info">The file changed since you opened it (now v{changedTo}). Your text is kept; Save makes it the next version.</Notice>
+		<Notice tone="info">The file changed since you opened it (now v{changedTo}). Your text is kept; Save makes it the next version.</Notice>
 	{/if}
 	{#if warned}
-		<Notice kind="info">You have unsaved changes. Save them, or follow the link again to leave without saving.</Notice>
+		<Notice tone="info">You have unsaved changes. Save them, or follow the link again to leave without saving.</Notice>
 	{/if}
 	<Textarea
 		id="host-file-content"

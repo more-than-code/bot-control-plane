@@ -10,7 +10,7 @@
 	<Tooltip.Root>
 		<Tooltip.Trigger>
 			{#snippet child({ props })}
-				<CutText {...props} value={text} class="max-w-64 font-mono" />
+				<CutText {...props} value={text} class="max-w-64 font-mono max-sm:min-h-11 max-sm:content-center" />
 			{/snippet}
 		</Tooltip.Trigger>
 		<Tooltip.Content class="max-w-sm font-mono break-all">{text}</Tooltip.Content>

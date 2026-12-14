@@ -499,6 +499,8 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	dropProblemsSchema(t, ctx, conn)
 	// 0044 (app.enroll_requests) references app.orgs and app.hosts.
 	dropEnrollSchema(t, ctx, conn)
+	// 0046 (app.setup_requests) references app.orgs, app.projects and app.hosts.
+	dropSetupSchema(t, ctx, conn)
 	if _, err := conn.Exec(ctx, fillHostMirrorSQL); err != nil {
 		t.Fatal(err)
 	}

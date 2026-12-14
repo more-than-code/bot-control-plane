@@ -2,8 +2,9 @@
 	import { browser } from '$app/environment';
 	import { invalidate } from '$app/navigation';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { METRIC_REFRESH_MS } from '$lib/host-view';
@@ -75,7 +76,8 @@
 	<title>{data.host ? data.host.name : 'Host'} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={data.host ? data.host.name : 'Host'} breadcrumbs={crumbs}>
+<PageHeader title={data.host ? data.host.name : 'Host'}>
+	{#snippet before()}<Breadcrumbs items={crumbs} />{/snippet}
 	{#snippet actions()}
 		{#if data.host}
 			<RefreshButton />
@@ -86,10 +88,10 @@
 	{/snippet}
 </PageHeader>
 {#if !data.host}
-	<Notice kind="error">{data.message ?? 'This host is not available.'}</Notice>
+	<Notice tone="error">{data.message ?? 'This host is not available.'}</Notice>
 {:else}
 	{#if data.message || (form?.message && !accessFailure)}
-		<Notice kind="error">{(accessFailure ? null : form?.message) ?? data.message}</Notice>
+		<Notice tone="error">{(accessFailure ? null : form?.message) ?? data.message}</Notice>
 	{/if}
 	{#if data.host.archived_at}
 		<p class="text-muted-foreground mb-4 text-sm">This host was removed from the lists on <LocalTime iso={data.host.archived_at} />.</p>
@@ -147,7 +149,7 @@
 		<section id="access" class="mt-8">
 			<h2 class="mb-3 text-lg font-semibold tracking-tight">Access</h2>
 			{#if data.accessMessage}
-				<Notice kind="error">{data.accessMessage}</Notice>
+				<Notice tone="error">{data.accessMessage}</Notice>
 			{/if}
 			{#if data.accessLoaded}
 			<HostAccessEditor

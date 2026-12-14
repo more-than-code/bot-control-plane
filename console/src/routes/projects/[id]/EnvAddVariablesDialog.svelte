@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { nextFormDialog } from '$lib/dialog-open';
 	import { updateInPlace } from '$lib/form-redirect';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
-	import * as Tabs from '$lib/components/ui/tabs';
+	import * as Select from '@more-than-code/product-kit-web/select';
+	import * as Tabs from '@more-than-code/product-kit-web/tabs';
 	import ValueSourceFields from '$lib/components/ValueSourceFields.svelte';
 	import { dotenvWarnings, envValueWarnings } from '$lib/env-lint';
 	import { looksSecret, looksSecretLine, secretLookingKeys } from '$lib/env-secret-name';
@@ -284,7 +284,7 @@
 						{/if}
 						{#if view.draft.error}
 							<div id={id('add-error')} tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-								<Notice kind="error">{addErrorText(view.draft)}</Notice>
+								<Notice tone="error">{addErrorText(view.draft)}</Notice>
 							</div>
 						{/if}
 					</form>
@@ -324,7 +324,7 @@
 						{/if}
 						{#if view.pasteError}
 							<div id={id('merge-error')} tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-								<Notice kind="error">{view.pasteError}</Notice>
+								<Notice tone="error">{view.pasteError}</Notice>
 							</div>
 						{/if}
 					</form>

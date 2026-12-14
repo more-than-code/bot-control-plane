@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
-	import CopyButton from '$lib/components/CopyButton.svelte';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { agentPrompt, enrolCommand, sshEnrolCommand } from '$lib/add-host';
 	import * as Card from '@more-than-code/product-kit-web/card';
 

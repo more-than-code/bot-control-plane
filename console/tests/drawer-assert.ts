@@ -30,7 +30,7 @@ export function assertDrawerForm(html: string, submit: string, label = submit): 
 
 /** Source of a Catalog drawer: a right-side Sheet, full width on a phone, header with title and description, no Dialog. */
 export function assertDrawerSource(source: string, label: string): void {
-	assert.equal(source.includes("from '$lib/components/ui/dialog'"), false, `${label}: no Dialog import`);
+	assert.equal(source.includes("from '@more-than-code/product-kit-web/dialog'"), false, `${label}: no Dialog import`);
 	assert.equal(/<\/?Dialog\./.test(source), false, `${label}: no Dialog markup`);
 	assert.match(source, /<Sheet\.Root bind:open/, label);
 	assert.match(source, /<Sheet\.Content[\s\S]*?side="right"[\s\S]*?class="data-\[side=right\]:w-full data-\[side=right\]:sm:max-w-2xl"/, label);

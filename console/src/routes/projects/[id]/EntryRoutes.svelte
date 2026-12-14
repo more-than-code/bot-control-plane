@@ -7,7 +7,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { toastRoutesSaved } from '$lib/success-toast';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import type { CatalogEntry, EdgeRoute } from '$lib/api-types';
 	import {
@@ -25,11 +25,11 @@
 	} from '$lib/edge-routes';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 	import FieldsPost from './FieldsPost.svelte';
 
 	/**
@@ -285,10 +285,10 @@
 							</Button>
 						</div>
 						{#if editMessage}
-							<div class="max-w-full min-w-0 break-words" data-routes-error><Notice kind="error">{editMessage}</Notice></div>
+							<div class="max-w-full min-w-0 break-words" data-routes-error><Notice tone="error">{editMessage}</Notice></div>
 						{/if}
 						{#if plan}
-							<div class="max-w-full min-w-0 break-words whitespace-pre-line" data-routes-plan><Notice kind="info">{plan.plan}</Notice></div>
+							<div class="max-w-full min-w-0 break-words whitespace-pre-line" data-routes-plan><Notice tone="info">{plan.plan}</Notice></div>
 							{#if plan.expires_at}
 								<p class="text-muted-foreground text-sm" data-routes-plan-expiry>Confirm before <LocalTime iso={plan.expires_at} />.</p>
 							{/if}

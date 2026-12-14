@@ -4,7 +4,7 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import { tick } from 'svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { afterPrivateReveal, privateKeyNotes, privateKeysFolded, type PrivateKey } from '$lib/private-keys';
 	import { envRowActions } from '$lib/env-generate';
 	import EnvRegenerateDialog from './EnvRegenerateDialog.svelte';

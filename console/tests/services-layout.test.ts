@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { HealthCheck, ProjectServiceRow } from '../src/lib/api-types.ts';
-import { COPY_FAILED_NOTE, COPIED_NOTE, copyText } from '../src/lib/copy-text.ts';
 import { PROCESS_COLUMNS } from '../src/lib/host-view.ts';
 import { imageDigestText } from '../src/lib/service-view.ts';
 import { CATALOG_CELL, SERVICES_CELL } from '../src/lib/catalog-copies.ts';
-import { copyRow, renderCopies } from './copies.ts';
+import { copyRow, entryDetail, renderCopies } from './copies.ts';
 
 const DIGEST = `sha256:${'ab'.repeat(32)}`;
 
@@ -38,7 +37,7 @@ test('a service row has Port, Digest and Uptime columns, and a phone line with a
 test('a copy row shows the digest icon with the short digest text', () => {
 	const html = renderRow(row({ image_digest: DIGEST }));
 	assert.equal(html.includes(`aria-label="Image digest ${DIGEST}"`), true);
-	assert.equal(html.includes(`title="${DIGEST}"`), true);
+	// The full digest is the kit CopyButton's tooltip (no native title).
 	// The container name is in the label's tooltip, not shown beside it.
 	assert.equal(html.includes('title="Web (container web-1)"'), true);
 	assert.equal(html.replace(/ title="[^"]*"/g, '').includes('web-1'), false);
@@ -52,23 +51,6 @@ test('a copy row shows the digest icon with the short digest text', () => {
 	assert.equal(imageDigestText(null), null);
 	assert.equal(imageDigestText('  '), null);
 	assert.equal(imageDigestText(DIGEST), DIGEST);
-});
-
-test('copyText writes the full value and reports the copy notes', async () => {
-	const seen: string[] = [];
-	assert.equal(
-		await copyText(DIGEST, async (text) => {
-			seen.push(text);
-		}),
-		COPIED_NOTE
-	);
-	assert.deepEqual(seen, [DIGEST]);
-	assert.equal(
-		await copyText(DIGEST, async () => {
-			throw new Error('denied');
-		}),
-		COPY_FAILED_NOTE
-	);
 });
 
 test('health-check lines and Probe are not in the services table (they are in the dialog)', () => {
@@ -97,20 +79,15 @@ test('process numeric cells stay right-aligned with their headers', () => {
 		'{formatPercent(row.memory_usage)}',
 		'{count(row.num_threads)}'
 	]) {
-		assert.match(processes, new RegExp(`<td class="p-2 text-right font-mono align-middle">${cell.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</td>`));
+		// The kit table right-aligns a numeric column's header and cells (`text-right tabular-nums`).
+		assert.match(processes, new RegExp(`<span class="font-mono">${cell.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</span>`));
 	}
-	const table = readFileSync(new URL('../src/lib/components/DataTable.svelte', import.meta.url), 'utf8');
-	assert.match(table, /column\.numeric \? 'text-right'/);
 });
 
 test('an expanded entry holds a nested services table; its rows have one cell per header', () => {
 	const source = readFileSync(new URL('../src/routes/projects/[id]/CatalogCopyRow.svelte', import.meta.url), 'utf8');
 	assert.equal(source.includes('<LocalTime iso={copy.last_seen_at}'), false);
 	assert.match(source, /icon=\{Fingerprint\} iconOnly/);
-	assert.match(
-		readFileSync(new URL('../src/lib/components/CopyButton.svelte', import.meta.url), 'utf8'),
-		/Tooltip\.Content class=\{tip \? 'max-w-sm' : 'max-w-sm font-mono break-all'\}/
-	);
 	const html = renderRow(row());
 	const tbody = html.slice(html.indexOf('<tbody'));
 	const rowAt = (marker: string) => {
@@ -118,12 +95,12 @@ test('an expanded entry holds a nested services table; its rows have one cell pe
 		assert.ok(at >= 0, marker);
 		return tbody.slice(tbody.lastIndexOf('<tr', at), tbody.indexOf('</tr>', at));
 	};
-	// The services row: an empty first cell, then one cell spanning the other columns, holding the panel.
-	const servicesAt = html.indexOf('data-services-row="web"');
-	const servicesTr = html.slice(html.lastIndexOf('<tr', servicesAt), html.indexOf('data-services-table', servicesAt));
+	// The services row (the kit detail row): an empty cell under the arrow, then one cell spanning the other
+	// columns, holding the panel.
+	const servicesTr = entryDetail(html, 'web').body;
 	const outerHeads = [...html.slice(0, html.indexOf('</thead>')).matchAll(/<th\b/g)].length;
-	assert.match(servicesTr, /<td class="w-px p-2 align-middle"><\/td>/);
-	assert.match(servicesTr, new RegExp(`<td colspan="${outerHeads - 1}"`));
+	assert.match(servicesTr, /<td[^>]*colspan="1"[^>]*>(?:<!--[^>]*-->)*<\/td>/);
+	assert.match(servicesTr, new RegExp(`<td[^>]*colspan="${outerHeads - 1}"`));
 	assert.match(html, /<div class="bg-muted\/40 rounded-lg px-1 py-1" data-services-table="">/);
 	// The nested table: Host | Status | Port | Digest | Uptime | actions, with a cell for each.
 	const nested = html.slice(html.indexOf('data-services-table'));

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$lib/forms';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { clearSecretField } from '$lib/secret-field';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -77,7 +77,7 @@
 	</Label>
 	{#if error}
 		<div id="registry-token-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice kind="error">{error}</Notice>
+			<Notice tone="error">{error}</Notice>
 		</div>
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">

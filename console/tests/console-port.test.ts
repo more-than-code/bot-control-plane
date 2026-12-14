@@ -349,8 +349,6 @@ describe('the polls and the theme in the browser (spec §9 PR 7a, §12 A8)', () 
 		const tab = readFileSync('src/routes/hosts/[id]/ConfigFilesTab.svelte', 'utf8');
 		assert.match(tab, /const runs = hostFileRuns\(org, hostId\);/);
 		assert.equal(tab.includes('file-applies'), false);
-		const theme = readFileSync('src/lib/components/ThemeSwitch.svelte', 'utf8');
-		assert.equal(/<form\b/.test(theme), false);
 	});
 });
 

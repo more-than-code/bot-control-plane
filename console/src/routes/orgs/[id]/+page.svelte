@@ -4,8 +4,8 @@
 	import type { Host } from '$lib/api-types';
 	import AddHostSection from '$lib/components/AddHostSection.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { accessFailureOf } from '$lib/host-access';
@@ -68,7 +68,7 @@
 
 {#if !data.org}
 	<PageHeader title="Organization" />
-	<Notice kind="error">{data.message ?? 'This organization is not available.'}</Notice>
+	<Notice tone="error">{data.message ?? 'This organization is not available.'}</Notice>
 {:else}
 	<PageHeader
 		title={data.org.name}

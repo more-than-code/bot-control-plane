@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import CutText from '../src/lib/components/CutText.svelte';
-import RowMenu from '../src/lib/components/RowMenu.svelte';
-import { forcePhone, watchKeyboard } from '../src/lib/phone.ts';
-import { entryMenuItems, sheetChoice, sheetItemLabel, sheetItemName } from '../src/lib/row-menu.ts';
+import { forcePhone, watchKeyboard } from '@more-than-code/product-kit-web';
+import { itemName, RowMenu, sheetItemLabel } from '@more-than-code/product-kit-web/row-menu';
+import { entryMenuItems, rowMenuItems } from '../src/lib/row-menu.ts';
 
 // docs/spec-console-phone.md, PR 3: row menus as sheets, dialogs from the bottom, cut text, tooltips.
 
@@ -27,7 +27,7 @@ describe('row menu sheet (§3.1)', () => {
 
 	test('the ⋯ button opens a sheet on a phone and the dropdown on a wide screen, under the same name', () => {
 		const items = entryMenuItems({ name: 'api', deploy: true, edit: true, owner: true });
-		const props = { id: 'menu-api', label: 'More actions for api', subject: 'api', items, onSelect: () => {} };
+		const props = { id: 'menu-api', label: 'More actions for api', subject: 'api', items: rowMenuItems(items, () => {}) };
 		const wide = render(RowMenu, { props }).body;
 		assert.match(wide, /data-slot="dropdown-menu-trigger"/);
 		forcePhone(true);
@@ -41,46 +41,25 @@ describe('row menu sheet (§3.1)', () => {
 		}
 	});
 
-	test('the chosen action runs after the sheet has closed; a blocked item says why and does nothing', () => {
-		const source = read('src/lib/components/RowMenu.svelte');
-		assert.match(source, /title=\{subject \?\? label\}/);
-		assert.match(source, /onCloseComplete=\{choice\.closed\}/);
-		assert.match(source, /onclick=\{\(\) => choice\.choose\(item\)\}/);
-		// The behaviour itself: nothing runs on the tap, the action runs once after the close.
+	test('each item runs the row action with its key; a blocked item says why', () => {
+		// The kit RowMenu runs `onselect` once the menu or sheet has closed (product-kit web row-menu).
 		const ran: string[] = [];
-		let closes = 0;
-		const choice = sheetChoice(
-			(key) => ran.push(key),
-			() => closes++
-		);
 		const [deploy] = entryMenuItems({ name: 'api', deploy: true, edit: false, owner: false });
-		choice.closed();
-		assert.deepEqual(ran, []);
-		choice.choose(deploy);
-		assert.equal(closes, 1);
-		assert.deepEqual(ran, []);
-		choice.closed();
-		choice.closed();
+		const [item] = rowMenuItems([deploy], (key) => ran.push(key));
+		assert.ok(item !== 'separator');
+		assert.equal(item.key, 'deploy');
+		item.onselect?.();
 		assert.deepEqual(ran, ['deploy']);
-		// A blocked item neither closes the sheet nor runs later.
 		const blocked = { ...deploy, disabledReason: 'Host offline.' };
-		choice.choose(blocked);
-		choice.closed();
-		assert.equal(closes, 1);
-		assert.deepEqual(ran, ['deploy']);
-		assert.match(source, /\{#if item\.disabledReason\}<span class="text-sm">\{item\.disabledReason\}<\/span>\{\/if\}/);
-		assert.match(source, /item\.destructive && 'text-destructive'/);
-		// The full label stays the accessible name, and a blocked item's name says why.
-		assert.match(source, /aria-label=\{sheetItemName\(item\)\}/);
-		assert.equal(sheetItemName(deploy), 'Deploy api');
-		assert.equal(sheetItemName(blocked), 'Deploy api. Host offline.');
+		assert.equal(itemName(deploy), 'Deploy api');
+		assert.equal(itemName(blocked), 'Deploy api. Host offline.');
 		forcePhone(true);
-		const html = render(RowMenu, { props: { id: 'm', label: 'More actions for api', subject: 'api', items: [blocked], onSelect: () => {} } }).body;
+		const html = render(RowMenu, { props: { id: 'm', label: 'More actions for api', subject: 'api', items: rowMenuItems([blocked], () => {}) } }).body;
 		assert.match(html, /data-row-menu="deploy"/);
 	});
 
 	test('the catalog rows name their sheet', () => {
-		assert.match(read('src/routes/projects/[id]/CatalogEntryRow.svelte'), /subject=\{entry\.name\}/);
+		assert.match(read('src/routes/projects/[id]/CatalogEntryActions.svelte'), /subject=\{entry\.name\}/);
 		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /subject="\{label\} on \{copy\.host_name\}"\s+drop=\{\[`\$\{copy\.catalog_entry \?\? ''\} on \$\{copy\.host_name\}`, label\]\}/);
 		assert.match(read('src/routes/projects/[id]/CatalogIdleRow.svelte'), /subject="\{entry\} on \{host\.name\}"/);
 	});
@@ -162,9 +141,9 @@ describe('nothing depends on hover (rule 8)', () => {
 		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /<CutText\s+value=\{label\}/);
 		// It opens wherever no tooltip can show the text: the phone layout, or a screen that cannot hover.
 		assert.match(source, /\{#if tapToOpen\.current\}/);
-		assert.match(read('src/lib/phone.ts'), /new MediaQuery\('\(hover: none\)', false\);[\s\S]*?return forced \?\? \(query\.current \|\| hoverless\.current\);/);
+		// `tapToOpen` (the phone layout or a screen with no hover) is the kit's, tested there.
 		// It keeps the line's height: the 44 px rule leaves it out.
 		assert.match(read('src/app.css'), /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-cut-text\]\)/);
-		assert.match(read('src/lib/components/CommandText.svelte'), /<CutText \{\.\.\.props\} value=\{text\} class="max-w-64 font-mono" \/>/);
+		assert.match(read('src/lib/components/CommandText.svelte'), /<CutText \{\.\.\.props\} value=\{text\} class="max-w-64 font-mono max-sm:min-h-11 max-sm:content-center" \/>/);
 	});
 });

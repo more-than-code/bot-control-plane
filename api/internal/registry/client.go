@@ -1,8 +1,13 @@
+// Package registry reads image tags and tag digests from a Distribution v2
+// registry (api-v1 v1.16). Every connection goes through the kit's safefetch
+// guard, so a registry host, a token realm, a redirect, or a next page cannot
+// reach an internal, reserved, or translated address, or a port other than 443.
 package registry
 
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -16,6 +21,7 @@ import (
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/product-kit/server/safefetch"
 )
 
 // Reasons returned in the 502 payload (api-v1 v1.16).
@@ -33,6 +39,9 @@ const (
 )
 
 const (
+	// maxRedirects is the most redirects one request follows.
+	maxRedirects   = 3
+	httpsPort      = "443"
 	requestTimeout = 5 * time.Second
 	lookupTimeout  = 12 * time.Second
 	tagsBodyMax    = 1 << 20
@@ -127,10 +136,52 @@ type Client struct {
 	lookupTimeout  time.Duration
 }
 
-// New returns a client with the production timeouts.
+// Resolver looks up the addresses of a host name. *net.Resolver satisfies it.
+type Resolver = safefetch.Resolver
+
+// Options builds the outbound HTTP client. Zero values are the production
+// settings: the system resolver, a real dialer, system roots, guard on.
+type Options struct {
+	// AllowPrivate lifts the address and port checks (BOT_API_REGISTRY_ALLOW_PRIVATE,
+	// dev only). HTTPS, the redirect limit, and the same-host rules still apply.
+	AllowPrivate bool
+	// Resolver replaces net.DefaultResolver. Tests feed hostile answers here.
+	Resolver Resolver
+	// Dial replaces the TCP dial to one resolved IP:port. Tests use it to
+	// reach an httptest server while the guard checks the resolved address.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// TLS replaces the default TLS settings (tests supply their own roots).
+	TLS *tls.Config
+	// Concurrency is the most lookups at once; 0 means 32.
+	Concurrency int
+}
+
+// urlAllowed is the rule for every URL the client requests: HTTPS, no
+// userinfo, no IPv6 zone, and port 443 unless allowPrivate. The kit's guard
+// checks the same again on every request and redirect.
+func urlAllowed(u *url.URL, allowPrivate bool) bool {
+	if u.Scheme != "https" || u.User != nil || u.Hostname() == "" || strings.Contains(u.Hostname(), "%") {
+		return false
+	}
+	port := u.Port()
+	return allowPrivate || port == "" || port == httpsPort
+}
+
+// New returns a client with the production timeouts. Its HTTP client is the
+// kit's safefetch guard: a host is refused when any of its addresses is not
+// public, at most 3 redirects, Authorization and Cookie dropped on a host
+// change, no proxy from the environment.
 func New(opts Options) *Client {
+	guarded := safefetch.New(safefetch.Options{
+		MaxRedirects: maxRedirects,
+		Timeout:      requestTimeout,
+		AllowPrivate: opts.AllowPrivate,
+		Resolver:     opts.Resolver,
+		Dial:         opts.Dial,
+		TLS:          opts.TLS,
+	}).HTTP()
 	return &Client{
-		http:           newHTTPClient(opts),
+		http:           guarded,
 		allowPrivate:   opts.AllowPrivate,
 		requestTimeout: requestTimeout,
 		lookupTimeout:  lookupTimeout,
@@ -346,7 +397,9 @@ func (s *session) send(ctx context.Context, method, u, accept string, max int64,
 // (DNS, connect, TLS, a refused address, port, or redirect) is unreachable.
 func netErr(err error) error {
 	var ne net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+	var fe *safefetch.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) ||
+		(errors.As(err, &fe) && fe.Code == safefetch.CodeTimeout) {
 		return fail(CodeTimeout)
 	}
 	return fail(CodeUnreachable)

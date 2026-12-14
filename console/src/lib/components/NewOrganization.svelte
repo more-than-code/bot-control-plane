@@ -2,10 +2,10 @@
 	import { enhance } from '$lib/forms';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { focusFallbackAfterClose, nextFormDialog, startSubmit, submitResultStep, type DialogOutcome } from '$lib/dialog-open';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 
@@ -115,7 +115,7 @@
 			}}
 		>
 			{#if shownMessage}
-				<Notice kind="error">{shownMessage}</Notice>
+				<Notice tone="error">{shownMessage}</Notice>
 			{/if}
 			<Label class="grid gap-1.5" for="org-name">
 				Name

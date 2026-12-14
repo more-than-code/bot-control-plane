@@ -140,7 +140,7 @@ describe('clone a catalog entry (api-v1 v1.66)', () => {
 	});
 
 	test('a clone opens the new entry’s Edit dialog through the section', () => {
-		const row = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryRow.svelte', import.meta.url), 'utf8');
+		const row = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryActions.svelte', import.meta.url), 'utf8');
 		const section = readFileSync(new URL('../src/routes/projects/[id]/CatalogSection.svelte', import.meta.url), 'utf8');
 		// The row starts from 0, so a row that mounts with a request (the reload that shows the clone) still opens Edit.
 		assert.match(row, /let editSeen = 0;/);

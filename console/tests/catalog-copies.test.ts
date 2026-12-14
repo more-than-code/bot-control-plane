@@ -27,7 +27,7 @@ const HOSTS: Host[] = [copyHost({ id: PI1, name: 'pi1' }), copyHost({ id: PI2, n
 
 /** Entry names in table order, from the entry rows. */
 function entryNames(html: string): string[] {
-	return [...html.matchAll(/<tr data-entry="([^"]+)"/g)].map((match) => match[1] ?? '');
+	return [...html.matchAll(/data-entry="([^"]+)"/g)].map((match) => match[1] ?? '');
 }
 
 /** Copy rows in order, as "<entry> <host id>". */
@@ -200,7 +200,7 @@ describe('the Catalog & services table', () => {
 		const first = page(1);
 		assert.equal(entryNames(first).length, 25);
 		assert.equal(copyKeys(first).length, 50);
-		assert.match(first, /Showing 1–25 of 26/);
+		assert.match(first, /1–25 of 26/);
 		const second = page(2);
 		assert.deepEqual(entryNames(second), ['e25']);
 		assert.deepEqual(copyKeys(second), [`e25 ${PI1}`, `e25 ${PI2}`]);

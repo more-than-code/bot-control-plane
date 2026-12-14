@@ -22,6 +22,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
 var errBadCursor = errors.New("bad cursor")
@@ -104,9 +106,13 @@ type Server struct {
 	// dockerUsageRuns holds the host ids with a Docker usage check in
 	// flight (api-v1 v1.59: one per host at a time).
 	dockerUsageRuns sync.Map
+	// registryLimits counts registry lookups per user (registry.LookupRule).
+	registryLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
+	// setupRuns is the setup request approvals in flight (api-v1 v1.76).
+	setupRuns setupRuns
 	// hostPolicyWaitTest, when non-zero, replaces the 70 s policy task
 	// wait. Tests only.
 	hostPolicyWaitTest time.Duration
@@ -292,6 +298,14 @@ func contractRoutes() []route {
 		{"GET /v1/registry-connect-requests/{request_id}", false, (*Server).handleConnectRequestGet, delegatedAllow},
 		{"GET /v1/registry-connect-requests/{request_id}/page", false, (*Server).handleConnectRequestPage, delegatedDenyRead},
 		{"POST /v1/registry-connect-requests/{request_id}/decline", false, (*Server).handleConnectRequestDecline, delegatedDeny},
+		// api-v1 v1.76 setup requests: create decides in its handler (it only
+		// stores a proposal); the read is for the agent too; the page,
+		// approve and decline are console only.
+		{"POST /v1/orgs/{id}/setup-requests", false, (*Server).handleSetupRequestCreate, delegatedHandler},
+		{"GET /v1/setup-requests/{request_id}", false, (*Server).handleSetupRequestGet, delegatedAllow},
+		{"GET /v1/setup-requests/{request_id}/page", false, (*Server).handleSetupRequestPage, delegatedDenyRead},
+		{"POST /v1/setup-requests/{request_id}/approve", false, (*Server).handleSetupRequestApprove, delegatedDeny},
+		{"POST /v1/setup-requests/{request_id}/decline", false, (*Server).handleSetupRequestDecline, delegatedDeny},
 		// api-v1 v1.29 image access, readiness and the host-policy snippet: console or delegated.
 		{"GET /v1/projects/{id}/image-access", false, (*Server).handleImageAccess, delegatedAllow},
 		{"GET /v1/projects/{id}/catalog/{name}/readiness", false, (*Server).handleReadiness, delegatedAllow},
@@ -369,25 +383,6 @@ func Patterns() []string {
 	return out
 }
 
-type statusWriter struct {
-	http.ResponseWriter
-	code int
-}
-
-func (s *statusWriter) WriteHeader(code int) {
-	if s.code == 0 {
-		s.code = code
-	}
-	s.ResponseWriter.WriteHeader(code)
-}
-
-func (s *statusWriter) Write(b []byte) (int, error) {
-	if s.code == 0 {
-		s.code = http.StatusOK
-	}
-	return s.ResponseWriter.Write(b)
-}
-
 // Handler is the REST mux. It does not serve the agent WebSocket.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -402,21 +397,18 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) route(mux *http.ServeMux, rt route) {
-	mux.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) {
-		sw := &statusWriter{ResponseWriter: w}
-		start := time.Now()
+	// The kit's access log wraps the route's handler directly, so it reads the
+	// pattern the mux matched; the panic answer below is Deploybot's envelope.
+	// The logger is read per request, as s.Log may be set after Handler.
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sw := httpx.NewRecorder(w)
 		defer func() {
 			if rec := recover(); rec != nil {
-				s.logger().Error("panic", "pattern", r.Pattern)
-				if sw.code == 0 {
+				s.logger().Error("panic", "route", r.Pattern)
+				if sw.Status() == 0 {
 					writeCode(sw, "error", "internal error")
 				}
 			}
-			code := sw.code
-			if code == 0 {
-				code = http.StatusOK
-			}
-			s.logger().Info("request", "method", r.Method, "pattern", r.Pattern, "status", code, "ms", time.Since(start).Milliseconds())
 		}()
 		if strings.Contains(rt.pattern, " /v1/") && s.rejectMCPAudience(sw, r) {
 			return
@@ -450,6 +442,9 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 			r = r.WithContext(ctx)
 		}
 		rt.fn(s, sw, r)
+	})
+	mux.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) {
+		httpx.AccessLog(s.logger(), httpx.LogOptions{})(h).ServeHTTP(w, r)
 	})
 }
 
@@ -490,6 +485,30 @@ func withPrincipal(ctx context.Context, p principal) context.Context {
 func principalFrom(ctx context.Context) (principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(principal)
 	return p, ok
+}
+
+// lazyLimiter is an in-memory kit rate limiter made on first use, over the
+// server's clock.
+type lazyLimiter struct {
+	once sync.Once
+	l    *ratelimit.Limiter
+}
+
+// registryAllow takes one registry lookup for key. When refused, wait is the
+// time left in the window, at least a second. A limiter error refuses too.
+func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait time.Duration) {
+	s.registryLimits.once.Do(func() {
+		l, err := ratelimit.New(ratelimit.NewMemStore(0), s.now)
+		if err != nil {
+			panic(err) // only for a nil store
+		}
+		s.registryLimits.l = l
+	})
+	ok, wait, err := s.registryLimits.l.Allow(ctx, registry.LookupRule, key)
+	if err != nil {
+		return false, time.Second
+	}
+	return ok, wait
 }
 
 func (s *Server) now() time.Time {

@@ -137,7 +137,7 @@ describe('health check empty state', () => {
 		assert.match(tag, /catalogEntry=\{copy\.catalog_entry\}/);
 		assert.match(tag, /dockerCheck=\{copy\.dockerCheck \?\? null\}/);
 		const catalog = readFileSync(new URL('../src/routes/projects/[id]/CatalogSection.svelte', import.meta.url), 'utf8');
-		assert.match(catalog, /id=\{CATALOG_TABLE_ID\}/);
+		assert.match(catalog, /tableUrl\(CATALOG_TABLE_ID, /);
 		assert.equal(CATALOG_TABLE_ID, 'catalog');
 	});
 });

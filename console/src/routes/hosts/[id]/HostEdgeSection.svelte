@@ -6,7 +6,7 @@
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { HostEdge } from '$lib/api-types';
 	import { EDGE_POLICY_LINE, edgeStatusBadge } from '$lib/edge-routes';
@@ -40,11 +40,11 @@
 	{#if actionMessage}
 		<!-- A refused Turn off closes its confirm and focuses this (failureFocusId). -->
 		<div id={EDGE_ERROR_ID} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring" data-edge-error>
-			<Notice kind="error">{actionMessage}</Notice>
+			<Notice tone="error">{actionMessage}</Notice>
 		</div>
 	{/if}
 	{#if loadMessage}
-		<Notice kind="error">{loadMessage}</Notice>
+		<Notice tone="error">{loadMessage}</Notice>
 	{:else if edge}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			<span class="text-sm font-medium">{edge.enabled ? 'On' : 'Off'}</span>

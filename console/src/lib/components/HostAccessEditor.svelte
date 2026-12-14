@@ -2,10 +2,10 @@
 	import { enhance } from '$lib/forms';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import Notice from '$lib/components/Notice.svelte';
-	import RowAction from '$lib/components/RowAction.svelte';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { AccessLevel, HostPrograms } from '$lib/api-types';
 	import {
 		ACCESS_HELP,
@@ -14,11 +14,11 @@
 		missingFromAllowlist,
 		type AccessProject
 	} from '$lib/host-access';
-	import type { Column } from '$lib/table';
+	import { tableUrl } from '$lib/table-url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '@more-than-code/product-kit-web/select';
 
 	type AccessRow = { project_id: string; project_name: string; level: AccessLevel; granted_at?: string | null };
 
@@ -43,7 +43,7 @@
 		programs?: Pick<HostPrograms, 'projects'> | null;
 		setAction: string;
 		removeAction: string;
-		/** DataTable id (URL state namespace). */
+		/** The table's URL state namespace (`<id>.sort`, `<id>.page`). */
 		tableId?: string;
 		/** This host's last access failure. */
 		message?: string | null;
@@ -54,7 +54,7 @@
 	const showGranted = $derived(rows.some((row) => row.granted_at !== undefined));
 	const columns = $derived<Column<AccessRow>[]>([
 		{ key: 'project', label: 'Project', sortable: true, value: (row) => row.project_name },
-		{ key: 'level', label: 'Level', sortable: true, value: (row) => row.level },
+		{ key: 'level', label: 'Level', sortable: true, value: (row) => row.level, class: 'whitespace-normal' },
 		...(showGranted ? [{ key: 'granted', label: 'Granted', value: (row: AccessRow) => row.granted_at ?? null }] : []),
 		{ key: 'actions', label: 'Actions', srLabel: true }
 	]);
@@ -66,7 +66,8 @@
 	let grantLevel = $state<AccessLevel>('deploy');
 	const grantSlug = $derived(choices.find((project) => project.id === grantProject)?.slug ?? null);
 	const conflictNoticeId = $derived(`access-conflict-${hostId}`);
-	const headingId = $derived(`${tableId}-heading`);
+	// svelte-ignore state_referenced_locally
+	const table = tableUrl(tableId);
 </script>
 
 <!-- The second gate (api-v1 v1.24, spec D-4): the host's root-owned runner.toml must list the project too. -->
@@ -77,11 +78,11 @@
 <div class="grid gap-3">
 	<p class="text-muted-foreground text-sm">{ACCESS_HELP}</p>
 	{#if message && !conflict}
-		<Notice kind="error">{message}</Notice>
+		<Notice tone="error">{message}</Notice>
 	{/if}
 	{#if conflict}
 		<div id={conflictNoticeId} tabindex="-1" class="grid gap-2 rounded-md focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice kind="error">
+			<Notice tone="error">
 				{conflict.project_name} still has services on {hostName}. Remove its access and move those services to the organization?
 			</Notice>
 			<div>
@@ -100,52 +101,58 @@
 			</div>
 		</div>
 	{/if}
-	<h3 id={headingId} class="sr-only">Project access to {hostName}</h3>
-	<DataTable {rows} {columns} id={tableId} labelledBy={headingId} empty="No project has access to this host." rowKey={(row) => row.project_id}>
-		{#snippet row(item)}
+	<h3 class="sr-only">Project access to {hostName}</h3>
+	<DataTable
+		{rows}
+		{columns}
+		label="Project access to {hostName}"
+		empty="No project has access to this host."
+		rowKey={(row) => row.project_id}
+		pageSize={25}
+		bind:sort={() => table.sort, (next) => (table.sort = next)}
+		bind:page={() => table.page, (next) => (table.page = next)}
+	>
+		{#snippet cell(item, column)}
 			{@const slug = slugOf.get(item.project_id) ?? null}
-			<tr>
-				<td class="p-2 align-middle">{item.project_name}</td>
-				<td class="p-2 align-middle whitespace-normal">
-					<form method="POST" action={setAction} class="flex flex-wrap items-center gap-2" use:enhance>
-						<Input type="hidden" name="host_id" value={hostId} />
-						<Input type="hidden" name="project_id" value={item.project_id} />
-						<Label class="sr-only" for="access-level-{hostId}-{item.project_id}">Level for {item.project_name}</Label>
-						<Select.Root type="single" name="level" value={item.level}>
-							<Select.Trigger id="access-level-{hostId}-{item.project_id}" class="w-28">
-								<Select.Value />
-							</Select.Trigger>
-							<Select.Content>
-								<Select.Item value="metrics">metrics</Select.Item>
-								<Select.Item value="deploy">deploy</Select.Item>
-							</Select.Content>
-						</Select.Root>
-						<RowAction type="submit" label="Change level {item.project_name}" icon={KeyRound} />
-					</form>
-					{#if missingFromAllowlist(programs, item.level, slug)}
-						<p class="text-muted-foreground mt-1 text-sm">{@render runnerNote(slug ?? '')}</p>
-					{/if}
-				</td>
-				{#if showGranted}
-					<td class="p-2 align-middle"><LocalTime iso={item.granted_at ?? null} /></td>
+			{#if column.key === 'project'}
+				{item.project_name}
+			{:else if column.key === 'level'}
+				<form method="POST" action={setAction} class="flex flex-wrap items-center gap-2 max-sm:inline-flex max-sm:align-middle" use:enhance>
+					<Input type="hidden" name="host_id" value={hostId} />
+					<Input type="hidden" name="project_id" value={item.project_id} />
+					<Label class="sr-only" for="access-level-{hostId}-{item.project_id}">Level for {item.project_name}</Label>
+					<Select.Root type="single" name="level" value={item.level}>
+						<Select.Trigger id="access-level-{hostId}-{item.project_id}" class="w-28">
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="metrics">metrics</Select.Item>
+							<Select.Item value="deploy">deploy</Select.Item>
+						</Select.Content>
+					</Select.Root>
+					<RowAction type="submit" label="Change level {item.project_name}" icon={KeyRound} />
+				</form>
+				{#if missingFromAllowlist(programs, item.level, slug)}
+					<p class="text-muted-foreground mt-1 text-sm">{@render runnerNote(slug ?? '')}</p>
 				{/if}
-				<td class="p-2 align-middle">
-					<ConfirmAction
-						id="remove-access-{hostId}-{item.project_id}"
-						action={removeAction}
-						label="Remove access"
-						confirmLabel="Remove access"
-						message="Remove {item.project_name}'s access to {hostName}?"
-						hidden={[
-							{ name: 'host_id', value: hostId },
-							{ name: 'project_id', value: item.project_id }
-						]}
-						rowLabel="Remove access {item.project_name}"
-						closeOnFailure
-						failureFocusId={conflictNoticeId}
-					/>
-				</td>
-			</tr>
+			{:else if column.key === 'granted'}
+				<LocalTime iso={item.granted_at ?? null} />
+			{:else}
+				<ConfirmAction
+					id="remove-access-{hostId}-{item.project_id}"
+					action={removeAction}
+					label="Remove access"
+					confirmLabel="Remove access"
+					message="Remove {item.project_name}'s access to {hostName}?"
+					hidden={[
+						{ name: 'host_id', value: hostId },
+						{ name: 'project_id', value: item.project_id }
+					]}
+					rowLabel="Remove access {item.project_name}"
+					closeOnFailure
+					failureFocusId={conflictNoticeId}
+				/>
+			{/if}
 		{/snippet}
 	</DataTable>
 	{#if choices.length > 0}
