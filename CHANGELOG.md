@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
+- The MCP server's request log line now comes from product-kit, like the API's: it adds `route=/mcp`, logs the HTTP method as sent (it was `other` for an unusual method), and a request whose handler crashed before answering logs `status=500` instead of `aborted=true`. `rpc`, `tool` and `client_closed` are unchanged.
 
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
