@@ -2455,7 +2455,7 @@ func (s *Server) imageFail(ctx context.Context, w http.ResponseWriter, userID uu
 		s.logger().Error("decrypt failed")
 		call = &agentws.CallError{Code: "error", Msg: "internal error"}
 	case errors.Is(err, errSecretsKey):
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		call = &agentws.CallError{Code: "unavailable", Msg: errSecretsKey.Error()}
 	case errors.Is(err, store.ErrConflict):
 		call = &agentws.CallError{Code: "conflict", Msg: "conflict"}

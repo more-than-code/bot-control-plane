@@ -75,7 +75,7 @@ func (s *Server) handleEnvSetCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if needsSecretsKey(keys) && s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}

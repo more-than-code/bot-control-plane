@@ -244,7 +244,7 @@ func (s *Server) normalizePatch(w http.ResponseWriter, body envPatchBody) (envCh
 	plan.Remove = sortedCopy(body.Remove)
 	plan.MakeSecret = sortedCopy(body.MakeSecret)
 	if (needsSecretsKey(add) || len(plan.MakeSecret) > 0) && s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return plan, false
 	}
