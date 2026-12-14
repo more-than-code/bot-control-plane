@@ -104,7 +104,8 @@
 <dl class="mb-4 grid gap-3 sm:grid-cols-2">
 	<div><dt class="text-muted-foreground text-sm">Status</dt><dd><StatusBadge status={host.status} /></dd></div>
 	<div><dt class="text-muted-foreground text-sm">Last seen</dt><dd><LocalTime iso={host.last_seen_at} /></dd></div>
-	<div><dt class="text-muted-foreground text-sm">Agent</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
+	<!-- The bell's agent_upgrade problem links here (/hosts/{id}#agent-upgrade, DD 9cca); the sticky phone header must not cover it. -->
+	<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">Agent</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
 	<div><dt class="text-muted-foreground text-sm">System</dt><dd>{host.os}/{host.arch}</dd></div>
 	<div><dt class="text-muted-foreground text-sm">Always on</dt><dd>{host.always_on ? 'yes' : 'no'}</dd></div>
 	{#if policyLine}
