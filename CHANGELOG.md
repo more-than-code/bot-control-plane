@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased
-- Before a project has any route, `list_routes` now links the org's Domains page, so an agent can send an org owner or admin straight there to add, verify and assign the project's first domain.
+## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
+- Before a project has any route, `list_routes` now links the org's Domains page, so an agent can send an org owner or admin straight there to add, verify and assign the project's first domain.
 - Connect GitHub under a container's Image field opens GitHub in a new tab again, instead of a "method not allowed" page. If the browser blocks the tab, the drawer says so.
 - The API's request log line now names the matched route under `route` (it was `pattern`), the same line as the other products built on product-kit. Update any log search that filters on `pattern=`.
 - The recent deploys that `deploy_entry` lists before you confirm now show the reason for each one that did not succeed, as the tool description promised.
 - In a resizable drawer (Logs, Deploy, Program, Container, Permissions), Home on the edge handle now makes the drawer narrowest and End widest, the usual rule for a split handle, and the handle shows a tint on hover and focus. Screen readers now hear the drawer's width within its real range, and a drag cut short (for example when the window loses focus) ends and keeps the width it reached.
 - Upgrade bot-agent no longer looks like it runs on an offline host: the console offers Upgrade only while the host is online, shows the API's error when the upgrade cannot start, and says "The upgrade did not start" when no upgrade appears within 30 seconds instead of showing an earlier upgrade's result.
 - Image tag and access lookups refuse a registry whose name points at any private or reserved address, even when it also has public ones, and a few more reserved ranges are refused. Public registries such as Docker Hub and GitHub's work as before.
+- Migration 0046 (setup requests): migrate, then the API. No bot-agent release is needed; hosts stay on bot-agent v0.2.23.
 
 ## v0.2.56 — 2026-12-06
 - The console works on a phone: below 640 px the bell, project switcher, account menu and row menus open as bottom sheets, tables stack into rows with a Sort button, dialogs sit above the keyboard, and buttons and fields are 44 px tall.
