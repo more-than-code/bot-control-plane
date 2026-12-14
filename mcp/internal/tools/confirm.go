@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -98,7 +99,7 @@ func registerConfirm(server *mcp.Server, api *apiclient.Client) {
 			return stillRunning(runningEndsBy(ctx, api, in.ProjectID, in.Entry))
 		}
 		if fail != nil {
-			return fail
+			return withPlanKeptHint(fail)
 		}
 		return actedOrPending(status, payload)
 	})
@@ -186,4 +187,21 @@ func runningRowEndsBy(raw json.RawMessage) string {
 		return ""
 	}
 	return body.Items[0].EndsBy
+}
+
+// planKeptText is in the API's refusal of a deploy or rollback that kept its
+// plan (api-v1 v1.55 item 2, msgPlanKept).
+const planKeptText = "Nothing ran on the host, so this plan is kept"
+
+// withPlanKeptHint names the tool that shows what to fix when the host
+// refused a deploy or rollback and kept the plan (DD h22e). Other errors
+// are returned unchanged.
+func withPlanKeptHint(res *mcp.CallToolResult) *mcp.CallToolResult {
+	if !res.IsError || len(res.Content) == 0 {
+		return res
+	}
+	if text, ok := res.Content[0].(*mcp.TextContent); ok && strings.Contains(text.Text, planKeptText) {
+		text.Text += "\n" + readinessHint
+	}
+	return res
 }
