@@ -44,3 +44,12 @@ func TestReadinessRowsWithoutFixGetNextStep(t *testing.T) {
 		t.Fatalf("host network: %v %s", err, summary)
 	}
 }
+
+// TestPresentTextCopyIsCompact: the JSON text copy carries no indentation
+// (DD qlu1).
+func TestPresentTextCopyIsCompact(t *testing.T) {
+	res := present([]byte("{\n  \"id\": \"a\",\n  \"items\": [1, 2]\n}"), "summary")
+	if len(res.Content) != 2 || res.Content[1].(*mcp.TextContent).Text != `{"id":"a","items":[1,2]}` {
+		t.Fatalf("text copy %#v", res.Content)
+	}
+}

@@ -696,6 +696,12 @@ func present(payload json.RawMessage, summary string) *mcp.CallToolResult {
 	}
 	content := []mcp.Content{&mcp.TextContent{Text: summary}}
 	if trimmed := bytes.TrimSpace(out); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		// The text copy is compact JSON: clients that pass both copies to
+		// the model pay for it twice, so it carries no indentation (DD qlu1).
+		var compact bytes.Buffer
+		if json.Compact(&compact, trimmed) == nil {
+			trimmed = compact.Bytes()
+		}
 		content = append(content, &mcp.TextContent{Text: string(trimmed)})
 	}
 	return &mcp.CallToolResult{
