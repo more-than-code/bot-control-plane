@@ -44,9 +44,10 @@
 	let {
 		hostName,
 		tab,
+		online = true,
 		formMessage = null,
 		formApply = null
-	}: { hostName: string; tab: HostPolicyTab; formMessage?: string | null; formApply?: PolicyApply | null } = $props();
+	}: { hostName: string; tab: HostPolicyTab; online?: boolean; formMessage?: string | null; formApply?: PolicyApply | null } = $props();
 
 	const POLICY_ERROR_ID = 'policy-error';
 	const policy = $derived(tab.policy);
@@ -72,6 +73,8 @@
 	const change = $derived(policyDiff(base, staged));
 	const lines = $derived(changeLines(change, base.projects));
 	const empty = $derived(changeIsEmpty(change));
+	// The apply post waits for the host (up to about 80 s); a second tap would only get a conflict.
+	let submitting = $state(false);
 
 	let newImage = $state('');
 	let imageProblem: string | null = $state(null);
@@ -244,14 +247,21 @@
 					confirmLabel="Apply and restart agent"
 					icon={ShieldCheck}
 					destructive={false}
-					disabled={empty || running}
+					disabled={empty || running || submitting || !online}
+					pendingLabel="Applying…"
+					onSubmitting={(active) => (submitting = active)}
 					closeOnFailure
 					failureFocusId={POLICY_ERROR_ID}
 					{hidden}
 					message="Change the policy of {hostName}? {lines.join('. ')}. The host checks the new runner.toml, restarts bot-agent (its services keep running) and puts the old file back if the agent does not reconnect within 90 seconds."
 				/>
-				<Button variant="ghost" disabled={empty || running} onclick={reset}><Undo2 class="size-4" />Discard</Button>
+				<Button variant="ghost" disabled={empty || running || submitting} onclick={reset}><Undo2 class="size-4" />Discard</Button>
 			</div>
+			{#if submitting}
+				<p class="text-muted-foreground text-sm" role="status" data-policy-submitting>Applying: waiting for {hostName} to check the new runner.toml. This can take a minute.</p>
+			{:else if !online && !empty}
+				<p class="text-muted-foreground text-sm" data-policy-offline>{hostName} is offline. Apply comes back when its agent connects.</p>
+			{/if}
 		</div>
 	{/if}
 </section>

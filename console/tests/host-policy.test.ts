@@ -154,6 +154,19 @@ describe('host policy: load, page and action', { concurrency: false }, () => {
 		assert.match(html, /aria-current="page"[^>]*>[\s\S]*?Policy/);
 	});
 
+	test('an offline host keeps Apply off and says why (DD 6201)', async () => {
+		const url = `http://console.example/hosts/${HOST_ID}?tab=policy&policy.edge=on`;
+		const { data } = await load(url, ADMIN);
+		const online = renderPage(url, data);
+		assert.doesNotMatch(online, /data-policy-offline/);
+		const offlineData = { ...data, host: { ...(data.host as object), status: 'offline' } };
+		const offline = renderPage(url, offlineData);
+		assert.match(offline, /data-policy-offline[^>]*>pi3 is offline\. Apply comes back when its agent connects\./);
+		const trigger = /<button([^>]*)>(?:(?!<\/button>)[\s\S])*Apply<\/button>/.exec(offline);
+		assert.ok(trigger);
+		assert.match(trigger[1], /disabled/);
+	});
+
 	test('an unmanaged host shows the one opt-in line', async () => {
 		const url = `http://console.example/hosts/${HOST_ID}?tab=policy`;
 		const { data } = await load(url, ADMIN, { ...MANAGED, managed: false, policy_hash: null, images: [] });

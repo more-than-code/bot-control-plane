@@ -22,6 +22,7 @@
 		typed = $bindable(''),
 		onSettled,
 		onSubmitting,
+		pendingLabel = null,
 		cancel
 	}: {
 		id: string;
@@ -37,10 +38,13 @@
 		onSettled?: (resultType: string, form: FormData) => void | Promise<void>;
 		/** True while the post runs, then false (also when it fails), for a progress note outside the dialog. */
 		onSubmitting?: (active: boolean) => void;
+		/** The confirm button's text while the post runs (it is disabled then, so a second tap sends nothing). */
+		pendingLabel?: string | null;
 		cancel?: Snippet;
 	} = $props();
 
-	const disabled = $derived(confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null));
+	let submitting = $state(false);
+	const disabled = $derived(submitting || confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null));
 </script>
 
 <form
@@ -48,12 +52,14 @@
 	{action}
 	{id}
 	use:enhance={({ formData }) => {
+		submitting = true;
 		onSubmitting?.(true);
 		return async ({ result, update }) => {
 			try {
 				await update();
 				await onSettled?.(result.type, formData);
 			} finally {
+				submitting = false;
 				onSubmitting?.(false);
 			}
 		};
@@ -69,7 +75,7 @@
 		</Label>
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">
-		<Button type="submit" variant={destructive ? 'destructive' : 'default'} {disabled}>{confirmLabel}</Button>
+		<Button type="submit" variant={destructive ? 'destructive' : 'default'} {disabled} aria-busy={submitting ? 'true' : undefined}>{submitting && pendingLabel ? pendingLabel : confirmLabel}</Button>
 		{#if cancel}
 			{@render cancel()}
 		{:else}

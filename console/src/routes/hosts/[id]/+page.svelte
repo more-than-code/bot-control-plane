@@ -118,7 +118,7 @@
 		{/if}
 	{:else if data.tab === 'policy'}
 		{#if data.policy}
-			<PolicyTab hostName={data.host.name} tab={data.policy} formMessage={policyMessage} formApply={form?.policyApply ?? null} />
+			<PolicyTab hostName={data.host.name} tab={data.policy} online={data.host.status === 'online'} formMessage={policyMessage} formApply={form?.policyApply ?? null} />
 		{/if}
 	{:else}
 		<ProcessesTab
