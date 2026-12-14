@@ -16,10 +16,12 @@
 -- replaces or removes a secret value retires it in its own transaction:
 -- a typed edit, Regenerate, a set replace or merge, a key or set delete,
 -- a confirmed MCP change, a filled value request, a private set sync and
--- the cascade of a set or project delete. A placeholder (needs_value) and
--- a plain value are never retired. An update that keeps the ciphertext
--- (such as reveal_pending) retires nothing. A hard delete of the project
--- retires nothing (its rows would go with it).
+-- the cascade of a set delete. A placeholder (needs_value) and a plain
+-- value are never retired. The trigger is deferred to commit and compares
+-- with the final rows, so a write that keeps the ciphertext (reveal_pending,
+-- or a set replace that deletes and inserts the same material) retires
+-- nothing. A hard delete of the project retires nothing (its rows would go
+-- with it).
 
 CREATE TABLE app.env_retired_values (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -35,6 +37,8 @@ CREATE TABLE app.env_retired_values (
 
 CREATE INDEX env_retired_values_project ON app.env_retired_values (project_id, retired_at);
 
+REVOKE ALL ON TABLE app.env_retired_values FROM deploybot_api;
+
 GRANT SELECT, INSERT, DELETE ON TABLE app.env_retired_values TO deploybot_api;
 
 CREATE FUNCTION app.env_values_retire()
@@ -44,7 +48,10 @@ SET search_path = pg_catalog, app
 AS $fn$
 BEGIN
     IF OLD.is_secret AND NOT OLD.needs_value AND OLD.ciphertext IS NOT NULL
-       AND (TG_OP = 'DELETE' OR NEW.ciphertext IS DISTINCT FROM OLD.ciphertext)
+       AND NOT EXISTS (
+           SELECT 1 FROM app.env_values v
+           WHERE v.project_id = OLD.project_id AND v.set_name = OLD.set_name
+             AND v.key = OLD.key AND v.is_secret AND v.ciphertext = OLD.ciphertext)
        AND EXISTS (SELECT 1 FROM app.projects WHERE id = OLD.project_id) THEN
         INSERT INTO app.env_retired_values (project_id, set_name, key, nonce, ciphertext, key_version, generated, retired_at)
         VALUES (OLD.project_id, OLD.set_name, OLD.key, OLD.nonce, OLD.ciphertext, OLD.key_version, OLD.generated, now());
@@ -55,6 +62,7 @@ $fn$;
 
 REVOKE ALL ON FUNCTION app.env_values_retire() FROM PUBLIC;
 
-CREATE TRIGGER env_values_retire
+CREATE CONSTRAINT TRIGGER env_values_retire
 AFTER UPDATE OR DELETE ON app.env_values
+DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION app.env_values_retire();

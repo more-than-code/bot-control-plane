@@ -175,7 +175,7 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The stored digest stays so rollback can match it. This is a copy.
-	forms := s.redactValues(r.Context(), projectID, img)
+	forms := s.redactValues(r.Context(), projectID, entry.ID, img)
 	for i := range items {
 		items[i] = redactDeployRead(items[i], forms)
 	}
@@ -556,7 +556,11 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	// Deploy and rollback already returned the forms of the values they put
 	// in the frame. Other actions keep that frame and load forms only to redact.
 	if action != "deploy" && action != "rollback" {
-		forms = s.redactValues(ctx, projectID, img)
+		forms = s.redactValues(ctx, projectID, entry.ID, img)
+	} else {
+		// The running copy being replaced may still print a retired value.
+		retired, _ := s.retiredForms(ctx, projectID, entry.ID)
+		forms = mergeSecretForms(forms, retired)
 	}
 	if s.Hub == nil {
 		s.imageFail(ctx, w, p.User.ID, key, &agentws.CallError{Code: "error", Msg: "internal error"}, forms)
@@ -965,14 +969,15 @@ func (s *Server) imageTask(ctx context.Context, projectID uuid.UUID, host store.
 // decrypt failure logs once, with no value. A missing or undecryptable file
 // is skipped; every secret that opened is still returned. The same set is
 // used whether or not the frame sends secret_keys.
-func (s *Server) redactValues(ctx context.Context, projectID uuid.UUID, img catalog.Image) []secretForm {
-	forms, _ := s.redactValuesCheck(ctx, projectID, img)
+func (s *Server) redactValues(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image) []secretForm {
+	forms, _ := s.redactValuesCheck(ctx, projectID, entryID, img)
 	return forms
 }
 
 // redactValuesCheck is redactValues that also reports whether a secret
 // could not be opened (a decrypt failure), so a caller can fail closed.
-func (s *Server) redactValuesCheck(ctx context.Context, projectID uuid.UUID, img catalog.Image) ([]secretForm, bool) {
+// It includes the entry's retired values still live (api-v1 v1.74).
+func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image) ([]secretForm, bool) {
 	var envForms []secretForm
 	var other []string
 	failed := false
@@ -1003,7 +1008,11 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID uuid.UUID, img
 		s.logger().Error("decrypt failed")
 	}
 	other = append(other, more...)
-	return mergeSecretForms(envForms, redactedValueForms(other)), failed
+	retired, retiredFailed := s.retiredForms(ctx, projectID, entryID)
+	if retiredFailed {
+		s.logger().Error("could not open a retired secret value")
+	}
+	return mergeSecretForms(envForms, retired, redactedValueForms(other)), failed || retiredFailed
 }
 
 // redactEnvValues returns secret env values whose winning material opened.
