@@ -231,6 +231,8 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		assert.match(escaped, /Sketch &lt;lab>/);
 		const consentSource = readFileSync(new URL('../src/routes/oauth/consent/+page.svelte', import.meta.url), 'utf8');
 		assert.match(consentSource, /const attach = fromAction\(enhance,/);
+		// The console's enhance stops the kit card's submit handler, so the page itself sets busy before the post.
+		assert.match(consentSource, /fromAction\(enhance, \(\) => \(\) => \{\s*busy = true;\s*return async/);
 	});
 
 	test('approve and deny follow the API redirect and refuse a bad address', async () => {

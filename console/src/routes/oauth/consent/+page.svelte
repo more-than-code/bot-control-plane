@@ -11,10 +11,14 @@
 	const message = $derived(form?.message ?? data.message);
 	const approveAction = $derived(data.request ? actionUrl('approve', { request: data.request.id }) : '');
 	const denyAction = $derived(data.request ? actionUrl('deny', { request: data.request.id }) : '');
-	// The kit card sets busy on submit; the console's enhance posts the decision and an error answer frees the buttons.
-	const attach = fromAction(enhance, () => () => async ({ update }) => {
-		await update();
-		busy = false;
+	// The console's enhance stops the kit card's own submit handler, so the submit callback disables the buttons
+	// while the decision posts; an error answer frees them (a redirect leaves the page).
+	const attach = fromAction(enhance, () => () => {
+		busy = true;
+		return async ({ update }) => {
+			await update();
+			busy = false;
+		};
 	});
 </script>
 
