@@ -24,8 +24,9 @@ const (
 	EnrollRequestTTL = 15 * time.Minute
 	// enrollInterval is how long the agent waits before asking again.
 	enrollInterval = 5
-	// New requests: at most enrollPerAddr per address in enrollAddrWindow,
-	// and enrollMaxPending pending in all.
+	// New requests: at most enrollPerAddr per address in enrollAddrWindow
+	// (an IPv6 address counts with its /64, store.EnrollRateGroup), and
+	// enrollMaxPending pending in all.
 	enrollPerAddr    = 5
 	enrollAddrWindow = 10 * time.Minute
 	enrollMaxPending = 200

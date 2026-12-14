@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
+
 ## v0.2.58 — 2026-12-15
 - The console now uses the shared product-kit parts, including a new Allow access card for agents that shows who is asking and warns about an unverified app. The MCP request log line now uses product-kit's format, with `route=/mcp`.
 - After you Regenerate, change or delete a secret env value, the old value stays hidden in logs, status, deploy history and audit details until the entry is redeployed on every host it ran on.
