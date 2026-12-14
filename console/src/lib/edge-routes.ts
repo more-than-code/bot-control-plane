@@ -276,6 +276,21 @@ export function assignLinkRow(params: URLSearchParams, domain: { id: string; nam
 	return { project_id: project, pattern };
 }
 
+/**
+ * Why an Assign link stages nothing here, or null when there is no link or it fits one of these domains: the
+ * domain or the project is not in the org any more, or the name does not fit under the domain.
+ */
+export function assignLinkProblem(params: URLSearchParams, domains: ReadonlyArray<{ id: string; name: string }>, projectIds: readonly string[]): string | null {
+	const id = params.get('domains.assign');
+	if (id == null) return null;
+	const domain = domains.find((item) => item.id === id);
+	if (!domain) return 'This Assign link names a domain this organization no longer has, so nothing was staged.';
+	if (assignLinkRow(params, domain, projectIds)) return null;
+	if (!projectIds.includes(params.get('domains.project') ?? '')) return `This Assign link names a project that is no longer in this organization, so nothing was staged for ${domain.name}.`;
+	const pattern = (params.get('domains.pattern') ?? '').slice(0, 100);
+	return `This Assign link's name "${pattern}" does not fit under ${domain.name}, so nothing was staged.`;
+}
+
 /** The same URL without the Assign link keys, so the link opens the dialog once. */
 export function withoutAssignLink(url: URL): URL {
 	const next = new URL(url);
