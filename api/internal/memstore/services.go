@@ -511,7 +511,14 @@ func (m *Mem) ownedFallbackLocked(hostID uuid.UUID, name string, projectID uuid.
 		return name, nil
 	}
 	item := items[self]
-	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, items, self, row)
+	keep := ""
+	for _, s := range m.services {
+		if s.HostID == hostID && s.ProjectID != nil && *s.ProjectID == projectID && s.CatalogEntry != nil && *s.CatalogEntry == item.Owner.Entry &&
+			s.Source == "owned" && s.GoneAt == nil && s.Name != name && (keep == "" || s.Name < keep) {
+			keep = s.Name
+		}
+	}
+	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, keep, items, self, row)
 	if err != nil {
 		return name, nil
 	}
