@@ -29,9 +29,9 @@ SELECT r.set_name, r.key, r.nonce, r.ciphertext, r.key_version, r.generated, r.r
 FROM app.env_retired_values r
 JOIN app.catalog_entries e ON e.id = $2::uuid AND e.project_id = r.project_id
 WHERE r.project_id = $1::uuid
-  AND EXISTS (SELECT 1 FROM (`+lastSwapSQL+`) l WHERE NOT (l.fresh AND l.started_at > r.retired_at))
+  AND EXISTS (SELECT 1 FROM (`+lastSwapSQL+`) l WHERE NOT (l.fresh AND l.started_at > r.retired_at + make_interval(secs => $3)))
 ORDER BY r.id
-`, projectID.String(), entryID.String())
+`, projectID.String(), entryID.String(), store.RetiredFreshMargin.Seconds())
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -60,9 +60,9 @@ WHERE ($1::uuid IS NULL OR r.project_id = $1::uuid)
   AND NOT EXISTS (
     SELECT 1 FROM app.catalog_entries e
     WHERE e.project_id = r.project_id AND e.kind = 'image'
-      AND EXISTS (SELECT 1 FROM (`+lastSwapSQL+`) l WHERE NOT (l.fresh AND l.started_at > r.retired_at))
+      AND EXISTS (SELECT 1 FROM (`+lastSwapSQL+`) l WHERE NOT (l.fresh AND l.started_at > r.retired_at + make_interval(secs => $2)))
   )
-`, pid)
+`, pid, store.RetiredFreshMargin.Seconds())
 	if err != nil {
 		return 0, mapErr(err)
 	}

@@ -336,6 +336,14 @@ func retiredScenario(p parity) {
 		t.Fatalf("idle entry %s", got)
 	}
 	prune(0)
+	// A deploy that starts within RetiredFreshMargin of the write may have
+	// read the old value, so it is not fresh (DD inv7).
+	deploy(h2.ID, after.Add(-time.Minute), "deploy")
+	deploy(h1.ID, p.at.Add(2*time.Second), "deploy")
+	if got := keys(live(web)); got != want {
+		t.Fatalf("after a deploy inside the margin %s", got)
+	}
+	prune(0)
 	// One host redeployed, the other rolled back: both may still run a copy
 	// from before (a rollback restores older values).
 	deploy(h1.ID, after, "deploy")

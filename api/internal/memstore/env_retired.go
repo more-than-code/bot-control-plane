@@ -82,7 +82,7 @@ func (m *Mem) lastSwapsLocked(entryID uuid.UUID) map[uuid.UUID]store.ImageDeploy
 // liveForLocked reports whether the entry may still hold a value retired at.
 func (m *Mem) liveForLocked(entryID uuid.UUID, at time.Time) bool {
 	for _, row := range m.lastSwapsLocked(entryID) {
-		if !(row.Outcome == "succeeded" && row.StartedAt.After(at)) {
+		if !(row.Outcome == "succeeded" && row.StartedAt.After(at.Add(store.RetiredFreshMargin))) {
 			return true
 		}
 	}
