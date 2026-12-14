@@ -48,6 +48,12 @@ func newEnrollWorld(t *testing.T, cfg EnrollConfig) *enrollWorld {
 // when it only closed) and the close status.
 func (w *enrollWorld) ask(reqSecret, hostname string, header http.Header) (map[string]any, websocket.StatusCode) {
 	w.t.Helper()
+	return w.askWith(reqSecret, hostname, header, nil)
+}
+
+// askWith is ask with some request fields replaced.
+func (w *enrollWorld) askWith(reqSecret, hostname string, header http.Header, fields map[string]any) (map[string]any, websocket.StatusCode) {
+	w.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	c, _, err := websocket.Dial(ctx, w.url, &websocket.DialOptions{HTTPHeader: header})
@@ -55,10 +61,14 @@ func (w *enrollWorld) ask(reqSecret, hostname string, header http.Header) (map[s
 		w.t.Fatal(err)
 	}
 	defer c.CloseNow()
-	writeMsg(w.t, c, map[string]any{
+	msg := map[string]any{
 		"v": 1, "type": "enroll_request", "request_secret": reqSecret,
 		"hostname": hostname, "agent_version": "0.2.22", "os": "linux", "arch": "arm64", "always_on": true,
-	})
+	}
+	for k, v := range fields {
+		msg[k] = v
+	}
+	writeMsg(w.t, c, msg)
 	_, b, err := c.Read(ctx)
 	if err != nil {
 		return nil, websocket.CloseStatus(err)
@@ -181,6 +191,16 @@ func TestEnrollRequestRefusals(t *testing.T) {
 	for _, bad := range []struct{ sec, host string }{{"short", "pi"}, {newRequestSecret(t), "Bad Name"}} {
 		if m, _ := w.ask(bad.sec, bad.host, nil); m["error_code"] != "bad_request" {
 			t.Fatalf("bad %v %#v", bad, m)
+		}
+	}
+	// os, arch and agent_version are bounded printable text (DD q0qn).
+	for _, bad := range []map[string]any{
+		{"os": strings.Repeat("l", 65)},
+		{"arch": "arm\x1b[2J"},
+		{"agent_version": "0.2 22"},
+	} {
+		if m, _ := w.askWith(newRequestSecret(t), "pi9", nil, bad); m["error_code"] != "bad_request" {
+			t.Fatalf("bad info %v %#v", bad, m)
 		}
 	}
 	// Two made so far from 127.0.0.1; three more are allowed, then the limit.

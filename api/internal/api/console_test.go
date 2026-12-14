@@ -507,3 +507,27 @@ func TestSafeNext(t *testing.T) {
 		}
 	}
 }
+
+// The enrol approval and denial are cookie writes like any other: without
+// the CSRF header and a console Origin they are refused before the handler
+// (DD q0qn).
+func TestConsoleCSRFEnrollDecisions(t *testing.T) {
+	k := newConsoleKit(t, true)
+	_, tok := k.session(store.KindConsole)
+	for _, target := range []string{"/v1/enroll-requests/BCDF-GHJK/approve", "/v1/enroll-requests/BCDF-GHJK/deny"} {
+		for name, opts := range map[string][]reqOpt{
+			"no header":    {withHeader("Origin", testConsoleOrigin), withHeader("Sec-Fetch-Site", "same-origin")},
+			"other origin": {withHeader(ConsoleCSRFHeader, "1"), withHeader("Origin", "https://evil.example")},
+			"cross-site":   {csrfOK(), withHeader("Sec-Fetch-Site", "cross-site")},
+		} {
+			opts = append(opts, withCookie(sessionCookie, tok))
+			if rec := k.do("POST", target, `{"org_id":"00000000-0000-0000-0000-000000000000"}`, opts...); rec.Code != http.StatusForbidden {
+				t.Fatalf("%s %s: %d %s", target, name, rec.Code, rec.Body.String())
+			}
+		}
+		// With the CSRF rule met the request reaches the handler (no such code).
+		if rec := k.do("POST", target, `{"org_id":"00000000-0000-0000-0000-000000000000"}`, csrfOK(), withCookie(sessionCookie, tok)); rec.Code == http.StatusForbidden {
+			t.Fatalf("%s allowed: %d %s", target, rec.Code, rec.Body.String())
+		}
+	}
+}
