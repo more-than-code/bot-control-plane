@@ -157,4 +157,15 @@ func ownerRenamedChecks(p parity) {
 	if len(renamed) != 2 || !renamed[bServe.Name] || !renamed[bWeb.Name] || conflicts != 0 {
 		p.t.Fatalf("renamed %v conflicts %d", renamed, conflicts)
 	}
+
+	// The hand-run container goes away, freeing B's first choice. B's web
+	// keeps its row and name: a lower candidate is not preferred over the
+	// project's live row for the entry (DD re3c).
+	report(p.at.Add(2*time.Minute), items[:4]...)
+	if got := p.service(host.ID, b.Slug+"-web-2"); got.ID != bWeb.ID || got.GoneAt != nil || !got.LastSeenAt.Equal(p.at.Add(2*time.Minute)) {
+		p.t.Fatalf("B's web row moved: %+v", got)
+	}
+	if got := p.service(host.ID, hand); got.Source != "discovered" || got.ProjectID != nil || got.GoneAt == nil {
+		p.t.Fatalf("freed name %+v", got)
+	}
 }
