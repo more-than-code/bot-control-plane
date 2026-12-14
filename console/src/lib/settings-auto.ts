@@ -288,7 +288,8 @@ export function fixLabel(fix: ReadinessFix): string | null {
 /**
  * Where a link fix goes: the Settings cards of `projectPath` (`/projects/<id>`), the host page's Access section, or
  * the host's Policy tab with a project staged.
- * Connect GitHub and Allow on host are not links (a form post and a dialog), so they return null.
+ * Connect GitHub (a form post) is not a link, nor is Allow on host for an image (a dialog), so they return null;
+ * Allow on host for a missing project (`allow_project`) links to the host's Policy tab with the project staged.
  */
 export function fixHref(fix: ReadinessFix, projectPath: string): string | null {
 	// A private set's keys live with its entry: the catalog filtered to it (the drawer itself opens by a button).
