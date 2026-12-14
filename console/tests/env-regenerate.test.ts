@@ -4,6 +4,8 @@ import { after, before, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import {
 	envKeyLink,
+	envLinkMissingSet,
+	envLinkNote,
 	redeployNote,
 	regenerateAnswer,
 	regenerateFailedText,
@@ -60,12 +62,32 @@ describe('regenerate text', () => {
 		assert.equal(envKeyLink(q('tab=settings')), null);
 	});
 
-	test('the link only focuses a button: the table never opens a dialog from the URL', () => {
+	test('the link focuses its note, never a button, and never opens a dialog from the URL (DD con2)', () => {
 		const table = source('routes/projects/[id]/EnvSetTable.svelte');
 		assert.match(table, /envKeyLink\(page\.url\.searchParams\)/);
 		const effect = table.slice(table.indexOf('envKeyLink(page.url'), table.indexOf('envKeyLink(page.url') + 700);
 		assert.equal(/regenKey =|revealKey =|showOnce\(/.test(effect), false);
-		assert.match(effect, /button\?\.focus\(\)/);
+		assert.match(effect, /document\.getElementById\(domId\('link'\)\)/);
+		assert.match(effect, /note\?\.focus\(\)/);
+		assert.equal(/button\?\.focus\(\)|domId\(link\.action/.test(effect), false);
+		assert.match(source('routes/projects/[id]/SettingsSection.svelte'), /envLinkMissingSet\(envKeyLink\(page\.url\.searchParams\)/);
+	});
+
+	test('the link note says which button to use, or why the key or action is not there (DD con2)', () => {
+		const pending = { key: 'PW', is_secret: true, reveal_pending: true, generated: true };
+		const done = { key: 'PW', is_secret: true, reveal_pending: false, generated: true };
+		const typed = { key: 'PW', is_secret: true, reveal_pending: false, generated: false };
+		const reveal = { set: 'app', key: 'PW', action: 'reveal' as const };
+		const regen = { set: 'app', key: 'PW', action: 'regenerate' as const };
+		assert.deepEqual(envLinkNote(reveal, [pending]), { tone: 'info', available: true, text: 'This link points at PW: use Reveal once on its row when you are ready. The value shows only once.' });
+		assert.match(envLinkNote(reveal, [done]).text, /can no longer be shown/);
+		assert.equal(envLinkNote(reveal, [done]).available, false);
+		assert.equal(envLinkNote(regen, [done]).available, true);
+		assert.match(envLinkNote(regen, [typed]).text, /offered only on a secret whose value Deploybot generated/);
+		assert.match(envLinkNote(regen, []).text, /PW in app, which is not in the set any more/);
+		assert.equal(envLinkMissingSet(regen, ['app']), null);
+		assert.equal(envLinkMissingSet(null, []), null);
+		assert.equal(envLinkMissingSet(regen, ['db']), 'This link points at env set app, which this project does not have.');
 	});
 
 	test('private keys get Regenerate too, and the path is the entry route', () => {
