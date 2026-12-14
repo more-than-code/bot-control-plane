@@ -193,3 +193,14 @@ test('Make secret confirms with the default button; Delete, Remove and Revoke st
 	const keyDelete = table.match(/<ConfirmAction\s+id=\{domId\('delete', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
 	assert.match(keyDelete, /\slabel="Delete \{item\.key\}"\s/);
 });
+
+test('the confirm button is off while its post runs and can say so (DD 6201)', () => {
+	const source = readFileSync(new URL('../src/lib/components/ConfirmForm.svelte', import.meta.url), 'utf8');
+	assert.match(source, /const disabled = \$derived\(submitting \|\| confirmSubmitDisabled\(/);
+	assert.match(source, /submitting = true;\s*onSubmitting\?\.\(true\)/);
+	assert.match(source, /finally \{\s*submitting = false;/);
+	assert.match(source, /submitting && pendingLabel \? pendingLabel : confirmLabel/);
+	const policy = readFileSync(new URL('../src/routes/hosts/[id]/PolicyTab.svelte', import.meta.url), 'utf8');
+	assert.match(policy, /pendingLabel="Applying…"/);
+	assert.match(policy, /disabled=\{empty \|\| running \|\| submitting \|\| !online\}/);
+});

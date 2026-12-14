@@ -232,7 +232,7 @@ func TestGitHubRefreshLostWrite(t *testing.T) {
 		t.Fatalf("stale refreshed token not revoked (%d revokes)", len(revoked))
 	}
 	mat := rf.material(t)
-	if mat.Source != store.RegistrySourceManual || mat.HasRefresh() || strings.Contains(rf.log.String(), `msg="github token refreshed"`) {
+	if mat.Source != store.RegistrySourceManual || mat.HasRefresh() || strings.Contains(rf.log.String(), `msg="github login refreshed"`) {
 		t.Fatal("stale refresh stored or logged as refreshed")
 	}
 	rf.assertNoTokens(t)
@@ -309,7 +309,7 @@ func TestGitHubRefreshNotStored(t *testing.T) {
 	if rf.storedRefresh(t) != fakeRefreshToken+"2" || len(refreshAudits(rf)) != 0 || rf.gh.rejects != 0 {
 		t.Fatal("pending pair not stored, or a rejection")
 	}
-	if !strings.Contains(rf.log.String(), `msg="github token refreshed" project_id=`+rf.project) {
+	if !strings.Contains(rf.log.String(), `msg="github login refreshed" project_id=`+rf.project) {
 		t.Fatal("no refreshed line after the store")
 	}
 	// The sweep also stores a pending pair: fail again, then sweep.

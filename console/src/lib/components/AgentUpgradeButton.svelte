@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { readNewestUpgrade, requestAgentUpgrade } from '$lib/actions/agent-upgrade';
 	import { browserEvent } from '$lib/browser-event';
+	import { toastAgentUpgraded } from '$lib/success-toast';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -61,6 +62,7 @@
 		polling = false;
 		if (step === 'not-started') notStarted = true;
 		else if (row && isTargetUpgrade(row, target)) outcome = row;
+		if (outcome?.state === 'succeeded') toastAgentUpgraded(hostName, upgradeOutcomeText(outcome));
 		await invalidateAll();
 	}
 

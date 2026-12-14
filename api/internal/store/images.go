@@ -244,6 +244,26 @@ func (e *EmptySecretKeyError) Is(target error) bool { return target == ErrSecret
 
 // EnvMaterial is a stored env value, including ciphertext. It is not returned over HTTP.
 // Generated is the v1.27 generated flag (see EnvKey).
+// RetiredFreshMargin is how much later than a value's retired_at a deploy
+// must start to count as fresh for it (DD inv7): a deploy that began while
+// the env write was still committing, or on an API clock ahead of the
+// database's, may have read the old value. A deploy inside the margin only
+// keeps the old value redacted until the next one.
+const RetiredFreshMargin = 5 * time.Second
+
+// RetiredValue is a secret env value that a write replaced or removed,
+// kept sealed under its original AAD (project, set, key) so it stays
+// redacted while a running container may still hold it (api-v1 v1.74).
+type RetiredValue struct {
+	SetName    string
+	Key        string
+	Nonce      []byte
+	Ciphertext []byte
+	KeyVersion int
+	Generated  bool
+	RetiredAt  time.Time
+}
+
 type EnvMaterial struct {
 	Key        string
 	IsSecret   bool

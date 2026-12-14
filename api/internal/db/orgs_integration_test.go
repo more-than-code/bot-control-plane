@@ -478,6 +478,28 @@ SELECT count(*) FROM app.org_members m JOIN app.orgs o ON o.id = m.org_id WHERE 
 
 // runDown runs 0015_orgs.down.sql as deploybot_owner on one connection, after
 // filling hosts.project_id as the v1.24 API did (fillHostMirrorSQL).
+// ownerlessOrgProjectSQL gives every host without an owner, in an org that
+// has no project (deleted ones included), a deleted project of its own, so
+// the 0015 down script finds an owner for it. One per host keeps
+// hosts_project_name_unique (such hosts may share a name), and deleted keeps
+// fillHostMirrorSQL from handing it to the org's other hosts on a later run.
+const ownerlessOrgProjectSQL = `
+WITH orphan AS (
+    SELECT h.id AS host_id, h.org_id, o.created_by, gen_random_uuid() AS project_id
+    FROM app.hosts AS h
+    JOIN app.orgs AS o ON o.id = h.org_id
+    WHERE h.project_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM app.projects AS p WHERE p.org_id = h.org_id)
+), made AS (
+    INSERT INTO app.projects (id, org_id, name, slug, created_by, deleted_at)
+    SELECT project_id, org_id, 'Down owner', 'down-owner-' || replace(project_id::text, '-', ''), created_by, now()
+    FROM orphan
+    RETURNING id
+)
+UPDATE app.hosts AS h SET project_id = o.project_id
+FROM orphan AS o
+WHERE h.id = o.host_id`
+
 func runDown(t *testing.T, ctx context.Context, url string) {
 	t.Helper()
 	body, err := migrations.FS.ReadFile("0015_orgs.down.sql")
@@ -501,6 +523,13 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	dropEnrollSchema(t, ctx, conn)
 	// 0046 (app.setup_requests) references app.orgs, app.projects and app.hosts.
 	dropSetupSchema(t, ctx, conn)
+	// Other tests on the shared test database leave hosts in orgs that
+	// never had a project, which the down script refuses (DD luz9). Which
+	// ones are left depends on the tests run before, so give each such host
+	// an owner project here; tryDown still sees the refusal.
+	if _, err := conn.Exec(ctx, ownerlessOrgProjectSQL); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := conn.Exec(ctx, fillHostMirrorSQL); err != nil {
 		t.Fatal(err)
 	}

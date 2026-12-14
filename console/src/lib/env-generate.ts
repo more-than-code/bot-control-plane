@@ -168,3 +168,28 @@ export function envKeyLink(params: URLSearchParams): EnvKeyLink | null {
 	if (!LINK_SET.test(set) || !LINK_KEY.test(key) || (action !== 'reveal' && action !== 'regenerate')) return null;
 	return { set, key, action };
 }
+
+/**
+ * What the env-key deep link's table says (it never presses a button): where the key is and which button to use,
+ * or why the link's key or action is not available. `keys` are the set's rows.
+ */
+export function envLinkNote(
+	link: EnvKeyLink,
+	keys: ReadonlyArray<{ key: string; is_secret: boolean; reveal_pending: boolean; needs_value?: boolean; generated?: boolean }>
+): { tone: 'info' | 'error'; text: string; available: boolean } {
+	const row = keys.find((item) => item.key === link.key);
+	if (!row) return { tone: 'error', available: false, text: `This link points at ${link.key} in ${link.set}, which is not in the set any more.` };
+	const actions = envRowActions(row);
+	if (link.action === 'reveal') {
+		if (actions.revealOnce) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Reveal once on its row when you are ready. The value shows only once.` };
+		return { tone: 'error', available: false, text: `This link asks to reveal ${link.key}, but its value can no longer be shown: it was already revealed or was not generated. Use Regenerate or Edit to set a new one.` };
+	}
+	if (actions.regenerate) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Regenerate on its row when you are ready.` };
+	return { tone: 'error', available: false, text: `This link asks to regenerate ${link.key}, but Regenerate is offered only on a secret whose value Deploybot generated. Use Edit to change it.` };
+}
+
+/** The deep link's note when the project has no set by the link's name, or null. */
+export function envLinkMissingSet(link: EnvKeyLink | null, setNames: readonly string[]): string | null {
+	if (!link || setNames.includes(link.set)) return null;
+	return `This link points at env set ${link.set}, which this project does not have.`;
+}

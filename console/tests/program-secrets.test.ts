@@ -9,6 +9,7 @@ import {
 	PROGRAM_SECRET_START_NOTE,
 	PROGRAM_SECRETS_BLOCK,
 	PROJECT_NOT_LISTED_BLOCK,
+	policyAddProjectHref,
 	programRunBlockReason,
 	programUsesSecrets,
 	projectListedBlockReason
@@ -132,7 +133,7 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 		assert.equal(projectListedBlockReason(unlisted), PROJECT_NOT_LISTED_BLOCK);
 		assert.equal(
 			PROJECT_NOT_LISTED_BLOCK,
-			"This host's allowlist does not include this project. The host owner adds it to `projects` in `/etc/bot-agent/runner.toml`."
+			"This host's allowlist does not include this project. An owner or admin of the host's org adds it on the host's Policy tab; on a host that has not turned on console_policy, the host's root adds it to `projects` in `/etc/bot-agent/runner.toml`."
 		);
 		// An older agent (list unknown) blocks nothing.
 		assert.equal(projectListedBlockReason(host(policy({ project_listed: null, shared_networks: null }))), null);
@@ -395,3 +396,11 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 	});
 });
 
+
+test('"not listed" points at the Policy tab with the project staged (DD gacw)', () => {
+	assert.match(PROJECT_NOT_LISTED_BLOCK, /adds it on the host's Policy tab/);
+	assert.match(PROJECT_NOT_LISTED_BLOCK, /has not turned on console_policy/);
+	assert.equal(policyAddProjectHref('h 1', 'web'), '/hosts/h%201?tab=policy&policy.add_project=web');
+	const form = readFileSync(new URL('../src/routes/projects/[id]/CatalogDeployForm.svelte', import.meta.url), 'utf8');
+	assert.equal(form.match(/href=\{policyAddProjectHref\(/g)?.length, 2, 'the deploy and rollback reasons both link');
+});

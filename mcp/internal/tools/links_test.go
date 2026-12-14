@@ -39,6 +39,8 @@ func TestFixURL(t *testing.T) {
 		{map[string]any{"action": "host_policy_snippet", "host_id": lnHost, "image_pattern": "ghcr.io/kea-studio/marketing-os-prototype"},
 			"https://console.example/hosts/" + lnHost + "?tab=policy&policy.add_image=ghcr.io%2Fkea-studio%2Fmarketing-os-prototype"},
 		{map[string]any{"action": "allow_edge", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "?tab=policy&policy.edge=on"},
+		{map[string]any{"action": "allow_project", "host_id": lnHost, "project": "skill-forge"}, "https://console.example/hosts/" + lnHost + "?tab=policy&policy.add_project=skill-forge"},
+		{map[string]any{"action": "allow_project", "host_id": lnHost, "project": "Bad Slug"}, "https://console.example/hosts/" + lnHost + "?tab=policy"},
 		{map[string]any{"action": "turn_on_edge", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "#edge"},
 		{map[string]any{"action": "verify_domain", "org_id": lnOrg}, "https://console.example/orgs/" + lnOrg + "?tab=settings#domains"},
 		{map[string]any{"action": "grant_deploy_access", "host_id": "not-a-uuid"}, ""},
@@ -94,6 +96,65 @@ func TestReadinessConsoleURL(t *testing.T) {
 	}
 	if !strings.Contains(text, "Policy tab") {
 		t.Fatalf("%s", text)
+	}
+}
+
+// api-v1 v1.72: allow_project keeps only a valid host and slug; with the
+// image also missing on that host, both links stage both changes.
+func TestReadinessAllowProject(t *testing.T) {
+	if got := projectFix(map[string]any{"action": "allow_project", "host_id": lnHost, "project": "Bad Slug"}); got["action"] != "none" {
+		t.Fatalf("bad slug kept %v", got)
+	}
+	if got := projectFix(map[string]any{"action": "allow_project", "project": "proj"}); got["action"] != "none" {
+		t.Fatalf("no host kept %v", got)
+	}
+	projectRow := map[string]any{"check": "host_projects", "status": "missing", "message": "this host does not allow project skill-forge; an org admin allows it on the host's Policy tab",
+		"fix": map[string]any{"action": "allow_project", "host_id": lnHost, "project": "skill-forge", "extra": "x"}}
+	imageRow := map[string]any{"check": "host_policy", "status": "missing", "message": "this host does not allow image docker.io/library/python",
+		"fix": map[string]any{"action": "host_policy_snippet", "host_id": lnHost, "image_pattern": "docker.io/library/python"}}
+	type out struct {
+		Checks []struct {
+			Message string         `json:"message"`
+			Fix     map[string]any `json:"fix"`
+			Next    string         `json:"next"`
+		} `json:"checks"`
+	}
+	read := func(api *apiclient.Client, rows ...any) (out, string) {
+		payload, _ := json.Marshal(map[string]any{"ready": false, "checks": rows})
+		raw, text, err := projectReadinessLinks(api, payload, lnProject, "scram-verifier")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body out
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		return body, text
+	}
+	api := linkClient(t, "https://console.example")
+	alone := "https://console.example/hosts/" + lnHost + "?tab=policy&policy.add_project=skill-forge"
+	body, text := read(api, projectRow)
+	c := body.Checks[0]
+	if c.Fix["console_url"] != alone || c.Fix["project"] != "skill-forge" || c.Fix["extra"] != nil || c.Message != projectRow["message"] ||
+		!strings.Contains(c.Next, "allow project skill-forge on the host's Policy tab: "+alone) || !strings.Contains(c.Next, "run check_readiness again") ||
+		!strings.Contains(text, "host_projects: missing") {
+		t.Fatalf("%+v\n%s", c, text)
+	}
+	both := "https://console.example/hosts/" + lnHost + "?tab=policy&policy.add_image=docker.io%2Flibrary%2Fpython&policy.add_project=skill-forge"
+	body, _ = read(api, projectRow, imageRow)
+	if body.Checks[0].Fix["console_url"] != both || body.Checks[1].Fix["console_url"] != both {
+		t.Fatalf("combined %+v", body.Checks)
+	}
+	// Another host's image is not staged with this host's project.
+	other := map[string]any{"check": "host_policy", "status": "missing", "message": "m",
+		"fix": map[string]any{"action": "host_policy_snippet", "host_id": lnOrg, "image_pattern": "docker.io/library/python"}}
+	if body, _ = read(api, projectRow, other); body.Checks[0].Fix["console_url"] != alone {
+		t.Fatalf("other host %+v", body.Checks[0])
+	}
+	// No console origin: the step names the place, no link.
+	body, _ = read(linkClient(t, ""), projectRow, imageRow)
+	if body.Checks[0].Fix["console_url"] != nil || !strings.Contains(body.Checks[0].Next, "in the console (the host's Policy tab)") {
+		t.Fatalf("no origin %+v", body.Checks[0])
 	}
 }
 

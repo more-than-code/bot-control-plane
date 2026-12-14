@@ -5,7 +5,6 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { Notification } from '../src/lib/api-types.ts';
 import NotificationsBell from '../src/lib/components/NotificationsBell.svelte';
-import NotificationsList from '../src/lib/components/NotificationsList.svelte';
 import { forcePhone, phone, SHEET_ROW } from '@more-than-code/product-kit-web';
 import { stripScrollBy } from '../src/lib/phone.ts';
 import RootLayout from '../src/routes/+layout.svelte';
@@ -60,31 +59,19 @@ describe('bottom sheet (§3.1)', () => {
 	test('the bell opens a sheet on a phone and the popover on a wide screen, with the same name and dot', () => {
 		const initial = { list: { items: [ITEM], unread: 1 }, failed: false };
 		const wide = render(NotificationsBell, { props: { initial } }).body;
-		assert.match(wide, /data-slot="popover-trigger"/);
-		assert.doesNotMatch(wide, /data-slot="sheet-trigger"/);
+		// The kit names its trigger data-slot="notifications-bell" in both; the popover's carries data-popover-trigger.
+		assert.match(wide, /data-popover-trigger/);
 		forcePhone(true);
 		const small = render(NotificationsBell, { props: { initial } }).body;
-		assert.match(small, /data-slot="sheet-trigger"/);
-		assert.doesNotMatch(small, /data-slot="popover-trigger"/);
+		assert.match(small, /data-slot="notifications-bell"/);
+		assert.doesNotMatch(small, /data-popover-trigger/);
 		for (const html of [wide, small]) {
 			assert.match(html, /aria-label="Notifications, 1 unread"/);
 			assert.equal(html.includes('data-bell-dot'), true);
 		}
 		assert.match(small, /<button[^>]*class="[^"]*\bsize-11\b[^"]*"[^>]*aria-label="Notifications, 1 unread"|<button[^>]*aria-label="Notifications, 1 unread"[^>]*class="[^"]*\bsize-11\b/);
-		const source = read('src/lib/components/NotificationsBell.svelte');
-		assert.match(source, /\{#if phone\.current\}\s*<PhoneSheet[\s\S]*?title="Notifications"[\s\S]*?actions=\{markAllButton\}[\s\S]*?\{:else\}\s*<Popover\.Root/);
-		assert.match(source, /roomy=\{phone\.current\}/);
-	});
-
-	test('sheet rows wrap the title and detail to two lines; the popover rows stay one line', () => {
-		const roomy = render(NotificationsList, { props: { items: [ITEM], roomy: true } }).body;
-		assert.match(roomy, /class="line-clamp-2 text-base font-medium"/);
-		assert.match(roomy, /<span class="line-clamp-2"[^>]*>Enrol a host without a join token\.<\/span>/);
-		assert.doesNotMatch(roomy, /max-h-96|class="truncate/);
-		assert.match(roomy, /class="[^"]*\bmin-h-14\b/);
-		const plain = render(NotificationsList, { props: { items: [ITEM] } }).body;
-		assert.match(plain, /<ul class="-mx-1 flex max-h-96 flex-col overflow-y-auto">/);
-		assert.doesNotMatch(plain, /line-clamp-2|min-h-14/);
+		// The sheet and popover are the kit's NotificationsBell (product-kit web/notifications-bell), tested there.
+		assert.match(read('src/lib/components/NotificationsBell.svelte'), /<KitBell\b/);
 	});
 
 	test("the account sheet is the kit's AccountMenu: the links, desktop notifications as its extra row, theme, sign out", () => {

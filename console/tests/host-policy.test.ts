@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import { render } from 'svelte/server';
@@ -12,7 +13,11 @@ import {
 	parseHostPolicy,
 	policyDiff,
 	projectProblem,
+	policyLinkQuery,
+	projectsBeforeApply,
+	shownApply,
 	stagedFromUrl,
+	withoutPolicyLink,
 	type HostPolicyTab
 } from '../src/lib/host-policy.ts';
 import { HOST_POLICY_APPLY_WAIT_MS } from '../src/lib/actions/host-policy.ts';
@@ -95,13 +100,44 @@ describe('host policy: helpers', () => {
 	test('a link stages a change and drops what is not valid', () => {
 		const base = { edge: false, images: ['ghcr.io/acme/*'], projects: ['web'] };
 		const params = new URLSearchParams('policy.edge=on&policy.add_image=ghcr.io/beta/*&policy.add_image=ghcr.io/acme/*&policy.add_image=BAD&policy.add_project=api');
-		const { values, dropped } = stagedFromUrl(params, base);
+		const { values, dropped, already } = stagedFromUrl(params, base);
 		assert.deepEqual(values, { edge: true, images: ['ghcr.io/acme/*', 'ghcr.io/beta/*'], projects: ['web', 'api'] });
-		assert.equal(dropped, 1);
+		assert.deepEqual(dropped, ['BAD'], 'a value that is not valid is named');
+		assert.deepEqual(already, ['images ghcr.io/acme/* are allowed']);
 		assert.deepEqual(base.images, ['ghcr.io/acme/*'], 'the base is not changed');
 		const diff = policyDiff(base, values);
 		assert.deepEqual(changeLines(diff), ['Turn on the edge', 'Allow images ghcr.io/beta/*', 'Allow project api']);
 		assert.equal(changeIsEmpty(policyDiff(base, base)), true);
+	});
+
+	test('the first project added and the last one removed say what they do (DD xaqw)', () => {
+		const open = { edge: false, images: [], projects: [] };
+		const one = { edge: false, images: [], projects: ['web'] };
+		assert.deepEqual(changeLines(policyDiff(open, one), open.projects), ['Let only project web deploy here (until now every project with deploy access could)']);
+		assert.deepEqual(changeLines(policyDiff(one, open), one.projects), ['Remove the project list (web): every project with deploy access may then deploy here']);
+		const two = { edge: false, images: [], projects: ['web', 'api'] };
+		assert.deepEqual(changeLines(policyDiff(one, two), one.projects), ['Allow project api']);
+		assert.deepEqual(changeLines(policyDiff(two, one), two.projects), ['Stop allowing project api']);
+		assert.deepEqual(changeLines(policyDiff(open, one)), ['Allow project web'], 'without the old list the plain line stays');
+		const change = policyDiff(open, one);
+		const applied = { state: 'applied' as const, started_at: '', ends_by: '', started_by: { id: '', name: '' }, change, finished_at: null };
+		assert.deepEqual(projectsBeforeApply(applied, ['web']), []);
+		assert.deepEqual(projectsBeforeApply({ ...applied, state: 'rolled_back' }, []), []);
+		assert.equal(projectsBeforeApply({ ...applied, state: 'running' }, ['web']), null);
+	});
+
+	test('a link names what is already set and clips what it drops (DD d1ho)', () => {
+		const base = { edge: true, images: [], projects: ['web'] };
+		const long = 'x'.repeat(300);
+		const { values, dropped, already } = stagedFromUrl(new URLSearchParams(`policy.edge=on&policy.add_project=web&policy.add_image=${long}&policy.edge=maybe`), base);
+		assert.deepEqual(values, base);
+		assert.deepEqual(already, ['the edge is on', 'project web is listed']);
+		assert.equal(dropped.length, 1);
+		assert.equal(dropped[0], `${'x'.repeat(100)}…`);
+		assert.deepEqual(stagedFromUrl(new URLSearchParams('policy.edge=maybe'), base).dropped, ['policy.edge=maybe']);
+		assert.equal(policyLinkQuery(new URLSearchParams('tab=policy&policy.edge=on&range=1h')), 'policy.edge=on');
+		assert.equal(policyLinkQuery(new URLSearchParams('tab=policy')), '');
+		assert.equal(String(withoutPolicyLink(new URL('http://c.example/hosts/1?tab=policy&policy.edge=on&policy.add_image=a'))), 'http://c.example/hosts/1?tab=policy');
 	});
 
 	test('the read is parsed strictly', () => {
@@ -110,6 +146,17 @@ describe('host policy: helpers', () => {
 		assert.equal(parseHostPolicy({ ...MANAGED, images: 'x' }), null);
 		assert.equal(parseHostPolicy({ ...MANAGED, apply: APPLY })?.apply?.state, 'running');
 		assert.equal(parseHostPolicy({ ...MANAGED, apply: { ...APPLY, state: 'weird' } })?.apply?.state, 'unknown');
+	});
+
+	test('a form result the server no longer knows is not shown as running', () => {
+		const managed = parseHostPolicy(MANAGED);
+		const running = parseHostPolicy({ ...MANAGED, apply: APPLY })!.apply!;
+		// The server's own run wins; with no read, the form's result stands.
+		assert.equal(shownApply({ ...managed!, apply: running }, null), running);
+		assert.equal(shownApply(null, running), running);
+		// An API restart lost the run (DD v81z): the result is unknown, so the tab stops polling.
+		assert.equal(shownApply({ ...managed!, apply: null }, running)?.state, 'unknown');
+		assert.equal(shownApply({ ...managed!, apply: null }, null), null);
 	});
 });
 
@@ -123,6 +170,9 @@ describe('host policy: load, page and action', { concurrency: false }, () => {
 		const { calls, data } = await load(`http://console.example/hosts/${HOST_ID}?tab=policy`, MEMBER);
 		assert.equal(data.tab, 'overview');
 		assert.equal(calls.some((call) => call.url.pathname === PATH), false);
+		// DD i3pt: the page says the link was for an org owner or admin.
+		const html = renderPage(`http://console.example/hosts/${HOST_ID}?tab=policy`, data);
+		assert.match(html, /data-refused-tab[^>]*>[\s\S]*?This link opens the Policy tab of pi3, which only owners and admins of the organization can use\./);
 	});
 
 	test('an admin sees the tab with a staged link change', async () => {
@@ -135,6 +185,33 @@ describe('host policy: load, page and action', { concurrency: false }, () => {
 		assert.match(html, /Turn on the edge/);
 		assert.match(html, /Allow images ghcr.io\/beta\/\*/);
 		assert.match(html, /aria-current="page"[^>]*>[\s\S]*?Policy/);
+	});
+
+	test('an offline host keeps Apply off and says why (DD 6201)', async () => {
+		const url = `http://console.example/hosts/${HOST_ID}?tab=policy&policy.edge=on`;
+		const { data } = await load(url, ADMIN);
+		const online = renderPage(url, data);
+		assert.doesNotMatch(online, /data-policy-offline/);
+		const offlineData = { ...data, host: { ...(data.host as object), status: 'offline' } };
+		const offline = renderPage(url, offlineData);
+		assert.match(offline, /data-policy-offline[^>]*>pi3 is offline\. Apply comes back when its agent connects\./);
+		const trigger = /<button([^>]*)>(?:(?!<\/button>)[\s\S])*Apply<\/button>/.exec(offline);
+		assert.ok(trigger);
+		assert.match(trigger[1], /disabled/);
+	});
+
+	test('the tab says what a link staged, and why an unmanaged host stages nothing (DD d1ho)', async () => {
+		const url = `http://console.example/hosts/${HOST_ID}?tab=policy&policy.add_image=ghcr.io/beta/*&policy.add_image=ghcr.io/acme/*&policy.add_image=NOPE`;
+		const { data } = await load(url, ADMIN);
+		const html = renderPage(url, data);
+		assert.match(html, /This link staged: Allow images ghcr.io\/beta\/\*\./);
+		assert.match(html, /Already set on pi3: images ghcr.io\/acme\/\* are allowed\./);
+		assert.match(html, /not valid, left out: NOPE\./);
+		const plain = `http://console.example/hosts/${HOST_ID}?tab=policy`;
+		assert.doesNotMatch(renderPage(plain, (await load(plain, ADMIN)).data), /data-policy-link/);
+		const unmanagedUrl = `http://console.example/hosts/${HOST_ID}?tab=policy&policy.edge=on`;
+		const { data: unmanaged } = await load(unmanagedUrl, ADMIN, { ...MANAGED, managed: false, policy_hash: null, images: [] });
+		assert.match(renderPage(unmanagedUrl, unmanaged), /This link asked to change the policy \(Turn on the edge\), but nothing was staged: pi3 does not let the console change its policy yet\./);
 	});
 
 	test('an unmanaged host shows the one opt-in line', async () => {
@@ -191,4 +268,11 @@ describe('host policy: load, page and action', { concurrency: false }, () => {
 		assert.equal(isActionFailure(result), true);
 		assert.match(String((result as { data: { policyMessage: string } }).data.policyMessage), /changed since this page loaded/);
 	});
+});
+
+test('the tab strips the link after staging it and does not read it again after an apply (DD d1ho)', () => {
+	const source = readFileSync(new URL('../src/routes/hosts/[id]/PolicyTab.svelte', import.meta.url), 'utf8');
+	assert.match(source, /replaceState\(withoutPolicyLink\(new URL\(location\.href\)\), page\.state\)/);
+	const hashEffect = source.slice(source.indexOf('let stagedFor'), source.indexOf('const apply = $derived'));
+	assert.doesNotMatch(hashEffect, /stagedFromUrl|stageLink/, 'a new policy hash resets to the host values only');
 });

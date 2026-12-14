@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.58 — 2026-12-15
+- The console now uses the shared product-kit parts, including a new Allow access card for agents that shows who is asking and warns about an unverified app. The MCP request log line now uses product-kit's format, with `route=/mcp`.
+- After you Regenerate, change or delete a secret env value, the old value stays hidden in logs, status, deploy history and audit details until the entry is redeployed on every host it ran on.
+- A host's refusal of a deploy or rollback under its runner.toml now says which rule refused it and what to change. This needs bot-agent with agent-protocol v1.33 (the next agent release); older agents get the old sentence.
+- Readiness now says when a host's allowlist leaves out the project, and forgets a policy refusal once the host's runner.toml changes. Allow on host opens the Policy tab with the change staged; `check_readiness` and `host_policy_snippet` give the same link.
+- Two projects can deploy an entry with the same name to one host: the second shows as `<project>-<entry>`, counts as deployed, its routes go live, and it keeps its row when a lower name frees up.
+- Agents send you links instead of written console steps, a deploy still running when `confirm` stops waiting is no longer an error, `get_catalog_entry` and `set_entry_image` take `entry`, and a refused deploy's plan stays usable for 30 minutes.
+- Console fixes: the Policy tab says what a link staged and waits while the host is offline, a revealed secret stays until you tap Done, agent links say when they can't be used, and a host's edge shows pending instead of error right after an agent upgrade.
+- Server log lines that name a token or secret now read in full in entry logs; update log searches on the old wording (such as `github token refreshed`). go-jose v4.1.6 for three advisories. Migration 0048: migrate, then the API. No bot-agent release is needed.
+
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
 - Before a project has any route, `list_routes` now links the org's Domains page, so an agent can send an org owner or admin straight there to add, verify and assign the project's first domain.

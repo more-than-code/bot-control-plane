@@ -12,7 +12,7 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
-	import Textarea from '$lib/components/Textarea.svelte';
+	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Host, ImageEntry } from '$lib/api-types';
 	import { addNetworkByName, networkChoices, networksLimitText, openSharedNetworks, toggleNetwork } from '$lib/catalog';
@@ -495,7 +495,7 @@
 		{@render fieldNotice('image')}
 		<div class="grid gap-1.5">
 			<p class="text-sm font-medium">Paste a docker run</p>
-			<Textarea bind:value={paste} rows={3} spellcheck="false" aria-label="Paste a docker run command" />
+			<Textarea bind:value={paste} rows={3} class="field-sizing-fixed" spellcheck="false" aria-label="Paste a docker run command" />
 			<div>
 				<Button type="button" variant="outline" onclick={applyPaste}>Apply paste</Button>
 			</div>
@@ -697,6 +697,7 @@
 						name="health_test"
 						bind:value={draft.healthTest}
 						rows={4}
+						class="field-sizing-fixed"
 						spellcheck="false"
 						autocomplete="off"
 						aria-invalid={invalid('healthcheck') ? true : undefined}

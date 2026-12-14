@@ -11,6 +11,8 @@ import {
 	imageRegistryHost,
 	registryUsers,
 	usedByText,
+	checkLabel,
+	fixAsk,
 	fixHref,
 	fixLabel,
 	githubFailureCode,
@@ -86,6 +88,22 @@ test('readiness: only allowlisted fields survive, and fixes map to buttons and l
 	assert.equal(fixHref(parsed.checks[2].fix, '/projects/p'), '/hosts/00000000-0000-4000-8000-0000000000aa');
 	assert.equal(fixLabel({ action: 'host_policy_snippet' }), 'Allow on host');
 	assert.equal(fixLabel({ action: 'none' }), null);
+	// api-v1 v1.72: host_projects and allow_project, a link to the host's Policy tab with the project staged.
+	const listed = parseReadiness({
+		ready: false,
+		checks: [
+			{ check: 'host_projects', status: 'missing', message: 'this host does not allow project lab', fix: { action: 'allow_project', host_id: '00000000-0000-4000-8000-0000000000aa', project: 'lab', extra: LEAK } },
+			{ check: 'host_projects', status: 'missing', message: 'bad slug', fix: { action: 'allow_project', host_id: '00000000-0000-4000-8000-0000000000aa', project: 'Lab X' } }
+		]
+	});
+	assert.ok(listed);
+	assert.equal(checkLabel('host_projects'), 'Host projects');
+	assert.deepEqual(listed.checks[0].fix, { action: 'allow_project', host_id: '00000000-0000-4000-8000-0000000000aa', project: 'lab' });
+	assert.deepEqual(listed.checks[1].fix, { action: 'none' });
+	assert.equal(fixLabel(listed.checks[0].fix), 'Allow on host');
+	assert.equal(fixHref(listed.checks[0].fix, '/projects/p'), '/hosts/00000000-0000-4000-8000-0000000000aa?tab=policy&policy.add_project=lab');
+	assert.equal(fixAsk(listed.checks[0].fix, { canAdmin: true, canOrgAdmin: false, githubConnect: false }), "Ask an org admin to allow project lab on the host's Policy tab.");
+	assert.equal(fixAsk(listed.checks[0].fix, { canAdmin: true, canOrgAdmin: true, githubConnect: false }), null);
 	assert.equal(parseReadiness({ ready: true, checks: [{ check: 'mystery', status: 'ok', message: '', fix: {} }] }), null);
 	assert.equal(readinessSummary({ ready: true, checks: [] }).startsWith('Ready'), true);
 });

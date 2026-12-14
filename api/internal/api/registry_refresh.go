@@ -273,7 +273,7 @@ func (s *Server) refreshGitHub(ctx context.Context, projectID uuid.UUID, host st
 		case p.unsealed == nil && holdsWrite(mat, p.write):
 			// An earlier write committed though it reported an error.
 			s.refresh.setPending(st, nil)
-			s.logger().Info("github token refreshed", "project_id", projectID, "host", host)
+			s.logger().Info("github login refreshed", "project_id", projectID, "host", host)
 			return mat, "", nil
 		case bytes.Equal(p.oldNonce, mat.RefreshNonce) && mat.Source == store.RegistrySourceGitHub:
 			// §10.2: a pair GitHub issued earlier is stored before any
@@ -416,7 +416,7 @@ func (s *Server) storeRefreshed(base context.Context, st *loginRefresh, projectI
 	}
 	if stored && err == nil {
 		s.refresh.setPending(st, nil)
-		s.logger().Info("github token refreshed", "project_id", projectID, "host", host)
+		s.logger().Info("github login refreshed", "project_id", projectID, "host", host)
 		return withRefreshed(mat, write), nil
 	}
 	// Not stored, or unknown: look at the row.
@@ -426,7 +426,7 @@ func (s *Server) storeRefreshed(base context.Context, st *loginRefresh, projectI
 	switch {
 	case rerr == nil && holdsWrite(now, write):
 		s.refresh.setPending(st, nil)
-		s.logger().Info("github token refreshed", "project_id", projectID, "host", host)
+		s.logger().Info("github login refreshed", "project_id", projectID, "host", host)
 		return now, nil
 	case rerr != nil && !errors.Is(rerr, store.ErrNotFound),
 		rerr == nil && err != nil && bytes.Equal(now.RefreshNonce, oldNonce):

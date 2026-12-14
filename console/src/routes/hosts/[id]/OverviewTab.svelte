@@ -15,7 +15,6 @@
 	import { formatBytes, formatCapacity, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
 	import { alignSeries, hostPolicyLine, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { tableUrl } from '$lib/table-url';
-	import { CELL_UNCUT } from '$lib/table-cells';
 	import { actionUrlFrom } from '$lib/url';
 	import { RANGES, type RangeKey } from '$lib/ranges';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -84,7 +83,7 @@
 	];
 	const topColumns: Column<Top>[] = [
 		{ key: 'pid', label: 'PID' },
-		{ key: 'process', label: 'Process', phoneTitle: true, class: CELL_UNCUT },
+		{ key: 'process', label: 'Process', phoneTitle: true },
 		{ key: 'user', label: 'User' },
 		{ key: 'cpu', label: 'CPU', numeric: true },
 		{ key: 'rss', label: 'RSS', numeric: true }
@@ -104,7 +103,8 @@
 <dl class="mb-4 grid gap-3 sm:grid-cols-2">
 	<div><dt class="text-muted-foreground text-sm">Status</dt><dd><StatusBadge status={host.status} /></dd></div>
 	<div><dt class="text-muted-foreground text-sm">Last seen</dt><dd><LocalTime iso={host.last_seen_at} /></dd></div>
-	<div><dt class="text-muted-foreground text-sm">Agent</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
+	<!-- The bell's agent_upgrade problem links here (/hosts/{id}#agent-upgrade, DD 9cca); the sticky phone header must not cover it. -->
+	<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">Agent</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
 	<div><dt class="text-muted-foreground text-sm">System</dt><dd>{host.os}/{host.arch}</dd></div>
 	<div><dt class="text-muted-foreground text-sm">Always on</dt><dd>{host.always_on ? 'yes' : 'no'}</dd></div>
 	{#if policyLine}

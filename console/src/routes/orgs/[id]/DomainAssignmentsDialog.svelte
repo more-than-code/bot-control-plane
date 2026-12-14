@@ -75,7 +75,8 @@
 
 <Dialog.Root bind:open {onOpenChange}>
 	<Dialog.Trigger id={triggerId} class={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label="Assign {domain.name}">Assign</Dialog.Trigger>
-	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-xl">
+	<!-- An outside tap (easy on a phone) never closes it: closing drops the typed rows. Escape, Cancel and the X do. -->
+	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-xl" interactOutsideBehavior="ignore">
 		<Dialog.Header class="pr-8">
 			<Dialog.Title class="break-all">Assign {domain.name}</Dialog.Title>
 			<Dialog.Description>

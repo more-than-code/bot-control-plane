@@ -234,3 +234,19 @@ describe('agent upgrade in the browser (spec-console-embedded §9 PR 7a)', () =>
 		assert.equal(source.includes('fetch('), false);
 	});
 });
+
+test('a succeeded upgrade is told in a toast before the reload drops the button (DD k6fw)', () => {
+	const button = readFileSync(new URL('../src/lib/components/AgentUpgradeButton.svelte', import.meta.url), 'utf8');
+	const poll = button.slice(button.indexOf('async function poll()'), button.indexOf('function startPolling'));
+	assert.ok(poll.indexOf('toastAgentUpgraded(hostName, upgradeOutcomeText(outcome))') >= 0);
+	assert.ok(poll.indexOf('toastAgentUpgraded(') < poll.indexOf('await invalidateAll()'), 'the toast fires before the reload');
+	assert.match(poll, /if \(outcome\?\.state === 'succeeded'\) toastAgentUpgraded/);
+});
+
+test("the bell's agent_upgrade link has a target on the host Overview (DD 9cca)", () => {
+	const overview = readFileSync(new URL('../src/routes/hosts/[id]/OverviewTab.svelte', import.meta.url), 'utf8');
+	const problems = readFileSync(new URL('../../api/internal/api/problems.go', import.meta.url), 'utf8');
+	assert.match(problems, /"#agent-upgrade"/, 'the API still links #agent-upgrade');
+	// The Agent row carries the id, and a scroll margin so the sticky phone header does not cover it.
+	assert.match(overview, /<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">Agent<\/dt>/);
+});

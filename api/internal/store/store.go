@@ -996,6 +996,19 @@ type Store interface {
 	ApplyEnvSetChange(ctx context.Context, projectID uuid.UUID, name string, ch EnvSetChange, confirm []byte, seal EnvSealer, actor uuid.UUID, at time.Time) (EnvSet, error)
 	// ListEnvMaterial returns plaintext and ciphertext for one set. It is not an HTTP body.
 	ListEnvMaterial(ctx context.Context, projectID uuid.UUID, name string) ([]EnvMaterial, error)
+	// ListLiveRetired returns the project's retired secret values that the
+	// image entry may still hold (api-v1 v1.74): those retired after the
+	// newest successful deploy on any host the entry has one on, less
+	// RetiredFreshMargin. A host
+	// whose newest success is a rollback (by hand or by the agent) counts
+	// as holding every retired value, since the container it brought back
+	// is older. Every write that replaces or removes a secret value that
+	// had one retires it in the same transaction; a plain value or a
+	// needs_value placeholder never is.
+	ListLiveRetired(ctx context.Context, projectID, entryID uuid.UUID) ([]RetiredValue, error)
+	// PruneRetired deletes retired values live for no image entry of their
+	// project (all projects when projectID is nil) and returns how many.
+	PruneRetired(ctx context.Context, projectID *uuid.UUID) (int, error)
 
 	ListRegistries(ctx context.Context, projectID uuid.UUID) ([]Registry, error)
 	PutRegistry(ctx context.Context, projectID uuid.UUID, host string, in RegistryWrite, actor uuid.UUID, at time.Time) (Registry, error)

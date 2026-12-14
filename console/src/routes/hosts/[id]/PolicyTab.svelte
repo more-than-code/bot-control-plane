@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { invalidate } from '$app/navigation';
+	import { invalidate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -26,11 +26,15 @@
 		imagePatternProblem,
 		POLICY_POLL_MS,
 		policyDiff,
+		policyLinkQuery,
 		projectProblem,
+		projectsBeforeApply,
+		shownApply,
 		stagedFromUrl,
 		type HostPolicyTab,
 		type PolicyApply,
-		type PolicyValues
+		type PolicyValues,
+		withoutPolicyLink
 	} from '$lib/host-policy';
 	import { actionUrlFrom } from '$lib/url';
 
@@ -43,34 +47,73 @@
 	let {
 		hostName,
 		tab,
+		online = true,
 		formMessage = null,
 		formApply = null
-	}: { hostName: string; tab: HostPolicyTab; formMessage?: string | null; formApply?: PolicyApply | null } = $props();
+	}: { hostName: string; tab: HostPolicyTab; online?: boolean; formMessage?: string | null; formApply?: PolicyApply | null } = $props();
 
 	const POLICY_ERROR_ID = 'policy-error';
 	const policy = $derived(tab.policy);
 	const base: PolicyValues = $derived(policy ? { edge: policy.edge, images: policy.images, projects: policy.projects } : { edge: false, images: [], projects: [] });
 
-	// The staged values start from the host's values plus what the link asks for, and start again whenever the
-	// host reports a new policy.
-	const initial = untrack(() => stagedFromUrl(page.url.searchParams, base));
+	const managed = $derived(!!policy && policy.managed && !!policy.policy_hash);
+
+	// What a deep link did: the lines it staged, the values that were not valid, what the host already has, or
+	// that the host does not take console changes yet. Shown until the policy changes.
+	type LinkResult = { lines: string[]; dropped: string[]; already: string[]; unmanaged: boolean };
+
+	function baseCopy(): PolicyValues {
+		return { edge: base.edge, images: [...base.images], projects: [...base.projects] };
+	}
+
+	function stageLink(query: string): { values: PolicyValues; link: LinkResult | null } {
+		if (!query || !policy) return { values: baseCopy(), link: null };
+		const from = stagedFromUrl(new URLSearchParams(query), base);
+		const lines = changeLines(policyDiff(base, from.values), base.projects);
+		if (!managed) return { values: baseCopy(), link: { lines, dropped: from.dropped, already: [], unmanaged: true } };
+		return { values: from.values, link: { lines, dropped: from.dropped, already: from.already, unmanaged: false } };
+	}
+
+	// A link stages its change once: on top of the host's values, then its policy.* params leave the URL, so a
+	// reload or the policy read after an apply does not stage it again. A new link (the Edge section's) stages anew.
+	const linkQuery = $derived(policyLinkQuery(page.url.searchParams));
+	const initial = untrack(() => stageLink(linkQuery));
 	let staged: PolicyValues = $state(initial.values);
-	let dropped = $state(initial.dropped);
+	let link: LinkResult | null = $state(initial.link);
+	let linkSeen = untrack(() => linkQuery);
+	$effect(() => {
+		const query = linkQuery;
+		if (query && query !== linkSeen) {
+			const next = untrack(() => stageLink(query));
+			staged = next.values;
+			link = next.link;
+		}
+		linkSeen = query;
+		if (!query) return;
+		// A macrotask, so the router has started when this runs during hydration.
+		const timer = setTimeout(() => replaceState(withoutPolicyLink(new URL(location.href)), page.state));
+		return () => clearTimeout(timer);
+	});
+
+	// The staged values start again from the host's values whenever the host reports a new policy.
 	let stagedFor: string | null = untrack(() => policy?.policy_hash ?? null);
 	$effect(() => {
 		const key = policy?.policy_hash ?? null;
 		if (key === stagedFor) return;
 		stagedFor = key;
-		const from = untrack(() => stagedFromUrl(page.url.searchParams, base));
-		staged = from.values;
-		dropped = from.dropped;
+		untrack(() => {
+			staged = baseCopy();
+			link = null;
+		});
 	});
 
-	const apply = $derived(policy?.apply ?? formApply);
+	const apply = $derived(shownApply(policy, formApply));
 	const running = $derived(apply?.state === 'running');
 	const change = $derived(policyDiff(base, staged));
-	const lines = $derived(changeLines(change));
+	const lines = $derived(changeLines(change, base.projects));
 	const empty = $derived(changeIsEmpty(change));
+	// The apply post waits for the host (up to about 80 s); a second tap would only get a conflict.
+	let submitting = $state(false);
 
 	let newImage = $state('');
 	let imageProblem: string | null = $state(null);
@@ -94,8 +137,8 @@
 	}
 
 	function reset() {
-		staged = { edge: base.edge, images: [...base.images], projects: [...base.projects] };
-		dropped = 0;
+		staged = baseCopy();
+		link = null;
 	}
 
 	const hidden = $derived([
@@ -138,8 +181,11 @@
 	{/if}
 	{#if tab.message}
 		<Notice tone="error">{tab.message}</Notice>
-	{:else if policy && (!policy.managed || !policy.policy_hash)}
+	{:else if policy && !managed}
 		<div class="grid min-w-0 gap-2" data-policy-unmanaged>
+			{#if link && (link.lines.length > 0 || link.dropped.length > 0)}
+				<Notice tone="info">This link asked to change the policy{link.lines.length > 0 ? ` (${link.lines.join('; ')})` : ''}, but nothing was staged: {hostName} does not let the console change its policy yet.</Notice>
+			{/if}
 			<p class="text-sm">
 				{hostName} does not let the console change its policy yet. Its root adds this line to /etc/bot-agent/runner.toml once and restarts bot-agent (version 0.2.15 or later):
 			</p>
@@ -149,6 +195,7 @@
 	{:else if policy}
 		{#if apply}
 			{@const badge = applyBadge(apply.state)}
+			{@const applyLines = changeLines(apply.change, projectsBeforeApply(apply, base.projects) ?? undefined)}
 			<div class="grid min-w-0 gap-1 rounded-md border p-3" data-policy-apply>
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="text-sm font-medium">Last change</span>
@@ -156,15 +203,25 @@
 					<span class="text-muted-foreground text-sm">by {apply.started_by.name}, <LocalTime iso={apply.started_at} /></span>
 				</div>
 				<p class="text-sm">{applyStateText(apply.state)}</p>
-				{#if changeLines(apply.change).length > 0}
+				{#if applyLines.length > 0}
 					<ul class="text-muted-foreground list-disc pl-5 text-sm">
-						{#each changeLines(apply.change) as line (line)}<li>{line}</li>{/each}
+						{#each applyLines as line (line)}<li>{line}</li>{/each}
 					</ul>
 				{/if}
 			</div>
 		{/if}
-		{#if dropped > 0}
-			<Notice tone="info">The link asked for {dropped} {dropped === 1 ? 'change that is' : 'changes that are'} not valid; {dropped === 1 ? 'it was' : 'they were'} left out.</Notice>
+		{#if link && !link.unmanaged}
+			<div class="grid min-w-0 gap-2" data-policy-link>
+				{#if link.lines.length > 0}
+					<Notice tone="info">This link staged: {link.lines.join('; ')}. Check the change below; nothing applies until you confirm Apply.</Notice>
+				{/if}
+				{#if link.already.length > 0}
+					<Notice tone="info">Already set on {hostName}: {link.already.join('; ')}.</Notice>
+				{/if}
+				{#if link.dropped.length > 0}
+					<Notice tone="info"><span class="break-all">The link asked for {link.dropped.length === 1 ? 'a value that is' : 'values that are'} not valid, left out: {link.dropped.join(', ')}.</span></Notice>
+				{/if}
+			</div>
 		{/if}
 
 		<fieldset class="grid min-w-0 gap-4" disabled={running}>
@@ -242,14 +299,21 @@
 					confirmLabel="Apply and restart agent"
 					icon={ShieldCheck}
 					destructive={false}
-					disabled={empty || running}
+					disabled={empty || running || submitting || !online}
+					pendingLabel="Applying…"
+					onSubmitting={(active) => (submitting = active)}
 					closeOnFailure
 					failureFocusId={POLICY_ERROR_ID}
 					{hidden}
 					message="Change the policy of {hostName}? {lines.join('. ')}. The host checks the new runner.toml, restarts bot-agent (its services keep running) and puts the old file back if the agent does not reconnect within 90 seconds."
 				/>
-				<Button variant="ghost" disabled={empty || running} onclick={reset}><Undo2 class="size-4" />Discard</Button>
+				<Button variant="ghost" disabled={empty || running || submitting} onclick={reset}><Undo2 class="size-4" />Discard</Button>
 			</div>
+			{#if submitting}
+				<p class="text-muted-foreground text-sm" role="status" data-policy-submitting>Applying: waiting for {hostName} to check the new runner.toml. This can take a minute.</p>
+			{:else if !online && !empty}
+				<p class="text-muted-foreground text-sm" data-policy-offline>{hostName} is offline. Apply comes back when its agent connects.</p>
+			{/if}
 		</div>
 	{/if}
 </section>

@@ -90,7 +90,7 @@ func TestAccessLogKeepsBodyAndLogsNoArguments(t *testing.T) {
 			t.Errorf("log %q lacks %q", line, want)
 		}
 	}
-	if keys := strings.Join(logKeys(line), ","); keys != "level,method,ms,msg,rpc,status,time,tool" {
+	if keys := strings.Join(logKeys(line), ","); keys != "level,method,ms,msg,route,rpc,status,time,tool" {
 		t.Errorf("log keys %s", keys)
 	}
 	for _, bad := range []string{"secret-arg-value", "token-value-xyz"} {
@@ -144,6 +144,8 @@ func TestAccessLogDoesNotReadUnreadBody(t *testing.T) {
 	}
 }
 
+// A method net/http does not name is logged as "other" (product-kit server
+// v0.14.1), so a client cannot choose the text of the log line.
 func TestAccessLogMethodsAndDefaults(t *testing.T) {
 	for _, c := range []struct {
 		method, want string
@@ -192,7 +194,7 @@ func TestAccessLogPanicStillLogs(t *testing.T) {
 		}()
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{}`)))
 	}()
-	if line := buf.String(); !strings.Contains(line, "aborted=true") {
+	if line := buf.String(); !strings.Contains(line, "status=500") || strings.Contains(line, "rpc=") {
 		t.Fatalf("log %q", line)
 	}
 }
@@ -295,7 +297,7 @@ func TestAccessLogThroughHandler(t *testing.T) {
 	if !strings.Contains(lines[1], "status=401") || strings.Contains(lines[1], "rpc=") {
 		t.Errorf("no token line %q", lines[1])
 	}
-	if !strings.Contains(lines[2], "status=200") || !strings.Contains(lines[2], "rpc=initialize") {
+	if !strings.Contains(lines[2], "status=200") || !strings.Contains(lines[2], "rpc=initialize") || !strings.Contains(lines[2], "route=/mcp") {
 		t.Errorf("initialize line %q", lines[2])
 	}
 	if strings.Contains(logs.String(), userToken) {

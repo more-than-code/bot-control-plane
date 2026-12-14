@@ -131,6 +131,8 @@ describe('nothing depends on hover (rule 8)', () => {
 		// `truncate` is only in the closed state, after the caller's classes; opened, Copy sits at the text's right.
 		assert.match(source, /className, open \? 'max-w-full flex-1 break-words whitespace-normal \[overflow-wrap:anywhere\]' : 'truncate'\)/);
 		assert.doesNotMatch(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /<CutText[^>]*class="[^"]*truncate/);
+		// Copy is centred on the opened text, so on one line its icon sits on the text's line (DD 171g).
+		assert.match(source, /'max-w-full min-w-0 flex-wrap items-center gap-x-1'/);
 		// A caller's own title is kept in tap mode too.
 		const titled = render(CutText, { props: { value: 'web', title: 'web (container lab-web)' } }).body;
 		assert.match(titled, /<button[^>]*title="web \(container lab-web\)"/);

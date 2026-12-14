@@ -326,10 +326,18 @@ func (d *DB) UpsertDiscovered(ctx context.Context, hostID uuid.UUID, items []sto
 	defer tx.Rollback(ctx)
 	names := make([]string, 0, len(items))
 	reportNames := store.ReportedNames(items)
-	for _, item := range items {
+	for i, item := range items {
 		name, source, projectID, catalogEntry := store.PlaceDiscovered(item, func(slug, entry, kind string) (uuid.UUID, bool) {
 			return d.ownerLookup(ctx, tx, hostID, slug, entry, kind)
 		})
+		var renamed map[string]any
+		if source == "owned" {
+			fallback, detail, err := ownedFallback(ctx, tx, hostID, name, *projectID, items, i)
+			if err != nil {
+				return err
+			}
+			name, renamed = fallback, detail
+		}
 		names = append(names, name)
 		if source == "owned" {
 			conflict, err := ownerConflict(ctx, tx, hostID, name, projectID, item, reportNames, at)
@@ -340,6 +348,7 @@ func (d *DB) UpsertDiscovered(ctx context.Context, hostID uuid.UUID, items []sto
 				continue
 			}
 		}
+		serviceID := uuid.New()
 		if err := exec(ctx, tx, `
 INSERT INTO app.services (
     id, host_id, name, source, kind, ports,
@@ -380,10 +389,22 @@ ON CONFLICT (host_id, name) DO UPDATE SET
     container_name = CASE WHEN app.services.source <> 'declared' THEN EXCLUDED.container_name ELSE app.services.container_name END,
     image_digest = CASE WHEN app.services.source <> 'declared' THEN EXCLUDED.image_digest ELSE app.services.image_digest END,
     process_match = CASE WHEN app.services.source <> 'declared' THEN EXCLUDED.process_match ELSE app.services.process_match END
-`, uuid.New().String(), hostID.String(), name, source, item.Kind, intsTo32(item.Ports),
+`, serviceID.String(), hostID.String(), name, source, item.Kind, intsTo32(item.Ports),
 			optString(item.SystemdUnit), optString(item.SystemdScope), optString(item.ContainerName), optString(item.ImageDigest), optString(item.ProcessName),
 			at, optID(projectID), optString(store.NormalizeOwnerUser(item.OwnerUser)), optString(catalogEntry)); err != nil {
 			return mapErr(err)
+		}
+		if renamed != nil {
+			// The fallback name was free, so the insert above created the
+			// row with serviceID.
+			if err := exec(ctx, tx, `
+INSERT INTO app.audit_log (at, via, org_id, host_id, project_id, service_id, action, decision, detail)
+SELECT $1, 'agent', h.org_id, h.id, $3::uuid, $4::uuid, $5, 'allowed', $6::jsonb
+FROM app.hosts h
+WHERE h.id = $2::uuid
+`, at, hostID.String(), projectID.String(), serviceID.String(), audit.ActionServiceOwnerRenamed, auditDetail(renamed)); err != nil {
+				return mapErr(err)
+			}
 		}
 	}
 	if presence {
@@ -401,6 +422,68 @@ WHERE host_id = $1::uuid
 		return mapErr(err)
 	}
 	return nil
+}
+
+// ownedFallback is the name the owned report items[self] of projectID is
+// stored under: the entry's name, unless a row of another project holds it
+// on the host; then store.OwnedFallbackName (api-v1 v1.73). When it picks
+// a name no row has yet, it also returns the service.owner_renamed audit
+// detail, written once the row exists. When no fallback name is free, the
+// entry's name is kept and ownerConflict refuses it as before.
+func ownedFallback(ctx context.Context, tx pgx.Tx, hostID uuid.UUID, name string, projectID uuid.UUID, items []store.Discovered, self int) (string, map[string]any, error) {
+	var holder string
+	row := func(n string) (*store.FallbackRow, error) {
+		var source, kind string
+		var project, entry, container, unit, scope *string
+		err := tx.QueryRow(ctx, `
+SELECT source, project_id::text, catalog_entry, kind, container_name, systemd_unit, systemd_scope FROM app.services
+WHERE host_id = $1::uuid AND name = $2
+`, hostID.String(), n).Scan(&source, &project, &entry, &kind, &container, &unit, &scope)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		if n == name && project != nil {
+			holder = *project
+		}
+		return &store.FallbackRow{Source: source, Same: project != nil && *project == projectID.String(), OrgLevel: project == nil, CatalogEntry: entry,
+			Kind: kind, Container: container, Unit: unit, Scope: scope}, nil
+	}
+	held, err := row(name)
+	if err != nil {
+		return "", nil, err
+	}
+	if held == nil || held.Source == "declared" || held.Same || held.OrgLevel {
+		return name, nil, nil
+	}
+	item := items[self]
+	var keep string
+	err = tx.QueryRow(ctx, `
+SELECT name FROM app.services
+WHERE host_id = $1::uuid AND project_id = $2::uuid AND catalog_entry = $3 AND source = 'owned'
+  AND gone_at IS NULL AND name <> $4
+ORDER BY name LIMIT 1
+`, hostID.String(), projectID.String(), item.Owner.Entry, name).Scan(&keep)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, mapErr(err)
+	}
+	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, keep, items, self, row)
+	if errors.Is(err, store.ErrConflict) {
+		return name, nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	existing, err := row(fallback)
+	if err != nil {
+		return "", nil, err
+	}
+	if existing != nil {
+		return fallback, nil, nil
+	}
+	return fallback, map[string]any{"name": name, "stored_as": fallback, "project": item.Owner.Project, "entry": item.Owner.Entry, "held_by_project": holder}, nil
 }
 
 // ownerConflict reports whether an owned report would move an existing row

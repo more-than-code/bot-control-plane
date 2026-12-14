@@ -16,7 +16,6 @@
 	} from '$lib/disk-usage';
 	import { formatDecimalBytes, formatPercent } from '$lib/format';
 	import { tableUrl } from '$lib/table-url';
-	import { CELL_UNCUT } from '$lib/table-cells';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -52,7 +51,7 @@
 
 	type TotalRow = (typeof totals)[number];
 	const mountColumns: Column<HostDisk>[] = [
-		{ key: 'path', label: 'Mount', class: CELL_UNCUT },
+		{ key: 'path', label: 'Mount' },
 		{ key: 'used', label: 'Used', numeric: true },
 		{ key: 'total', label: 'Size', numeric: true },
 		{ key: 'used_percent', label: '%', numeric: true },
@@ -65,17 +64,17 @@
 		{ key: 'reclaimable', label: 'Reclaimable', numeric: true }
 	];
 	const imageColumns: Column<DockerUsageImage>[] = [
-		{ key: 'ref', label: 'Image', class: CELL_UNCUT },
+		{ key: 'ref', label: 'Image' },
 		{ key: 'size', label: 'Size', numeric: true },
 		{ key: 'containers', label: 'Containers', numeric: true }
 	];
 	const volumeColumns: Column<DockerUsageVolume>[] = [
-		{ key: 'name', label: 'Volume', class: CELL_UNCUT },
+		{ key: 'name', label: 'Volume' },
 		{ key: 'size', label: 'Size', numeric: true },
 		{ key: 'in_use', label: 'In use' }
 	];
 	const containerColumns: Column<DockerUsageContainer>[] = [
-		{ key: 'name', label: 'Container', class: CELL_UNCUT },
+		{ key: 'name', label: 'Container' },
 		{ key: 'state', label: 'State' },
 		{ key: 'size', label: 'Size', numeric: true }
 	];

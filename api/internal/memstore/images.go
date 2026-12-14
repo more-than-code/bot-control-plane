@@ -644,7 +644,7 @@ func (m *Mem) putEnvSetLocked(projectID uuid.UUID, name string, keys []store.Env
 		}
 		values = append(values, row)
 	}
-	m.envValues[id] = values
+	m.setEnvValuesLocked(projectID, name, values, at)
 	m.rehashSetLocked(projectID, name, at)
 	return m.envSetViewLocked(projectID, rec), nil
 }
@@ -708,7 +708,7 @@ func (m *Mem) MergeEnvSet(_ context.Context, projectID uuid.UUID, name string, k
 	set.UpdatedAt = at
 	set.UpdatedBy = actor
 	m.envSets[id] = set
-	m.envValues[id] = values
+	m.setEnvValuesLocked(projectID, name, values, at)
 	m.rehashSetLocked(projectID, name, at)
 	sort.Strings(created)
 	return m.envSetViewLocked(projectID, set), created, nil
@@ -792,7 +792,7 @@ func (m *Mem) PutEnvKey(_ context.Context, projectID uuid.UUID, name string, in 
 		values[idx] = row
 	}
 	m.envSets[id] = set
-	m.envValues[id] = values
+	m.setEnvValuesLocked(projectID, name, values, at)
 	// Every write re-hashes; see the Postgres PutEnvKey (v1.22 amendment 1).
 	m.rehashSetLocked(projectID, name, at)
 	item := storedEnvKey(in.Key, secret, in.Plain)
@@ -855,7 +855,7 @@ func (m *Mem) DeleteEnvKey(_ context.Context, projectID uuid.UUID, name, key str
 	}
 	next := append([]envValueRec(nil), values[:idx]...)
 	next = append(next, values[idx+1:]...)
-	m.envValues[id] = next
+	m.setEnvValuesLocked(projectID, name, next, at)
 	set.UpdatedAt = at
 	set.UpdatedBy = actor
 	m.envSets[id] = set
@@ -909,7 +909,7 @@ func (m *Mem) MakeEnvKeysSecret(_ context.Context, projectID uuid.UUID, name str
 		set.UpdatedAt = at
 		set.UpdatedBy = actor
 		m.envSets[id] = set
-		m.envValues[id] = values
+		m.setEnvValuesLocked(projectID, name, values, at)
 		// A key that turns secret leaves a program's env_values.
 		m.rehashSetLocked(projectID, name, at)
 	}
@@ -1204,6 +1204,13 @@ func (m *Mem) deleteSecretsLocked(projectID uuid.UUID) {
 			delete(m.envValues, key)
 		}
 	}
+	kept := m.retired[:0]
+	for _, r := range m.retired {
+		if r.projectID != projectID {
+			kept = append(kept, r)
+		}
+	}
+	m.retired = kept
 	for key := range m.registries {
 		if len(key) >= len(prefix) && key[:len(prefix)] == prefix {
 			delete(m.registries, key)

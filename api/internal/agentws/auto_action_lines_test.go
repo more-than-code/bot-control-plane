@@ -126,11 +126,11 @@ func TestAutoActionLines(t *testing.T) {
 	if row := send(conn, []string{"a"}); row.Outcome != "auto_restarted" || len(row.LogTail) != 0 {
 		t.Fatalf("no hook %+v", row)
 	}
-	var gotProject uuid.UUID
+	var gotProject, gotEntry uuid.UUID
 	var gotImage string
 	failHook := false
-	hub.SetTailHook(func(_ context.Context, projectID uuid.UUID, img catalog.Image, lines []string) ([]string, bool) {
-		gotProject, gotImage = projectID, img.Image
+	hub.SetTailHook(func(_ context.Context, projectID, entryID uuid.UUID, img catalog.Image, lines []string) ([]string, bool) {
+		gotProject, gotEntry, gotImage = projectID, entryID, img.Image
 		if failHook {
 			return nil, false
 		}
@@ -141,7 +141,7 @@ func TestAutoActionLines(t *testing.T) {
 		return out, true
 	})
 	if row := send(conn, []string{"boot", "token sekret", "unhealthy"}); !reflect.DeepEqual(row.LogTail, []string{"boot", "token [REDACTED]", "unhealthy"}) ||
-		gotProject != project.ID || !strings.Contains(gotImage, "redis") {
+		gotProject != project.ID || gotEntry == uuid.Nil || !strings.Contains(gotImage, "redis") {
 		t.Fatalf("hooked %+v project %v image %q", row.LogTail, gotProject, gotImage)
 	}
 	// Absent and empty lines store no tail.

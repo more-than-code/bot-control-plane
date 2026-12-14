@@ -154,7 +154,7 @@ func connectRegistry(ctx context.Context, api *apiclient.Client, call requestCal
 // the request's state and never creates a second request. The API answers
 // only the person who asked, and the project must match.
 func connectRegistryRetry(ctx context.Context, api *apiclient.Client, in connectRegistryArgs, call requestCall) *mcp.CallToolResult {
-	created, ok := connectRequestKind.decodeState(call.state)
+	created, ok := connectRequestKind.decodeState(api, call.state)
 	if !ok {
 		return badRequest(errors.New("requestState is not one this tool returned"))
 	}

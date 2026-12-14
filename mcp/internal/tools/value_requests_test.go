@@ -19,7 +19,8 @@ import (
 
 const (
 	vrID      = "Abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE"
-	vrURL     = "https://console.example/fill/" + vrID
+	vrConsole = "https://console.example"
+	vrURL     = vrConsole + "/fill/" + vrID
 	vrProject = "11111111-1111-4111-8111-111111111111"
 )
 
@@ -40,6 +41,20 @@ func vrSessionAt(t *testing.T, protocol string, opts *mcp.ClientOptions, reply f
 // digest of caller as the caller key, as auth.RequireDelegated sets it.
 func vrSessionCaller(t *testing.T, protocol, caller string, opts *mcp.ClientOptions, reply func(r *http.Request) (int, string)) (*mcp.ClientSession, func() []apiRequest) {
 	t.Helper()
+	return vrSessionOrigin(t, protocol, caller, "", opts, reply)
+}
+
+// vrSessionLegacy is vrSession with the console origin the fake API's
+// request links are on: a legacy requestState must name this server's own
+// console page (DD mb59).
+func vrSessionLegacy(t *testing.T, reply func(r *http.Request) (int, string)) (*mcp.ClientSession, func() []apiRequest) {
+	t.Helper()
+	return vrSessionOrigin(t, "", "test-caller", vrConsole, nil, reply)
+}
+
+// vrSessionOrigin is vrSessionCaller with a console origin ("" for none).
+func vrSessionOrigin(t *testing.T, protocol, caller, origin string, opts *mcp.ClientOptions, reply func(r *http.Request) (int, string)) (*mcp.ClientSession, func() []apiRequest) {
+	t.Helper()
 	var mu sync.Mutex
 	var seen []apiRequest
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +71,9 @@ func vrSessionCaller(t *testing.T, protocol, caller string, opts *mcp.ClientOpti
 	api, err := apiclient.New(fake.URL, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if origin != "" {
+		api.SetConsoleOrigin(origin)
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "0"}, nil)
 	Register(server, api)
@@ -203,7 +221,7 @@ func TestRequestEnvValueNoInputRequest(t *testing.T) {
 func TestRequestEnvValueLegacyRetry(t *testing.T) {
 	for action, want := range map[string]string{"accept": elicitAccepted, "decline": elicitDeclined, "cancel": elicitCancelled} {
 		t.Run(action, func(t *testing.T) {
-			cs, seen := vrSession(t, nil, createdReply)
+			cs, seen := vrSessionLegacy(t, createdReply)
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
 				Name:           "request_env_value",
 				Arguments:      vrArgs,
@@ -228,8 +246,13 @@ func TestRequestEnvValueLegacyRetry(t *testing.T) {
 // TestRequestEnvValueBadState: a forged requestState is refused and never
 // reaches the API; a state for another key is refused after the read.
 func TestRequestEnvValueBadState(t *testing.T) {
-	cs, seen := vrSession(t, nil, createdReply)
-	for _, state := range []string{"not-base64!", encodeRequestState(createdRequest{RequestID: vrID, URL: "https://evil.example/x"})} {
+	cs, seen := vrSessionLegacy(t, createdReply)
+	for _, state := range []string{
+		"not-base64!",
+		encodeRequestState(createdRequest{RequestID: vrID, URL: "https://evil.example/x"}),
+		// The right page on another host (DD mb59).
+		encodeRequestState(createdRequest{RequestID: vrID, URL: "https://evil.example/fill/" + vrID}),
+	} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "request_env_value", Arguments: vrArgs, RequestState: state})
 		if err != nil {
 			t.Fatal(err)
@@ -306,7 +329,7 @@ func TestRequestEnvValueAPIError(t *testing.T) {
 		return http.StatusConflict, `{"code":"conflict","msg":"STRIPE_API_KEY already has a value; edit it in the console","payload":null}`
 	})
 	res, text, _ := callVR(t, cs, "request_env_value", vrArgs)
-	if !res.IsError || text != "conflict: STRIPE_API_KEY already has a value; edit it in the console" {
+	if !res.IsError || text != "conflict: STRIPE_API_KEY is a plain key with a value: change it with update_env_set (set services); nothing for the person to do" {
 		t.Fatalf("%v %s", res.IsError, text)
 	}
 }
@@ -370,7 +393,7 @@ func TestGetEnvValueRequestNotFound(t *testing.T) {
 // TestRequestEnvValueRetryReadFails: a retry whose state read fails is a
 // tool error and never creates a request.
 func TestRequestEnvValueRetryReadFails(t *testing.T) {
-	cs, seen := vrSession(t, nil, func(r *http.Request) (int, string) {
+	cs, seen := vrSessionLegacy(t, func(r *http.Request) (int, string) {
 		if r.Method == http.MethodGet {
 			return http.StatusNotFound, `{"code":"not_found","msg":"not found","payload":null}`
 		}
@@ -389,15 +412,28 @@ func TestRequestEnvValueRetryReadFails(t *testing.T) {
 	}
 }
 
-// TestRequestEnvValueConflictPlainKey: a key the redaction leaves alone
-// keeps the API message unchanged.
+// TestRequestEnvValueConflictPlainKey: a plain key with a value in a shared
+// set is the agent's to change with update_env_set (DD mdho), with no link.
 func TestRequestEnvValueConflictPlainKey(t *testing.T) {
 	cs, _ := vrSession(t, nil, func(*http.Request) (int, string) {
 		return http.StatusConflict, `{"code":"conflict","msg":"PORT already has a value; edit it in the console","payload":null}`
 	})
 	args := map[string]any{"project_id": vrProject, "set": "services", "key": "PORT"}
 	res, text, _ := callVR(t, cs, "request_env_value", args)
-	if !res.IsError || text != "conflict: PORT already has a value; edit it in the console" {
+	if !res.IsError || text != "conflict: PORT is a plain key with a value: change it with update_env_set (set services); nothing for the person to do" {
 		t.Fatalf("%v %s", res.IsError, text)
+	}
+}
+
+// TestRequestEnvValueLegacyStateNeedsOrigin: with no console origin, no
+// legacy requestState is read, since its link cannot be checked (DD mb59).
+func TestRequestEnvValueLegacyStateNeedsOrigin(t *testing.T) {
+	cs, seen := vrSession(t, nil, createdReply)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "request_env_value", Arguments: vrArgs, RequestState: encodeRequestState(createdRequest{RequestID: vrID, URL: vrURL})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || len(seen()) != 0 {
+		t.Fatalf("legacy state read without a console origin: %v %d calls", res.IsError, len(seen()))
 	}
 }

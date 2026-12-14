@@ -34,6 +34,24 @@ const (
 
 var requestSecretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
+// enrollInfoMax bounds the os, arch and agent_version an unauthenticated
+// enroll_request may store; the approval page shows them (DD q0qn).
+const enrollInfoMax = 64
+
+// enrollInfoOK accepts an empty value or up to enrollInfoMax printable ASCII
+// characters without spaces, as an agent sends ("linux", "arm64", "0.2.22").
+func enrollInfoOK(v string) bool {
+	if len(v) > enrollInfoMax {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		if v[i] <= ' ' || v[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
 // EnrollConfig turns enrol by approval on. VerificationURI is the console's
 // /enroll page; empty, or Off, answers every enroll_request unsupported.
 type EnrollConfig struct {
@@ -78,7 +96,8 @@ func (h *Hub) enrollRequest(ac *agentConn, f frame, addr string) {
 		ac.fail(websocket.StatusPolicyViolation, "unsupported", "enrol by approval is off on this server")
 		return
 	}
-	if !requestSecretRe.MatchString(f.RequestSecret) || !store.ValidHostName(f.Hostname) {
+	if !requestSecretRe.MatchString(f.RequestSecret) || !store.ValidHostName(f.Hostname) ||
+		!enrollInfoOK(f.OS) || !enrollInfoOK(f.Arch) || !enrollInfoOK(f.AgentVersion) {
 		ac.fail(websocket.StatusPolicyViolation, "bad_request", "invalid enroll_request")
 		return
 	}
