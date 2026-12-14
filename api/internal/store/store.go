@@ -998,7 +998,8 @@ type Store interface {
 	ListEnvMaterial(ctx context.Context, projectID uuid.UUID, name string) ([]EnvMaterial, error)
 	// ListLiveRetired returns the project's retired secret values that the
 	// image entry may still hold (api-v1 v1.74): those retired after the
-	// newest successful deploy on any host the entry has one on. A host
+	// newest successful deploy on any host the entry has one on, less
+	// RetiredFreshMargin. A host
 	// whose newest success is a rollback (by hand or by the agent) counts
 	// as holding every retired value, since the container it brought back
 	// is older. Every write that replaces or removes a secret value that

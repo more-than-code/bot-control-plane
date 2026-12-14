@@ -54,7 +54,7 @@ BEGIN
              AND v.key = OLD.key AND v.is_secret AND v.ciphertext = OLD.ciphertext)
        AND EXISTS (SELECT 1 FROM app.projects WHERE id = OLD.project_id) THEN
         INSERT INTO app.env_retired_values (project_id, set_name, key, nonce, ciphertext, key_version, generated, retired_at)
-        VALUES (OLD.project_id, OLD.set_name, OLD.key, OLD.nonce, OLD.ciphertext, OLD.key_version, OLD.generated, now());
+        VALUES (OLD.project_id, OLD.set_name, OLD.key, OLD.nonce, OLD.ciphertext, OLD.key_version, OLD.generated, clock_timestamp());
     END IF;
     RETURN NULL;
 END
