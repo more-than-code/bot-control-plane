@@ -138,11 +138,14 @@
 			panel = { ...panel, open: true };
 			linkNote = envLinkNote(link, set.keys);
 		});
-		void tick().then(() => {
-			const note = document.getElementById(domId('link'));
-			note?.scrollIntoView({ block: 'center' });
-			note?.focus();
-		});
+		// A macrotask: on a first load the router resets focus once it has started, after this effect.
+		void tick().then(() =>
+			setTimeout(() => {
+				const note = document.getElementById(domId('link'));
+				note?.scrollIntoView({ block: 'center' });
+				note?.focus();
+			})
+		);
 	});
 	// One row at a time is in edit state; Edit on another row replaces it.
 	let edit = $state<RowEdit>(null);
