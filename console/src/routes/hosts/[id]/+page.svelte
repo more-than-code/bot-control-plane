@@ -4,7 +4,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { METRIC_REFRESH_MS } from '$lib/host-view';
