@@ -245,9 +245,11 @@ describe('reveal once (api-v1 v1.27 item 3)', () => {
 		assert.equal(dialog.includes('console.'), false);
 		assert.match(dialog, /\$effect\(\(\) => \(\) => \{\s*reveal = REVEAL_CLOSED;\s*frame = REVEAL_CLOSED;/);
 		assert.match(dialog, /interactOutsideBehavior="ignore"/);
-		assert.match(dialog, /escapeKeydownBehavior=\{closable \? 'close' : 'ignore'\}/);
-		assert.match(dialog, /showCloseButton=\{closable\}/);
-		assert.match(dialog, /disabled=\{!closable\}>Close</);
+		// While the value shows only Done closes it, never Escape or the X (DD ay94).
+		assert.match(dialog, /const holdsValue = \$derived\(reveal\.status === 'shown'\)/);
+		assert.match(dialog, /escapeKeydownBehavior=\{closable && !holdsValue \? 'close' : 'ignore'\}/);
+		assert.match(dialog, /showCloseButton=\{closable && !holdsValue\}/);
+		assert.match(dialog, /disabled=\{!closable\}>\{holdsValue \? 'Done, I saved it' : 'Close'\}</);
 		assert.match(dialog, /input\.focus\(\);\s*input\.select\(\);/);
 		assert.match(dialog, /`Value ready for \$\{frame\.key\}`/);
 		assert.match(dialog, /readonly value=\{frame\.value\} class="[^"]*font-mono/);

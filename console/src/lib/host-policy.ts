@@ -108,35 +108,69 @@ export function projectProblem(value: string, current: readonly string[]): strin
 	return null;
 }
 
+/** The deep link's params, all starting `policy.`. */
+const LINK_PREFIX = 'policy.';
+/** A link value shown back to the person is cut to this many characters. */
+const LINK_VALUE_SHOWN = 100;
+
+/** The link's `policy.*` params as a query string, '' when it has none: a change of it is a new link. */
+export function policyLinkQuery(params: URLSearchParams): string {
+	const out = new URLSearchParams();
+	for (const [key, value] of params) if (key.startsWith(LINK_PREFIX)) out.append(key, value);
+	return out.toString();
+}
+
+/** The URL without the link's `policy.*` params, so a reload or a later policy read does not stage it again. */
+export function withoutPolicyLink(url: URL): URL {
+	const next = new URL(url);
+	for (const key of [...next.searchParams.keys()]) if (key.startsWith(LINK_PREFIX)) next.searchParams.delete(key);
+	return next;
+}
+
+function shown(value: string): string {
+	return value.length > LINK_VALUE_SHOWN ? `${value.slice(0, LINK_VALUE_SHOWN)}…` : value;
+}
+
 /**
  * The change a deep link stages on top of the host's values: `policy.edge=on|off`, then each valid
- * `policy.add_image` and `policy.add_project` not already present. Invalid or repeated values are dropped and
- * counted, so the tab can say so. The link never applies anything.
+ * `policy.add_image` and `policy.add_project` not already present. `dropped` names the values that are not valid
+ * (cut to 100 characters) and `already` what the host already has, so the tab can say why nothing was staged.
+ * The link never applies anything.
  */
-export function stagedFromUrl(params: URLSearchParams, base: PolicyValues): { values: PolicyValues; dropped: number } {
+export function stagedFromUrl(params: URLSearchParams, base: PolicyValues): { values: PolicyValues; dropped: string[]; already: string[] } {
 	const values: PolicyValues = { edge: base.edge, images: [...base.images], projects: [...base.projects] };
-	let dropped = 0;
+	const dropped: string[] = [];
+	const already: string[] = [];
 	const edge = params.get('policy.edge');
-	if (edge === 'on') values.edge = true;
-	else if (edge === 'off') values.edge = false;
-	else if (edge != null) dropped++;
+	if (edge === 'on' || edge === 'off') {
+		values.edge = edge === 'on';
+		if (values.edge === base.edge) already.push(`the edge is ${edge}`);
+	} else if (edge != null) dropped.push(`policy.edge=${shown(edge)}`);
 	for (const raw of params.getAll('policy.add_image').slice(0, POLICY_MAX_IMAGES)) {
 		const value = raw.trim();
+		if (base.images.includes(value)) {
+			if (!already.includes(`images ${value} are allowed`)) already.push(`images ${value} are allowed`);
+			continue;
+		}
 		if (imagePatternProblem(value, values.images)) {
-			if (!base.images.includes(value)) dropped++;
+			if (!values.images.includes(value)) dropped.push(shown(value));
 			continue;
 		}
 		values.images.push(value);
 	}
 	for (const raw of params.getAll('policy.add_project').slice(0, POLICY_MAX_PROJECTS)) {
 		const value = raw.trim();
+		if (base.projects.includes(value)) {
+			if (!already.includes(`project ${value} is listed`)) already.push(`project ${value} is listed`);
+			continue;
+		}
 		if (projectProblem(value, values.projects)) {
-			if (!base.projects.includes(value)) dropped++;
+			if (!values.projects.includes(value)) dropped.push(shown(value));
 			continue;
 		}
 		values.projects.push(value);
 	}
-	return { values, dropped };
+	return { values, dropped, already };
 }
 
 /** The change from `a` to `b`, in the API's shape. */
@@ -155,15 +189,37 @@ export function changeIsEmpty(c: PolicyChange): boolean {
 	return c.edge_from === c.edge_to && c.images_added.length + c.images_removed.length + c.projects_added.length + c.projects_removed.length === 0;
 }
 
-/** One line per change, for the diff and the confirm. */
-export function changeLines(c: PolicyChange): string[] {
+/**
+ * One line per change, for the diff and the confirm. An empty project list lets every project with deploy access
+ * deploy, so with `projectsBefore` (the list before the change) the first project added and the last one removed
+ * say what they really do.
+ */
+export function changeLines(c: PolicyChange, projectsBefore?: readonly string[]): string[] {
 	const lines: string[] = [];
 	if (c.edge_from !== c.edge_to) lines.push(c.edge_to ? 'Turn on the edge' : 'Turn off the edge');
 	for (const x of c.images_added) lines.push(`Allow images ${x}`);
 	for (const x of c.images_removed) lines.push(`Stop allowing images ${x}`);
-	for (const x of c.projects_added) lines.push(`Allow project ${x}`);
-	for (const x of c.projects_removed) lines.push(`Stop allowing project ${x}`);
+	const after = projectsBefore?.filter((x) => !c.projects_removed.includes(x)).concat(c.projects_added);
+	if (projectsBefore && projectsBefore.length === 0 && c.projects_added.length > 0) {
+		const names = c.projects_added.join(', ');
+		lines.push(`Let only ${c.projects_added.length === 1 ? 'project' : 'projects'} ${names} deploy here (until now every project with deploy access could)`);
+	} else if (projectsBefore && after && projectsBefore.length > 0 && after.length === 0) {
+		lines.push(`Remove the project list (${c.projects_removed.join(', ')}): every project with deploy access may then deploy here`);
+	} else {
+		for (const x of c.projects_added) lines.push(`Allow project ${x}`);
+		for (const x of c.projects_removed) lines.push(`Stop allowing project ${x}`);
+	}
 	return lines;
+}
+
+/**
+ * The host's project list before a past apply, when the host's current list tells it: after an apply the list is
+ * the new one, after a rollback the old one. Null while it runs or when the result is unknown.
+ */
+export function projectsBeforeApply(apply: PolicyApply, current: readonly string[]): string[] | null {
+	if (apply.state === 'rolled_back') return [...current];
+	if (apply.state !== 'applied') return null;
+	return current.filter((x) => !apply.change.projects_added.includes(x)).concat(apply.change.projects_removed);
 }
 
 export function applyStateText(state: PolicyApplyState): string {

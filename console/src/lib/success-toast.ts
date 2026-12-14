@@ -54,3 +54,11 @@ export function toastAlertsSaved(): void {
 export function toastCloned(source: string, name: string): void {
 	toast.success(`Cloned ${source} as ${name}.`);
 }
+
+/**
+ * "{host}: bot-agent {version} is running." after an agent upgrade succeeds (api-v1 v1.48). The reload that follows
+ * drops the Upgrade button and its inline outcome (nothing is left to upgrade), so the toast is what stays.
+ */
+export function toastAgentUpgraded(host: string, text: string): void {
+	toast.success(`${host}: ${text}`);
+}

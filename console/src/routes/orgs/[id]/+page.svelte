@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
+	import { refusedTabNote } from '$lib/tab-refused';
 	import type { Host } from '$lib/api-types';
 	import AddHostSection from '$lib/components/AddHostSection.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
@@ -24,6 +25,8 @@
 	const accessFailure = $derived(accessFailureOf(form));
 	const renameFailure = $derived(action?.field === 'renameHost' && action.hostId ? { hostId: action.hostId, message: action.message ?? null } : null);
 	const scope = $derived<OrgScope>(action?.scope ?? data.tab ?? 'projects');
+	// A link to an admin-only tab that this role cannot use says so (DD i3pt).
+	const refusedNote = $derived(data.org && !action?.scope ? refusedTabNote('org', page.url.searchParams.get('tab'), scope, data.org.name) : null);
 
 	// The Hosts tab re-reads its hosts while open (status, agent version, "Update available"). A read counts only
 	// for the load it started from (`base`, kept raw so it stays that array), so a fresh load or navigation always
@@ -86,6 +89,9 @@
 		{/snippet}
 	</PageHeader>
 	<Tabs label="Organization sections" current={scope} items={tabs} />
+	{#if refusedNote}
+		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
+	{/if}
 
 	{#if scope === 'projects'}
 		<OrgProjectsSection

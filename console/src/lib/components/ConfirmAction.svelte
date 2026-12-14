@@ -37,7 +37,8 @@
 		showTrigger = true,
 		triggerLabel = null,
 		destructive: destructiveStyle = null,
-		onSubmitting
+		onSubmitting,
+		pendingLabel = null
 	}: {
 		id: string;
 		action: string;
@@ -75,6 +76,8 @@
 		destructive?: boolean | null;
 		/** True while the confirmed post runs, then false: lets the caller show progress outside the dialog. */
 		onSubmitting?: (active: boolean) => void;
+		/** The confirm button's text while the post runs. */
+		pendingLabel?: string | null;
 	} = $props();
 
 	let open = $state(false);
@@ -162,7 +165,7 @@
 			<AlertDialog.Title>{confirmLabel}</AlertDialog.Title>
 			<AlertDialog.Description class={messageClass}>{message}</AlertDialog.Description>
 		</AlertDialog.Header>
-		<ConfirmForm {id} {action} {confirmLabel} {destructive} {hidden} {typeToConfirm} bind:typed onSettled={settle} {onSubmitting}>
+		<ConfirmForm {id} {action} {confirmLabel} {destructive} {hidden} {typeToConfirm} bind:typed onSettled={settle} {onSubmitting} {pendingLabel}>
 			{#snippet cancel()}
 				<AlertDialog.Cancel type="button">Cancel</AlertDialog.Cancel>
 			{/snippet}

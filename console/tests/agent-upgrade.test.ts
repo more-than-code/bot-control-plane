@@ -234,3 +234,11 @@ describe('agent upgrade in the browser (spec-console-embedded §9 PR 7a)', () =>
 		assert.equal(source.includes('fetch('), false);
 	});
 });
+
+test('a succeeded upgrade is told in a toast before the reload drops the button (DD k6fw)', () => {
+	const button = readFileSync(new URL('../src/lib/components/AgentUpgradeButton.svelte', import.meta.url), 'utf8');
+	const poll = button.slice(button.indexOf('async function poll()'), button.indexOf('function startPolling'));
+	assert.ok(poll.indexOf('toastAgentUpgraded(hostName, upgradeOutcomeText(outcome))') >= 0);
+	assert.ok(poll.indexOf('toastAgentUpgraded(') < poll.indexOf('await invalidateAll()'), 'the toast fires before the reload');
+	assert.match(poll, /if \(outcome\?\.state === 'succeeded'\) toastAgentUpgraded/);
+});

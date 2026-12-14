@@ -60,6 +60,8 @@
 	let nextToken = 0;
 	const open = $derived(phase.status !== 'closed');
 	const closable = $derived(phase.status !== 'loading');
+	// The value is shown once: while it is on screen only the Done button closes the dialog, never Escape or the X.
+	const holdsValue = $derived(phase.status === 'shown');
 	const id = (part: string) => envDomId(setName, `regen-${part}`);
 
 	function setPhase(next: Phase) {
@@ -140,9 +142,9 @@
 <Dialog.Root {open} {onOpenChange} {onOpenChangeComplete}>
 	<Dialog.Content
 		class="sm:max-w-lg"
-		showCloseButton={closable}
+		showCloseButton={closable && !holdsValue}
 		interactOutsideBehavior="ignore"
-		escapeKeydownBehavior={closable ? 'close' : 'ignore'}
+		escapeKeydownBehavior={closable && !holdsValue ? 'close' : 'ignore'}
 		{onCloseAutoFocus}
 	>
 		{#if frame.status !== 'closed'}
@@ -197,7 +199,7 @@
 					<Button type="button" variant="destructive" disabled={frame.status === 'loading'} onclick={regenerate}>Regenerate</Button>
 					<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={!closable}>Cancel</Dialog.Close>
 				{:else}
-					<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Close</Dialog.Close>
+					<Dialog.Close type="button" class={buttonVariants({ variant: frame.status === 'shown' ? 'default' : 'outline' })}>{frame.status === 'shown' ? 'Done, I saved it' : 'Close'}</Dialog.Close>
 				{/if}
 			</div>
 		{/if}

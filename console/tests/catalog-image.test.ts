@@ -2623,8 +2623,12 @@ describe('catalog images', { concurrency: false }, () => {
 		const unlisted = render(CatalogDeployForm, { props: { ...props, hosts: [unlistedHost], result: null } }).body;
 		assert.equal(unlisted.replaceAll('&#39;', "'").includes("pi2: This host's allowlist does not include this project."), true);
 		assert.equal(markedDisabled(control(unlisted, 'Deploy')), true);
-		const reason = "pi2: This host's allowlist does not include this project. The host owner adds it to `projects` in `/etc/bot-agent/runner.toml`.";
+		// DD gacw: the Policy tab first, runner.toml only for a host without console_policy.
+		const reason = "pi2: This host's allowlist does not include this project. An owner or admin of the host's org adds it on the host's Policy tab; on a host that has not turned on console_policy, the host's root adds it to `projects` in `/etc/bot-agent/runner.toml`.";
 		assert.equal(unlisted.replaceAll('&#39;', "'").includes(reason), true);
+		assert.equal(unlisted.includes('policy.add_project='), false, 'no slug, no link');
+		const linked = render(CatalogDeployForm, { props: { ...props, hosts: [unlistedHost], result: null, projectSlug: 'web' } }).body.replaceAll('&amp;', '&').replaceAll('&#39;', "'");
+		assert.match(linked, new RegExp(`href="/hosts/${unlistedHost.id}\\?tab=policy&policy\\.add_project=web"[^>]*>Open pi2's Policy tab</a>`));
 		const withHistory = render(CatalogDeployForm, {
 			props: {
 				...props,
