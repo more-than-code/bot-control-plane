@@ -317,6 +317,19 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "propose_setup":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{setupRuleText, "get_setup_request", "only adds", "24 hours", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "get_setup_request":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "needs_root") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
 		case live[tool.Name]:
 			if tool.Name == "confirm" {
 				if readOnly {
@@ -393,6 +406,7 @@ func TestTools(t *testing.T) {
 		"confirm", "entry_logs", "entry_status", "create_env_set", "list_env_sets",
 		"request_env_value", "get_env_value_request", "request_file", "get_file_request",
 		"connect_registry", "get_registry_connect_request",
+		"propose_setup", "get_setup_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
 		"set_routes", "list_routes", "list_problems", "upgrade_agent",
@@ -406,8 +420,9 @@ func TestTools(t *testing.T) {
 	// list_routes, plus list_problems (v1.41), plus get_catalog_entry and
 	// set_entry_image, plus list_image_tags (v1.46), plus deploy_history (v1.47),
 	// plus upgrade_agent (v1.48), plus get_alert_settings and set_alert_settings (v1.49),
-	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66).
-	if len(seen) != 50 {
+	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66),
+	// plus propose_setup and get_setup_request (v1.76).
+	if len(seen) != 52 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 
@@ -2694,3 +2709,7 @@ func TestConfigConsoleOrigin(t *testing.T) {
 		}
 	}
 }
+
+// setupRuleText starts the propose_setup description (api-v1 v1.76): the
+// tool changes nothing on its own.
+const setupRuleText = "This tool changes nothing on its own: only the person can approve the steps, in the console."

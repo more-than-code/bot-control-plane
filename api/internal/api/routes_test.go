@@ -143,6 +143,11 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/registry-connect-requests/{request_id}",
 		"GET /v1/registry-connect-requests/{request_id}/page",
 		"POST /v1/registry-connect-requests/{request_id}/decline",
+		"POST /v1/orgs/{id}/setup-requests",
+		"GET /v1/setup-requests/{request_id}",
+		"GET /v1/setup-requests/{request_id}/page",
+		"POST /v1/setup-requests/{request_id}/approve",
+		"POST /v1/setup-requests/{request_id}/decline",
 		"GET /v1/projects/{id}/image-access",
 		"GET /v1/projects/{id}/catalog/{name}/readiness",
 		"POST /v1/projects/{id}/catalog/readiness",
@@ -331,6 +336,11 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		}
 		// loadOwnRequest (requests.go) calls authz.Authorize for every request handler.
 		if id, ok := n.(*ast.Ident); ok && id.Name == "loadOwnRequest" {
+			found = true
+		}
+		// loadOwnSetup (setup_requests.go) checks that the requester is still
+		// owner or admin of the request's org (api-v1 v1.76).
+		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "loadOwnSetup" {
 			found = true
 		}
 		return true

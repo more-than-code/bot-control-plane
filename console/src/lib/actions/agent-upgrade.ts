@@ -9,7 +9,7 @@ import { isRecord, parseAgentUpgrade } from '$lib/shape';
  */
 export const AGENT_UPGRADE_WAIT_MS = 140_000;
 
-export type UpgradeStart = { ok: true; upgradeId: string } | { ok: false; status: number; message: string };
+export type UpgradeStart = { ok: true; upgradeId: string } | { ok: false; status: number; code: string; message: string };
 
 /** POST /v1/hosts/{id}/agent-upgrade with the version the API named as latest. */
 export async function startAgentUpgrade(event: RequestEvent, hostId: string, version: string): Promise<UpgradeStart> {
@@ -21,12 +21,12 @@ export async function startAgentUpgrade(event: RequestEvent, hostId: string, ver
 			AGENT_UPGRADE_WAIT_MS
 		);
 		const id = isRecord(payload) && typeof payload.upgrade_id === 'string' ? payload.upgrade_id : null;
-		if (!id) return { ok: false, status: 502, message: 'The API returned an unexpected response.' };
+		if (!id) return { ok: false, status: 502, code: 'error', message: 'The API returned an unexpected response.' };
 		return { ok: true, upgradeId: id };
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
-		if (err instanceof ApiError) return { ok: false, status: err.status, message: err.msg };
-		return { ok: false, status: 503, message: loadFailure(err).message };
+		if (err instanceof ApiError) return { ok: false, status: err.status, code: err.code, message: err.msg };
+		return { ok: false, status: 503, code: 'error', message: loadFailure(err).message };
 	}
 }
 
@@ -45,17 +45,20 @@ export async function loadAgentUpgrades(event: RequestEvent, hostId: string): Pr
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
-export type UpgradeRequest = { follow: true } | { follow: false; message: string } | { signin: string };
+export type UpgradeRequest = { follow: true; upgradeId: string | null } | { follow: false; message: string } | { signin: string };
 
 /**
  * The "Update available" badge's Upgrade, in the browser (spec-console-embedded §9 PR 7a). `follow` means poll
- * the history: the start was accepted, or the host did not answer in time (503) and may still have started.
+ * the history: the start was accepted (with its upgrade id), or the API's code is `unavailable` (the host did not
+ * answer in time and may still have started). Every other refusal, `host_offline` and a console timeout included,
+ * keeps its message and starts no poll.
  */
 export async function requestAgentUpgrade(event: RequestEvent, hostId: string, version: string): Promise<UpgradeRequest> {
 	if (!VERSION.test(version)) return { follow: false, message: 'The upgrade could not start.' };
 	try {
 		const result = await startAgentUpgrade(event, hostId, version);
-		if (result.ok || result.status === 503) return { follow: true };
+		if (result.ok) return { follow: true, upgradeId: result.upgradeId };
+		if (result.code === 'unavailable') return { follow: true, upgradeId: null };
 		return { follow: false, message: result.message };
 	} catch (err) {
 		if (isRedirect(err)) return { signin: err.location };
