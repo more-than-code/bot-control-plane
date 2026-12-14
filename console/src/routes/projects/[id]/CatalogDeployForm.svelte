@@ -578,7 +578,10 @@
 						{#if digest}
 							<span class="font-mono text-sm">{digest}</span>
 						{/if}
-						<span class="text-sm">{result.outcome.exit_code == null ? 'exit none' : `exit ${result.outcome.exit_code}`}</span>
+						<!-- No exit text when no container ran (a refused deploy). -->
+						{#if result.outcome.exit_code != null}
+							<span class="text-sm">exit {result.outcome.exit_code}</span>
+						{/if}
 						{#if result.outcome.reason}
 							<span class="text-sm w-full break-words">{result.outcome.reason}</span>
 						{/if}
