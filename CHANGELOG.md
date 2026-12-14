@@ -5,6 +5,13 @@
 - Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
 - The MCP server's request log line now comes from product-kit, like the API's: it adds `route=/mcp`, logs the HTTP method as sent (it was `other` for an unusual method), and a request whose handler crashed before answering logs `status=500` instead of `aborted=true` (one that crashed after it began answering logs the status it sent, with no marker). `rpc`, `tool` and `client_closed` are unchanged.
 
+- Host Policy tab: a link stages its change once and says what it staged, what the host already has and which values it left out; the change list says plainly when adding the first project limits deploys to it and when removing the last one opens the host to every project; Apply shows "Applying…" while the host answers and stays off, with a note, while the host is offline.
+- A deploy refused because the host's allowlist leaves the project out now points at the host's Policy tab (with a link that stages the project) instead of runner.toml, and a refused deploy no longer shows "exit none".
+- A regenerated or revealed secret stays on screen until you tap "Done, I saved it"; Escape no longer closes it and loses the value.
+- Links from agents say when they cannot be used: an env-key link names a key that is gone or an action that is not offered (and no longer puts focus on Reveal once), an Assign link whose domain, project or name no longer fits says so, and a link to an admin-only tab (host Policy, project Settings, org Hosts and Settings) says who can use it. A tap outside the Assign dialog no longer drops the rows you typed.
+- After a successful agent upgrade a toast says the new version is running, so the message no longer vanishes when the page reloads.
+- Setup requests: Decline waits while an approval of the same request runs, each step's result is kept as soon as it runs (so a retry never tries to create the project twice), and the Done page links to the new project and the host.
+
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
 - Before a project has any route, `list_routes` now links the org's Domains page, so an agent can send an org owner or admin straight there to add, verify and assign the project's first domain.
