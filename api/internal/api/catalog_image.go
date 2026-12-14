@@ -468,6 +468,13 @@ func (s *Server) confirmImage(w http.ResponseWriter, r *http.Request, p principa
 	s.performImage(w, r, p, c.ProjectID, host, entry, img, c.Action, force, digest, 0, c.IdempotencyKey, secretHash(r))
 }
 
+// keptPlanTTL is how long a refused deploy or rollback plan stays usable
+// after the refusal: longer than store.ConfirmationTTL, because the fixes
+// the message suggests (upgrade_agent, the host's runner.toml, an env value
+// the person enters) take a person longer than 5 minutes (DD j38z). api-v1
+// v1.55 item 2 asks for at least 5 minutes.
+const keptPlanTTL = 30 * time.Minute
+
 // reopenPlan makes a deploy or rollback confirmation usable again after
 // the host refused the task, so nothing ran (api-v1 v1.55 item 2). It
 // returns the sentence added to the refusal, or "" when the plan could not
@@ -477,7 +484,7 @@ func (s *Server) reopenPlan(plan []byte, userID uuid.UUID) string {
 	at := s.now()
 	err := s.settle(func(c context.Context) error {
 		var rerr error
-		expires, rerr = s.Store.ReopenConfirmation(c, plan, userID, at, at.Add(store.ConfirmationTTL))
+		expires, rerr = s.Store.ReopenConfirmation(c, plan, userID, at, at.Add(keptPlanTTL))
 		return rerr
 	})
 	if err != nil {
