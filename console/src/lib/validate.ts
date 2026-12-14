@@ -63,10 +63,6 @@ export function isHttpsUrl(value: unknown): value is string {
 	}
 }
 
-export function isJoinSecret(value: unknown): value is string {
-	return typeof value === 'string' && value.length >= 1 && value.length <= 4096 && !CONTROL.test(value);
-}
-
 /** 256-bit unpadded base64url. One path segment, nothing else. */
 const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
