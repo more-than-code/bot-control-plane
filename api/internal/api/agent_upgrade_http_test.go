@@ -301,9 +301,8 @@ func TestAgentUpgradeSettle(t *testing.T) {
 		c.upgrade(t, c.ownerTok, http.StatusAccepted, "ok")
 		c.rehello(t, upgradeLatest, lastUpgrade(upgradeLatest, "succeeded", "", later.Add(time.Minute)))
 		hfWait(t, "succeeded", func() bool { return c.rows(t)[0].State == store.AgentUpgradeSucceeded })
-		if p := c.upgradeProblem(t); p == nil || p.ResolvedAt == nil {
-			t.Fatalf("problem %+v rows %+v", p, c.rows(t))
-		}
+		// settleUpgrade writes the row, then the audit, then the problem: wait for the last one.
+		hfWait(t, "problem resolved", func() bool { p := c.upgradeProblem(t); return p != nil && p.ResolvedAt != nil })
 		res := auditsOf(c, audit.ActionHostAgentUpgradeResult)
 		if len(res) != 2 || res[0].Via != audit.ViaAgent {
 			t.Fatalf("result audits %+v", res)
@@ -313,6 +312,8 @@ func TestAgentUpgradeSettle(t *testing.T) {
 		c := start(t)
 		writeFrame(t, c.conn, map[string]any{"v": 1, "type": "agent_upgrade_result", "result": lastUpgrade(upgradeLatest, "failed", "signature_invalid", c.w.now)})
 		hfWait(t, "failed", func() bool { return state(c) == store.AgentUpgradeFailed })
+		// The problem is written after the row (settleUpgrade).
+		hfWait(t, "problem open", func() bool { return c.upgradeProblem(t) != nil })
 		if r := c.rows(t)[0]; r.Reason != "signature_invalid" {
 			t.Fatalf("row %+v", r)
 		}
