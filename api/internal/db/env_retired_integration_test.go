@@ -18,13 +18,13 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
 
-// Retired secret values (api-v1 v1.74, migration 0047, DD 89hd).
+// Retired secret values (api-v1 v1.74, migration 0048, DD 89hd).
 
-const retiredMigration = "0047_env_retired_values.sql"
+const retiredMigration = "0048_env_retired_values.sql"
 
 func TestEnvRetiredMigrationText(t *testing.T) {
-	if !numberedSQL(retiredMigration) || numberedSQL("0047_env_retired_values.down.sql") {
-		t.Fatal("0047 numbering")
+	if !numberedSQL(retiredMigration) || numberedSQL("0048_env_retired_values.down.sql") {
+		t.Fatal("0048 numbering")
 	}
 	body, err := migrations.FS.ReadFile(retiredMigration)
 	if err != nil {
@@ -42,7 +42,7 @@ func TestEnvRetiredMigrationText(t *testing.T) {
 		"DEFERRABLE INITIALLY DEFERRED",
 	} {
 		if !strings.Contains(text, want) {
-			t.Fatalf("0047 missing %s", want)
+			t.Fatalf("0048 missing %s", want)
 		}
 	}
 	for _, line := range strings.Split(text, "\n") {
@@ -52,9 +52,9 @@ func TestEnvRetiredMigrationText(t *testing.T) {
 	}
 	// The table, the index, the revoke and grant, the function, its revoke and the trigger.
 	if stmts := splitSQL(text); len(stmts) != 7 {
-		t.Fatalf("0047 splits into %d statements, want 7", len(stmts))
+		t.Fatalf("0048 splits into %d statements, want 7", len(stmts))
 	}
-	down, err := migrations.FS.ReadFile("0047_env_retired_values.down.sql")
+	down, err := migrations.FS.ReadFile("0048_env_retired_values.down.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestEnvRetiredMigrationText(t *testing.T) {
 	}
 }
 
-// TestEnvRetiredMigration runs 0047 up, down, and up again on a test database.
+// TestEnvRetiredMigration runs 0048 up, down, and up again on a test database.
 func TestEnvRetiredMigration(t *testing.T) {
 	url := os.Getenv("DEPLOYBOT_TEST_DATABASE_URL")
 	if url == "" {
@@ -127,11 +127,11 @@ SELECT to_regclass('app.env_retired_values')::text,
 		t.Fatal(err)
 	}
 	if applied != (table != nil) || applied != (triggers == 1) {
-		t.Fatalf("0047 applied %v, table %v triggers %d", applied, table, triggers)
+		t.Fatalf("0048 applied %v, table %v triggers %d", applied, table, triggers)
 	}
 }
 
-// restoreRetired re-applies 0047 when a failed run left it rolled back.
+// restoreRetired re-applies 0048 when a failed run left it rolled back.
 func restoreRetired(url string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -153,18 +153,18 @@ func restoreRetired(url string) {
 	_ = Migrate(ctx, url)
 }
 
-// dropRetiredSchema runs the 0047 down script on conn (already
-// deploybot_owner) and forgets 0047, so Migrate applies it again. Tests that
+// dropRetiredSchema runs the 0048 down script on conn (already
+// deploybot_owner) and forgets 0048, so Migrate applies it again. Tests that
 // take down an older migration that changes app.env_values or app.projects
 // call it first.
 func dropRetiredSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
-	body, err := migrations.FS.ReadFile("0047_env_retired_values.down.sql")
+	body, err := migrations.FS.ReadFile("0048_env_retired_values.down.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
-		t.Fatalf("0047 down: %v", err)
+		t.Fatalf("0048 down: %v", err)
 	}
 	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+retiredMigration+`'`); err != nil {
 		t.Fatal(err)

@@ -3,7 +3,7 @@
 -- sealed material is kept here so the old value stays redacted while a
 -- running container may still hold it. Applied only by
 -- `bot-api-server --migrate` (SET ROLE deploybot_owner). The matching
--- rollback is 0047_env_retired_values.down.sql. --migrate does not apply
+-- rollback is 0048_env_retired_values.down.sql. --migrate does not apply
 -- *.down.sql. (No semicolon or apostrophe in these comments: splitSQL does
 -- not skip comments.)
 --

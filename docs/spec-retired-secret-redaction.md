@@ -1,6 +1,6 @@
-# Keep redacting a replaced secret while running copies still hold it (api-v1 v1.74, migration 0047)
+# Keep redacting a replaced secret while running copies still hold it (api-v1 v1.74, migration 0048)
 
-Rev 1, 2026-12-11; approved by Joe 2026-12-14 ("Approve as written"). Rev 2, 2026-12-14: implementation notes (section below); migration renumbered to 0047 because 0045 and 0046 were taken on dev. DD `DEF-20261123-after-regenerate-the-old-secret-still-in-89hd` (P2, found in the 2026-11-23 security review of PR 15). Tier 3: a migration and a change to the redaction promise. No agent-protocol change, no new route, no MCP or console change.
+Rev 1, 2026-12-11; approved by Joe 2026-12-14 ("Approve as written"). Rev 2, 2026-12-14: implementation notes (section below); migration renumbered to 0048 because 0045 and 0046 were taken on dev and 0047 is claimed by spec PR #142. DD `DEF-20261123-after-regenerate-the-old-secret-still-in-89hd` (P2, found in the 2026-11-23 security review of PR 15). Tier 3: a migration and a change to the redaction promise. No agent-protocol change, no new route, no MCP or console change.
 
 ## Problem
 
@@ -24,7 +24,7 @@ No shape change. Text amendment to v1.54 item 5 and v1.27 item 7: "After a secre
 
 Before: redacted values = the values stored now. After: the values stored now, plus replaced values still live for the entry (rule 2).
 
-## Migration 0047
+## Migration 0048
 
 ```sql
 CREATE TABLE app.env_retired_values (

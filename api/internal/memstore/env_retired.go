@@ -11,7 +11,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
-// Retired secret values (api-v1 v1.74), as migration 0047's trigger keeps
+// Retired secret values (api-v1 v1.74), as migration 0048's trigger keeps
 // them: every write of a set's values goes through setEnvValuesLocked.
 
 type retiredRec struct {

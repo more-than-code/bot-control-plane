@@ -8,7 +8,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
-// Retired secret values (api-v1 v1.74, migration 0047). The trigger
+// Retired secret values (api-v1 v1.74, migration 0048). The trigger
 // app.env_values_retire writes the rows; these read and prune them.
 
 // lastSwapSQL is, per host, the newest row of entry e.id (the outer query
