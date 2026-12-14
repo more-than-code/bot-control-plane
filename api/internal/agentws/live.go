@@ -35,6 +35,10 @@ type CallError struct {
 	// Field is the key a task_reject bad_spec names (agent-protocol
 	// v1.23), checked by RejectField; "" when the agent sent none.
 	Field string
+	// Cause is which host check an image task's policy_denied names
+	// (agent-protocol v1.33), checked by RejectCause; "" when the agent
+	// sent none or one this API does not know.
+	Cause string
 }
 
 func (e *CallError) Error() string {
@@ -407,6 +411,9 @@ func (h *Hub) onTaskReject(ac *agentConn, f frame) {
 	if agent == "bad_spec" {
 		ce.Field = RejectField(jsonString(f.Field))
 	}
+	if agent == "policy_denied" {
+		ce.Cause = RejectCause(jsonString(f.Cause))
+	}
 	if len(f.Payload) > 0 {
 		// Only the edge reads it (its refusal detail).
 		ce.Payload = taskPayload(f.Payload)
@@ -424,6 +431,35 @@ func RejectField(s string) string {
 		return ""
 	}
 	return s
+}
+
+// The task_reject policy_denied causes of agent-protocol v1.33, and the
+// sentence a deploy or rollback refusal says for each, with the step that
+// fixes it. None holds a value from the task or the policy.
+var policyCauseMsgs = map[string]string{
+	"images_off":     "the host's runner.toml does not enable images; an org admin turns them on on the host's Policy tab",
+	"project":        "the host's allowlist does not include this project; an org admin adds it on the host's Policy tab",
+	"image":          "the host does not allow this image; an org admin allows it on the host's Policy tab",
+	"digest":         "the host allows this image only at other digests",
+	"shared_network": "a network in the spec is not open to this project on the host",
+	"host_network":   "host networking is not allowed for this project on the host",
+}
+
+// RejectCause returns s when it is a known task_reject cause, else "".
+func RejectCause(s string) string {
+	if _, ok := policyCauseMsgs[s]; !ok {
+		return ""
+	}
+	return s
+}
+
+// PolicyCauseMessage is the refusal sentence for a policy_denied cause;
+// PolicyDenied for no cause.
+func PolicyCauseMessage(cause string) string {
+	if msg, ok := policyCauseMsgs[cause]; ok {
+		return msg
+	}
+	return PolicyDenied
 }
 
 func rejectCode(code string) (string, string) {
