@@ -7,7 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"time"
+
+	"github.com/more-than-code/product-kit/server/httpx"
 )
 
 // accessPeekLimit bounds how much of the body the access log keeps to name
@@ -25,59 +26,38 @@ var rpcMethodName = regexp.MustCompile(`^[a-z][A-Za-z_]{0,31}(/[a-z][A-Za-z_]{0,
 // toolName is the shape of a logged tool name; anything else is "other".
 var toolName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,40}$`)
 
-var httpMethods = map[string]bool{
-	http.MethodGet: true, http.MethodPost: true, http.MethodDelete: true,
-	http.MethodHead: true, http.MethodOptions: true,
-}
-
-// withAccessLog logs one line per /mcp request: HTTP method, status,
-// duration, the JSON-RPC method (and tool name for tools/call), and whether
-// the client went away before the handler finished. It never logs headers,
-// tokens, ids or arguments.
+// withAccessLog logs one line per /mcp request through the kit's
+// httpx.AccessLog (method, route, status, ms), adding the JSON-RPC method (and
+// tool name for tools/call) and whether the client went away before the
+// handler finished. It never logs headers, tokens, ids or arguments.
 //
 // The body is not read here. A capturing reader keeps a copy of what the
 // handler itself reads, so a request refused by the Host or token check is
 // never read, and its line has no rpc.
 func withAccessLog(logger *slog.Logger, next http.Handler) http.Handler {
+	logged := httpx.AccessLog(logger, httpx.LogOptions{Fields: accessFields})(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		var body *captureBody
 		if r.Method == http.MethodPost && r.Body != nil {
-			body = &captureBody{ReadCloser: r.Body}
-			r.Body = body
+			r.Body = &captureBody{ReadCloser: r.Body}
 		}
-		sw := &accessWriter{ResponseWriter: w}
-		defer func() {
-			rec := recover()
-			code := sw.code
-			if code == 0 {
-				code = http.StatusOK
-			}
-			method := r.Method
-			if !httpMethods[method] {
-				method = "other"
-			}
-			attrs := []any{"method", method, "status", code, "ms", time.Since(start).Milliseconds()}
-			if body != nil && body.complete() {
-				rpc, tool := rpcMethod(body.buf.Bytes())
-				attrs = append(attrs, "rpc", rpc)
-				if tool != "" {
-					attrs = append(attrs, "tool", tool)
-				}
-			}
-			if r.Context().Err() != nil {
-				attrs = append(attrs, "client_closed", true)
-			}
-			if rec != nil {
-				attrs = append(attrs, "aborted", true)
-			}
-			logger.Info("request", attrs...)
-			if rec != nil {
-				panic(rec)
-			}
-		}()
-		next.ServeHTTP(sw, r)
+		logged.ServeHTTP(w, r)
 	})
+}
+
+// accessFields adds Deploybot's own fields after the kit's fixed ones.
+func accessFields(r *http.Request, _ *httpx.Recorder) []slog.Attr {
+	var attrs []slog.Attr
+	if body, ok := r.Body.(*captureBody); ok && body.complete() {
+		rpc, tool := rpcMethod(body.buf.Bytes())
+		attrs = append(attrs, slog.String("rpc", rpc))
+		if tool != "" {
+			attrs = append(attrs, slog.String("tool", tool))
+		}
+	}
+	if r.Context().Err() != nil {
+		attrs = append(attrs, slog.Bool("client_closed", true))
+	}
+	return attrs
 }
 
 // rpcMethod returns the JSON-RPC method and, for tools/call, the tool name.
@@ -140,32 +120,3 @@ func (b *captureBody) Read(p []byte) (int, error) {
 
 // complete reports whether the handler read the whole body within the limit.
 func (b *captureBody) complete() bool { return b.eof && !b.over }
-
-// accessWriter records the final status. Unwrap keeps http.ResponseController
-// working, which withWriteBudget needs for SetWriteDeadline.
-type accessWriter struct {
-	http.ResponseWriter
-	code int
-}
-
-func (w *accessWriter) WriteHeader(code int) {
-	if w.code == 0 && (code >= 200 || code == http.StatusSwitchingProtocols) {
-		w.code = code
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *accessWriter) Write(b []byte) (int, error) {
-	if w.code == 0 {
-		w.code = http.StatusOK
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-func (w *accessWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-func (w *accessWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
