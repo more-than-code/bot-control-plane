@@ -139,3 +139,12 @@ describe('regenerate actions', () => {
 		assert.equal(isActionFailure(lost) && (lost.data as unknown as { regenerateError: string }).regenerateError, regenerateFailedText('PW'));
 	});
 });
+
+test('a regenerated value closes only with Done, never Escape or the X (DD ay94)', () => {
+	const dialog = source('routes/projects/[id]/EnvRegenerateDialog.svelte');
+	assert.match(dialog, /const holdsValue = \$derived\(phase\.status === 'shown'\)/);
+	assert.match(dialog, /escapeKeydownBehavior=\{closable && !holdsValue \? 'close' : 'ignore'\}/);
+	assert.match(dialog, /showCloseButton=\{closable && !holdsValue\}/);
+	assert.match(dialog, /interactOutsideBehavior="ignore"/);
+	assert.match(dialog, /\{frame\.status === 'shown' \? 'Done, I saved it' : 'Close'\}/);
+});
