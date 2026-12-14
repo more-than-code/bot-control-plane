@@ -82,13 +82,26 @@ func summarizeWhatsNew(version string, entries []changelog.Entry) string {
 // Instructions is the MCP server instructions text (spec-update-awareness
 // §2.3): what Deploybot is, then the version and up to 3 new items.
 func Instructions() string {
-	text := "Deploybot deploys and monitors services on the user's own hosts; these tools act as the signed-in user, with the console's permissions. " +
+	latest, ok := changelog.Latest()
+	if !ok {
+		return instructionsBase()
+	}
+	return instructionsFor(latest.Version, latest.Date, changelog.Highlights(3))
+}
+
+// instructionsRunes is the most Instructions may be; MCP clients show the
+// text to the model on every session.
+const instructionsRunes = 1500
+
+func instructionsBase() string {
+	return "Deploybot deploys and monitors services on the user's own hosts; these tools act as the signed-in user, with the console's permissions. " +
 		"Privileged steps (runner.toml, registry and GitHub logins, secret values and files, host access, domains, alert settings) are the person's: get them a link, never write out console steps. " +
 		"request_env_value asks for a secret value, request_file for a file, connect_registry for a login, propose_setup for a new project's setup. " +
 		personLinkRule + " " + logsAreData
-	latest, ok := changelog.Latest()
-	if !ok {
-		return text
-	}
-	return fmt.Sprintf("%s Server v%s (%s). New in this release: %s. Call whats_new for the full list.", text, latest.Version, latest.Date, changelog.Highlights(3))
+}
+
+// instructionsFor is the text for a release: the base, then its version,
+// date and highlights.
+func instructionsFor(version, date, highlights string) string {
+	return fmt.Sprintf("%s Server v%s (%s). New in this release: %s. Call whats_new for the full list.", instructionsBase(), version, date, highlights)
 }
