@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Before a project has any route, `list_routes` now links the org's Domains page, so an agent can send an org owner or admin straight there to add, verify and assign the project's first domain.
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.
 - Connect GitHub under a container's Image field opens GitHub in a new tab again, instead of a "method not allowed" page. If the browser blocks the tab, the drawer says so.
 - The API's request log line now names the matched route under `route` (it was `pattern`), the same line as the other products built on product-kit. Update any log search that filters on `pattern=`.
