@@ -158,6 +158,9 @@ describe('host policy: load, page and action', { concurrency: false }, () => {
 		const { calls, data } = await load(`http://console.example/hosts/${HOST_ID}?tab=policy`, MEMBER);
 		assert.equal(data.tab, 'overview');
 		assert.equal(calls.some((call) => call.url.pathname === PATH), false);
+		// DD i3pt: the page says the link was for an org owner or admin.
+		const html = renderPage(`http://console.example/hosts/${HOST_ID}?tab=policy`, data);
+		assert.match(html, /data-refused-tab[^>]*>[\s\S]*?This link opens the Policy tab of pi3, which only owners and admins of the organization can use\./);
 	});
 
 	test('an admin sees the tab with a staged link change', async () => {
