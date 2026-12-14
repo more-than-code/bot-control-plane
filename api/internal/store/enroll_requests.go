@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -78,8 +79,9 @@ type EnrollRequestStore interface {
 	// EnrollRequestByHash returns the request with that secret hash, or
 	// ErrNotFound.
 	EnrollRequestByHash(ctx context.Context, hash []byte) (EnrollRequest, error)
-	// CountEnrollRequests is the number of requests created from addr at or
-	// after since, and the number pending and unexpired at now in all.
+	// CountEnrollRequests is the number of requests created at or after
+	// since from addr's rate group (EnrollRateGroup), and the number pending
+	// and unexpired at now in all.
 	CountEnrollRequests(ctx context.Context, addr string, since, now time.Time) (fromAddr, pending int, err error)
 	// EnrollRequestByCode returns the request with that user code
 	// (XXXX-XXXX), or ErrNotFound.
@@ -102,4 +104,20 @@ type EnrollRequestStore interface {
 	// DeleteOldEnrollRequests deletes requests that expired, were denied or
 	// were consumed before the cutoff.
 	DeleteOldEnrollRequests(ctx context.Context, before time.Time) error
+}
+
+// EnrollRateGroup is the group whose new enrol requests count together
+// against the per-address limit: an IPv4 address itself (also when written
+// as IPv4-mapped IPv6), an IPv6 address's /64, or the text as given when it
+// is not an address. One holder of a /64 is one group (DD hdf3).
+func EnrollRateGroup(addr string) string {
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return addr
+	}
+	a = a.Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	return netip.PrefixFrom(a.WithZone(""), 64).Masked().String()
 }

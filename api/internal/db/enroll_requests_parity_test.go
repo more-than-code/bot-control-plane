@@ -72,6 +72,18 @@ func TestParityEnrollRequests(t *testing.T) {
 		if from, _, _ := p.st.CountEnrollRequests(p.ctx, addr, p.at.Add(time.Second), p.at); from != 0 {
 			p.t.Fatalf("count since later %d", from)
 		}
+		// An IPv6 address counts with the rest of its /64; the row keeps the
+		// full address (DD hdf3).
+		net64 := "2001:db8:" + p.tag[:4] + ":" + p.tag[4:8]
+		six, _ := p.openEnroll(net64+"::1", "six", p.at)
+		p.openEnroll(net64+":0:0:0:2", "six", p.at)
+		p.openEnroll("2001:db8:"+p.tag[:4]+":ffff::1", "six", p.at)
+		if from, _, err := p.st.CountEnrollRequests(p.ctx, net64+"::9", p.at.Add(-time.Minute), p.at); err != nil || from != 2 {
+			p.t.Fatalf("count in the /64 %d %v", from, err)
+		}
+		if got, err := p.st.EnrollRequestByCode(p.ctx, six.UserCode); err != nil || got.RemoteAddr != net64+"::1" {
+			p.t.Fatalf("stored address %+v %v", got, err)
+		}
 		got, err := p.st.EnrollRequestByCode(p.ctx, r.UserCode)
 		if err != nil || got.ID != r.ID || got.RemoteAddr != addr || store.EnrollRequestStatus(got, p.at) != store.EnrollPending {
 			p.t.Fatalf("by code %+v %v", got, err)
