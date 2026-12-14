@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -140,5 +142,34 @@ func TestConfirmDescriptionNamesDeployHistory(t *testing.T) {
 	if !strings.Contains(d, "ends by at the latest") || !strings.Contains(d, "call deploy_history for that entry and host") || !strings.Contains(d, "not an error") ||
 		strings.Contains(d, "deploy_entry for that host") || strings.Contains(d, "check entry_status for the outcome") {
 		t.Errorf("confirm description: %q", d)
+	}
+}
+
+// TestImageSpecSchemaBounds: restart, user and the timings carry the API's
+// rules (DD 5jel), so an agent does not guess them.
+func TestImageSpecSchemaBounds(t *testing.T) {
+	var schema struct {
+		Properties struct {
+			Spec struct {
+				Properties map[string]map[string]any `json:"properties"`
+			} `json:"spec"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(catalogWriteSchema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	p := schema.Properties.Spec.Properties
+	if fmt.Sprint(p["restart"]["enum"]) != "[no on-failure unless-stopped]" {
+		t.Errorf("restart enum %v", p["restart"]["enum"])
+	}
+	for field, bounds := range map[string][2]float64{"healthy_after_sec": {0, 600}, "memory_mb": {16, 65536}, "timeout_sec": {0, 3600}} {
+		if p[field]["minimum"] != bounds[0] || p[field]["maximum"] != bounds[1] {
+			t.Errorf("%s bounds %v %v", field, p[field]["minimum"], p[field]["maximum"])
+		}
+	}
+	for _, field := range []string{"restart", "user", "healthy_after_sec", "memory_mb", "timeout_sec"} {
+		if d, _ := p[field]["description"].(string); d == "" {
+			t.Errorf("%s has no description", field)
+		}
 	}
 }

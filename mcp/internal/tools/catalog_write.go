@@ -190,11 +190,11 @@ const catalogWriteSchema = `{
             "max_actions_per_hour": {"type": "integer", "minimum": 1, "maximum": 10}
           }
         },
-        "restart": {"type": "string"},
-        "user": {"type": "string"},
-        "healthy_after_sec": {"type": "integer"},
-        "memory_mb": {"type": ["integer", "null"]},
-        "timeout_sec": {"type": "integer"},
+        "restart": {"type": "string", "enum": ["no", "on-failure", "unless-stopped"], "description": "Service restart policy; default unless-stopped. A job is always no."},
+        "user": {"type": "string", "maxLength": 65, "description": "Optional user[:group] the container runs as: a name (a-z, 0-9, _ and -, up to 32) or a number from 1, never root or 0. Leave out for the image's own user."},
+        "healthy_after_sec": {"type": "integer", "minimum": 0, "maximum": 600, "description": "Service only: seconds the container must stay running (and healthy, with a healthcheck) before the deploy succeeds, 5 to 600, default 30. A job takes 0 or leaves it out."},
+        "memory_mb": {"type": ["integer", "null"], "minimum": 16, "maximum": 65536, "description": "Optional memory limit in MiB, 16 to 65536; null or left out for none."},
+        "timeout_sec": {"type": "integer", "minimum": 0, "maximum": 3600, "description": "Job only: seconds a run may take, 10 to 3600, default 600. A service takes 0 or leaves it out."},
         "networks": {
           "type": ["array", "null"],
           "description": "Shared networks on the host to join (1 to 4 names). The host's administrator (root) opens each to projects in runner.toml; others on it reach this container by its name <project>-<entry>. Leave out for none.",
