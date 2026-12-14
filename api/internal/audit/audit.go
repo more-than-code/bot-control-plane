@@ -143,6 +143,10 @@ const (
 	// different container or unit renamed so an owned report could take its
 	// name (api-v1 v1.69).
 	ActionServiceOwnerTakeover = "service.owner_takeover"
+	// ActionServiceOwnerRenamed is an owned row stored under
+	// <slug>-<entry> because a row of another project holds the entry's
+	// name on the host (api-v1 v1.73).
+	ActionServiceOwnerRenamed = "service.owner_renamed"
 
 	ViaConsole = "console"
 	ViaMCP     = "mcp"
@@ -183,6 +187,16 @@ func (w Writer) Record(ctx context.Context, row store.AuditRow) {
 	}
 	if row.Detail == nil {
 		row.Detail = map[string]any{}
+	}
+	if ref := setupRequestRef(ctx); ref != "" {
+		// A copy: the caller may share its detail map.
+		detail := make(map[string]any, len(row.Detail)+2)
+		for k, v := range row.Detail {
+			detail[k] = v
+		}
+		detail["via"] = ViaSetupRequest
+		detail["setup_request"] = ref
+		row.Detail = detail
 	}
 	if err := w.Store.InsertAudit(ctx, row); err != nil {
 		log := w.Log

@@ -102,7 +102,7 @@ func (s *Server) handleFileRequestCreate(w http.ResponseWriter, r *http.Request)
 	}
 	// A secret request that could never be filled is not handed out.
 	if wantSecret && s.Secrets == nil {
-		s.logger().Error("secrets key not configured")
+		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}

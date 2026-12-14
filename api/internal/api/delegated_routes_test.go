@@ -79,6 +79,8 @@ var delegatedDenyPatterns = []string{
 	"PUT /v1/hosts/{id}/alert-settings",
 	"POST /v1/enroll-requests/{user_code}/approve",
 	"POST /v1/enroll-requests/{user_code}/deny",
+	"POST /v1/setup-requests/{request_id}/approve",
+	"POST /v1/setup-requests/{request_id}/decline",
 }
 
 var delegatedAllowPatterns = []string{
@@ -141,6 +143,23 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return r.Status
+	}
+	// api-v1 v1.76: a pending setup request the delegated calls must not decide.
+	setupID, setupHash, _ := secret.NewToken()
+	if err := w.mem.CreateSetupRequest(ctx, setupHash, store.SetupRequest{
+		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
+		OrgID:       sc.project.OrgID, ProjectName: "Setup", ProjectSlug: "setup",
+		Steps: []store.SetupStep{{Step: store.StepCreateProject, State: store.StepProposed}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	setupSnap := func(t *testing.T) string {
+		t.Helper()
+		r, err := w.mem.GetSetupRequest(ctx, setupHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.State + "|" + r.Steps[0].State + "|" + projectNames(t, w, owner.ID)
 	}
 	domainSnap := func(t *testing.T) string {
 		t.Helper()
@@ -350,6 +369,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/enroll-requests/{user_code}/approve", http.MethodPost, "/v1/enroll-requests/" + enrollCode + "/approve",
 			`{"org_id":"` + sc.project.OrgID.String() + `"}`, enrollSnap},
 		{"POST /v1/enroll-requests/{user_code}/deny", http.MethodPost, "/v1/enroll-requests/" + enrollCode + "/deny", "", enrollSnap},
+		{"POST /v1/setup-requests/{request_id}/approve", http.MethodPost, "/v1/setup-requests/" + setupID + "/approve",
+			`{"steps":["create_project"]}`, setupSnap},
+		{"POST /v1/setup-requests/{request_id}/decline", http.MethodPost, "/v1/setup-requests/" + setupID + "/decline", "", setupSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

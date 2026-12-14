@@ -16,6 +16,8 @@ export type UpgradeOffer =
 	| 'view'
 	/** The host's runner.toml does not allow it: the tooltip says how to opt in. */
 	| 'opt-in'
+	/** The host allows it but is not online: the API would refuse, so no button, and the tooltip says why. */
+	| 'offline'
 	/** An upgrade is running: no button, a running note. */
 	| 'running'
 	/** The Upgrade button. */
@@ -27,19 +29,21 @@ export function upgradeOpen(state: AgentUpgradeState | null | undefined): boolea
 
 /** What the badge offers for this host and caller. `canUpgrade` is org owner or admin of the host's org. */
 export function upgradeOffer(
-	host: Partial<Pick<Host, 'update_available' | 'latest_agent_version' | 'agent_upgrade_allowed' | 'agent_upgrade' | 'revoked_at'>>,
+	host: Partial<Pick<Host, 'status' | 'update_available' | 'latest_agent_version' | 'agent_upgrade_allowed' | 'agent_upgrade' | 'revoked_at'>>,
 	canUpgrade: boolean
 ): UpgradeOffer {
 	if (upgradeOpen(host.agent_upgrade?.state)) return 'running';
 	if (!host.update_available || !host.latest_agent_version || host.revoked_at) return 'none';
 	if (!canUpgrade) return 'view';
-	return host.agent_upgrade_allowed ? 'upgrade' : 'opt-in';
+	if (!host.agent_upgrade_allowed) return 'opt-in';
+	return host.status === 'online' ? 'upgrade' : 'offline';
 }
 
 /** The badge tooltip (api-v1 v1.34, v1.48). */
 export function agentUpdateTooltip(latest: string, offer: UpgradeOffer): string {
 	const head = `bot-agent ${latest} is available.`;
 	if (offer === 'upgrade') return `${head} Upgrade installs it; the host puts the old agent back by itself if the new one does not connect.`;
+	if (offer === 'offline') return `${head} The host is offline; Upgrade comes back when its agent connects.`;
 	if (offer === 'opt-in') return `${head} To upgrade from here, add agent_upgrade = true to the host's runner.toml (bot-agent 0.2.15 or later) and restart the agent.`;
 	return `${head} An owner or admin of the organization can upgrade it.`;
 }
@@ -103,11 +107,51 @@ export function upgradeOutcomeText(row: Pick<AgentUpgrade, 'to' | 'state' | 'rea
 	}
 }
 
+/** How long the badge waits for the started upgrade's row before it says the upgrade did not start. */
+export const UPGRADE_START_WAIT_MS = 30_000;
+/** Browser and API clocks may differ: a row started this long before the click still counts as this one. */
+export const UPGRADE_CLOCK_SLACK_MS = 60_000;
+
+/** Which upgrade the poll follows: the API's upgrade id when it gave one, else the first row started after the click. */
+export type UpgradeTarget = { upgradeId: string | null; clickedMs: number };
+
+export function isTargetUpgrade(row: Pick<AgentUpgrade, 'id' | 'started_at'>, target: UpgradeTarget): boolean {
+	if (target.upgradeId) return row.id === target.upgradeId;
+	const started = Date.parse(row.started_at);
+	return Number.isFinite(started) && started >= target.clickedMs - UPGRADE_CLOCK_SLACK_MS;
+}
+
+export type UpgradePollStep =
+	/** Read again later. */
+	| 'wait'
+	/** The followed row settled, or the poll limit passed: show the row's outcome. */
+	| 'done'
+	/** No row of this upgrade appeared in time: the upgrade did not start. */
+	| 'not-started';
+
 /**
- * One poll step: keep polling while the row is open and the limit has not passed. `row` is the newest row the
- * read returned (null when it failed).
+ * One poll step. `row` is the newest row the read returned (null when it failed). Only the followed upgrade's row
+ * counts: an older upgrade's outcome is never shown as this one's. `done` with a row that is not the followed one
+ * shows no outcome.
  */
-export function upgradePollNext(row: Pick<AgentUpgrade, 'state'> | null, startedMs: number, nowMs: number): boolean {
-	if (nowMs - startedMs >= UPGRADE_POLL_LIMIT_MS) return false;
-	return row == null || upgradeOpen(row.state);
+export function upgradePollNext(
+	row: Pick<AgentUpgrade, 'id' | 'state' | 'started_at'> | null,
+	target: UpgradeTarget,
+	startedMs: number,
+	nowMs: number
+): UpgradePollStep {
+	const elapsed = nowMs - startedMs;
+	if (row == null || !isTargetUpgrade(row, target)) {
+		// With the API's upgrade id the row exists: a failed read keeps polling up to the limit. Only a start the
+		// host did not answer (followed by time) may have made no row, so only it ends as not started.
+		if (target.upgradeId) return elapsed >= UPGRADE_POLL_LIMIT_MS ? 'done' : 'wait';
+		return elapsed >= UPGRADE_START_WAIT_MS ? 'not-started' : 'wait';
+	}
+	if (elapsed >= UPGRADE_POLL_LIMIT_MS) return 'done';
+	return upgradeOpen(row.state) ? 'wait' : 'done';
+}
+
+/** The notice when no row of the upgrade appeared. */
+export function upgradeNotStartedText(hostName: string): string {
+	return `The upgrade did not start. Check that ${hostName} is online and try again.`;
 }

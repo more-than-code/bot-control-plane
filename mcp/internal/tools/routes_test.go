@@ -1,10 +1,18 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/more-than-code/bot-control-plane/mcp/internal/apiclient"
+	"github.com/more-than-code/bot-control-plane/mcp/internal/auth"
 )
 
 // api-v1 v1.35: the routes plan passes through, the confirm result is
@@ -145,5 +153,77 @@ func TestAssignDomainFix(t *testing.T) {
 	bad := projectFix(map[string]any{"action": "assign_domain", "org_id": lnOrg, "domain_id": domainID, "pattern": "**", "name": "not a name"})
 	if bad["pattern"] != nil || bad["name"] != nil || fixURL(linkClient(t, "https://console.example"), bad, lnProject) != "" {
 		t.Fatalf("bad fix %#v", bad)
+	}
+}
+
+// DD 3g3q: before a project's first route, list_routes links the org's
+// Domains page, where an org owner or admin verifies and assigns a first
+// domain. With routes, or when the project cannot be read, no link.
+func TestListRoutesDomainsLink(t *testing.T) {
+	const domains = "https://console.example/orgs/" + lnOrg + "?tab=settings#domains"
+	list := func(t *testing.T, routes, project string) (string, map[string]any) {
+		t.Helper()
+		fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/v1/projects/" + lnProject + "/routes":
+				_, _ = io.WriteString(w, `{"code":"ok","msg":"ok","payload":{"items":`+routes+`}}`)
+			case "/v1/projects/" + lnProject:
+				if project == "" {
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = io.WriteString(w, `{"code":"not_found","msg":"project not found"}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"code":"ok","msg":"ok","payload":`+project+`}`)
+			default:
+				t.Errorf("unexpected %s", r.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		t.Cleanup(fake.Close)
+		api, err := apiclient.New(fake.URL, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		api.SetConsoleOrigin("https://console.example")
+		server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "0"}, nil)
+		Register(server, api)
+		server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+			return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+				return next(auth.WithDelegatedToken(ctx, "test-delegated", nil), method, req)
+			}
+		})
+		serverT, clientT := mcp.NewInMemoryTransports()
+		ss, err := server.Connect(context.Background(), serverT, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ss.Close() })
+		cs, err := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "0"}, nil).Connect(context.Background(), clientT, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cs.Close() })
+		res, text, structured := callVR(t, cs, "list_routes", map[string]any{"project_id": lnProject})
+		if res.IsError {
+			t.Fatalf("error: %s", text)
+		}
+		return text, structured
+	}
+	project := `{"id":"` + lnProject + `","name":"Tutored Ops","org_id":"` + lnOrg + `"}`
+
+	text, got := list(t, `[]`, project)
+	if got["console_url"] != domains || !strings.Contains(text, "0 routes") || !strings.Contains(text, "Domains page") {
+		t.Fatalf("no routes: %q %v", text, got["console_url"])
+	}
+
+	text, got = list(t, `[{"entry":"web","hostname":"app.example.com","path_prefix":"/","port":8080,"state":"live"}]`, project)
+	if _, ok := got["console_url"]; ok || strings.Contains(text, "Domains page") {
+		t.Fatalf("routes set: %q %v", text, got["console_url"])
+	}
+
+	text, got = list(t, `[]`, "")
+	if _, ok := got["console_url"]; ok || !strings.Contains(text, "0 routes") {
+		t.Fatalf("project unreadable: %q %v", text, got["console_url"])
 	}
 }

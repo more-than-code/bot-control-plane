@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/more-than-code/bot-control-plane/mcp/internal/apiclient"
 )
 
 // Helpers shared by the request tools: request_env_value (value_requests.go,
@@ -107,7 +109,8 @@ func elicitOutcome(resp mcp.InputResponse) string {
 // requestState is the requestState of an input-required result an older
 // gateway sent (tests build one to drive the retry). It names
 // only the request id and its link, which the agent sees anyway, so it is
-// not signed; the API answers only the person who asked.
+// not signed; the API answers only the person who asked, and decodeState
+// accepts only this server's console link.
 type requestState struct {
 	RequestID string `json:"r"`
 	URL       string `json:"u"`
@@ -185,8 +188,10 @@ func (k requestKind) parseCreated(payload json.RawMessage) (createdRequest, bool
 	return created, true
 }
 
-// decodeState reads a requestState this tool returned.
-func (k requestKind) decodeState(s string) (createdRequest, bool) {
+// decodeState reads a requestState this tool returned. The state is not
+// signed, so its link must be this server's own console page for the
+// request (DD mb59): with no console origin, no legacy state is read.
+func (k requestKind) decodeState(api *apiclient.Client, s string) (createdRequest, bool) {
 	if len(s) > 2048 {
 		return createdRequest{}, false
 	}
@@ -196,6 +201,9 @@ func (k requestKind) decodeState(s string) (createdRequest, bool) {
 	}
 	var st requestState
 	if err := json.Unmarshal(raw, &st); err != nil || !confirmationIDPattern.MatchString(st.RequestID) || !pageURLOK(st.URL, k.page, st.RequestID) {
+		return createdRequest{}, false
+	}
+	if own := api.ConsoleURL(k.page + st.RequestID); own == "" || st.URL != own {
 		return createdRequest{}, false
 	}
 	return createdRequest{RequestID: st.RequestID, URL: st.URL}, true

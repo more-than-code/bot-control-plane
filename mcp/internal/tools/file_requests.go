@@ -156,7 +156,7 @@ func requestFile(ctx context.Context, api *apiclient.Client, call requestCall) *
 // request's state and never creates a second request; the project and file
 // name must match.
 func requestFileRetry(ctx context.Context, api *apiclient.Client, in requestFileArgs, call requestCall) *mcp.CallToolResult {
-	created, ok := fileRequestKind.decodeState(call.state)
+	created, ok := fileRequestKind.decodeState(api, call.state)
 	if !ok {
 		return badRequest(errors.New("requestState is not one this tool returned"))
 	}

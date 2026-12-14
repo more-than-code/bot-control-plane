@@ -103,7 +103,7 @@ func TestConnectRegistryNoInputRequest(t *testing.T) {
 func TestConnectRegistryLegacyRetry(t *testing.T) {
 	for action, want := range map[string]string{"accept": elicitAccepted, "decline": elicitDeclined, "cancel": elicitCancelled} {
 		t.Run(action, func(t *testing.T) {
-			cs, seen := vrSession(t, nil, crReply("pending"))
+			cs, seen := vrSessionLegacy(t, crReply("pending"))
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
 				Name:           "connect_registry",
 				Arguments:      crArgs,
@@ -128,7 +128,7 @@ func TestConnectRegistryLegacyRetry(t *testing.T) {
 // TestConnectRegistryBadState: a forged state never reaches the API; a
 // state of another project is refused after the read.
 func TestConnectRegistryBadState(t *testing.T) {
-	cs, seen := vrSession(t, nil, crReply("pending"))
+	cs, seen := vrSessionLegacy(t, crReply("pending"))
 	for _, state := range []string{"not-base64!", encodeRequestState(createdRequest{RequestID: crID, URL: "https://console.example/fill/" + crID})} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "connect_registry", Arguments: crArgs, RequestState: state})
 		if err != nil || !res.IsError {

@@ -283,21 +283,29 @@ WHERE project_id = $1::uuid AND set_name = $2 AND key = $3
 }
 
 // ListOpenRequests implements store.Store.ListOpenRequests with one query
-// over the three request tables.
+// over the four request tables. A setup request may have no project yet:
+// it then carries the name the project will get.
 func (d *DB) ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Time, max int) ([]store.OpenRequest, error) {
 	rows, err := d.pool.Query(ctx, `
-SELECT r.kind, r.id_hash, r.project_id::text, p.name, r.subject, r.created_at, r.expires_at
+SELECT r.kind, r.id_hash, r.project_id::text, coalesce(p.name, r.project_name), r.subject, r.created_at, r.expires_at
 FROM (
-    SELECT 'value' AS kind, id_hash, project_id, set_name || '.' || key AS subject, created_at, expires_at
+    SELECT 'value' AS kind, id_hash, project_id, '' AS project_name, set_name || '.' || key AS subject, created_at, expires_at
     FROM app.env_value_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
     UNION ALL
-    SELECT 'file', id_hash, project_id, name, created_at, expires_at
+    SELECT 'file', id_hash, project_id, '', name, created_at, expires_at
     FROM app.file_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
     UNION ALL
-    SELECT 'connect', id_hash, project_id, 'ghcr.io', created_at, expires_at
+    SELECT 'connect', id_hash, project_id, '', 'ghcr.io', created_at, expires_at
     FROM app.registry_connect_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
+    UNION ALL
+    SELECT 'setup', s.id_hash, s.project_id, s.project_name, coalesce(h.name, ''), s.created_at, s.expires_at
+    FROM app.setup_requests s
+    JOIN app.orgs o ON o.id = s.org_id AND o.deleted_at IS NULL
+    LEFT JOIN app.hosts h ON h.id = s.host_id
+    WHERE s.user_id = $1::uuid AND s.state = 'pending' AND s.expires_at > $2
 ) r
-JOIN app.projects p ON p.id = r.project_id AND p.deleted_at IS NULL
+LEFT JOIN app.projects p ON p.id = r.project_id
+WHERE (r.kind = 'setup' AND r.project_id IS NULL) OR (p.id IS NOT NULL AND p.deleted_at IS NULL)
 ORDER BY r.created_at DESC, r.id_hash
 LIMIT $3
 `, userID.String(), at, max)
@@ -308,12 +316,14 @@ LIMIT $3
 	out := []store.OpenRequest{}
 	for rows.Next() {
 		var item store.OpenRequest
-		var pid string
+		var pid *string
 		if err := rows.Scan(&item.Type, &item.Hash, &pid, &item.ProjectName, &item.Subject, &item.CreatedAt, &item.ExpiresAt); err != nil {
 			return nil, mapErr(err)
 		}
-		if item.ProjectID, err = parseID(pid); err != nil {
-			return nil, err
+		if pid != nil {
+			if item.ProjectID, err = parseID(*pid); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, item)
 	}

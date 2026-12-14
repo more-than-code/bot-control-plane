@@ -428,6 +428,72 @@ func ReportedNames(items []Discovered) map[string]bool {
 	return out
 }
 
+// ReportedByOther reports whether name is a name that an item of the report
+// other than items[self] may place a row under (as ReportedNames).
+func ReportedByOther(items []Discovered, self int, name string) bool {
+	for i, item := range items {
+		if i == self {
+			continue
+		}
+		if item.Name == name || (item.Owner != nil && item.Owner.Entry == name) || (item.SystemdUnit != nil && *item.SystemdUnit == name) {
+			return true
+		}
+	}
+	return false
+}
+
+// FallbackRow is what OwnedFallbackName needs to know of the row on the
+// host that holds a candidate name.
+type FallbackRow struct {
+	Source string
+	// Project is the row's project: Same is true when it is the reporting
+	// project, OrgLevel when the row has none.
+	Same, OrgLevel bool
+	CatalogEntry   *string
+}
+
+// OwnedFallbackName is the name an owned report of entry, from the project
+// whose slug the agent reported, is stored under when a row of another
+// project holds the entry's name on the host (api-v1 v1.73): the first of
+// <slug>-<entry>, <slug>-<entry>-2, … that no other item of the report
+// names and no row holds, or whose row is this project's row for this entry
+// (or one whose ownership ended), or an org-level row (the v1.69 rule then
+// decides). keep is the name of the project's live owned row for this entry
+// on the host, or "": it is kept while no other item of the report names
+// it, so a lower candidate that frees up does not move the entry to a new
+// row (DD re3c). row looks the candidate up: nil when no row has it. It
+// returns ErrConflict when no name is free.
+func OwnedFallbackName(slug, entry, keep string, items []Discovered, self int, row func(name string) (*FallbackRow, error)) (string, error) {
+	if keep != "" && !ReportedByOther(items, self, keep) {
+		return keep, nil
+	}
+	var lookupErr error
+	name, err := Unique(slug+"-"+entry, MaxServiceName, func(c string) bool {
+		if ReportedByOther(items, self, c) {
+			return true
+		}
+		r, err := row(c)
+		if err != nil {
+			lookupErr = err
+			return true
+		}
+		if r == nil {
+			return false
+		}
+		if r.Source == "declared" {
+			return true
+		}
+		if r.OrgLevel {
+			return false
+		}
+		return !(r.Same && (r.CatalogEntry == nil || *r.CatalogEntry == entry))
+	})
+	if lookupErr != nil {
+		return "", lookupErr
+	}
+	return name, err
+}
+
 // MaxServiceName is the cap on a name chosen for a renamed service row.
 const MaxServiceName = 63
 
