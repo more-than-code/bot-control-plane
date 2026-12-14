@@ -6,6 +6,10 @@
 - Readiness now says when a host's allowlist does not include the project, instead of reporting ready while every deploy is refused. In the console, Allow on host opens the host's Policy tab with the project staged; over MCP, `check_readiness` and `host_policy_snippet` give the same link, staging the image too when it is also missing.
 - Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
 - The MCP server's request log line now comes from product-kit, like the API's: it adds `route=/mcp`, logs the HTTP method as sent (it was `other` for an unusual method), and a request whose handler crashed before answering logs `status=500` instead of `aborted=true` (one that crashed after it began answering logs the status it sent, with no marker). `rpc`, `tool` and `client_closed` are unchanged.
+- Agents send you a link instead of written console steps: the MCP instructions point them to `request_env_value`, `request_file` and `connect_registry`, and `list_problems` gives each problem's console link as `console_url`.
+- A deploy still running when `confirm` stops waiting is no longer an error, so agents stop confirming it again and read `deploy_history` instead. A second confirm of an agent upgrade says it was already started.
+- `get_catalog_entry` and `set_entry_image` take `entry` like the other entry tools (`name` still works), and `check_readiness` says what to do for a closed shared network, host networking, or a host without containers.
+- `request_env_value` on a plain key with a value tells the agent to use `update_env_set` instead of sending you to the console.
 
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.

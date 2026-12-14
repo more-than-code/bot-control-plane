@@ -140,7 +140,7 @@ func (a updateEnvSetArgs) validate() error {
 func registerUpdateEnvSet(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name: "update_env_set",
-		Description: "Change an env set you or the person made before. Nothing changes until confirm after the user agrees. In one plan: set new values for existing plain keys (a secret key is refused: ask for its new value with request_env_value, which replaces it), add keys as in create_env_set (generated, placeholder, or plain with its value), remove keys, and make plain keys secret (one way). " +
+		Description: "Change an env set you or the person made before. Nothing changes until confirm after the user agrees. In one plan: set new values for existing plain keys (a secret key is refused: ask for its new value with request_env_value, which replaces it), add keys as in create_env_set (generated, placeholder, or plain with its value), remove keys, and make plain keys secret (one way). A new secret the person must enter (an API key, a password) is not added here: call request_env_value for it and post its link; it adds the key with the value. " +
 			"Removing a key an entry uses is refused with the entry names: update those entries first. value: " + plainValueRule + " If the plan warns that a key looks like a secret, tell the person before confirming. " +
 			"The plan and result name keys only. No secret value is sent or returned. Needs project owner or admin. Does not contact any host.",
 		Annotations: mutatingAnnotations(false),

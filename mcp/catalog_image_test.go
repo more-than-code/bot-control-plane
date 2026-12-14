@@ -618,7 +618,7 @@ func TestDeployTimeoutText(t *testing.T) {
 	res = mustCall(t, cs, "confirm", map[string]any{
 		"confirmation_id": confirmationID, "idempotency_key": "confirm-1",
 	})
-	if textOf(t, res) != stillRunningPlain {
+	if res.IsError || textOf(t, res) != stillRunningPlain {
 		t.Fatalf("plain confirm text %q", textOf(t, res))
 	}
 
@@ -647,7 +647,7 @@ func TestDeployTimeoutText(t *testing.T) {
 		"confirmation_id": confirmationID, "idempotency_key": "confirm-1",
 		"project_id": projectID, "entry": imageEntry,
 	})
-	if textOf(t, res) != "error: still running on the host, ends by 05:09 UTC at the latest; deploy_history for that entry and host shows the outcome and why" {
+	if res.IsError || textOf(t, res) != "Still running on the host; this is not a failure. Do not confirm again. Call deploy_history with the project_id, entry and host_id after 05:09 UTC (it ends by then at the latest) for the outcome and why." {
 		t.Fatalf("running confirm text %q", textOf(t, res))
 	}
 	deploysPath := "/v1/projects/" + projectID + "/catalog/" + imageEntry + "/deploys"
@@ -665,7 +665,8 @@ func TestDeployTimeoutText(t *testing.T) {
 	}
 }
 
-const stillRunningPlain = "error: still running on the host; deploy_history for that entry and host shows the outcome and why"
+// stillRunningPlain is a normal result, not an error (DD ez2c).
+const stillRunningPlain = "Still running on the host; this is not a failure. Do not confirm again. Call deploy_history with the project_id, entry and host_id for the outcome and why."
 
 // deployHistoryHintText ends a deploy or rollback result that did not
 // succeed (api-v1 v1.47).

@@ -25,7 +25,7 @@ internal/tools/       one file per tool; schemas and handlers
 
 ## Phase 1 tools
 
-**Result text (2026-12-05, DD ogp1).** A successful tool result has two text blocks: the summary line first (hints such as `withConfirmHint` are added to it), then the structured result as JSON, the same value as `structuredContent` (`present` in `internal/tools/tool.go`). The MCP spec advises this for clients that read only text: a bridge such as `mcp-remote` in some hosts passes the text and drops `structuredContent`, and with the summary alone the model never saw the org, project and host ids that `list_hosts` and the other tools need. An empty or null payload adds no JSON block. Errors stay one `code: msg` block.
+**Result text (2026-12-05, DD ogp1).** A successful tool result has two text blocks: the summary line first (hints such as `withConfirmHint` are added to it), then the structured result as JSON, the same value as `structuredContent` (`present` in `internal/tools/tool.go`). The MCP spec advises this for clients that read only text: a bridge such as `mcp-remote` in some hosts passes the text and drops `structuredContent`, and with the summary alone the model never saw the org, project and host ids that `list_hosts` and the other tools need. An empty or null payload adds no JSON block. Errors stay one `code: msg` block. Cost (2026-12-14, DD qlu1): a client that passes both copies to the model pays for the payload twice, at most about 128 KiB for `entry_logs` (log text capped at 64 KiB) and the 200-item list cap. That is accepted: the summary does not hold the log lines or the ids, so trimming the text copy would take them from text-only clients, which is what the copy is for. The copy is compact JSON (`json.Compact`), never indented.
 
 | Tool | Args | API |
 |---|---|---|
@@ -80,7 +80,7 @@ Added 2026-10-15. Image deploy and rollback added with api-v1 v1.8. Every call s
 | Tool | Args | API |
 |---|---|---|
 | `list_catalog` | `project_id` | GET `/v1/projects/{id}/catalog` |
-| `get_catalog_entry` | `project_id`, `name` | GET `/v1/projects/{id}/catalog/{name}` |
+| `get_catalog_entry` | `project_id`, `entry` (or `name`, its older spelling) | GET `/v1/projects/{id}/catalog/{name}` |
 | `run_entry` | `project_id`, `entry`, `host_id`, `idempotency_key` | POST `…/catalog/{entry}/run` |
 | `stop_entry` | same | POST `…/catalog/{entry}/stop` |
 | `restart_entry` | same | POST `…/catalog/{entry}/restart` |
@@ -92,7 +92,7 @@ Added 2026-10-15. Image deploy and rollback added with api-v1 v1.8. Every call s
 | `update_catalog_entry` | `project_id`, `name`, `spec`, `idempotency_key` | PUT `/v1/projects/{id}/catalog/{name}` |
 | `delete_catalog_entry` | `project_id`, `name`, `idempotency_key` | DELETE `/v1/projects/{id}/catalog/{name}` |
 | `clone_catalog_entry` | `project_id`, `source`, `name`, `idempotency_key` | POST `/v1/projects/{id}/catalog/{source}/clone` (api-v1 v1.66): the plan; `confirm` returns the new entry projected like `create_catalog_entry`'s, plus `cloned_from` and `warnings` |
-| `set_entry_image` | `project_id`, `name`, `image`, `idempotency_key` | GET then PUT `/v1/projects/{id}/catalog/{name}` |
+| `set_entry_image` | `project_id`, `entry` (or `name`), `image`, `idempotency_key` | GET then PUT `/v1/projects/{id}/catalog/{name}` |
 | `confirm` | `confirmation_id`, `idempotency_key`, `project_id?`, `entry?` | POST `/v1/confirmations/{confirmation_id}` |
 | `entry_logs` | `project_id`, `entry`, `host_id`, `lines?` | POST `…/catalog/{entry}/logs` |
 | `entry_status` | `project_id`, `entry`, `host_id?` | GET `/v1/projects/{id}/services?view=deploybot` when `host_id` is omitted, then POST `…/catalog/{entry}/status` |

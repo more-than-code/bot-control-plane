@@ -353,6 +353,9 @@ func projectReadinessLinks(api *apiclient.Client, payload json.RawMessage, proje
 				link = hostPolicyURL(api, fixHost(fix), false, p.image, p.project)
 			}
 			row.Next = nextStep(fix, projectID, entry, link)
+			if row.Next == "" && c.Status == "missing" {
+				row.Next = checkStep(c.Check, c.Message, projectID)
+			}
 			if link != "" {
 				fix["console_url"] = link
 			}
@@ -563,6 +566,22 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 	default:
 		return ""
 	}
+}
+
+// checkStep is the next move for a missing check whose fix is none (DD
+// h22e): the host's root changes runner.toml or the host, so the agent shows
+// the person what to do. "" for a check with no such step.
+func checkStep(check, message, projectID string) string {
+	switch check {
+	case "networks":
+		if strings.Contains(message, "host networking") {
+			return "the host's root adds this project to host_network_projects in /etc/bot-agent/runner.toml (Deploybot never edits it); tell the person, or deploy to a host that allows it. Then run check_readiness again."
+		}
+		return fmt.Sprintf("call shared_network_snippet with project_id %s, the host_id and each network the message names, and show the person the snippet; the host's root applies it. Then run check_readiness again.", projectID)
+	case "host_images":
+		return "this host's agent does not run containers: its root installs it with the container runner (install.sh install --runner) and Docker; tell the person, or deploy to another host (list_hosts)."
+	}
+	return ""
 }
 
 // refusalSummary is the image_access summary when GitHub told why ghcr.io
