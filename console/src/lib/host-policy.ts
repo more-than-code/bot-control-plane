@@ -45,6 +45,17 @@ export type HostPolicy = PolicyValues & {
 /** The Policy tab's data: the policy, or the read's message. */
 export type HostPolicyTab = { policy: HostPolicy | null; message: string | null };
 
+/**
+ * The apply the Policy tab shows: the server's own run, else the form's result. When the server was read and has no
+ * run while the form's result still says running, an API restart lost the run, so its result is unknown: shown as
+ * running it would poll and say "applying" until a reload (DD v81z).
+ */
+export function shownApply(policy: HostPolicy | null, formApply: PolicyApply | null): PolicyApply | null {
+	if (!policy) return formApply;
+	if (policy.apply) return policy.apply;
+	return formApply?.state === 'running' ? { ...formApply, state: 'unknown' } : formApply;
+}
+
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const NAME_COMP_RE = /^[a-z0-9]+(?:(?:(?:[._]|__|[-]*)[a-z0-9]+)+)?$/;
 const DOMAIN_COMP_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;

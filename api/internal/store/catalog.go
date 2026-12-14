@@ -458,9 +458,15 @@ type FallbackRow struct {
 // <slug>-<entry>, <slug>-<entry>-2, … that no other item of the report
 // names and no row holds, or whose row is this project's row for this entry
 // (or one whose ownership ended), or an org-level row (the v1.69 rule then
-// decides). row looks the candidate up: nil when no row has it. It returns
-// ErrConflict when no name is free.
-func OwnedFallbackName(slug, entry string, items []Discovered, self int, row func(name string) (*FallbackRow, error)) (string, error) {
+// decides). keep is the name of the project's live owned row for this entry
+// on the host, or "": it is kept while no other item of the report names
+// it, so a lower candidate that frees up does not move the entry to a new
+// row (DD re3c). row looks the candidate up: nil when no row has it. It
+// returns ErrConflict when no name is free.
+func OwnedFallbackName(slug, entry, keep string, items []Discovered, self int, row func(name string) (*FallbackRow, error)) (string, error) {
+	if keep != "" && !ReportedByOther(items, self, keep) {
+		return keep, nil
+	}
 	var lookupErr error
 	name, err := Unique(slug+"-"+entry, MaxServiceName, func(c string) bool {
 		if ReportedByOther(items, self, c) {

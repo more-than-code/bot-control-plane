@@ -29,6 +29,7 @@
 		policyLinkQuery,
 		projectProblem,
 		projectsBeforeApply,
+		shownApply,
 		stagedFromUrl,
 		type HostPolicyTab,
 		type PolicyApply,
@@ -106,7 +107,7 @@
 		});
 	});
 
-	const apply = $derived(policy?.apply ?? formApply);
+	const apply = $derived(shownApply(policy, formApply));
 	const running = $derived(apply?.state === 'running');
 	const change = $derived(policyDiff(base, staged));
 	const lines = $derived(changeLines(change, base.projects));

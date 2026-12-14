@@ -15,6 +15,7 @@ import {
 	projectProblem,
 	policyLinkQuery,
 	projectsBeforeApply,
+	shownApply,
 	stagedFromUrl,
 	withoutPolicyLink,
 	type HostPolicyTab
@@ -145,6 +146,17 @@ describe('host policy: helpers', () => {
 		assert.equal(parseHostPolicy({ ...MANAGED, images: 'x' }), null);
 		assert.equal(parseHostPolicy({ ...MANAGED, apply: APPLY })?.apply?.state, 'running');
 		assert.equal(parseHostPolicy({ ...MANAGED, apply: { ...APPLY, state: 'weird' } })?.apply?.state, 'unknown');
+	});
+
+	test('a form result the server no longer knows is not shown as running', () => {
+		const managed = parseHostPolicy(MANAGED);
+		const running = parseHostPolicy({ ...MANAGED, apply: APPLY })!.apply!;
+		// The server's own run wins; with no read, the form's result stands.
+		assert.equal(shownApply({ ...managed!, apply: running }, null), running);
+		assert.equal(shownApply(null, running), running);
+		// An API restart lost the run (DD v81z): the result is unknown, so the tab stops polling.
+		assert.equal(shownApply({ ...managed!, apply: null }, running)?.state, 'unknown');
+		assert.equal(shownApply({ ...managed!, apply: null }, null), null);
 	});
 });
 

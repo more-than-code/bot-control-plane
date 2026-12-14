@@ -28,13 +28,21 @@ func TestOwnedFallbackName(t *testing.T) {
 	}
 	for _, c := range cases {
 		rows = c.rows
-		got, err := OwnedFallbackName("b", "serve", items, 1, row)
+		got, err := OwnedFallbackName("b", "serve", "", items, 1, row)
 		if err != nil || got != c.want {
 			t.Errorf("%s: %q %v, want %q", c.name, got, err, c.want)
 		}
 	}
+	// The project's live row for the entry keeps its name even when a lower
+	// candidate is free (DD re3c), unless another item of the report names it.
 	rows = nil
-	if _, err := OwnedFallbackName("b", "serve", items, 1, func(string) (*FallbackRow, error) { return &FallbackRow{Source: "declared"}, nil }); !errors.Is(err, ErrConflict) {
+	if got, err := OwnedFallbackName("b", "serve", "b-serve-2", items, 1, row); err != nil || got != "b-serve-2" {
+		t.Errorf("keep: %q %v", got, err)
+	}
+	if got, err := OwnedFallbackName("b", "serve", "b-serve-3", items, 1, row); err != nil || got != "b-serve" {
+		t.Errorf("keep reported by another item: %q %v", got, err)
+	}
+	if _, err := OwnedFallbackName("b", "serve", "", items, 1, func(string) (*FallbackRow, error) { return &FallbackRow{Source: "declared"}, nil }); !errors.Is(err, ErrConflict) {
 		t.Errorf("no free name: %v", err)
 	}
 	// Its own reported name is not another item's.
