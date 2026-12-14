@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The Allow access page for an agent now shows a card: who is asking, a clear warning for an unverified app, where you go back to, and who you're signed in as, with full-width Allow and Deny on a phone. An expired request says so with a link back to your projects.
 - Right after an agent upgrade, a host's edge and its routes no longer show error for up to 5 minutes: while the host is busy finishing the upgrade the edge shows pending with the reason, and the API sends the config again within seconds. The previous config kept serving the whole time.
 - After a host's root allows an image and restarts bot-agent, Refresh under Readiness no longer keeps saying the host does not allow it; Allow on host gives the exact check and restart commands.
 - When two projects deploy an entry with the same name to one host, the second project's copy now keeps its row (and its display name, health checks and history) when a lower `<project>-<entry>` name frees up, instead of moving to a new row for one report.
