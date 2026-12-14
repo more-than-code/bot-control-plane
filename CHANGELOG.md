@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Right after an agent upgrade, a host's edge and its routes no longer show error for up to 5 minutes: while the host is busy finishing the upgrade the edge shows pending with the reason, and the API sends the config again within seconds. The previous config kept serving the whole time.
 - When a host refuses a deploy or rollback before running it, the kept plan now stays usable for 30 minutes instead of 5, so there is time to upgrade the agent, change the host's runner.toml or fill in an env value before confirming again.
 - The server's own log lines that name a token, secret or credential (such as `github login refreshed` and `connect github refresh is off`) now read in full in entry logs and the deploy log tail; the agent's log redaction used to cut them and break their JSON. Update any log search on the old wording (`github token refreshed`, `secrets key not configured`, `credential lookup failed`, `token exchange failed`).
 - Readiness now says when a host's allowlist does not include the project, instead of reporting ready while every deploy is refused. In the console, Allow on host opens the host's Policy tab with the project staged; over MCP, `check_readiness` and `host_policy_snippet` give the same link, staging the image too when it is also missing.

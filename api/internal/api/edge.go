@@ -34,7 +34,10 @@ const (
 	msgEdgeUnavailable = "the host's runner.toml does not allow the edge; its root adds edge = true and restarts bot-agent"
 	msgEdgeOffline     = "the host is offline; the edge config is sent when it reconnects"
 	msgEdgeStopOffline = "the host is offline; the edge stops when it reconnects"
-	msgEdgeOutsider    = "a process outside Deploybot"
+	// The helper answers busy while an agent upgrade runs; the previous
+	// config keeps serving (DD mxtq).
+	msgEdgeBusy     = "the host is busy with another change (such as an agent upgrade); the edge config is sent again shortly, and the previous config keeps serving"
+	msgEdgeOutsider = "a process outside Deploybot"
 	// A stopped container keeps its service row and drops the port at the
 	// host's next report (spec-release-v0239 F3).
 	msgEdgeOccupantNext = "stop it, wait until the host no longer reports that port (up to a minute), then try again"
@@ -70,13 +73,22 @@ const edgeContainer = "deploybot-edge"
 // edgeSyncTimeout bounds one background sync, including an image pull.
 const edgeSyncTimeout = time.Duration(agentws.EdgeTimeoutSec+30) * time.Second
 
+// A busy answer is retried edgeBusyTries times, edgeBusyWait apart, before
+// the sync leaves the host pending for its next kick (DD mxtq).
+const (
+	edgeBusyTries = 6
+	edgeBusyWait  = 15 * time.Second
+)
+
 // edgeSync runs at most one background sync per host. A kick while that
 // host's sync runs marks it dirty, and the running goroutine syncs once
 // more when it ends (review 10). wg lets tests wait for every sync.
+// busyWait, when set, replaces edgeBusyWait (tests).
 type edgeSync struct {
-	mu    sync.Mutex
-	hosts map[uuid.UUID]*hostSync
-	wg    sync.WaitGroup
+	mu       sync.Mutex
+	hosts    map[uuid.UUID]*hostSync
+	wg       sync.WaitGroup
+	busyWait time.Duration
 }
 
 type hostSync struct {
@@ -111,9 +123,10 @@ func (s *Server) kickEdge(hostID uuid.UUID, force bool) {
 	s.edge.mu.Unlock()
 	go func() {
 		defer s.edge.wg.Done()
+		busyTries := 0
 		for {
 			ctx, cancel := context.WithTimeout(context.Background(), edgeSyncTimeout)
-			s.syncEdge(ctx, hostID, force)
+			busy := s.syncEdge(ctx, hostID, force)
 			cancel()
 			s.edge.mu.Lock()
 			st := s.edge.hosts[hostID]
@@ -121,6 +134,17 @@ func (s *Server) kickEdge(hostID uuid.UUID, force bool) {
 				force = st.force
 				st.dirty, st.force = false, false
 				s.edge.mu.Unlock()
+				continue
+			}
+			if busy && busyTries < edgeBusyTries {
+				busyTries++
+				wait := s.edge.busyWait
+				if wait <= 0 {
+					wait = edgeBusyWait
+				}
+				s.edge.mu.Unlock()
+				time.Sleep(wait)
+				force = true
 				continue
 			}
 			delete(s.edge.hosts, hostID)
@@ -164,7 +188,9 @@ const msgEdgePolicyOff = "the host's runner.toml no longer allows the edge"
 // kickEdge calls it, one goroutine per host. It writes the result with
 // SetHostEdgeState, which never touches the switch, so a disable made
 // during a long apply survives and the next (dirty) sync stops the edge.
-func (s *Server) syncEdge(ctx context.Context, hostID uuid.UUID, force bool) {
+// It reports busy when the host refused the apply as busy: the edge stays
+// pending and kickEdge tries again (DD mxtq).
+func (s *Server) syncEdge(ctx context.Context, hostID uuid.UUID, force bool) (busy bool) {
 	edge, err := s.Store.GetHostEdge(ctx, hostID)
 	if err != nil || (!edge.Enabled && edge.Status == store.EdgeOff && edge.ConfigHash == "") {
 		return
@@ -235,14 +261,20 @@ func (s *Server) syncEdge(ctx context.Context, hostID uuid.UUID, force bool) {
 		if err == nil {
 			err = appliedHash(res.Payload, cfg.hash)
 		}
-		if err != nil {
+		var ce *agentws.CallError
+		switch {
+		case errors.As(err, &ce) && ce.Agent == "busy":
+			next.Status, next.Detail = store.EdgePending, msgEdgeBusy
+			busy = true
+		case err != nil:
 			next.Status, next.Detail = store.EdgeError, edgeErrDetail(err)
-		} else {
+		default:
 			at := s.now()
 			next.Status, next.Detail, next.ConfigHash, next.AppliedAt = store.EdgeApplied, "", cfg.hash, &at
 		}
 	}
 	s.saveEdge(ctx, next)
+	return busy
 }
 
 // edgeApplySpec is the edge_apply task spec: the config bytes as built (the

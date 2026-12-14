@@ -242,3 +242,35 @@ func TestEdgeReservedNames(t *testing.T) {
 	// The name is fine in any other project.
 	createImage(t, w, c.tok, c.sc.project.ID, "edge", `{"kind":"service","image":"nginx"}`)
 }
+
+// DD mxtq: a busy answer (the helper during an agent upgrade) keeps the edge
+// pending with its reason, not error, and the apply is sent again.
+func TestEdgeBusyRetries(t *testing.T) {
+	c := newEdgeCast(t)
+	w := c.w
+	w.srv.edge.busyWait = 20 * time.Millisecond
+	conn := helloAgent(t, w, c.sc.host, c.sc.credPlain, c.sc.credID, edgePrograms(true), []any{ownedWeb(18788)})
+	release := make(chan struct{})
+	var applies int
+	tasks := watchTasks(t, conn, func(msg map[string]any) map[string]any {
+		if msg["kind"] == "edge_apply" {
+			applies++
+			if applies == 1 {
+				return map[string]any{"v": 1, "type": "task_result", "task_id": msg["task_id"], "state": "failed", "error_code": "busy"}
+			}
+			<-release
+		}
+		return edgeAgent(msg)
+	})
+	status, env := w.do(c.tok, http.MethodPut, "/v1/hosts/"+c.sc.host.ID.String()+"/edge", `{"enabled":true}`)
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	waitFor(t, func() bool { return countKind(tasks, "edge_apply") == 2 })
+	edge, err := w.mem.GetHostEdge(context.Background(), c.sc.host.ID)
+	if err != nil || edge.Status != store.EdgePending || edge.Detail != msgEdgeBusy {
+		t.Fatalf("while busy %+v %v", edge, err)
+	}
+	close(release)
+	if s := edgeState(t, c); s["status"] != "applied" {
+		t.Fatalf("edge %#v", s)
+	}
+}
