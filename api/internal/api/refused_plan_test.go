@@ -50,7 +50,7 @@ func TestRefusedDeployFieldAndPlanKept(t *testing.T) {
 	if !strings.Contains(msg, `field "spec.secret_env" did not pass`) || !strings.Contains(msg, specFieldHints["spec.secret_env"]) {
 		t.Fatalf("message %q", msg)
 	}
-	if !strings.Contains(msg, "this plan is kept") || !strings.Contains(msg, "until 12:05 UTC") {
+	if !strings.Contains(msg, "this plan is kept") || !strings.Contains(msg, "until 12:30 UTC") {
 		t.Fatalf("plan not kept: %q", msg)
 	}
 
@@ -78,7 +78,7 @@ func TestRefusedDeployFieldAndPlanKept(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusConflict, "conflict", "idempotency_key does not match the request that issued this confirmation")
 
 	// Past the kept plan's expiry it is gone.
-	later := w.now.Add(store.ConfirmationTTL + time.Minute)
+	later := w.now.Add(keptPlanTTL + time.Minute)
 	w.srv.Now = func() time.Time { return later }
 	status, env, _ = mustCall(t, w, delegated, http.MethodPost, "/v1/confirmations/"+id, confirmBody("plan-1"))
 	mustHTTP(t, status, env, http.StatusConflict, "conflict", "this confirmation expired; call the tool again for a new one")
