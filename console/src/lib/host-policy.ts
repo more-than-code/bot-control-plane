@@ -144,15 +144,37 @@ export function changeIsEmpty(c: PolicyChange): boolean {
 	return c.edge_from === c.edge_to && c.images_added.length + c.images_removed.length + c.projects_added.length + c.projects_removed.length === 0;
 }
 
-/** One line per change, for the diff and the confirm. */
-export function changeLines(c: PolicyChange): string[] {
+/**
+ * One line per change, for the diff and the confirm. An empty project list lets every project with deploy access
+ * deploy, so with `projectsBefore` (the list before the change) the first project added and the last one removed
+ * say what they really do.
+ */
+export function changeLines(c: PolicyChange, projectsBefore?: readonly string[]): string[] {
 	const lines: string[] = [];
 	if (c.edge_from !== c.edge_to) lines.push(c.edge_to ? 'Turn on the edge' : 'Turn off the edge');
 	for (const x of c.images_added) lines.push(`Allow images ${x}`);
 	for (const x of c.images_removed) lines.push(`Stop allowing images ${x}`);
-	for (const x of c.projects_added) lines.push(`Allow project ${x}`);
-	for (const x of c.projects_removed) lines.push(`Stop allowing project ${x}`);
+	const after = projectsBefore?.filter((x) => !c.projects_removed.includes(x)).concat(c.projects_added);
+	if (projectsBefore && projectsBefore.length === 0 && c.projects_added.length > 0) {
+		const names = c.projects_added.join(', ');
+		lines.push(`Let only ${c.projects_added.length === 1 ? 'project' : 'projects'} ${names} deploy here (until now every project with deploy access could)`);
+	} else if (projectsBefore && after && projectsBefore.length > 0 && after.length === 0) {
+		lines.push(`Remove the project list (${c.projects_removed.join(', ')}): every project with deploy access may then deploy here`);
+	} else {
+		for (const x of c.projects_added) lines.push(`Allow project ${x}`);
+		for (const x of c.projects_removed) lines.push(`Stop allowing project ${x}`);
+	}
 	return lines;
+}
+
+/**
+ * The host's project list before a past apply, when the host's current list tells it: after an apply the list is
+ * the new one, after a rollback the old one. Null while it runs or when the result is unknown.
+ */
+export function projectsBeforeApply(apply: PolicyApply, current: readonly string[]): string[] | null {
+	if (apply.state === 'rolled_back') return [...current];
+	if (apply.state !== 'applied') return null;
+	return current.filter((x) => !apply.change.projects_added.includes(x)).concat(apply.change.projects_removed);
 }
 
 export function applyStateText(state: PolicyApplyState): string {

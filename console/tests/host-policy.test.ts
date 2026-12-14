@@ -12,6 +12,7 @@ import {
 	parseHostPolicy,
 	policyDiff,
 	projectProblem,
+	projectsBeforeApply,
 	stagedFromUrl,
 	type HostPolicyTab
 } from '../src/lib/host-policy.ts';
@@ -102,6 +103,22 @@ describe('host policy: helpers', () => {
 		const diff = policyDiff(base, values);
 		assert.deepEqual(changeLines(diff), ['Turn on the edge', 'Allow images ghcr.io/beta/*', 'Allow project api']);
 		assert.equal(changeIsEmpty(policyDiff(base, base)), true);
+	});
+
+	test('the first project added and the last one removed say what they do (DD xaqw)', () => {
+		const open = { edge: false, images: [], projects: [] };
+		const one = { edge: false, images: [], projects: ['web'] };
+		assert.deepEqual(changeLines(policyDiff(open, one), open.projects), ['Let only project web deploy here (until now every project with deploy access could)']);
+		assert.deepEqual(changeLines(policyDiff(one, open), one.projects), ['Remove the project list (web): every project with deploy access may then deploy here']);
+		const two = { edge: false, images: [], projects: ['web', 'api'] };
+		assert.deepEqual(changeLines(policyDiff(one, two), one.projects), ['Allow project api']);
+		assert.deepEqual(changeLines(policyDiff(two, one), two.projects), ['Stop allowing project api']);
+		assert.deepEqual(changeLines(policyDiff(open, one)), ['Allow project web'], 'without the old list the plain line stays');
+		const change = policyDiff(open, one);
+		const applied = { state: 'applied' as const, started_at: '', ends_by: '', started_by: { id: '', name: '' }, change, finished_at: null };
+		assert.deepEqual(projectsBeforeApply(applied, ['web']), []);
+		assert.deepEqual(projectsBeforeApply({ ...applied, state: 'rolled_back' }, []), []);
+		assert.equal(projectsBeforeApply({ ...applied, state: 'running' }, ['web']), null);
 	});
 
 	test('the read is parsed strictly', () => {

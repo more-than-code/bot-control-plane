@@ -27,6 +27,7 @@
 		POLICY_POLL_MS,
 		policyDiff,
 		projectProblem,
+		projectsBeforeApply,
 		stagedFromUrl,
 		type HostPolicyTab,
 		type PolicyApply,
@@ -69,7 +70,7 @@
 	const apply = $derived(policy?.apply ?? formApply);
 	const running = $derived(apply?.state === 'running');
 	const change = $derived(policyDiff(base, staged));
-	const lines = $derived(changeLines(change));
+	const lines = $derived(changeLines(change, base.projects));
 	const empty = $derived(changeIsEmpty(change));
 
 	let newImage = $state('');
@@ -149,6 +150,7 @@
 	{:else if policy}
 		{#if apply}
 			{@const badge = applyBadge(apply.state)}
+			{@const applyLines = changeLines(apply.change, projectsBeforeApply(apply, base.projects) ?? undefined)}
 			<div class="grid min-w-0 gap-1 rounded-md border p-3" data-policy-apply>
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="text-sm font-medium">Last change</span>
@@ -156,9 +158,9 @@
 					<span class="text-muted-foreground text-sm">by {apply.started_by.name}, <LocalTime iso={apply.started_at} /></span>
 				</div>
 				<p class="text-sm">{applyStateText(apply.state)}</p>
-				{#if changeLines(apply.change).length > 0}
+				{#if applyLines.length > 0}
 					<ul class="text-muted-foreground list-disc pl-5 text-sm">
-						{#each changeLines(apply.change) as line (line)}<li>{line}</li>{/each}
+						{#each applyLines as line (line)}<li>{line}</li>{/each}
 					</ul>
 				{/if}
 			</div>
