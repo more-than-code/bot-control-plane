@@ -44,6 +44,8 @@
 	let nextToken = 0;
 	const open = $derived(reveal.status !== 'closed');
 	const closable = $derived(revealCanClose(reveal));
+	// The value is shown once: while it is on screen only the Done button closes the dialog, never Escape or the X.
+	const holdsValue = $derived(reveal.status === 'shown');
 	const inputId = $derived(envDomId(setName, 'reveal-value'));
 	const liveText = $derived(frame.status === 'loading' ? 'Loading the value…' : frame.status === 'shown' ? `Value ready for ${frame.key}` : '');
 
@@ -114,12 +116,12 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange} {onOpenChangeComplete}>
-	<!-- Outside clicks never close it (this is the only copy); Escape and Close do, once the answer is in. -->
+	<!-- Outside clicks never close it (this is the only copy); Escape and Close do once the answer is in, and only Done while the value shows. -->
 	<Dialog.Content
 		class="sm:max-w-lg"
-		showCloseButton={closable}
+		showCloseButton={closable && !holdsValue}
 		interactOutsideBehavior="ignore"
-		escapeKeydownBehavior={closable ? 'close' : 'ignore'}
+		escapeKeydownBehavior={closable && !holdsValue ? 'close' : 'ignore'}
 		{onCloseAutoFocus}
 	>
 		{#if frame.status !== 'closed'}
@@ -142,7 +144,7 @@
 				</div>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={!closable}>Close</Dialog.Close>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={!closable}>{holdsValue ? 'Done, I saved it' : 'Close'}</Dialog.Close>
 			</div>
 		{/if}
 	</Dialog.Content>

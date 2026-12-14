@@ -2,6 +2,7 @@
 
 ## Unreleased
 - After you Regenerate or change a secret env value, or delete a secret key or set, the old value stays hidden in the entry's logs, status, deploy history and audit details until the entry is redeployed on every host it ran on. Before, a running container that printed the old value showed it in full.
+- The Allow access page for an agent now shows a card: who is asking, a clear warning for an unverified app, where you go back to, and who you're signed in as, with full-width Allow and Deny on a phone. An expired request says so with a link back to your projects.
 - Right after an agent upgrade, a host's edge and its routes no longer show error for up to 5 minutes: while the host is busy finishing the upgrade the edge shows pending with the reason, and the API sends the config again within seconds. The previous config kept serving the whole time.
 - After a host's root allows an image and restarts bot-agent, Refresh under Readiness no longer keeps saying the host does not allow it; Allow on host gives the exact check and restart commands.
 - When two projects deploy an entry with the same name to one host, the second project's copy now keeps its row (and its display name, health checks and history) when a lower `<project>-<entry>` name frees up, instead of moving to a new row for one report.
@@ -15,6 +16,13 @@
 - A deploy still running when `confirm` stops waiting is no longer an error, so agents stop confirming it again and read `deploy_history` instead. A second confirm of an agent upgrade says it was already started.
 - `get_catalog_entry` and `set_entry_image` take `entry` like the other entry tools (`name` still works), and `check_readiness` says what to do for a closed shared network, host networking, or a host without containers.
 - `request_env_value` on a plain key with a value tells the agent to use `update_env_set` instead of sending you to the console.
+
+- Host Policy tab: a link stages its change once and says what it staged, what the host already has and which values it left out; the change list says plainly when adding the first project limits deploys to it and when removing the last one opens the host to every project; Apply shows "Applying…" while the host answers and stays off, with a note, while the host is offline.
+- A deploy refused because the host's allowlist leaves the project out now points at the host's Policy tab (with a link that stages the project) instead of runner.toml, and a refused deploy no longer shows "exit none".
+- A regenerated or revealed secret stays on screen until you tap "Done, I saved it"; Escape no longer closes it and loses the value.
+- Links from agents say when they cannot be used: an env-key link names a key that is gone or an action that is not offered (and no longer puts focus on Reveal once), an Assign link whose domain, project or name no longer fits says so, and a link to an admin-only tab (host Policy, project Settings, org Hosts and Settings) says who can use it. A tap outside the Assign dialog no longer drops the rows you typed.
+- After a successful agent upgrade a toast says the new version is running, so the message no longer vanishes when the page reloads.
+- Setup requests: Decline waits while an approval of the same request runs, each step's result is kept as soon as it runs (so a retry never tries to create the project twice), and the Done page links to the new project and the host.
 
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.

@@ -15,6 +15,7 @@
 	import HostsSection from './HostsSection.svelte';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
+	import { refusedTabNote } from '$lib/tab-refused';
 	import { replaceState } from '$app/navigation';
 	import type { Host } from '$lib/api-types';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
@@ -37,6 +38,8 @@
 
 	const action = $derived((form ?? null) as ProjectActionData | null);
 	const scope = $derived<ProjectScope>(action?.scope ?? data.tab ?? 'hosts');
+	// A link to an admin-only tab that this role cannot use says so (DD i3pt).
+	const refusedNote = $derived(data.project && !action?.scope ? refusedTabNote('project', page.url.searchParams.get('tab'), scope, data.project.name) : null);
 
 	// The Hosts tab re-reads its hosts while open (status, agent version, "Update available"). A read counts only
 	// for the load it started from (`base`, kept raw so it stays that array), so a fresh load or navigation always
@@ -132,6 +135,9 @@
 		{/snippet}
 	</PageHeader>
 	<Tabs label="Project sections" current={scope} items={tabs} />
+	{#if refusedNote}
+		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
+	{/if}
 
 	{#if scope === 'hosts'}
 		<HostsSection

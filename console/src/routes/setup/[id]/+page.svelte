@@ -84,6 +84,13 @@
 	{#if outcome}
 		<Notice tone={outcome.kind}>{outcome.text}</Notice>
 	{/if}
+	{#if data.view === 'approved' && request && (request.project_id || request.host)}
+		<!-- The spec's "Done." with links to the project and the host (DD tb70). -->
+		<p class="flex flex-wrap gap-x-4 text-sm" data-setup-done-links>
+			{#if request.project_id}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/projects/{request.project_id}">Open {request.project_name}</a>{/if}
+			{#if request.host}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/hosts/{request.host.id}">Open {request.host.name}</a>{/if}
+		</p>
+	{/if}
 	{#if declined}
 		<Notice tone="info">{SETUP_TEXT.declinedNow}</Notice>
 	{/if}
@@ -121,7 +128,8 @@
 			{@const waits = waitsForProject && step.step !== 'create_project' && isOpenStep(step)}
 			<li class="grid min-w-0 gap-1 border-b pb-4 text-sm">
 				{#if open && isOpenStep(step) && !root}
-					<Label class="flex items-center gap-2 font-medium">
+					<!-- The whole label row is the tap target: at least 44 px tall on a phone. -->
+					<Label class="flex min-h-11 items-center gap-2 font-medium">
 						<Checkbox
 							id={`setup-step-${step.step}`}
 							checked={ticked[step.step] === true}

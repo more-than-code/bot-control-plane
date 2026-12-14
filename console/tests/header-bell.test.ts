@@ -536,6 +536,11 @@ describe("bell", () => {
     assert.match(source, /marking=\{bell\.marking\}/);
     assert.match(source, /onmarkall=\{\(\) => controller\.markAll\(\)\}/);
     assert.match(source, /label=\{\(\) => bellLabel\(unread, needAction\)\}/);
+    // A row click marks the row read, then goes (the kit closes the bell first); without onopen the kit would only follow the link.
+    assert.match(source, /onopen=\{\(row\) => openRow\(row\.key\)\}/);
+    assert.match(source, /function openRow\(key: string\): void \{[\s\S]*?controller\.openItem\(item,/);
+    assert.match(source, /onOpenChange=\{\(next\) => void controller\.openChanged\(next\)\}/);
+    assert.match(source, /\{#snippet icon\(row\)\}[\s\S]*?bellIcon\(item\)[\s\S]*?<Icon \/>/);
     assert.match(source, /href="\/whats-new"/);
     assert.doesNotMatch(source, /BOT_API_URL|\/v1\//);
   });

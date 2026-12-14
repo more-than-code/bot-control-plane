@@ -6,6 +6,7 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { HostEdge, ImageEntry, OrgDomain, ProgramEntry } from '../src/lib/api-types.ts';
 import {
+	assignLinkProblem,
 	assignLinkRow,
 	assignmentText,
 	cleanDomainName,
@@ -572,4 +573,19 @@ describe('v1.35 renders', () => {
 		assert.doesNotMatch(viewer, /Public addresses/);
 		delete data.canAdmin;
 	});
+});
+
+test('a stale Assign link says why it staged nothing; an outside tap keeps the rows (DD evew)', () => {
+	const domains = [{ id: 'd1', name: 'example.com' }];
+	const q = (s: string) => new URLSearchParams(s);
+	assert.equal(assignLinkProblem(q('tab=settings'), domains, ['p1']), null);
+	assert.equal(assignLinkProblem(q('domains.assign=d1&domains.project=p1&domains.pattern=app'), domains, ['p1']), null);
+	assert.match(assignLinkProblem(q('domains.assign=gone&domains.project=p1&domains.pattern=app'), domains, ['p1']) ?? '', /domain this organization no longer has/);
+	assert.match(assignLinkProblem(q('domains.assign=d1&domains.project=gone&domains.pattern=app'), domains, ['p1']) ?? '', /project that is no longer in this organization, so nothing was staged for example\.com/);
+	assert.match(assignLinkProblem(q('domains.assign=d1&domains.project=p1&domains.pattern=a..b'), domains, ['p1']) ?? '', /name "a\.\.b" does not fit under example\.com/);
+	const dialog = readFileSync(new URL('../src/routes/orgs/[id]/DomainAssignmentsDialog.svelte', import.meta.url), 'utf8');
+	assert.match(dialog, /<Dialog\.Content [^>]*interactOutsideBehavior="ignore"/);
+	const section = readFileSync(new URL('../src/routes/orgs/[id]/OrgDomainsSection.svelte', import.meta.url), 'utf8');
+	assert.match(section, /replaceState\(withoutAssignLink\(new URL\(location\.href\)\), page\.state\)/);
+	assert.match(section, /data-assign-link-problem/);
 });
