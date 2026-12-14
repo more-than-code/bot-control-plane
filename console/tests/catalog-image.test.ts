@@ -1848,7 +1848,9 @@ describe('catalog images', { concurrency: false }, () => {
 		assert.equal(dialog.includes("aria-describedby={[settingsField === 'dotenv' && message ? 'env-set-error' : null, pasteWarnings.length > 0 ? 'env-set-warnings' : null].filter(Boolean).join(' ') || undefined}"), true);
 		assert.match(dialog, /id="env-set-error"[^>]*focus-visible:ring-3/);
 		assert.doesNotMatch(dialog, /id="env-set-error"[^>]*outline-none/);
-		assert.match(readFileSync(new URL('../src/lib/components/Textarea.svelte', import.meta.url), 'utf8'), /text-base/);
+		// The kit textarea (16 px text below md, so iOS does not zoom) replaced the local copy (DD 4rj6).
+		assert.match(dialog, /import \{ Textarea \} from '@more-than-code\/product-kit-web\/textarea'/);
+		assert.match(readFileSync(new URL('../node_modules/@more-than-code/product-kit-web/dist/components/textarea/textarea.svelte', import.meta.url), 'utf8'), /text-base/);
 	});
 
 	test('clearSecretField blanks the value before the result is applied', async () => {
