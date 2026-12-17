@@ -107,7 +107,7 @@ describe('loads (items 27, 28)', { concurrency: false }, () => {
 		globalThis.fetch = originalFetch;
 	});
 
-	test('host page: an org admin reads access and org projects; a failure keeps the page; omitted rows are counted', async () => {
+	test('host page: on Policy an org admin reads access and org projects; a failure keeps the page; omitted rows are counted', async () => {
 		const handler = (access: () => Response) => (call: FetchCall) =>
 			metricsOk(call) ??
 			(call.url.pathname === `/v1/hosts/${HOST_ID}`
@@ -118,7 +118,7 @@ describe('loads (items 27, 28)', { concurrency: false }, () => {
 						? envelope({ items: [PROJECT], next_cursor: null })
 						: envelope(null, 500, 'error', 'unexpected'));
 		const calls = installFetch(handler(() => envelope({ items: [ACCESS_ROW], next_cursor: null })));
-		const admin = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}`)));
+		const admin = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}?tab=policy`)));
 		assert.equal(admin.canManageAccess, true);
 		assert.equal(admin.accessLoaded, true);
 		assert.equal(admin.access.length, 1);
@@ -126,7 +126,7 @@ describe('loads (items 27, 28)', { concurrency: false }, () => {
 		assert.ok(calls.some((call) => call.url.pathname === `/v1/orgs/${ORG.id}/projects`));
 
 		installFetch(handler(() => envelope(null, 503, 'unavailable', 'access is down')));
-		const failed = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}`)));
+		const failed = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}?tab=policy`)));
 		assert.equal(failed.host?.id, HOST_ID);
 		assert.equal(failed.message, null);
 		assert.equal(failed.canManageAccess, true);
@@ -134,12 +134,12 @@ describe('loads (items 27, 28)', { concurrency: false }, () => {
 		assert.equal(failed.accessMessage, 'access is down');
 
 		installFetch(handler(() => envelope({ items: [ACCESS_ROW, { ...ACCESS_ROW, level: 'owner' }], next_cursor: null })));
-		const omitted = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}`)));
+		const omitted = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}?tab=policy`)));
 		assert.equal(omitted.accessMessage, '1 access row could not be read.');
 
 		// A project admin who is not in the host's org: no org and no access reads.
 		const none = installFetch(handler(() => assert.fail('no access read')));
-		const outsider = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}`, [])));
+		const outsider = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}?tab=policy`, [])));
 		assert.equal(outsider.org, null);
 		assert.equal(outsider.canManageAccess, false);
 		assert.equal(none.some((call) => call.url.pathname.endsWith('/access') || call.url.pathname.includes('/orgs/')), false);

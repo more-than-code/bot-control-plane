@@ -70,7 +70,7 @@
 				<CommandBlock command={EDGE_POLICY_LINE} label="Copy runner.toml line" ariaLabel="runner.toml line" />
 				{#if policyHref}
 					<p class="text-sm" data-edge-policy-link>
-						If the host lets the console change its policy, <a class="underline underline-offset-4" href={policyHref}>allow the edge on the Policy tab</a> instead.
+						If the host lets the console change its policy, <a class="underline underline-offset-4" href={policyHref}>allow the edge in Host policy above</a> instead.
 					</p>
 				{/if}
 			</div>

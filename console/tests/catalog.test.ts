@@ -404,11 +404,12 @@ describe('catalog', { concurrency: false }, () => {
 	});
 
 	test('the Access section shows to org admins only, and its grant posts the level for that project', async () => {
-		setPageUrl(`http://console.example/hosts/${HOST_ID}?tab=overview`);
+		setPageUrl(`http://console.example/hosts/${HOST_ID}?tab=policy`);
 		const hidden = render(HostPage, { props: { data: hostPageData(false) as never, form: null } }).body;
 		assert.equal(hidden.includes('id="access"'), false);
 		assert.equal(hidden.includes('Catalog approvals'), false);
-		const shown = render(HostPage, { props: { data: hostPageData(true) as never, form: null } }).body;
+		// The Access section lives on the Policy tab (DD 7am4).
+		const shown = render(HostPage, { props: { data: { ...hostPageData(true), tab: 'policy' } as never, form: null } }).body;
 		assert.equal(shown.includes('id="access"'), true);
 		assert.equal(labels(shown).includes('Remove access Lab'), true);
 		assert.equal(labels(shown).includes('Change level Lab'), true);

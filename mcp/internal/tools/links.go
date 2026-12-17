@@ -64,11 +64,16 @@ func entryURL(api *apiclient.Client, projectID, entry string) string {
 	return api.ConsoleURL("/projects/" + projectID + "?tab=catalog&catalog.q=" + url.QueryEscape(entry))
 }
 
-func hostURL(api *apiclient.Client, hostID, anchor string) string {
+// hostURL is the host page; tab picks a tab (empty for Overview) and anchor a
+// section on it. Edge and Access live on the Policy tab.
+func hostURL(api *apiclient.Client, hostID, tab, anchor string) string {
 	if !uuidPattern.MatchString(hostID) {
 		return ""
 	}
 	path := "/hosts/" + hostID
+	if tab != "" {
+		path += "?tab=" + tab
+	}
 	if anchor != "" {
 		path += "#" + anchor
 	}
@@ -135,7 +140,7 @@ func fixURL(api *apiclient.Client, fix map[string]any, projectID string) string 
 	case "add_file":
 		return projectSettingsURL(api, projectID, "files")
 	case "grant_deploy_access":
-		return hostURL(api, str("host_id"), "access")
+		return hostURL(api, str("host_id"), "policy", "access")
 	case "host_policy_snippet":
 		return hostPolicyURL(api, str("host_id"), false, str("image_pattern"), "")
 	case "allow_project":
@@ -143,7 +148,7 @@ func fixURL(api *apiclient.Client, fix map[string]any, projectID string) string 
 	case "allow_edge":
 		return hostPolicyURL(api, str("host_id"), true, "", "")
 	case "turn_on_edge":
-		return hostURL(api, str("host_id"), "edge")
+		return hostURL(api, str("host_id"), "policy", "edge")
 	case "verify_domain":
 		return orgDomainsURL(api, str("org_id"))
 	case "assign_domain":

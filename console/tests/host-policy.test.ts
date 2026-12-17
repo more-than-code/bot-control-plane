@@ -175,6 +175,40 @@ describe('host policy: load, page and action', { concurrency: false }, () => {
 		assert.match(html, /data-refused-tab[^>]*>[\s\S]*?This link opens the Policy tab of pi3, which only owners and admins of the organization can use\./);
 	});
 
+	test('Edge and Access live on Policy and Alerts on Overview, each read only there (DD 7am4)', async () => {
+		const readsOf = (calls: FetchCall[]) => ({
+			edge: calls.some((call) => call.url.pathname.endsWith('/edge')),
+			access: calls.some((call) => call.url.pathname.endsWith('/access')),
+			alerts: calls.some((call) => call.url.pathname.endsWith('/alert-settings'))
+		});
+		const sections = (html: string) => ({
+			edge: html.includes('id="edge"'),
+			access: html.includes('id="access"'),
+			alerts: html.includes('id="alerts"')
+		});
+		const expected = {
+			overview: { edge: false, access: false, alerts: true },
+			processes: { edge: false, access: false, alerts: false },
+			files: { edge: false, access: false, alerts: false },
+			policy: { edge: true, access: true, alerts: false }
+		};
+		for (const [tab, want] of Object.entries(expected)) {
+			const url = `http://console.example/hosts/${HOST_ID}?tab=${tab}`;
+			const { calls, data } = await load(url, ADMIN);
+			assert.equal(data.tab, tab);
+			assert.equal(data.canManageAccess, true, tab);
+			assert.deepEqual(readsOf(calls), want, `${tab} reads`);
+			const html = renderPage(url, data);
+			assert.deepEqual(sections(html), want, `${tab} sections`);
+			// Manage access opens the Policy tab's Access section from every tab.
+			assert.match(html, new RegExp(`href="${tab === 'policy' ? '' : '\\?tab=policy'}#access"[^>]*>[\\s\\S]*?Manage access`), tab);
+		}
+		// A member reads neither Edge nor Access and gets the Alerts card on Overview.
+		const member = await load(`http://console.example/hosts/${HOST_ID}`, MEMBER);
+		assert.deepEqual(readsOf(member.calls), { edge: false, access: false, alerts: true });
+		assert.equal(member.data.canManageAccess, false);
+	});
+
 	test('an admin sees the tab with a staged link change', async () => {
 		const url = `http://console.example/hosts/${HOST_ID}?tab=policy&policy.edge=on&policy.add_image=ghcr.io/beta/*`;
 		const { data } = await load(url, ADMIN);
