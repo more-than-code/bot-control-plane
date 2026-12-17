@@ -1,7 +1,7 @@
 # Spec: remove an entry's containers over MCP, before and after the entry is deleted
 
-Status: rev 1, approved by Joe 2026-12-17 ("Go ahead", answering the coordinator's post asking him to approve spec PR 142). Fixes DD f76v: deleting a catalog entry leaves its containers on the hosts for good (seen 2026-12-14 on bot-ops-vm: skill-forge-serve and skill-forge-scram-verifier, exited, still listed by list_services with gone_at null), and no MCP tool removes them.
-Tier 3 (api-v1 contract, user-visible flow). Contract: api-v1 v1.79. No migration. No agent-protocol change: the agent's existing `image_remove` task (`{"project","entry"}`) does the removal.
+Status: rev 2, approved by Joe 2026-12-17 (decision card "Approve rev 2 with migration 0050"). Rev 1 was approved the same day ("Go ahead"); rev 2 adds migration 0050 (§6), because parts 2 and 3 cannot store their plans without it. Fixes DD f76v: deleting a catalog entry leaves its containers on the hosts for good (seen 2026-12-14 on bot-ops-vm: skill-forge-serve and skill-forge-scram-verifier, exited, still listed by list_services with gone_at null), and no MCP tool removes them.
+Tier 3 (api-v1 contract, user-visible flow, migration). Contract: api-v1 v1.79. Migration 0050 (rev 2, §6). No agent-protocol change: the agent's existing `image_remove` task (`{"project","entry"}`) does the removal.
 
 ## 1. What exists
 
@@ -31,3 +31,20 @@ Revert; nothing stored changes. Containers already removed stay removed (volumes
 ## Recommendation
 
 Approve all three parts. If you want it smaller, part 1 alone needs no contract change, but it leaves today's leftovers on bot-ops-vm in place; parts 2 and 3 are what close the defect.
+
+## 6. Rev 2: migration 0050 (found while building)
+
+Rev 1 said "no migration". That is wrong for parts 2 and 3:
+
+- A delegated catalog delete is stored in `app.catalog_write_confirmations`, whose shape CHECK requires `body IS NULL` for `delete`, so the plan cannot carry `remove_containers`.
+- A remove is stored in `app.catalog_confirmations`, whose `entry_id` is NOT NULL with a foreign key to `app.catalog_entries`, so a deleted entry's leftover container cannot have a plan there.
+
+Migration 0050 changes `app.catalog_write_confirmations` only:
+
+1. The shape CHECK also allows `delete` with `body = {"remove_containers": true}`; the hosts are read again at confirm, so the plan stores no host list.
+2. A new action `remove_leftover` with a new nullable `host_id uuid` column (foreign key to `app.hosts`, ON DELETE CASCADE): `entry_name` is the deleted entry's name, `body` and `base_spec_hash` are NULL, `host_id` is required for this action and NULL for every other one.
+3. `deploybot_api` keeps its table grants (INSERT covers the new column). The down file deletes `remove_leftover` and `remove_containers` rows, then restores the 0043 CHECKs and drops the column.
+
+Part 1 needs none of this and ships first. Rollback: the API before v1.79 never writes the new shapes; migrate down after rolling the API back.
+
+Found while building part 3 (no contract change): once an entry is deleted, the host's next services report lists its container as a discovered row named `<project slug>-<entry>`, not as the owned row. The leftover route therefore looks for an owned row of the entry or a discovered container row of that name, on a host where the project has deploy access; the agent still removes only a container whose Deploybot labels name that project and entry.

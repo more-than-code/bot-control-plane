@@ -10,6 +10,7 @@
 - Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
 - check_readiness now catches a host whose bot-agent is too old for an entry that restarts on unhealthy without its own health check, and offers upgrade_agent, instead of saying ready and then refusing the deploy. Host policy steps now name only the one that works on that host: the Policy tab when the console manages it, otherwise the runner.toml lines.
 - request_env_value can ask for a value Deploybot generates, such as a webhook or signing secret: the fill page opens on Generate with the agent's kind (hex by default), so the person only saves, then copies the value once if another system needs it.
+- Deleting a catalog entry no longer has to leave its containers behind. Agents can stop and remove an entry's container on a host with the new remove_entry tool, delete an entry together with its containers (delete_catalog_entry with remove_containers), and remove the container an already deleted entry left on a host. You confirm each one first; volumes are kept, and a host that cannot remove the container keeps the entry.
 
 ## v0.2.58 — 2026-12-15
 - The console now uses the shared product-kit parts, including a new Allow access card for agents that shows who is asking and warns about an unverified app. The MCP request log line now uses product-kit's format, with `route=/mcp`.

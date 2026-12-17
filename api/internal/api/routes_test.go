@@ -119,6 +119,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/projects/{id}/catalog/{name}/deploy",
 		"POST /v1/projects/{id}/catalog/{name}/rollback",
 		"POST /v1/projects/{id}/catalog/{name}/remove",
+		"POST /v1/projects/{id}/hosts/{host_id}/services/{entry}/remove",
 		"GET /v1/projects/{id}/catalog/{name}/deploys",
 		"GET /v1/projects/{id}/catalog/{name}/deploys/{deploy_id}",
 		"GET /v1/projects/{id}/routes",

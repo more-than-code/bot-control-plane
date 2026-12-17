@@ -115,7 +115,12 @@ func catalogUpdatePlan(name string, old, next catalog.Image) string {
 	return head + " " + strings.Join(parts, "; ")
 }
 
-func catalogDeletePlan(name string) string {
+// catalogDeletePlan is the delete plan. deleteContainersPlan adds which
+// hosts still have a container (api-v1 v1.79).
+func catalogDeletePlan(name string, removeContainers bool) string {
+	if removeContainers {
+		return "will delete image entry " + planText(name) + "; its grants are removed"
+	}
 	return "will delete image entry " + planText(name) + "; its grants are removed; running containers are not stopped"
 }
 
