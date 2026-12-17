@@ -53,3 +53,52 @@ func TestPresentTextCopyIsCompact(t *testing.T) {
 		t.Fatalf("text copy %#v", res.Content)
 	}
 }
+
+// TestReadinessAgentGateAndManaged is api-v1 v1.77 (DD mkds, h22e part 3):
+// the upgrade_agent fix names the tool, and a host fix's managed flag picks
+// the one step that works on that host.
+func TestReadinessAgentGateAndManaged(t *testing.T) {
+	const project = "11111111-1111-4111-8111-111111111111"
+	const host = "22222222-2222-4222-8222-222222222222"
+	payload := []byte(`{"ready":false,"checks":[
+		{"check":"host_images","status":"missing","message":"this host's agent must be upgraded to use on_unhealthy with the image's own health check","fix":{"action":"upgrade_agent","host_id":"` + host + `"}},
+		{"check":"host_policy","status":"missing","message":"this host does not allow image ghcr.io/joe/app","fix":{"action":"host_policy_snippet","host_id":"` + host + `","image_pattern":"ghcr.io/joe/app","managed":false}},
+		{"check":"host_projects","status":"missing","message":"this host does not allow project proj","fix":{"action":"allow_project","host_id":"` + host + `","project":"proj","managed":false}}
+	]}`)
+	out, summary, err := projectReadiness(payload, project, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"call upgrade_agent with host_id " + host + ", then confirm",
+		"call host_policy_snippet with project_id " + project + ", entry web and host_id " + host,
+		"the host's root adds proj to projects in /etc/bot-agent/runner.toml",
+	} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary lacks %q: %s", want, summary)
+		}
+	}
+	if strings.Contains(summary, "Policy tab") || strings.Contains(summary, "console_policy") {
+		t.Errorf("unmanaged host got the Policy tab: %s", summary)
+	}
+	if !strings.Contains(string(out), `"managed":false`) || !strings.Contains(string(out), `"action":"upgrade_agent"`) {
+		t.Errorf("projection %s", out)
+	}
+
+	managed := []byte(`{"ready":false,"checks":[
+		{"check":"host_policy","status":"missing","message":"this host does not allow image ghcr.io/joe/app; an org admin allows it on the host's Policy tab","fix":{"action":"host_policy_snippet","host_id":"` + host + `","image_pattern":"ghcr.io/joe/app","managed":true}},
+		{"check":"routes","status":"warn","message":"the edge is not allowed on pi4; an org admin turns it on on the host's Policy tab","fix":{"action":"allow_edge","host_id":"` + host + `","managed":true}}
+	]}`)
+	_, summary, err = projectReadiness(managed, project, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(summary, "host_policy_snippet with") || strings.Contains(summary, "runner.toml") || !strings.Contains(summary, "allow the image on the host's Policy tab") {
+		t.Errorf("managed host got the snippet: %s", summary)
+	}
+
+	// A fix without host_id cannot name the host to upgrade.
+	if fix := projectFix(map[string]any{"action": "upgrade_agent"}); fix["action"] != "none" {
+		t.Errorf("upgrade_agent without host_id %v", fix)
+	}
+}

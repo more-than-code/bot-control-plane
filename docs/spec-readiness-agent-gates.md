@@ -1,7 +1,7 @@
 # Spec: readiness reports the image-healthcheck agent gate and whether a host is console-managed
 
 Status: rev 1, approved by Joe 2026-12-17 ("Go ahead", answering the coordinator's post asking him to approve spec PR 142). Fixes DD mkds (check_readiness says ready, then the deploy is refused 409 unsupported_agent) and DD h22e part 3 (the host policy fix gives both the Policy tab link and the runner.toml snippet, even when only one can work).
-Tier 3 (api-v1 readiness shape). Contract: api-v1 v1.77 (v1.74 and v1.75 are claimed by open spec PRs #118 and #119; #119 also touches the `host_policy` row, so whichever merges second rebases). No migration, no agent-protocol change, no console change.
+Tier 3 (api-v1 readiness shape). Contract: api-v1 v1.77 (v1.74 is PR #150 and v1.75 is PR #148, both on dev). No migration, no agent-protocol change; the console adds one fix label (§3).
 
 ## 1. Problem
 

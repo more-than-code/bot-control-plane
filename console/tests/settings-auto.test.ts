@@ -104,6 +104,17 @@ test('readiness: only allowlisted fields survive, and fixes map to buttons and l
 	assert.equal(fixHref(listed.checks[0].fix, '/projects/p'), '/hosts/00000000-0000-4000-8000-0000000000aa?tab=policy&policy.add_project=lab');
 	assert.equal(fixAsk(listed.checks[0].fix, { canAdmin: true, canOrgAdmin: false, githubConnect: false }), "Ask an org admin to allow project lab on the host's Policy tab.");
 	assert.equal(fixAsk(listed.checks[0].fix, { canAdmin: true, canOrgAdmin: true, githubConnect: false }), null);
+	// api-v1 v1.77: the image-healthcheck agent gate links the host page, where an org admin upgrades bot-agent.
+	const gate = parseReadiness({
+		ready: false,
+		checks: [{ check: 'host_images', status: 'missing', message: "this host's agent must be upgraded", fix: { action: 'upgrade_agent', host_id: '00000000-0000-4000-8000-0000000000aa', managed: true } }]
+	});
+	assert.ok(gate);
+	assert.deepEqual(gate.checks[0].fix, { action: 'upgrade_agent', host_id: '00000000-0000-4000-8000-0000000000aa' });
+	assert.equal(fixLabel(gate.checks[0].fix), 'Upgrade bot-agent');
+	assert.equal(fixHref(gate.checks[0].fix, '/projects/p'), '/hosts/00000000-0000-4000-8000-0000000000aa');
+	assert.equal(fixAsk(gate.checks[0].fix, { canAdmin: true, canOrgAdmin: false, githubConnect: false }), 'Ask an org admin to upgrade bot-agent on the host.');
+	assert.deepEqual(parseReadiness({ ready: false, checks: [{ check: 'host_images', status: 'missing', message: 'm', fix: { action: 'upgrade_agent' } }] })?.checks[0].fix, { action: 'none' });
 	assert.equal(parseReadiness({ ready: true, checks: [{ check: 'mystery', status: 'ok', message: '', fix: {} }] }), null);
 	assert.equal(readinessSummary({ ready: true, checks: [] }).startsWith('Ready'), true);
 });

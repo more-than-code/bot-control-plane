@@ -45,6 +45,8 @@ const (
 	fixAssignDomain = "assign_domain"
 	// api-v1 v1.72: allow the project in the host's projects allowlist.
 	fixAllowProject = "allow_project"
+	// api-v1 v1.77: the host's agent must be upgraded for the entry.
+	fixUpgradeAgent = "upgrade_agent"
 )
 
 // readyCheck is one readiness row. Message names keys, sets, files, hosts
@@ -82,6 +84,17 @@ type readyFix struct {
 	// Project is the slug an allow_project fix adds to the host's projects
 	// allowlist (api-v1 v1.72).
 	Project string `json:"project,omitempty"`
+	// Managed says whether a host_policy_snippet, allow_project or
+	// allow_edge fix's host is console-managed (hello console_policy), so a
+	// reader gives the Policy tab or the runner.toml line, not both
+	// (api-v1 v1.77).
+	Managed *bool `json:"managed,omitempty"`
+}
+
+// hostManaged is a host fix's managed flag (api-v1 v1.77).
+func hostManaged(host store.Host) *bool {
+	managed := host.Programs != nil && host.Programs.ConsolePolicy
+	return &managed
 }
 
 type readyList struct {
@@ -647,10 +660,15 @@ func (s *Server) checkHost(ctx context.Context, rd readiness, host store.Host, l
 		list.add("host_online", readyWarn, host.Name+" is offline; the deploy will wait or fail", readyFix{})
 	}
 	if rd.isImage {
-		if containersReady(host) {
-			list.add("host_images", readyOK, host.Name+" runs containers", readyFix{})
-		} else {
+		switch {
+		case !containersReady(host):
 			list.add("host_images", readyMissing, reasonNoContainers, readyFix{})
+		case !imageHealthcheckReady(host, rd.img, "deploy"):
+			// api-v1 v1.77: the v1.63 deploy gate, reported under the same
+			// check name as v1.50 item 9 does for host networking.
+			list.add("host_images", readyMissing, reasonNoImageHealthcheck, readyFix{Action: fixUpgradeAgent, HostID: idPtr(host.ID)})
+		default:
+			list.add("host_images", readyOK, host.Name+" runs containers", readyFix{})
 		}
 	}
 	if err := s.checkHostProjects(ctx, rd, host, list); err != nil {
@@ -705,7 +723,7 @@ func (s *Server) checkHostProjects(ctx context.Context, rd readiness, host store
 		return nil
 	}
 	list.add("host_projects", readyMissing, "this host does not allow project "+project.Slug+"; an org admin allows it on the host's Policy tab",
-		readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug})
+		readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug, Managed: hostManaged(host)})
 	return nil
 }
 
@@ -731,7 +749,7 @@ func (s *Server) checkHostPolicy(ctx context.Context, rd readiness, host store.H
 			list.add("host_policy", readyOK, host.Name+" allows image "+pattern, readyFix{})
 			return nil
 		}
-		list.add("host_policy", readyMissing, "this host does not allow image "+pattern+"; an org admin allows it on the host's Policy tab", readyFix{Action: fixPolicySnippet, HostID: idPtr(host.ID), ImagePattern: pattern})
+		list.add("host_policy", readyMissing, "this host does not allow image "+pattern+"; an org admin allows it on the host's Policy tab", readyFix{Action: fixPolicySnippet, HostID: idPtr(host.ID), ImagePattern: pattern, Managed: hostManaged(host)})
 		return nil
 	}
 	denied, deniedUnder, cause := false, "", ""
@@ -762,7 +780,7 @@ func (s *Server) checkHostPolicy(ctx context.Context, rd readiness, host store.H
 			return err
 		}
 		list.add("host_policy", readyMissing, agentws.PolicyCauseMessage(cause),
-			readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug})
+			readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug, Managed: hostManaged(host)})
 		return nil
 	default:
 		list.add("host_policy", readyMissing, agentws.PolicyCauseMessage(cause), readyFix{})
@@ -772,7 +790,7 @@ func (s *Server) checkHostPolicy(ctx context.Context, rd readiness, host store.H
 	if ref, err := catalog.ParseImageRef(rd.img.Image); err == nil {
 		pattern = ref.Host + "/" + ref.Path
 	}
-	list.add("host_policy", readyMissing, "this host does not allow image "+pattern, readyFix{Action: fixPolicySnippet, HostID: idPtr(host.ID), ImagePattern: pattern})
+	list.add("host_policy", readyMissing, "this host does not allow image "+pattern, readyFix{Action: fixPolicySnippet, HostID: idPtr(host.ID), ImagePattern: pattern, Managed: hostManaged(host)})
 	return nil
 }
 
