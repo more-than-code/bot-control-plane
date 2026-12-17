@@ -204,10 +204,19 @@ func TestDomainsFlow(t *testing.T) {
 	if items := objectPayload(t, env)["items"].([]any); len(items) != 1 {
 		t.Fatalf("items %#v", items)
 	}
-	// Delegated sessions never read or write domains.
+	// Delegated sessions read the list (api-v1 v1.82, DD 3zrs) with the same
+	// role rule and body, but never write domains.
 	del := tokenKind(t, w, c.owner.ID, store.KindDelegated)
 	status, env = w.do(del, http.MethodGet, c.org+"/domains", "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	if items := listItems(t, env); len(items) != 1 || items[0]["txt_value"] != d["txt_value"] || items[0]["status"] != "verified" {
+		t.Fatalf("delegated list %#v", items)
+	}
+	status, env = w.do(del, http.MethodPost, c.org+"/domains/"+id+"/verify", "")
 	mustHTTP(t, status, env, http.StatusForbidden, "forbidden", "forbidden")
+	otherDel := tokenKind(t, w, other.ID, store.KindDelegated)
+	status, env = w.do(otherDel, http.MethodGet, c.org+"/domains", "")
+	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
 	for _, action := range []string{audit.ActionDomainAdd, audit.ActionDomainVerify, audit.ActionDomainAssign} {
 		assertAuditAction(t, w, action)
 	}

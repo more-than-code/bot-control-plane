@@ -63,7 +63,7 @@ func TestReadinessAgentGateAndManaged(t *testing.T) {
 	payload := []byte(`{"ready":false,"checks":[
 		{"check":"host_images","status":"missing","message":"this host's agent must be upgraded to use on_unhealthy with the image's own health check","fix":{"action":"upgrade_agent","host_id":"` + host + `"}},
 		{"check":"host_policy","status":"missing","message":"this host does not allow image ghcr.io/joe/app","fix":{"action":"host_policy_snippet","host_id":"` + host + `","image_pattern":"ghcr.io/joe/app","managed":false}},
-		{"check":"host_projects","status":"missing","message":"this host does not allow project proj","fix":{"action":"allow_project","host_id":"` + host + `","project":"proj","managed":false}}
+		{"check":"host_projects","status":"missing","message":"this host does not allow project proj; the host's root changes it in /etc/bot-agent/runner.toml","fix":{"action":"allow_project","host_id":"` + host + `","project":"proj","managed":false}}
 	]}`)
 	out, summary, err := projectReadiness(payload, project, "web")
 	if err != nil {
@@ -77,6 +77,10 @@ func TestReadinessAgentGateAndManaged(t *testing.T) {
 		if !strings.Contains(summary, want) {
 			t.Errorf("summary lacks %q: %s", want, summary)
 		}
+	}
+	// The rows carry the API's own unmanaged-host messages (api-v1 v1.77).
+	if !strings.Contains(summary, "(this host does not allow project proj; the host's root changes it in /etc/bot-agent/runner.toml)") {
+		t.Errorf("message not passed: %s", summary)
 	}
 	if strings.Contains(summary, "Policy tab") || strings.Contains(summary, "console_policy") {
 		t.Errorf("unmanaged host got the Policy tab: %s", summary)

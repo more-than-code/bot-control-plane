@@ -68,7 +68,7 @@ func TestEnvSetCreateConsole(t *testing.T) {
 	}
 	// Placeholders are not revealable.
 	status, env, _ = mustCall(t, w, tok, http.MethodPost, envPath(project, "daikou-db")+"/keys/SMTP_PASSWORD/reveal", "")
-	mustHTTP(t, status, env, http.StatusConflict, "conflict", "the value of SMTP_PASSWORD was already shown or was not generated; edit it to set a new value")
+	mustHTTP(t, status, env, http.StatusConflict, "conflict", noSecretMsg("SMTP_PASSWORD"))
 
 	var found bool
 	for _, row := range auditRows(t, w, sc.project.ID) {

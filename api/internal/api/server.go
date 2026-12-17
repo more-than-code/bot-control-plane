@@ -130,6 +130,12 @@ type Server struct {
 	// off, they answer not_found.
 	EnrollApproval bool
 	enrollMiss     enrollMisses
+	// passkeyState is the passkey service (api-v1 v1.81), made on first
+	// use from ConsoleOrigin; passkeyLimits and revealLimits count passkey
+	// begins and reveal-again per user.
+	passkeyState  passkeyState
+	passkeyLimits lazyLimiter
+	revealLimits  lazyLimiter
 }
 
 // delegatedPolicy says what an api_delegated session may do on a route.
@@ -178,6 +184,16 @@ func contractRoutes() []route {
 		// api-v1 v1.37 items 1 and 2: notifications and read marks, console only.
 		{"GET /v1/me/notifications", false, (*Server).handleNotifications, delegatedDenyRead},
 		{"POST /v1/me/notifications/read", false, (*Server).handleNotificationsRead, delegatedDeny},
+		// api-v1 v1.81: passkeys, the passkey check and sign out everywhere, console only.
+		{"GET /v1/me/passkeys", false, (*Server).handlePasskeyList, delegatedDenyRead},
+		{"POST /v1/me/passkeys/register/begin", false, (*Server).handlePasskeyRegisterBegin, delegatedDeny},
+		{"POST /v1/me/passkeys/register/finish", false, (*Server).handlePasskeyRegisterFinish, delegatedDeny},
+		{"POST /v1/me/passkeys/removal", false, (*Server).handlePasskeyRemovalRequest, delegatedDeny},
+		{"DELETE /v1/me/passkeys/removal", false, (*Server).handlePasskeyRemovalCancel, delegatedDeny},
+		{"DELETE /v1/me/passkeys/{id}", false, (*Server).handlePasskeyDelete, delegatedDeny},
+		{"POST /v1/me/passkey-check/begin", false, (*Server).handlePasskeyCheckBegin, delegatedDeny},
+		{"POST /v1/me/passkey-check/finish", false, (*Server).handlePasskeyCheckFinish, delegatedDeny},
+		{"POST /v1/me/sessions/signout-all", false, (*Server).handleSignOutAll, delegatedDeny},
 		{"GET /v1/me/grants", false, (*Server).handleGrantList, delegatedAllow},
 		{"DELETE /v1/me/grants/{id}", false, (*Server).handleGrantDelete, delegatedHandler},
 		{"POST /v1/auth/device/code", true, (*Server).handleDeviceCode, delegatedAllow},
@@ -216,8 +232,9 @@ func contractRoutes() []route {
 		// api-v1 v1.51: a host's console-managed policy, console only.
 		{"GET /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyGet, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyApply, delegatedDeny},
-		// api-v1 v1.35 item 1: org domains, console only.
-		{"GET /v1/orgs/{id}/domains", false, (*Server).handleDomainList, delegatedDenyRead},
+		// api-v1 v1.35 item 1: org domains. Writes are console only; the
+		// list is readable by delegated sessions since v1.82 (DD 3zrs).
+		{"GET /v1/orgs/{id}/domains", false, (*Server).handleDomainList, delegatedAllow},
 		{"POST /v1/orgs/{id}/domains", false, (*Server).handleDomainCreate, delegatedDeny},
 		{"POST /v1/orgs/{id}/domains/{domain_id}/verify", false, (*Server).handleDomainVerify, delegatedDeny},
 		{"PUT /v1/orgs/{id}/domains/{domain_id}/assignments", false, (*Server).handleDomainAssign, delegatedDeny},

@@ -97,6 +97,26 @@ func hostManaged(host store.Host) *bool {
 	return &managed
 }
 
+// policyTabClause is how a readiness message names the console step.
+const policyTabClause = "; an org admin "
+
+// hostPolicyText is a readiness message for the host's policy. On a host
+// the console does not manage, the Policy tab cannot make the change, so
+// the console step is replaced by the root's (api-v1 v1.77).
+func hostPolicyText(host store.Host, msg string) string {
+	if *hostManaged(host) {
+		return msg
+	}
+	i := strings.Index(msg, policyTabClause)
+	if i < 0 || !strings.Contains(msg[i:], "Policy tab") {
+		return msg
+	}
+	return msg[:i] + rootPolicyClause
+}
+
+// rootPolicyClause replaces the Policy tab step on an unmanaged host.
+const rootPolicyClause = "; the host's root changes it in /etc/bot-agent/runner.toml"
+
 type readyList struct {
 	checks []readyCheck
 }
@@ -722,7 +742,7 @@ func (s *Server) checkHostProjects(ctx context.Context, rd readiness, host store
 		list.add("host_projects", readyOK, host.Name+" allows project "+project.Slug, readyFix{})
 		return nil
 	}
-	list.add("host_projects", readyMissing, "this host does not allow project "+project.Slug+"; an org admin allows it on the host's Policy tab",
+	list.add("host_projects", readyMissing, hostPolicyText(host, "this host does not allow project "+project.Slug+"; an org admin allows it on the host's Policy tab"),
 		readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug, Managed: hostManaged(host)})
 	return nil
 }
@@ -779,11 +799,11 @@ func (s *Server) checkHostPolicy(ctx context.Context, rd readiness, host store.H
 		if err != nil {
 			return err
 		}
-		list.add("host_policy", readyMissing, agentws.PolicyCauseMessage(cause),
+		list.add("host_policy", readyMissing, hostPolicyText(host, agentws.PolicyCauseMessage(cause)),
 			readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug, Managed: hostManaged(host)})
 		return nil
 	default:
-		list.add("host_policy", readyMissing, agentws.PolicyCauseMessage(cause), readyFix{})
+		list.add("host_policy", readyMissing, hostPolicyText(host, agentws.PolicyCauseMessage(cause)), readyFix{})
 		return nil
 	}
 	pattern := rd.img.Image

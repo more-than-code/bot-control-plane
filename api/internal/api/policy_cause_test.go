@@ -69,17 +69,23 @@ func TestPolicyDeniedCause(t *testing.T) {
 		if c.Status != "missing" || c.Fix["action"] != tc.fix {
 			t.Fatalf("%q: readiness %+v", tc.cause, c)
 		}
+		// api-v1 v1.77: this host is not console-managed, so readiness names
+		// the root's step instead of the Policy tab.
+		want := tc.msg
+		if i := strings.Index(want, "; an org admin "); i >= 0 {
+			want = want[:i] + rootPolicyClause
+		}
 		switch tc.fix {
 		case "host_policy_snippet":
 			if c.Message != "this host does not allow image ghcr.io/joe/app" || c.Fix["image_pattern"] != "ghcr.io/joe/app" {
 				t.Fatalf("%q: snippet %+v", tc.cause, c)
 			}
 		case "allow_project":
-			if c.Message != tc.msg || c.Fix["project"] != sc.project.Slug || c.Fix["host_id"] != host {
+			if c.Message != want || c.Fix["project"] != sc.project.Slug || c.Fix["host_id"] != host || c.Fix["managed"] != false {
 				t.Fatalf("%q: allow %+v", tc.cause, c)
 			}
 		default:
-			if c.Message != tc.msg {
+			if c.Message != want {
 				t.Fatalf("%q: message %q", tc.cause, c.Message)
 			}
 		}

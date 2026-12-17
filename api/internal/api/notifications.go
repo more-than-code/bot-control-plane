@@ -173,10 +173,16 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	if err != nil {
 		return nil, err
 	}
+	pinned, passkeys, err := s.passkeyNotices(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	open = append(pinned, open...)
 	releases := s.releaseNotices(s.now())
 	s.dateReleasesByFirstServed(ctx, releases)
 	rest := append(releases, hosts...)
 	rest = append(rest, resolved...)
+	rest = append(rest, passkeys...)
 	// Stable on equal at: releases dated the same day keep the CHANGELOG
 	// order (newest first; key order would put 0.2.37 above 0.2.38), then
 	// hosts in their list order.
@@ -220,8 +226,9 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	unread := 0
 	for i := range items {
-		// A resolved problem is never unread (api-v1 v1.41 item 3).
-		items[i].Read = reads[items[i].Key] || items[i].State == "resolved"
+		// A resolved problem is never unread (api-v1 v1.41 item 3). A pending
+		// passkey removal is never read (api-v1 v1.81): it stays until cancelled.
+		items[i].Read = (reads[items[i].Key] || items[i].State == "resolved") && items[i].Kind != "passkey_removal_pending"
 		if !items[i].Read {
 			unread++
 		}

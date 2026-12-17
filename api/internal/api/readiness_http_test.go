@@ -357,7 +357,7 @@ func TestReadinessChecksAndFixes(t *testing.T) {
 	setPrograms(t, f.w, f.sc.host.ID, &listed)
 	ready, checks, _ = readinessOf(t, f.w, f.owner, project, "web", host)
 	c = findCheck(t, checks, "host_projects")
-	if ready || c.Status != "missing" || c.Message != "this host does not allow project proj; an org admin allows it on the host's Policy tab" ||
+	if ready || c.Status != "missing" || c.Message != "this host does not allow project proj; the host's root changes it in /etc/bot-agent/runner.toml" ||
 		c.Fix["action"] != "allow_project" || c.Fix["host_id"] != host || c.Fix["project"] != "proj" || c.Fix["managed"] != false {
 		t.Fatalf("project not listed %+v ready %v", c, ready)
 	}

@@ -125,6 +125,9 @@ type Mem struct {
 	agentUpgrades []store.AgentUpgrade
 	// alertSettings is host id → stored alert settings (api-v1 v1.49).
 	alertSettings map[uuid.UUID]store.HostAlertSettings
+	// passkeys and passkeyRemovals are api-v1 v1.81 (migration 0049); see passkeys.go.
+	passkeys        map[uuid.UUID]store.Passkey
+	passkeyRemovals map[uuid.UUID]store.PasskeyRemoval
 }
 
 type sessionRec struct {
@@ -177,6 +180,8 @@ func New() *Mem {
 		releaseServed:             map[string]time.Time{},
 		problems:                  map[uuid.UUID]store.Problem{},
 		alertSettings:             map[uuid.UUID]store.HostAlertSettings{},
+		passkeys:                  map[uuid.UUID]store.Passkey{},
+		passkeyRemovals:           map[uuid.UUID]store.PasskeyRemoval{},
 		byEmail:                   map[string]uuid.UUID{},
 		idents:                    map[uuid.UUID]store.Identity{},
 		bySubject:                 map[string]uuid.UUID{},
