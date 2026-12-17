@@ -1,6 +1,6 @@
 # Reveal a saved secret value again after a passkey check (api-v1 v1.81, migration 0049)
 
-Rev 2, 2026-12-17 (rev 1 the same day; rev 2 answers the security review on PR #166: M1, M2, L1 to L3; H1 is open, see "Open items"). DD `DEF-20261217-secrets-can-t-be-revealed-again-so-deplo-2j8w` (requirement, P2). Tier 3: new routes, a changed answer on two existing routes, a migration, a new sign-in factor and a user-visible flow. No agent-protocol change.
+Rev 3, 2026-12-17 (rev 1 the same day; rev 2 answers the security review on PR #166: M1, M2, L1 to L3; rev 3 settles H1 with Joe's choice, D9 and D10). DD `DEF-20261217-secrets-can-t-be-revealed-again-so-deplo-2j8w` (requirement, P2). Tier 3: new routes, a changed answer on two existing routes, a migration, a new sign-in factor and a user-visible flow. No agent-protocol change.
 
 Direction from Joe, 2026-12-17 (voice, answering the six questions put to him in the thread): "Yes, go as suggested. And who, I would say project owners and admins."; then "5 minutes per browse session", "all current secrets", agents and MCP never; then "Okay, go ahead … You can just go ahead for development. Then deployment." Section "Decisions" says which lines he answered and which this spec chose.
 
@@ -24,25 +24,26 @@ Expected: a project owner or admin can reveal a saved secret value again in the 
 | D6 | Every secret value stored now can be revealed: typed or generated, in an env set or in an entry's private keys. Retired values (v1.74), secret files and registry logins cannot. | Joe |
 | D7 | The show-once reveal of a just-generated value (`reveal_pending`) stays as it is, with no passkey. | Joe (default accepted) |
 | D8 | At most 30 reveals per person per 10 minutes. | Joe (default accepted) |
-| D9 | Adding a passkey: the first one needs a console session created (a Google sign-in completed) at most 10 minutes ago; a further one needs a current passkey check. Each add shows in the bell for 7 days and is audited. **Under revision: review finding H1, see Open item 1.** | Joe accepted the first-passkey rule; the rest is this spec |
-| D10 | Removing a passkey needs a current passkey check, or a console session created at most 10 minutes ago (the way back in when every passkey is lost). **Under revision: review finding H1, see Open item 1.** | this spec |
+| D9 | Adding a passkey. A further one needs a current passkey check. The first one on an account needs a **real re-login**: Google's ID token for this session carries `auth_time` at most 10 minutes old. Only the returned claim counts, never a request parameter and never the session's `created_at`. If Google does not report `auth_time` for our client (fallback mode, below), the first passkey needs only a console session. Each add shows in the bell for 7 days and is audited. | Joe, decision card 2026-12-17 04:30Z: "Real re-login, else 24h hold" |
+| D10 | Removing a passkey needs a current passkey check. Without one (every passkey lost): a real re-login as in D9 removes at once; in fallback mode the person asks to remove all their passkeys and that takes effect after 24 hours, with a bell notice in every session and Cancel from any console session. | Joe, same card |
 | D11 | The passkey code is built in Deploybot (`api/internal/passkey`); product-kit holds no sign-in code today. A Product Kit item is filed to lift it later. | this spec, see Open items |
 
 ## What the passkey does and does not protect
 
-- It is meant to stop a stolen session cookie, an unattended signed-in browser, and any script or agent holding the session from reading values: each needs the device's Face ID, fingerprint or screen lock. Rev 1's D9 and D10 do not yet deliver this for an unattended browser or a cookie stolen within 10 minutes of sign-in (review finding H1): a session's age is not a re-authentication, because the Google sign-in uses `prompt=select_account`. The code does not start until Open item 1 is settled.
-- An account with no passkey yet has no more protection than its session, until its owner adds one.
-- It does not stop someone who controls the person's Google account and a device: they can sign in fresh and add a passkey (D9, D10). The bell notice and the passkey event list (both read from audit rows, so they outlast a removed passkey) make that visible; nothing more is promised. A waiting period after a first passkey was considered and left out (it would block the ordinary first use, which is the feature's whole point on day one).
+- It stops a stolen session cookie, an unattended signed-in browser, and any script or agent holding the session from reading values: each needs the device's Face ID, fingerprint or screen lock, and none of them can swap the passkey for their own. Signing in again in a browser that is still signed in to Google is one click on the account list (`prompt=select_account`), so a new session proves nothing; replacing passkeys needs Google to say the person proved themselves again (D9, D10).
+- In fallback mode an unattended browser or stolen cookie can start the 24-hour removal. It cannot finish it unseen if the person opens the console within that day, and until it takes effect the old passkeys still guard every value.
+- An account with no passkey yet: with real re-login it is guarded from the first day (adding the first passkey needs the re-login). In fallback mode it has no more protection than its session until its owner adds one.
+- It does not stop someone who controls the person's Google account and a device: they can pass a real re-login and replace the passkeys (D9, D10). The bell notice and the passkey event list (both read from audit rows, so they outlast a removed passkey) make that visible; nothing more is promised. A waiting period after a first passkey was considered and left out (it would block the ordinary first use, which is the feature's whole point on day one).
 - A project owner or admin can already replace any secret and run a container that prints its env to an attacker-chosen place, so reveal does not widen what that role can reach; it makes reading direct and audited.
 
 ## API (api-v1 v1.81)
 
 All routes below are console session only: `delegatedDeny` for writes, `delegatedDenyRead` for the read, plus `requireConsole`. All answers are `Cache-Control: no-store` (as every JSON answer already is). The whole feature is off, with `unavailable` `passkeys need BOT_API_CONSOLE_ORIGIN`, when the console origin is not set: the WebAuthn relying-party id is that origin's host and the allowed origin is that origin exactly.
 
-1. **`GET /v1/me/passkeys`** → `200 {"passkeys":[{"id","name","created_at","last_used_at"}],"events":[{"at","action","name","ok"}],"checked_until":<RFC 3339>|null,"can_add":"now"|"check"|"sign_in"}`. `events` is the caller's own `passkey.add`, `passkey.remove` and failed `passkey.check` audit rows of the last 30 days, newest first, at most 20. `checked_until` is this session's passkey check expiry (D5). `can_add` says what an add needs now: nothing more, a passkey check, or a fresh sign-in (D9).
-2. **`POST /v1/me/passkeys/register/begin`** body `{"name"}` (1 to 40 characters, trimmed; default `Passkey`) → `200 {"options": <PublicKeyCredentialCreationOptions JSON>}`. Refused with `forbidden` `sign in again to add your first passkey` or `step_up_required` per D9. Options: resident key preferred, user verification required, attestation none, the user's existing credentials excluded. At most 10 passkeys per user (`conflict`).
+1. **`GET /v1/me/passkeys`** → `200 {"passkeys":[{"id","name","created_at","last_used_at"}],"events":[{"at","action","name","ok"}],"checked_until":<RFC 3339>|null,"can_add":"now"|"check"|"sign_in"}`. `events` is the caller's own `passkey.add`, `passkey.remove` and failed `passkey.check` audit rows of the last 30 days, newest first, at most 20. `checked_until` is this session's passkey check expiry (D5). `can_add` says what an add needs now: nothing more, a passkey check, or a real re-login (D9). The answer also carries `"removal":{"requested_at","effective_at"}|null` (fallback mode only).
+2. **`POST /v1/me/passkeys/register/begin`** body `{"name"}` (1 to 40 characters, trimmed; default `Passkey`) → `200 {"options": <PublicKeyCredentialCreationOptions JSON>}`. Refused with `forbidden` `sign in again with Google to add your first passkey` or `step_up_required` per D9. Options: resident key preferred, user verification required, attestation none, the user's existing credentials excluded. At most 10 passkeys per user (`conflict`).
 3. **`POST /v1/me/passkeys/register/finish`** body `{"credential": <the browser's answer>}` → `201 {"id","name","created_at"}`. The challenge is single use, bound to the session, and expires after 5 minutes. A finished registration also counts as a passkey check for this session; that is only as safe as the add rule (D9), so the two change together.
-4. **`DELETE /v1/me/passkeys/{id}`** → `204`. D10; another user's id is `not_found`.
+4. **`DELETE /v1/me/passkeys/{id}`** → `204` with a current passkey check or a real re-login (D10); otherwise `step_up_required`. Another user's id is `not_found`. Fallback mode adds **`POST /v1/me/passkeys/removal`** → `202 {"effective_at"}` (starts the 24-hour removal of all the caller's passkeys; a second call does not move the time) and **`DELETE /v1/me/passkeys/removal`** → `204` (cancels it; any console session of the person, no check needed, because cancelling only keeps the guard). A passkey check that succeeds during the hold does not cancel it; the person cancels it. When the time comes the sweep deletes the passkeys and the request, and audits `passkey.remove` for each with detail `held`.
 5. **`POST /v1/me/passkey-check/begin`** → `200 {"options": <PublicKeyCredentialRequestOptions JSON>}`, allowing only the user's credentials; no passkey → `conflict` `add a passkey first`.
 6. **`POST /v1/me/passkey-check/finish`** body `{"credential"}` → `200 {"checked_until"}`. Verifies origin, relying-party id, challenge, signature and the user-verified flag; a sign count that went backwards refuses and is audited. Failure → `forbidden` `the passkey check failed`.
 7. **Reveal again (amends v1.27 item 3 and the v1.33 private-key reveal).** `POST /v1/projects/{id}/env-sets/{set}/keys/{key}/reveal` and `POST /v1/projects/{id}/catalog/{name}/private-keys/{key}/reveal`:
@@ -55,6 +56,12 @@ All routes below are console session only: `delegatedDeny` for writes, `delegate
 10. **`POST /v1/me/sessions/signout-all`** → `204`. Deletes every console session of the caller, this one included, and with them their passkey checks and challenges. MCP and delegated sessions are not touched (they cannot reveal). Audited as `session.signout_all`.
 11. **New error code:** `step_up_required` (403). Additive; clients that do not know it treat it as a refusal.
 
+### Real re-login (D9, D10)
+
+- `GET /auth/signin` accepts `reauth=1`, which adds `max_age=0` to the Google authorization request. The console's "Sign in again with Google" link uses it and returns to the dialog it came from.
+- At the callback the API reads `auth_time` from the verified ID token. A session is *re-logged-in* while that time is at most 10 minutes old (and not more than 1 minute in the future). The time is kept in memory beside the passkey checks, keyed by session id, and dropped after 10 minutes; nothing is written to `app.sessions`. A token without the claim gives a session that is never re-logged-in.
+- **Mode, settled before any other code:** the build first confirms, against Deploybot's own Google client, whether the ID token carries `auth_time` when `max_age=0` is sent, and whether it then reflects a real password, passkey or phone-prompt step rather than the account list. If yes, Deploybot ships *re-login mode*: the removal routes and table below are not built. If no, it ships *fallback mode*: `reauth=1` is not built, the first passkey needs only a console session, and removal without a check is the 24-hour hold. The code PR states the mode with the evidence (the claim seen or its absence, never a token), and the spec gets a one-line rev note.
+
 ### Where state lives
 
 - Passkeys: table `app.passkeys` (below).
@@ -63,11 +70,11 @@ All routes below are console session only: `delegatedDeny` for writes, `delegate
 
 ### Audit
 
-`env_set.key_reveal` (existing action) gains detail `"again":true` and `"passkey":<passkey id>` on a reveal-again; the private-key reveal's action likewise. New actions: `passkey.add`, `passkey.remove`, `passkey.check` (detail `ok` true or false, and a failure reason from a closed list), `env_set.key_reveal_refused` (detail: set, key, reason `role`, `step_up` or `rate`). Passkey rows carry no project id, so the project and org audit pages do not show them; the person sees their own in the Passkeys section (item 1 `events`). Reveal rows carry the project. No detail holds a credential id, public key, challenge or value.
+`env_set.key_reveal` (existing action) gains detail `"again":true` and `"passkey":<passkey id>` on a reveal-again; the private-key reveal's action likewise. New actions: `passkey.add`, `passkey.remove`, `passkey.removal_requested` and `passkey.removal_cancelled` (fallback mode), `passkey.check` (detail `ok` true or false, and a failure reason from a closed list), `env_set.key_reveal_refused` (detail: set, key, reason `role`, `step_up` or `rate`). Passkey rows carry no project id, so the project and org audit pages do not show them; the person sees their own in the Passkeys section (item 1 `events`). Reveal rows carry the project. No detail holds a credential id, public key, challenge or value.
 
 ### Bell
 
-`GET /v1/me/notifications` gains kinds `passkey_added` and `passkey_removed`, one for each of the caller's `passkey.add` and `passkey.remove` audit rows of the last 7 days: "A passkey was added to your account (NAME, date). If this was not you, remove it and sign out everywhere." and "A passkey was removed from your account (NAME, date)." Each links to the Passkeys section, which has **Sign out everywhere** (item 10). They are read from the audit rows, not from `app.passkeys`, so removing the passkey does not remove the notice.
+`GET /v1/me/notifications` gains kinds `passkey_added` and `passkey_removed`, and in fallback mode `passkey_removal_pending` ("All your passkeys will be removed on DATE at TIME. If this was not you, cancel it." with Cancel; shown until it is cancelled or takes effect, and it cannot be marked read away), one for each of the caller's `passkey.add` and `passkey.remove` audit rows of the last 7 days: "A passkey was added to your account (NAME, date). If this was not you, remove it and sign out everywhere." and "A passkey was removed from your account (NAME, date)." Each links to the Passkeys section, which has **Sign out everywhere** (item 10). They are read from the audit rows, not from `app.passkeys`, so removing the passkey does not remove the notice.
 
 ## Migration 0049
 
@@ -93,11 +100,22 @@ GRANT SELECT, INSERT, DELETE ON app.passkeys TO deploybot_api;
 GRANT UPDATE (sign_count, backed_up, last_used_at) ON app.passkeys TO deploybot_api;
 ```
 
-A public key is not a secret, so it is stored plain. Down: `DROP TABLE app.passkeys;` and delete the `app.schema_migrations` row; people add their passkeys again after a later up. No older table changes, so the down-and-forget helpers do not change. The implementation checks how `app.users` rows are deleted today and keeps that path working.
+Fallback mode only, in the same migration:
+
+```sql
+CREATE TABLE app.passkey_removals (
+  user_id      uuid PRIMARY KEY REFERENCES app.users(id) ON DELETE CASCADE,
+  requested_at timestamptz NOT NULL,
+  effective_at timestamptz NOT NULL
+);
+GRANT SELECT, INSERT, DELETE ON app.passkey_removals TO deploybot_api;
+```
+
+The hold is in the database, not in memory, so a restart cannot shorten or lose it. A public key is not a secret, so it is stored plain. Down: `DROP TABLE app.passkey_removals;` (if created), `DROP TABLE app.passkeys;` and delete the `app.schema_migrations` row; people add their passkeys again after a later up. No older table changes, so the down-and-forget helpers do not change. The implementation checks how `app.users` rows are deleted today and keeps that path working.
 
 ## Store
 
-`store.Passkey`; `ListPasskeys(ctx, userID)`, `CreatePasskey(ctx, p)` (`ErrConflict` on a known credential id or the 11th), `DeletePasskey(ctx, userID, id)`, `TouchPasskey(ctx, id, signCount, backedUp, at)`; `ListUserAudit(ctx, userID, actions, since, limit)` for the bell and the event list; `DeleteConsoleSessions(ctx, userID)`; `ReadEnvSecret(ctx, projectID, set, key)` returning the sealed material of a secret key with a value without changing it (`ErrNotFound`, `ErrConflict` for plain or `needs_value`). Postgres and memstore, with parity tests and a test that runs them as `deploybot_api`.
+`store.Passkey`; `ListPasskeys(ctx, userID)`, `CreatePasskey(ctx, p)` (`ErrConflict` on a known credential id or the 11th), `DeletePasskey(ctx, userID, id)`, `TouchPasskey(ctx, id, signCount, backedUp, at)`; in fallback mode `RequestPasskeyRemoval`, `CancelPasskeyRemoval`, `DuePasskeyRemovals` (run by the existing hourly sweep and checked on each passkey read, so a due removal is never late by more than the read); `ListUserAudit(ctx, userID, actions, since, limit)` for the bell and the event list; `DeleteConsoleSessions(ctx, userID)`; `ReadEnvSecret(ctx, projectID, set, key)` returning the sealed material of a secret key with a value without changing it (`ErrNotFound`, `ErrConflict` for plain or `needs_value`). Postgres and memstore, with parity tests and a test that runs them as `deploybot_api`.
 
 ## Authorization
 
@@ -112,7 +130,7 @@ Known edge, stated in D2: an org owner or admin holds `CapMembers`, so they can 
 ## Console
 
 - **Env sets and an entry's private keys:** every secret key with `can_reveal` gets a "Show value" row action (in the row menu on a phone). It opens a dialog (a bottom sheet on a phone, per `docs/spec-console-phone.md`):
-  1. No passkey yet: "Showing a saved secret needs a passkey on this device (Face ID, fingerprint or screen lock)." with **Add a passkey**; when a fresh sign-in is needed, **Sign in again** returns to this dialog through the existing deep link.
+  1. No passkey yet: "Showing a saved secret needs a passkey on this device (Face ID, fingerprint or screen lock)." with **Add a passkey**; when a real re-login is needed, **Sign in again with Google** (`reauth=1`) returns to this dialog through the existing deep link.
   2. Passkey, no current check: **Confirm with passkey** runs the check.
   3. Checked: the value in a monospace box, masked until **Show**, with **Copy**. The dialog forgets the value when it closes and closes itself after 60 seconds. The value is held only in component state: never in the URL, a store, `localStorage` or a toast.
 - The row keeps "Reveal once" while `reveal_pending`, unchanged. The deep link `env.do=reveal` now focuses "Show value" for a key that is not pending. A link only focuses the action: no link, `reveal_url` included, opens the dialog or calls the reveal route without the person's tap, also while a check is current.
@@ -127,7 +145,7 @@ No tool reveals, checks or manages passkeys. `list_env_sets` gains `reveal_url` 
 
 ## Phone and computerless use
 
-Everything is a tap flow on the console origin in a phone browser. Platform passkeys sync through iCloud Keychain or Google Password Manager, so a replaced phone keeps working; with every passkey lost, D10 gets the person back in from any device with a fresh Google sign-in. Nothing needs a computer, a hardware key or a host step. The secrets key is unchanged: reveal uses the key the running API already holds, whether it came from the key file or, later, the KMS envelope.
+Everything is a tap flow on the console origin in a phone browser. Platform passkeys sync through iCloud Keychain or Google Password Manager, so a replaced phone keeps working; with every passkey lost, D10 gets the person back in from any device: at once after a real Google re-login, or after the 24-hour hold in fallback mode. Nothing needs a computer, a hardware key or a host step. The secrets key is unchanged: reveal uses the key the running API already holds, whether it came from the key file or, later, the KMS envelope.
 
 ## Contract diff
 
@@ -138,7 +156,9 @@ Everything is a tap flow on the console origin in a phone browser. Platform pass
 | Env key objects (console reads) | no `can_reveal` | `can_reveal` bool |
 | `/v1/me/passkeys…`, `/v1/me/passkey-check/…` | absent | items 1 to 6 |
 | `POST /v1/me/sessions/signout-all` | absent | item 10 |
-| `GET /v1/me/notifications` | kinds `release`, `host_update` | plus `passkey_added`, `passkey_removed` |
+| `GET /auth/signin` | no `reauth` | `reauth=1` asks Google for a re-login (re-login mode) |
+| `POST`, `DELETE /v1/me/passkeys/removal` | absent | item 4 (fallback mode) |
+| `GET /v1/me/notifications` | kinds `release`, `host_update` | plus `passkey_added`, `passkey_removed`, `passkey_removal_pending` (fallback mode) |
 | Error codes | | plus `step_up_required` |
 | MCP `list_env_sets` | `console_url` per secret key | plus `reveal_url` |
 | Redaction, agents, deploys | | unchanged |
@@ -146,8 +166,8 @@ Everything is a tap flow on the console origin in a phone browser. Platform pass
 ## Tests
 
 - Unit, API over memstore: reveal-again happy path for a typed and a generated secret, in a set and in private keys; refused without a check, after 5 minutes, with a check made on another session, for a viewer, for an org admin with no project role (D2), for `api_delegated` and MCP sessions, for a plain key and a `needs_value` key; the pending path unchanged; the 31st reveal in a window; each refusal's audit row; no audit detail or log line contains the value (a log-capture test with a marker value).
-- Passkeys, with the library's virtual authenticator or recorded fixtures: register and check round trips; wrong origin, wrong relying-party id, replayed or expired challenge, a challenge from another session, user verification missing, a sign count going backwards, another user's credential; first-passkey freshness (session 9 and 11 minutes old); add and remove rules; the 11th passkey; sign-out, expiry and sign out everywhere drop the check; the bell notice and the event list survive removing the passkey; a deep link with a current check shows no value without a tap.
-- `delegated_routes_test.go` lists the seven new routes.
+- Passkeys, with the library's virtual authenticator or recorded fixtures: register and check round trips; wrong origin, wrong relying-party id, replayed or expired challenge, a challenge from another session, user verification missing, a sign count going backwards, another user's credential; re-login mode: `auth_time` 9 and 11 minutes old, missing, in the future, a new session with an old `auth_time` (the account-list click) refused for a first passkey and for removal, `max_age` sent only as a request hint and never trusted; fallback mode: a removal request does not move on a second call, the passkeys work until it is due, it is cancellable from another session without a check, it survives a restart, it takes effect at 24 hours and not before, and its bell notice cannot be marked read away; add and remove rules; the 11th passkey; sign-out, expiry and sign out everywhere drop the check; the bell notice and the event list survive removing the passkey; a deep link with a current check shows no value without a tap.
+- `delegated_routes_test.go` lists the seven new routes (nine in fallback mode).
 - DB: `go test ./api/internal/db/ -run 'Passkey|EnvSecret'` with parity, the `deploybot_api` role test, and migration 0049 up, down, up.
 - Console: `pnpm check`, `pnpm test` (dialog states, the value never in the URL or storage, kit guard and components-reuse), and phone screenshots at 390x844 of each dialog state and the Passkeys section.
 - MCP: `reveal_url` present for a secret with a value, absent for a plain key, empty without the console origin.
@@ -164,7 +184,7 @@ Build in two PRs into `dev`: (1) API, store, migration and MCP field; (2) consol
 
 ## Open items
 
-1. **H1, open, Joe's choice (put to him in the review thread): what "a fresh sign-in" means in D9 and D10.** As written, a console session at most 10 minutes old is enough to remove every passkey and add a first one, and signing in again is one click in a browser that is still signed in to Google. Two ways to close it: (a) freshness from the ID token's `auth_time`, stored on the session at sign-in, with `max_age=0` on "Sign in again", only if Google returns that claim for this client (to be confirmed before code); (b) removing or replacing a passkey without a passkey check takes effect after a hold (for example 24 hours), announced in the bell and cancellable from any session, while a first passkey on an account stays immediate. D9, D10, API items 2 to 4 and the lost-passkey path are revised once Joe answers. No code before that.
+1. H1, settled: Joe chose "Real re-login, else 24h hold" on the decision card in the review thread (2026-12-17 04:30Z). D9, D10 and section "Real re-login" carry it. Which mode ships is a fact the build finds first, not a further decision.
 2. D2, org owners and admins: settled as written. Joe named project owners and admins; on the call the suggestion read to him included org owners and admins and he did not add them (the coordinator's account of the call, 2026-12-17). Widening it later is the existing owner-or-admin rule and one flipped test.
 3. D11: a Product Kit item for a shared passkey package (server check, console pieces) is filed when the code PR opens; Deploybot's copy is the one to lift.
 4. Out of scope, each a later item if wanted: authenticator codes, passkey sign-in, a reveal for secret files, emailing the person when a passkey is added (Deploybot sends no email today), a read-only "secrets manager" page across projects.
