@@ -17,7 +17,7 @@ Expected: a project owner or admin can reveal a saved secret value again in the 
 | # | Decision | Source |
 |---|---|---|
 | D1 | The check is a passkey (WebAuthn, user verification required). Google stays the only sign-in; a passkey never signs anyone in. No authenticator codes in this version. | Joe |
-| D2 | Who may reveal again: a project member with role owner or admin. An org owner or admin with no role in the project may not, although v1.24 lets them act as admin elsewhere. | Joe ("project owners and admins"); the org line is this spec's reading, see Open items |
+| D2 | Who may reveal again: a project member with role owner or admin. An org owner or admin with no role in the project may not, although v1.24 lets them act as admin elsewhere. | Joe ("project owners and admins"); org roles left out, see Open item 1 |
 | D3 | Agents and MCP never reveal. The routes refuse `api_delegated`; MCP only returns a console link. | Joe |
 | D4 | One value per reveal, one audit row per reveal. No reveal-all, no export. | Joe |
 | D5 | A passkey check lasts 5 minutes and belongs to the console session that made it. | Joe |
@@ -161,6 +161,6 @@ Build in two PRs into `dev`: (1) API, store, migration and MCP field; (2) consol
 
 ## Open items
 
-1. D2, org owners and admins: Joe named project owners and admins. This spec leaves out an org owner or admin who holds no role in the project. If Joe meant "whoever can act as admin on the project", the capability becomes the existing owner-or-admin rule and one test flips.
+1. D2, org owners and admins: settled as written. Joe named project owners and admins; on the call the suggestion read to him included org owners and admins and he did not add them (the coordinator's account of the call, 2026-12-17). Widening it later is the existing owner-or-admin rule and one flipped test.
 2. D11: a Product Kit item for a shared passkey package (server check, console pieces) is filed when the code PR opens; Deploybot's copy is the one to lift.
 3. Out of scope, each a later item if wanted: authenticator codes, passkey sign-in, a reveal for secret files, emailing the person when a passkey is added (Deploybot sends no email today), a read-only "secrets manager" page across projects.
