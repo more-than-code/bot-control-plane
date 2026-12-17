@@ -320,6 +320,7 @@ func (s *Server) handleConsoleSignOut(w http.ResponseWriter, r *http.Request) {
 			if err := s.Auth.SignOut(r.Context(), sess.ID); err != nil {
 				s.logErr(err)
 			}
+			s.forgetSessionChecks(sess.ID)
 		}
 	}
 	s.clearCookie(w, sessionCookie)

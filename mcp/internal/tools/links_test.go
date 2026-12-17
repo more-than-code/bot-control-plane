@@ -235,6 +235,19 @@ func TestEnvKeyLinks(t *testing.T) {
 	if keys[2].ConsoleURL != "" || keys[3].ConsoleURL != "" || keys[4].ConsoleURL != "" {
 		t.Fatalf("plain, placeholder or hand-entered secret got a link: %+v", keys)
 	}
+	// api-v1 v1.81: reveal_url on every secret key with a value, hand-entered too.
+	reveal := func(key string) string {
+		return base + "env.do=reveal&env.key=" + key + "&env.set=mos-dev-secrets&tab=settings#env-sets"
+	}
+	if keys[0].RevealURL != reveal("MOS_SEED_PASSWORD") || keys[1].RevealURL != reveal("NEW_TOKEN") || keys[4].RevealURL != reveal("ANTHROPIC_API_KEY") {
+		t.Fatalf("reveal_url %+v", keys)
+	}
+	if keys[2].RevealURL != "" || keys[3].RevealURL != "" {
+		t.Fatalf("plain key or placeholder got reveal_url: %+v", keys)
+	}
+	if sets[1].Keys[0].RevealURL != base+"tab=catalog&catalog.q=web" {
+		t.Fatalf("private reveal_url %q", sets[1].Keys[0].RevealURL)
+	}
 	if sets[1].Keys[0].ConsoleURL != base+"tab=catalog&catalog.q=web" {
 		t.Fatalf("private %q", sets[1].Keys[0].ConsoleURL)
 	}
@@ -246,7 +259,7 @@ func TestEnvKeyLinks(t *testing.T) {
 	plain := []envSetView{{Name: "s", Keys: []envSetKeyView{{Key: "K", IsSecret: true}}}}
 	withEnvLinks(linkClient(t, ""), lnProject, plain)
 	out, _ := json.Marshal(plain)
-	if strings.Contains(string(out), "console_url") {
+	if strings.Contains(string(out), "console_url") || strings.Contains(string(out), "reveal_url") {
 		t.Fatalf("%s", out)
 	}
 }

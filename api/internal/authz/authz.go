@@ -25,6 +25,10 @@ const (
 	// not name on their own. See NOTES.md.
 	CapHealthWrite = "health_write"
 	CapAuditRead   = "audit_read"
+	// CapSecretReveal is reveal-again of a saved secret value (api-v1
+	// v1.81, spec-secret-reveal D2): a project member with role owner or
+	// admin. An org owner or admin with no project role does not hold it.
+	CapSecretReveal = "secret_reveal"
 
 	RoleOwner  = "owner"
 	RoleAdmin  = "admin"
@@ -67,7 +71,7 @@ func Allows(role, capability string) bool {
 		return role == RoleOwner || role == RoleAdmin || role == RoleViewer
 	case CapRead, CapProbe:
 		return role == RoleOwner || role == RoleAdmin || role == RoleViewer
-	case CapJoinToken, CapMembers, CapHealthWrite, CapAuditRead, CapCatalogEdit:
+	case CapJoinToken, CapMembers, CapHealthWrite, CapAuditRead, CapCatalogEdit, CapSecretReveal:
 		return role == RoleOwner || role == RoleAdmin
 	case CapProjectWrite:
 		return role == RoleOwner
@@ -87,6 +91,10 @@ func orgAdminRole(orgRole string) bool {
 func AllowsProject(f ProjectFacts, capability string) bool {
 	if !f.Found {
 		return false
+	}
+	if capability == CapSecretReveal {
+		// D2: the project role only; the org rule below does not extend it.
+		return f.MemberRole != "" && Allows(f.MemberRole, capability)
 	}
 	if f.MemberRole != "" && Allows(f.MemberRole, capability) {
 		return true
@@ -115,6 +123,7 @@ func AllCapabilities() []string {
 		CapCatalogEdit,
 		CapHealthWrite,
 		CapAuditRead,
+		CapSecretReveal,
 	}
 }
 

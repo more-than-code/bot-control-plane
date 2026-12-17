@@ -80,6 +80,19 @@ const (
 	ActionEnvSetKeyDelete          = "env_set.key_delete"
 	ActionEnvSetKeySecret          = "env_set.key_secret"
 	ActionEnvSetKeyReveal          = "env_set.key_reveal"
+	// ActionEnvSetKeyRevealRefused is a refused reveal-again (api-v1
+	// v1.81): detail set, key and reason role, step_up or rate.
+	ActionEnvSetKeyRevealRefused = "env_set.key_reveal_refused"
+	// Passkeys (api-v1 v1.81). The rows carry no project or org; the person
+	// reads their own in the Passkeys section and the bell. Detail names
+	// the passkey id and name, never a credential id, key or challenge.
+	ActionPasskeyAdd              = "passkey.add"
+	ActionPasskeyRemove           = "passkey.remove"
+	ActionPasskeyCheck            = "passkey.check"
+	ActionPasskeyRemovalRequested = "passkey.removal_requested"
+	ActionPasskeyRemovalCancelled = "passkey.removal_cancelled"
+	// ActionSessionSignOutAll is Sign out everywhere (api-v1 v1.81).
+	ActionSessionSignOutAll = "session.signout_all"
 	// ActionEnvSetKeyRegenerate replaces a secret value with a generated
 	// one (api-v1 v1.54); detail set, key, kind and used_by, never a value.
 	ActionEnvSetKeyRegenerate     = "env_set.key_regenerate"

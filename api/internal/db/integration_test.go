@@ -131,6 +131,8 @@ TRUNCATE TABLE
     app.enroll_requests,
     app.setup_requests,
     app.env_retired_values,
+    app.passkeys,
+    app.passkey_removals,
     app.hosts,
     app.project_members,
     app.sessions,

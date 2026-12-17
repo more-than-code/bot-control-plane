@@ -180,7 +180,7 @@ const listEnvSetsSchema = `{
 func registerListEnvSets(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "list_env_sets",
-		Description: "List a project's env sets as key names and flags: is_secret, needs_value (a placeholder still without a value: call request_env_value so the person enters it; a deploy that uses it is refused), and reveal_pending (a generated value the user has not viewed yet). Each set has used_by, the catalog entries that name it in env_sets or secret_env. A set named @<entry> with an entry field is that entry's private set: secrets only it uses, named in its secret_env as @<entry>.KEY; change them through the entry (update_catalog_entry, request_env_value with entry). Never returns a value or a preview, even for plain keys. Each secret key with a value has console_url: the console button that shows a pending generated value once, or, for a value Deploybot generated (generated true), the Regenerate button that makes a new one. Nothing redeploys: running copies keep the old value until each entry in used_by is deployed again, and a value also set elsewhere (a database user, a first-start setting) must be changed there too. A secret the person entered by hand (generated false) has no Regenerate: they paste a new value with Edit in the console. Revealing and regenerating are the person's steps; there is no tool for them. " + linkRule + " Needs project owner or admin. Reads stored API data. Does not contact any host.",
+		Description: "List a project's env sets as key names and flags: is_secret, needs_value (a placeholder still without a value: call request_env_value so the person enters it; a deploy that uses it is refused), and reveal_pending (a generated value the user has not viewed yet). Each set has used_by, the catalog entries that name it in env_sets or secret_env. A set named @<entry> with an entry field is that entry's private set: secrets only it uses, named in its secret_env as @<entry>.KEY; change them through the entry (update_catalog_entry, request_env_value with entry). Never returns a value or a preview, even for plain keys. Each secret key with a value has console_url: the console button that shows a pending generated value once, or, for a value Deploybot generated (generated true), the Regenerate button that makes a new one. Nothing redeploys: running copies keep the old value until each entry in used_by is deployed again, and a value also set elsewhere (a database user, a first-start setting) must be changed there too. A secret the person entered by hand (generated false) has no Regenerate: they paste a new value with Edit in the console. Each secret key with a value also has reveal_url: the console's Show value button, where a project owner or admin copies the saved value out after a passkey check (for example to paste it into another platform); send it when the person needs the value. The value is shown only to the person, never to an agent. Revealing and regenerating are the person's steps; there is no tool for them. " + linkRule + " Needs project owner or admin. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listEnvSetsSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -273,10 +273,15 @@ type envSetKeyView struct {
 	// secret has none: the person pastes a new one with Edit. The agent
 	// never reveals or regenerates.
 	ConsoleURL string `json:"console_url,omitempty"`
+	// RevealURL (api-v1 v1.81) is set on every secret key with a value: the
+	// console row's Show value button, where the person, after a passkey
+	// check, copies the value out. A private key links to its entry. The
+	// link only focuses the button; the agent never sees the value.
+	RevealURL string `json:"reveal_url,omitempty"`
 }
 
-// withEnvLinks sets console_url on each secret key with a value. A private
-// set's key links to its entry, where the private keys are.
+// withEnvLinks sets console_url and reveal_url on each secret key with a
+// value. A private set's key links to its entry, where the private keys are.
 func withEnvLinks(api *apiclient.Client, projectID string, sets []envSetView) {
 	for i := range sets {
 		for j := range sets[i].Keys {
@@ -286,8 +291,10 @@ func withEnvLinks(api *apiclient.Client, projectID string, sets []envSetView) {
 			}
 			if sets[i].Entry != "" {
 				k.ConsoleURL = entryURL(api, projectID, sets[i].Entry)
+				k.RevealURL = k.ConsoleURL
 				continue
 			}
+			k.RevealURL = envKeyURL(api, projectID, sets[i].Name, k.Key, true)
 			if !k.RevealPending && !k.Generated {
 				// v1.56: no Regenerate for a hand-entered value.
 				continue
