@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The host page shows each section once: Alerts on Overview, and Edge and Access on the Policy tab (Manage access opens it), so Processes and Config files show only their own content.
 - Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
 
 ## v0.2.58 — 2026-12-15
