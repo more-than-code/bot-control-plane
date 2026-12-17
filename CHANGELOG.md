@@ -8,6 +8,7 @@
 - Agents can read an organization's domains with `list_domains`: each domain's state, the exact DNS TXT record to add, its project assignments and the next step, so setting up a site no longer needs the console open in a browser. Adding, verifying and assigning a domain stay yours, in the console.
 - The host page shows each section once: Alerts on Overview, and Edge and Access on the Policy tab (Manage access opens it), so Processes and Config files show only their own content.
 - Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
+- check_readiness now catches a host whose bot-agent is too old for an entry that restarts on unhealthy without its own health check, and offers upgrade_agent, instead of saying ready and then refusing the deploy. Host policy steps now name only the one that works on that host: the Policy tab when the console manages it, otherwise the runner.toml lines.
 
 ## v0.2.58 — 2026-12-15
 - The console now uses the shared product-kit parts, including a new Allow access card for agents that shows who is asking and warns about an unverified app. The MCP request log line now uses product-kit's format, with `route=/mcp`.

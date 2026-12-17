@@ -831,10 +831,10 @@ func (s *Server) checkRoutes(ctx context.Context, rd readiness, host *store.Host
 			// api-v1 v1.51: on a console-managed host an org admin allows
 			// the edge on the host's Policy tab.
 			if h.Programs != nil && h.Programs.ConsolePolicy {
-				warn(fmt.Sprintf("the edge is not allowed on %s; an org admin turns it on on the host's Policy tab", h.Name), readyFix{Action: fixAllowEdge, HostID: idPtr(h.ID)})
+				warn(fmt.Sprintf("the edge is not allowed on %s; an org admin turns it on on the host's Policy tab", h.Name), readyFix{Action: fixAllowEdge, HostID: idPtr(h.ID), Managed: hostManaged(h)})
 				return nil
 			}
-			warn(fmt.Sprintf("the edge is not available on %s: %s", h.Name, msgEdgeUnavailable), readyFix{Action: fixAllowEdge, HostID: idPtr(h.ID)})
+			warn(fmt.Sprintf("the edge is not available on %s: %s", h.Name, msgEdgeUnavailable), readyFix{Action: fixAllowEdge, HostID: idPtr(h.ID), Managed: hostManaged(h)})
 			return nil
 		}
 		edge, err := s.Store.GetHostEdge(ctx, id)
