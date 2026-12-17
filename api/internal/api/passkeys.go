@@ -661,14 +661,14 @@ func (s *Server) passkeyNotices(ctx context.Context, userID uuid.UUID) (pinned, 
 				Key: "passkey:" + row.ID, Kind: "passkey_added",
 				Title:  "A passkey was added to your account (" + d.Name + ", " + day + ")",
 				Detail: "If this was not you, remove it and sign out everywhere.",
-				Href:   "/account#passkeys", At: row.At.UTC(),
+				Href:   "/account/passkeys", At: row.At.UTC(),
 			})
 		case audit.ActionPasskeyRemove:
 			rest = append(rest, notification{
 				Key: "passkey:" + row.ID, Kind: "passkey_removed",
 				Title:  "A passkey was removed from your account (" + d.Name + ", " + day + ")",
 				Detail: "If this was not you, sign out everywhere.",
-				Href:   "/account#passkeys", At: row.At.UTC(),
+				Href:   "/account/passkeys", At: row.At.UTC(),
 			})
 		}
 	}
@@ -683,7 +683,7 @@ func (s *Server) passkeyNotices(ctx context.Context, userID uuid.UUID) (pinned, 
 		Key: "passkey_removal:" + strconv.FormatInt(rm.RequestedAt.Unix(), 10), Kind: "passkey_removal_pending",
 		Title:  "All your passkeys will be removed on " + rm.EffectiveAt.UTC().Format("2 Jan 2006 at 15:04 UTC"),
 		Detail: "If this was not you, cancel it.",
-		Href:   "/account#passkeys", At: rm.RequestedAt.UTC(),
+		Href:   "/account/passkeys", At: rm.RequestedAt.UTC(),
 	}}
 	return pinned, rest, nil
 }
