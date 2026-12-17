@@ -21,6 +21,12 @@ func (m *Mem) CreateValueRequest(_ context.Context, hash []byte, in store.ValueR
 	if err := catalog.ValidateEnvKey(in.Key); err != nil {
 		return store.ErrInvalid
 	}
+	if in.Generate != nil {
+		if in.Generate.Validate() != nil {
+			return store.ErrInvalid
+		}
+		in.Generate = copyGenerate(in.Generate)
+	}
 	if !m.projectAliveLocked(in.ProjectID) {
 		return store.ErrNotFound
 	}
@@ -63,6 +69,7 @@ func (m *Mem) GetValueRequest(_ context.Context, hash []byte) (store.ValueReques
 	if !ok {
 		return store.ValueRequest{}, store.ErrNotFound
 	}
+	r.Generate = copyGenerate(r.Generate)
 	return r, nil
 }
 
@@ -187,4 +194,18 @@ func (m *Mem) keyOpenLocked(projectID uuid.UUID, set, key string) (int, error) {
 		return i, nil
 	}
 	return -1, nil
+}
+
+// copyGenerate is g with its own length, so a caller never shares the
+// stored request's pointers.
+func copyGenerate(g *catalog.Generate) *catalog.Generate {
+	if g == nil {
+		return nil
+	}
+	out := catalog.Generate{Kind: g.Kind}
+	if g.Length != nil {
+		n := *g.Length
+		out.Length = &n
+	}
+	return &out
 }

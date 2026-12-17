@@ -79,6 +79,31 @@ describe('value request fill page', () => {
 		assert.equal(withoutValue(`bad ${SECRET} here`, SECRET), 'bad [redacted] here');
 	});
 
+	// api-v1 v1.78 (DD 3qbu): a request for a generated value opens on Generate with the agent's kind.
+	test('a generated value request opens on Generate', async () => {
+		assert.equal(parseFillRequest(page(), ID)?.generate, null);
+		assert.deepEqual(parseFillRequest(page({ generate: { kind: 'hex', length: null } }), ID)?.generate, { kind: 'hex' });
+		assert.deepEqual(parseFillRequest(page({ generate: { kind: 'password', length: 24 } }), ID)?.generate, { kind: 'password', length: 24 });
+		for (const bad of [{ kind: 'uuid' }, { kind: 'hex', length: 20 }, { kind: 'password', length: 8 }, 'hex', [], null]) {
+			assert.equal(parseFillRequest(page({ generate: bad }), ID)?.generate, null, JSON.stringify(bad));
+		}
+		assert.deepEqual(fillBody('generate', '', 'password', '24'), { ok: true, body: { generate: { kind: 'password', length: 24 } } });
+		assert.deepEqual(fillBody('generate', '', 'password', '99'), { ok: true, body: { generate: { kind: 'password', length: 32 } } });
+
+		installFetch(() => envelope(page({ generate: { kind: 'base64url', length: null } })));
+		const html = htmlOf(data(await load(fillEvent() as never)));
+		assert.match(html, new RegExp(FILL_TEXT.generateAsked.replace('.', '\\.')));
+		assert.match(html, /data-generate-kind[^>]*>Base64url, 43 characters</);
+		assert.match(html, /Other kinds/);
+		assert.match(html, /<input[^>]*name="kind"[^>]*value="base64url"|<input[^>]*value="base64url"[^>]*name="kind"/);
+		assert.equal(/id="fill-value"/.test(html), false);
+
+		installFetch(() => envelope(page()));
+		const typed = htmlOf(data(await load(fillEvent() as never)));
+		assert.match(typed, /id="fill-value"/);
+		assert.equal(typed.includes('Other kinds'), false);
+	});
+
 	test('signed out goes to sign-in and back to the same page', async () => {
 		const calls = installFetch(() => assert.fail('no API call when signed out'));
 		await assert.rejects(

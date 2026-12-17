@@ -28,6 +28,9 @@ type valueRequestView struct {
 	State     string    `json:"state"`
 	ExpiresAt time.Time `json:"expires_at"`
 	CreatedAt time.Time `json:"created_at"`
+	// Generate is the kind the fill page opens on (api-v1 v1.78), null
+	// when the request did not ask for a generated value.
+	Generate *catalog.Generate `json:"generate"`
 }
 
 func viewValueRequest(id string, req store.ValueRequest, at time.Time) valueRequestView {
@@ -39,6 +42,7 @@ func viewValueRequest(id string, req store.ValueRequest, at time.Time) valueRequ
 		State:     req.StateAt(at),
 		ExpiresAt: req.ExpiresAt.UTC(),
 		CreatedAt: req.CreatedAt.UTC(),
+		Generate:  req.Generate,
 	}
 }
 
@@ -83,7 +87,14 @@ func (s *Server) handleValueRequestCreate(w http.ResponseWriter, r *http.Request
 type valueRequestBody struct {
 	Key    string  `json:"key"`
 	Reason *string `json:"reason"`
+	// Generate asks the fill page to open on Generate (api-v1 v1.78).
+	// {} is the default kind hex.
+	Generate *catalog.Generate `json:"generate"`
 }
+
+// defaultRequestKind is the kind of "generate": {} (api-v1 v1.78): 64 hex
+// characters, which webhook and signing-secret consumers accept.
+const defaultRequestKind = catalog.GenHex
 
 // handleEntryValueRequestCreate is api-v1 v1.33 item 6: a value request for
 // a key of the entry's private set "@<entry>". The key must be one the
@@ -137,6 +148,15 @@ func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p pr
 		writeCode(w, "bad_request", msgReason)
 		return
 	}
+	if gen := body.Generate; gen != nil {
+		if gen.Kind == "" && gen.Length == nil {
+			gen.Kind = defaultRequestKind
+		}
+		if err := gen.Validate(); err != nil {
+			s.writeField(w, err)
+			return
+		}
+	}
 	// A secret key with a value may be replaced (api-v1 v1.33 item 3); a
 	// plain key with a value is changed with update_env_set.
 	for _, k := range set.Keys {
@@ -169,6 +189,7 @@ func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p pr
 		RequestMeta: store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: reason, CreatedAt: now, ExpiresAt: expires},
 		Set:         name,
 		Key:         body.Key,
+		Generate:    body.Generate,
 	})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -184,10 +205,14 @@ func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p pr
 		s.writeErr(w, err, false)
 		return
 	}
+	detail := map[string]any{"set": name, "key": body.Key, "request": auditRequestRef(hash)}
+	if body.Generate != nil {
+		detail["generate"] = body.Generate.Kind
+	}
 	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{
 		ProjectID: idPtr(id),
 		Action:    audit.ActionEnvSetValueRequested,
-		Detail:    map[string]any{"set": name, "key": body.Key, "request": auditRequestRef(hash)},
+		Detail:    detail,
 	})
 	writeOK(w, http.StatusCreated, map[string]any{
 		"request_id": plain,

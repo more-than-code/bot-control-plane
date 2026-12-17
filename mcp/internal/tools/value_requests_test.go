@@ -437,3 +437,52 @@ func TestRequestEnvValueLegacyStateNeedsOrigin(t *testing.T) {
 		t.Fatalf("legacy state read without a console origin: %v %d calls", res.IsError, len(seen()))
 	}
 }
+
+// TestRequestEnvValueGenerate is api-v1 v1.78 (DD 3qbu): generate is sent
+// as given ({} for the default kind), the summary says the page opens on
+// Generate, and a bad kind or length never reaches the API.
+func TestRequestEnvValueGenerate(t *testing.T) {
+	cs, seen := vrSession(t, nil, createdReply)
+	for _, tc := range []struct {
+		gen      map[string]any
+		wantBody string
+		kind     string
+	}{
+		{map[string]any{}, `{}`, "hex"},
+		{map[string]any{"kind": "password", "length": 24}, `{"kind":"password","length":24}`, "password"},
+	} {
+		args := map[string]any{"project_id": vrProject, "set": "services", "key": "HOOK_SECRET", "generate": tc.gen}
+		res, text, _ := callVR(t, cs, "request_env_value", args)
+		if res.IsError {
+			t.Fatalf("error %s", text)
+		}
+		calls := seen()
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(calls[len(calls)-1].Body), &body); err != nil || string(body["generate"]) != tc.wantBody {
+			t.Fatalf("body %s", calls[len(calls)-1].Body)
+		}
+		if !strings.HasPrefix(text, vrURL+"\n") || !strings.Contains(text, "The page opens on Generate (kind "+tc.kind+")") {
+			t.Fatalf("text %s", text)
+		}
+	}
+	before := len(seen())
+	for name, gen := range map[string]map[string]any{
+		"kind":       {"kind": "uuid"},
+		"hex length": {"kind": "hex", "length": 20},
+		"short":      {"kind": "password", "length": 8},
+		"extra":      {"kind": "hex", "value": "x"},
+	} {
+		res, text, _ := callVR(t, cs, "request_env_value", map[string]any{"project_id": vrProject, "set": "services", "key": "K", "generate": gen})
+		if !res.IsError || !strings.HasPrefix(text, "bad_request") {
+			t.Fatalf("%s: %v %s", name, res.IsError, text)
+		}
+	}
+	if len(seen()) != before {
+		t.Fatal("a bad generate reached the API")
+	}
+	// Without generate, the summary says nothing about Generate.
+	_, text, _ := callVR(t, cs, "request_env_value", vrArgs)
+	if strings.Contains(text, "opens on Generate") {
+		t.Fatalf("text %s", text)
+	}
+}

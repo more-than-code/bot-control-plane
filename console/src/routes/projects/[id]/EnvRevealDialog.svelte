@@ -24,7 +24,8 @@
 		setName,
 		revealKey,
 		action,
-		onClose
+		onClose,
+		note = ''
 	}: {
 		setName: string;
 		/** The key to show once, or null when the dialog is closed. */
@@ -33,6 +34,8 @@
 		action: string;
 		/** Called with the key when the dialog closes; the caller moves focus and reloads. */
 		onClose: (key: string) => void;
+		/** A line after the show-once note, such as the fill page's copy hint (api-v1 v1.78). */
+		note?: string;
 	} = $props();
 
 	const FETCH_TIMEOUT_MS = 45_000;
@@ -127,7 +130,7 @@
 		{#if frame.status !== 'closed'}
 			<Dialog.Header class="pr-8">
 				<Dialog.Title class="break-all">Value of {frame.key}</Dialog.Title>
-				<Dialog.Description>{REVEAL_ONCE_NOTE}</Dialog.Description>
+				<Dialog.Description>{note === '' ? REVEAL_ONCE_NOTE : `${REVEAL_ONCE_NOTE} ${note}`}</Dialog.Description>
 			</Dialog.Header>
 			<p class={frame.status === 'loading' ? 'text-muted-foreground text-sm' : 'sr-only'} role="status" aria-live="polite">{liveText}</p>
 			{#if frame.status === 'shown'}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -23,8 +23,12 @@
 
 	let { data, form } = $props();
 
-	let source = $state<FillSource>('value');
-	let kind = $state<GenerateKind>('password');
+	// api-v1 v1.78: a request that asks for a generated value opens on Generate with the agent's kind.
+	const asked = untrack(() => data.request?.generate ?? null);
+	let source = $state<FillSource>(asked ? 'generate' : 'value');
+	let kind = $state<GenerateKind>(asked?.kind ?? 'password');
+	// The agent's password length holds only while its kind is kept.
+	const askedLength = $derived(asked?.length != null && kind === asked.kind ? asked.length : undefined);
 	let shown = $state(false);
 	// Pasted or dropped text with line breaks: stopped before it reaches the field, so nothing broken is posted (api-v1 v1.39 item 3).
 	let lineBreak = $state(false);
@@ -128,6 +132,9 @@
 {#if showForm && request}
 	<form method="POST" action="?/save" class="mt-6 grid max-w-xl gap-4" use:enhance>
 		<p class="text-muted-foreground text-sm">{FILL_TEXT.safety}</p>
+		{#if asked}
+			<p class="text-sm" data-generate-asked>{FILL_TEXT.generateAsked}</p>
+		{/if}
 		{#if replacing}
 			<p class="text-sm font-medium" data-replace-note>{FILL_TEXT.replaceNote}</p>
 		{/if}
@@ -139,9 +146,14 @@
 			{onSource}
 			onKind={(next) => (kind = next)}
 			typeLabel="Type or paste"
+			kindAdvanced={asked != null}
+			passwordLength={askedLength}
 		/>
 		{#if source === 'generate'}
 			<Input type="hidden" name="kind" value={kind} />
+			{#if askedLength != null}
+				<Input type="hidden" name="length" value={String(askedLength)} />
+			{/if}
 		{:else}
 			<div class="grid gap-1.5">
 				<Label for="fill-value">New value for {request.key}</Label>
@@ -188,5 +200,5 @@
 {/if}
 
 {#if request && generated}
-	<EnvRevealDialog setName={request.set} {revealKey} action="?/reveal" onClose={afterReveal} />
+	<EnvRevealDialog setName={request.set} {revealKey} action="?/reveal" onClose={afterReveal} note={FILL_TEXT.copyOnce} />
 {/if}

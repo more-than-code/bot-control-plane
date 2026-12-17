@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
@@ -113,6 +114,9 @@ func TestValueRequestsMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0047 changes this table: take it down first and forget it, so
+	// Migrate applies 0018 and then 0047 again.
+	dropValueRequestGenerate(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0018_env_value_requests.down.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +179,7 @@ func restoreValueRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.env_value_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '0018_env_value_requests.sql'`); err != nil {
+	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('0018_env_value_requests.sql', '`+generateMigration+`')`); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)
@@ -545,6 +549,14 @@ func TestValueRequestsAsAPIRole(t *testing.T) {
 			t.Fatalf("create %s as deploybot_api: %v", key, err)
 		}
 		return hash
+	}
+	// api-v1 v1.78: the generate columns are written and read as deploybot_api.
+	_, genHash, _ := secret.NewToken()
+	if err := api.CreateValueRequest(ctx, genHash, store.ValueRequest{RequestMeta: store.RequestMeta{UserID: owner.ID, ProjectID: home.ID, CreatedAt: at, ExpiresAt: at.Add(store.RequestTTL)}, Set: "svc", Key: "HOOK_SECRET", Generate: &catalog.Generate{Kind: catalog.GenHex}}); err != nil {
+		t.Fatalf("create with generate as deploybot_api: %v", err)
+	}
+	if got, err := api.GetValueRequest(ctx, genHash); err != nil || got.Generate == nil || got.Generate.Kind != catalog.GenHex {
+		t.Fatalf("read generate as deploybot_api: %+v %v", got.Generate, err)
 	}
 	first := create("TOKEN", at)
 	second := create("TOKEN", at) // replaces first: UPDATE expires_at
