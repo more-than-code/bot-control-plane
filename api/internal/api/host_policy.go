@@ -326,6 +326,23 @@ func (s *Server) handleHostPolicyApply(w http.ResponseWriter, r *http.Request) {
 			write(w, statusFor(code), code, ans[1], map[string]string{"reason": ce.Agent})
 			return
 		}
+		if errors.As(err, &ce) && !ce.MaybeSent && !ce.FromResult && (ce.Code == "unavailable" || ce.Code == "bad_request") {
+			// The frame was never written (the host went away before the
+			// send, or the frame was too large), so nothing reached the
+			// host: drop the run instead of blocking the host until it
+			// settles as rolled_back or unknown (DD v81z).
+			s.hostPolicies.drop(host.ID, run)
+			code, msg := ce.Code, ce.Msg
+			if code == "unavailable" {
+				code, msg = "host_offline", host.Name+" is offline"
+			}
+			audRow.Decision = audit.DecisionDenied
+			audRow.ErrorCode = &code
+			audRow.Detail["reason"] = "not_sent"
+			s.auditOK(ctx, p, audRow)
+			writeCode(w, code, msg)
+			return
+		}
 		// No answer: the host may have staged it. The run stays and settles
 		// from the next hello like an accepted one, with no new hash known,
 		// so it ends rolled_back or unknown.

@@ -136,8 +136,8 @@ describe('the kit table', () => {
 		assert.match(first, /href="\/orgs\/org-1">Acme<\/a>/);
 		assert.match(first, /owner \(org\)/);
 		assert.match(first, /1–25 of 30/);
-		// Links stay 44 px tall to tap when the rows stack.
-		assert.match(first, /class="[^"]*max-sm:min-h-11[^"]*" href="\/projects\//);
+		// Links stay 44 px tall to tap when the rows stack: the kit's stacked cell gives its links min-h-11 (DD 4rj6).
+		assert.match(first, /max-sm:\[&(?:amp;)?_a:not\(\[data-slot=badge\]\)\]:min-h-11/);
 		setPageUrl('http://console.example/projects?projects.page=2');
 		const second = render(ProjectsPage, { props: { data, form: null } as never }).body;
 		assert.match(second, /26–30 of 30/);
@@ -214,7 +214,7 @@ describe('stacked rows on the kit table', () => {
 		const kinds = stackKinds(PROCESS_COLUMNS);
 		assert.equal(PROCESS_COLUMNS[kinds.indexOf('title')]?.label, 'Process');
 		assert.equal(kinds[0], 'field');
-		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: 'Process', phoneTitle: true[,}]/);
+		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: 'Process', phoneTitle: true\s*[,}]/);
 	});
 
 	test('env set keys are a stacked kit table with a Sort button: Key the title, Actions last, Key and Kind sortable', () => {

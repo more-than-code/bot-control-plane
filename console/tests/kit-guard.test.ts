@@ -1,8 +1,29 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
 
 test('no local copies of kit components, no colour literals (kit guard)', () => {
 	const violations = checkKitGuard({ root: new URL('..', import.meta.url) });
 	assert.deepEqual(violations, [], formatViolations(violations));
+});
+
+test('the console uses the kit textarea and has no table stand-ins left (DD 4rj6)', () => {
+	assert.equal(existsSync(new URL('../src/lib/components/Textarea.svelte', import.meta.url)), false);
+	const cells = readFileSync(new URL('../src/lib/table-cells.ts', import.meta.url), 'utf8');
+	assert.doesNotMatch(cells, /CELL_UNCUT|max-sm:/);
+});
+
+test('every kit Textarea keeps its rows height instead of growing with its content (DD 4rj6)', async () => {
+	const { readdirSync } = await import('node:fs');
+	const root = new URL('../src/', import.meta.url);
+	const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith('.svelte'));
+	let seen = 0;
+	for (const file of files) {
+		for (const tag of readFileSync(new URL(file, root), 'utf8').match(/<Textarea\b[\s\S]*?\/>/g) ?? []) {
+			seen++;
+			assert.match(tag, /field-sizing-fixed/, `${file}: ${tag.slice(0, 60)}`);
+		}
+	}
+	assert.ok(seen >= 9, `found ${seen} Textarea uses`);
 });

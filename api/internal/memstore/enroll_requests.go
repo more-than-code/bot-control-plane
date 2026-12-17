@@ -46,8 +46,9 @@ func (m *Mem) CountEnrollRequests(_ context.Context, addr string, since, now tim
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var fromAddr, pending int
+	group := store.EnrollRateGroup(addr)
 	for _, r := range m.enrollRequests {
-		if r.RemoteAddr == addr && !r.CreatedAt.Before(since) {
+		if !r.CreatedAt.Before(since) && store.EnrollRateGroup(r.RemoteAddr) == group {
 			fromAddr++
 		}
 		if r.Status == store.EnrollPending && r.ExpiresAt.After(now) {

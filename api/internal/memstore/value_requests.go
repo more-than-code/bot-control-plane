@@ -103,7 +103,7 @@ func (m *Mem) FillValueRequest(_ context.Context, hash []byte, userID uuid.UUID,
 	} else {
 		values[idx] = row
 	}
-	m.envValues[id] = values
+	m.setEnvValuesLocked(req.ProjectID, req.Set, values, at)
 	set.UpdatedAt = at
 	set.UpdatedBy = userID
 	m.envSets[id] = set

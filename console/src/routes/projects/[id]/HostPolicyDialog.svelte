@@ -24,6 +24,9 @@
 		hostName?: string | null;
 	} = $props();
 
+	// bot-agent reads runner.toml only at start (bot-agent docs/install.md), so the root checks the file and restarts it.
+	const RESTART_COMMANDS = 'sudo bot-agent policy check /etc/bot-agent/runner.toml\nsudo systemctl restart bot-agent';
+
 	let open = $state(false);
 	let snippet = $state<HostPolicySnippet | null>(null);
 	let message = $state<string | null>(null);
@@ -63,8 +66,11 @@
 			{:else if snippet == null}
 				<p class="text-muted-foreground text-sm">Loading…</p>
 			{:else}
-				<p class="text-sm">Add to the lists in /etc/bot-agent/runner.toml, keeping what is there, then restart bot-agent:</p>
+				<p class="text-sm">Add to the lists in /etc/bot-agent/runner.toml, keeping what is there:</p>
 				<CommandBlock command={snippet.toml} label="Copy runner.toml lines" ariaLabel="runner.toml lines" />
+				<p class="text-sm">Then check the file and restart the agent, which reads it only when it starts:</p>
+				<CommandBlock command={RESTART_COMMANDS} label="Copy check and restart commands" ariaLabel="Check and restart commands" />
+				<p class="text-sm">Then press Check readiness again (the refresh icon under Readiness).</p>
 				<p class="text-sm">Or, on a host with no policy yet:</p>
 				<CommandBlock command={snippet.command} label="Copy install command" ariaLabel="Install command" />
 				{#if snippet.note}

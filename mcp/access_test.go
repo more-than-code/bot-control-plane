@@ -144,10 +144,12 @@ func TestAccessLogDoesNotReadUnreadBody(t *testing.T) {
 	}
 }
 
+// A method net/http does not name is logged as "other" (product-kit server
+// v0.14.1), so a client cannot choose the text of the log line.
 func TestAccessLogMethodsAndDefaults(t *testing.T) {
 	for _, c := range []struct {
 		method, want string
-	}{{http.MethodGet, "method=GET"}, {http.MethodDelete, "method=DELETE"}, {"BREW", "method=BREW"}} {
+	}{{http.MethodGet, "method=GET"}, {http.MethodDelete, "method=DELETE"}, {"BREW", "method=other"}} {
 		logger, buf := accessLogger()
 		req := httptest.NewRequest(http.MethodGet, "/mcp", nil)
 		req.Method = c.method

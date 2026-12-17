@@ -504,14 +504,22 @@ func (m *Mem) ownedFallbackLocked(hostID uuid.UUID, name string, projectID uuid.
 		if !ok {
 			return nil, nil
 		}
-		return &store.FallbackRow{Source: s.Source, Same: s.ProjectID != nil && *s.ProjectID == projectID, OrgLevel: s.ProjectID == nil, CatalogEntry: s.CatalogEntry}, nil
+		return &store.FallbackRow{Source: s.Source, Same: s.ProjectID != nil && *s.ProjectID == projectID, OrgLevel: s.ProjectID == nil, CatalogEntry: s.CatalogEntry,
+			Kind: s.Kind, Container: s.ContainerName, Unit: s.SystemdUnit, Scope: s.SystemdScope}, nil
 	}
 	held, ok := m.serviceByNameLocked(hostID, name)
 	if !ok || held.Source == "declared" || held.ProjectID == nil || *held.ProjectID == projectID {
 		return name, nil
 	}
 	item := items[self]
-	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, items, self, row)
+	keep := ""
+	for _, s := range m.services {
+		if s.HostID == hostID && s.ProjectID != nil && *s.ProjectID == projectID && s.CatalogEntry != nil && *s.CatalogEntry == item.Owner.Entry &&
+			s.Source == "owned" && s.GoneAt == nil && s.Name != name && (keep == "" || s.Name < keep) {
+			keep = s.Name
+		}
+	}
+	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, keep, items, self, row)
 	if err != nil {
 		return name, nil
 	}

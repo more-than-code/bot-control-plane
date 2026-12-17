@@ -118,7 +118,12 @@ export const PROGRAM_SECRETS_BLOCK = "This host's agent does not support program
 
 /** Block reason when the host's `projects` allowlist leaves this project out (api-v1 v1.23). */
 export const PROJECT_NOT_LISTED_BLOCK =
-	"This host's allowlist does not include this project. The host owner adds it to `projects` in `/etc/bot-agent/runner.toml`.";
+	"This host's allowlist does not include this project. An owner or admin of the host's org adds it on the host's Policy tab; on a host that has not turned on console_policy, the host's root adds it to `projects` in `/etc/bot-agent/runner.toml`.";
+
+/** The host's Policy tab with this project staged, for the "not listed" reason (only org owners and admins can apply it). */
+export function policyAddProjectHref(hostId: string, projectSlug: string): string {
+	return `/hosts/${encodeURIComponent(hostId)}?tab=policy&policy.add_project=${encodeURIComponent(projectSlug)}`;
+}
 
 /**
  * A program entry that reads env sets: Run needs `programs.secrets`, and Restart keeps the host's stored values.

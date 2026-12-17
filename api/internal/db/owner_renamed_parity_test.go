@@ -22,8 +22,8 @@ func TestParityOwnerRenamed(t *testing.T) {
 	runParity(t, ownerRenamedChecks)
 }
 
-// TestOwnerRenamedAsAPIRole runs the same checks as deploybot_api, so a
-// missing grant on the insert or the audit fails here.
+// TestOwnerRenamedAsAPIRole runs the same checks, and the fallback cases,
+// as deploybot_api, so a missing grant on the insert or the audit fails here.
 func TestOwnerRenamedAsAPIRole(t *testing.T) {
 	url := os.Getenv("DEPLOYBOT_TEST_DATABASE_URL")
 	if url == "" {
@@ -56,6 +56,7 @@ func TestOwnerRenamedAsAPIRole(t *testing.T) {
 		t.Fatalf("api login is %q (%v), want deploybot_api", role, err)
 	}
 	ownerRenamedChecks(parity{t: t, st: api, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
+	ownerFallbackChecks(parity{t: t, st: api, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
 }
 
 func ownerRenamedChecks(p parity) {
@@ -156,5 +157,124 @@ func ownerRenamedChecks(p parity) {
 	}
 	if len(renamed) != 2 || !renamed[bServe.Name] || !renamed[bWeb.Name] || conflicts != 0 {
 		p.t.Fatalf("renamed %v conflicts %d", renamed, conflicts)
+	}
+
+	// The hand-run container goes away, freeing B's first choice. B's web
+	// keeps its row and name: a lower candidate is not preferred over the
+	// project's live row for the entry (DD re3c).
+	report(p.at.Add(2*time.Minute), items[:4]...)
+	if got := p.service(host.ID, b.Slug+"-web-2"); got.ID != bWeb.ID || got.GoneAt != nil || !got.LastSeenAt.Equal(p.at.Add(2*time.Minute)) {
+		p.t.Fatalf("B's web row moved: %+v", got)
+	}
+	if got := p.service(host.ID, hand); got.Source != "discovered" || got.ProjectID != nil || got.GoneAt == nil {
+		p.t.Fatalf("freed name %+v", got)
+	}
+}
+
+// TestParityOwnerFallbackCases: the v1.73 spec cases for the row that
+// holds the fallback name (DD n51h): a row of the reporting project whose
+// ownership ended is reused only for the same container, ownership that
+// ends and comes back keeps the row, and an org-level row at the fallback
+// name follows the v1.69 rule.
+func TestParityOwnerFallbackCases(t *testing.T) {
+	runParity(t, ownerFallbackChecks)
+}
+
+func ownerFallbackChecks(p parity) {
+	owner := p.user("of")
+	org := p.org(owner.ID)
+	a := p.project(org, owner.ID, "ofa"+p.tag)
+	b := p.project(org, owner.ID, "ofb"+p.tag)
+	img, err := catalog.BuildImage("serve", []byte(`{"kind":"service","image":"serve"}`), nil, nil)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	str := func(s string) *string { return &s }
+	hostFor := func(name string) store.Host {
+		p.t.Helper()
+		h := p.enroll(org, nil, owner.ID, name)
+		for _, pr := range []store.Project{a, b} {
+			if _, _, err := p.st.PutHostAccess(p.ctx, h.ID, pr.ID, "deploy", owner.ID, p.at); err != nil {
+				p.t.Fatal(err)
+			}
+		}
+		return h
+	}
+	for _, pr := range []store.Project{a, b} {
+		if _, err := p.st.CreateCatalogEntry(p.ctx, pr.ID, store.CatalogWrite{Name: "serve", Kind: "image", ImageRaw: json.RawMessage(catalog.SpecJSON(img)),
+			SpecHash: strings.Repeat("a", 64), CommandDisplay: "serve", Actor: owner.ID, At: p.at}); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+	report := func(h store.Host, at time.Time, items ...store.Discovered) {
+		p.t.Helper()
+		if err := p.st.UpsertDiscovered(p.ctx, h.ID, items, at, true, true); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+	aServe := store.Discovered{Name: "serve", Kind: "container", ContainerName: str(a.Slug + "-serve"),
+		Owner: &store.DiscoveredOwner{Kind: "image", Project: a.Slug, Entry: "serve"}}
+	bServe := store.Discovered{Name: "serve-2", Kind: "container", ContainerName: str(b.Slug + "-serve"),
+		Owner: &store.DiscoveredOwner{Kind: "image", Project: b.Slug, Entry: "serve"}}
+	fallback := b.Slug + "-serve"
+
+	// Ownership ends, then comes back: the same row is owned again.
+	h1 := hostFor("of1")
+	report(h1, p.at, aServe, bServe)
+	first := p.service(h1.ID, fallback)
+	report(h1, p.at.Add(time.Minute), aServe, store.Discovered{Name: fallback, Kind: "container", ContainerName: str(b.Slug + "-serve")})
+	if got := p.service(h1.ID, fallback); got.ID != first.ID || got.Source != "discovered" || got.ProjectID == nil || *got.ProjectID != b.ID || got.CatalogEntry != nil {
+		p.t.Fatalf("ownership ended: %+v", got)
+	}
+	report(h1, p.at.Add(2*time.Minute), aServe, bServe)
+	if got := p.service(h1.ID, fallback); got.ID != first.ID || got.Source != "owned" || got.CatalogEntry == nil || *got.CatalogEntry != "serve" {
+		p.t.Fatalf("re-owned: %+v", got)
+	}
+
+	// An org-level row of another container at the fallback name: v1.69
+	// renames it out of the way and B's entry takes the name.
+	h2 := hostFor("of2")
+	report(h2, p.at, aServe, store.Discovered{Name: fallback, Kind: "container", ContainerName: str("other")})
+	other := p.service(h2.ID, fallback)
+	if other.ProjectID != nil {
+		p.t.Fatalf("hand-run row %+v", other)
+	}
+	report(h2, p.at.Add(time.Minute), aServe, bServe)
+	if got := p.service(h2.ID, fallback); got.ID == other.ID || got.ProjectID == nil || *got.ProjectID != b.ID || got.CatalogEntry == nil || *got.CatalogEntry != "serve" {
+		p.t.Fatalf("org-level row of another container: %+v", got)
+	}
+
+	// A row of B whose ownership ended but that is another container keeps
+	// its name; B's entry takes the next one.
+	h3 := hostFor("of3")
+	report(h3, p.at, aServe, bServe)
+	mine := p.service(h3.ID, fallback)
+	// B's row now names another container and its ownership ends.
+	report(h3, p.at.Add(time.Minute), aServe, store.Discovered{Name: fallback, Kind: "container", ContainerName: str("other")})
+	report(h3, p.at.Add(2*time.Minute), aServe, bServe)
+	if got := p.service(h3.ID, fallback); got.ID != mine.ID || got.Source != "discovered" || got.CatalogEntry != nil {
+		p.t.Fatalf("B's row of another container was taken over: %+v", got)
+	}
+	if got := p.service(h3.ID, fallback+"-2"); got.ProjectID == nil || *got.ProjectID != b.ID || got.Source != "owned" || got.CatalogEntry == nil || *got.CatalogEntry != "serve" {
+		p.t.Fatalf("B's entry row %+v", got)
+	}
+
+	// An org-level row of the same container at the fallback name is a
+	// conflict, as v1.69: B's entry gets no row.
+	h4 := hostFor("of4")
+	report(h4, p.at, aServe, store.Discovered{Name: fallback, Kind: "container", ContainerName: str(b.Slug + "-serve")})
+	same := p.service(h4.ID, fallback)
+	report(h4, p.at.Add(time.Minute), aServe, bServe)
+	if got := p.service(h4.ID, fallback); got.ID != same.ID || got.ProjectID != nil || got.Source != "discovered" {
+		p.t.Fatalf("org-level row of the same container: %+v", got)
+	}
+	items, err := p.st.ListServices(p.ctx, h4.ID, nil, p.at)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	for _, s := range items {
+		if s.ProjectID != nil && *s.ProjectID == b.ID {
+			p.t.Fatalf("B got a row beside the conflict: %+v", s)
+		}
 	}
 }

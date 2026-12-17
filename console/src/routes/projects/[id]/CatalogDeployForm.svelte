@@ -15,7 +15,7 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
 	import type { Host, ImageDeploy, ImageEntry } from '$lib/api-types';
-	import { imageEnvHashNote, imageFilesBlockReason, imageHealthPolicyBlockReason, imageHostBlockReason, imageLoggingBlockReason, imageNetworksBlockReason, hasRunningConflict, isCatalogHost, projectListedBlockReason, reuseIdempotencyKey } from '$lib/catalog';
+	import { imageEnvHashNote, imageFilesBlockReason, imageHealthPolicyBlockReason, imageHostBlockReason, imageLoggingBlockReason, imageNetworksBlockReason, hasRunningConflict, isCatalogHost, policyAddProjectHref, projectListedBlockReason, reuseIdempotencyKey } from '$lib/catalog';
 	import { blockInFlightSubmit, deployProgressNote, flightFocusTarget, flightLabel } from '$lib/catalog-flight';
 	import {
 		applyHistoryResponse,
@@ -526,7 +526,10 @@
 						{@const projectReason = projectListedBlockReason(host)}
 						{@const networksReason = imageNetworksBlockReason(host, entry.spec.networks, projectSlug)}
 						{#if projectReason}
-							<p class="text-muted-foreground text-sm">{host.name}: {projectReason}</p>
+							<p class="text-muted-foreground text-sm">
+								{host.name}: {projectReason}
+								{#if projectSlug}<a class="underline underline-offset-3" href={policyAddProjectHref(host.id, projectSlug)}>Open {host.name}'s Policy tab</a>{/if}
+							</p>
 						{/if}
 						{#if reason}
 							<p class="text-muted-foreground text-sm">{host.name}: {reason}</p>
@@ -575,7 +578,10 @@
 						{#if digest}
 							<span class="font-mono text-sm">{digest}</span>
 						{/if}
-						<span class="text-sm">{result.outcome.exit_code == null ? 'exit none' : `exit ${result.outcome.exit_code}`}</span>
+						<!-- No exit text when no container ran (a refused deploy). -->
+						{#if result.outcome.exit_code != null}
+							<span class="text-sm">exit {result.outcome.exit_code}</span>
+						{/if}
 						{#if result.outcome.reason}
 							<span class="text-sm w-full break-words">{result.outcome.reason}</span>
 						{/if}
@@ -741,6 +747,7 @@
 			{#if historyReady && targets.length > 0 && projectBlocked && selectedHost}
 				<p id="rollback-{entry.name}-project" class="text-muted-foreground text-sm">
 					{selectedHost.name}: {projectListedBlockReason(selectedHost)}
+					{#if projectSlug}<a class="underline underline-offset-3" href={policyAddProjectHref(selectedHost.id, projectSlug)}>Open {selectedHost.name}'s Policy tab</a>{/if}
 				</p>
 			{/if}
 			{#if historyReady && targets.length > 0 && networksBlocked && selectedHost}

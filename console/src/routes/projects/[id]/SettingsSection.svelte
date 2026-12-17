@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
+	import { envKeyLink, envLinkMissingSet } from '$lib/env-generate';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
@@ -112,6 +113,8 @@
 	const viewedRow = $derived(viewing != null && viewedFile?.name === viewing ? (files.find((file) => file.name === viewing && !file.is_secret) ?? null) : null);
 	// Entry-private sets (`@<entry>`, api-v1 v1.33 item 6) belong to their entry's drawer, not this card.
 	const sharedSets = $derived(envSets.filter((set) => !set.name.startsWith('@')));
+	// An env-key link (env.set, env.key, env.do) whose set this project does not have: each table stays silent then.
+	const missingSetNote = $derived(envLinkMissingSet(envKeyLink(page.url.searchParams), envSets.map((set) => set.name)));
 	// The Env sets card's status line ("Saved env set {name}."), set by the Add env set dialog.
 	let envSetNote = $state('');
 </script>
@@ -203,6 +206,9 @@
 		<Card.Content class="grid gap-4">
 			<!-- Always present (sr-only while empty), so the live region exists before text arrives. -->
 			<p id={ENV_SET_STATUS_ID} role="status" tabindex="-1" class={envSetNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{envSetNote}</p>
+			{#if missingSetNote}
+				<Notice tone="error">{missingSetNote}</Notice>
+			{/if}
 			{#if sharedSets.length === 0}
 				<p class="text-muted-foreground text-sm">No env sets.</p>
 			{/if}

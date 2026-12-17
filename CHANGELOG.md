@@ -1,15 +1,17 @@
 # Changelog
 
 ## Unreleased
-- When a host refuses a deploy or rollback before running it, the kept plan now stays usable for 30 minutes instead of 5, so there is time to upgrade the agent, change the host's runner.toml or fill in an env value before confirming again.
-- The server's own log lines that name a token, secret or credential (such as `github login refreshed` and `connect github refresh is off`) now read in full in entry logs and the deploy log tail; the agent's log redaction used to cut them and break their JSON. Update any log search on the old wording (`github token refreshed`, `secrets key not configured`, `credential lookup failed`, `token exchange failed`).
-- Readiness now says when a host's allowlist does not include the project, instead of reporting ready while every deploy is refused. In the console, Allow on host opens the host's Policy tab with the project staged; over MCP, `check_readiness` and `host_policy_snippet` give the same link, staging the image too when it is also missing.
-- Two projects can now deploy an entry with the same name to one host. The second project's copy shows as `<project>-<entry>` (for example `skill-forge-serve`); its entry shows as deployed and its routes go live, where before it stayed "Not deployed" with routes pending.
-- The MCP server's request log line now comes from product-kit, like the API's: it adds `route=/mcp`, logs the HTTP method as sent (it was `other` for an unusual method), and a request whose handler crashed before answering logs `status=500` instead of `aborted=true` (one that crashed after it began answering logs the status it sent, with no marker). `rpc`, `tool` and `client_closed` are unchanged.
-- Agents send you a link instead of written console steps: the MCP instructions point them to `request_env_value`, `request_file` and `connect_registry`, and `list_problems` gives each problem's console link as `console_url`.
-- A deploy still running when `confirm` stops waiting is no longer an error, so agents stop confirming it again and read `deploy_history` instead. A second confirm of an agent upgrade says it was already started.
-- `get_catalog_entry` and `set_entry_image` take `entry` like the other entry tools (`name` still works), and `check_readiness` says what to do for a closed shared network, host networking, or a host without containers.
-- `request_env_value` on a plain key with a value tells the agent to use `update_env_set` instead of sending you to the console.
+- Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
+
+## v0.2.58 — 2026-12-15
+- The console now uses the shared product-kit parts, including a new Allow access card for agents that shows who is asking and warns about an unverified app. The MCP request log line now uses product-kit's format, with `route=/mcp`.
+- After you Regenerate, change or delete a secret env value, the old value stays hidden in logs, status, deploy history and audit details until the entry is redeployed on every host it ran on.
+- A host's refusal of a deploy or rollback under its runner.toml now says which rule refused it and what to change. This needs bot-agent with agent-protocol v1.33 (the next agent release); older agents get the old sentence.
+- Readiness now says when a host's allowlist leaves out the project, and forgets a policy refusal once the host's runner.toml changes. Allow on host opens the Policy tab with the change staged; `check_readiness` and `host_policy_snippet` give the same link.
+- Two projects can deploy an entry with the same name to one host: the second shows as `<project>-<entry>`, counts as deployed, its routes go live, and it keeps its row when a lower name frees up.
+- Agents send you links instead of written console steps, a deploy still running when `confirm` stops waiting is no longer an error, `get_catalog_entry` and `set_entry_image` take `entry`, and a refused deploy's plan stays usable for 30 minutes.
+- Console fixes: the Policy tab says what a link staged and waits while the host is offline, a revealed secret stays until you tap Done, agent links say when they can't be used, and a host's edge shows pending instead of error right after an agent upgrade.
+- Server log lines that name a token or secret now read in full in entry logs; update log searches on the old wording (such as `github token refreshed`). go-jose v4.1.6 for three advisories. Migration 0048: migrate, then the API. No bot-agent release is needed.
 
 ## v0.2.57 — 2026-12-14
 - Agents can propose a new project's setup (the project, host access, host policy and a domain) in one link; you review it and tap Approve. The link works for 24 hours and only for you; untick any step to leave it out, and every step only adds.

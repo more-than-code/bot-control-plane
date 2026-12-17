@@ -751,6 +751,14 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 			s.runSetupStep(ctx, &req, st)
 			if st.State == store.StepFailed {
 				stopped = true
+				break
+			}
+			// Keep each step's result as soon as it has run: a save that
+			// fails later must not lose a created project (a retry would
+			// then fail on the taken slug). If it cannot be kept, stop.
+			if err := s.Store.SaveSetupRequest(ctx, own.hash, own.p.User.ID, req.ProjectID, req.Steps, false, s.now()); err != nil {
+				s.writeErr(w, err, false)
+				return
 			}
 		}
 	}
@@ -758,7 +766,7 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 		return st.State == store.StepProposed || st.State == store.StepFailed
 	})
 	at := s.now()
-	if err := s.Store.SaveSetupRequest(context.WithoutCancel(r.Context()), own.hash, own.p.User.ID, req.ProjectID, req.Steps, approved, at); err != nil {
+	if err := s.Store.SaveSetupRequest(ctx, own.hash, own.p.User.ID, req.ProjectID, req.Steps, approved, at); err != nil {
 		s.writeErr(w, err, false)
 		return
 	}
@@ -792,6 +800,13 @@ func (s *Server) handleSetupRequestDecline(w http.ResponseWriter, r *http.Reques
 	if !s.requestOpen(w, own.req.RequestMeta) {
 		return
 	}
+	// Not while an approval of this request runs: its steps would still
+	// run, and the request would read declined although they made changes.
+	if !s.setupRuns.begin(own.hash) {
+		writeCode(w, "conflict", msgSetupRunning)
+		return
+	}
+	defer s.setupRuns.end(own.hash)
 	err := s.Store.DeclineSetupRequest(r.Context(), own.hash, own.p.User.ID, s.now())
 	if !s.requestWriteErr(w, err, "") {
 		return

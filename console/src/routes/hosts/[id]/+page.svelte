@@ -14,6 +14,7 @@
 	import { page } from '$app/state';
 	import { actionUrlFrom } from '$lib/url';
 	import { accessFailureOf } from '$lib/host-access';
+	import { refusedTabNote } from '$lib/tab-refused';
 	import HostAlertsSection from './HostAlertsSection.svelte';
 	import HostEdgeSection from './HostEdgeSection.svelte';
 	import ConfigFilesTab from './ConfigFilesTab.svelte';
@@ -44,6 +45,7 @@
 		{ key: 'files', label: 'Config files', href: '?tab=files' },
 		...(data.canManageAccess ? [{ key: 'policy', label: 'Policy', href: '?tab=policy' }] : [])
 	]);
+	const refusedNote = $derived(data.host ? refusedTabNote('host', page.url.searchParams.get('tab'), data.tab, data.host.name) : null);
 	const policyMessage = $derived(typeof form?.policyMessage === 'string' ? form.policyMessage : null);
 
 	$effect(() => {
@@ -97,6 +99,9 @@
 		<p class="text-muted-foreground mb-4 text-sm">This host was removed from the lists on <LocalTime iso={data.host.archived_at} />.</p>
 	{/if}
 	<Tabs label="Host sections" current={data.tab} items={tabs} />
+	{#if refusedNote}
+		<div class="my-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
+	{/if}
 
 	{#if data.tab === 'overview'}
 		<OverviewTab
@@ -118,7 +123,7 @@
 		{/if}
 	{:else if data.tab === 'policy'}
 		{#if data.policy}
-			<PolicyTab hostName={data.host.name} tab={data.policy} formMessage={policyMessage} formApply={form?.policyApply ?? null} />
+			<PolicyTab hostName={data.host.name} tab={data.policy} online={data.host.status === 'online'} formMessage={policyMessage} formApply={form?.policyApply ?? null} />
 		{/if}
 	{:else}
 		<ProcessesTab

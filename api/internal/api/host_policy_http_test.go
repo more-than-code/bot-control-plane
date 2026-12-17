@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -151,4 +152,34 @@ func TestHostPolicyRolledBack(t *testing.T) {
 	if got["apply"].(map[string]any)["state"] != "rolled_back" {
 		t.Fatalf("%v", got)
 	}
+}
+
+// A task frame that never reached the host keeps no run: the host is not
+// blocked for the settle window and the apply is audited as refused, not
+// left to settle as rolled_back or unknown (DD v81z).
+func TestHostPolicyApplyNotSent(t *testing.T) {
+	c := newHFCast(t, nil)
+	var hubAt atomic.Int64
+	hubAt.Store(c.w.now.UnixNano())
+	c.w = restartWorldClock(t, c.w, func() time.Time { return time.Unix(0, hubAt.Load()) })
+	c.base = "/v1/orgs/" + c.sc.project.OrgID.String() + "/hosts/" + c.sc.host.ID.String() + "/policy"
+	c.connect(t, managedPrograms(policyBase))
+	c.setReply(succeed(`{"state":"accepted","new_hash":"` + policyNew + `"}`))
+	// The server still counts the host online; the hub has lost its pings,
+	// so the frame is not written.
+	hubAt.Store(c.w.now.Add(2 * time.Minute).UnixNano())
+	body := policyBody(policyBase, true, []string{}, []string{"proj"})
+	c.do(t, c.ownerTok, http.MethodPost, "", body, http.StatusServiceUnavailable, "host_offline")
+	if len(c.taskSpecs()) != 0 {
+		t.Fatal("a task reached the host")
+	}
+	if got := objectPayload(t, c.do(t, c.ownerTok, http.MethodGet, "", "", http.StatusOK, "ok")); got["apply"] != nil {
+		t.Fatalf("a run was kept: %v", got["apply"])
+	}
+	if a := auditsOf(c, audit.ActionHostPolicyApply); len(a) != 1 || a[0].Decision != audit.DecisionDenied {
+		t.Fatalf("audit %+v", a)
+	}
+	// Once the host is back the next apply goes through at once.
+	hubAt.Store(c.w.now.UnixNano())
+	c.do(t, c.ownerTok, http.MethodPost, "", body, http.StatusAccepted, "ok")
 }

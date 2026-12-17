@@ -734,15 +734,38 @@ func (s *Server) checkHostPolicy(ctx context.Context, rd readiness, host store.H
 		list.add("host_policy", readyMissing, "this host does not allow image "+pattern+"; an org admin allows it on the host's Policy tab", readyFix{Action: fixPolicySnippet, HostID: idPtr(host.ID), ImagePattern: pattern})
 		return nil
 	}
-	denied := false
+	denied, deniedUnder, cause := false, "", ""
 	if rd.entry.Name != "" {
 		var err error
-		if denied, err = s.lastDeployPolicyDenied(ctx, rd.projectID, rd.entry.Name, host.ID); err != nil {
+		if denied, deniedUnder, cause, err = s.lastDeployPolicyDenied(ctx, rd.projectID, rd.entry.Name, host.ID); err != nil {
 			return err
 		}
 	}
 	if !denied {
 		list.add("host_policy", readyUnknown, "the host's image allowlist is checked at deploy", readyFix{})
+		return nil
+	}
+	// api-v1 v1.75: a refusal under an older runner.toml says nothing about
+	// the one the host runs now. A row without a hash is from before v1.75.
+	if deniedUnder != "" && deniedUnder != hostPolicyHash(host) {
+		list.add("host_policy", readyUnknown, msgPolicyChangedSinceRefusal, readyFix{})
+		return nil
+	}
+	// agent-protocol v1.33: the refusal names which host check failed. Only
+	// an image refusal, or one from an agent that names none, gets the
+	// image snippet; a project refusal gets the v1.72 allowlist fix.
+	switch cause {
+	case "", "image":
+	case "project":
+		project, err := s.Store.GetProject(ctx, rd.projectID)
+		if err != nil {
+			return err
+		}
+		list.add("host_policy", readyMissing, agentws.PolicyCauseMessage(cause),
+			readyFix{Action: fixAllowProject, HostID: idPtr(host.ID), Project: project.Slug})
+		return nil
+	default:
+		list.add("host_policy", readyMissing, agentws.PolicyCauseMessage(cause), readyFix{})
 		return nil
 	}
 	pattern := rd.img.Image
@@ -753,25 +776,42 @@ func (s *Server) checkHostPolicy(ctx context.Context, rd readiness, host store.H
 	return nil
 }
 
+// msgPolicyChangedSinceRefusal is the host_policy check after the host's
+// runner.toml changed since the entry's last policy refusal (api-v1 v1.75).
+const msgPolicyChangedSinceRefusal = "the host's runner.toml changed since the last refusal; the allowlist is checked at deploy"
+
+// hostPolicyHash is the host's programs.policy_hash, or "" when its agent
+// sent none.
+func hostPolicyHash(host store.Host) string {
+	if host.Programs == nil {
+		return ""
+	}
+	return host.Programs.PolicyHash
+}
+
 // lastDeployPolicyDenied reports whether the newest catalog.deploy audit
-// row for entry on host is a policy_denied refusal. A refusal stays reported
-// until a later deploy of the entry to that host succeeds or is refused for
-// another reason.
-func (s *Server) lastDeployPolicyDenied(ctx context.Context, projectID uuid.UUID, entry string, hostID uuid.UUID) (bool, error) {
+// row for entry on host is a policy_denied refusal, and the policy_hash it
+// was refused under ("" for a row from before api-v1 v1.75) and the agent's
+// cause (agent-protocol v1.33, "" when it named none). A refusal stays
+// reported until a later deploy of the entry to that host succeeds or is
+// refused for another reason, or the host's policy changes.
+func (s *Server) lastDeployPolicyDenied(ctx context.Context, projectID uuid.UUID, entry string, hostID uuid.UUID) (bool, string, string, error) {
 	row, err := s.Store.LatestCatalogDeploy(ctx, projectID, entry, hostID)
 	if errors.Is(err, store.ErrNotFound) {
-		return false, nil
+		return false, "", "", nil
 	}
 	if err != nil {
-		return false, err
+		return false, "", "", err
 	}
 	var detail struct {
-		Reason string `json:"reason"`
+		Reason     string `json:"reason"`
+		PolicyHash string `json:"policy_hash"`
+		Cause      string `json:"cause"`
 	}
 	if json.Unmarshal(row.Detail, &detail) != nil {
-		return false, nil
+		return false, "", "", nil
 	}
-	return row.Decision == audit.DecisionDenied && detail.Reason == agentws.PolicyDenied, nil
+	return row.Decision == audit.DecisionDenied && detail.Reason == agentws.PolicyDenied, detail.PolicyHash, agentws.RejectCause(detail.Cause), nil
 }
 
 // handleHostPolicySnippet is api-v1 v1.29 item 8: text for the host's root.
@@ -843,7 +883,8 @@ func hostPolicySnippet(ref catalog.ImageRef, slug string) map[string]any {
 		"command":       fmt.Sprintf("sudo ./install.sh install --runner --project %s --image '%s'", slug, pattern),
 		"note": "The host's root applies this, over SSH or with Cloud Assistant for a host without SSH: " +
 			"add the pattern to images and the slug to projects in /etc/bot-agent/runner.toml, keeping the entries already there, " +
-			"then restart bot-agent. The install.sh command writes a new policy and stops when runner.toml already differs.",
+			"then run sudo bot-agent policy check /etc/bot-agent/runner.toml and sudo systemctl restart bot-agent (bot-agent reads the file only when it starts). " +
+			"The install.sh command writes a new policy and stops when runner.toml already differs.",
 	}
 }
 

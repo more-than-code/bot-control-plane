@@ -8,7 +8,7 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { toastRoutesSaved } from '$lib/success-toast';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import Textarea from '$lib/components/Textarea.svelte';
+	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import type { CatalogEntry, EdgeRoute } from '$lib/api-types';
 	import {
 		blankRouteDraft,
@@ -269,7 +269,7 @@
 										bind:value={drafts[index].no_store}
 										oninput={edited}
 										rows={2}
-										class="min-h-12 font-mono"
+										class="field-sizing-fixed min-h-12 font-mono"
 										spellcheck="false"
 										placeholder="/evidence/"
 									/>

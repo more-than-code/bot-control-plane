@@ -91,7 +91,7 @@ func (m *Mem) syncPrivateEnvLocked(e store.CatalogEntry, p *store.PrivateEnv, ac
 		set.UpdatedBy = actor
 	}
 	m.envSets[id] = set
-	m.envValues[id] = values
+	m.setEnvValuesLocked(e.ProjectID, name, values, at)
 	return nil
 }
 
@@ -99,7 +99,7 @@ func (m *Mem) syncPrivateEnvLocked(e store.CatalogEntry, p *store.PrivateEnv, ac
 // Postgres cascades do.
 func (m *Mem) dropEnvSetLocked(projectID uuid.UUID, name string) {
 	delete(m.envSets, envKey(projectID, name))
-	delete(m.envValues, envKey(projectID, name))
+	m.setEnvValuesLocked(projectID, name, nil, time.Now().UTC())
 	m.dropValueRequestsLocked(projectID, name)
 }
 
@@ -150,7 +150,7 @@ func (m *Mem) ApplyEnvSetChange(_ context.Context, projectID uuid.UUID, name str
 		if err != nil {
 			return store.EnvSet{}, err
 		}
-		m.envValues[id] = values
+		m.setEnvValuesLocked(projectID, name, values, at)
 		set.UpdatedAt = at
 		set.UpdatedBy = actor
 		m.envSets[id] = set

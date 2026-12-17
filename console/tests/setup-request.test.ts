@@ -221,6 +221,9 @@ describe('setup request page', () => {
 		const html = htmlOf(data(await load(setupEvent().event as never)));
 		assert.match(html, /Every step you approved has run/);
 		assert.match(html, /You left this step out\./);
+		// DD tb70: Done links to the project and the host, 44 px tall on a phone (measured at 390x844).
+		assert.match(html, /<a class="inline-flex min-h-11 items-center [^"]*" href="\/projects\//);
+		assert.match(html, new RegExp(`data-setup-done-links[^>]*>[\\s\\S]*?href="/projects/${PROJECT.id}"[^>]*>Open [^<]+</a>[\\s\\S]*?href="/hosts/[^"]+"[^>]*>Open [^<]+</a>`));
 		assert.equal(html.includes('action="?/approve"'), false);
 
 		installFetch(() => envelope(null, 404, 'not_found', 'not found'));

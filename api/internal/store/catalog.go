@@ -450,6 +450,10 @@ type FallbackRow struct {
 	// project, OrgLevel when the row has none.
 	Same, OrgLevel bool
 	CatalogEntry   *string
+	// The row's workload, for the same-workload check on a row of this
+	// project whose ownership ended (CatalogEntry nil).
+	Kind                   string
+	Container, Unit, Scope *string
 }
 
 // OwnedFallbackName is the name an owned report of entry, from the project
@@ -457,10 +461,16 @@ type FallbackRow struct {
 // project holds the entry's name on the host (api-v1 v1.73): the first of
 // <slug>-<entry>, <slug>-<entry>-2, … that no other item of the report
 // names and no row holds, or whose row is this project's row for this entry
-// (or one whose ownership ended), or an org-level row (the v1.69 rule then
-// decides). row looks the candidate up: nil when no row has it. It returns
-// ErrConflict when no name is free.
-func OwnedFallbackName(slug, entry string, items []Discovered, self int, row func(name string) (*FallbackRow, error)) (string, error) {
+// (or one of the same container or unit whose ownership ended), or an
+// org-level row (the v1.69 rule then decides). keep is the name of the project's live owned row for this entry
+// on the host, or "": it is kept while no other item of the report names
+// it, so a lower candidate that frees up does not move the entry to a new
+// row (DD re3c). row looks the candidate up: nil when no row has it. It
+// returns ErrConflict when no name is free.
+func OwnedFallbackName(slug, entry, keep string, items []Discovered, self int, row func(name string) (*FallbackRow, error)) (string, error) {
+	if keep != "" && !ReportedByOther(items, self, keep) {
+		return keep, nil
+	}
 	var lookupErr error
 	name, err := Unique(slug+"-"+entry, MaxServiceName, func(c string) bool {
 		if ReportedByOther(items, self, c) {
@@ -480,7 +490,14 @@ func OwnedFallbackName(slug, entry string, items []Discovered, self int, row fun
 		if r.OrgLevel {
 			return false
 		}
-		return !(r.Same && (r.CatalogEntry == nil || *r.CatalogEntry == entry))
+		if !r.Same {
+			return true
+		}
+		if r.CatalogEntry == nil {
+			// Ownership ended: free only for the same workload (DD n51h).
+			return DifferentWorkload(r.Kind, r.Container, r.Unit, r.Scope, items[self])
+		}
+		return *r.CatalogEntry != entry
 	})
 	if lookupErr != nil {
 		return "", lookupErr

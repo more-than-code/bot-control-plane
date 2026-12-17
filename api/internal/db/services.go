@@ -433,12 +433,12 @@ WHERE host_id = $1::uuid
 func ownedFallback(ctx context.Context, tx pgx.Tx, hostID uuid.UUID, name string, projectID uuid.UUID, items []store.Discovered, self int) (string, map[string]any, error) {
 	var holder string
 	row := func(n string) (*store.FallbackRow, error) {
-		var source string
-		var project, entry *string
+		var source, kind string
+		var project, entry, container, unit, scope *string
 		err := tx.QueryRow(ctx, `
-SELECT source, project_id::text, catalog_entry FROM app.services
+SELECT source, project_id::text, catalog_entry, kind, container_name, systemd_unit, systemd_scope FROM app.services
 WHERE host_id = $1::uuid AND name = $2
-`, hostID.String(), n).Scan(&source, &project, &entry)
+`, hostID.String(), n).Scan(&source, &project, &entry, &kind, &container, &unit, &scope)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
@@ -448,7 +448,8 @@ WHERE host_id = $1::uuid AND name = $2
 		if n == name && project != nil {
 			holder = *project
 		}
-		return &store.FallbackRow{Source: source, Same: project != nil && *project == projectID.String(), OrgLevel: project == nil, CatalogEntry: entry}, nil
+		return &store.FallbackRow{Source: source, Same: project != nil && *project == projectID.String(), OrgLevel: project == nil, CatalogEntry: entry,
+			Kind: kind, Container: container, Unit: unit, Scope: scope}, nil
 	}
 	held, err := row(name)
 	if err != nil {
@@ -458,7 +459,17 @@ WHERE host_id = $1::uuid AND name = $2
 		return name, nil, nil
 	}
 	item := items[self]
-	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, items, self, row)
+	var keep string
+	err = tx.QueryRow(ctx, `
+SELECT name FROM app.services
+WHERE host_id = $1::uuid AND project_id = $2::uuid AND catalog_entry = $3 AND source = 'owned'
+  AND gone_at IS NULL AND name <> $4
+ORDER BY name LIMIT 1
+`, hostID.String(), projectID.String(), item.Owner.Entry, name).Scan(&keep)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, mapErr(err)
+	}
+	fallback, err := store.OwnedFallbackName(item.Owner.Project, item.Owner.Entry, keep, items, self, row)
 	if errors.Is(err, store.ErrConflict) {
 		return name, nil, nil
 	}

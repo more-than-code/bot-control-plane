@@ -38,6 +38,8 @@ type frame struct {
 	LastUpgrade json.RawMessage `json:"last_upgrade"`
 	// Field is a task_reject bad_spec key name (agent-protocol v1.23).
 	Field json.RawMessage `json:"field"`
+	// Cause is a task_reject policy_denied cause (agent-protocol v1.33).
+	Cause json.RawMessage `json:"cause"`
 	// Raw is the whole frame, for handlers that decode a strict shape.
 	Raw []byte `json:"-"`
 }

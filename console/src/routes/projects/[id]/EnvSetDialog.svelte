@@ -4,7 +4,7 @@
 	import { enhance } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import Textarea from '$lib/components/Textarea.svelte';
+	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -116,6 +116,7 @@
 					name="dotenv"
 					bind:value={dotenv}
 					rows={6}
+					class="field-sizing-fixed"
 					spellcheck="false"
 					autocomplete="off"
 					aria-label="Env set variables"

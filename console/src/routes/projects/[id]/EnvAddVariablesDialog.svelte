@@ -2,7 +2,7 @@
 	import { enhance } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import Textarea from '$lib/components/Textarea.svelte';
+	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import { restoreFocusTo } from '$lib/dialog-focus';
 	import { nextFormDialog } from '$lib/dialog-open';
 	import { updateInPlace } from '$lib/form-redirect';
@@ -302,6 +302,7 @@
 								name="dotenv"
 								bind:value={view.paste}
 								rows={6}
+								class="field-sizing-fixed"
 								spellcheck="false"
 								autocomplete="off"
 								aria-invalid={view.pasteError ? true : undefined}

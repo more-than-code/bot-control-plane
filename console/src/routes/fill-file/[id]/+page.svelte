@@ -4,7 +4,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import Textarea from '$lib/components/Textarea.svelte';
+	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -139,7 +139,7 @@
 			<Label for="fill-content">Content of {request.name}</Label>
 			{#if pick.picked}
 				<!-- The picked file, read-only. It is posted byte-exact as content_b64, not as this value. -->
-				<Textarea id="fill-content" value={pick.picked.text} readonly rows={10} spellcheck="false" class="font-mono" />
+				<Textarea id="fill-content" value={pick.picked.text} readonly rows={10} spellcheck="false" class="field-sizing-fixed font-mono" />
 				<Input type="hidden" name="content_b64" value={encodeBase64Utf8(pick.picked.text)} />
 			{:else}
 				<Textarea
@@ -149,7 +149,7 @@
 					rows={10}
 					spellcheck="false"
 					autocomplete="off"
-					class="font-mono"
+					class="field-sizing-fixed font-mono"
 					aria-invalid={saveError ? true : undefined}
 					aria-describedby={saveError ? 'fill-error' : undefined}
 				/>

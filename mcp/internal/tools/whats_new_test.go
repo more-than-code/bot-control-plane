@@ -1,9 +1,12 @@
 package tools
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/more-than-code/product-kit/server/release"
 
 	changelog "github.com/more-than-code/bot-control-plane"
 )
@@ -27,8 +30,8 @@ func TestInstructionsNameVersionAndThreeItems(t *testing.T) {
 		t.Fatal("changelog did not parse")
 	}
 	got := Instructions()
-	if n := utf8.RuneCountInString(got); n > 1500 {
-		t.Fatalf("instructions are %d runes; keep them to 1500", n)
+	if n := utf8.RuneCountInString(got); n > instructionsRunes {
+		t.Fatalf("instructions are %d runes; keep them to %d", n, instructionsRunes)
 	}
 	if !strings.HasPrefix(got, "Deploybot ") {
 		t.Fatalf("instructions start %q", got)
@@ -47,6 +50,27 @@ func TestInstructionsNameVersionAndThreeItems(t *testing.T) {
 	}
 	if len(latest.Items) > 3 && strings.Contains(got, strings.TrimRight(latest.Items[3], ".")) {
 		t.Fatal("instructions carry more than 3 items")
+	}
+}
+
+// The Unreleased section becomes the next release's instructions, so a PR
+// that adds a long bullet at the top fails here, not at the release gate
+// (DD zcrr). The version and date stand in for the next release's.
+func TestUnreleasedInstructionsFitTheCap(t *testing.T) {
+	raw, err := os.ReadFile("../../../CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := release.Parse(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) == 0 || rs[0].Version != release.Unreleased {
+		return
+	}
+	got := instructionsFor("0.99.99", "2099-12-31", release.Highlights(rs[0], 3))
+	if n := utf8.RuneCountInString(got); n > instructionsRunes {
+		t.Fatalf("released as it stands, the instructions would be %d runes (cap %d): shorten the first three Unreleased bullets in CHANGELOG.md", n, instructionsRunes)
 	}
 }
 
