@@ -274,6 +274,7 @@ func contractRoutes() []route {
 		{"POST /v1/projects/{id}/catalog/{name}/deploy", false, (*Server).handleCatalogDeploy, delegatedHandler},
 		{"POST /v1/projects/{id}/catalog/{name}/rollback", false, (*Server).handleCatalogRollback, delegatedHandler},
 		{"POST /v1/projects/{id}/catalog/{name}/remove", false, (*Server).handleCatalogRemove, delegatedHandler},
+		{"POST /v1/projects/{id}/hosts/{host_id}/services/{entry}/remove", false, (*Server).handleServiceRemove, delegatedHandler},
 		{"GET /v1/projects/{id}/catalog/{name}/deploys", false, (*Server).handleCatalogDeploys, delegatedAllow},
 		{"GET /v1/projects/{id}/catalog/{name}/deploys/{deploy_id}", false, (*Server).handleCatalogDeployRead, delegatedAllow},
 		// api-v1 v1.35 item 3: routes; the replace is a plan for both session kinds.

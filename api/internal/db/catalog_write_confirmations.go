@@ -27,10 +27,10 @@ DELETE FROM app.catalog_write_confirmations WHERE expires_at < $1
 	if err := exec(ctx, tx, `
 INSERT INTO app.catalog_write_confirmations (
     token_hash, user_id, project_id, action, entry_name, base_spec_hash,
-    body, request_hash, idempotency_key, created_at, expires_at
-) VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
+    body, request_hash, idempotency_key, created_at, expires_at, host_id
+) VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::uuid)
 `, hash, c.UserID.String(), c.ProjectID.String(), c.Action, c.EntryName,
-		nullText(c.BaseSpecHash), nullJSON(c.Body), c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt); err != nil {
+		nullText(c.BaseSpecHash), nullJSON(c.Body), c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt, optID(c.HostID)); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
@@ -38,7 +38,7 @@ INSERT INTO app.catalog_write_confirmations (
 
 const catalogWriteConfirmationCols = `
 SELECT user_id::text, project_id::text, action, entry_name, base_spec_hash,
-       body, request_hash, idempotency_key, created_at, expires_at, used_at
+       body, request_hash, idempotency_key, created_at, expires_at, used_at, host_id::text
 FROM app.catalog_write_confirmations
 WHERE token_hash = $1`
 
@@ -49,9 +49,9 @@ func (d *DB) GetCatalogWriteConfirmation(ctx context.Context, hash []byte) (stor
 func scanCatalogWriteConfirmation(row pgx.Row) (store.CatalogWriteConfirmation, error) {
 	var c store.CatalogWriteConfirmation
 	var userID, projectID string
-	var base *string
+	var base, hostID *string
 	err := row.Scan(&userID, &projectID, &c.Action, &c.EntryName, &base,
-		&c.Body, &c.RequestHash, &c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt)
+		&c.Body, &c.RequestHash, &c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &hostID)
 	if err != nil {
 		return store.CatalogWriteConfirmation{}, mapErr(err)
 	}
@@ -65,7 +65,30 @@ func scanCatalogWriteConfirmation(row pgx.Row) (store.CatalogWriteConfirmation, 
 	if base != nil {
 		c.BaseSpecHash = *base
 	}
+	if hostID != nil {
+		id, perr := parseID(*hostID)
+		if perr != nil {
+			return store.CatalogWriteConfirmation{}, perr
+		}
+		c.HostID = &id
+	}
 	return c, nil
+}
+
+// MarkCatalogWriteConfirmationUsed is the store.Store method (api-v1 v1.79).
+func (d *DB) MarkCatalogWriteConfirmationUsed(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error {
+	tag, err := d.pool.Exec(ctx, `
+UPDATE app.catalog_write_confirmations SET used_at = $3
+WHERE token_hash = $1 AND user_id = $2::uuid AND action = 'remove_leftover'
+  AND used_at IS NULL AND expires_at > $3
+`, hash, userID.String(), at)
+	if err != nil {
+		return mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return nil
 }
 
 // CommitCatalogWrite locks the plan and the catalog row, applies the console

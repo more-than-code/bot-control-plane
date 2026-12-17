@@ -112,8 +112,28 @@ func (m *Mem) CommitCatalogWrite(_ context.Context, hash []byte, userID uuid.UUI
 	return old, entry, nil
 }
 
+// MarkCatalogWriteConfirmationUsed mirrors the db method (api-v1 v1.79).
+func (m *Mem) MarkCatalogWriteConfirmationUsed(_ context.Context, hash []byte, userID uuid.UUID, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := hashKey(hash)
+	rec, ok := m.catalogWriteConfirmations[key]
+	if !ok || !secret.Equal(hash, rec.hash) || rec.row.Action != "remove_leftover" || rec.row.UserID != userID ||
+		rec.row.UsedAt != nil || !rec.row.ExpiresAt.After(at) {
+		return store.ErrNotFound
+	}
+	used := at
+	rec.row.UsedAt = &used
+	m.catalogWriteConfirmations[key] = rec
+	return nil
+}
+
 func cloneCatalogWriteConfirmation(c store.CatalogWriteConfirmation) store.CatalogWriteConfirmation {
 	c.RequestHash = cloneBytes(c.RequestHash)
+	if c.HostID != nil {
+		id := *c.HostID
+		c.HostID = &id
+	}
 	if c.Body != nil {
 		c.Body = append([]byte(nil), c.Body...)
 	}

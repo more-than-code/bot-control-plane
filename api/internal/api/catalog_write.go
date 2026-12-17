@@ -25,11 +25,12 @@ func digestMap(names map[string][]string, img catalog.Image) map[string]string {
 }
 
 // catalogWriteRequestHash binds the action, project, entry name, and
-// normalized spec. Delete uses spec null. The idempotency key and the
-// base spec hash are not part of the hash.
+// normalized spec. Delete uses spec null, or the remove_containers body
+// (api-v1 v1.79). The idempotency key and the base spec hash are not part
+// of the hash.
 func catalogWriteRequestHash(action string, projectID uuid.UUID, name string, spec []byte) []byte {
 	specJSON := "null"
-	if action != "delete" && len(spec) > 0 {
+	if len(spec) > 0 {
 		specJSON = string(spec)
 	}
 	raw := `{"action":` + jsonQuote(action) +
@@ -163,9 +164,7 @@ func (s *Server) issueCatalogDelete(w http.ResponseWriter, r *http.Request, p pr
 		s.forbidProgram(w, r, p, projectID, audit.ActionCatalogDelete)
 		return
 	}
-	var body struct {
-		Key string `json:"idempotency_key"`
-	}
+	var body entryDeleteBody
 	if !decodeJSON(w, r, &body) {
 		return
 	}
@@ -173,18 +172,34 @@ func (s *Server) issueCatalogDelete(w http.ResponseWriter, r *http.Request, p pr
 		writeCode(w, "bad_request", "invalid idempotency_key")
 		return
 	}
-	plan := catalogDeletePlan(entry.Name)
+	plan := catalogDeletePlan(entry.Name, body.RemoveContainers)
 	if keys, err := s.privateKeys(r.Context(), projectID, entry.Name); err != nil {
 		s.fail(w, err)
 		return
 	} else if len(keys) > 0 {
 		plan += "; its private env set " + catalog.PrivateSet(entry.Name) + " (" + keyCount(len(keys)) + ") is deleted"
 	}
-	reqHash := catalogWriteRequestHash("delete", projectID, name, nil)
+	hosts, err := s.Store.EntryContainerHosts(r.Context(), projectID, entry.Name, "")
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	plan += deleteContainersPlan(hosts, body.RemoveContainers)
+	spec := deleteSpec(body.RemoveContainers)
+	reqHash := catalogWriteRequestHash("delete", projectID, name, spec)
 	if !s.claimOrReplay(w, r, p.User.ID, body.Key, reqHash) {
 		return
 	}
-	s.storeCatalogWritePlan(w, r, p, projectID, "delete", entry.Name, entry.SpecHash, nil, body.Key, reqHash, plan)
+	s.storeCatalogWritePlan(w, r, p, projectID, "delete", entry.Name, entry.SpecHash, spec, body.Key, reqHash, plan)
+}
+
+// deleteSpec is the stored plan body of a delete: nil, or the
+// remove_containers body (api-v1 v1.79).
+func deleteSpec(removeContainers bool) []byte {
+	if removeContainers {
+		return removeContainersBody
+	}
+	return nil
 }
 
 // replayStoredIdempotency writes a response that this key already stored.
@@ -217,11 +232,11 @@ func (s *Server) replayStoredIdempotency(w http.ResponseWriter, r *http.Request,
 // replayDeletedCatalogWrite reads a delete body without reporting a decode
 // error. A bad body on a missing name is not_found, not bad_request.
 func (s *Server) replayDeletedCatalogWrite(w http.ResponseWriter, r *http.Request, userID, projectID uuid.UUID, name string) bool {
-	key, ok := idempotencyKeyQuiet(r)
-	if !ok {
+	body, ok := readDeleteBody(w, r, true)
+	if !ok || !catalog.ValidIdempotencyKey(body.Key) {
 		return false
 	}
-	return s.replayStoredIdempotency(w, r, userID, key, catalogWriteRequestHash("delete", projectID, name, nil))
+	return s.replayStoredIdempotency(w, r, userID, body.Key, catalogWriteRequestHash("delete", projectID, name, deleteSpec(body.RemoveContainers)))
 }
 
 func idempotencyKeyQuiet(r *http.Request) (string, bool) {
@@ -301,6 +316,10 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 		writeCode(w, "conflict", "idempotency_key does not match the request that issued this confirmation")
 		return
 	}
+	if c.Action == "remove_leftover" {
+		s.confirmLeftover(w, r, p, hash, c)
+		return
+	}
 	auditAction := audit.ActionCatalogCreate
 	switch c.Action {
 	case "update":
@@ -337,6 +356,31 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 			return
 		}
 		in = built
+	}
+	// api-v1 v1.79: a delete that removes containers asks each host first.
+	// A host that cannot remove its container keeps the entry and the plan.
+	var removed []containerRemoved
+	if c.Action == "delete" && len(c.Body) > 0 {
+		current, err := s.Store.GetCatalogEntry(r.Context(), c.ProjectID, c.EntryName)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && current.SpecHash != c.BaseSpecHash) {
+			writeCode(w, "conflict", "conflict")
+			return
+		}
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		var refused []containerRefused
+		removed, refused, err = s.removeEntryContainers(r.Context(), p, c.ProjectID, current)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if len(refused) > 0 {
+			status, body := refusedRemoval(c.EntryName, removed, refused)
+			writeJSON(w, status, body)
+			return
+		}
 	}
 	old, entry, err := s.Store.CommitCatalogWrite(r.Context(), hash, p.User.ID, now, in)
 	if err != nil {
@@ -383,7 +427,10 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 		payload = entry
 		detail["old_spec_hash"] = old
 	default:
-		payload = nil
+		if removed != nil {
+			payload = map[string]any{"deleted": true, "containers_removed": removed}
+			detail["containers_removed"] = removedNames(removed)
+		}
 	}
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(c.ProjectID), Action: auditAction, Via: audit.ViaMCP, Detail: detail,

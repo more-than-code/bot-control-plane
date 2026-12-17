@@ -22,9 +22,9 @@ import (
 
 const cloneMigration = "0043_catalog_clone_confirmations.sql"
 
-// forgetCatalogWriteMigrations forgets 0013 and 0043, which changed its
-// checks, so a re-created table is migrated whole again.
-const forgetCatalogWriteMigrations = `DELETE FROM app.schema_migrations WHERE name IN ('0013_catalog_write_confirmations.sql', '` + cloneMigration + `')`
+// forgetCatalogWriteMigrations forgets 0013 and the migrations that changed
+// its table since (0043, 0050), so a re-created table is migrated whole again.
+const forgetCatalogWriteMigrations = `DELETE FROM app.schema_migrations WHERE name IN ('0013_catalog_write_confirmations.sql', '` + cloneMigration + `', '` + removeContainersMigration + `')`
 
 // cloneCommitChecks runs the clone commit cases on st. ownerSt creates the
 // source entry (the API role cannot create users, but can write entries).
@@ -184,7 +184,10 @@ func TestCatalogCloneMigration(t *testing.T) {
 	if !onTestDatabase(ctx, d) {
 		t.Fatal("refusing a database that is not deploybot_test or deploybot_test_*")
 	}
-	t.Cleanup(func() { restoreCloneMigration(url) })
+	t.Cleanup(func() {
+		restoreCloneMigration(url)
+		restoreRemoveContainers(url)
+	})
 	if err := Migrate(ctx, url); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -226,6 +229,8 @@ func TestCatalogCloneMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0050 changed the same checks after 0043: down and forget it first.
+	dropRemoveContainers(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0043_catalog_clone_confirmations.down.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -242,7 +247,11 @@ func TestCatalogCloneMigration(t *testing.T) {
 	if err := d.pool.QueryRow(ctx, `SELECT count(*) FROM app.catalog_write_confirmations WHERE project_id = $1::uuid`, proj.ID.String()).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("down kept clone plans %d %v", n, err)
 	}
-	if err := plan(base, `{"source":"web"}`); !checkViolation(err) {
+	// The store writes host_id (0050), which is down too: insert directly.
+	if _, err := d.pool.Exec(ctx, `
+INSERT INTO app.catalog_write_confirmations (token_hash, user_id, project_id, action, entry_name, base_spec_hash, body, request_hash, idempotency_key, created_at, expires_at)
+VALUES ($1, $2::uuid, $3::uuid, 'clone', 'web-2', $4, '{"source":"web"}'::jsonb, $5, 'mig-down', $6, $7)
+`, bytes.Repeat([]byte{9}, 32), owner.ID.String(), proj.ID.String(), base, bytes.Repeat([]byte{2}, 32), at, at.Add(5*time.Minute)); !checkViolation(err) {
 		t.Fatalf("clone plan after down %v", err)
 	}
 	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+cloneMigration+`'`); err != nil {

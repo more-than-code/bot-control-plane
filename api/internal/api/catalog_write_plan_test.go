@@ -69,8 +69,8 @@ func TestCatalogWritePlanSentences(t *testing.T) {
 		t.Fatalf("env plan\n%s", got)
 	}
 
-	if catalogDeletePlan("web") != "will delete image entry web; its grants are removed; running containers are not stopped" {
-		t.Fatalf("delete %s", catalogDeletePlan("web"))
+	if catalogDeletePlan("web", false) != "will delete image entry web; its grants are removed; running containers are not stopped" {
+		t.Fatalf("delete %s", catalogDeletePlan("web", false))
 	}
 }
 
@@ -267,10 +267,12 @@ func TestCatalogWriteRequestHash(t *testing.T) {
 	if bytes.Equal(one, other) {
 		t.Fatal("different spec hashed the same")
 	}
-	deleted := catalogWriteRequestHash("delete", id, "web", spec)
+	// api-v1 v1.79: a delete that removes containers hashes its body, so
+	// the same key cannot replay a plain delete's plan.
 	deletedNil := catalogWriteRequestHash("delete", id, "web", nil)
-	if !bytes.Equal(deleted, deletedNil) || bytes.Equal(deleted, one) {
-		t.Fatal("delete hash should ignore the spec and differ from create")
+	removing := catalogWriteRequestHash("delete", id, "web", removeContainersBody)
+	if bytes.Equal(deletedNil, one) || bytes.Equal(removing, deletedNil) || bytes.Equal(removing, one) {
+		t.Fatal("delete hashes should differ from create and from each other")
 	}
 }
 
