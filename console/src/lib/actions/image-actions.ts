@@ -630,7 +630,8 @@ export async function revealEnvKey(event: RequestEvent) {
 		// A timeout or a lost answer may have used up the one-time view, so it says how to get a new value.
 		const message = apiMessage(err);
 		const answered = err instanceof ApiError && !stillRunning(err) && err.code !== 'unavailable';
-		return fail(apiStatus(err), { scope: 'settings' as const, revealError: answered ? message : revealFailedText(key) });
+		// revealCode lets the Show value dialog (api-v1 v1.81) ask for a passkey check on `step_up_required`.
+		return fail(apiStatus(err), { scope: 'settings' as const, revealError: answered ? message : revealFailedText(key), revealCode: answered ? err.code : '' });
 	}
 }
 
@@ -660,7 +661,7 @@ export async function revealPrivateKey(event: RequestEvent) {
 		// As revealEnvKey: an API answer (already shown, not generated, not found) names the key only; a lost answer
 		// may have used up the one view, so it says how to get a new value.
 		const answered = err instanceof ApiError && !stillRunning(err) && err.code !== 'unavailable';
-		return fail(apiStatus(err), { scope: 'catalog' as const, revealError: answered ? apiMessage(err) : revealFailedText(key) });
+		return fail(apiStatus(err), { scope: 'catalog' as const, revealError: answered ? apiMessage(err) : revealFailedText(key), revealCode: answered ? err.code : '' });
 	}
 }
 

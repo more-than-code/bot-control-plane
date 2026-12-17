@@ -26,10 +26,11 @@ const PROBLEM_ICONS = {
 	metrics_retention: DatabaseZap
 };
 
-/** A row's icon: a problem by what broke, a host update, else a release. */
+/** A row's icon: a problem by what broke, a passkey notice, a host update, else a release. */
 export function bellIcon(item: Notification) {
 	const problem = problemKindOf(item);
 	if (problem) return PROBLEM_ICONS[problem];
+	if (item.kind.startsWith('passkey_')) return KeyRound;
 	return item.kind === 'host_update' ? ServerCog : Sparkles;
 }
 

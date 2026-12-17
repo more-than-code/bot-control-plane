@@ -1733,7 +1733,7 @@ function parseEnvSetKey(value: unknown): EnvSetKey | null {
 	if (value.is_secret) {
 		const preview = secretPreview(value.preview);
 		if (preview === undefined) return null;
-		return { key, is_secret: true, value: null, preview, ...flags };
+		return { key, is_secret: true, value: null, preview, ...flags, ...(value.can_reveal === true ? { can_reveal: true } : {}) };
 	}
 	if (value.value != null && (typeof value.value !== 'string' || utf8.encode(value.value).byteLength > 4096 || LINE_BREAK.test(value.value))) {
 		return null;
