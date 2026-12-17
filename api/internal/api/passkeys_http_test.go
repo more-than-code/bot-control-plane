@@ -364,6 +364,18 @@ func TestPasskeyRemovalHold(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusConflict, "conflict", "you have no passkeys")
 	phone := passkeytest.New(testConsoleOrigin)
 	addPasskey(t, w, tok, phone, "Phone")
+	// A clock with nanoseconds, as in production: Postgres keeps microseconds
+	// (review of PR 167, high 1: the request row was never audited).
+	pw.advance(123 * time.Nanosecond)
+	countAudit := func(action string) int {
+		n := 0
+		for _, row := range w.mem.AllAudits() {
+			if row.Action == action {
+				n++
+			}
+		}
+		return n
+	}
 
 	// Lost every passkey: ask from a session with no check.
 	status, env, _ = pkCall(t, w, other, http.MethodPost, "/v1/me/passkeys/removal", "")
@@ -374,6 +386,9 @@ func TestPasskeyRemovalHold(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
 	if objectPayload(t, env)["effective_at"] != effective {
 		t.Fatal("a second request moved the time")
+	}
+	if n := countAudit(audit.ActionPasskeyRemovalRequested); n != 1 {
+		t.Fatalf("removal_requested rows %d, want 1 for two calls", n)
 	}
 	// The bell pins it and it cannot be marked read away.
 	status, env, _ = pkCall(t, w, other, http.MethodPost, "/v1/me/notifications/read", `{"all":true}`)
@@ -399,6 +414,9 @@ func TestPasskeyRemovalHold(t *testing.T) {
 	}
 	status, env, _ = pkCall(t, w, third, http.MethodDelete, "/v1/me/passkeys/removal", "")
 	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
+	if n := countAudit(audit.ActionPasskeyRemovalCancelled); n != 1 {
+		t.Fatalf("removal_cancelled rows %d, want 1", n)
+	}
 
 	// Ask again; at 24 hours less a second nothing happens, at 24 hours the
 	// passkeys go, audited as held, and the session's check with them.
@@ -423,6 +441,36 @@ func TestPasskeyRemovalHold(t *testing.T) {
 	}
 	if held != 1 {
 		t.Fatalf("held rows %d", held)
+	}
+	if n := countAudit(audit.ActionPasskeyRemovalRequested); n != 2 {
+		t.Fatalf("removal_requested rows %d, want 2", n)
+	}
+}
+
+// A pending removal ends with the last passkey, so a passkey added later is
+// never caught by the old hold (review of PR 167, low 1).
+func TestPasskeyRemovalEndsWithLastPasskey(t *testing.T) {
+	pw := newPKWorld(t)
+	w := pw.world
+	owner := w.user("owner@ex.com", "Owner")
+	tok := w.token(owner.ID)
+	phone := passkeytest.New(testConsoleOrigin)
+	addPasskey(t, w, tok, phone, "Phone")
+	status, env, _ := pkCall(t, w, tok, http.MethodPost, "/v1/me/passkeys/removal", "")
+	mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
+	id := passkeyList(t, w, tok)["passkeys"].([]any)[0].(map[string]any)["id"].(string)
+	status, _, _ = pkCall(t, w, tok, http.MethodDelete, "/v1/me/passkeys/"+id, "")
+	if status != http.StatusNoContent {
+		t.Fatalf("delete %d", status)
+	}
+	if passkeyList(t, w, tok)["removal"] != nil {
+		t.Fatal("removal kept after the last passkey went")
+	}
+	addPasskey(t, w, tok, passkeytest.New(testConsoleOrigin), "Laptop")
+	pw.advance(25 * time.Hour)
+	w.srv.SweepPasskeys(context.Background())
+	if len(passkeyList(t, w, tok)["passkeys"].([]any)) != 1 {
+		t.Fatal("the old hold removed a new passkey")
 	}
 }
 

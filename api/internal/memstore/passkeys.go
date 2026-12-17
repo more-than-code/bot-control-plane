@@ -101,18 +101,20 @@ func (m *Mem) TouchPasskey(_ context.Context, id uuid.UUID, signCount int64, bac
 	return nil
 }
 
-func (m *Mem) RequestPasskeyRemoval(_ context.Context, userID uuid.UUID, at time.Time) (store.PasskeyRemoval, error) {
+func (m *Mem) RequestPasskeyRemoval(_ context.Context, userID uuid.UUID, at time.Time) (store.PasskeyRemoval, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.users[userID]; !ok {
-		return store.PasskeyRemoval{}, store.ErrNotFound
+		return store.PasskeyRemoval{}, false, store.ErrNotFound
 	}
 	if r, ok := m.passkeyRemovals[userID]; ok {
-		return r, nil
+		return r, false, nil
 	}
+	// Postgres keeps microseconds; so does the memstore, for parity.
+	at = at.Truncate(time.Microsecond)
 	r := store.PasskeyRemoval{UserID: userID, RequestedAt: at, EffectiveAt: at.Add(store.PasskeyRemovalHold)}
 	m.passkeyRemovals[userID] = r
-	return r, nil
+	return r, true, nil
 }
 
 func (m *Mem) GetPasskeyRemoval(_ context.Context, userID uuid.UUID) (store.PasskeyRemoval, error) {

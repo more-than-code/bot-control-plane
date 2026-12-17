@@ -134,16 +134,18 @@ func scanRemoval(row pgx.Row) (store.PasskeyRemoval, error) {
 	return r, err
 }
 
-func (d *DB) RequestPasskeyRemoval(ctx context.Context, userID uuid.UUID, at time.Time) (store.PasskeyRemoval, error) {
+func (d *DB) RequestPasskeyRemoval(ctx context.Context, userID uuid.UUID, at time.Time) (store.PasskeyRemoval, bool, error) {
 	// ON CONFLICT DO NOTHING keeps a pending request as it is; the SELECT
-	// then returns it.
-	if err := exec(ctx, d.pool, `
+	// then returns it. One inserted row means this call made the request.
+	tag, err := d.pool.Exec(ctx, `
 INSERT INTO app.passkey_removals (user_id, requested_at, effective_at)
 VALUES ($1::uuid, $2, $3)
-ON CONFLICT (user_id) DO NOTHING`, userID.String(), at, at.Add(store.PasskeyRemovalHold)); err != nil {
-		return store.PasskeyRemoval{}, mapErr(err)
+ON CONFLICT (user_id) DO NOTHING`, userID.String(), at, at.Add(store.PasskeyRemovalHold))
+	if err != nil {
+		return store.PasskeyRemoval{}, false, mapErr(err)
 	}
-	return d.GetPasskeyRemoval(ctx, userID)
+	rm, err := d.GetPasskeyRemoval(ctx, userID)
+	return rm, err == nil && tag.RowsAffected() == 1, err
 }
 
 func (d *DB) GetPasskeyRemoval(ctx context.Context, userID uuid.UUID) (store.PasskeyRemoval, error) {

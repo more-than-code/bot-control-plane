@@ -63,8 +63,9 @@ type PasskeyStore interface {
 
 	// RequestPasskeyRemoval starts the removal of all the user's passkeys,
 	// effective PasskeyRemovalHold after at. A pending removal is returned
-	// as it is: a second call does not move the time.
-	RequestPasskeyRemoval(ctx context.Context, userID uuid.UUID, at time.Time) (PasskeyRemoval, error)
+	// as it is: a second call does not move the time. created is true only
+	// when this call made the request (the caller audits on it).
+	RequestPasskeyRemoval(ctx context.Context, userID uuid.UUID, at time.Time) (rm PasskeyRemoval, created bool, err error)
 	// GetPasskeyRemoval is the user's pending removal, or ErrNotFound.
 	GetPasskeyRemoval(ctx context.Context, userID uuid.UUID) (PasskeyRemoval, error)
 	// CancelPasskeyRemoval deletes the user's pending removal; none is ErrNotFound.

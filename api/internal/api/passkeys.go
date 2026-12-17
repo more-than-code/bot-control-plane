@@ -422,10 +422,18 @@ func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err, true)
 		return
 	}
-	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{
+	ctx := context.WithoutCancel(r.Context())
+	s.auditOK(ctx, p, store.AuditRow{
 		Action: audit.ActionPasskeyRemove,
 		Detail: map[string]any{"passkey": pk.ID.String(), "name": pk.Name},
 	})
+	// A pending removal of all passkeys ends with the last one, so it never
+	// removes a passkey added after it (review of PR 167, low 1).
+	if left, err := s.Store.ListPasskeys(ctx, p.User.ID); err == nil && len(left) == 0 {
+		if err := s.Store.CancelPasskeyRemoval(ctx, p.User.ID); err == nil {
+			s.auditOK(ctx, p, store.AuditRow{Action: audit.ActionPasskeyRemovalCancelled, Detail: map[string]any{"reason": "no_passkeys"}})
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -451,12 +459,12 @@ func (s *Server) handlePasskeyRemovalRequest(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	now := s.now()
-	rm, err := s.Store.RequestPasskeyRemoval(r.Context(), p.User.ID, now)
+	rm, created, err := s.Store.RequestPasskeyRemoval(r.Context(), p.User.ID, now)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if rm.RequestedAt.Equal(now) {
+	if created {
 		s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{
 			Action: audit.ActionPasskeyRemovalRequested,
 			Detail: map[string]any{"effective_at": rm.EffectiveAt.UTC().Format(time.RFC3339)},

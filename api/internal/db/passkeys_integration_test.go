@@ -153,13 +153,14 @@ func passkeyScenario(p parity) {
 	if _, err := p.st.GetPasskeyRemoval(p.ctx, owner.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("no removal %v", err)
 	}
-	rm, err := p.st.RequestPasskeyRemoval(p.ctx, owner.ID, p.at)
-	if err != nil || !rm.EffectiveAt.Equal(p.at.Add(store.PasskeyRemovalHold)) {
-		t.Fatalf("request %+v %v", rm, err)
+	// A clock not on a microsecond, as the API's: created must not depend on it.
+	rm, created, err := p.st.RequestPasskeyRemoval(p.ctx, owner.ID, p.at.Add(400*time.Nanosecond))
+	if err != nil || !created || !rm.RequestedAt.Equal(p.at) || !rm.EffectiveAt.Equal(p.at.Add(store.PasskeyRemovalHold)) {
+		t.Fatalf("request %+v %v %v", rm, created, err)
 	}
-	again, err := p.st.RequestPasskeyRemoval(p.ctx, owner.ID, p.at.Add(time.Hour))
-	if err != nil || !again.RequestedAt.Equal(p.at) || !again.EffectiveAt.Equal(rm.EffectiveAt) {
-		t.Fatalf("second request %+v %v", again, err)
+	again, created, err := p.st.RequestPasskeyRemoval(p.ctx, owner.ID, p.at.Add(time.Hour))
+	if err != nil || created || !again.RequestedAt.Equal(p.at) || !again.EffectiveAt.Equal(rm.EffectiveAt) {
+		t.Fatalf("second request %+v %v %v", again, created, err)
 	}
 	if err := p.st.CancelPasskeyRemoval(p.ctx, owner.ID); err != nil {
 		t.Fatal(err)
@@ -167,7 +168,7 @@ func passkeyScenario(p parity) {
 	if err := p.st.CancelPasskeyRemoval(p.ctx, owner.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("second cancel %v", err)
 	}
-	if _, err := p.st.RequestPasskeyRemoval(p.ctx, owner.ID, p.at); err != nil {
+	if _, created, err := p.st.RequestPasskeyRemoval(p.ctx, owner.ID, p.at); err != nil || !created {
 		t.Fatal(err)
 	}
 	mk(other.ID, "Theirs")
