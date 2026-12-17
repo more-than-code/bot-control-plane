@@ -560,7 +560,11 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 	case "turn_on_edge":
 		return askPerson(admin, "turn the edge on", "the host's Edge section", link)
 	case "verify_domain":
-		return askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
+		step := askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
+		if uuidPattern.MatchString(str("org_id")) {
+			step += fmt.Sprintf(" list_domains with org_id %s shows each domain's state and the DNS TXT record to add.", str("org_id"))
+		}
+		return step
 	case "github_org_access":
 		return orgGrantStep(str("owner"), str("url"))
 	default:

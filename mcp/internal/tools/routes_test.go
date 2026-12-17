@@ -213,7 +213,7 @@ func TestListRoutesDomainsLink(t *testing.T) {
 	project := `{"id":"` + lnProject + `","name":"Tutored Ops","org_id":"` + lnOrg + `"}`
 
 	text, got := list(t, `[]`, project)
-	if got["console_url"] != domains || !strings.Contains(text, "0 routes") || !strings.Contains(text, "Domains page") {
+	if got["console_url"] != domains || !strings.Contains(text, "0 routes") || !strings.Contains(text, "Domains page") || !strings.Contains(text, "list_domains") {
 		t.Fatalf("no routes: %q %v", text, got["console_url"])
 	}
 
