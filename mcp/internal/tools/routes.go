@@ -264,7 +264,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 		if len(body.Items) == 0 {
 			if link := projectDomainsURL(ctx, api, in.ProjectID); link != "" {
 				payload = withConsoleURL(payload, link)
-				summary += ". A route's hostname must be under a domain an org owner or admin verified and assigned to this project; for a first domain, console_url opens the org's Domains page, where they add, verify and assign it. " + linkRule
+				summary += ". A route's hostname must be under a domain an org owner or admin verified and assigned to this project; for a first domain, console_url opens the org's Domains page, where they add, verify and assign it, and list_domains shows each domain's state and the DNS TXT record to add. " + linkRule
 			}
 		}
 		return present(payload, summary)

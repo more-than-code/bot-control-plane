@@ -101,6 +101,7 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/auth/signout",
 	"POST /v1/confirmations/{confirmation_id}",
 	"POST /v1/hosts/{id}/agent-upgrade",
+	"GET /v1/orgs/{id}/domains",
 }
 
 func TestDelegatedWriteRoutesDenied(t *testing.T) {

@@ -232,8 +232,9 @@ func contractRoutes() []route {
 		// api-v1 v1.51: a host's console-managed policy, console only.
 		{"GET /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyGet, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyApply, delegatedDeny},
-		// api-v1 v1.35 item 1: org domains, console only.
-		{"GET /v1/orgs/{id}/domains", false, (*Server).handleDomainList, delegatedDenyRead},
+		// api-v1 v1.35 item 1: org domains. Writes are console only; the
+		// list is readable by delegated sessions since v1.82 (DD 3zrs).
+		{"GET /v1/orgs/{id}/domains", false, (*Server).handleDomainList, delegatedAllow},
 		{"POST /v1/orgs/{id}/domains", false, (*Server).handleDomainCreate, delegatedDeny},
 		{"POST /v1/orgs/{id}/domains/{domain_id}/verify", false, (*Server).handleDomainVerify, delegatedDeny},
 		{"PUT /v1/orgs/{id}/domains/{domain_id}/assignments", false, (*Server).handleDomainAssign, delegatedDeny},
