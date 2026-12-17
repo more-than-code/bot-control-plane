@@ -238,10 +238,6 @@ async function loadPolicy(event: LoadEvent, host: Host, range: RangeKey, process
 	};
 }
 
-/**
- * The host's org (for the breadcrumb) and, for org owners and admins, the Access section: the host's access
- * rows and the org's projects, read together. A failure stays in the section and does not replace the page.
- */
 /** The host's edge (api-v1 v1.35 item 2), for org owners and admins. A failure stays in the Edge section. */
 async function loadEdge(event: RequestEvent, hostId: string): Promise<{ edge: HostEdge | null; edgeMessage: string | null }> {
 	try {
@@ -252,10 +248,16 @@ async function loadEdge(event: RequestEvent, hostId: string): Promise<{ edge: Ho
 	}
 }
 
-async function loadAccess(event: RequestEvent, host: Host): Promise<AccessData> {
+/**
+ * The host's org (for the breadcrumb) and, for org owners and admins, whether they manage access. On the Policy
+ * tab (`reads`), also the Edge and Access sections: the edge, the host's access rows and the org's projects, read
+ * together. A failure stays in its section and does not replace the page.
+ */
+async function loadAccess(event: RequestEvent, host: Host, reads: boolean): Promise<AccessData> {
 	const org = event.locals.orgs.find((item) => item.id === host.org_id) ?? null;
 	const orgView = org ? { id: org.id, name: org.name, role: org.role } : null;
 	if (!org || !isOrgAdmin(event.locals.orgs, host.org_id)) return { org: orgView, ...noAccess };
+	if (!reads) return { org: orgView, ...noAccess, canManageAccess: true };
 	const edgeRead = loadEdge(event, host.id);
 	try {
 		const [rows, projects, edge] = await Promise.all([
@@ -298,13 +300,16 @@ export const load = async (event: LoadEvent) => {
 			const project = await projectForServices(event, host);
 			if (project) redirect(303, `/projects/${project}?tab=catalog&catalog.host=${host.id}`);
 		}
-		// The access and alert reads run alongside the tab's own reads.
-		const access = loadAccess(event, host);
-		const alertsRead = loadAlertSettings(event, host.id);
+		// Policy is for org owners and admins; anyone else gets Overview.
+		const tab = query.tab === 'policy' && !isOrgAdmin(event.locals.orgs, host.org_id) ? 'overview' : query.tab;
+		// Each section has one home (DD 7am4): Edge and Access on Policy, Alerts on Overview. Their reads run
+		// alongside the tab's own reads.
+		const access = loadAccess(event, host, tab === 'policy');
+		const alertsRead = tab === 'overview' ? loadAlertSettings(event, host.id) : Promise.resolve({ alerts: null, alertsMessage: null });
 		let page: HostPage;
-		if (query.tab === 'processes') page = await loadProcesses(event, host, query.range, query.processSort, access);
-		else if (query.tab === 'files') page = await loadFiles(event, host, query.range, query.processSort, access);
-		else if (query.tab === 'policy' && isOrgAdmin(event.locals.orgs, host.org_id)) page = await loadPolicy(event, host, query.range, query.processSort, access);
+		if (tab === 'processes') page = await loadProcesses(event, host, query.range, query.processSort, access);
+		else if (tab === 'files') page = await loadFiles(event, host, query.range, query.processSort, access);
+		else if (tab === 'policy') page = await loadPolicy(event, host, query.range, query.processSort, access);
 		else page = await loadOverview(event, host, query.range, query.processSort, access, query.diskPath);
 		return present(event, { ...page, ...(await alertsRead), canEditAlerts: isOrgAdmin(event.locals.orgs, host.org_id) && host.revoked_at == null });
 	} catch (err) {
