@@ -132,3 +132,33 @@ func TestAuthorizeAnonymousAndMemberUnknown(t *testing.T) {
 		t.Fatalf("unknown cap: %v", err)
 	}
 }
+
+// TestAuthorizeSecretReveal is api-v1 v1.81 D2: reveal-again needs a project
+// role of owner or admin; an org owner or admin without one is forbidden,
+// and a viewer who is also an org admin is too.
+func TestAuthorizeSecretReveal(t *testing.T) {
+	cases := []struct {
+		facts ProjectFacts
+		ok    bool
+	}{
+		{ProjectFacts{Found: true, MemberRole: RoleOwner}, true},
+		{ProjectFacts{Found: true, MemberRole: RoleAdmin, OrgRole: role.Member}, true},
+		{ProjectFacts{Found: true, MemberRole: RoleViewer}, false},
+		{ProjectFacts{Found: true, OrgRole: role.Owner}, false},
+		{ProjectFacts{Found: true, OrgRole: role.Admin}, false},
+		{ProjectFacts{Found: true, MemberRole: RoleViewer, OrgRole: role.Admin}, false},
+	}
+	for _, tc := range cases {
+		ctx := WithLookup(context.Background(), func(context.Context, uuid.UUID, uuid.UUID) (ProjectFacts, error) {
+			return tc.facts, nil
+		})
+		err := Authorize(ctx, uuid.New(), uuid.New(), CapSecretReveal)
+		if tc.ok != (err == nil) {
+			t.Fatalf("%+v: %v", tc.facts, err)
+		}
+		var denied *Denied
+		if !tc.ok && (!errors.As(err, &denied) || denied.Code != "forbidden") {
+			t.Fatalf("%+v: got %v, want forbidden", tc.facts, err)
+		}
+	}
+}

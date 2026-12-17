@@ -319,7 +319,8 @@ func TestEntryPrivateSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	pk := entry.Payload.PrivateKeys
-	if len(pk) != 2 || pk[0]["key"] != "SIGNING" || pk[0]["reveal_pending"] != true || pk[1]["key"] != "TOKEN" || pk[1]["needs_value"] != true || pk[0]["generated"] != true || pk[1]["generated"] != false || len(pk[0]) != 5 {
+	if len(pk) != 2 || pk[0]["key"] != "SIGNING" || pk[0]["reveal_pending"] != true || pk[1]["key"] != "TOKEN" || pk[1]["needs_value"] != true || pk[0]["generated"] != true || pk[1]["generated"] != false || len(pk[0]) != 6 ||
+		pk[0]["can_reveal"] != true || pk[1]["can_reveal"] != false {
 		t.Fatalf("private_keys %v", pk)
 	}
 	// Lists hide the private set unless asked.
@@ -618,6 +619,7 @@ func TestReadinessSpecPrivateForms(t *testing.T) {
 // Review A: a generated private key is shown once on the entry route.
 func TestPrivateKeyReveal(t *testing.T) {
 	w, sc, tok, _ := refsWorld(t, allowImages())
+	w.srv.ConsoleOrigin = testConsoleOrigin
 	project := sc.project.ID.String()
 	createImage(t, w, tok, sc.project.ID, "web", `{"kind":"service","image":"nginx","secret_env":{"KEY":{"generate":{"kind":"hex"}},"TOKEN":{"fill":true}}}`)
 	path := catalogItem(sc.project.ID, "web") + "/private-keys/KEY/reveal"
@@ -631,9 +633,9 @@ func TestPrivateKeyReveal(t *testing.T) {
 		t.Fatalf("reveal %s", raw)
 	}
 	status, env, _ = mustCall(t, w, tok, http.MethodPost, path, "")
-	mustHTTP(t, status, env, http.StatusConflict, "conflict", revealConflictMsg("KEY"))
+	mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", stepUpMsg)
 	status, env, _ = mustCall(t, w, tok, http.MethodPost, catalogItem(sc.project.ID, "web")+"/private-keys/TOKEN/reveal", "")
-	mustHTTP(t, status, env, http.StatusConflict, "conflict", revealConflictMsg("TOKEN"))
+	mustHTTP(t, status, env, http.StatusConflict, "conflict", noSecretMsg("TOKEN"))
 	status, env, _ = mustCall(t, w, tok, http.MethodPost, catalogItem(sc.project.ID, "web")+"/private-keys/NOPE/reveal", "")
 	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
 	status, env, _ = mustCall(t, w, tok, http.MethodPost, catalogItem(sc.project.ID, "gone")+"/private-keys/KEY/reveal", "")

@@ -20,6 +20,7 @@ func regeneratePath(project, set, key string) string {
 func TestEnvKeyRegenerate(t *testing.T) {
 	w := newWorld(t)
 	w.srv.Secrets = testBox(t)
+	w.srv.ConsoleOrigin = testConsoleOrigin
 	owner := w.user("owner@ex.com", "Owner")
 	admin := w.user("a@ex.com", "A")
 	viewer := w.user("v@ex.com", "V")
@@ -72,7 +73,7 @@ func TestEnvKeyRegenerate(t *testing.T) {
 		t.Fatal("regenerated value wrong or leaked")
 	}
 	status, env, _ = mustCall(t, w, tok, http.MethodPost, revealPath(project, "svc", "PW"), "")
-	mustHTTP(t, status, env, http.StatusConflict, "conflict", revealConflictMsg("PW"))
+	mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", stepUpMsg)
 
 	// v1.56: a typed (hand-entered) secret is never regenerated: a random
 	// value would destroy a provider's key. It stays as it was.
