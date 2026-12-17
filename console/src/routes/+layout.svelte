@@ -5,6 +5,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { watchKeyboard } from '@more-than-code/product-kit-web';
 	import AppWindow from '@lucide/svelte/icons/app-window';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { AccountMenu, type AccountLink } from '@more-than-code/product-kit-web/account-menu';
@@ -60,6 +61,7 @@
 	}
 
 	const accountLinks: AccountLink[] = $derived([
+		{ href: '/account/passkeys', label: 'Passkeys', icon: KeyRound },
 		{ href: '/account/apps', label: 'Connected apps', icon: AppWindow },
 		{ href: '/requests', label: 'Open requests', icon: Inbox },
 		...(data.whatsNew

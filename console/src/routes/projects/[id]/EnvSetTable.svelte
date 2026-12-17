@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import Eye from '@lucide/svelte/icons/eye';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Lock from '@lucide/svelte/icons/lock';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -23,6 +24,7 @@
 	import EnvAddVariablesDialog from './EnvAddVariablesDialog.svelte';
 	import EnvRegenerateDialog from './EnvRegenerateDialog.svelte';
 	import EnvRevealDialog from './EnvRevealDialog.svelte';
+	import EnvShowValueDialog from './EnvShowValueDialog.svelte';
 	import EnvValueEditor from './EnvValueEditor.svelte';
 	import {
 		MAKE_SECRET_MESSAGE,
@@ -88,6 +90,15 @@
 	function copyResult(copied: boolean) {
 		if (!copied) statusNote = COPY_FAILED_NOTE;
 		else if (statusNote === COPY_FAILED_NOTE) statusNote = '';
+	}
+
+	// The key whose saved value the Show value dialog shows after a passkey check (api-v1 v1.81), or null.
+	let showKey = $state<string | null>(null);
+
+	async function afterShow(key: string) {
+		showKey = null;
+		await tick();
+		document.getElementById(domId('show', key))?.focus();
 	}
 
 	// The key whose generated value the reveal dialog shows once, or null. The value itself stays in that dialog.
@@ -372,6 +383,9 @@
 						{#if rowActions.revealOnce}
 							<RowAction id={domId('reveal', item.key)} label="Reveal {item.key} once" icon={Eye} onclick={() => showOnce(item.key)} />
 						{/if}
+						{#if rowActions.showValue}
+							<RowAction id={domId('show', item.key)} label="Show value of {item.key}" icon={KeyRound} onclick={() => (showKey = item.key)} />
+						{/if}
 						{#if rowActions.regenerate && regenerateAction}
 							<RowAction id={domId('regenerate', item.key)} label="Regenerate {item.key}" icon={RotateCcw} onclick={() => (regenKey = item.key)} />
 						{/if}
@@ -419,5 +433,6 @@
 		</DataTable>
 	</div>
 	<EnvRevealDialog setName={set.name} {revealKey} action={revealAction} onClose={afterReveal} />
+	<EnvShowValueDialog setName={set.name} {showKey} action={revealAction} onClose={afterShow} />
 	<EnvRegenerateDialog setName={set.name} {regenKey} usedBy={set.used_by} action={regenerateAction} onClose={afterRegenerate} />
 </div>

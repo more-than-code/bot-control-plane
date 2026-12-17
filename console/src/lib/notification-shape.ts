@@ -37,6 +37,10 @@ export function parseNotification(value: unknown): Notification | null {
 	if (value.kind === 'host_update') {
 		return { key, kind: 'host_update', title, detail, href, at, read: value.read };
 	}
+	if (value.kind === 'passkey_added' || value.kind === 'passkey_removed' || value.kind === 'passkey_removal_pending') {
+		// api-v1 v1.81: a pending removal is never read; the API says so too.
+		return { key, kind: value.kind, title, detail, href, at, read: value.kind === 'passkey_removal_pending' ? false : value.read };
+	}
 	if (value.kind !== 'problem') return null;
 	// api-v1 v1.41: a problem carries its level and state; a resolved one is never unread.
 	if (value.level !== 'needs_action' && value.level !== 'heads_up') return null;
