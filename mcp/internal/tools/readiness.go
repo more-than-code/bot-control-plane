@@ -105,10 +105,10 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		Name: "check_readiness",
 		Description: noSecretRule + " Check whether a catalog entry is ready to deploy, before deploy_entry, or whether an image spec would be, before create_catalog_entry: pass exactly one of entry (a stored entry) or spec (the ImageSpec create_catalog_entry takes; nothing is stored, and env sets, keys and files it names may still be missing). Checks: env sets exist, env keys have values, ${KEY} references resolve, managed files exist, " +
 			"the image registry is reachable with the stored login, and, with host_id, deploy access, the host being online, containers, the host's project allowlist and image policy and shared networks, and for an entry with routes (set_routes), the routes check: a verified domain, a published port and the edge on the entry's host (an org admin turns the edge on in the console). " +
-			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser); " +
+			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser), upgrade_agent with upgrade_agent; " +
 			"you can start connect_github with connect_registry, and the person approves on github.com. " +
 			"Fixes for the person (add_registry_login, grant_deploy_access, allow_project, host_policy_snippet, allow_edge, turn_on_edge, verify_domain, assign_domain): the fix carries console_url, the console page for that step, already pointed at the change; post it for the person. " +
-			"Never edit a host's runner.toml or enter a secret yourself. For host_policy_snippet on a host whose root has not let the console manage its policy, also call host_policy_snippet and show the person the snippet. " +
+			"Never edit a host's runner.toml or enter a secret yourself. A host fix's managed says whether the host's Policy tab can make the change (true) or only its root in runner.toml (false: for host_policy_snippet, call host_policy_snippet and show the person the snippet); each row's next step names the one that works. " +
 			"Several missing setup steps (deploy access, host policy, a domain name) can go into one propose_setup, so the person approves them on one page. " + linkRule + " Advisory only: deploy keeps its own refusals. " +
 			"Needs owner or admin, or the entry's deploy permission on a host the project deploys to. Reads stored API data and may ask the image registry (cached). Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -347,7 +347,7 @@ func projectReadinessLinks(api *apiclient.Client, payload json.RawMessage, proje
 			if personStep(fix) {
 				link = fixURL(api, fix, projectID)
 			}
-			if p, ok := staged[fixHost(fix)]; ok && (fix["action"] == "host_policy_snippet" || fix["action"] == "allow_project") {
+			if p, ok := staged[fixHost(fix)]; ok && personStep(fix) && (fix["action"] == "host_policy_snippet" || fix["action"] == "allow_project") {
 				// api-v1 v1.72: one Policy tab link stages both the image
 				// and the project, so one Apply allows both.
 				link = hostPolicyURL(api, fixHost(fix), false, p.image, p.project)
@@ -439,7 +439,7 @@ func projectFix(in map[string]any) map[string]any {
 	action, _ := in["action"].(string)
 	switch action {
 	case "create_env_set", "fill_value", "add_file", "connect_github", "add_registry_login", "grant_deploy_access", "host_policy_snippet", "allow_project",
-		"allow_edge", "turn_on_edge", "verify_domain", "assign_domain", "github_org_access", "none":
+		"allow_edge", "turn_on_edge", "verify_domain", "assign_domain", "github_org_access", "upgrade_agent", "none":
 	default:
 		return map[string]any{"action": "none"}
 	}
@@ -456,6 +456,18 @@ func projectFix(in map[string]any) map[string]any {
 	keep("host_id", uuidPattern)
 	keep("org_id", uuidPattern)
 	keep("image_pattern", imagePatternRule)
+	switch action {
+	case "host_policy_snippet", "allow_project", "allow_edge":
+		// api-v1 v1.77: whether the host's Policy tab can make the change.
+		if m, ok := in["managed"].(bool); ok {
+			out["managed"] = m
+		}
+	case "upgrade_agent":
+		// api-v1 v1.77: the host whose agent upgrade_agent upgrades.
+		if out["host_id"] == nil {
+			return map[string]any{"action": "none"}
+		}
+	}
 	if action == "allow_project" {
 		// api-v1 v1.72: the host and the slug to add to its allowlist.
 		keep("project", projectSlugPattern)
@@ -496,8 +508,12 @@ func personStep(fix map[string]any) bool {
 		return str("key") == ""
 	case "add_file":
 		return !managedFilePattern.MatchString(str("name"))
-	case "create_env_set", "connect_github", "github_org_access":
+	case "create_env_set", "connect_github", "github_org_access", "upgrade_agent":
 		return false
+	case "host_policy_snippet", "allow_project", "allow_edge":
+		// api-v1 v1.77: an unmanaged host's policy is its root's, not a
+		// console step.
+		return fix["managed"] != false
 	}
 	return true
 }
@@ -549,18 +565,45 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 		}
 		return askPerson(admin, "assign "+name+" to this project (assigning a domain is console only)", "the organization's Domains, Assign", link)
 	case "host_policy_snippet":
+		snippet := fmt.Sprintf("call host_policy_snippet with project_id %s, entry %s and host_id %s, and show the person the snippet; the host's root applies it (Deploybot never edits runner.toml). Then run check_readiness again.", projectID, entry, str("host_id"))
+		switch fix["managed"] {
+		case true:
+			return askPerson(admin, "allow the image on the host's Policy tab", "the host's Policy tab", link)
+		case false:
+			return snippet
+		}
 		return askPerson(admin, "allow the image on the host's Policy tab", "the host's Policy tab", link) +
-			fmt.Sprintf(" If the host's root has not set console_policy = true, call host_policy_snippet with project_id %s, entry %s and host_id %s, and show the person the snippet.", projectID, entry, str("host_id"))
+			" If the host's root has not set console_policy = true, " + snippet
 	case "allow_project":
+		root := fmt.Sprintf("the host's root adds %s to projects in /etc/bot-agent/runner.toml (host_policy_snippet shows the lines for an image entry); tell the person. Then run check_readiness again.", str("project"))
+		switch fix["managed"] {
+		case true:
+			return askPerson(admin, "allow project "+str("project")+" on the host's Policy tab", "the host's Policy tab", link)
+		case false:
+			return root
+		}
 		return askPerson(admin, "allow project "+str("project")+" on the host's Policy tab", "the host's Policy tab", link) +
-			fmt.Sprintf(" If the host's root has not set console_policy = true, the root adds %s to projects in /etc/bot-agent/runner.toml (host_policy_snippet shows the lines for an image entry). Then run check_readiness again.", str("project"))
+			" If the host's root has not set console_policy = true, " + root
 	case "allow_edge":
+		const root = "the host's root adds edge = true to /etc/bot-agent/runner.toml; tell the person, or use another host."
+		switch fix["managed"] {
+		case true:
+			return askPerson(admin, "allow the edge", "the host's Policy tab", link)
+		case false:
+			return root
+		}
 		return askPerson(admin, "allow the edge", "the host's Policy tab", link) +
-			" The host's root must have set console_policy = true; otherwise the root adds edge = true to runner.toml."
+			" The host's root must have set console_policy = true; otherwise " + root
+	case "upgrade_agent":
+		return fmt.Sprintf("call upgrade_agent with host_id %s, then confirm; or add spec.healthcheck to the entry (update_catalog_entry). Then run check_readiness again.", str("host_id"))
 	case "turn_on_edge":
 		return askPerson(admin, "turn the edge on", "the host's Edge section", link)
 	case "verify_domain":
-		return askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
+		step := askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
+		if uuidPattern.MatchString(str("org_id")) {
+			step += fmt.Sprintf(" list_domains with org_id %s shows each domain's state and the DNS TXT record to add.", str("org_id"))
+		}
+		return step
 	case "github_org_access":
 		return orgGrantStep(str("owner"), str("url"))
 	default:

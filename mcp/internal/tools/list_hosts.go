@@ -81,7 +81,7 @@ func hostLinks(api *apiclient.Client, payload json.RawMessage) string {
 		if i == maxListItems {
 			break
 		}
-		if link := hostURL(api, h.ID, ""); link != "" {
+		if link := hostURL(api, h.ID, "", ""); link != "" {
 			parts = append(parts, summaryField(h.Name)+" "+link)
 		}
 	}

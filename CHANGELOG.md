@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.59 — 2026-12-17
+- Project owners and admins can show a saved secret value again after a passkey check (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and each value shown is audited. MCP `list_env_sets` links each such key.
+- Lost every passkey? Ask in Account, Passkeys to remove them all: they go after 24 hours, and the bell shows the request with Cancel. The same page has Sign out everywhere.
+- Deleting an entry no longer has to leave its containers behind: `remove_entry` removes an entry's container on a host, even after the entry is gone, and `delete_catalog_entry` takes `remove_containers`. You confirm each; volumes are kept.
+- Agents can read an org's domains with `list_domains`: each domain's state, the exact DNS TXT record to add, its project assignments and the next step. Adding, verifying and assigning a domain stay yours, in the console.
+- `request_env_value` can ask for a value Deploybot generates, such as a webhook or signing secret: the fill page opens on Generate with the agent's kind (hex by default), so you only save, then copy the value once if another system needs it.
+- `check_readiness` now catches a host whose bot-agent is too old for an entry that restarts on unhealthy without its own health check, and offers `upgrade_agent`. Host policy steps name only the one that works on that host: the Policy tab when the console manages it, else the runner.toml lines.
+- The host page shows each section once (Alerts on Overview, Edge and Access on the Policy tab). Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes.
+- Migrations 0047, 0049 and 0050: migrate, then the API. Goes with bot-agent v0.2.24, in either order: with it, a deploy refused by a host's runner.toml says which rule refused it.
+
 ## v0.2.58 — 2026-12-15
 - The console now uses the shared product-kit parts, including a new Allow access card for agents that shows who is asking and warns about an unverified app. The MCP request log line now uses product-kit's format, with `route=/mcp`.
 - After you Regenerate, change or delete a secret env value, the old value stays hidden in logs, status, deploy history and audit details until the entry is redeployed on every host it ran on.

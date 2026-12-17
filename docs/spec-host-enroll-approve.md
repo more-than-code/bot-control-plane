@@ -181,3 +181,17 @@ Recorded while building (2026-12-05); none changes what Joe approved.
 - **A7. Add a host card.** The approval command, with the server URL from v1.71 `agent_server_url` filled in, sits under the steps as "No token needed with bot-agent v0.2.22 or later", with its own copy button; the join-token steps stay as they are. Leading with it can follow once the v0.2.22 agent is released, since older bundles refuse `--approve`.
 - **A8. No MCP server-instructions change.** Enrolment guidance for agents lives in bot-agent `docs/enrol-agent.md` (DEF fc8w), which gains the `--approve` path in the paired bot-agent PR.
 - **A9. `CHANGELOG.md`** has no unreleased section (its parser accepts only versioned headings), so the bullet above is added by the release that ships this.
+
+## Amendment B (2026-12-14, DD hdf3, api-v1 v1.80): an IPv6 /64 counts as one address
+
+Approved by Joe 2026-12-14 ("Approve as written"). It changes the v1.70 limit in api-v1 item 4.
+
+Problem: the per-address limit compares `remote_addr` for equality (A2). One holder of an IPv6 /64 has 2^64 addresses, so it can open 5 requests from each of 40 addresses, fill the 200-pending cap and block approval enrol for everyone for up to 15 minutes.
+
+Change: the per-address count groups addresses by `store.EnrollRateGroup`: an IPv4 address itself (also written as IPv4-mapped IPv6), an IPv6 address by its /64, and any other text as given. `remote_addr` keeps the full address, so the approval page and the audit are unchanged. The count runs in Go over the rows created in the 10-minute window (few, since new requests stop at 200 pending), in both stores. No migration.
+
+Contract diff, api-v1 v1.70 item 4: before "At most 5 new requests per remote address per 10 minutes"; after "At most 5 new requests per remote address per 10 minutes, where an IPv6 address counts with every address in its /64". No route, field, status or error code changes.
+
+Not changed: the 200-pending cap, the expiry, the `not_found` limit. A holder of many /64s (a /48) can still fill the global cap; a per-/48 limit is left out until real use shows the need.
+
+Tests: `TestEnrollRateGroup` (store); `TestParityEnrollRequests` (memstore and postgres) counts two addresses of one /64 together and a third /64 apart, and checks the stored address is the full one.

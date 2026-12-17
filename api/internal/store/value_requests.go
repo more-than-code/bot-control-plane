@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 )
 
 // Value requests (api-v1 v1.28): an agent asks for an env value, and the
@@ -22,6 +23,9 @@ type ValueRequest struct {
 	RequestMeta
 	Set string
 	Key string
+	// Generate is the kind the fill page opens on (api-v1 v1.78), nil
+	// when the request did not ask for a generated value. Never a value.
+	Generate *catalog.Generate
 }
 
 // ValueRequestStore is the persistence of value requests. Every method

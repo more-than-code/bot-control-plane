@@ -711,3 +711,33 @@ func (m *Mem) SetServiceProject(id, projectID uuid.UUID) {
 	}
 	m.services[id] = s
 }
+
+// EntryContainerHosts mirrors db.EntryContainerHosts (api-v1 v1.79).
+func (m *Mem) EntryContainerHosts(_ context.Context, projectID uuid.UUID, entry, containerName string) ([]store.Host, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := map[uuid.UUID]bool{}
+	var out []store.Host
+	for _, s := range m.services {
+		owned := s.Source == "owned" && s.ProjectID != nil && *s.ProjectID == projectID &&
+			s.CatalogEntry != nil && *s.CatalogEntry == entry
+		found := containerName != "" && s.Source == "discovered" && s.Kind == "container" &&
+			s.ContainerName != nil && *s.ContainerName == containerName
+		if s.GoneAt != nil || !(owned || found) || seen[s.HostID] {
+			continue
+		}
+		h, ok := m.hosts[s.HostID]
+		if !ok || h.RevokedAt != nil || h.ArchivedAt != nil {
+			continue
+		}
+		seen[s.HostID] = true
+		out = append(out, cloneHost(h))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].ID.String() < out[j].ID.String()
+	})
+	return out, nil
+}

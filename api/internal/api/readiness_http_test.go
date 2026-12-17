@@ -308,7 +308,7 @@ func TestReadinessChecksAndFixes(t *testing.T) {
 	}
 	ready, checks, _ = readinessOf(t, f.w, f.owner, project, "web", host)
 	c := findCheck(t, checks, "host_policy")
-	if ready || c.Status != "missing" || c.Message != "this host does not allow image ghcr.io/joe/app" || c.Fix["action"] != "host_policy_snippet" || c.Fix["host_id"] != host || c.Fix["image_pattern"] != "ghcr.io/joe/app" {
+	if ready || c.Status != "missing" || c.Message != "this host does not allow image ghcr.io/joe/app" || c.Fix["action"] != "host_policy_snippet" || c.Fix["host_id"] != host || c.Fix["image_pattern"] != "ghcr.io/joe/app" || c.Fix["managed"] != false {
 		t.Fatalf("policy denied %+v", c)
 	}
 	status, env, _ := mustCall(t, f.w, f.del, http.MethodGet, "/v1/projects/"+project+"/catalog/web/host-policy-snippet?host_id="+host, "")
@@ -340,7 +340,7 @@ func TestReadinessChecksAndFixes(t *testing.T) {
 	managed.ConsolePolicy, managed.ImagePatterns = true, []string{"ghcr.io/other/*"}
 	setPrograms(t, f.w, f.sc.host.ID, &managed)
 	_, checks, _ = readinessOf(t, f.w, f.owner, project, "web", host)
-	if c := findCheck(t, checks, "host_policy"); c.Status != "missing" || c.Fix["action"] != "host_policy_snippet" || c.Fix["image_pattern"] != "ghcr.io/joe/app" || !strings.Contains(c.Message, "Policy tab") {
+	if c := findCheck(t, checks, "host_policy"); c.Status != "missing" || c.Fix["action"] != "host_policy_snippet" || c.Fix["image_pattern"] != "ghcr.io/joe/app" || !strings.Contains(c.Message, "Policy tab") || c.Fix["managed"] != true {
 		t.Fatalf("managed missing %+v", c)
 	}
 	managed.ImagePatterns = []string{"ghcr.io/joe/*"}
@@ -357,8 +357,8 @@ func TestReadinessChecksAndFixes(t *testing.T) {
 	setPrograms(t, f.w, f.sc.host.ID, &listed)
 	ready, checks, _ = readinessOf(t, f.w, f.owner, project, "web", host)
 	c = findCheck(t, checks, "host_projects")
-	if ready || c.Status != "missing" || c.Message != "this host does not allow project proj; an org admin allows it on the host's Policy tab" ||
-		c.Fix["action"] != "allow_project" || c.Fix["host_id"] != host || c.Fix["project"] != "proj" {
+	if ready || c.Status != "missing" || c.Message != "this host does not allow project proj; the host's root changes it in /etc/bot-agent/runner.toml" ||
+		c.Fix["action"] != "allow_project" || c.Fix["host_id"] != host || c.Fix["project"] != "proj" || c.Fix["managed"] != false {
 		t.Fatalf("project not listed %+v ready %v", c, ready)
 	}
 	listed.Projects = []string{"other", "proj"}
@@ -502,5 +502,40 @@ func TestNotFoundText(t *testing.T) {
 		if got := notFoundText(ref); got != want {
 			t.Errorf("%s: got %q want %q", in, got, want)
 		}
+	}
+}
+
+// TestReadinessImageHealthcheckGate is api-v1 v1.77: readiness runs the
+// v1.63 deploy gate, so a host whose agent would refuse on_unhealthy without
+// the image's own health check is missing with an upgrade_agent fix.
+func TestReadinessImageHealthcheckGate(t *testing.T) {
+	f := newRegistryFixture(t)
+	project := f.project
+	host := f.sc.host.ID.String()
+	helloAgent(t, f.w, f.sc.host, f.sc.credPlain, f.sc.credID, allowImages(), nil)
+	h, err := f.w.mem.GetHost(context.Background(), f.sc.host.ID)
+	if err != nil || h.Programs == nil {
+		t.Fatal(err)
+	}
+	old := *h.Programs
+	old.HealthPolicy, old.ImageHealthcheckPolicy = true, false
+	setPrograms(t, f.w, f.sc.host.ID, &old)
+
+	createImage(t, f.w, f.owner, f.sc.project.ID, "sick", `{"kind":"service","image":"ghcr.io/joe/app:v1","health_policy":{"on_unhealthy":"restart"}}`)
+	createImage(t, f.w, f.owner, f.sc.project.ID, "own", `{"kind":"service","image":"ghcr.io/joe/app:v1",`+policyHealthcheck+`,"health_policy":{"on_unhealthy":"restart"}}`)
+
+	_, checks, _ := readinessOf(t, f.w, f.owner, project, "sick", host)
+	c := findCheck(t, checks, "host_images")
+	if c.Status != "missing" || c.Message != reasonNoImageHealthcheck || c.Fix["action"] != "upgrade_agent" || c.Fix["host_id"] != host {
+		t.Fatalf("old agent %+v", c)
+	}
+	if _, checks, _ = readinessOf(t, f.w, f.owner, project, "own", host); findCheck(t, checks, "host_images").Status != "ok" {
+		t.Fatal("an entry with its own healthcheck passes the gate")
+	}
+	upgraded := old
+	upgraded.ImageHealthcheckPolicy = true
+	setPrograms(t, f.w, f.sc.host.ID, &upgraded)
+	if _, checks, _ = readinessOf(t, f.w, f.owner, project, "sick", host); findCheck(t, checks, "host_images").Status != "ok" {
+		t.Fatal("an upgraded agent passes the gate")
 	}
 }

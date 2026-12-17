@@ -542,6 +542,7 @@ type Store interface {
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore
+	PasskeyStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect and setup requests at at, newest first, at most max (api-v1
 	// v1.33 item 8, v1.76), in projects that are not deleted (a setup
@@ -680,6 +681,13 @@ type Store interface {
 	// one, returns services whose project_id is in that set.
 	ListServices(ctx context.Context, hostID uuid.UUID, projects []uuid.UUID, now time.Time) ([]Service, error)
 	GetService(ctx context.Context, id uuid.UUID, now time.Time) (Service, error)
+	// EntryContainerHosts returns, ordered by host name, the hosts whose
+	// latest services report still has a container of projectID's entry
+	// (gone_at null): a Deploybot-owned row of the entry, or, when
+	// containerName is not "", a discovered container row of that name (a
+	// deleted entry's container is reported as discovered; api-v1 v1.79).
+	// Revoked and archived hosts are left out: nothing can reach them.
+	EntryContainerHosts(ctx context.Context, projectID uuid.UUID, entry, containerName string) ([]Host, error)
 	// ListProjectServices returns the v1.3 rows for projectID, inside View.
 	// Filtering, search, sort, total, and paging happen in the store.
 	// A HostID those rows cannot reach returns ErrInvalid.
@@ -834,6 +842,10 @@ type Store interface {
 	// Unknown, used, expired, and foreign plans are ErrNotFound.
 	// oldHash is empty for create and is the previous hash for update.
 	CommitCatalogWrite(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time, in CatalogWrite) (oldHash string, entry CatalogEntry, err error)
+	// MarkCatalogWriteConfirmationUsed sets used_at of a remove_leftover plan
+	// (api-v1 v1.79) when it is unused, unexpired, and owned by userID.
+	// Anything else, including another action, is ErrNotFound.
+	MarkCatalogWriteConfirmationUsed(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error
 	// GetIdempotency returns ErrNotFound when the key is missing or older than IdempotencyTTL.
 	// A stale row is deleted. A claimed row with no response has Pending set.
 	GetIdempotency(ctx context.Context, userID uuid.UUID, key string, at time.Time) (IdempotencyRecord, error)

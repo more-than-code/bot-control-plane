@@ -263,6 +263,11 @@ func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if rights := s.revealRightsFor(r.Context(), p, id); rights.console {
+		for i := range keys {
+			keys[i].CanReveal = rights.flag(keys[i].IsSecret, keys[i].NeedsValue, keys[i].RevealPending)
+		}
+	}
 	body, err := withField(entry, "private_keys", keys)
 	if err != nil {
 		s.fail(w, err)
@@ -385,17 +390,52 @@ func (s *Server) handleCatalogDelete(w http.ResponseWriter, r *http.Request) {
 		s.issueCatalogDelete(w, r, p, id, name)
 		return
 	}
+	body, ok := readDeleteBody(w, r, false)
+	if !ok {
+		return
+	}
+	// api-v1 v1.79: remove_containers asks each host first; a host that
+	// cannot remove the container keeps the entry.
+	var removed []containerRemoved
+	if body.RemoveContainers {
+		current, err := s.Store.GetCatalogEntry(r.Context(), id, name)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if current.Kind != "image" {
+			writeCode(w, "bad_request", "remove_containers is for image entries")
+			return
+		}
+		var refused []containerRefused
+		removed, refused, err = s.removeEntryContainers(r.Context(), p, id, current)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if len(refused) > 0 {
+			status, raw := refusedRemoval(name, removed, refused)
+			writeJSON(w, status, raw)
+			return
+		}
+	}
 	entry, err := s.Store.DeleteCatalogEntry(r.Context(), id, name)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	detail := map[string]any{"name": entry.Name, "spec_hash": entry.SpecHash}
+	var payload any
+	if removed != nil {
+		detail["containers_removed"] = removedNames(removed)
+		payload = map[string]any{"deleted": true, "containers_removed": removed}
+	}
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(id),
 		Action:    audit.ActionCatalogDelete,
-		Detail:    map[string]any{"name": entry.Name, "spec_hash": entry.SpecHash},
+		Detail:    detail,
 	})
-	writeOK(w, http.StatusOK, nil)
+	writeOK(w, http.StatusOK, payload)
 }
 
 func (s *Server) handleCatalogPermGet(w http.ResponseWriter, r *http.Request) {

@@ -233,6 +233,8 @@ type privateKeyView struct {
 	// Generated (api-v1 v1.56): the value is one the API generated, so the
 	// console may offer Regenerate.
 	Generated bool `json:"generated"`
+	// CanReveal (api-v1 v1.81) is set on console reads only; see store.EnvKey.
+	CanReveal *bool `json:"can_reveal,omitempty"`
 }
 
 // privateKeys reads the entry's private set. A missing set is an empty list.

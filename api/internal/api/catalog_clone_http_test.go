@@ -99,7 +99,7 @@ func TestCatalogCloneConsole(t *testing.T) {
 	}
 	status, env, raw = mustCall(t, c.w, c.console, http.MethodGet, catalogItem(c.sc.project.ID, "web-2"), "")
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
-	if !strings.Contains(raw, `{"key":"SIGNING","is_secret":true,"needs_value":false,"reveal_pending":false,"generated":true}`) {
+	if !strings.Contains(raw, `{"key":"SIGNING","is_secret":true,"needs_value":false,"reveal_pending":false,"generated":true,"can_reveal":true}`) {
 		t.Fatalf("private_keys %s", raw)
 	}
 

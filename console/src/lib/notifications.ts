@@ -22,6 +22,8 @@ export function bellLabel(unread: number | null, needAction = 0): string {
 
 /** An unread open problem that needs action (api-v1 v1.41): the bell dot turns red while one exists. */
 export function needsAction(item: Notification): boolean {
+	// api-v1 v1.81: a pending removal of all passkeys is urgent until it is cancelled or takes effect.
+	if (item.kind === 'passkey_removal_pending') return true;
 	return item.kind === 'problem' && item.state === 'open' && item.level === 'needs_action' && !item.read;
 }
 

@@ -204,10 +204,19 @@ func TestDomainsFlow(t *testing.T) {
 	if items := objectPayload(t, env)["items"].([]any); len(items) != 1 {
 		t.Fatalf("items %#v", items)
 	}
-	// Delegated sessions never read or write domains.
+	// Delegated sessions read the list (api-v1 v1.82, DD 3zrs) with the same
+	// role rule and body, but never write domains.
 	del := tokenKind(t, w, c.owner.ID, store.KindDelegated)
 	status, env = w.do(del, http.MethodGet, c.org+"/domains", "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	if items := listItems(t, env); len(items) != 1 || items[0]["txt_value"] != d["txt_value"] || items[0]["status"] != "verified" {
+		t.Fatalf("delegated list %#v", items)
+	}
+	status, env = w.do(del, http.MethodPost, c.org+"/domains/"+id+"/verify", "")
 	mustHTTP(t, status, env, http.StatusForbidden, "forbidden", "forbidden")
+	otherDel := tokenKind(t, w, other.ID, store.KindDelegated)
+	status, env = w.do(otherDel, http.MethodGet, c.org+"/domains", "")
+	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
 	for _, action := range []string{audit.ActionDomainAdd, audit.ActionDomainVerify, audit.ActionDomainAssign} {
 		assertAuditAction(t, w, action)
 	}
@@ -497,12 +506,12 @@ func TestReadinessRoutesCheck(t *testing.T) {
 	hostID := c.sc.host.ID.String()
 	fixOf := func(row map[string]any) map[string]any { return row["fix"].(map[string]any) }
 	if row["status"] != "warn" || !strings.Contains(row["message"].(string), "the edge is not available on pi4") ||
-		fixOf(row)["action"] != "allow_edge" || fixOf(row)["host_id"] != hostID {
+		fixOf(row)["action"] != "allow_edge" || fixOf(row)["host_id"] != hostID || fixOf(row)["managed"] != false {
 		t.Fatalf("routes %#v", row)
 	}
 	// api-v1 v1.51: a console-managed host names its Policy tab.
 	setPrograms(t, w, c.sc.host.ID, &store.HostPrograms{Enabled: true, RunAs: []string{}, ConsolePolicy: true, ImagePatterns: []string{}})
-	if row = routesRow(); row["message"] != "the edge is not allowed on pi4; an org admin turns it on on the host's Policy tab" || fixOf(row)["action"] != "allow_edge" {
+	if row = routesRow(); row["message"] != "the edge is not allowed on pi4; an org admin turns it on on the host's Policy tab" || fixOf(row)["action"] != "allow_edge" || fixOf(row)["managed"] != true {
 		t.Fatalf("routes %#v", row)
 	}
 	setPrograms(t, w, c.sc.host.ID, &store.HostPrograms{Enabled: true, RunAs: []string{}, Edge: &store.HostEdgePolicy{Enabled: true}})

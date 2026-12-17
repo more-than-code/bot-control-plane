@@ -163,6 +163,7 @@ export const FIX_ACTIONS = [
 	'host_policy_snippet',
 	'github_org_access',
 	'allow_project',
+	'upgrade_agent',
 	'none'
 ] as const;
 export type FixAction = (typeof FIX_ACTIONS)[number];
@@ -190,6 +191,8 @@ function parseFix(value: unknown): ReadinessFix {
 	// Without GitHub's page there is nothing to link: the message says what to do.
 	if (fix.action === 'github_org_access' && !fix.url) return { action: 'none' };
 	if (fix.action === 'allow_project' && (!fix.host_id || !fix.project)) return { action: 'none' };
+	// api-v1 v1.77: the host whose agent must be upgraded; without it there is no page to open.
+	if (fix.action === 'upgrade_agent' && !fix.host_id) return { action: 'none' };
 	return fix;
 }
 
@@ -280,6 +283,8 @@ export function fixLabel(fix: ReadinessFix): string | null {
 			return 'Allow on host';
 		case 'github_org_access':
 			return 'Grant on GitHub';
+		case 'upgrade_agent':
+			return 'Upgrade bot-agent';
 		default:
 			return null;
 	}
@@ -304,6 +309,7 @@ export function fixHref(fix: ReadinessFix, projectPath: string): string | null {
 		case 'add_registry_login':
 			return `${projectPath}?tab=settings#registries`;
 		case 'grant_deploy_access':
+		case 'upgrade_agent':
 			return fix.host_id ? `/hosts/${fix.host_id}` : null;
 		case 'github_org_access':
 			return fix.url ?? null;
@@ -492,6 +498,8 @@ export function fixAsk(fix: ReadinessFix, rights: FixRights): string | null {
 			return rights.canOrgAdmin ? null : 'Ask an org admin to grant deploy access.';
 		case 'allow_project':
 			return rights.canOrgAdmin ? null : `Ask an org admin to allow project ${fix.project ?? 'this project'} on the host's Policy tab.`;
+		case 'upgrade_agent':
+			return rights.canOrgAdmin ? null : 'Ask an org admin to upgrade bot-agent on the host.';
 		default:
 			return null;
 	}

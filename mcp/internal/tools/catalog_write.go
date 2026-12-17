@@ -220,7 +220,8 @@ const catalogDeleteSchema = `{
   "properties": {
     "project_id": {"type": "string", "format": "uuid"},
     "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"},
-    "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"}
+    "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "remove_containers": {"type": "boolean", "description": "true: at confirm, first stop and remove the entry's container on every host that still reports one (volumes are kept), then delete. If a host cannot remove it, the entry is kept and the error names that host."}
   }
 }`
 
@@ -232,9 +233,10 @@ type catalogWriteArgs struct {
 }
 
 type catalogDeleteArgs struct {
-	ProjectID      string `json:"project_id"`
-	Name           string `json:"name"`
-	IdempotencyKey string `json:"idempotency_key"`
+	ProjectID        string `json:"project_id"`
+	Name             string `json:"name"`
+	IdempotencyKey   string `json:"idempotency_key"`
+	RemoveContainers bool   `json:"remove_containers"`
 }
 
 type catalogCreateBody struct {
@@ -251,7 +253,8 @@ type catalogReplaceBody struct {
 }
 
 type catalogDeleteBody struct {
-	IdempotencyKey string `json:"idempotency_key"`
+	IdempotencyKey   string `json:"idempotency_key"`
+	RemoveContainers bool   `json:"remove_containers,omitempty"`
 }
 
 func catalogWriteTool(name, description, schema string) *mcp.Tool {

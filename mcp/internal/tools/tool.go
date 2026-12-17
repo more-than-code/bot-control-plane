@@ -54,6 +54,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerDeployEntry(server, api)
 	registerDeployHistory(server, api)
 	registerRollbackEntry(server, api)
+	registerRemoveEntry(server, api)
 	registerSetHealthChecks(server, api)
 	registerCreateCatalogEntry(server, api)
 	registerUpdateCatalogEntry(server, api)
@@ -77,6 +78,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerSharedNetworkSnippet(server, api)
 	registerWhatsNew(server)
 	registerRoutes(server, api)
+	registerListDomains(server, api)
 }
 
 func addTool(server *mcp.Server, tool *mcp.Tool, h func(context.Context, json.RawMessage) *mcp.CallToolResult) {
@@ -276,6 +278,10 @@ func actedOrPending(status int, payload json.RawMessage) *mcp.CallToolResult {
 	case http.StatusOK:
 		if isNullJSON(payload) {
 			return catalogWriteResult(payload, "deleted")
+		}
+		// api-v1 v1.79: a delete that removed containers, or a removed leftover.
+		if res, ok := containersRemoved(payload); ok {
+			return res
 		}
 		// api-v1 v1.35 item 3: a routes plan.
 		if res, ok := routesConfirmed(payload); ok {

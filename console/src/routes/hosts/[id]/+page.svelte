@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -48,6 +48,12 @@
 	const refusedNote = $derived(data.host ? refusedTabNote('host', page.url.searchParams.get('tab'), data.tab, data.host.name) : null);
 	const policyMessage = $derived(typeof form?.policyMessage === 'string' ? form.policyMessage : null);
 
+	// Edge and Access moved to the Policy tab (DD 7am4): an older link to `/hosts/<id>#access` or `#edge` opens it there.
+	$effect(() => {
+		if (!browser || !data.canManageAccess || page.url.searchParams.has('tab')) return;
+		if (page.url.hash === '#access' || page.url.hash === '#edge') void goto(`?tab=policy${page.url.hash}`, { replaceState: true });
+	});
+
 	$effect(() => {
 		if (!browser || data.tab !== 'overview' || !data.host) return;
 		let timer: ReturnType<typeof setInterval> | undefined;
@@ -85,7 +91,7 @@
 			<RefreshButton />
 		{/if}
 		{#if data.host && data.canManageAccess}
-			<a class={buttonVariants({ variant: 'outline' })} href="#access"><ShieldCheck class="size-4" />Manage access</a>
+			<a class={buttonVariants({ variant: 'outline' })} href={data.tab === 'policy' ? '#access' : '?tab=policy#access'}><ShieldCheck class="size-4" />Manage access</a>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -117,6 +123,14 @@
 			dockerUsage={form?.dockerUsage ?? null}
 			dockerUsageMessage={typeof form?.dockerUsageMessage === 'string' ? form.dockerUsageMessage : null}
 		/>
+		{#if data.alerts || data.alertsMessage}
+			<HostAlertsSection
+				settings={data.alerts ?? null}
+				canEdit={data.canEditAlerts ?? false}
+				loadMessage={data.alertsMessage ?? null}
+				actionMessage={typeof form?.alertsMessage === 'string' ? form.alertsMessage : null}
+			/>
+		{/if}
 	{:else if data.tab === 'files'}
 		{#if data.files}
 			<ConfigFilesTab hostId={data.host.id} files={data.files} {form} />
@@ -125,6 +139,34 @@
 		{#if data.policy}
 			<PolicyTab hostName={data.host.name} tab={data.policy} online={data.host.status === 'online'} formMessage={policyMessage} formApply={form?.policyApply ?? null} />
 		{/if}
+		{#if data.canManageAccess}
+			<HostEdgeSection
+				hostName={data.host.name}
+				edge={data.edge ?? null}
+				loadMessage={data.edgeMessage ?? null}
+				actionMessage={typeof form?.edgeMessage === 'string' ? form.edgeMessage : null}
+				policyHref="?tab=policy&policy.edge=on"
+			/>
+			<section id="access" class="mt-8">
+				<h2 class="mb-3 text-lg font-semibold tracking-tight">Access</h2>
+				{#if data.accessMessage}
+					<Notice tone="error">{data.accessMessage}</Notice>
+				{/if}
+				{#if data.accessLoaded}
+					<HostAccessEditor
+						hostId={data.host.id}
+						hostName={data.host.name}
+						rows={data.access ?? []}
+						projects={data.accessProjects ?? []}
+						programs={data.host.programs}
+						setAction={actionUrlFrom(page.url, 'setAccess')}
+						removeAction={actionUrlFrom(page.url, 'removeAccess')}
+						message={accessFailure?.message ?? null}
+						conflictProjectId={accessFailure?.accessConflict?.projectId ?? null}
+					/>
+				{/if}
+			</section>
+		{/if}
 	{:else}
 		<ProcessesTab
 			sort={data.processSort}
@@ -132,43 +174,5 @@
 			message={data.processesMessage}
 			serviceLinks={data.serviceLinks}
 		/>
-	{/if}
-	{#if data.canManageAccess}
-		<HostEdgeSection
-			hostName={data.host.name}
-			edge={data.edge ?? null}
-			loadMessage={data.edgeMessage ?? null}
-			actionMessage={typeof form?.edgeMessage === 'string' ? form.edgeMessage : null}
-			policyHref="?tab=policy&policy.edge=on"
-		/>
-	{/if}
-	{#if data.alerts || data.alertsMessage}
-		<HostAlertsSection
-			settings={data.alerts ?? null}
-			canEdit={data.canEditAlerts ?? false}
-			loadMessage={data.alertsMessage ?? null}
-			actionMessage={typeof form?.alertsMessage === 'string' ? form.alertsMessage : null}
-		/>
-	{/if}
-	{#if data.canManageAccess}
-		<section id="access" class="mt-8">
-			<h2 class="mb-3 text-lg font-semibold tracking-tight">Access</h2>
-			{#if data.accessMessage}
-				<Notice tone="error">{data.accessMessage}</Notice>
-			{/if}
-			{#if data.accessLoaded}
-			<HostAccessEditor
-				hostId={data.host.id}
-				hostName={data.host.name}
-				rows={data.access ?? []}
-				projects={data.accessProjects ?? []}
-				programs={data.host.programs}
-				setAction={actionUrlFrom(page.url, 'setAccess')}
-				removeAction={actionUrlFrom(page.url, 'removeAccess')}
-				message={accessFailure?.message ?? null}
-				conflictProjectId={accessFailure?.accessConflict?.projectId ?? null}
-			/>
-			{/if}
-		</section>
 	{/if}
 {/if}

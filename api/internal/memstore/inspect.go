@@ -96,3 +96,11 @@ func (m *Mem) DeviceCount() int {
 	defer m.mu.Unlock()
 	return len(m.devices)
 }
+
+// AllSessions is how many sessions of any kind are stored. Tests use it to
+// see that a refused sign out everywhere deleted none.
+func (m *Mem) AllSessions() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sessions)
+}

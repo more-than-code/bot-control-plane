@@ -259,13 +259,13 @@ describe('reveal once (api-v1 v1.27 item 3)', () => {
 
 describe('env row actions', () => {
 	test('secret row actions are Edit, Reveal once (only while pending), Regenerate (api-v1 v1.54) and Delete', () => {
-		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: true, generated: true }), { revealOnce: true, regenerate: true });
-		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false, generated: true }), { revealOnce: false, regenerate: true });
+		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: true, generated: true }), { revealOnce: true, showValue: false, regenerate: true });
+		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false, generated: true }), { revealOnce: false, showValue: false, regenerate: true });
 		// v1.56: a hand-entered secret (or an older API without the flag) has no Regenerate.
-		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false, generated: false }), { revealOnce: false, regenerate: false });
-		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false }), { revealOnce: false, regenerate: false });
-		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false, needs_value: true }), { revealOnce: false, regenerate: false });
-		assert.deepEqual(envRowActions({ is_secret: false, reveal_pending: true }), { revealOnce: false, regenerate: false });
+		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false, generated: false }), { revealOnce: false, showValue: false, regenerate: false });
+		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false }), { revealOnce: false, showValue: false, regenerate: false });
+		assert.deepEqual(envRowActions({ is_secret: true, reveal_pending: false, needs_value: true }), { revealOnce: false, showValue: false, regenerate: false });
+		assert.deepEqual(envRowActions({ is_secret: false, reveal_pending: true }), { revealOnce: false, showValue: false, regenerate: false });
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=settings`);
 		const html = decode(render(EnvSetTable, { props: { set: SET, ...TABLE_PROPS, regenerateAction: '?/regenerateEnvKey' } }).body);
 		const rowLabels = (key: string) => [...html.matchAll(new RegExp(`aria-label="([^"]*${key}[^"]*)"`, 'g'))].map((m) => m[1]);

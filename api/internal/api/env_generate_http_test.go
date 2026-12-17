@@ -69,8 +69,12 @@ func reveal(t *testing.T, w *world, tok, project, set, key string) string {
 	return value
 }
 
-func revealConflictMsg(key string) string {
-	return "the value of " + key + " was already shown or was not generated; edit it to set a new value"
+// stepUpMsg is the reveal-again refusal without a passkey check (v1.81).
+const stepUpMsg = "confirm with your passkey to show this value"
+
+// noSecretMsg is the reveal answer for a plain or needs_value key (v1.81).
+func noSecretMsg(key string) string {
+	return key + " has no secret value to show"
 }
 
 // bullets is the four-bullet preview (U+2022).
@@ -237,6 +241,7 @@ func TestEnvKeyGenerateValidation(t *testing.T) {
 func TestEnvKeyReveal(t *testing.T) {
 	w := newWorld(t)
 	w.srv.Secrets = testBox(t)
+	w.srv.ConsoleOrigin = testConsoleOrigin
 	owner := w.user("owner@ex.com", "Owner")
 	admin := w.user("a@ex.com", "A")
 	viewer := w.user("v@ex.com", "V")
@@ -255,10 +260,11 @@ func TestEnvKeyReveal(t *testing.T) {
 		t.Fatalf("refused reveal audited %d", n)
 	}
 
-	// An admin may reveal; once.
+	// An admin may reveal; once without a passkey check (since v1.81 a
+	// second reveal needs one).
 	first := reveal(t, w, w.token(admin.ID), project, "svc", "PW")
 	status, _, env, raw := revealRaw(t, w, tok, project, "svc", "PW")
-	mustHTTP(t, status, env, http.StatusConflict, "conflict", revealConflictMsg("PW"))
+	mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", stepUpMsg)
 	if strings.Contains(raw, first) {
 		t.Fatal("conflict echoed the value")
 	}
@@ -271,10 +277,10 @@ func TestEnvKeyReveal(t *testing.T) {
 	status, _, env, _ = revealRaw(t, w, tok, project, "svc", "bad-key")
 	mustHTTP(t, status, env, http.StatusBadRequest, "bad_request", "invalid env key")
 
-	// A typed value is never revealable.
+	// A typed value is not shown once; since v1.81 it is shown again after a passkey check.
 	putKey(t, w, tok, project, "svc", "TYPED", "typed-secret-value-123", nil)
 	status, _, env, _ = revealRaw(t, w, tok, project, "svc", "TYPED")
-	mustHTTP(t, status, env, http.StatusConflict, "conflict", revealConflictMsg("TYPED"))
+	mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", stepUpMsg)
 
 	// Each other value write clears reveal_pending: key edit, merge, replace.
 	clearers := []struct {
@@ -301,7 +307,7 @@ func TestEnvKeyReveal(t *testing.T) {
 		mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 		c.do()
 		status, _, env, _ = revealRaw(t, w, tok, project, "svc", "PW")
-		mustHTTP(t, status, env, http.StatusConflict, "conflict", revealConflictMsg("PW"))
+		mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", stepUpMsg)
 	}
 }
 
@@ -311,6 +317,7 @@ func TestEnvKeyReveal(t *testing.T) {
 func TestEnvKeyRevealConcurrent(t *testing.T) {
 	w := newWorld(t)
 	w.srv.Secrets = testBox(t)
+	w.srv.ConsoleOrigin = testConsoleOrigin
 	owner := w.user("owner@ex.com", "Owner")
 	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	tok := w.token(owner.ID)
@@ -347,7 +354,7 @@ func TestEnvKeyRevealConcurrent(t *testing.T) {
 			if !regexp.MustCompile(`^[A-Za-z0-9]{32}$`).MatchString(values[i]) {
 				t.Fatalf("the 200 body has no valid value (length %d)", len(values[i]))
 			}
-		case http.StatusConflict:
+		case http.StatusForbidden: // step_up_required (v1.81)
 			conflict++
 			if values[i] != "" {
 				t.Fatal("a conflict carried a value")

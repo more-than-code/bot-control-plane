@@ -125,7 +125,7 @@ func TestValueRequestCreate(t *testing.T) {
 	if got["state"] != "pending" || got["key"] != "PH" || got["set"] != "svc" || got["project_id"] != f.project || got["request_id"] != id {
 		t.Fatalf("read %v", got)
 	}
-	if got["expires_at"] != f.w.now.Add(15*time.Minute).Format(time.RFC3339) || len(got) != 7 {
+	if got["expires_at"] != f.w.now.Add(15*time.Minute).Format(time.RFC3339) || len(got) != 8 || got["generate"] != nil {
 		t.Fatalf("read %v", got)
 	}
 	// A new key is not created by the request.
@@ -343,7 +343,7 @@ func TestValueRequestFillPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := objectPayload(t, env)
-	if page["project_name"] != "Proj" || page["reason"] != reason || page["state"] != "pending" || page["key"] != "PH" || page["replace"] != false || len(page) != 10 {
+	if page["project_name"] != "Proj" || page["reason"] != reason || page["state"] != "pending" || page["key"] != "PH" || page["replace"] != false || page["generate"] != nil || len(page) != 11 {
 		t.Fatalf("page %v", page)
 	}
 }
@@ -702,4 +702,61 @@ func TestValueRequestReadAfterRemoval(t *testing.T) {
 	delegated := tokenKind(t, f.w, f.admin.ID, store.KindDelegated)
 	status, env = f.call(t, delegated, http.MethodGet, reqPath(id), "")
 	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
+}
+
+// TestValueRequestGenerate is api-v1 v1.78 (DD 3qbu): a request can ask the
+// fill page to open on Generate. {} is hex; kind and length follow the
+// v1.27 rules; the read and the fill page carry the kind, never a value.
+func TestValueRequestGenerate(t *testing.T) {
+	f := newVRFixture(t)
+	create := func(body string) (int, envelope) {
+		return f.call(t, f.mcp, http.MethodPost, vrPath(f.project, "svc"), body)
+	}
+	read := func(env envelope) map[string]any {
+		t.Helper()
+		id, _ := objectPayload(t, env)["request_id"].(string)
+		status, got := f.call(t, f.mcp, http.MethodGet, reqPath(id), "")
+		mustHTTP(t, status, got, http.StatusOK, "ok", "ok")
+		gen, _ := objectPayload(t, got)["generate"].(map[string]any)
+		return gen
+	}
+
+	status, env := create(`{"key":"PH","generate":{}}`)
+	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+	if gen := read(env); gen["kind"] != "hex" || gen["length"] != nil {
+		t.Fatalf("default %v", gen)
+	}
+	status, env = create(`{"key":"NEW_KEY","generate":{"kind":"password","length":24}}`)
+	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+	id, _ := objectPayload(t, env)["request_id"].(string)
+	if gen := read(env); gen["kind"] != "password" || gen["length"] != float64(24) {
+		t.Fatalf("password %v", gen)
+	}
+	status, page := f.call(t, f.tok, http.MethodGet, reqPath(id)+"/fill", "")
+	mustHTTP(t, status, page, http.StatusOK, "ok", "ok")
+	if gen, _ := objectPayload(t, page)["generate"].(map[string]any); gen["kind"] != "password" {
+		t.Fatalf("fill page %v", objectPayload(t, page))
+	}
+	for _, row := range f.w.mem.AllAudits() {
+		if row.Action != audit.ActionEnvSetValueRequested {
+			continue
+		}
+		var d map[string]any
+		_ = json.Unmarshal(row.Detail, &d)
+		if d["generate"] == nil {
+			t.Fatalf("detail %s", row.Detail)
+		}
+	}
+
+	for _, tc := range []struct{ body, msg string }{
+		{`{"key":"PH","generate":{"kind":"uuid"}}`, `generate.kind must be "password", "hex" or "base64url"`},
+		{`{"key":"PH","generate":{"kind":"hex","length":20}}`, "generate.length is only for kind password"},
+		{`{"key":"PH","generate":{"kind":"password","length":8}}`, "generate.length must be 16 to 64"},
+		{`{"key":"PH","generate":{"length":20}}`, `generate.kind must be "password", "hex" or "base64url"`},
+	} {
+		status, env := create(tc.body)
+		if status != http.StatusBadRequest || env.Code != "bad_request" || env.Msg != tc.msg {
+			t.Errorf("%s: %d %s %q", tc.body, status, env.Code, env.Msg)
+		}
+	}
 }

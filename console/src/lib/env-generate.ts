@@ -68,7 +68,8 @@ export function revealSettled(state: RevealState, key: string, token: number, an
 	return { status: 'failed', key, token, message: answer.message };
 }
 
-export type RevealAnswer = { ok: true; value: string } | { ok: false; message: string };
+/** `code` is set only for `step_up_required` (api-v1 v1.81): the Show value dialog asks for a passkey check. */
+export type RevealAnswer = { ok: true; value: string } | { ok: false; message: string; code?: string };
 
 /** Read the deserialized `revealEnvKey` action result. Only a success for `key` carries a value. */
 export function revealAnswer(result: { type: string; data?: unknown }, key: string): RevealAnswer {
@@ -81,7 +82,11 @@ export function revealAnswer(result: { type: string; data?: unknown }, key: stri
 		}
 		return { ok: false, message: revealFailedText(key) };
 	}
-	if (result.type === 'failure' && typeof data?.revealError === 'string' && data.revealError !== '') return { ok: false, message: data.revealError };
+	if (result.type === 'failure' && typeof data?.revealError === 'string' && data.revealError !== '') {
+		// Only a missing passkey check changes what the dialog does next; other codes are just the message.
+		if (data.revealCode === 'step_up_required') return { ok: false, message: data.revealError, code: 'step_up_required' };
+		return { ok: false, message: data.revealError };
+	}
 	return { ok: false, message: revealFailedText(key) };
 }
 
@@ -90,9 +95,17 @@ export function revealAnswer(result: { type: string; data?: unknown }, key: stri
  * (api-v1 v1.54) is offered only on a secret key whose value Deploybot generated (api-v1 v1.56): a value the person
  * entered by hand, such as a provider's API key, is changed with Edit, since a random value would destroy it.
  */
-export function envRowActions(item: { is_secret: boolean; reveal_pending: boolean; needs_value?: boolean; generated?: boolean }): { revealOnce: boolean; regenerate: boolean } {
+export function envRowActions(item: {
+	is_secret: boolean;
+	reveal_pending: boolean;
+	needs_value?: boolean;
+	generated?: boolean;
+	can_reveal?: boolean;
+}): { revealOnce: boolean; showValue: boolean; regenerate: boolean } {
 	return {
 		revealOnce: item.is_secret && item.reveal_pending,
+		// api-v1 v1.81: a saved value again, after a passkey check; Reveal once keeps its row while pending.
+		showValue: item.is_secret && !item.reveal_pending && item.needs_value !== true && item.can_reveal === true,
 		regenerate: item.is_secret && item.needs_value !== true && item.generated === true
 	};
 }
@@ -175,13 +188,14 @@ export function envKeyLink(params: URLSearchParams): EnvKeyLink | null {
  */
 export function envLinkNote(
 	link: EnvKeyLink,
-	keys: ReadonlyArray<{ key: string; is_secret: boolean; reveal_pending: boolean; needs_value?: boolean; generated?: boolean }>
+	keys: ReadonlyArray<{ key: string; is_secret: boolean; reveal_pending: boolean; needs_value?: boolean; generated?: boolean; can_reveal?: boolean }>
 ): { tone: 'info' | 'error'; text: string; available: boolean } {
 	const row = keys.find((item) => item.key === link.key);
 	if (!row) return { tone: 'error', available: false, text: `This link points at ${link.key} in ${link.set}, which is not in the set any more.` };
 	const actions = envRowActions(row);
 	if (link.action === 'reveal') {
 		if (actions.revealOnce) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Reveal once on its row when you are ready. The value shows only once.` };
+		if (actions.showValue) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Show value on its row. It asks for your passkey first.` };
 		return { tone: 'error', available: false, text: `This link asks to reveal ${link.key}, but its value can no longer be shown: it was already revealed or was not generated. Use Regenerate or Edit to set a new one.` };
 	}
 	if (actions.regenerate) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Regenerate on its row when you are ready.` };

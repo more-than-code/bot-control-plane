@@ -175,6 +175,7 @@ func TestTools(t *testing.T) {
 		"check_readiness":              true, "image_access": true, "list_image_tags": true, "host_policy_snippet": true, "shared_network_snippet": true,
 		"whats_new":          true,
 		"list_routes":        true,
+		"list_domains":       true,
 		"list_problems":      true,
 		"deploy_history":     true,
 		"get_alert_settings": true,
@@ -186,7 +187,7 @@ func TestTools(t *testing.T) {
 	}
 	pending := map[string]bool{
 		"run_entry": true, "stop_entry": true, "restart_entry": true,
-		"deploy_entry": true, "rollback_entry": true,
+		"deploy_entry": true, "rollback_entry": true, "remove_entry": true,
 	}
 	seen := map[string]bool{}
 	for _, tool := range listed.Tools {
@@ -381,7 +382,7 @@ func TestTools(t *testing.T) {
 			!strings.Contains(tool.Description, "Shows every process on the host to any member who can see the host.") {
 			t.Errorf("%s description %q", tool.Name, tool.Description)
 		}
-		if tool.Name == "deploy_entry" || tool.Name == "rollback_entry" {
+		if tool.Name == "deploy_entry" || tool.Name == "rollback_entry" || tool.Name == "remove_entry" {
 			for _, phrase := range []string{"deploy permission", "run containers"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
@@ -400,7 +401,7 @@ func TestTools(t *testing.T) {
 		"list_orgs", "list_projects", "list_hosts", "list_services", "query_metrics",
 		"list_processes", "service_health_history", "get_health_checks", "host_snapshot", "probe_service",
 		"list_catalog", "run_entry", "stop_entry", "restart_entry",
-		"deploy_entry", "rollback_entry", "set_health_checks",
+		"deploy_entry", "rollback_entry", "remove_entry", "set_health_checks",
 		"create_catalog_entry", "update_catalog_entry", "delete_catalog_entry", "clone_catalog_entry",
 		"get_catalog_entry", "set_entry_image", "list_image_tags", "deploy_history",
 		"confirm", "entry_logs", "entry_status", "create_env_set", "list_env_sets",
@@ -409,7 +410,7 @@ func TestTools(t *testing.T) {
 		"propose_setup", "get_setup_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
-		"set_routes", "list_routes", "list_problems", "upgrade_agent",
+		"set_routes", "list_routes", "list_domains", "list_problems", "upgrade_agent",
 		"get_alert_settings", "set_alert_settings", "host_disk_usage",
 	} {
 		if !seen[name] {
@@ -421,8 +422,9 @@ func TestTools(t *testing.T) {
 	// set_entry_image, plus list_image_tags (v1.46), plus deploy_history (v1.47),
 	// plus upgrade_agent (v1.48), plus get_alert_settings and set_alert_settings (v1.49),
 	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66),
-	// plus propose_setup and get_setup_request (v1.76).
-	if len(seen) != 52 {
+	// plus propose_setup and get_setup_request (v1.76), plus list_domains (v1.82),
+	// plus remove_entry (v1.79).
+	if len(seen) != 54 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

@@ -35,13 +35,13 @@ func TestFixURL(t *testing.T) {
 		{map[string]any{"action": "create_env_set", "set": "web"}, "https://console.example/projects/" + lnProject + "?tab=settings#env-sets"},
 		{map[string]any{"action": "fill_value", "set": "@web", "key": "K"}, "https://console.example/projects/" + lnProject + "?tab=catalog&catalog.q=web"},
 		{map[string]any{"action": "add_file", "name": "tls.pem"}, "https://console.example/projects/" + lnProject + "?tab=settings#files"},
-		{map[string]any{"action": "grant_deploy_access", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "#access"},
+		{map[string]any{"action": "grant_deploy_access", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "?tab=policy#access"},
 		{map[string]any{"action": "host_policy_snippet", "host_id": lnHost, "image_pattern": "ghcr.io/kea-studio/marketing-os-prototype"},
 			"https://console.example/hosts/" + lnHost + "?tab=policy&policy.add_image=ghcr.io%2Fkea-studio%2Fmarketing-os-prototype"},
 		{map[string]any{"action": "allow_edge", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "?tab=policy&policy.edge=on"},
 		{map[string]any{"action": "allow_project", "host_id": lnHost, "project": "skill-forge"}, "https://console.example/hosts/" + lnHost + "?tab=policy&policy.add_project=skill-forge"},
 		{map[string]any{"action": "allow_project", "host_id": lnHost, "project": "Bad Slug"}, "https://console.example/hosts/" + lnHost + "?tab=policy"},
-		{map[string]any{"action": "turn_on_edge", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "#edge"},
+		{map[string]any{"action": "turn_on_edge", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "?tab=policy#edge"},
 		{map[string]any{"action": "verify_domain", "org_id": lnOrg}, "https://console.example/orgs/" + lnOrg + "?tab=settings#domains"},
 		{map[string]any{"action": "grant_deploy_access", "host_id": "not-a-uuid"}, ""},
 		{map[string]any{"action": "none"}, ""},
@@ -235,6 +235,19 @@ func TestEnvKeyLinks(t *testing.T) {
 	if keys[2].ConsoleURL != "" || keys[3].ConsoleURL != "" || keys[4].ConsoleURL != "" {
 		t.Fatalf("plain, placeholder or hand-entered secret got a link: %+v", keys)
 	}
+	// api-v1 v1.81: reveal_url on every secret key with a value, hand-entered too.
+	reveal := func(key string) string {
+		return base + "env.do=reveal&env.key=" + key + "&env.set=mos-dev-secrets&tab=settings#env-sets"
+	}
+	if keys[0].RevealURL != reveal("MOS_SEED_PASSWORD") || keys[1].RevealURL != reveal("NEW_TOKEN") || keys[4].RevealURL != reveal("ANTHROPIC_API_KEY") {
+		t.Fatalf("reveal_url %+v", keys)
+	}
+	if keys[2].RevealURL != "" || keys[3].RevealURL != "" {
+		t.Fatalf("plain key or placeholder got reveal_url: %+v", keys)
+	}
+	if sets[1].Keys[0].RevealURL != base+"tab=catalog&catalog.q=web" {
+		t.Fatalf("private reveal_url %q", sets[1].Keys[0].RevealURL)
+	}
 	if sets[1].Keys[0].ConsoleURL != base+"tab=catalog&catalog.q=web" {
 		t.Fatalf("private %q", sets[1].Keys[0].ConsoleURL)
 	}
@@ -246,7 +259,7 @@ func TestEnvKeyLinks(t *testing.T) {
 	plain := []envSetView{{Name: "s", Keys: []envSetKeyView{{Key: "K", IsSecret: true}}}}
 	withEnvLinks(linkClient(t, ""), lnProject, plain)
 	out, _ := json.Marshal(plain)
-	if strings.Contains(string(out), "console_url") {
+	if strings.Contains(string(out), "console_url") || strings.Contains(string(out), "reveal_url") {
 		t.Fatalf("%s", out)
 	}
 }

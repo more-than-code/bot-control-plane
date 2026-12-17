@@ -263,10 +263,15 @@ describe('host page load and saveAlerts', { concurrency: false }, () => {
 		assert.deepEqual(mem?.series.map((s) => s.name), ['used_percent', 'available_percent']);
 		assert.equal(mem?.series[1].points[0].value, 40);
 
-		const member = await load(`http://console.example/hosts/${HOST_ID}?tab=processes`, [{ ...ORG, role: 'member' }]);
+		const member = await load(`http://console.example/hosts/${HOST_ID}?tab=overview`, [{ ...ORG, role: 'member' }]);
 		assert.equal(member.data.canEditAlerts, false);
 		assert.ok(member.data.alerts);
-		assert.equal(member.calls.some((call) => call.url.pathname.endsWith('/disks')), false);
+
+		// Alerts live on Overview only (DD 7am4): Processes reads neither the alerts nor the mounts.
+		const processes = await load(`http://console.example/hosts/${HOST_ID}?tab=processes`, [{ ...ORG, role: 'member' }]);
+		assert.equal(processes.data.alerts, null);
+		assert.equal(processes.calls.some((call) => call.url.pathname.endsWith('/alert-settings')), false);
+		assert.equal(processes.calls.some((call) => call.url.pathname.endsWith('/disks')), false);
 	});
 
 	test('a host with exactly one mount charts it without ?disk=', async () => {

@@ -306,8 +306,12 @@ type ServiceConfirmation struct {
 }
 
 // CatalogWriteConfirmation is a single-use delegated catalog create, update,
-// or delete. It is stored by token hash in app.catalog_write_confirmations.
-// Body is the normalized ImageSpec for create and update, and nil for delete.
+// clone, delete, or remove_leftover. It is stored by token hash in
+// app.catalog_write_confirmations. Body is the normalized ImageSpec for
+// create and update, nil for delete or {"remove_containers": true} (api-v1
+// v1.79), and nil for remove_leftover. HostID is set only for
+// remove_leftover: the host whose container of the deleted entry
+// EntryName is removed.
 // It is never returned on the 202. BaseSpecHash is empty for create; the
 // store writes that empty string, and a nil Body, as SQL NULL. RequestHash
 // binds the request. It does not include the idempotency key.
@@ -323,6 +327,7 @@ type CatalogWriteConfirmation struct {
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
 	UsedAt         *time.Time
+	HostID         *uuid.UUID
 }
 
 // SameJSON reports whether a and b are the same JSON value.

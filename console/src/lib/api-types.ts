@@ -475,6 +475,8 @@ export type EnvSetKey = {
 	needs_value: boolean;
 	/** The value is one Deploybot generated, so it can be regenerated (api-v1 v1.56). Missing on an older API is false. */
 	generated?: boolean;
+	/** This session may show the saved value (api-v1 v1.81: owner or admin, after a passkey check). Missing is false. */
+	can_reveal?: boolean;
 };
 
 export type EnvSet = {
@@ -763,7 +765,8 @@ export type Grant = {
 };
 
 /** `GET /v1/me/notifications` item (api-v1 v1.37 item 1; `problem` since v1.41). Computed by the API on each call. */
-export type NotificationKind = 'release' | 'host_update' | 'problem';
+/** `passkey_*` are api-v1 v1.81: a passkey added or removed (7 days), and a pending removal of all of them (pinned). */
+export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending';
 
 /** A problem's level (api-v1 v1.41 item 1). */
 export type ProblemLevel = 'needs_action' | 'heads_up';

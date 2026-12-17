@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { actionUrlFrom } from '$lib/url';
 	import Eye from '@lucide/svelte/icons/eye';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import { tick } from 'svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
@@ -9,6 +10,7 @@
 	import { envRowActions } from '$lib/env-generate';
 	import EnvRegenerateDialog from './EnvRegenerateDialog.svelte';
 	import EnvRevealDialog from './EnvRevealDialog.svelte';
+	import EnvShowValueDialog from './EnvShowValueDialog.svelte';
 	import FieldsPost from './FieldsPost.svelte';
 
 	/**
@@ -40,6 +42,13 @@
 		// Shown (or refused): the row is an ordinary secret now; the reload confirms it.
 		keys = afterPrivateReveal(keys, key);
 		post?.send({ entry });
+		await tick();
+		document.getElementById(`${sectionId}-row-${key}`)?.focus();
+	}
+	// Show value (api-v1 v1.81): a saved value again after a passkey check; the value stays in that dialog.
+	let showKey = $state<string | null>(null);
+	async function afterShow(key: string) {
+		showKey = null;
 		await tick();
 		document.getElementById(`${sectionId}-row-${key}`)?.focus();
 	}
@@ -98,6 +107,9 @@
 				{#if row.reveal_pending && row.is_secret && canAdmin}
 					<RowAction label="Reveal {row.key} once" icon={Eye} onclick={() => showOnce(row.key)} />
 				{/if}
+				{#if envRowActions(row).showValue}
+					<RowAction label="Show value of {row.key}" icon={KeyRound} onclick={() => (showKey = row.key)} />
+				{/if}
 				{#if envRowActions(row).regenerate && canAdmin}
 					<RowAction label="Regenerate {row.key}" icon={RotateCcw} onclick={() => (regenKey = row.key)} />
 				{/if}
@@ -110,3 +122,4 @@
 	<EnvRevealDialog setName="@{entry}" {revealKey} action={revealAction} onClose={afterReveal} />
 	<EnvRegenerateDialog setName="@{entry}" {regenKey} usedBy={[entry]} action={regenerateAction} onClose={afterRegenerate} />
 {/if}
+<EnvShowValueDialog setName="@{entry}" {showKey} action={revealAction} onClose={afterShow} />

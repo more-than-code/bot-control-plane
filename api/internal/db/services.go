@@ -875,3 +875,30 @@ func floatOrZero(v *float64) float64 {
 	}
 	return *v
 }
+
+// EntryContainerHosts is the store.Store method (api-v1 v1.79).
+func (d *DB) EntryContainerHosts(ctx context.Context, projectID uuid.UUID, entry, containerName string) ([]store.Host, error) {
+	rows, err := d.pool.Query(ctx, `
+SELECT `+hostCols+`
+FROM app.hosts h
+WHERE h.revoked_at IS NULL AND h.archived_at IS NULL AND EXISTS (
+    SELECT 1 FROM app.services s
+    WHERE s.host_id = h.id AND s.gone_at IS NULL AND (
+        (s.source = 'owned' AND s.project_id = $1::uuid AND s.catalog_entry = $2)
+        OR ($3 <> '' AND s.source = 'discovered' AND s.kind = 'container' AND s.container_name = $3)))
+ORDER BY h.name COLLATE "C", h.id
+`, projectID.String(), entry, containerName)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	var out []store.Host
+	for rows.Next() {
+		h, err := scanHost(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, mapErr(rows.Err())
+}

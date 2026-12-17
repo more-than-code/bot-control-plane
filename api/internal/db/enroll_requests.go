@@ -82,15 +82,33 @@ ON CONFLICT (secret_hash) DO NOTHING
 	return r, tag.RowsAffected() == 1, nil
 }
 
+// CountEnrollRequests groups addresses in Go (store.EnrollRateGroup), so
+// remote_addr stays the text the approval page shows. The rows created in
+// the window are few: new requests stop at enrollMaxPending pending.
 func (d *DB) CountEnrollRequests(ctx context.Context, addr string, since, now time.Time) (int, int, error) {
-	var fromAddr, pending int
-	err := d.pool.QueryRow(ctx, `
-SELECT
-    count(*) FILTER (WHERE remote_addr = $1 AND created_at >= $2),
-    count(*) FILTER (WHERE status = 'pending' AND expires_at > $3)
-FROM app.enroll_requests
-`, addr, since, now).Scan(&fromAddr, &pending)
+	var pending int
+	if err := d.pool.QueryRow(ctx, `
+SELECT count(*) FROM app.enroll_requests WHERE status = 'pending' AND expires_at > $1
+`, now).Scan(&pending); err != nil {
+		return 0, 0, mapErr(err)
+	}
+	rows, err := d.pool.Query(ctx, `SELECT remote_addr FROM app.enroll_requests WHERE created_at >= $1`, since)
 	if err != nil {
+		return 0, 0, mapErr(err)
+	}
+	defer rows.Close()
+	group := store.EnrollRateGroup(addr)
+	fromAddr := 0
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return 0, 0, mapErr(err)
+		}
+		if store.EnrollRateGroup(a) == group {
+			fromAddr++
+		}
+	}
+	if err := rows.Err(); err != nil {
 		return 0, 0, mapErr(err)
 	}
 	return fromAddr, pending, nil

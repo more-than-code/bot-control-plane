@@ -21,6 +21,14 @@ func (d *DB) CreateValueRequest(ctx context.Context, hash []byte, in store.Value
 	if err := catalog.ValidateEnvKey(in.Key); err != nil {
 		return store.ErrInvalid
 	}
+	var genKind *string
+	var genLength *int
+	if in.Generate != nil {
+		if in.Generate.Validate() != nil {
+			return store.ErrInvalid
+		}
+		genKind, genLength = &in.Generate.Kind, in.Generate.Length
+	}
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return mapErr(err)
@@ -46,9 +54,9 @@ func (d *DB) CreateValueRequest(ctx context.Context, hash []byte, in store.Value
 		return err
 	}
 	if err := exec(ctx, tx, `
-INSERT INTO app.env_value_requests (id_hash, user_id, project_id, set_name, key, reason, state, created_at, expires_at)
-VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, 'pending', $7, $8)
-`, hash, in.UserID.String(), in.ProjectID.String(), in.Set, in.Key, in.Reason, in.CreatedAt, in.ExpiresAt); err != nil {
+INSERT INTO app.env_value_requests (id_hash, user_id, project_id, set_name, key, reason, state, created_at, expires_at, generate_kind, generate_length)
+VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, 'pending', $7, $8, $9, $10)
+`, hash, in.UserID.String(), in.ProjectID.String(), in.Set, in.Key, in.Reason, in.CreatedAt, in.ExpiresAt, genKind, genLength); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
@@ -56,7 +64,7 @@ VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, 'pending', $7, $8)
 
 func (d *DB) GetValueRequest(ctx context.Context, hash []byte) (store.ValueRequest, error) {
 	return scanValueRequest(d.pool.QueryRow(ctx, `
-SELECT r.user_id, r.project_id, r.set_name, r.key, r.reason, r.state, r.created_at, r.expires_at, r.done_at
+SELECT r.user_id, r.project_id, r.set_name, r.key, r.reason, r.state, r.created_at, r.expires_at, r.done_at, r.generate_kind, r.generate_length
 FROM app.env_value_requests r JOIN app.projects p ON p.id = r.project_id
 WHERE r.id_hash = $1 AND p.deleted_at IS NULL
 `, hash))
@@ -140,7 +148,7 @@ UPDATE app.env_value_requests SET state = 'declined', done_at = $2 WHERE id_hash
 // deadlocking. The request is read again under its lock.
 func lockValueRequest(ctx context.Context, tx pgx.Tx, hash []byte, userID uuid.UUID, at time.Time) (store.ValueRequest, error) {
 	first, err := scanValueRequest(tx.QueryRow(ctx, `
-SELECT r.user_id, r.project_id, r.set_name, r.key, r.reason, r.state, r.created_at, r.expires_at, r.done_at
+SELECT r.user_id, r.project_id, r.set_name, r.key, r.reason, r.state, r.created_at, r.expires_at, r.done_at, r.generate_kind, r.generate_length
 FROM app.env_value_requests r JOIN app.projects p ON p.id = r.project_id
 WHERE r.id_hash = $1 AND p.deleted_at IS NULL
 `, hash))
@@ -154,7 +162,7 @@ WHERE r.id_hash = $1 AND p.deleted_at IS NULL
 		return store.ValueRequest{}, err
 	}
 	req, err := scanValueRequest(tx.QueryRow(ctx, `
-SELECT r.user_id, r.project_id, r.set_name, r.key, r.reason, r.state, r.created_at, r.expires_at, r.done_at
+SELECT r.user_id, r.project_id, r.set_name, r.key, r.reason, r.state, r.created_at, r.expires_at, r.done_at, r.generate_kind, r.generate_length
 FROM app.env_value_requests r JOIN app.projects p ON p.id = r.project_id
 WHERE r.id_hash = $1 AND p.deleted_at IS NULL
 FOR UPDATE OF r
@@ -173,7 +181,12 @@ FOR UPDATE OF r
 
 func scanValueRequest(row pgx.Row) (store.ValueRequest, error) {
 	var v store.ValueRequest
-	err := row.Scan(&v.UserID, &v.ProjectID, &v.Set, &v.Key, &v.Reason, &v.State, &v.CreatedAt, &v.ExpiresAt, &v.DoneAt)
+	var genKind *string
+	var genLength *int
+	err := row.Scan(&v.UserID, &v.ProjectID, &v.Set, &v.Key, &v.Reason, &v.State, &v.CreatedAt, &v.ExpiresAt, &v.DoneAt, &genKind, &genLength)
+	if err == nil && genKind != nil {
+		v.Generate = &catalog.Generate{Kind: *genKind, Length: genLength}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.ValueRequest{}, store.ErrNotFound
 	}

@@ -28,7 +28,7 @@ export const actions: Record<string, Action> = {
 		if (!isValueRequestId(id)) return fail(400, { message: FILL_TEXT.invalid });
 		const form = await event.request.formData();
 		const value = formText(form, 'value');
-		const parsed = fillBody(formText(form, 'source'), value, formText(form, 'kind'));
+		const parsed = fillBody(formText(form, 'source'), value, formText(form, 'kind'), formText(form, 'length'));
 		if (!parsed.ok) return fail(400, { message: parsed.message });
 		try {
 			const payload = await apiFetch(event, `${page.path(id)}/fill`, { method: 'POST', body: JSON.stringify(parsed.body) });
