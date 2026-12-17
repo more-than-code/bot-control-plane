@@ -185,7 +185,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	log.Info("listening", "addr", cfg.Listen, "public_origin", cfg.PublicOrigin)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go housekeep(ctx, pool, srv.Auth, now)
+	go housekeep(ctx, pool, srv, now)
 	// api-v1 v1.35: hello and services reports re-apply host edges, and
 	// verified domains are re-checked daily.
 	hub.SetEdgeHook(srv.EdgeHook)
@@ -273,7 +273,8 @@ func githubClient(cfg config.Config) (*github.Client, error) {
 	return github.New(github.Config{ClientID: cfg.GitHubClientID, ClientSecret: secret, Now: func() time.Time { return time.Now().UTC() }}), nil
 }
 
-func housekeep(ctx context.Context, pool *db.DB, authn *auth.Service, now func() time.Time) {
+func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {
+	authn := srv.Auth
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var minutes int
@@ -283,6 +284,8 @@ func housekeep(ctx context.Context, pool *db.DB, authn *auth.Service, now func()
 			return
 		case <-tick.C:
 			authn.Sweep(now())
+			// api-v1 v1.81: due passkey removals and expired passkey ceremonies.
+			srv.SweepPasskeys(ctx)
 			minutes++
 			if minutes%60 != 0 {
 				continue

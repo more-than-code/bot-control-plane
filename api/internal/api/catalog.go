@@ -263,6 +263,11 @@ func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if rights := s.revealRightsFor(r.Context(), p, id); rights.console {
+		for i := range keys {
+			keys[i].CanReveal = rights.flag(keys[i].IsSecret, keys[i].NeedsValue, keys[i].RevealPending)
+		}
+	}
 	body, err := withField(entry, "private_keys", keys)
 	if err != nil {
 		s.fail(w, err)
