@@ -44,7 +44,16 @@ const requestEnvValueSchema = `{
     "set": {"type": "string", "description": "Env set name. The set must exist. Give set or entry, not both."},
     "entry": {"type": "string", "description": "Catalog entry name, for a key of the entry's private secrets (secret_env KEY: {\"fill\": true}, stored as @<entry>.KEY). Give set or entry, not both."},
     "key": {"type": "string", "description": "Env key, for example STRIPE_API_KEY. New to the set, a placeholder without a value, or a secret key whose value the person replaces. A plain key with a value is changed with update_env_set."},
-    "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the fill page, as plain text. At most 200 characters, no line breaks. Never put a value here."}
+    "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the fill page, as plain text. At most 200 characters, no line breaks. Never put a value here."},
+    "generate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional. For a secret Deploybot can create (a webhook secret, a signing key, a session secret): the fill page opens on Generate with this kind, and the person only saves (and copies it once if another system needs the same value). {} means hex (64 hex characters). Leave it out for a value a third party issues, such as an API key.",
+      "properties": {
+        "kind": {"type": "string", "enum": ["hex", "base64url", "password"], "description": "hex (default), or base64url or password when the consumer asks for that."},
+        "length": {"type": "integer", "minimum": 16, "maximum": 64, "description": "Only for kind password."}
+      }
+    }
   }
 }`
 
@@ -64,6 +73,7 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 		Description: valueRule + " Ask the signed-in person to enter one env value in the Deploybot console. " +
 			"Deploybot makes a one-time link, valid for 15 minutes, that only that person can use; they type or paste the value " +
 			"(or let Deploybot generate one) in their own browser, and it is stored encrypted as a secret. You get the link, never the value. " +
+			"For a secret Deploybot can create (webhook secret, signing key, session secret) pass generate, so the page opens on Generate: {} is hex, or base64url or password when the consumer asks for it; leave generate out for a value a third party issues (an API key). " +
 			"The result always has the link as text, alone on its first line, and the call returns at once; show it to the person. " + severalLinks + " " +
 			"Needs owner or admin on the project. Name an env set with set, or an entry with entry for one of its private secrets (secret_env KEY: {\"fill\": true}). " +
 			"The key may be new to the set, a placeholder without a value, or a secret that already has a value: the person then replaces it (a rotation). A plain key with a value is refused; change it with update_env_set. " +
@@ -109,6 +119,13 @@ type requestEnvValueArgs struct {
 	Entry     string  `json:"entry"`
 	Key       string  `json:"key"`
 	Reason    *string `json:"reason"`
+	// Generate asks the fill page to open on Generate (api-v1 v1.78).
+	Generate *generateArg `json:"generate"`
+}
+
+type generateArg struct {
+	Kind   string `json:"kind,omitempty"`
+	Length *int   `json:"length,omitempty"`
 }
 
 func (a requestEnvValueArgs) validate() error {
@@ -131,7 +148,28 @@ func (a requestEnvValueArgs) validate() error {
 	if a.Reason != nil && !reasonOK(*a.Reason) {
 		return errors.New("reason must be at most 200 characters of plain text")
 	}
+	if g := a.Generate; g != nil {
+		switch g.Kind {
+		case "", "hex", "base64url", "password":
+		default:
+			return errors.New(`generate.kind must be "hex", "base64url" or "password"`)
+		}
+		if g.Length != nil && (g.Kind != "password" || *g.Length < 16 || *g.Length > 64) {
+			return errors.New("generate.length is only for kind password, 16 to 64")
+		}
+	}
 	return nil
+}
+
+// generateKind is the kind the fill page opens on, "" without generate.
+func (a requestEnvValueArgs) generateKind() string {
+	switch {
+	case a.Generate == nil:
+		return ""
+	case a.Generate.Kind == "":
+		return "hex"
+	}
+	return a.Generate.Kind
 }
 
 // setName is the set the request names: the given set, or the entry's
@@ -169,6 +207,9 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 	if in.Reason != nil {
 		body["reason"] = *in.Reason
 	}
+	if in.Generate != nil {
+		body["generate"] = in.Generate
+	}
 	payload, fail := post(ctx, api, in.createPath(), body)
 	if fail != nil {
 		fixed := in.Key + " already has a value; edit it in the console"
@@ -186,7 +227,19 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 	if !ok {
 		return toolError("error", errStatusShape.Error())
 	}
-	return valueRequestKind.result(created, in.subject(), "", elicitNotSupported)
+	return withGenerateNote(valueRequestKind.result(created, in.subject(), "", elicitNotSupported), in.generateKind())
+}
+
+// withGenerateNote tells the agent what the person sees when the request
+// asked for a generated value (api-v1 v1.78).
+func withGenerateNote(res *mcp.CallToolResult, kind string) *mcp.CallToolResult {
+	if kind == "" || res.IsError || len(res.Content) == 0 {
+		return res
+	}
+	if text, ok := res.Content[0].(*mcp.TextContent); ok {
+		text.Text += fmt.Sprintf(" The page opens on Generate (kind %s): the person only saves, and copies the value once if another system needs it.", kind)
+	}
+	return res
 }
 
 // requestEnvValueRetry answers the retry after the URL elicitation. It reads

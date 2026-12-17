@@ -26,7 +26,14 @@ export type FillRequest = {
 	replace: boolean;
 	/** The entry of a private set `@<entry>` (v1.33 item 6), as the API names it. Missing or malformed is ''. */
 	entry: string;
+	/**
+	 * The kind the page opens on (api-v1 v1.78): the agent asked for a generated value. Null when it did not, or the
+	 * answer is malformed (the page then opens on Type or paste, as before).
+	 */
+	generate: FillGenerate | null;
 };
+
+export type FillGenerate = { kind: GenerateKind; length?: number };
 
 /** What the page shows: the form, or one problem with no form. `error` is a load failure: its message only. */
 export type FillView = RequestView;
@@ -37,6 +44,9 @@ export const FILL_TEXT = {
 	missing: 'This request was not found. It belongs to the account that asked for it, so sign in as that person. You must also still be an owner or admin of the project.',
 	invalid: 'This link is not valid. Check that you copied all of it.',
 	saved: 'Saved. You can close this tab.',
+	// api-v1 v1.78: the agent asked for a generated value; the page opens on Generate.
+	generateAsked: 'The agent asked Deploybot to generate this value. Save, then copy it once if another system needs it.',
+	copyOnce: 'Copy it now if another system needs the same value.',
 	replaceNote: "Saving replaces the current value. The old value can't be recovered.",
 	declined: 'Declined. The agent will see that you declined. You can close this tab.',
 	unexpected: 'The API returned an unexpected response.',
@@ -69,7 +79,19 @@ export function parseFillRequest(payload: unknown, id: string): FillRequest | nu
 	const replace = record.replace === true;
 	const entryName = text(record, 'entry', 48);
 	const entry = entryName != null && SET_NAME.test(entryName) ? entryName : '';
-	return { request_id: id, project_id, project_name, set, key, state, expires_at, reason, replace, entry };
+	return { request_id: id, project_id, project_name, set, key, state, expires_at, reason, replace, entry, generate: parseFillGenerate(record.generate) };
+}
+
+/** The request's `generate` (api-v1 v1.78): a known kind, and a length only for a password, 16–64. */
+export function parseFillGenerate(value: unknown): FillGenerate | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	const record = value as Record<string, unknown>;
+	const kind = typeof record.kind === 'string' ? record.kind : '';
+	if (!isGenerateKind(kind)) return null;
+	const length = record.length;
+	if (length == null) return { kind };
+	if (kind !== 'password' || typeof length !== 'number' || !Number.isInteger(length) || length < 16 || length > 64) return null;
+	return { kind, length };
 }
 
 /**
@@ -92,10 +114,13 @@ export type FillBody = { value: string } | { generate: { kind: GenerateKind; len
  * The fill body from the posted form: `source` is `value` (with `value`) or `generate` (with `kind`).
  * A typed value is sent as typed; the API checks its rules and never echoes it.
  */
-export function fillBody(source: string, value: string, kind: string): { ok: true; body: FillBody } | { ok: false; message: string } {
+export function fillBody(source: string, value: string, kind: string, length = ''): { ok: true; body: FillBody } | { ok: false; message: string } {
 	if (source === 'generate') {
 		if (!isGenerateKind(kind)) return { ok: false, message: `Choose ${GENERATE_KINDS.join(', ')}.` };
-		return { ok: true, body: { generate: kind === 'password' ? { kind, length: PASSWORD_LENGTH } : { kind } } };
+		// The length the agent asked for (api-v1 v1.78), else the console's own.
+		const asked = Number(length);
+		const chars = Number.isInteger(asked) && asked >= 16 && asked <= 64 ? asked : PASSWORD_LENGTH;
+		return { ok: true, body: { generate: kind === 'password' ? { kind, length: chars } : { kind } } };
 	}
 	if (value === '') return { ok: false, message: FILL_TEXT.noValue };
 	if (lineBreakCheck(value).block) return { ok: false, message: FILL_TEXT.lineBreak };
