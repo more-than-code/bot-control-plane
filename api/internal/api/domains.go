@@ -19,8 +19,9 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
-// Org domains (api-v1 v1.35 item 1): console only (the routes are
-// delegatedDeny and delegatedDenyRead), org owner or admin.
+// Org domains (api-v1 v1.35 item 1): org owner or admin. The writes are
+// console only (delegatedDeny); the list is open to delegated sessions
+// since v1.82, so an agent can read the TXT record to add (DD 3zrs).
 
 // TXTResolver looks up DNS TXT records. net.Resolver satisfies it.
 type TXTResolver interface {
