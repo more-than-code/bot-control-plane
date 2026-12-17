@@ -232,3 +232,43 @@ func TestRemoveLeftoverContainer(t *testing.T) {
 		t.Fatal("leftover remove not audited")
 	}
 }
+
+// TestRemoveContainersNeedDeployAccess: a host where the project has only
+// metrics access is a refusal, on the console delete, the delegated
+// confirm and the leftover route (review of PR 173).
+func TestRemoveContainersNeedDeployAccess(t *testing.T) {
+	c := newRemoveCast(t)
+	c.report(t, true)
+	path := catalogItem(c.sc.project.ID, "web")
+	// A plan issued while the project could deploy there.
+	status, env, _ := mustCall(t, c.w, c.tok, http.MethodDelete, path, `{"idempotency_key":"acc-1","remove_containers":true}`)
+	mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
+	id, _, _ := healthPlanOf(t, env)
+	if _, _, err := c.w.mem.PutHostAccess(context.Background(), c.sc.host.ID, c.sc.project.ID, "metrics", c.owner.ID, c.w.now); err != nil {
+		t.Fatal(err)
+	}
+	want := "web was not deleted, because its container could not be removed on pi4: " + reasonNoDeployAccess + ". Fix that host, then delete again."
+	status, env = c.w.do(c.tok, http.MethodPost, "/v1/confirmations/"+id, confirmBody("acc-1"))
+	if status != http.StatusForbidden || env.Code != "forbidden" || env.Msg != want {
+		t.Fatalf("delegated confirm %d %s %q", status, env.Code, env.Msg)
+	}
+	status, env, _ = mustCall(t, c.w, c.console, http.MethodDelete, path, `{"remove_containers":true}`)
+	if status != http.StatusForbidden || env.Msg != want {
+		t.Fatalf("console delete %d %q", status, env.Msg)
+	}
+	if !c.entryExists(t) || c.tasks.count() != 0 {
+		t.Fatalf("entry kept %v, tasks %d", c.entryExists(t), c.tasks.count())
+	}
+	// The leftover route, after the entry is deleted and reported as discovered.
+	status, env, _ = mustCall(t, c.w, c.console, http.MethodDelete, path, "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	c.report(t, false)
+	leftover := "/v1/projects/" + c.project + "/hosts/" + c.host + "/services/web/remove"
+	for _, tok := range []string{c.tok, c.console} {
+		status, env, _ = mustCall(t, c.w, tok, http.MethodPost, leftover, confirmBody("acc-lo-"+tok[:4]))
+		mustHTTP(t, status, env, http.StatusNotFound, "not_found", "that host reports no Deploybot container of web in this project")
+	}
+	if c.tasks.count() != 0 {
+		t.Fatalf("tasks %d", c.tasks.count())
+	}
+}

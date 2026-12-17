@@ -142,6 +142,15 @@ func refusedRemoval(name string, removed []containerRemoved, refused []container
 // err is an internal failure.
 func (s *Server) removeContainer(ctx context.Context, p principal, projectID uuid.UUID, host store.Host, entry store.CatalogEntry) (*agentws.CallError, error) {
 	const action = "remove"
+	// As for the catalog remove route: only a host the project may deploy to.
+	level, err := s.Store.HostProjectAccess(ctx, projectID, host.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	if level != "deploy" {
+		s.recordImageDeny(ctx, p, projectID, host, entry.Name, action, "forbidden", reasonNoDeployAccess, "", nil, true)
+		return &agentws.CallError{Code: "forbidden", Msg: reasonNoDeployAccess}, nil
+	}
 	if !containersReady(host) {
 		s.recordImageDeny(ctx, p, projectID, host, entry.Name, action, "bad_request", reasonNoContainers, "", nil, true)
 		return &agentws.CallError{Code: "bad_request", Msg: reasonNoContainers}, nil
