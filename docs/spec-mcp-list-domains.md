@@ -1,6 +1,6 @@
 # Spec: list an org's domains and their pending steps over MCP (api-v1 v1.82)
 
-DD 3zrs. Joe gave the direction on 2026-12-17 ("Go ahead" on building it for the next release). This spec waits for Joe's approval of the contract change below.
+DD 3zrs. Joe gave the direction on 2026-12-17 ("Go ahead" on building it for the next release). Approved by Joe on 2026-12-17 ("Approve as written").
 
 ## Goal
 
