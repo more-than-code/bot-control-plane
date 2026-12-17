@@ -1,16 +1,14 @@
 # Changelog
 
-## Unreleased
-- A project owner or admin can now show a saved secret value again after confirming with a passkey (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and every value shown is in the audit log.
-- If you lose every passkey, ask to remove them all from Account, Passkeys: they go after 24 hours, and every console session shows the request in the bell with Cancel.
-- Account, Passkeys has Sign out everywhere, which ends all your console sessions.
-- In MCP, `list_env_sets` gives each secret key with a value a `reveal_url` that opens the key in the console, where you can show it.
-- Agents can read an organization's domains with `list_domains`: each domain's state, the exact DNS TXT record to add, its project assignments and the next step, so setting up a site no longer needs the console open in a browser. Adding, verifying and assigning a domain stay yours, in the console.
-- The host page shows each section once: Alerts on Overview, and Edge and Access on the Policy tab (Manage access opens it), so Processes and Config files show only their own content.
-- Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
-- check_readiness now catches a host whose bot-agent is too old for an entry that restarts on unhealthy without its own health check, and offers upgrade_agent, instead of saying ready and then refusing the deploy. Host policy steps now name only the one that works on that host: the Policy tab when the console manages it, otherwise the runner.toml lines.
-- request_env_value can ask for a value Deploybot generates, such as a webhook or signing secret: the fill page opens on Generate with the agent's kind (hex by default), so the person only saves, then copies the value once if another system needs it.
-- Deleting a catalog entry no longer has to leave its containers behind. Agents can stop and remove an entry's container on a host with the new remove_entry tool, delete an entry together with its containers (delete_catalog_entry with remove_containers), and remove the container an already deleted entry left on a host. You confirm each one first; volumes are kept, and a host that cannot remove the container keeps the entry.
+## v0.2.59 — 2026-12-17
+- Project owners and admins can show a saved secret value again after a passkey check (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and each value shown is audited. MCP `list_env_sets` links each such key.
+- Lost every passkey? Ask in Account, Passkeys to remove them all: they go after 24 hours, and the bell shows the request with Cancel. The same page has Sign out everywhere.
+- Deleting an entry no longer has to leave its containers behind: `remove_entry` removes an entry's container on a host, even after the entry is gone, and `delete_catalog_entry` takes `remove_containers`. You confirm each; volumes are kept.
+- Agents can read an org's domains with `list_domains`: each domain's state, the exact DNS TXT record to add, its project assignments and the next step. Adding, verifying and assigning a domain stay yours, in the console.
+- `request_env_value` can ask for a value Deploybot generates, such as a webhook or signing secret: the fill page opens on Generate with the agent's kind (hex by default), so you only save, then copy the value once if another system needs it.
+- `check_readiness` now catches a host whose bot-agent is too old for an entry that restarts on unhealthy without its own health check, and offers `upgrade_agent`. Host policy steps name only the one that works on that host: the Policy tab when the console manages it, else the runner.toml lines.
+- The host page shows each section once (Alerts on Overview, Edge and Access on the Policy tab). Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes.
+- Migrations 0047, 0049 and 0050: migrate, then the API. Goes with bot-agent v0.2.24, in either order: with it, a deploy refused by a host's runner.toml says which rule refused it.
 
 ## v0.2.58 — 2026-12-15
 - The console now uses the shared product-kit parts, including a new Allow access card for agents that shows who is asking and warns about an unverified app. The MCP request log line now uses product-kit's format, with `route=/mcp`.
