@@ -1,6 +1,6 @@
 # Spec: request_env_value can ask for a generated value
 
-Status: draft rev 1, for Joe's approval. Fixes DD 3qbu (the fill page opens on "Type or paste" even for a webhook secret Deploybot should generate) and follows Joe's note on 3qbu (2026-11-25): the agent picks the kind, the page opens on Generate with that kind set, the person only saves (and copies when the value must also go elsewhere); with no kind, a safe default.
+Status: rev 1, approved by Joe 2026-12-17 ("Go ahead", answering the coordinator's post asking him to approve spec PR 142). Fixes DD 3qbu (the fill page opens on "Type or paste" even for a webhook secret Deploybot should generate) and follows Joe's note on 3qbu (2026-11-25): the agent picks the kind, the page opens on Generate with that kind set, the person only saves (and copies when the value must also go elsewhere); with no kind, a safe default.
 Tier 3 (api-v1 contract, migration, user-visible flow). Contract: api-v1 v1.78. Migration 0047. No agent-protocol change.
 
 ## 1. Change

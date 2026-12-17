@@ -1,6 +1,6 @@
 # Spec: remove an entry's containers over MCP, before and after the entry is deleted
 
-Status: draft rev 1, for Joe's approval. Fixes DD f76v: deleting a catalog entry leaves its containers on the hosts for good (seen 2026-12-14 on bot-ops-vm: skill-forge-serve and skill-forge-scram-verifier, exited, still listed by list_services with gone_at null), and no MCP tool removes them.
+Status: rev 1, approved by Joe 2026-12-17 ("Go ahead", answering the coordinator's post asking him to approve spec PR 142). Fixes DD f76v: deleting a catalog entry leaves its containers on the hosts for good (seen 2026-12-14 on bot-ops-vm: skill-forge-serve and skill-forge-scram-verifier, exited, still listed by list_services with gone_at null), and no MCP tool removes them.
 Tier 3 (api-v1 contract, user-visible flow). Contract: api-v1 v1.79. No migration. No agent-protocol change: the agent's existing `image_remove` task (`{"project","entry"}`) does the removal.
 
 ## 1. What exists
