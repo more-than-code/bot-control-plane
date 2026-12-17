@@ -96,6 +96,7 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.forgetSessionChecks(p.Session.ID)
 	writeOK(w, http.StatusOK, nil)
 }
 

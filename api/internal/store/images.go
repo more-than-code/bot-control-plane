@@ -137,6 +137,10 @@ type EnvKey struct {
 	RevealPending bool    `json:"reveal_pending"`
 	NeedsValue    bool    `json:"needs_value"`
 	Generated     bool    `json:"generated"`
+	// CanReveal (api-v1 v1.81) is set on console reads only: the caller may
+	// show this secret's value now, once (pending) or again (D2). Delegated
+	// reads never carry it.
+	CanReveal *bool `json:"can_reveal,omitempty"`
 	// Replaced is set by FillValueRequest when the fill replaced a stored
 	// secret value (api-v1 v1.33 item 3). It is not JSON.
 	Replaced bool `json:"-"`

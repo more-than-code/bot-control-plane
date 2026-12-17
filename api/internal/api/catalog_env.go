@@ -72,13 +72,14 @@ func (s *Server) handleEnvSetList(w http.ResponseWriter, r *http.Request) {
 		writeOK(w, http.StatusOK, map[string]any{"items": out})
 		return
 	}
+	rights := s.revealRightsFor(r.Context(), p, id)
 	out := make([]store.EnvSet, 0, len(items))
 	for _, item := range items {
 		filled, ok := s.withPreviews(w, r, id, item)
 		if !ok {
 			return
 		}
-		out = append(out, filled)
+		out = append(out, rights.withCanReveal(filled))
 	}
 	writeOK(w, http.StatusOK, map[string]any{"items": out})
 }
@@ -119,7 +120,7 @@ func (s *Server) handleEnvSetGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeOK(w, http.StatusOK, filled)
+	writeOK(w, http.StatusOK, s.revealRightsFor(r.Context(), p, id).withCanReveal(filled))
 }
 
 func (s *Server) handleEnvSetPut(w http.ResponseWriter, r *http.Request) {
@@ -421,10 +422,11 @@ func secretPreview(plain string, generated bool) string {
 	return catalog.SecretPreview(plain)
 }
 
-// handleEnvKeyReveal returns a generated value once (api-v1 v1.27 item 3).
-// The route wrapper refuses delegated sessions. The store clears
+// handleEnvKeyReveal returns a generated value once (api-v1 v1.27 item 3),
+// and since v1.81 a saved secret value again after a passkey check. The
+// route wrapper refuses delegated sessions. The store clears
 // reveal_pending in one statement, so at most one call per generation
-// gets the value.
+// gets the value without a check.
 func (s *Server) handleEnvKeyReveal(w http.ResponseWriter, r *http.Request) {
 	p, id, ok := s.catalogProject(w, r)
 	if !ok {
@@ -449,7 +451,9 @@ func (s *Server) handleEnvKeyReveal(w http.ResponseWriter, r *http.Request) {
 }
 
 // revealKey is the show-once reveal of one generated key (api-v1 v1.27
-// item 3), for a shared or a private set.
+// item 3), for a shared or a private set. A key that is not pending is
+// revealed again (api-v1 v1.81): a secret with a value, for a project owner
+// or admin with a current passkey check on this session.
 func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, id uuid.UUID, name, key string) {
 	if s.Secrets == nil {
 		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
@@ -459,7 +463,7 @@ func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, 
 	mat, err := s.Store.RevealEnvKey(r.Context(), id, name, key)
 	switch {
 	case errors.Is(err, store.ErrConflict):
-		writeCode(w, "conflict", fmt.Sprintf("the value of %s was already shown or was not generated; edit it to set a new value", key))
+		s.revealAgain(w, r, p, id, name, key)
 		return
 	case errors.Is(err, store.ErrNotFound):
 		writeCode(w, "not_found", "not found")
@@ -482,6 +486,75 @@ func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, 
 		Detail:    map[string]any{"set": name, "key": key},
 	})
 	// writeJSON sends Cache-Control: no-store on every answer, this one included.
+	writeOK(w, http.StatusOK, map[string]any{"key": key, "value": plain})
+}
+
+// revealAgain shows a saved secret value again (api-v1 v1.81 item 7): a
+// plain or needs_value key is conflict; then the D2 role, a current passkey
+// check on this session (D5) and the per-user limit (D8), each refusal
+// audited. Nothing stored changes. The value goes only to the answer body.
+func (s *Server) revealAgain(w http.ResponseWriter, r *http.Request, p principal, id uuid.UUID, name, key string) {
+	mat, err := s.Store.ReadEnvSecret(r.Context(), id, name, key)
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		writeCode(w, "conflict", fmt.Sprintf("%s has no secret value to show", key))
+		return
+	case err != nil:
+		s.writeErr(w, err, false)
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	refuse := func(reason, code, msg string) {
+		s.auditOK(ctx, p, store.AuditRow{
+			ProjectID: idPtr(id),
+			Action:    audit.ActionEnvSetKeyRevealRefused,
+			Decision:  audit.DecisionDenied,
+			ErrorCode: &code,
+			Detail:    map[string]any{"set": name, "key": key, "reason": reason},
+		})
+		writeCode(w, code, msg)
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapSecretReveal); err != nil {
+		var denied *authz.Denied
+		if !errors.As(err, &denied) {
+			s.fail(w, err)
+			return
+		}
+		refuse("role", "forbidden", "only a project owner or admin can show a saved value")
+		return
+	}
+	svc := s.passkeys()
+	if svc == nil {
+		writeCode(w, "unavailable", errPasskeysOrigin)
+		return
+	}
+	until, passkeyID := svc.Checked(p.Session.ID, p.User.ID)
+	if until.IsZero() {
+		refuse("step_up", "step_up_required", "confirm with your passkey to show this value")
+		return
+	}
+	if ok, wait := s.limitAllow(r.Context(), &s.revealLimits, revealAgainRule, p.User.ID.String()); !ok {
+		code := "rate_limited"
+		s.auditOK(ctx, p, store.AuditRow{
+			ProjectID: idPtr(id),
+			Action:    audit.ActionEnvSetKeyRevealRefused,
+			Decision:  audit.DecisionDenied,
+			ErrorCode: &code,
+			Detail:    map[string]any{"set": name, "key": key, "reason": "rate"},
+		})
+		writeRetryLimited(w, wait)
+		return
+	}
+	plain, err := s.openEnv(id, name, mat)
+	if err != nil {
+		s.secretWriteErr(w, err)
+		return
+	}
+	s.auditOK(ctx, p, store.AuditRow{
+		ProjectID: idPtr(id),
+		Action:    audit.ActionEnvSetKeyReveal,
+		Detail:    map[string]any{"set": name, "key": key, "again": true, "passkey": passkeyID.String()},
+	})
 	writeOK(w, http.StatusOK, map[string]any{"key": key, "value": plain})
 }
 

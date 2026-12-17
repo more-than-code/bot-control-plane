@@ -73,6 +73,14 @@ var delegatedDenyPatterns = []string{
 	"DELETE /v1/orgs/{id}/domains/{domain_id}",
 	"PUT /v1/hosts/{id}/edge",
 	"POST /v1/me/notifications/read",
+	"POST /v1/me/passkeys/register/begin",
+	"POST /v1/me/passkeys/register/finish",
+	"POST /v1/me/passkeys/removal",
+	"DELETE /v1/me/passkeys/removal",
+	"DELETE /v1/me/passkeys/{id}",
+	"POST /v1/me/passkey-check/begin",
+	"POST /v1/me/passkey-check/finish",
+	"POST /v1/me/sessions/signout-all",
 	"PUT /v1/orgs/{id}/hosts/{host_id}/files/{name}",
 	"POST /v1/orgs/{id}/hosts/{host_id}/files/{name}/apply",
 	"POST /v1/orgs/{id}/hosts/{host_id}/policy",
@@ -161,6 +169,15 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return r.State + "|" + r.Steps[0].State + "|" + projectNames(t, w, owner.ID)
+	}
+	passkeySnap := func(t *testing.T) string {
+		t.Helper()
+		keys, err := w.mem.ListPasskeys(ctx, owner.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, rmErr := w.mem.GetPasskeyRemoval(ctx, owner.ID)
+		return fmt.Sprintf("%d %v %d", len(keys), rmErr, w.mem.AllSessions())
 	}
 	domainSnap := func(t *testing.T) string {
 		t.Helper()
@@ -351,6 +368,14 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return fmt.Sprint(reads)
 		}},
+		{"POST /v1/me/passkeys/register/begin", http.MethodPost, "/v1/me/passkeys/register/begin", `{"name":"x"}`, passkeySnap},
+		{"POST /v1/me/passkeys/register/finish", http.MethodPost, "/v1/me/passkeys/register/finish", `{"credential":{}}`, passkeySnap},
+		{"POST /v1/me/passkeys/removal", http.MethodPost, "/v1/me/passkeys/removal", "", passkeySnap},
+		{"DELETE /v1/me/passkeys/removal", http.MethodDelete, "/v1/me/passkeys/removal", "", passkeySnap},
+		{"DELETE /v1/me/passkeys/{id}", http.MethodDelete, "/v1/me/passkeys/" + uuid.NewString(), "", passkeySnap},
+		{"POST /v1/me/passkey-check/begin", http.MethodPost, "/v1/me/passkey-check/begin", "", passkeySnap},
+		{"POST /v1/me/passkey-check/finish", http.MethodPost, "/v1/me/passkey-check/finish", `{"credential":{}}`, passkeySnap},
+		{"POST /v1/me/sessions/signout-all", http.MethodPost, "/v1/me/sessions/signout-all", "", passkeySnap},
 		{"PUT /v1/orgs/{id}/hosts/{host_id}/files/{name}", http.MethodPut, org + "/hosts/" + host + "/files/dd-policy", `{"content":"x"}`, func(t *testing.T) string {
 			return hostFileSnap(t, w, sc.host.ID)
 		}},

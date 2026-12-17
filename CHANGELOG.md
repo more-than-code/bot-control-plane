@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- A project owner or admin can now show a saved secret value again after confirming with a passkey (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and every value shown is in the audit log.
+- If you lose every passkey, ask to remove them all from Account, Passkeys: they go after 24 hours, and every console session shows the request in the bell with Cancel.
+- Account, Passkeys has Sign out everywhere, which ends all your console sessions.
+- In MCP, `list_env_sets` gives each secret key with a value a `reveal_url` that opens the key in the console, where you can show it.
 - Agents can read an organization's domains with `list_domains`: each domain's state, the exact DNS TXT record to add, its project assignments and the next step, so setting up a site no longer needs the console open in a browser. Adding, verifying and assigning a domain stay yours, in the console.
 - Approval enrol counts every address of an IPv6 /64 as one address for its limit of 5 new requests per 10 minutes, so one network can no longer fill the waiting list for everyone.
 

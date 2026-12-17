@@ -542,6 +542,7 @@ type Store interface {
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore
+	PasskeyStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect and setup requests at at, newest first, at most max (api-v1
 	// v1.33 item 8, v1.76), in projects that are not deleted (a setup

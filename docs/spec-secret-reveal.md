@@ -184,6 +184,7 @@ Build in two PRs into `dev`: (1) API, store, migration and MCP field; (2) consol
 
 ## Open items
 
+1. Mode found by the build (2026-12-17): **fallback mode**. Google's discovery document (`accounts.google.com/.well-known/openid-configuration`) does not list `auth_time` in `claims_supported`, and Google returns it only when the client turns on session age claims in its Google Auth Platform settings and asks for it in a `claims` parameter; `max_age=0` alone is not honoured. Joe chose not to change the Google client (decision card, 04:35Z), so `reauth=1` is not built and removal without a check is the 24-hour hold. No token was read.
 1. H1, settled: Joe chose "Real re-login, else 24h hold" on the decision card in the review thread (2026-12-17 04:30Z). D9, D10 and section "Real re-login" carry it. Which mode ships is a fact the build finds first, not a further decision.
 2. D2, org owners and admins: settled as written. Joe named project owners and admins; on the call the suggestion read to him included org owners and admins and he did not add them (the coordinator's account of the call, 2026-12-17). Widening it later is the existing owner-or-admin rule and one flipped test.
 3. D11: a Product Kit item for a shared passkey package (server check, console pieces) is filed when the code PR opens; Deploybot's copy is the one to lift.
