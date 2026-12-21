@@ -1,18 +1,37 @@
 #!/usr/bin/env bash
-# The full gates, the same commands CI (.github/workflows/checks.yml) runs on
-# a release pull request. Authors run them before opening a pull request into
-# dev, and the review thread runs them on the PR branch with the latest
+# The change gates, the same commands CI (.github/workflows/checks.yml) runs on
+# a release pull request. Authors run `--changed` before opening a pull request
+# into dev, and the review thread runs it on the PR branch with the latest
 # origin/dev merged in, before it merges (AGENTS.md "Merging into dev").
 #
-#   scripts/gates.sh                 every check: go, db, console
-#   scripts/gates.sh go console      only those checks (CI passes what the path map leaves)
+#   scripts/gates.sh --changed [base]  the checks the path map selects for the
+#                                      changes since base (default origin/dev)
+#   scripts/gates.sh                   every check: go, db, console
+#   scripts/gates.sh go console        only those checks (CI passes what the path map leaves)
 #
 # Run as a non-root user. The db check needs DEPLOYBOT_TEST_DATABASE_URL and
 # DEPLOYBOT_TEST_API_DATABASE_URL (scripts/cloud-setup.sh sets up the database).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-checks=("$@")
+if [ "${1:-}" = --changed ]; then
+	# Only the checks the path map selects for this branch's changes since the
+	# merge base with base (default origin/dev), as CI does on a release PR.
+	base=${2:-origin/dev}
+	if out=$(go run ./scripts/pathgates "$base"); then
+		echo "$out"
+		read -r -a checks <<<"$(sed -n 's/^run: *//p' <<<"$out")"
+		if [ ${#checks[@]} -eq 0 ]; then
+			echo "gates: the path map selects no checks for these changes"
+			exit 0
+		fi
+	else
+		echo "gates: pathgates failed, running every check"
+		checks=()
+	fi
+else
+	checks=("$@")
+fi
 [ ${#checks[@]} -gt 0 ] || checks=(go db console)
 has() {
 	local c

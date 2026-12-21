@@ -8,11 +8,11 @@
 
 ## Gates
 
-Full gates on this branch with the latest `origin/dev` merged in (AGENTS.md "Merging into dev"); CI does not run on pull requests into `dev`.
+Gates the path map selects, on this branch with the latest `origin/dev` merged in (AGENTS.md "Merging into dev"); CI does not run on pull requests into `dev`. Paste the changed files' groups and the checks run and skipped from the output.
 
 | Gate | Command | Result |
 |---|---|---|
-| Full gates (gofmt, build, vet, Go suite with the test DB and 0 skipped, db package twice, console check and test) | `bash scripts/gates.sh` | |
+| Path-selected gates (`go`, `db`, `console`: run / skipped) | `bash scripts/gates.sh --changed` | |
 | Migration up, down, up (a migration only) | see skill `deploybot-api-change` | run / not needed |
 
 ## Review
