@@ -28,8 +28,9 @@ if has go || has db; then
 	echo "== gofmt -l ."
 	out=$(gofmt -l .)
 	[ -z "$out" ] || { echo "$out"; exit 1; }
-	echo "== go build ./... && go vet ./..."
-	go build ./... && go vet ./...
+	echo "== go build ./... ; go vet ./..."
+	go build ./...
+	go vet ./...
 fi
 
 if has db; then
@@ -39,7 +40,13 @@ if has db; then
 	log=$(mktemp)
 	trap 'rm -f "$log"' EXIT
 	BOT_TEST_PERF=1 go test -count=1 -json ./... >"$log" ||
-		{ grep -E '"Action":"(fail|output)"' "$log" | grep -E '"Action":"fail"|FAIL|panic' | head -50; exit 1; }
+		{
+			# The output of each failed test and package, nothing else.
+			jq -rs '[.[] | select(.Action == "fail") | {p: .Package, t: (.Test // "")}] as $f
+				| .[] | select(.Action == "output") | select(. as $e | $f | any(.p == $e.Package and .t == ($e.Test // "")))
+				| .Output' "$log" | tail -200
+			exit 1
+		}
 	skips=$(grep -c '"Action":"skip","Package":"[^"]*","Test"' "$log" || true)
 	echo "skipped tests: $skips"
 	[ "$skips" = 0 ] || { grep '"Action":"skip","Package":"[^"]*","Test"' "$log"; exit 1; }
