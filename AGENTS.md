@@ -15,21 +15,35 @@ The public site (deploybot.dev) lives in the repo more-than-code/deploybot-site 
 
 ## Gates (bot-control-plane)
 
-Change gates, for each pull request in bot-control-plane; paste each command and its result into the pull request body (`.github/pull_request_template.md`):
+Change gates, the same for every pull request in bot-control-plane: `bash scripts/gates.sh` from the repo root, as a non-root user, with the test database set (in a cloud session, which runs as root, through the `runuser` line `scripts/cloud-setup.sh` prints). It runs, in order, and stops at the first failure:
 
-- `gofmt -l .` prints nothing, then `go build ./...`, `go vet ./...` and `go test ./...`.
-- A console change: `pnpm check` and `pnpm test` in `console/`.
-- A database change (a migration, `api/internal/db`, `api/internal/store`, memstore parity): also `go test ./api/internal/db/ -run '<the changed area>'` against a test database, and the migration's up, down and up again. Without `DEPLOYBOT_TEST_DATABASE_URL` those tests skip. The test database is PostgreSQL 18 with TimescaleDB, set up as `api/README.md` describes (a database named `deploybot_test`, `migrations/roles.sql.example` applied, both `DEPLOYBOT_TEST_*` variables set). Run the tests as a non-root user: some agent and file tests behave differently as root.
+- `go` and `db`: `gofmt -l .` prints nothing; `go build ./... && go vet ./...`.
+- `db`: `BOT_TEST_PERF=1 go test -count=1 ./...` against the test database with 0 failed and 0 skipped, then `go test -count=2 ./api/internal/db/`. The test database is PostgreSQL 18 with TimescaleDB, set up as `api/README.md` describes (a database named `deploybot_test`, `migrations/roles.sql.example` applied, both `DEPLOYBOT_TEST_*` variables set); `scripts/cloud-setup.sh` does all of it. Without it the `db` check fails rather than skips.
+- `go` without `db` (only when CI's path map skips `db`): `go test -count=1 ./...`.
+- `console`: `pnpm install --frozen-lockfile && pnpm check && pnpm test` in `console/`.
+
+Paste the command and its result into the pull request body (`.github/pull_request_template.md`). Also:
+
+- A pull request with a migration: also run it up, down and up again against the test database (skill `deploybot-api-change`); the author and the review thread both do, CI does not.
 - A new table, query or written column needs an explicit `deploybot_api` grant and a test that runs the store code as that role (`TestValueRequestsAsAPIRole`); a migration that changes an older table joins the down-and-forget test helpers. Detail: skill `deploybot-api-change`.
 - A new api-v1 version: add one sentence for it to `docs/contract-status.md`. Main Dev copies the contract section into the umbrella source and the frozen copies at release.
-
-Path map (`.github/path-gates.json`): `go run ./scripts/pathgates origin/dev` lists the change gates a branch needs. Checks: `go` (gofmt, build, vet, test), `db` (the database tests and the migration up, down, up), `console` (`pnpm check`, `pnpm test`). Group `docs` (docs, specs, READMEs, skills, Skill Forge files) skips all three; `api` skips `console`; `mcp-cli` (`mcp/`, `cmd/`) skips `db` and `console`; `console` skips `go` and `db`; `all` (workflows, scripts, build, `go.mod`, `CHANGELOG.md`, console manifests, `api/internal/api/problems.go`) skips nothing. A check is skipped only when every changed file is in a group that may skip it; a file in no group, or an empty diff, runs every check. Every tracked file must be in a group (`scripts/pathgates` tests): place a new folder in the group whose checks read it. Release gates always run everything.
 
 Release gates, run by the release workflow (`.github/workflows/release.yml`, which also tags, builds and publishes when a version commit merges into `main`; bot-agent `docs/spec-release-workflow.md`) and by Main Dev when releasing by hand: the full Go suite with a test database (0 fail, 0 skip), the db package twice more, the linux build twice and `cmp`-equal, and console install, check, test and build. A change gate failure blocks the commit; a release gate failure blocks the tag and the push. A failure caused by the environment (a shared test database, machine load) is rerun on its own and recorded as such. Only one branch uses a test database at a time.
 
 Sessions never approve a pending deployment and never change environments, secrets, rulesets or repository settings. A change to `.github/workflows/` or `scripts/release-bundle.sh` is Tier 3 and goes through a reviewed PR.
 
 Database access: one Postgres role and password per application, limited to its own database (CONNECT only there; no superuser, CREATEDB or CREATEROLE). Deploybot uses `deploybot_owner` (owns the schema), `deploybot_migrator` (runs migrations) and `deploybot_api` (the API at run time). The `postgres` superuser is for administration only, never for an application.
+
+## Merging into dev
+
+CI does not run on pull requests into `dev`, and no check is required on `dev`; the gates run on people's and threads' machines instead (Joe, 2026-12-21).
+
+1. The author runs `bash scripts/gates.sh` in full on the branch, with the latest `origin/dev` merged in, before opening the pull request, and pastes the result.
+2. An independent review thread, never the author, merges each pull request into `dev`. On its own machine it merges the latest `origin/dev` into the PR branch, runs `bash scripts/gates.sh` in full (every check, the same set CI runs on a release), and merges only if all of them pass. If `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never rebases a pushed branch.
+3. The release pull request (`dev` into `main`) runs `.github/workflows/checks.yml` once on the combined diff: `scripts/pathgates` picks the checks from the path map and the job runs `scripts/gates.sh` with them. A push to `main` or a manual run (`workflow_dispatch`) runs every check. A red release run means a dev merge skipped step 2: fix it on `dev` first.
+4. `checks.yml` runs only on `pull_request` into `main`, `push` to `main` and `workflow_dispatch`, on GitHub-hosted runners (a public repo never uses the shared self-hosted runner). Keep its triggers and `scripts/gates.sh` in line with this section.
+
+Path map (`.github/path-gates.json`): `go run ./scripts/pathgates origin/main` lists the checks the release pull request will run. Checks: `go` (gofmt, build, vet, test), `db` (the full suite against the test database, the db package twice more), `console` (`pnpm check`, `pnpm test`). Group `docs` (docs, specs, READMEs, skills, Skill Forge files) skips all three; `api` skips `console`; `mcp-cli` (`mcp/`, `cmd/`) skips `db` and `console`; `console` skips `go` and `db`; `all` (workflows, scripts, build, `go.mod`, `CHANGELOG.md`, console manifests, `api/internal/api/problems.go`) skips nothing. A check is skipped only when every changed file is in a group that may skip it; a file in no group, or an empty diff, runs every check. Every tracked file must be in a group (`scripts/pathgates` tests): place a new folder in the group whose checks read it. Release gates always run everything.
 
 ## Go: API and MCP (bot-control-plane)
 
