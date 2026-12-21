@@ -8,13 +8,12 @@
 
 ## Gates
 
+Full gates on this branch with the latest `origin/dev` merged in (AGENTS.md "Merging into dev"); CI does not run on pull requests into `dev`.
+
 | Gate | Command | Result |
 |---|---|---|
-| Format | `gofmt -l .` | |
-| Build, vet | `go build ./... && go vet ./...` | |
-| Go tests | `go test ./...` | |
-| Console | `pnpm check && pnpm test` (in `console/`) | |
-| Database | `go test ./api/internal/db/ -run '…'` with a test DB, migration up/down/up | run / **not run: no test DB** |
+| Full gates (gofmt, build, vet, Go suite with the test DB and 0 skipped, db package twice, console check and test) | `bash scripts/gates.sh` | |
+| Migration up, down, up (a migration only) | see skill `deploybot-api-change` | run / not needed |
 
 ## Review
 
