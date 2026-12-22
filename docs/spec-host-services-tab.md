@@ -1,6 +1,6 @@
 # Spec: a Services tab on the host page
 
-DD lm2q (`DEF-20261222-host-page-a-services-tab-listing-everyth-lm2q`). Joe asked for it on 2026-12-22 by voice: "should be a services tab", like Processes, so "user can manage the running services, remove, pause, stop, or something else". Status: waits for Joe's approval. No code before that.
+DD lm2q (`DEF-20261222-host-page-a-services-tab-listing-everyth-lm2q`). Joe asked for it on 2026-12-22 by voice: "should be a services tab", like Processes, so "user can manage the running services, remove, pause, stop, or something else". Approved by Joe on 2026-12-22 ("Approve as written").
 
 Tier 3: a user-visible flow. No contract change, no migration, no agent change.
 
@@ -68,7 +68,7 @@ Each control shows only when the API says the person holds it (`my_actions` on t
 - Rename and health checks stay on the project page.
 - MCP: no change. `list_services` and `entry_status` already cover this for agents.
 
-## 6. Decisions for Joe
+## 6. Decisions (Joe approved every recommendation, 2026-12-22)
 
 | | Question | Recommendation |
 |---|---|---|
