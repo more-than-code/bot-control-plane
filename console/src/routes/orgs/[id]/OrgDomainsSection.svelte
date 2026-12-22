@@ -8,7 +8,9 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { FormDialog } from '@more-than-code/product-kit-web/form-dialog';
+	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { OrgDomain, Project } from '$lib/api-types';
@@ -139,7 +141,7 @@
 			try {
 				if (result.type === 'failure') {
 					const text = result.data?.message;
-					planMessage = typeof text === 'string' ? text : 'The domain was not deleted.';
+					planMessage = typeof text === 'string' ? text : t('dom_delete_failed');
 					return;
 				}
 				planOpen = false;
@@ -169,13 +171,12 @@
 
 <Card.Root class="mb-4" id="domains">
 	<Card.Header>
-		<Card.Title>Domains</Card.Title>
+		<Card.Title>{t('dom_title')}</Card.Title>
 		<Card.Description>
-			Verify a domain once with a DNS TXT record, then assign it to projects. A project adds public addresses under its domains in an entry's Edit drawer; they go live on hosts
-			whose edge is on.
+			{t('dom_about')}
 		</Card.Description>
 		<Card.Action>
-			<FormDialog id="add-domain" label="Add domain" title="Add a domain" description="Use the xn-- (punycode) form for non-ASCII names. You will get a TXT record to add at your DNS provider." failed={addMessage != null}>
+			<FormDialog id="add-domain" label={t('dom_add')} title={t('dom_add_title')} description={t('dom_add_about')} failed={addMessage != null}>
 				{#snippet children(settle, cancel)}
 					<form
 						method="POST"
@@ -188,14 +189,14 @@
 							}}
 					>
 						{#if addMessage}
-							<div class="max-w-full min-w-0 break-words"><Notice tone="error">{addMessage}</Notice></div>
+							<div class="max-w-full min-w-0 break-words"><Notice tone="error"><MessageText text={addMessage} /></Notice></div>
 						{/if}
 						<Label class="grid gap-1.5" for="add-domain-name">
-							Domain
+							{t('dom_domain')}
 							<Input id="add-domain-name" name="name" required maxlength={253} autocomplete="off" spellcheck="false" placeholder="example.com" />
 						</Label>
 						<div class="flex flex-wrap gap-2">
-							<Button type="submit">Add domain</Button>
+							<Button type="submit">{t('dom_add')}</Button>
 							{@render cancel()}
 						</div>
 					</form>
@@ -206,16 +207,16 @@
 	<Card.Content class="grid gap-4">
 		{#if linkProblem && !message}
 			<div class="max-w-full min-w-0 break-words" data-assign-link-problem>
-				<Notice tone="info">{linkProblem}</Notice>
+				<Notice tone="info">{t(linkProblem.text, linkProblem.values)}</Notice>
 			</div>
 		{/if}
 		{#if message}
-			<Notice tone="error">{message}</Notice>
+			<Notice tone="error"><MessageText text={message} /></Notice>
 		{:else if domains.length === 0}
-			<p class="text-muted-foreground text-sm">No domains yet.</p>
+			<p class="text-muted-foreground text-sm">{t('dom_none')}</p>
 		{/if}
 		{#if omitted > 0}
-			<p class="text-muted-foreground text-sm">{omitted} {omitted === 1 ? 'domain' : 'domains'} could not be read.</p>
+			<p class="text-muted-foreground text-sm">{t('dom_omitted', { count: omitted })}</p>
 		{/if}
 		<ul class="grid gap-4">
 			{#each domains as domain (domain.id)}
@@ -229,51 +230,51 @@
 					</div>
 					{#if rowMessageId === domain.id && rowMessage}
 						<div id={errorId(domain.id)} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring">
-							<Notice tone="error">{rowMessage}</Notice>
+							<Notice tone="error"><MessageText text={rowMessage} /></Notice>
 						</div>
 					{/if}
 					{#if status === 'lapsed'}
 						<div class="max-w-full min-w-0 break-words">
 							<Notice tone="info">
-								The TXT record was not found for 7 days. Routes under this domain keep serving, but no new route is accepted. Add the record again and verify.
+								{t('dom_lapsed_note')}
 							</Notice>
 						</div>
 					{/if}
 					{#if status !== 'verified'}
 						<div class="grid min-w-0 gap-2 text-sm">
-							<p>Add this TXT record at your DNS provider, then verify.</p>
+							<p>{t('dom_txt_about')}</p>
 							<div class="grid min-w-0 gap-1">
-								<span class="text-muted-foreground">Name</span>
+								<span class="text-muted-foreground">{t('common_name')}</span>
 								<div class="flex min-w-0 flex-wrap items-center gap-2">
 									<code class="bg-muted rounded px-1.5 py-0.5 font-mono break-all">{domain.txt_name}</code>
-									<CopyButton value={domain.txt_name} label="Copy name" />
+									<CopyButton value={domain.txt_name} label={t('dom_copy_name')} />
 								</div>
 							</div>
 							<div class="grid min-w-0 gap-1">
-								<span class="text-muted-foreground">Value</span>
+								<span class="text-muted-foreground">{t('value_label')}</span>
 								<div class="flex min-w-0 flex-wrap items-center gap-2">
 									<code class="bg-muted rounded px-1.5 py-0.5 font-mono break-all">{domain.txt_value}</code>
-									<CopyButton value={domain.txt_value} label="Copy value" />
+									<CopyButton value={domain.txt_value} label={t('dom_copy_value')} />
 								</div>
 							</div>
 						</div>
 					{/if}
 					<dl class="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-						<dt>Verified</dt>
+						<dt>{t('dom_verified_at')}</dt>
 						<dd><LocalTime iso={domain.verified_at} /></dd>
-						<dt>Last check</dt>
+						<dt>{t('dom_last_check')}</dt>
 						<dd><LocalTime iso={domain.last_check_at} /></dd>
 					</dl>
 					<div class="grid min-w-0 gap-1 text-sm">
-						<span class="font-medium">Assigned to</span>
+						<span class="font-medium">{t('dom_assigned_to')}</span>
 						{#if domain.assignments.length === 0}
-							<p class="text-muted-foreground">No project yet.</p>
+							<p class="text-muted-foreground">{t('dom_no_project')}</p>
 						{:else}
 							<ul class="grid gap-0.5">
 								{#each domain.assignments as assignment (`${assignment.project_id} ${assignment.pattern}`)}
 									<li class="break-words">
 										<span class="font-mono break-all">{assignmentText(domain.name, assignment.pattern)}</span>
-										<span class="text-muted-foreground">→ {assignment.project_name || 'a project'}</span>
+										<span class="text-muted-foreground">→ {assignment.project_name || t('dom_a_project')}</span>
 									</li>
 								{/each}
 							</ul>
@@ -283,8 +284,8 @@
 						{#if status !== 'verified'}
 							<form method="POST" action={actionUrlFrom(page.url, 'verifyDomain')} use:enhance={verifyEnhance(domain)}>
 								<Input type="hidden" name="domain_id" value={domain.id} />
-								<Button type="submit" variant="outline" size="sm" aria-label="Verify {domain.name}" disabled={verifying[domain.id] === true} aria-busy={verifying[domain.id] === true}>
-									{verifying[domain.id] ? 'Verifying…' : 'Verify'}
+								<Button type="submit" variant="outline" size="sm" aria-label={t('dom_verify_row', { name: domain.name })} disabled={verifying[domain.id] === true} aria-busy={verifying[domain.id] === true}>
+									{verifying[domain.id] ? t('dom_verifying') : t('dom_verify')}
 								</Button>
 							</form>
 						{/if}
@@ -296,11 +297,11 @@
 								type="submit"
 								variant="outline"
 								size="sm"
-								aria-label="Delete {domain.name}"
+								aria-label={t('dom_delete_row', { name: domain.name })}
 								disabled={pending === `delete:${domain.id}`}
 								aria-busy={pending === `delete:${domain.id}`}
 							>
-								<Trash2 class="size-4" />{pending === `delete:${domain.id}` ? 'Checking…' : 'Delete'}
+								<Trash2 class="size-4" />{pending === `delete:${domain.id}` ? t('route_checking') : t('catalog_delete')}
 							</Button>
 						</form>
 					</div>
@@ -314,11 +315,11 @@
 <AlertDialog.Root bind:open={planOpen} onOpenChange={onPlanOpenChange}>
 	<AlertDialog.Content onCloseAutoFocus={onPlanCloseAutoFocus}>
 		<AlertDialog.Header>
-			<AlertDialog.Title class="break-all">Delete {planDomain?.name ?? 'domain'}?</AlertDialog.Title>
+			<AlertDialog.Title class="break-all">{planDomain ? t('dom_delete_title', { name: planDomain.name }) : t('dom_delete_title_unknown')}</AlertDialog.Title>
 			<AlertDialog.Description class="break-words whitespace-pre-line" data-domain-plan>{plan?.plan ?? ''}</AlertDialog.Description>
 		</AlertDialog.Header>
 		{#if planMessage}
-			<div class="max-w-full min-w-0 break-words" data-domain-plan-error><Notice tone="error">{planMessage}</Notice></div>
+			<div class="max-w-full min-w-0 break-words" data-domain-plan-error><Notice tone="error"><MessageText text={planMessage} /></Notice></div>
 		{/if}
 		{#if plan}
 			<form method="POST" action={actionUrlFrom(page.url, 'confirmDomainDelete')} use:enhance={confirmEnhance}>
@@ -326,8 +327,8 @@
 				<Input type="hidden" name="confirmation_id" value={plan.confirmation_id} />
 				<Input type="hidden" name="idempotency_key" value={plan.idempotency_key} />
 				<AlertDialog.Footer>
-					<AlertDialog.Cancel type="button">Cancel</AlertDialog.Cancel>
-					<Button type="submit" variant="destructive" disabled={confirming} aria-busy={confirming}><Trash2 class="size-4" />Confirm delete</Button>
+					<AlertDialog.Cancel type="button">{t('common_cancel')}</AlertDialog.Cancel>
+					<Button type="submit" variant="destructive" disabled={confirming} aria-busy={confirming}><Trash2 class="size-4" />{t('dom_delete_confirm')}</Button>
 				</AlertDialog.Footer>
 			</form>
 		{/if}

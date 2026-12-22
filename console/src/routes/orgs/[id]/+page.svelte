@@ -7,11 +7,14 @@
 	import NewProject from '$lib/components/NewProject.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { accessFailureOf } from '$lib/host-access';
+	import { t } from '$lib/i18n';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import type { OrgActionData, OrgScope } from '$lib/org-view';
+	import { roleName } from '$lib/roles';
 	import { actionUrlFrom } from '$lib/url';
 	import OrgDomainsSection from './OrgDomainsSection.svelte';
 	import OrgHostsSection from './OrgHostsSection.svelte';
@@ -56,26 +59,26 @@
 	const tabs = $derived(
 		data.org
 			? [
-					{ key: 'projects', label: 'Projects', href: `/orgs/${data.org.id}?tab=projects` },
-					...(data.canAdmin ? [{ key: 'hosts', label: 'Hosts', href: `/orgs/${data.org.id}?tab=hosts` }] : []),
-					{ key: 'members', label: 'Members', href: `/orgs/${data.org.id}?tab=members` },
-					...(data.canAdmin ? [{ key: 'settings', label: 'Settings', href: `/orgs/${data.org.id}?tab=settings` }] : [])
+					{ key: 'projects', label: t('shell_projects'), href: `/orgs/${data.org.id}?tab=projects` },
+					...(data.canAdmin ? [{ key: 'hosts', label: t('host_list'), href: `/orgs/${data.org.id}?tab=hosts` }] : []),
+					{ key: 'members', label: t('perm_members'), href: `/orgs/${data.org.id}?tab=members` },
+					...(data.canAdmin ? [{ key: 'settings', label: t('project_settings'), href: `/orgs/${data.org.id}?tab=settings` }] : [])
 				]
 			: []
 	);
 </script>
 
 <svelte:head>
-	<title>{data.org ? data.org.name : 'Organization'} · Deploybot</title>
+	<title>{data.org ? data.org.name : t('common_organization')} · Deploybot</title>
 </svelte:head>
 
 {#if !data.org}
-	<PageHeader title="Organization" />
-	<Notice tone="error">{data.message ?? 'This organization is not available.'}</Notice>
+	<PageHeader title={t('common_organization')} />
+	<Notice tone="error"><MessageText text={data.message ?? t('org_unavailable')} /></Notice>
 {:else}
 	<PageHeader
 		title={data.org.name}
-		subtitle="Organization · your role {data.org.role}"
+		subtitle={t('org_subtitle', { role: roleName(data.org.role) })}
 	>
 		{#snippet actions()}
 			<RefreshButton />
@@ -88,7 +91,7 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	<Tabs label="Organization sections" current={scope} items={tabs} />
+	<Tabs label={t('org_sections')} current={scope} items={tabs} />
 	{#if refusedNote}
 		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}

@@ -52,7 +52,7 @@ export async function addDomain(event: RequestEvent) {
 	requireUser(event);
 	const orgId = uuidParam(event.params);
 	const name = cleanDomainName(formText(await event.request.formData(), 'name'));
-	if (!name) return domainFailure(event, 400, 'Enter a domain name such as example.com, not an IP address; use the xn-- (punycode) form for non-ASCII names.', 'addDomain');
+	if (!name) return domainFailure(event, 400, t('dom_bad_name'), 'addDomain');
 	try {
 		await apiFetch(event, `/v1/orgs/${orgId}/domains`, { method: 'POST', body: JSON.stringify({ name }) });
 	} catch (err) {
@@ -66,7 +66,7 @@ export async function verifyDomain(event: RequestEvent) {
 	requireUser(event);
 	const orgId = uuidParam(event.params);
 	const domainId = formText(await event.request.formData(), 'domain_id');
-	if (!isDomainId(domainId)) return domainFailure(event, 400, 'That domain is not valid.', 'domain');
+	if (!isDomainId(domainId)) return domainFailure(event, 400, t('dom_invalid'), 'domain');
 	try {
 		await apiFetch(event, `/v1/orgs/${orgId}/domains/${domainId}/verify`, { method: 'POST', body: '{}' });
 	} catch (err) {
@@ -79,11 +79,9 @@ export async function verifyDomain(event: RequestEvent) {
 }
 
 /** The API's "TXT record not found yet: add … = …", followed by when it was looked up and that DNS can lag. */
-export const TXT_NOT_FOUND_HINT = 'Deploybot looked up that TXT record just now and did not find it. A new DNS record can take a few minutes to show up; try Verify again then.';
-
 function verifyFailureText(err: unknown): string {
 	const text = apiMessage(err);
-	if (err instanceof ApiError && err.code === 'conflict' && text.startsWith('TXT record not found yet')) return `${text.replace(/\.?$/, '.')} ${TXT_NOT_FOUND_HINT}`;
+	if (err instanceof ApiError && err.code === 'conflict' && text.startsWith('TXT record not found yet')) return `${text.replace(/\.?$/, '.')} ${t('dom_txt_hint')}`;
 	return text;
 }
 
@@ -91,7 +89,7 @@ function verifyFailureText(err: unknown): string {
 export function assignmentsFromForm(form: FormData): { ok: true; assignments: Array<{ project_id: string; pattern: DomainPattern }> } | { ok: false; message: string } {
 	const projects = form.getAll('project_id');
 	const patterns = form.getAll('pattern');
-	if (projects.length !== patterns.length || projects.length > ASSIGNMENTS_MAX) return { ok: false, message: 'The assignments are not valid.' };
+	if (projects.length !== patterns.length || projects.length > ASSIGNMENTS_MAX) return { ok: false, message: t('assign_invalid') };
 	const assignments: Array<{ project_id: string; pattern: DomainPattern }> = [];
 	const seen = new Set<string>();
 	// The domain's name only tidies a typed full name back to a pattern; the API checks the pattern against the domain.
@@ -100,8 +98,8 @@ export function assignmentsFromForm(form: FormData): { ok: true; assignments: Ar
 	for (const [index, project] of projects.entries()) {
 		const raw = patterns[index];
 		const pattern = domainName ? cleanDomainPattern(domainName, raw) : isDomainPattern(raw) ? raw : null;
-		if (typeof project !== 'string' || !isUuid(project)) return { ok: false, message: `Row ${index + 1}: choose a project.` };
-		if (pattern === null) return { ok: false, message: `Row ${index + 1}: enter @ for the domain itself, * for any name one label below it, a name such as app, or *.dev for any name one label below dev.` };
+		if (typeof project !== 'string' || !isUuid(project)) return { ok: false, message: t('assign_row_project', { n: index + 1 }) };
+		if (pattern === null) return { ok: false, message: t('assign_row_name', { n: index + 1 }) };
 		const pair = `${project} ${pattern}`;
 		if (seen.has(pair)) continue;
 		seen.add(pair);
@@ -115,7 +113,7 @@ export async function setDomainAssignments(event: RequestEvent) {
 	const orgId = uuidParam(event.params);
 	const form = await event.request.formData();
 	const domainId = formText(form, 'domain_id');
-	if (!isDomainId(domainId)) return domainFailure(event, 400, 'That domain is not valid.', 'assignments');
+	if (!isDomainId(domainId)) return domainFailure(event, 400, t('dom_invalid'), 'assignments');
 	const built = assignmentsFromForm(form);
 	if (!built.ok) return domainFailure(event, 400, built.message, 'assignments', domainId);
 	try {
@@ -135,7 +133,7 @@ export async function deleteDomain(event: RequestEvent) {
 	requireUser(event);
 	const orgId = uuidParam(event.params);
 	const domainId = formText(await event.request.formData(), 'domain_id');
-	if (!isDomainId(domainId)) return domainFailure(event, 400, 'That domain is not valid.', 'domain');
+	if (!isDomainId(domainId)) return domainFailure(event, 400, t('dom_invalid'), 'domain');
 	// The API binds the plan to this key: the DELETE carries it and the confirm must send it again.
 	const key = randomUuid();
 	try {
@@ -159,7 +157,7 @@ export async function confirmDomainDelete(event: RequestEvent) {
 	const confirmationId = formText(form, 'confirmation_id');
 	const key = formText(form, 'idempotency_key');
 	if (!isDomainId(domainId) || !isConfirmationId(confirmationId) || !isIdempotencyKey(key)) {
-		return domainFailure(event, 400, 'That confirmation is not valid.', 'domain', isDomainId(domainId) ? domainId : null);
+		return domainFailure(event, 400, t('deploy_bad_confirmation'), 'domain', isDomainId(domainId) ? domainId : null);
 	}
 	try {
 		await apiFetch(event, `/v1/confirmations/${confirmationId}`, { method: 'POST', body: JSON.stringify({ idempotency_key: key }) });

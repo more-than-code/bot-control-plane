@@ -55,6 +55,11 @@ import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
 import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
+import OrgDomainsSection from '../src/routes/orgs/[id]/OrgDomainsSection.svelte';
+import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
+import OrgProjectsSection from '../src/routes/orgs/[id]/OrgProjectsSection.svelte';
+import OrgSettingsSection from '../src/routes/orgs/[id]/OrgSettingsSection.svelte';
+import { assignmentsFromForm } from '../src/lib/actions/edge-actions.ts';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
@@ -473,5 +478,53 @@ describe('the host page, in both Chinese scripts', () => {
 		await i18n.setLocale('zh-TW');
 		assert.match(text(editor()), /值會加密儲存，不會顯示。.*已設定.*新增鍵/);
 		assert.deepEqual(applyOutcomeMessage(3, result('check_failed', 'bad_repo')).parts, [{ text: '檢查沒有通過該檔案：' }, { text: 'bad_repo', mono: true }]);
+	});
+});
+
+describe('the organization page, in both Chinese scripts', () => {
+	const AT = '2026-12-22T08:00:00Z';
+
+	test('projects and members: roles, the empty text and the search', async () => {
+		setPageUrl('http://console.example/orgs/o1');
+		const projects = (items: unknown[], canAdmin = true) => text(render(OrgProjectsSection, { props: { projects: items, omitted: 2, truncated: false, message: null, canAdmin } as never }).body);
+		const project = { id: 'p1', name: 'web', slug: 'web', role: 'admin', via: 'org', created_at: AT };
+		assert.match(projects([]), /2 more rows left out\..*No projects yet\. Create one with New project\./);
+		assert.match(projects([project]), /admin \(org\)/);
+		const members = [
+			{ user_id: 'u1', name: 'Ada', email: 'ada@example.com', role: 'owner', added_at: AT },
+			{ user_id: 'u2', name: 'Bo', email: 'bo@example.com', role: 'member', added_at: AT }
+		];
+		const people = (canAdmin: boolean) => render(OrgMembersSection, { props: { members, omitted: 0, truncated: false, canAdmin, canOwner: canAdmin, currentUserId: 'u1', message: null } as never }).body;
+		assert.match(text(people(true)), /Role for bo@example\.com member/);
+		await i18n.setLocale('zh-CN');
+		assert.match(projects([]), /还没有项目。请用“新建项目”创建一个。/);
+		assert.match(projects([], false), /还没有项目。你只能看到你所属的项目。/);
+		assert.match(projects([project]), /管理员（来自组织）/);
+		assert.match(text(people(true)), /所有者.*bo@example\.com 的角色 成员 .*转让所有权 .*新的所有者/);
+		assert.match(people(true), /name="role" value="member"|value="member"[^>]*name="role"/, 'the form still posts the role itself');
+		assert.match(text(people(false)), /Bo .*bo@example\.com .*成员/);
+		await i18n.setLocale('zh-TW');
+		assert.match(projects([]), /還沒有專案。請用「新增專案」建立一個。/);
+		assert.match(text(people(true)), /擁有者.*bo@example\.com 的角色 成員 .*轉移擁有權/);
+	});
+
+	test('settings: the retention text keeps its names, the domains and an Assign link that fits nothing', async () => {
+		setPageUrl('http://console.example/orgs/o1?tab=settings&domains.assign=gone');
+		const domain = { id: 'd1', name: 'example.com', status: 'lapsed', txt_name: '_x.example.com', txt_value: 'v', verified_at: null, last_check_at: AT, assignments: [{ project_id: 'p1', project_name: '', pattern: '*' }] };
+		const domains = (message: string | null = null) => text(render(OrgDomainsSection, { props: { domains: [domain], omitted: 1, projects: [], message } as never }).body);
+		const settings = () => text(render(OrgSettingsSection, { props: { org: { id: 'o1', name: 'Acme', role: 'owner' }, canOwner: true, message: null } as never }).body);
+		assert.match(domains(), /This Assign link names a domain this organization no longer has, so nothing was staged\..*1 domain could not be read\..*Lapsed.*→ a project/);
+		assert.match(settings(), /retention jobs \( ?timescaledb_information\.job_stats ?\), its worker limit \( ?timescaledb\.max_background_workers ?\), and/);
+		await i18n.setLocale('zh-CN');
+		assert.match(domains(), /这个分配链接指向的域名已不属于这个组织.*有 1 个域名无法读取。.*已失效.*验证时间.*→ 某个项目.*验证 .*分配 .*删除/);
+		assert.ok(domains('The API is unavailable.').includes(messageText('The API is unavailable.')) && messageText('The API is unavailable.') !== 'The API is unavailable.');
+		assert.match(settings(), /保留任务（ ?timescaledb_information\.job_stats ?）、它的 worker 数量上限（ ?timescaledb\.max_background_workers ?）.*删除组织/);
+		const form = new FormData();
+		form.append('project_id', 'x');
+		form.append('pattern', '@');
+		assert.deepEqual(assignmentsFromForm(form), { ok: false, message: '第 1 行：请选择项目。' });
+		await i18n.setLocale('zh-TW');
+		assert.match(domains(), /這個指派連結指向的網域已不屬於這個組織.*有 1 個網域無法讀取。.*→ 某個專案/);
+		assert.match(settings(), /重新命名組織.*監控資料的保留.*刪除組織/);
 	});
 });

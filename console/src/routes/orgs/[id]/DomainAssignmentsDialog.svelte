@@ -3,6 +3,8 @@
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import Plus from '@lucide/svelte/icons/plus';
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { onMount, tick } from 'svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { DomainPattern, OrgDomain, Project } from '$lib/api-types';
@@ -62,7 +64,7 @@
 	}
 
 	function projectLabel(id: string): string {
-		return projects.find((project) => project.id === id)?.name ?? (domain.assignments.find((item) => item.project_id === id)?.project_name || 'Choose a project');
+		return projects.find((project) => project.id === id)?.name ?? (domain.assignments.find((item) => item.project_id === id)?.project_name || t('assign_pick_project'));
 	}
 
 	async function removeRow(index: number) {
@@ -74,13 +76,13 @@
 </script>
 
 <Dialog.Root bind:open {onOpenChange}>
-	<Dialog.Trigger id={triggerId} class={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label="Assign {domain.name}">Assign</Dialog.Trigger>
+	<Dialog.Trigger id={triggerId} class={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label={t('assign_title', { name: domain.name })}>{t('assign_button')}</Dialog.Trigger>
 	<!-- An outside tap (easy on a phone) never closes it: closing drops the typed rows. Escape, Cancel and the X do. -->
 	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-xl" interactOutsideBehavior="ignore">
 		<Dialog.Header class="pr-8">
-			<Dialog.Title class="break-all">Assign {domain.name}</Dialog.Title>
+			<Dialog.Title class="break-all">{t('assign_title', { name: domain.name })}</Dialog.Title>
 			<Dialog.Description>
-				A project may add public addresses only under the names assigned to it. Names are relative to {domain.name}: @ is the name itself, * is any name one label below it, a name such as app assigns only app.{domain.name}, and *.dev is any name one label below dev.{domain.name}.
+				{t('assign_about', { name: domain.name })}
 			</Dialog.Description>
 		</Dialog.Header>
 		<form
@@ -98,7 +100,7 @@
 					saving = false;
 					if (result.type === 'failure') {
 						const text = result.data?.message;
-						message = typeof text === 'string' ? text : 'The assignments were not saved.';
+						message = typeof text === 'string' ? text : t('assign_failed');
 						return;
 					}
 					open = false;
@@ -109,15 +111,15 @@
 			<Input type="hidden" name="domain_id" value={domain.id} />
 			<Input type="hidden" name="domain_name" value={domain.name} />
 			{#if message}
-				<div class="max-w-full min-w-0 break-words" data-assignments-error><Notice tone="error">{message}</Notice></div>
+				<div class="max-w-full min-w-0 break-words" data-assignments-error><Notice tone="error"><MessageText text={message} /></Notice></div>
 			{/if}
 			{#if rows.length === 0}
-				<p class="text-muted-foreground text-sm">No project is assigned. Saving with no rows removes every assignment.</p>
+				<p class="text-muted-foreground text-sm">{t('assign_none')}</p>
 			{/if}
 			{#each rows as row, index (index)}
 				<div class="grid min-w-0 gap-2 rounded-md border p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
 					<div class="grid gap-1.5">
-						<Label for="{triggerId}-project-{index}">Project</Label>
+						<Label for="{triggerId}-project-{index}">{t('common_project')}</Label>
 						<Select.Root type="single" name="project_id" bind:value={rows[index].project_id}>
 							<Select.Trigger id="{triggerId}-project-{index}" class="w-full">{projectLabel(row.project_id)}</Select.Trigger>
 							<Select.Content>
@@ -128,7 +130,7 @@
 						</Select.Root>
 					</div>
 					<div class="grid gap-1.5">
-						<Label for="{triggerId}-pattern-{index}">Names</Label>
+						<Label for="{triggerId}-pattern-{index}">{t('assign_names')}</Label>
 						<Input
 							id="{triggerId}-pattern-{index}"
 							name="pattern"
@@ -141,9 +143,9 @@
 							bind:value={rows[index].pattern}
 						/>
 					</div>
-					<Button type="button" variant="outline" aria-label="Remove row {index + 1}" onclick={() => removeRow(index)}>Remove</Button>
+					<Button type="button" variant="outline" aria-label={t('assign_remove_row', { n: index + 1 })} onclick={() => removeRow(index)}>{t('common_remove')}</Button>
 					<p id="{triggerId}-pattern-{index}-hint" class="text-muted-foreground min-w-0 text-xs break-all sm:col-span-3">
-						{#if preview(row.pattern)}Assigns <span class="font-mono">{preview(row.pattern)}</span>{:else}Enter @, *, a name such as app, or *.dev{/if}
+						{#if preview(row.pattern)}{#each textParts('assign_covers') as part, at (at)}{#if part.name}<span class="font-mono">{preview(row.pattern)}</span>{:else}{part.text}{/if}{/each}{:else}{t('assign_hint')}{/if}
 					</p>
 				</div>
 			{/each}
@@ -155,12 +157,12 @@
 					disabled={rows.length >= ASSIGNMENTS_MAX || projects.length === 0}
 					onclick={() => (rows = [...rows, { project_id: projects[0]?.id ?? '', pattern: '@' }])}
 				>
-					<Plus class="size-4" />Add project
+					<Plus class="size-4" />{t('assign_add_project')}
 				</Button>
 			</div>
 			<div class="flex flex-wrap gap-2">
-				<Button type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Saving…' : 'Save assignments'}</Button>
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<Button type="submit" disabled={saving} aria-busy={saving}>{saving ? t('alert_saving') : t('assign_save')}</Button>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>
 	</Dialog.Content>
