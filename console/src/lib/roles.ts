@@ -47,7 +47,7 @@ export function isOrgAdmin(orgs: readonly Org[], orgId: string | null | undefine
 	return orgRoleAtLeast(orgRoleOf(orgs, orgId), 'admin');
 }
 
-/** A project role's word in the page's language. Forms and the API keep the role itself. */
-export function roleName(role: Role): string {
+/** A project or organization role's word in the page's language. Forms and the API keep the role itself. */
+export function roleName(role: Role | OrgRole): string {
 	return t(`role_${role}`);
 }

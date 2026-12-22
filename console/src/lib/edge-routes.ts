@@ -1,5 +1,5 @@
 import type { CatalogEntry, DomainPattern, DomainStatus, EdgeRoute, EdgeStatus, RouteState } from './api-types';
-import { t } from './i18n';
+import { t, type TextKey } from './i18n';
 
 /**
  * Domains, the per-host edge and routes (api-v1 v1.35, spec `docs/spec-domains-edge-routes.md` rev 2). Shared by the
@@ -235,9 +235,9 @@ export function routeStateBadge(state: RouteState): { status: string; text: stri
 export function domainStatusBadge(status: DomainStatus): { status: string; text: string } {
 	switch (status) {
 		case 'verified':
-			return { status: 'up', text: 'Verified' };
+			return { status: 'up', text: t('dom_verified') };
 		case 'lapsed':
-			return { status: 'down', text: 'Lapsed' };
+			return { status: 'down', text: t('dom_lapsed') };
 		default:
 			return { status: 'asleep', text: t('edge_pending') };
 	}
@@ -277,19 +277,22 @@ export function assignLinkRow(params: URLSearchParams, domain: { id: string; nam
 	return { project_id: project, pattern };
 }
 
+/** A text key and its values: the section makes the sentence, so it follows the language. */
+export type AssignLinkProblem = { text: TextKey; values: { name: string; pattern: string } };
+
 /**
  * Why an Assign link stages nothing here, or null when there is no link or it fits one of these domains: the
  * domain or the project is not in the org any more, or the name does not fit under the domain.
  */
-export function assignLinkProblem(params: URLSearchParams, domains: ReadonlyArray<{ id: string; name: string }>, projectIds: readonly string[]): string | null {
+export function assignLinkProblem(params: URLSearchParams, domains: ReadonlyArray<{ id: string; name: string }>, projectIds: readonly string[]): AssignLinkProblem | null {
 	const id = params.get('domains.assign');
 	if (id == null) return null;
 	const domain = domains.find((item) => item.id === id);
-	if (!domain) return 'This Assign link names a domain this organization no longer has, so nothing was staged.';
+	if (!domain) return { text: 'assign_link_no_domain', values: { name: '', pattern: '' } };
 	if (assignLinkRow(params, domain, projectIds)) return null;
-	if (!projectIds.includes(params.get('domains.project') ?? '')) return `This Assign link names a project that is no longer in this organization, so nothing was staged for ${domain.name}.`;
+	if (!projectIds.includes(params.get('domains.project') ?? '')) return { text: 'assign_link_no_project', values: { name: domain.name, pattern: '' } };
 	const pattern = (params.get('domains.pattern') ?? '').slice(0, 100);
-	return `This Assign link's name "${pattern}" does not fit under ${domain.name}, so nothing was staged.`;
+	return { text: 'assign_link_bad_name', values: { name: domain.name, pattern } };
 }
 
 /** The same URL without the Assign link keys, so the link opens the dialog once. */

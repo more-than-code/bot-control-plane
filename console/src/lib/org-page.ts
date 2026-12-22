@@ -122,7 +122,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const name = cleanName(formText(await event.request.formData(), 'name'));
-		if (!name) return invalid(event, 'projects', 'Enter a project name (1–80 characters).', 'createProject');
+		if (!name) return invalid(event, 'projects', t('shell_enter_project_name'), 'createProject');
 		try {
 			const project = parseProject(await apiFetch(event, `/v1/orgs/${id}/projects`, { method: 'POST', body: JSON.stringify({ name }) }));
 			if (!project) return fail(502, present(event, { scope: 'projects' as const, field: 'createProject' as const, message: 'The API returned an unexpected response.' }));
@@ -138,8 +138,8 @@ export const actions: Record<string, Action> = {
 		const form = await event.request.formData();
 		const email = cleanEmail(formText(form, 'email'));
 		const role = cleanOrgMemberRole(formText(form, 'role'));
-		if (!email) return invalid(event, 'members', 'Enter an email address.', 'addMember');
-		if (!role) return invalid(event, 'members', 'Choose admin or member.', 'addMember');
+		if (!email) return invalid(event, 'members', t('member_bad_email'), 'addMember');
+		if (!role) return invalid(event, 'members', t('omember_pick_role'), 'addMember');
 		try {
 			await apiFetch(event, `/v1/orgs/${id}/members`, { method: 'POST', body: JSON.stringify({ email, role }) });
 			redirect(303, backTo(event.url));
@@ -154,8 +154,8 @@ export const actions: Record<string, Action> = {
 		const form = await event.request.formData();
 		const userId = formText(form, 'user_id');
 		const role = cleanOrgMemberRole(formText(form, 'role'));
-		if (!isUuid(userId)) return invalid(event, 'members', 'That member is not valid.');
-		if (!role) return invalid(event, 'members', 'Choose admin or member.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
+		if (!role) return invalid(event, 'members', t('omember_pick_role'));
 		try {
 			await apiFetch(event, `/v1/orgs/${id}/members/${userId}`, { method: 'PATCH', body: JSON.stringify({ role }) });
 			redirect(303, backTo(event.url));
@@ -168,7 +168,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
-		if (!isUuid(userId)) return invalid(event, 'members', 'That member is not valid.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
 		try {
 			await apiFetch(event, `/v1/orgs/${id}/members/${userId}`, { method: 'DELETE' });
 			// Leaving the org yourself ends access to its page.
@@ -183,7 +183,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
-		if (!isUuid(userId)) return invalid(event, 'members', 'Choose a member.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_pick_error'));
 		try {
 			await apiFetch(event, `/v1/orgs/${id}/transfer-ownership`, { method: 'POST', body: JSON.stringify({ user_id: userId }) });
 			redirect(303, backTo(event.url));
@@ -196,7 +196,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = orgIdOf(event.params);
 		const name = cleanName(formText(await event.request.formData(), 'name'));
-		if (!name) return invalid(event, 'settings', 'Enter an organization name (1–80 characters).');
+		if (!name) return invalid(event, 'settings', t('shell_enter_org_name'));
 		try {
 			await apiFetch(event, `/v1/orgs/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
 			redirect(303, backTo(event.url));
@@ -212,7 +212,7 @@ export const actions: Record<string, Action> = {
 		try {
 			// The server check is the authority: the typed name must match the org's current name.
 			const current = parseOrg(await apiFetch(event, `/v1/orgs/${id}`));
-			if (!current || typed !== current.name) return invalid(event, 'settings', 'Type the organization name exactly to delete it.');
+			if (!current || typed !== current.name) return invalid(event, 'settings', t('oset_type_exactly'));
 			await apiFetch(event, `/v1/orgs/${id}`, { method: 'DELETE' });
 			redirect(303, '/projects');
 		} catch (err) {

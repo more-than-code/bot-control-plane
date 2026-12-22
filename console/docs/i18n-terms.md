@@ -101,6 +101,12 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | uptime | 运行时间 | 運作時間 |
 | subnet | 子网 | 子網路 |
 | link (in a mail) | 链接 | 連結 |
+| assign (a domain to a project) | 分配 | 指派 |
+| verify (a domain) | 验证 | 驗證 |
+| lapsed (domain) | 已失效 | 已失效 |
+| record (in DNS) | 记录 | 記錄 |
+| retention (of metrics) | 保留 | 保留 |
+| slug | slug | slug |
 
 | State | Simplified | Traditional |
 |---|---|---|

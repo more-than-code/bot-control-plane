@@ -300,7 +300,7 @@ describe('bell: metrics retention problems (api-v1 v1.58)', () => {
 	test('the org Settings tab has the anchor the problem links to', () => {
 		const source = readFileSync(new URL('../src/routes/orgs/[id]/OrgSettingsSection.svelte', import.meta.url), 'utf8');
 		assert.match(source, /id="metrics-retention"/);
-		assert.match(source, /<Card.Title>Metrics retention<\/Card.Title>/);
+		assert.match(source, /<Card.Title>\{t\('oset_retention'\)\}<\/Card.Title>/);
 	});
 
 	test('a host link or the registries section is not read as metrics_retention', () => {

@@ -22,8 +22,9 @@ import {
 	routeUrl,
 	withoutAssignLink
 } from '../src/lib/edge-routes.ts';
+import { t } from '../src/lib/i18n.ts';
+import en from '../src/lib/i18n/en.ts';
 import { checkLabel, parseReadiness } from '../src/lib/settings-auto.ts';
-import { TXT_NOT_FOUND_HINT } from '../src/lib/actions/edge-actions.ts';
 import { parseDomainList, parseEdgePlan, parseEdgeRoute, parseHostEdge, parseOrgDomain, parseRouteList } from '../src/lib/edge-shape.ts';
 import { parseHostPrograms } from '../src/lib/shape.ts';
 import HostEdgeSection from '../src/routes/hosts/[id]/HostEdgeSection.svelte';
@@ -300,7 +301,7 @@ describe('v1.35 actions', () => {
 		const result = await orgActions.verifyDomain(orgEvent(`${settings}&/verifyDomain`, { domain_id: DOMAIN_ID }));
 		if (!isActionFailure(result)) assert.fail('expected a failure');
 		assert.equal(calls[0].url.pathname, `/v1/orgs/${ORG.id}/domains/${DOMAIN_ID}/verify`);
-		assert.deepEqual(result.data, { scope: 'settings', field: 'domain', domainId: DOMAIN_ID, message: `${text}. ${TXT_NOT_FOUND_HINT}` });
+		assert.deepEqual(result.data, { scope: 'settings', field: 'domain', domainId: DOMAIN_ID, message: `${text}. ${en.dom_txt_hint}` });
 	});
 
 	test('verify: another failure keeps the API text as is', async () => {
@@ -580,9 +581,13 @@ test('a stale Assign link says why it staged nothing; an outside tap keeps the r
 	const q = (s: string) => new URLSearchParams(s);
 	assert.equal(assignLinkProblem(q('tab=settings'), domains, ['p1']), null);
 	assert.equal(assignLinkProblem(q('domains.assign=d1&domains.project=p1&domains.pattern=app'), domains, ['p1']), null);
-	assert.match(assignLinkProblem(q('domains.assign=gone&domains.project=p1&domains.pattern=app'), domains, ['p1']) ?? '', /domain this organization no longer has/);
-	assert.match(assignLinkProblem(q('domains.assign=d1&domains.project=gone&domains.pattern=app'), domains, ['p1']) ?? '', /project that is no longer in this organization, so nothing was staged for example\.com/);
-	assert.match(assignLinkProblem(q('domains.assign=d1&domains.project=p1&domains.pattern=a..b'), domains, ['p1']) ?? '', /name "a\.\.b" does not fit under example\.com/);
+	const said = (link: string) => {
+		const problem = assignLinkProblem(q(link), domains, ['p1']);
+		return problem ? t(problem.text, problem.values) : '';
+	};
+	assert.match(said('domains.assign=gone&domains.project=p1&domains.pattern=app'), /domain this organization no longer has/);
+	assert.match(said('domains.assign=d1&domains.project=gone&domains.pattern=app'), /project that is no longer in this organization, so nothing was staged for example\.com/);
+	assert.match(said('domains.assign=d1&domains.project=p1&domains.pattern=a..b'), /name "a\.\.b" does not fit under example\.com/);
 	const dialog = readFileSync(new URL('../src/routes/orgs/[id]/DomainAssignmentsDialog.svelte', import.meta.url), 'utf8');
 	assert.match(dialog, /<Dialog\.Content [^>]*interactOutsideBehavior="ignore"/);
 	const section = readFileSync(new URL('../src/routes/orgs/[id]/OrgDomainsSection.svelte', import.meta.url), 'utf8');
