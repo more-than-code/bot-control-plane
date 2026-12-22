@@ -1,6 +1,6 @@
 # Spec: the console in Simplified Chinese
 
-Rev 1, 2026-12-22. DD 8kz5 (`DEF-20261222-console-in-simplified-chinese-sign-in-ad-8kz5`, a requirement). Joe, 2026-12-22: adopt Product Kit's shared translation in the console and build only Deploybot's own part ("the console supporting i18n now"). Not yet approved.
+Rev 1, 2026-12-22. DD 8kz5 (`DEF-20261222-console-in-simplified-chinese-sign-in-ad-8kz5`, a requirement). Joe, 2026-12-22: adopt Product Kit's shared translation in the console and build only Deploybot's own part ("the console supporting i18n now"). Approved by Joe on 2026-12-22 ("Approve as written").
 
 Tier 3: a user-visible flow. Console only: no api-v1 change, no migration, no agent or MCP change, so no contract number is claimed.
 
@@ -33,10 +33,10 @@ Read on `dev` c130385 and in the kit's web v0.32.0 package.
 | # | Decision | From |
 |---|---|---|
 | D1 | The translation code is the kit's. The console adds its tables, its terms and its calls, and nothing that the kit's `i18n` entry holds. | Joe, 2026-12-22 |
-| D2 | One new language: Simplified Chinese (`zh-CN`). Traditional Chinese waits until the kit has its own text in it; today every kit button and table control would be English inside a Traditional page. | this spec, to confirm |
+| D2 | One new language: Simplified Chinese (`zh-CN`). Traditional Chinese waits until the kit has its own text in it; today every kit button and table control would be English inside a Traditional page. | this spec, approved |
 | D3 | Joe checks the Chinese wording and the terms. | Joe, DD note 2026-12-22 |
 | D4 | The API does not change. A sentence the API writes (an error's `msg`, a problem's title, a deploy reason) shows in English in the Chinese console. | Joe, DD note 2026-12-22 |
-| D5 | A first visit is in English, and the choice is kept per browser (the kit's `localStorage` key, here `deploybot_locale`), not on the account. Following the browser's language (`detect`) is turned on in the last PR, when no page is half translated. | this spec, to confirm |
+| D5 | A first visit is in English, and the choice is kept per browser (the kit's `localStorage` key, here `deploybot_locale`), not on the account. Following the browser's language (`detect`) is turned on in the last PR, when no page is half translated. | this spec, approved |
 | D6 | The whole console is planned here as nine PRs. The first five cover DD 8kz5 (sign-in, add a host, deploy, problem alerts); the other four each get their own DD item when they start. | this spec |
 
 ## 4. Design
@@ -140,7 +140,7 @@ Gates for every PR: `pnpm check` and `pnpm test` in `console/`, and the Go gates
 
 Traditional Chinese and other languages; translating what the API writes (a later item if Joe asks, as the DD note says); saving the language on the account; mail, MCP answers and the changelog; the public site (DD a8fm, done separately).
 
-## 9. For Joe to confirm
+## 9. Confirmed by Joe, 2026-12-22
 
 1. Simplified Chinese only for now (D2).
 2. English on a first visit until the last PR, then follow the browser's language (D5).
