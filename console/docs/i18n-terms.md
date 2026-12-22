@@ -1,41 +1,71 @@
 # Words and rules for the Chinese console
 
-The one Chinese word for each product term, and how Chinese text is written in the console (spec
-`docs/spec-console-i18n.md` §4.4). Every text in `src/lib/i18n/zh-CN/` follows it. A new term is added here first.
+The one Chinese word for each product term in each language, and how Chinese text is written in the console (spec
+`docs/spec-console-i18n.md` §4.4). Every text in `src/lib/i18n/zh-CN/` and `zh-TW/` follows it. A new term is added
+here first. Traditional is written in Taiwan's words, not converted from Simplified.
 
 ## Terms
 
-| English | Chinese | English | Chinese |
-|---|---|---|---|
-| host | 主机 | deploy | 部署 |
-| project | 项目 | roll back | 回滚 |
-| organization | 组织 | service | 服务 |
-| catalog | 目录 | container | 容器 |
-| catalog entry | 目录条目 | program | 程序 |
-| member | 成员 | process | 进程 |
-| owner | 所有者 | env set | 环境变量集 |
-| admin | 管理员 | secret | 密钥 |
-| access | 访问权限 | join token | 加入令牌 |
-| access level: metrics | 监控 | host policy | 主机策略 |
-| access level: deploy | 部署 | health check | 健康检查 |
-| problem | 问题 | passkey | 通行密钥 |
-| alert | 告警 | public address | 公开地址 |
-| notification | 通知 | connected app | 已连接的应用 |
-| upgrade (the agent) | 升级 | sign in, sign out | 登录、退出登录 |
+| English | Simplified (`zh-CN`) | Traditional (`zh-TW`) |
+|---|---|---|
+| host | 主机 | 主機 |
+| project | 项目 | 專案 |
+| organization | 组织 | 組織 |
+| member | 成员 | 成員 |
+| owner | 所有者 | 擁有者 |
+| admin | 管理员 | 管理員 |
+| catalog | 目录 | 目錄 |
+| catalog entry | 目录条目 | 目錄項目 |
+| service | 服务 | 服務 |
+| container | 容器 | 容器 |
+| image | 镜像 | 映像檔 |
+| program | 程序 | 程式 |
+| process | 进程 | 處理程序 |
+| deploy | 部署 | 部署 |
+| roll back | 回滚 | 還原 |
+| upgrade (the agent) | 升级 | 升級 |
+| access | 访问权限 | 存取權限 |
+| access level: metrics | 监控 | 監控 |
+| access level: deploy | 部署 | 部署 |
+| host policy | 主机策略 | 主機政策 |
+| join token | 加入令牌 | 加入權杖 |
+| env set | 环境变量集 | 環境變數集 |
+| secret | 密钥 | 密鑰 |
+| passkey | 通行密钥 | 通行金鑰 |
+| problem | 问题 | 問題 |
+| alert | 告警 | 警示 |
+| notification | 通知 | 通知 |
+| health check | 健康检查 | 健康檢查 |
+| public address | 公开地址 | 公開位址 |
+| connected app | 已连接的应用 | 已連結的應用程式 |
+| account | 账户 | 帳號 |
+| console | 控制台 | 主控台 |
+| sign in, sign out | 登录、退出登录 | 登入、登出 |
 
-| State | Chinese | State | Chinese |
-|---|---|---|---|
-| online | 在线 | succeeded | 成功 |
-| offline | 离线 | failed | 失败 |
-| asleep | 休眠 | rolled back | 已回滚 |
-| up | 正常 | stopped | 已停止 |
-| down | 异常 | revoked | 已撤销 |
+| State | Simplified | Traditional |
+|---|---|---|
+| online | 在线 | 線上 |
+| offline | 离线 | 離線 |
+| asleep | 休眠 | 休眠 |
+| up | 正常 | 正常 |
+| down | 异常 | 異常 |
+| succeeded | 成功 | 成功 |
+| failed | 失败 | 失敗 |
+| rolled back | 已回滚 | 已還原 |
+| stopped | 已停止 | 已停止 |
+| revoked | 已撤销 | 已撤銷 |
+| timeout | 超时 | 逾時 |
 
-| Button | Chinese | Button | Chinese |
-|---|---|---|---|
-| Save | 保存 | Create, New | 创建、新建 |
-| Cancel | 取消 | Remove | 移除 |
-| Delete | 删除 | Refresh | 刷新 |
+| Button | Simplified | Traditional |
+|---|---|---|
+| Save | 保存 | 儲存 |
+| Cancel | 取消 | 取消 |
+| Delete | 删除 | 刪除 |
+| Remove | 移除 | 移除 |
+| Create | 创建 | 建立 |
+| New | 新建 | 新增 |
+| Refresh | 刷新 | 重新整理 |
+| Generate | 生成 | 產生 |
 
 ## Not translated
 
@@ -45,9 +75,9 @@ The one Chinese word for each product term, and how Chinese text is written in t
 
 ## Writing
 
-- Full-width punctuation in a Chinese sentence: ，。：；？！（）“”. No 【】.
-- A space between Chinese and Latin letters or numbers: "升级到 0.2.30", "5 分钟前". None beside full-width punctuation.
+- Full-width punctuation in a Chinese sentence: ，。：；？！（）. Quotes are “” in Simplified and 「」 in Traditional. No 【】.
+- A space between Chinese and Latin letters or numbers: "升级到 0.2.30", "5 分鐘前". None beside full-width punctuation.
 - Address the person as 你, not 您. A button is a verb with no full stop; a sentence ends with 。
-- A confirmation asks: "要移除……吗？"
+- A confirmation asks: "要移除……吗？", "要移除……嗎？"
 - A sentence with a value keeps its `{name}`; move it to where Chinese wants it.
 - A count needs only the `_other` key. Chinese has one form.

@@ -10,6 +10,8 @@ import { headerNav } from '../src/lib/header-nav.ts';
 import { i18n, messageText, t, textLang, textParts } from '../src/lib/i18n.ts';
 import { bellLabel, releaseDateTitle } from '../src/lib/notifications.ts';
 import { statusTooltipText } from '../src/lib/service-view.ts';
+import zhTW from '../src/lib/i18n/zh-TW.ts';
+import kitZhTW from '../src/lib/i18n/zh-TW/kit.ts';
 import MessageText from '../src/lib/components/MessageText.svelte';
 import StatusBadge from '../src/lib/components/StatusBadge.svelte';
 import Tabs from '../src/lib/components/Tabs.svelte';
@@ -113,4 +115,23 @@ describe('the console in Simplified Chinese', () => {
 test('the Chinese tables mirror the English ones file for file', () => {
 	const files = (lang: string) => readdirSync(new URL(`../src/lib/i18n/${lang}/`, import.meta.url)).sort();
 	assert.deepEqual(files('zh-CN'), files('en'));
+	// The kit has no Traditional Chinese, so its phrases are a file here too.
+	assert.deepEqual(files('zh-TW'), [...files('en'), 'kit.ts'].sort());
+});
+
+test('the console in Traditional Chinese uses Taiwan\'s words, the kit\'s own text included', async () => {
+	await i18n.setLocale('zh-TW');
+	setPageUrl('http://console.example/signin');
+	setRouteId('/signin');
+	const signin = render(SigninPage, { props: { data: { next: '/projects' }, form: { message: 'The API is unavailable.', next: '/projects' } } as never }).body;
+	assert.match(text(signin), /使用 Google 登入/);
+	assert.match(text(signin), /API 無法使用。/);
+	assert.match(signin, /aria-label="語言"/);
+	assert.match(signin, /繁體中文/);
+	assert.equal(formatWhen('2026-12-22T09:05:06Z', 'UTC'), '2026年12月22日 09:05:06 [UTC]');
+	assert.equal(textLang('host is offline'), 'en');
+	const tables = [...Object.values(zhTW), ...Object.values(kitZhTW)].join('');
+	// Characters that exist only in the simplified script, and mainland words: a conversion or a copy would leave them.
+	assert.doesNotMatch(tables, /[项组织设删务网络复这个为应该权状态请选择无见页备]|软件|服务器|默认|信息|用户|项目|存储|控制台|登录|账|屏幕/u);
+	assert.doesNotMatch(tables, /[“”]/);
 });

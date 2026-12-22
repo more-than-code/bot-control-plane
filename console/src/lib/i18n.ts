@@ -9,7 +9,9 @@ import en from './i18n/en';
 export const i18n = createI18n({
 	key: 'deploybot_locale',
 	base: en,
-	locales: { 'zh-CN': () => import('./i18n/zh-CN') },
+	locales: { 'zh-CN': () => import('./i18n/zh-CN'), 'zh-TW': () => import('./i18n/zh-TW') },
+	// The kit has its own text in Simplified Chinese; the Traditional is kept here.
+	kit: { 'zh-TW': () => import('./i18n/zh-TW/kit') },
 	regions: { en: 'en-NZ' }
 });
 
