@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Boxes from '@lucide/svelte/icons/boxes';
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import FileCog from '@lucide/svelte/icons/file-cog';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
@@ -36,6 +37,7 @@
 		Hosts: Server,
 		'Catalog & services': Library,
 		Processes: Cpu,
+		Services: Boxes,
 		'Config files': FileCog,
 		Policy: ShieldCheck,
 		Members: Users,

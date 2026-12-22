@@ -202,23 +202,25 @@ test('the status badge details: Docker state, exit code when stopped, restarts, 
 	assert.equal(runtimeDetail({ state: 'unknown', restarts: null }, 'online'), STATE_UNKNOWN_NOTE);
 });
 
-test('status reads are deduplicated per (entry, host) and capped at four at a time', async () => {
+test('status reads are deduplicated per (project, entry, host) and capped at four at a time', async () => {
 	let inFlight = 0;
 	let most = 0;
 	const reads: string[] = [];
-	const read = statusReader(async (entry, hostId) => {
-		reads.push(`${entry}@${hostId}`);
+	const read = statusReader(async (projectId, entry, hostId) => {
+		reads.push(`${projectId}/${entry}@${hostId}`);
 		inFlight += 1;
 		most = Math.max(most, inFlight);
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		inFlight -= 1;
 		return running;
 	}, 4);
-	const keys = Array.from({ length: 10 }, (_, index) => [`e${index}`, HOST_ID] as const);
-	const results = await Promise.all([...keys, ...keys, ['e0', OTHER_HOST] as const].map(([entry, hostId]) => read(entry, hostId)));
-	assert.equal(results.length, 21);
-	assert.equal(reads.length, 11);
-	assert.equal(new Set(reads).size, 11);
+	const keys = Array.from({ length: 10 }, (_, index) => [PROJECT.id, `e${index}`, HOST_ID] as const);
+	// The same entry name on another host, and in another project, is another copy.
+	const others = [[PROJECT.id, 'e0', OTHER_HOST] as const, [FOREIGN_PROJECT, 'e0', HOST_ID] as const];
+	const results = await Promise.all([...keys, ...keys, ...others].map(([projectId, entry, hostId]) => read(projectId, entry, hostId)));
+	assert.equal(results.length, 22);
+	assert.equal(reads.length, 12);
+	assert.equal(new Set(reads).size, 12);
 	assert.equal(most, 4);
 });
 

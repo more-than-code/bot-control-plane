@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { actionUrlFrom } from '$lib/url';
+	import { actionUrlFrom, catalogActionUrl, type RowProject } from '$lib/url';
 	import type { Readiness } from '$lib/settings-auto';
 	import FieldsPost from './FieldsPost.svelte';
 	import ReadinessView from './ReadinessView.svelte';
@@ -14,6 +14,7 @@
 		entry,
 		hostId = null,
 		hostName = null,
+		project = null,
 		refreshKey = null,
 		collapsed = false,
 		privateKeysId = null,
@@ -22,6 +23,8 @@
 		entry: string;
 		hostId?: string | null;
 		hostName?: string | null;
+		/** The entry's project, on a page that is not that project's own. */
+		project?: RowProject | null;
 		/** A new value (a deploy or run result) checks again. */
 		refreshKey?: unknown;
 		/** Passed to ReadinessView: fold the panel once the form beside it scrolls. */
@@ -32,12 +35,13 @@
 		onOpenEntry?: () => void;
 	} = $props();
 
-	const readinessAction = $derived(actionUrlFrom(page.url, 'catalogReadiness'));
-	const snippetAction = $derived(actionUrlFrom(page.url, 'hostPolicySnippet'));
-	const connectAction = $derived(actionUrlFrom(page.url, 'connectGitHub'));
-	const projectPath = $derived(page.url.pathname);
-	const canAdmin = $derived(page.data.canAdmin === true);
-	const canOrgAdmin = $derived(page.data.canOrgAdmin === true);
+	const readinessAction = $derived(catalogActionUrl(page.url, 'catalogReadiness', project));
+	const snippetAction = $derived(catalogActionUrl(page.url, 'hostPolicySnippet', project));
+	const projectPath = $derived(project ? `/projects/${project.id}` : page.url.pathname);
+	// Connect GitHub leaves the page, so from elsewhere it goes to the project's own action.
+	const connectAction = $derived(project ? `${projectPath}?/connectGitHub` : actionUrlFrom(page.url, 'connectGitHub'));
+	const canAdmin = $derived(project ? project.canAdmin : page.data.canAdmin === true);
+	const canOrgAdmin = $derived(project ? project.canOrgAdmin : page.data.canOrgAdmin === true);
 
 	let post = $state<FieldsPost | null>(null);
 	let result = $state<Readiness | null>(null);

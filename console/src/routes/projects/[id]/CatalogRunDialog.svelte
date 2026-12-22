@@ -7,6 +7,7 @@
 	import { flightFocusReturn } from '$lib/catalog-flight';
 	import type { CatalogRunKind, CatalogRunState } from '$lib/project-action';
 	import { RUN_ICON, RUN_LABEL, runResultTitle, shownOnOpen } from '$lib/run-actions';
+	import type { RowProject } from '$lib/url';
 	import CatalogRunForm from './CatalogRunForm.svelte';
 	import CatalogRunResult from './CatalogRunResult.svelte';
 	import ReadinessList from './ReadinessList.svelte';
@@ -17,6 +18,7 @@
 		hostId,
 		hostName,
 		serviceId = null,
+		project = null,
 		action,
 		result = null,
 		entryKind = 'program',
@@ -34,6 +36,8 @@
 		hostId: string;
 		hostName: string;
 		serviceId?: string | null;
+		/** The row's project, on a page that is not that project's own. */
+		project?: RowProject | null;
 		action: string;
 		/** The latest result for this control, already matched to its row. */
 		result?: CatalogRunState | null;
@@ -166,7 +170,7 @@
 				{#if entryKind === 'program' && (kind === 'run' || kind === 'restart')}
 					<!-- Advisory, as in the Deploy drawer (api-v1 v1.29): Run stays enabled. The API skips registry, containers and networks for a program. -->
 					<div class="mt-4">
-						<ReadinessList entry={entryName} {hostId} {hostName} refreshKey={result} />
+						<ReadinessList entry={entryName} {hostId} {hostName} {project} refreshKey={result} />
 					</div>
 				{/if}
 			{/if}

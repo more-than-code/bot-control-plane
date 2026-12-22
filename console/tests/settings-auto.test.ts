@@ -410,7 +410,7 @@ describe('Registries card and readiness markup', () => {
 		assert.match(drawer, /readinessBand\?\.contains\(target\)/);
 		const run = readFileSync(new URL('../src/routes/projects/[id]/CatalogRunDialog.svelte', import.meta.url), 'utf8');
 		assert.match(run, /entryKind === 'program' && \(kind === 'run' \|\| kind === 'restart'\)/);
-		assert.match(run, /<ReadinessList entry=\{entryName\} \{hostId\} \{hostName\} refreshKey=\{result\} \/>/);
+		assert.match(run, /<ReadinessList entry=\{entryName\} \{hostId\} \{hostName\} \{project\} refreshKey=\{result\} \/>/);
 	});
 });
 
