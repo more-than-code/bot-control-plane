@@ -14,6 +14,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 	"github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/account/accounttest"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/session"
 	"github.com/more-than-code/product-kit/server/token"
 )
@@ -128,6 +129,7 @@ func runAccountContract(t *testing.T, st store.Store) {
 		return accounttest.Fixture{
 			Store:    taggedAccounts{Store: st.Accounts(store.AccountHooks{}), tag: newTag()},
 			Sessions: contractSessions{st: st},
+			Limits:   ratelimit.NewMemStore(0), // the one package account uses
 		}
 	})
 }
