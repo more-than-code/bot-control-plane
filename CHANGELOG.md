@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- The console speaks Simplified and Traditional Chinese: pick 简体中文 or 繁體中文 in the account menu or on the sign-in page. The header, sign-in, adding and approving a host, the whole organization, project and host pages, and problem alerts are translated so far; other pages stay in English for now.
+- The whole console speaks Simplified and Traditional Chinese (简体中文, 繁體中文). A first visit follows the browser's language; the account menu and the sign-in page change it. Release notes and the API's own messages stay in English.
 - The host page has a Services tab: everything on that host across your projects, with start, stop, restart, logs and remove.
 - Add and Grant buttons sit above their lists: members, invites, passkeys, host access and host policy.
 - An entry can publish a port on its host's private network (Tailscale, NetBird, a cloud VPC), so services on your other hosts reach it while the internet does not. Pick Private network on the port, or `private` over MCP; the host page and `list_hosts` show the address. The host's root first adds `private_interface` to runner.toml. Needs bot-agent with agent-protocol v1.34 (the next agent release), in either order; no migration.

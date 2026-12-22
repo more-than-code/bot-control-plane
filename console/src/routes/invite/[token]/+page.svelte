@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t, textParts } from '$lib/i18n';
+	import { roleName } from '$lib/roles';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
@@ -7,7 +10,7 @@
 
 	let { data, form } = $props();
 	const state = $derived(form ?? data);
-	const title = $derived(state.view === 'join' && state.projectName ? `Join ${state.projectName}?` : 'Invite');
+	const title = $derived(state.view === 'join' && state.projectName ? t('join_title', { project: state.projectName }) : t('join_invite'));
 </script>
 
 <svelte:head>
@@ -15,25 +18,26 @@
 </svelte:head>
 
 <PageHeader title={title}>
-	{#snippet before()}<Breadcrumbs items={[{ label: 'Projects', href: '/projects' }, { label: 'Invite' }]} />{/snippet}
+	{#snippet before()}<Breadcrumbs items={[{ label: t('shell_projects'), href: '/projects' }, { label: t('join_invite') }]} />{/snippet}
 </PageHeader>
 
 {#if state.view === 'error'}
-	<Notice tone="error">{state.message ?? 'The API is unavailable.'}</Notice>
+	<Notice tone="error"><MessageText text={state.message ?? t('api_unavailable')} /></Notice>
 {:else if state.view === 'member' && state.projectId && state.projectName}
 	<p>
-		You're already a member of <a class="text-primary underline-offset-4 hover:underline" href="/projects/{state.projectId}"
-			>{state.projectName}</a
-		>.
+		{#each textParts('join_member') as part, index (index)}{#if part.name}<a
+					class="text-primary underline-offset-4 hover:underline"
+					href="/projects/{state.projectId}">{state.projectName}</a
+				>{:else}{part.text}{/if}{/each}
 	</p>
 {:else if state.view === 'join' && state.projectName && state.role}
-	<p class="mb-4">You'll join as {state.role}.</p>
+	<p class="mb-4">{t('join_role', { role: roleName(state.role) })}</p>
 	<form method="POST" action="?/accept" use:enhance>
-		<Button type="submit">Join</Button>
+		<Button type="submit">{t('join_button')}</Button>
 	</form>
 {:else}
 	<Notice tone="error">
-		This invite link is invalid, expired or already used.
-		<a class="text-primary underline-offset-4 hover:underline" href="/projects">Back to projects</a>
+		{t('join_invalid')}
+		<a class="text-primary underline-offset-4 hover:underline" href="/projects">{t('back_to_projects')}</a>
 	</Notice>
 {/if}

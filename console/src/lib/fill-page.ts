@@ -1,11 +1,15 @@
 import { fail, isHttpError, isRedirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import { ApiError, apiFetch } from '$lib/request-api';
 import { formText } from '$lib/form';
+import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { requestPage } from '$lib/actions/request-page';
 import { revealFailedText } from '$lib/env-generate';
 import { privateKeyRevealPath, privateSetEntry } from '$lib/private-keys';
 import { FILL_TEXT, fillBody, isValueRequestId, parseFillRequest, withoutValue } from '$lib/fill-request';
+
+/** In English: a load must not call `t()`, and the page translates it where it shows. */
+const UNEXPECTED = 'The API returned an unexpected response.';
 
 /** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
@@ -25,7 +29,7 @@ export const actions: Record<string, Action> = {
 	save: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = event.params.id ?? '';
-		if (!isValueRequestId(id)) return fail(400, { message: FILL_TEXT.invalid });
+		if (!isValueRequestId(id)) return fail(400, { message: t(FILL_TEXT.invalid) });
 		const form = await event.request.formData();
 		const value = formText(form, 'value');
 		const parsed = fillBody(formText(form, 'source'), value, formText(form, 'kind'), formText(form, 'length'));
@@ -33,7 +37,7 @@ export const actions: Record<string, Action> = {
 		try {
 			const payload = await apiFetch(event, `${page.path(id)}/fill`, { method: 'POST', body: JSON.stringify(parsed.body) });
 			const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
-			if (record?.state !== 'filled') return fail(502, { message: FILL_TEXT.unexpected });
+			if (record?.state !== 'filled') return fail(502, { message: UNEXPECTED });
 			return { saved: true as const, revealPending: record.reveal_pending === true };
 		} catch (err) {
 			return page.failure(err, (message) => withoutValue(message, value));
@@ -53,7 +57,7 @@ export const actions: Record<string, Action> = {
 		const key = formText(form, 'key');
 		const accept = event.request.headers.get('accept') ?? '';
 		if (event.request.headers.get('x-sveltekit-action') !== 'true' || !accept.includes('application/json')) {
-			return fail(400, { revealError: 'Showing a value needs JavaScript.' });
+			return fail(400, { revealError: t('envset_needs_js') });
 		}
 		const loaded = await page.loadRequest(event, event.params.id ?? '');
 		const request = loaded.request;

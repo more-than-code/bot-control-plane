@@ -1,10 +1,14 @@
 import { fail, isHttpError, isRedirect, redirect, type RequestEvent, type Action } from '@sveltejs/kit';
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
+import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { rememberGitHubReturn } from '$lib/github-return';
 import { CONNECT_TEXT, connectView, GITHUB_OFF_MESSAGE, isConnectRequestId, parseConnectRequest, type ConnectRequest, type ConnectView } from '$lib/connect-request';
 import { GITHUB_NOTES, githubNoteCode, isGitHubAuthorizeUrl } from '$lib/settings-auto';
+
+/** In English: a load must not call `t()`, and the page translates it where it shows. */
+const UNEXPECTED = 'The API returned an unexpected response.';
 
 /** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
@@ -25,7 +29,7 @@ async function loadRequest(event: RequestEvent, id: string): Promise<Loaded> {
 	if (!isConnectRequestId(id)) return { view: 'invalid', request: null, message: null };
 	try {
 		const request = parseConnectRequest(await apiFetch(event, `${requestPath(id)}/page`), id);
-		if (!request) return { view: 'error', request: null, message: CONNECT_TEXT.unexpected };
+		if (!request) return { view: 'error', request: null, message: UNEXPECTED };
 		return { view: connectView(request.state), request, message: null };
 	} catch (err) {
 		if (err instanceof ApiError && err.code === 'not_found') return { view: 'missing', request: null, message: null };
@@ -52,10 +56,10 @@ export const load = async (event: LoadEvent) => {
  */
 function failure(err: unknown) {
 	if (isRedirect(err) || isHttpError(err)) throw err;
-	if (err instanceof ApiError && err.code === 'not_found') return fail(404, { message: CONNECT_TEXT.missing, closed: true });
+	if (err instanceof ApiError && err.code === 'not_found') return fail(404, { message: t(CONNECT_TEXT.missing), closed: true });
 	// Only "not configured" is for good; another `unavailable` (the sign-in store is full) may pass, so the buttons stay.
 	if (err instanceof ApiError && err.code === 'unavailable' && err.msg === GITHUB_OFF_MESSAGE) {
-		return fail(503, { message: CONNECT_TEXT.off, closed: true });
+		return fail(503, { message: t(CONNECT_TEXT.off), closed: true });
 	}
 	const status = err instanceof ApiError && err.status >= 400 && err.status <= 599 ? err.status : 503;
 	const closed = err instanceof ApiError && err.code === 'conflict';
@@ -67,13 +71,13 @@ export const actions: Record<string, Action> = {
 	continue: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = event.params.id ?? '';
-		if (!isConnectRequestId(id)) return fail(400, { message: CONNECT_TEXT.invalid, closed: true });
+		if (!isConnectRequestId(id)) return fail(400, { message: t(CONNECT_TEXT.invalid), closed: true });
 		let target: unknown;
 		let projectId: string;
 		try {
 			// The project comes from the API, not the form.
 			const request = parseConnectRequest(await apiFetch(event, `${requestPath(id)}/page`), id);
-			if (!request) return fail(502, { message: CONNECT_TEXT.unexpected, closed: false });
+			if (!request) return fail(502, { message: UNEXPECTED, closed: false });
 			projectId = request.project_id;
 			const payload = await apiFetch(event, `/v1/projects/${projectId}/registries/github/start`, {
 				method: 'POST',
@@ -83,7 +87,7 @@ export const actions: Record<string, Action> = {
 		} catch (err) {
 			return failure(err);
 		}
-		if (!isGitHubAuthorizeUrl(target)) return fail(502, { message: CONNECT_TEXT.unexpected, closed: false });
+		if (!isGitHubAuthorizeUrl(target)) return fail(502, { message: UNEXPECTED, closed: false });
 		rememberGitHubReturn(projectId, id);
 		redirect(303, target);
 	},
@@ -92,7 +96,7 @@ export const actions: Record<string, Action> = {
 	decline: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = event.params.id ?? '';
-		if (!isConnectRequestId(id)) return fail(400, { message: CONNECT_TEXT.invalid, closed: true });
+		if (!isConnectRequestId(id)) return fail(400, { message: t(CONNECT_TEXT.invalid), closed: true });
 		try {
 			await apiFetch(event, `${requestPath(id)}/decline`, { method: 'POST', body: '{}' });
 			return { declined: true as const };

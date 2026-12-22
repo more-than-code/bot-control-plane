@@ -3,11 +3,14 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { FILL_TEXT, fillBody, fillView, isValueRequestId, lineBreakCheck, parseFillRequest, withoutValue } from '../src/lib/fill-request.ts';
+import { FILL_TEXT as FILL_KEYS, fillBody, fillView, isValueRequestId, lineBreakCheck, parseFillRequest, withoutValue } from '../src/lib/fill-request.ts';
 import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
+import { said, UNEXPECTED } from './said.ts';
+
+const FILL_TEXT = said(FILL_KEYS);
 
 // api-v1 v1.28 items 4–6, spec-env-request-value §3.3 and AC 8.
 
@@ -327,7 +330,7 @@ describe('value request fill page', () => {
 		installFetch(() => envelope({ unexpected: true }));
 		const odd = data(await load(fillEvent() as never));
 		assert.equal(odd.view, 'error');
-		assert.equal(odd.message, FILL_TEXT.unexpected);
+		assert.equal(odd.message, UNEXPECTED);
 	});
 
 	test('the Generate branch posts the kind', () => {

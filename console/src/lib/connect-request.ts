@@ -4,6 +4,7 @@
  * bounds are the shared request shapes ($lib/request-shape); the states and views are this page's own, because a
  * connect request is done as `connected` and each end state reads differently here.
  */
+import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, UUID } from '$lib/request-shape';
 
 
@@ -29,19 +30,17 @@ export type ConnectRequest = {
 /** What the page shows: the buttons, or one outcome with none. `error` is a load failure: its message only. */
 export type ConnectView = 'form' | 'connected' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
 
+/** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const CONNECT_TEXT = {
-	declined: 'This request was declined. You can close this tab.',
-	declinedNow: 'Declined. The agent will see that you declined. You can close this tab.',
-	expired: 'This request has expired. Ask the agent for a new one.',
-	missing:
-		'This request was not found. It belongs to the account that asked for it, so sign in as that person. You must also still be an owner or admin of the project.',
-	invalid: 'This link is not valid. Check that you copied all of it.',
-	off: 'GitHub is not configured on this server.',
-	connectedEnded: 'GitHub was connected, but this request had already ended. The login is saved.',
-	unexpected: 'The API returned an unexpected response.',
-	safety:
-		'Continue opens github.com, where you approve read access to packages (read:packages). The token goes straight to Deploybot and is stored encrypted for this project. The agent never sees it.'
-} as const;
+	declined: 'req_was_declined',
+	declinedNow: 'req_declined',
+	expired: 'req_expired',
+	missing: 'req_missing',
+	invalid: 'req_invalid',
+	off: 'github_note_off',
+	connectedEnded: 'ghreq_connected_ended',
+	safety: 'ghreq_safety'
+} as const satisfies Record<string, TextKey>;
 
 /** Connect requests use the shared request id rule. */
 export const isConnectRequestId = isRequestId;
@@ -83,12 +82,12 @@ export function connectView(state: ConnectState): ConnectView {
 /** The line under the facts when the project already has a ghcr.io login, else null. */
 export function replaceNote(login: ConnectLogin | null): string | null {
 	if (!login) return null;
-	if (login.source === 'github') return `This replaces the current ghcr.io login (connected as ${login.username}).`;
-	return 'This replaces the current ghcr.io login (a hand-typed login).';
+	if (login.source === 'github') return t('ghreq_replaces', { name: login.username });
+	return t('ghreq_replaces_typed');
 }
 
 /** The connected outcome, naming the GitHub login when the project's login is the GitHub one. */
 export function connectedText(login: ConnectLogin | null): string {
-	if (login?.source === 'github' && login.username !== '') return `Connected to GitHub as ${login.username}. You can close this tab.`;
-	return 'Connected to GitHub. You can close this tab.';
+	if (login?.source === 'github' && login.username !== '') return t('ghreq_connected_as', { name: login.username });
+	return t('ghreq_connected');
 }

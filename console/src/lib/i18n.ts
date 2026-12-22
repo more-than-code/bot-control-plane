@@ -12,7 +12,9 @@ export const i18n = createI18n({
 	locales: { 'zh-CN': () => import('./i18n/zh-CN'), 'zh-TW': () => import('./i18n/zh-TW') },
 	// The kit has its own text in Simplified Chinese; the Traditional is kept here.
 	kit: { 'zh-TW': () => import('./i18n/zh-TW/kit') },
-	regions: { en: 'en-NZ' }
+	regions: { en: 'en-NZ' },
+	// A first visit follows the browser's language; a choice in the language menu is kept and wins.
+	detect: true
 });
 
 export const t = i18n.t;
@@ -21,8 +23,8 @@ export type TextKey = MessageKey<typeof en>;
 let started: Promise<void> | undefined;
 
 /**
- * Applies the saved language, once per page load. The root layout's load waits for it; a later run of that load
- * (every `invalidateAll`) must not read the saved choice again, or a browser with storage off would go back to English.
+ * Applies the saved language, or the browser's on a first visit, once per page load. The root layout's load waits for it; a later run of that load
+ * (every `invalidateAll`) must not read the saved choice again, or a browser with storage off would lose the choice made on this page.
  */
 export function startLanguage(): Promise<void> {
 	return (started ??= i18n.start());
@@ -55,7 +57,9 @@ const OWN_MESSAGES = [
 	'github_note_forbidden',
 	'github_note_denied',
 	'github_note_off',
-	'github_note_revoke_failed'
+	'github_note_revoke_failed',
+	'grant_expired',
+	'grant_refused'
 ] as const;
 
 /**

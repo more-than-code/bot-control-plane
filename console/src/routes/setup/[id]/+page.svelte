@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { tick } from 'svelte';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
+	import { outcomeText } from '$lib/deploy-log';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
@@ -53,12 +56,12 @@
 		if (declined || closed) return null;
 		switch (data.view) {
 			case 'approved':
-				return { kind: 'success' as const, text: SETUP_TEXT.approved };
+				return { kind: 'success' as const, text: t(SETUP_TEXT.approved) };
 			case 'declined':
 			case 'expired':
 			case 'missing':
 			case 'invalid':
-				return { kind: 'info' as const, text: SETUP_TEXT[data.view] };
+				return { kind: 'info' as const, text: t(SETUP_TEXT[data.view]) };
 			default:
 				return null;
 		}
@@ -73,13 +76,13 @@
 </script>
 
 <svelte:head>
-	<title>Set up a project · Deploybot</title>
+	<title>{t('setup_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={request ? setupTitle(request) : 'Set up a project'} subtitle="An AI agent proposed these steps. Only you can approve them." />
+<PageHeader title={request ? setupTitle(request) : t('setup_title')} subtitle={t('setup_about')} />
 <div id="setup-result" tabindex="-1" class="grid max-w-xl gap-2 outline-none">
 	{#if message}
-		<Notice tone="error">{message}</Notice>
+		<Notice tone="error"><MessageText text={message} /></Notice>
 	{/if}
 	{#if outcome}
 		<Notice tone={outcome.kind}>{outcome.text}</Notice>
@@ -87,40 +90,40 @@
 	{#if data.view === 'approved' && request && (request.project_id || request.host)}
 		<!-- The spec's "Done." with links to the project and the host (DD tb70). -->
 		<p class="flex flex-wrap gap-x-4 text-sm" data-setup-done-links>
-			{#if request.project_id}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/projects/{request.project_id}">Open {request.project_name}</a>{/if}
-			{#if request.host}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/hosts/{request.host.id}">Open {request.host.name}</a>{/if}
+			{#if request.project_id}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/projects/{request.project_id}">{t('hfile_open_row', { name: request.project_name })}</a>{/if}
+			{#if request.host}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/hosts/{request.host.id}">{t('hfile_open_row', { name: request.host.name })}</a>{/if}
 		</p>
 	{/if}
 	{#if declined}
-		<Notice tone="info">{SETUP_TEXT.declinedNow}</Notice>
+		<Notice tone="info">{t(SETUP_TEXT.declinedNow)}</Notice>
 	{/if}
 	{#if open && failed}
-		<Notice tone="error">{SETUP_TEXT.retry}</Notice>
+		<Notice tone="error">{t(SETUP_TEXT.retry)}</Notice>
 	{/if}
 </div>
 
 {#if request && showSteps}
 	<dl class="mt-4 grid max-w-xl grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-		<dt class="text-muted-foreground">Organization</dt>
+		<dt class="text-muted-foreground">{t('common_organization')}</dt>
 		<dd class="break-words">{request.org_name}</dd>
 		{#if request.host}
-			<dt class="text-muted-foreground">Host</dt>
-			<dd class="break-words">{request.host.name} · {request.host.status}</dd>
+			<dt class="text-muted-foreground">{t('catalog_host')}</dt>
+			<dd class="break-words">{request.host.name} · {outcomeText(request.host.status)}</dd>
 		{/if}
 		{#if open}
-			<dt class="text-muted-foreground">Expires</dt>
+			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 			<dd><LocalTime iso={request.expires_at} /></dd>
 		{/if}
 	</dl>
 	{#if request.reason !== ''}
 		<section class="mt-4 max-w-xl" aria-labelledby="setup-reason-label">
-			<h2 id="setup-reason-label" class="text-sm font-medium">Note from the agent</h2>
+			<h2 id="setup-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
 			<!-- Plain text: Svelte escapes it, and it is never a link. -->
 			<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
 		</section>
 	{/if}
 
-	<ol class="mt-6 grid max-w-xl gap-4" aria-label="Steps">
+	<ol class="mt-6 grid max-w-xl gap-4" aria-label={t('setup_steps')}>
 		{#each request.steps as step (step.step)}
 			{@const sentence = stepSentence(step, request)}
 			{@const result = stepResult(step)}
@@ -156,10 +159,10 @@
 						</ul>
 					{/if}
 					{#if open && isOpenStep(step) && !step.can_run && step.reason && !root}
-						<p>Can't run now: {step.reason}.</p>
+						<p>{t('setup_cannot_run', { reason: step.reason })}</p>
 					{/if}
 					{#if open && waits && step.can_run}
-						<p>{SETUP_TEXT.noProject}</p>
+						<p>{t(SETUP_TEXT.noProject)}</p>
 					{/if}
 					{#if result}
 						<p class="text-foreground">{result}</p>
@@ -171,8 +174,8 @@
 					{/each}
 				{/if}
 				{#if step.snippet && (root || step.state === 'needs_root')}
-					<p class="text-muted-foreground">{SETUP_TEXT.rootNote}</p>
-					<CommandBlock command={step.snippet} label="Copy lines" ariaLabel="runner.toml lines" />
+					<p class="text-muted-foreground">{t(SETUP_TEXT.rootNote)}</p>
+					<CommandBlock command={step.snippet} label={t('setup_copy_lines')} ariaLabel={t('setup_lines')} />
 				{/if}
 			</li>
 		{/each}
@@ -181,16 +184,16 @@
 
 {#if open}
 	<div class="mt-6 grid max-w-xl gap-4">
-		<p class="text-muted-foreground text-sm">{SETUP_TEXT.safety}</p>
+		<p class="text-muted-foreground text-sm">{t(SETUP_TEXT.safety)}</p>
 		<div class="flex flex-wrap gap-2">
 			<form method="POST" action="?/approve" use:enhance>
 				{#each posted as name (name)}
 					<Input type="hidden" name="step" value={name} />
 				{/each}
-				<Button type="submit" disabled={posted.length === 0}>Approve</Button>
+				<Button type="submit" disabled={posted.length === 0}>{t('device_approve')}</Button>
 			</form>
 			<form method="POST" action="?/decline" use:enhance>
-				<Button type="submit" variant="outline">Decline</Button>
+				<Button type="submit" variant="outline">{t('req_decline')}</Button>
 			</form>
 		</div>
 	</div>

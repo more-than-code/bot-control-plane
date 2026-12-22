@@ -4,6 +4,7 @@
  * on the page is written here from the stored values, never by the agent; the agent's note is plain text. Anything
  * unexpected in the page data fails closed (null).
  */
+import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, UUID } from '$lib/request-shape';
 
 export const SETUP_STEPS = ['create_project', 'host_access', 'domain', 'host_policy'] as const;
@@ -61,21 +62,19 @@ export type SetupRequest = {
 /** What the page shows: the steps with Approve, the outcome, or one problem. */
 export type SetupView = 'form' | 'approved' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
 
+/** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const SETUP_TEXT = {
-	approved: 'Done. Every step you approved has run.',
-	declined: 'This request was declined. You can close this tab.',
-	declinedNow: 'Declined. Nothing was changed. The agent will see that you declined. You can close this tab.',
-	expired: 'This link has expired. Ask the agent for a new one.',
-	missing:
-		'This request was not found. Only the person whose agent asked can open it, and only while they are an owner or admin of the organization. Ask the agent for a new link.',
-	invalid: 'This link is not valid. Check that you copied all of it.',
-	unexpected: 'The API returned an unexpected response.',
-	safety:
-		'Approve runs the ticked steps now, in this order, as you. Every step only adds: nothing is removed from the project, the host or the domain. Untick a step to leave it out.',
-	retry: 'A step failed, so the steps after it did not run. Fix the cause and tap Approve again.',
-	noProject: 'Needs the new project, so it runs only with the first step.',
-	rootNote: "The host's root adds these lines to /etc/bot-agent/runner.toml once and restarts bot-agent."
-} as const;
+	approved: 'setup_approved',
+	declined: 'req_was_declined',
+	declinedNow: 'setup_declined_now',
+	expired: 'setup_expired',
+	missing: 'setup_missing',
+	invalid: 'req_invalid',
+	safety: 'setup_safety',
+	retry: 'setup_retry',
+	noProject: 'setup_no_project',
+	rootNote: 'setup_root_note'
+} as const satisfies Record<string, TextKey>;
 
 /** Setup requests use the shared request id rule (an id, or a handle from the Requests page). */
 export const isSetupRequestId = isRequestId;
@@ -228,27 +227,30 @@ export function needsRoot(step: SetupStep): boolean {
 	return step.step === 'host_policy' && !step.managed && step.snippet != null && isOpenStep(step);
 }
 
-function levelWord(level: string | null): string {
-	return level === 'deploy' ? 'Deploy' : level === 'metrics' ? 'Metrics' : 'no';
+/** A whole sentence for each access level, so each language can word it its own way. */
+function byLevel<K extends TextKey>(level: string | null, keys: { deploy: K; metrics: K; none: K }): K {
+	return level === 'deploy' ? keys.deploy : level === 'metrics' ? keys.metrics : keys.none;
 }
 
 /** The page heading: "Set up Tutored Ops on bot-ops-vm". */
 export function setupTitle(request: Pick<SetupRequest, 'project_name' | 'host'>): string {
-	return request.host ? `Set up ${request.project_name} on ${request.host.name}` : `Set up ${request.project_name}`;
+	return request.host
+		? t('setup_title_host', { project: request.project_name, host: request.host.name })
+		: t('setup_title_project', { project: request.project_name });
 }
 
 /** One plain sentence per step, written from the stored values. */
 export function stepSentence(step: SetupStep, request: Pick<SetupRequest, 'project_name' | 'org_name' | 'host'>): string {
-	const host = request.host?.name ?? 'the host';
+	const host = request.host?.name ?? t('net_the_host');
 	switch (step.step) {
 		case 'create_project':
-			return `Create project ${request.project_name} in ${request.org_name}`;
+			return t('setup_create', { project: request.project_name, org: request.org_name });
 		case 'host_access':
-			return `Give it ${levelWord(step.level)} access to ${host}`;
+			return t(byLevel(step.level, { deploy: 'setup_give_deploy', metrics: 'setup_give_metrics', none: 'setup_give_none' }), { host });
 		case 'domain':
-			return `Assign ${step.name ?? step.pattern ?? ''} to it`;
+			return t('setup_assign', { name: step.name ?? step.pattern ?? '' });
 		case 'host_policy':
-			return `Allow it on ${host}`;
+			return t('setup_allow', { host });
 	}
 }
 
@@ -256,16 +258,16 @@ export function stepSentence(step: SetupStep, request: Pick<SetupRequest, 'proje
 export function stepFacts(step: SetupStep, request: Pick<SetupRequest, 'project_slug'>): string[] {
 	switch (step.step) {
 		case 'create_project':
-			return [`Slug: ${request.project_slug}`];
+			return [t('setup_slug', { slug: request.project_slug })];
 		case 'host_access':
-			return [`Now: ${levelWord(step.current_level)} access`];
+			return [t(byLevel(step.current_level, { deploy: 'setup_now_deploy', metrics: 'setup_now_metrics', none: 'setup_now_none' }))];
 		case 'domain': {
 			const others = step.rows.length;
-			return others === 0 ? ['The domain has no names assigned yet.'] : [`Other names on the domain stay as they are (${others}).`];
+			return others === 0 ? [t('setup_domain_empty')] : [t('setup_domain_others', { n: others })];
 		}
 		case 'host_policy': {
 			const facts: string[] = [];
-			if (step.project) facts.push(`project ${step.project}`);
+			if (step.project) facts.push(t('setup_policy_project', { project: step.project }));
 			if (step.edge) facts.push('edge = true');
 			return facts;
 		}
@@ -274,24 +276,22 @@ export function stepFacts(step: SetupStep, request: Pick<SetupRequest, 'project_
 
 /** The wide-pattern warning, or null. */
 export function wideWarning(pattern: string): string {
-	return pattern.includes('*')
-		? `${pattern} has a wildcard: it allows every image it matches, not one image.`
-		: `${pattern} names no owner: it allows every image of that registry path.`;
+	return t(pattern.includes('*') ? 'setup_wide_wildcard' : 'setup_wide_owner', { pattern });
 }
 
 /** The result line of a step that has run, or null while it is open. */
 export function stepResult(step: SetupStep): string | null {
 	switch (step.state) {
 		case 'done':
-			return 'Done';
+			return t('envset_done');
 		case 'already':
-			return 'Already set; nothing was changed';
+			return t('setup_already');
 		case 'skipped':
-			return step.message ?? 'Skipped';
+			return step.message ?? t('setup_skipped');
 		case 'needs_root':
-			return "Needs the host's root";
+			return t('setup_needs_root');
 		case 'failed':
-			return step.message ? `Failed: ${step.message}` : 'Failed';
+			return step.message ? t('setup_failed_why', { message: step.message }) : t('setup_failed');
 		default:
 			return null;
 	}

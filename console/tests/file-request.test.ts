@@ -8,7 +8,7 @@ import {
 	decodeLocalText,
 	encodeBase64Utf8,
 	FILE_MAX_BASE64,
-	FILE_FILL_TEXT,
+	FILE_FILL_TEXT as FILE_FILL_KEYS,
 	FILE_MAX_BYTES,
 	fileFillBody,
 	isFileExistsMessage,
@@ -27,6 +27,9 @@ import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-file-page.ts';
 import FillFilePage from '../src/routes/fill-file/[id]/+page.svelte';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
+import { said, UNEXPECTED } from './said.ts';
+
+const FILE_FILL_TEXT = said(FILE_FILL_KEYS);
 
 // api-v1 v1.30 items 4–6, spec-file-request §3.3 and AC 2, 4, 5, 7.
 
@@ -120,7 +123,7 @@ describe('file request fill page', () => {
 		// drops an earlier pick (back to paste mode) and shows the error.
 		assert.equal(FILE_FILL_TEXT.notText, 'This file is too large or not text');
 		assert.deepEqual(pickOutcome('app.conf', 'a\r\nb'), { picked: { name: 'app.conf', text: 'a\r\nb' }, error: null });
-		assert.deepEqual(pickOutcome('photo.png', null), { picked: null, error: FILE_FILL_TEXT.notText });
+		assert.deepEqual(pickOutcome('photo.png', null), { picked: null, error: FILE_FILL_KEYS.notText });
 		// Clear file is paste mode with no error.
 		assert.deepEqual(NO_PICK, { picked: null, error: null });
 	});
@@ -355,7 +358,7 @@ describe('file request fill page', () => {
 		installFetch(() => envelope({ unexpected: true }));
 		const odd = data(await load(fillEvent() as never));
 		assert.equal(odd.view, 'error');
-		assert.equal(odd.message, FILE_FILL_TEXT.unexpected);
+		assert.equal(odd.message, UNEXPECTED);
 	});
 
 	test('a file that exists by now hides the form and keeps Decline, which still posts no content', async () => {

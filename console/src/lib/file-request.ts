@@ -6,6 +6,7 @@
  */
 import type { SubmitFunction } from '@sveltejs/kit';
 import { FILL_TEXT } from '$lib/fill-request';
+import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, isRequestState, UUID, type RequestState } from '$lib/request-shape';
 
 /** The v1.9 managed file name rule. */
@@ -33,10 +34,10 @@ export type FileFillRequest = {
 
 export const FILE_FILL_TEXT = {
 	...FILL_TEXT,
-	noContent: 'Paste the file content, or choose a file.',
-	notText: 'This file is too large or not text',
-	safety: 'The file goes straight to Deploybot. A secret file is stored encrypted. The agent never sees the content.'
-} as const;
+	noContent: 'filereq_no_content',
+	notText: 'filereq_not_text',
+	safety: 'filereq_safety'
+} as const satisfies Record<string, TextKey>;
 
 /** The id rule is every request type's (43 characters of base64url). */
 export const isFileRequestId = isRequestId;
@@ -69,8 +70,8 @@ export function byteLength(value: string): number {
  * request's own flag. The API checks the rules again and never echoes the content.
  */
 export function fileFillBody(content: string, secret: string): { ok: true; body: { content: string; secret?: boolean } } | { ok: false; message: string } {
-	if (content === '') return { ok: false, message: FILE_FILL_TEXT.noContent };
-	if (content.includes('\0') || byteLength(content) > FILE_MAX_BYTES) return { ok: false, message: FILE_FILL_TEXT.notText };
+	if (content === '') return { ok: false, message: t(FILE_FILL_TEXT.noContent) };
+	if (content.includes('\0') || byteLength(content) > FILE_MAX_BYTES) return { ok: false, message: t(FILE_FILL_TEXT.notText) };
 	if (secret === '1') return { ok: true, body: { content, secret: true } };
 	if (secret === '0') return { ok: true, body: { content, secret: false } };
 	return { ok: true, body: { content } };
@@ -149,8 +150,8 @@ export function isFileExistsMessage(message: string): boolean {
 	return FILE_EXISTS.test(message);
 }
 
-/** A picked file (exact text) and the picker's error. Null `picked` is paste mode. */
-export type PickState = { picked: { name: string; text: string } | null; error: string | null };
+/** A picked file (exact text) and the text key of the picker's error. Null `picked` is paste mode. */
+export type PickState = { picked: { name: string; text: string } | null; error: TextKey | null };
 
 /** Paste mode, no error: the start, and after Clear file. */
 export const NO_PICK: PickState = { picked: null, error: null };

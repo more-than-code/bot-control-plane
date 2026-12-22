@@ -13,8 +13,9 @@ import orgpage from './zh-CN/orgpage';
 import project from './zh-CN/project';
 import readiness from './zh-CN/readiness';
 import rules from './zh-CN/rules';
+import smallpages from './zh-CN/smallpages';
 import shell from './zh-CN/shell';
 import toasts from './zh-CN/toasts';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
-export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
