@@ -10,7 +10,7 @@ import {
 	flightFocusReturn,
 	flightFocusTarget
 } from '../src/lib/catalog-flight.ts';
-import { COPY_FAILED_NOTE, COPY_FAILURE_MS, shownDigestFailure } from '../src/lib/copy-failure.ts';
+import { COPY_FAILURE_MS, shownDigestFailure } from '../src/lib/copy-failure.ts';
 import CatalogRunForm from '../src/routes/projects/[id]/CatalogRunForm.svelte';
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
@@ -171,10 +171,9 @@ test('an icon-only copy failure shows the digest below the name line and then cl
 	const failureAt = services.indexOf('{digestFailure.value}');
 	assert.ok(lineAt > 0 && failureAt > lineEnd);
 	assert.match(services, /class="font-mono text-sm break-all select-text"/);
-	assert.match(services, /\{COPY_FAILED_NOTE\}/);
+	assert.match(services, /\{t\('common_copy_failed'\)\}/);
 	assert.match(services, /digestFailure = copied \? null : \{ value, failedAt: Date\.now\(\) \}/);
 	assert.match(services, /shownDigestFailure\(failure\.value, failure\.failedAt, Date\.now\(\)\)/);
-	assert.equal(COPY_FAILED_NOTE, 'Copy failed. Select the text and copy it manually.');
 });
 
 test('the service label uses a definite max width and its tooltip carries the container name', () => {

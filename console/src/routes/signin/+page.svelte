@@ -4,6 +4,9 @@
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
+	import { LanguageSwitch } from '@more-than-code/product-kit-web/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { i18n, t, textParts } from '$lib/i18n';
 	import { SITE_URL } from '$lib/site-url';
 
 	let { data, form } = $props();
@@ -14,18 +17,18 @@
 </script>
 
 <svelte:head>
-	<title>Sign in · Deploybot</title>
+	<title>{t('auth_sign_in')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Sign in" />
+<PageHeader title={t('auth_sign_in')} />
 {#if form?.message}
-	<Notice tone="error">{form.message}</Notice>
+	<Notice tone="error"><MessageText text={form.message} /></Notice>
 {/if}
 <form method="POST" class="mt-4" use:enhance>
 	<Input type="hidden" name="next" value={next} />
-	<Button type="submit">Sign in with Google</Button>
+	<Button type="submit">{t('auth_sign_in_google')}</Button>
 </form>
 <p class="text-muted-foreground mt-4 text-sm">
-	By continuing you agree to the <a class={legalLink} href="{SITE_URL}/terms">Terms of Service</a> and
-	acknowledge the <a class={legalLink} href="{SITE_URL}/privacy">Privacy Policy</a>.
+	{#each textParts('auth_legal') as part, index (index)}{#if part.name === 'terms'}<a class={legalLink} href="{SITE_URL}/terms">{t('auth_terms')}</a>{:else if part.name}<a class={legalLink} href="{SITE_URL}/privacy">{t('auth_privacy')}</a>{:else}{part.text}{/if}{/each}
 </p>
+<div class="mt-4"><LanguageSwitch {i18n} /></div>

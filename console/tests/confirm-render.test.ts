@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { render } from 'svelte/server';
 import ConfirmForm from '../src/lib/components/ConfirmForm.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
-import { confirmIsDestructive, confirmSubmitDisabled, typeToConfirmMatches } from '../src/lib/confirm.ts';
+import { confirmSubmitDisabled, typeToConfirmMatches } from '../src/lib/confirm.ts';
 import { readFileSync } from 'node:fs';
 import { PROJECT } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -156,10 +156,6 @@ test('settings delete does not submit the project name', () => {
 });
 
 test('Make secret confirms with the default button; Delete, Remove and Revoke stay destructive', () => {
-	for (const label of ['Delete', 'Delete DB_URL', 'Delete project', 'Remove', 'Revoke', 'Revoke credential']) {
-		assert.equal(confirmIsDestructive(label), true, label);
-	}
-	assert.equal(confirmIsDestructive('Make secret'), false);
 	setPageUrl('http://console.example/projects/1?tab=settings');
 	const submitOf = (destructive: boolean | undefined) => {
 		const body = decode(
@@ -181,17 +177,19 @@ test('Make secret confirms with the default button; Delete, Remove and Revoke st
 		assert.match(red, /bg-destructive\/10/);
 		assert.match(red, /--destructive-tint-foreground/);
 	}
-	// ConfirmAction derives it from its label and passes it to the form.
+	// Every caller says its style and icon: a label is a translated text, so nothing is read from its words.
 	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
-	// The label picks the style unless a caller says so (Turn off edge, api-v1 v1.35, is destructive without the word).
-	assert.match(action, /const destructive = \$derived\(destructiveStyle \?\? confirmIsDestructive\(label\)\);/);
+	assert.match(action, /\n\t\ticon: Component;/);
+	assert.match(action, /\n\t\tdestructive: boolean;/);
 	assert.match(action, /<ConfirmForm [^>]*\{destructive\}/);
 	// The Make secret row action's label is the fixed "Make secret"; key Delete is "Delete {key}".
 	const table = readFileSync(new URL('../src/routes/projects/[id]/EnvSetTable.svelte', import.meta.url), 'utf8');
 	const makeSecret = table.match(/<ConfirmAction\s+id=\{domId\('make-secret', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
 	assert.match(makeSecret, /\slabel="Make secret"\s/);
+	assert.match(makeSecret, /\sdestructive=\{false\}\s/);
 	const keyDelete = table.match(/<ConfirmAction\s+id=\{domId\('delete', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
 	assert.match(keyDelete, /\slabel="Delete \{item\.key\}"\s/);
+	assert.match(keyDelete, /\sdestructive\s/);
 });
 
 test('the confirm button is off while its post runs and can say so (DD 6201)', () => {

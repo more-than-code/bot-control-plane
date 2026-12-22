@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { createDraftFollower } from '$lib/draft-field';
 	import { untrack } from 'svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
@@ -77,6 +78,8 @@
 				action={actionUrlFrom(page.url, 'deleteOrg')}
 				label="Delete organization"
 				confirmLabel="Delete organization"
+				icon={Trash2}
+				destructive
 				message="Delete {org.name}? This revokes every host's credential and deletes every project in it."
 				typeToConfirm={{ name: 'confirm', expected: org.name, label: `Type ${org.name} to confirm` }}
 			/>

@@ -8,6 +8,7 @@
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
 	import { headerNav, mobileOrgItems, orgTriggerName, projectTriggerName, type NavOrg, type NavProject } from '$lib/header-nav';
+	import { t } from '$lib/i18n';
 	import { BottomSheet as PhoneSheet } from '@more-than-code/product-kit-web/bottom-sheet';
 	import { phone, SHEET_HEADING, SHEET_RULE, SHEET_ROW } from '@more-than-code/product-kit-web';
 	import { cn } from '$lib/utils';
@@ -88,13 +89,13 @@
 				<a href={org.href} aria-current={org.current ? 'page' : undefined} {...props}>
 					<Check aria-hidden="true" class={cn('size-4', org.current ? '' : 'invisible')} />
 					<span class="min-w-0 truncate">{org.name}</span>
-					{#if org.current}<span class="sr-only"> (current)</span>{/if}
+					{#if org.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>
 	{/each}
 	<!-- spec-new-org: any signed-in user; offered wherever these org items render (and always on /projects). -->
-	<DropdownMenu.Item onSelect={() => newOrg(from)}><Plus class="size-4" />New organization</DropdownMenu.Item>
+	<DropdownMenu.Item onSelect={() => newOrg(from)}><Plus class="size-4" />{t('shell_new_org')}</DropdownMenu.Item>
 	{#if nav.orgs.length > 0}
 		<DropdownMenu.Separator />
 	{/if}
@@ -107,7 +108,7 @@
 	{/if}
 	<DropdownMenu.Item>
 		{#snippet child({ props })}
-			<a href="/projects" {...props}>All projects</a>
+			<a href="/projects" {...props}>{t('shell_all_projects')}</a>
 		{/snippet}
 	</DropdownMenu.Item>
 {/snippet}
@@ -119,16 +120,16 @@
 				<a href={project.href} aria-current={project.current ? 'page' : undefined} {...props}>
 					<Check aria-hidden="true" class={cn('size-4', project.current ? '' : 'invisible')} />
 					<span class="min-w-0 truncate">{project.name}</span>
-					{#if project.current}<span class="sr-only"> (current)</span>{/if}
+					{#if project.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>
 	{:else}
-		<DropdownMenu.Label>No projects here yet.</DropdownMenu.Label>
+		<DropdownMenu.Label>{t('shell_no_projects')}</DropdownMenu.Label>
 	{/each}
 	{#if nav.canCreateProject}
 		<DropdownMenu.Separator />
-		<DropdownMenu.Item onSelect={() => newProject(from)}><Plus class="size-4" />New project</DropdownMenu.Item>
+		<DropdownMenu.Item onSelect={() => newProject(from)}><Plus class="size-4" />{t('shell_new_project')}</DropdownMenu.Item>
 	{/if}
 {/snippet}
 
@@ -137,11 +138,11 @@
 	<a href={item.href} aria-current={item.current ? 'page' : undefined} class={SHEET_ROW} onclick={() => (sheetOpen = false)}>
 		<Check aria-hidden="true" class={cn('size-5 shrink-0', item.current ? 'text-primary' : 'invisible')} />
 		<span class={cn('min-w-0 break-words', item.current && 'font-medium')}>{item.name}</span>
-		{#if item.current}<span class="sr-only"> (current)</span>{/if}
+		{#if item.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 	</a>
 {/snippet}
 
-<nav class="flex min-w-0 items-center gap-1" aria-label="Organization and project">
+<nav class="flex min-w-0 items-center gap-1" aria-label={t('shell_nav')}>
 	{#if nav.org}
 		{@render slash('hidden sm:inline')}
 		{#if nav.org.menu}
@@ -157,7 +158,7 @@
 		{:else}
 			<!-- A project-only member: the org's name, with no menu and no link (they cannot open the org page). -->
 			<span data-org-text class="hidden max-w-48 min-w-0 truncate px-2 text-sm sm:inline">
-				<span class="sr-only">Organization:</span>
+				<span class="sr-only">{t('shell_org_prefix')}</span>
 				{nav.org.name}
 			</span>
 		{/if}
@@ -177,7 +178,7 @@
 	</DropdownMenu.Root>
 	<PhoneSheet
 		bind:open={sheetOpen}
-		title="Switch project"
+		title={t('shell_switch_project')}
 		triggerId={PROJECT_MOBILE_ID}
 		triggerClass={mobileTrigger}
 		triggerLabel={projectTriggerName(nav.projectLabel)}
@@ -188,29 +189,29 @@
 			<ChevronDown class="size-4" />
 		{/snippet}
 		<div role="group" aria-labelledby="switch-projects" data-sheet-group="projects" class="flex flex-col">
-			<p id="switch-projects" class={SHEET_HEADING}>{nav.org ? `Projects in ${nav.org.name}` : 'Projects'}</p>
+			<p id="switch-projects" class={SHEET_HEADING}>{nav.org ? t('shell_projects_in', { org: nav.org.name }) : t('shell_projects')}</p>
 			{#each nav.projects as project (project.id)}
 				{@render place(project)}
 			{:else}
-				<p class="text-muted-foreground px-3 py-2">No projects here yet.</p>
+				<p class="text-muted-foreground px-3 py-2">{t('shell_no_projects')}</p>
 			{/each}
 			{#if nav.canCreateProject}
 				<button type="button" class={SHEET_ROW} onclick={() => fromSheet(() => newProject(PROJECT_MOBILE_ID))}>
-					<Plus class="size-5 shrink-0" />New project
+					<Plus class="size-5 shrink-0" />{t('shell_new_project')}
 				</button>
 			{/if}
-			<a href="/projects" class={SHEET_ROW} onclick={() => (sheetOpen = false)}><span class="size-5 shrink-0"></span>All projects</a>
+			<a href="/projects" class={SHEET_ROW} onclick={() => (sheetOpen = false)}><span class="size-5 shrink-0"></span>{t('shell_all_projects')}</a>
 		</div>
 		{#if mobileOrgItems(nav)}
 			<div class={SHEET_RULE}></div>
 			<div role="group" aria-labelledby="switch-orgs" data-sheet-group="orgs" class="flex flex-col">
-				<p id="switch-orgs" class={SHEET_HEADING}>Organizations</p>
+				<p id="switch-orgs" class={SHEET_HEADING}>{t('shell_organizations')}</p>
 				{#each nav.orgs as org (org.id)}
 					{@render place(org)}
 				{/each}
 				<!-- spec-new-org: offered wherever the org items render. -->
 				<button type="button" class={SHEET_ROW} onclick={() => fromSheet(() => newOrg(PROJECT_MOBILE_ID))}>
-					<Plus class="size-5 shrink-0" />New organization
+					<Plus class="size-5 shrink-0" />{t('shell_new_org')}
 				</button>
 				{#if nav.orgPage}
 					<a href={nav.orgPage.href} class={SHEET_ROW} onclick={() => (sheetOpen = false)}

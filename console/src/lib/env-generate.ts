@@ -4,17 +4,18 @@
  * and drops it on close.
  */
 
+import { t } from './i18n';
+
 export const GENERATE_KINDS = ['password', 'hex', 'base64url'] as const;
 export type GenerateKind = (typeof GENERATE_KINDS)[number];
 
 /** Length of a generated password (api-v1 v1.27 item 1: 16–64, the console always sends this). */
 export const PASSWORD_LENGTH = 32;
 
-export const GENERATE_LABELS: Record<GenerateKind, string> = {
-	password: `Password, ${PASSWORD_LENGTH} characters`,
-	hex: 'Hex, 64 characters',
-	base64url: 'Base64url, 43 characters'
-};
+/** The kind in words: "Password, 32 characters". */
+export function generateLabel(kind: GenerateKind, passwordLength: number = PASSWORD_LENGTH): string {
+	return kind === 'password' ? t('value_password', { length: passwordLength }) : t(`value_${kind}`);
+}
 
 export function isGenerateKind(value: string): value is GenerateKind {
 	return (GENERATE_KINDS as readonly string[]).includes(value);

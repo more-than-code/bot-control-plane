@@ -1,4 +1,6 @@
 <script lang="ts">
+	import UserMinus from '@lucide/svelte/icons/user-minus';
+	import Ban from '@lucide/svelte/icons/ban';
 	import { ORG_ERROR_ID } from '$lib/org-view';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
@@ -190,6 +192,8 @@
 							action={actionUrlFrom(page.url, 'removeMember')}
 							label="Remove"
 							confirmLabel={self ? 'Leave organization' : 'Remove'}
+							icon={self ? Ban : UserMinus}
+							destructive
 							message={self ? 'Leave this organization? Projects you are a member of keep your project role.' : `Remove ${member.email} from this organization? Their project roles stay.`}
 							hidden={[{ name: 'user_id', value: member.user_id }]}
 							rowLabel={self ? 'Leave organization' : `Remove ${member.email}`}
@@ -231,6 +235,8 @@
 							action={actionUrlFrom(page.url, 'transfer')}
 							label="Transfer ownership"
 							confirmLabel="Transfer ownership"
+							icon={Ban}
+							destructive={false}
 							message="Make {ownerName} the owner? You become an admin."
 							hidden={[{ name: 'user_id', value: ownerId }]}
 							disabled={ownerId === ''}

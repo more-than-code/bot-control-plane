@@ -277,7 +277,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.ok(updateAt > 0);
 		assert.match(save.slice(updateAt), /await update\(\);[\s\S]*?const free = [^\n]*\n\s*if \(edit\?\.key === item\.key\) \{\s*edit = null;/);
 		assert.match(save.slice(updateAt), /await tick\(\);\s*if \(free\) focusById\(focusAfterEditSave\(set\.name, set\.keys\.map\(\(row\) => row\.key\), item\.key\)\)/);
-		assert.match(save, /statusNote = `Saved \$\{item\.key\}\.`/);
+		assert.match(save, /say\(`Saved \$\{item\.key\}\.`\)/);
 		assert.equal(focusAfterEditSave('app', ['API_TOKEN', 'DB_URL'], 'DB_URL'), 'env-edit-app-DB_URL');
 		assert.equal(focusAfterEditSave('app', ['API_TOKEN'], 'DB_URL'), 'env-status-app');
 	});
@@ -364,7 +364,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.equal(html.includes(RETYPE_VALUE), false);
 		// The table cancels the submit before putEnvKey is called and keeps the row in edit state.
 		const table = source('EnvSetTable.svelte');
-		const guard = table.slice(table.indexOf('function saveEdit'), table.indexOf("statusNote = '';", table.indexOf('function saveEdit')));
+		const guard = table.slice(table.indexOf('function saveEdit'), table.indexOf("say('');", table.indexOf('function saveEdit')));
 		assert.match(guard, /secretEditRefusal\(item, String\(formData\.get\('value'\) \?\? ''\)\)/);
 		assert.match(guard, /cancel\(\);\s*void showRowError\(item\.key, refused, false\)/);
 	});
@@ -482,7 +482,8 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 		assert.match(keyDelete, /failureFocusId="settings-error"/);
 		assert.match(table, /<CopyButton value=\{item\.value \?\? ''\} label="Copy \{item\.key\}" tip="Copy \{item\.key\}" iconOnly onResult=\{copyResult\} \/>/);
 		// Copied shows on the kit CopyButton itself; a failure goes to the status line.
-		assert.match(table, /function copyResult\(copied: boolean\) \{\s*if \(!copied\) statusNote = COPY_FAILED_NOTE;/);
+		assert.match(table, /function copyResult\(copied: boolean\) \{\s*copyFailed = !copied;/);
+		assert.match(table, /shownNote = \$derived\(copyFailed \? t\('common_copy_failed'\) : statusNote\)/);
 	});
 
 	test('a plain value wraps at spaces and hyphens before breaking a token', () => {
@@ -498,7 +499,7 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 		const table = source('EnvSetTable.svelte');
 		assert.match(table, /aria-label="Edit \{item\.key\} in \{set\.name\} \(\{item\.is_secret \? 'secret' : 'plain'\}\)"/);
 		// Inline save, add, make secret, key delete and set delete each call onAction.
-		assert.match(table, /statusNote = '';\s*onAction\(\);\s*return async/);
+		assert.match(table, /say\(''\);\s*onAction\(\);\s*return async/);
 		assert.match(table, /onAdded=\{\(key\) => \{\s*onAction\(\);/);
 		assert.match(table, /async function afterMakeSecret\(form: FormData\) \{\s*onAction\(\);/);
 		assert.equal(table.match(/onSuccess=\{onAction\}/g)?.length, 2);

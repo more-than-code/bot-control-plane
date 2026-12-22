@@ -2,7 +2,8 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as ToggleGroup from '@more-than-code/product-kit-web/toggle-group';
-	import { GENERATE_KINDS, GENERATE_LABELS, isGenerateKind, type GenerateKind } from '$lib/env-generate';
+	import { GENERATE_KINDS, generateLabel, isGenerateKind, type GenerateKind } from '$lib/env-generate';
+	import { t } from '$lib/i18n';
 
 	/**
 	 * Type a value or Generate one (api-v1 v1.27 item 1): the source toggle and, for Generate, the kind
@@ -14,7 +15,7 @@
 		kind,
 		onSource,
 		onKind,
-		typeLabel = 'Type a value',
+		typeLabel,
 		generateDisabled = false,
 		generateDescribedBy,
 		kindAdvanced = false,
@@ -35,11 +36,11 @@
 		passwordLength?: number;
 	} = $props();
 
-	const chosenLabel = $derived(kind === 'password' && passwordLength != null ? `Password, ${passwordLength} characters` : GENERATE_LABELS[kind]);
+	const chosenLabel = $derived(generateLabel(kind, passwordLength));
 </script>
 
 <div class="grid gap-1.5">
-	<span id={idOf('source-label')} class="text-sm font-medium">Value</span>
+	<span id={idOf('source-label')} class="text-sm font-medium">{t('value_label')}</span>
 	<ToggleGroup.Root
 		type="single"
 		variant="outline"
@@ -54,14 +55,14 @@
 			}
 		}
 	>
-		<ToggleGroup.Item value="value" id={idOf('source-value')}>{typeLabel}</ToggleGroup.Item>
+		<ToggleGroup.Item value="value" id={idOf('source-value')}>{typeLabel ?? t('value_type')}</ToggleGroup.Item>
 		<ToggleGroup.Item value="generate" id={idOf('source-generate')} disabled={generateDisabled} aria-describedby={generateDescribedBy}>
-			Generate
+			{t('value_generate')}
 		</ToggleGroup.Item>
 	</ToggleGroup.Root>
 </div>
 {#snippet kindSelect()}
-	<Label for={idOf('kind')}>Kind</Label>
+	<Label for={idOf('kind')}>{t('value_kind')}</Label>
 	<Select.Root
 		type="single"
 		value={kind}
@@ -70,11 +71,11 @@
 		}}
 	>
 		<Select.Trigger id={idOf('kind')} class="w-full sm:w-64">
-			<Select.Value>{GENERATE_LABELS[kind]}</Select.Value>
+			<Select.Value>{generateLabel(kind)}</Select.Value>
 		</Select.Trigger>
 		<Select.Content>
 			{#each GENERATE_KINDS as item (item)}
-				<Select.Item value={item} label={GENERATE_LABELS[item]}>{GENERATE_LABELS[item]}</Select.Item>
+				<Select.Item value={item} label={generateLabel(item)}>{generateLabel(item)}</Select.Item>
 			{/each}
 		</Select.Content>
 	</Select.Root>
@@ -84,12 +85,12 @@
 		{#if kindAdvanced}
 			<p class="text-sm" data-generate-kind>{chosenLabel}</p>
 			<details class="grid gap-1.5">
-				<summary class="text-muted-foreground cursor-pointer text-sm">Other kinds</summary>
+				<summary class="text-muted-foreground cursor-pointer text-sm">{t('value_other_kinds')}</summary>
 				<div class="mt-2 grid gap-1.5">{@render kindSelect()}</div>
 			</details>
 		{:else}
 			{@render kindSelect()}
 		{/if}
-		<p class="text-muted-foreground text-sm">Deploybot makes the value. You see it once after saving.</p>
+		<p class="text-muted-foreground text-sm">{t('value_generate_help')}</p>
 	</div>
 {/if}

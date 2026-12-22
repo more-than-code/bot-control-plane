@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { enhance } from '$lib/forms';
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -14,7 +15,7 @@
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { EnvSet, EnvSetKey } from '$lib/api-types';
-	import { COPY_FAILED_NOTE } from '$lib/copy-failure';
+	import { t } from '$lib/i18n';
 	import { envKeyLink, envLinkNote, envRowActions } from '$lib/env-generate';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
@@ -81,15 +82,23 @@
 	// The row's trigger is gone by now (the row reloaded as secret), so the table moves focus.
 	async function afterMakeSecret(form: FormData) {
 		onAction();
-		statusNote = madeSecretNote(String(form.get('keys')));
+		say(madeSecretNote(String(form.get('keys'))));
 		await tick();
 		document.getElementById(domId('status'))?.focus();
 	}
 
-	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line.
+	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line, in place of
+	// `statusNote`, until a copy works or something else is said.
+	let copyFailed = $state(false);
+	const shownNote = $derived(copyFailed ? t('common_copy_failed') : statusNote);
+
+	function say(note: string) {
+		copyFailed = false;
+		statusNote = note;
+	}
+
 	function copyResult(copied: boolean) {
-		if (!copied) statusNote = COPY_FAILED_NOTE;
-		else if (statusNote === COPY_FAILED_NOTE) statusNote = '';
+		copyFailed = !copied;
 	}
 
 	// The key whose saved value the Show value dialog shows after a passkey check (api-v1 v1.81), or null.
@@ -224,7 +233,7 @@
 				void showRowError(item.key, refused, false);
 				return;
 			}
-			statusNote = '';
+			say('');
 			onAction();
 			return async ({ update, result }: { update: () => Promise<void>; result: { type: string; data?: unknown } }) => {
 				const input = document.getElementById(domId('value', item.key));
@@ -239,7 +248,7 @@
 					await update();
 					return;
 				}
-				statusNote = `Saved ${item.key}.`;
+				say(`Saved ${item.key}.`);
 				// Leave edit state only once the reloaded value is there, so the old one does not flash.
 				const savedRow = formElement.closest('tr');
 				await update();
@@ -266,7 +275,7 @@
 			aria-controls={tableId}
 			onclick={() => {
 				panel = toggleEnvSet(panel);
-				statusNote = '';
+				say('');
 			}}
 		>
 			{#if panel.open}
@@ -288,13 +297,13 @@
 				{mergeError}
 				onAdded={(key) => {
 					onAction();
-					statusNote = `Added ${key}.`;
+					say(`Added ${key}.`);
 					panel = { ...panel, open: true };
 				}}
 				onGenerated={showOnce}
 				onMerged={() => {
 					onAction();
-					statusNote = savedVariablesNote(set.name);
+					say(savedVariablesNote(set.name));
 					panel = { ...panel, open: true };
 				}}
 			/>
@@ -304,6 +313,8 @@
 				label="Delete"
 				triggerLabel="Delete env set {set.name}"
 				confirmLabel="Delete"
+				icon={Trash2}
+				destructive
 				message="Delete env set {set.name}?"
 				onSuccess={onAction}
 				closeOnFailure
@@ -312,7 +323,7 @@
 			/>
 		</div>
 	</div>
-	<p id={domId('status')} role="status" tabindex="-1" class={statusNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{statusNote}</p>
+	<p id={domId('status')} role="status" tabindex="-1" class={shownNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{shownNote}</p>
 	{#snippet linkMessage()}
 		{#if linkNote}
 			<div id={domId('link')} tabindex="-1" class={['max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring', linkRow !== null && 'mt-1.5']} data-env-link>
@@ -408,6 +419,7 @@
 								rowLabel="Make {item.key} secret"
 								icon={Lock}
 								confirmLabel="Make secret"
+								destructive={false}
 								message="Make {item.key} secret? {MAKE_SECRET_MESSAGE}"
 								messageClass="max-w-full min-w-0 break-words"
 								closeOnFailure
@@ -425,6 +437,8 @@
 							label="Delete {item.key}"
 							rowLabel="Delete {item.key}"
 							confirmLabel="Delete"
+							icon={Trash2}
+							destructive
 							message="Delete {item.key} from {set.name}?"
 							onSuccess={onAction}
 							closeOnFailure

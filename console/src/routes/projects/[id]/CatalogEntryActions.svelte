@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	/** A catalog entry's Actions cell (the kit table's cell snippet): Deploy, Edit and the ⋯ menu, with their dialogs. */
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
@@ -240,6 +241,8 @@
 			action={actionUrlFrom(page.url, 'catalogDelete')}
 			label="Delete"
 			confirmLabel="Delete"
+			icon={Trash2}
+			destructive
 			message={entry.kind === 'image'
 				? `Delete ${entry.name}? Its containers keep running on their hosts.`
 				: `Delete ${entry.name}? Running units are not stopped.`}

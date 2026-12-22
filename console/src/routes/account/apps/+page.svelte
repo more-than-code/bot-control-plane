@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Ban from '@lucide/svelte/icons/ban';
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
@@ -60,6 +61,8 @@
 					action={actionUrlFrom(page.url, 'revoke')}
 					label="Revoke"
 					confirmLabel="Revoke"
+					icon={Ban}
+					destructive
 					message="Revoke {grant.client_name}?"
 					hidden={[{ name: 'grant_id', value: grant.id }]}
 					rowLabel="Revoke {grant.client_name}"

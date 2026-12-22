@@ -736,7 +736,7 @@ test('the copy row editor calls the health-check functions', () => {
 		['lib/project-page.ts', 'probeRequestBody('],
 		['lib/project-page.ts', 'fieldForHealthMessage('],
 		['routes/projects/[id]/CatalogCopyRow.svelte', 'canEditHealthChecks('],
-		['lib/success-toast.ts', 'toast.success(SAVED_HEALTH_CHECKS)'],
+		['lib/success-toast.ts', 'toast.success(t(\'toast_saved_health\'))'],
 		['routes/projects/[id]/CatalogCopyRow.svelte', '{#if renameAllowed}']
 	];
 	for (const [file, needle] of anchors) {

@@ -1,13 +1,9 @@
 <script lang="ts">
-	import Ban from '@lucide/svelte/icons/ban';
-	import ShieldOff from '@lucide/svelte/icons/shield-off';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import UserMinus from '@lucide/svelte/icons/user-minus';
 	import { tick, untrack, type Component } from 'svelte';
 	import ConfirmForm from '$lib/components/ConfirmForm.svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
-	import { confirmIsDestructive } from '$lib/confirm';
 	import { confirmSettle, focusFallbackAfterClose } from '$lib/dialog-open';
+	import { t } from '$lib/i18n';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 
@@ -29,14 +25,14 @@
 		disabled = false,
 		closeOnFailure = false,
 		messageClass = '',
-		icon = null,
+		icon: Icon,
 		failureFocusId = null,
 		onSuccess,
 		openRequest = 0,
 		fallbackFocusId = null,
 		showTrigger = true,
 		triggerLabel = null,
-		destructive: destructiveStyle = null,
+		destructive,
 		onSubmitting,
 		pendingLabel = null
 	}: {
@@ -55,8 +51,8 @@
 		/** A failure closes the dialog instead of leaving it open over the page. */
 		closeOnFailure?: boolean;
 		messageClass?: string;
-		/** Trigger icon. Defaults to one picked from the label. */
-		icon?: Component | null;
+		/** Trigger icon. */
+		icon: Component;
 		/** With `closeOnFailure`: focus and scroll to this notice after a failure. */
 		failureFocusId?: string | null;
 		/**
@@ -72,8 +68,8 @@
 		showTrigger?: boolean;
 		/** The text trigger's accessible name when `label` alone is ambiguous (it should start with `label`). */
 		triggerLabel?: string | null;
-		/** The destructive style when the label alone does not say so (Turn off edge). Null: picked from the label. */
-		destructive?: boolean | null;
+		/** The destructive style: anything that deletes, removes, revokes or turns something off. */
+		destructive: boolean;
 		/** True while the confirmed post runs, then false: lets the caller show progress outside the dialog. */
 		onSubmitting?: (active: boolean) => void;
 		/** The confirm button's text while the post runs. */
@@ -126,17 +122,6 @@
 		focusNoticeOnClose = false;
 		if (focusNotice()) event.preventDefault();
 	}
-
-	const destructive = $derived(destructiveStyle ?? confirmIsDestructive(label));
-
-	function rowIcon(text: string): Component {
-		if (/credential/i.test(text)) return ShieldOff;
-		if (/remove/i.test(text)) return UserMinus;
-		if (/delete/i.test(text)) return Trash2;
-		return Ban;
-	}
-
-	const Icon = $derived(icon ?? rowIcon(rowLabel ?? label));
 </script>
 
 <AlertDialog.Root bind:open>
@@ -167,7 +152,7 @@
 		</AlertDialog.Header>
 		<ConfirmForm {id} {action} {confirmLabel} {destructive} {hidden} {typeToConfirm} bind:typed onSettled={settle} {onSubmitting} {pendingLabel}>
 			{#snippet cancel()}
-				<AlertDialog.Cancel type="button">Cancel</AlertDialog.Cancel>
+				<AlertDialog.Cancel type="button">{t('common_cancel')}</AlertDialog.Cancel>
 			{/snippet}
 		</ConfirmForm>
 	</AlertDialog.Content>

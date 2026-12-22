@@ -8,8 +8,6 @@ import { apiCall, ApiError } from './api';
 import { parseNotificationList } from './notification-shape';
 import { BELL_POLL_MS, NOTIFICATIONS_PATH, NOTIFICATIONS_READ_PATH, needActionCount, readBody } from './notifications';
 
-export const MARK_ERROR = 'Could not mark as read.';
-
 export type BellState = {
 	/** The last list that loaded; kept when a later refresh fails. Null until the first one loads. */
 	list: NotificationList | null;

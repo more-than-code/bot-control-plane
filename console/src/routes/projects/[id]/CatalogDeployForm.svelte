@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UserMinus from '@lucide/svelte/icons/user-minus';
 	import { randomUuid } from '$lib/uuid';
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
@@ -810,6 +811,8 @@
 						action={removeAction}
 						label="Remove"
 						confirmLabel="Remove"
+						icon={UserMinus}
+						destructive
 						disabled={containerBlocked || busy}
 						message="Remove {entry.name} from {hostLabel}?"
 						hidden={[

@@ -5,7 +5,8 @@
 	import type { ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CutText from '$lib/components/CutText.svelte';
-	import { COPY_FAILED_NOTE, COPY_FAILURE_MS, shownDigestFailure } from '$lib/copy-failure';
+	import { t } from '$lib/i18n';
+	import { COPY_FAILURE_MS, shownDigestFailure } from '$lib/copy-failure';
 	import { copyText } from '@more-than-code/product-kit-web/copy-button';
 	import { canEditHealthChecks } from '$lib/health-checks';
 	import { serviceDomId } from '$lib/host-view';
@@ -237,7 +238,7 @@
 		{#if digestFailure}
 			<div class="mt-1 grid gap-1">
 				<p class="font-mono text-sm break-all select-text">{digestFailure.value}</p>
-				<p class="text-muted-foreground text-sm" role="status">{COPY_FAILED_NOTE}</p>
+				<p class="text-muted-foreground text-sm" role="status">{t('common_copy_failed')}</p>
 			</div>
 		{/if}
 	</td>

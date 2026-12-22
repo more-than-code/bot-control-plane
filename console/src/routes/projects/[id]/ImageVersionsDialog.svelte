@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
 	import { postAction } from '$lib/forms';
 	import { goto } from '$app/navigation';
@@ -120,6 +121,8 @@
 				action={deleteAction}
 				label="Delete"
 				confirmLabel="Delete version"
+				icon={Trash2}
+				destructive
 				rowLabel="Delete version {shortDigest(version.digest)}"
 				message={deleteMessage(version)}
 				messageClass="wrap-anywhere"

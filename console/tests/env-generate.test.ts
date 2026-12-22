@@ -7,7 +7,7 @@ import type { EnvSet, HostPrograms } from '../src/lib/api-types.ts';
 import { imageEnvHashNote } from '../src/lib/catalog.ts';
 import {
 	GENERATE_KINDS,
-	GENERATE_LABELS,
+	generateLabel,
 	PASSWORD_LENGTH,
 	REVEAL_CLOSED,
 	REVEAL_ONCE_NOTE,
@@ -69,7 +69,7 @@ describe('generate for a new key (api-v1 v1.27 item 1)', () => {
 
 	test('request bodies: password sends PASSWORD_LENGTH, hex and base64url send the kind only, always secret', () => {
 		assert.equal(PASSWORD_LENGTH, 32);
-		assert.equal(GENERATE_LABELS.password, `Password, ${PASSWORD_LENGTH} characters`);
+		assert.deepEqual(GENERATE_KINDS.map((kind) => generateLabel(kind)), ['Password, 32 characters', 'Hex, 64 characters', 'Base64url, 43 characters']);
 		assert.deepEqual(generateRequestBody('password'), { generate: { kind: 'password', length: PASSWORD_LENGTH }, is_secret: true });
 		assert.deepEqual(generateRequestBody('hex'), { generate: { kind: 'hex' }, is_secret: true });
 		assert.deepEqual(generateRequestBody('base64url'), { generate: { kind: 'base64url' }, is_secret: true });
@@ -136,7 +136,7 @@ describe('generate for a new key (api-v1 v1.27 item 1)', () => {
 		const fields = readFileSync(new URL('../src/lib/components/ValueSourceFields.svelte', import.meta.url), 'utf8');
 		// The pressed item cannot be unpressed (getter/setter bind ignores ''), and the select is labelled Kind.
 		assert.match(fields, /bind:value=\{\s*\(\) => source,/);
-		assert.match(fields, /<Label for=\{idOf\('kind'\)\}>Kind<\/Label>/);
+		assert.match(fields, /<Label for=\{idOf\('kind'\)\}>\{t\('value_kind'\)\}<\/Label>/);
 		// The value input is not rendered while generating, so nothing typed is posted.
 		assert.match(dialog, /\{#if !generating\}[^]*?id=\{id\('add-value'\)\}/);
 	});

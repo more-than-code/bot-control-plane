@@ -1,5 +1,6 @@
 import { isHttpError, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import type { AgentUpgrade } from '$lib/api-types';
+import { t } from '$lib/i18n';
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
 import { isRecord, parseAgentUpgrade } from '$lib/shape';
 
@@ -54,7 +55,7 @@ export type UpgradeRequest = { follow: true; upgradeId: string | null } | { foll
  * keeps its message and starts no poll.
  */
 export async function requestAgentUpgrade(event: RequestEvent, hostId: string, version: string): Promise<UpgradeRequest> {
-	if (!VERSION.test(version)) return { follow: false, message: 'The upgrade could not start.' };
+	if (!VERSION.test(version)) return { follow: false, message: t('upgrade_could_not_start') };
 	try {
 		const result = await startAgentUpgrade(event, hostId, version);
 		if (result.ok) return { follow: true, upgradeId: result.upgradeId };
@@ -62,7 +63,7 @@ export async function requestAgentUpgrade(event: RequestEvent, hostId: string, v
 		return { follow: false, message: result.message };
 	} catch (err) {
 		if (isRedirect(err)) return { signin: err.location };
-		return { follow: false, message: 'The upgrade could not start.' };
+		return { follow: false, message: t('upgrade_could_not_start') };
 	}
 }
 

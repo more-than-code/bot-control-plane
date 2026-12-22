@@ -69,6 +69,7 @@
 			action={catalogActionUrl(page.url, 'catalogRemove', row.project)}
 			label="Remove container"
 			confirmLabel="Remove {name}"
+			destructive
 			message={removeContainerMessage(row)}
 			messageClass="break-words"
 			icon={Trash2}

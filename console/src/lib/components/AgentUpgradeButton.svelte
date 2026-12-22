@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import { readNewestUpgrade, requestAgentUpgrade } from '$lib/actions/agent-upgrade';
 	import { browserEvent } from '$lib/browser-event';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import { toastAgentUpgraded } from '$lib/success-toast';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
@@ -106,17 +108,16 @@
 	}
 
 	const message = $derived(
-		`${hostName} downloads bot-agent ${latest} from GitHub, checks its signature, and restarts its agent${from ? ` (now ${from})` : ''}. ` +
-			'If the new agent does not connect, the host puts the old one back by itself. Containers and services keep running.'
+		from ? t('upgrade_confirm_from', { host: hostName, version: latest, from }) : t('upgrade_confirm', { host: hostName, version: latest })
 	);
 </script>
 
 {#if polling}
-	<span class="text-muted-foreground text-sm" role="status">Upgrading to {latest}…</span>
+	<span class="text-muted-foreground text-sm" role="status">{t('upgrade_running', { version: latest })}</span>
 {:else}
 	<AlertDialog.Root bind:open>
 		{#if compact}
-			<RowAction label={`Upgrade bot-agent on ${hostName}`} icon={CircleArrowUp}>
+			<RowAction label={t('upgrade_row', { host: hostName })} icon={CircleArrowUp}>
 				{#snippet trigger(props)}
 					<AlertDialog.Trigger {...props}>
 						<CircleArrowUp class="size-4" />
@@ -126,20 +127,20 @@
 		{:else}
 			<AlertDialog.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })}>
 				<CircleArrowUp class="size-4" />
-				Upgrade
+				{t('upgrade_action')}
 			</AlertDialog.Trigger>
 		{/if}
 		<AlertDialog.Content>
 			<AlertDialog.Header>
-				<AlertDialog.Title>Upgrade bot-agent on {hostName}?</AlertDialog.Title>
+				<AlertDialog.Title>{t('upgrade_title', { host: hostName })}</AlertDialog.Title>
 				<AlertDialog.Description>{message}</AlertDialog.Description>
 			</AlertDialog.Header>
 			{#if error}
-				<p class="text-destructive text-sm" role="alert">{error}</p>
+				<p class="text-destructive text-sm" role="alert"><MessageText text={error} /></p>
 			{/if}
 			<AlertDialog.Footer>
-				<AlertDialog.Cancel type="button" disabled={busy}>Cancel</AlertDialog.Cancel>
-				<Button type="button" disabled={busy} onclick={confirm}>{busy ? 'Starting…' : `Upgrade to ${latest}`}</Button>
+				<AlertDialog.Cancel type="button" disabled={busy}>{t('common_cancel')}</AlertDialog.Cancel>
+				<Button type="button" disabled={busy} onclick={confirm}>{busy ? t('upgrade_starting') : t('upgrade_to', { version: latest })}</Button>
 			</AlertDialog.Footer>
 		</AlertDialog.Content>
 	</AlertDialog.Root>

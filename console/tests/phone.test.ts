@@ -81,7 +81,7 @@ describe('bottom sheet (§3.1)', () => {
 		);
 		assert.ok(order.every((index) => index > 0), JSON.stringify(order));
 		assert.deepEqual([...order].sort((a, b) => a - b), order);
-		assert.match(layout, /extra=\{accountExtra\} \{theme\} onsignout=\{signOut\}/);
+		assert.match(layout, /extra=\{accountExtra\} \{theme\} \{i18n\} onsignout=\{signOut\}/);
 		// In the sheet the desktop row is a 48 px sheet row with a switch, after a rule.
 		const row = read('src/lib/components/DesktopNotifySwitch.svelte');
 		assert.match(row, /\{:else if view\.shown\}\s*<div class=\{SHEET_RULE\}><\/div>[\s\S]*<label data-desktop-notify="switch" class=\{SHEET_ROW\}>[\s\S]*<Switch /);

@@ -98,7 +98,7 @@ describe('org Hosts table Remove', () => {
 		assert.match(section, /onSuccess=\{\(\) => removed\(removedLabel\)\}/);
 		assert.match(section, /afterHostRemoved\(label, toastHostRemoved, /);
 		assert.match(section, /<h2 id=\{ORG_HOSTS_HEADING_ID\} tabindex="-1"/);
-		assert.match(read('src/lib/success-toast.ts'), /toast\.success\(`Removed \$\{name\}\.`\)/);
+		assert.match(read('src/lib/success-toast.ts'), /toast\.success\(t\('toast_removed', \{ name \}\)\)/);
 	});
 });
 

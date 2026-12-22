@@ -6,7 +6,7 @@
 
 	const zones = timeZoneSource();
 	const text = $derived(formatWhen(iso, zones?.current));
-	const valid = $derived(iso != null && text !== 'n/a');
+	const valid = $derived(iso != null && Number.isFinite(Date.parse(iso)));
 </script>
 
 {#if valid && iso}

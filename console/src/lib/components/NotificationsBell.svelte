@@ -6,7 +6,8 @@
 	import { NotificationsBell as KitBell } from '@more-than-code/product-kit-web/notifications-bell';
 	import type { NotificationList } from '$lib/api-types';
 	import { bellIcon, bellRows } from '$lib/bell-rows';
-	import { bellLabel, NOTIFICATIONS_ERROR } from '$lib/notifications';
+	import { t } from '$lib/i18n';
+	import { bellLabel } from '$lib/notifications';
 	import { timeZoneSource } from '$lib/time-zone';
 	import {
 		bellNeedAction,
@@ -14,7 +15,6 @@
 		browserPoll,
 		createBell,
 		initialBellState,
-		MARK_ERROR,
 		type BellState
 	} from '$lib/notifications-bell';
 
@@ -87,8 +87,8 @@
 	onOpenChange={(next) => void controller.openChanged(next)}
 	unread={unread ?? 0}
 	label={() => bellLabel(unread, needAction)}
-	loadError={bell.loadFailed ? NOTIFICATIONS_ERROR : undefined}
-	markError={bell.markFailed ? MARK_ERROR : undefined}
+	loadError={bell.loadFailed ? t('bell_load_failed') : undefined}
+	markError={bell.markFailed ? t('bell_mark_failed') : undefined}
 	marking={bell.marking}
 	onopen={(row) => openRow(row.key)}
 	onmarkall={() => controller.markAll()}
@@ -106,7 +106,7 @@
 				? 'text-primary flex min-h-12 items-center text-sm underline-offset-4 hover:underline'
 				: 'text-primary text-sm underline-offset-4 hover:underline'}
 			href="/whats-new"
-			onclick={() => (open = false)}>See all changes</a
+			onclick={() => (open = false)}>{t('bell_all_changes')}</a
 		>
 	{/snippet}
 </KitBell>

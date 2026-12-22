@@ -1,4 +1,6 @@
 <script lang="ts">
+	import UserMinus from '@lucide/svelte/icons/user-minus';
+	import Ban from '@lucide/svelte/icons/ban';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
@@ -204,6 +206,8 @@
 					action={actionUrlFrom(page.url, 'removeMember')}
 					label="Remove"
 					confirmLabel="Remove"
+					icon={UserMinus}
+					destructive
 					message="Remove {member.email} from this project?"
 					hidden={[{ name: 'user_id', value: member.user_id }]}
 					rowLabel="Remove {member.email}"
@@ -344,6 +348,8 @@
 					action={actionUrlFrom(page.url, 'revokeInvite')}
 					label="Revoke"
 					confirmLabel="Revoke"
+					icon={Ban}
+					destructive
 					message="Revoke this invite link? It will stop working."
 					hidden={[{ name: 'invite_id', value: invite.id }]}
 					rowLabel="Revoke invite {invite.id}"

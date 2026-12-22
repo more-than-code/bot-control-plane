@@ -1,4 +1,5 @@
 import type { AgentUpgrade, AgentUpgradeState, Host } from './api-types';
+import { i18n, t } from './i18n';
 
 /**
  * Agent upgrades from the console (api-v1 v1.48): what the "Update available" badge offers, the words for a
@@ -41,69 +42,45 @@ export function upgradeOffer(
 
 /** The badge tooltip (api-v1 v1.34, v1.48). */
 export function agentUpdateTooltip(latest: string, offer: UpgradeOffer): string {
-	const head = `bot-agent ${latest} is available.`;
-	if (offer === 'upgrade') return `${head} Upgrade installs it; the host puts the old agent back by itself if the new one does not connect.`;
-	if (offer === 'offline') return `${head} The host is offline; Upgrade comes back when its agent connects.`;
-	if (offer === 'opt-in') return `${head} To upgrade from here, add agent_upgrade = true to the host's runner.toml (bot-agent 0.2.15 or later) and restart the agent.`;
-	return `${head} An owner or admin of the organization can upgrade it.`;
+	if (offer === 'upgrade') return t('upgrade_tip_upgrade', { version: latest });
+	if (offer === 'offline') return t('upgrade_tip_offline', { version: latest });
+	if (offer === 'opt-in') return t('upgrade_tip_opt_in', { version: latest });
+	return t('upgrade_tip_view', { version: latest });
 }
-
-const STATE_WORDS: Record<AgentUpgradeState, string> = {
-	started: 'starting',
-	running: 'running',
-	succeeded: 'upgraded',
-	rolled_back: 'rolled back',
-	failed: 'failed',
-	unknown: 'no result'
-};
 
 export function upgradeStateWord(state: AgentUpgradeState): string {
-	return STATE_WORDS[state];
+	return t(`upgrade_state_${state}`);
 }
-
-const REASON_WORDS: Record<string, string> = {
-	download_failed: 'the release could not be downloaded',
-	signature_invalid: 'the release signature did not check out',
-	bundle_invalid: 'the release bundle was not valid',
-	version_mismatch: 'the bundle held a different version',
-	install_failed: 'the install did not finish',
-	not_reconnected: 'the new agent did not connect',
-	policy_denied: "the host's runner.toml does not allow it",
-	busy: 'the host was busy with another change',
-	not_newer: 'the host already runs this version or newer',
-	bad_spec: 'the host refused the request',
-	helper_unavailable: "the host's helper is not running",
-	forbidden: "the host's agent does not allow it",
-	unavailable: 'the host did not answer'
-};
 
 /** A reason token in plain words; an unknown token is shown as it is (it is a plain token). */
 export function upgradeReasonText(reason: string | null): string | null {
 	if (!reason) return null;
-	return REASON_WORDS[reason] ?? reason.replaceAll('_', ' ');
+	const key = `upgrade_reason_${reason}`;
+	return i18n.has(key) ? t(key) : reason.replaceAll('_', ' ');
 }
 
 /** One line for a row: "0.2.14 → 0.2.15: rolled back (the new agent did not connect)". */
 export function upgradeLine(row: Pick<AgentUpgrade, 'from' | 'to' | 'state' | 'reason'>): string {
 	const reason = upgradeReasonText(row.reason);
-	const from = row.from || 'unknown';
-	return `${from} → ${row.to}: ${upgradeStateWord(row.state)}${reason ? ` (${reason})` : ''}`;
+	const values = { from: row.from || t('upgrade_from_unknown'), to: row.to, state: upgradeStateWord(row.state) };
+	return reason ? t('upgrade_line_reason', { ...values, reason }) : t('upgrade_line', values);
 }
 
 /** The notice after an upgrade settles. */
 export function upgradeOutcomeText(row: Pick<AgentUpgrade, 'to' | 'state' | 'reason'>): string {
 	const reason = upgradeReasonText(row.reason);
+	const version = row.to;
 	switch (row.state) {
 		case 'succeeded':
-			return `bot-agent ${row.to} is running.`;
+			return t('upgrade_done', { version });
 		case 'rolled_back':
-			return `The upgrade to ${row.to} was rolled back${reason ? `: ${reason}` : ''}. The previous agent is running.`;
+			return reason ? t('upgrade_rolled_back_reason', { version, reason }) : t('upgrade_rolled_back', { version });
 		case 'failed':
-			return `The upgrade to ${row.to} failed${reason ? `: ${reason}` : ''}. Nothing changed on the host.`;
+			return reason ? t('upgrade_failed_reason', { version, reason }) : t('upgrade_failed', { version });
 		case 'unknown':
-			return `The upgrade to ${row.to} did not report back. Check the host.`;
+			return t('upgrade_no_report', { version });
 		default:
-			return `Upgrading to ${row.to}…`;
+			return t('upgrade_running', { version });
 	}
 }
 
@@ -153,5 +130,5 @@ export function upgradePollNext(
 
 /** The notice when no row of the upgrade appeared. */
 export function upgradeNotStartedText(hostName: string): string {
-	return `The upgrade did not start. Check that ${hostName} is online and try again.`;
+	return t('upgrade_not_started', { host: hostName });
 }

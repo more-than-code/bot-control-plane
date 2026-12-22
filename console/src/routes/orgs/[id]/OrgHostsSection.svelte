@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ShieldOff from '@lucide/svelte/icons/shield-off';
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
 	import type { Snippet } from 'svelte';
@@ -180,6 +181,8 @@
 						action={actionUrlFrom(page.url, 'revokeCredential')}
 						label="Revoke credential"
 						confirmLabel="Revoke credential"
+						icon={ShieldOff}
+						destructive
 						message="Revoke the credential for {host.name}? The agent connection closes for every project that uses it."
 						hidden={[{ name: 'host_id', value: host.id }]}
 						rowLabel="Revoke credential {host.name}"

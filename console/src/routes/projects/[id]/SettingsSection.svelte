@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Ban from '@lucide/svelte/icons/ban';
 	import { createDraftFollower } from '$lib/draft-field';
 	import { untrack } from 'svelte';
 	import { enhance } from '$lib/forms';
@@ -184,6 +186,8 @@
 				action={actionUrlFrom(page.url, 'deleteProject')}
 				label="Delete project"
 				confirmLabel="Delete project"
+				icon={Trash2}
+				destructive
 				message="Delete {project.name}? Its services are marked gone and its access to hosts is removed. Hosts stay in the organization."
 				typeToConfirm={{ name: 'confirm', expected: project.name, label: `Type ${project.name} to confirm` }}
 			/>
@@ -287,6 +291,8 @@
 								label="Delete"
 								triggerLabel="Delete file {file.name}"
 								confirmLabel="Delete"
+								icon={Trash2}
+								destructive
 								message="Delete file {file.name}?"
 								messageClass="max-w-full min-w-0 break-all"
 								closeOnFailure
@@ -399,6 +405,8 @@
 								label="Disconnect"
 								triggerLabel="Disconnect GitHub from {row.host}"
 								confirmLabel="Disconnect"
+								icon={Ban}
+								destructive={false}
 								message="Disconnect GitHub? The ghcr.io login is deleted here and Deploybot's access is revoked at GitHub."
 								hidden={[{ name: 'host', value: row.host }]}
 							/>
@@ -411,6 +419,8 @@
 							label="Delete"
 							triggerLabel="Delete registry {row.host}"
 							confirmLabel="Delete"
+							icon={Trash2}
+							destructive
 							message="Delete registry {row.host}?"
 							hidden={[{ name: 'host', value: row.host }]}
 						/>

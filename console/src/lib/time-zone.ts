@@ -14,7 +14,7 @@ const ZONE_NAME = /^[A-Za-z0-9_+-]{1,32}(?:\/[A-Za-z0-9_+-]{1,32}){0,2}$/;
 export function parseTimeZone(value: string | null | undefined): string | null {
 	if (!value || value.length > 64 || !ZONE_NAME.test(value)) return null;
 	try {
-		Intl.DateTimeFormat('en-NZ', { timeZone: value });
+		Intl.DateTimeFormat(undefined, { timeZone: value });
 		return value;
 	} catch {
 		return null;

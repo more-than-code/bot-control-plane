@@ -16,15 +16,6 @@ export const DRAWER_DEFAULT_WIDTH: Record<DrawerType, number> = {
 	permissions: 560
 };
 
-/** The name in the handle's label, "Resize {name} panel". */
-export const DRAWER_LABEL: Record<DrawerType, string> = {
-	logs: 'Logs',
-	deploy: 'Deploy',
-	program: 'Program',
-	container: 'Container',
-	permissions: 'Permissions'
-};
-
 export const WIDTH_MIN = 360;
 /** The drawer is at most this share of the window width. */
 export const WIDTH_MAX_SHARE = 0.9;
