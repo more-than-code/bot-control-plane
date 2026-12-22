@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // assertServiceNamesLive is the Postgres half of service names and the
@@ -604,7 +605,7 @@ func livePageNames(page store.ServicePage) []string {
 
 func mustSvcUser(t *testing.T, d *DB, ctx context.Context, email string, at time.Time) store.User {
 	t.Helper()
-	user, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: email, Email: email + "@example.com", Name: email, At: at})
+	user, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: email, Email: email + "@example.com", Name: email, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

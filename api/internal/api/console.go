@@ -125,6 +125,15 @@ func (s *Server) withConsole(api http.Handler) http.Handler {
 	mux.HandleFunc("POST /auth/signin", s.handleConsoleSignIn)
 	mux.HandleFunc("GET /auth/google/callback", s.handleConsoleGoogleCallback)
 	mux.HandleFunc("POST /auth/signout", s.handleConsoleSignOut)
+	mux.HandleFunc("GET /auth/methods", s.handleAuthMethods)
+	mux.HandleFunc("POST /auth/register", s.handleAccountRegister)
+	mux.HandleFunc("POST /auth/verify", s.handleAccountVerify)
+	mux.HandleFunc("POST /auth/verify/inspect", s.handleAccountVerifyInspect)
+	mux.HandleFunc("POST /auth/verify/resend", s.handleAccountResend)
+	mux.HandleFunc("POST /auth/signin/password", s.handleAccountSignIn)
+	mux.HandleFunc("POST /auth/forgot", s.handleAccountForgot)
+	mux.HandleFunc("POST /auth/reset", s.handleAccountReset)
+	mux.HandleFunc("POST /auth/reset/inspect", s.handleAccountResetInspect)
 	for _, p := range []string{"/v1/", "/oauth/", "/.well-known/", "/hooks/", "/health"} {
 		mux.Handle(p, api)
 	}
@@ -281,6 +290,8 @@ func (s *Server) handleConsoleGoogleCallback(w http.ResponseWriter, r *http.Requ
 		switch {
 		case errors.Is(err, auth.ErrUnverified):
 			consolePage(w, http.StatusForbidden, "This Google account's email is not verified.")
+		case errors.Is(err, store.ErrUnauthorized):
+			consolePage(w, http.StatusForbidden, "This account cannot sign in.")
 		case errors.Is(err, auth.ErrRedirect), errors.Is(err, store.ErrState):
 			consolePage(w, http.StatusBadRequest, "Sign-in could not be completed. Start again from the sign-in page.")
 		default:
@@ -289,22 +300,7 @@ func (s *Server) handleConsoleGoogleCallback(w http.ResponseWriter, r *http.Requ
 		}
 		return
 	}
-	s.Audit.Record(r.Context(), store.AuditRow{
-		ActorUserID: idPtr(out.User.ID),
-		Via:         audit.ViaConsole,
-		Action:      audit.ActionSignIn,
-		Decision:    audit.DecisionAllowed,
-		Detail:      map[string]any{"provider": "google"},
-	})
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    out.Token,
-		Path:     "/",
-		MaxAge:   sessionMaxAge,
-		HttpOnly: true,
-		Secure:   s.consoleSecure(),
-		SameSite: http.SameSiteLaxMode,
-	})
+	s.signedIn(w, r, out.User.ID, out.Token, "google")
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 

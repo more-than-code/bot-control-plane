@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"net/http"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -91,6 +92,16 @@ type Config struct {
 	// EnrollRequestTTL is BOT_API_ENROLL_REQUEST_TTL in minutes, 5 to 60
 	// (default 15): how long an enrol request waits for approval.
 	EnrollRequestTTL time.Duration
+	// Email sign-in (api-v1 v1.84): the Resend key and the limiter salt, each
+	// as a value or a file, and the sender. With none of the three it is off.
+	ResendAPIKey     string
+	ResendAPIKeyFile string
+	AccountSalt      string
+	AccountSaltFile  string
+	MailFrom         string
+	MailReplyTo      string
+	// MailHourlyCap is BOT_API_MAIL_HOURLY_CAP, 0 when unset (the default).
+	MailHourlyCap int
 }
 
 const defaultIssuer = "https://accounts.google.com"
@@ -127,6 +138,12 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		GitHubClientSecret:            strings.TrimSpace(getenv("BOT_API_GITHUB_CLIENT_SECRET")),
 		AgentReleaseWebhookSecret:     strings.TrimSpace(getenv("BOT_API_AGENT_RELEASE_WEBHOOK_SECRET")),
 		AgentReleaseWebhookSecretFile: strings.TrimSpace(getenv("BOT_API_AGENT_RELEASE_WEBHOOK_SECRET_FILE")),
+		ResendAPIKey:                  strings.TrimSpace(getenv("BOT_API_RESEND_API_KEY")),
+		ResendAPIKeyFile:              strings.TrimSpace(getenv("BOT_API_RESEND_API_KEY_FILE")),
+		AccountSalt:                   strings.TrimSpace(getenv("BOT_API_ACCOUNT_SALT")),
+		AccountSaltFile:               strings.TrimSpace(getenv("BOT_API_ACCOUNT_SALT_FILE")),
+		MailFrom:                      strings.TrimSpace(getenv("BOT_API_MAIL_FROM")),
+		MailReplyTo:                   strings.TrimSpace(getenv("BOT_API_MAIL_REPLY_TO")),
 	}
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
@@ -134,6 +151,8 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		{"BOT_API_MCP_CLIENT_SECRET", cfg.MCPClientSecret, cfg.MCPClientSecretFile},
 		{"BOT_API_GITHUB_CLIENT_SECRET", cfg.GitHubClientSecret, cfg.GitHubClientSecretFile},
 		{"BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", cfg.AgentReleaseWebhookSecret, cfg.AgentReleaseWebhookSecretFile},
+		{"BOT_API_RESEND_API_KEY", cfg.ResendAPIKey, cfg.ResendAPIKeyFile},
+		{"BOT_API_ACCOUNT_SALT", cfg.AccountSalt, cfg.AccountSaltFile},
 	} {
 		if pair.value != "" && pair.file != "" {
 			return Config{}, fmt.Errorf("%s and %s_FILE are both set; set only one", pair.name, pair.name)
@@ -180,11 +199,20 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	require("BOT_API_LISTEN", cfg.Listen)
 	require("DATABASE_URL", cfg.DatabaseURL)
-	require("BOT_API_GOOGLE_CLIENT_ID", cfg.GoogleClientID)
-	require("BOT_API_GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret)
+	// api-v1 v1.84: at least one sign-in method, and none half set.
+	if cfg.EmailConfigured() {
+		require("BOT_API_RESEND_API_KEY or BOT_API_RESEND_API_KEY_FILE", cfg.ResendAPIKey+cfg.ResendAPIKeyFile)
+		require("BOT_API_MAIL_FROM", cfg.MailFrom)
+		require("BOT_API_ACCOUNT_SALT or BOT_API_ACCOUNT_SALT_FILE", cfg.AccountSalt+cfg.AccountSaltFile)
+	}
+	google := !cfg.EmailConfigured() || cfg.GoogleClientID != "" || cfg.GoogleClientSecret != ""
+	if google {
+		require("BOT_API_GOOGLE_CLIENT_ID", cfg.GoogleClientID)
+		require("BOT_API_GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret)
+	}
 	require("BOT_API_DEVICE_VERIFICATION_URI", cfg.DeviceVerificationURI)
 	require("BOT_API_AGENT_WS_URL", cfg.AgentWSURL)
-	if len(cfg.OAuthRedirectURIs) == 0 {
+	if google && len(cfg.OAuthRedirectURIs) == 0 {
 		missing = append(missing, "BOT_API_OAUTH_REDIRECT_URIS")
 	}
 	if len(missing) > 0 {
@@ -230,7 +258,31 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 			return Config{}, err
 		}
 	}
+	if cfg.EmailConfigured() && !cfg.ConsoleEmbed {
+		return Config{}, fmt.Errorf("email sign-in (BOT_API_MAIL_FROM) needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
+	}
+	for _, a := range []struct{ name, value string }{{"BOT_API_MAIL_FROM", cfg.MailFrom}, {"BOT_API_MAIL_REPLY_TO", cfg.MailReplyTo}} {
+		if a.value == "" {
+			continue
+		}
+		if _, err := mail.ParseAddress(a.value); err != nil {
+			return Config{}, fmt.Errorf("%s must be one address, such as Name <name@example.com>", a.name)
+		}
+	}
+	if v := strings.TrimSpace(getenv("BOT_API_MAIL_HOURLY_CAP")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100000 {
+			return Config{}, fmt.Errorf("BOT_API_MAIL_HOURLY_CAP must be from 1 to 100000")
+		}
+		cfg.MailHourlyCap = n
+	}
 	return cfg, nil
+}
+
+// EmailConfigured reports whether any setting that turns email sign-in on is
+// set; FromEnv refuses only some of them.
+func (c Config) EmailConfigured() bool {
+	return c.ResendAPIKey != "" || c.ResendAPIKeyFile != "" || c.MailFrom != "" || c.AccountSalt != "" || c.AccountSaltFile != ""
 }
 
 // GitHubConfigured reports whether both Connect GitHub settings are set.

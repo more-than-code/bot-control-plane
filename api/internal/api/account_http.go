@@ -1,0 +1,272 @@
+package api
+
+// Email sign-up and sign-in (api-v1 v1.84, docs/spec-email-sign-in.md):
+// browser routes on the console host, beside POST /auth/signin. They take no
+// credential, so a delegated token reaches nothing here.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	kit "github.com/more-than-code/product-kit/server/account"
+)
+
+const accountNoticeWindow = 7 * 24 * time.Hour
+
+// handleAuthMethods is GET /auth/methods: what the sign-in page offers.
+func (s *Server) handleAuthMethods(w http.ResponseWriter, _ *http.Request) {
+	writeOK(w, http.StatusOK, map[string]bool{"google": s.Auth.GoogleOn(), "email": s.Auth.Accounts().EmailOn()})
+}
+
+// accountRequest is the common start of the email routes: the console write
+// check, email sign-in on, and the body. It writes the refusal itself.
+func (s *Server) accountRequest(w http.ResponseWriter, r *http.Request, body any) (*account.Service, bool) {
+	if !s.consoleWriteAllowed(r) {
+		s.refuseCSRF(w, r, nil, r.Pattern)
+		return nil, false
+	}
+	svc := s.Auth.Accounts()
+	if !svc.EmailOn() {
+		writeCode(w, "not_found", "not found")
+		return nil, false
+	}
+	return svc, decodeJSON(w, r, body)
+}
+
+// failAccount answers a refusal of the kit with its own code. Any other
+// error is logged and hidden.
+func (s *Server) failAccount(w http.ResponseWriter, err error) {
+	var limited *kit.RateLimited
+	switch {
+	case errors.As(err, &limited):
+		writeRetryLimited(w, limited.RetryAfter)
+	case errors.Is(err, kit.ErrInvalid):
+		writeCode(w, "bad_request", "invalid email or password")
+	case errors.Is(err, kit.ErrWeakPassword):
+		writeCode(w, "weak_password", "use a password of 10 to 1024 characters")
+	case errors.Is(err, kit.ErrInvalidCredentials):
+		writeCode(w, "invalid_credentials", "wrong email or password")
+	case errors.Is(err, kit.ErrEmailUnverified):
+		writeCode(w, "email_unverified", "confirm your email first")
+	case errors.Is(err, kit.ErrInvalidToken):
+		writeCode(w, "invalid_token", "this link has expired or was already used")
+	default:
+		s.logErr(err)
+		writeCode(w, "error", "internal error")
+	}
+}
+
+// answerAccount answers {} or the refusal.
+func (s *Server) answerAccount(w http.ResponseWriter, err error) {
+	if err != nil {
+		s.failAccount(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]any{})
+}
+
+func (s *Server) answerEmail(w http.ResponseWriter, email string, err error) {
+	if err != nil {
+		s.failAccount(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]string{"email": email})
+}
+
+// openPasswordSession signs user in on this browser and answers next.
+func (s *Server) openPasswordSession(w http.ResponseWriter, r *http.Request, user store.User, next string) {
+	out, err := s.Auth.OpenConsoleSession(r.Context(), user)
+	if err != nil {
+		s.failAccount(w, err)
+		return
+	}
+	s.signedIn(w, r, out.User.ID, out.Token, "password")
+	writeOK(w, http.StatusOK, map[string]string{"next": safeNext(next)})
+}
+
+// signedIn audits a console sign-in and sets the session cookie.
+func (s *Server) signedIn(w http.ResponseWriter, r *http.Request, userID uuid.UUID, token, provider string) {
+	s.Audit.Record(r.Context(), store.AuditRow{
+		ActorUserID: idPtr(userID),
+		Via:         audit.ViaConsole,
+		Action:      audit.ActionSignIn,
+		Decision:    audit.DecisionAllowed,
+		Detail:      map[string]any{"provider": provider},
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   sessionMaxAge,
+		HttpOnly: true,
+		Secure:   s.consoleSecure(),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// handleAccountRegister is POST /auth/register. A taken address answers as a
+// new one does.
+func (s *Server) handleAccountRegister(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+		Name  string `json:"name"`
+	}
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	if strings.IndexFunc(body.Name, unicode.IsControl) >= 0 {
+		writeCode(w, "bad_request", "invalid name")
+		return
+	}
+	s.answerAccount(w, svc.Register(r.Context(), body.Email, body.Name, s.clientIP(r)))
+}
+
+type accountEmailBody struct {
+	Email string `json:"email"`
+}
+
+type accountTokenBody struct {
+	Token string `json:"token"`
+}
+
+type accountPasswordBody struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
+// handleAccountVerifyInspect is POST /auth/verify/inspect.
+func (s *Server) handleAccountVerifyInspect(w http.ResponseWriter, r *http.Request) {
+	var body accountTokenBody
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	email, err := svc.InspectVerify(r.Context(), body.Token, s.clientIP(r))
+	s.answerEmail(w, email, err)
+}
+
+// handleAccountVerify is POST /auth/verify: the person chooses the password.
+func (s *Server) handleAccountVerify(w http.ResponseWriter, r *http.Request) {
+	var body accountPasswordBody
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	user, err := svc.Verify(r.Context(), body.Token, body.Password, s.clientIP(r))
+	if err != nil {
+		s.failAccount(w, err)
+		return
+	}
+	s.openPasswordSession(w, r, user, "")
+}
+
+// handleAccountResend is POST /auth/verify/resend.
+func (s *Server) handleAccountResend(w http.ResponseWriter, r *http.Request) {
+	var body accountEmailBody
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	s.answerAccount(w, svc.Resend(r.Context(), body.Email, s.clientIP(r)))
+}
+
+// handleAccountSignIn is POST /auth/signin/password.
+func (s *Server) handleAccountSignIn(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		Next     string `json:"next"`
+	}
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	user, err := svc.SignIn(r.Context(), body.Email, body.Password, s.clientIP(r))
+	if err != nil {
+		s.failAccount(w, err)
+		return
+	}
+	s.openPasswordSession(w, r, user, body.Next)
+}
+
+// handleAccountForgot is POST /auth/forgot.
+func (s *Server) handleAccountForgot(w http.ResponseWriter, r *http.Request) {
+	var body accountEmailBody
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	s.answerAccount(w, svc.Forgot(r.Context(), body.Email, s.clientIP(r)))
+}
+
+// handleAccountResetInspect is POST /auth/reset/inspect.
+func (s *Server) handleAccountResetInspect(w http.ResponseWriter, r *http.Request) {
+	var body accountTokenBody
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	email, err := svc.InspectReset(r.Context(), body.Token, s.clientIP(r))
+	s.answerEmail(w, email, err)
+}
+
+// handleAccountReset is POST /auth/reset. It opens no session: every one of
+// the user's is gone, with its passkey checks.
+func (s *Server) handleAccountReset(w http.ResponseWriter, r *http.Request) {
+	var body accountPasswordBody
+	svc, ok := s.accountRequest(w, r, &body)
+	if !ok {
+		return
+	}
+	userID, err := svc.Reset(r.Context(), body.Token, body.Password, s.clientIP(r))
+	if err == nil {
+		if pk := s.passkeys(); pk != nil {
+			pk.ForgetUser(userID)
+		}
+	}
+	s.answerAccount(w, err)
+}
+
+// accountNotices are the bell items of the last 7 days: a password reset, and
+// a Google account linked to an account that had a password.
+func (s *Server) accountNotices(ctx context.Context, userID uuid.UUID) ([]notification, error) {
+	rows, err := s.Store.ListAccountAudit(ctx, userID, s.now().Add(-accountNoticeWindow), 200)
+	if err != nil {
+		return nil, err
+	}
+	var out []notification
+	for _, row := range rows {
+		n := notification{Key: "account:" + row.ID, Href: "/account/passkeys", At: row.At.UTC()}
+		switch row.Action {
+		case audit.ActionAccountPasswordReset:
+			n.Kind = "password_reset"
+			n.Title = "Password was reset"
+			n.Detail = "You were signed out everywhere. If this was not you, reset it again and check who can read your email."
+		case audit.ActionAccountIdentityLinked:
+			var d struct {
+				Email       string `json:"email"`
+				HadPassword bool   `json:"had_password"`
+			}
+			if json.Unmarshal(row.Detail, &d) != nil || !d.HadPassword {
+				continue
+			}
+			n.Kind = "google_linked"
+			n.Title = "Google account " + d.Email + " can now sign in to your account"
+			n.Detail = "If this was not you, reset your password and sign out everywhere."
+		default:
+			continue
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}

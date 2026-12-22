@@ -365,6 +365,24 @@ api-v1 v1.65 (spec `../docs/spec-console-embedded.md` rev 1 with §12 amendments
   - `POST /auth/signout` (CSRF rule): ends the cookie's session when it is a live `console` session, always clears the cookie, answers `200`.
   - `next` follows the console's `safeNext`: a same-origin path and query only, dot segments resolved, never `/signin`, `/signout` or `/auth/…`, `/invite/<43-character token>` only bare; anything else is `/projects`.
 
+## Email sign-in
+
+api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). Off until all of these are set; only some of them stops the API at start. It also needs `BOT_API_CONSOLE_EMBED=on`.
+
+| Setting | Value |
+|---|---|
+| `BOT_API_RESEND_API_KEY` or `BOT_API_RESEND_API_KEY_FILE` | The Resend API key (the v1.50 value and file rules). |
+| `BOT_API_ACCOUNT_SALT` or `BOT_API_ACCOUNT_SALT_FILE` | One line of at least 16 random characters, used for nothing else, such as the output of `openssl rand -hex 32`. |
+| `BOT_API_MAIL_FROM` | The sender, on a domain verified at Resend: `Name <name@example.com>`. |
+| `BOT_API_MAIL_REPLY_TO` | Optional. |
+| `BOT_API_MAIL_HOURLY_CAP` | Optional, 1 to 100000: the most account mails an hour for the whole server. Default 300. |
+
+With email on, the Google settings are optional; `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` and `BOT_API_OAUTH_REDIRECT_URIS` go together.
+
+Browser routes, console host only, with the CSRF rule above and `not_found` while email is off: `GET /auth/methods` (`{"google","email"}`, always answers), `POST /auth/register` (`{"email","name"}`), `/auth/verify/inspect` (`{"token"}`), `/auth/verify` (`{"token","password"}`, sets `bot_session`), `/auth/verify/resend` (`{"email"}`), `/auth/signin/password` (`{"email","password","next"?}`, sets `bot_session`), `/auth/forgot` (`{"email"}`), `/auth/reset/inspect` (`{"token"}`) and `/auth/reset` (`{"token","password"}`). Answers and codes are in the spec.
+
+`migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
+
 ## License
 
 GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](../LICENSE). You may self-host and change it. If you offer a changed version to users over a network, you must offer them its source code.

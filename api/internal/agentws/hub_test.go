@@ -19,6 +19,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 func TestAgentSequence(t *testing.T) {
@@ -34,7 +35,7 @@ func TestAgentSequence(t *testing.T) {
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
 
-	user, err := st.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
 		Subject: "sub", Email: "a@b.c", Name: "A", At: now(),
 	})
 	if err != nil {
@@ -271,7 +272,7 @@ func TestStatus(t *testing.T) {
 		srv.Close()
 	})
 	ctx := context.Background()
-	user, err := st.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
 		Subject: "s2", Email: "b@b.c", Name: "B", At: base,
 	})
 	if err != nil {

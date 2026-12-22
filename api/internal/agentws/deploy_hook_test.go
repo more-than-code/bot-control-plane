@@ -15,6 +15,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // TestDeployHookAfterAutoAction: a stored auto action calls the deploy hook
@@ -44,7 +45,7 @@ func TestDeployHookAfterAutoAction(t *testing.T) {
 		srv.Close()
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
-	user, err := st.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: "sub", Email: "a@b.c", Name: "A", At: clock.now()})
+	user, err := testuser.Google(ctx, st, store.GoogleSignIn{Subject: "sub", Email: "a@b.c", Name: "A", At: clock.now()})
 	if err != nil {
 		t.Fatal(err)
 	}

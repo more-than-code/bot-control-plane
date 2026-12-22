@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	changelog "github.com/more-than-code/bot-control-plane"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentrelease"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/api"
@@ -26,6 +27,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/mail"
 )
 
 type deps struct {
@@ -123,6 +125,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if !cfg.AgentReleaseCheckOff {
 		releases = api.NewAgentReleases(agentrelease.New().Check, hookSecret)
 	}
+	mailer, err := accountMail(cfg)
+	if err != nil {
+		return err
+	}
 	pool, err := d.open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -133,6 +139,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	aud := audit.Writer{Store: pool, Log: log, Now: now}
 	hub := agentws.New(pool, aud, log, now)
 	authn := auth.New(pool, cfg, now)
+	if mailer != nil {
+		accounts, err := account.New(account.Options{Store: pool, Audit: aud, Log: log, Now: now, Mail: mailer})
+		if err != nil {
+			return err
+		}
+		authn.SetAccounts(accounts)
+		log.Info("email sign-in ready", "google", authn.GoogleOn())
+	}
 	if mcpSecret != "" {
 		if err := authn.SetMCPClientSecret(ctx, mcpSecret); err != nil {
 			return err
@@ -273,6 +287,27 @@ func githubClient(cfg config.Config) (*github.Client, error) {
 	return github.New(github.Config{ClientID: cfg.GitHubClientID, ClientSecret: secret, Now: func() time.Time { return time.Now().UTC() }}), nil
 }
 
+// accountMail is what email sign-in sends with (api-v1 v1.84), or nil when it
+// is not configured.
+func accountMail(cfg config.Config) (*account.Mail, error) {
+	if !cfg.EmailConfigured() {
+		return nil, nil
+	}
+	key, err := config.LoadResendAPIKey(cfg.ResendAPIKey, cfg.ResendAPIKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
+	if err != nil {
+		return nil, err
+	}
+	sender, err := mail.NewResend(mail.Config{APIKey: key, From: cfg.MailFrom, ReplyTo: cfg.MailReplyTo})
+	if err != nil {
+		return nil, err
+	}
+	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap}, nil
+}
+
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {
 	authn := srv.Auth
 	tick := time.NewTicker(time.Minute)
@@ -286,6 +321,10 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			authn.Sweep(now())
 			// api-v1 v1.81: due passkey removals and expired passkey ceremonies.
 			srv.SweepPasskeys(ctx)
+			// api-v1 v1.84: sign-ups never confirmed and old mailed links.
+			if err := authn.Accounts().Sweep(ctx); err != nil {
+				slog.Error("account sweep failed")
+			}
 			minutes++
 			if minutes%60 != 0 {
 				continue
