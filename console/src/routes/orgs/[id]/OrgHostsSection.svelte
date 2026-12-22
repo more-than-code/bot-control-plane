@@ -10,6 +10,8 @@
 	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import HostAccessEditor from '$lib/components/HostAccessEditor.svelte';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
@@ -51,14 +53,14 @@
 	// Revoked hosts after live ones (api-v1 v1.38: a revoked host keeps its name, which a live one may share).
 	const rows = $derived(revokedLast(hosts));
 
-	const columns: Column<Host>[] = [
-		{ key: 'name', label: 'Name', sortable: true, value: (host) => host.name, class: 'whitespace-normal break-words' },
-		{ key: 'status', label: 'Status', sortable: true, searchable: false, value: (host) => host.status },
-		{ key: 'access', label: 'Project access', value: (host) => accessSummary(host.access), class: 'whitespace-normal break-words' },
-		{ key: 'seen', label: 'Last seen', sortable: true, searchable: false, value: (host) => host.last_seen_at },
-		{ key: 'version', label: 'Version', searchable: false, value: (host) => host.agent_version },
-		{ key: 'actions', label: 'Actions', srLabel: true }
-	];
+	const columns = $derived<Column<Host>[]>([
+		{ key: 'name', label: t('common_name'), sortable: true, value: (host) => host.name, class: 'whitespace-normal break-words' },
+		{ key: 'status', label: t('common_status'), sortable: true, searchable: false, value: (host) => host.status },
+		{ key: 'access', label: t('host_access_column'), value: (host) => accessSummary(host.access), class: 'whitespace-normal break-words' },
+		{ key: 'seen', label: t('host_last_seen'), sortable: true, searchable: false, value: (host) => host.last_seen_at },
+		{ key: 'version', label: t('host_version'), searchable: false, value: (host) => host.agent_version },
+		{ key: 'actions', label: t('common_actions'), srLabel: true }
+	]);
 	const table = tableUrl('hosts');
 	const shown = $derived(searchRows(rows, columns, table.values.q));
 
@@ -84,20 +86,20 @@
 
 {#if message}
 	<div id={ORG_ERROR_ID} tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
-		<Notice tone="error">{message}</Notice>
+		<Notice tone="error"><MessageText text={message} /></Notice>
 	</div>
 {/if}
 {@render children?.()}
 {#if omitted > 0}
-	<p class="text-muted-foreground mb-2 text-sm">{omitted} more {omitted === 1 ? 'row' : 'rows'} left out.</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: omitted })}</p>
 {/if}
 {#if truncated}
-	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
 {/if}
-<h2 id={ORG_HOSTS_HEADING_ID} tabindex="-1" class="sr-only">Hosts</h2>
+<h2 id={ORG_HOSTS_HEADING_ID} tabindex="-1" class="sr-only">{t('host_list')}</h2>
 <FilterBar
 	bind:query={() => table.values.q, (next) => (table.values.q = next)}
-	searchLabel="Search host or project"
+	searchLabel={t('host_search')}
 	count={shown.length}
 	total={rows.length}
 	active={table.values.q !== ''}
@@ -106,8 +108,8 @@
 <DataTable
 	rows={shown}
 	{columns}
-	label="Hosts"
-	emptyFiltered="No hosts match this search."
+	label={t('host_list')}
+	emptyFiltered={t('host_no_match')}
 	total={rows.length}
 	rowKey={(host) => host.id}
 	pageSize={25}
@@ -116,8 +118,8 @@
 	bind:page={() => table.page, (next) => (table.page = next)}
 >
 	{#snippet empty()}
-		No hosts in this organization.{#if !message}
-			{' '}<a class="text-primary underline underline-offset-4" href="#new-host">Add a host</a>
+		{t('host_none_in_org')}{#if !message}
+			{' '}<a class="text-primary underline underline-offset-4" href="#new-host">{t('addhost_title')}</a>
 		{/if}
 	{/snippet}
 	{#snippet cell(host, column)}
@@ -136,7 +138,7 @@
 				<Dialog.Root
 					bind:open={() => openHostId === host.id, (next) => (openHostId = next ? host.id : openHostId === host.id ? null : openHostId)}
 				>
-					<RowAction label="Manage access {hostLabel(host)}" icon={ShieldCheck}>
+					<RowAction label={t('host_manage_access', { host: hostLabel(host) })} icon={ShieldCheck}>
 						{#snippet trigger(props)}
 							<Dialog.Trigger {...props}>
 								<ShieldCheck class="size-4" />
@@ -145,8 +147,8 @@
 					</RowAction>
 					<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
 						<Dialog.Header>
-							<Dialog.Title>Access to {hostLabel(host)}</Dialog.Title>
-							<Dialog.Description>Which projects of this organization may use the host, and at what level.</Dialog.Description>
+							<Dialog.Title>{t('host_access_title', { host: hostLabel(host) })}</Dialog.Title>
+							<Dialog.Description>{t('host_access_about')}</Dialog.Description>
 						</Dialog.Header>
 						<HostAccessEditor
 							hostId={host.id}
@@ -179,13 +181,13 @@
 						failureFocusId={ORG_ERROR_ID}
 						id="revoke-host-{host.id}"
 						action={actionUrlFrom(page.url, 'revokeCredential')}
-						label="Revoke credential"
-						confirmLabel="Revoke credential"
+						label={t('host_revoke')}
+						confirmLabel={t('host_revoke')}
 						icon={ShieldOff}
 						destructive
-						message="Revoke the credential for {host.name}? The agent connection closes for every project that uses it."
+						message={t('host_revoke_confirm', { host: host.name })}
 						hidden={[{ name: 'host_id', value: host.id }]}
-						rowLabel="Revoke credential {host.name}"
+						rowLabel={t('host_revoke_row', { host: host.name })}
 					/>
 				{:else}
 					{@const removedLabel = hostLabel(host)}
@@ -194,11 +196,11 @@
 						failureFocusId={ORG_ERROR_ID}
 						id="remove-host-{host.id}"
 						action={actionUrlFrom(page.url, 'removeHost')}
-						label="Remove"
-						confirmLabel="Remove"
-						message="Remove {removedLabel} from all host lists? Its history and audit records stay. The console cannot bring it back."
+						label={t('common_remove')}
+						confirmLabel={t('common_remove')}
+						message={t('host_remove_confirm', { host: removedLabel })}
 						hidden={[{ name: 'host_id', value: host.id }]}
-						rowLabel="Remove {hostLabel(host)}"
+						rowLabel={t('host_remove_row', { host: hostLabel(host) })}
 						icon={Trash2}
 						destructive
 						onSuccess={() => removed(removedLabel)}

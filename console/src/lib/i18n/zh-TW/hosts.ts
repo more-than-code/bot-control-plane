@@ -1,6 +1,28 @@
 import type en from '../en/hosts';
 
 export default {
+	host_list: '主機',
+	host_access_column: '專案權限',
+	host_last_seen: '上次上線',
+	host_version: '版本',
+	host_revoked_label: '{host}（已撤銷）',
+	host_search: '搜尋主機或專案',
+	host_no_match: '沒有符合搜尋條件的主機。',
+	host_none_in_org: '此組織中沒有主機。',
+	host_manage_access: '管理 {host} 的存取權限',
+	host_access_title: '{host} 的存取權限',
+	host_access_about: '此組織的哪些專案可以使用該主機，以及權限等級。',
+	host_rename: '重新命名',
+	host_rename_row: '重新命名 {host}',
+	host_rename_help: 'agent 會繼續執行，無需變更。先前的稽核記錄保留舊名稱。',
+	host_name_hint: '1–63 個字元：小寫字母、數字和連字號。',
+	host_name_invalid: '名稱必須為 1–63 個字元：小寫字母、數字和 -。',
+	host_revoke: '撤銷憑證',
+	host_revoke_row: '撤銷 {host} 的憑證',
+	host_revoke_confirm: '要撤銷 {host} 的憑證嗎？使用它的所有專案都會中斷與其 agent 的連線。',
+	host_remove_row: '移除 {host}',
+	host_remove_confirm: '要從所有主機清單中移除 {host} 嗎？它的歷史和稽核記錄會保留。主控台無法復原它。',
+
 	access_help: '專案透過組織使用主機。組織的擁有者和管理員在這裡為每個專案授予監控或部署權限。',
 	access_metrics: '監控',
 	access_deploy: '部署',

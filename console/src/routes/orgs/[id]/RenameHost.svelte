@@ -5,7 +5,9 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { formDialogOutcome, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
-	import { HOST_NAME_HINT, HOST_NAME_MESSAGE, validHostName, type HostRename } from '$lib/host-name';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { validHostName, type HostRename } from '$lib/host-name';
+	import { t } from '$lib/i18n';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -79,7 +81,7 @@
 </script>
 
 <Dialog.Root bind:open onOpenChangeComplete={closeComplete}>
-	<RowAction label="Rename {name}" icon={Pencil}>
+	<RowAction label={t('host_rename_row', { host: name })} icon={Pencil}>
 		{#snippet trigger(props)}
 			<Dialog.Trigger {...props}>
 				<Pencil class="size-4" />
@@ -88,8 +90,8 @@
 	</RowAction>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
-			<Dialog.Title>Rename {name}</Dialog.Title>
-			<Dialog.Description>The agent keeps running and needs no change. Earlier audit entries keep the old name.</Dialog.Description>
+			<Dialog.Title>{t('host_rename_row', { host: name })}</Dialog.Title>
+			<Dialog.Description>{t('host_rename_help')}</Dialog.Description>
 		</Dialog.Header>
 		<form
 			method="POST"
@@ -98,7 +100,7 @@
 			use:enhance={({ cancel }) => {
 				const to = draft;
 				if (!validHostName(to)) {
-					localMessage = HOST_NAME_MESSAGE;
+					localMessage = t('host_name_invalid');
 					cancel();
 					void tick().then(() => input?.focus());
 					return;
@@ -115,11 +117,11 @@
 			}}
 		>
 			{#if shownMessage}
-				<div id={messageId}><Notice tone="error">{shownMessage}</Notice></div>
+				<div id={messageId}><Notice tone="error"><MessageText text={shownMessage} /></Notice></div>
 			{/if}
 			<Input type="hidden" name="host_id" value={hostId} />
 			<Label class="grid gap-1.5">
-				<span>Name</span>
+				<span>{t('common_name')}</span>
 				<Input
 					type="text"
 					name="name"
@@ -135,10 +137,10 @@
 					bind:value={draft}
 				/>
 			</Label>
-			<p id={hintId} class="text-muted-foreground text-sm">{HOST_NAME_HINT}</p>
+			<p id={hintId} class="text-muted-foreground text-sm">{t('host_name_hint')}</p>
 			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit">Rename</Button>
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<Button type="submit">{t('host_rename')}</Button>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>
 	</Dialog.Content>

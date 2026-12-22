@@ -29,6 +29,10 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | access level: deploy | 部署 | 部署 |
 | host policy | 主机策略 | 主機政策 |
 | join token | 加入令牌 | 加入權杖 |
+| enrol (a host) | 接入 | 加入 |
+| approve | 批准 | 核准 |
+| credential | 凭证 | 憑證 |
+| registry | 镜像仓库 | 映像檔儲存庫 |
 | env set | 环境变量集 | 環境變數集 |
 | secret | 密钥 | 金鑰 |
 | passkey | 通行密钥 | 通行金鑰 |
@@ -63,9 +67,12 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | Delete | 删除 | 刪除 |
 | Remove | 移除 | 移除 |
 | Create | 创建 | 建立 |
+| Add | 添加 | 新增 |
+| Deny | 拒绝 | 拒絕 |
 | New | 新建 | 新增 |
 | Refresh | 刷新 | 重新整理 |
 | Generate | 生成 | 產生 |
+| Rename | 重命名 | 重新命名 |
 
 ## Not translated
 

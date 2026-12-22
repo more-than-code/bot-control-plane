@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t, textParts } from '$lib/i18n';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -11,38 +13,35 @@
 
 	let { data, form } = $props();
 
-	const statusText: Record<string, string> = {
-		pending: 'Waiting for your decision.',
-		approved: 'This code is already approved.',
-		denied: 'This code was denied.',
-		expired: 'This code has expired. Start sign-in on the device again.'
-	};
+	const message = $derived(form?.message || data.message);
+	const statusText = (status: string) =>
+		status === 'pending' || status === 'approved' || status === 'denied' || status === 'expired' ? t(`device_${status}`) : t('device_unusable');
 </script>
 
 <svelte:head>
-	<title>Device · Deploybot</title>
+	<title>{t('device_page')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Device approval" />
-{#if form?.message || data.message}
-	<Notice tone="error">{form?.message ?? data.message}</Notice>
+<PageHeader title={t('device_title')} />
+{#if message}
+	<Notice tone="error"><MessageText text={message} /></Notice>
 {/if}
 
 {#if data.device}
 	<p>
-		<strong>{data.device.client_name}</strong> acts as you, with your project roles. If you are an organization owner or admin, that includes admin on your organization's projects. It cannot change organizations, members or host access, or approve a new host.
+		{#each textParts('device_acts') as part, index (index)}{#if part.name}<strong>{data.device.client_name}</strong>{:else}{part.text}{/if}{/each}
 	</p>
-	<p class="text-muted-foreground text-sm">Code <span class="text-foreground font-mono">{data.device.user_code}</span>. Expires <LocalTime iso={data.device.expires_at} />.</p>
-	<p class="text-muted-foreground mb-4 text-sm">{statusText[data.device.status] ?? 'This code cannot be used.'}</p>
+	<p class="text-muted-foreground text-sm">{#each textParts('device_code_expires') as part, index (index)}{#if part.name === 'code'}<span class="text-foreground font-mono">{data.device.user_code}</span>{:else if part.name}<LocalTime iso={data.device.expires_at} />{:else}{part.text}{/if}{/each}</p>
+	<p class="text-muted-foreground mb-4 text-sm">{statusText(data.device.status)}</p>
 	{#if data.device.status === 'pending'}
 		<div class="flex flex-wrap gap-2">
 			<form method="POST" action={actionUrl('approve', { code: data.code || undefined })} use:enhance>
 				<Input type="hidden" name="code" value={data.code} />
-				<Button type="submit">Approve</Button>
+				<Button type="submit">{t('device_approve')}</Button>
 			</form>
 			<form method="POST" action={actionUrl('deny', { code: data.code || undefined })} use:enhance>
 				<Input type="hidden" name="code" value={data.code} />
-				<Button type="submit" variant="destructive">Deny</Button>
+				<Button type="submit" variant="destructive">{t('device_deny')}</Button>
 			</form>
 		</div>
 	{/if}
@@ -51,7 +50,7 @@
 		<Card.Content>
 			<form method="GET" class="grid gap-3">
 				<Label class="grid gap-1.5" for="device-code">
-					Device code
+					{t('device_code')}
 					<Input
 						id="device-code"
 						class="font-mono"
@@ -64,7 +63,7 @@
 					/>
 				</Label>
 				<div>
-					<Button type="submit">Continue</Button>
+					<Button type="submit">{t('device_continue')}</Button>
 				</div>
 			</form>
 		</Card.Content>

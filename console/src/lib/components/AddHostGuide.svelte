@@ -4,6 +4,7 @@
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { agentPrompt, enrolCommand, sshEnrolCommand } from '$lib/add-host';
+	import { t, textParts } from '$lib/i18n';
 	import * as Card from '@more-than-code/product-kit-web/card';
 
 	const RELEASES = 'https://github.com/more-than-code/bot-agent/releases/latest';
@@ -21,40 +22,38 @@
 
 <Card.Root class="mb-4">
 	<details class="grid gap-3 px-(--card-spacing)" open={startOpen}>
-		<summary class="cursor-pointer text-base leading-snug font-medium">Add a host</summary>
-		<p>Run the commands below on the host you are adding (for example over ssh -t). Needs bot-agent v0.2.22 or later: download the latest release.</p>
+		<summary class="cursor-pointer text-base leading-snug font-medium">{t('addhost_title')}</summary>
+		<p>{t('addhost_intro')}</p>
 		{#if slug}
-			<p>The host joins your organization when you approve it, and you choose this project's access then. Already enrolled? Grant this project access on the host's page instead of enrolling it again.</p>
+			<p>{t('addhost_joins_project')}</p>
 		{:else}
-			<p>The host joins this organization when you approve it, and you choose a project's access then or later on the host's page. Already enrolled? Don't enrol it again.</p>
+			<p>{t('addhost_joins_org')}</p>
 		{/if}
 		<div>
-			<CopyButton value={agentPrompt(slug, server)} label="Copy instructions for your AI agent" class="h-auto py-1 text-left whitespace-normal" />
+			<CopyButton value={agentPrompt(slug, server)} label={t('addhost_copy_prompt')} class="h-auto py-1 text-left whitespace-normal" />
 		</div>
 		<ol class="list-decimal pl-5 [&_li+li]:mt-3">
 			<li>
-				Download the
-				<a class="text-primary underline-offset-4 hover:underline" href={RELEASES} rel="noopener noreferrer" target="_blank">latest bot-agent release<span class="sr-only">{' (opens in a new tab)'}</span></a>
-				and verify it (sha256sum -c …).
+				{#each textParts('addhost_download') as part, index (index)}{#if part.name}<a class="text-primary underline-offset-4 hover:underline" href={RELEASES} rel="noopener noreferrer" target="_blank">{t('addhost_release')}<span class="sr-only">{' '}{t('addhost_new_tab')}</span></a>{:else}{part.text}{/if}{/each}
 			</li>
 			<li>
-				<p>Replace &lt;pattern&gt; with the image registries this host may run, for example docker.io/library/*. Repeat --image for more. Add --project for each other project that will deploy here.</p>
-				<CommandBlock command={`sudo ./install.sh check ${policyFlags}`} label="Copy check command" ariaLabel="Check command" />
+				<p>{t('addhost_pattern')}</p>
+				<CommandBlock command={`sudo ./install.sh check ${policyFlags}`} label={t('addhost_check_copy')} ariaLabel={t('addhost_check')} />
 			</li>
 			<li>
-				<CommandBlock command={`sudo ./install.sh install ${policyFlags}`} label="Copy runner install command" ariaLabel="Runner install command" />
+				<CommandBlock command={`sudo ./install.sh install ${policyFlags}`} label={t('addhost_install_copy')} ariaLabel={t('addhost_install')} />
 			</li>
-			<li>For programs, or a policy the flags can't express, install with --runner only and edit /etc/bot-agent/runner.toml by hand (see the full guide).</li>
+			<li>{t('addhost_programs')}</li>
 			<li>
-				<p>Enrol from the bundle folder (the install output's <code>next:</code> line has its full path). It prints an <code>approve:</code> link: open it, on your phone or here, check the host, choose its organization and project access, and tap Approve host.</p>
-				<CommandBlock command={enrolCommand(server)} label="Copy enrol command" ariaLabel="Enrol command" />
-				<p class="text-muted-foreground mt-2 text-sm">From another machine (replace &lt;host&gt; and &lt;bundle dir&gt;):</p>
-				<CommandBlock command={sshEnrolCommand(server)} label="Copy ssh enrol command" ariaLabel="Enrol command over ssh" />
+				<p>{#each textParts('addhost_enrol') as part, index (index)}{#if part.name}<code>{part.name}:</code>{:else}{part.text}{/if}{/each}</p>
+				<CommandBlock command={enrolCommand(server)} label={t('addhost_enrol_copy')} ariaLabel={t('addhost_enrol_command')} />
+				<p class="text-muted-foreground mt-2 text-sm">{t('addhost_ssh')}</p>
+				<CommandBlock command={sshEnrolCommand(server)} label={t('addhost_ssh_copy')} ariaLabel={t('addhost_ssh_command')} />
 			</li>
-			<li>The host appears in the list below as online.</li>
+			<li>{t('addhost_appears')}</li>
 		</ol>
 		<p>
-			<a class="text-primary underline-offset-4 hover:underline" href={GUIDE} rel="noopener noreferrer" target="_blank">Full guide, including troubleshooting<span class="sr-only">{' (opens in a new tab)'}</span></a>
+			<a class="text-primary underline-offset-4 hover:underline" href={GUIDE} rel="noopener noreferrer" target="_blank">{t('addhost_guide')}<span class="sr-only">{' '}{t('addhost_new_tab')}</span></a>
 		</p>
 	</details>
 </Card.Root>

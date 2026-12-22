@@ -1,6 +1,28 @@
 import type en from '../en/hosts';
 
 export default {
+	host_list: '主机',
+	host_access_column: '项目权限',
+	host_last_seen: '最近在线',
+	host_version: '版本',
+	host_revoked_label: '{host}（已撤销）',
+	host_search: '搜索主机或项目',
+	host_no_match: '没有符合搜索条件的主机。',
+	host_none_in_org: '此组织中没有主机。',
+	host_manage_access: '管理 {host} 的访问权限',
+	host_access_title: '{host} 的访问权限',
+	host_access_about: '此组织的哪些项目可以使用该主机，以及权限级别。',
+	host_rename: '重命名',
+	host_rename_row: '重命名 {host}',
+	host_rename_help: 'agent 会继续运行，无需更改。之前的审计记录保留旧名称。',
+	host_name_hint: '1–63 个字符：小写字母、数字和连字符。',
+	host_name_invalid: '名称必须为 1–63 个字符：小写字母、数字和 -。',
+	host_revoke: '撤销凭证',
+	host_revoke_row: '撤销 {host} 的凭证',
+	host_revoke_confirm: '要撤销 {host} 的凭证吗？使用它的所有项目都会断开与其 agent 的连接。',
+	host_remove_row: '移除 {host}',
+	host_remove_confirm: '要从所有主机列表中移除 {host} 吗？它的历史和审计记录会保留。控制台无法恢复它。',
+
 	access_help: '项目通过组织使用主机。组织的所有者和管理员在这里为每个项目授予监控或部署权限。',
 	access_metrics: '监控',
 	access_deploy: '部署',

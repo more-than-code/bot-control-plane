@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
+import { t } from '../src/lib/i18n.ts';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { Host } from '../src/lib/api-types.ts';
-import { canRenameHost, HOST_NAME_HINT, HOST_NAME_MESSAGE, hostLabel, nextRenameToast, revokedLast, validHostName } from '../src/lib/host-name.ts';
+import { canRenameHost, hostLabel, nextRenameToast, revokedLast, validHostName } from '../src/lib/host-name.ts';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
 import { actions as orgActions } from '../src/lib/org-page.ts';
@@ -63,8 +64,8 @@ describe('host name rule and order', () => {
 	test('the dialog checks the API rule', () => {
 		for (const name of ['pi2', 'a', 'pi-2', '0', 'a'.repeat(63)]) assert.equal(validHostName(name), true, name);
 		for (const name of ['', 'Pi2', 'pi_2', 'pi 2', ' pi2', 'pi2 ', 'pi.2', 'ü', 'a'.repeat(64)]) assert.equal(validHostName(name), false, name);
-		assert.equal(HOST_NAME_HINT, '1–63 characters: lowercase letters, digits and hyphens.');
-		assert.equal(HOST_NAME_MESSAGE, 'Name must be 1–63 characters: lowercase letters, digits and -.');
+		assert.equal(t('host_name_hint'), '1–63 characters: lowercase letters, digits and hyphens.');
+		assert.equal(t('host_name_invalid'), 'Name must be 1–63 characters: lowercase letters, digits and -.');
 	});
 
 	test('revoked hosts go last, each group keeps its order, and the input is not changed', () => {
@@ -133,7 +134,7 @@ describe('org Hosts table', () => {
 		assert.deepEqual(access, ['pi1', 'pi2', 'pi2 (revoked)', 'pi3 (revoked)']);
 		assert.match(html, new RegExp(`href="/hosts/${OLD_PI2.id}" aria-label="pi2 \\(revoked\\)">pi2</a>`));
 		assert.match(html, new RegExp(`href="/hosts/${NEW_PI2.id}">pi2</a>`));
-		assert.match(read('src/routes/orgs/[id]/OrgHostsSection.svelte'), /<Dialog\.Title>Access to \{hostLabel\(host\)\}<\/Dialog\.Title>/);
+		assert.match(read('src/routes/orgs/[id]/OrgHostsSection.svelte'), /<Dialog\.Title>\{t\('host_access_title', \{ host: hostLabel\(host\) \}\)\}<\/Dialog\.Title>/);
 	});
 
 	test('a failed rename is routed to that host dialog only (dialogs render on the client, so this checks the wiring)', () => {
@@ -147,16 +148,16 @@ describe('org Hosts table', () => {
 		assert.match(page, /action\?\.scope === scope && !action\.field/);
 		const dialog = read('src/routes/orgs/[id]/RenameHost.svelte');
 		assert.match(dialog, /let open = \$state\(untrack\(\(\) => failed\)\)/);
-		assert.match(dialog, /HOST_NAME_HINT/);
+		assert.match(dialog, /t\('host_name_hint'\)/);
 		assert.match(dialog, /aria-describedby=\{shownMessage \? `\$\{messageId\} \$\{hintId\}` : hintId\}/);
 	});
 
 	test('the dialog source: Pencil RowAction, one name field, rule check before posting, toast after close', () => {
 		const dialog = read('src/routes/orgs/[id]/RenameHost.svelte');
-		assert.match(dialog, /<RowAction label="Rename \{name\}" icon=\{Pencil\}>/);
+		assert.match(dialog, /<RowAction label=\{t\('host_rename_row', \{ host: name \}\)\} icon=\{Pencil\}>/);
 		assert.equal(dialog.match(/name="name"/g)?.length, 1);
 		assert.match(dialog, /maxlength=\{63\}/);
-		assert.match(dialog, /if \(!validHostName\(to\)\) \{\s*localMessage = HOST_NAME_MESSAGE;\s*cancel\(\);/);
+		assert.match(dialog, /if \(!validHostName\(to\)\) \{\s*localMessage = t\('host_name_invalid'\);\s*cancel\(\);/);
 		assert.match(dialog, /onOpenChangeComplete=\{closeComplete\}/);
 		// The section holds the toast: success is reported before the reload, a close or unmount reports closed.
 		assert.match(dialog, /if \(outcome === 'success'\) onRenamed\(\{ hostId, from, to \}, open\);\s*await update\(\);/);
@@ -171,7 +172,7 @@ describe('org Hosts table', () => {
 		assert.match(dialog, /spellcheck=\{false\}/);
 		assert.match(dialog, /aria-invalid=\{shownMessage \? 'true' : undefined\}/);
 		assert.match(dialog, /aria-describedby=\{shownMessage \? `\$\{messageId\} \$\{hintId\}` : hintId\}/);
-		assert.match(dialog, /<div id=\{messageId\}><Notice tone="error">\{shownMessage\}<\/Notice><\/div>/);
+		assert.match(dialog, /<div id=\{messageId\}><Notice tone="error"><MessageText text=\{shownMessage\} \/><\/Notice><\/div>/);
 		assert.match(dialog, /cancel\(\);\s*void tick\(\)\.then\(\(\) => input\?\.focus\(\)\);/);
 		const section = read('src/routes/orgs/[id]/OrgHostsSection.svelte');
 		assert.match(section, /toastHostRenamed\(next\.fire\.from, next\.fire\.to\)/);
@@ -215,7 +216,7 @@ describe('renameHost action', { concurrency: false }, () => {
 			const result = await orgActions.renameHost(renameEvent({ host_id: HOST_ID, name }));
 			if (!isActionFailure(result)) assert.fail('expected a failure');
 			assert.equal(result.status, 400);
-			assert.deepEqual(result.data, { scope: 'hosts', field: 'renameHost', hostId: HOST_ID, message: HOST_NAME_MESSAGE });
+			assert.deepEqual(result.data, { scope: 'hosts', field: 'renameHost', hostId: HOST_ID, message: t('host_name_invalid') });
 		}
 		const badId = await orgActions.renameHost(renameEvent({ host_id: 'nope', name: 'pi2' }));
 		assert.equal(isActionFailure(badId), true);

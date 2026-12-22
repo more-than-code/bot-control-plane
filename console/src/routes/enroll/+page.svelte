@@ -3,6 +3,8 @@
 	import { invalidate } from '$app/navigation';
 	import { decidedEnrollText } from '$lib/enroll-page';
 	import { enhance } from '$lib/forms';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t, textParts } from '$lib/i18n';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -14,6 +16,7 @@
 	import * as Select from '@more-than-code/product-kit-web/select';
 
 	let { data, form } = $props();
+	const message = $derived(form?.message || data.message);
 
 	// api-v1 v1.70: only orgs the user owns or administers can take a host.
 	const adminOrgs = $derived(data.orgs.filter((org) => org.role === 'owner' || org.role === 'admin'));
@@ -37,45 +40,45 @@
 </script>
 
 <svelte:head>
-	<title>Approve host · Deploybot</title>
+	<title>{t('enroll_page')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Approve a host" />
-{#if form?.message || data.message}
-	<Notice tone="error">{form?.message ?? data.message}</Notice>
+<PageHeader title={t('enroll_title')} />
+{#if message}
+	<Notice tone="error"><MessageText text={message} /></Notice>
 {/if}
 
 {#if data.request && data.request.status === 'pending'}
 	{@const request = data.request}
 	<Card.Root class="mb-4">
 		<Card.Content class="grid gap-3">
-			<p class="font-medium">Approve only a host you are setting up right now.</p>
+			<p class="font-medium">{t('enroll_warning')}</p>
 			<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-				<dt class="text-muted-foreground">Host name</dt>
+				<dt class="text-muted-foreground">{t('enroll_host_name')}</dt>
 				<dd class="font-mono break-all">{request.hostname}</dd>
-				<dt class="text-muted-foreground">System</dt>
+				<dt class="text-muted-foreground">{t('enroll_system')}</dt>
 				<dd>{request.os} {request.arch}</dd>
-				<dt class="text-muted-foreground">Agent</dt>
-				<dd>{request.agent_version || 'unknown'}</dd>
-				<dt class="text-muted-foreground">Connected from</dt>
+				<dt class="text-muted-foreground">{t('enroll_agent')}</dt>
+				<dd>{request.agent_version || t('status_unknown')}</dd>
+				<dt class="text-muted-foreground">{t('enroll_from')}</dt>
 				<dd class="font-mono break-all">{request.remote_addr}</dd>
-				<dt class="text-muted-foreground">Asked</dt>
+				<dt class="text-muted-foreground">{t('enroll_asked')}</dt>
 				<dd>{#if request.created_at}<LocalTime iso={request.created_at} />{/if}</dd>
-				<dt class="text-muted-foreground">Code</dt>
-				<dd class="font-mono">{request.user_code}, expires <LocalTime iso={request.expires_at} /></dd>
+				<dt class="text-muted-foreground">{t('enroll_code')}</dt>
+				<dd class="font-mono">{#each textParts('enroll_code_expires', { code: request.user_code }) as part, index (index)}{#if part.name}<LocalTime iso={request.expires_at} />{:else}{part.text}{/if}{/each}</dd>
 			</dl>
 		</Card.Content>
 	</Card.Root>
 	{#if adminOrgs.length === 0}
-		<Notice tone="error">Only an organization owner or admin can approve a host. Ask one of them to open this link.</Notice>
+		<Notice tone="error">{t('enroll_admin_only')}</Notice>
 	{:else}
 		<form method="POST" action={actionUrl('approve', { code: data.code || undefined })} use:enhance class="mb-4 grid max-w-lg gap-3">
 			<Input type="hidden" name="code" value={data.code} />
 			<Label class="grid gap-1.5" for="enroll-org">
-				Organization
+				{t('common_organization')}
 				<Select.Root type="single" name="org_id" value={chosenOrg} onValueChange={(value) => ((orgId = value), (projectId = ''))}>
 					<Select.Trigger id="enroll-org" class="w-full">
-						{adminOrgs.find((org) => org.id === chosenOrg)?.name ?? 'Choose an organization'}
+						{adminOrgs.find((org) => org.id === chosenOrg)?.name ?? t('shell_choose_org')}
 					</Select.Trigger>
 					<Select.Content>
 						{#each adminOrgs as org (org.id)}
@@ -85,17 +88,17 @@
 				</Select.Root>
 			</Label>
 			<Label class="grid gap-1.5" for="enroll-name">
-				Name
+				{t('common_name')}
 				<Input id="enroll-name" name="name" value={request.hostname} maxlength={63} autocomplete="off" autocapitalize="off" spellcheck="false" />
 			</Label>
 			<Label class="grid gap-1.5" for="enroll-project">
-				Project access (optional)
+				{t('enroll_project_access')}
 				<Select.Root type="single" name="grant_project_id" bind:value={projectId}>
 					<Select.Trigger id="enroll-project" class="w-full">
-						{orgProjects.find((project) => project.id === projectId)?.name ?? 'No project'}
+						{orgProjects.find((project) => project.id === projectId)?.name ?? t('enroll_no_project')}
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="" label="No project">No project</Select.Item>
+						<Select.Item value="" label={t('enroll_no_project')}>{t('enroll_no_project')}</Select.Item>
 						{#each orgProjects as project (project.id)}
 							<Select.Item value={project.id} label={project.name}>{project.name}</Select.Item>
 						{/each}
@@ -104,41 +107,41 @@
 			</Label>
 			{#if projectId !== ''}
 				<Label class="grid gap-1.5" for="enroll-level">
-					Access level
+					{t('enroll_access_level')}
 					<Select.Root type="single" name="grant_level" bind:value={level}>
-						<Select.Trigger id="enroll-level" class="w-full">{level}</Select.Trigger>
+						<Select.Trigger id="enroll-level" class="w-full">{level === 'metrics' ? t('access_metrics') : t('access_deploy')}</Select.Trigger>
 						<Select.Content>
-							<Select.Item value="deploy">deploy</Select.Item>
-							<Select.Item value="metrics">metrics</Select.Item>
+							<Select.Item value="deploy" label={t('access_deploy')}>{t('access_deploy')}</Select.Item>
+							<Select.Item value="metrics" label={t('access_metrics')}>{t('access_metrics')}</Select.Item>
 						</Select.Content>
 					</Select.Root>
 				</Label>
 			{/if}
 			<div>
-				<Button type="submit" disabled={!chosenOrg}>Approve host</Button>
+				<Button type="submit" disabled={!chosenOrg}>{t('enroll_approve')}</Button>
 			</div>
 		</form>
 		<form method="POST" action={actionUrl('deny', { code: data.code || undefined })} use:enhance>
 			<Input type="hidden" name="code" value={data.code} />
-			<Button type="submit" variant="outline">Deny</Button>
+			<Button type="submit" variant="outline">{t('enroll_deny')}</Button>
 		</form>
 	{/if}
 {:else if data.request}
 	<p class="mb-2">{decidedEnrollText(data.request)}</p>
 	{#if data.request.host_id}
-		<p><a class="text-primary underline-offset-4 hover:underline" href={`/hosts/${data.request.host_id}`}>Open the host</a></p>
+		<p><a class="text-primary underline-offset-4 hover:underline" href={`/hosts/${data.request.host_id}`}>{t('enroll_open_host')}</a></p>
 	{/if}
 {:else}
-	<p class="mb-4">Enter the code the host printed after <code>install.sh enroll --approve</code>.</p>
+	<p class="mb-4">{#each textParts('enroll_enter_code') as part, index (index)}{#if part.name}<code>install.sh enroll --approve</code>{:else}{part.text}{/if}{/each}</p>
 	<Card.Root>
 		<Card.Content>
 			<form method="GET" class="grid gap-3">
 				<Label class="grid gap-1.5" for="enroll-code">
-					Code
+					{t('enroll_code')}
 					<Input id="enroll-code" class="font-mono" name="code" value={data.code} autocomplete="off" autocapitalize="off" spellcheck="false" required />
 				</Label>
 				<div>
-					<Button type="submit">Continue</Button>
+					<Button type="submit">{t('enroll_continue')}</Button>
 				</div>
 			</form>
 		</Card.Content>

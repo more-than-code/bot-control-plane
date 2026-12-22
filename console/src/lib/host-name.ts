@@ -1,14 +1,9 @@
 import type { Host } from './api-types';
+import { t } from './i18n';
 
 // Host names (api-v1 v1.38): the enrolment rule, which the rename dialog checks before it posts.
 
 const HOST_NAME_RE = /^[a-z0-9-]{1,63}$/;
-
-/** The rule, as the dialog's hint. */
-export const HOST_NAME_HINT = '1–63 characters: lowercase letters, digits and hyphens.';
-
-/** The dialog's and the action's message for a name that breaks the rule: the API's wording, capitalised, with a full stop. */
-export const HOST_NAME_MESSAGE = 'Name must be 1–63 characters: lowercase letters, digits and -.';
 
 export function validHostName(name: string): boolean {
 	return HOST_NAME_RE.test(name);
@@ -32,7 +27,7 @@ export function canRenameHost(host: Pick<Host, 'status'>): boolean {
  * their row actions, dialog titles and links must still tell them apart.
  */
 export function hostLabel(host: Pick<Host, 'name' | 'status'>): string {
-	return host.status === 'revoked' ? `${host.name} (revoked)` : host.name;
+	return host.status === 'revoked' ? t('host_revoked_label', { host: host.name }) : host.name;
 }
 
 /** The org Hosts section heading. Remove moves focus here because the reload drops the row and its trigger. */

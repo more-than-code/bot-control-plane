@@ -35,7 +35,7 @@ export function textLang(text: string | null | undefined): 'en' | undefined {
 	return i18n.locale === 'en' || !text || HAN.test(text) ? undefined : 'en';
 }
 
-/** The sentences the API client and SvelteKit put into errors and page data, in English whatever the language. */
+/** The sentences the API client, SvelteKit and the page loads put into errors and page data, in English whatever the language. */
 const OWN_MESSAGES = [
 	'api_unavailable',
 	'api_timeout',
@@ -45,7 +45,9 @@ const OWN_MESSAGES = [
 	'api_sign_in',
 	'auth_unavailable',
 	'shell_no_route',
-	'shell_internal_error'
+	'shell_internal_error',
+	'enroll_bad_code',
+	'device_bad_code'
 ] as const;
 
 /**
