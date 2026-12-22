@@ -9,9 +9,12 @@ import { agentUpdateTooltip, upgradeLine, upgradeOutcomeText } from '../src/lib/
 import { formatAgo, formatPercent, formatProcessMemory, formatUptime, formatWhen } from '../src/lib/format.ts';
 import { outcomeText } from '../src/lib/deploy-log.ts';
 import { runtimeDetail } from '../src/lib/service-actions.ts';
-import { parseReadiness } from '../src/lib/settings-auto.ts';
+import { networkSnippetHeading, networkSnippetProblem, parseReadiness, usedByText } from '../src/lib/settings-auto.ts';
+import { refusedTabNote } from '../src/lib/tab-refused.ts';
 import { validateHealthChecks, blankCheck } from '../src/lib/health-checks.ts';
 import { routesFromDrafts, blankRouteDraft } from '../src/lib/edge-routes.ts';
+import { dotenvWarnings } from '../src/lib/env-lint.ts';
+import { envLinkNote, redeployNote, regenerateMessage } from '../src/lib/env-generate.ts';
 import { envOverrideNote, envOverrides, setConflictNotes, setOrderLine } from '../src/lib/env-precedence.ts';
 import { blankImageDraft, imageSpecFromDraft, parseDockerRun } from '../src/lib/image-spec.ts';
 import { deleteMessage, versionStatus } from '../src/lib/image-versions.ts';
@@ -34,9 +37,14 @@ import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
 import { agentPrompt } from '../src/lib/add-host.ts';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
+import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
+import { addErrorText, addFailed, initialAddDraft } from '../src/routes/projects/[id]/env-add-variable.ts';
 import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import CatalogPermissionsForm from '../src/routes/projects/[id]/CatalogPermissionsForm.svelte';
+import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
+import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
+import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
@@ -314,5 +322,76 @@ describe('problem alerts, in both Chinese scripts', () => {
 			assert.equal(html.match(/aria-invalid="true"/g)?.length, 1);
 			assert.match(html, /name="disk_max_used_percent"[^>]*aria-invalid="true"|aria-invalid="true"[^>]*name="disk_max_used_percent"/);
 		}
+	});
+});
+
+describe('env sets and secret values, in both Chinese scripts', () => {
+	const key = (name: string, extra: object) => ({ key: name, is_secret: false, needs_value: false, reveal_pending: false, generated: false, ...extra });
+	const set = { name: 'app', updated_at: '2026-12-22T09:00:00Z', keys: [key('LOG_LEVEL', { value: 'info' }), key('DB_PASSWORD', { is_secret: true, preview: 'ab…', reveal_pending: true, generated: true }), key('API_KEY', { is_secret: true, needs_value: true })] };
+	const props = { set, putAction: '?/p', deleteAction: '?/d', deleteSetAction: '?/s', makeSecretAction: '?/m', mergeAction: '?/g', revealAction: '?/r', regenerateAction: '?/n' };
+
+	test('the table names its columns, states and actions, and leaves keys and values as they are', async () => {
+		setPageUrl('http://console.example/projects/p1?tab=settings');
+		const html = () => render(EnvSetTable, { props: props as never }).body;
+		await i18n.setLocale('zh-CN');
+		assert.match(text(html()), /app 3 个键.*添加变量.*LOG_ LEVEL.*info.*普通.*密钥.*需要值/);
+		for (const label of ['将 LOG_LEVEL 设为密钥', '显示 DB_PASSWORD 一次', '重新生成 DB_PASSWORD', '删除环境变量集 app']) assert.ok(html().includes(`aria-label="${label}"`), label);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(html()), /app 3 個鍵.*新增變數.*一般.*金鑰.*需要值/);
+		assert.ok(html().includes('aria-label="重新產生 DB_PASSWORD"'));
+	});
+
+	test('sentences put the names where the language wants them, and a failure asks for the value again', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.match(regenerateMessage('PW', ['web', 'api']), /^要为 PW 生成新值吗？.*在你重新部署 web 和 api 之前/);
+		assert.equal(redeployNote(['a', 'b', 'c']), '请立即重新部署 a、b 和 c 以使用新值；在此之前它们仍使用旧值。');
+		assert.deepEqual(dotenvWarnings('A=A=1'), ['A：值以 A= 开头。请删除重复的名称。']);
+		assert.equal(envLinkNote({ set: 'app', key: 'GONE', action: 'reveal' }, []).text, '此链接指向 app 中的 GONE，但该键已不在集合中。');
+		// The API client's own sentence is translated inside the longer one; the API's text stays.
+		const draft = { ...initialAddDraft(), key: 'A', value: 'x', secret: true };
+		assert.equal(addErrorText(addFailed(draft, 'The API is unavailable.')), 'API 不可用。（请重新粘贴该值）');
+		await i18n.setLocale('zh-TW');
+		assert.match(addErrorText(addFailed(draft, 'key A is reserved')), /^key A is reserved（請重新貼上這個值）$/);
+	});
+});
+
+describe('the project page\'s members, hosts and settings, in both Chinese scripts', () => {
+	const PROJECT = { id: 'p1', name: 'Web', slug: 'web', role: 'owner', via: 'member', org_id: 'o1', created_at: '2026-12-22T09:00:00Z' };
+	const member = (id: string, role: string) => ({ user_id: id, name: id, email: `${id}@example.com`, role, created_at: '2026-12-22T09:00:00Z' });
+	const invite = (id: string, extra: object) => ({ id, role: 'viewer', created_by: 'ada', expires_at: '2999-01-01T00:00:00Z', uses: 0, max_uses: 5, revoked_at: null, created_at: '2026-12-22T09:00:00Z', ...extra });
+
+	test('roles and invite states are words, a closed select shows them, and the forms keep the values', async () => {
+		setPageUrl('http://console.example/projects/p1?tab=members');
+		const props = { members: [member('ada', 'owner'), member('bo', 'admin')], omitted: 0, truncated: false, canAdmin: true, canOwner: true, currentUserId: 'ada', message: 'The API is unavailable.', invites: [invite('i1', {}), invite('i2', { uses: 5 }), invite('i3', { revoked_at: '2026-12-22T09:00:00Z' })] };
+		const html = () => render(MembersSection, { props: props as never }).body;
+		await i18n.setLocale('zh-CN');
+		assert.match(text(html()), /API 不可用。.*成员.*ada （你）.*所有者.*有效.*已用完.*已撤销.*转让所有权/);
+		assert.match(html(), /<button[^>]*id="member-role-bo"[^>]*>[^]*?管理员[^]*?<\/button>/);
+		assert.match(html(), /<input[^>]*name="role"[^>]*value="admin"|<input[^>]*value="admin"[^>]*name="role"/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(html()), /擁有者.*已用完.*已撤銷.*轉移擁有權/);
+	});
+
+	test('the settings cards and the project\'s hosts', async () => {
+		setPageUrl('http://console.example/projects/p1?tab=settings');
+		const registries = [{ host: 'ghcr.io', username: 'octo', source: 'github', connected_by: { name: 'Ada' }, updated_at: '2026-12-22T09:00:00Z', delete_packages: false }];
+		const files = [{ name: 'app.conf', size: 12, is_secret: false, updated_at: '2026-12-22T09:00:00Z' }];
+		const settings = () => render(SettingsSection, { props: { project: PROJECT, canOwner: true, canAdmin: true, message: null, registries, files, githubConnect: true, githubNote: 'expired' } as never }).body;
+		await i18n.setLocale('zh-CN');
+		assert.match(text(settings()), /重命名.*没有环境变量集。.*app\.conf 普通.*这次 GitHub 登录已过期或已被使用。请重新开始。.*— 已由 Ada 连接 GitHub 账户 octo ，/);
+		assert.match(text(settings()), /无法读取主机|没有向这个项目开放的共享网络/);
+		const hosts = () => render(HostsSection, { props: { hosts: [], omitted: 0, truncated: false, canAdmin: true, canOrgAdmin: true, projectId: 'p1', orgId: 'o1', message: null, hostsMessage: null } }).body;
+		assert.match(text(hosts()), /还没有主机。 ?添加主机/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(settings()), /重新命名.*沒有環境變數集。.*映像檔儲存庫/);
+	});
+
+	test('a refused tab, a used-by line and the runner.toml heading are whole sentences', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.equal(refusedTabNote('project', 'settings', 'hosts', 'Web'), '这个链接打开的是 Web 的“设置”标签页，只有项目的管理员，以及所属组织的所有者和管理员可以使用。请把链接发给他们。');
+		assert.equal(usedByText(['api', 'web'], false), '使用它的条目：api、web（列表可能不完整）');
+		assert.equal(networkSnippetProblem('dd', 'x'), '请以 IPv4 网段的形式输入子网，例如 10.200.10.0/24。');
+		await i18n.setLocale('zh-TW');
+		assert.match(networkSnippetHeading({ hostName: 'pi3', network: 'dd', subnet: '10.0.0.0/24', snippet: 'x' }), /^在 pi3 的 .*重新啟動 bot-agent：$/);
 	});
 });

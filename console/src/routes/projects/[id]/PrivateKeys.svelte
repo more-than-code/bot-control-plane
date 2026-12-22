@@ -7,6 +7,8 @@
 	import { tick } from 'svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { afterPrivateReveal, privateKeyNotes, privateKeysFolded, type PrivateKey } from '$lib/private-keys';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t, textParts } from '$lib/i18n';
 	import { envRowActions } from '$lib/env-generate';
 	import EnvRegenerateDialog from './EnvRegenerateDialog.svelte';
 	import EnvRevealDialog from './EnvRevealDialog.svelte';
@@ -81,18 +83,18 @@
 
 <FieldsPost bind:this={post} {action} onResult={take} />
 {#if loading}
-	<p class="sr-only" role="status">Loading secrets</p>
+	<p class="sr-only" role="status">{t('secrets_loading')}</p>
 {:else if message}
-	<p id={sectionId} class="text-muted-foreground mt-2 text-sm break-words" data-private-keys>Secrets for this entry could not be read: {message}</p>
+	<p id={sectionId} class="text-muted-foreground mt-2 text-sm break-words" data-private-keys>{#each textParts('secrets_failed') as part, index (index)}{#if part.name}<MessageText text={message} />{:else}{part.text}{/if}{/each}</p>
 {:else if keys.length > 0}
 	{#if folded}
 		<details id={sectionId} class="mt-2 min-w-0" data-private-keys bind:open={detailsOpen}>
-			<summary class="text-muted-foreground hover:text-foreground w-fit cursor-pointer text-sm underline-offset-4 hover:underline">Secrets for this entry ({keys.length})</summary>
+			<summary class="text-muted-foreground hover:text-foreground w-fit cursor-pointer text-sm underline-offset-4 hover:underline">{t('secrets_title_count', { count: keys.length })}</summary>
 			<div class="mt-1">{@render list()}</div>
 		</details>
 	{:else}
 		<section id={sectionId} class="mt-2 grid min-w-0 gap-1" aria-labelledby="{sectionId}-heading" data-private-keys>
-			<h3 id="{sectionId}-heading" class="text-sm font-medium">Secrets for this entry</h3>
+			<h3 id="{sectionId}-heading" class="text-sm font-medium">{t('secrets_title')}</h3>
 			{@render list()}
 		</section>
 	{/if}
@@ -103,15 +105,15 @@
 		{#each keys as row (row.key)}
 			<li id="{sectionId}-row-{row.key}" tabindex="-1" class="flex min-w-0 flex-wrap items-center gap-x-2 break-words outline-none" data-private-key={row.key}>
 				<span class="font-mono break-all">{row.key}</span>
-				<span class="text-muted-foreground">{privateKeyNotes(row).join(', ')}</span>
+				<span class="text-muted-foreground">{privateKeyNotes(row).join(t('common_list_separator'))}</span>
 				{#if row.reveal_pending && row.is_secret && canAdmin}
-					<RowAction label="Reveal {row.key} once" icon={Eye} onclick={() => showOnce(row.key)} />
+					<RowAction label={t('envset_reveal', { key: row.key })} icon={Eye} onclick={() => showOnce(row.key)} />
 				{/if}
 				{#if envRowActions(row).showValue}
-					<RowAction label="Show value of {row.key}" icon={KeyRound} onclick={() => (showKey = row.key)} />
+					<RowAction label={t('envset_show', { key: row.key })} icon={KeyRound} onclick={() => (showKey = row.key)} />
 				{/if}
 				{#if envRowActions(row).regenerate && canAdmin}
-					<RowAction label="Regenerate {row.key}" icon={RotateCcw} onclick={() => (regenKey = row.key)} />
+					<RowAction label={t('envset_regenerate', { key: row.key })} icon={RotateCcw} onclick={() => (regenKey = row.key)} />
 				{/if}
 			</li>
 		{/each}

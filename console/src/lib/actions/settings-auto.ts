@@ -14,7 +14,6 @@ import {
 	GITHUB_REGISTRY,
 	imageRegistryHost,
 	isGitHubAuthorizeUrl,
-	NETWORK_SNIPPET_NO_ACCESS,
 	networkSnippetProblem,
 	parseHostPolicySnippet,
 	parseImageAccess,
@@ -140,7 +139,7 @@ export async function networkSnippet(event: RequestEvent) {
 	const subnet = formText(form, 'subnet').trim();
 	const failed = (status: number, message: string) =>
 		fail(status, present(event, { scope: 'settings' as const, networkSnippet: null as string | null, networkSnippetMessage: message }));
-	if (!isUuid(hostId)) return failed(400, 'Choose a host.');
+	if (!isUuid(hostId)) return failed(400, t('catalog_pick_host'));
 	const problem = networkSnippetProblem(network, subnet);
 	if (problem) return failed(400, problem);
 	const query = `?network=${encodeURIComponent(network)}&subnet=${encodeURIComponent(subnet)}`;
@@ -151,7 +150,7 @@ export async function networkSnippet(event: RequestEvent) {
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		// The API answers not_found unless this project deploys to the host (or the caller is an org admin there).
-		if (err instanceof ApiError && err.code === 'not_found') return failed(404, NETWORK_SNIPPET_NO_ACCESS);
+		if (err instanceof ApiError && err.code === 'not_found') return failed(404, t('net_no_access'));
 		return failed(apiStatus(err), apiMessage(err));
 	}
 }
@@ -163,7 +162,7 @@ export async function catalogPrivateKeys(event: RequestEvent) {
 	const entry = formText(await event.request.formData(), 'entry');
 	const failed = (status: number, message: string) =>
 		fail(status, present(event, { scope: 'catalog' as const, privateKeys: null as PrivateKey[] | null, privateKeysMessage: message }));
-	if (!isCatalogName(entry)) return failed(400, 'That entry is not valid.');
+	if (!isCatalogName(entry)) return failed(400, t('envset_bad_entry'));
 	try {
 		const keys = parsePrivateKeys(await apiFetch(event, `/v1/projects/${id}/catalog/${entry}`));
 		if (!keys) return failed(502, UNEXPECTED);

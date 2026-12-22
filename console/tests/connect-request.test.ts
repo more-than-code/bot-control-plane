@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
+import en from '../src/lib/i18n/en.ts';
 import { GITHUB_NOTES } from '../src/lib/settings-auto.ts';
 import { CONNECT_TEXT, connectedText, connectView, isConnectRequestId, parseConnectRequest, replaceNote } from '../src/lib/connect-request.ts';
 import { safeNext } from '../src/lib/safe-next.ts';
@@ -385,7 +386,7 @@ describe('connect request page', () => {
 				assert.equal(loaded.connectedEnded, false, code);
 			} else {
 				assert.deepEqual(loaded.note, GITHUB_NOTES[code], code);
-				assert.ok(html.includes(GITHUB_NOTES[code].text), code);
+				assert.ok(html.includes(en[GITHUB_NOTES[code].text]), code);
 			}
 			// An ended request: only connected says the login is saved; failure codes add no note.
 			installFetch(() => envelope(page({ state: 'expired' })));

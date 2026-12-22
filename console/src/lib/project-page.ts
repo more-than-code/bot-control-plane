@@ -627,7 +627,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		projectId(event.params);
 		const hostId = formText(await event.request.formData(), 'host_id');
-		if (!isUuid(hostId)) return invalid(event, 'hosts', 'That host is not valid.');
+		if (!isUuid(hostId)) return invalid(event, 'hosts', t('access_bad_host'));
 		return present(event, { scope: 'hosts', confirmHostId: hostId });
 	},
 
@@ -641,8 +641,8 @@ export const actions: Record<string, Action> = {
 		const form = await event.request.formData();
 		const email = cleanEmail(formText(form, 'email'));
 		const role = cleanRole(formText(form, 'role'));
-		if (!email) return invalid(event, 'members', 'Enter an email address.', 'addMember');
-		if (!role) return invalid(event, 'members', 'Choose admin or viewer.', 'addMember');
+		if (!email) return invalid(event, 'members', t('member_bad_email'), 'addMember');
+		if (!role) return invalid(event, 'members', t('member_pick_role'), 'addMember');
 		try {
 			await apiFetch(event, `/v1/projects/${id}/members`, {
 				method: 'POST',
@@ -660,8 +660,8 @@ export const actions: Record<string, Action> = {
 		const form = await event.request.formData();
 		const userId = formText(form, 'user_id');
 		const role = cleanRole(formText(form, 'role'));
-		if (!isUuid(userId)) return invalid(event, 'members', 'That member is not valid.');
-		if (!role) return invalid(event, 'members', 'Choose admin or viewer.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
+		if (!role) return invalid(event, 'members', t('member_pick_role'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/members/${userId}`, {
 				method: 'PATCH',
@@ -677,7 +677,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = projectId(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
-		if (!isUuid(userId)) return invalid(event, 'members', 'That member is not valid.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/members/${userId}`, { method: 'DELETE' });
 			redirect(303, backTo(event.url));
@@ -693,9 +693,9 @@ export const actions: Record<string, Action> = {
 		const role = cleanRole(formText(form, 'role'));
 		const expires = INVITE_EXPIRY_SEC[formText(form, 'expires_in_sec')];
 		const maxUses = INVITE_USES[formText(form, 'max_uses')];
-		if (!role) return inviteInvalid(event, 'Choose admin or viewer.');
-		if (!expires) return inviteInvalid(event, 'Choose an expiry of 1, 7, or 30 days.');
-		if (!maxUses) return inviteInvalid(event, 'Choose 1, 5, or 25 uses.');
+		if (!role) return inviteInvalid(event, t('member_pick_role'));
+		if (!expires) return inviteInvalid(event, t('invite_bad_expiry'));
+		if (!maxUses) return inviteInvalid(event, t('invite_bad_uses'));
 		try {
 			const created = parseCreatedInvite(
 				await apiFetch(event, `/v1/projects/${id}/invites`, {
@@ -718,7 +718,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = projectId(event.params);
 		const inviteId = formText(await event.request.formData(), 'invite_id');
-		if (!isUuid(inviteId)) return invalid(event, 'members', 'That invite is not valid.');
+		if (!isUuid(inviteId)) return invalid(event, 'members', t('invite_invalid'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/invites/${inviteId}`, { method: 'DELETE' });
 			redirect(303, backTo(event.url));
@@ -731,7 +731,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = projectId(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
-		if (!isUuid(userId)) return invalid(event, 'members', 'Choose a member.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_pick_error'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/transfer-ownership`, {
 				method: 'POST',
@@ -750,7 +750,7 @@ export const actions: Record<string, Action> = {
 		const serviceId = formText(form, 'service_id');
 		if (serviceId !== '') return renameService(event, serviceId, form);
 		const name = cleanName(formText(form, 'name'));
-		if (!name) return invalid(event, 'settings', 'Enter a project name (1–80 characters).');
+		if (!name) return invalid(event, 'settings', t('psettings_bad_name'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
 			redirect(303, backTo(event.url));
@@ -840,7 +840,7 @@ export const actions: Record<string, Action> = {
 		try {
 			const current = parseProject(await apiFetch(event, `/v1/projects/${id}`));
 			if (!current || typed !== current.name) {
-				return invalid(event, 'settings', 'Type the project name exactly to delete it.');
+				return invalid(event, 'settings', t('psettings_type_exactly'));
 			}
 			await apiFetch(event, `/v1/projects/${id}`, { method: 'DELETE' });
 			redirect(303, '/projects');

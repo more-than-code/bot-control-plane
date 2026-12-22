@@ -350,8 +350,8 @@ describe('project invite links', { concurrency: false }, () => {
 			}).body
 		);
 		const source = readFileSync(new URL('../src/routes/projects/[id]/MembersSection.svelte', import.meta.url), 'utf8');
-		assert.match(source, /Anyone with this link can join as \{inviteRole\} until it expires\. It won't be shown again\./);
-		assert.match(source, /<CopyButton value=\{shownUrl\} label="Copy invite link" \/>/);
+		assert.match(source, /\{t\('invite_once', \{ role: roleName\(inviteRole\) \}\)\}/);
+		assert.match(source, /<CopyButton value=\{shownUrl\} label=\{t\('invite_copy'\)\} \/>/);
 		assert.match(source, /actionUrlFrom\(page\.url, 'createInvite'\)/);
 		assert.match(shown, /aria-expanded="true"/);
 		assert.match(shown, /Invite link/);

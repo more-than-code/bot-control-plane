@@ -6,6 +6,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { t } from '$lib/i18n';
 	import { CONNECT_TEXT, connectedText, replaceNote } from '$lib/connect-request';
 
 	let { data, form } = $props();
@@ -52,7 +53,7 @@
 		<Notice tone="error">{message}</Notice>
 	{/if}
 	{#if data.note && showButtons}
-		<Notice tone={data.note.kind}>{data.note.text}</Notice>
+		<Notice tone={data.note.kind}>{t(data.note.text)}</Notice>
 	{/if}
 	{#if outcome}
 		<Notice tone={outcome.kind}>{outcome.text}</Notice>

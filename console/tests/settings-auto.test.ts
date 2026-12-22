@@ -145,7 +145,7 @@ test('github helpers: only GitHub authorize URLs, short note codes', () => {
 	assert.equal(githubFailureCode('bad_request', 'this GitHub sign-in expired or was already used; start again'), 'expired');
 	assert.equal(githubFailureCode('forbidden', 'forbidden'), 'forbidden');
 	assert.equal(githubFailureCode('bad_gateway', 'GitHub sign-in failed; try again'), 'failed');
-	assert.equal(GITHUB_NOTES.revoke_failed.text, 'Disconnected here; also revoke Deploybot in your GitHub settings.');
+	assert.equal(en[GITHUB_NOTES.revoke_failed.text], 'Disconnected here; also revoke Deploybot in your GitHub settings.');
 });
 
 test('registry rows: source and connected_by, older API is manual', () => {
@@ -333,7 +333,7 @@ describe('Registries card and readiness markup', () => {
 	test('a GitHub row reads as a connection, with Reconnect and Disconnect', () => {
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=settings`);
 		const html = render(SettingsSection, { props: props({ registries: [github], githubConnect: true }) }).body;
-		assert.match(html, /connected to GitHub as <span[^>]*>octo<\/span> by Ada,/);
+		assert.match(html.replace(/<!--[^]*?-->/g, ''), /connected to GitHub as <span[^>]*>octo<\/span> by Ada,/);
 		assert.match(html, />\s*Reconnect\s*</);
 		assert.match(html, /Disconnect GitHub from ghcr\.io/);
 		assert.equal(html.includes('>Refused<'), false);

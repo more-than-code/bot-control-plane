@@ -173,8 +173,8 @@ describe('Env set paste modes (api-v1 v1.19)', () => {
 		const dialog = source('EnvAddVariablesDialog.svelte');
 		assert.equal(dialog.match(/view = closeAddVariables\(view\)/g)?.length, 2);
 		assert.match(dialog, /<Tabs\.Root bind:value=\{\(\) => view\.tab, \(tab\) => \(view = switchAddTab\(view, tab as AddTab\)\)\}>/);
-		assert.match(dialog, /<Tabs\.Trigger value="one"[^>]*>One variable<\/Tabs\.Trigger>/);
-		assert.match(dialog, /<Tabs\.Trigger value="paste"[^>]*>Paste several<\/Tabs\.Trigger>/);
+		assert.match(dialog, /<Tabs\.Trigger value="one"[^>]*>\{t\('envset_tab_one'\)\}<\/Tabs\.Trigger>/);
+		assert.match(dialog, /<Tabs\.Trigger value="paste"[^>]*>\{t\('envset_tab_paste'\)\}<\/Tabs\.Trigger>/);
 	});
 
 	test('a failure lands on its tab, and switching tabs drops both errors but keeps the input', () => {
@@ -266,17 +266,14 @@ describe('Env set paste modes (api-v1 v1.19)', () => {
 
 	test('the dialog labels, one submit per tab, and the status lines', () => {
 		const dialog = source('EnvAddVariablesDialog.svelte');
-		assert.match(dialog, /<Dialog\.Title[^>]*>Add variables to \{setName\}<\/Dialog\.Title>/);
-		assert.match(dialog, /Variables \(one KEY=value per line\)/);
-		assert.match(
-			dialog,
-			/Paste the variables, one KEY=value per line, like a \.env file\. Existing keys keep the secret flag they already have; other keys in the set are kept\./
-		);
+		assert.match(dialog, /<Dialog\.Title[^>]*>\{t\('envset_add_variables_to', \{ set: setName \}\)\}<\/Dialog\.Title>/);
+		assert.match(dialog, /\{t\('envset_paste_label'\)\}/);
+		assert.match(dialog, /\{t\('envset_paste_merge_help'\)\}/);
 		// The box is named by its wrapping Label (no duplicate aria-label).
-		assert.match(dialog, /<Checkbox\s+id=\{id\('merge-new-secret'\)\}[\s\S]*?\/>\s*New keys are secret\s*<\/Label>/);
-		assert.match(dialog, /<Button type="submit" form=\{id\('add-form'\)\}>Add variable<\/Button>/);
-		assert.match(dialog, /<Button type="submit" form=\{id\('merge-form'\)\}>Add variables<\/Button>/);
-		assert.equal(dialog.match(/>Cancel<\/Dialog\.Close>/g)?.length, 1);
+		assert.match(dialog, /<Checkbox\s+id=\{id\('merge-new-secret'\)\}[\s\S]*?\/>\s*\{t\('envset_new_keys_secret'\)\}\s*<\/Label>/);
+		assert.match(dialog, /<Button type="submit" form=\{id\('add-form'\)\}>\{t\('envset_add_variable'\)\}<\/Button>/);
+		assert.match(dialog, /<Button type="submit" form=\{id\('merge-form'\)\}>\{t\('envset_add_variables'\)\}<\/Button>/);
+		assert.equal(dialog.match(/>\{t\('common_cancel'\)\}<\/Dialog\.Close>/g)?.length, 1);
 		assert.equal(dialog.match(/update: \(\) => updateInPlace\(result, update\)/g)?.length, 2);
 		// No "dotenv" in visible text: drop the attributes, then the word must be gone from the markup.
 		const markup = dialog.slice(dialog.indexOf('</script>')).replace(/\s[\w:-]+=(?:"[^"]*"|\{[^}]*\})/g, '');
@@ -285,7 +282,7 @@ describe('Env set paste modes (api-v1 v1.19)', () => {
 		assert.equal(savedVariablesNote('app'), 'Saved variables in app.');
 		const table = source('EnvSetTable.svelte');
 		assert.match(table, /onMerged=\{\(\) => \{\s*onAction\(\);\s*say\(savedVariablesNote\(set\.name\)\);/);
-		assert.match(table, /onAdded=\{\(key\) => \{\s*onAction\(\);\s*say\(`Added \$\{key\}\.`\);/);
+		assert.match(table, /onAdded=\{\(key\) => \{\s*onAction\(\);\s*say\(t\('envset_added_key', \{ key \}\)\);/);
 	});
 
 	// The tab panel's focus ring is the kit's tabs component (product-kit-web), tested there.

@@ -1,6 +1,7 @@
 import { ENV_KEY } from '$lib/catalog';
 import type { GenerateKind } from '$lib/env-generate';
-import { RETYPE_VALUE } from './env-set-panel';
+import { t } from '$lib/i18n';
+import { retypeText } from './env-set-panel';
 
 /** Draft of the One variable tab. Secret is off by default (Joe 2026-10-25). */
 export type AddDraft = {
@@ -42,16 +43,10 @@ export function addValueTyped(draft: AddDraft): AddDraft {
 	return draft.retype ? { ...draft, retype: false } : draft;
 }
 
-export const ADD_KEY_MESSAGE = 'Keys use A-Z, digits, and underscore, and start with a letter or underscore.';
-
-export function addKeyExistsMessage(key: string): string {
-	return `${key} is already in this set. Use Edit on its row to change the value.`;
-}
-
 /** Checked before sending. The API stays authoritative (it would overwrite an existing key). */
 export function addKeyError(key: string, existing: readonly string[] = []): string | null {
-	if (!ENV_KEY.test(key)) return ADD_KEY_MESSAGE;
-	return existing.includes(key) ? addKeyExistsMessage(key) : null;
+	if (!ENV_KEY.test(key)) return t('envset_key_rule');
+	return existing.includes(key) ? t('envset_key_exists', { key }) : null;
 }
 
 /** A Key refused before sending: nothing was sent, so the typed value stays. */
@@ -71,7 +66,7 @@ export function addFailed(draft: AddDraft, message: string, errorField: 'key' | 
 
 export function addErrorText(draft: AddDraft): string {
 	if (draft.error === '') return '';
-	return draft.retype ? `${draft.error} ${RETYPE_VALUE}` : draft.error;
+	return draft.retype ? retypeText(draft.error) : draft.error;
 }
 
 export type AddSettleEffects = {
@@ -153,8 +148,8 @@ export function addTabFailed(view: AddVariablesView, message: string, secret = a
  */
 export function placeholderRule(key: string, secretPlaceholders: readonly string[], plainPlaceholders: readonly string[]): { secret: boolean | null; canGenerate: boolean; note: string } {
 	const k = key.trim();
-	if (secretPlaceholders.includes(k)) return { secret: true, canGenerate: true, note: 'A secret placeholder stays secret.' };
-	if (plainPlaceholders.includes(k)) return { secret: false, canGenerate: false, note: 'This placeholder is plain; make it secret first to generate.' };
+	if (secretPlaceholders.includes(k)) return { secret: true, canGenerate: true, note: t('envset_placeholder_secret') };
+	if (plainPlaceholders.includes(k)) return { secret: false, canGenerate: false, note: t('envset_placeholder_plain') };
 	return { secret: null, canGenerate: true, note: '' };
 }
 

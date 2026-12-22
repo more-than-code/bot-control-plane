@@ -46,6 +46,13 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | registry | 镜像仓库 | 映像檔儲存庫 |
 | env set | 环境变量集 | 環境變數集 |
 | secret | 密钥 | 金鑰 |
+| plain (value, key) | 普通 | 一般 |
+| key (of an env set) | 键 | 鍵 |
+| variable | 变量 | 變數 |
+| placeholder (a key that needs a value) | 占位项 | 預留項 |
+| reveal once, show value | 显示一次、显示值 | 顯示一次、顯示值 |
+| regenerate | 重新生成 | 重新產生 |
+| audit log | 审计日志 | 稽核日誌 |
 | passkey | 通行密钥 | 通行金鑰 |
 | problem | 问题 | 問題 |
 | alert | 告警 | 警示 |
@@ -72,6 +79,15 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | sign in, sign out | 登录、退出登录 | 登入、登出 |
 | email (address) | 邮箱 | 電子郵件 |
 | password | 密码 | 密碼 |
+| username | 用户名 | 使用者名稱 |
+| token (of a registry login) | 令牌 | 權杖 |
+| role | 角色 | 角色 |
+| invite, invite link | 邀请、邀请链接 | 邀請、邀請連結 |
+| transfer ownership | 转让所有权 | 轉移擁有權 |
+| leave (a host, an organization) | 退出 | 離開 |
+| file | 文件 | 檔案 |
+| settings | 设置 | 設定 |
+| subnet | 子网 | 子網路 |
 | link (in a mail) | 链接 | 連結 |
 
 | State | Simplified | Traditional |

@@ -1,5 +1,6 @@
 import { error, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
 import { ApiError, apiFetch, requireUser } from '$lib/request-api';
+import en from '$lib/i18n/en';
 import { isRecord } from '$lib/shape';
 import { isConnectRequestId } from '$lib/connect-request';
 import { isUuid } from '$lib/validate';
@@ -23,7 +24,7 @@ export async function githubCallback(event: RequestEvent): Promise<never> {
 	const { project, connect } = takeGitHubReturn();
 	function back(code: GitHubNoteCode, id: string = project): never {
 		if (connect !== '') redirect(303, `/connect/${connect}?github=${code}`);
-		if (!isUuid(id)) error(400, GITHUB_NOTES[code].text);
+		if (!isUuid(id)) error(400, en[GITHUB_NOTES[code].text]);
 		redirect(303, `/projects/${id}?tab=settings&github=${code}#registries`);
 	}
 

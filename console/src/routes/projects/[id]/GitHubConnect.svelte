@@ -13,14 +13,14 @@
 	 */
 	let {
 		action,
-		label = 'connect',
+		kind = 'connect',
 		replaces = null,
 		size = 'sm',
 		deletePackages = false
 	}: {
 		/** `?/connectGitHub` on the project page. */
 		action: string;
-		label?: 'connect' | 'reconnect' | 'allow_delete';
+		kind?: 'connect' | 'reconnect' | 'allow_delete';
 		/** The username of a manual ghcr.io login this connection would replace. */
 		replaces?: string | null;
 		size?: 'sm' | 'default';
@@ -38,14 +38,14 @@
 		{/if}
 		<Button type="submit" variant="outline" {size}>
 			<Plug class="size-4" />
-			{t(`github_${label}`)}
+			{t(`github_${kind}`)}
 		</Button>
 	</form>
 {:else}
 	<AlertDialog.Root bind:open>
 		<AlertDialog.Trigger class={buttonVariants({ variant: 'outline', size })}>
 			<Plug class="size-4" />
-			{t(`github_${label}`)}
+			{t(`github_${kind}`)}
 		</AlertDialog.Trigger>
 		<AlertDialog.Content>
 			<AlertDialog.Header>

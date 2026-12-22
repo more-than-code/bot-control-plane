@@ -6,7 +6,6 @@
 	import {
 		GENERATE_KINDS,
 		generateLabel,
-		REVEAL_ONCE_NOTE,
 		isGenerateKind,
 		redeployNote,
 		regenerateAnswer,
@@ -14,6 +13,8 @@
 		regenerateMessage,
 		type GenerateKind
 	} from '$lib/env-generate';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -149,14 +150,14 @@
 	>
 		{#if frame.status !== 'closed'}
 			<Dialog.Header class="pr-8">
-				<Dialog.Title class="break-all">Regenerate {frame.key}</Dialog.Title>
+				<Dialog.Title class="break-all">{t('envset_regenerate', { key: frame.key })}</Dialog.Title>
 				<Dialog.Description class="break-words">
-					{frame.status === 'shown' ? REVEAL_ONCE_NOTE : regenerateMessage(frame.key, usedBy)}
+					{frame.status === 'shown' ? t('envset_reveal_once') : regenerateMessage(frame.key, usedBy)}
 				</Dialog.Description>
 			</Dialog.Header>
 			{#if frame.status === 'confirm' || frame.status === 'loading'}
 				<div class="grid gap-1.5">
-					<Label for={id('kind')}>Kind</Label>
+					<Label for={id('kind')}>{t('value_kind')}</Label>
 					<Select.Root
 						type="single"
 						value={kind}
@@ -176,14 +177,14 @@
 					</Select.Root>
 				</div>
 				<p class={frame.status === 'loading' ? 'text-muted-foreground text-sm' : 'sr-only'} role="status" aria-live="polite">
-					{frame.status === 'loading' ? 'Making a new value…' : ''}
+					{frame.status === 'loading' ? t('envset_regen_making') : ''}
 				</p>
 			{:else if frame.status === 'shown'}
 				<div class="grid gap-2">
 					<Label for={id('value')}>{frame.key}</Label>
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<Input id={id('value')} readonly value={frame.value} class="min-w-0 flex-1 font-mono" autocomplete="off" spellcheck="false" />
-						<CopyButton value={frame.value} label="Copy" />
+						<CopyButton value={frame.value} label={t('common_copy')} />
 					</div>
 					{#if redeployNote(frame.usedBy)}
 						<p class="text-sm break-words" role="status">{redeployNote(frame.usedBy)}</p>
@@ -191,15 +192,15 @@
 				</div>
 			{:else if frame.status === 'failed'}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice tone="error">{frame.message}</Notice>
+					<Notice tone="error"><MessageText text={frame.message} /></Notice>
 				</div>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
 				{#if frame.status === 'confirm' || frame.status === 'loading'}
-					<Button type="button" variant="destructive" disabled={frame.status === 'loading'} onclick={regenerate}>Regenerate</Button>
-					<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={!closable}>Cancel</Dialog.Close>
+					<Button type="button" variant="destructive" disabled={frame.status === 'loading'} onclick={regenerate}>{t('envset_regen')}</Button>
+					<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={!closable}>{t('common_cancel')}</Dialog.Close>
 				{:else}
-					<Dialog.Close type="button" class={buttonVariants({ variant: frame.status === 'shown' ? 'default' : 'outline' })}>{frame.status === 'shown' ? 'Done, I saved it' : 'Close'}</Dialog.Close>
+					<Dialog.Close type="button" class={buttonVariants({ variant: frame.status === 'shown' ? 'default' : 'outline' })}>{frame.status === 'shown' ? t('envset_reveal_done') : t('run_close')}</Dialog.Close>
 				{/if}
 			</div>
 		{/if}

@@ -47,7 +47,15 @@ const OWN_MESSAGES = [
 	'shell_no_route',
 	'shell_internal_error',
 	'enroll_bad_code',
-	'device_bad_code'
+	'device_bad_code',
+	'github_note_connected',
+	'github_note_expired',
+	'github_note_scope',
+	'github_note_failed',
+	'github_note_forbidden',
+	'github_note_denied',
+	'github_note_off',
+	'github_note_revoke_failed'
 ] as const;
 
 /**

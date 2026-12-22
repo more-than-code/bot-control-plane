@@ -24,7 +24,7 @@ import { generateRequestBody, isGenerateKind, regenerateFailedText, revealFailed
 import { imageRepository, isTaggedRef, tagLookupError, type ImageDigestResult, type ImageTagsResult, type TagLookupError } from '$lib/image-tags';
 import type { EnvSet, ProjectFile, Registry } from '$lib/api-types';
 import type { ConflictTimes, DeployLogState, ImageDeployState, ImageEditorState } from '$lib/project-action';
-import { t } from '$lib/i18n';
+import { messageText, t } from '$lib/i18n';
 import { ApiError, apiFetch } from '$lib/request-api';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
@@ -449,8 +449,6 @@ export async function catalogImageDigest(event: RequestEvent) {
 	}
 }
 
-const PASTE_AGAIN = 'Paste the value again.';
-
 /** The value of one pasted line as the API reads it: a leading `export ` dropped, quotes or an unquoted ` #` comment removed. */
 function dotenvLineValue(line: string): string | null {
 	const body = line.trim().replace(/^export\s+/, '');
@@ -473,13 +471,13 @@ function dotenvSecrets(dotenv: string): string[] {
 }
 
 function settingsFailure(event: RequestEvent, status: number, message: string, settingsField: 'dotenv' | 'token' | 'file' | null = null) {
-	const text = settingsField ? `${message} ${PASTE_AGAIN}` : message;
+	const text = settingsField ? t('envset_retype', { message: messageText(message) }) : message;
 	return fail(status, present(event, { scope: 'settings' as const, message: text, settingsField }));
 }
 
 /** An Add variables failure. `settingsName` is the set, so only that set's dialog shows it. */
 function mergeFailure(event: RequestEvent, status: number, name: string, message: string) {
-	return fail(status, present(event, { scope: 'settings' as const, message: `${message} ${PASTE_AGAIN}`, settingsField: 'merge' as const, settingsName: name }));
+	return fail(status, present(event, { scope: 'settings' as const, message: t('envset_retype', { message: messageText(message) }), settingsField: 'merge' as const, settingsName: name }));
 }
 
 function fileSecrets(content: string): string[] {
@@ -513,9 +511,9 @@ export async function saveEnvSet(event: RequestEvent) {
 	const form = await event.request.formData();
 	const name = formText(form, 'set');
 	const dotenv = formText(form, 'dotenv');
-	if (!isSetName(name)) return settingsFailure(event, 400, 'Env set names use lowercase letters, digits, and hyphens.', 'dotenv');
+	if (!isSetName(name)) return settingsFailure(event, 400, t('rule_set_name'), 'dotenv');
 	if (dotenv.length === 0 || new TextEncoder().encode(dotenv).byteLength > DOTENV_MAX) {
-		return settingsFailure(event, 400, 'Paste a dotenv file of at most 256 KiB.', 'dotenv');
+		return settingsFailure(event, 400, t('envset_paste_size'), 'dotenv');
 	}
 	// `create` (api-v1 v1.19): an existing set is refused, never replaced.
 	const body: EnvSetPutBody = { dotenv, new_keys_secret: formText(form, 'new_keys_secret') !== '0', mode: 'create' };
@@ -525,7 +523,7 @@ export async function saveEnvSet(event: RequestEvent) {
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		if (err instanceof ApiError && err.code === 'conflict') {
-			const message = `An env set named ${name} already exists. Use Add variables on that set.`;
+			const message = t('envset_set_exists', { set: name });
 			return fail(409, present(event, { scope: 'settings' as const, message, settingsField: 'dotenv' as const }));
 		}
 		return settingsFailure(event, apiStatus(err), redactSubmitted(apiMessage(err), dotenvSecrets(dotenv)), 'dotenv');
@@ -539,9 +537,9 @@ export async function mergeEnvSet(event: RequestEvent) {
 	const form = await event.request.formData();
 	const name = formText(form, 'set');
 	const dotenv = formText(form, 'dotenv');
-	if (!isSetName(name)) return settingsFailure(event, 400, 'That env set is not valid.');
+	if (!isSetName(name)) return settingsFailure(event, 400, t('envset_bad_set'));
 	if (dotenv.length === 0 || new TextEncoder().encode(dotenv).byteLength > DOTENV_MAX) {
-		return mergeFailure(event, 400, name, 'Paste the variables, at most 256 KiB.');
+		return mergeFailure(event, 400, name, t('envset_merge_size'));
 	}
 	const body: EnvSetPutBody = { dotenv, new_keys_secret: formText(form, 'new_keys_secret') !== '0', mode: 'merge' };
 	try {
@@ -561,7 +559,7 @@ function envKeyPath(id: string, name: string, key: string): string | null {
 /** The value stays in the body. It is never put in the URL or in the error text. */
 function envValueError(value: string): string | null {
 	if (value.includes('\0') || /[\n\r]/.test(value) || new TextEncoder().encode(value).byteLength > 4096) {
-		return 'A value cannot contain a line break or NUL, and must be at most 4096 bytes.';
+		return t('envset_value_rule');
 	}
 	return null;
 }
@@ -574,11 +572,11 @@ export async function putEnvKey(event: RequestEvent) {
 	const key = formText(form, 'key');
 	const value = formText(form, 'value');
 	const path = envKeyPath(id, name, key);
-	if (!path) return settingsFailure(event, 400, 'That env set key is not valid.');
+	if (!path) return settingsFailure(event, 400, t('envset_bad_key'));
 	// api-v1 v1.27 item 1: Generate (One variable, new keys only) sends no value; the API makes one.
 	const kind = formText(form, 'generate_kind');
 	if (kind !== '') {
-		if (!isGenerateKind(kind)) return settingsFailure(event, 400, 'Choose what to generate.');
+		if (!isGenerateKind(kind)) return settingsFailure(event, 400, t('envset_pick_kind'));
 		try {
 			await apiFetch(event, path, { method: 'PUT', body: JSON.stringify(generateRequestBody(kind)) });
 			redirect(303, backTo(event.url));
@@ -614,10 +612,10 @@ export async function revealEnvKey(event: RequestEvent) {
 	const form = await event.request.formData();
 	const key = formText(form, 'key');
 	const path = envKeyPath(id, formText(form, 'set'), key);
-	if (!path) return fail(400, { scope: 'settings' as const, revealError: 'That env set key is not valid.' });
+	if (!path) return fail(400, { scope: 'settings' as const, revealError: t('envset_bad_key') });
 	const accept = event.request.headers.get('accept') ?? '';
 	if (event.request.headers.get('x-sveltekit-action') !== 'true' || !accept.includes('application/json')) {
-		return fail(400, { scope: 'settings' as const, revealError: 'Showing a value needs JavaScript.' });
+		return fail(400, { scope: 'settings' as const, revealError: t('envset_needs_js') });
 	}
 	try {
 		const payload = await apiFetch(event, `${path}/reveal`, { method: 'POST', body: '{}' });
@@ -646,10 +644,10 @@ export async function revealPrivateKey(event: RequestEvent) {
 	const key = formText(form, 'key');
 	const entry = privateSetEntry(formText(form, 'set'));
 	const path = entry == null ? null : privateKeyRevealPath(id, entry, key);
-	if (!path) return fail(400, { scope: 'catalog' as const, revealError: 'That entry key is not valid.' });
+	if (!path) return fail(400, { scope: 'catalog' as const, revealError: t('envset_bad_entry_key') });
 	const accept = event.request.headers.get('accept') ?? '';
 	if (event.request.headers.get('x-sveltekit-action') !== 'true' || !accept.includes('application/json')) {
-		return fail(400, { scope: 'catalog' as const, revealError: 'Showing a value needs JavaScript.' });
+		return fail(400, { scope: 'catalog' as const, revealError: t('envset_needs_js') });
 	}
 	try {
 		const payload = await apiFetch(event, path, { method: 'POST', body: '{}' });
@@ -679,11 +677,11 @@ async function regenerateAndReveal(
 	regeneratePath: string | null,
 	revealPath: string | null
 ) {
-	if (!regeneratePath || !revealPath) return fail(400, { scope, regenerateError: 'That key is not valid.' });
-	if (!isGenerateKind(kind)) return fail(400, { scope, regenerateError: 'Choose what to generate.' });
+	if (!regeneratePath || !revealPath) return fail(400, { scope, regenerateError: t('envset_bad_any_key') });
+	if (!isGenerateKind(kind)) return fail(400, { scope, regenerateError: t('envset_pick_kind') });
 	const accept = event.request.headers.get('accept') ?? '';
 	if (event.request.headers.get('x-sveltekit-action') !== 'true' || !accept.includes('application/json')) {
-		return fail(400, { scope, regenerateError: 'Showing a value needs JavaScript.' });
+		return fail(400, { scope, regenerateError: t('envset_needs_js') });
 	}
 	const { generate } = generateRequestBody(kind);
 	let usedBy: string[] = [];
@@ -735,7 +733,7 @@ export async function deleteEnvKey(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const form = await event.request.formData();
 	const path = envKeyPath(id, formText(form, 'set'), formText(form, 'key'));
-	if (!path) return settingsFailure(event, 400, 'That env set key is not valid.');
+	if (!path) return settingsFailure(event, 400, t('envset_bad_key'));
 	try {
 		await apiFetch(event, path, { method: 'DELETE' });
 		redirect(303, backTo(event.url));
@@ -752,7 +750,7 @@ export async function makeEnvKeysSecret(event: RequestEvent) {
 	const form = await event.request.formData();
 	const name = formText(form, 'set');
 	const keys = form.getAll('keys').filter((item): item is string => typeof item === 'string');
-	if (!isSetName(name) || keys.length === 0) return settingsFailure(event, 400, 'Choose a plain key to make secret.');
+	if (!isSetName(name) || keys.length === 0) return settingsFailure(event, 400, t('envset_pick_plain'));
 	try {
 		await apiFetch(event, `/v1/projects/${id}/env-sets/${encodeURIComponent(name)}/secret`, { method: 'POST', body: JSON.stringify({ keys }) });
 		redirect(303, backTo(event.url));
@@ -766,7 +764,7 @@ export async function deleteEnvSet(event: RequestEvent) {
 	requireUser(event);
 	const id = projectIdOf(event.params);
 	const name = formText(await event.request.formData(), 'set');
-	if (!isSetName(name)) return settingsFailure(event, 400, 'That env set is not valid.');
+	if (!isSetName(name)) return settingsFailure(event, 400, t('envset_bad_set'));
 	try {
 		await apiFetch(event, `/v1/projects/${id}/env-sets/${name}`, { method: 'DELETE' });
 		redirect(303, backTo(event.url));
@@ -776,7 +774,7 @@ export async function deleteEnvSet(event: RequestEvent) {
 			return settingsFailure(
 				event,
 				409,
-				`Env set ${name} is still used by catalog entries. Remove it from those entries first, or delete its variables one by one.`
+				t('envset_set_used', { set: name })
 			);
 		}
 		return settingsFailure(event, apiStatus(err), apiMessage(err));
@@ -797,12 +795,12 @@ export async function saveRegistry(event: RequestEvent) {
 	const username = formText(form, 'username');
 	const token = formText(form, 'token');
 	const path = registryPath(id, host);
-	if (!path) return settingsFailure(event, 400, 'Enter a registry host, such as ghcr.io.', 'token');
+	if (!path) return settingsFailure(event, 400, t('registry_bad_host'), 'token');
 	if (username.length === 0 || username.length > 255 || /[\u0000\n\r]/.test(username)) {
-		return settingsFailure(event, 400, 'Enter a username.', 'token');
+		return settingsFailure(event, 400, t('registry_bad_username'), 'token');
 	}
 	if (token.length === 0 || new TextEncoder().encode(token).byteLength > 4096 || /[\u0000\n\r]/.test(token)) {
-		return settingsFailure(event, 400, 'Enter a token.', 'token');
+		return settingsFailure(event, 400, t('registry_bad_token'), 'token');
 	}
 	try {
 		const payload = await apiFetch(event, path, { method: 'PUT', body: JSON.stringify({ username, token }) });
@@ -819,7 +817,7 @@ export async function deleteRegistry(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const host = formText(await event.request.formData(), 'host').trim();
 	const path = registryPath(id, host);
-	if (!path) return settingsFailure(event, 400, 'That registry is not valid.');
+	if (!path) return settingsFailure(event, 400, t('registry_invalid'));
 	try {
 		const payload = await apiFetch(event, path, { method: 'DELETE' });
 		// Disconnect of a GitHub login (api-v1 v1.29 item 4): a failed revoke at GitHub is reported, not hidden.
@@ -856,9 +854,9 @@ export async function saveProjectFile(event: RequestEvent) {
 	const content = pastedText(formText(form, 'content'));
 	const secret = formText(form, 'secret') !== '0';
 	const path = filePath(id, name);
-	if (!path) return settingsFailure(event, 400, 'File names use lowercase letters, digits, dots, underscores, and hyphens.', 'file');
+	if (!path) return settingsFailure(event, 400, t('file_bad_name'), 'file');
 	if (content.length === 0 || content.includes('\0') || byteLength(content) > FILE_MAX) {
-		return settingsFailure(event, 400, 'Paste a text file of 1 to 64 KiB, with no NUL.', 'file');
+		return settingsFailure(event, 400, t('file_bad_content'), 'file');
 	}
 	try {
 		const payload = await apiFetch(event, path, { method: 'PUT', body: JSON.stringify({ content, secret }) });
@@ -875,7 +873,7 @@ export async function viewProjectFile(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const name = formText(await event.request.formData(), 'name').trim();
 	const path = filePath(id, name);
-	if (!path) return settingsFailure(event, 400, 'That file is not valid.');
+	if (!path) return settingsFailure(event, 400, t('file_invalid'));
 	try {
 		const file = parseProjectFileContent(await apiFetch(event, path));
 		if (!file) return settingsFailure(event, 502, UNEXPECTED);
@@ -891,7 +889,7 @@ export async function deleteProjectFile(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const name = formText(await event.request.formData(), 'name').trim();
 	const path = filePath(id, name);
-	if (!path) return settingsFailure(event, 400, 'That file is not valid.');
+	if (!path) return settingsFailure(event, 400, t('file_invalid'));
 	try {
 		await apiFetch(event, path, { method: 'DELETE' });
 		redirect(303, backTo(event.url));

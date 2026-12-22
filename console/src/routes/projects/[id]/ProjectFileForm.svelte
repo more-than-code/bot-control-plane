@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$lib/forms';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import { settleFileSave } from '$lib/secret-field';
@@ -54,11 +56,11 @@
 
 <form method="POST" {action} class="grid gap-3" use:enhance={clearFile}>
 	<Label class="grid gap-1.5" for="file-name">
-		Name
+		{t('common_name')}
 		<Input id="file-name" name="name" bind:value={fileName} required maxlength={64} autocomplete="off" spellcheck="false" />
 	</Label>
 	<Label class="grid gap-1.5" for="file-content">
-		Content
+		{t('file_content')}
 		<Textarea
 			id="file-content"
 			name="content"
@@ -67,23 +69,23 @@
 			class="field-sizing-fixed"
 			spellcheck="false"
 			autocomplete="off"
-			aria-label="File content"
+			aria-label={t('file_content_label')}
 			aria-invalid={error ? true : undefined}
 			aria-describedby={error ? 'file-error' : undefined}
 		/>
 	</Label>
 	<Input type="hidden" name="secret" value={fileSecret ? '1' : '0'} />
 	<Label class="flex items-center gap-2">
-		<Checkbox id="file-secret" checked={fileSecret} aria-label="Secret file" onCheckedChange={(value) => (fileSecret = value === true)} />
-		Secret
+		<Checkbox id="file-secret" checked={fileSecret} aria-label={t('file_secret_label')} onCheckedChange={(value) => (fileSecret = value === true)} />
+		{t('envset_secret')}
 	</Label>
 	{#if error}
 		<div id="file-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice tone="error">{error}</Notice>
+			<Notice tone="error"><MessageText text={error} /></Notice>
 		</div>
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">
-		<Button type="submit">Add file</Button>
+		<Button type="submit">{t('editor_add_file')}</Button>
 		{@render cancel?.()}
 	</div>
 </form>
