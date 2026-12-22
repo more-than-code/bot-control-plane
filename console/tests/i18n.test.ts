@@ -430,7 +430,7 @@ describe('the host page, in both Chinese scripts', () => {
 		assert.match(card, /Docker 占用 8 GB，其中 4 GB 可以回收。检查时间：.*构建缓存.*用 docker image prune 、 docker builder prune 和 docker container prune 回收空间。/);
 		assert.deepEqual(processColumns().map((column) => column.label).slice(0, 5), ['PID', '进程', '服务', '用户', '命令']);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html()), /永遠在線 是.*操作者：Ada.*1 小時.*記憶體.*磁碟讀寫.*負載/);
+		assert.match(text(html()), /永遠在線上 是.*操作者：Ada.*1 小時.*記憶體.*磁碟讀寫.*負載/);
 	});
 
 	test('the services: the load\'s order does not follow the language', async () => {
