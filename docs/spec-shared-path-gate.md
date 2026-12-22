@@ -1,6 +1,7 @@
 # Spec: use Product Kit's shared path gate in all three repos
 
 Status: approved by Joe 2026-12-22 ("Approve, drop the repeat"): the change in section 2, with option A of section 5.
+Pin moved from v0.3.0 to v0.3.1 on 2026-12-22 (Joe approved; DD DEF-20261222-move-the-shared-path-gate-pin-to-actions-q3en). v0.3.1 only makes a run that did nothing fail instead of exiting 0. Sections 2 (site) and 4 describe the first switch, to v0.3.0.
 DD item: DEF-20261222-switch-the-path-gates-to-product-kit-s-a-0jeg.
 Tier 3: changes `.github/workflows/` in bot-control-plane, bot-agent and deploybot-site. No API, agent-protocol, migration, console or host change.
 Source: Joe's yes on 2026-12-22 to asking every product to switch, and the per-product drafts in product-kit PR 100.
@@ -18,7 +19,7 @@ The Go classifier reads the path map from the working tree, so a branch that edi
 
 One pull request per repo. Every use of the action is pinned to:
 
-`more-than-code/product-kit/actions/path-gates@f45fb397763c19d369a9826f94bda541742513dc # actions/path-gates/v0.3.0`
+`more-than-code/product-kit/actions/path-gates@5c255d23fa626036ecba07e33f319cd89ae525aa # actions/path-gates/v0.3.1`
 
 ### bot-control-plane (into `dev`)
 
@@ -87,7 +88,7 @@ When a release merges into `main` in the two Go repos, `checks.yml` runs every c
 
 ## 6. Acceptance
 
-1. No `scripts/pathgates` and no `--changed` left in either Go repo; every pin is the v0.3.0 commit.
+1. No `scripts/pathgates` and no `--changed` left in either Go repo; every pin is the v0.3.1 commit.
 2. In each repo `node "$gates" run --accept-commands` passes on the branch with the latest base merged in, as a non-root user, with the database set for bot-control-plane.
 3. Breaking the map on purpose makes the map test fail in both Go repos.
 4. `checks.yml` is not on `main` in the Go repos yet, so GitHub cannot run it before the next release pull request, which is its first real proof. Until then: `actionlint` passes and each step's script is run locally with the action's outputs for a pull request, a push and an error. The site's pull request runs its own CI.
