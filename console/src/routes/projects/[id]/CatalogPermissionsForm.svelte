@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { saveRedirectOutcome } from '$lib/permissions-read';
@@ -70,7 +72,7 @@
 	const choosable = $derived(members.filter((member) => member.role !== 'owner'));
 
 	function memberLabel(user: string): string {
-		if (user === '') return 'Choose a member';
+		if (user === '') return t('perm_choose');
 		const name = choosable.find((member) => member.user_id === user)?.name.trim();
 		return name ? name : user;
 	}
@@ -119,7 +121,7 @@
 >
 	<div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scroll-py-4 px-4 pb-4" data-slot="form-body">
 		{#if message}
-			<Notice tone="error">{message}</Notice>
+			<Notice tone="error"><MessageText text={message} /></Notice>
 		{/if}
 		<Input type="hidden" name="name" value={name} />
 		{#if includeDeploy}
@@ -128,35 +130,35 @@
 		<!-- A failed first read has no grants to edit: only its Notice and Cancel. -->
 		{#if loaded}
 			<div class="grid gap-2">
-				<p class="text-sm font-medium">Admins</p>
+				<p class="text-sm font-medium">{t('perm_admins')}</p>
 				<div class="flex flex-wrap gap-3">
 					{#each actions as actionName (actionName)}
 						<Label class="flex items-center gap-2">
 							<Checkbox name="admin_{actionName}" value="1" checked={admin[actionName]} onCheckedChange={(value) => (admin[actionName] = value)} />
-							{actionName}
+							{t(`perm_action_${actionName}`)}
 						</Label>
 					{/each}
 				</div>
 			</div>
 			<div class="grid gap-2">
-				<p class="text-sm font-medium">Viewers</p>
+				<p class="text-sm font-medium">{t('perm_viewers')}</p>
 				<div class="flex flex-wrap gap-3">
 					{#each actions as actionName (actionName)}
 						<Label class="flex items-center gap-2">
 							<Checkbox name="viewer_{actionName}" value="1" checked={viewer[actionName]} onCheckedChange={(value) => (viewer[actionName] = value)} />
-							{actionName}
+							{t(`perm_action_${actionName}`)}
 						</Label>
 					{/each}
 				</div>
 			</div>
 			<div class="grid gap-2">
-				<p class="text-sm font-medium">Members</p>
+				<p class="text-sm font-medium">{t('perm_members')}</p>
 				{#each rows as row, index (index)}
 					<div class="grid min-w-0 gap-2">
-						<Label class="sr-only" for="catalog-member-{index}">Member {index + 1}</Label>
+						<Label class="sr-only" for="catalog-member-{index}">{t('perm_member', { n: index + 1 })}</Label>
 						<Select.Root type="single" name="member_{index}_user" bind:value={rows[index].user}>
 							<Select.Trigger id="catalog-member-{index}" class="w-full min-w-0">
-								<Select.Value placeholder="Choose a member" class="min-w-0 truncate">{memberLabel(row.user)}</Select.Value>
+								<Select.Value placeholder={t('perm_choose')} class="min-w-0 truncate">{memberLabel(row.user)}</Select.Value>
 							</Select.Trigger>
 							<Select.Content>
 								{#each choosable as member (member.user_id)}
@@ -171,20 +173,20 @@
 							{#each actions as actionName (actionName)}
 								<Label class="flex items-center gap-2">
 									<Checkbox name="member_{index}_{actionName}" value="1" checked={row[actionName]} onCheckedChange={(value) => (row[actionName] = value)} />
-									{actionName}
+									{t(`perm_action_${actionName}`)}
 								</Label>
 							{/each}
-							<Button type="button" variant="outline" onclick={() => removeMember(index)}>Remove</Button>
+							<Button type="button" variant="outline" onclick={() => removeMember(index)}>{t('common_remove')}</Button>
 						</div>
 					</div>
 				{/each}
-				<Button type="button" variant="outline" disabled={rows.length >= 100} onclick={addMember}>Add member</Button>
+				<Button type="button" variant="outline" disabled={rows.length >= 100} onclick={addMember}>{t('perm_add')}</Button>
 			</div>
 		{/if}
 	</div>
 	<Sheet.Footer class="bg-popover flex-row flex-wrap items-center border-t">
 		{#if loaded}
-			<Button type="submit">Save</Button>
+			<Button type="submit">{t('common_save')}</Button>
 		{/if}
 		{#if cancel}
 			{@render cancel()}

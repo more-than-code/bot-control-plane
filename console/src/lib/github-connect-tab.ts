@@ -1,9 +1,7 @@
 import type { ActionResult } from '@sveltejs/kit';
 import { copyGitHubReturn, type ReturnTab } from './github-return';
+import { t } from './i18n';
 import { isGitHubAuthorizeUrl } from './settings-auto';
-
-export const CONNECT_TAB_BLOCKED = 'The browser blocked the new tab. Allow pop-ups for this site, or use Settings → Registries.';
-const CONNECT_FAILED = 'Could not start Connect GitHub.';
 
 type Tab = Pick<Window, 'close' | 'location' | 'opener'> & ReturnTab;
 
@@ -20,7 +18,7 @@ export async function connectGitHubInNewTab(
 	open: () => Tab | null = () => window.open('', '_blank')
 ): Promise<string | null> {
 	const tab = open();
-	if (!tab) return CONNECT_TAB_BLOCKED;
+	if (!tab) return t('access_tab_blocked');
 	tab.opener = null;
 	let result: ActionResult;
 	try {
@@ -35,5 +33,5 @@ export async function connectGitHubInNewTab(
 	}
 	tab.close();
 	const message = result.type === 'failure' ? result.data?.message : undefined;
-	return typeof message === 'string' && message !== '' ? message : CONNECT_FAILED;
+	return typeof message === 'string' && message !== '' ? message : t('access_connect_failed');
 }

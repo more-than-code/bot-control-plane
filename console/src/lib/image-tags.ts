@@ -1,3 +1,4 @@
+import { t } from '$lib/i18n';
 import { normalizeImageRef } from '$lib/image-spec';
 
 /** Registry tags and tag digests for the Image field (api-v1 v1.16). Pure helpers, shared by the form and the actions. */
@@ -17,24 +18,11 @@ export type ImageTagsResult = { state: 'ready' | TagLookupError; tags: string[];
 /** Action result for `?/catalogImageDigest`. */
 export type ImageDigestResult = { state: 'ready' | TagLookupError; digest: string | null };
 
-export const TAG_MESSAGES: Record<Exclude<TagLookupError, 'unsupported'>, string> = {
-	not_allowed: "Tags are only listed for known registries and this project's registries.",
-	auth_failed: 'The registry refused the stored credentials.',
-	not_found: 'Image not found in the registry, or it is private.',
-	unreachable: 'Could not reach the registry.',
-	failed: 'Could not load tags.'
-};
-
-export const PIN_FAILED = 'Could not pin a digest; the tag will be used.';
-export const TAGS_LOADING = 'Loading tags…';
 /**
- * Shown when the API marks the tag list `truncated`: it read at most 500 tags from the registry
+ * True when the API marks the tag list `truncated`: it read at most 500 tags from the registry
  * (`maxRawTags` in api/internal/registry/client.go) or kept only the first 200 after sorting
- * (`registry.Order`). The console cannot tell which, so the note only says the list is not complete.
+ * (`registry.Order`). The console cannot tell which, so its note (`tag_cut`) only says the list is not complete.
  */
-export const TAGS_CUT_NOTE = 'This image has more tags than this list shows. Type the tag you want.';
-
-/** True when the API said the tag list was cut. */
 export function tagsCut(lookup: TagLookup | undefined): boolean {
 	return lookup?.state === 'ready' && lookup.truncated;
 }
@@ -78,7 +66,7 @@ export function filterTags(tags: readonly string[], query: string, cap = TAG_OPT
 }
 
 export function moreLabel(count: number): string {
-	return `${count} more, type to filter`;
+	return t('tag_more', { count });
 }
 
 /** Picking a tag gives `<repo>:<tag>` and drops any digest. */
@@ -96,7 +84,7 @@ export function shortDigest(digest: string): string {
 }
 
 export function pinnedLine(digest: string): string {
-	return `Pinned to ${shortDigest(digest)}`;
+	return t('tag_pinned', { digest: shortDigest(digest) });
 }
 
 /** Maps an API failure to a message key. `reason` is `payload.reason` of `registry_unavailable`. */
@@ -110,7 +98,7 @@ export function tagLookupError(status: number, code: string, msg: string, reason
 /** The line under the field for a lookup, or null (loading, ready, or an older API). */
 export function tagLookupMessage(lookup: TagLookup | undefined): string | null {
 	if (!lookup || lookup.state === 'loading' || lookup.state === 'ready' || lookup.state === 'unsupported') return null;
-	return TAG_MESSAGES[lookup.state];
+	return t(`tag_${lookup.state}`);
 }
 
 /** Ids of the lines under the Image field. */
@@ -126,7 +114,7 @@ export function imageDescribedBy(fieldId: string, shown: { error: boolean; tags:
 }
 
 export function tagCountLabel(count: number): string {
-	return count === 1 ? '1 tag' : `${count} tags`;
+	return t('tag_count', { count });
 }
 
 /**
@@ -135,13 +123,13 @@ export function tagCountLabel(count: number): string {
  */
 export function tagAnnouncement(lookup: TagLookup | undefined, pinLine: string | null, shown?: number, matched?: number): string {
 	if (pinLine) return pinLine;
-	if (lookup?.state === 'loading') return TAGS_LOADING;
+	if (lookup?.state === 'loading') return t('tag_loading');
 	if (lookup?.state === 'ready') {
-		const count = matched == null ? tagCountLabel(lookup.tags.length) : `${matched} of ${tagCountLabel(lookup.tags.length)}`;
+		const count = matched == null ? tagCountLabel(lookup.tags.length) : t('tag_matched', { matched, count: tagCountLabel(lookup.tags.length) });
 		const of = matched ?? lookup.tags.length;
 		// `shown` is passed only when the list is capped at 50.
 		// A cut list's note is shown on screen (ImageTagNotes), so it is not announced here as well.
-		return shown != null && shown < of ? `${count}, ${shown} shown; type to filter` : count;
+		return shown != null && shown < of ? t('tag_shown', { count, shown }) : count;
 	}
 	return tagLookupMessage(lookup) ?? '';
 }

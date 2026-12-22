@@ -33,7 +33,7 @@ import { parseRegistry } from '../src/lib/shape.ts';
 import { githubConnectOf } from '../src/lib/actions/image-actions.ts';
 import { githubRefused } from '../src/lib/actions/settings-auto.ts';
 import { githubCallback } from '../src/lib/github-callback-page.ts';
-import { connectGitHubInNewTab, CONNECT_TAB_BLOCKED } from '../src/lib/github-connect-tab.ts';
+import { connectGitHubInNewTab } from '../src/lib/github-connect-tab.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessList from '../src/routes/projects/[id]/ReadinessList.svelte';
@@ -42,6 +42,7 @@ import ImageAccessLine from '../src/routes/projects/[id]/ImageAccessLine.svelte'
 import GitHubConnect from '../src/routes/projects/[id]/GitHubConnect.svelte';
 import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, TOKEN, useSessionStorage, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
+import en from '../src/lib/i18n/en.ts';
 
 const originalFetch = globalThis.fetch;
 const STATE = 'S'.repeat(43);
@@ -841,7 +842,7 @@ describe('Connect GitHub from the Image field (DD 6he4)', () => {
 	test('a blocked pop-up says so and posts nothing', async () => {
 		let posted = false;
 		const line = await connectGitHubInNewTab('?/connectGitHub', async () => ((posted = true), { type: 'success', status: 200 }), () => null);
-		assert.equal(line, CONNECT_TAB_BLOCKED);
+		assert.equal(line, en.access_tab_blocked);
 		assert.equal(posted, false);
 	});
 });

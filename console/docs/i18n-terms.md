@@ -14,6 +14,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | member | 成员 | 成員 |
 | owner | 所有者 | 擁有者 |
 | admin | 管理员 | 管理員 |
+| viewer | 查看者 | 檢視者 |
 | catalog | 目录 | 目錄 |
 | catalog entry | 目录条目 | 目錄項目 |
 | service | 服务 | 服務 |
@@ -51,6 +52,16 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | notification | 通知 | 通知 |
 | health check | 健康检查 | 健康檢查 |
 | public address | 公开地址 | 公開位址 |
+| edge (of a host) | 边缘 | 邊緣 |
+| domain | 域名 | 網域 |
+| route | 路由 | 路由 |
+| tag (of an image) | 标签 | 標籤 |
+| package (on GitHub) | 软件包 | 套件 |
+| volume | 数据卷 | 磁碟區 |
+| entrypoint | 入口点 | 進入點 |
+| argument | 参数 | 引數 |
+| run as | 运行身份 | 執行身分 |
+| health rule action | 操作 | 動作 |
 | connected app | 已连接的应用 | 已連結的應用程式 |
 | account | 账户 | 帳號 |
 | console | 控制台 | 主控台 |

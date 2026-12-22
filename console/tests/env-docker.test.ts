@@ -953,7 +953,7 @@ describe('env sets, docker health, and catalog edit', { concurrency: false }, ()
 		// Dialog content is portaled, so the open trigger is what SSR returns.
 		assert.match(dialog, /aria-expanded="true"/);
 		const source = readFileSync(new URL('../src/routes/projects/[id]/HealthChecks.svelte', import.meta.url), 'utf8');
-		const sentence = "Docker reports this container's health; the checks below are used only when Docker has none.";
+		const sentence = "t('check_docker_first')";
 		const branchAt = source.indexOf("{#if health?.source === 'docker'}");
 		const sentenceAt = source.indexOf(sentence);
 		const latencyAt = source.indexOf('{#if health?.latency_ms != null}');

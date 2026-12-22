@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { postAction } from '$lib/forms';
+	import { t } from '$lib/i18n';
 	import { goto } from '$app/navigation';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Sheet from '@more-than-code/product-kit-web/sheet';
@@ -70,8 +71,8 @@
 	<Sheet.Content side="right" class="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" {onCloseAutoFocus}>
 		{#snippet after()}<DrawerResize type="permissions" />{/snippet}
 		<Sheet.Header class="pr-12 pb-0">
-			<Sheet.Title class="break-all">Permissions for {name}</Sheet.Title>
-			<Sheet.Description>The owner always has every action. Admins, viewers, and members get only what is checked.</Sheet.Description>
+			<Sheet.Title class="break-all">{t('perm_title', { name })}</Sheet.Title>
+			<Sheet.Description>{t('perm_help')}</Sheet.Description>
 		</Sheet.Header>
 		{#if view}
 			<CatalogPermissionsForm
@@ -86,12 +87,12 @@
 				{onFailed}
 			>
 				{#snippet cancel()}
-					<Button type="button" variant="outline" onclick={() => (open = false)}>Cancel</Button>
+					<Button type="button" variant="outline" onclick={() => (open = false)}>{t('common_cancel')}</Button>
 				{/snippet}
 			</CatalogPermissionsForm>
 		{:else}
 			<div class="px-4 pb-4">
-				<Notice tone="info">Loading permissions…</Notice>
+				<Notice tone="info">{t('perm_loading')}</Notice>
 			</div>
 		{/if}
 	</Sheet.Content>

@@ -10,6 +10,11 @@ import { formatAgo, formatPercent, formatProcessMemory, formatUptime, formatWhen
 import { outcomeText } from '../src/lib/deploy-log.ts';
 import { runtimeDetail } from '../src/lib/service-actions.ts';
 import { parseReadiness } from '../src/lib/settings-auto.ts';
+import { validateHealthChecks, blankCheck } from '../src/lib/health-checks.ts';
+import { routesFromDrafts, blankRouteDraft } from '../src/lib/edge-routes.ts';
+import { envOverrideNote, envOverrides, setConflictNotes, setOrderLine } from '../src/lib/env-precedence.ts';
+import { blankImageDraft, imageSpecFromDraft, parseDockerRun } from '../src/lib/image-spec.ts';
+import { deleteMessage, versionStatus } from '../src/lib/image-versions.ts';
 import { headerNav } from '../src/lib/header-nav.ts';
 import { i18n, messageText, t, textLang, textParts } from '../src/lib/i18n.ts';
 import { bellLabel, releaseDateTitle } from '../src/lib/notifications.ts';
@@ -25,6 +30,9 @@ import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
 import { agentPrompt } from '../src/lib/add-host.ts';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
+import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
+import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
+import CatalogPermissionsForm from '../src/routes/projects/[id]/CatalogPermissionsForm.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
@@ -199,6 +207,54 @@ describe('the catalog, a deploy, logs and readiness, in both Chinese scripts', (
 		assert.match(runtimeDetail({ state: 'unknown', restarts: null }, 'offline') ?? '', /离线/);
 		await i18n.setLocale('zh-TW');
 		assert.match(t('copy_no_container'), /此主機上沒有容器/);
+	});
+});
+
+describe('the catalog\'s forms, in both Chinese scripts', () => {
+	test('the image, program and permissions forms, with their config values as they are', async () => {
+		setPageUrl('http://console.example/projects/p1?tab=catalog');
+		const image = () => text(render(CatalogImageForm, { props: { mode: 'create', saveAction: '?/c', sets: [] } }).body);
+		const program = () => text(render(CatalogEntryForm, { props: { mode: 'create', hosts: [], saveAction: '?/c', parseAction: '?/p' } }).body);
+		await i18n.setLocale('zh-CN');
+		assert.match(image(), /名称.*镜像.*命令.*入口点.*端口.*环境变量.*数据卷.*重启策略.*unless-stopped.*健康检查（Docker）.*共享网络.*创建/);
+		assert.match(program(), /工作目录.*运行身份.*预期端口.*保存 预览/);
+		await i18n.setLocale('zh-TW');
+		assert.match(image(), /名稱.*映像檔.*進入點.*連接埠.*磁碟區.*重新啟動原則.*unless-stopped.*共用網路.*建立/);
+		const grants = render(CatalogPermissionsForm, { props: { action: '?/s', name: 'web', grants: [], members: [], loaded: true } }).body;
+		assert.match(text(grants), /管理員.*啟動.*檢視者.*成員/);
+		// The posted field names never follow the language.
+		assert.match(grants, /name="admin_run"/);
+	});
+
+	test('what the forms refuse: the field stays the same, the sentence follows the language', async () => {
+		const draft = { ...blankImageDraft(), name: 'web', image: 'ghcr.io/acme/web', ports: [{ host: '0', container: '80', public: false }] };
+		const answers: string[] = [];
+		for (const lang of ['en', 'zh-CN', 'zh-TW'] as const) {
+			await i18n.setLocale(lang);
+			const checked = imageSpecFromDraft(draft, undefined, true);
+			assert.ok(!checked.ok && checked.field === 'ports', lang);
+			answers.push(checked.message);
+			// A form Deploybot does not take names the flag; it is not told apart by its English text.
+			const pasted = parseDockerRun('docker run -p 1:2:3:4 web');
+			assert.ok(!pasted.ok && pasted.message === t('paste_unsupported', { flag: '-p' }), lang);
+			const bound = parseDockerRun('docker run -p 10.0.0.1:80:80 web');
+			assert.ok(!bound.ok && bound.message === t('paste_bind_address'), lang);
+		}
+		assert.deepEqual(answers, ['Ports must be from 1 to 65535.', '端口必须在 1 到 65535 之间。', '連接埠必須在 1 到 65535 之間。']);
+		assert.deepEqual(validateHealthChecks([blankCheck('http', 80, 'a')], [80]).map((issue) => issue.message), ['請輸入以 / 開頭的路徑。']);
+		const routes = routesFromDrafts([blankRouteDraft(80)]);
+		assert.equal(routes.ok ? '' : routes.message, '路由 1：請輸入主機名稱，例如 app.example.com。');
+	});
+
+	test('env notes and image versions put the names where the language wants them', async () => {
+		await i18n.setLocale('zh-CN');
+		const overrides = envOverrides(['A'], [], [{ name: 'one', keys: ['A', 'B'] }, { name: 'two', keys: ['A', 'B'] }]);
+		assert.equal(envOverrideNote(overrides, 'A'), '覆盖以下来源的值：环境变量集 one 和 two。将使用此值。');
+		assert.equal(setOrderLine(['one', 'two']), '使用顺序：one, two。两者都有的键以靠后的集合为准。');
+		assert.equal(setConflictNotes(overrides)[1]?.text, 'B 出现在 one 和 two 中；将使用 two，因为它在顺序中更靠后。');
+		const version = { version_id: 1, digest: 'sha256:abc', tags: ['v1', 'v2'], created_at: '', updated_at: '', in_use: [], stale: true, release: true };
+		assert.equal(versionStatus(version, 'p1'), '过期');
+		assert.equal(deleteMessage(version), '要从 GitHub 删除 sha256:abc 吗？删除此版本会移除以下所有标签：v1、v2。此版本带有发布标签。此操作无法撤销。');
 	});
 });
 

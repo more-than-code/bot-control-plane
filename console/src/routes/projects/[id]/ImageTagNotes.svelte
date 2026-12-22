@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { TAGS_CUT_NOTE, imageNoteIds } from '$lib/image-tags';
+	import { t } from '$lib/i18n';
+	import { imageNoteIds } from '$lib/image-tags';
 
 	let {
 		fieldId,
@@ -29,12 +30,12 @@
 		{message}
 		{#if authFailed}
 			<!-- A new tab keeps the unsaved edit in this dialog. -->
-			<a class="text-foreground underline underline-offset-3" href={settingsHref} rel="noopener noreferrer" target="_blank">Settings → Registries<span class="sr-only">{' (opens in a new tab)'}</span></a>
+			<a class="text-foreground underline underline-offset-3" href={settingsHref} rel="noopener noreferrer" target="_blank">{t('tag_registries_link')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span></a>
 		{/if}
 	</p>
 {/if}
 {#if cut}
-	<p class="text-muted-foreground text-sm break-words" data-tags-cut>{TAGS_CUT_NOTE}</p>
+	<p class="text-muted-foreground text-sm break-words" data-tags-cut>{t('tag_cut')}</p>
 {/if}
 {#if pinLine}
 	<p id={ids.pin} class="text-muted-foreground text-sm break-all">{pinLine}</p>

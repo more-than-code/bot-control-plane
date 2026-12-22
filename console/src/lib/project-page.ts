@@ -4,7 +4,6 @@ import { catalogForCaller } from '$lib/catalog';
 import { COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies } from '$lib/catalog-copies';
 import {
 	HEALTH_CHECK_LIMIT,
-	HEALTH_NEEDS_CONFIRMATION,
 	UNREAD_HEALTH_CHECKS,
 	CHECKS_NEED_API,
 	dockerCheckFromEntry,
@@ -533,7 +532,7 @@ async function replaceHealthChecks(event: RequestEvent, serviceId: string, form:
 			body: JSON.stringify({ checks: healthCheckPayload(read.drafts) })
 		});
 		if (payloadHasConfirmation(saved)) {
-			return healthFieldFailure(event, serviceId, 409, 'form', null, HEALTH_NEEDS_CONFIRMATION);
+			return healthFieldFailure(event, serviceId, 409, 'form', null, t('check_needs_confirmation'));
 		}
 		const dest = new URL(backTo(event.url), event.url.origin);
 		const qs = dest.searchParams.toString();
@@ -767,12 +766,12 @@ export const actions: Record<string, Action> = {
 		const serviceId = formText(form, 'service_id');
 		const checkId = formText(form, 'check_id');
 		if (!isUuid(serviceId)) {
-			return fail(400, present(event, { scope: 'catalog', message: 'That health check is not valid.' }));
+			return fail(400, present(event, { scope: 'catalog', message: t('check_invalid') }));
 		}
 		// Saved rows still post only check_id. The editor posts protocol, port, and path.
 		if (checkId !== '') {
 			if (!isUuid(checkId)) {
-				return fail(400, present(event, { scope: 'catalog', message: 'That health check is not valid.' }));
+				return fail(400, present(event, { scope: 'catalog', message: t('check_invalid') }));
 			}
 			try {
 				const probe = parseProbe(
@@ -788,7 +787,7 @@ export const actions: Record<string, Action> = {
 			}
 		}
 		if (formText(form, 'protocol') === '') {
-			return fail(400, present(event, { scope: 'catalog', message: 'That health check is not valid.' }));
+			return fail(400, present(event, { scope: 'catalog', message: t('check_invalid') }));
 		}
 		const protocol = formText(form, 'protocol');
 		const port = formText(form, 'port');

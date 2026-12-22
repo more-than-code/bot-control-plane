@@ -73,7 +73,7 @@ export function isCatalogName(value: string): boolean {
  * program and image entries, so the message does not name a kind. Edit keeps its name, so it cannot hit this.
  */
 export function duplicateEntryMessage(name: string): string {
-	return `An entry named ${name} already exists in this project.`;
+	return t('rule_duplicate', { name });
 }
 
 export function isIdempotencyKey(value: string): boolean {
@@ -108,14 +108,6 @@ export function programUsesSecrets(spec: { env_sets: readonly string[] | null; s
 	if (spec.env_sets == null || spec.secret_env == null) return true;
 	return spec.env_sets.length > 0 || Object.keys(spec.secret_env).length > 0;
 }
-
-/** Under a program's Secret env (spec-program-secrets §3.4): where the values live and who can read them. */
-export const PROGRAM_SECRET_HELP =
-	'Env set values are written to a root-only file on the host. A process running as the same run-as account, or as root, can read them, so give a sensitive program its own account. A changed value takes effect at the next Start, not at Restart.';
-
-/** Under a program's Secret env (api-v1 v1.22 amendment 2): keys a secret value may not set. The API refuses them. */
-export const PROGRAM_SECRET_KEYS_HELP =
-	'Proxy, SSL certificate, Java and Git hook variables (for example HTTPS_PROXY, SSL_CERT_FILE, JAVA_TOOL_OPTIONS, GIT_SSH_COMMAND) cannot come from a secret, because they change what the program runs. Set them as plain values.';
 
 /** Allowlist only: false means the host's agent reported a list without this project. Unknown (null) is not blocked. */
 export function projectListedBlockReason(host: Pick<Host, 'programs'>): string | null {
@@ -288,7 +280,7 @@ export function toggleNetwork(text: string, name: string, on: boolean): string {
 
 /** The networks limit as a visible, announced line once it is reached. */
 export function networksLimitText(max: number): string {
-	return `Limit of ${max} reached. Clear one to choose another.`;
+	return t('editor_networks_limit', { max });
 }
 
 /**
@@ -298,7 +290,7 @@ export function networksLimitText(max: number): string {
 export function addNetworkByName(text: string, raw: string, max: number): { ok: true; text: string } | { ok: false; message: string } {
 	const name = raw.trim();
 	if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(name)) {
-		return { ok: false, message: 'A shared network name starts with a lowercase letter or digit and uses up to 32 lowercase letters, digits, and hyphens.' };
+		return { ok: false, message: t('rule_network_name') };
 	}
 	const names = text.split(',').map((item) => item.trim()).filter((item) => item !== '');
 	if (names.includes(name)) return { ok: true, text: names.join(', ') };
@@ -340,7 +332,7 @@ export function isAllowedRunAs(
 /** The spec sentence, once an account is chosen. Empty until then. */
 export function shellRisk(runAs: string): string | null {
 	if (runAs === '') return null;
-	return `anything in this line runs as ${runAs}`;
+	return t('editor_shell_risk', { user: runAs });
 }
 
 /** Absolute path, at most 255 bytes, no `..` segment, no NUL and no newline. */
@@ -389,13 +381,13 @@ export function cleanEnv(rows: readonly { key: string; value: string }[]): EnvCl
 	for (const row of rows) {
 		const key = row.key.trim();
 		if (key === '' && row.value === '') continue;
-		if (key === '') return { ok: false, message: 'An environment value needs a key.' };
-		if (!ENV_KEY.test(key)) return { ok: false, message: 'Environment keys use A-Z, digits, and underscore.' };
+		if (key === '') return { ok: false, message: t('rule_env_no_key') };
+		if (!ENV_KEY.test(key)) return { ok: false, message: t('rule_env_key') };
 		if (LINE_BREAK.test(row.value) || byteLength(row.value) > 4096) {
-			return { ok: false, message: 'An environment value is too long or contains a newline.' };
+			return { ok: false, message: t('rule_env_value') };
 		}
-		if (Object.hasOwn(env, key)) return { ok: false, message: 'Each environment key can appear once.' };
-		if (Object.keys(env).length >= 64) return { ok: false, message: 'At most 64 environment variables.' };
+		if (Object.hasOwn(env, key)) return { ok: false, message: t('rule_env_once') };
+		if (Object.keys(env).length >= 64) return { ok: false, message: t('rule_env_max') };
 		env[key] = row.value;
 	}
 	return { ok: true, env };

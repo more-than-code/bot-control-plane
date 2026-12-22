@@ -141,11 +141,11 @@ export function sharedNetworkNames(text: string): string[] {
 /** Blank is none. Otherwise 1–4 unique names, as the API checks them. */
 function cleanNetworks(text: string): { ok: true; networks: string[] } | { ok: false; field: string; message: string } {
 	const names = sharedNetworkNames(text);
-	if (names.length > SHARED_NETWORKS_MAX) return fail('networks', `At most ${SHARED_NETWORKS_MAX} shared networks.`);
+	if (names.length > SHARED_NETWORKS_MAX) return fail('networks', t('rule_networks_max', { max: SHARED_NETWORKS_MAX }));
 	if (names.some((name) => !isSharedNetworkName(name))) {
-		return fail('networks', 'A shared network name starts with a lowercase letter or digit and uses up to 32 lowercase letters, digits, and hyphens.');
+		return fail('networks', t('rule_network_name'));
 	}
-	if (new Set(names).size !== names.length) return fail('networks', 'List each shared network once.');
+	if (new Set(names).size !== names.length) return fail('networks', t('rule_network_once'));
 	return { ok: true, networks: names };
 }
 
@@ -238,7 +238,7 @@ function pathOk(path: string): boolean {
 export function normalizeImageRef(raw: string): { ok: true; image: string } | { ok: false; message: string } {
 	const image = raw.trim();
 	if (image === '' || byteLength(image) > 255 || /[\s\u0000]/.test(image)) {
-		return { ok: false, message: 'Enter an image reference (at most 255 bytes).' };
+		return { ok: false, message: t('rule_image') };
 	}
 	let name = image;
 	let digest = '';
@@ -246,7 +246,7 @@ export function normalizeImageRef(raw: string): { ok: true; image: string } | { 
 	if (at !== -1) {
 		digest = image.slice(at + 1);
 		name = image.slice(0, at);
-		if (!DIGEST.test(digest)) return { ok: false, message: 'An image digest must be sha256 and 64 hex digits.' };
+		if (!DIGEST.test(digest)) return { ok: false, message: t('rule_image_digest') };
 	}
 	const slash = name.lastIndexOf('/');
 	const colon = name.lastIndexOf(':');
@@ -255,9 +255,9 @@ export function normalizeImageRef(raw: string): { ok: true; image: string } | { 
 	if (colon > slash) {
 		path = name.slice(0, colon);
 		tag = name.slice(colon + 1);
-		if (!TAG.test(tag)) return { ok: false, message: 'That image tag is not valid.' };
+		if (!TAG.test(tag)) return { ok: false, message: t('rule_image_tag') };
 	}
-	if (!pathOk(path)) return { ok: false, message: 'The image path must be lowercase.' };
+	if (!pathOk(path)) return { ok: false, message: t('rule_image_path') };
 	if (!tag && !digest) return { ok: true, image: `${image}:latest` };
 	return { ok: true, image };
 }
@@ -266,10 +266,10 @@ function cleanArgv(rows: readonly string[], field: string, label: string): { ok:
 	const argv: string[] = [];
 	for (const row of rows) {
 		if (row === '') continue;
-		if (LINE_BREAK.test(row) || byteLength(row) > 4096) return fail(field, `${label} arguments must be one line, at most 4096 bytes.`);
+		if (LINE_BREAK.test(row) || byteLength(row) > 4096) return fail(field, t('rule_argv_line', { label }));
 		argv.push(row);
 	}
-	if (argv.length > 32) return fail(field, `${label} accepts at most 32 arguments.`);
+	if (argv.length > 32) return fail(field, t('rule_argv_max', { label }));
 	return { ok: true, argv: argv.length === 0 ? null : argv };
 }
 
@@ -278,16 +278,16 @@ function cleanInlineEnv(rows: ImageDraft['env']): { ok: true; env: Record<string
 	for (const row of rows) {
 		const key = row.key.trim();
 		if (key === '' && row.value === '') continue;
-		if (key === '') return fail('env', 'An environment value needs a key.');
-		if (!ENV_KEY.test(key)) return fail('env', 'Environment keys use A-Z, digits, and underscore.');
-		if (RESERVED_ENV.has(key)) return fail('env', `${key} is reserved.`);
-		if (refusedInlineKey(key)) return fail('env', `${key} looks like a secret: put it in secret_env or in a secret env-set key.`);
-		if (deniedEnvKey(key)) return fail('env', 'This variable changes what the program runs.');
+		if (key === '') return fail('env', t('rule_env_no_key'));
+		if (!ENV_KEY.test(key)) return fail('env', t('rule_env_key'));
+		if (RESERVED_ENV.has(key)) return fail('env', t('rule_env_reserved', { key }));
+		if (refusedInlineKey(key)) return fail('env', t('rule_env_secret', { key }));
+		if (deniedEnvKey(key)) return fail('env', t('rule_env_denied'));
 		if (LINE_BREAK.test(row.value) || byteLength(row.value) > 4096) {
-			return fail('env', 'An environment value is too long or contains a newline.');
+			return fail('env', t('rule_env_value'));
 		}
-		if (Object.hasOwn(env, key)) return fail('env', 'Each environment key can appear once.');
-		if (Object.keys(env).length >= 64) return fail('env', 'At most 64 environment variables.');
+		if (Object.hasOwn(env, key)) return fail('env', t('rule_env_once'));
+		if (Object.keys(env).length >= 64) return fail('env', t('rule_env_max'));
 		env[key] = row.value;
 	}
 	return { ok: true, env };
@@ -301,17 +301,17 @@ function cleanPorts(rows: ImageDraft['ports']): { ok: true; ports: ImageSpec['po
 		const containerText = row.container.trim();
 		if (hostText === '' && containerText === '') continue;
 		if (!/^[0-9]+$/.test(hostText) || !/^[0-9]+$/.test(containerText)) {
-			return fail('ports', 'Ports must be from 1 to 65535.');
+			return fail('ports', t('rule_port_range'));
 		}
 		const host = Number(hostText);
 		const container = Number(containerText);
-		if (host < 1 || host > 65535 || container < 1 || container > 65535) return fail('ports', 'Ports must be from 1 to 65535.');
-		if (seen.has(host)) return fail('ports', 'Each host port can appear once.');
+		if (host < 1 || host > 65535 || container < 1 || container > 65535) return fail('ports', t('rule_port_range'));
+		if (seen.has(host)) return fail('ports', t('rule_port_once'));
 		seen.add(host);
 		const access = portAccess(row);
 		ports.push({ host, container, ...portFlags(access) });
 	}
-	if (ports.length > 16) return fail('ports', 'At most 16 ports.');
+	if (ports.length > 16) return fail('ports', t('rule_port_max'));
 	return { ok: true, ports };
 }
 
@@ -322,14 +322,14 @@ function cleanVolumes(rows: ImageDraft['volumes']): { ok: true; volumes: ImageSp
 		const name = row.name.trim();
 		const targetRaw = row.target.trim();
 		if (name === '' && targetRaw === '') continue;
-		if (!VOLUME_NAME.test(name)) return fail('volumes', 'Volume names use lowercase letters, digits, and hyphens.');
+		if (!VOLUME_NAME.test(name)) return fail('volumes', t('rule_volume_name'));
 		const target = cleanVolumeTarget(targetRaw);
-		if (!target) return fail('volumes', 'A volume target must be an absolute path, at most 255 bytes, with no . or .. segment.');
-		if (targets.has(target)) return fail('volumes', 'Each volume target can appear once.');
+		if (!target) return fail('volumes', t('rule_volume_target'));
+		if (targets.has(target)) return fail('volumes', t('rule_volume_once'));
 		targets.add(target);
 		volumes.push({ name, target, read_only: row.readOnly });
 	}
-	if (volumes.length > 8) return fail('volumes', 'At most 8 volumes.');
+	if (volumes.length > 8) return fail('volumes', t('rule_volume_max'));
 	return { ok: true, volumes };
 }
 
@@ -345,22 +345,22 @@ function cleanFiles(
 		const name = row.file.trim();
 		const targetRaw = row.target.trim();
 		if (name === '' && targetRaw === '') continue;
-		if (!isFileName(name)) return fail('files', 'File names use lowercase letters, digits, dots, underscores, and hyphens.');
-		if (names.has(name)) return fail('files', 'Each file can appear once.');
-		if (knownFiles && !knownFiles.includes(name)) return fail('files', `Unknown file ${name}.`);
+		if (!isFileName(name)) return fail('files', t('rule_file_name'));
+		if (names.has(name)) return fail('files', t('rule_file_once'));
+		if (knownFiles && !knownFiles.includes(name)) return fail('files', t('rule_file_unknown', { name }));
 		const target = cleanFileTarget(targetRaw);
 		if (!target) {
-			return fail('files', 'A file target must be an absolute path, at most 255 bytes, with no empty, . or .. segment, and not /, /proc, /sys, /dev, or under them.');
+			return fail('files', t('rule_file_target'));
 		}
-		if (targets.has(target)) return fail('files', 'Each file and volume target can appear once.');
+		if (targets.has(target)) return fail('files', t('rule_file_target_once'));
 		if (volumeTargets.some((other) => fileTargetNests(target, other))) {
-			return fail('files', 'A file target cannot sit inside a volume target, or the other way around.');
+			return fail('files', t('rule_file_inside'));
 		}
 		names.add(name);
 		targets.add(target);
 		files.push({ file: name, target });
 	}
-	if (files.length > 16) return fail('files', 'At most 16 files.');
+	if (files.length > 16) return fail('files', t('rule_file_max'));
 	return { ok: true, files };
 }
 
@@ -379,26 +379,26 @@ function cleanHealthcheck(draft: ImageDraft): { ok: true; healthcheck: ImageHeal
 	for (const line of draft.healthTest.split('\n')) {
 		if (line === '') continue;
 		if (LINE_BREAK.test(line) || byteLength(line) > 1024) {
-			return fail('healthcheck', 'Each health check command line must be at most 1024 bytes, with no NUL.');
+			return fail('healthcheck', t('rule_health_line'));
 		}
 		test.push(line);
 	}
 	if (test.length === 0) return { ok: true, healthcheck: null };
 	if (test[0] === 'CMD' || test[0] === 'CMD-SHELL' || test[0] === 'NONE') {
-		return fail('healthcheck', 'Remove the first line (CMD, CMD-SHELL or NONE) and start with the command itself. Deploybot adds CMD.');
+		return fail('healthcheck', t('rule_health_prefix'));
 	}
-	if (test.length > 32) return fail('healthcheck', 'A health check command accepts at most 32 arguments.');
+	if (test.length > 32) return fail('healthcheck', t('rule_health_args'));
 	const interval = integerIn(draft.healthInterval, 5, 300);
-	if (interval === undefined) return fail('healthcheck.interval_sec', 'Health check interval must be from 5 to 300 seconds.');
+	if (interval === undefined) return fail('healthcheck.interval_sec', t('rule_health_interval'));
 	const timeout = integerIn(draft.healthTimeout, 1, 60);
-	if (timeout === undefined) return fail('healthcheck.timeout_sec', 'Health check timeout must be from 1 to 60 seconds.');
+	if (timeout === undefined) return fail('healthcheck.timeout_sec', t('rule_health_timeout'));
 	const retries = integerIn(draft.healthRetries, 1, 10);
-	if (retries === undefined) return fail('healthcheck.retries', 'Health check retries must be from 1 to 10.');
+	if (retries === undefined) return fail('healthcheck.retries', t('rule_health_retries'));
 	const start = integerIn(draft.healthStart, 0, 600);
-	if (start === undefined) return fail('healthcheck.start_period_sec', 'Health check start period must be from 0 to 600 seconds.');
+	if (start === undefined) return fail('healthcheck.start_period_sec', t('rule_health_start'));
 	const intervalSec = interval ?? 30;
 	const timeoutSec = timeout ?? 5;
-	if (timeoutSec >= intervalSec) return fail('healthcheck.timeout_sec', 'Health check timeout must be less than the interval.');
+	if (timeoutSec >= intervalSec) return fail('healthcheck.timeout_sec', t('rule_health_order'));
 	return {
 		ok: true,
 		healthcheck: {
@@ -415,11 +415,11 @@ function cleanHealthcheck(draft: ImageDraft): { ok: true; healthcheck: ImageHeal
 function cleanLogging(draft: ImageDraft): { ok: true; logging: ImageLogging | null } | { ok: false; field: string; message: string } {
 	const size = integerIn(draft.logMaxSizeMb, 1, 100);
 	const files = integerIn(draft.logMaxFiles, 1, 10);
-	if (size === undefined) return fail('logging.max_size_mb', 'Max size per file must be an integer from 1 to 100 MB.');
-	if (files === undefined) return fail('logging.max_files', 'Files kept must be an integer from 1 to 10.');
+	if (size === undefined) return fail('logging.max_size_mb', t('rule_log_size'));
+	if (files === undefined) return fail('logging.max_files', t('rule_log_files'));
 	if (size == null && files == null) return { ok: true, logging: null };
-	if (size == null) return fail('logging.max_size_mb', 'Max size per file is required when files kept is set.');
-	if (files == null) return fail('logging.max_files', 'Files kept is required when max size per file is set.');
+	if (size == null) return fail('logging.max_size_mb', t('rule_log_needs_size'));
+	if (files == null) return fail('logging.max_files', t('rule_log_needs_files'));
 	return { ok: true, logging: { max_size_mb: size, max_files: files } };
 }
 
@@ -439,11 +439,11 @@ export function isUnhealthyAction(value: unknown): value is HealthUnhealthyActio
  * acts on the entry's Docker health check, or else the image's own HEALTHCHECK (api-v1 v1.63).
  */
 function cleanHealthPolicy(draft: ImageDraft): { ok: true; policy: ImageHealthPolicy | null } | { ok: false; field: string; message: string } {
-	if (!isDeployFailureAction(draft.healthOnDeployFailure)) return fail('health_policy.on_deploy_failure', 'Choose what happens when a deploy fails.');
-	if (!isUnhealthyAction(draft.healthOnUnhealthy)) return fail('health_policy.on_unhealthy', 'Choose what happens when the service turns unhealthy.');
+	if (!isDeployFailureAction(draft.healthOnDeployFailure)) return fail('health_policy.on_deploy_failure', t('rule_deploy_failure'));
+	if (!isUnhealthyAction(draft.healthOnUnhealthy)) return fail('health_policy.on_unhealthy', t('rule_unhealthy'));
 	const acting = draft.healthOnUnhealthy !== 'none';
 	if (acting && draft.healthOnDeployFailure === 'keep') {
-		return fail('health_policy.on_unhealthy', 'Keep running cannot be combined with an automatic action.');
+		return fail('health_policy.on_unhealthy', t('rule_keep_acting'));
 	}
 	const kept = new Set(draft.healthKeepKeys);
 	let after: number | null | undefined = null;
@@ -451,8 +451,8 @@ function cleanHealthPolicy(draft: ImageDraft): { ok: true; policy: ImageHealthPo
 	if (acting) {
 		after = integerIn(draft.healthUnhealthyAfter, 15, 600);
 		max = integerIn(draft.healthMaxActions, 1, 10);
-		if (after === undefined) return fail('health_policy.unhealthy_after_sec', 'Unhealthy for must be from 15 to 600 seconds.');
-		if (max === undefined) return fail('health_policy.max_actions_per_hour', 'Max actions per hour must be from 1 to 10.');
+		if (after === undefined) return fail('health_policy.unhealthy_after_sec', t('rule_unhealthy_after'));
+		if (max === undefined) return fail('health_policy.max_actions_per_hour', t('rule_max_actions'));
 	} else {
 		// The fields are hidden: keep only what was stored, ignoring any edit made while an action was chosen.
 		if (kept.has('unhealthy_after_sec')) after = integerIn(draft.healthStored.unhealthyAfter, 15, 600) ?? null;
@@ -532,12 +532,12 @@ export function cleanEnvSources(
 	knownSets?: readonly KnownSet[],
 	entryName: string | null = null
 ): { ok: true; envSets: string[]; secretEnv: Record<string, string> } | { ok: false; field: string; message: string } {
-	if (draftSets.length > 8) return fail('env_sets', 'At most 8 env sets.');
+	if (draftSets.length > 8) return fail('env_sets', t('rule_sets_max'));
 	const envSets: string[] = [];
 	for (const setName of draftSets) {
-		if (!SET_NAME.test(setName)) return fail('env_sets', 'Env set names use lowercase letters, digits, and hyphens.');
-		if (envSets.includes(setName)) return fail('env_sets', 'Each env set can appear once.');
-		if (knownSets && !knownSets.some((set) => set.name === setName)) return fail('env_sets', `Unknown env set ${setName}.`);
+		if (!SET_NAME.test(setName)) return fail('env_sets', t('rule_set_name'));
+		if (envSets.includes(setName)) return fail('env_sets', t('rule_set_once'));
+		if (knownSets && !knownSets.some((set) => set.name === setName)) return fail('env_sets', t('rule_set_unknown', { name: setName }));
 		envSets.push(setName);
 	}
 	const secretEnv: Record<string, string> = {};
@@ -546,16 +546,16 @@ export function cleanEnvSources(
 		const setName = row.set.trim();
 		const secretName = row.name.trim();
 		if (key === '' && setName === '' && secretName === '') continue;
-		if (!ENV_KEY.test(key)) return fail('secret_env', 'Secret env keys use A-Z, digits, and underscore.');
-		if (deniedEnvKey(key) || RESERVED_ENV.has(key)) return fail('secret_env', 'This variable changes what the program runs.');
+		if (!ENV_KEY.test(key)) return fail('secret_env', t('rule_secret_key'));
+		if (deniedEnvKey(key) || RESERVED_ENV.has(key)) return fail('secret_env', t('rule_env_denied'));
 		const own = isOwnPrivateRow(row, entryName);
-		if ((!own && !SET_NAME.test(setName)) || !ENV_KEY.test(secretName)) return fail('secret_env', 'Pick a set and a key from that set.');
+		if ((!own && !SET_NAME.test(setName)) || !ENV_KEY.test(secretName)) return fail('secret_env', t('rule_secret_pick'));
 		const reference = `${setName}.${secretName}`;
-		if (Object.hasOwn(secretEnv, key)) return fail('secret_env', 'Each secret env key can appear once.');
-		if (Object.keys(secretEnv).length >= 64) return fail('secret_env', 'At most 64 secret env keys.');
+		if (Object.hasOwn(secretEnv, key)) return fail('secret_env', t('rule_secret_once'));
+		if (Object.keys(secretEnv).length >= 64) return fail('secret_env', t('rule_secret_max'));
 		if (knownSets && !own) {
 			const set = knownSets.find((item) => item.name === setName);
-			if (!set || !set.keys.includes(secretName)) return fail('secret_env', `Unknown secret ${reference}.`);
+			if (!set || !set.keys.includes(secretName)) return fail('secret_env', t('rule_secret_unknown', { name: reference }));
 		}
 		secretEnv[key] = reference;
 	}
@@ -577,15 +577,15 @@ export function imageSpecFromDraft(
 	let name: string | null = null;
 	if (includeName) {
 		if (!isImageEntryName(draft.name)) {
-			return fail('name', 'Name must start with a letter or digit, use lowercase letters, digits, and hyphens, and must not end with -, -prev, or -old.');
+			return fail('name', t('rule_entry_name'));
 		}
 		name = draft.name;
 	}
 	const image = normalizeImageRef(draft.image);
 	if (!image.ok) return fail('image', image.message);
-	const command = cleanArgv(draft.command, 'command', 'Command');
+	const command = cleanArgv(draft.command, 'command', t('editor_command'));
 	if (!command.ok) return command;
-	const entrypoint = cleanArgv(draft.entrypoint, 'entrypoint', 'Entrypoint');
+	const entrypoint = cleanArgv(draft.entrypoint, 'entrypoint', t('editor_entrypoint'));
 	if (!entrypoint.ok) return entrypoint;
 	const ports = cleanPorts(draft.ports);
 	if (!ports.ok) return ports;
@@ -600,28 +600,28 @@ export function imageSpecFromDraft(
 	const files = cleanFiles(draft.files, volumes.volumes.map((volume) => volume.target), knownFiles);
 	if (!files.ok) return files;
 	const user = cleanImageUser(draft.user.trim());
-	if (user === null) return fail('user', 'User must be empty, a name, a positive uid, or name:group. Root and leading zeros are refused.');
+	if (user === null) return fail('user', t('rule_user'));
 	const memory = integerIn(draft.memoryMb, 16, 65536);
-	if (memory === undefined) return fail('memory_mb', 'Memory must be blank or from 16 to 65536 MB.');
+	if (memory === undefined) return fail('memory_mb', t('rule_memory'));
 	const workload = draft.workload === 'job' ? 'job' : 'service';
 	let restart: ImageRestart = draft.restart;
 	if (workload === 'job') restart = 'no';
 	else if (restart !== 'no' && restart !== 'on-failure' && restart !== 'unless-stopped') {
-		return fail('restart', 'Choose a restart policy.');
+		return fail('restart', t('rule_restart'));
 	}
 	let healthy = 30;
 	let timeout = 600;
 	let healthcheck: ImageHealthcheck | null = null;
 	if (workload === 'service') {
 		const parsed = integerIn(draft.healthyAfter, 5, 600);
-		if (parsed === undefined) return fail('healthy_after_sec', 'Healthy wait must be from 5 to 600 seconds.');
+		if (parsed === undefined) return fail('healthy_after_sec', t('rule_healthy_wait'));
 		healthy = parsed ?? 30;
 		const check = cleanHealthcheck(draft);
 		if (!check.ok) return check;
 		healthcheck = check.healthcheck;
 	} else {
 		const parsed = integerIn(draft.timeoutSec, 10, 3600);
-		if (parsed === undefined) return fail('timeout_sec', 'Job timeout must be from 10 to 3600 seconds.');
+		if (parsed === undefined) return fail('timeout_sec', t('rule_job_timeout'));
 		timeout = parsed ?? 600;
 	}
 	const logs = cleanLogging(draft);
@@ -629,7 +629,7 @@ export function imageSpecFromDraft(
 	const networks = cleanNetworks(draft.networks);
 	if (!networks.ok) return networks;
 	if (draft.network === 'host' && networks.networks.length > 0) {
-		return fail('networks', 'An entry on the host network cannot join shared networks.');
+		return fail('networks', t('rule_network_host'));
 	}
 	let healthPolicy: ImageHealthPolicy | null = null;
 	if (workload === 'service') {
@@ -815,11 +815,11 @@ function shellQuote(value: string): string {
 /** Who reaches a published port: this host (127.0.0.1), its private network too (api-v1 v1.83), or everyone. */
 export type PortAccess = 'host' | 'private' | 'public';
 
-export const PORT_ACCESS_LABELS: Record<PortAccess, string> = {
-	host: 'This host only',
-	private: 'Private network',
-	public: 'Public'
-};
+export const PORT_ACCESS: readonly PortAccess[] = ['host', 'private', 'public'];
+
+export function portAccessLabel(access: PortAccess): string {
+	return t(`editor_port_${access}`);
+}
 
 export function portAccess(port: { public?: boolean; private?: boolean }): PortAccess {
 	if (port.public === true) return 'public';
@@ -978,6 +978,9 @@ const TAKES_VALUE = new Set([
 
 const OUTRIGHT = new Set(['--privileged', '--cap-add', '--device', '--env-file']);
 
+/** What the paste readers below return for a form Deploybot does not take; any other text is shown as it is. */
+const UNSUPPORTED = 'unsupported';
+
 function publishPorts(spec: string, ports: ImageDraft['ports']): string | null {
 	const bits = spec.split(':');
 	let host = '';
@@ -991,22 +994,22 @@ function publishPorts(spec: string, ports: ImageDraft['ports']): string | null {
 		const bind = bits[0] ?? '';
 		if (bind === '127.0.0.1' || bind === 'localhost') isPublic = false;
 		else if (bind === '0.0.0.0') isPublic = true;
-		else return 'Only 127.0.0.1 or all interfaces (0.0.0.0) can be bound.';
+		else return t('paste_bind_address');
 		host = bits[1] ?? '';
 		container = bits[2] ?? '';
-	} else return `not supported: publish ${spec}`;
+	} else return UNSUPPORTED;
 	ports.push({ host, container, public: isPublic });
 	return null;
 }
 
 function volumeFrom(spec: string, volumes: ImageDraft['volumes']): string | null {
 	const bits = spec.split(':');
-	if (bits.length < 2 || bits.length > 3) return `not supported: volume ${spec}`;
+	if (bits.length < 2 || bits.length > 3) return UNSUPPORTED;
 	const name = bits[0] ?? '';
 	const target = bits[1] ?? '';
-	if (name.startsWith('/') || name.startsWith('.') || name.startsWith('~')) return 'Bind mounts are refused.';
+	if (name.startsWith('/') || name.startsWith('.') || name.startsWith('~')) return t('paste_bind_mount');
 	const mode = bits[2] ?? '';
-	if (mode !== '' && mode !== 'ro' && mode !== 'rw') return `not supported: volume ${spec}`;
+	if (mode !== '' && mode !== 'ro' && mode !== 'rw') return UNSUPPORTED;
 	volumes.push({ name, target, readOnly: mode === 'ro' });
 	return null;
 }
@@ -1019,11 +1022,11 @@ function mountFrom(spec: string, volumes: ImageDraft['volumes']): string | null 
 		fields.set(part.slice(0, eq), part.slice(eq + 1));
 	}
 	const type = fields.get('type') ?? '';
-	if (type === 'bind') return 'Bind mounts are refused.';
-	if (type !== 'volume') return `not supported: mount ${spec}`;
+	if (type === 'bind') return t('paste_bind_mount');
+	if (type !== 'volume') return UNSUPPORTED;
 	const name = fields.get('source') ?? fields.get('src') ?? '';
 	const target = fields.get('target') ?? fields.get('destination') ?? fields.get('dst') ?? '';
-	if (!name || !target) return `not supported: mount ${spec}`;
+	if (!name || !target) return UNSUPPORTED;
 	volumes.push({ name, target, readOnly: fields.has('readonly') || fields.get('ro') === 'true' });
 	return null;
 }
@@ -1070,7 +1073,7 @@ function readLogOpt(value: string): { key: 'max-size' | 'max-file'; amount: numb
 export function parseDockerRun(line: string, workload: ImageWorkload = 'service'): DockerPrefill {
 	const words = splitWords(line.trim());
 	if (!words || words.length < 2 || words[0] !== 'docker' || words[1] !== 'run') {
-		return { ok: false, message: 'Paste a docker run command.' };
+		return { ok: false, message: t('paste_not_run') };
 	}
 	const unsupported: string[] = [];
 	const draft: Partial<ImageDraft> = {
@@ -1104,23 +1107,23 @@ export function parseDockerRun(line: string, workload: ImageWorkload = 'service'
 		const needsValue = value === null && TAKES_VALUE.has(flag.name);
 		if (needsValue) {
 			const next = words[index + 1];
-			if (!next || next.startsWith('-')) return { ok: false, message: `${flag.name} needs a value.` };
+			if (!next || next.startsWith('-')) return { ok: false, message: t('paste_needs_value', { flag: flag.name }) };
 			value = next;
 			index += 1;
 		}
-		if (OUTRIGHT.has(flag.name)) return { ok: false, message: `${flag.name} is not supported.` };
+		if (OUTRIGHT.has(flag.name)) return { ok: false, message: t('paste_unsupported', { flag: flag.name }) };
 		if ((flag.name === '--network' || flag.name === '--net') && value === 'host') {
-			return { ok: false, message: 'Host networking is not supported.' };
+			return { ok: false, message: t('paste_host_network') };
 		}
 		if ((flag.name === '--network' || flag.name === '--net') && value != null && value.startsWith(SHARED_NETWORK_PREFIX)) {
 			const network = value.slice(SHARED_NETWORK_PREFIX.length);
-			if (!isSharedNetworkName(network)) return { ok: false, message: `${flag.name} is not supported.` };
+			if (!isSharedNetworkName(network)) return { ok: false, message: t('paste_unsupported', { flag: flag.name }) };
 			if (!networks.includes(network)) networks.push(network);
 			continue;
 		}
-		if (flag.name === '--pid' && value === 'host') return { ok: false, message: 'Host pid is not supported.' };
+		if (flag.name === '--pid' && value === 'host') return { ok: false, message: t('paste_host_pid') };
 		if ((flag.name === '-u' || flag.name === '--user') && value != null && (value === 'root' || value === '0' || value.startsWith('0:') || value.endsWith(':0') || value.includes('root'))) {
-			return { ok: false, message: 'Running as root is refused.' };
+			return { ok: false, message: t('paste_root') };
 		}
 		if (flag.name === '--name') {
 			unsupported.push('--name');
@@ -1136,12 +1139,12 @@ export function parseDockerRun(line: string, workload: ImageWorkload = 'service'
 		}
 		if (flag.name === '--restart' && value) {
 			if (value === 'no' || value === 'on-failure' || value === 'unless-stopped') draft.restart = value;
-			else return { ok: false, message: `${flag.name} is not supported.` };
+			else return { ok: false, message: t('paste_unsupported', { flag: flag.name }) };
 			continue;
 		}
 		if ((flag.name === '-p' || flag.name === '--publish') && value) {
 			const problem = publishPorts(value, ports);
-			if (problem) return { ok: false, message: problem.startsWith('not supported') ? `${flag.name} is not supported.` : problem };
+			if (problem) return { ok: false, message: problem === UNSUPPORTED ? t('paste_unsupported', { flag: flag.name }) : problem };
 			continue;
 		}
 		if ((flag.name === '-e' || flag.name === '--env') && value) {
@@ -1152,16 +1155,16 @@ export function parseDockerRun(line: string, workload: ImageWorkload = 'service'
 		}
 		if ((flag.name === '-v' || flag.name === '--volume') && value) {
 			const problem = volumeFrom(value, volumes);
-			if (problem) return { ok: false, message: problem.startsWith('not supported') ? `${flag.name} is not supported.` : problem };
+			if (problem) return { ok: false, message: problem === UNSUPPORTED ? t('paste_unsupported', { flag: flag.name }) : problem };
 			continue;
 		}
 		if (flag.name === '--mount' && value) {
 			const problem = mountFrom(value, volumes);
-			if (problem) return { ok: false, message: problem.startsWith('not supported') ? `${flag.name} is not supported.` : problem };
+			if (problem) return { ok: false, message: problem === UNSUPPORTED ? t('paste_unsupported', { flag: flag.name }) : problem };
 			continue;
 		}
 		if ((flag.name === '-u' || flag.name === '--user') && value) {
-			if (userRefused(value)) return { ok: false, message: 'Running as root is refused.' };
+			if (userRefused(value)) return { ok: false, message: t('paste_root') };
 			draft.user = value;
 			continue;
 		}
@@ -1169,31 +1172,31 @@ export function parseDockerRun(line: string, workload: ImageWorkload = 'service'
 			draft.entrypoint = [value];
 			continue;
 		}
-		if (flag.name === '--log-driver') return { ok: false, message: '--log-driver is not supported.' };
+		if (flag.name === '--log-driver') return { ok: false, message: t('paste_unsupported', { flag: '--log-driver' }) };
 		if (flag.name === '--log-opt') {
-			if (!value) return { ok: false, message: '--log-opt needs a value.' };
+			if (!value) return { ok: false, message: t('paste_needs_value', { flag: '--log-opt' }) };
 			const read = readLogOpt(value);
-			if (!read) return { ok: false, message: '--log-opt is not supported.' };
+			if (!read) return { ok: false, message: t('paste_unsupported', { flag: '--log-opt' }) };
 			if (read.amount == null) {
 				const message = read.key === 'max-size'
-					? '--log-opt max-size must be an integer from 1 to 100 MB.'
-					: '--log-opt max-file must be an integer from 1 to 10.';
+					? t('paste_log_size')
+					: t('paste_log_files');
 				return { ok: false, message };
 			}
 			if (read.key === 'max-size') logSize = read.amount;
 			else logFiles = read.amount;
 			continue;
 		}
-		return { ok: false, message: `${flag.name} is not supported.` };
+		return { ok: false, message: t('paste_unsupported', { flag: flag.name }) };
 	}
 	if ((logSize == null) !== (logFiles == null)) {
-		return { ok: false, message: '--log-opt max-size and max-file must both be set.' };
+		return { ok: false, message: t('paste_log_both') };
 	}
 	if (logSize != null && logFiles != null) {
 		draft.logMaxSizeMb = String(logSize);
 		draft.logMaxFiles = String(logFiles);
 	}
-	if (!image) return { ok: false, message: 'The docker run command has no image.' };
+	if (!image) return { ok: false, message: t('paste_no_image') };
 	draft.image = image;
 	draft.command = command;
 	draft.ports = ports;
@@ -1335,7 +1338,7 @@ export function applyHistoryResponse<T>(
 		return { history: [...view.history], ready: view.ready, pending: view.pending, error: view.error, listedHost: view.listedHost };
 	}
 	if (decision === 'missing') {
-		return { history: [...view.history], ready: view.ready, pending: false, error: 'History could not be loaded.', listedHost: view.listedHost };
+		return { history: [...view.history], ready: view.ready, pending: false, error: t('deploy_history_failed'), listedHost: view.listedHost };
 	}
 	if (incoming != null) {
 		return { history: [...incoming], ready: true, pending: false, error: null, listedHost: currentHost };
@@ -1473,10 +1476,10 @@ export function envSourcesFromForm(form: FormData): {
 	const secretKey = stringList(form, 'secret_key', 80);
 	const secretSet = stringList(form, 'secret_set', 80);
 	const secretName = stringList(form, 'secret_name', 80);
-	if (envSets.bad || secretKey.bad || secretSet.bad || secretName.bad) return { envSets: [], secrets: [], message: 'That form is too large.' };
+	if (envSets.bad || secretKey.bad || secretSet.bad || secretName.bad) return { envSets: [], secrets: [], message: t('rule_form_large') };
 	const sets = envSets.values.map((name) => name.slice(0, 48));
 	if (secretKey.values.length !== secretSet.values.length || secretKey.values.length !== secretName.values.length) {
-		return { envSets: sets, secrets: [], message: 'Each secret env row needs a key, a set, and a name.' };
+		return { envSets: sets, secrets: [], message: t('rule_secret_row') };
 	}
 	const secrets = secretKey.values.map((key, index) => ({
 		key: key.slice(0, 64),
@@ -1543,29 +1546,29 @@ export function imageDraftFromForm(form: FormData): { draft: ImageDraft; message
 	const healthLineBad = healthLines.some((line) => line !== '' && (LINE_BREAK.test(line) || byteLength(line) > 1024));
 	if (healthTooBig || healthLineBad) {
 		draft.healthTest = '';
-		message = 'Each health check command line must be at most 1024 bytes, with no NUL.';
+		message = t('rule_health_line');
 		field = 'healthcheck';
 	} else {
 		draft.healthTest = healthTest;
 	}
-	if (lists.some((list) => list.bad)) return { draft, message: 'That form is too large.', field: null };
-	if (portHost.values.length !== portContainer.values.length) return { draft, message: 'Each port needs a host and a container port.', field: 'ports' };
-	if (envKey.values.length !== envValue.values.length) return { draft, message: 'An environment value needs a key.', field: 'env' };
+	if (lists.some((list) => list.bad)) return { draft, message: t('rule_form_large'), field: null };
+	if (portHost.values.length !== portContainer.values.length) return { draft, message: t('rule_port_pair'), field: 'ports' };
+	if (envKey.values.length !== envValue.values.length) return { draft, message: t('rule_env_no_key'), field: 'env' };
 	if (secretKey.values.length !== secretSet.values.length || secretKey.values.length !== secretName.values.length) {
-		return { draft, message: 'Each secret env row needs a key, a set, and a name.', field: 'secret_env' };
+		return { draft, message: t('rule_secret_row'), field: 'secret_env' };
 	}
 	if (volumeName.values.length !== volumeTarget.values.length || volumeName.values.length !== volumeRo.values.length) {
-		return { draft, message: 'Each volume needs a name and a target.', field: 'volumes' };
+		return { draft, message: t('rule_volume_pair'), field: 'volumes' };
 	}
 	if (fileName.values.length !== fileTarget.values.length) {
-		return { draft, message: 'Each file needs a name and a target.', field: 'files' };
+		return { draft, message: t('rule_file_pair'), field: 'files' };
 	}
 	draft.command = command.values.map((item) => clip(item, 4096, () => {
-		message = 'A command argument is too long.';
+		message = t('rule_command_long');
 		field = 'command';
 	}));
 	draft.entrypoint = entrypoint.values.map((item) => clip(item, 4096, () => {
-		message = 'An entrypoint argument is too long.';
+		message = t('rule_entrypoint_long');
 		field = 'entrypoint';
 	}));
 	draft.ports = portHost.values.map((host, index) => {
@@ -1579,7 +1582,7 @@ export function imageDraftFromForm(form: FormData): { draft: ImageDraft; message
 	draft.env = envKey.values.map((key, index) => {
 		const raw = envValue.values[index] ?? '';
 		return { key: key.slice(0, 64), value: clip(raw, 4096, () => {
-			message = 'An environment value is too long.';
+			message = t('rule_env_long');
 			field = 'env';
 		}) };
 	});
@@ -1601,14 +1604,14 @@ export function imageDraftFromForm(form: FormData): { draft: ImageDraft; message
 		if (name.length > 64) {
 			file = '';
 			if (message == null) {
-				message = 'File names use lowercase letters, digits, dots, underscores, and hyphens.';
+				message = t('rule_file_name');
 				field = 'files';
 			}
 		}
 		if (byteLength(target) > 255) {
 			shown = '';
 			if (message == null) {
-				message = 'A file target must be an absolute path, at most 255 bytes, with no empty, . or .. segment, and not /, /proc, /sys, /dev, or under them.';
+				message = t('rule_file_target');
 				field = 'files';
 			}
 		}

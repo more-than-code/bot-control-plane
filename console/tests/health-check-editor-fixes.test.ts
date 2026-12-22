@@ -6,7 +6,6 @@ import type { Host, ProbeView, ProjectServiceRow } from '../src/lib/api-types.ts
 import {
 	HEALTH_CLOSE_FALLBACK_MS,
 	HEALTH_FORM,
-	HEALTH_NEEDS_CONFIRMATION,
 	UNREAD_HEALTH_CHECKS,
 	addHttpCheck,
 	blankCheck,
@@ -28,6 +27,7 @@ import { actions as projectActions } from '../src/lib/project-page.ts';
 import { containsToken, envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { programCatalogEntry, renderCopies } from './copies.ts';
 import { copyMenuItems } from '../src/lib/row-menu.ts';
+import en from '../src/lib/i18n/en.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
 const SERVICE_ID = '00000000-0000-4000-8000-0000000000bb';
@@ -451,8 +451,8 @@ describe('health check editor fixes', () => {
 		assert.equal(infoAt > 0 && probeAt - infoAt < 400, true);
 		assert.equal(dialog.includes("fieldId(index, 'probe-error')"), true);
 		assert.equal(dialog.includes("getElementById(fieldId(probeIndex, 'probe'))"), true);
-		for (const label of ['Service', 'Protocol', 'Port', 'Path', 'Result']) {
-			assert.equal(dialog.includes(`>${label}<`), true, label);
+		for (const key of ['catalog_service', 'check_protocol', 'copy_port_column', 'check_path', 'catalog_result']) {
+			assert.equal(dialog.includes(`>{t('${key}')}<`), true, key);
 		}
 	});
 
@@ -497,7 +497,7 @@ describe('health check editor fixes', () => {
 		assert.equal(calls.some((call) => call.method === 'PUT'), true);
 		const data = failureData(failed);
 		assert.equal(data.healthField, 'form');
-		assert.equal(data.healthMessage, HEALTH_NEEDS_CONFIRMATION);
+		assert.equal(data.healthMessage, en.check_needs_confirmation);
 		assert.equal(data.message, undefined);
 		const view = healthChecksSaveState({
 			outcome: healthFailureOutcome(data),
@@ -634,7 +634,7 @@ test('the health-check dialog wires failures, the close fallback, and the unread
 	assert.equal(dialog.includes('healthFailureOutcome('), true);
 	assert.equal(dialog.includes('scheduleHealthCloseFallback('), true);
 	assert.equal(dialog.includes('finishClose(false)'), true);
-	assert.equal(dialog.includes('UNREAD_HEALTH_CHECKS'), true);
+	assert.equal(dialog.includes("t('copy_checks_unread')"), true);
 	assert.equal(dialog.includes('aria-describedby={describedBy('), true);
 	assert.equal(dialog.includes('focusInvalid('), true);
 	assert.equal(dialog.includes('tone="info"'), true);
@@ -643,7 +643,7 @@ test('the health-check dialog wires failures, the close fallback, and the unread
 	assert.equal(server.includes('payloadHasConfirmation('), true);
 	assert.equal(server.includes('editorProbeFailure('), true);
 	const formAt = dialog.indexOf('class="flex shrink-0 flex-wrap items-center gap-2 border-t border-border pt-3"');
-	const saveAt = dialog.indexOf('>Save<');
+	const saveAt = dialog.indexOf(">{t('common_save')}<");
 	const scrollAt = dialog.indexOf('overflow-y-auto');
 	assert.equal(formAt > scrollAt && saveAt > formAt, true);
 });
