@@ -62,7 +62,7 @@ New package `api/internal/account` wires the kit: an `account.Service` over Depl
 
 One limit is Deploybot's own, because anyone can make the server mail any address and the sending domain's standing with QQ and 163 is what the feature rests on: at most 300 account mails an hour for the whole server (`BOT_API_MAIL_HOURLY_CAP`), counted with the kit's `ratelimit`. Over it nothing is sent, the answers stay the same, and one log line an hour says so. A flood can therefore delay real sign-ups for up to an hour, which is the lesser harm.
 
-**Sweep.** The minute sweep deletes an account that was never proven and has no identity (`email_verified` false and no row in `app.user_identities`), with its links, 7 days after it was created. Such a row can only be an unconfirmed sign-up: it has no session, organization or membership, so nothing else refers to it. The sweep also deletes and used or expired links after 7 days.
+**Sweep.** The minute sweep deletes an account that was never proven and has no identity (`email_verified` false and no row in `app.user_identities`), with its links, 7 days after it was created. Such a row can only be an unconfirmed sign-up: it has no session, organization or membership, so nothing else refers to it. The sweep also deletes used or expired links after 7 days.
 
 **Settings.** Email sign-in is on when all three are set, and the API refuses to start with only some of them:
 
