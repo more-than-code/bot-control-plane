@@ -265,6 +265,9 @@ func projectPorts(v any) []any {
 		if b, ok := port["public"].(bool); ok {
 			kept["public"] = b
 		}
+		if b, ok := port["private"].(bool); ok {
+			kept["private"] = b
+		}
 		if len(kept) == 0 {
 			continue
 		}

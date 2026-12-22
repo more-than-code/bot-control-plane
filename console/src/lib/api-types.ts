@@ -210,6 +210,16 @@ export type HostPrograms = {
 	env_hash: boolean;
 	/** The host's edge policy (api-v1 v1.35, agent-protocol v1.15). Null or absent when the agent did not send it (before 0.2.11). */
 	edge?: HostEdgePolicy | null;
+	/** The host's private network (api-v1 v1.83, agent-protocol v1.34). Null or absent when the agent did not send it. */
+	private_ports?: HostPrivatePorts | null;
+};
+
+/** `HostPrograms.private_ports` (api-v1 v1.83): where a private port listens besides 127.0.0.1. */
+export type HostPrivatePorts = {
+	/** The interface the root named in runner.toml `private_interface`. Empty when private ports are off. */
+	interface: string;
+	/** That interface's private IPv4 address when the agent connected. Empty when it had none. */
+	address: string;
 };
 
 /** `HostPrograms.edge` (api-v1 v1.35): `enabled` is the root's runner.toml `edge = true`, not the org admin's switch. */
@@ -325,6 +335,8 @@ export type ImagePort = {
 	host: number;
 	container: number;
 	public: boolean;
+	/** Also published on the host's private address (api-v1 v1.83). Present only when true. */
+	private?: boolean;
 };
 
 export type ImageVolume = {

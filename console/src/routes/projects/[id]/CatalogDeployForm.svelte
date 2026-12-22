@@ -161,6 +161,7 @@
 	const digest = $derived(shortDigest(result?.outcome?.digest ?? result?.status?.digest));
 	const portLine = $derived(entry.spec.ports.map((port) => imagePortText(port)).join(', '));
 	const publishesPublic = $derived(entry.spec.ports.some((port) => port.public));
+	const publishesPrivate = $derived(entry.spec.ports.some((port) => port.private));
 	const activeFlight = $derived(inFlight ?? (submitting ? flightAction : null));
 	const busy = $derived(activeFlight != null);
 	// Only a finished deploy or rollback has an `outcome`; remove and a pending confirmation get no link.
@@ -622,6 +623,9 @@
 			{/if}
 			{#if publishesPublic}
 				<p class="text-muted-foreground text-sm">Publishes on all of the host's interfaces.</p>
+			{/if}
+			{#if publishesPrivate}
+				<p class="text-muted-foreground text-sm">Publishes on the host's private network address.</p>
 			{/if}
 		</form>
 		<!-- Advisory (api-v1 v1.29): Deploy stays enabled whatever it says. Outside the deploy form: it posts its own. -->

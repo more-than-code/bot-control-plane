@@ -266,7 +266,7 @@ func projectFullCatalogEntry(raw json.RawMessage) (json.RawMessage, string, erro
 // listed here is copied whole (strings, numbers, booleans, string lists and
 // string maps), with controls replaced.
 var subKeys = map[string]map[string]struct{}{
-	"ports":       {"host": {}, "container": {}, "public": {}},
+	"ports":       {"host": {}, "container": {}, "public": {}, "private": {}},
 	"volumes":     {"name": {}, "target": {}, "read_only": {}},
 	"files":       {"file": {}, "target": {}},
 	"healthcheck": {"test": {}, "interval_sec": {}, "timeout_sec": {}, "retries": {}, "start_period_sec": {}},
