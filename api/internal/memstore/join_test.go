@@ -10,13 +10,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 func TestConsumeJoinTokenOnce(t *testing.T) {
 	ctx := context.Background()
 	m := New()
 	now := time.Now().UTC()
-	user, err := m.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: "sub", Email: "a@example.com", At: now})
+	user, err := testuser.Google(ctx, m, store.GoogleSignIn{Subject: "sub", Email: "a@example.com", At: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func TestDiscoveredDoesNotDowngradeDeclared(t *testing.T) {
 	ctx := context.Background()
 	m := New()
 	now := time.Now().UTC()
-	user, err := m.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: "sub", Email: "a@example.com", At: now})
+	user, err := testuser.Google(ctx, m, store.GoogleSignIn{Subject: "sub", Email: "a@example.com", At: now})
 	if err != nil {
 		t.Fatal(err)
 	}

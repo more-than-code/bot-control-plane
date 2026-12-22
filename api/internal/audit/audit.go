@@ -91,6 +91,12 @@ const (
 	ActionPasskeyCheck            = "passkey.check"
 	ActionPasskeyRemovalRequested = "passkey.removal_requested"
 	ActionPasskeyRemovalCancelled = "passkey.removal_cancelled"
+	// Accounts (api-v1 v1.84). The rows carry no project or org; the bell
+	// reads the person's own. Detail never holds a password, a token or an
+	// address typed on a failed attempt.
+	ActionAccountVerified       = "account.verified"
+	ActionAccountPasswordReset  = "account.password_reset"
+	ActionAccountIdentityLinked = "account.identity_linked"
 	// ActionSessionSignOutAll is Sign out everywhere (api-v1 v1.81).
 	ActionSessionSignOutAll = "session.signout_all"
 	// ActionEnvSetKeyRegenerate replaces a secret value with a generated

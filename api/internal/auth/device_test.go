@@ -13,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 type manualClock struct {
@@ -41,7 +42,7 @@ func TestDeviceFlow(t *testing.T) {
 		MCPResource:           "http://mcp.example",
 	}, clk.Now)
 
-	user, err := mem.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, mem, store.GoogleSignIn{
 		Subject: "device-user",
 		Email:   "dev@example.com",
 		Name:    "Dev",

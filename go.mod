@@ -7,9 +7,9 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.7.4
+	github.com/jackc/pgx/v5 v5.9.2
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/more-than-code/product-kit/server v0.17.0
+	github.com/more-than-code/product-kit/server v0.32.0
 	golang.org/x/oauth2 v0.36.0
 )
 

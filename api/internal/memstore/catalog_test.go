@@ -11,6 +11,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 func TestCatalogDefaultsAndIdempotency(t *testing.T) {
@@ -287,7 +288,7 @@ func TestOwnedIngestMemstore(t *testing.T) {
 
 func catalogUser(t *testing.T, m *Mem, subject string) store.User {
 	t.Helper()
-	user, err := m.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	user, err := testuser.Google(context.Background(), m, store.GoogleSignIn{
 		Subject: subject, Email: subject + "@example.com", Name: subject, At: time.Now().UTC(),
 	})
 	if err != nil {

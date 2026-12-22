@@ -20,6 +20,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 func TestDeviceHTTPStatuses(t *testing.T) {
@@ -78,7 +79,7 @@ func TestDeviceHTTPStatuses(t *testing.T) {
 		t.Fatalf("expired %d %s", status, kind)
 	}
 	deniedCode, userCode := start("cli-denied")
-	user, err := mem.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	user, err := testuser.Google(context.Background(), mem, store.GoogleSignIn{
 		Subject: "sub", Email: "a@b.c", Name: "A", At: time.Now().UTC(),
 	})
 	if err != nil {
