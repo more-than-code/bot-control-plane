@@ -6,6 +6,7 @@ import type { Member } from '../src/lib/api-types.ts';
 import { restoreFocusTo } from '../src/lib/dialog-focus.ts';
 import AddMemberForm from '../src/routes/projects/[id]/AddMemberForm.svelte';
 import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
+import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
 import ProjectFileForm from '../src/routes/projects/[id]/ProjectFileForm.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import RegistryForm from '../src/routes/projects/[id]/RegistryForm.svelte';
@@ -190,4 +191,26 @@ test('Files: View opens a dialog keyed to the row, and its close returns focus t
 	const failed = render(SettingsSection, { props: { ...props, message: 'Not found.', settingsName: 'app.conf' } }).body;
 	assert.match(failed, /Not found\./);
 	assert.equal(failed.includes('file-view-app.conf'), false);
+});
+
+test('each list keeps its action above it (DD btv3)', () => {
+	const before = (html: string, action: string, list: string) => {
+		const at = html.indexOf(action);
+		const listAt = html.indexOf(list);
+		assert.ok(at >= 0, action);
+		assert.ok(listAt > at, `${action} is above ${list}`);
+	};
+	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=members`);
+	const invites = [{ id: 'inv-1', role: 'viewer', created_by: USER.id, expires_at: '2099-01-01T00:00:00Z', max_uses: 1, uses: 0, revoked_at: null, created_at: '2026-10-13T00:00:00Z' }];
+	const project = strip(render(MembersSection, { props: membersProps({ invites }) as never }).body);
+	before(project, 'id="add-member"', 'aria-label="Members"');
+	before(project, 'Invite link', 'aria-label="Pending invites"');
+	assert.ok(project.indexOf('Invite link') > project.indexOf('aria-label="Members"'), 'the invite button sits with its own list');
+	assert.ok(project.indexOf('Transfer ownership') > project.indexOf('aria-label="Pending invites"'), 'Transfer ownership stays last');
+
+	const orgMembers = [{ user_id: USER.id, email: USER.email, name: USER.name, role: 'owner', added_at: '2026-10-13T00:00:00Z' }];
+	const org = strip(render(OrgMembersSection, { props: membersProps({ members: orgMembers }) as never }).body);
+	before(org, 'id="add-org-member"', 'aria-label="Members"');
+	const viewer = render(OrgMembersSection, { props: membersProps({ members: orgMembers, canAdmin: false, canOwner: false }) as never }).body;
+	assert.equal(viewer.includes('id="add-org-member"'), false);
 });

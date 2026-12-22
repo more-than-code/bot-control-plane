@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Add and Grant buttons sit above their lists, so a long list no longer hides them: Add member and Invite link on Members, Add a passkey, Grant access on a host, and the image and project fields on a host's Policy tab.
+
 ## v0.2.59 — 2026-12-17
 - Project owners and admins can show a saved secret value again after a passkey check (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and each value shown is audited. MCP `list_env_sets` links each such key.
 - Lost every passkey? Ask in Account, Passkeys to remove them all: they go after 24 hours, and the bell shows the request with Cancel. The same page has Sign out everywhere.

@@ -233,7 +233,12 @@
 
 			<div class="grid min-w-0 gap-2">
 				<h3 class="text-sm font-medium">Images this host may run</h3>
-				{#if staged.images.length === 0}
+				<form class="flex min-w-0 flex-wrap items-start gap-2" onsubmit={(e) => { e.preventDefault(); addImage(); }}>
+					<div class="grid min-w-0 flex-1 gap-1">
+						<Label for="policy-add-image" class="sr-only">Image pattern</Label>
+						<Input id="policy-add-image" bind:value={newImage} placeholder="ghcr.io/acme/*" autocomplete="off" aria-invalid={imageProblem ? 'true' : undefined} aria-describedby={imageProblem ? 'policy-image-problem' : undefined} />
+						{#if imageProblem}<p id="policy-image-problem" class="text-destructive text-sm">{imageProblem}</p>{/if}
+						{#if staged.images.length === 0}
 					<p class="text-muted-foreground text-sm">None yet: the host runs no catalog image.</p>
 				{:else}
 					<ul class="grid gap-1" data-policy-images>
@@ -246,19 +251,19 @@
 						{/each}
 					</ul>
 				{/if}
-				<form class="flex min-w-0 flex-wrap items-start gap-2" onsubmit={(e) => { e.preventDefault(); addImage(); }}>
-					<div class="grid min-w-0 flex-1 gap-1">
-						<Label for="policy-add-image" class="sr-only">Image pattern</Label>
-						<Input id="policy-add-image" bind:value={newImage} placeholder="ghcr.io/acme/*" autocomplete="off" aria-invalid={imageProblem ? 'true' : undefined} aria-describedby={imageProblem ? 'policy-image-problem' : undefined} />
-						{#if imageProblem}<p id="policy-image-problem" class="text-destructive text-sm">{imageProblem}</p>{/if}
-					</div>
+			</div>
 					<Button type="submit" variant="outline"><Plus class="size-4" />Add image</Button>
 				</form>
 			</div>
 
 			<div class="grid min-w-0 gap-2">
 				<h3 class="text-sm font-medium">Projects that may deploy here</h3>
-				{#if staged.projects.length === 0}
+				<form class="flex min-w-0 flex-wrap items-start gap-2" onsubmit={(e) => { e.preventDefault(); addProject(); }}>
+					<div class="grid min-w-0 flex-1 gap-1">
+						<Label for="policy-add-project" class="sr-only">Project slug</Label>
+						<Input id="policy-add-project" bind:value={newProject} placeholder="project-slug" autocomplete="off" aria-invalid={projectError ? 'true' : undefined} aria-describedby={projectError ? 'policy-project-problem' : undefined} />
+						{#if projectError}<p id="policy-project-problem" class="text-destructive text-sm">{projectError}</p>{/if}
+						{#if staged.projects.length === 0}
 					<p class="text-muted-foreground text-sm">No list: every project with deploy access may deploy.</p>
 				{:else}
 					<ul class="grid gap-1" data-policy-projects>
@@ -271,12 +276,7 @@
 						{/each}
 					</ul>
 				{/if}
-				<form class="flex min-w-0 flex-wrap items-start gap-2" onsubmit={(e) => { e.preventDefault(); addProject(); }}>
-					<div class="grid min-w-0 flex-1 gap-1">
-						<Label for="policy-add-project" class="sr-only">Project slug</Label>
-						<Input id="policy-add-project" bind:value={newProject} placeholder="project-slug" autocomplete="off" aria-invalid={projectError ? 'true' : undefined} aria-describedby={projectError ? 'policy-project-problem' : undefined} />
-						{#if projectError}<p id="policy-project-problem" class="text-destructive text-sm">{projectError}</p>{/if}
-					</div>
+			</div>
 					<Button type="submit" variant="outline"><Plus class="size-4" />Add project</Button>
 				</form>
 			</div>

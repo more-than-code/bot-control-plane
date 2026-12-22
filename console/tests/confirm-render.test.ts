@@ -179,7 +179,7 @@ test('Make secret confirms with the default button; Delete, Remove and Revoke st
 	for (const value of [undefined, true]) {
 		const red = submitOf(value);
 		assert.match(red, /bg-destructive\/10/);
-		assert.match(red, /\btext-destructive\b/);
+		assert.match(red, /--destructive-tint-foreground/);
 	}
 	// ConfirmAction derives it from its label and passes it to the form.
 	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');

@@ -5,7 +5,7 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
-	import FormDialog from '$lib/components/FormDialog.svelte';
+	import { FormDialog } from '@more-than-code/product-kit-web/form-dialog';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Invite, InviteRole, Member } from '$lib/api-types';
@@ -22,6 +22,7 @@
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import * as Select from '@more-than-code/product-kit-web/select';
 
 	let {
@@ -143,7 +144,23 @@
 {#if truncated}
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
-<h2 class="sr-only">Members</h2>
+<PageHeader level={2} title="Members">
+	{#snippet actions()}
+		{#if canAdmin}
+			<FormDialog id="add-member" label="Add member" title="Add member" description="Add a person to this project by email." failed={addMemberMessage != null} onCloseComplete={onAddMemberClosed}>
+				{#snippet children(settle, cancel)}
+					<AddMemberForm
+						action={actionUrlFrom(page.url, 'addMember')}
+						error={addMemberMessage}
+						onAdded={(email) => (pendingAdded = email)}
+						onSettled={settle}
+						{cancel}
+					/>
+				{/snippet}
+			</FormDialog>
+		{/if}
+	{/snippet}
+</PageHeader>
 <DataTable
 	rows={members}
 	{columns}
@@ -197,100 +214,6 @@
 </DataTable>
 
 {#if canAdmin}
-	<div class="mt-6">
-		<Dialog.Root bind:open>
-			<Dialog.Trigger class={buttonVariants()}>
-				<Link class="size-4" />
-				Invite link
-			</Dialog.Trigger>
-			<Dialog.Content>
-				<Dialog.Header>
-					<Dialog.Title>Invite link</Dialog.Title>
-					{#if shownUrl && inviteRole}
-						<Dialog.Description>
-							Anyone with this link can join as {inviteRole} until it expires. It won't be shown again.
-						</Dialog.Description>
-					{:else}
-						<Dialog.Description>Create a link that lets someone join this project.</Dialog.Description>
-					{/if}
-				</Dialog.Header>
-				{#if shownUrl && inviteRole}
-					<div class="grid gap-3" translate="no">
-						<p class="text-muted-foreground text-sm">Invite link</p>
-						<p class="font-mono text-sm break-all">{shownUrl}</p>
-						<div class="flex flex-wrap items-center gap-2">
-							<CopyButton value={shownUrl} label="Copy invite link" />
-							<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Close</Dialog.Close>
-						</div>
-					</div>
-				{:else}
-					<form
-						method="POST"
-						action={actionUrlFrom(page.url, 'createInvite')}
-						class="grid gap-3"
-						use:enhance={() => {
-							return async ({ result, update }) => {
-								await update();
-								if (result.type === 'success') {
-									open = true;
-									sawFailure = false;
-									return;
-								}
-								settle(formDialogOutcome(result.type));
-							};
-						}}
-					>
-						{#if inviteMessage}
-							<Notice tone="error">{inviteMessage}</Notice>
-						{/if}
-						<div class="grid gap-1.5">
-							<Label for="invite-role">Role</Label>
-							<Select.Root type="single" name="role" value="viewer">
-								<Select.Trigger id="invite-role" class="w-full">
-									<Select.Value />
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Item value="viewer">viewer</Select.Item>
-									<Select.Item value="admin">admin</Select.Item>
-								</Select.Content>
-							</Select.Root>
-						</div>
-						<div class="grid gap-1.5">
-							<Label for="invite-expiry">Expiry</Label>
-							<Select.Root type="single" name="expires_in_sec" value="604800">
-								<Select.Trigger id="invite-expiry" class="w-full">
-									<Select.Value />
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Item value="86400">1 day</Select.Item>
-									<Select.Item value="604800">7 days</Select.Item>
-									<Select.Item value="2592000">30 days</Select.Item>
-								</Select.Content>
-							</Select.Root>
-						</div>
-						<div class="grid gap-1.5">
-							<Label for="invite-uses">Uses</Label>
-							<Select.Root type="single" name="max_uses" value="1">
-								<Select.Trigger id="invite-uses" class="w-full">
-									<Select.Value />
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Item value="1">1</Select.Item>
-									<Select.Item value="5">5</Select.Item>
-									<Select.Item value="25">25</Select.Item>
-								</Select.Content>
-							</Select.Root>
-						</div>
-						<div class="flex flex-wrap items-center gap-2">
-							<Button type="submit">Create invite link</Button>
-							<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
-						</div>
-					</form>
-				{/if}
-			</Dialog.Content>
-		</Dialog.Root>
-	</div>
-
 	{#if invitesMessage}
 		<Notice tone="error">{invitesMessage}</Notice>
 	{/if}
@@ -300,7 +223,101 @@
 	{#if invitesTruncated}
 		<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 	{/if}
-	<h2 id="invites-heading" class="mt-4 text-lg font-semibold tracking-tight">Pending invites</h2>
+	<PageHeader level={2} title="Pending invites" headingId="invites-heading">
+		{#snippet actions()}
+			<Dialog.Root bind:open>
+				<Dialog.Trigger class={buttonVariants()}>
+					<Link class="size-4" />
+					Invite link
+				</Dialog.Trigger>
+				<Dialog.Content>
+					<Dialog.Header>
+						<Dialog.Title>Invite link</Dialog.Title>
+						{#if shownUrl && inviteRole}
+							<Dialog.Description>
+								Anyone with this link can join as {inviteRole} until it expires. It won't be shown again.
+							</Dialog.Description>
+						{:else}
+							<Dialog.Description>Create a link that lets someone join this project.</Dialog.Description>
+						{/if}
+					</Dialog.Header>
+					{#if shownUrl && inviteRole}
+						<div class="grid gap-3" translate="no">
+							<p class="text-muted-foreground text-sm">Invite link</p>
+							<p class="font-mono text-sm break-all">{shownUrl}</p>
+							<div class="flex flex-wrap items-center gap-2">
+								<CopyButton value={shownUrl} label="Copy invite link" />
+								<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Close</Dialog.Close>
+							</div>
+						</div>
+					{:else}
+						<form
+							method="POST"
+							action={actionUrlFrom(page.url, 'createInvite')}
+							class="grid gap-3"
+							use:enhance={() => {
+								return async ({ result, update }) => {
+									await update();
+									if (result.type === 'success') {
+										open = true;
+										sawFailure = false;
+										return;
+									}
+									settle(formDialogOutcome(result.type));
+								};
+							}}
+						>
+							{#if inviteMessage}
+								<Notice tone="error">{inviteMessage}</Notice>
+							{/if}
+							<div class="grid gap-1.5">
+								<Label for="invite-role">Role</Label>
+								<Select.Root type="single" name="role" value="viewer">
+									<Select.Trigger id="invite-role" class="w-full">
+										<Select.Value />
+									</Select.Trigger>
+									<Select.Content>
+										<Select.Item value="viewer">viewer</Select.Item>
+										<Select.Item value="admin">admin</Select.Item>
+									</Select.Content>
+								</Select.Root>
+							</div>
+							<div class="grid gap-1.5">
+								<Label for="invite-expiry">Expiry</Label>
+								<Select.Root type="single" name="expires_in_sec" value="604800">
+									<Select.Trigger id="invite-expiry" class="w-full">
+										<Select.Value />
+									</Select.Trigger>
+									<Select.Content>
+										<Select.Item value="86400">1 day</Select.Item>
+										<Select.Item value="604800">7 days</Select.Item>
+										<Select.Item value="2592000">30 days</Select.Item>
+									</Select.Content>
+								</Select.Root>
+							</div>
+							<div class="grid gap-1.5">
+								<Label for="invite-uses">Uses</Label>
+								<Select.Root type="single" name="max_uses" value="1">
+									<Select.Trigger id="invite-uses" class="w-full">
+										<Select.Value />
+									</Select.Trigger>
+									<Select.Content>
+										<Select.Item value="1">1</Select.Item>
+										<Select.Item value="5">5</Select.Item>
+										<Select.Item value="25">25</Select.Item>
+									</Select.Content>
+								</Select.Root>
+							</div>
+							<div class="flex flex-wrap items-center gap-2">
+								<Button type="submit">Create invite link</Button>
+								<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+							</div>
+						</form>
+					{/if}
+				</Dialog.Content>
+			</Dialog.Root>
+		{/snippet}
+	</PageHeader>
 	<DataTable
 		rows={invites}
 		columns={inviteColumns}
@@ -334,20 +351,6 @@
 			{/if}
 		{/snippet}
 	</DataTable>
-
-	<div class="mt-4">
-		<FormDialog id="add-member" label="Add member" title="Add member" description="Add a person to this project by email." failed={addMemberMessage != null} onCloseComplete={onAddMemberClosed}>
-			{#snippet children(settle, cancel)}
-				<AddMemberForm
-					action={actionUrlFrom(page.url, 'addMember')}
-					error={addMemberMessage}
-					onAdded={(email) => (pendingAdded = email)}
-					onSettled={settle}
-					{cancel}
-				/>
-			{/snippet}
-		</FormDialog>
-	</div>
 {/if}
 
 {#if canOwner}
