@@ -104,7 +104,7 @@ Joe's steps before release (privileged, not done by a thread): a Resend key for 
 
 ## Product Kit items
 
-- Filed with this spec: web pieces for the sign-up, sign-in, forgot, reset and verify pages (form, password field with show and hide, the "check your mail" state, the refusal texts). The console PR waits for the kit release that has them.
+- Filed with this spec (`DEF-20261222-web-shared-pieces-for-email-sign-up-sign-2ody`): web pieces for the sign-up, sign-in, forgot, reset and verify pages (form, password field with show and hide, the "check your mail" state, the refusal texts). The console PR waits for the kit release that has them.
 - Proposed, not filed: an SMTP sender in `server/mail` for a self-hosted server that cannot use Resend. Filed when a self-hoster asks.
 - Deploybot's passkey package is still waiting to be lifted (`DEF-20261217-shared-passkey-package-server-check-and-d8zg`); this spec does not touch it.
 
