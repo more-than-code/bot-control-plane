@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
+import { t } from '../src/lib/i18n.ts';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { Host } from '../src/lib/api-types.ts';
@@ -83,14 +84,15 @@ describe('org Hosts table Remove', () => {
 
 	test('the source: Trash2 ConfirmAction with the exact confirm text, removeHost action, toast and focus after success', () => {
 		const section = read('src/routes/orgs/[id]/OrgHostsSection.svelte');
-		assert.match(
-			section,
-			/message="Remove \{removedLabel\} from all host lists\? Its history and audit records stay\. The console cannot bring it back\."/
+		assert.match(section, /message=\{t\('host_remove_confirm', \{ host: removedLabel \}\)\}/);
+		assert.equal(
+			t('host_remove_confirm', { host: 'pi2 (revoked)' }),
+			'Remove pi2 (revoked) from all host lists? Its history and audit records stay. The console cannot bring it back.'
 		);
-		assert.match(section, /rowLabel="Remove \{hostLabel\(host\)\}"/);
+		assert.match(section, /rowLabel=\{t\('host_remove_row', \{ host: hostLabel\(host\) \}\)\}/);
 		assert.match(section, /icon=\{Trash2\}/);
 		assert.match(section, /action=\{actionUrlFrom\(page\.url, 'removeHost'\)\}/);
-		assert.match(section, /confirmLabel="Remove"/);
+		assert.match(section, /confirmLabel=\{t\('common_remove'\)\}/);
 		// A failure closes the dialog and focuses the section Notice, as the org page's other ConfirmActions do.
 		assert.match(section, /closeOnFailure\s*failureFocusId=\{ORG_ERROR_ID\}\s*id="remove-host-/);
 		assert.match(section, /\{#if host\.status !== 'revoked'\}[\s\S]*?\{:else\}[\s\S]*?id="remove-host-/);

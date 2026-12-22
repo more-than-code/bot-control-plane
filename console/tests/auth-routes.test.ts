@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
+import { t } from '../src/lib/i18n.ts';
 import { isActionFailure, isHttpError, isRedirect } from '@sveltejs/kit';
 import { load as layoutLoad } from '../src/routes/+layout.ts';
 import { load as signInLoad } from '../src/routes/signin/+page.ts';
@@ -365,7 +366,7 @@ describe('auth routes', { concurrency: false }, () => {
 			.join('\n');
 		assert.equal(addHost.includes('install_command'), false);
 		assert.doesNotMatch(addHost, /Copy token|join token|createToken/i);
-		assert.match(addHost, /Copy enrol command/);
+		assert.match(addHost, /addhost_enrol_copy/);
 	});
 
 	test('device load, approve, deny, a mismatched code, and an expired status', async () => {
@@ -451,8 +452,9 @@ describe('auth routes', { concurrency: false }, () => {
 			}).event as never
 		));
 		assert.equal(expired.device?.status, 'expired');
+		assert.equal(t('device_expired'), 'This code has expired. Start sign-in on the device again.');
 		const page = readFileSync(new URL('../src/routes/device/+page.svelte', import.meta.url), 'utf8');
-		assert.match(page, /This code has expired\. Start sign-in on the device again\./);
+		assert.match(page, /status === 'expired' \? t\(`device_\$\{status\}`\)/);
 		assert.match(page, /data\.device\.status === 'pending'/);
 	});
 

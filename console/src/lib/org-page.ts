@@ -1,6 +1,7 @@
 import { error, fail, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { Host, OrgDomain, OrgMember, Project } from '$lib/api-types';
-import { HOST_NAME_MESSAGE, validHostName } from '$lib/host-name';
+import { validHostName } from '$lib/host-name';
+import { t } from '$lib/i18n';
 import { cleanOrgMemberRole, orgTabOf, type OrgScope } from '$lib/org-view';
 import { removeAccessAction, revokeCredentialAction, setAccessAction } from '$lib/actions/access-actions';
 import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, verifyDomain } from '$lib/actions/edge-actions';
@@ -88,8 +89,8 @@ export const actions: Record<string, Action> = {
 		const form = await event.request.formData();
 		const hostId = formText(form, 'host_id');
 		const name = formText(form, 'name');
-		if (!isUuid(hostId)) return invalid(event, 'hosts', 'That host is not valid.');
-		if (!validHostName(name)) return fail(400, present(event, { scope: 'hosts' as const, field: 'renameHost' as const, hostId, message: HOST_NAME_MESSAGE }));
+		if (!isUuid(hostId)) return invalid(event, 'hosts', t('access_bad_host'));
+		if (!validHostName(name)) return fail(400, present(event, { scope: 'hosts' as const, field: 'renameHost' as const, hostId, message: t('host_name_invalid') }));
 		try {
 			await apiFetch(event, `/v1/hosts/${hostId}`, { method: 'PATCH', body: JSON.stringify({ name }) });
 			redirect(303, backTo(event.url));
@@ -103,7 +104,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		orgIdOf(event.params);
 		const hostId = formText(await event.request.formData(), 'host_id');
-		if (!isUuid(hostId)) return invalid(event, 'hosts', 'That host is not valid.');
+		if (!isUuid(hostId)) return invalid(event, 'hosts', t('access_bad_host'));
 		try {
 			await apiFetch(event, `/v1/hosts/${hostId}/archive`, { method: 'POST' });
 		} catch (err) {

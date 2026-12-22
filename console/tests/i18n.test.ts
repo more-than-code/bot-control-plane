@@ -18,6 +18,11 @@ import StatusBadge from '../src/lib/components/StatusBadge.svelte';
 import Tabs from '../src/lib/components/Tabs.svelte';
 import ErrorPage from '../src/routes/+error.svelte';
 import RootLayout from '../src/routes/+layout.svelte';
+import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
+import { agentPrompt } from '../src/lib/add-host.ts';
+import DevicePage from '../src/routes/device/+page.svelte';
+import EnrollPage from '../src/routes/enroll/+page.svelte';
+import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
@@ -119,6 +124,48 @@ describe('the console in Simplified Chinese', () => {
 		const tabs = render(Tabs, { props: { label: 'x', current: 'hosts', items: [{ key: 'hosts', label: '主机', href: '#' }] } }).body;
 		assert.match(tabs, /<svg/);
 		assert.ok(render(ErrorPage).body.length > 0);
+	});
+});
+
+describe('add a host, approve it and the org\'s hosts, in both Chinese scripts', () => {
+	const request = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: '2026-12-22T09:15:00Z', hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
+	const orgs = [{ id: 'o1', name: 'Lab', role: 'owner' }];
+	const enroll = (data: object) => text(render(EnrollPage, { props: { data: { request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body);
+
+	test('the guide keeps commands and placeholders as they are, and translates the rest', async () => {
+		setPageUrl('http://console.example/orgs/o1?tab=hosts');
+		const command = "sudo ./install.sh check --runner --project '<project slug>' --image '<pattern>' --enable";
+		const plain = (html: string) => text(html).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
+		for (const [lang, title, button] of [['zh-CN', '添加主机', '点击“批准主机”'], ['zh-TW', '新增主機', '按「核准主機」']] as const) {
+			await i18n.setLocale(lang);
+			const guide = plain(render(AddHostGuide, { props: { slug: null, open: true } }).body);
+			assert.ok(guide.includes(title) && guide.includes(button) && guide.includes(command), lang);
+			// The button the guide names is the one on the approval page.
+			assert.ok(button.includes(t('enroll_approve')), lang);
+			const prompt = agentPrompt('lab', 'wss://api.example/agent/v1/ws').split('\n');
+			assert.equal(prompt.length, 6);
+			assert.equal(prompt[4], 'wss://api.example/agent/v1/ws');
+			assert.match(prompt.join(' '), /https:\/\/deploybot\.dev\/llms\.txt .*--project lab.*install\.sh enroll --approve/);
+		}
+	});
+
+	test('the approval pages, and a load\'s own message, follow the language', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.match(enroll({ request }), /只批准你此刻正在安装的主机。.*pi9.*未知.*BCDF-GHJK，过期时间：.*项目权限（可选）.*批准主机.*拒绝/);
+		assert.match(enroll({ message: 'That code is not valid. Check the code the host printed and try again.' }), /该代码无效。/);
+		assert.match(enroll({ request: { ...request, status: 'consumed' } }), /此主机已被其他人批准。/);
+		const device = { user_code: 'BCDF-GHJK', client_name: 'laptop', expires_at: '2026-12-22T09:15:00Z', status: 'expired' };
+		const shown = (data: object) => text(render(DevicePage, { props: { data: { device: null, code: '', message: null, ...data }, form: null } as never }).body);
+		assert.match(shown({ device }), /laptop 将以你的身份操作.*代码 BCDF-GHJK 。过期时间：.*此代码已过期。/);
+		assert.match(shown({ message: 'That device code is not valid. Check the code and try again.' }), /该设备代码无效。/);
+	});
+
+	test('the org\'s Hosts table and its row actions', async () => {
+		await i18n.setLocale('zh-TW');
+		const host = { id: 'h1', org_id: 'o1', name: 'pi2', status: 'revoked', access: [], agent_version: '0.2.24', last_seen_at: null, programs: null };
+		const { body } = render(OrgHostsSection, { props: { hosts: [host], omitted: 2, truncated: true, projects: [], message: 'The API is unavailable.' } as never });
+		assert.match(text(body), /API 無法使用。.*還有 2 列未顯示。.*專案權限.*上次上線/);
+		assert.match(body, /aria-label="移除 pi2（已撤銷）"/);
 	});
 });
 

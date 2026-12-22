@@ -1,0 +1,86 @@
+export default {
+	addhost_title: 'Add a host',
+	addhost_intro: 'Run the commands below on the host you are adding (for example over ssh -t). Needs bot-agent v0.2.22 or later: download the latest release.',
+	addhost_joins_project:
+		"The host joins your organization when you approve it, and you choose this project's access then. Already enrolled? Grant this project access on the host's page instead of enrolling it again.",
+	addhost_joins_org:
+		"The host joins this organization when you approve it, and you choose a project's access then or later on the host's page. Already enrolled? Don't enrol it again.",
+	addhost_copy_prompt: 'Copy instructions for your AI agent',
+	addhost_download: 'Download the {release} and verify it (sha256sum -c …).',
+	addhost_release: 'latest bot-agent release',
+	addhost_new_tab: '(opens in a new tab)',
+	addhost_pattern:
+		'Replace <pattern> with the image registries this host may run, for example docker.io/library/*. Repeat --image for more. Add --project for each other project that will deploy here.',
+	addhost_check: 'Check command',
+	addhost_check_copy: 'Copy check command',
+	addhost_install: 'Runner install command',
+	addhost_install_copy: 'Copy runner install command',
+	addhost_programs: "For programs, or a policy the flags can't express, install with --runner only and edit /etc/bot-agent/runner.toml by hand (see the full guide).",
+	addhost_enrol:
+		"Enrol from the bundle folder (the install output's {next} line has its full path). It prints an {approve} link: open it, on your phone or here, check the host, choose its organization and project access, and tap Approve host.",
+	addhost_enrol_command: 'Enrol command',
+	addhost_enrol_copy: 'Copy enrol command',
+	addhost_ssh: 'From another machine (replace <host> and <bundle dir>):',
+	addhost_ssh_command: 'Enrol command over ssh',
+	addhost_ssh_copy: 'Copy ssh enrol command',
+	addhost_appears: 'The host appears in the list below as online.',
+	addhost_guide: 'Full guide, including troubleshooting',
+
+	addhost_prompt_project:
+		'Help me add a host to my Deploybot project "{slug}". Run the steps on <host> with the access I give you (my SSH, a shell on the host, my cloud console, or commands I paste).',
+	addhost_prompt_org:
+		'Help me add a host to my Deploybot organization. Run the steps on <host> with the access I give you (my SSH, a shell on the host, my cloud console, or commands I paste).',
+	addhost_prompt_follow: 'Follow {url} and the AI agent enrol runbook it links.',
+	addhost_prompt_stop:
+		'Before you install, show me the install command and stop until I agree. If this host only runs catalog images, it uses the policy flags (--project {slug}, the --image patterns, --enable).',
+	addhost_prompt_enrol_server:
+		'Enrol it with "install.sh enroll --approve" and --server set to the URL on the next line, then give me the "approve:" link it prints. I will approve the host myself.',
+	addhost_prompt_enrol:
+		'Enrol it with "install.sh enroll --approve" and the enrol server URL from Deploybot MCP list_orgs, then give me the "approve:" link it prints. I will approve the host myself.',
+	addhost_prompt_never: 'Never approve the host yourself.',
+
+	enroll_page: 'Approve host',
+	enroll_title: 'Approve a host',
+	enroll_warning: 'Approve only a host you are setting up right now.',
+	enroll_host_name: 'Host name',
+	enroll_system: 'System',
+	enroll_agent: 'Agent',
+	enroll_from: 'Connected from',
+	enroll_asked: 'Asked',
+	enroll_code: 'Code',
+	enroll_code_expires: '{code}, expires {time}',
+	enroll_admin_only: 'Only an organization owner or admin can approve a host. Ask one of them to open this link.',
+	enroll_project_access: 'Project access (optional)',
+	enroll_no_project: 'No project',
+	enroll_access_level: 'Access level',
+	enroll_approve: 'Approve host',
+	enroll_deny: 'Deny',
+	enroll_open_host: 'Open the host',
+	enroll_enter_code: 'Enter the code the host printed after {command}.',
+	enroll_continue: 'Continue',
+	enroll_approved: 'Approved. The host collects its credential in a few seconds.',
+	enroll_consumed: 'This host is enrolled.',
+	enroll_denied: 'This request was denied. To try again, run the enrol command on the host again.',
+	enroll_expired: 'This request has expired. Run the enrol command on the host again to get a new link.',
+	enroll_taken: 'This host was already approved by someone else. If you did not, run install.sh remove and enrol again.',
+	enroll_unusable: 'This request cannot be used.',
+	enroll_bad_code: 'That code is not valid. Check the code the host printed and try again.',
+	enroll_pick_org: 'Choose the organization the host joins.',
+	enroll_pick_grant: 'Choose a project and an access level.',
+
+	device_page: 'Device',
+	device_title: 'Device approval',
+	device_acts:
+		"{client} acts as you, with your project roles. If you are an organization owner or admin, that includes admin on your organization's projects. It cannot change organizations, members or host access, or approve a new host.",
+	device_code_expires: 'Code {code}. Expires {time}.',
+	device_pending: 'Waiting for your decision.',
+	device_approved: 'This code is already approved.',
+	device_denied: 'This code was denied.',
+	device_expired: 'This code has expired. Start sign-in on the device again.',
+	device_unusable: 'This code cannot be used.',
+	device_approve: 'Approve',
+	device_deny: 'Deny',
+	device_code: 'Device code',
+	device_continue: 'Continue',
+	device_bad_code: 'That device code is not valid. Check the code and try again.'
+};

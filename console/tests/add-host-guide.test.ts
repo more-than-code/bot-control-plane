@@ -69,7 +69,7 @@ test('the add-a-host guide shows the slug and both links, and starts open with n
 	);
 	assert.match(open, /sudo \.\/install\.sh check --runner --project lab --image (?:'|&#39;)&lt;pattern(?:>|&gt;)(?:'|&#39;) --enable/);
 	assert.match(open, /sudo \.\/install\.sh install --runner --project lab --image (?:'|&#39;)&lt;pattern(?:>|&gt;)(?:'|&#39;) --enable/);
-	assert.match(open, /Enrol from the bundle folder \(the install output's <code>next:<\/code> line has its full path\)\. It prints an <code>approve:<\/code> link/);
+	assert.match(open.replace(/<!--[\s\S]*?-->/g, ''), /Enrol from the bundle folder \(the install output's <code>next:<\/code> line has its full path\)\. It prints an <code>approve:<\/code> link/);
 	assert.match(open, /sudo \.\/install\.sh enroll --server (?:'|&#39;)&lt;your server URL(?:>|&gt;)(?:'|&#39;) --runner --approve/);
 	assert.equal(open.includes('Copy instructions for your AI agent'), true);
 	assert.doesNotMatch(open, /join token|v0\.2\.7/i);

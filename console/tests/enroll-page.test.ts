@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
-import { actions, ENROLL_TAKEN, decidedEnrollText, load } from '../src/lib/enroll-page.ts';
+import { actions, decidedEnrollText, load } from '../src/lib/enroll-page.ts';
+import { t } from '../src/lib/i18n.ts';
 import { parseEnrollRequest } from '../src/lib/shape.ts';
 import { matchRoute } from '../src/lib/client-actions.ts';
 import { envelope, fakeEvent, installFetch, TOKEN, USER } from './harness.ts';
@@ -52,9 +53,9 @@ describe('enrol approval page (api-v1 v1.70)', { concurrency: false }, () => {
 	test('a decided request without org_id went to someone else: the page says so (DD cfv3)', () => {
 		const decided = (status: string, org_id: string | null) =>
 			parseEnrollRequest({ user_code: 'BCDF-GHJK', status, expires_at: pending.expires_at, org_id, host_id: null })!;
-		assert.equal(decidedEnrollText(decided('approved', null)), ENROLL_TAKEN);
-		assert.equal(decidedEnrollText(decided('consumed', null)), ENROLL_TAKEN);
-		assert.match(ENROLL_TAKEN, /already approved by someone else\. If you did not, run install\.sh remove and enrol again\./);
+		assert.equal(decidedEnrollText(decided('approved', null)), t('enroll_taken'));
+		assert.equal(decidedEnrollText(decided('consumed', null)), t('enroll_taken'));
+		assert.match(t('enroll_taken'), /already approved by someone else\. If you did not, run install\.sh remove and enrol again\./);
 		assert.match(decidedEnrollText(decided('approved', ORG_ID)), /^Approved\./);
 		assert.equal(decidedEnrollText(decided('consumed', ORG_ID)), 'This host is enrolled.');
 		assert.match(decidedEnrollText(decided('denied', null)), /^This request was denied\./);
@@ -141,7 +142,8 @@ describe('enrol approval page (api-v1 v1.70)', { concurrency: false }, () => {
 
 	test('the page warns, defaults to no project and deploy, and the actions are registered', () => {
 		const page = readFileSync(new URL('../src/routes/enroll/+page.svelte', import.meta.url), 'utf8');
-		assert.match(page, /Approve only a host you are setting up right now\./);
+		assert.equal(t('enroll_warning'), 'Approve only a host you are setting up right now.');
+		assert.match(page, /t\('enroll_warning'\)/);
 		assert.match(page, /let projectId = \$state\(''\)/);
 		assert.match(page, /let level = \$state\('deploy'\)/);
 		assert.match(page, /org\.role === 'owner' \|\| org\.role === 'admin'/);

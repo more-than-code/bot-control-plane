@@ -1,6 +1,8 @@
 import { fail, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import { actionFailure, apiFetch, loadFailure } from '$lib/request-api';
 import { formText } from '$lib/form';
+import { t } from '$lib/i18n';
+import en from '$lib/i18n/en/enroll';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { parseDevice } from '$lib/shape';
@@ -16,7 +18,7 @@ export const load = async (event: LoadEvent) => {
 	if (!raw) return present(event, { device: null, code: '', message: null });
 	const code = normalizeUserCode(raw);
 	if (!code) {
-		return present(event, { device: null, code: '', message: 'That device code is not valid. Check the code and try again.' });
+		return present(event, { device: null, code: '', message: en.device_bad_code });
 	}
 	try {
 		const device = parseDevice(await apiFetch(event, `/v1/auth/device/${encodeURIComponent(code)}`));
@@ -37,7 +39,7 @@ async function decide(event: RequestEvent, action: 'approve' | 'deny') {
 	const query = event.url.searchParams.get('code');
 	const queryCode = query ? normalizeUserCode(query) : null;
 	if (!code || (query && queryCode !== code)) {
-		return fail(400, present(event, { message: 'That device code is not valid. Check the code and try again.' }));
+		return fail(400, present(event, { message: t('device_bad_code') }));
 	}
 	try {
 		await apiFetch(event, `/v1/auth/device/${encodeURIComponent(code)}/${action}`, { method: 'POST' });
