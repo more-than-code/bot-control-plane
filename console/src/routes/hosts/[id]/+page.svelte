@@ -131,6 +131,7 @@
 				canEdit={data.canEditAlerts ?? false}
 				loadMessage={data.alertsMessage ?? null}
 				actionMessage={typeof form?.alertsMessage === 'string' ? form.alertsMessage : null}
+				actionField={typeof form?.alertsField === 'string' ? form.alertsField : null}
 			/>
 		{/if}
 	{:else if data.tab === 'services'}

@@ -16,7 +16,11 @@ import { envOverrideNote, envOverrides, setConflictNotes, setOrderLine } from '.
 import { blankImageDraft, imageSpecFromDraft, parseDockerRun } from '../src/lib/image-spec.ts';
 import { deleteMessage, versionStatus } from '../src/lib/image-versions.ts';
 import { headerNav } from '../src/lib/header-nav.ts';
+import { alertSettingsFromForm, alertsStagedFromUrl, DEFAULT_ALERT_SETTINGS } from '../src/lib/host-alerts.ts';
 import { i18n, messageText, t, textLang, textParts } from '../src/lib/i18n.ts';
+import { problemAge } from '../src/lib/notifications.ts';
+import { problemSummaryText } from '../src/lib/problem-alerts.ts';
+import HostAlertsSection from '../src/routes/hosts/[id]/HostAlertsSection.svelte';
 import { bellLabel, releaseDateTitle } from '../src/lib/notifications.ts';
 import { statusTooltipText } from '../src/lib/service-view.ts';
 import zhTW from '../src/lib/i18n/zh-TW.ts';
@@ -279,4 +283,36 @@ test('the console in Traditional Chinese uses Taiwan\'s words, the kit\'s own te
 	// Characters that exist only in the simplified script, and mainland words: a conversion or a copy would leave them.
 	assert.doesNotMatch(tables, /[项组织设删务网络复这个为应该权状态请选择无见页备]|软件|服务器|默认|信息|用户|项目|存储|控制台|登录|账|屏幕/u);
 	assert.doesNotMatch(tables, /[“”]/);
+});
+
+describe('problem alerts, in both Chinese scripts', () => {
+	const at = Date.parse('2026-12-22T12:00:00Z');
+	const problem = { key: 'p', kind: 'problem' as const, title: 'pi1 is offline', detail: '', href: '/hosts/x', at: '2026-12-22T09:00:00Z', read: false, level: 'needs_action' as const, state: 'open' as const };
+	const params = new URLSearchParams('alerts.enabled=off&alerts.mem=20&alerts.cpu=7');
+
+	test('the age of a problem, the summary toast and a staged change follow the language on the same data', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.equal(problemAge(problem, at), '已持续 3 小时');
+		assert.equal(problemAge({ ...problem, state: 'resolved', read: true }, at), '3 小时前已解决');
+		assert.equal(problemSummaryText(1), '1 个新问题需要处理');
+		assert.deepEqual(alertsStagedFromUrl(params, DEFAULT_ALERT_SETTINGS).changes, ['告警 开启 → 关闭', '可用内存低于 默认（15%） → 20%']);
+		await i18n.setLocale('zh-TW');
+		assert.equal(problemAge(problem, at), '已持續 3 小時');
+		assert.equal(problemSummaryText(4), '4 個新問題需要處理');
+		assert.deepEqual(alertsStagedFromUrl(params, DEFAULT_ALERT_SETTINGS).changes, ['警示 開啟 → 關閉', '可用記憶體低於 預設（15%） → 20%']);
+	});
+
+	test('a refused threshold is marked in every language', async () => {
+		const form = new FormData();
+		form.set('disk_max_used_percent', '10');
+		for (const [locale, words] of [['zh-CN', '磁盘使用达到或超过：请输入 50 到 99 之间的整数'], ['zh-TW', '磁碟使用達到或超過：請輸入 50 到 99 之間的整數']] as const) {
+			await i18n.setLocale(locale);
+			const refused = alertSettingsFromForm(form);
+			assert.ok(!refused.ok);
+			assert.ok(refused.message.startsWith(words), refused.message);
+			const html = render(HostAlertsSection, { props: { settings: DEFAULT_ALERT_SETTINGS, canEdit: true, actionMessage: refused.message, actionField: refused.field } }).body;
+			assert.equal(html.match(/aria-invalid="true"/g)?.length, 1);
+			assert.match(html, /name="disk_max_used_percent"[^>]*aria-invalid="true"|aria-invalid="true"[^>]*name="disk_max_used_percent"/);
+		}
+	});
 });

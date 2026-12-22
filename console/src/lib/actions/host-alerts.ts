@@ -1,6 +1,7 @@
 import { fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
 import type { HostAlertSettings, HostDisk } from '$lib/api-types';
 import { ALERT_FIELDS, alertFieldValid, alertSettingsFromForm, DEFAULT_ALERT_SETTINGS } from '$lib/host-alerts';
+import { t } from '$lib/i18n';
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
@@ -77,15 +78,15 @@ export async function loadHostDisks(event: RequestEvent, hostId: string): Promis
 export async function saveAlerts(event: RequestEvent) {
 	requireUser(event);
 	const hostId = event.params.id;
-	if (!hostId || !isUuid(hostId)) return fail(404, present(event, { alertsMessage: 'Not found.' }));
+	if (!hostId || !isUuid(hostId)) return fail(404, present(event, { alertsMessage: t('alert_no_host') }));
 	const built = alertSettingsFromForm(await event.request.formData());
-	if (!built.ok) return fail(400, present(event, { alertsMessage: built.message }));
+	if (!built.ok) return fail(400, present(event, { alertsMessage: built.message, alertsField: built.field }));
 	try {
 		await apiFetch(event, `/v1/hosts/${hostId}/alert-settings`, { method: 'PUT', body: JSON.stringify(built.settings) });
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		const status = err instanceof ApiError && err.status >= 400 && err.status <= 599 ? err.status : 503;
-		const message = err instanceof ApiError ? err.msg : 'The API is unavailable.';
+		const message = err instanceof ApiError ? err.msg : t('api_unavailable');
 		return fail(status, present(event, { alertsMessage: message }));
 	}
 	redirect(303, backTo(event.url));

@@ -9,7 +9,7 @@ import kitZhTW from '../src/lib/i18n/zh-TW/kit.ts';
 
 /** What is translated so far (docs/spec-console-i18n.md §5): each pull request adds its folders, the last one makes it `src`. */
 const TRANSLATED = [
-	'src/routes/+layout.svelte', 'src/routes/+error.svelte', 'src/routes/signin', 'src/routes/signup', 'src/routes/verify', 'src/routes/forgot', 'src/routes/reset', 'src/routes/signout', 'src/lib/components', 'src/routes/enroll', 'src/routes/device', 'src/routes/orgs/[id]/OrgHostsSection.svelte', 'src/routes/orgs/[id]/RenameHost.svelte',
+	'src/routes/+layout.svelte', 'src/routes/+error.svelte', 'src/routes/signin', 'src/routes/signup', 'src/routes/verify', 'src/routes/forgot', 'src/routes/reset', 'src/routes/signout', 'src/lib/components', 'src/routes/enroll', 'src/routes/device', 'src/routes/orgs/[id]/OrgHostsSection.svelte', 'src/routes/orgs/[id]/RenameHost.svelte', 'src/routes/hosts/[id]/HostAlertsSection.svelte',
 	...[
 		'CatalogCloneDialog',
 		'CatalogCopyRow',

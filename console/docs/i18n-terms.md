@@ -49,6 +49,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | passkey | 通行密钥 | 通行金鑰 |
 | problem | 问题 | 問題 |
 | alert | 告警 | 警示 |
+| memory | 内存 | 記憶體 |
+| disk | 磁盘 | 磁碟 |
+| mount | 挂载点 | 掛載點 |
 | notification | 通知 | 通知 |
 | health check | 健康检查 | 健康檢查 |
 | public address | 公开地址 | 公開位址 |
@@ -58,6 +61,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | tag (of an image) | 标签 | 標籤 |
 | package (on GitHub) | 软件包 | 套件 |
 | volume | 数据卷 | 磁碟區 |
+| bind (an address, a mount) | 绑定 | 繫結 |
 | entrypoint | 入口点 | 進入點 |
 | argument | 参数 | 引數 |
 | run as | 运行身份 | 執行身分 |
