@@ -15,6 +15,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 func TestServicesCompleteParse(t *testing.T) {
@@ -270,7 +271,7 @@ func presenceHub(t *testing.T) (*memstore.Mem, string, time.Time) {
 func enrollAgent(t *testing.T, st *memstore.Mem, url string, at time.Time) (uuid.UUID, string, string) {
 	t.Helper()
 	ctx := context.Background()
-	user, err := st.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
 		Subject: uuid.New().String(), Email: uuid.New().String() + "@ex.com", Name: "A", At: at,
 	})
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // TestEnrollAuditProject is api-v1 v1.24 item 5 after the v1.26 removals:
@@ -34,7 +35,7 @@ func TestEnrollAuditProject(t *testing.T) {
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
 
-	user, err := st.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: "enrol-audit", Email: "enrol@audit.test", Name: "E", At: now()})
+	user, err := testuser.Google(ctx, st, store.GoogleSignIn{Subject: "enrol-audit", Email: "enrol@audit.test", Name: "E", At: now()})
 	if err != nil {
 		t.Fatal(err)
 	}

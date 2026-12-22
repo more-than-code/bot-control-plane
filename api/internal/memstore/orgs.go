@@ -14,7 +14,7 @@ func orgMemberKey(org, user uuid.UUID) string {
 }
 
 // PersonalOrg returns the oldest org the user owns, or uuid.Nil. It is a
-// test helper: UpsertGoogleUser creates one org per new user (D-8).
+// test helper: a new proven user gets one org (D-8).
 func (m *Mem) PersonalOrg(userID uuid.UUID) uuid.UUID {
 	m.mu.Lock()
 	defer m.mu.Unlock()

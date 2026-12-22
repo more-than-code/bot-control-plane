@@ -13,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // assertCatalog is the Postgres half of api-v1 v1.6 wave 1: migration shape,
@@ -327,7 +328,7 @@ WHERE grantee = 'deploybot_api' AND table_schema = 'app' AND table_name = $1 AND
 
 func catalogUser(t *testing.T, d *DB, ctx context.Context, subject string, at time.Time) store.User {
 	t.Helper()
-	user, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: subject, Email: subject + "@example.com", Name: subject, At: at})
+	user, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: subject, Email: subject + "@example.com", Name: subject, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

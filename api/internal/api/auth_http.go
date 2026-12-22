@@ -63,6 +63,8 @@ func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 			writeCode(w, "bad_request", "invalid state")
 		case errors.Is(err, store.ErrConflict):
 			writeCode(w, "conflict", "conflict")
+		case errors.Is(err, store.ErrUnauthorized):
+			writeCode(w, "unauthorized", "unauthorized")
 		default:
 			s.logErr(err)
 			writeCode(w, "error", "internal error")

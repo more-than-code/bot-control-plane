@@ -14,6 +14,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // parityStores is memstore and, with DEPLOYBOT_TEST_DATABASE_URL, Postgres:
@@ -52,7 +53,7 @@ type parity struct {
 
 func (p parity) user(name string) store.User {
 	p.t.Helper()
-	u, err := p.st.UpsertGoogleUser(p.ctx, store.GoogleSignIn{Subject: name + "-" + p.tag, Email: name + "-" + p.tag + "@example.com", Name: name, At: p.at})
+	u, err := testuser.Google(p.ctx, p.st, store.GoogleSignIn{Subject: name + "-" + p.tag, Email: name + "-" + p.tag + "@example.com", Name: name, At: p.at})
 	if err != nil {
 		p.t.Fatal(err)
 	}

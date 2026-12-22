@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
 
@@ -51,7 +52,7 @@ func projectIn(t *testing.T, d *DB, ctx context.Context, orgID, owner uuid.UUID,
 
 func dbUser(t *testing.T, d *DB, ctx context.Context, tag string, at time.Time) store.User {
 	t.Helper()
-	u, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: "sub-" + tag, Email: tag + "@example.com", Name: "U " + tag, At: at})
+	u, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: "sub-" + tag, Email: tag + "@example.com", Name: "U " + tag, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

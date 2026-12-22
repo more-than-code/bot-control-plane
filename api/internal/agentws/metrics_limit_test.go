@@ -16,6 +16,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 type manualClock struct {
@@ -48,7 +49,7 @@ func TestMetricsFrameRateLimit(t *testing.T) {
 		srv.Close()
 	})
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
-	user, err := st.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
 		Subject: "sub", Email: "a@b.c", Name: "A", At: clk.Now(),
 	})
 	if err != nil {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,144 +48,6 @@ func pageLimit(limit int) int {
 	return limit
 }
 
-func (d *DB) UpsertGoogleUser(ctx context.Context, in store.GoogleSignIn) (store.User, error) {
-	in.Email = strings.ToLower(in.Email)
-	userID, identID, found, err := d.googleSubject(ctx, in.Subject)
-	if err != nil {
-		return store.User{}, err
-	}
-	if found {
-		return d.updateGoogle(ctx, identID, userID, in)
-	}
-	var taken bool
-	if err := d.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app.users WHERE email = $1)`, in.Email).Scan(&taken); err != nil {
-		return store.User{}, mapErr(err)
-	}
-	if taken {
-		return store.User{}, store.ErrConflict
-	}
-	user, err := d.insertGoogle(ctx, in)
-	if err == nil {
-		return user, nil
-	}
-	if !isUnique(err) {
-		return store.User{}, mapErr(err)
-	}
-	userID, identID, found, err = d.googleSubject(ctx, in.Subject)
-	if err != nil {
-		return store.User{}, err
-	}
-	if found {
-		return d.updateGoogle(ctx, identID, userID, in)
-	}
-	return store.User{}, store.ErrConflict
-}
-
-func (d *DB) googleSubject(ctx context.Context, subject string) (uuid.UUID, uuid.UUID, bool, error) {
-	var identText, userText string
-	err := d.pool.QueryRow(ctx, `
-SELECT id::text, user_id::text
-FROM app.user_identities
-WHERE provider = 'google' AND provider_subject = $1
-`, subject).Scan(&identText, &userText)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.UUID{}, uuid.UUID{}, false, nil
-	}
-	if err != nil {
-		return uuid.UUID{}, uuid.UUID{}, false, mapErr(err)
-	}
-	identID, err := parseID(identText)
-	if err != nil {
-		return uuid.UUID{}, uuid.UUID{}, false, err
-	}
-	userID, err := parseID(userText)
-	if err != nil {
-		return uuid.UUID{}, uuid.UUID{}, false, err
-	}
-	return userID, identID, true, nil
-}
-
-func (d *DB) updateGoogle(ctx context.Context, identID, userID uuid.UUID, in store.GoogleSignIn) (store.User, error) {
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return store.User{}, mapErr(err)
-	}
-	defer tx.Rollback(ctx)
-	if err := exec(ctx, tx, `
-UPDATE app.user_identities
-SET email = $2, email_verified = true, last_login_at = $3
-WHERE id = $1::uuid
-`, identID.String(), in.Email, in.At); err != nil {
-		return store.User{}, mapErr(err)
-	}
-	user, err := scanUser(tx.QueryRow(ctx, `
-UPDATE app.users
-SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END,
-    avatar_url = CASE WHEN $3 <> '' THEN $3 ELSE avatar_url END
-WHERE id = $1::uuid
-RETURNING id::text, email, name, avatar_url, disabled_at, created_at
-`, userID.String(), in.Name, in.AvatarURL))
-	if err != nil {
-		return store.User{}, err
-	}
-	// D-8 for users from before orgs who own no project (review B16): one
-	// personal org when they belong to none.
-	var inOrg bool
-	if err := tx.QueryRow(ctx, `
-SELECT EXISTS (
-    SELECT 1 FROM app.org_members m JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
-    WHERE m.user_id = $1::uuid
-)
-`, userID.String()).Scan(&inOrg); err != nil {
-		return store.User{}, mapErr(err)
-	}
-	if !inOrg {
-		if _, err := createOrgTx(ctx, tx, user.ID, store.PersonalOrgName(user.Name, user.Email), store.PersonalOrgSlug(user.ID), in.At); err != nil {
-			return store.User{}, mapErr(err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return store.User{}, mapErr(err)
-	}
-	return user, nil
-}
-
-func (d *DB) insertGoogle(ctx context.Context, in store.GoogleSignIn) (store.User, error) {
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return store.User{}, err
-	}
-	defer tx.Rollback(ctx)
-	user := store.User{
-		ID:        uuid.New(),
-		Email:     in.Email,
-		Name:      in.Name,
-		AvatarURL: in.AvatarURL,
-		CreatedAt: in.At,
-	}
-	if err := exec(ctx, tx, `
-INSERT INTO app.users (id, email, name, avatar_url, created_at)
-VALUES ($1::uuid, $2, $3, $4, $5)
-`, user.ID.String(), user.Email, user.Name, user.AvatarURL, user.CreatedAt); err != nil {
-		return store.User{}, err
-	}
-	if err := exec(ctx, tx, `
-INSERT INTO app.user_identities (
-    id, user_id, provider, provider_subject, email, email_verified, created_at, last_login_at
-) VALUES ($1::uuid, $2::uuid, 'google', $3, $4, true, $5, $5)
-`, uuid.New().String(), user.ID.String(), in.Subject, in.Email, in.At); err != nil {
-		return store.User{}, err
-	}
-	// D-8: a new user gets a personal org, so "create a project" always has one.
-	if _, err := createOrgTx(ctx, tx, user.ID, store.PersonalOrgName(user.Name, user.Email), store.PersonalOrgSlug(user.ID), in.At); err != nil {
-		return store.User{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return store.User{}, err
-	}
-	return user, nil
-}
-
 func (d *DB) GetUser(ctx context.Context, id uuid.UUID) (store.User, error) {
 	return scanUser(d.pool.QueryRow(ctx, `
 SELECT id::text, email, name, avatar_url, disabled_at, created_at
@@ -199,7 +60,7 @@ func (d *DB) UserByEmail(ctx context.Context, email string) (store.User, error) 
 	return scanUser(d.pool.QueryRow(ctx, `
 SELECT id::text, email, name, avatar_url, disabled_at, created_at
 FROM app.users
-WHERE email = $1
+WHERE email = $1 AND email_verified
 `, email))
 }
 

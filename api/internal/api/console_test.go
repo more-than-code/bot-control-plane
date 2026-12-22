@@ -25,6 +25,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 const (
@@ -76,7 +77,7 @@ func newConsoleKit(t *testing.T, embed bool) *consoleKit {
 
 func (k *consoleKit) session(kind string) (store.User, string) {
 	k.t.Helper()
-	u, err := k.mem.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), k.mem, store.GoogleSignIn{
 		Subject: uuid.NewString(), Email: uuid.NewString() + "@example.test", Name: "Test", At: k.now,
 	})
 	if err != nil {

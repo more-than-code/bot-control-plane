@@ -24,6 +24,10 @@ type Mem struct {
 	byEmail   map[string]uuid.UUID
 	idents    map[uuid.UUID]store.Identity
 	bySubject map[string]uuid.UUID
+	// secrets and accountLinks are email accounts (api-v1 v1.84, migration
+	// 0051); see accounts.go.
+	secrets      map[uuid.UUID]accountSecret
+	accountLinks map[string]accountLinkRec
 
 	sessions      map[uuid.UUID]sessionRec
 	sessionByHash map[string]uuid.UUID
@@ -185,6 +189,8 @@ func New() *Mem {
 		byEmail:                   map[string]uuid.UUID{},
 		idents:                    map[uuid.UUID]store.Identity{},
 		bySubject:                 map[string]uuid.UUID{},
+		secrets:                   map[uuid.UUID]accountSecret{},
+		accountLinks:              map[string]accountLinkRec{},
 		sessions:                  map[uuid.UUID]sessionRec{},
 		sessionByHash:             map[string]uuid.UUID{},
 		oauthClients:              map[string]store.OAuthClient{},
@@ -251,61 +257,6 @@ func subjectKey(provider, subject string) string { return provider + "/" + subje
 
 func cloneBytes(b []byte) []byte { return append([]byte(nil), b...) }
 
-func (m *Mem) UpsertGoogleUser(_ context.Context, in store.GoogleSignIn) (store.User, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if id, ok := m.bySubject[subjectKey("google", in.Subject)]; ok {
-		ident := m.idents[id]
-		ident.Email = in.Email
-		ident.EmailVerified = true
-		ident.LastLoginAt = in.At
-		m.idents[id] = ident
-		user := m.users[ident.UserID]
-		if in.Name != "" {
-			user.Name = in.Name
-		}
-		if in.AvatarURL != "" {
-			user.AvatarURL = in.AvatarURL
-		}
-		m.users[user.ID] = user
-		// D-8 for users from before orgs who own no project (review B16).
-		if !m.inAnyOrgLocked(user.ID) {
-			if _, err := m.createOrgLocked(user.ID, store.PersonalOrgName(user.Name, user.Email), store.PersonalOrgSlug(user.ID), in.At); err != nil {
-				return store.User{}, err
-			}
-		}
-		return user, nil
-	}
-	if _, taken := m.byEmail[in.Email]; taken {
-		return store.User{}, store.ErrConflict
-	}
-	user := store.User{
-		ID:        uuid.New(),
-		Email:     in.Email,
-		Name:      in.Name,
-		AvatarURL: in.AvatarURL,
-		CreatedAt: in.At,
-	}
-	ident := store.Identity{
-		ID:              uuid.New(),
-		UserID:          user.ID,
-		Provider:        "google",
-		ProviderSubject: in.Subject,
-		Email:           in.Email,
-		EmailVerified:   true,
-		CreatedAt:       in.At,
-		LastLoginAt:     in.At,
-	}
-	m.users[user.ID] = user
-	m.byEmail[user.Email] = user.ID
-	m.idents[ident.ID] = ident
-	m.bySubject[subjectKey("google", in.Subject)] = ident.ID
-	if _, err := m.createOrgLocked(user.ID, store.PersonalOrgName(user.Name, user.Email), store.PersonalOrgSlug(user.ID), in.At); err != nil {
-		return store.User{}, err
-	}
-	return user, nil
-}
-
 func (m *Mem) GetUser(_ context.Context, id uuid.UUID) (store.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -320,7 +271,7 @@ func (m *Mem) UserByEmail(_ context.Context, email string) (store.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id, ok := m.byEmail[email]
-	if !ok {
+	if !ok || !m.secrets[id].verified {
 		return store.User{}, store.ErrNotFound
 	}
 	return m.users[id], nil

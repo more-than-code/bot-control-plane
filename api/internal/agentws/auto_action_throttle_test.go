@@ -15,6 +15,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // countingStore counts the store reads an auto_action can cause.
@@ -76,7 +77,7 @@ func TestAutoActionThrottle(t *testing.T) {
 		srv.Close()
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
-	user, err := mem.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: "sub", Email: "a@b.c", Name: "A", At: clock.now()})
+	user, err := testuser.Google(ctx, mem, store.GoogleSignIn{Subject: "sub", Email: "a@b.c", Name: "A", At: clock.now()})
 	if err != nil {
 		t.Fatal(err)
 	}

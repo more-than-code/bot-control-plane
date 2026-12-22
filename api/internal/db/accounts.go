@@ -1,0 +1,537 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/account"
+)
+
+// accountStore is the kit's account.Store over Postgres (api-v1 v1.84,
+// migration 0051).
+type accountStore struct {
+	d *DB
+	h store.AccountHooks
+}
+
+var _ account.Store = accountStore{}
+
+// Accounts implements store.AccountStore.
+func (d *DB) Accounts(h store.AccountHooks) account.Store {
+	if h.Now == nil {
+		h.Now = func() time.Time { return time.Now().UTC() }
+	}
+	return accountStore{d: d, h: h}
+}
+
+// resetTries bounds the retries of a reset that Postgres stopped as one side
+// of a deadlock, such as with an MCP token refresh: its link is used up.
+const resetTries = 3
+
+func isDeadlock(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "40P01"
+}
+
+func (a accountStore) one(ctx context.Context, where string, args ...any) (*account.User, error) {
+	var u account.User
+	err := a.d.pool.QueryRow(ctx, `
+SELECT u.id::text, u.email, u.password_hash, u.email_verified FROM app.users u `+where, args...).
+		Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Verified)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &u, nil
+}
+
+func (a accountStore) UserByEmail(ctx context.Context, email string) (*account.User, error) {
+	return a.one(ctx, `WHERE u.email = $1`, email)
+}
+
+func (a accountStore) UserByID(ctx context.Context, id string) (*account.User, error) {
+	return a.one(ctx, `WHERE u.id = $1::uuid`, id)
+}
+
+func (a accountStore) UserByIdentity(ctx context.Context, provider, subject string) (*account.User, error) {
+	return a.one(ctx, `
+JOIN app.user_identities i ON i.user_id = u.id
+WHERE i.provider = $1 AND i.provider_subject = $2`, provider, subject)
+}
+
+func (a accountStore) CreateUser(ctx context.Context, n account.NewUser) (string, bool, error) {
+	tx, err := a.d.pool.Begin(ctx)
+	if err != nil {
+		return "", false, mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	id, at := uuid.New(), a.h.Now()
+	err = exec(ctx, tx, `
+INSERT INTO app.users (id, email, name, avatar_url, password_hash, email_verified, created_at)
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
+`, id.String(), n.Email, n.Name, n.Picture, n.PasswordHash, n.Verified, at)
+	if err == nil && n.Identity != nil {
+		err = insertIdentity(ctx, tx, id, n.Identity.Provider, n.Identity.Subject, n.Email, at)
+	}
+	if isUnique(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, mapErr(err)
+	}
+	if n.Verified {
+		if err := ensureOrg(ctx, tx, id, n.Name, n.Email, at); err != nil {
+			return "", false, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", false, mapErr(err)
+	}
+	return id.String(), true, nil
+}
+
+func insertIdentity(ctx context.Context, tx pgx.Tx, userID uuid.UUID, provider, subject, email string, at time.Time) error {
+	return exec(ctx, tx, `
+INSERT INTO app.user_identities (
+    id, user_id, provider, provider_subject, email, email_verified, created_at, last_login_at
+) VALUES ($1::uuid, $2::uuid, $3, $4, $5, true, $6, $6)
+`, uuid.New().String(), userID.String(), provider, subject, email, at)
+}
+
+// ensureOrg gives the user a personal org when they are in none (D-8).
+func ensureOrg(ctx context.Context, tx pgx.Tx, userID uuid.UUID, name, email string, at time.Time) error {
+	var inOrg bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM app.org_members m JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
+    WHERE m.user_id = $1::uuid
+)
+`, userID.String()).Scan(&inOrg); err != nil {
+		return mapErr(err)
+	}
+	if inOrg {
+		return nil
+	}
+	_, err := createOrgTx(ctx, tx, userID, store.PersonalOrgName(name, email), store.PersonalOrgSlug(userID), at)
+	return mapErr(err)
+}
+
+func (a accountStore) IssueLink(ctx context.Context, l account.NewLink) error {
+	tx, err := a.d.pool.Begin(ctx)
+	if err != nil {
+		return mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	if l.Purpose != account.PurposeVerify {
+		if err := voidLinks(ctx, tx, l.UserID, l.Purpose); err != nil {
+			return err
+		}
+	}
+	var hash, name *string
+	if l.Pending != nil {
+		hash, name = &l.Pending.PasswordHash, &l.Pending.Name
+	}
+	if err := exec(ctx, tx, `
+INSERT INTO app.account_links (
+    user_id, purpose, token_hash, email, pending_password_hash, pending_name, created_at, expires_at
+) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)
+`, l.UserID, string(l.Purpose), l.TokenHash, l.Email, hash, name, l.CreatedAt, l.ExpiresAt); err != nil {
+		return mapErr(err)
+	}
+	return mapErr(tx.Commit(ctx))
+}
+
+func purposeNames(purposes []account.Purpose) []string {
+	out := make([]string, len(purposes))
+	for i, p := range purposes {
+		out[i] = string(p)
+	}
+	return out
+}
+
+func scanLink(row pgx.Row) (*account.Link, error) {
+	var l account.Link
+	var purpose string
+	var hash, name *string
+	err := row.Scan(&l.UserID, &purpose, &l.Email, &hash, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	l.Purpose = account.Purpose(purpose)
+	if hash != nil && name != nil {
+		l.Pending = &account.Pending{PasswordHash: *hash, Name: *name}
+	}
+	return &l, nil
+}
+
+func (a accountStore) ConsumeLink(ctx context.Context, tokenHash []byte, purposes []account.Purpose, now time.Time) (*account.Link, error) {
+	return scanLink(a.d.pool.QueryRow(ctx, `
+UPDATE app.account_links SET used_at = $3
+WHERE token_hash = $1 AND purpose = ANY($2::text[]) AND used_at IS NULL AND expires_at > $3
+RETURNING user_id::text, purpose, email, pending_password_hash, pending_name
+`, tokenHash, purposeNames(purposes), now))
+}
+
+func (a accountStore) PeekLink(ctx context.Context, tokenHash []byte, purpose account.Purpose, now time.Time) (*account.Link, error) {
+	return scanLink(a.d.pool.QueryRow(ctx, `
+SELECT user_id::text, purpose, email, pending_password_hash, pending_name
+FROM app.account_links
+WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > $3
+`, tokenHash, string(purpose), now))
+}
+
+func (a accountStore) VoidLinks(ctx context.Context, userID string, purposes ...account.Purpose) error {
+	return voidLinks(ctx, a.d.pool, userID, purposes...)
+}
+
+// voidLinks deletes the user's unused links of purposes, or all of them.
+func voidLinks(ctx context.Context, q queryer, userID string, purposes ...account.Purpose) error {
+	return mapErr(exec(ctx, q, `
+DELETE FROM app.account_links
+WHERE user_id = $1::uuid AND used_at IS NULL AND (cardinality($2::text[]) = 0 OR purpose = ANY($2::text[]))
+`, userID, purposeNames(purposes)))
+}
+
+func deleteSessions(ctx context.Context, q queryer, userID, keep string) (int, error) {
+	tag, err := q.Exec(ctx, `
+DELETE FROM app.sessions WHERE user_id = $1::uuid AND ($2 = '' OR id::text <> $2)
+`, userID, keep)
+	return int(tag.RowsAffected()), mapErr(err)
+}
+
+// lockedUser is a user row held FOR UPDATE by a step.
+type lockedUser struct {
+	id          uuid.UUID
+	email, name string
+	verified    bool
+}
+
+func lockUser(ctx context.Context, tx pgx.Tx, userID string) (*lockedUser, error) {
+	id, err := parseID(userID)
+	if err != nil {
+		return nil, err
+	}
+	u := lockedUser{id: id}
+	err = tx.QueryRow(ctx, `
+SELECT email, name, email_verified FROM app.users WHERE id = $1::uuid FOR UPDATE
+`, userID).Scan(&u.email, &u.name, &u.verified)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &u, nil
+}
+
+// step runs fn on the locked user in one transaction. When fn returns true
+// and the account was unproven, the step has just proven it: the personal
+// org is created in the same transaction and the hook runs after the commit.
+// A missing user, or fn returning false, changes nothing and is false.
+func (a accountStore) step(ctx context.Context, userID string, fn func(tx pgx.Tx, u *lockedUser) (bool, error)) (bool, error) {
+	tx, err := a.d.pool.Begin(ctx)
+	if err != nil {
+		return false, mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	u, err := lockUser(ctx, tx, userID)
+	if err != nil || u == nil {
+		return false, err
+	}
+	ok, err := fn(tx, u)
+	if err != nil || !ok {
+		return false, err
+	}
+	if !u.verified {
+		if err := ensureOrg(ctx, tx, u.id, u.name, u.email, a.h.Now()); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, mapErr(err)
+	}
+	if !u.verified && a.h.Verified != nil {
+		a.h.Verified(ctx, u.id)
+	}
+	return true, nil
+}
+
+func (a accountStore) ConfirmRegistration(ctx context.Context, userID, email string, pending *account.Pending) (bool, error) {
+	return a.step(ctx, userID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
+		if u.verified || u.email != email {
+			return false, nil
+		}
+		hash := ""
+		if pending != nil {
+			hash, u.name = pending.PasswordHash, pending.Name
+		}
+		if err := exec(ctx, tx, `
+UPDATE app.users SET password_hash = $2, name = $3, email_verified = true WHERE id = $1::uuid
+`, userID, hash, u.name); err != nil {
+			return false, mapErr(err)
+		}
+		if err := voidLinks(ctx, tx, userID, account.PurposeVerify); err != nil {
+			return false, err
+		}
+		_, err := deleteSessions(ctx, tx, userID, "")
+		return true, err
+	})
+}
+
+func (a accountStore) ConfirmEmailChange(ctx context.Context, userID, newEmail, keepSessionID string) (account.EmailChange, error) {
+	taken := false
+	ok, err := a.step(ctx, userID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
+		// An unproven holder never signed in, so nothing else refers to it.
+		if err := exec(ctx, tx, `
+DELETE FROM app.users WHERE email = $1 AND id <> $2::uuid AND NOT email_verified
+`, newEmail, userID); err != nil {
+			return false, mapErr(err)
+		}
+		err := exec(ctx, tx, `
+UPDATE app.users SET email = $2, email_verified = true WHERE id = $1::uuid
+`, userID, newEmail)
+		if isUnique(err) {
+			taken = true
+			return false, nil
+		}
+		if err != nil {
+			return false, mapErr(err)
+		}
+		u.email = newEmail
+		if err := voidLinks(ctx, tx, userID, account.PurposeChangeEmail, account.PurposeVerify); err != nil {
+			return false, err
+		}
+		_, err = deleteSessions(ctx, tx, userID, keepSessionID)
+		return true, err
+	})
+	switch {
+	case err != nil:
+		return account.EmailTaken, err
+	case taken:
+		return account.EmailTaken, nil
+	case !ok:
+		return account.EmailTaken, store.ErrNotFound
+	}
+	return account.EmailChanged, nil
+}
+
+func (a accountStore) ResetPassword(ctx context.Context, userID, email, passwordHash string) (ok bool, err error) {
+	for range resetTries {
+		ok, err = a.resetPassword(ctx, userID, email, passwordHash)
+		if !isDeadlock(err) {
+			break
+		}
+	}
+	return ok, err
+}
+
+func (a accountStore) resetPassword(ctx context.Context, userID, email, passwordHash string) (bool, error) {
+	return a.step(ctx, userID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
+		if u.email != email {
+			return false, nil
+		}
+		if err := exec(ctx, tx, `
+UPDATE app.users SET password_hash = $2, email_verified = true WHERE id = $1::uuid
+`, userID, passwordHash); err != nil {
+			return false, mapErr(err)
+		}
+		// Everything the old sign-in opened (D5). Deleting a grant takes its
+		// codes and sessions with it. Passkeys and a pending removal stay.
+		for _, sql := range []string{
+			`DELETE FROM app.oauth_grants WHERE user_id = $1::uuid`,
+			`DELETE FROM app.sessions WHERE user_id = $1::uuid`,
+			`DELETE FROM app.oauth_codes WHERE user_id = $1::uuid`,
+			`DELETE FROM app.oauth_requests WHERE user_id = $1::uuid`,
+			`DELETE FROM app.device_codes WHERE approved_by_user_id = $1::uuid AND consumed_at IS NULL`,
+		} {
+			if err := exec(ctx, tx, sql, userID); err != nil {
+				return false, mapErr(err)
+			}
+		}
+		return true, voidLinks(ctx, tx, userID)
+	})
+}
+
+func (a accountStore) ChangePassword(ctx context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (int, error) {
+	tx, err := a.d.pool.Begin(ctx)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	u, err := lockUser(ctx, tx, userID)
+	if err != nil {
+		return 0, err
+	}
+	if u == nil {
+		return 0, store.ErrNotFound
+	}
+	if err := exec(ctx, tx, `UPDATE app.users SET password_hash = $2 WHERE id = $1::uuid`, userID, passwordHash); err != nil {
+		return 0, mapErr(err)
+	}
+	if err := voidLinks(ctx, tx, userID, account.PurposeReset); err != nil {
+		return 0, err
+	}
+	n := 0
+	if signOutOthers {
+		if n, err = deleteSessions(ctx, tx, userID, keepSessionID); err != nil {
+			return 0, err
+		}
+	}
+	return n, mapErr(tx.Commit(ctx))
+}
+
+func (a accountStore) LinkIdentity(ctx context.Context, userID, provider, subject string) (account.IdentityLink, error) {
+	conflict := false
+	ok, err := a.step(ctx, userID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
+		var have string
+		err := tx.QueryRow(ctx, `
+SELECT provider_subject FROM app.user_identities WHERE user_id = $1::uuid AND provider = $2
+ORDER BY (provider_subject = $3) DESC LIMIT 1
+`, userID, provider, subject).Scan(&have)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			err := insertIdentity(ctx, tx, u.id, provider, subject, u.email, a.h.Now())
+			if isUnique(err) {
+				// The subject was linked to another account a moment ago.
+				conflict = true
+				return false, nil
+			}
+			if err != nil {
+				return false, mapErr(err)
+			}
+		case err != nil:
+			return false, mapErr(err)
+		case have != subject:
+			conflict = true
+			return false, nil
+		}
+		if u.verified {
+			return true, nil
+		}
+		// The provider just proved who owns the address, so whoever
+		// registered it keeps nothing.
+		if err := exec(ctx, tx, `
+UPDATE app.users SET password_hash = '', email_verified = true WHERE id = $1::uuid
+`, userID); err != nil {
+			return false, mapErr(err)
+		}
+		if err := voidLinks(ctx, tx, userID); err != nil {
+			return false, err
+		}
+		_, err = deleteSessions(ctx, tx, userID, "")
+		return true, err
+	})
+	switch {
+	case err != nil:
+		return account.IdentityConflict, err
+	case conflict:
+		return account.IdentityConflict, nil
+	case !ok:
+		return account.IdentityConflict, store.ErrNotFound
+	}
+	return account.IdentityLinked, nil
+}
+
+// RecordGoogleSignIn implements store.AccountStore.
+func (d *DB) RecordGoogleSignIn(ctx context.Context, userID uuid.UUID, in store.GoogleSignIn) (store.User, error) {
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return store.User{}, mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
+UPDATE app.user_identities
+SET email = $3, email_verified = true, last_login_at = $4
+WHERE user_id = $1::uuid AND provider = 'google' AND provider_subject = $2
+`, userID.String(), in.Subject, strings.ToLower(in.Email), in.At)
+	if err != nil {
+		return store.User{}, mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.User{}, store.ErrNotFound
+	}
+	user, err := scanUser(tx.QueryRow(ctx, `
+UPDATE app.users
+SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END,
+    avatar_url = CASE WHEN $3 <> '' THEN $3 ELSE avatar_url END
+WHERE id = $1::uuid
+RETURNING id::text, email, name, avatar_url, disabled_at, created_at
+`, userID.String(), in.Name, in.AvatarURL))
+	if err != nil {
+		return store.User{}, err
+	}
+	// D-8 for users from before orgs who own no project (review B16).
+	if err := ensureOrg(ctx, tx, user.ID, user.Name, user.Email, in.At); err != nil {
+		return store.User{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return store.User{}, mapErr(err)
+	}
+	return user, nil
+}
+
+// SweepAccounts implements store.AccountStore.
+func (d *DB) SweepAccounts(ctx context.Context, before time.Time) (int, error) {
+	tag, err := d.pool.Exec(ctx, `
+DELETE FROM app.users u
+WHERE NOT u.email_verified AND u.created_at < $1
+  AND NOT EXISTS (SELECT 1 FROM app.user_identities i WHERE i.user_id = u.id)
+`, before)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return int(tag.RowsAffected()), mapErr(exec(ctx, d.pool, `
+DELETE FROM app.account_links WHERE expires_at < $1 OR used_at < $1
+`, before))
+}
+
+// ListAccountAudit implements store.AccountStore.
+func (d *DB) ListAccountAudit(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]store.AuditEntry, error) {
+	// The LIKE matches the partial index audit_log_account_actor_idx.
+	return d.listActorAudit(ctx, `action LIKE 'account.%'`, userID, since, limit)
+}
+
+// listActorAudit is one person's own audit rows that match actions, a
+// constant condition, newest first.
+func (d *DB) listActorAudit(ctx context.Context, actions string, userID uuid.UUID, since time.Time, limit int) ([]store.AuditEntry, error) {
+	rows, err := d.pool.Query(ctx, `
+SELECT id, at, via, action, decision, error_code, detail
+FROM app.audit_log
+WHERE actor_user_id = $1::uuid AND `+actions+` AND at >= $2
+ORDER BY at DESC, id DESC
+LIMIT $3`, userID.String(), since, pageLimit(limit))
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	out := []store.AuditEntry{}
+	for rows.Next() {
+		var e store.AuditEntry
+		var id int64
+		var detail []byte
+		if err := rows.Scan(&id, &e.At, &e.Via, &e.Action, &e.Decision, &e.ErrorCode, &detail); err != nil {
+			return nil, mapErr(err)
+		}
+		e.ID = strconv.FormatInt(id, 10)
+		actor := userID
+		e.ActorUserID = &actor
+		if detail == nil {
+			detail = []byte(`{}`)
+		}
+		e.Detail = detail
+		out = append(out, e)
+	}
+	return out, mapErr(rows.Err())
+}

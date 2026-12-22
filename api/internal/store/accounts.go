@@ -1,0 +1,41 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/more-than-code/product-kit/server/account"
+)
+
+// AccountHooks is what the kit's account.Store cannot say or be told.
+type AccountHooks struct {
+	// Now is the time a personal org created by a step gets; nil is time.Now.
+	Now func() time.Time
+	// Verified runs after the commit of a step that turned an existing
+	// account from unproven to proven. Nil is allowed.
+	Verified func(ctx context.Context, userID uuid.UUID)
+}
+
+// AccountStore is what email sign-in and the Google link need (api-v1 v1.84,
+// migration 0051).
+type AccountStore interface {
+	// Accounts is the kit's account.Store over the same users, sessions and
+	// app.account_links. Beyond the kit's rules: a step that makes an account
+	// proven creates its personal org (D-8) when it is in none, and
+	// ResetPassword also deletes the user's OAuth grants, codes and requests
+	// and the device codes they approved that are not redeemed yet.
+	Accounts(h AccountHooks) account.Store
+	// RecordGoogleSignIn stores what Google said at this sign-in on the
+	// user's Google identity in.Subject (address, time) and the user (name,
+	// picture), creates a personal org when the user is in none, and returns
+	// the user. It never changes users.email. No such identity is ErrNotFound.
+	RecordGoogleSignIn(ctx context.Context, userID uuid.UUID, in GoogleSignIn) (User, error)
+	// SweepAccounts deletes the accounts created before before that were
+	// never proven and have no identity, with their links, and every link
+	// that was used or expired before before. It returns the accounts deleted.
+	SweepAccounts(ctx context.Context, before time.Time) (int, error)
+	// ListAccountAudit is the user's own audit rows whose action starts with
+	// "account." at or after since, newest first, at most limit.
+	ListAccountAudit(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]AuditEntry, error)
+}
