@@ -105,7 +105,7 @@ describe('regenerate text', () => {
 		assert.equal(privateKeyRegeneratePath(PROJECT.id, 'web', 'KEY'), `/v1/projects/${PROJECT.id}/catalog/web/private-keys/KEY/regenerate`);
 		assert.equal(privateKeyRegeneratePath(PROJECT.id, 'Web', 'KEY'), null);
 		const keys = source('routes/projects/[id]/PrivateKeys.svelte');
-		assert.match(keys, /label="Regenerate \{row\.key\}" icon=\{RotateCcw\}/);
+		assert.match(keys, /label=\{t\('envset_regenerate', \{ key: row\.key \}\)\} icon=\{RotateCcw\}/);
 		assert.match(keys, /<EnvRegenerateDialog setName="@\{entry\}" \{regenKey\} usedBy=\{\[entry\]\} action=\{regenerateAction\}/);
 	});
 });
@@ -179,5 +179,5 @@ test('a regenerated value closes only with Done, never Escape or the X (DD ay94)
 	assert.match(dialog, /escapeKeydownBehavior=\{closable && !holdsValue \? 'close' : 'ignore'\}/);
 	assert.match(dialog, /showCloseButton=\{closable && !holdsValue\}/);
 	assert.match(dialog, /interactOutsideBehavior="ignore"/);
-	assert.match(dialog, /\{frame\.status === 'shown' \? 'Done, I saved it' : 'Close'\}/);
+	assert.match(dialog, /\{frame\.status === 'shown' \? t\('envset_reveal_done'\) : t\('run_close'\)\}/);
 });

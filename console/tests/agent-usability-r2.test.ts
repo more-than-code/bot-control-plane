@@ -731,7 +731,7 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		const other = { ...pending, key: 'L' };
 		assert.deepEqual(afterPrivateReveal([pending, other], 'K'), [{ ...pending, reveal_pending: false }, other]);
 		assert.deepEqual(privateKeyNotes(afterPrivateReveal([pending], 'K')[0]!), ['secret']);
-		assert.match(source, /label="Reveal \{row\.key\} once"/);
+		assert.match(source, /label=\{t\('envset_reveal', \{ key: row\.key \}\)\}/);
 		assert.match(source, /<EnvRevealDialog setName="@\{entry\}" \{revealKey\} action=\{revealAction\}/);
 	});
 

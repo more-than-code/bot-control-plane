@@ -26,11 +26,9 @@ export function generateRequestBody(kind: GenerateKind): { generate: { kind: Gen
 	return { generate: kind === 'password' ? { kind, length: PASSWORD_LENGTH } : { kind }, is_secret: true };
 }
 
-export const REVEAL_ONCE_NOTE = "You won't see this value again.";
-
 /** A reveal that failed without an API answer may still have used up the one-time view. */
 export function revealFailedText(key: string): string {
-	return `The value could not be shown. If Reveal once is gone, edit ${key} to set a new value.`;
+	return t('envset_reveal_failed', { key });
 }
 
 /**
@@ -113,8 +111,8 @@ export function envRowActions(item: {
 
 /** A list of names as prose: "a", "a and b", "a, b and c". */
 function names(list: readonly string[]): string {
-	if (list.length <= 1) return list.join('');
-	return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+	const last = list[list.length - 1] ?? '';
+	return list.length <= 1 ? last : t('env_and', { list: list.slice(0, -1).join(t('common_list_separator')), last });
 }
 
 /**
@@ -122,22 +120,20 @@ function names(list: readonly string[]): string {
  * send it. Running copies keep the old value until they are redeployed, so the text says which entries those are.
  */
 export function regenerateMessage(key: string, usedBy: readonly string[] | undefined): string {
-	const head = `Make a new value for ${key}? The current value is replaced now and cannot be shown again.`;
 	// v1.56: a value also set somewhere else at first start (a database user, a seed) does not follow.
-	const elsewhere = 'If this value was also set somewhere else (a database user, a first-start setting), change it there too, or the app will fail after the redeploy.';
-	if (usedBy === undefined) return `${head} Nothing changes in running services until you redeploy the entries that use it. ${elsewhere}`;
-	if (usedBy.length === 0) return `${head} No catalog entry uses it.`;
-	return `${head} Nothing changes in running services until you redeploy ${names(usedBy)}. ${elsewhere}`;
+	if (usedBy === undefined) return t('envset_regen_unknown', { key });
+	if (usedBy.length === 0) return t('envset_regen_unused', { key });
+	return t('envset_regen_used', { key, entries: names(usedBy) });
 }
 
 /** The line under a regenerated value: which entries to redeploy now, or nothing when none use it. */
 export function redeployNote(usedBy: readonly string[]): string {
-	return usedBy.length === 0 ? '' : `Redeploy ${names(usedBy)} now to use the new value; until then they keep the old one.`;
+	return usedBy.length === 0 ? '' : t('envset_regen_redeploy', { entries: names(usedBy) });
 }
 
 /** A regenerate whose answer was lost may have made a new value: the row shows Reveal once if so. */
 export function regenerateFailedText(key: string): string {
-	return `The new value could not be shown. If ${key} shows Reveal once, use it; otherwise regenerate again.`;
+	return t('envset_regen_failed', { key });
 }
 
 export type RegenerateAnswer = { ok: true; value: string; usedBy: string[] } | { ok: false; message: string };
@@ -192,19 +188,19 @@ export function envLinkNote(
 	keys: ReadonlyArray<{ key: string; is_secret: boolean; reveal_pending: boolean; needs_value?: boolean; generated?: boolean; can_reveal?: boolean }>
 ): { tone: 'info' | 'error'; text: string; available: boolean } {
 	const row = keys.find((item) => item.key === link.key);
-	if (!row) return { tone: 'error', available: false, text: `This link points at ${link.key} in ${link.set}, which is not in the set any more.` };
+	if (!row) return { tone: 'error', available: false, text: t('envset_link_gone', { key: link.key, set: link.set }) };
 	const actions = envRowActions(row);
 	if (link.action === 'reveal') {
-		if (actions.revealOnce) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Reveal once on its row when you are ready. The value shows only once.` };
-		if (actions.showValue) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Show value on its row. It asks for your passkey first.` };
-		return { tone: 'error', available: false, text: `This link asks to reveal ${link.key}, but its value can no longer be shown: it was already revealed or was not generated. Use Regenerate or Edit to set a new one.` };
+		if (actions.revealOnce) return { tone: 'info', available: true, text: t('envset_link_reveal', { key: link.key }) };
+		if (actions.showValue) return { tone: 'info', available: true, text: t('envset_link_show', { key: link.key }) };
+		return { tone: 'error', available: false, text: t('envset_link_no_reveal', { key: link.key }) };
 	}
-	if (actions.regenerate) return { tone: 'info', available: true, text: `This link points at ${link.key}: use Regenerate on its row when you are ready.` };
-	return { tone: 'error', available: false, text: `This link asks to regenerate ${link.key}, but Regenerate is offered only on a secret whose value Deploybot generated. Use Edit to change it.` };
+	if (actions.regenerate) return { tone: 'info', available: true, text: t('envset_link_regenerate', { key: link.key }) };
+	return { tone: 'error', available: false, text: t('envset_link_no_regenerate', { key: link.key }) };
 }
 
 /** The deep link's note when the project has no set by the link's name, or null. */
 export function envLinkMissingSet(link: EnvKeyLink | null, setNames: readonly string[]): string | null {
 	if (!link || setNames.includes(link.set)) return null;
-	return `This link points at env set ${link.set}, which this project does not have.`;
+	return t('envset_link_no_set', { set: link.set });
 }

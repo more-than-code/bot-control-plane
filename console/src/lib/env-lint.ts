@@ -1,4 +1,5 @@
 import { ENV_KEY } from '$lib/catalog';
+import { t } from '$lib/i18n';
 
 /**
  * Paste lint (spec-env-generate §3.6): muted warnings for values that are probably pasted wrong.
@@ -9,11 +10,11 @@ import { ENV_KEY } from '$lib/catalog';
 export function envValueWarnings(key: string, value: string): string[] {
 	if (key === '') return [];
 	const warnings: string[] = [];
-	if (value.startsWith(`${key}=`)) warnings.push(`${key}: the value starts with ${key}=. Remove the repeated name.`);
-	if (value !== value.trim()) warnings.push(`${key}: the value has leading or trailing spaces.`);
+	if (value.startsWith(`${key}=`)) warnings.push(t('envset_warn_repeated', { key }));
+	if (value !== value.trim()) warnings.push(t('envset_warn_spaces', { key }));
 	if (value.length >= 2) {
 		const first = value[0];
-		if ((first === '"' || first === "'") && value[value.length - 1] === first) warnings.push(`${key}: the value is still wrapped in quotes.`);
+		if ((first === '"' || first === "'") && value[value.length - 1] === first) warnings.push(t('envset_warn_quotes', { key }));
 	}
 	return warnings;
 }

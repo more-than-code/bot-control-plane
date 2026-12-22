@@ -6,6 +6,7 @@
  * fetch) and the button that starts the browser prompt calls `navigator.credentials` before any other await.
  */
 import { apiCall, ApiError } from './api';
+import { t } from './i18n';
 import { isRecord } from './shape';
 
 export const PASSKEYS_PATH = '/v1/me/passkeys';
@@ -228,19 +229,19 @@ export function credentialJSON(credential: CredentialLike): Record<string, unkno
 
 /** Why passkeys cannot work in this browser, or null when they can. */
 export function passkeyUnsupported(): string | null {
-	if (typeof window === 'undefined' || !window.isSecureContext) return 'Passkeys need the console on its https address.';
-	if (typeof window.PublicKeyCredential !== 'function' || !navigator.credentials) return 'This browser does not support passkeys.';
+	if (typeof window === 'undefined' || !window.isSecureContext) return t('passkey_https');
+	if (typeof window.PublicKeyCredential !== 'function' || !navigator.credentials) return t('passkey_no_browser');
 	return null;
 }
 
 /** The message for a browser prompt that ended without a credential. */
 export function promptFailedText(err: unknown): string {
 	if (err instanceof DOMException) {
-		if (err.name === 'NotAllowedError' || err.name === 'AbortError') return 'The passkey prompt was closed or timed out. Try again.';
-		if (err.name === 'InvalidStateError') return 'This device already has a passkey for your account.';
-		if (err.name === 'SecurityError') return 'Passkeys need the console on its own https address.';
+		if (err.name === 'NotAllowedError' || err.name === 'AbortError') return t('passkey_closed');
+		if (err.name === 'InvalidStateError') return t('passkey_exists');
+		if (err.name === 'SecurityError') return t('passkey_own_https');
 	}
-	return 'The passkey did not work in this browser. Try again.';
+	return t('passkey_failed');
 }
 
 export type Prepared<T> = { options: T; at: number };

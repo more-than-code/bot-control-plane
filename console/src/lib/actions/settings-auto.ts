@@ -163,7 +163,7 @@ export async function catalogPrivateKeys(event: RequestEvent) {
 	const entry = formText(await event.request.formData(), 'entry');
 	const failed = (status: number, message: string) =>
 		fail(status, present(event, { scope: 'catalog' as const, privateKeys: null as PrivateKey[] | null, privateKeysMessage: message }));
-	if (!isCatalogName(entry)) return failed(400, 'That entry is not valid.');
+	if (!isCatalogName(entry)) return failed(400, t('envset_bad_entry'));
 	try {
 		const keys = parsePrivateKeys(await apiFetch(event, `/v1/projects/${id}/catalog/${entry}`));
 		if (!keys) return failed(502, UNEXPECTED);

@@ -7,7 +7,8 @@ import type { EnvSet } from '../src/lib/api-types.ts';
 import { confirmSettle, failureFocusTiming } from '../src/lib/dialog-open.ts';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
-import { MAKE_SECRET_MESSAGE, madeSecretNote } from '../src/routes/projects/[id]/env-set-panel.ts';
+import { t } from '../src/lib/i18n.ts';
+import { madeSecretNote } from '../src/routes/projects/[id]/env-set-panel.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -88,16 +89,16 @@ describe('Make secret row action (api-v1 v1.17)', () => {
 
 	test('the confirm names the key with the exact text and posts set and keys', () => {
 		assert.equal(
-			MAKE_SECRET_MESSAGE,
-			"This value will be encrypted and hidden. This can't be undone; to make a key plain again, delete it and add it again."
+			t('envset_make_secret_confirm', { key: 'DB_URL' }),
+			"Make DB_URL secret? This value will be encrypted and hidden. This can't be undone; to make a key plain again, delete it and add it again."
 		);
 		assert.equal(madeSecretNote('DB_URL'), 'Made DB_URL secret.');
 		// The dialog body is portalled and not server-rendered; check the one row ConfirmAction element.
 		const table = readFileSync(new URL('../src/routes/projects/[id]/EnvSetTable.svelte', import.meta.url), 'utf8');
 		const element = table.match(/<ConfirmAction\s+id=\{domId\('make-secret', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
-		assert.match(element, /rowLabel="Make \{item\.key\} secret"/);
-		assert.match(element, /confirmLabel="Make secret"/);
-		assert.match(element, /message="Make \{item\.key\} secret\? \{MAKE_SECRET_MESSAGE\}"/);
+		assert.match(element, /rowLabel=\{t\('envset_make_secret_key', \{ key: item\.key \}\)\}/);
+		assert.match(element, /confirmLabel=\{t\('envset_make_secret'\)\}/);
+		assert.match(element, /message=\{t\('envset_make_secret_confirm', \{ key: item\.key \}\)\}/);
 		assert.match(element, /icon=\{Lock\}/);
 		assert.match(element, /\scloseOnFailure\s/);
 		assert.match(element, /failureFocusId="settings-error"/);

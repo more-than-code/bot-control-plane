@@ -46,6 +46,13 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | registry | 镜像仓库 | 映像檔儲存庫 |
 | env set | 环境变量集 | 環境變數集 |
 | secret | 密钥 | 金鑰 |
+| plain (value, key) | 普通 | 一般 |
+| key (of an env set) | 键 | 鍵 |
+| variable | 变量 | 變數 |
+| placeholder (a key that needs a value) | 占位项 | 預留項 |
+| reveal once, show value | 显示一次、显示值 | 顯示一次、顯示值 |
+| regenerate | 重新生成 | 重新產生 |
+| audit log | 审计日志 | 稽核日誌 |
 | passkey | 通行密钥 | 通行金鑰 |
 | problem | 问题 | 問題 |
 | alert | 告警 | 警示 |
