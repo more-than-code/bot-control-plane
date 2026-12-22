@@ -63,6 +63,8 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 ## Guides
 
 - [Run a Defect Drainer worker on a Deploybot host](https://deploybot.dev/guides/defect-drainer-worker): the worker is a host service with its own installer, not a catalog entry; Deploybot manages its `policy.toml` and `secrets.env` as host config files, edited by org owners and admins in the console's Config files tab. There is no MCP tool for host config files.
+- [Install guide in Simplified Chinese](https://deploybot.dev/zh-cn/install): for hosts in mainland China, where Docker Hub, ghcr.io and GitHub can be slow or blocked. Covers copying the bundle over, image patterns and logins for registries inside China, and known limits; not yet tested end to end on a host there. [Overview in Simplified Chinese](https://deploybot.dev/zh-cn).
+- [Install guide in Traditional Chinese](https://deploybot.dev/zh-tw/install): the usual images-only host on the hosted service, in Taiwan's terms. [Overview in Traditional Chinese](https://deploybot.dev/zh-tw).
 
 ## Features
 
