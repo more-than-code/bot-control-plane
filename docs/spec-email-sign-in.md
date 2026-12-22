@@ -1,4 +1,4 @@
-# Sign up and sign in with email and a password, from Product Kit (api-v1 v1.83, migration 0051)
+# Sign up and sign in with email and a password, from Product Kit (api-v1 v1.84, migration 0051)
 
 Rev 1, 2026-12-22. DD `DEF-20261222-google-only-sign-in-shuts-out-users-in-m-xpmw` (requirement, P2). Tier 3: new sign-in routes, a migration, a new credential and a user-visible flow. No agent-protocol change.
 
@@ -55,7 +55,7 @@ New package `api/internal/account` wires the kit: an `account.Service` over Depl
 
 `BOT_API_GOOGLE_CLIENT_ID` and `BOT_API_GOOGLE_CLIENT_SECRET` become optional; with neither method configured the API refuses to start.
 
-**Routes (api-v1 v1.83).** All are browser routes on the console origin, beside `POST /auth/signin`, because they set or need the session cookie. Each passes the console write check (`consoleWriteAllowed`), takes the caller's address from the kit's `clientip`, answers `Cache-Control: no-store`, and is refused with `not_found` when email sign-in is off.
+**Routes (api-v1 v1.84).** All are browser routes on the console origin, beside `POST /auth/signin`, because they set or need the session cookie. Each passes the console write check (`consoleWriteAllowed`), takes the caller's address from the kit's `clientip`, answers `Cache-Control: no-store`, and is refused with `not_found` when email sign-in is off.
 
 | Route | Body | Answer |
 |---|---|---|
