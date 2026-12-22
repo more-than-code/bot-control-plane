@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
+import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
 import { accessSummary } from '../src/lib/host-access.ts';
 import { agentUpdateTooltip, upgradeLine, upgradeOutcomeText } from '../src/lib/agent-upgrade.ts';
 import { formatAgo, formatPercent, formatProcessMemory, formatUptime, formatWhen } from '../src/lib/format.ts';
@@ -82,6 +83,15 @@ describe('the console in Simplified Chinese', () => {
 		await i18n.setLocale('zh-CN');
 		assert.deepEqual(names(), ['terms', 'privacy']);
 		assert.match(textParts('access_runner_note').at(0)?.text ?? '', /^此主机/);
+	});
+
+	test('a closed select shows the level\'s word, not its value', async () => {
+		await i18n.setLocale('zh-CN');
+		const rows = [{ project_id: 'p1', project_name: 'Lab', level: 'metrics' as const }];
+		const projects = [{ id: 'p1', name: 'Lab', slug: 'lab' }, { id: 'p2', name: 'Shop', slug: 'shop' }];
+		const { body } = render(HostAccessEditor, { props: { hostId: 'h', hostName: 'pi4', rows, projects, setAction: '?/a', removeAction: '?/b' } });
+		const shown = [...body.matchAll(/data-slot="select-value"[^>]*>([\s\S]*?)<\/span>/g)].map((match) => text(match[1]));
+		assert.deepEqual(shown, ['部署', '监控']);
 	});
 
 	test('sign-in, the signed-in frame, the error page, badges and tabs', async () => {

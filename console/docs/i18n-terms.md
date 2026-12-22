@@ -30,7 +30,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | host policy | 主机策略 | 主機政策 |
 | join token | 加入令牌 | 加入權杖 |
 | env set | 环境变量集 | 環境變數集 |
-| secret | 密钥 | 密鑰 |
+| secret | 密钥 | 金鑰 |
 | passkey | 通行密钥 | 通行金鑰 |
 | problem | 问题 | 問題 |
 | alert | 告警 | 警示 |

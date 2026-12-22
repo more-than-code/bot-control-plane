@@ -61,6 +61,8 @@
 		...(showGranted ? [{ key: 'granted', label: t('access_granted'), value: (row: AccessRow) => row.granted_at ?? null }] : []),
 		{ key: 'actions', label: t('common_actions'), srLabel: true }
 	]);
+	/** With `items` the closed select shows the level's word, not its value. */
+	const levels = $derived((['metrics', 'deploy'] as const).map((value) => ({ value, label: accessLevelText(value) })));
 	const slugOf = $derived(new Map(projects.map((project) => [project.id, project.slug])));
 	const choices = $derived(grantableProjects(projects, rows));
 	const conflict = $derived(conflictProjectId ? (rows.find((row) => row.project_id === conflictProjectId) ?? null) : null);
@@ -124,13 +126,14 @@
 			</Label>
 			<Label class="grid gap-1.5" for="grant-level-{hostId}">
 				{t('access_level')}
-				<Select.Root type="single" name="level" bind:value={grantLevel}>
+				<Select.Root type="single" name="level" items={levels} bind:value={grantLevel}>
 					<Select.Trigger id="grant-level-{hostId}" class="w-full">
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="metrics" label={accessLevelText('metrics')}>{accessLevelText('metrics')}</Select.Item>
-						<Select.Item value="deploy" label={accessLevelText('deploy')}>{accessLevelText('deploy')}</Select.Item>
+						{#each levels as option (option.value)}
+							<Select.Item value={option.value} label={option.label}>{option.label}</Select.Item>
+						{/each}
 					</Select.Content>
 				</Select.Root>
 			</Label>
@@ -165,13 +168,14 @@
 					<Input type="hidden" name="host_id" value={hostId} />
 					<Input type="hidden" name="project_id" value={item.project_id} />
 					<Label class="sr-only" for="access-level-{hostId}-{item.project_id}">{t('access_level_for', { project: item.project_name })}</Label>
-					<Select.Root type="single" name="level" value={item.level}>
+					<Select.Root type="single" name="level" items={levels} value={item.level}>
 						<Select.Trigger id="access-level-{hostId}-{item.project_id}" class="w-28">
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
-							<Select.Item value="metrics" label={accessLevelText('metrics')}>{accessLevelText('metrics')}</Select.Item>
-							<Select.Item value="deploy" label={accessLevelText('deploy')}>{accessLevelText('deploy')}</Select.Item>
+							{#each levels as option (option.value)}
+								<Select.Item value={option.value} label={option.label}>{option.label}</Select.Item>
+							{/each}
 						</Select.Content>
 					</Select.Root>
 					<RowAction type="submit" label={t('access_change_level', { project: item.project_name })} icon={KeyRound} />
