@@ -217,7 +217,12 @@
 						Adding another passkey or removing one needs a passkey check first.
 					{/if}
 				</Card.Description>
-				<Card.Action class="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-stretch">
+				<Card.Action class="grid gap-3 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-stretch">
+					{#if needsCheck}
+						<div>
+							<Button type="button" disabled={busy || unsupported != null} onclick={onCheck}>Confirm with passkey</Button>
+						</div>
+					{/if}
 					<form class="grid gap-2" onsubmit={onAdd}>
 						<Label for="passkey-name">Name for a new passkey</Label>
 						<div class="flex flex-wrap items-center gap-2">
@@ -239,12 +244,7 @@
 				</Card.Action>
 			</Card.Header>
 			{#if count > 0}
-				<Card.Content class="grid gap-4">
-					{#if needsCheck}
-						<div>
-							<Button type="button" disabled={busy || unsupported != null} onclick={onCheck}>Confirm with passkey</Button>
-						</div>
-					{/if}
+				<Card.Content>
 					<DataTable
 						rows={status.passkeys}
 						{columns}
