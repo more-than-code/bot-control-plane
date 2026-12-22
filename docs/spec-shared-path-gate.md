@@ -1,6 +1,6 @@
 # Spec: use Product Kit's shared path gate in all three repos
 
-Status: rev 1, 2026-12-22, waiting for Joe's approval. No code before that.
+Status: approved by Joe 2026-12-22 ("Approve, drop the repeat"): the change in section 2, with option A of section 5.
 DD item: DEF-20261222-switch-the-path-gates-to-product-kit-s-a-0jeg.
 Tier 3: changes `.github/workflows/` in bot-control-plane, bot-agent and deploybot-site. No API, agent-protocol, migration, console or host change.
 Source: Joe's yes on 2026-12-22 to asking every product to switch, and the per-product drafts in product-kit PR 100.
@@ -22,7 +22,7 @@ One pull request per repo. Every use of the action is pinned to:
 
 ### bot-control-plane (into `dev`)
 
-1. `checks.yml`: a coverage step (`coverage: 'true'`) and a decision step from the kit action replace `go run ./scripts/pathgates`. The job still passes the checks that are left to one `scripts/gates.sh <checks>` call. The job name, triggers and runner stay (but see the open question in section 5).
+1. `checks.yml`: a coverage step (`coverage: 'true'`) and a decision step from the kit action replace `go run ./scripts/pathgates`. The job still passes the checks that are left to one `scripts/gates.sh <checks>` call. The job name and runner stay; the `push: main` trigger goes (section 5).
 2. `.github/path-gates.json` gains `commands`. The groups do not change.
 
    | Check | Command |
@@ -66,7 +66,7 @@ This repo has no `dev`, so the merge deploys the site (with no visible change) a
 - **Node is needed** to run the gates in bot-agent too. Cloud sessions and GitHub's runners have it.
 - **Dropped tests:** the Go tests of the classifier itself and of sample decisions. The kit tests its own classifier, and its coverage check replaces the tests for files in no group, files in groups that disagree, and globs that match nothing.
 
-**No saving on Deploybot's release runs.** Every server release changes `CHANGELOG.md` and every agent release changes `internal/agent/protocol`, and both sit in groups that skip nothing. So each release pull request runs every check, before and after this change. That is right for a release. The saving is in the pull requests before it, and in the open question in section 5.
+**No saving on Deploybot's release runs.** Every server release changes `CHANGELOG.md` and every agent release changes `internal/agent/protocol`, and both sit in groups that skip nothing. So each release pull request runs every check, before and after this change. That is right for a release. The saving is in the pull requests before it, and in section 5.
 
 ## 4. Checked before writing this
 
@@ -78,11 +78,11 @@ In scratch copies of `dev` (site: `main`) with the pinned v0.3.0 file, on 2026-1
 
 Not run yet: the check commands themselves through `run`, and the changed workflows on GitHub.
 
-## 5. Open question: the repeated run after a release merge
+## 5. The repeated run after a release merge (decided: A)
 
 When a release merges into `main` in the two Go repos, `checks.yml` runs every check on the push. `release.yml` runs the release gates on the same commit, and the release pull request has just run `checks.yml` on the same content.
 
-- **A (recommended): drop `push: main` from `checks.yml` in both Go repos.** Pull requests into `main` and manual runs stay, and `release.yml` is untouched. What is lost: a commit pushed straight to `main` without a pull request or a new version would run no checks.
+- **A (chosen): drop `push: main` from `checks.yml` in both Go repos.** Pull requests into `main` and manual runs stay, and `release.yml` is untouched. What is lost: a commit pushed straight to `main` without a pull request or a new version would run no checks.
 - **B: keep it,** as decided on 2026-12-21.
 
 ## 6. Acceptance

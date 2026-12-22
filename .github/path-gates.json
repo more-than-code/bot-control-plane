@@ -1,5 +1,10 @@
 {
   "checks": ["go", "db", "console"],
+  "commands": {
+    "go": "env -u DEPLOYBOT_TEST_DATABASE_URL -u DEPLOYBOT_TEST_API_DATABASE_URL bash scripts/gates.sh go",
+    "db": "bash scripts/gates.sh db",
+    "console": "bash scripts/gates.sh console"
+  },
   "groups": [
     {
       "name": "docs",
