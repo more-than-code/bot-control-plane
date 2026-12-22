@@ -1,0 +1,137 @@
+# Sign up and sign in with email and a password, from Product Kit (api-v1 v1.83, migration 0051)
+
+Rev 1, 2026-12-22. DD `DEF-20261222-google-only-sign-in-shuts-out-users-in-m-xpmw` (requirement, P2). Tier 3: new sign-in routes, a migration, a new credential and a user-visible flow. No agent-protocol change.
+
+Direction from Joe, 2026-12-22 (project chat): "you can check if [Product Kit] provide the normal email, the self-registered, self-service email-based sign up and sign in. If yes, then we implement it." and "we adopt it since this is the common shell code owned by product kit. You don't invent it yourself."
+
+The kit has it. Section "What the kit provides" says what was read; section "Decisions" says which lines Joe settled and which this spec proposes.
+
+## Problem
+
+Google is the only way to sign in to Deploybot (`api/internal/auth`: `StartGoogle`, `FinishGoogle`), and Google is blocked in mainland China. A person there cannot open the console. MCP sign-in and `deploybot login` fail too, because both end on a console page that needs a console session: `/oauth/consent` (`GET /v1/oauth/requests/{id}`) and `/device` (`GET /v1/auth/device/{user_code}`). The host agent is not affected; it only dials the API.
+
+Expected: a person can create an account with an email address and a password, prove the address by a mailed link, and sign in with them, with no request to a Google host. Google sign-in stays for everyone who uses it.
+
+## What the kit provides (read at server v0.17.0, the version Deploybot pins, and compared with v0.29.0)
+
+- `server/account`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `SignInWithIdentity`, over a `Store` the product writes (15 methods), with `accounttest.Run` as the contract test and `accounttest` in-memory store. From v0.17.0 to v0.29.0 the package only gained `ConfirmOwner` (for account deletion), which this spec does not use, so no kit bump is needed.
+- Its rules, which Deploybot takes as they are: one scrypt per sign-in whatever the outcome; "no account" and "wrong password" answer alike; limits count every address, stored only as an HMAC; mailed links are single use, stored as a SHA-256, and the page posts the token so a mail scanner does not use it up; a second registration of an unproven address changes nothing until its own link is confirmed; a Google proof of an address takes an unproven account over.
+- `server/password`: scrypt hashes, 10 to 1024 characters.
+- `server/mail`: one sender, Resend over HTTPS, no retry. `mail.Sender` is the interface, so another provider can be added in the kit.
+- Not in the kit: a schema (each product keeps its tables), the mail text, and any web piece for sign-up, sign-in, forgot, reset or verify pages (web v0.24.0 has none). See "Product Kit items".
+
+Deploybot's own sessions (`app.sessions`, the HttpOnly cookie, 7 days) stay as they are. The kit's `server/session` is not adopted here: nothing in this requirement needs it.
+
+## Decisions
+
+| # | Decision | Source |
+|---|---|---|
+| D1 | The method is email and password with a mailed verify link, using the kit's `account`, `password` and `mail`. No Deploybot copy of that logic. | Joe |
+| D2 | One account per address. A person who has a Google account in Deploybot and wants a password uses "Forgot password" on the sign-in page: the reset link sets one (the kit's rule for an account with no password). A person who registered by email and later signs in with Google at the same address is linked to the same account, because Google vouches for the address (`SignInWithIdentity`). Today that second case is refused as a conflict (`UpsertGoogleUser`). | this spec, the kit's rule |
+| D3 | Anyone may register, as anyone with a Google account may today. An account that has not confirmed its link cannot sign in, has no organization, and cannot be added to a project by email. Its personal organization is created when the link is confirmed. | this spec, needs Joe |
+| D4 | Email sign-in is on only when the server has mail settings. A self-hosted server without them shows Google only, as today. Google settings become optional: a server needs at least one of the two, so a server in mainland China can run with email only. | this spec, needs Joe |
+| D5 | A password reset signs the person out everywhere: console sessions, MCP sessions and grants, and CLI sessions. Passkeys stay, and a pending 24-hour passkey removal stays (v1.81). The bell shows "Password was reset" for 7 days in the next session, and an audit row is written. | this spec, the kit's rule for sessions |
+| D6 | The mail is written in English and Simplified Chinese in one message (Chinese-language text is also reported to pass QQ's filters better). The pages are English until the kit's translation support (Product Kit DD `134z`) reaches the console. | this spec |
+| D7 | Not in this version: change of address, change of password while signed in (reset covers it), sign-in by mailed code, an SMTP sender, an operator switch to close registration. Each can be added when someone needs it. | this spec |
+
+## Server
+
+New package `api/internal/account` wires the kit: an `account.Service` over Deploybot's store, the mail sender, and the routes below. It holds no sign-in rule of its own.
+
+**Store.** `account.Store` is implemented by the Postgres store and the memstore, and both pass `accounttest.Run`. Google sign-in moves onto the same store: `FinishGoogle` keeps its handshake and calls `account.SignInWithIdentity` in place of `UpsertGoogleUser`, so the linking rule exists once. A disabled user (`disabled_at`) is "no account" to every flow.
+
+**Migration 0051** (forward and down):
+
+- `app.users`: `password_hash text NOT NULL DEFAULT ''` and `email_verified boolean NOT NULL DEFAULT true`. Every row today came from a Google sign-in with a verified address, so `true` is right for them.
+- `app.account_links`: `id`, `user_id`, `purpose` (`verify`, `reset`), `token_hash bytea` (32 bytes, unique), `email`, `pending_password_hash`, `pending_name`, `created_at`, `expires_at`, `used_at`. Explicit grants to `deploybot_api`; a test runs the store as that role.
+
+**Limits.** The kit's `DefaultLimits` (for example 10 sign-ins a minute per address of the caller, 20 an hour per account address, 3 sign-up mails an hour to one address). The counter is the kit's `ratelimit.MemStore`, as Deploybot's other sign-in limits use: the API is one process. The kit's note asks for a shared store when a product runs several instances; that would be a table here, added when the API does. Reviewers should weigh this line.
+
+**Settings.** Email sign-in is on when all three are set, and the API refuses to start with only some of them:
+
+- `BOT_API_RESEND_API_KEY_FILE`: the Resend key, read from a file like the other secrets.
+- `BOT_API_MAIL_FROM`: such as `Deploybot <no-reply@deploybot.dev>`; optional `BOT_API_MAIL_REPLY_TO`.
+- `BOT_API_ACCOUNT_SALT_FILE`: at least 16 random bytes for the limiter's HMAC. Not shared with any other key.
+
+`BOT_API_GOOGLE_CLIENT_ID` and `BOT_API_GOOGLE_CLIENT_SECRET` become optional; with neither method configured the API refuses to start.
+
+**Routes (api-v1 v1.83).** All are browser routes on the console origin, beside `POST /auth/signin`, because they set or need the session cookie. Each passes the console write check (`consoleWriteAllowed`), takes the caller's address from the kit's `clientip`, answers `Cache-Control: no-store`, and is refused with `not_found` when email sign-in is off.
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /auth/methods` | | `{"google": bool, "email": bool}` for the sign-in page |
+| `POST /auth/register` | `email`, `password`, `name` | `200 {}` whether the address is new, unproven or taken; `invalid`, `weak_password`, `rate_limited` |
+| `POST /auth/verify` | `token` | sets the session cookie, creates the personal organization; `invalid_token` |
+| `POST /auth/verify/resend` | `email` | `200 {}` always, or `rate_limited` |
+| `POST /auth/signin/password` | `email`, `password`, `next` | sets the session cookie; `invalid_credentials`, `email_unverified` (only after the password matched), `rate_limited` |
+| `POST /auth/forgot` | `email` | `200 {}` always, or `rate_limited` |
+| `POST /auth/reset/inspect` | `token` | `{"email": …}`; `invalid_token` |
+| `POST /auth/reset` | `token`, `password` | `200 {}`, no session: the person signs in with the new password; `weak_password`, `invalid_token` |
+
+`POST /auth/register` answers the same for a taken address, where the kit returns `ErrEmailTaken`, so the form does not say who has an account. The page says "If this address is new, we sent you a link. Already have an account? Sign in or reset your password."
+
+Mail is sent after the answer (`account.Later`), so timing says nothing either. A failed send is logged as the provider's status code only. No token, password or address is logged; audit rows carry the user id and never the address typed on a failed attempt.
+
+`POST /v1/projects/{id}/members` by email finds only users with `email_verified`; an unproven account answers `not_found`, as an unknown address does today.
+
+Audit: `account.verified` (account created), `account.password_reset`, `account.identity_linked`. Bell, 7 days: password reset; Google linked to an account that had a password.
+
+## Console
+
+Pages, all without the app frame's signed-in parts: `/signin` gains an email and password form beside "Sign in with Google" (each shown only when `GET /auth/methods` says so), with links to `/signup` and `/forgot`; `/signup`; `/verify` (reads the token, shows a Confirm button, posts it); `/forgot`; `/reset` (shows the address from inspect, takes the new password). The mailed links carry the token in the URL fragment (`/verify#…`, `/reset#…`), so it reaches no server log or referrer.
+
+The form pieces come from the kit (item below), not from a Deploybot copy. `next` works as it does for Google sign-in (`safeNext`), so a person sent to `/signin` from the MCP consent page or the `deploybot login` page returns there after either method. No page loads anything from a Google host; a test checks the built sign-in pages for that.
+
+## MCP and the CLI
+
+No change to `mcp/` or `cmd/deploybot`. Both flows send the person to a console page, and that page accepts any console session. The acceptance test signs in by email and completes an MCP connection and a `deploybot login`.
+
+## Account takeover and recovery
+
+- Whoever controls the mailbox controls the account, as whoever controls the Google account does today. A reset link lasts one hour, works once, and signs every session out (D5).
+- A stranger who registers someone else's address gets nothing: the account cannot sign in until the link in that mailbox is confirmed, a later registration by the real owner sets the owner's password, and a Google sign-in at that address clears the stranger's password.
+- Secret reveal is unchanged: it still needs a passkey check, and a new password does not add, remove or replace a passkey. A stolen mailbox therefore gets a console session but not saved secret values, unless the 24-hour passkey removal runs its course unseen (v1.81, already accepted for Google).
+- Linking trusts Google's `email_verified` for the address, which is the kit's rule and today's rule for creating accounts.
+- A person with a password only who loses the mailbox has no self-service way back. There is no operator tool for it in this version.
+
+## Mail delivery, and what is not proven
+
+- The API sends through Resend from its own host, so the person's network only has to receive mail. The sending domain needs SPF, DKIM and DMARC records; public reports say QQ and 163 refuse or delay mail without them and limit new senders. None of this was tested from here.
+- Not tested: whether `console.deploybot.dev` and the API host open from a mainland network. The Chinese pages thread could not test that either.
+- So the release is announced on the Chinese pages only after one real sign-up from a mainland network with a QQ or 163 address. Until then those pages keep their note that sign-in needs Google.
+
+Joe's steps before release (privileged, not done by a thread): a Resend key for Deploybot, the sender address, the DNS records for the sending domain, and the three settings on us1.
+
+## Product Kit items
+
+- Filed with this spec: web pieces for the sign-up, sign-in, forgot, reset and verify pages (form, password field with show and hide, the "check your mail" state, the refusal texts). The console PR waits for the kit release that has them.
+- Proposed, not filed: an SMTP sender in `server/mail` for a self-hosted server that cannot use Resend. Filed when a self-hoster asks.
+- Deploybot's passkey package is still waiting to be lifted (`DEF-20261217-shared-passkey-package-server-check-and-d8zg`); this spec does not touch it.
+
+## Build order
+
+1. Product Kit: the web pieces (its own item and release).
+2. bot-control-plane PR 1: migration 0051, the store on both back ends with `accounttest.Run`, `api/internal/account`, the routes, Google on `SignInWithIdentity`, settings, `CHANGELOG.md`, `docs/contract-status.md`, `api/docs/design.md`, `api/README.md`.
+3. bot-control-plane PR 2: the console pages on the kit pieces.
+4. Release, Joe's mail setup, the mainland test, then deploybot-site: the Chinese pages and `llms.txt` drop the Google note.
+
+Rollback: unset the mail settings and email sign-in is off; accounts and passwords stay in the database and Google sign-in is unaffected. The migration's down drops the table and the two columns.
+
+## Acceptance
+
+- Register, confirm, sign out, sign in, forgot, reset and sign in again, on Postgres and on the memstore; `accounttest.Run` passes on both stores, and the store runs as `deploybot_api`.
+- An unproven account cannot sign in, has no organization, and is not found by member add.
+- An existing Google user sets a password by "Forgot password" and then signs in either way to the same account, with the same organizations and passkeys.
+- An email account that signs in with Google at the same address is linked; a Google sign-in at an unproven account's address clears its password and sessions.
+- A reset removes every console, MCP and CLI session of the user and leaves passkeys.
+- Register, forgot and resend answer the same for an address with and without an account; no log line or audit row holds a token, password or typed address.
+- With no mail settings: the new routes answer `not_found`, the sign-in page shows Google only. With no Google settings: it shows email only and makes no request to a Google host.
+- MCP connect and `deploybot login` complete from an email session.
+- Every new route is in `delegated_routes_test.go` terms a browser route: none is reachable with a delegated token.
+
+## Open for Joe
+
+1. D3: may anyone register, as with Google today?
+2. D4: email sign-in off on a server without mail settings, and Google optional?
+3. D5: a password reset also disconnects MCP and the CLI?
+4. The sender address, for example `no-reply@deploybot.dev`, and whether Deploybot gets its own Resend key.
