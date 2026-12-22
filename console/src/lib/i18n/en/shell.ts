@@ -11,7 +11,6 @@ export default {
 	shell_desktop_blocked_label: "Desktop notifications: Blocked in this browser's settings",
 
 	shell_no_route: 'Not Found',
-	shell_not_found: 'Not found',
 	shell_internal_error: 'Internal Error',
 	shell_went_wrong: 'Something went wrong',
 

@@ -13,7 +13,6 @@ export default {
 	shell_desktop_blocked_label: '桌面通知：已在此浏览器的设置中被阻止',
 
 	shell_no_route: '找不到此页面',
-	shell_not_found: '找不到',
 	shell_internal_error: '内部错误',
 	shell_went_wrong: '出了点问题',
 

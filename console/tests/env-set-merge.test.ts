@@ -284,8 +284,8 @@ describe('Env set paste modes (api-v1 v1.19)', () => {
 
 		assert.equal(savedVariablesNote('app'), 'Saved variables in app.');
 		const table = source('EnvSetTable.svelte');
-		assert.match(table, /onMerged=\{\(\) => \{\s*onAction\(\);\s*statusNote = savedVariablesNote\(set\.name\);/);
-		assert.match(table, /onAdded=\{\(key\) => \{\s*onAction\(\);\s*statusNote = `Added \$\{key\}\.`;/);
+		assert.match(table, /onMerged=\{\(\) => \{\s*onAction\(\);\s*say\(savedVariablesNote\(set\.name\)\);/);
+		assert.match(table, /onAdded=\{\(key\) => \{\s*onAction\(\);\s*say\(`Added \$\{key\}\.`\);/);
 	});
 
 	// The tab panel's focus ring is the kit's tabs component (product-kit-web), tested there.

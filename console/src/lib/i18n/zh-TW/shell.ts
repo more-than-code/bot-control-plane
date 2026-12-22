@@ -13,7 +13,6 @@ export default {
 	shell_desktop_blocked_label: '桌面通知：已在此瀏覽器的設定中封鎖',
 
 	shell_no_route: '找不到此頁面',
-	shell_not_found: '找不到',
 	shell_internal_error: '內部錯誤',
 	shell_went_wrong: '發生錯誤',
 

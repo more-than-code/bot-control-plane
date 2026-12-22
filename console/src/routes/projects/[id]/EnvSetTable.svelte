@@ -82,15 +82,23 @@
 	// The row's trigger is gone by now (the row reloaded as secret), so the table moves focus.
 	async function afterMakeSecret(form: FormData) {
 		onAction();
-		statusNote = madeSecretNote(String(form.get('keys')));
+		say(madeSecretNote(String(form.get('keys'))));
 		await tick();
 		document.getElementById(domId('status'))?.focus();
 	}
 
-	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line.
+	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line, in place of
+	// `statusNote`, until a copy works or something else is said.
+	let copyFailed = $state(false);
+	const shownNote = $derived(copyFailed ? t('common_copy_failed') : statusNote);
+
+	function say(note: string) {
+		copyFailed = false;
+		statusNote = note;
+	}
+
 	function copyResult(copied: boolean) {
-		if (!copied) statusNote = t('common_copy_failed');
-		else if (statusNote === t('common_copy_failed')) statusNote = '';
+		copyFailed = !copied;
 	}
 
 	// The key whose saved value the Show value dialog shows after a passkey check (api-v1 v1.81), or null.
@@ -222,7 +230,7 @@
 				void showRowError(item.key, refused, false);
 				return;
 			}
-			statusNote = '';
+			say('');
 			onAction();
 			return async ({ update, result }: { update: () => Promise<void>; result: { type: string; data?: unknown } }) => {
 				const input = document.getElementById(domId('value', item.key));
@@ -237,7 +245,7 @@
 					await update();
 					return;
 				}
-				statusNote = `Saved ${item.key}.`;
+				say(`Saved ${item.key}.`);
 				// Leave edit state only once the reloaded value is there, so the old one does not flash.
 				const savedRow = formElement.closest('tr');
 				await update();
@@ -264,7 +272,7 @@
 			aria-controls={tableId}
 			onclick={() => {
 				panel = toggleEnvSet(panel);
-				statusNote = '';
+				say('');
 			}}
 		>
 			{#if panel.open}
@@ -286,13 +294,13 @@
 				{mergeError}
 				onAdded={(key) => {
 					onAction();
-					statusNote = `Added ${key}.`;
+					say(`Added ${key}.`);
 					panel = { ...panel, open: true };
 				}}
 				onGenerated={showOnce}
 				onMerged={() => {
 					onAction();
-					statusNote = savedVariablesNote(set.name);
+					say(savedVariablesNote(set.name));
 					panel = { ...panel, open: true };
 				}}
 			/>
@@ -312,7 +320,7 @@
 			/>
 		</div>
 	</div>
-	<p id={domId('status')} role="status" tabindex="-1" class={statusNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{statusNote}</p>
+	<p id={domId('status')} role="status" tabindex="-1" class={shownNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{shownNote}</p>
 	{#if linkNote}
 		<div id={domId('link')} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring" data-env-link>
 			<Notice tone={linkNote.tone}>{linkNote.text}</Notice>
