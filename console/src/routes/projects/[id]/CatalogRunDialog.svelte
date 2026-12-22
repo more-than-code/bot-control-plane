@@ -5,8 +5,9 @@
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { flightFocusReturn } from '$lib/catalog-flight';
+	import { t } from '$lib/i18n';
 	import type { CatalogRunKind, CatalogRunState } from '$lib/project-action';
-	import { RUN_ICON, RUN_LABEL, runResultTitle, shownOnOpen } from '$lib/run-actions';
+	import { RUN_ICON, runResultTitle, shownOnOpen } from '$lib/run-actions';
 	import type { RowProject } from '$lib/url';
 	import CatalogRunForm from './CatalogRunForm.svelte';
 	import CatalogRunResult from './CatalogRunResult.svelte';
@@ -56,7 +57,7 @@
 	} = $props();
 
 	const Icon = $derived(RUN_ICON[kind]);
-	const label = $derived(RUN_LABEL[kind]);
+	const rowLabel = $derived(t(`run_name_${kind}`, { name: t('copy_on_host', { name: entryName, host: hostName }) }));
 
 	let open = $state(untrack(() => result != null));
 	// The row's "⋯" menu opens this by changing `openRequest`; closing returns focus to that menu button.
@@ -127,9 +128,9 @@
 <Dialog.Root bind:open {onOpenChange}>
 	<span bind:this={slotEl} class="inline-flex" data-run-slot={kind}>
 		{#if blockedReason}
-			<RowAction label="{label} {entryName} on {hostName}" icon={Icon} {blockedReason} />
+			<RowAction label={rowLabel} icon={Icon} {blockedReason} />
 		{:else}
-			<RowAction label="{label} {entryName} on {hostName}" {tip} icon={Icon}>
+			<RowAction label={rowLabel} {tip} icon={Icon}>
 				{#snippet trigger(props)}
 					<Dialog.Trigger {...props}>
 						<Icon class="size-4" />
@@ -151,20 +152,20 @@
 		onCloseAutoFocus={returnFocus}
 	>
 		<Dialog.Header class="shrink-0 pr-8">
-			<Dialog.Title class="break-all">{shown ? runResultTitle(shown, entryName) : `${label} ${entryName}`}</Dialog.Title>
-			<Dialog.Description class="break-all">On {hostName}.</Dialog.Description>
+			<Dialog.Title class="break-all">{shown ? runResultTitle(shown, entryName) : t(`run_name_${kind}`, { name: entryName })}</Dialog.Title>
+			<Dialog.Description class="break-all">{t('run_on_host', { host: hostName })}</Dialog.Description>
 		</Dialog.Header>
 		<div class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
 			{#if shown}
 				<CatalogRunResult result={shown}>
 					{#snippet close()}
-						<Dialog.Close type="button">Close</Dialog.Close>
+						<Dialog.Close type="button">{t('run_close')}</Dialog.Close>
 					{/snippet}
 				</CatalogRunResult>
 			{:else}
 				<CatalogRunForm {kind} {entryName} {hostId} {serviceId} {action} {entryKind} {note} {onBusy}>
 					{#snippet cancel()}
-						<Dialog.Close type="button" disabled={flight}>Cancel</Dialog.Close>
+						<Dialog.Close type="button" disabled={flight}>{t('common_cancel')}</Dialog.Close>
 					{/snippet}
 				</CatalogRunForm>
 				{#if entryKind === 'program' && (kind === 'run' || kind === 'restart')}

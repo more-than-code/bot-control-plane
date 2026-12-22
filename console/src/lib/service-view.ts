@@ -1,12 +1,13 @@
 import { isCatalogName } from './catalog';
 import { formatWhen } from './format';
+import { t } from './i18n';
 import { CATALOG_LOGS_PARAM } from './url';
 
 export { CATALOG_LOGS_PARAM };
 
 /** Screen-reader lead-in of a copy row, read before its host link: which entry the line belongs to. */
 export function copyOfText(entry: string): string {
-	return `Copy of ${entry} on `;
+	return t('copy_lead', { name: entry });
 }
 
 /**
@@ -18,8 +19,8 @@ export function healthSourceLabel(row: {
 	health: { source?: 'docker' | 'check' | null } | null;
 }): string | null {
 	if (row.gone_at != null || row.health == null) return null;
-	if (row.health.source === 'docker') return 'Docker health check';
-	if (row.health.source === 'check') return 'Deploybot check';
+	if (row.health.source === 'docker') return t('copy_docker_check');
+	if (row.health.source === 'check') return t('copy_deploybot_check');
 	return null;
 }
 
@@ -29,8 +30,8 @@ export function healthSourceLabel(row: {
  */
 export function statusTooltipText(detail: string, hint: string | null, lastSeen: string | null, timeZone?: string): string {
 	const parts = [detail.trim()];
-	if (hint) parts.push(`${hint}.`);
-	if (lastSeen != null && Number.isFinite(Date.parse(lastSeen))) parts.push(`Last seen ${formatWhen(lastSeen, timeZone)}.`);
+	if (hint) parts.push(t('copy_sentence', { text: hint }));
+	if (lastSeen != null && Number.isFinite(Date.parse(lastSeen))) parts.push(t('copy_last_seen', { when: formatWhen(lastSeen, timeZone) }));
 	return parts.filter((part) => part !== '').join(' ');
 }
 
@@ -62,7 +63,7 @@ export function serviceLogsRow<Row extends { catalog_entry: string | null; host_
 
 /** Shown when `catalog.logs` names an entry with no copy on that host yet. */
 export function serviceLogsMissingNote(entry: string): string {
-	return `${entry} isn't listed on this host yet. Refresh in a moment.`;
+	return t('catalog_logs_missing', { name: entry });
 }
 
 /** The current URL without `catalog.logs`; every other param stays. */

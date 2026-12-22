@@ -8,7 +8,7 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { blockInFlightSubmit, flightLabel, flightOfRunKind } from '$lib/catalog-flight';
 	import type { CatalogRunKind } from '$lib/project-action';
-	import { RUN_LABEL } from '$lib/run-actions';
+	import { runLabel } from '$lib/run-actions';
 	import { keyAfterResult, keyForKind } from '$lib/service-actions';
 	import FlightStatus from './FlightStatus.svelte';
 
@@ -37,7 +37,7 @@
 		cancel?: Snippet;
 	} = $props();
 
-	const label = $derived(RUN_LABEL[kind]);
+	const label = $derived(runLabel(kind));
 	const flight = $derived(flightOfRunKind(kind));
 	const keyed = $derived(flight != null);
 	let submitting = $state(false);

@@ -16,6 +16,7 @@ import {
 	isIdempotencyKey
 } from '$lib/catalog';
 import type { CatalogGrant, CatalogGrantAction, Host, Member } from '$lib/api-types';
+import { t } from '$lib/i18n';
 import { logLinesChoice } from '$lib/log-lines';
 import type { CatalogDraft, CatalogEditorState, CatalogPermissionsState, CatalogRunKind, CatalogRunState } from '$lib/project-action';
 import { ApiError, actionFailure, apiFetch, apiList } from '$lib/request-api';
@@ -272,7 +273,7 @@ async function saveEntry(event: RequestEvent, mode: 'create' | 'edit') {
 	const built = draftFrom(form);
 	const name = mode === 'edit' ? entryName(form) : null;
 	if (mode === 'edit' && !name) {
-		return editorResult(event, 400, mode, null, built.draft, null, null, 'That catalog entry is not valid.');
+		return editorResult(event, 400, mode, null, built.draft, null, null, t('catalog_bad_entry'));
 	}
 	if (built.message) return editorResult(event, 400, mode, name, built.draft, null, null, built.message);
 	const hosts = await loadHosts(event, id);
@@ -304,19 +305,19 @@ async function catalogAct(event: RequestEvent, kind: CatalogRunKind) {
 		hostId: isUuid(hostId) ? hostId : '',
 		serviceId: isUuid(serviceId) ? serviceId : null
 	};
-	if (!isCatalogName(name)) return runFailure(event, 400, target, kind, 'That catalog entry is not valid.');
-	if (!isUuid(hostId)) return runFailure(event, 400, target, kind, 'Choose a host.');
+	if (!isCatalogName(name)) return runFailure(event, 400, target, kind, t('catalog_bad_entry'));
+	if (!isUuid(hostId)) return runFailure(event, 400, target, kind, t('catalog_pick_host'));
 	const image = formText(form, 'entry_kind') === 'image';
 	const body: { host_id: string; idempotency_key?: string; lines?: number } = { host_id: hostId };
 	if (kind === 'logs' && form.has('lines')) {
 		// Left out, the API default (200) applies.
 		const lines = logLinesChoice(image ? 'image' : 'program', formText(form, 'lines'));
-		if (lines == null) return runFailure(event, 400, target, kind, 'Choose how many lines to show.');
+		if (lines == null) return runFailure(event, 400, target, kind, t('logs_pick_lines'));
 		body.lines = lines;
 	}
 	if (kind !== 'logs') {
 		const key = formText(form, 'idempotency_key');
-		if (!isIdempotencyKey(key)) return runFailure(event, 400, target, kind, 'The idempotency key is not valid.');
+		if (!isIdempotencyKey(key)) return runFailure(event, 400, target, kind, t('catalog_bad_key'));
 		body.idempotency_key = key;
 	}
 	try {
@@ -350,7 +351,7 @@ export async function catalogDelete(event: RequestEvent) {
 	requireUser(event);
 	const id = projectIdOf(event.params);
 	const name = formText(await event.request.formData(), 'name');
-	if (!isCatalogName(name)) return fail(400, present(event, { scope: 'catalog' as const, message: 'That catalog entry is not valid.' }));
+	if (!isCatalogName(name)) return fail(400, present(event, { scope: 'catalog' as const, message: t('catalog_bad_entry') }));
 	try {
 		await apiFetch(event, `/v1/projects/${id}/catalog/${name}`, { method: 'DELETE' });
 		redirect(303, backTo(event.url));
@@ -368,7 +369,7 @@ export async function catalogClone(event: RequestEvent) {
 	const name = formText(form, 'name').trim();
 	const answer = (result: CloneResult | null, message: string | null) =>
 		present(event, { scope: 'catalog' as const, catalogClone: { source, result, message } });
-	if (!isCatalogName(source)) return fail(400, answer(null, 'That catalog entry is not valid.'));
+	if (!isCatalogName(source)) return fail(400, answer(null, t('catalog_bad_entry')));
 	if (!isCatalogName(name)) return fail(400, answer(null, 'Use 1–48 lowercase letters, digits and hyphens, starting with a letter or digit.'));
 	try {
 		const payload = await apiFetch(event, `/v1/projects/${id}/catalog/${source}/clone`, {
@@ -438,7 +439,7 @@ export async function catalogPermissionsRead(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const name = formText(await event.request.formData(), 'name');
 	if (!isCatalogName(name)) {
-		return fail(400, present(event, { scope: 'catalog' as const, permissions: permissionsState('', [], 'That catalog entry is not valid.', false) }));
+		return fail(400, present(event, { scope: 'catalog' as const, permissions: permissionsState('', [], t('catalog_bad_entry'), false) }));
 	}
 	const role = event.locals.projects.find((project) => project.id === id)?.role ?? null;
 	if (!roleAtLeast(role, 'owner')) {
@@ -461,7 +462,7 @@ export async function catalogPermissions(event: RequestEvent) {
 	const name = formText(form, 'name');
 	// A refused save keeps the drawer's form and Save (`loaded` stays true): only the first read can leave it without them.
 	if (!isCatalogName(name)) {
-		return fail(400, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], 'That catalog entry is not valid.', true) }));
+		return fail(400, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], t('catalog_bad_entry'), true) }));
 	}
 	const members = await loadMembers(event, id);
 	if (!members) {

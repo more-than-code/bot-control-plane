@@ -15,12 +15,14 @@
 	import DrawerResize from '$lib/components/DrawerResize.svelte';
 	import { Skeleton } from '@more-than-code/product-kit-web/skeleton';
 	import { Switch } from '@more-than-code/product-kit-web/switch';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { formatTime } from '$lib/format';
-	import { DEFAULT_LOG_LINES, TRUNCATED_NOTE, linesKept, pickerChoices, type LinesState } from '$lib/log-lines';
+	import { DEFAULT_LOG_LINES, linesKept, pickerChoices, type LinesState } from '$lib/log-lines';
 	import { LogsLoader, canCopy, chooseLines, emptyLogsView, logsText, switchLive, type LogsView } from '$lib/logs-load';
 	import { atBottom, logsAnnouncement, logsInfoLine, openOnRequest, scrollAfterUpdate } from '$lib/log-view';
-	import { LIVE_TIMEOUT_NOTE, createLogsPoller, type LiveEnd, type LogsPoller } from '$lib/logs-poll';
-	import { RUN_ICON, RUN_LABEL } from '$lib/run-actions';
+	import { LIVE_MAX_MS, createLogsPoller, type LiveEnd, type LogsPoller } from '$lib/logs-poll';
+	import { RUN_ICON } from '$lib/run-actions';
 	import { timeZoneSource } from '$lib/time-zone';
 
 	let {
@@ -55,7 +57,6 @@
 	} = $props();
 
 	const Icon = RUN_ICON.logs;
-	const label = RUN_LABEL.logs;
 	const ids = $props.id();
 	const titleId = `${ids}-title`;
 	const liveId = `${ids}-live`;
@@ -144,7 +145,7 @@
 	function onLiveEnd(reason: LiveEnd) {
 		live = false;
 		lines = linesKept(lines);
-		if (reason === 'timeout') loader?.endLive(LIVE_TIMEOUT_NOTE);
+		if (reason === 'timeout') loader?.endLive(t('logs_live_ended', { minutes: LIVE_MAX_MS / 60_000 }));
 	}
 
 	/** New lines replace the view. The end stays in view when it was; otherwise the position is kept. */
@@ -196,7 +197,7 @@
 
 <Sheet.Root bind:open>
 	<span bind:this={slotEl} class="inline-flex" data-logs-slot>
-		<RowAction label="{label} {entryName} on {hostName}" {tip} icon={Icon}>
+		<RowAction label={t('run_name_logs', { name: t('copy_on_host', { name: entryName, host: hostName }) })} {tip} icon={Icon}>
 			{#snippet trigger(props)}
 				<Sheet.Trigger {...props}>
 					<Icon class="size-4" />
@@ -207,14 +208,14 @@
 	<Sheet.Content side="right" class="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" {onOpenAutoFocus} {onCloseAutoFocus}>
 		{#snippet after()}<DrawerResize type="logs" />{/snippet}
 		<Sheet.Header class="pr-12 pb-0">
-			<Sheet.Title id={titleId} tabindex={-1} class="break-all focus-visible:outline-none">{label} {entryName}</Sheet.Title>
+			<Sheet.Title id={titleId} tabindex={-1} class="break-all focus-visible:outline-none">{t('run_name_logs', { name: entryName })}</Sheet.Title>
 			<Sheet.Description class="break-all">
-				On {hostName}.
+				{t('run_on_host', { host: hostName })}
 				{#if source}<span class="font-mono">{source}</span>{/if}
 			</Sheet.Description>
 		</Sheet.Header>
 		<div class="flex flex-wrap items-center gap-3 px-4">
-			<CopyButton value={text} label="Copy" disabled={!canCopy(view)} />
+			<CopyButton value={text} label={t('common_copy')} disabled={!canCopy(view)} />
 			<Button
 				type="button"
 				variant="outline"
@@ -223,10 +224,10 @@
 				aria-busy={view.spinning ? 'true' : undefined}
 				onclick={onRefresh}
 			>
-				<RefreshCw class="size-4 {view.spinning ? 'motion-safe:animate-spin' : ''}" />Refresh
+				<RefreshCw class="size-4 {view.spinning ? 'motion-safe:animate-spin' : ''}" />{t('common_refresh')}
 			</Button>
 			<div class="flex items-center gap-2">
-				<Label for={linesId}>Lines</Label>
+				<Label for={linesId}>{t('logs_lines')}</Label>
 				<Select.Root type="single" value={String(lines.choice)} onValueChange={onLines}>
 					<Select.Trigger id={linesId} size="sm" class="w-24">
 						<Select.Value>{lines.choice}</Select.Value>
@@ -240,7 +241,7 @@
 			</div>
 			<div class="flex items-center gap-2">
 				<Switch id={liveId} checked={live} onCheckedChange={onLive} />
-				<Label for={liveId}>Live</Label>
+				<Label for={liveId}>{t('logs_live')}</Label>
 			</div>
 		</div>
 		<div class="grid gap-1 px-4 text-sm">
@@ -249,7 +250,7 @@
 				{#if firstLoad}
 					<span class="sr-only">{announcement}</span>
 				{:else}
-					{announcement}
+					<MessageText text={announcement} />
 				{/if}
 			</p>
 			<p class="text-muted-foreground min-h-5" data-logs-info>{info}</p>
@@ -264,24 +265,24 @@
 					</div>
 				{/if}
 			{:else if view.logs.lines.length === 0}
-				<p class="text-muted-foreground text-sm">No log lines.</p>
+				<p class="text-muted-foreground text-sm">{t('logs_none')}</p>
 			{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<pre
 					bind:this={viewEl}
 					role="region"
 					tabindex="0"
-					aria-label="Log lines"
+					aria-label={t('logs_region')}
 					onscroll={onScroll}
 					class="bg-muted min-h-0 flex-1 overflow-auto rounded-lg p-2 font-mono text-xs break-all whitespace-pre-wrap focus-visible:ring-3 focus-visible:ring-ring">{text}</pre>
 				{#if newBelow}
 					<Button type="button" size="sm" class="absolute right-8 bottom-8" onclick={jumpToEnd}>
-						<ArrowDown class="size-4" />New lines below
+						<ArrowDown class="size-4" />{t('logs_new_below')}
 					</Button>
 				{/if}
 			{/if}
 			{#if view.logs?.truncated}
-				<p class="text-muted-foreground text-sm">{TRUNCATED_NOTE}</p>
+				<p class="text-muted-foreground text-sm">{t('logs_cut')}</p>
 			{/if}
 		</div>
 	</Sheet.Content>

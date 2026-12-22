@@ -5,7 +5,6 @@ import { pastedText } from '$lib/file-request';
 import { ENTRY_NAME, privateKeyRegeneratePath, privateKeyRevealPath, privateSetEntry } from '$lib/private-keys';
 import {
 	IMAGE_ACTION_WAIT_MS,
-	STILL_RUNNING,
 	historyTimeoutMs,
 	draftForBrowser,
 	imageDraftFromForm,
@@ -25,7 +24,7 @@ import { generateRequestBody, isGenerateKind, regenerateFailedText, revealFailed
 import { imageRepository, isTaggedRef, tagLookupError, type ImageDigestResult, type ImageTagsResult, type TagLookupError } from '$lib/image-tags';
 import type { EnvSet, ProjectFile, Registry } from '$lib/api-types';
 import type { ConflictTimes, DeployLogState, ImageDeployState, ImageEditorState } from '$lib/project-action';
-import { DEPLOY_NOT_FOUND } from '$lib/deploy-log';
+import { t } from '$lib/i18n';
 import { ApiError, apiFetch } from '$lib/request-api';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
@@ -96,9 +95,9 @@ async function imageActionFailure(
 ) {
 	const running = opts.capped && stillRunning(err);
 	const conflict = conflictTimes(err);
-	const message = running ? STILL_RUNNING : apiMessage(err);
+	const message = running ? t('deploy_still_running') : apiMessage(err);
 	const history = running || conflict || opts.alwaysHistory ? await historyFor(event, id, base.name, base.hostId, opts.started) : null;
-	return deployFailure(event, apiStatus(err), { ...base, history, message, conflict });
+	return deployFailure(event, apiStatus(err), { ...base, history, message, stillRunning: running, conflict });
 }
 
 function editorFailure(event: RequestEvent, status: number, mode: 'create' | 'edit', name: string | null, draft: ImageDraft, field: string | null, message: string) {
@@ -155,7 +154,7 @@ async function historyFor(event: RequestEvent, id: string, name: string, hostId:
 export async function saveImageEntry(event: RequestEvent, mode: 'create' | 'edit', form: FormData, id: string) {
 	const built = imageDraftFromForm(form);
 	const name = mode === 'edit' ? (isCatalogName(formText(form, 'entry_name')) ? formText(form, 'entry_name') : null) : null;
-	if (mode === 'edit' && !name) return editorFailure(event, 400, mode, null, built.draft, null, 'That catalog entry is not valid.');
+	if (mode === 'edit' && !name) return editorFailure(event, 400, mode, null, built.draft, null, t('catalog_bad_entry'));
 	if (built.message) return editorFailure(event, 400, mode, name, built.draft, built.field, built.message);
 	const check = imageSpecFromDraft(built.draft, undefined, mode === 'create', undefined, name);
 	if (!check.ok) return editorFailure(event, 400, mode, name, built.draft, check.field, check.message);
@@ -176,13 +175,13 @@ export async function saveImageEntry(event: RequestEvent, mode: 'create' | 'edit
 
 function deployContext(form: FormData): { name: string; hostId: string; workload: 'service' | 'job'; waitSec: number; key: string } | { message: string } {
 	const name = named(form);
-	if (!name) return { message: 'That catalog entry is not valid.' };
+	if (!name) return { message: t('catalog_bad_entry') };
 	const hostId = formText(form, 'host_id');
-	if (!isUuid(hostId)) return { message: 'Choose a host.' };
+	if (!isUuid(hostId)) return { message: t('catalog_pick_host') };
 	const workload = formText(form, 'workload') === 'job' ? 'job' : 'service';
 	const waitSec = waitOf(workload, formText(form, 'wait_sec'));
 	const key = formText(form, 'idempotency_key');
-	if (!isIdempotencyKey(key)) return { message: 'The idempotency key is not valid.' };
+	if (!isIdempotencyKey(key)) return { message: t('catalog_bad_key') };
 	return { name, hostId, workload, waitSec, key };
 }
 
@@ -232,7 +231,7 @@ export async function catalogRollback(event: RequestEvent) {
 	if ('message' in ctx) return fail(400, present(event, { scope: 'catalog' as const, message: ctx.message }));
 	const digest = formText(form, 'digest');
 	const base = emptyDeploy(ctx.name, ctx.hostId, ctx.workload, ctx.waitSec, null);
-	if (!isFullDigest(digest)) return deployFailure(event, 400, { ...base, message: 'That digest is not valid.' });
+	if (!isFullDigest(digest)) return deployFailure(event, 400, { ...base, message: t('deploy_bad_digest') });
 	try {
 		const payload = await apiFetch(
 			event,
@@ -300,9 +299,9 @@ export async function catalogConfirm(event: RequestEvent) {
 	const confirmationId = formText(form, 'confirmation_id');
 	const kind = formText(form, 'confirm_kind');
 	const base = emptyDeploy(ctx.name, ctx.hostId, ctx.workload, ctx.waitSec, null);
-	if (!isConfirmationId(confirmationId)) return deployFailure(event, 400, { ...base, message: 'That confirmation is not valid.' });
+	if (!isConfirmationId(confirmationId)) return deployFailure(event, 400, { ...base, message: t('deploy_bad_confirmation') });
 	if (kind !== 'deploy' && kind !== 'rollback' && kind !== 'remove') {
-		return deployFailure(event, 400, { ...base, message: 'That confirmation is not valid.' });
+		return deployFailure(event, 400, { ...base, message: t('deploy_bad_confirmation') });
 	}
 	try {
 		const payload = await apiFetch(
@@ -349,8 +348,8 @@ export async function catalogDeploys(event: RequestEvent) {
 	const hostId = formText(form, 'host_id');
 	const workload = formText(form, 'workload') === 'job' ? 'job' : 'service';
 	const waitSec = waitOf(workload, formText(form, 'wait_sec'));
-	if (!name) return fail(400, present(event, { scope: 'catalog' as const, message: 'That catalog entry is not valid.' }));
-	if (!isUuid(hostId)) return fail(400, present(event, { scope: 'catalog' as const, message: 'Choose a host.' }));
+	if (!name) return fail(400, present(event, { scope: 'catalog' as const, message: t('catalog_bad_entry') }));
+	if (!isUuid(hostId)) return fail(400, present(event, { scope: 'catalog' as const, message: t('catalog_pick_host') }));
 	const base = emptyDeploy(name, hostId, workload, waitSec, null);
 	try {
 		const payload = await apiFetch(event, `/v1/projects/${id}/catalog/${name}/deploys?host_id=${hostId}`);
@@ -376,7 +375,8 @@ export async function catalogDeployLog(event: RequestEvent) {
 		const data = present(event, { scope: 'catalog' as const, deployLog });
 		return status === 200 ? data : fail(status, data);
 	};
-	if (!name || !isUuid(hostId) || !isUuid(deployId)) return answer(400, { deploy: null, lines: null, message: DEPLOY_NOT_FOUND });
+	const missing = { deploy: null, lines: null, message: t('deploy_not_found'), missing: true };
+	if (!name || !isUuid(hostId) || !isUuid(deployId)) return answer(400, missing);
 	try {
 		const payload = await apiFetch(event, `/v1/projects/${id}/catalog/${name}/deploys/${deployId}?host_id=${hostId}`);
 		const detail = parseImageDeployDetail(payload);
@@ -385,7 +385,7 @@ export async function catalogDeployLog(event: RequestEvent) {
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		const status = apiStatus(err);
-		return answer(status, { deploy: null, lines: null, message: status === 404 || status === 400 ? DEPLOY_NOT_FOUND : apiMessage(err) });
+		return answer(status, status === 404 || status === 400 ? missing : { deploy: null, lines: null, message: apiMessage(err) });
 	}
 }
 

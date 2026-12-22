@@ -394,9 +394,9 @@
 						</p>
 						<div class="flex flex-wrap items-center gap-2">
 							{#if githubConnect}
-								<GitHubConnect action={connectAction} label="Reconnect" />
+								<GitHubConnect action={connectAction} label="reconnect" />
 								{#if !row.delete_packages}
-									<GitHubConnect action={connectAction} label="Allow deleting image versions" deletePackages />
+									<GitHubConnect action={connectAction} label="allow_delete" deletePackages />
 								{/if}
 							{/if}
 							<ConfirmAction

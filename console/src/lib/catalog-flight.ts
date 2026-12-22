@@ -1,19 +1,12 @@
 import type { ImageHealthcheck } from '$lib/api-types';
+import { t } from './i18n';
 
 export const FLIGHT_ACTIONS = ['deploy', 'run', 'stop', 'restart', 'rollback'] as const;
 
 export type FlightAction = (typeof FLIGHT_ACTIONS)[number];
 
-const FLIGHT_LABEL: Record<FlightAction, string> = {
-	deploy: 'Deploying…',
-	run: 'Starting…',
-	stop: 'Stopping…',
-	restart: 'Restarting…',
-	rollback: 'Rolling back…'
-};
-
 export function flightLabel(action: FlightAction): string {
-	return FLIGHT_LABEL[action];
+	return t(`deploy_flight_${action}`);
 }
 
 /** Run, Stop, and Restart take the long request. Logs and Status do not. */
@@ -79,6 +72,6 @@ export function healthWaitMinutes(healthcheck: ImageHealthcheck | null | undefin
 /** Sentence under the Deploy button while the request runs. */
 export function deployProgressNote(healthcheck: ImageHealthcheck | null | undefined): string {
 	const minutes = healthWaitMinutes(healthcheck);
-	if (minutes == null) return 'Pulls the image, starts the container.';
-	return `Pulls the image, starts the container, then waits until it is healthy (up to ${minutes} min).`;
+	if (minutes == null) return t('deploy_progress');
+	return t('deploy_progress_health', { minutes });
 }

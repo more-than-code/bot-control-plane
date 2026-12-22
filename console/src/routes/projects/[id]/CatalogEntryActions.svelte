@@ -6,6 +6,7 @@
 	import type { CatalogEntry, Host } from '$lib/api-types';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { RowMenu } from '@more-than-code/product-kit-web/row-menu';
+	import { t } from '$lib/i18n';
 	import { CATALOG_CELL } from '$lib/catalog-copies';
 	import type { CatalogEditorState, ImageDeployState, ImageEditorState } from '$lib/project-action';
 	import { catalogEntryMenuId, entryMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
@@ -210,7 +211,7 @@
 	<span class="block size-7 max-sm:hidden" aria-hidden="true" data-empty-slot></span>
 	<RowMenu
 		id={menuId}
-		label="More actions for {entry.name}"
+		label={t('catalog_more_actions', { name: entry.name })}
 		subject={entry.name}
 		items={rowMenuItems(menuItems, onMenu)}
 		keepSlot
@@ -239,15 +240,15 @@
 		<ConfirmAction
 			id="delete-catalog-{entry.id}"
 			action={actionUrlFrom(page.url, 'catalogDelete')}
-			label="Delete"
-			confirmLabel="Delete"
+			label={t('catalog_delete')}
+			confirmLabel={t('catalog_delete')}
 			icon={Trash2}
 			destructive
 			message={entry.kind === 'image'
-				? `Delete ${entry.name}? Its containers keep running on their hosts.`
-				: `Delete ${entry.name}? Running units are not stopped.`}
+				? t('catalog_delete_image', { name: entry.name })
+				: t('catalog_delete_program', { name: entry.name })}
 			hidden={[{ name: 'name', value: entry.name }]}
-			rowLabel="Delete {entry.name}"
+			rowLabel={t('menu_delete', { name: entry.name })}
 			showTrigger={false}
 			openRequest={requests.delete}
 			fallbackFocusId={menuId}

@@ -3,11 +3,9 @@ import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import type { Host, HostPrograms, ImageDeploy, ImageEntry, ImageSpec } from '../src/lib/api-types.ts';
 import {
-	SHARED_NETWORKS_UNSUPPORTED_BLOCK,
 	imageHostBlockReason,
 	imageNetworksBlockReason,
-	openSharedNetworks,
-	sharedNetworkClosedBlock
+	openSharedNetworks
 } from '../src/lib/catalog.ts';
 import { hostPrivateAddress, hostSharedNetworks } from '../src/lib/host-view.ts';
 import {
@@ -20,6 +18,7 @@ import {
 	parseDockerRun
 } from '../src/lib/image-spec.ts';
 import { parseHost, parseHostPrograms, parseImageSpec } from '../src/lib/shape.ts';
+import { t } from '../src/lib/i18n.ts';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
@@ -323,11 +322,11 @@ describe('shared networks (api-v1 v1.25)', () => {
 
 	test('deploy block reasons mirror the two API refusals', () => {
 		assert.equal(imageNetworksBlockReason(host(policy()), undefined, 'defect-drainer'), null);
-		assert.equal(imageNetworksBlockReason(host(policy()), ['dd'], 'defect-drainer'), SHARED_NETWORKS_UNSUPPORTED_BLOCK);
+		assert.equal(imageNetworksBlockReason(host(policy()), ['dd'], 'defect-drainer'), t('block_networks', { version: '0.2.9' }));
 		assert.equal(imageNetworksBlockReason(host(null), ['dd'], 'defect-drainer'), null);
 		// Member view: the API listed only the networks open to the project.
 		assert.equal(imageNetworksBlockReason(host(policy({ shared_networks: [DD] })), ['dd'], 'defect-drainer'), null);
-		assert.equal(imageNetworksBlockReason(host(policy({ shared_networks: [] })), ['dd'], 'defect-drainer'), sharedNetworkClosedBlock('dd'));
+		assert.equal(imageNetworksBlockReason(host(policy({ shared_networks: [] })), ['dd'], 'defect-drainer'), t('block_network_closed', { name: 'dd' }));
 		// Org admin view: the member list decides.
 		const admin = host(policy({ shared_networks: [{ ...DD, projects: ['daikou'] }] }));
 		assert.equal(imageNetworksBlockReason(admin, ['dd'], 'daikou'), null);
@@ -348,7 +347,7 @@ describe('shared networks (api-v1 v1.25)', () => {
 			projectSlug: 'defect-drainer'
 		};
 		const old = render(CatalogDeployForm, { props: { ...props, hosts: [host(policy())] } }).body;
-		assert.equal(old.includes(`pi3: ${SHARED_NETWORKS_UNSUPPORTED_BLOCK}`), true);
+		assert.equal(old.includes(`pi3: ${t('block_networks', { version: '0.2.9' })}`), true);
 		const open = render(CatalogDeployForm, { props: { ...props, hosts: [host(policy({ shared_networks: [DD] }))] } }).body;
 		assert.equal(open.includes('Shared network'), false);
 		assert.equal(open.includes('does not support shared networks'), false);
@@ -447,7 +446,7 @@ describe('shared networks (api-v1 v1.25)', () => {
 		const old = host(policy({ shared_networks: null, env_hash: false }));
 		const html = render(CatalogDeployForm, { props: { ...DEPLOY_PROPS, entry: entry(['dd']), projectSlug: 'defect-drainer', hosts: [old], result: null } }).body;
 		const note = "pi3: This host's agent does not apply env value changes without Force.";
-		assert.equal(html.includes(`pi3: ${SHARED_NETWORKS_UNSUPPORTED_BLOCK}`), true);
+		assert.equal(html.includes(`pi3: ${t('block_networks', { version: '0.2.9' })}`), true);
 		assert.equal(html.includes(note), true);
 		const deploy = control(html, 'Deploy');
 		assert.equal(markedDisabled(deploy), true);
@@ -455,7 +454,7 @@ describe('shared networks (api-v1 v1.25)', () => {
 		// The reasons element holds the block reason and not the note.
 		const start = html.indexOf('id="deploy-serve-reasons"');
 		const reasons = html.slice(start, html.indexOf('</div>', start));
-		assert.equal(reasons.includes(SHARED_NETWORKS_UNSUPPORTED_BLOCK), true);
+		assert.equal(reasons.includes(t('block_networks', { version: '0.2.9' })), true);
 		assert.equal(reasons.includes(note), false);
 	});
 
@@ -491,7 +490,7 @@ describe('shared networks (api-v1 v1.25)', () => {
 		// No slug in view: an admin's member list cannot refuse.
 		assert.equal(imageNetworksBlockReason(admin, ['dd', 'web'], null), null);
 		// Only the second name is closed: its reason.
-		assert.equal(imageNetworksBlockReason(admin, ['dd', 'web'], 'daikou'), sharedNetworkClosedBlock('web'));
+		assert.equal(imageNetworksBlockReason(admin, ['dd', 'web'], 'daikou'), t('block_network_closed', { name: 'web' }));
 		// Images or Docker off: the container reason wins and networks add none.
 		for (const off of [policy({ images: false }), policy({ docker: false })]) {
 			assert.notEqual(imageHostBlockReason(host(off)), null);

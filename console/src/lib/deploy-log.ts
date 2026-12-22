@@ -3,14 +3,18 @@
  * tail of one finished deploy, opened from a History row's "Show log" or a `catalog.deploy` link (the bell).
  */
 import { isCatalogName } from './catalog';
+import { t } from './i18n';
+import en from './i18n/en';
 import { isUuid } from './validate';
 
 /** `catalog.deploy`: a deploy id; it opens the Deploy log view of `catalog.q`'s entry on `catalog.host`. */
 export const CATALOG_DEPLOY_PARAM = 'catalog.deploy';
 
-export const DEPLOY_NOT_FOUND = 'That deploy was not found.';
-export const DEPLOY_LOG_EMPTY = 'No log lines were stored for this deploy.';
-export const DEPLOY_LOG_FORBIDDEN = 'You need the logs or deploy permission to see this log.';
+/** An outcome as words inside a sentence: "rolled back". One this console does not know keeps the API's word. */
+export function outcomeText(outcome: string): string {
+	const key = `status_${outcome}`;
+	return (key in en ? t(key as keyof typeof en) : outcome).replaceAll('_', ' ');
+}
 
 /** A finished History row can show its stored log; a running one cannot. */
 export function canShowLog(row: { outcome: string }): boolean {
@@ -36,6 +40,6 @@ export function withoutDeployLog(url: URL): string {
 
 /** The sentence under the lines: none when there are lines. */
 export function deployLogNote(lines: readonly string[] | null): string | null {
-	if (lines == null) return DEPLOY_LOG_FORBIDDEN;
-	return lines.length === 0 ? DEPLOY_LOG_EMPTY : null;
+	if (lines == null) return t('deploy_log_forbidden');
+	return lines.length === 0 ? t('deploy_log_empty') : null;
 }

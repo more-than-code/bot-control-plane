@@ -2,6 +2,7 @@
 	import type { ComponentProps } from 'svelte';
 	import type { Host, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import * as Table from '@more-than-code/product-kit-web/table';
+	import { t } from '$lib/i18n';
 	import type { CopyState } from '$lib/catalog-copies';
 	import type { ServiceControls, ServiceEntryRef } from '$lib/service-actions';
 	import CatalogCopyRow from './CatalogCopyRow.svelte';
@@ -57,12 +58,12 @@
 	<Table.Root aria-label={label} aria-busy={busy ? 'true' : undefined}>
 		<Table.Header class="max-sm:hidden">
 			<Table.Row class="border-b hover:bg-transparent">
-				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">Host</Table.Head>
-				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">Status</Table.Head>
-				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">Port</Table.Head>
-				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">Digest</Table.Head>
-				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">Uptime</Table.Head>
-				<Table.Head class="h-8"><span class="sr-only">Actions</span></Table.Head>
+				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">{t('catalog_host')}</Table.Head>
+				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">{t('copy_status')}</Table.Head>
+				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">{t('copy_port_column')}</Table.Head>
+				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">{t('copy_digest_column')}</Table.Head>
+				<Table.Head class="text-muted-foreground h-8 text-xs font-normal">{t('copy_uptime')}</Table.Head>
+				<Table.Head class="h-8"><span class="sr-only">{t('common_actions')}</span></Table.Head>
 			</Table.Row>
 		</Table.Header>
 		<Table.Body>

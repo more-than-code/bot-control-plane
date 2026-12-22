@@ -6,7 +6,7 @@ import type { Host, ProbeView, ProcessSample, ProjectServiceRow } from '../src/l
 import RenameForm from '../src/lib/components/RenameForm.svelte';
 import { CHECKS_NEED_API, UNREAD_HEALTH_CHECKS } from '../src/lib/health-checks.ts';
 import { serviceHostReachable } from '../src/lib/host-view.ts';
-import { chosenHost, COPIES_CAPPED_NOTE, hostChoices } from '../src/lib/catalog-copies.ts';
+import { chosenHost, hostChoices } from '../src/lib/catalog-copies.ts';
 import { nextRenameOpen, servicesRenameView } from '../src/lib/project-action.ts';
 import ProcessesTab from '../src/routes/hosts/[id]/ProcessesTab.svelte';
 import { load as hostLoad } from '../src/lib/host-page.ts';
@@ -16,6 +16,7 @@ import { formatLatency, formatWhen } from '../src/lib/format.ts';
 
 import { parseHost, parseListPayload, parseProjectService, parseService, parseServicePage } from '../src/lib/shape.ts';
 import { actionUrlFrom } from '../src/lib/url.ts';
+import { t } from '../src/lib/i18n.ts';
 import { containsToken, envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -303,7 +304,7 @@ describe('project services', { concurrency: false }, () => {
 			[null, 'c1', 'c2', 'c3', 'c4']
 		);
 		assert.equal(data.copies.api?.length, 5);
-		assert.equal(data.copiesMessage, COPIES_CAPPED_NOTE);
+		assert.deepEqual([data.copiesMessage, data.copiesCapped], [null, true]);
 		setPageUrl(url);
 		const html = decode(render(ProjectPage, { props: { data: data as never, form: null } }).body);
 		assert.match(html, /role="status"[^>]*>(?:(?!<\/div>)[\s\S])*Some running copies could not be listed\./);
@@ -441,7 +442,7 @@ describe('project services', { concurrency: false }, () => {
 		const capped = await loadWith((call) =>
 			envelope({ items: [projectItem({ id: `00000000-0000-4000-8500-00000000000${call.url.searchParams.get('cursor')?.length ?? 0}` })], total: 9, next_cursor: `${call.url.searchParams.get('cursor') ?? ''}x`, prev_cursor: null })
 		);
-		assert.equal(capped.copiesMessage, COPIES_CAPPED_NOTE);
+		assert.deepEqual([capped.copiesMessage, capped.copiesCapped], [null, true]);
 		assert.equal(capped.copiesComplete, false);
 		const cappedHtml = decode(render(ProjectPage, { props: { data: capped as never, form: null } }).body);
 		assert.equal(cappedHtml.includes('Some running copies could not be listed.'), true);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { render } from 'svelte/server';
 import type { CatalogEntry, ImageSpec } from '../src/lib/api-types.ts';
-import { CATALOG_KIND_OPTIONS, catalogKindInfo } from '../src/lib/catalog.ts';
+import { catalogKindOptions, catalogKindInfo } from '../src/lib/catalog.ts';
 import { forcePhone } from '@more-than-code/product-kit-web';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import { entryRowOf } from './copies.ts';
@@ -131,7 +131,7 @@ test('catalog kind labels: program, image service, image job, and an unknown val
 	assert.deepEqual(catalogKindInfo({ kind: 'widget' }), { kind: 'widget', label: 'widget', tip: '', order: 3 });
 	assert.deepEqual(catalogKindInfo({ kind: 'image', spec: { kind: 'cron' } }), { kind: 'cron', label: 'cron', tip: '', order: 3 });
 	assert.equal(catalogKindInfo({ kind: 'constructor' }).label, 'constructor');
-	assert.deepEqual(CATALOG_KIND_OPTIONS, [
+	assert.deepEqual(catalogKindOptions(), [
 		{ value: 'program', label: 'Programs' },
 		{ value: 'service', label: 'Services' },
 		{ value: 'job', label: 'Jobs' }
@@ -153,7 +153,7 @@ test('catalog has a Kind column after Name with a badge, tooltip and accessible 
 		['Job', JOB_TIP]
 	]) {
 		assert.ok(html.includes(`title="${tip}"`), `${label} title`);
-		assert.ok(html.includes(`${label}<span class="sr-only">: ${tip}</span>`), `${label} accessible text`);
+		assert.ok(html.includes(`<span aria-hidden="true">${label}</span><span class="sr-only">${label}: ${tip}</span>`), `${label} accessible text`);
 	}
 	assert.equal((html.match(/data-kind="program"/g) ?? []).length, 2);
 	assert.equal((html.match(/data-kind="service"/g) ?? []).length, 1);
