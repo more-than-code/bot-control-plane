@@ -3,6 +3,7 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
+	import { t } from '$lib/i18n';
 	import { statusTooltipText } from '$lib/service-view';
 	import { timeZoneSource } from '$lib/time-zone';
 
@@ -37,7 +38,7 @@
 {#if loading}
 	<span class="text-muted-foreground inline-flex items-center" data-state-loading>
 		<LoaderCircle class="size-4 motion-safe:animate-spin" aria-hidden="true" />
-		<span class="sr-only">Reading the state…</span>
+		<span class="sr-only">{t('copy_reading')}</span>
 	</span>
 {:else if text === ''}
 	<StatusBadge {status} text={shown} />

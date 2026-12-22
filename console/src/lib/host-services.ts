@@ -1,9 +1,10 @@
 import type { Column, Sort } from '@more-than-code/product-kit-web/data-table';
 import type { RowMenuItem } from '@more-than-code/product-kit-web/row-menu';
 import type { HostStatus, ProjectService, ServiceRuntime } from './api-types';
-import { NO_STATUS_TIP, portsText } from './catalog-copies';
+import { t } from './i18n';
+import { portsText } from './catalog-copies';
 import { copyMenuItems, rowMenuItems, type MenuKey } from './row-menu';
-import { hostDownNote, NO_CONTAINER_NOTE, runtimeDetail, serviceControls, type ServiceControls, type ServiceEntryRef } from './service-actions';
+import { hostDownNote, runtimeDetail, serviceControls, type ServiceControls, type ServiceEntryRef } from './service-actions';
 import { processServiceHref, serviceLabel } from './service-label';
 import type { RowProject } from './url';
 
@@ -175,7 +176,7 @@ export function hostServiceState(row: HostServiceRow, runtime: ServiceRuntime | 
 		case 'missing':
 			return state('Missing', 'stopped', detail);
 		default:
-			return row.gone_at != null ? gone : state('No status', 'unknown', `${NO_STATUS_TIP}.`);
+			return row.gone_at != null ? gone : state('No status', 'unknown', `${t('copy_no_status_tip')}.`);
 	}
 }
 
@@ -193,7 +194,7 @@ export function canRemoveContainer(row: HostServiceRow): boolean {
 
 function removeBlock(status: HostStatus, runtime: ServiceRuntime | null): string | null {
 	if (status !== 'online') return hostDownNote(status);
-	return runtime?.state === 'missing' ? NO_CONTAINER_NOTE : null;
+	return runtime?.state === 'missing' ? t('copy_no_container') : null;
 }
 
 /** The "⋯" menu: Open in project and Remove container; below `sm` also Start or Stop, Restart and Logs. Empty: no menu. */
@@ -211,7 +212,7 @@ export function hostServiceMenu(
 			host: row.host_name,
 			state:
 				live && (live.stateAction || live.blockedReason)
-					? { label: live.stateAction === 'stop' ? 'Stop' : 'Start', disabledReason: live.stateAction ? null : live.blockedReason }
+					? { action: live.stateAction === 'stop' ? 'stop' : 'run', disabledReason: live.stateAction ? null : live.blockedReason }
 					: null,
 			restart: live?.restart ?? false,
 			logs: live?.logs ?? false,

@@ -2,8 +2,9 @@
 	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
 	import type { CatalogRunKind, CatalogRunState } from '$lib/project-action';
+	import { t } from '$lib/i18n';
 	import { RUN_FORM_ACTION } from '$lib/run-actions';
-	import { CHECKING_NOTE, restartNote, startNote, stateTip, type ServiceControls } from '$lib/service-actions';
+	import { restartNote, startNote, stateTip, type ServiceControls } from '$lib/service-actions';
 	import { catalogActionUrl, type RowProject } from '$lib/url';
 	import CatalogRunDialog from './CatalogRunDialog.svelte';
 	import LogsDrawer from './LogsDrawer.svelte';
@@ -78,7 +79,7 @@
      runs, the whole group (extra too) is disabled. -->
 <fieldset disabled={busy} class={className || 'm-0 flex flex-nowrap items-center gap-0.5 border-0 p-0 whitespace-nowrap'}>
 	{#if controls === 'checking'}
-		<span class="text-muted-foreground col-span-3 text-sm whitespace-nowrap max-sm:hidden" data-row-checking>{CHECKING_NOTE}</span>
+		<span class="text-muted-foreground col-span-3 text-sm whitespace-nowrap max-sm:hidden" data-row-checking>{t('copy_checking')}</span>
 	{:else}
 		<span class="max-sm:hidden" data-slot-state>
 			{#if live && (live.stateAction || live.blockedReason)}

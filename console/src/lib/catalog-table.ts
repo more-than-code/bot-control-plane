@@ -16,7 +16,7 @@ export function catalogDefaultSort(entries: readonly { last_deployed_at?: string
 
 /** A `catalog.kind` value that names a kind; anything else is no filter. */
 export function catalogKindFilter(raw: string): CatalogKind | null {
-	return CATALOG_KINDS.find((item) => item.kind === raw)?.kind ?? null;
+	return CATALOG_KINDS.find((kind) => kind === raw) ?? null;
 }
 
 /** The rows a search and a Kind filter leave, in their order. */

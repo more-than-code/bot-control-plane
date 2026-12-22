@@ -103,7 +103,8 @@ All into `dev`, one after another unless marked. Each PR with visible change add
 | 1 | Kit web 0.27.0 to 0.32.0. No visible change apart from the kit's own. | small |
 | 2 | `src/lib/i18n.ts`, the tables, the terms list, the rules in the docs, `format.ts`, the guard rule; the shell (layout, header, account menu, bell, error page), sign-in and sign-out, and the shared `src/lib/components`. The switch appears. | about 130 pieces |
 | 3 | Add a host: the add-host guide, `/enroll`, `/device`, the org's Hosts section. | about 80 |
-| 4 | Deploy: the catalog section, deploy, run and image dialogs, readiness, the services table, flight status and logs on the project page. | about 350 |
+| 4a | Deploy: the catalog section, deploy and run dialogs, readiness, the services table, flight status and logs on the project page. | about 250 |
+| 4b | The catalog's editors: the image and program forms, clone, image versions, permissions, public addresses and health checks. | about 250 |
 | 5 | Problem alerts: the host's alert section, bell rows, desktop notices. Closes DD 8kz5. | about 60 |
 | 6 | The rest of the project page: env sets, files, members, registry and GitHub logins, settings. | about 360 |
 | 7 | The rest of the host page. | about 200 |

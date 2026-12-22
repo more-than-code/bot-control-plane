@@ -5,9 +5,6 @@ import { render } from 'svelte/server';
 import type { Host, ImageDeploy, ImageEntry, ImageSpec } from '../src/lib/api-types.ts';
 import {
 	CATALOG_DEPLOY_PARAM,
-	DEPLOY_LOG_EMPTY,
-	DEPLOY_LOG_FORBIDDEN,
-	DEPLOY_NOT_FOUND,
 	canShowLog,
 	deployLogNote,
 	deployLogRequest,
@@ -15,6 +12,7 @@ import {
 } from '../src/lib/deploy-log.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { parseImageDeployDetail } from '../src/lib/shape.ts';
+import { t } from '../src/lib/i18n.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import { PROJECT, TOKEN, USER, envelope, fakeEvent, installFetch } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -180,8 +178,8 @@ describe('deploy log link', () => {
 
 	test('the view says why there are no lines', () => {
 		assert.equal(deployLogNote(['boom']), null);
-		assert.equal(deployLogNote([]), DEPLOY_LOG_EMPTY);
-		assert.equal(deployLogNote(null), DEPLOY_LOG_FORBIDDEN);
+		assert.equal(deployLogNote([]), t('deploy_log_empty'));
+		assert.equal(deployLogNote(null), t('deploy_log_forbidden'));
 	});
 
 	test('the deploy detail keeps null lines apart from an empty tail', () => {
@@ -231,11 +229,11 @@ describe('catalogDeployLog action', () => {
 		installFetch(() => envelope(null, 404, 'not_found', 'deploy not found'));
 		const missing = await logAction({ name: 'web', host_id: HOST_ID, deploy_id: DEPLOY_ID });
 		assert.equal(isActionFailure(missing), true);
-		assert.equal(data(missing).deployLog?.message, DEPLOY_NOT_FOUND);
+		assert.equal(data(missing).deployLog?.message, t('deploy_not_found'));
 
 		const calls = installFetch(() => envelope({}));
 		const malformed = await logAction({ name: 'web', host_id: HOST_ID, deploy_id: 'nope' });
 		assert.equal(calls.length, 0);
-		assert.equal(data(malformed).deployLog?.message, DEPLOY_NOT_FOUND);
+		assert.equal(data(malformed).deployLog?.message, t('deploy_not_found'));
 	});
 });

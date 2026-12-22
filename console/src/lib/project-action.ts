@@ -88,6 +88,8 @@ export type ImageDeployState = {
 	/** Which call the confirmation continues. Remove stays on the short timeout. */
 	confirmKind: 'deploy' | 'rollback' | 'remove' | null;
 	message: string | null;
+	/** The wait ended before the operation did: `message` says it is still running, which is not a failure. */
+	stillRunning?: boolean;
 	/** A conflict with a running operation (api-v1 v1.42 item 2): its times, so the Notice shows them in local time. */
 	conflict?: ConflictTimes | null;
 };
@@ -109,6 +111,8 @@ export type DeployLogState = {
 	deploy: ImageDeploy | null;
 	lines: string[] | null;
 	message: string | null;
+	/** The API has no such deploy; `message` says so. */
+	missing?: boolean;
 };
 
 export type ProjectActionData = {

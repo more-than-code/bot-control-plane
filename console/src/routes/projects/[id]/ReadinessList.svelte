@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { actionUrlFrom, catalogActionUrl, type RowProject } from '$lib/url';
+	import { t } from '$lib/i18n';
 	import type { Readiness } from '$lib/settings-auto';
 	import FieldsPost from './FieldsPost.svelte';
 	import ReadinessView from './ReadinessView.svelte';
@@ -70,7 +71,7 @@
 		loading = false;
 		result = (data.readiness as Readiness | null | undefined) ?? null;
 		githubConnect = data.readinessGitHub === true;
-		message = result ? null : typeof data.readinessMessage === 'string' ? data.readinessMessage : 'Readiness could not be checked.';
+		message = result ? null : typeof data.readinessMessage === 'string' ? data.readinessMessage : t('ready_failed');
 	}
 </script>
 

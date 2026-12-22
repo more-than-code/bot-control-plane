@@ -8,7 +8,7 @@
 	import DrawerResize from '$lib/components/DrawerResize.svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { Host, ImageEntry } from '$lib/api-types';
-	import { IMAGE_DEPLOY_TIP } from '$lib/catalog';
+	import { t } from '$lib/i18n';
 	import { flightFocusReturn } from '$lib/catalog-flight';
 	import type { ImageDeployState } from '$lib/project-action';
 	import CatalogDeployForm from './CatalogDeployForm.svelte';
@@ -110,7 +110,7 @@
 </script>
 
 <Sheet.Root bind:open>
-	<RowAction label="Deploy {entry.name}" tip={IMAGE_DEPLOY_TIP} icon={Rocket} {disabled}>
+	<RowAction label={t('deploy_title', { name: entry.name })} tip={t('deploy_tip')} icon={Rocket} {disabled}>
 		{#snippet trigger(props)}
 			<Sheet.Trigger {...props}>
 				<Rocket class="size-4" />
@@ -129,8 +129,8 @@
 	>
 		{#snippet after()}<DrawerResize type="deploy" />{/snippet}
 		<Sheet.Header class="pr-12 pb-0">
-			<Sheet.Title class="break-all">{entry.spec.kind === 'job' ? 'Run' : 'Deploy'} {entry.name}</Sheet.Title>
-			<Sheet.Description>Choose a host this project can deploy to.</Sheet.Description>
+			<Sheet.Title class="break-all">{t(entry.spec.kind === 'job' ? 'deploy_title_job' : 'deploy_title', { name: entry.name })}</Sheet.Title>
+			<Sheet.Description>{t('deploy_choose_host')}</Sheet.Description>
 		</Sheet.Header>
 		<CatalogDeployForm
 			{entry}
@@ -156,7 +156,7 @@
 				: undefined}
 		>
 			{#snippet cancel()}
-				<Sheet.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={flight}>Cancel</Sheet.Close>
+				<Sheet.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={flight}>{t('common_cancel')}</Sheet.Close>
 			{/snippet}
 		</CatalogDeployForm>
 	</Sheet.Content>

@@ -1,7 +1,7 @@
 import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { CatalogEntry, EnvSet, Host, Invite, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
 import { catalogForCaller } from '$lib/catalog';
-import { COPIES_CAPPED_NOTE, COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies } from '$lib/catalog-copies';
+import { COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies } from '$lib/catalog-copies';
 import {
 	HEALTH_CHECK_LIMIT,
 	HEALTH_NEEDS_CONFIRMATION,
@@ -92,6 +92,7 @@ import {
 } from '$lib/shape';
 import { cleanDisplayName, cleanEmail, cleanName, cleanRole, isUuid } from '$lib/validate';
 import { backTo, servicesTabTarget } from '$lib/url';
+import { t } from '$lib/i18n';
 
 
 function projectId(params: { id?: string }): string {
@@ -122,6 +123,8 @@ type CopiesLoad = {
 	copiesComplete: boolean;
 	copiesOmitted: number;
 	copiesMessage: string | null;
+	/** More copies than the page reads (`COPIES_MAX_PAGES`). */
+	copiesCapped: boolean;
 	/** More container copies than `STATUS_READ_LIMIT`: the rest show an unknown state. */
 	statusCapped: boolean;
 	/** Programs that never ran on a host that can run them. */
@@ -140,6 +143,7 @@ const noCopies: CopiesLoad = {
 	copiesComplete: true,
 	copiesOmitted: 0,
 	copiesMessage: null,
+	copiesCapped: false,
 	statusCapped: false,
 	notRunning: [],
 	notRunningKnown: true,
@@ -195,7 +199,7 @@ async function readCopyRows(event: RequestEvent, projectId: string): Promise<Cop
 			cursor = page.nextCursor;
 			if (cursor == null) return { rows, omitted, complete: omitted === 0, capped: false, message: null };
 		}
-		return { rows, omitted, complete: false, capped: true, message: COPIES_CAPPED_NOTE };
+		return { rows, omitted, complete: false, capped: true, message: null };
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		return { rows: [], omitted: 0, complete: false, capped: false, message: loadFailure(err).message };
@@ -230,6 +234,7 @@ async function loadCopies(
 		copiesComplete: read.complete,
 		copiesOmitted: read.omitted,
 		copiesMessage: read.message,
+		copiesCapped: read.capped,
 		statusCapped: withState.capped,
 		notRunning: read.complete ? notRunningPairs(entries, hosts, entryHostIndex(read.rows)) : [],
 		notRunningKnown: read.complete || !entries.some((entry) => entry.kind === 'program' && entry.my_actions.includes('run')),
@@ -513,7 +518,7 @@ function shapePorts(port: string): number[] {
 }
 
 async function replaceHealthChecks(event: RequestEvent, serviceId: string, form: FormData) {
-	if (!isUuid(serviceId)) return invalid(event, 'catalog', 'That service is not valid.');
+	if (!isUuid(serviceId)) return invalid(event, 'catalog', t('copy_bad_service'));
 	const read = draftsFromForm(form);
 	if (!read.ok) return healthFieldFailure(event, serviceId, 400, read.field, read.index, read.message);
 	try {
@@ -546,7 +551,7 @@ async function replaceHealthChecks(event: RequestEvent, serviceId: string, form:
 }
 
 async function renameService(event: RequestEvent, serviceId: string, form: FormData) {
-	if (!isUuid(serviceId)) return invalid(event, 'catalog', 'That service is not valid.');
+	if (!isUuid(serviceId)) return invalid(event, 'catalog', t('copy_bad_service'));
 	const typed = formText(form, 'display_name');
 	const clearing = formText(form, 'clear') === '1';
 	let body: { display_name: string | null };
@@ -554,7 +559,7 @@ async function renameService(event: RequestEvent, serviceId: string, form: FormD
 		body = { display_name: null };
 	} else {
 		const name = cleanDisplayName(typed);
-		if (!name) return keptName(event, serviceId, typed, 400, 'Enter a display name (1–64 characters).');
+		if (!name) return keptName(event, serviceId, typed, 400, t('copy_bad_name'));
 		body = { display_name: name };
 	}
 	try {

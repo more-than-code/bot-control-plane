@@ -11,6 +11,7 @@ import type {
 } from '$lib/api-types';
 import { ENV_KEY, byteLength, isCatalogName } from '$lib/catalog';
 import { formatClock } from '$lib/format';
+import { t } from '$lib/i18n';
 
 /** Shown beside the memory field. Blank still means no limit. */
 export const SUGGESTED_MEMORY_MB = 256;
@@ -26,8 +27,6 @@ export const HEALTH_POLICY_DEFAULTS: Required<ImageHealthPolicy> = {
 	unhealthy_after_sec: 45,
 	max_actions_per_hour: 3
 };
-
-export const STILL_RUNNING = 'Still running on the host. History shows it and updates when it finishes.';
 
 const LINE_BREAK = /[\u0000\n\r]/;
 const SECRET_KEY = /password|passwd|token|secret|credential|api[_-]?key|private[_-]?key/i;
@@ -495,25 +494,14 @@ export function isDefaultHealthPolicy(policy: ImageHealthPolicy | null | undefin
 	return (Object.keys(HEALTH_POLICY_DEFAULTS) as Array<keyof ImageHealthPolicy>).every((key) => resolved[key] === HEALTH_POLICY_DEFAULTS[key]);
 }
 
-const DEPLOY_FAILURE_TEXT: Record<HealthDeployFailure, string> = {
-	rollback: 'roll back',
-	stop: 'stop the new container',
-	keep: 'keep the new container running'
-};
-
-function perHour(count: number): string {
-	return count === 1 ? 'once an hour' : `${count} times an hour`;
-}
-
 /** One sentence for the deploy dialog. */
 export function healthPolicyRule(policy: ImageHealthPolicy | null | undefined): string {
 	const resolved = resolveHealthPolicy(policy);
-	const failure = `Health rule: If this deploy fails: ${DEPLOY_FAILURE_TEXT[resolved.on_deploy_failure]}.`;
 	const after = resolved.unhealthy_after_sec;
-	let later = 'do nothing';
-	if (resolved.on_unhealthy === 'restart') later = `restart after ${after} s (up to ${perHour(resolved.max_actions_per_hour)})`;
-	else if (resolved.on_unhealthy === 'rollback') later = `roll back after ${after} s (once per deploy)`;
-	return `${failure} If it turns unhealthy later: ${later}.`;
+	let later = t('deploy_rule_nothing');
+	if (resolved.on_unhealthy === 'restart') later = t('deploy_rule_restart', { seconds: after, count: resolved.max_actions_per_hour });
+	else if (resolved.on_unhealthy === 'rollback') later = t('deploy_rule_rollback_later', { seconds: after });
+	return t('deploy_rule', { failure: t(`deploy_rule_${resolved.on_deploy_failure}`), later });
 }
 
 /** In-range pair for the preview. An incomplete or invalid pair is the agent default. */
@@ -848,7 +836,7 @@ export function imagePortText(port: { host: number | string; container: number |
 	const pair = `${port.host}:${port.container}`;
 	const access = portAccess(port);
 	if (access === 'private') return `private:${pair}`;
-	return access === 'public' ? `${pair} public` : pair;
+	return access === 'public' ? t('deploy_port_public', { ports: pair }) : pair;
 }
 
 /** One port row's choice. A value that is not a choice keeps the port on this host only. */

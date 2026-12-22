@@ -1,4 +1,5 @@
 import type { CatalogEntry, DockerCheckView, HealthCheck } from './api-types';
+import { t } from './i18n';
 import { canRenameService } from './service-label';
 import { CATALOG_TABLE_ID, tableParam } from './table';
 
@@ -25,8 +26,6 @@ export const HEALTH_CHECK_NOTE =
 	'Checks run on the host against 127.0.0.1:<port>. HTTPS and virtual hosts are not supported yet.';
 export const NO_PORTS_FOR_CHECKS =
 	"This service reports no open ports, so a TCP or HTTP check isn't possible. Ports appear when the host reports them.";
-export const DOCKER_IMAGE_DEFAULT = "Docker uses the image's own HEALTHCHECK.";
-
 export const HEALTH_FORM = {
 	protocol: 'hc_protocol',
 	port: 'hc_port',
@@ -135,8 +134,7 @@ export function formatArgv(argv: readonly string[]): string {
 
 /** Text after the command: `every 30 s, timeout 5 s, 3 retries`. */
 export function dockerCheckTimings(check: Exclude<DockerCheckView, 'image-default' | null>): string {
-	const retries = check.retries === 1 ? '1 retry' : `${check.retries} retries`;
-	return `every ${check.intervalSec} s, timeout ${check.timeoutSec} s, ${retries}`;
+	return t('copy_docker_timings', { interval: check.intervalSec, timeout: check.timeoutSec, count: check.retries });
 }
 
 /** Catalog & services tab on the current project page, searched for one entry. */

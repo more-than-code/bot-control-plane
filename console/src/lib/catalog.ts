@@ -1,35 +1,16 @@
 import type { CatalogEntry, CatalogPreview, Host } from '$lib/api-types';
+import { t } from './i18n';
 
 export const GRANT_ACTIONS = ['run', 'stop', 'restart', 'logs'] as const;
 
 /** Image entries add deploy. Program grants stay on GRANT_ACTIONS. */
 export const IMAGE_GRANT_ACTIONS = [...GRANT_ACTIONS, 'deploy'] as const;
 
-/** Hover sentence for Run on a container. The aria-label stays "Run <name>". */
-export const IMAGE_RUN_TIP = 'Starts the container already on this host.';
-
-/** Hover sentence for Deploy. The aria-label stays "Deploy <name>". */
-export const IMAGE_DEPLOY_TIP = 'Pulls the image and creates or replaces the container from this catalog entry.';
-
 /** What a catalog entry is: `program`, or an image's `spec.kind` (`service` or `job`). */
 export type CatalogKind = 'program' | 'service' | 'job';
 
 /** In sort order: Program, Service, Job. */
-export const CATALOG_KINDS: readonly { kind: CatalogKind; label: string; plural: string; tip: string }[] = [
-	{
-		kind: 'program',
-		label: 'Program',
-		plural: 'Programs',
-		tip: 'A program on the host, run as a systemd unit: Run, Stop, Restart, Logs.'
-	},
-	{
-		kind: 'service',
-		label: 'Service',
-		plural: 'Services',
-		tip: 'A long-running container: Deploy creates it from the image; it can have a health check.'
-	},
-	{ kind: 'job', label: 'Job', plural: 'Jobs', tip: 'A container that runs once to completion: Deploy runs the job.' }
-];
+export const CATALOG_KINDS: readonly CatalogKind[] = ['program', 'service', 'job'];
 
 /** `program`, `service` or `job`. A value the console does not know is returned as sent. */
 export function catalogKindOf(entry: { kind: string; spec?: unknown }): string {
@@ -41,10 +22,9 @@ export function catalogKindOf(entry: { kind: string; spec?: unknown }): string {
 /** Label, tooltip and sort rank. An unknown kind shows as returned, has no tip, and sorts last. */
 export function catalogKindInfo(entry: { kind: string; spec?: unknown }): { kind: string; label: string; tip: string; order: number } {
 	const kind = catalogKindOf(entry);
-	const order = CATALOG_KINDS.findIndex((item) => item.kind === kind);
-	if (order < 0) return { kind, label: kind, tip: '', order: CATALOG_KINDS.length };
-	const known = CATALOG_KINDS[order];
-	return { kind, label: known.label, tip: known.tip, order };
+	const known = CATALOG_KINDS.find((item) => item === kind);
+	if (known == null) return { kind, label: kind, tip: '', order: CATALOG_KINDS.length };
+	return { kind, label: t(`catalog_kind_${known}`), tip: t(`catalog_tip_${known}`), order: CATALOG_KINDS.indexOf(known) };
 }
 
 /** Catalog column key (and `catalog.sort` value) for Last deployed. */
@@ -61,7 +41,9 @@ export function lastDeployedValue(entry: { last_deployed_at?: string | null }): 
 }
 
 /** Header filter options for the catalog Kind column. */
-export const CATALOG_KIND_OPTIONS = CATALOG_KINDS.map((item) => ({ value: item.kind, label: item.plural }));
+export function catalogKindOptions(): { value: CatalogKind; label: string }[] {
+	return CATALOG_KINDS.map((kind) => ({ value: kind, label: t(`catalog_kinds_${kind}`) }));
+}
 
 export const CATALOG_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
@@ -106,19 +88,12 @@ export function isCatalogHost(host: Pick<Host, 'access_level'>): boolean {
 
 /** Why this host cannot run the entry. Null means the host can be chosen. */
 export function hostBlockReason(host: Pick<Host, 'programs'>, runAs: string, shell: boolean): string | null {
-	if (host.programs == null) return 'This host does not allow programs.';
-	if (!host.programs.enabled) return 'Programs are disabled on this host.';
-	if (runAs !== '' && !host.programs.run_as.includes(runAs)) return `This host does not allow run as ${runAs}.`;
-	if (shell && !host.programs.allow_shell) return 'This host does not allow a shell.';
+	if (host.programs == null) return t('block_no_programs');
+	if (!host.programs.enabled) return t('block_programs_off');
+	if (runAs !== '' && !host.programs.run_as.includes(runAs)) return t('block_run_as', { user: runAs });
+	if (shell && !host.programs.allow_shell) return t('block_shell');
 	return null;
 }
-
-/** Block reason when a program entry uses env sets and the host's agent lacks `programs.secrets` (api-v1 v1.22). */
-export const PROGRAM_SECRETS_BLOCK = "This host's agent does not support program secrets.";
-
-/** Block reason when the host's `projects` allowlist leaves this project out (api-v1 v1.23). */
-export const PROJECT_NOT_LISTED_BLOCK =
-	"This host's allowlist does not include this project. An owner or admin of the host's org adds it on the host's Policy tab; on a host that has not turned on console_policy, the host's root adds it to `projects` in `/etc/bot-agent/runner.toml`.";
 
 /** The host's Policy tab with this project staged, for the "not listed" reason (only org owners and admins can apply it). */
 export function policyAddProjectHref(hostId: string, projectSlug: string): string {
@@ -134,10 +109,6 @@ export function programUsesSecrets(spec: { env_sets: readonly string[] | null; s
 	return spec.env_sets.length > 0 || Object.keys(spec.secret_env).length > 0;
 }
 
-/** Hover note on Start and Restart of a program that uses env sets (spec-program-secrets §3.4). */
-export const PROGRAM_SECRET_START_NOTE = 'Start sends the current env set values.';
-export const PROGRAM_SECRET_RESTART_NOTE = 'Restart reuses the values stored on the host. A changed secret takes effect at the next Start.';
-
 /** Under a program's Secret env (spec-program-secrets §3.4): where the values live and who can read them. */
 export const PROGRAM_SECRET_HELP =
 	'Env set values are written to a root-only file on the host. A process running as the same run-as account, or as root, can read them, so give a sensitive program its own account. A changed value takes effect at the next Start, not at Restart.';
@@ -148,7 +119,7 @@ export const PROGRAM_SECRET_KEYS_HELP =
 
 /** Allowlist only: false means the host's agent reported a list without this project. Unknown (null) is not blocked. */
 export function projectListedBlockReason(host: Pick<Host, 'programs'>): string | null {
-	return host.programs?.project_listed === false ? PROJECT_NOT_LISTED_BLOCK : null;
+	return host.programs?.project_listed === false ? t('block_project') : null;
 }
 
 /**
@@ -158,13 +129,13 @@ export function projectListedBlockReason(host: Pick<Host, 'programs'>): string |
 export function programRunBlockReason(host: Pick<Host, 'programs'>, usesSecrets: boolean): string | null {
 	const listed = projectListedBlockReason(host);
 	if (listed) return listed;
-	if (usesSecrets && host.programs?.secrets !== true) return PROGRAM_SECRETS_BLOCK;
+	if (usesSecrets && host.programs?.secrets !== true) return t('block_program_secrets');
 	return null;
 }
 
 /** Why this host cannot run a container. Null means the host can be chosen. */
 export function imageHostBlockReason(host: Pick<Host, 'programs'>): string | null {
-	if (host.programs == null || !host.programs.images || !host.programs.docker) return 'This host does not run containers.';
+	if (host.programs == null || !host.programs.images || !host.programs.docker) return t('block_containers');
 	return null;
 }
 
@@ -172,14 +143,14 @@ export function imageHostBlockReason(host: Pick<Host, 'programs'>): string | nul
 export function imageFilesBlockReason(host: Pick<Host, 'programs'>, hasFiles: boolean): string | null {
 	if (!hasFiles) return null;
 	if (host.programs?.files === true) return null;
-	return "This host's agent does not support files";
+	return t('block_files');
 }
 
 /** Why Deploy is refused for an entry that sets logging. An entry without it has no reason. */
 export function imageLoggingBlockReason(host: Pick<Host, 'programs'>, hasLogging: boolean): string | null {
 	if (!hasLogging) return null;
 	if (host.programs?.logging === true) return null;
-	return "This host's agent does not support log settings";
+	return t('block_logging');
 }
 
 /**
@@ -189,16 +160,11 @@ export function imageLoggingBlockReason(host: Pick<Host, 'programs'>, hasLogging
 export function imageHealthPolicyBlockReason(host: Pick<Host, 'programs'>, hasPolicy: boolean): string | null {
 	if (!hasPolicy) return null;
 	if (host.programs?.health_policy === true) return null;
-	return "This host's agent does not support health policies";
+	return t('block_health_policy');
 }
 
-/** The API's first shared-network refusal (api-v1 v1.25 item 3), with a capital T like the other block reasons. */
-export const SHARED_NETWORKS_UNSUPPORTED_BLOCK = "This host's agent does not support shared networks; upgrade it to 0.2.9";
-
-/** The API's second shared-network refusal (api-v1 v1.25 item 3). */
-export function sharedNetworkClosedBlock(name: string): string {
-	return `Shared network ${name} is not open to this project on this host`;
-}
+/** The first bot-agent version with shared networks (api-v1 v1.25 item 3). */
+const SHARED_NETWORKS_AGENT = '0.2.9';
 
 type SharedNetworkView = NonNullable<NonNullable<Host['programs']>['shared_networks']>[number];
 
@@ -218,10 +184,10 @@ function networkOpen(network: SharedNetworkView, slug: string | null): boolean {
 export function imageNetworksBlockReason(host: Pick<Host, 'programs'>, networks: readonly string[] | undefined, slug: string | null): string | null {
 	if (networks == null || networks.length === 0 || host.programs == null || imageHostBlockReason(host) != null) return null;
 	const shared = host.programs.shared_networks;
-	if (shared == null) return SHARED_NETWORKS_UNSUPPORTED_BLOCK;
+	if (shared == null) return t('block_networks', { version: SHARED_NETWORKS_AGENT });
 	for (const name of networks) {
 		const network = shared.find((item) => item.name === name);
-		if (network == null || !networkOpen(network, slug)) return sharedNetworkClosedBlock(name);
+		if (network == null || !networkOpen(network, slug)) return t('block_network_closed', { name });
 	}
 	return null;
 }
@@ -341,7 +307,7 @@ export function imageEnvHashNote(host: Pick<Host, 'programs'>, workload: 'servic
 	if (workload !== 'service') return null;
 	if (imageHostBlockReason(host) != null) return null;
 	if (host.programs?.env_hash === true) return null;
-	return "This host's agent does not apply env value changes without Force.";
+	return t('block_env_hash');
 }
 
 /** Union of run-as accounts on eligible hosts. Shell entries only use hosts that allow a shell. */

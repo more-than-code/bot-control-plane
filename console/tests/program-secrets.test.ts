@@ -5,10 +5,6 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { Host, HostPrograms } from '../src/lib/api-types.ts';
 import {
-	PROGRAM_SECRET_RESTART_NOTE,
-	PROGRAM_SECRET_START_NOTE,
-	PROGRAM_SECRETS_BLOCK,
-	PROJECT_NOT_LISTED_BLOCK,
 	policyAddProjectHref,
 	programRunBlockReason,
 	programUsesSecrets,
@@ -24,6 +20,7 @@ import CatalogEntryDialog from '../src/routes/projects/[id]/CatalogEntryDialog.s
 import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
 import CatalogRunForm from '../src/routes/projects/[id]/CatalogRunForm.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
+import { t } from '../src/lib/i18n.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import { copyRow, programCatalogEntry, renderCopies } from './copies.ts';
@@ -125,14 +122,14 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 		assert.equal(programUsesSecrets({ env_sets: ['gh'], secret_env: {} }), true);
 		assert.equal(programUsesSecrets({ env_sets: [], secret_env: { GH_TOKEN: 'gh.GH_TOKEN' } }), true);
 		assert.equal(programRunBlockReason(host(), false), null);
-		assert.equal(programRunBlockReason(host(), true), PROGRAM_SECRETS_BLOCK);
-		assert.equal(PROGRAM_SECRETS_BLOCK, "This host's agent does not support program secrets.");
+		assert.equal(programRunBlockReason(host(), true), t('block_program_secrets'));
+		assert.equal(t('block_program_secrets'), "This host's agent does not support program secrets.");
 		assert.equal(programRunBlockReason(host(policy({ secrets: true })), true), null);
 		const unlisted = host(policy({ secrets: true, project_listed: false }));
-		assert.equal(programRunBlockReason(unlisted, false), PROJECT_NOT_LISTED_BLOCK);
-		assert.equal(projectListedBlockReason(unlisted), PROJECT_NOT_LISTED_BLOCK);
+		assert.equal(programRunBlockReason(unlisted, false), t('block_project'));
+		assert.equal(projectListedBlockReason(unlisted), t('block_project'));
 		assert.equal(
-			PROJECT_NOT_LISTED_BLOCK,
+			t('block_project'),
 			"This host's allowlist does not include this project. An owner or admin of the host's org adds it on the host's Policy tab; on a host that has not turned on console_policy, the host's root adds it to `projects` in `/etc/bot-agent/runner.toml`."
 		);
 		// An older agent (list unknown) blocks nothing.
@@ -141,9 +138,9 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 	});
 
 	test('Start is blocked with the reason; Restart and Stop are not; the secret notes ride along', () => {
-		const stopped = serviceControls(ref(true), 'online', { state: 'stopped', restarts: null }, PROGRAM_SECRETS_BLOCK);
-		assert.deepEqual([stopped.stateAction, stopped.blockedReason, stopped.secrets], [null, PROGRAM_SECRETS_BLOCK, true]);
-		const running = serviceControls(ref(true), 'online', { state: 'running', restarts: 0 }, PROJECT_NOT_LISTED_BLOCK);
+		const stopped = serviceControls(ref(true), 'online', { state: 'stopped', restarts: null }, t('block_program_secrets'));
+		assert.deepEqual([stopped.stateAction, stopped.blockedReason, stopped.secrets], [null, t('block_program_secrets'), true]);
+		const running = serviceControls(ref(true), 'online', { state: 'running', restarts: 0 }, t('block_project'));
 		assert.deepEqual([running.stateAction, running.restart, running.blockedReason], ['stop', true, null]);
 		assert.equal(serviceControls(ref(false), 'online', { state: 'stopped', restarts: null }).stateAction, 'run');
 		// A "Not started" row is still listed for a host whose policy allows the program, so the reason shows.
@@ -153,11 +150,11 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 		const idle = decode(
 			render(CatalogIdleRow, { props: { entry: 'tra', entryRef: pairs[0].entry, host: pairs[0].host, id: 'idle-tra' } }).body
 		);
-		assert.equal(idle.includes(PROGRAM_SECRETS_BLOCK), true);
+		assert.equal(idle.includes(t('block_program_secrets')), true);
 		assert.match(idle, /<button[^>]*aria-label="Start tra on pi1"[^>]*aria-disabled="true"|<button[^>]*aria-disabled="true"[^>]*aria-label="Start tra on pi1"/);
 		const unlisted = { ...pairs[0].host, programs: policy({ secrets: true, project_listed: false }) };
 		const idleUnlisted = decode(render(CatalogIdleRow, { props: { entry: 'tra', entryRef: ref(false), host: unlisted, id: 'idle-tra' } }).body);
-		assert.equal(idleUnlisted.includes(PROJECT_NOT_LISTED_BLOCK), true);
+		assert.equal(idleUnlisted.includes(t('block_project')), true);
 	});
 
 	test('copy rows: Start shows the reason and is not enabled; Stop and Restart stay enabled', () => {
@@ -185,7 +182,7 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 				hosts: [{ ...host(), id: copyRow().host_id }]
 			})
 		);
-		assert.equal(stopped.includes(PROGRAM_SECRETS_BLOCK), true);
+		assert.equal(stopped.includes(t('block_program_secrets')), true);
 		assert.match(startTag(stopped), /aria-disabled="true"/);
 		// (b) A running copy on a host whose allowlist leaves the project out: Stop and Restart are not blocked.
 		const running = decode(
@@ -197,7 +194,7 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 		);
 		assert.equal(enabled(running, 'Stop tra on pi1'), true);
 		assert.equal(enabled(running, 'Restart tra on pi1'), true);
-		assert.equal(running.includes(PROJECT_NOT_LISTED_BLOCK), false);
+		assert.equal(running.includes(t('block_project')), false);
 		// Stopped there instead: Start shows the allowlist reason.
 		const stoppedUnlisted = decode(
 			renderCopies({
@@ -206,23 +203,23 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 				hosts: [{ ...host(policy({ project_listed: false })), id: copyRow().host_id }]
 			})
 		);
-		assert.equal(stoppedUnlisted.includes(PROJECT_NOT_LISTED_BLOCK), true);
+		assert.equal(stoppedUnlisted.includes(t('block_project')), true);
 		assert.match(startTag(stoppedUnlisted), /aria-disabled="true"/);
 	});
 
 	test('Start and Restart dialogs say when a changed secret takes effect', () => {
-		for (const [kind, note] of [['run', PROGRAM_SECRET_START_NOTE], ['restart', PROGRAM_SECRET_RESTART_NOTE]] as const) {
+		for (const [kind, note] of [['run', t('run_secret_start')], ['restart', t('run_secret_restart')]] as const) {
 			const html = decode(render(CatalogRunForm, { props: { kind, entryName: 'tra', hostId: HOST_ID, action: '?/catalogRun', note } }).body);
 			assert.equal(html.includes(note), true, kind);
 		}
-		assert.equal(PROGRAM_SECRET_RESTART_NOTE.includes('next Start'), true);
+		assert.equal(t('run_secret_restart').includes('next Start'), true);
 		// The tooltips are not server-rendered; ServiceRowActions passes these straight to them.
 		const stopped = serviceControls(ref(true), 'online', { state: 'stopped', restarts: null });
 		const running = serviceControls(ref(true), 'online', { state: 'running', restarts: 0 });
-		assert.equal(stateTip(stopped), PROGRAM_SECRET_START_NOTE);
-		assert.equal(startNote(stopped), PROGRAM_SECRET_START_NOTE);
+		assert.equal(stateTip(stopped), t('run_secret_start'));
+		assert.equal(startNote(stopped), t('run_secret_start'));
 		assert.equal(startNote(running), null);
-		assert.equal(restartNote(running), PROGRAM_SECRET_RESTART_NOTE);
+		assert.equal(restartNote(running), t('run_secret_restart'));
 		const plain = serviceControls(ref(false), 'online', { state: 'running', restarts: 0 });
 		assert.equal(restartNote(plain), null);
 		assert.equal(stateTip(serviceControls(ref(false), 'online', { state: 'stopped', restarts: null })), undefined);
@@ -398,8 +395,8 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 
 
 test('"not listed" points at the Policy tab with the project staged (DD gacw)', () => {
-	assert.match(PROJECT_NOT_LISTED_BLOCK, /adds it on the host's Policy tab/);
-	assert.match(PROJECT_NOT_LISTED_BLOCK, /has not turned on console_policy/);
+	assert.match(t('block_project'), /adds it on the host's Policy tab/);
+	assert.match(t('block_project'), /has not turned on console_policy/);
 	assert.equal(policyAddProjectHref('h 1', 'web'), '/hosts/h%201?tab=policy&policy.add_project=web');
 	const form = readFileSync(new URL('../src/routes/projects/[id]/CatalogDeployForm.svelte', import.meta.url), 'utf8');
 	assert.equal(form.match(/href=\{policyAddProjectHref\(/g)?.length, 2, 'the deploy and rollback reasons both link');

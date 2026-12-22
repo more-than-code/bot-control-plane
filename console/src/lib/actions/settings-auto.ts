@@ -1,6 +1,7 @@
 import { error, fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
 import type { CatalogEntry, Registry } from '$lib/api-types';
 import { ApiError, apiFetch } from '$lib/request-api';
+import { t } from '$lib/i18n';
 import { githubConnectOf } from '$lib/actions/image-actions';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
@@ -95,7 +96,7 @@ export async function catalogReadiness(event: RequestEvent) {
 	const hostId = formText(form, 'host_id');
 	const failed = (status: number, message: string) =>
 		fail(status, present(event, { scope: 'catalog' as const, readiness: null as Readiness | null, readinessMessage: message }));
-	if (!isCatalogName(entry) || (hostId !== '' && !isUuid(hostId))) return failed(400, 'That entry or host is not valid.');
+	if (!isCatalogName(entry) || (hostId !== '' && !isUuid(hostId))) return failed(400, t('ready_bad_target'));
 	const query = hostId ? `?host_id=${hostId}` : '';
 	try {
 		const readiness = parseReadiness(await apiFetch(event, `/v1/projects/${id}/catalog/${entry}/readiness${query}`));
@@ -118,7 +119,7 @@ export async function hostPolicySnippet(event: RequestEvent) {
 	const hostId = formText(form, 'host_id');
 	const failed = (status: number, message: string) =>
 		fail(status, present(event, { scope: 'catalog' as const, hostPolicy: null as HostPolicySnippet | null, hostPolicyMessage: message }));
-	if (!isCatalogName(entry) || !isUuid(hostId)) return failed(400, 'That entry or host is not valid.');
+	if (!isCatalogName(entry) || !isUuid(hostId)) return failed(400, t('ready_bad_target'));
 	try {
 		const snippet = parseHostPolicySnippet(await apiFetch(event, `/v1/projects/${id}/catalog/${entry}/host-policy-snippet?host_id=${hostId}`));
 		if (!snippet) return failed(502, UNEXPECTED);

@@ -1,10 +1,8 @@
 import type { ActionResult } from '@sveltejs/kit';
 import type { ImageLogs, ProgramLogs } from '$lib/api-types';
-import { LIVE_NOTE } from '$lib/logs-poll';
+import { t } from '$lib/i18n';
+import { LIVE_DELAY_MS } from '$lib/logs-poll';
 import type { CatalogRunState } from '$lib/project-action';
-
-export const LOGS_FAILED = 'Logs could not be loaded.';
-export const LOGS_LOADING = 'Loading logs…';
 
 /** How close to the end (in px) still counts as scrolled to the bottom. */
 const BOTTOM_SLACK_PX = 8;
@@ -32,10 +30,10 @@ export type LogsOutcome =
 /** The `catalogLogs` action answer, read from a fetch rather than `page.form`. */
 export function logsOutcome(result: ActionResult): LogsOutcome {
 	if (result.type === 'redirect') return { kind: 'redirect', location: result.location };
-	if (result.type === 'error') return { kind: 'error', message: LOGS_FAILED };
+	if (result.type === 'error') return { kind: 'error', message: t('logs_failed') };
 	const state = (result.data as { catalogAction?: CatalogRunState } | undefined)?.catalogAction;
 	if (result.type === 'success' && state?.logs) return { kind: 'logs', logs: state.logs };
-	return { kind: 'error', message: state?.message || LOGS_FAILED };
+	return { kind: 'error', message: state?.message || t('logs_failed') };
 }
 
 /**
@@ -64,13 +62,13 @@ export function sameOriginPath(location: string, origin: string): string | null 
 export function logsAnnouncement(state: { error: string | null; endNote: string | null; firstLoad: boolean }): string {
 	if (state.error) return state.error;
 	if (state.endNote) return state.endNote;
-	return state.firstLoad ? LOGS_LOADING : '';
+	return state.firstLoad ? t('logs_loading') : '';
 }
 
 /** The quiet info line under the toolbar: the Live note and the update time. Not announced. */
 export function logsInfoLine(state: { live: boolean; updated: string | null }): string {
-	const updated = state.updated ? `Updated ${state.updated}.` : '';
-	return state.live ? `${LIVE_NOTE}. ${updated}`.trim() : updated;
+	const updated = state.updated ? t('logs_updated', { time: state.updated }) : '';
+	return state.live ? `${t('logs_live_note', { seconds: LIVE_DELAY_MS / 1000 })} ${updated}`.trim() : updated;
 }
 
 /** The Logs drawer's open state when its `initialOpen` request is read: a request opens it, nothing closes it. */

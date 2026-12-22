@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { DockerCheckView } from '$lib/api-types';
-	import { DOCKER_IMAGE_DEFAULT, catalogEntryHref, dockerCheckTimings, formatArgv } from '$lib/health-checks';
+	import { t, textParts } from '$lib/i18n';
+	import { catalogEntryHref, dockerCheckTimings, formatArgv } from '$lib/health-checks';
 
 	let {
 		dockerCheck = null,
@@ -19,11 +20,10 @@
 {#if dockerCheck != null || catalogEntry}
 <div class="grid gap-1 text-sm">
 	{#if dockerCheck === 'image-default'}
-		<p>{DOCKER_IMAGE_DEFAULT}</p>
+		<p>{t('copy_docker_default')}</p>
 	{:else if dockerCheck != null}
 		<p>
-			Docker runs (from the catalog entry): <code class="font-mono break-all">{formatArgv(dockerCheck.test)}</code>
-			<span class="whitespace-nowrap">{dockerCheckTimings(dockerCheck)}</span>
+			{#each textParts('copy_docker_runs') as part, index (index)}{#if part.name === 'command'}<code class="font-mono break-all">{formatArgv(dockerCheck.test)}</code>{:else if part.name === 'timings'}<span class="whitespace-nowrap">{dockerCheckTimings(dockerCheck)}</span>{:else}{part.text}{/if}{/each}
 		</p>
 	{/if}
 	{#if catalogEntry}
@@ -33,9 +33,9 @@
 				href={catalogEntryHref(catalogEntry)}
 				data-sveltekit-preload-data="off"
 				onclick={() => onNavigate?.()}
-				>Edit the Docker health check</a
+				>{t('copy_docker_edit')}</a
 			>
-			<span class="text-muted-foreground">Changes apply on the next deploy.</span>
+			<span class="text-muted-foreground">{t('copy_docker_next')}</span>
 		</p>
 	{/if}
 </div>

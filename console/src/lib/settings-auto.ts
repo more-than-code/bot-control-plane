@@ -4,6 +4,8 @@
  * ever passes through here: the API answers carry names, statuses and fixed texts only.
  */
 
+import { t } from './i18n';
+
 export const IMAGE_ACCESSES = ['public', 'private_ok', 'private_no_login', 'login_failed', 'not_found', 'unknown'] as const;
 export type ImageAccess = (typeof IMAGE_ACCESSES)[number];
 export const IMAGE_LOGINS = ['none', 'manual', 'github'] as const;
@@ -209,48 +211,29 @@ export function parseReadiness(value: unknown): Readiness | null {
 	return { ready: v.ready, checks };
 }
 
-const CHECK_LABELS: Record<ReadyCheckName, string> = {
-	env_sets: 'Env sets',
-	env_values: 'Env values',
-	env_refs: 'Env references',
-	files: 'Files',
-	registry: 'Registry',
-	host_access: 'Host access',
-	host_online: 'Host online',
-	host_images: 'Containers',
-	host_policy: 'Host policy',
-	networks: 'Shared networks',
-	/** api-v1 v1.33 item 5: a client ID and its secret come from different places. Advisory (`warn`). */
-	env_pairs: 'Env pairs',
-	/** api-v1 v1.35 item 4: the entry's public addresses (domain, published port, the host's edge). Advisory (`warn`). */
-	routes: 'Public addresses',
-	/** api-v1 v1.72: the host's projects allowlist in runner.toml. */
-	host_projects: 'Host projects'
-};
-
 export function checkLabel(name: ReadyCheckName): string {
-	return CHECK_LABELS[name];
+	return t(`ready_${name}`);
 }
 
 /** The badge word for a status. */
 export function statusWord(status: ReadyStatus): string {
 	switch (status) {
 		case 'ok':
-			return 'OK';
+			return t('ready_ok');
 		case 'missing':
-			return 'Missing';
+			return t('ready_missing');
 		case 'warn':
-			return 'Check';
+			return t('ready_warn');
 		default:
-			return 'Unknown';
+			return t('ready_unknown');
 	}
 }
 
 /** The readiness summary line. */
 export function readinessSummary(r: Readiness): string {
 	const missing = r.checks.filter((c) => c.status === 'missing').length;
-	if (r.ready) return 'Ready as far as Deploybot can check. Deploy still runs its own checks.';
-	return `${missing} item${missing === 1 ? '' : 's'} missing. You can still deploy; the deploy may be refused.`;
+	if (r.ready) return t('ready_summary_ok');
+	return t('ready_summary_missing', { count: missing });
 }
 
 /**
@@ -264,27 +247,27 @@ export function privateFixEntry(fix: ReadinessFix): string | null {
 
 /** The label of a fix's button or link, or null for none. */
 export function fixLabel(fix: ReadinessFix): string | null {
-	if (privateFixEntry(fix) != null) return 'Open entry secrets';
+	if (privateFixEntry(fix) != null) return t('ready_fix_entry_secrets');
 	switch (fix.action) {
 		case 'connect_github':
-			return 'Connect GitHub';
+			return t('ready_fix_connect_github');
 		case 'add_registry_login':
-			return 'Add registry login';
+			return t('ready_fix_registry_login');
 		case 'fill_value':
-			return 'Fill value';
+			return t('ready_fix_value');
 		case 'create_env_set':
-			return 'Add env set';
+			return t('ready_fix_env_set');
 		case 'add_file':
-			return 'Add file';
+			return t('ready_fix_file');
 		case 'grant_deploy_access':
-			return 'Grant access';
+			return t('ready_fix_access');
 		case 'host_policy_snippet':
 		case 'allow_project':
-			return 'Allow on host';
+			return t('ready_fix_policy');
 		case 'github_org_access':
-			return 'Grant on GitHub';
+			return t('ready_fix_github_org');
 		case 'upgrade_agent':
-			return 'Upgrade bot-agent';
+			return t('ready_fix_agent');
 		default:
 			return null;
 	}
@@ -483,23 +466,23 @@ export type FixRights = { canAdmin: boolean; canOrgAdmin: boolean; githubConnect
 export function fixAsk(fix: ReadinessFix, rights: FixRights): string | null {
 	switch (fix.action) {
 		case 'connect_github':
-			return rights.canAdmin ? null : 'Ask an admin to connect GitHub.';
+			return rights.canAdmin ? null : t('ready_ask_connect_github');
 		case 'add_registry_login':
-			return rights.canAdmin ? null : 'Ask an admin to add the registry login.';
+			return rights.canAdmin ? null : t('ready_ask_registry_login');
 		case 'fill_value':
-			return rights.canAdmin ? null : 'Ask an admin to fill the value.';
+			return rights.canAdmin ? null : t('ready_ask_value');
 		case 'create_env_set':
-			return rights.canAdmin ? null : 'Ask an admin to add the env set.';
+			return rights.canAdmin ? null : t('ready_ask_env_set');
 		case 'add_file':
-			return rights.canAdmin ? null : 'Ask an admin to add the file.';
+			return rights.canAdmin ? null : t('ready_ask_file');
 		case 'host_policy_snippet':
-			return rights.canAdmin ? null : 'Ask an admin for the host policy lines.';
+			return rights.canAdmin ? null : t('ready_ask_policy');
 		case 'grant_deploy_access':
-			return rights.canOrgAdmin ? null : 'Ask an org admin to grant deploy access.';
+			return rights.canOrgAdmin ? null : t('ready_ask_access');
 		case 'allow_project':
-			return rights.canOrgAdmin ? null : `Ask an org admin to allow project ${fix.project ?? 'this project'} on the host's Policy tab.`;
+			return rights.canOrgAdmin ? null : fix.project ? t('ready_ask_project', { project: fix.project }) : t('ready_ask_this_project');
 		case 'upgrade_agent':
-			return rights.canOrgAdmin ? null : 'Ask an org admin to upgrade bot-agent on the host.';
+			return rights.canOrgAdmin ? null : t('ready_ask_agent');
 		default:
 			return null;
 	}

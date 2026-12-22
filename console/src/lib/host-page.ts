@@ -12,7 +12,7 @@ import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { isOrgAdmin, roleAtLeast } from '$lib/roles';
 import { isCatalogHost, programRunBlockReason } from '$lib/catalog';
-import { STATUS_CAPPED_NOTE } from '$lib/catalog-copies';
+import { STATUS_READ_LIMIT } from '$lib/catalog-copies';
 import { isDeployed, sortHostServices, type HostServiceRow, type HostServicesTab } from '$lib/host-services';
 import { entryRef, type ServiceEntryRef } from '$lib/service-actions';
 import { withRuntime } from '$lib/service-runtime';
@@ -241,7 +241,7 @@ async function readServices(event: RequestEvent, host: Host): Promise<{ tab: Hos
 		omitted > 0 ? `${omitted} ${omitted === 1 ? 'service' : 'services'} could not be read.` : null,
 		failed > 0 ? `The catalog of ${failed} ${failed === 1 ? 'project' : 'projects'} could not be read, so those services show no state or actions.` : null,
 		orgProjects.message ? 'Some project names could not be read.' : null,
-		withState.capped ? STATUS_CAPPED_NOTE : null
+		withState.capped ? `Live state is shown for the first ${STATUS_READ_LIMIT} copies.` : null
 	].filter((note) => note != null);
 	return { tab: { rows: withState.rows, message: null, notes }, states: withState.states };
 }

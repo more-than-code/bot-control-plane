@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import { t, textLang } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -41,7 +43,7 @@
 	function take(_fields: Record<string, string>, data: Record<string, unknown>) {
 		const got = (data.hostPolicy as HostPolicySnippet | null | undefined) ?? null;
 		snippet = got;
-		message = got ? null : typeof data.hostPolicyMessage === 'string' ? data.hostPolicyMessage : 'The snippet could not be loaded.';
+		message = got ? null : typeof data.hostPolicyMessage === 'string' ? data.hostPolicyMessage : t('snippet_failed');
 	}
 </script>
 
@@ -49,37 +51,37 @@
 <Dialog.Root bind:open>
 	<Dialog.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })}>
 		<ShieldCheck class="size-4" />
-		Allow on host
+		{t('ready_fix_policy')}
 	</Dialog.Trigger>
 	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-2xl">
 		<Dialog.Header class="pr-8">
-			<Dialog.Title>Allow this image on {hostName ?? 'the host'}</Dialog.Title>
+			<Dialog.Title>{hostName ? t('snippet_title', { host: hostName }) : t('snippet_title_unnamed')}</Dialog.Title>
 			<Dialog.Description class="max-w-full min-w-0 break-words">
-				Only the host's root can change /etc/bot-agent/runner.toml. Send these lines to whoever has root on the host, over SSH or Cloud Assistant.
+				{t('snippet_help')}
 			</Dialog.Description>
 		</Dialog.Header>
 		<div class="grid min-w-0 gap-3">
 			{#if message}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice tone="error">{message}</Notice>
+					<Notice tone="error"><MessageText text={message} /></Notice>
 				</div>
 			{:else if snippet == null}
-				<p class="text-muted-foreground text-sm">Loading…</p>
+				<p class="text-muted-foreground text-sm">{t('snippet_loading')}</p>
 			{:else}
-				<p class="text-sm">Add to the lists in /etc/bot-agent/runner.toml, keeping what is there:</p>
-				<CommandBlock command={snippet.toml} label="Copy runner.toml lines" ariaLabel="runner.toml lines" />
-				<p class="text-sm">Then check the file and restart the agent, which reads it only when it starts:</p>
-				<CommandBlock command={RESTART_COMMANDS} label="Copy check and restart commands" ariaLabel="Check and restart commands" />
-				<p class="text-sm">Then press Check readiness again (the refresh icon under Readiness).</p>
-				<p class="text-sm">Or, on a host with no policy yet:</p>
-				<CommandBlock command={snippet.command} label="Copy install command" ariaLabel="Install command" />
+				<p class="text-sm">{t('snippet_add')}</p>
+				<CommandBlock command={snippet.toml} label={t('snippet_copy_lines')} ariaLabel={t('snippet_lines')} />
+				<p class="text-sm">{t('snippet_restart')}</p>
+				<CommandBlock command={RESTART_COMMANDS} label={t('snippet_copy_restart')} ariaLabel={t('snippet_restart_command')} />
+				<p class="text-sm">{t('snippet_again')}</p>
+				<p class="text-sm">{t('snippet_or_install')}</p>
+				<CommandBlock command={snippet.command} label={t('snippet_copy_install')} ariaLabel={t('snippet_install')} />
 				{#if snippet.note}
-					<p class="text-muted-foreground text-sm break-words">{snippet.note}</p>
+					<p class="text-muted-foreground text-sm break-words" lang={textLang(snippet.note)}>{snippet.note}</p>
 				{/if}
 			{/if}
 		</div>
 		<div>
-			<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Close</Dialog.Close>
+			<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('run_close')}</Dialog.Close>
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

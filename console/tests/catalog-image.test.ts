@@ -5,12 +5,10 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { CatalogEntry, EnvSet, Host, ImageDeploy, ImageEntry, ImageSpec, ProjectFile, ProjectServiceRow, Registry } from '../src/lib/api-types.ts';
-import { IMAGE_DEPLOY_TIP, IMAGE_RUN_TIP } from '../src/lib/catalog.ts';
 import { formatBytes, formatWhen } from '../src/lib/format.ts';
 import { clearSecretField, settleFileSave } from '../src/lib/secret-field.ts';
 import {
 	IMAGE_ACTION_WAIT_MS,
-	STILL_RUNNING,
 	acceptHostHistory,
 	applyDockerPaste,
 	applyHistoryResponse,
@@ -58,6 +56,7 @@ import {
 	settleImageAuxLoad,
 	settleImageForm
 } from '../src/lib/dialog-open.ts';
+import { t } from '../src/lib/i18n.ts';
 import { parse } from 'svelte/compiler';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { assertDrawerForm } from './drawer-assert.ts';
@@ -915,7 +914,7 @@ describe('catalog images', { concurrency: false }, () => {
 		// Still running reloads History (spec-deploy-stuck §2.3); this stub aborts that read too.
 		assert.deepEqual(abort.seen, [IMAGE_ACTION_WAIT_MS, HISTORY_READ_MS]);
 		const failedDeploy = actionData(failed).imageDeploy;
-		assert.equal(failedDeploy?.message, STILL_RUNNING);
+		assert.equal(failedDeploy?.message, t('deploy_still_running'));
 		assert.equal(failedDeploy?.history, null);
 		abort.restore();
 
@@ -928,7 +927,7 @@ describe('catalog images', { concurrency: false }, () => {
 			}).event as never
 		);
 		assert.deepEqual(rollbackAbort.seen, [IMAGE_ACTION_WAIT_MS, HISTORY_READ_MS]);
-		assert.equal(actionData(rolled).imageDeploy?.message, STILL_RUNNING);
+		assert.equal(actionData(rolled).imageDeploy?.message, t('deploy_still_running'));
 		rollbackAbort.restore();
 	});
 
@@ -1498,13 +1497,13 @@ describe('catalog images', { concurrency: false }, () => {
 		const run = readFileSync(new URL('../src/routes/projects/[id]/CatalogRunDialog.svelte', import.meta.url), 'utf8');
 		const deploy = readFileSync(new URL('../src/routes/projects/[id]/CatalogDeployDialog.svelte', import.meta.url), 'utf8');
 		const actions = readFileSync(new URL('../src/lib/service-actions.ts', import.meta.url), 'utf8');
-		assert.match(actions, /state\.stateAction === 'run' && state\.entryKind === 'image'\) return IMAGE_RUN_TIP/);
+		assert.match(actions, /state\.stateAction === 'run' && state\.entryKind === 'image'\) return t\('run_image_tip'\)/);
 		assert.match(section, /tip=\{stateTip\(live\)\}/);
-		assert.match(run, /label="\{label\} \{entryName\} on \{hostName\}" \{tip\}/);
-		assert.match(deploy, /label="Deploy \{entry\.name\}" tip=\{IMAGE_DEPLOY_TIP\}/);
+		assert.match(run, /<RowAction label=\{rowLabel\} \{tip\}/);
+		assert.match(deploy, /label=\{t\('deploy_title', \{ name: entry\.name \}\)\} tip=\{t\('deploy_tip'\)\}/);
 		// The tooltip is the label then the tip: the kit RowAction's rule (product-kit web row-action).
-		assert.equal(IMAGE_RUN_TIP, 'Starts the container already on this host.');
-		assert.equal(IMAGE_DEPLOY_TIP, 'Pulls the image and creates or replaces the container from this catalog entry.');
+		assert.equal(t('run_image_tip'), 'Starts the container already on this host.');
+		assert.equal(t('deploy_tip'), 'Pulls the image and creates or replaces the container from this catalog entry.');
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=catalog`);
 		const html = render(CatalogSection, {
 			props: {
@@ -1579,8 +1578,10 @@ describe('catalog images', { concurrency: false }, () => {
 		const section = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryActions.svelte', import.meta.url), 'utf8');
 		assert.match(
 			section,
-			/entry\.kind === 'image'\s*\?\s*`Delete \$\{entry\.name\}\? Its containers keep running on their hosts\.`\s*:\s*`Delete \$\{entry\.name\}\? Running units are not stopped\.`/
+			/entry\.kind === 'image'\s*\?\s*t\('catalog_delete_image', \{ name: entry\.name \}\)\s*:\s*t\('catalog_delete_program', \{ name: entry\.name \}\)/
 		);
+		assert.equal(t('catalog_delete_image', { name: 'web' }), 'Delete web? Its containers keep running on their hosts.');
+		assert.equal(t('catalog_delete_program', { name: 'web' }), 'Delete web? Running units are not stopped.');
 	});
 
 	test('an owned container copy shows its name and the digest icon', () => {
@@ -2018,11 +2019,12 @@ describe('catalog images', { concurrency: false }, () => {
 					history: null,
 					confirmation: null,
 					confirmKind: null,
-					message: STILL_RUNNING
+					message: t('deploy_still_running'),
+					stillRunning: true
 				}
 			}
 		}).body;
-		assert.equal(stalled.includes(STILL_RUNNING), true);
+		assert.equal(stalled.includes(t('deploy_still_running')), true);
 		assert.equal(stalled.includes('>Retry<'), true);
 		assert.equal(stalled.includes('No deploys yet'), false);
 		assert.equal(stalled.includes('Loading history'), false);
@@ -2165,7 +2167,7 @@ describe('catalog images', { concurrency: false }, () => {
 			}).event as never
 		);
 		assert.deepEqual(abort.seen, [IMAGE_ACTION_WAIT_MS, HISTORY_READ_MS]);
-		assert.equal(actionData(failed).imageDeploy?.message, STILL_RUNNING);
+		assert.equal(actionData(failed).imageDeploy?.message, t('deploy_still_running'));
 		abort.restore();
 	});
 

@@ -23,7 +23,7 @@
 		type HostServiceRow,
 		type HostServicesTab
 	} from '$lib/host-services';
-	import { localConflictMessage, STILL_RUNNING } from '$lib/image-spec';
+	import { localConflictMessage } from '$lib/image-spec';
 	import type { CatalogRunState, ImageDeployState } from '$lib/project-action';
 	import { UNKNOWN_RUNTIME } from '$lib/service-actions';
 	import { healthSourceLabel } from '$lib/service-view';
@@ -99,7 +99,7 @@
 	{/each}
 	{#if removeResult?.message}
 		<div id={REMOVE_NOTICE_ID} tabindex="-1" class="focus-visible:ring-ring mb-3 max-w-full min-w-0 break-words focus-visible:ring-3">
-			<Notice tone={removeResult.message === STILL_RUNNING || removeResult.conflict ? 'info' : 'error'}>
+			<Notice tone={removeResult.stillRunning || removeResult.conflict ? 'info' : 'error'}>
 				{removeResult.name}: {localConflictMessage(removeResult.message, removeResult.conflict ?? null, zones?.current)}
 			</Notice>
 		</div>

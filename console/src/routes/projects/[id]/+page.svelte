@@ -179,6 +179,7 @@
 			copiesComplete={data.copiesComplete ?? true}
 			copiesOmitted={data.copiesOmitted ?? 0}
 			copiesMessage={data.copiesMessage ?? null}
+			copiesCapped={data.copiesCapped ?? false}
 			statusCapped={data.statusCapped ?? false}
 			notRunning={data.notRunning ?? []}
 			notRunningKnown={data.notRunningKnown ?? true}
