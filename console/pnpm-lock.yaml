@@ -262,7 +262,7 @@ packages:
 
   '@more-than-code/product-kit-web@https://github.com/more-than-code/product-kit/releases/download/web/v0.36.0/more-than-code-product-kit-web-0.36.0.tgz':
     resolution: {integrity: sha512-LgVBkOxCypWj0PyFyqu06tT1mV1qfx6hyMhxNBJP2zfLh5S39w72p7t+SG6/9pWEOjZI6KwCSIXAnYDmyq4S5g==, tarball: https://github.com/more-than-code/product-kit/releases/download/web/v0.36.0/more-than-code-product-kit-web-0.36.0.tgz}
-    version: 0.33.0
+    version: 0.36.0
     engines: {node: '>=22'}
     peerDependencies:
       '@lucide/svelte': ^1.23.0
