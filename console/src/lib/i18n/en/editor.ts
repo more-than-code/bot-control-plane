@@ -166,7 +166,7 @@ export default {
 	access_org_help: 'The {owner} organization has not granted the Deploybot GitHub app access, so Reconnect will not help. An owner of {owner} clicks Grant (a member clicks Request) next to {owner} on GitHub.',
 	access_package_account: 'The GitHub account {account} cannot see the {owner} package. Give it read access to the package on GitHub, or reconnect as an account that can.',
 	access_package: 'The connected GitHub account cannot see the {owner} package. Give it read access to the package on GitHub, or reconnect as an account that can.',
-	access_grant: 'Grant on GitHub',
+	image_access_grant: 'Grant on GitHub',
 	access_tab_blocked: 'The browser blocked the new tab. Allow pop-ups for this site, or use Settings → Registries.',
 	access_connect_failed: 'Could not start Connect GitHub.',
 

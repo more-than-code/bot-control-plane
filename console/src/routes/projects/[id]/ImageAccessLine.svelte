@@ -31,7 +31,7 @@
 	{#if line.github}
 		<!-- api-v1 v1.53: an organization has not granted the GitHub app; the fix is on GitHub, not here. -->
 		<a class="text-foreground underline underline-offset-3" href={line.github} rel="noopener noreferrer" target="_blank"
-			>{t('access_grant')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span></a
+			>{t('image_access_grant')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span></a
 		>
 	{:else if line.connect && canConnect && onConnect}
 		<Button type="button" variant="outline" size="sm" onclick={onConnect}>

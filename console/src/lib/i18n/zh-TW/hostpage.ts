@@ -14,7 +14,7 @@ export default {
 
 	hpage_agent: 'Agent',
 	hpage_system: '系統',
-	hpage_always_on: '永遠在線',
+	hpage_always_on: '永遠在線上',
 	hpage_yes: '是',
 	hpage_no: '否',
 	hpage_host_policy: '主機政策',

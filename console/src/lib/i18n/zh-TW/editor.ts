@@ -167,7 +167,7 @@ export default {
 	access_org_help: '{owner} 組織尚未向 Deploybot GitHub 應用程式授予存取權限，因此重新連結沒有用。請由 {owner} 的擁有者在 GitHub 上按 {owner} 旁的 Grant（成員按 Request）。',
 	access_package_account: 'GitHub 帳號 {account} 看不到 {owner} 的套件。請在 GitHub 上授予它該套件的讀取權限，或用有權限的帳號重新連結。',
 	access_package: '已連結的 GitHub 帳號看不到 {owner} 的套件。請在 GitHub 上授予它該套件的讀取權限，或用有權限的帳號重新連結。',
-	access_grant: '在 GitHub 上授權',
+	image_access_grant: '在 GitHub 上授權',
 	access_tab_blocked: '瀏覽器封鎖了新分頁。請允許此網站的快顯視窗，或使用「設定 → 映像檔儲存庫」。',
 	access_connect_failed: '無法開始連結 GitHub。',
 
