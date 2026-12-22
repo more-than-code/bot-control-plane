@@ -1,3 +1,4 @@
+import alerts from './zh-TW/alerts';
 import auth from './zh-TW/auth';
 import catalog from './zh-TW/catalog';
 import checks from './zh-TW/checks';
@@ -12,4 +13,4 @@ import shell from './zh-TW/shell';
 import toasts from './zh-TW/toasts';
 
 /** The Traditional Chinese texts, in the words used in Taiwan; the words are in docs/i18n-terms.md. */
-export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...rules, ...checks, ...toasts };
+export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...rules, ...checks, ...alerts, ...toasts };

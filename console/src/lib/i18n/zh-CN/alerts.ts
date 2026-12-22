@@ -1,0 +1,38 @@
+import type en from '../en/alerts';
+
+export default {
+	alert_title: '告警',
+	alert_help: '当此主机的内存或磁盘不足，或持续繁忙时，组织的所有者和管理员会收到通知。字段留空则使用默认值。',
+	alert_memory: '可用内存低于',
+	alert_disk: '磁盘使用达到或超过',
+	alert_cpu: 'CPU 使用达到或超过',
+	alert_label_percent: '{label}（%）',
+	alert_memory_help: '持续 10 分钟；使用默认值时，低于 96 MiB 也会告警；自行设置后只按百分比判断',
+	alert_disk_help: '持续 10 分钟，任一挂载点',
+	alert_cpu_help: '持续 15 分钟',
+	alert_help_range: '{help}；{min}–{max}',
+	alert_default: '默认（{value}）',
+	alert_default_percent: '默认（{value}%）',
+	alert_percent: '{value}%',
+	alert_field_invalid: '{label}：请输入 {min} 到 {max} 之间的整数，或留空使用默认值。',
+	alert_change: '{label} {from} → {to}',
+	alert_state_on: '开启',
+	alert_state_off: '关闭',
+	alert_from_link: '来自链接',
+	alert_link_change: '链接填入了以下更改：{changes}。点按“保存”之前不会保存任何内容。',
+	alert_change_separator: '；',
+	alert_link_dropped_other: '链接中有 {count} 个值无效，已忽略。',
+	alert_link_readonly: '此链接建议更改告警设置；组织的所有者或管理员可以应用。',
+	alert_saving: '正在保存…',
+	alert_no_host: '未找到。',
+
+	problem_new_other: '{count} 个新问题需要处理',
+	problem_open_bell: '打开通知',
+	problem_view: '查看',
+	problem_dismiss: '关闭',
+	problem_open_for: '已持续 {time}',
+	problem_resolved_ago: '{time}前已解决',
+	problem_minutes: '{count} 分钟',
+	problem_hours: '{count} 小时',
+	problem_days: '{count} 天'
+} satisfies Partial<Record<keyof typeof en, string>>;

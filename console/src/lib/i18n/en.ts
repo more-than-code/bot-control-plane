@@ -1,3 +1,4 @@
+import alerts from './en/alerts';
 import auth from './en/auth';
 import catalog from './en/catalog';
 import checks from './en/checks';
@@ -12,4 +13,4 @@ import shell from './en/shell';
 import toasts from './en/toasts';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
-export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...rules, ...checks, ...toasts };
+export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...rules, ...checks, ...alerts, ...toasts };

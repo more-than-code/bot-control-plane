@@ -1,3 +1,4 @@
+import alerts from './zh-CN/alerts';
 import auth from './zh-CN/auth';
 import catalog from './zh-CN/catalog';
 import checks from './zh-CN/checks';
@@ -12,4 +13,4 @@ import shell from './zh-CN/shell';
 import toasts from './zh-CN/toasts';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
-export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...rules, ...checks, ...toasts };
+export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...rules, ...checks, ...alerts, ...toasts };

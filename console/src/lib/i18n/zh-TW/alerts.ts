@@ -1,0 +1,38 @@
+import type en from '../en/alerts';
+
+export default {
+	alert_title: '警示',
+	alert_help: '當此主機的記憶體或磁碟不足，或持續忙碌時，組織的擁有者和管理員會收到通知。欄位留空則使用預設值。',
+	alert_memory: '可用記憶體低於',
+	alert_disk: '磁碟使用達到或超過',
+	alert_cpu: 'CPU 使用達到或超過',
+	alert_label_percent: '{label}（%）',
+	alert_memory_help: '持續 10 分鐘；使用預設值時，低於 96 MiB 也會發出警示；自行設定後只依百分比判斷',
+	alert_disk_help: '持續 10 分鐘，任一掛載點',
+	alert_cpu_help: '持續 15 分鐘',
+	alert_help_range: '{help}；{min}–{max}',
+	alert_default: '預設（{value}）',
+	alert_default_percent: '預設（{value}%）',
+	alert_percent: '{value}%',
+	alert_field_invalid: '{label}：請輸入 {min} 到 {max} 之間的整數，或留空使用預設值。',
+	alert_change: '{label} {from} → {to}',
+	alert_state_on: '開啟',
+	alert_state_off: '關閉',
+	alert_from_link: '來自連結',
+	alert_link_change: '連結填入了以下變更：{changes}。點按「儲存」之前不會儲存任何內容。',
+	alert_change_separator: '；',
+	alert_link_dropped_other: '連結中有 {count} 個值無效，已略過。',
+	alert_link_readonly: '此連結建議變更警示設定；組織的擁有者或管理員可以套用。',
+	alert_saving: '正在儲存…',
+	alert_no_host: '找不到。',
+
+	problem_new_other: '{count} 個新問題需要處理',
+	problem_open_bell: '開啟通知',
+	problem_view: '檢視',
+	problem_dismiss: '關閉',
+	problem_open_for: '已持續 {time}',
+	problem_resolved_ago: '{time}前已解決',
+	problem_minutes: '{count} 分鐘',
+	problem_hours: '{count} 小時',
+	problem_days: '{count} 天'
+} satisfies Partial<Record<keyof typeof en, string>>;

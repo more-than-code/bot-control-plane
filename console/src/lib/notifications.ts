@@ -54,10 +54,10 @@ export const BELL_POLL_MS = 2 * 60_000;
 
 function span(ms: number): string {
 	const minutes = Math.max(1, Math.floor(ms / 60_000));
-	if (minutes < 60) return `${minutes} min`;
+	if (minutes < 60) return t('problem_minutes', { count: minutes });
 	const hours = Math.floor(minutes / 60);
-	if (hours < 48) return `${hours} h`;
-	return `${Math.floor(hours / 24)} d`;
+	if (hours < 48) return t('problem_hours', { count: hours });
+	return t('problem_days', { count: Math.floor(hours / 24) });
 }
 
 /** A problem row's age: "open 25 min" or "resolved 3 h ago"; null for other kinds or a bad time. */
@@ -66,7 +66,7 @@ export function problemAge(item: Notification, now: number = Date.now()): string
 	const at = Date.parse(item.at);
 	if (!Number.isFinite(at) || !Number.isFinite(now)) return null;
 	const ms = Math.max(0, now - at);
-	return item.state === 'resolved' ? `resolved ${span(ms)} ago` : `open ${span(ms)}`;
+	return item.state === 'resolved' ? t('problem_resolved_ago', { time: span(ms) }) : t('problem_open_for', { time: span(ms) });
 }
 
 /** A release's day, as its CHANGELOG states it: "24 Nov". UTC, so the day never shifts in the viewer's zone. */

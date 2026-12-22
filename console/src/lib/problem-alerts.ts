@@ -12,6 +12,7 @@
 import type { Notification, NotificationList } from './api-types';
 import { visitStorage } from './catalog-open';
 import { browserLiveHub, browserPrefs, clearPref, disposeBrowserHub, LIVE_CLAIMED_KEY, type LiveEvent, type LiveHub } from './desktop-notify';
+import { t } from './i18n';
 import { browserEvery, isKey, shortHash, type KeyStore, type ToastApi } from './live-common';
 
 /** The problem keys alerted in this tab. */
@@ -84,7 +85,7 @@ export function consolePath(path: string): string {
 }
 
 export function problemSummaryText(count: number): string {
-	return count === 1 ? '1 new problem needs action' : `${count} new problems need action`;
+	return t('problem_new', { count });
 }
 
 /**
@@ -129,8 +130,8 @@ export function createProblemToaster(api: Pick<ToastApi, 'error'>, actions: Pick
 				api.error(problemSummaryText(plan.count), {
 					...base,
 					id: `bell-problems-summary-${summaries}`,
-					action: { label: 'Open the bell', onClick: () => actions.openBell() },
-					cancel: { label: 'Dismiss', onClick: () => {} }
+					action: { label: t('problem_open_bell'), onClick: () => actions.openBell() },
+					cancel: { label: t('problem_dismiss'), onClick: () => {} }
 				});
 				return;
 			}
@@ -142,13 +143,13 @@ export function createProblemToaster(api: Pick<ToastApi, 'error'>, actions: Pick
 					...base,
 					id,
 					action: {
-						label: 'View',
+						label: t('problem_view'),
 						onClick: () => {
 							showing.delete(id);
 							void actions.openProblem(item.key, item.href);
 						}
 					},
-					cancel: { label: 'Dismiss', onClick: done(id) },
+					cancel: { label: t('problem_dismiss'), onClick: done(id) },
 					onDismiss: done(id),
 					onAutoClose: done(id)
 				});
