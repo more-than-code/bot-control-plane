@@ -795,12 +795,12 @@ export async function saveRegistry(event: RequestEvent) {
 	const username = formText(form, 'username');
 	const token = formText(form, 'token');
 	const path = registryPath(id, host);
-	if (!path) return settingsFailure(event, 400, 'Enter a registry host, such as ghcr.io.', 'token');
+	if (!path) return settingsFailure(event, 400, t('registry_bad_host'), 'token');
 	if (username.length === 0 || username.length > 255 || /[\u0000\n\r]/.test(username)) {
-		return settingsFailure(event, 400, 'Enter a username.', 'token');
+		return settingsFailure(event, 400, t('registry_bad_username'), 'token');
 	}
 	if (token.length === 0 || new TextEncoder().encode(token).byteLength > 4096 || /[\u0000\n\r]/.test(token)) {
-		return settingsFailure(event, 400, 'Enter a token.', 'token');
+		return settingsFailure(event, 400, t('registry_bad_token'), 'token');
 	}
 	try {
 		const payload = await apiFetch(event, path, { method: 'PUT', body: JSON.stringify({ username, token }) });
@@ -817,7 +817,7 @@ export async function deleteRegistry(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const host = formText(await event.request.formData(), 'host').trim();
 	const path = registryPath(id, host);
-	if (!path) return settingsFailure(event, 400, 'That registry is not valid.');
+	if (!path) return settingsFailure(event, 400, t('registry_invalid'));
 	try {
 		const payload = await apiFetch(event, path, { method: 'DELETE' });
 		// Disconnect of a GitHub login (api-v1 v1.29 item 4): a failed revoke at GitHub is reported, not hidden.
@@ -854,9 +854,9 @@ export async function saveProjectFile(event: RequestEvent) {
 	const content = pastedText(formText(form, 'content'));
 	const secret = formText(form, 'secret') !== '0';
 	const path = filePath(id, name);
-	if (!path) return settingsFailure(event, 400, 'File names use lowercase letters, digits, dots, underscores, and hyphens.', 'file');
+	if (!path) return settingsFailure(event, 400, t('file_bad_name'), 'file');
 	if (content.length === 0 || content.includes('\0') || byteLength(content) > FILE_MAX) {
-		return settingsFailure(event, 400, 'Paste a text file of 1 to 64 KiB, with no NUL.', 'file');
+		return settingsFailure(event, 400, t('file_bad_content'), 'file');
 	}
 	try {
 		const payload = await apiFetch(event, path, { method: 'PUT', body: JSON.stringify({ content, secret }) });
@@ -873,7 +873,7 @@ export async function viewProjectFile(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const name = formText(await event.request.formData(), 'name').trim();
 	const path = filePath(id, name);
-	if (!path) return settingsFailure(event, 400, 'That file is not valid.');
+	if (!path) return settingsFailure(event, 400, t('file_invalid'));
 	try {
 		const file = parseProjectFileContent(await apiFetch(event, path));
 		if (!file) return settingsFailure(event, 502, UNEXPECTED);
@@ -889,7 +889,7 @@ export async function deleteProjectFile(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const name = formText(await event.request.formData(), 'name').trim();
 	const path = filePath(id, name);
-	if (!path) return settingsFailure(event, 400, 'That file is not valid.');
+	if (!path) return settingsFailure(event, 400, t('file_invalid'));
 	try {
 		await apiFetch(event, path, { method: 'DELETE' });
 		redirect(303, backTo(event.url));

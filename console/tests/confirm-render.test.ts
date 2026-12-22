@@ -182,13 +182,13 @@ test('Make secret confirms with the default button; Delete, Remove and Revoke st
 	assert.match(action, /\n\t\ticon: Component;/);
 	assert.match(action, /\n\t\tdestructive: boolean;/);
 	assert.match(action, /<ConfirmForm [^>]*\{destructive\}/);
-	// The Make secret row action's label is the fixed "Make secret"; key Delete is "Delete {key}".
+	// The Make secret row action's label is the same on every row; key Delete names the key.
 	const table = readFileSync(new URL('../src/routes/projects/[id]/EnvSetTable.svelte', import.meta.url), 'utf8');
 	const makeSecret = table.match(/<ConfirmAction\s+id=\{domId\('make-secret', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
-	assert.match(makeSecret, /\slabel="Make secret"\s/);
+	assert.match(makeSecret, /\slabel=\{t\('envset_make_secret'\)\}\s/);
 	assert.match(makeSecret, /\sdestructive=\{false\}\s/);
 	const keyDelete = table.match(/<ConfirmAction\s+id=\{domId\('delete', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
-	assert.match(keyDelete, /\slabel="Delete \{item\.key\}"\s/);
+	assert.match(keyDelete, /\slabel=\{t\('envset_delete_key', \{ key: item\.key \}\)\}\s/);
 	assert.match(keyDelete, /\sdestructive\s/);
 });
 

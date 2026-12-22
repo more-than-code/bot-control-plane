@@ -301,7 +301,7 @@ describe('rendered visibility (item 30)', () => {
 		}).body;
 		assert.equal(conflict.includes('Move services and leave'), true);
 		const source = readFileSync(new URL('../src/routes/projects/[id]/HostsSection.svelte', import.meta.url), 'utf8');
-		assert.match(source, /label="Move services and leave"[\s\S]*?\{ name: 'reassign', value: '1' \}/);
+		assert.match(source, /label=\{t\('phost_move'\)\}[\s\S]*?\{ name: 'reassign', value: '1' \}/);
 	});
 
 	test('org Hosts: Manage access and Revoke credential per host', () => {

@@ -14,7 +14,6 @@ import {
 	checkLabel,
 	fixHref,
 	fixLabel,
-	NETWORK_SNIPPET_NO_ACCESS,
 	networkSnippetHeading,
 	networkSnippetHosts,
 	networkSnippetProblem,
@@ -759,8 +758,7 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		}).event as never;
 		const refused = (await projectActions.networkSnippet(ev)) as { status: number; data: { networkSnippetMessage: string } };
 		assert.equal(refused.status, 404);
-		assert.equal(refused.data.networkSnippetMessage, NETWORK_SNIPPET_NO_ACCESS);
-		assert.equal(NETWORK_SNIPPET_NO_ACCESS, "This project can't deploy to that host.");
+		assert.equal(refused.data.networkSnippetMessage, "This project can't deploy to that host.");
 		globalThis.fetch = originalFetch;
 	});
 });

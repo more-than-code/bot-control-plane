@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$lib/forms';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -23,6 +25,11 @@
 		/** The dialog's Cancel button. */
 		cancel?: Snippet;
 	} = $props();
+
+	const roles = $derived([
+		{ value: 'viewer', label: t('role_viewer') },
+		{ value: 'admin', label: t('role_admin') }
+	]);
 </script>
 
 <form
@@ -41,11 +48,11 @@
 >
 	{#if error}
 		<div id="add-member-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice tone="error">{error}</Notice>
+			<Notice tone="error"><MessageText text={error} /></Notice>
 		</div>
 	{/if}
 	<Label class="grid gap-1.5" for="member-email">
-		Email
+		{t('member_email')}
 		<Input
 			id="member-email"
 			name="email"
@@ -58,19 +65,19 @@
 		/>
 	</Label>
 	<div class="grid gap-1.5">
-		<Label for="member-role">Role</Label>
-		<Select.Root type="single" name="role" value="viewer">
+		<Label for="member-role">{t('member_role')}</Label>
+		<Select.Root type="single" name="role" items={roles} value="viewer">
 			<Select.Trigger id="member-role" class="w-full sm:w-40">
 				<Select.Value />
 			</Select.Trigger>
 			<Select.Content>
-				<Select.Item value="viewer">viewer</Select.Item>
-				<Select.Item value="admin">admin</Select.Item>
+				<Select.Item value="viewer">{t('role_viewer')}</Select.Item>
+				<Select.Item value="admin">{t('role_admin')}</Select.Item>
 			</Select.Content>
 		</Select.Root>
 	</div>
 	<div class="flex flex-wrap items-center gap-2">
-		<Button type="submit">Add member</Button>
+		<Button type="submit">{t('member_add')}</Button>
 		{@render cancel?.()}
 	</div>
 </form>

@@ -93,9 +93,9 @@ export function refusalsOf(list: (AccessRefusal | null | undefined)[]): AccessRe
 /** The Refused badge's tooltip: Reconnect only when it can help. */
 export function refusedTitle(state: GitHubRefused): string {
 	const refusals = typeof state === 'object' ? state.refusals : [];
-	if (refusals.some((r) => r.reason === 'org_restricted')) return 'ghcr.io refused this login: a GitHub organization has not granted the Deploybot GitHub app access.';
-	if (refusals.some((r) => r.reason === 'no_package_access')) return 'ghcr.io refused this login: the connected GitHub account cannot see a package in the catalog.';
-	return 'ghcr.io refused this login for an image in the catalog. Reconnect GitHub.';
+	if (refusals.some((r) => r.reason === 'org_restricted')) return t('registry_refused_org');
+	if (refusals.some((r) => r.reason === 'no_package_access')) return t('registry_refused_package');
+	return t('registry_refused_reconnect');
 }
 
 /**
@@ -329,9 +329,9 @@ const IPV4_CIDR = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
  * check only; the API decides what a host accepts. Null when valid, else the message to show.
  */
 export function networkSnippetProblem(network: string, subnet: string): string | null {
-	if (!NETWORK_NAME.test(network)) return 'A shared network name starts with a lowercase letter or digit and uses up to 32 lowercase letters, digits, and hyphens.';
+	if (!NETWORK_NAME.test(network)) return t('net_bad_name');
 	const match = IPV4_CIDR.exec(subnet);
-	if (!match || !match.slice(1, 5).every((octet) => Number(octet) <= 255) || Number(match[5]) > 32) return 'Enter the subnet as an IPv4 range, such as 10.200.10.0/24.';
+	if (!match || !match.slice(1, 5).every((octet) => Number(octet) <= 255) || Number(match[5]) > 32) return t('net_bad_subnet');
 	return null;
 }
 
@@ -346,11 +346,8 @@ export function sameSnippetAsk(a: NetworkSnippetAsk | null, b: NetworkSnippetAsk
 }
 
 export function networkSnippetHeading(result: NetworkSnippetResult): string {
-	return `Add to /etc/bot-agent/runner.toml on ${result.hostName} (network ${result.network}, ${result.subnet}), keeping what is there, then restart bot-agent:`;
+	return t('net_heading', { host: result.hostName, network: result.network, subnet: result.subnet });
 }
-
-/** The snippet route's `not_found`: the project has no deploy access to the host (api-v1 v1.33 item 7). */
-export const NETWORK_SNIPPET_NO_ACCESS = "This project can't deploy to that host.";
 
 /** Hosts the snippet may be asked for: this project deploys containers there (`access_level` `deploy`). */
 export function networkSnippetHosts<H extends { id: string; name: string; access_level?: string | null }>(
@@ -362,7 +359,7 @@ export function networkSnippetHosts<H extends { id: string; name: string; access
 
 /** The Host select's trigger text: the chosen host's name (never its id), or the prompt. */
 export function snippetHostLabel(hosts: ReadonlyArray<{ id: string; name: string }>, hostId: string): string {
-	return hosts.find((host) => host.id === hostId)?.name ?? 'Choose a host';
+	return hosts.find((host) => host.id === hostId)?.name ?? t('net_pick_host');
 }
 
 /** The snippet answer: its runner.toml lines as text, or null when it is not `{"snippet": string}`. */
@@ -383,16 +380,19 @@ export function isGitHubAuthorizeUrl(value: unknown): value is string {
 	}
 }
 
-/** Notes after Connect GitHub or Disconnect, carried as a short code (never API text) in `?github=`. */
+/**
+ * Notes after Connect GitHub or Disconnect, carried as a short code (never API text) in `?github=`. `text` is a text
+ * key: page loads read this table, so the sentence is made where it is shown.
+ */
 export const GITHUB_NOTES = {
-	connected: { kind: 'success', text: 'Connected to GitHub. ghcr.io now uses that login.' },
-	expired: { kind: 'error', text: 'This GitHub sign-in expired or was already used. Start again.' },
-	scope: { kind: 'error', text: 'GitHub did not grant read:packages, so nothing was saved.' },
-	failed: { kind: 'error', text: 'GitHub sign-in failed. Try again.' },
-	forbidden: { kind: 'error', text: 'Only an owner or admin of this project can connect GitHub.' },
-	denied: { kind: 'info', text: 'GitHub sign-in was cancelled. Nothing was changed.' },
-	off: { kind: 'error', text: 'GitHub is not configured on this server.' },
-	revoke_failed: { kind: 'info', text: 'Disconnected here; also revoke Deploybot in your GitHub settings.' }
+	connected: { kind: 'success', text: 'github_note_connected' },
+	expired: { kind: 'error', text: 'github_note_expired' },
+	scope: { kind: 'error', text: 'github_note_scope' },
+	failed: { kind: 'error', text: 'github_note_failed' },
+	forbidden: { kind: 'error', text: 'github_note_forbidden' },
+	denied: { kind: 'info', text: 'github_note_denied' },
+	off: { kind: 'error', text: 'github_note_off' },
+	revoke_failed: { kind: 'info', text: 'github_note_revoke_failed' }
 } as const;
 export type GitHubNoteCode = keyof typeof GITHUB_NOTES;
 
@@ -451,8 +451,8 @@ export function registryUsers(catalog: readonly UsedByEntry[], host: string): st
  * truncated or left entries out: then an empty list is "Usage unknown", and a list may be incomplete.
  */
 export function usedByText(users: readonly string[], known = true): string {
-	if (users.length === 0) return known ? 'Not used by any entry' : 'Usage unknown';
-	return `Used by ${users.join(', ')}${known ? '' : ' (the list may be incomplete)'}`;
+	if (users.length === 0) return known ? t('used_by_none') : t('used_by_unknown');
+	return t(known ? 'used_by' : 'used_by_incomplete', { entries: users.join(t('common_list_separator')) });
 }
 
 /** Who may act on a fix: project admins for the Settings fixes, org admins for host access. */

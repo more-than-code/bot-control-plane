@@ -240,7 +240,7 @@ describe('org routes', { concurrency: false }, () => {
 
 	test('no Catalog approvals UI is left, and project delete keeps hosts in the org', () => {
 		const settings = readFileSync(new URL('../src/routes/projects/[id]/SettingsSection.svelte', import.meta.url), 'utf8');
-		assert.equal(settings.includes('Hosts stay in the organization.'), true);
+		assert.equal(settings.includes("t('psettings_hosts_stay')"), true);
 		assert.equal(settings.includes('host credentials'), false);
 		const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((file) => /\.(ts|svelte)$/.test(file));
 		for (const file of files) {

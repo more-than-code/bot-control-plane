@@ -8,10 +8,11 @@ import editor from './en/editor';
 import enroll from './en/enroll';
 import envsets from './en/envsets';
 import hosts from './en/hosts';
+import project from './en/project';
 import readiness from './en/readiness';
 import rules from './en/rules';
 import shell from './en/shell';
 import toasts from './en/toasts';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
-export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...project, ...rules, ...checks, ...alerts, ...toasts };

@@ -9,7 +9,8 @@ import { agentUpdateTooltip, upgradeLine, upgradeOutcomeText } from '../src/lib/
 import { formatAgo, formatPercent, formatProcessMemory, formatUptime, formatWhen } from '../src/lib/format.ts';
 import { outcomeText } from '../src/lib/deploy-log.ts';
 import { runtimeDetail } from '../src/lib/service-actions.ts';
-import { parseReadiness } from '../src/lib/settings-auto.ts';
+import { networkSnippetHeading, networkSnippetProblem, parseReadiness, usedByText } from '../src/lib/settings-auto.ts';
+import { refusedTabNote } from '../src/lib/tab-refused.ts';
 import { validateHealthChecks, blankCheck } from '../src/lib/health-checks.ts';
 import { routesFromDrafts, blankRouteDraft } from '../src/lib/edge-routes.ts';
 import { dotenvWarnings } from '../src/lib/env-lint.ts';
@@ -41,6 +42,9 @@ import { addErrorText, addFailed, initialAddDraft } from '../src/routes/projects
 import CatalogEntryForm from '../src/routes/projects/[id]/CatalogEntryForm.svelte';
 import CatalogImageForm from '../src/routes/projects/[id]/CatalogImageForm.svelte';
 import CatalogPermissionsForm from '../src/routes/projects/[id]/CatalogPermissionsForm.svelte';
+import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
+import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
+import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
@@ -348,5 +352,46 @@ describe('env sets and secret values, in both Chinese scripts', () => {
 		assert.equal(addErrorText(addFailed(draft, 'The API is unavailable.')), 'API 不可用。（请重新粘贴该值）');
 		await i18n.setLocale('zh-TW');
 		assert.match(addErrorText(addFailed(draft, 'key A is reserved')), /^key A is reserved（請重新貼上這個值）$/);
+	});
+});
+
+describe('the project page\'s members, hosts and settings, in both Chinese scripts', () => {
+	const PROJECT = { id: 'p1', name: 'Web', slug: 'web', role: 'owner', via: 'member', org_id: 'o1', created_at: '2026-12-22T09:00:00Z' };
+	const member = (id: string, role: string) => ({ user_id: id, name: id, email: `${id}@example.com`, role, created_at: '2026-12-22T09:00:00Z' });
+	const invite = (id: string, extra: object) => ({ id, role: 'viewer', created_by: 'ada', expires_at: '2999-01-01T00:00:00Z', uses: 0, max_uses: 5, revoked_at: null, created_at: '2026-12-22T09:00:00Z', ...extra });
+
+	test('roles and invite states are words, a closed select shows them, and the forms keep the values', async () => {
+		setPageUrl('http://console.example/projects/p1?tab=members');
+		const props = { members: [member('ada', 'owner'), member('bo', 'admin')], omitted: 0, truncated: false, canAdmin: true, canOwner: true, currentUserId: 'ada', message: 'The API is unavailable.', invites: [invite('i1', {}), invite('i2', { uses: 5 }), invite('i3', { revoked_at: '2026-12-22T09:00:00Z' })] };
+		const html = () => render(MembersSection, { props: props as never }).body;
+		await i18n.setLocale('zh-CN');
+		assert.match(text(html()), /API 不可用。.*成员.*ada （你）.*所有者.*有效.*已用完.*已撤销.*转让所有权/);
+		assert.match(html(), /<button[^>]*id="member-role-bo"[^>]*>[^]*?管理员[^]*?<\/button>/);
+		assert.match(html(), /<input[^>]*name="role"[^>]*value="admin"|<input[^>]*value="admin"[^>]*name="role"/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(html()), /擁有者.*已用完.*已撤銷.*轉移擁有權/);
+	});
+
+	test('the settings cards and the project\'s hosts', async () => {
+		setPageUrl('http://console.example/projects/p1?tab=settings');
+		const registries = [{ host: 'ghcr.io', username: 'octo', source: 'github', connected_by: { name: 'Ada' }, updated_at: '2026-12-22T09:00:00Z', delete_packages: false }];
+		const files = [{ name: 'app.conf', size: 12, is_secret: false, updated_at: '2026-12-22T09:00:00Z' }];
+		const settings = () => render(SettingsSection, { props: { project: PROJECT, canOwner: true, canAdmin: true, message: null, registries, files, githubConnect: true, githubNote: 'expired' } as never }).body;
+		await i18n.setLocale('zh-CN');
+		assert.match(text(settings()), /重命名.*没有环境变量集。.*app\.conf 普通.*这次 GitHub 登录已过期或已被使用。请重新开始。.*— 已由 Ada 连接 GitHub 账户 octo ，/);
+		assert.match(text(settings()), /无法读取主机|没有向这个项目开放的共享网络/);
+		const hosts = () => render(HostsSection, { props: { hosts: [], omitted: 0, truncated: false, canAdmin: true, canOrgAdmin: true, projectId: 'p1', orgId: 'o1', message: null, hostsMessage: null } }).body;
+		assert.match(text(hosts()), /还没有主机。 ?添加主机/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(settings()), /重新命名.*沒有環境變數集。.*映像檔儲存庫/);
+	});
+
+	test('a refused tab, a used-by line and the runner.toml heading are whole sentences', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.equal(refusedTabNote('project', 'settings', 'hosts', 'Web'), '这个链接打开的是 Web 的“设置”标签页，只有项目的管理员，以及所属组织的所有者和管理员可以使用。请把链接发给他们。');
+		assert.equal(usedByText(['api', 'web'], false), '使用它的条目：api、web（列表可能不完整）');
+		assert.equal(networkSnippetProblem('dd', 'x'), '请以 IPv4 网段的形式输入子网，例如 10.200.10.0/24。');
+		await i18n.setLocale('zh-TW');
+		assert.match(networkSnippetHeading({ hostName: 'pi3', network: 'dd', subnet: '10.0.0.0/24', snippet: 'x' }), /^在 pi3 的 .*重新啟動 bot-agent：$/);
 	});
 });

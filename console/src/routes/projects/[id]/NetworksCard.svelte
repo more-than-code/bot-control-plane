@@ -4,6 +4,7 @@
 	import type { CatalogEntry, Host } from '$lib/api-types';
 	import { imageHostBlockReason, projectNetworkRows, type ProjectNetworkRow } from '$lib/catalog';
 	import { networkSnippetHosts } from '$lib/settings-auto';
+	import { t } from '$lib/i18n';
 	import { tableUrl } from '$lib/table-url';
 	import NetworkSnippetDialog from './NetworkSnippetDialog.svelte';
 
@@ -33,20 +34,20 @@
 	// Only hosts this project deploys to (`access_level` `deploy`): the API answers not_found for any other.
 	const snippetHosts = $derived(networkSnippetHosts(hosts, (host) => imageHostBlockReason(host) == null));
 
-	const columns: Column<ProjectNetworkRow>[] = [
-		{ key: 'host', label: 'Host', value: (row) => row.host, class: 'whitespace-normal break-words' },
-		{ key: 'name', label: 'Network', value: (row) => row.name, class: 'whitespace-normal break-all' },
-		{ key: 'subnet', label: 'Subnet', value: (row) => row.subnet },
+	const columns = $derived<Column<ProjectNetworkRow>[]>([
+		{ key: 'host', label: t('catalog_host'), value: (row) => row.host, class: 'whitespace-normal break-words' },
+		{ key: 'name', label: t('net_network'), value: (row) => row.name, class: 'whitespace-normal break-all' },
+		{ key: 'subnet', label: t('net_subnet'), value: (row) => row.subnet },
 		// "None" rather than blank: a stacked phone row leaves a blank field out, and the wide table says None.
-		{ key: 'entries', label: 'Entries', value: (row) => row.entries.join(', ') || 'None', class: 'whitespace-normal break-words' }
-	];
+		{ key: 'entries', label: t('net_entries'), value: (row) => row.entries.join(t('common_list_separator')) || t('net_no_entries'), class: 'whitespace-normal break-words' }
+	]);
 	const table = tableUrl('networks');
 </script>
 
 <Card.Root id="networks" class="mt-4">
 	<Card.Header class="max-sm:has-data-[slot=card-action]:grid-cols-1">
-		<Card.Title id="networks-heading">Networks</Card.Title>
-		<Card.Description>Shared networks the hosts' root opened to this project. Entries on the same network reach each other by container name.</Card.Description>
+		<Card.Title id="networks-heading">{t('net_title')}</Card.Title>
+		<Card.Description>{t('net_about')}</Card.Description>
 		{#if snippetHosts.length > 0}
 			<Card.Action class="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start">
 				<NetworkSnippetDialog action={snippetAction} hosts={snippetHosts} />
@@ -55,15 +56,15 @@
 	</Card.Header>
 	<Card.Content class="grid gap-3">
 		{#if rows.length === 0 && hostsIncomplete}
-			<p class="text-muted-foreground text-sm" data-networks-unknown>Hosts could not be read, so networks are unknown.</p>
+			<p class="text-muted-foreground text-sm" data-networks-unknown>{t('net_unknown')}</p>
 		{:else if rows.length === 0}
-			<p class="text-muted-foreground text-sm" data-networks-empty>No shared network is open to this project. Ask the host's root to add one.</p>
+			<p class="text-muted-foreground text-sm" data-networks-empty>{t('net_empty')}</p>
 		{:else}
 			<DataTable
 				{rows}
 				{columns}
-				label="Networks"
-				empty="No shared networks."
+				label={t('net_title')}
+				empty={t('net_none')}
 				rowKey={(row) => `${row.host}-${row.name}`}
 				pageSize={25}
 				bind:page={() => table.page, (next) => (table.page = next)}
@@ -76,15 +77,15 @@
 					{:else if column.key === 'subnet'}
 						<span class="font-mono">{item.subnet}</span>
 					{:else if item.entries.length > 0}
-						{item.entries.join(', ')}
+						{item.entries.join(t('common_list_separator'))}
 					{:else}
-						<span class="text-muted-foreground">None</span>
+						<span class="text-muted-foreground">{t('net_no_entries')}</span>
 					{/if}
 				{/snippet}
 			</DataTable>
 		{/if}
 		{#if hostsIncomplete && rows.length > 0}
-			<p class="text-muted-foreground text-sm">Not every host could be read, so another host may open more networks.</p>
+			<p class="text-muted-foreground text-sm">{t('net_incomplete')}</p>
 		{/if}
 	</Card.Content>
 </Card.Root>

@@ -8,10 +8,11 @@ import editor from './zh-CN/editor';
 import enroll from './zh-CN/enroll';
 import envsets from './zh-CN/envsets';
 import hosts from './zh-CN/hosts';
+import project from './zh-CN/project';
 import readiness from './zh-CN/readiness';
 import rules from './zh-CN/rules';
 import shell from './zh-CN/shell';
 import toasts from './zh-CN/toasts';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
-export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...shell, ...auth, ...enroll, ...hosts, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...project, ...rules, ...checks, ...alerts, ...toasts };

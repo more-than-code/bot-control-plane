@@ -87,7 +87,7 @@ test('an invite url is shown once and closing the dialog clears it', () => {
 	const members = readFileSync(new URL('../src/routes/projects/[id]/MembersSection.svelte', import.meta.url), 'utf8');
 	assert.match(members, /nextInviteSecret\(/);
 	assert.match(members, /\{#if shownUrl && inviteRole\}/);
-	assert.match(members, /<CopyButton value=\{shownUrl\} label="Copy invite link" \/>/);
+	assert.match(members, /<CopyButton value=\{shownUrl\} label=\{t\('invite_copy'\)\} \/>/);
 	assert.equal(members.includes('{inviteUrl}'), false);
 });
 

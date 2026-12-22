@@ -5,6 +5,8 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { envKeyLink, envLinkMissingSet } from '$lib/env-generate';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -122,7 +124,7 @@
 </script>
 
 {#snippet refusedBadge(state: GitHubRefused)}
-	<Badge variant="destructive" class="ml-1" title={refusedTitle(state)}>Refused</Badge>
+	<Badge variant="destructive" class="ml-1" title={refusedTitle(state)}>{t('registry_refused')}</Badge>
 {/snippet}
 
 <!-- api-v1 v1.53: why ghcr.io refused, when GitHub told; an organization's grant is on GitHub, not here. -->
@@ -135,7 +137,7 @@
 					{text}
 					{#if refusal.reason === 'org_restricted' && refusal.url}
 						<a class="underline underline-offset-3" href={refusal.url} rel="noopener noreferrer" target="_blank"
-							>Grant on GitHub<span class="sr-only">{' (opens in a new tab)'}</span></a
+							>{t('ready_fix_github_org')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span></a
 						>
 					{/if}
 				</p>
@@ -146,63 +148,63 @@
 
 {#if message && !settingsField && !settingsName}
 	<div id="settings-error" tabindex="-1" class="mb-4 max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-		<Notice tone="error">{message}</Notice>
+		<Notice tone="error"><MessageText text={message} /></Notice>
 	</div>
 {/if}
 {#if envSetsMessage}
-	<Notice tone="error">{envSetsMessage}</Notice>
+	<Notice tone="error"><MessageText text={envSetsMessage} /></Notice>
 {/if}
 {#if filesMessage}
-	<Notice tone="error">{filesMessage}</Notice>
+	<Notice tone="error"><MessageText text={filesMessage} /></Notice>
 {/if}
 {#if registriesMessage}
-	<Notice tone="error">{registriesMessage}</Notice>
+	<Notice tone="error"><MessageText text={registriesMessage} /></Notice>
 {/if}
 {#if canOwner}
 	<Card.Root class="mb-4">
 		<Card.Header>
-			<Card.Title>Rename</Card.Title>
+			<Card.Title>{t('psettings_rename')}</Card.Title>
 		</Card.Header>
 		<Card.Content>
 			<form method="POST" action={actionUrlFrom(page.url, 'rename')} class="grid gap-3" use:enhance>
 				<Label class="grid gap-1.5" for="project-rename">
-					Project name
+					{t('psettings_name')}
 					<Input id="project-rename" name="name" bind:value={renameDraft} required maxlength={80} autocomplete="off" />
 				</Label>
 				<div>
-					<Button type="submit">Rename project</Button>
+					<Button type="submit">{t('psettings_rename_button')}</Button>
 				</div>
 			</form>
 		</Card.Content>
 	</Card.Root>
 	<Card.Root>
 		<Card.Header>
-			<Card.Title>Delete</Card.Title>
-			<Card.Description>Hosts stay in the organization.</Card.Description>
+			<Card.Title>{t('catalog_delete')}</Card.Title>
+			<Card.Description>{t('psettings_hosts_stay')}</Card.Description>
 		</Card.Header>
 		<Card.Content>
 			<ConfirmAction
 				id="delete-project"
 				action={actionUrlFrom(page.url, 'deleteProject')}
-				label="Delete project"
-				confirmLabel="Delete project"
+				label={t('psettings_delete')}
+				confirmLabel={t('psettings_delete')}
 				icon={Trash2}
 				destructive
-				message="Delete {project.name}? Its services are marked gone and its access to hosts is removed. Hosts stay in the organization."
-				typeToConfirm={{ name: 'confirm', expected: project.name, label: `Type ${project.name} to confirm` }}
+				message={t('psettings_delete_confirm', { name: project.name })}
+				typeToConfirm={{ name: 'confirm', expected: project.name, label: t('psettings_type_name', { name: project.name }) }}
 			/>
 		</Card.Content>
 	</Card.Root>
 {:else if !canAdmin}
-	<p class="text-muted-foreground text-sm">Only the owner can change these settings.</p>
+	<p class="text-muted-foreground text-sm">{t('psettings_owner_only')}</p>
 {:else}
-	<p class="text-muted-foreground text-sm">Only the owner can rename or delete this project.</p>
+	<p class="text-muted-foreground text-sm">{t('psettings_owner_rename')}</p>
 {/if}
 {#if canAdmin}
 	<Card.Root id="env-sets" class="mt-4">
 		<Card.Header>
-			<Card.Title>Env sets</Card.Title>
-			<Card.Description>Plain values are shown. A secret shows only a short preview. A generated value is shown once.</Card.Description>
+			<Card.Title>{t('env_sets')}</Card.Title>
+			<Card.Description>{t('psettings_env_about')}</Card.Description>
 			<Card.Action>
 				<EnvSetDialog action={actionUrlFrom(page.url, 'saveEnvSet')} {message} {settingsField} onStatus={(text) => (envSetNote = text)} />
 			</Card.Action>
@@ -214,7 +216,7 @@
 				<Notice tone="error">{missingSetNote}</Notice>
 			{/if}
 			{#if sharedSets.length === 0}
-				<p class="text-muted-foreground text-sm">No env sets.</p>
+				<p class="text-muted-foreground text-sm">{t('psettings_env_none')}</p>
 			{/if}
 			{#each sharedSets as set (set.name)}
 				<div class="grid min-w-0 gap-1">
@@ -237,10 +239,10 @@
 	</Card.Root>
 	<Card.Root id="files" class="mt-4">
 		<Card.Header>
-			<Card.Title>Files</Card.Title>
-			<Card.Description>Secret files stay on the API. The paste box is never filled in.</Card.Description>
+			<Card.Title>{t('editor_files')}</Card.Title>
+			<Card.Description>{t('file_about')}</Card.Description>
 			<Card.Action>
-				<FormDialog id="add-file" label="Add file" title="Add file" description="A secret file stays on the API. Its content is not shown again." failed={settingsField === 'file' && message != null}>
+				<FormDialog id="add-file" label={t('editor_add_file')} title={t('editor_add_file')} description={t('file_add_about')} failed={settingsField === 'file' && message != null}>
 					{#snippet children(settle, cancel)}
 						<ProjectFileForm
 							action={actionUrlFrom(page.url, 'saveProjectFile')}
@@ -255,14 +257,14 @@
 		</Card.Header>
 		<Card.Content class="grid gap-4">
 			{#if files.length === 0}
-				<p class="text-muted-foreground text-sm">No files.</p>
+				<p class="text-muted-foreground text-sm">{t('file_none')}</p>
 			{/if}
 			{#each files as file (file.name)}
 				<div class="grid gap-2">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<p class="min-w-0 text-sm break-all">
 							<span class="font-mono">{file.name}</span>
-							<span class="text-muted-foreground">{file.is_secret ? 'secret' : 'plain'}</span>
+							<span class="text-muted-foreground">{file.is_secret ? t('secrets_secret') : t('secrets_plain')}</span>
 							<span class="text-muted-foreground">{formatBytes(file.size)}</span>
 							<span class="text-muted-foreground"><LocalTime iso={file.updated_at} /></span>
 						</p>
@@ -282,18 +284,18 @@
 									}}
 								>
 									<Input type="hidden" name="name" value={file.name} />
-									<Button type="submit" id={viewButtonId(file.name)} variant="outline" size="sm" aria-label="View {file.name}">View</Button>
+									<Button type="submit" id={viewButtonId(file.name)} variant="outline" size="sm" aria-label={t('file_view_row', { file: file.name })}>{t('problem_view')}</Button>
 								</form>
 							{/if}
 							<ConfirmAction
 								id="delete-file-{file.name}"
 								action={actionUrlFrom(page.url, 'deleteProjectFile')}
-								label="Delete"
-								triggerLabel="Delete file {file.name}"
-								confirmLabel="Delete"
+								label={t('catalog_delete')}
+								triggerLabel={t('file_delete_row', { file: file.name })}
+								confirmLabel={t('catalog_delete')}
 								icon={Trash2}
 								destructive
-								message="Delete file {file.name}?"
+								message={t('file_delete_confirm', { file: file.name })}
 								messageClass="max-w-full min-w-0 break-all"
 								closeOnFailure
 								hidden={[{ name: 'name', value: file.name }]}
@@ -302,13 +304,13 @@
 					</div>
 					{#if message && !settingsField && settingsName === file.name}
 						<div class="max-w-full min-w-0 break-all">
-							<Notice tone="error">{message}</Notice>
+							<Notice tone="error"><MessageText text={message} /></Notice>
 						</div>
 					{/if}
 				</div>
 			{/each}
 			{#if savedFile}
-				<Notice tone="success">Saved file {savedFile}.</Notice>
+				<Notice tone="success">{t('file_saved', { file: savedFile })}</Notice>
 			{/if}
 			{#if viewedRow && viewedFile}
 				<FileViewDialog
@@ -323,9 +325,9 @@
 	<Card.Root id="registries" class="mt-4">
 		<!-- Below sm the actions stack under the description, so the buttons never squeeze the text at 375 px. -->
 		<Card.Header class="max-sm:has-data-[slot=card-action]:grid-cols-1">
-			<Card.Title>Registries</Card.Title>
+			<Card.Title>{t('registry_title')}</Card.Title>
 			<Card.Description>
-				The token is write-only. It is not shown again.{githubConnect ? ' For ghcr.io, Connect GitHub signs in with GitHub instead of a token.' : ''}
+				{githubConnect ? t('registry_about_github') : t('registry_about')}
 			</Card.Description>
 			<Card.Action class="flex flex-wrap justify-end gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start max-sm:justify-start">
 				{#if githubConnect && !githubRow}
@@ -333,9 +335,9 @@
 				{/if}
 				<FormDialog
 					id="add-registry"
-					label="Add registry"
-					title="Add registry"
-					description="Sign-in for a private image registry, such as ghcr.io. Saving the same host again replaces it."
+					label={t('registry_add')}
+					title={t('registry_add')}
+					description={t('registry_add_about')}
 					failed={settingsField === 'token' && message != null}
 				>
 					{#snippet children(settle, cancel)}
@@ -353,14 +355,14 @@
 		<Card.Content class="grid gap-4">
 			{#if note}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice tone={note.kind}>{note.text}</Notice>
+					<Notice tone={note.kind}>{t(note.text)}</Notice>
 				</div>
 			{/if}
 			{#if savedRegistry}
-				<Notice tone="success">Saved registry {savedRegistry}.</Notice>
+				<Notice tone="success">{t('registry_saved', { registry: savedRegistry })}</Notice>
 			{/if}
 			{#if registries.length === 0}
-				<p class="text-muted-foreground text-sm">No registries.</p>
+				<p class="text-muted-foreground text-sm">{t('registry_none')}</p>
 			{/if}
 			{#each registries as row (row.host)}
 				<div class="flex flex-wrap items-center justify-between gap-2">
@@ -369,8 +371,7 @@
 						<p class="min-w-0 text-sm break-words">
 							<span class="font-mono">{row.host}</span>
 							<span class="text-muted-foreground">
-								— connected to GitHub as <span class="text-foreground font-mono">{row.username}</span>{row.connected_by?.name ? ` by ${row.connected_by.name}` : ''},
-								<LocalTime iso={row.updated_at} />
+								{#each row.connected_by?.name ? textParts('registry_connected_by', { name: row.connected_by.name }) : textParts('registry_connected') as part, index (index)}{#if part.name === 'user'}<span class="text-foreground font-mono">{row.username}</span>{:else if part.name === 'time'}<LocalTime iso={row.updated_at} />{:else}{part.text}{/if}{/each}
 							</span>
 							{#if !(githubRefused instanceof Promise)}
 								{#if githubRefused}{@render refusedBadge(githubRefused)}{/if}
@@ -389,25 +390,25 @@
 						{/if}
 						<p class="text-muted-foreground w-full min-w-0 text-xs break-words" data-delete-packages={row.delete_packages ? 'true' : 'false'}>
 							{row.delete_packages
-								? 'Can delete image versions: org owners and admins can delete unused versions from Image versions in the catalog.'
-								: 'Cannot delete image versions. Allow it to clean up stale versions from the catalog; GitHub asks you to grant delete:packages.'}
+								? t('registry_can_delete')
+								: t('registry_cannot_delete')}
 						</p>
 						<div class="flex flex-wrap items-center gap-2">
 							{#if githubConnect}
-								<GitHubConnect action={connectAction} label="reconnect" />
+								<GitHubConnect action={connectAction} kind="reconnect" />
 								{#if !row.delete_packages}
-									<GitHubConnect action={connectAction} label="allow_delete" deletePackages />
+									<GitHubConnect action={connectAction} kind="allow_delete" deletePackages />
 								{/if}
 							{/if}
 							<ConfirmAction
 								id="disconnect-registry-{row.host}"
 								action={actionUrlFrom(page.url, 'deleteRegistry')}
-								label="Disconnect"
-								triggerLabel="Disconnect GitHub from {row.host}"
-								confirmLabel="Disconnect"
+								label={t('registry_disconnect')}
+								triggerLabel={t('registry_disconnect_row', { registry: row.host })}
+								confirmLabel={t('registry_disconnect')}
 								icon={Ban}
 								destructive={false}
-								message="Disconnect GitHub? The ghcr.io login is deleted here and Deploybot's access is revoked at GitHub."
+								message={t('registry_disconnect_confirm')}
 								hidden={[{ name: 'host', value: row.host }]}
 							/>
 						</div>
@@ -416,12 +417,12 @@
 						<ConfirmAction
 							id="delete-registry-{row.host}"
 							action={actionUrlFrom(page.url, 'deleteRegistry')}
-							label="Delete"
-							triggerLabel="Delete registry {row.host}"
-							confirmLabel="Delete"
+							label={t('catalog_delete')}
+							triggerLabel={t('registry_delete_row', { registry: row.host })}
+							confirmLabel={t('catalog_delete')}
 							icon={Trash2}
 							destructive
-							message="Delete registry {row.host}?"
+							message={t('registry_delete_confirm', { registry: row.host })}
 							hidden={[{ name: 'host', value: row.host }]}
 						/>
 					{/if}

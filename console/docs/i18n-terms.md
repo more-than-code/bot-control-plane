@@ -79,6 +79,15 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | sign in, sign out | 登录、退出登录 | 登入、登出 |
 | email (address) | 邮箱 | 電子郵件 |
 | password | 密码 | 密碼 |
+| username | 用户名 | 使用者名稱 |
+| token (of a registry login) | 令牌 | 權杖 |
+| role | 角色 | 角色 |
+| invite, invite link | 邀请、邀请链接 | 邀請、邀請連結 |
+| transfer ownership | 转让所有权 | 轉移擁有權 |
+| leave (a host, an organization) | 退出 | 離開 |
+| file | 文件 | 檔案 |
+| settings | 设置 | 設定 |
+| subnet | 子网 | 子網路 |
 | link (in a mail) | 链接 | 連結 |
 
 | State | Simplified | Traditional |

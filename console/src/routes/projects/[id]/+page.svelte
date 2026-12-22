@@ -15,6 +15,9 @@
 	import HostsSection from './HostsSection.svelte';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
+	import { t } from '$lib/i18n';
+	import { roleName } from '$lib/roles';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { refusedTabNote } from '$lib/tab-refused';
 	import { replaceState } from '$app/navigation';
 	import type { Host } from '$lib/api-types';
@@ -81,12 +84,12 @@
 	const tabs = $derived(
 		data.project
 			? [
-					{ key: 'hosts', label: 'Hosts', href: `/projects/${data.project.id}?tab=hosts` },
+					{ key: 'hosts', label: t('host_list'), href: `/projects/${data.project.id}?tab=hosts` },
 					// No hover preload: the load reads container status from the hosts.
-					{ key: 'catalog', label: 'Catalog & services', href: `/projects/${data.project.id}?tab=catalog`, preload: 'off' as const },
-					{ key: 'members', label: 'Members', href: `/projects/${data.project.id}?tab=members` },
+					{ key: 'catalog', label: t('catalog_title'), href: `/projects/${data.project.id}?tab=catalog`, preload: 'off' as const },
+					{ key: 'members', label: t('perm_members'), href: `/projects/${data.project.id}?tab=members` },
 					...(data.canAdmin
-						? [{ key: 'settings', label: 'Settings', href: `/projects/${data.project.id}?tab=settings` }]
+						? [{ key: 'settings', label: t('project_settings'), href: `/projects/${data.project.id}?tab=settings` }]
 						: [])
 				]
 			: []
@@ -94,16 +97,16 @@
 </script>
 
 <svelte:head>
-	<title>{data.project ? data.project.name : 'Project'} · Deploybot</title>
+	<title>{data.project ? data.project.name : t('common_project')} · Deploybot</title>
 </svelte:head>
 
 {#if !data.project}
-	<PageHeader title="Project" />
-	<Notice tone="error">{data.message ?? 'This project is not available.'}</Notice>
+	<PageHeader title={t('common_project')} />
+	<Notice tone="error">{#if data.message}<MessageText text={data.message} />{:else}{t('project_unavailable')}{/if}</Notice>
 {:else}
 	<PageHeader
 		title={data.project.name}
-		subtitle="{data.project.slug} · your role {data.project.role}{data.project.via === 'org' ? ' (organization admin)' : ''}"
+		subtitle={t(data.project.via === 'org' ? 'project_subtitle_org' : 'project_subtitle', { slug: data.project.slug, role: roleName(data.project.role) })}
 	>
 		{#snippet actions()}
 			<RefreshButton />
@@ -134,7 +137,7 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	<Tabs label="Project sections" current={scope} items={tabs} />
+	<Tabs label={t('project_tabs')} current={scope} items={tabs} />
 	{#if refusedNote}
 		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}
