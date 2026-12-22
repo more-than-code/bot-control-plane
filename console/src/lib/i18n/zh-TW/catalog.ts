@@ -3,7 +3,7 @@ import type en from '../en/catalog';
 export default {
 	catalog_title: '目錄與服務',
 	catalog_name_column: '名稱',
-	catalog_command: '命令',
+	catalog_command: '指令',
 	catalog_services: '服務',
 	catalog_last_deployed: '上次部署',
 	catalog_never: '從未',
@@ -21,7 +21,7 @@ export default {
 	catalog_tip_service: '長時間執行的容器：部署時用映像檔建立，可以設定健康檢查。',
 	catalog_tip_job: '執行一次就結束的容器：部署就是執行這個任務。',
 	catalog_kind_help: '{label}：{tip}',
-	catalog_search: '搜尋名稱、類型、命令、主機或標籤',
+	catalog_search: '搜尋名稱、類型、指令、主機或標籤',
 	catalog_no_match: '沒有符合搜尋或篩選條件的項目。',
 	catalog_none: '目錄中沒有項目。',
 	catalog_none_on_host: '目錄中沒有項目在此主機上執行。',

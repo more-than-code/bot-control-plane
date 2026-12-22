@@ -114,15 +114,23 @@ export function projectListedBlockReason(host: Pick<Host, 'programs'>): string |
 	return host.programs?.project_listed === false ? t('block_project') : null;
 }
 
+/** The text key of a program's Start block. Page data carries the key, so the reason follows a change of language. */
+export type ProgramRunBlock = 'block_project' | 'block_program_secrets';
+
 /**
  * Why Start (Run) of a program is refused on a host its policy already allows (`hostBlockReason` is null):
  * the allowlist leaves the project out, or the entry uses env sets and the agent lacks `programs.secrets`.
  */
-export function programRunBlockReason(host: Pick<Host, 'programs'>, usesSecrets: boolean): string | null {
-	const listed = projectListedBlockReason(host);
-	if (listed) return listed;
-	if (usesSecrets && host.programs?.secrets !== true) return t('block_program_secrets');
+export function programRunBlock(host: Pick<Host, 'programs'>, usesSecrets: boolean): ProgramRunBlock | null {
+	if (host.programs?.project_listed === false) return 'block_project';
+	if (usesSecrets && host.programs?.secrets !== true) return 'block_program_secrets';
 	return null;
+}
+
+/** `programRunBlock` as text. Not for a `load`. */
+export function programRunBlockReason(host: Pick<Host, 'programs'>, usesSecrets: boolean): string | null {
+	const block = programRunBlock(host, usesSecrets);
+	return block && t(block);
 }
 
 /** Why this host cannot run a container. Null means the host can be chosen. */

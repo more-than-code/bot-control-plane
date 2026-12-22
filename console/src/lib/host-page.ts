@@ -11,7 +11,7 @@ import { ApiError, actionFailure, apiFetch, apiList, emptyList, loadFailure, loa
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { isOrgAdmin, roleAtLeast } from '$lib/roles';
-import { isCatalogHost, programRunBlockReason } from '$lib/catalog';
+import { isCatalogHost, programRunBlock, type ProgramRunBlock } from '$lib/catalog';
 import { STATUS_READ_LIMIT } from '$lib/catalog-copies';
 import { isDeployed, sortHostServices, type HostServiceRow, type HostServicesTab } from '$lib/host-services';
 import { entryRef, type ServiceEntryRef } from '$lib/service-actions';
@@ -180,12 +180,12 @@ async function readEntries(event: RequestEvent, projectId: string, rows: readonl
 	return { refs, deleted, failed: false };
 }
 
-/** `programRunBlockReason` for one project: with the host's allowlist (org admins see it), the project's slug decides. */
-function runBlockFor(host: Host, slug: string | null, entry: ServiceEntryRef | null): string | null {
+/** `programRunBlock` for one project: with the host's allowlist (org admins see it), the project's slug decides. */
+function runBlockFor(host: Host, slug: string | null, entry: ServiceEntryRef | null): ProgramRunBlock | null {
 	if (entry?.kind !== 'program') return null;
 	const programs = host.programs;
 	const listed = programs?.projects != null && slug != null ? programs.projects.includes(slug) : (programs?.project_listed ?? null);
-	return programRunBlockReason({ programs: programs && { ...programs, project_listed: listed } }, entry.secrets);
+	return programRunBlock({ programs: programs && { ...programs, project_listed: listed } }, entry.secrets);
 }
 
 /**

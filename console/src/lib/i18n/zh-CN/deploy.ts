@@ -53,7 +53,7 @@ export default {
 	deploy_flight_restart: '正在重启…',
 	deploy_flight_rollback: '正在回滚…',
 	deploy_progress: '拉取镜像，启动容器。',
-	deploy_progress_health: '拉取镜像，启动容器，然后等待它恢复正常（最多 {minutes} 分钟）。',
+	deploy_progress_health: '拉取镜像，启动容器，然后等待健康检查通过（最多 {minutes} 分钟）。',
 
 	block_row: '{host}：{reason}',
 	block_open_policy: '打开 {host} 的策略标签页',
