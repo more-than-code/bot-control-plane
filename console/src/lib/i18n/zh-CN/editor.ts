@@ -167,7 +167,7 @@ export default {
 	access_org_help: '{owner} 组织尚未向 Deploybot GitHub 应用授予访问权限，因此重新连接没有用。请由 {owner} 的所有者在 GitHub 上点击 {owner} 旁的 Grant（成员点击 Request）。',
 	access_package_account: 'GitHub 账户 {account} 看不到 {owner} 的软件包。请在 GitHub 上授予它该软件包的读取权限，或用有权限的账户重新连接。',
 	access_package: '已连接的 GitHub 账户看不到 {owner} 的软件包。请在 GitHub 上授予它该软件包的读取权限，或用有权限的账户重新连接。',
-	access_grant: '在 GitHub 上授权',
+	image_access_grant: '在 GitHub 上授权',
 	access_tab_blocked: '浏览器阻止了新标签页。请允许此网站弹出窗口，或使用“设置 → 镜像仓库”。',
 	access_connect_failed: '无法开始连接 GitHub。',
 
