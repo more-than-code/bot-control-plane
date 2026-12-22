@@ -42,6 +42,12 @@ func phrase(code string) string {
 		return "internal error"
 	case "invalid_token":
 		return "invalid token"
+	case "weak_password":
+		return "weak password"
+	case "invalid_credentials":
+		return "invalid credentials"
+	case "email_unverified":
+		return "email not confirmed"
 	case "rate_limited":
 		return "rate limited"
 	case "not_implemented":
@@ -59,13 +65,13 @@ func statusFor(code string) int {
 	switch code {
 	case "ok":
 		return http.StatusOK
-	case "bad_request", "authorization_pending", "slow_down", "expired_token", "access_denied":
+	case "bad_request", "authorization_pending", "slow_down", "expired_token", "access_denied", "weak_password":
 		return http.StatusBadRequest
-	case "unauthorized", "invalid_token":
+	case "unauthorized", "invalid_token", "invalid_credentials":
 		return http.StatusUnauthorized
 	case "rate_limited":
 		return http.StatusTooManyRequests
-	case "forbidden", "step_up_required":
+	case "forbidden", "step_up_required", "email_unverified":
 		return http.StatusForbidden
 	case "not_found":
 		return http.StatusNotFound

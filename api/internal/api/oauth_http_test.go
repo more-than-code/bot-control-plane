@@ -23,6 +23,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 const (
@@ -119,7 +120,7 @@ func (f *oauthFX) do(method, path, body, contentType, bearer string) *httptest.R
 
 func (f *oauthFX) user(t *testing.T, email string) store.User {
 	t.Helper()
-	u, err := f.mem.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), f.mem, store.GoogleSignIn{
 		Subject: email, Email: email, Name: email, At: f.clk.Now(),
 	})
 	if err != nil {

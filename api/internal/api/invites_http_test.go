@@ -21,6 +21,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 const inviteNotFoundBody = `{"code":"not_found","msg":"not found","payload":null}`
@@ -62,7 +63,7 @@ func newInviteFix(t *testing.T) *inviteFix {
 
 func (f *inviteFix) user(email, name string) store.User {
 	f.t.Helper()
-	u, err := f.mem.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), f.mem, store.GoogleSignIn{
 		Subject: email, Email: email, Name: name, At: f.now,
 	})
 	if err != nil {

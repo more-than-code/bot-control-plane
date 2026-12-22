@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 func TestInviteHashAtRest(t *testing.T) {
@@ -196,7 +197,7 @@ func inviteUser(t *testing.T, m *Mem, at time.Time, n int) store.User {
 	if n >= 0 {
 		email = "user" + strconv.Itoa(n) + "@example.com"
 	}
-	u, err := m.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), m, store.GoogleSignIn{
 		Subject: email, Email: email, Name: email, At: at,
 	})
 	if err != nil {

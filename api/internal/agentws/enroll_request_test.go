@@ -17,6 +17,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 type enrollWorld struct {
@@ -97,7 +98,7 @@ const enrollURI = "https://console.example.test/enroll"
 // via approval; a second collect is refused (agent-protocol v1.30).
 func TestEnrollRequestFlow(t *testing.T) {
 	w := newEnrollWorld(t, EnrollConfig{VerificationURI: enrollURI})
-	user, err := w.st.UpsertGoogleUser(w.ctx, store.GoogleSignIn{Subject: "enr", Email: "enr@x.test", Name: "E", At: w.now})
+	user, err := testuser.Google(w.ctx, w.st, store.GoogleSignIn{Subject: "enr", Email: "enr@x.test", Name: "E", At: w.now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestEnrollRequestFlow(t *testing.T) {
 // per-address limit (a known secret still answers past the limit).
 func TestEnrollRequestRefusals(t *testing.T) {
 	w := newEnrollWorld(t, EnrollConfig{VerificationURI: enrollURI})
-	user, err := w.st.UpsertGoogleUser(w.ctx, store.GoogleSignIn{Subject: "enr2", Email: "enr2@x.test", Name: "E", At: w.now})
+	user, err := testuser.Google(w.ctx, w.st, store.GoogleSignIn{Subject: "enr2", Email: "enr2@x.test", Name: "E", At: w.now})
 	if err != nil {
 		t.Fatal(err)
 	}

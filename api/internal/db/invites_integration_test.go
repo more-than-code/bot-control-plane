@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // assertInvites checks migration 0006: table shape, grants, both delete
@@ -607,7 +608,7 @@ func inviteCount(t *testing.T, d *DB, ctx context.Context, projectID uuid.UUID) 
 
 func inviteUser(t *testing.T, d *DB, ctx context.Context, subject string, at time.Time) store.User {
 	t.Helper()
-	u, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	u, err := testuser.Google(ctx, d, store.GoogleSignIn{
 		Subject: subject,
 		Email:   subject + "@example.com",
 		Name:    subject,
