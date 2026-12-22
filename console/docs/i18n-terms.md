@@ -87,6 +87,18 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | leave (a host, an organization) | 退出 | 離開 |
 | file | 文件 | 檔案 |
 | settings | 设置 | 設定 |
+| config file | 配置文件 | 設定檔 |
+| apply (a policy, a config file) | 应用 | 套用 |
+| staged (change) | 暂存 | 暫存 |
+| pattern (of images) | 匹配规则 | 比對規則 |
+| unit (systemd) | 单元 | 單元 |
+| snapshot, sample | 快照、采样 | 快照、取樣 |
+| reclaim (disk space) | 回收 | 回收 |
+| build cache | 构建缓存 | 建置快取 |
+| certificate | 证书 | 憑證 |
+| thread (of a process) | 线程 | 執行緒 |
+| load (of a CPU) | 负载 | 負載 |
+| uptime | 运行时间 | 運作時間 |
 | subnet | 子网 | 子網路 |
 | link (in a mail) | 链接 | 連結 |
 

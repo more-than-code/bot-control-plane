@@ -176,7 +176,7 @@ export async function setEdge(event: RequestEvent) {
 	requireUser(event);
 	const hostId = uuidParam(event.params);
 	const value = formText(await event.request.formData(), 'enabled');
-	if (value !== '1' && value !== '0') return fail(400, present(event, { edgeMessage: 'Choose on or off.' }));
+	if (value !== '1' && value !== '0') return fail(400, present(event, { edgeMessage: t('edge_bad_choice') }));
 	try {
 		await apiFetch(event, `/v1/hosts/${hostId}/edge`, { method: 'PUT', body: JSON.stringify({ enabled: value === '1' }) });
 	} catch (err) {

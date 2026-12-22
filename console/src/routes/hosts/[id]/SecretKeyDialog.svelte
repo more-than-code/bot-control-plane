@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { onMount } from 'svelte';
@@ -50,12 +51,12 @@
 		open = false;
 	}
 
-	const title = $derived(key ? `Set value for ${key}` : 'Add key');
+	const title = $derived(key ? t('hkey_set_title', { name: key }) : t('hkey_add'));
 </script>
 
 <Dialog.Root bind:open onOpenChangeComplete={(isOpen) => (isOpen ? null : (message = null))}>
 	{#if key}
-		<RowAction label="Set value {key}" icon={KeyRound}>
+		<RowAction label={t('hkey_set_row', { name: key })} icon={KeyRound}>
 			{#snippet trigger(props)}
 				<Dialog.Trigger {...props}>
 					<KeyRound class="size-4" />
@@ -63,12 +64,12 @@
 			{/snippet}
 		</RowAction>
 	{:else}
-		<Dialog.Trigger class={buttonVariants({ variant: 'outline' })}><Plus class="size-4" />Add key</Dialog.Trigger>
+		<Dialog.Trigger class={buttonVariants({ variant: 'outline' })}><Plus class="size-4" />{t('hkey_add')}</Dialog.Trigger>
 	{/if}
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>
-			<Dialog.Description>The value is staged until you Save; it is stored encrypted and never shown again.</Dialog.Description>
+			<Dialog.Description>{t('hkey_dialog_about')}</Dialog.Description>
 		</Dialog.Header>
 		<form class="grid gap-3" autocomplete="off" onsubmit={submit}>
 			{#if message}
@@ -76,7 +77,7 @@
 			{/if}
 			{#if !key}
 				<Label class="grid gap-1.5">
-					<span>Key</span>
+					<span>{t('editor_key')}</span>
 					<Input
 						type="text"
 						name="key"
@@ -89,10 +90,10 @@
 						aria-describedby="{ids}-key-hint"
 					/>
 				</Label>
-				<p id="{ids}-key-hint" class="text-muted-foreground text-sm">Upper-case letters, digits and underscores, for example API_TOKEN.</p>
+				<p id="{ids}-key-hint" class="text-muted-foreground text-sm">{t('hkey_hint')}</p>
 			{/if}
 			<Label class="grid gap-1.5">
-				<span>Value</span>
+				<span>{t('value_label')}</span>
 				<Input
 					name="value"
 					type={valueInput.type}
@@ -104,8 +105,8 @@
 				/>
 			</Label>
 			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit">Stage</Button>
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<Button type="submit">{t('hkey_stage')}</Button>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>
 	</Dialog.Content>

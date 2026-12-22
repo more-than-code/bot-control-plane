@@ -23,6 +23,15 @@ import { alertSettingsFromForm, alertsStagedFromUrl, DEFAULT_ALERT_SETTINGS } fr
 import { i18n, messageText, t, textLang, textParts } from '../src/lib/i18n.ts';
 import { problemAge } from '../src/lib/notifications.ts';
 import { problemSummaryText } from '../src/lib/problem-alerts.ts';
+import { applyOutcomeMessage, hostFileOutcomeBadge, parseSecretChanges, versionText } from '../src/lib/host-files.ts';
+import { changeLines, imagePatternProblem, joinLines, parseHostPolicy, stagedFromUrl } from '../src/lib/host-policy.ts';
+import { hostServicesSummary, sortHostServices } from '../src/lib/host-services.ts';
+import { hostPolicyLine, hostPrivateAddress, hostSharedNetworks, processColumns } from '../src/lib/host-view.ts';
+import DiskUsageCard from '../src/routes/hosts/[id]/DiskUsageCard.svelte';
+import HostEdgeSection from '../src/routes/hosts/[id]/HostEdgeSection.svelte';
+import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
+import PolicyTab from '../src/routes/hosts/[id]/PolicyTab.svelte';
+import SecretFileEditor from '../src/routes/hosts/[id]/SecretFileEditor.svelte';
 import HostAlertsSection from '../src/routes/hosts/[id]/HostAlertsSection.svelte';
 import { bellLabel, releaseDateTitle } from '../src/lib/notifications.ts';
 import { statusTooltipText } from '../src/lib/service-view.ts';
@@ -393,5 +402,76 @@ describe('the project page\'s members, hosts and settings, in both Chinese scrip
 		assert.equal(networkSnippetProblem('dd', 'x'), '请以 IPv4 网段的形式输入子网，例如 10.200.10.0/24。');
 		await i18n.setLocale('zh-TW');
 		assert.match(networkSnippetHeading({ hostName: 'pi3', network: 'dd', subnet: '10.0.0.0/24', snippet: 'x' }), /^在 pi3 的 .*重新啟動 bot-agent：$/);
+	});
+});
+
+describe('the host page, in both Chinese scripts', () => {
+	const AT = '2026-12-22T08:00:00Z';
+	const programs = { enabled: true, images: false, projects: ['web', 'api'], shared_networks: [{ name: 'dd', subnet: '10.0.0.0/24', projects: [] }], private_ports: { interface: 'tailscale0', address: '' } };
+	const host = { id: 'h1', name: 'pi3', status: 'online', last_seen_at: AT, os: 'linux', arch: 'arm64', always_on: true, access: [], programs } as never;
+
+	test('the overview: facts, charts and Docker usage', async () => {
+		setPageUrl('http://console.example/hosts/h1');
+		const upgrades = [{ id: 'u1', from: '0.2.23', to: '0.2.24', state: 'succeeded', reason: null, started_at: AT, started_by: { name: 'Ada' } }];
+		const html = () => render(OverviewTab, { props: { host, range: '1h', metrics: [], snapshot: null, upgrades } as never }).body;
+		await i18n.setLocale('zh-CN');
+		assert.equal(hostPolicyLine(host), '程序：开启，镜像：关闭，项目：web、api');
+		assert.deepEqual(hostPrivateAddress(host), { line: '无（tailscale0 没有地址）', address: null });
+		assert.deepEqual(hostSharedNetworks(host), { networks: ['dd（10.0.0.0/24）：没有项目'] });
+		assert.match(text(html()), /始终在线 是.*：0\.2\.23 → 0\.2\.24：已升级，操作人：Ada.*1 小时.*内存.*磁盘读写.*负载/);
+		const total = { count: 1, active: 1, size: 2e9, reclaimable: 1e9 };
+		const usage = { totals: { images: total, containers: total, volumes: total, build_cache: total }, images: [], volumes: [], containers: [], at: AT };
+		const card = text(render(DiskUsageCard, { props: { usage } as never }).body);
+		assert.match(card, /Docker 占用 8 GB，其中 4 GB 可以回收。检查时间：.*构建缓存.*用 docker image prune 、 docker builder prune 和 docker container prune 回收空间。/);
+		assert.deepEqual(processColumns().map((column) => column.label).slice(0, 5), ['PID', '进程', '服务', '用户', '命令']);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(html()), /永遠在線上 是.*操作者：Ada.*1 小時.*記憶體.*磁碟讀寫.*負載/);
+	});
+
+	test('the services: the load\'s order does not follow the language', async () => {
+		const row = (id: string, project: string | null, extra = {}) => ({ id, name: id, source: 'owned', project_id: `p-${id}`, project_name: project, catalog_entry: id, gone_at: null, ...extra });
+		const rows = [row('a', null), row('b', 'zeta'), row('c', 'alpha'), row('d', null, { source: 'discovered', project_id: null })] as never[];
+		const order = () => sortHostServices(rows).map((item) => item.id);
+		assert.deepEqual(order(), ['c', 'b', 'a', 'd']);
+		await i18n.setLocale('zh-CN');
+		assert.deepEqual(order(), ['c', 'b', 'a', 'd']);
+		assert.equal(hostServicesSummary(rows), '3 个服务，来自 3 个项目；另有 1 个不是由 Deploybot 部署');
+		await i18n.setLocale('zh-TW');
+		assert.equal(hostServicesSummary(rows), '3 個服務，來自 3 個專案；另有 1 個不是由 Deploybot 部署');
+	});
+
+	test('the edge and the policy: a link\'s change, the lines and the refusals', async () => {
+		setPageUrl('http://console.example/hosts/h1?tab=policy');
+		const base = { edge: false, images: ['ghcr.io/a/*'], projects: [] };
+		const change = { edge_from: false, edge_to: true, images_added: ['ghcr.io/b/*'], images_removed: [], projects_added: ['web', 'api'], projects_removed: [] };
+		await i18n.setLocale('zh-CN');
+		assert.equal(joinLines(changeLines(change, [])), '允许边缘。允许镜像 ghcr.io/b/*。只允许项目 web、api 部署到这里（此前有部署权限的项目都可以）');
+		assert.deepEqual(stagedFromUrl(new URLSearchParams('policy.edge=off&policy.add_image=ghcr.io/a/*&policy.add_project=BAD!'), base), { values: base, dropped: ['BAD!'], already: ['边缘未允许', '已允许镜像 ghcr.io/a/*'] });
+		assert.equal(imagePatternProblem('ghcr.io/a/*', base.images), '该规则已在列表中。');
+		const edge = { enabled: false, available: false, status: 'off', detail: '', routes: 2, applied_at: null, config_hash: null };
+		assert.match(text(render(HostEdgeSection, { props: { hostName: 'pi3', edge, policyHref: '?tab=policy' } as never }).body), /边缘.*关 .*关闭 2 条路由.*也可以 在上方的“主机策略”中允许边缘 。.*开启边缘/);
+		const policy = parseHostPolicy({ managed: true, policy_hash: 'a'.repeat(64), ...base, apply: { state: 'rolled_back', started_at: AT, ends_by: AT, started_by: { id: 'u', name: 'Ada' }, change, finished_at: AT } });
+		assert.ok(policy);
+		const tab = () => text(render(PolicyTab, { props: { hostName: 'pi3', tab: { policy, message: null }, online: false } as never }).body);
+		assert.match(tab(), /上次更改 .*已回滚 操作人：Ada，.*已回滚：agent 没有用新策略重新连接.*此主机可以运行的镜像.*还没有更改。/);
+		await i18n.setLocale('zh-TW');
+		assert.match(tab(), /上次變更 .*已還原 操作者：Ada，.*此主機可以執行的映像檔.*還沒有變更。/);
+	});
+
+	test('the config files: outcomes keep the host\'s token apart, and a secret file\'s keys', async () => {
+		setPageUrl('http://console.example/hosts/h1?tab=files&files.name=env');
+		const result = (outcome: string, reason: string | null = null) => ({ outcome, stage: 'health', reason, took_ms: 1 });
+		await i18n.setLocale('zh-CN');
+		assert.deepEqual(applyOutcomeMessage(3, result('rolled_back', 'not_connected')).parts, [{ text: '新文件失败（' }, { text: 'health: not_connected', mono: true }, { text: '）；已恢复之前的文件。' }]);
+		assert.deepEqual(applyOutcomeMessage(3, result('succeeded')).parts, [{ text: '已应用 v3。' }]);
+		assert.deepEqual(hostFileOutcomeBadge('rollback_failed'), { status: 'rollback_failed', text: '回滚失败' });
+		assert.equal(hostFileOutcomeBadge('something_new').text, 'something new');
+		assert.equal(versionText(null), '无');
+		assert.equal(parseSecretChanges('{"set":{"A":""}}'), 'A：请输入值。');
+		const editor = () => render(SecretFileEditor, { props: { orgId: 'o1', name: 'env', keys: [{ name: 'API_TOKEN', set: true }], latest: 2, message: 'The API is unavailable.' } }).body;
+		assert.match(text(editor()), /值会加密保存，不会显示。.*API_TOKEN.*已设置.*添加键/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(editor()), /值會加密儲存，不會顯示。.*已設定.*新增鍵/);
+		assert.deepEqual(applyOutcomeMessage(3, result('check_failed', 'bad_repo')).parts, [{ text: '檢查沒有通過該檔案：' }, { text: 'bad_repo', mono: true }]);
 	});
 });

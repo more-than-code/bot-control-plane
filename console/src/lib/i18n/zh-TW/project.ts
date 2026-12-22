@@ -148,7 +148,7 @@ export default {
 	registry_connected: '— 已連結 GitHub 帳號 {user}，{time}',
 	registry_connected_by: '— 已由 {name} 連結 GitHub 帳號 {user}，{time}',
 	registry_can_delete: '可以刪除映像檔版本：組織的擁有者和管理員可以在目錄的「映像檔版本」中刪除未使用的版本。',
-	registry_cannot_delete: '不能刪除映像檔版本。允許之後，可以從目錄中清理舊版本；GitHub 會請你授予 delete:packages 權限。',
+	registry_cannot_delete: '不能刪除映像檔版本。允許之後，可以從目錄中清理過期版本；GitHub 會請你授予 delete:packages 權限。',
 	registry_disconnect: '中斷連結',
 	registry_disconnect_row: '中斷 {registry} 與 GitHub 的連結',
 	registry_disconnect_confirm: '要中斷 GitHub 連結嗎？這裡的 ghcr.io 登入資訊會被刪除，Deploybot 在 GitHub 上的存取權限也會被撤銷。',

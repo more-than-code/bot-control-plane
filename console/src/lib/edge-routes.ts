@@ -239,20 +239,20 @@ export function domainStatusBadge(status: DomainStatus): { status: string; text:
 		case 'lapsed':
 			return { status: 'down', text: 'Lapsed' };
 		default:
-			return { status: 'asleep', text: 'Pending' };
+			return { status: 'asleep', text: t('edge_pending') };
 	}
 }
 
 export function edgeStatusBadge(status: EdgeStatus): { status: string; text: string } {
 	switch (status) {
 		case 'applied':
-			return { status: 'up', text: 'Applied' };
+			return { status: 'up', text: t('edge_applied') };
 		case 'pending':
-			return { status: 'asleep', text: 'Pending' };
+			return { status: 'asleep', text: t('edge_pending') };
 		case 'error':
-			return { status: 'down', text: 'Error' };
+			return { status: 'down', text: t('edge_error') };
 		default:
-			return { status: 'offline', text: 'Off' };
+			return { status: 'offline', text: t('edge_off') };
 	}
 }
 

@@ -106,7 +106,7 @@ describe('Disk usage card', () => {
 
 	test('org admins get the button; a result shows totals, the three lists and the reclaim note', () => {
 		setPageUrl(`http://console.example/hosts/${HOST_ID}?tab=overview&range=6h`);
-		const html = render(DiskUsageCard, { props: { disks, canCheck: true, usage } }).body;
+		const html = render(DiskUsageCard, { props: { disks, canCheck: true, usage } }).body.replace(/<!--[\s\S]*?-->/g, '');
 		assert.match(html, /action="\?tab=overview&amp;range=6h&amp;\/dockerUsage"/);
 		assert.match(html, /Check Docker usage/);
 		assert.ok(html.indexOf('Check Docker usage') < html.indexOf('>/<'), 'the button is above the mounts');

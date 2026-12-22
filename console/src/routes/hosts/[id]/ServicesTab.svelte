@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { DataTable, searchRows } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -9,12 +11,12 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import {
 		filterHostServices,
-		HOST_SERVICE_COLUMNS,
 		HOST_SERVICE_FILTERS,
 		HOST_SERVICE_SORT,
 		hostHealthStatus,
 		hostKindText,
 		hostProjectText,
+		hostServiceColumns,
 		hostServiceFilter,
 		hostServiceHref,
 		hostServiceName,
@@ -53,8 +55,9 @@
 	const zones = timeZoneSource();
 	const table = tableUrl('services', { show: '' });
 	const filter = $derived(hostServiceFilter(table.values.show));
-	const filterLabel = $derived(HOST_SERVICE_FILTERS.find((option) => option.value === filter)?.label);
-	const shown = $derived(searchRows(filterHostServices(services.rows, filter), HOST_SERVICE_COLUMNS, table.values.q));
+	const filterLabel = $derived(t(HOST_SERVICE_FILTERS.find((option) => option.value === filter)?.text ?? 'hsvc_show_all'));
+	const columns = $derived(hostServiceColumns());
+	const shown = $derived(searchRows(filterHostServices(services.rows, filter), columns, table.values.q));
 
 	/**
 	 * The last answered states and the load they came from. A reload keeps them until the new read answers, so open
@@ -73,7 +76,7 @@
 			if (!live) return;
 			states = value;
 			statesFrom = source;
-			if (Object.keys(value).length > 0) statesNote = 'Service states updated.';
+			if (Object.keys(value).length > 0) statesNote = t('catalog_states_updated');
 		};
 		Promise.resolve(source ?? {}).then(settle, () => settle({}));
 		return () => {
@@ -88,14 +91,14 @@
 	}
 </script>
 
-<h2 id="services-heading" class="mb-1 text-base font-medium">Services</h2>
+<h2 id="services-heading" class="mb-1 text-base font-medium">{t('catalog_services')}</h2>
 <p class="sr-only" role="status">{statesNote}</p>
 {#if services.message}
-	<Notice tone="error">{services.message}</Notice>
+	<Notice tone="error"><MessageText text={services.message} /></Notice>
 {:else}
 	<p class="text-muted-foreground mb-3 text-sm" data-services-summary>{hostServicesSummary(services.rows)}</p>
-	{#each services.notes as note (note)}
-		<div class="mb-3"><Notice tone="info">{note}</Notice></div>
+	{#each services.notes as note (note.text)}
+		<div class="mb-3"><Notice tone="info">{t(note.text, { count: note.count })}</Notice></div>
 	{/each}
 	{#if removeResult?.message}
 		<div id={REMOVE_NOTICE_ID} tabindex="-1" class="focus-visible:ring-ring mb-3 max-w-full min-w-0 break-words focus-visible:ring-3">
@@ -106,7 +109,7 @@
 	{/if}
 	<FilterBar
 		bind:query={() => table.values.q, (next) => (table.values.q = next)}
-		searchLabel="Search service, project, kind or port"
+		searchLabel={t('hsvc_search')}
 		count={shown.length}
 		total={services.rows.length}
 		changed={table.changed(['show'])}
@@ -115,14 +118,14 @@
 	>
 		{#snippet fields()}
 			<div class="grid min-w-0 gap-1.5 sm:w-56">
-				<Label for="services-show">Show</Label>
+				<Label for="services-show">{t('hsvc_show')}</Label>
 				<Select.Root type="single" value={filter} onValueChange={(value) => (table.values.show = value === 'all' ? '' : value)}>
 					<Select.Trigger id="services-show" class="w-full min-w-0">
-						<Select.Value class="min-w-0 truncate" placeholder="All">{filterLabel}</Select.Value>
+						<Select.Value class="min-w-0 truncate" placeholder={t('hsvc_show_all')}>{filterLabel}</Select.Value>
 					</Select.Trigger>
 					<Select.Content>
 						{#each HOST_SERVICE_FILTERS as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
+							<Select.Item value={option.value}>{t(option.text)}</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
@@ -131,10 +134,10 @@
 	</FilterBar>
 	<DataTable
 		rows={shown}
-		columns={HOST_SERVICE_COLUMNS}
-		label="Services"
-		empty="No services seen on this host yet."
-		emptyFiltered="No services match this search or filter."
+		{columns}
+		label={t('catalog_services')}
+		empty={t('hsvc_none')}
+		emptyFiltered={t('hsvc_no_match')}
 		total={services.rows.length}
 		rowKey={(row) => row.id}
 		defaultSort={HOST_SERVICE_SORT}
@@ -186,7 +189,7 @@
 		<span class="inline-flex flex-wrap items-center gap-x-2">
 			<RuntimeBadge status={state.tone} text={state.text} loading={state.loading} detail={state.detail} lastSeen={row.last_seen_at} />
 			{#if state.restarts}
-				<span class="text-muted-foreground text-xs whitespace-nowrap">{state.restarts} {state.restarts === 1 ? 'restart' : 'restarts'}</span>
+				<span class="text-muted-foreground text-xs whitespace-nowrap">{t('copy_restarts', { count: state.restarts })}</span>
 			{/if}
 		</span>
 	{/if}

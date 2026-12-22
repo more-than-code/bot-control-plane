@@ -1,10 +1,10 @@
 /** Windows for `GET /v1/hosts/{id}/metrics`. `step` stays the server default. */
 
 export const RANGES = {
-	'1h': { label: '1 hour', ms: 60 * 60 * 1000 },
-	'6h': { label: '6 hours', ms: 6 * 60 * 60 * 1000 },
-	'24h': { label: '24 hours', ms: 24 * 60 * 60 * 1000 },
-	'7d': { label: '7 days', ms: 7 * 24 * 60 * 60 * 1000 }
+	'1h': { ms: 60 * 60 * 1000 },
+	'6h': { ms: 6 * 60 * 60 * 1000 },
+	'24h': { ms: 24 * 60 * 60 * 1000 },
+	'7d': { ms: 7 * 24 * 60 * 60 * 1000 }
 } as const;
 
 export type RangeKey = keyof typeof RANGES;

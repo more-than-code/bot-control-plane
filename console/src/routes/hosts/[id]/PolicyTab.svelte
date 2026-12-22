@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { browser } from '$app/environment';
 	import { invalidate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -24,6 +26,7 @@
 		changeLines,
 		CONSOLE_POLICY_LINE,
 		imagePatternProblem,
+		joinLines,
 		POLICY_POLL_MS,
 		policyDiff,
 		policyLinkQuery,
@@ -148,6 +151,8 @@
 		...staged.projects.map((value) => ({ name: 'project', value }))
 	]);
 
+	const changes = (items: string[]) => items.join(t('alert_change_separator'));
+
 	// While an apply runs, re-read the policy every few seconds (visible tab only).
 	$effect(() => {
 		if (!browser || !running) return;
@@ -170,27 +175,27 @@
 </script>
 
 <section class="mt-6 grid min-w-0 gap-4" aria-labelledby="policy-heading" data-policy-tab>
-	<h2 id="policy-heading" class="text-lg font-semibold tracking-tight">Host policy</h2>
+	<h2 id="policy-heading" class="text-lg font-semibold tracking-tight">{t('hpage_host_policy')}</h2>
 	<p class="text-muted-foreground text-sm">
-		The host's /etc/bot-agent/runner.toml decides what Deploybot may do here. Org owners and admins can change three of its settings: the edge, the images the host may run and the projects that may deploy to it.
+		{t('policy_about')}
 	</p>
 	{#if formMessage}
 		<div id={POLICY_ERROR_ID} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice tone="error">{formMessage}</Notice>
+			<Notice tone="error"><MessageText text={formMessage} /></Notice>
 		</div>
 	{/if}
 	{#if tab.message}
-		<Notice tone="error">{tab.message}</Notice>
+		<Notice tone="error"><MessageText text={tab.message} /></Notice>
 	{:else if policy && !managed}
 		<div class="grid min-w-0 gap-2" data-policy-unmanaged>
 			{#if link && (link.lines.length > 0 || link.dropped.length > 0)}
-				<Notice tone="info">This link asked to change the policy{link.lines.length > 0 ? ` (${link.lines.join('; ')})` : ''}, but nothing was staged: {hostName} does not let the console change its policy yet.</Notice>
+				<Notice tone="info">{link.lines.length > 0 ? t('policy_link_unmanaged_lines', { changes: changes(link.lines), host: hostName }) : t('policy_link_unmanaged', { host: hostName })}</Notice>
 			{/if}
 			<p class="text-sm">
-				{hostName} does not let the console change its policy yet. Its root adds this line to /etc/bot-agent/runner.toml once and restarts bot-agent (version 0.2.15 or later):
+				{t('policy_unmanaged', { host: hostName })}
 			</p>
-			<CommandBlock command={CONSOLE_POLICY_LINE} label="Copy runner.toml line" ariaLabel="runner.toml line" />
-			<p class="text-muted-foreground text-sm">Every other line of the file stays the root's own; the console never changes it.</p>
+			<CommandBlock command={CONSOLE_POLICY_LINE} label={t('runner_copy_line')} ariaLabel={t('runner_line')} />
+			<p class="text-muted-foreground text-sm">{t('policy_other_lines')}</p>
 		</div>
 	{:else if policy}
 		{#if apply}
@@ -198,9 +203,9 @@
 			{@const applyLines = changeLines(apply.change, projectsBeforeApply(apply, base.projects) ?? undefined)}
 			<div class="grid min-w-0 gap-1 rounded-md border p-3" data-policy-apply>
 				<div class="flex flex-wrap items-center gap-2">
-					<span class="text-sm font-medium">Last change</span>
+					<span class="text-sm font-medium">{t('policy_last_change')}</span>
 					<StatusBadge status={badge.status} text={badge.text} />
-					<span class="text-muted-foreground text-sm">by {apply.started_by.name}, <LocalTime iso={apply.started_at} /></span>
+					<span class="text-muted-foreground text-sm">{#each textParts('policy_by', { name: apply.started_by.name }) as part, index (index)}{#if part.name}<LocalTime iso={apply.started_at} />{:else}{part.text}{/if}{/each}</span>
 				</div>
 				<p class="text-sm">{applyStateText(apply.state)}</p>
 				{#if applyLines.length > 0}
@@ -213,13 +218,13 @@
 		{#if link && !link.unmanaged}
 			<div class="grid min-w-0 gap-2" data-policy-link>
 				{#if link.lines.length > 0}
-					<Notice tone="info">This link staged: {link.lines.join('; ')}. Check the change below; nothing applies until you confirm Apply.</Notice>
+					<Notice tone="info">{t('policy_link_staged', { changes: changes(link.lines) })}</Notice>
 				{/if}
 				{#if link.already.length > 0}
-					<Notice tone="info">Already set on {hostName}: {link.already.join('; ')}.</Notice>
+					<Notice tone="info">{t('policy_link_already', { host: hostName, settings: changes(link.already) })}</Notice>
 				{/if}
 				{#if link.dropped.length > 0}
-					<Notice tone="info"><span class="break-all">The link asked for {link.dropped.length === 1 ? 'a value that is' : 'values that are'} not valid, left out: {link.dropped.join(', ')}.</span></Notice>
+					<Notice tone="info"><span class="break-all">{t('policy_link_dropped', { count: link.dropped.length, values: link.dropped.join(t('common_list_separator')) })}</span></Notice>
 				{/if}
 			</div>
 		{/if}
@@ -227,29 +232,29 @@
 		<fieldset class="grid min-w-0 gap-4" disabled={running}>
 			<div class="flex flex-wrap items-center gap-3">
 				<Switch id="policy-edge" bind:checked={staged.edge} disabled={running} aria-describedby="policy-edge-help" />
-				<Label for="policy-edge">Allow the edge</Label>
-				<span id="policy-edge-help" class="text-muted-foreground text-sm">Lets Deploybot run its Caddy on ports 80 and 443. Turn the edge itself on in the Edge section below.</span>
+				<Label for="policy-edge">{t('policy_allow_edge')}</Label>
+				<span id="policy-edge-help" class="text-muted-foreground text-sm">{t('policy_allow_edge_help')}</span>
 			</div>
 
 			<div class="grid min-w-0 gap-2">
-				<h3 class="text-sm font-medium">Images this host may run</h3>
+				<h3 class="text-sm font-medium">{t('policy_images')}</h3>
 				<form class="flex min-w-0 flex-wrap items-start gap-2" onsubmit={(e) => { e.preventDefault(); addImage(); }}>
 					<div class="grid min-w-0 flex-1 gap-1">
-						<Label for="policy-add-image" class="sr-only">Image pattern</Label>
+						<Label for="policy-add-image" class="sr-only">{t('policy_image_pattern')}</Label>
 						<Input id="policy-add-image" bind:value={newImage} placeholder="ghcr.io/acme/*" autocomplete="off" aria-invalid={imageProblem ? 'true' : undefined} aria-describedby={imageProblem ? 'policy-image-problem' : undefined} />
 						{#if imageProblem}<p id="policy-image-problem" class="text-destructive text-sm">{imageProblem}</p>{/if}
 					</div>
-					<Button type="submit" variant="outline"><Plus class="size-4" />Add image</Button>
+					<Button type="submit" variant="outline"><Plus class="size-4" />{t('policy_add_image')}</Button>
 				</form>
 				{#if staged.images.length === 0}
-					<p class="text-muted-foreground text-sm">None yet: the host runs no catalog image.</p>
+					<p class="text-muted-foreground text-sm">{t('policy_no_images')}</p>
 				{:else}
 					<ul class="grid gap-1" data-policy-images>
 						{#each staged.images as image (image)}
 							<li class="flex min-w-0 items-center gap-2">
 								<span class="min-w-0 font-mono text-sm break-all">{image}</span>
-								{#if !base.images.includes(image)}<span class="text-muted-foreground text-xs">new</span>{/if}
-								<RowAction label="Remove {image}" icon={X} destructive disabled={running} onclick={() => (staged.images = staged.images.filter((x) => x !== image))} />
+								{#if !base.images.includes(image)}<span class="text-muted-foreground text-xs">{t('policy_new')}</span>{/if}
+								<RowAction label={t('policy_remove_row', { name: image })} icon={X} destructive disabled={running} onclick={() => (staged.images = staged.images.filter((x) => x !== image))} />
 							</li>
 						{/each}
 					</ul>
@@ -257,24 +262,24 @@
 			</div>
 
 			<div class="grid min-w-0 gap-2">
-				<h3 class="text-sm font-medium">Projects that may deploy here</h3>
+				<h3 class="text-sm font-medium">{t('policy_projects')}</h3>
 				<form class="flex min-w-0 flex-wrap items-start gap-2" onsubmit={(e) => { e.preventDefault(); addProject(); }}>
 					<div class="grid min-w-0 flex-1 gap-1">
-						<Label for="policy-add-project" class="sr-only">Project slug</Label>
+						<Label for="policy-add-project" class="sr-only">{t('policy_project_slug')}</Label>
 						<Input id="policy-add-project" bind:value={newProject} placeholder="project-slug" autocomplete="off" aria-invalid={projectError ? 'true' : undefined} aria-describedby={projectError ? 'policy-project-problem' : undefined} />
 						{#if projectError}<p id="policy-project-problem" class="text-destructive text-sm">{projectError}</p>{/if}
 					</div>
-					<Button type="submit" variant="outline"><Plus class="size-4" />Add project</Button>
+					<Button type="submit" variant="outline"><Plus class="size-4" />{t('policy_add_project')}</Button>
 				</form>
 				{#if staged.projects.length === 0}
-					<p class="text-muted-foreground text-sm">No list: every project with deploy access may deploy.</p>
+					<p class="text-muted-foreground text-sm">{t('policy_no_projects')}</p>
 				{:else}
 					<ul class="grid gap-1" data-policy-projects>
 						{#each staged.projects as project (project)}
 							<li class="flex min-w-0 items-center gap-2">
 								<span class="min-w-0 font-mono text-sm break-all">{project}</span>
-								{#if !base.projects.includes(project)}<span class="text-muted-foreground text-xs">new</span>{/if}
-								<RowAction label="Remove {project}" icon={X} destructive disabled={running} onclick={() => (staged.projects = staged.projects.filter((x) => x !== project))} />
+								{#if !base.projects.includes(project)}<span class="text-muted-foreground text-xs">{t('policy_new')}</span>{/if}
+								<RowAction label={t('policy_remove_row', { name: project })} icon={X} destructive disabled={running} onclick={() => (staged.projects = staged.projects.filter((x) => x !== project))} />
 							</li>
 						{/each}
 					</ul>
@@ -283,9 +288,9 @@
 		</fieldset>
 
 		<div class="grid min-w-0 gap-2 rounded-md border p-3" data-policy-diff>
-			<h3 class="text-sm font-medium">Change</h3>
+			<h3 class="text-sm font-medium">{t('policy_change')}</h3>
 			{#if empty}
-				<p class="text-muted-foreground text-sm">Nothing changed yet.</p>
+				<p class="text-muted-foreground text-sm">{t('policy_nothing_changed')}</p>
 			{:else}
 				<ul class="list-disc pl-5 text-sm">
 					{#each lines as line (line)}<li>{line}</li>{/each}
@@ -295,24 +300,24 @@
 				<ConfirmAction
 					id="policy-apply"
 					action={actionUrlFrom(page.url, 'applyPolicy')}
-					label="Apply"
-					confirmLabel="Apply and restart agent"
+					label={t('policy_apply')}
+					confirmLabel={t('policy_apply_restart')}
 					icon={ShieldCheck}
 					destructive={false}
 					disabled={empty || running || submitting || !online}
-					pendingLabel="Applying…"
+					pendingLabel={t('policy_applying')}
 					onSubmitting={(active) => (submitting = active)}
 					closeOnFailure
 					failureFocusId={POLICY_ERROR_ID}
 					{hidden}
-					message="Change the policy of {hostName}? {lines.join('. ')}. The host checks the new runner.toml, restarts bot-agent (its services keep running) and puts the old file back if the agent does not reconnect within 90 seconds."
+					message={t('policy_confirm', { host: hostName, changes: joinLines(lines) })}
 				/>
-				<Button variant="ghost" disabled={empty || running || submitting} onclick={reset}><Undo2 class="size-4" />Discard</Button>
+				<Button variant="ghost" disabled={empty || running || submitting} onclick={reset}><Undo2 class="size-4" />{t('policy_discard')}</Button>
 			</div>
 			{#if submitting}
-				<p class="text-muted-foreground text-sm" role="status" data-policy-submitting>Applying: waiting for {hostName} to check the new runner.toml. This can take a minute.</p>
+				<p class="text-muted-foreground text-sm" role="status" data-policy-submitting>{t('policy_submitting', { host: hostName })}</p>
 			{:else if !online && !empty}
-				<p class="text-muted-foreground text-sm" data-policy-offline>{hostName} is offline. Apply comes back when its agent connects.</p>
+				<p class="text-muted-foreground text-sm" data-policy-offline>{t('policy_offline', { host: hostName })}</p>
 			{/if}
 		</div>
 	{/if}

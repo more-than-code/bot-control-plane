@@ -4,6 +4,8 @@
  * Pure: shared by the server load, the form actions and the components.
  */
 
+import { t, textParts, type TextKey } from './i18n';
+
 export type HostFileStatus = 'in_sync' | 'different' | 'missing' | 'wrong_owner' | 'unknown';
 
 export type HostFileApplyOutcome =
@@ -136,29 +138,31 @@ export function hostFileHref(hostId: string, name: string): string {
 export function hostFileStatusBadge(status: string): { status: string; text: string } {
 	switch (status) {
 		case 'in_sync':
-			return { status: 'up', text: 'in sync' };
+			return { status: 'up', text: t('hfile_status_in_sync') };
 		case 'different':
-			return { status: 'asleep', text: 'different' };
+			return { status: 'asleep', text: t('hfile_status_different') };
 		case 'missing':
-			return { status: 'down', text: 'missing' };
+			return { status: 'down', text: t('hfile_status_missing') };
 		case 'wrong_owner':
-			return { status: 'down', text: 'wrong owner' };
+			return { status: 'down', text: t('hfile_status_wrong_owner') };
 		default:
-			return { status: 'unknown', text: 'unknown' };
+			return { status: 'unknown', text: t('status_unknown') };
 	}
 }
 
+const KNOWN_OUTCOMES = ['succeeded', 'unchanged', 'rolled_back', 'rollback_failed', 'forbidden_spec'] as const;
+
 /** The last apply's outcome as a StatusBadge: the known outcomes keep their colour; `check_failed` reads "check failed". */
 export function hostFileOutcomeBadge(outcome: string): { status: string; text: string } {
-	if (outcome === 'check_failed') return { status: 'failed', text: 'check failed' };
-	if (outcome === 'worker_busy') return { status: 'conflict', text: 'worker busy' };
-	const known = ['succeeded', 'unchanged', 'rolled_back', 'rollback_failed', 'forbidden_spec'];
-	if (known.includes(outcome)) return { status: outcome, text: outcome.replaceAll('_', ' ') };
-	return { status: 'unknown', text: outcome.replaceAll('_', ' ') || 'unknown' };
+	if (outcome === 'check_failed') return { status: 'failed', text: t('hfile_outcome_check_failed') };
+	if (outcome === 'worker_busy') return { status: 'conflict', text: t('hfile_outcome_worker_busy') };
+	const known = KNOWN_OUTCOMES.find((item) => item === outcome);
+	if (known) return { status: known, text: t(`hfile_outcome_${known}`) };
+	return { status: 'unknown', text: outcome.replaceAll('_', ' ') || t('status_unknown') };
 }
 
 export function versionText(version: number | null): string {
-	return version == null ? 'none' : `v${version}`;
+	return version == null ? t('hpage_none') : `v${version}`;
 }
 
 /** One piece of a message: plain text, or a reason token shown in monospace. */
@@ -168,48 +172,41 @@ export type ApplyOutcomeMessage = { kind: 'success' | 'info' | 'error'; parts: M
 
 /** The note while an apply runs (the API waits up to 610 s). */
 export function applyProgressText(unit: string): string {
-	return `Checking the file, restarting ${unit}, confirming it is healthy… this can take a few minutes.`;
+	return t('hfile_progress', { unit });
 }
 
-export const WORKER_BUSY_TEXT = 'The program on this host is running a job. Applying now interrupts it.';
+/** A sentence as message parts: a value in `mono` is a token of the host's, shown in monospace. */
+function sentence(key: TextKey, mono: Record<string, string> = {}): MessagePart[] {
+	return textParts(key).map((part) => (part.name === null ? { text: part.text } : { text: mono[part.name], mono: true }));
+}
 
 /** The outcome of an apply in words, with the host's reason token (`bad_repo`, `not_connected`, …) as is. */
 export function applyOutcomeMessage(version: number, result: HostFileApplyResult): ApplyOutcomeMessage {
-	const reason = result.reason || 'no reason given';
+	const reason = result.reason || t('hfile_no_reason');
 	switch (result.outcome) {
 		case 'succeeded':
-			return { kind: 'success', parts: [{ text: `Applied v${version}.` }] };
+			return { kind: 'success', parts: [{ text: t('hfile_done', { version }) }] };
 		case 'unchanged':
-			return { kind: 'info', parts: [{ text: 'Already on the host; nothing restarted.' }] };
+			return { kind: 'info', parts: sentence('hfile_done_unchanged') };
 		case 'check_failed':
-			return { kind: 'error', parts: [{ text: 'The check refused the file: ' }, { text: reason, mono: true }] };
+			return { kind: 'error', parts: sentence('hfile_check_refused', { reason }) };
 		case 'rolled_back':
-			return {
-				kind: 'error',
-				parts: [
-					{ text: 'The new file failed (' },
-					{ text: `${result.stage || 'unknown'}: ${reason}`, mono: true },
-					{ text: '); the previous file is back.' }
-				]
-			};
+			return { kind: 'error', parts: sentence('hfile_rolled_back', { reason: `${result.stage || t('status_unknown')}: ${reason}` }) };
 		case 'rollback_failed':
-			return { kind: 'error', parts: [{ text: 'The new file failed and the previous file could not be restored. Check the host.' }] };
+			return { kind: 'error', parts: sentence('hfile_rollback_failed') };
 		case 'forbidden_spec':
 			if (result.stage === 'exec') {
-				return {
-					kind: 'error',
-					parts: [{ text: "A program this file's check runs is not safe to run (see runner.toml); fix its permissions on the host." }]
-				};
+				return { kind: 'error', parts: sentence('hfile_exec_unsafe') };
 			}
-			return { kind: 'error', parts: [{ text: 'The host refused this file under its policy (runner.toml).' }] };
+			return { kind: 'error', parts: sentence('hfile_policy_refused') };
 		default:
-			return { kind: 'error', parts: [{ text: 'The host answered ' }, { text: result.outcome || 'nothing', mono: true }, { text: '.' }] };
+			return { kind: 'error', parts: sentence('hfile_answered', { outcome: result.outcome || t('hfile_answered_nothing') }) };
 	}
 }
 
 /** "Apply" for the latest version (or a newer one), "Roll back to vN" for an older one. */
 export function applyLabel(version: number, latest: number | null): string {
-	return latest != null && version < latest ? `Roll back to v${version}` : `Apply v${version}`;
+	return latest != null && version < latest ? t('hfile_roll_back', { version }) : t('hfile_apply_version', { version });
 }
 
 // ---- Line diff -------------------------------------------------------------------------------------------
@@ -336,15 +333,15 @@ export function insertManagedUrl(text: string, url: string): string {
 
 /** The rule check for a secret value before posting: null when it is fine, else the message. */
 export function secretValueProblem(value: string): string | null {
-	if (value.length === 0) return 'Enter a value.';
-	if (/[\r\n]/.test(value)) return 'A value is one line.';
-	if (value.includes('\0')) return 'A value cannot contain a NUL character.';
-	if (byteLength(value) > HOST_FILE_VALUE_MAX_BYTES) return `A value is at most ${HOST_FILE_VALUE_MAX_BYTES} bytes.`;
+	if (value.length === 0) return t('hkey_no_value');
+	if (/[\r\n]/.test(value)) return t('hkey_one_line');
+	if (value.includes('\0')) return t('hkey_nul');
+	if (byteLength(value) > HOST_FILE_VALUE_MAX_BYTES) return t('hkey_value_max', { max: String(HOST_FILE_VALUE_MAX_BYTES) });
 	return null;
 }
 
 export function secretKeyProblem(key: string): string | null {
-	if (!HOST_FILE_KEY.test(key)) return 'A key is upper-case letters, digits and underscores, starting with a letter or underscore (at most 64).';
+	if (!HOST_FILE_KEY.test(key)) return t('hkey_bad_name');
 	return null;
 }
 
@@ -425,28 +422,28 @@ export function parseSecretChanges(raw: string): SecretChanges | string {
 	try {
 		value = JSON.parse(raw);
 	} catch {
-		return 'Nothing to save.';
+		return t('hkey_nothing');
 	}
-	if (value == null || typeof value !== 'object' || Array.isArray(value)) return 'Nothing to save.';
+	if (value == null || typeof value !== 'object' || Array.isArray(value)) return t('hkey_nothing');
 	const record = value as Record<string, unknown>;
 	const rawSet = record.set ?? {};
 	const rawRemove = record.remove ?? [];
-	if (rawSet == null || typeof rawSet !== 'object' || Array.isArray(rawSet) || !Array.isArray(rawRemove)) return 'Nothing to save.';
+	if (rawSet == null || typeof rawSet !== 'object' || Array.isArray(rawSet) || !Array.isArray(rawRemove)) return t('hkey_nothing');
 	const set: Record<string, string> = {};
 	for (const [key, item] of Object.entries(rawSet as Record<string, unknown>)) {
-		const problem = secretKeyProblem(key) ?? (typeof item === 'string' ? secretValueProblem(item) : 'Enter a value.');
-		if (problem) return `${key}: ${problem}`;
+		const problem = secretKeyProblem(key) ?? (typeof item === 'string' ? secretValueProblem(item) : t('hkey_no_value'));
+		if (problem) return t('hkey_problem', { name: key, problem });
 		set[key] = item as string;
 	}
 	const remove: string[] = [];
 	for (const key of rawRemove) {
-		if (typeof key !== 'string' || secretKeyProblem(key) != null) return 'A removed key is not valid.';
-		if (key in set) return `${key} is both set and removed.`;
+		if (typeof key !== 'string' || secretKeyProblem(key) != null) return t('hkey_bad_removed');
+		if (key in set) return t('hkey_both', { name: key });
 		if (!remove.includes(key)) remove.push(key);
 	}
 	const count = Object.keys(set).length + remove.length;
-	if (count === 0) return 'Nothing to save.';
-	if (count > HOST_FILE_MAX_KEYS) return `At most ${HOST_FILE_MAX_KEYS} keys at once.`;
+	if (count === 0) return t('hkey_nothing');
+	if (count > HOST_FILE_MAX_KEYS) return t('hkey_max', { max: HOST_FILE_MAX_KEYS });
 	return { set, remove };
 }
 
@@ -462,7 +459,6 @@ const APPLY_SKEW_MS = 5000;
 export const APPLY_POLL_MS = 3000;
 /** One more read of the tab this long after an apply settles (the host's status frame may land a moment later). */
 export const APPLY_REREAD_MS = 5000;
-export const APPLY_LOST_TEXT = 'The console lost track of this apply. Check Last apply in the list.';
 
 export type WatchOutcome = { name: string; done: HostFileRunDone };
 
@@ -487,7 +483,7 @@ export function stepWatches(
 			continue;
 		}
 		if ((run && !run.unknown) || runs == null) {
-			if (now - watch.since > APPLY_LOST_MS) outcomes.push({ name: watch.name, done: { apply: null, message: APPLY_LOST_TEXT } });
+			if (now - watch.since > APPLY_LOST_MS) outcomes.push({ name: watch.name, done: { apply: null, message: t('hfile_lost') } });
 			else kept.push(watch);
 			continue;
 		}
@@ -498,7 +494,7 @@ export function stepWatches(
 			const result = { outcome: last.outcome, stage: last.stage, reason: last.reason, took_ms: null };
 			outcomes.push({ name: watch.name, done: { apply: { name: watch.name, version: last.version, busy: last.outcome === 'worker_busy', result }, message: null } });
 		} else if (now - watch.since > APPLY_LOST_MS) {
-			outcomes.push({ name: watch.name, done: { apply: null, message: APPLY_LOST_TEXT } });
+			outcomes.push({ name: watch.name, done: { apply: null, message: t('hfile_lost') } });
 		} else {
 			lost = true;
 			kept.push(watch);

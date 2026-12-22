@@ -2,7 +2,8 @@ import type { Column, Sort } from '@more-than-code/product-kit-web/data-table';
 import type { RowMenuItem } from '@more-than-code/product-kit-web/row-menu';
 import type { HostStatus, ProjectService, ServiceRuntime } from './api-types';
 import type { ProgramRunBlock } from './catalog';
-import { t } from './i18n';
+import type { PageNote } from './host-view';
+import { t, type TextKey } from './i18n';
 import { portsText } from './catalog-copies';
 import { copyMenuItems, rowMenuItems, type MenuKey } from './row-menu';
 import { hostDownNote, runtimeDetail, serviceControls, type ServiceControls, type ServiceEntryRef } from './service-actions';
@@ -30,13 +31,8 @@ export type HostServicesTab = {
 	/** The list could not be read. */
 	message: string | null;
 	/** Parts that are missing: rows or catalogs that could not be read, the live state cap. */
-	notes: string[];
+	notes: PageNote[];
 };
-
-export const NOT_DEPLOYED_BY_DEPLOYBOT = 'Not deployed by Deploybot';
-export const UNNAMED_PROJECT = 'Another project';
-/** A container of an entry the person has no grant on: its live state is not read. */
-export const NO_GRANT_NOTE = 'Live state needs a permission on this catalog entry.';
 
 /** Deploybot runs it for a project's catalog entry. Everything else is only seen on the host. */
 export function isDeployed(row: Pick<HostServiceRow, 'source' | 'project_id'>): boolean {
@@ -49,7 +45,7 @@ export function hostServiceName(row: HostServiceRow): string {
 }
 
 export function hostProjectText(row: HostServiceRow): string {
-	return isDeployed(row) ? (row.project_name ?? UNNAMED_PROJECT) : NOT_DEPLOYED_BY_DEPLOYBOT;
+	return isDeployed(row) ? (row.project_name ?? t('hsvc_other_project')) : t('hsvc_not_deployed');
 }
 
 /** The row's place on its project's Catalog & services tab, or null when the person cannot open the project. */
@@ -58,15 +54,15 @@ export function hostServiceHref(row: HostServiceRow): string | null {
 }
 
 export function hostKindText(row: HostServiceRow): string {
-	if (row.kind === 'container') return 'Container';
-	return row.kind === 'systemd' || isDeployed(row) ? 'Program' : 'Process';
+	if (row.kind === 'container') return t('disk_container');
+	return row.kind === 'systemd' || isDeployed(row) ? t('catalog_kind_program') : t('hsvc_kind_process');
 }
 
 export const HOST_SERVICE_FILTERS = [
-	{ value: 'all', label: 'All' },
-	{ value: 'deploybot', label: 'Deployed by Deploybot' },
-	{ value: 'other', label: 'Other' }
-] as const;
+	{ value: 'all', text: 'hsvc_show_all' },
+	{ value: 'deploybot', text: 'hsvc_show_deploybot' },
+	{ value: 'other', text: 'hsvc_show_other' }
+] as const satisfies ReadonlyArray<{ value: string; text: TextKey }>;
 export type HostServiceFilter = (typeof HOST_SERVICE_FILTERS)[number]['value'];
 
 /** `services.show`; anything unknown is All. */
@@ -79,26 +75,25 @@ export function filterHostServices(rows: readonly HostServiceRow[], filter: Host
 	return rows.filter((row) => isDeployed(row) === (filter === 'deploybot'));
 }
 
-function plural(count: number, one: string): string {
-	return `${count} ${count === 1 ? one : `${one}s`}`;
-}
-
 /** "5 services from 2 projects, 1 not deployed by Deploybot", counting only rows that are not gone. */
 export function hostServicesSummary(rows: readonly HostServiceRow[]): string {
 	const present = rows.filter((row) => row.gone_at == null);
 	const deployed = present.filter(isDeployed);
 	const projects = new Set(deployed.map((row) => row.project_id));
-	const text = `${plural(deployed.length, 'service')} from ${plural(projects.size, 'project')}`;
-	return `${text}, ${present.length - deployed.length} not deployed by Deploybot`;
+	return t('hsvc_summary', {
+		services: t('hsvc_count', { count: deployed.length }),
+		projects: t('hsvc_projects', { count: projects.size }),
+		other: present.length - deployed.length
+	});
 }
 
 function byText(a: string, b: string): number {
 	return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 }
 
-/** By project name, with rows Deploybot did not deploy after every project. */
+/** By project name, with unnamed projects and then rows Deploybot did not deploy after the named ones. The load sorts with it, so it reads no shown text. */
 function byProject(a: HostServiceRow, b: HostServiceRow): number {
-	return Number(isDeployed(b)) - Number(isDeployed(a)) || byText(hostProjectText(a), hostProjectText(b));
+	return Number(isDeployed(b)) - Number(isDeployed(a)) || Number(a.project_name == null) - Number(b.project_name == null) || byText(a.project_name ?? '', b.project_name ?? '');
 }
 
 /** Project name, then service name; rows Deploybot did not deploy last. */
@@ -120,15 +115,17 @@ export function hostHealthStatus(row: HostServiceRow): string | null {
 }
 
 /** State is not sortable: it changes as the container states stream in. A field with a blank value is left out on a phone. */
-export const HOST_SERVICE_COLUMNS: Column<HostServiceRow>[] = [
-	{ key: 'service', label: 'Service', value: hostServiceName, searchValue: (row) => `${hostServiceName(row)}\n${serviceLabel(row)}\n${row.container_name ?? ''}`, sortable: true, phoneTitle: true },
-	{ key: 'project', label: 'Project', value: hostProjectText, compare: byProject, sortable: true },
-	{ key: 'kind', label: 'Kind', value: hostKindText, sortable: true },
-	{ key: 'state', label: 'State' },
-	{ key: 'health', label: 'Health', value: hostHealthStatus, searchable: false },
-	{ key: 'ports', label: 'Ports', value: (row) => portsText(row.ports) },
-	{ key: 'actions', label: 'Actions', srLabel: true }
+export function hostServiceColumns(): Column<HostServiceRow>[] {
+	return [
+	{ key: 'service', label: t('catalog_service'), value: hostServiceName, searchValue: (row) => `${hostServiceName(row)}\n${serviceLabel(row)}\n${row.container_name ?? ''}`, sortable: true, phoneTitle: true },
+	{ key: 'project', label: t('common_project'), value: hostProjectText, compare: byProject, sortable: true },
+	{ key: 'kind', label: t('catalog_kind'), value: hostKindText, sortable: true },
+	{ key: 'state', label: t('disk_state') },
+	{ key: 'health', label: t('hsvc_health'), value: hostHealthStatus, searchable: false },
+	{ key: 'ports', label: t('hsvc_ports'), value: (row) => portsText(row.ports) },
+	{ key: 'actions', label: t('common_actions'), srLabel: true }
 ];
+}
 
 export type HostServiceState = {
 	/** `loading`: still being read. `goneSince`: show the time after the text. */
@@ -155,29 +152,29 @@ export function hostServiceState(row: HostServiceRow, runtime: ServiceRuntime | 
 		restarts: null,
 		detail
 	});
-	const gone = { ...state('Gone since', 'unknown'), goneSince: row.gone_at };
-	if (!isDeployed(row)) return row.gone_at != null ? gone : state('Seen', 'unknown');
-	if (row.host_status !== 'online') return state('No status', 'unknown', hostDownNote(row.host_status));
+	const gone = { ...state(t('hsvc_gone_since'), 'unknown'), goneSince: row.gone_at };
+	if (!isDeployed(row)) return row.gone_at != null ? gone : state(t('hsvc_seen'), 'unknown');
+	if (row.host_status !== 'online') return state(t('copy_no_status'), 'unknown', hostDownNote(row.host_status));
 	if (row.entry == null) {
 		if (row.gone_at != null) return gone;
-		return row.kind === 'container' ? state('No status', 'unknown', NO_GRANT_NOTE) : state('Running', 'up');
+		return row.kind === 'container' ? state(t('copy_no_status'), 'unknown', t('hsvc_no_grant')) : state(t('copy_running'), 'up');
 	}
 	if (runtime == null) return { ...state('', 'unknown'), loading: true };
 	const detail = runtimeDetail(runtime, row.host_status) ?? '';
 	const restarts = runtime.restarts != null && runtime.restarts > 0 ? runtime.restarts : null;
 	switch (runtime.state) {
 		case 'running':
-			return { ...state('Running', 'up', detail), restarts };
+			return { ...state(t('copy_running'), 'up', detail), restarts };
 		case 'restarting':
-			return { ...state('Restarting', 'down', detail), restarts };
+			return { ...state(t('hsvc_restarting'), 'down', detail), restarts };
 		case 'paused':
-			return { ...state('Paused', 'stopped', detail), restarts };
+			return { ...state(t('hsvc_paused'), 'stopped', detail), restarts };
 		case 'stopped':
-			return { ...state('Stopped', 'stopped', detail), restarts };
+			return { ...state(t('copy_stopped'), 'stopped', detail), restarts };
 		case 'missing':
-			return state('Missing', 'stopped', detail);
+			return state(t('hsvc_missing'), 'stopped', detail);
 		default:
-			return row.gone_at != null ? gone : state('No status', 'unknown', t('copy_sentence', { text: t('copy_no_status_tip') }));
+			return row.gone_at != null ? gone : state(t('copy_no_status'), 'unknown', t('copy_sentence', { text: t('copy_no_status_tip') }));
 	}
 }
 
@@ -224,13 +221,13 @@ export function hostServiceMenu(
 		on.action
 	);
 	const href = hostServiceHref(row);
-	if (href) items.push({ key: 'project', label: 'Open in project', href });
+	if (href) items.push({ key: 'project', label: t('hsvc_open_project'), href });
 	if (canRemoveContainer(row)) {
-		items.push({ key: 'remove', label: 'Remove container', destructive: true, disabledReason: removeBlock(row.host_status, runtime), onselect: on.remove });
+		items.push({ key: 'remove', label: t('hsvc_remove'), destructive: true, disabledReason: removeBlock(row.host_status, runtime), onselect: on.remove });
 	}
 	return items;
 }
 
 export function removeContainerMessage(row: HostServiceRow): string {
-	return `Removes the container from ${row.host_name}. The entry stays in ${hostProjectText(row)}'s catalog. Volumes are kept.`;
+	return t('hsvc_remove_confirm', { host: row.host_name, project: hostProjectText(row) });
 }

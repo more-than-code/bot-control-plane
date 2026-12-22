@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import { stackKinds } from '@more-than-code/product-kit-web/data-table';
-import { PROCESS_COLUMNS } from '../src/lib/host-view.ts';
+import { processColumns } from '../src/lib/host-view.ts';
 import { tableUrl } from '../src/lib/table-url.ts';
 import ProjectsPage from '../src/routes/projects/+page.svelte';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
@@ -210,10 +210,10 @@ describe('stacked rows on the kit table', () => {
 	});
 
 	test('Processes rows are titled by the process name, not the PID', () => {
-		const kinds = stackKinds(PROCESS_COLUMNS);
-		assert.equal(PROCESS_COLUMNS[kinds.indexOf('title')]?.label, 'Process');
+		const kinds = stackKinds(processColumns());
+		assert.equal(processColumns()[kinds.indexOf('title')]?.label, 'Process');
 		assert.equal(kinds[0], 'field');
-		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: 'Process', phoneTitle: true\s*[,}]/);
+		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: t\('proc_process'\), phoneTitle: true\s*[,}]/);
 	});
 
 	test('env set keys are a stacked kit table with a Sort button: Key the title, Actions last, Key and Kind sortable', () => {

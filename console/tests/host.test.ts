@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import type { ProcessItem } from '../src/lib/api-types.ts';
 import {
 	alignSeries,
-	PROCESS_COLUMNS,
 	processColumns,
 	processRequestSort,
 	serviceDomId
@@ -58,7 +57,7 @@ test('metric ranges default to 1h and map onto exact from/to windows', () => {
 
 test('process search matches pid, process, user, and command', () => {
 	assert.deepEqual(
-		PROCESS_COLUMNS.filter((column) => column.searchable).map((column) => column.key),
+		processColumns().filter((column) => column.searchable).map((column) => column.key),
 		['pid', 'process', 'service', 'user', 'command']
 	);
 	const linked = processColumns({
@@ -82,26 +81,26 @@ test('process search matches pid, process, user, and command', () => {
 		row({ pid: 9, process_name: 'beta', user: 'root', cmdline: null }),
 		row({ pid: 12, process_name: 'gamma', user: 'deploy', cmdline: 'serve-widget' })
 	];
-	assert.equal(searchRows(items, PROCESS_COLUMNS, '').length, 3);
+	assert.equal(searchRows(items, processColumns(), '').length, 3);
 	assert.deepEqual(
-		searchRows(items, PROCESS_COLUMNS, '3').map((item) => item.pid),
+		searchRows(items, processColumns(), '3').map((item) => item.pid),
 		[3]
 	);
 	assert.deepEqual(
-		searchRows(items, PROCESS_COLUMNS, 'ALPHA').map((item) => item.pid),
+		searchRows(items, processColumns(), 'ALPHA').map((item) => item.pid),
 		[3]
 	);
 	assert.deepEqual(
-		searchRows(items, PROCESS_COLUMNS, 'root').map((item) => item.pid),
+		searchRows(items, processColumns(), 'root').map((item) => item.pid),
 		[9]
 	);
 	assert.deepEqual(
-		searchRows(items, PROCESS_COLUMNS, 'widget').map((item) => item.pid),
+		searchRows(items, processColumns(), 'widget').map((item) => item.pid),
 		[12]
 	);
-	assert.equal(searchRows(items, PROCESS_COLUMNS, 'missing').length, 0);
+	assert.equal(searchRows(items, processColumns(), 'missing').length, 0);
 	assert.deepEqual(
-		PROCESS_COLUMNS.filter((column) => column.firstDir === 'desc').map((column) => column.key),
+		processColumns().filter((column) => column.firstDir === 'desc').map((column) => column.key),
 		['cpu', 'rss', 'memory', 'threads']
 	);
 	const processes = readFileSync(new URL('../src/routes/hosts/[id]/ProcessesTab.svelte', import.meta.url), 'utf8');
