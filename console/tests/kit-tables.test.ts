@@ -218,7 +218,7 @@ describe('stacked rows on the kit table', () => {
 
 	test('env set keys are a stacked kit table with a Sort button: Key the title, Actions last, Key and Kind sortable', () => {
 		const env = read('src/routes/projects/[id]/EnvSetTable.svelte');
-		assert.match(env, /<DataTable rows=\{set\.keys\} columns=\{ENV_COLUMNS\} label="\{set\.name\} variables" empty="No keys\." rowKey=\{\(item\) => item\.key\} bind:sort>/);
+		assert.match(env, /<DataTable rows=\{set\.keys\} columns=\{ENV_COLUMNS\} label="\{set\.name\} variables" empty="No keys\." rowKey=\{\(item\) => item\.key\} activeKey=\{linkRow\} bind:sort>/);
 		// The default stack: no `stack={false}`, so rows stack below 640 px and the Sort sheet shows.
 		assert.doesNotMatch(env, /stack=\{false\}/);
 		assert.match(env, /\{ key: 'key', label: 'Key', value: \(item\) => item\.key, sortable: true/);

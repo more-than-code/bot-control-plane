@@ -73,6 +73,17 @@ describe('regenerate text', () => {
 		assert.match(source('routes/projects/[id]/SettingsSection.svelte'), /envLinkMissingSet\(envKeyLink\(page\.url\.searchParams\)/);
 	});
 
+	test('the link lands on the key row, highlighted, after the router has scrolled to the anchor (DD l81v)', () => {
+		const table = source('routes/projects/[id]/EnvSetTable.svelte');
+		// afterNavigate runs once the router has scrolled to #env-sets; an effect ran before it and lost.
+		assert.match(table, /afterNavigate\(\(\) => \{\s*if \(linkFollowed\) return;/);
+		assert.match(table, /activeKey=\{linkRow\}/);
+		// The note sits in the key's row; above the table only when the set has no such key.
+		const cell = table.slice(table.indexOf("column.key === 'key'"), table.indexOf("column.key === 'value' && editingRow"));
+		assert.match(cell, /\{#if item\.key === linkRow\}\{@render linkMessage\(\)\}\{\/if\}/);
+		assert.match(table, /\{#if linkRow === null\}\{@render linkMessage\(\)\}\{\/if\}/);
+	});
+
 	test('the link note says which button to use, or why the key or action is not there (DD con2)', () => {
 		const pending = { key: 'PW', is_secret: true, reveal_pending: true, generated: true };
 		const done = { key: 'PW', is_secret: true, reveal_pending: false, generated: true };
