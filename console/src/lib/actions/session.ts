@@ -1,5 +1,6 @@
 import { apiCall, failureMessage, failureStatus } from '$lib/api';
 import { failure, redirectTo, type ClientAction } from '$lib/action-result';
+import { t } from '$lib/i18n';
 import { safeNext } from '$lib/safe-next';
 import { isRecord } from '$lib/shape';
 import { isHttpsUrl } from '$lib/validate';
@@ -13,7 +14,7 @@ import { isHttpsUrl } from '$lib/validate';
 export async function startSignIn(fetchFn: typeof fetch, next: string): Promise<{ location: string } | { status: number; message: string }> {
 	try {
 		const payload = await apiCall(fetchFn, '/auth/signin', { method: 'POST', body: { next } });
-		if (!isRecord(payload) || !isHttpsUrl(payload.authorize_url)) return { status: 502, message: 'Sign-in could not start.' };
+		if (!isRecord(payload) || !isHttpsUrl(payload.authorize_url)) return { status: 502, message: t('auth_not_started') };
 		return { location: new URL(payload.authorize_url).href };
 	} catch (err) {
 		return { status: failureStatus(err), message: failureMessage(err) };

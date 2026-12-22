@@ -3,6 +3,7 @@ import type { AccessLevel } from '$lib/api-types';
 import type { AccessActionData } from '$lib/host-access';
 import { ApiError, actionFailure, apiFetch } from '$lib/request-api';
 import { formText } from '$lib/form';
+import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { isUuid } from '$lib/validate';
@@ -37,9 +38,9 @@ export function setAccessAction(scope: string) {
 		const hostId = formText(form, 'host_id');
 		const projectId = formText(form, 'project_id');
 		const level = cleanAccessLevel(formText(form, 'level'));
-		if (!isUuid(hostId)) return refused(event, scope, '', 'That host is not valid.');
-		if (!isUuid(projectId)) return refused(event, scope, hostId, 'Choose a project.');
-		if (!level) return refused(event, scope, hostId, 'Choose metrics or deploy.');
+		if (!isUuid(hostId)) return refused(event, scope, '', t('access_bad_host'));
+		if (!isUuid(projectId)) return refused(event, scope, hostId, t('access_pick_project'));
+		if (!level) return refused(event, scope, hostId, t('access_pick_level'));
 		try {
 			await apiFetch(event, `/v1/hosts/${hostId}/access/${projectId}`, { method: 'PUT', body: JSON.stringify({ level }) });
 		} catch (err) {
@@ -63,9 +64,9 @@ export function removeAccessAction(scope: string, options: { pinToPage?: boolean
 		const hostId = formText(form, 'host_id');
 		const projectId = formText(form, 'project_id');
 		const reassign = formText(form, 'reassign') === '1';
-		if (!isUuid(hostId)) return refused(event, scope, '', 'That host is not valid.');
-		if (!isUuid(projectId)) return refused(event, scope, hostId, 'That project is not valid.');
-		if (options.pinToPage && projectId !== event.params.id) return refused(event, scope, hostId, 'That project is not valid.');
+		if (!isUuid(hostId)) return refused(event, scope, '', t('access_bad_host'));
+		if (!isUuid(projectId)) return refused(event, scope, hostId, t('access_bad_project'));
+		if (options.pinToPage && projectId !== event.params.id) return refused(event, scope, hostId, t('access_bad_project'));
 		const query = reassign ? '?reassign=org' : '';
 		try {
 			await apiFetch(event, `/v1/hosts/${hostId}/access/${projectId}${query}`, { method: 'DELETE' });
@@ -85,7 +86,7 @@ export function revokeCredentialAction(scope: string) {
 	return async (event: RequestEvent) => {
 		requireUser(event);
 		const hostId = formText(await event.request.formData(), 'host_id');
-		if (!isUuid(hostId)) return fail(400, present(event, { scope, message: 'That host is not valid.' }));
+		if (!isUuid(hostId)) return fail(400, present(event, { scope, message: t('access_bad_host') }));
 		try {
 			await apiFetch(event, `/v1/hosts/${hostId}/credential`, { method: 'DELETE' });
 		} catch (err) {

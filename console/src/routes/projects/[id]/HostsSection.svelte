@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ShieldOff from '@lucide/svelte/icons/shield-off';
+	import Ban from '@lucide/svelte/icons/ban';
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
 	import type { Snippet } from 'svelte';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -76,6 +78,8 @@
 					action={actionUrlFrom(page.url, 'leaveAccess')}
 					label="Move services and leave"
 					confirmLabel="Move services and leave"
+					icon={Ban}
+					destructive={false}
 					message="Move this project's services on {conflictHost.name} to the organization and leave the host? They keep running."
 					hidden={[
 						{ name: 'host_id', value: conflictHost.id },
@@ -140,6 +144,7 @@
 						action={actionUrlFrom(page.url, 'leaveAccess')}
 						label="Leave"
 						confirmLabel="Leave host"
+						destructive={false}
 						message="Remove this project's access to {host.name}? The host stays in the organization."
 						hidden={[
 							{ name: 'host_id', value: host.id },
@@ -157,6 +162,8 @@
 						action={actionUrlFrom(page.url, 'revokeCredential')}
 						label="Revoke credential"
 						confirmLabel="Revoke credential"
+						icon={ShieldOff}
+						destructive
 						message="Revoke the credential for {host.name}? The agent connection closes for every project that uses it."
 						hidden={[{ name: 'host_id', value: host.id }]}
 						rowLabel="Revoke credential {host.name}"

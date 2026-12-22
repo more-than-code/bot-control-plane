@@ -265,6 +265,8 @@ src/routes/+layout.ts        ssr = false; /v1/me once per page load, sign-in red
 src/lib/api.ts               same-origin API client (envelope, 401 → sign-in, /v1 and the /auth browser routes only)
 src/lib/request-api.ts       apiFetch for shared page code (35s timeout; deploy, rollback and their confirm pass 80s, IMAGE_ACTION_WAIT_MS; a host-file apply passes 620s, the API's 610 s wait plus a margin, HOST_FILE_APPLY_WAIT_MS, on the default dispatcher; Check Docker usage passes 55 s, the API's 50 s wait plus a margin, DOCKER_USAGE_WAIT_MS in src/lib/disk-usage.ts)
 src/lib/actions/session.ts   sign-in (API /auth/signin, https authorize_url only) and sign-out client actions
+src/lib/i18n.ts              the language (saved in the browser, English first), `t`, `textParts`, `messageText`, `textLang`
+src/lib/i18n/en/, zh-CN/     the texts, one file per area; the Chinese ones download when chosen
 static/theme-init.js         theme class before paint
 src/lib/host-view.ts         host tabs, metric series names, service and process columns, chart alignment
 src/lib/agent-upgrade.ts     agent upgrade offer (Upgrade, opt-in, running), tooltip, state and reason words, poll step (api-v1 v1.48)
@@ -316,6 +318,18 @@ src/lib/hosts-refresh.ts     Hosts tabs' 30 s re-read while visible (one at a ti
 tests/                       node:test, import paths end in .ts
 ```
 
+### Languages
+
+English and Simplified Chinese, on the kit's `createI18n` (spec `docs/spec-console-i18n.md`; words and Chinese writing rules: `console/docs/i18n-terms.md`). Not every page is moved yet: `TRANSLATED` in `tests/kit-guard.test.ts` lists the folders that are.
+
+- Every text a person reads comes from `t()` in `$lib/i18n`. A helper in `src/lib` that builds a sentence calls `t` and returns the sentence.
+- Call `t()` where the text is shown, or inside a function or `$derived`. Never at a module's top level or in a `load`: that text would not follow the language.
+- A sentence with a value is one key with `{name}`; never glue translated halves. A count uses the `_one` and `_other` keys. A sentence with a link or `<code>` in it uses `textParts`.
+- A failure's message is shown with `<MessageText text={…} />`. The console's own sentences travel in errors and page data in English and are translated there (`OWN_MESSAGES`); the API's text stays English and gets `lang="en"`.
+- Never decide anything from a shown text (`=== 'n/a'`, a label's words): compare the value, and key icons and styles by an id.
+- A pull request that adds or changes an English text changes the Chinese in the same one, in the same area file (`src/lib/i18n/en/<area>.ts` and `zh-CN/<area>.ts`; a key starts with its area). The kit guard fails on a missing key or English in the markup of a translated folder. It does not read `<script>` or helper modules, so review does.
+- Not translated: product and tool names, commands, file names, config keys, `<code>`, names people typed, log lines and the changelog.
+
 ### Conventions
 
 - Svelte 5 runes. UI stack: Tailwind CSS v4, shadcn-svelte (`components.json` style `nova`, baseColor `neutral`, iconLibrary `lucide`), bits-ui, and `@lucide/svelte`. `cn()` is `src/lib/utils.ts`. Do not edit `src/lib/components/ui/**` and do not add a dependency for a one-off widget.
@@ -344,7 +358,7 @@ The app shell header (spec `docs/spec-header-org-project-bell.md`, umbrella) is 
 - `StatusBadge` — `badge` plus a CSS dot. Known labels: `online`, `offline`, `asleep`, `revoked`, `up`, `down`, `unknown`, `stopped`, `gone`, `succeeded`, `unchanged`, `failed`, `timeout`, `rolled_back`, `rollback_failed`, `image_unavailable`, `forbidden_spec`, `conflict`, `in_flight` (shown as "running", api-v1 v1.42). `stopped` uses the offline token and `gone` uses the unknown token. `succeeded` and `unchanged` use the up token, `failed`, `timeout`, `rollback_failed`, and `image_unavailable` use the down token, `rolled_back` uses the asleep token, `forbidden_spec` uses the revoked token, `conflict` uses the offline token, and `in_flight` uses the asleep token. Anything else renders as `unknown`. `StatusText` is gone.
 - `Notice` — the kit's (`/notice`): `tone` is `info`, `warning`, `error` or `success`, each with its icon and the theme colour of that name (`--color-info`, `--color-warning`, `--color-success` in `src/app.css`; `error` uses `destructive`). `error` is `role="alert"`, the rest `role="status"`.
 - `Toaster` — the kit's `sonner`, mounted once at `bottom-center` in the root layout's app shell (never on site pages). It carries success confirmations, through `src/lib/success-toast.ts`, fired after the dialog has finished closing (`Saved <name>.`, `Saved health checks.`, `Added {email}.`, `Renamed <old> to <new>.`, `Removed <host>.`), and problem alerts (`src/lib/problem-alerts.ts`; umbrella `docs/spec-console-live-updates.md` §0): one toast per problem that newly needs action, staying until dismissed. With desktop notifications on and every console tab hidden, those alerts become system notifications instead (`src/lib/desktop-notify.ts`). Form errors and info stay inline as `Notice`.
-- `CopyButton` — the kit's (`/copy-button`): a text button, or `iconOnly` with the value (or `tip`) as its tooltip. `onResult(copied)` reports each copy; an icon button's failure is the caller's to show, with `COPY_FAILED_NOTE` and, for a digest, `shownDigestFailure` from `$lib/copy-failure`. It stays a text button for the agent instructions on the Add a host card.
+- `CopyButton` — the kit's (`/copy-button`): a text button, or `iconOnly` with the value (or `tip`) as its tooltip. `onResult(copied)` reports each copy; an icon button's failure is the caller's to show, with `t('common_copy_failed')` and, for a digest, `shownDigestFailure` from `$lib/copy-failure`. It stays a text button for the agent instructions on the Add a host card.
 - `RowAction` — the kit's (`/row-action`): a ghost icon button for every action inside a table row, with an `aria-label` and a tooltip (`"<Action> <row label>"`). Catalog Run on a container and Deploy append one sentence to that tooltip. Destructive rows use the destructive text colour. Rename (a service, or a host in the org Hosts table) is `Pencil`, probe `Activity`, revoke credential `ShieldOff`, remove member `UserMinus`, change role `UserCog`, delete `Trash2`, remove a revoked host `Trash2`, manage host access `ShieldCheck`, change access level `KeyRound`, remove access `UserMinus`, leave a host `LogOut`.
 - `RowMenu` — the kit's (`/row-menu`): a row's "⋯" menu, a dropdown from 640 px up and a bottom sheet titled with `subject` below it (section "Phone layout"). The items come from `src/lib/row-menu.ts` (`entryMenuItems`, `copyMenuItems`, phone-only items for actions whose icons hide below `sm`) and `rowMenuItems` turns them into the kit's items, each running the row's `onMenu(key)` once the menu has closed; `keepSlot` keeps the row's icon grid aligned. Items bump a counter that opens the row's dialog (`openRequest`); dialogs opened from it return focus to the ⋯ button (`fallbackFocusId`).
 - `LocalTime` — one absolute timestamp in the viewer's time zone. Pass the ISO string as `iso`. A missing or unparseable value renders `n/a`. Chart axis labels use the same zone through `formatTick`.

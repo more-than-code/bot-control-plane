@@ -162,7 +162,7 @@ describe('org Hosts table', () => {
 		assert.match(dialog, /if \(outcome === 'success'\) onRenamed\(\{ hostId, from, to \}, open\);\s*await update\(\);/);
 		assert.match(dialog, /onDestroy\(\(\) => onClosed\(\)\)/);
 		assert.doesNotMatch(dialog, /toastHostRenamed/);
-		assert.match(read('src/lib/success-toast.ts'), /toast\.success\(`Renamed \$\{from\} to \$\{to\}\.`\)/);
+		assert.match(read('src/lib/success-toast.ts'), /toast\.success\(t\('toast_host_renamed', \{ from, to \}\)\)/);
 		// Any close resets the draft and hides the old messages.
 		assert.match(dialog, /function closeComplete\(isOpen: boolean\) \{\s*if \(isOpen\) return;[\s\S]*?draft = name;\s*localMessage = null;\s*serverMessageHidden = true;\s*onClosed\(\);/);
 		// The name field: no auto-capitalisation or correction, invalid and described by the message while one shows.

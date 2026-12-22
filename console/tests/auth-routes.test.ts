@@ -328,7 +328,7 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.match(layout, /\{#if data\.user\}\s*<HeaderNav /);
 		assert.equal(layout.includes('aria-label="Primary"'), false);
 		const nav = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
-		assert.match(nav, /aria-label="Organization and project"/);
+		assert.match(nav, /aria-label=\{t\('shell_nav'\)\}/);
 		assert.equal(/\b(Overview|Services|Processes|Databases|Ops)\b/.test(nav), false);
 		// Sign out is in the kit's AccountMenu, which names the user.
 		assert.match(layout, /<AccountMenu user=\{data\.user\}/);

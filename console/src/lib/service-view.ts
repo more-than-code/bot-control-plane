@@ -30,8 +30,7 @@ export function healthSourceLabel(row: {
 export function statusTooltipText(detail: string, hint: string | null, lastSeen: string | null, timeZone?: string): string {
 	const parts = [detail.trim()];
 	if (hint) parts.push(`${hint}.`);
-	const when = formatWhen(lastSeen, timeZone);
-	if (when !== 'n/a') parts.push(`Last seen ${when}.`);
+	if (lastSeen != null && Number.isFinite(Date.parse(lastSeen))) parts.push(`Last seen ${formatWhen(lastSeen, timeZone)}.`);
 	return parts.filter((part) => part !== '').join(' ');
 }
 

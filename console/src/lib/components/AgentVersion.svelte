@@ -4,6 +4,8 @@
 	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import AgentUpgradeButton from '$lib/components/AgentUpgradeButton.svelte';
 	import type { Host } from '$lib/api-types';
+	import { notAvailable } from '$lib/format';
+	import { t } from '$lib/i18n';
 	import { agentUpdateTooltip, upgradeOffer } from '$lib/agent-upgrade';
 
 	// A host's agent version, with "Update available" when the API says a newer bot-agent exists (api-v1 v1.34),
@@ -29,7 +31,7 @@
 </script>
 
 <span class="inline-flex flex-wrap items-center gap-1.5">
-	<span class="font-mono">{host.agent_version ?? 'n/a'}</span>
+	<span class="font-mono">{host.agent_version ?? notAvailable()}</span>
 	{#if latest}
 		<!-- A button: hover and keyboard focus open the tooltip, a click or tap toggles it, and screen readers get the text once, as its description. -->
 		<Tooltip.Provider>
@@ -45,7 +47,7 @@
 							data-agent-update={latest}
 							onclick={() => (open = !open)}
 						>
-							<Badge variant="secondary">Update available</Badge>
+							<Badge variant="secondary">{t('upgrade_available_badge')}</Badge>
 						</Button>
 					{/snippet}
 				</Tooltip.Trigger>

@@ -18,8 +18,6 @@ export const DESKTOP_PREF_KEY = 'deploybot:desktop-notifications';
 export const LIVE_CLAIMED_KEY = 'deploybot:live-claimed';
 export const LIVE_CHANNEL = 'deploybot-live';
 export const NOTIFY_TITLE = 'Deploybot';
-export const DESKTOP_LABEL = 'Desktop notifications';
-export const BLOCKED_TEXT = "Blocked in this browser's settings";
 /** Each tab re-announces its state this often. */
 export const HEARTBEAT_MS = 60_000;
 /** A tab not heard from for this long is forgotten. */

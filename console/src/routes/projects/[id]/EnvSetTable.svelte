@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { enhance } from '$lib/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -14,7 +15,7 @@
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { EnvSet, EnvSetKey } from '$lib/api-types';
-	import { COPY_FAILED_NOTE } from '$lib/copy-failure';
+	import { t } from '$lib/i18n';
 	import { envKeyLink, envLinkNote, envRowActions } from '$lib/env-generate';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
@@ -88,8 +89,8 @@
 
 	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line.
 	function copyResult(copied: boolean) {
-		if (!copied) statusNote = COPY_FAILED_NOTE;
-		else if (statusNote === COPY_FAILED_NOTE) statusNote = '';
+		if (!copied) statusNote = t('common_copy_failed');
+		else if (statusNote === t('common_copy_failed')) statusNote = '';
 	}
 
 	// The key whose saved value the Show value dialog shows after a passkey check (api-v1 v1.81), or null.
@@ -301,6 +302,8 @@
 				label="Delete"
 				triggerLabel="Delete env set {set.name}"
 				confirmLabel="Delete"
+				icon={Trash2}
+				destructive
 				message="Delete env set {set.name}?"
 				onSuccess={onAction}
 				closeOnFailure
@@ -401,6 +404,7 @@
 								rowLabel="Make {item.key} secret"
 								icon={Lock}
 								confirmLabel="Make secret"
+								destructive={false}
 								message="Make {item.key} secret? {MAKE_SECRET_MESSAGE}"
 								messageClass="max-w-full min-w-0 break-words"
 								closeOnFailure
@@ -418,6 +422,8 @@
 							label="Delete {item.key}"
 							rowLabel="Delete {item.key}"
 							confirmLabel="Delete"
+							icon={Trash2}
+							destructive
 							message="Delete {item.key} from {set.name}?"
 							onSuccess={onAction}
 							closeOnFailure

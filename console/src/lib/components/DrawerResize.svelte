@@ -3,7 +3,6 @@
 	import { SheetResize } from '@more-than-code/product-kit-web/sheet-resize';
 	import {
 		DRAWER_DEFAULT_WIDTH,
-		DRAWER_LABEL,
 		KEY_STEP,
 		KEY_STEP_LARGE,
 		WIDE_QUERY,
@@ -17,6 +16,7 @@
 		widthStorage,
 		type DrawerType
 	} from '$lib/drawer-width';
+	import { t } from '$lib/i18n';
 
 	/**
 	 * Deploybot's remembered width for a right-side drawer (umbrella `docs/spec-resizable-drawers.md`), around
@@ -91,7 +91,7 @@
 	{max}
 	step={KEY_STEP}
 	largeStep={KEY_STEP_LARGE}
-	label="Resize {DRAWER_LABEL[type]} panel"
+	label={t('common_resize_panel', { name: t(`common_panel_${type}`) })}
 	{oncommit}
 	{onreset}
 />

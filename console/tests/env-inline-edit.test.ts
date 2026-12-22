@@ -482,7 +482,7 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 		assert.match(keyDelete, /failureFocusId="settings-error"/);
 		assert.match(table, /<CopyButton value=\{item\.value \?\? ''\} label="Copy \{item\.key\}" tip="Copy \{item\.key\}" iconOnly onResult=\{copyResult\} \/>/);
 		// Copied shows on the kit CopyButton itself; a failure goes to the status line.
-		assert.match(table, /function copyResult\(copied: boolean\) \{\s*if \(!copied\) statusNote = COPY_FAILED_NOTE;/);
+		assert.match(table, /function copyResult\(copied: boolean\) \{\s*if \(!copied\) statusNote = t\('common_copy_failed'\);/);
 	});
 
 	test('a plain value wraps at spaces and hyphens before breaking a token', () => {

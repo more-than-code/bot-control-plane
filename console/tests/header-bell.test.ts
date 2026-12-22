@@ -16,7 +16,6 @@ import {
   canMarkAll,
   createBell,
   initialBellState,
-  MARK_ERROR,
   type BellState,
 } from "../src/lib/notifications-bell.ts";
 import {
@@ -280,7 +279,7 @@ describe("header render", () => {
     );
     // The phone trigger opens the "Switch project" sheet: projects first, then the organizations.
     const mobile = source.slice(source.indexOf("triggerId={PROJECT_MOBILE_ID}"));
-    assert.match(source, /<PhoneSheet\s+bind:open=\{sheetOpen\}\s+title="Switch project"\s+triggerId=\{PROJECT_MOBILE_ID\}/);
+    assert.match(source, /<PhoneSheet\s+bind:open=\{sheetOpen\}\s+title=\{t\('shell_switch_project'\)\}\s+triggerId=\{PROJECT_MOBILE_ID\}/);
     assert.ok(mobile.indexOf('data-sheet-group="projects"') > 0);
     assert.ok(
       mobile.indexOf('data-sheet-group="projects"') <
@@ -290,7 +289,7 @@ describe("header render", () => {
       source,
       /<NewProject[\s\S]*action="\/projects\?\/create"[\s\S]*showTrigger=\{false\}/,
     );
-    assert.match(source, /\{#if nav\.canCreateProject\}[\s\S]*New project/);
+    assert.match(source, /\{#if nav\.canCreateProject\}[\s\S]*t\('shell_new_project'\)/);
   });
 
   test("the bell sits before the account menu; the theme switch is in the account menu", () => {
@@ -378,7 +377,7 @@ describe("header render", () => {
     );
     assert.match(
       source,
-      /\{#if org\.current\}<span class="sr-only"> \(current\)<\/span>\{\/if\}/,
+      /\{#if org\.current\}<span class="sr-only"> \{t\('shell_current'\)\}<\/span>\{\/if\}/,
     );
     assert.match(
       source,
@@ -386,7 +385,7 @@ describe("header render", () => {
     );
     assert.match(
       source,
-      /\{#if project\.current\}<span class="sr-only"> \(current\)<\/span>\{\/if\}/,
+      /\{#if project\.current\}<span class="sr-only"> \{t\('shell_current'\)\}<\/span>\{\/if\}/,
     );
   });
 
@@ -398,11 +397,11 @@ describe("header render", () => {
     const mobile = source.slice(source.indexOf("triggerId={PROJECT_MOBILE_ID}"));
     assert.match(
       mobile,
-      /<div role="group" aria-labelledby="switch-projects" data-sheet-group="projects"[^>]*>\s*<p id="switch-projects" class=\{SHEET_HEADING\}>[^<]*Projects[^<]*<\/p>/,
+      /<div role="group" aria-labelledby="switch-projects" data-sheet-group="projects"[^>]*>\s*<p id="switch-projects" class=\{SHEET_HEADING\}>[^<]*t\('shell_projects'\)[^<]*<\/p>/,
     );
     assert.match(
       mobile,
-      /\{#if mobileOrgItems\(nav\)\}\s*<div class=\{SHEET_RULE\}><\/div>\s*<div role="group" aria-labelledby="switch-orgs" data-sheet-group="orgs"[^>]*>\s*<p id="switch-orgs" class=\{SHEET_HEADING\}>Organizations<\/p>/,
+      /\{#if mobileOrgItems\(nav\)\}\s*<div class=\{SHEET_RULE\}><\/div>\s*<div role="group" aria-labelledby="switch-orgs" data-sheet-group="orgs"[^>]*>\s*<p id="switch-orgs" class=\{SHEET_HEADING\}>\{t\('shell_organizations'\)\}<\/p>/,
     );
     // A dialog opens only after the sheet has closed, so focus lands in the dialog and returns to the trigger.
     assert.match(mobile, /onclick=\{\(\) => fromSheet\(\(\) => newProject\(PROJECT_MOBILE_ID\)\)\}/);
@@ -531,8 +530,8 @@ describe("bell", () => {
       "utf8",
     );
     assert.match(source, /<KitBell\s+\{rows\}\s+bind:open/);
-    assert.match(source, /loadError=\{bell\.loadFailed \? NOTIFICATIONS_ERROR : undefined\}/);
-    assert.match(source, /markError=\{bell\.markFailed \? MARK_ERROR : undefined\}/);
+    assert.match(source, /loadError=\{bell\.loadFailed \? t\('bell_load_failed'\) : undefined\}/);
+    assert.match(source, /markError=\{bell\.markFailed \? t\('bell_mark_failed'\) : undefined\}/);
     assert.match(source, /marking=\{bell\.marking\}/);
     assert.match(source, /onmarkall=\{\(\) => controller\.markAll\(\)\}/);
     assert.match(source, /label=\{\(\) => bellLabel\(unread, needAction\)\}/);
@@ -689,7 +688,6 @@ describe("bell behaviour (stub fetch and goto)", () => {
     await h.bell.openItem(ITEMS[0], () => {});
     assert.equal(h.state().markFailed, true);
     assert.equal(h.events[1], "goto /whats-new#v0.2.40");
-    assert.equal(MARK_ERROR, "Could not mark as read.");
     // Opening again clears it.
     await h.bell.openChanged(true);
     assert.equal(h.state().markFailed, false);
@@ -734,7 +732,7 @@ describe("bell behaviour (stub fetch and goto)", () => {
       "utf8",
     );
     assert.match(source, /marking=\{bell\.marking\}/);
-    assert.match(source, /markError=\{bell\.markFailed \? MARK_ERROR : undefined\}/);
+    assert.match(source, /markError=\{bell\.markFailed \? t\('bell_mark_failed'\) : undefined\}/);
   });
 
   test("a failed Mark all read shows the inline error and does not refresh", async () => {

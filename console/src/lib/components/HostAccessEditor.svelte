@@ -1,19 +1,22 @@
 <script lang="ts">
+	import UserMinus from '@lucide/svelte/icons/user-minus';
 	import { enhance } from '$lib/forms';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { AccessLevel, HostPrograms } from '$lib/api-types';
 	import {
-		ACCESS_HELP,
-		ACCESS_LEVEL_TEXT,
+		accessLevelHelp,
+		accessLevelText,
 		grantableProjects,
 		missingFromAllowlist,
 		type AccessProject
 	} from '$lib/host-access';
+	import { t, textParts } from '$lib/i18n';
 	import { tableUrl } from '$lib/table-url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -53,10 +56,10 @@
 
 	const showGranted = $derived(rows.some((row) => row.granted_at !== undefined));
 	const columns = $derived<Column<AccessRow>[]>([
-		{ key: 'project', label: 'Project', sortable: true, value: (row) => row.project_name },
-		{ key: 'level', label: 'Level', sortable: true, value: (row) => row.level, class: 'whitespace-normal' },
-		...(showGranted ? [{ key: 'granted', label: 'Granted', value: (row: AccessRow) => row.granted_at ?? null }] : []),
-		{ key: 'actions', label: 'Actions', srLabel: true }
+		{ key: 'project', label: t('common_project'), sortable: true, value: (row) => row.project_name },
+		{ key: 'level', label: t('access_level'), sortable: true, value: (row) => row.level, class: 'whitespace-normal' },
+		...(showGranted ? [{ key: 'granted', label: t('access_granted'), value: (row: AccessRow) => row.granted_at ?? null }] : []),
+		{ key: 'actions', label: t('common_actions'), srLabel: true }
 	]);
 	const slugOf = $derived(new Map(projects.map((project) => [project.id, project.slug])));
 	const choices = $derived(grantableProjects(projects, rows));
@@ -72,26 +75,28 @@
 
 <!-- The second gate (api-v1 v1.24, spec D-4): the host's root-owned runner.toml must list the project too. -->
 {#snippet runnerNote(slug: string)}
-	This host also needs <code>{slug}</code> in its runner.toml <code>projects</code>.
+	{#each textParts('access_runner_note') as part, index (index)}{#if part.name === 'slug'}<code>{slug}</code>{:else if part.name}<code>projects</code>{:else}{part.text}{/if}{/each}
 {/snippet}
 
 <div class="grid gap-3">
-	<p class="text-muted-foreground text-sm">{ACCESS_HELP}</p>
+	<p class="text-muted-foreground text-sm">{t('access_help')}</p>
 	{#if message && !conflict}
-		<Notice tone="error">{message}</Notice>
+		<Notice tone="error"><MessageText text={message} /></Notice>
 	{/if}
 	{#if conflict}
 		<div id={conflictNoticeId} tabindex="-1" class="grid gap-2 rounded-md focus-visible:ring-3 focus-visible:ring-ring">
 			<Notice tone="error">
-				{conflict.project_name} still has services on {hostName}. Remove its access and move those services to the organization?
+				{t('access_conflict', { project: conflict.project_name, host: hostName })}
 			</Notice>
 			<div>
 				<ConfirmAction
 					id="reassign-access-{hostId}-{conflict.project_id}"
 					action={removeAction}
-					label="Remove and move services"
-					confirmLabel="Remove and move services"
-					message="Remove {conflict.project_name}'s access to {hostName}? Its services there become organization services and keep running."
+					label={t('access_move')}
+					confirmLabel={t('access_move')}
+					icon={UserMinus}
+					destructive
+					message={t('access_move_confirm', { project: conflict.project_name, host: hostName })}
 					hidden={[
 						{ name: 'host_id', value: hostId },
 						{ name: 'project_id', value: conflict.project_id },
@@ -105,10 +110,10 @@
 		<form method="POST" action={setAction} class="grid gap-3 sm:max-w-md" use:enhance>
 			<Input type="hidden" name="host_id" value={hostId} />
 			<Label class="grid gap-1.5" for="grant-project-{hostId}">
-				Project
+				{t('common_project')}
 				<Select.Root type="single" name="project_id" bind:value={grantProject}>
 					<Select.Trigger id="grant-project-{hostId}" class="w-full">
-						{choices.find((project) => project.id === grantProject)?.name ?? 'Choose a project'}
+						{choices.find((project) => project.id === grantProject)?.name ?? t('access_choose_project')}
 					</Select.Trigger>
 					<Select.Content>
 						{#each choices as project (project.id)}
@@ -118,34 +123,34 @@
 				</Select.Root>
 			</Label>
 			<Label class="grid gap-1.5" for="grant-level-{hostId}">
-				Level
+				{t('access_level')}
 				<Select.Root type="single" name="level" bind:value={grantLevel}>
 					<Select.Trigger id="grant-level-{hostId}" class="w-full">
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="metrics">metrics</Select.Item>
-						<Select.Item value="deploy">deploy</Select.Item>
+						<Select.Item value="metrics" label={accessLevelText('metrics')}>{accessLevelText('metrics')}</Select.Item>
+						<Select.Item value="deploy" label={accessLevelText('deploy')}>{accessLevelText('deploy')}</Select.Item>
 					</Select.Content>
 				</Select.Root>
 			</Label>
-			<p class="text-muted-foreground text-sm">{ACCESS_LEVEL_TEXT[grantLevel]}</p>
+			<p class="text-muted-foreground text-sm">{accessLevelHelp(grantLevel)}</p>
 			{#if grantSlug && grantLevel === 'deploy'}
 				<p class="text-sm">{@render runnerNote(grantSlug)}</p>
 			{/if}
 			<div>
-				<Button type="submit" disabled={!choices.some((project) => project.id === grantProject)}>Grant access</Button>
+				<Button type="submit" disabled={!choices.some((project) => project.id === grantProject)}>{t('access_grant')}</Button>
 			</div>
 		</form>
 	{:else if projects.length > 0}
-		<p class="text-muted-foreground text-sm">Every project in the organization has access to this host.</p>
+		<p class="text-muted-foreground text-sm">{t('access_all_granted')}</p>
 	{/if}
-	<h3 class="sr-only">Project access to {hostName}</h3>
+	<h3 class="sr-only">{t('access_table', { host: hostName })}</h3>
 	<DataTable
 		{rows}
 		{columns}
-		label="Project access to {hostName}"
-		empty="No project has access to this host."
+		label={t('access_table', { host: hostName })}
+		empty={t('access_empty')}
 		rowKey={(row) => row.project_id}
 		pageSize={25}
 		bind:sort={() => table.sort, (next) => (table.sort = next)}
@@ -159,17 +164,17 @@
 				<form method="POST" action={setAction} class="flex flex-wrap items-center gap-2 max-sm:inline-flex max-sm:align-middle" use:enhance>
 					<Input type="hidden" name="host_id" value={hostId} />
 					<Input type="hidden" name="project_id" value={item.project_id} />
-					<Label class="sr-only" for="access-level-{hostId}-{item.project_id}">Level for {item.project_name}</Label>
+					<Label class="sr-only" for="access-level-{hostId}-{item.project_id}">{t('access_level_for', { project: item.project_name })}</Label>
 					<Select.Root type="single" name="level" value={item.level}>
 						<Select.Trigger id="access-level-{hostId}-{item.project_id}" class="w-28">
 							<Select.Value />
 						</Select.Trigger>
 						<Select.Content>
-							<Select.Item value="metrics">metrics</Select.Item>
-							<Select.Item value="deploy">deploy</Select.Item>
+							<Select.Item value="metrics" label={accessLevelText('metrics')}>{accessLevelText('metrics')}</Select.Item>
+							<Select.Item value="deploy" label={accessLevelText('deploy')}>{accessLevelText('deploy')}</Select.Item>
 						</Select.Content>
 					</Select.Root>
-					<RowAction type="submit" label="Change level {item.project_name}" icon={KeyRound} />
+					<RowAction type="submit" label={t('access_change_level', { project: item.project_name })} icon={KeyRound} />
 				</form>
 				{#if missingFromAllowlist(programs, item.level, slug)}
 					<p class="text-muted-foreground mt-1 text-sm">{@render runnerNote(slug ?? '')}</p>
@@ -180,14 +185,16 @@
 				<ConfirmAction
 					id="remove-access-{hostId}-{item.project_id}"
 					action={removeAction}
-					label="Remove access"
-					confirmLabel="Remove access"
-					message="Remove {item.project_name}'s access to {hostName}?"
+					label={t('access_remove')}
+					confirmLabel={t('access_remove')}
+					icon={UserMinus}
+					destructive
+					message={t('access_remove_confirm', { project: item.project_name, host: hostName })}
 					hidden={[
 						{ name: 'host_id', value: hostId },
 						{ name: 'project_id', value: item.project_id }
 					]}
-					rowLabel="Remove access {item.project_name}"
+					rowLabel={t('access_remove_row', { project: item.project_name })}
 					closeOnFailure
 					failureFocusId={conflictNoticeId}
 				/>

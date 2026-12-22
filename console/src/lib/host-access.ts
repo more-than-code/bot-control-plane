@@ -1,15 +1,19 @@
 import type { AccessLevel, HostAccessSummary, HostPrograms } from './api-types';
+import { notAvailable } from './format';
+import { t } from './i18n';
 
 /** A project the access form can name: id, display name and the slug the host's runner.toml lists. */
 export type AccessProject = { id: string; name: string; slug: string };
 
-export const ACCESS_LEVEL_TEXT: Record<AccessLevel, string> = {
-	metrics: 'Status, charts and processes.',
-	deploy: "Also runs the project's catalog on this host."
-};
+/** The level's word, as the badge, the select and the tables show it. */
+export function accessLevelText(level: AccessLevel): string {
+	return t(`access_${level}`);
+}
 
-export const ACCESS_HELP =
-	'Projects use a host through the organization. Org owners and admins grant each project metrics or deploy access here.';
+/** What the level lets a project do. */
+export function accessLevelHelp(level: AccessLevel): string {
+	return t(`access_${level}_help`);
+}
 
 /** Org projects that do not have access to the host yet, by name. */
 export function grantableProjects(projects: readonly AccessProject[], rows: readonly Pick<HostAccessSummary, 'project_id'>[]): AccessProject[] {
@@ -28,12 +32,12 @@ export function missingFromAllowlist(programs: Pick<HostPrograms, 'projects'> | 
 
 /** "Daikou (deploy), Defect Drainer (metrics)" for the org Hosts table. */
 export function accessSummary(rows: readonly HostAccessSummary[] | null): string {
-	if (rows == null) return 'n/a';
-	if (rows.length === 0) return 'No projects';
+	if (rows == null) return notAvailable();
+	if (rows.length === 0) return t('access_none');
 	return [...rows]
 		.sort((a, b) => a.project_name.localeCompare(b.project_name))
-		.map((row) => `${row.project_name} (${row.level})`)
-		.join(', ');
+		.map((row) => t('access_summary_item', { project: row.project_name, level: accessLevelText(row.level) }))
+		.join(t('common_list_separator'));
 }
 
 /** A failed access write, as the action returns it. */

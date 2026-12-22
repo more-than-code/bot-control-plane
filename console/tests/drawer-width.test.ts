@@ -7,7 +7,6 @@ import { render } from 'svelte/server';
 import DrawerResize from '../src/lib/components/DrawerResize.svelte';
 import {
 	DRAWER_DEFAULT_WIDTH,
-	DRAWER_LABEL,
 	DRAWER_TYPES,
 	KEY_STEP,
 	KEY_STEP_LARGE,
@@ -72,7 +71,6 @@ describe('resizable drawers', () => {
 			]
 		);
 		assert.deepEqual(DRAWER_DEFAULT_WIDTH, { logs: 720, deploy: 672, program: 560, container: 560, permissions: 560 });
-		assert.deepEqual(DRAWER_LABEL, { logs: 'Logs', deploy: 'Deploy', program: 'Program', container: 'Container', permissions: 'Permissions' });
 		assert.equal(WIDTH_MIN, 360);
 		assert.equal(WIDE_QUERY, '(min-width: 48rem)');
 	});
@@ -136,13 +134,14 @@ describe('resizable drawers', () => {
 	});
 
 	test('the handle is the kit\'s labelled vertical separator, focusable, hidden below md, with our steps and reset', () => {
+		const names = { logs: 'Logs', deploy: 'Deploy', program: 'Program', container: 'Container', permissions: 'Permissions' };
 		for (const type of DRAWER_TYPES) {
 			const html = render(DrawerResize, { props: { type } }).body;
 			const tag = /<div[^>]*data-slot="sheet-resize"[^>]*>/.exec(html)?.[0] ?? '';
 			assert.notEqual(tag, '', type);
 			assert.match(tag, /role="separator"/, type);
 			assert.match(tag, /aria-orientation="vertical"/, type);
-			assert.match(tag, new RegExp(`aria-label="Resize ${DRAWER_LABEL[type]} panel"`), type);
+			assert.match(tag, new RegExp(`aria-label="Resize ${names[type]} panel"`), type);
 			assert.match(tag, new RegExp(`aria-valuenow="${DRAWER_DEFAULT_WIDTH[type]}"`), type);
 			assert.match(tag, /aria-valuemin="360"/, type);
 			assert.match(tag, /tabindex="0"/, type);

@@ -139,7 +139,7 @@ describe('nothing depends on hover (rule 8)', () => {
 		assert.doesNotMatch(titled, /title="web"/);
 		assert.match(source, /onclick=\{\(\) => \(open = !open\)\}/);
 		// Opened, Copy sits beside the text: a button's text cannot be selected on a phone (problem 10).
-		assert.match(source, /\{#if open\}\s*<CopyButton \{value\} label="Copy" tip="Copy" iconOnly/);
+		assert.match(source, /\{#if open\}\s*<CopyButton \{value\} label=\{t\('common_copy'\)\} tip=\{t\('common_copy'\)\} iconOnly/);
 		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /<CutText\s+value=\{label\}/);
 		// It opens wherever no tooltip can show the text: the phone layout, or a screen that cannot hover.
 		assert.match(source, /\{#if tapToOpen\.current\}/);

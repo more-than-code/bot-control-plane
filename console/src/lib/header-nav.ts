@@ -4,6 +4,7 @@
  * The data is the session's `/v1/me` orgs and projects, as the root layout load passes them.
  */
 import type { OrgRole } from './api-types';
+import { t } from './i18n';
 
 export type NavOrg = { id: string; name: string; role: OrgRole };
 export type NavProject = { id: string; name: string; org_id: string | null; org_name: string | null };
@@ -19,7 +20,7 @@ export type HeaderNav = {
 	/** The caller's orgs, sorted by name. */
 	orgs: NavLink[];
 	/** "Organization settings" for owners and admins, "Organization" for members; null outside the caller's orgs. */
-	orgPage: { label: 'Organization settings' | 'Organization'; href: string } | null;
+	orgPage: { label: string; href: string } | null;
 	/** The trigger text: the open project's name, "Select a project" or "All projects". */
 	projectLabel: string;
 	/** The open project's id, or null. */
@@ -70,8 +71,8 @@ export function headerNav(input: {
 
 	let projectLabel: string;
 	if (project) projectLabel = project.name;
-	else if (input.path === '/projects') projectLabel = 'All projects';
-	else projectLabel = 'Select a project';
+	else if (input.path === '/projects') projectLabel = t('shell_all_projects');
+	else projectLabel = t('shell_select_project');
 
 	const inOrg = orgId ? input.projects.filter((item) => item.org_id === orgId) : [...input.projects];
 	return {
@@ -85,8 +86,8 @@ export function headerNav(input: {
 		})),
 		orgPage: member
 			? isAdmin(member.role)
-				? { label: 'Organization settings', href: `/orgs/${member.id}?tab=settings` }
-				: { label: 'Organization', href: `/orgs/${member.id}` }
+				? { label: t('shell_org_settings'), href: `/orgs/${member.id}?tab=settings` }
+				: { label: t('common_organization'), href: `/orgs/${member.id}` }
 			: null,
 		projectLabel,
 		projectId: project?.id ?? null,
@@ -111,9 +112,9 @@ export function mobileOrgItems(nav: HeaderNav): boolean {
 
 /** The trigger's accessible names (§3.1). */
 export function orgTriggerName(name: string): string {
-	return `Organization: ${name}`;
+	return t('shell_org_trigger', { name });
 }
 
 export function projectTriggerName(label: string): string {
-	return `Project: ${label}`;
+	return t('shell_project_trigger', { name: label });
 }

@@ -111,7 +111,7 @@ describe('the kit table', () => {
 		for (const [file, heading] of [
 			['src/routes/requests/+page.svelte', '<h2 class="sr-only">Open requests</h2>'],
 			['src/routes/account/apps/+page.svelte', '<h2 class="sr-only">Connected apps</h2>'],
-			['src/lib/components/HostAccessEditor.svelte', '<h3 class="sr-only">Project access to {hostName}</h3>'],
+			['src/lib/components/HostAccessEditor.svelte', '<h3 class="sr-only">{t(\'access_table\', { host: hostName })}</h3>'],
 			['src/routes/projects/[id]/HostsSection.svelte', '<h2 class="sr-only">Hosts</h2>']
 		])
 			assert.ok(read(file).includes(heading), file);

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-	BLOCKED_TEXT,
 	browserLiveHub,
 	connectHub,
 	createLiveHub,
@@ -174,7 +173,6 @@ describe('the switch (§5 item 10)', () => {
 		const notes = notificationStub('default');
 		notes.answerWith(async () => 'denied');
 		assert.deepEqual(await toggleDesktop(notes.api, memoryStorage(), true), { shown: true, checked: false, blocked: true });
-		assert.equal(BLOCKED_TEXT, "Blocked in this browser's settings");
 	});
 
 	test('storage that fails keeps it off', async () => {

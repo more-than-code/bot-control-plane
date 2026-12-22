@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { t } from '$lib/i18n';
 
 	/** `text` replaces the shown word; the colour still follows `status`. */
 	let { status, text: shown = null }: { status: string; text?: string | null } = $props();
@@ -30,18 +31,9 @@
 		'auto_failed',
 		'refused'
 	] as const;
-	const text = $derived(known.includes(status as (typeof known)[number]) ? status : 'unknown');
+	const text = $derived(known.find((value) => value === status) ?? 'unknown');
 
-	/** Words for statuses whose wire value does not read well. Others show as sent. */
-	const label: Record<string, string> = {
-		in_flight: 'running',
-		auto_restarted: 'Automatic restart',
-		auto_rolled_back: 'Automatic rollback',
-		auto_gave_up: 'Automatic: gave up',
-		auto_failed: 'Automatic action failed'
-	};
-
-	const tone: Record<string, string> = {
+	const tone: Record<(typeof known)[number], string> = {
 		online: 'text-status-online',
 		offline: 'text-status-offline',
 		asleep: 'text-status-asleep',
@@ -69,7 +61,7 @@
 	};
 </script>
 
-<Badge variant="outline" class={tone[text] ?? 'text-status-unknown'}>
+<Badge variant="outline" class={tone[text]}>
 	<span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
-	{shown ?? label[text] ?? text}
+	{shown ?? t(`status_${text}`)}
 </Badge>

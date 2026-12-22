@@ -3,6 +3,8 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import { focusFallbackAfterClose, nextFormDialog, startSubmit, submitResultStep, type DialogOutcome } from '$lib/dialog-open';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -79,13 +81,13 @@
 	{#if showTrigger}
 		<Dialog.Trigger class={buttonVariants({ variant: 'outline' })}>
 			<Plus class="size-4" />
-			New organization
+			{t('shell_new_org')}
 		</Dialog.Trigger>
 	{/if}
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>New organization</Dialog.Title>
-			<Dialog.Description id="org-name-help">You will be its owner. Add projects, members and hosts from its page.</Dialog.Description>
+			<Dialog.Title>{t('shell_new_org')}</Dialog.Title>
+			<Dialog.Description id="org-name-help">{t('shell_new_org_help')}</Dialog.Description>
 		</Dialog.Header>
 		<form
 			method="POST"
@@ -104,7 +106,7 @@
 						type: result.type,
 						ownResult,
 						message: data?.message,
-						fallback: 'The organization could not be created.'
+						fallback: t('shell_org_failed')
 					});
 					saving = step.saving;
 					ownMessage = step.ownMessage;
@@ -115,15 +117,15 @@
 			}}
 		>
 			{#if shownMessage}
-				<Notice tone="error">{shownMessage}</Notice>
+				<Notice tone="error"><MessageText text={shownMessage} /></Notice>
 			{/if}
 			<Label class="grid gap-1.5" for="org-name">
-				Name
+				{t('common_name')}
 				<Input id="org-name" name="name" required maxlength={80} autocomplete="off" aria-describedby="org-name-help" />
 			</Label>
 			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit" disabled={saving}>Create</Button>
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<Button type="submit" disabled={saving}>{t('common_create')}</Button>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>
 	</Dialog.Content>

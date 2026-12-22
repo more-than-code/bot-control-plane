@@ -1,9 +1,10 @@
 <script lang="ts">
 	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
+	import { notAvailable } from '$lib/format';
 	import CutText from './CutText.svelte';
 
 	let { value }: { value: string } = $props();
-	const text = $derived(value || 'n/a');
+	const text = $derived(value || notAvailable());
 </script>
 
 <Tooltip.Provider>

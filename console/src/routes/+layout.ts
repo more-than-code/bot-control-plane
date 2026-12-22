@@ -3,6 +3,7 @@ import { apiCall, isSignedOut } from '$lib/api';
 import { avatarSrc } from '@more-than-code/product-kit-web/account-menu';
 import { latestVersion } from '$lib/changelog-entries';
 import { readCookie } from '$lib/cookies';
+import { startLanguage } from '$lib/i18n';
 import { signinLocation } from '$lib/safe-next';
 import { parseMe } from '$lib/shape';
 import type { Org, Project } from '$lib/api-types';
@@ -34,6 +35,7 @@ export function isPublicPage(pathname: string): boolean {
  * The path is read untracked, so a navigation does not read `/v1/me` again; `invalidateAll` does.
  */
 export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {
+	await startLanguage();
 	const timeZone = parseTimeZone(readCookie(TIME_ZONE_COOKIE)) ?? systemTimeZone();
 	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null };
 	const path = untrack(() => url.pathname);

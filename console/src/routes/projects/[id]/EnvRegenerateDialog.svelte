@@ -5,7 +5,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import {
 		GENERATE_KINDS,
-		GENERATE_LABELS,
+		generateLabel,
 		REVEAL_ONCE_NOTE,
 		isGenerateKind,
 		redeployNote,
@@ -166,11 +166,11 @@
 						}}
 					>
 						<Select.Trigger id={id('kind')} class="w-full sm:w-64">
-							<Select.Value>{GENERATE_LABELS[kind]}</Select.Value>
+							<Select.Value>{generateLabel(kind)}</Select.Value>
 						</Select.Trigger>
 						<Select.Content>
 							{#each GENERATE_KINDS as item (item)}
-								<Select.Item value={item} label={GENERATE_LABELS[item]}>{GENERATE_LABELS[item]}</Select.Item>
+								<Select.Item value={item} label={generateLabel(item)}>{generateLabel(item)}</Select.Item>
 							{/each}
 						</Select.Content>
 					</Select.Root>
