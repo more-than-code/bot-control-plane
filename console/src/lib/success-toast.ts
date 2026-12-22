@@ -62,3 +62,8 @@ export function toastCloned(source: string, name: string): void {
 export function toastAgentUpgraded(host: string, text: string): void {
 	toast.success(`${host}: ${text}`);
 }
+
+/** "Removed {entry} from {host}." after Remove container on the host's Services tab. */
+export function toastContainerRemoved(entry: string, host: string): void {
+	toast.success(`Removed ${entry} from ${host}.`);
+}

@@ -57,7 +57,12 @@ export function processServiceHref(projectId: string, hostId: string, entry: str
 	return `/projects/${projectId}?${params.toString()}`;
 }
 
-/** The same link with `catalog.logs`, so that copy's Logs drawer opens once. */
+/** The host page's Services tab, searched for one service. */
+export function hostServicesHref(service: string): string {
+	return `?${new URLSearchParams({ tab: 'services', 'services.q': capSearch(service) }).toString()}`;
+}
+
+/** `processServiceHref` with `catalog.logs`, so that copy's Logs drawer opens once. */
 export function serviceLogsHref(projectId: string, hostId: string, entry: string): string {
 	return `${processServiceHref(projectId, hostId, entry)}&${new URLSearchParams({ [CATALOG_LOGS_PARAM]: entry }).toString()}`;
 }

@@ -1,7 +1,7 @@
 import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { CatalogEntry, EnvSet, Host, Invite, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
 import { catalogForCaller } from '$lib/catalog';
-import { COPIES_CAPPED_NOTE, COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies, STATUS_READ_LIMIT } from '$lib/catalog-copies';
+import { COPIES_CAPPED_NOTE, COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies } from '$lib/catalog-copies';
 import {
 	HEALTH_CHECK_LIMIT,
 	HEALTH_NEEDS_CONFIRMATION,
@@ -18,16 +18,12 @@ import {
 import {
 	entryHostIndex,
 	entryRef,
-	needsContainerStatus,
 	notRunningPairs,
 	ownerEntry,
-	runtimeFromImageStatus,
-	runtimeFromRow,
-	statusReader,
-	UNKNOWN_RUNTIME,
 	type NotRunningPair,
 	type ServiceEntryRef
 } from '$lib/service-actions';
+import { withRuntime } from '$lib/service-runtime';
 import type { ActionField, ProjectScope } from '$lib/project-action';
 import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList } from '$lib/request-api';
 import {
@@ -86,7 +82,6 @@ import {
 	parseCreatedInvite,
 	parseHealthChecks,
 	parseHost,
-	parseImageStatus,
 	parseInvite,
 	parseMember,
 	parseProbe,
@@ -150,12 +145,6 @@ const noCopies: CopiesLoad = {
 	notRunningKnown: true,
 	serviceStates: Promise.resolve({})
 };
-
-/** A status read that takes longer leaves the copy's state unknown. */
-const STATUS_TIMEOUT_MS = 8_000;
-/** At most this many status reads at once per page load. */
-const STATUS_CONCURRENCY = 4;
-
 
 type CopyRowsRead = {
 	/** Every parsed row of this project, before grouping. */
@@ -232,7 +221,7 @@ async function loadCopies(
 	// Entry order, then host order: the status read cap keeps the first ones.
 	const flat = catalog.flatMap((entry) => listed[entry.name] ?? []);
 	const checked = canAdmin ? withDockerChecks(flat, catalog) : flat;
-	const withState = withRuntime(event, projectId, checked, entries);
+	const withState = withRuntime(event, checked, (row) => ownerEntry(row, projectId, entries));
 	const byId = new Map(withState.rows.map((row) => [row.id, row]));
 	const copies: Record<string, ProjectServiceRow[]> = {};
 	for (const [name, rows] of Object.entries(listed)) copies[name] = rows.map((row) => byId.get(row.id) ?? row);
@@ -258,56 +247,6 @@ function withDockerChecks(copies: ProjectServiceRow[], catalog: CatalogEntry[]):
 	return copies.map((row) =>
 		row.health?.source === 'docker' ? { ...row, dockerCheck: dockerCheckFromEntry(entries.get(row.catalog_entry ?? '')) } : row
 	);
-}
-
-/**
- * Each copy of an entry the caller has a grant on gets its state. Programs are known from the row. The
- * services list does not say whether a container is running, so each owned container on an online host is
- * read with catalog status (not audited): once per (entry, host), at most four at a time, and streamed so
- * the page does not wait for slow hosts. Past `STATUS_READ_LIMIT` copies a container is not read and its
- * state is unknown.
- */
-function withRuntime(
-	event: RequestEvent,
-	projectId: string,
-	services: ProjectServiceRow[],
-	entries: ServiceEntryRef[]
-): { rows: ProjectServiceRow[]; states: Promise<Record<string, ServiceRuntime>>; capped: boolean } {
-	const read = statusReader((entry, hostId) => containerRuntime(event, projectId, entry, hostId), STATUS_CONCURRENCY);
-	const pending: Array<Promise<[string, ServiceRuntime]>> = [];
-	let reads = 0;
-	let capped = false;
-	const rows = services.map((row) => {
-		const entry = ownerEntry(row, projectId, entries);
-		if (entry == null) return row;
-		if (!needsContainerStatus(row, entry)) return { ...row, runtime: runtimeFromRow(row) };
-		if (reads >= STATUS_READ_LIMIT) {
-			capped = true;
-			return { ...row, runtime: UNKNOWN_RUNTIME };
-		}
-		reads += 1;
-		pending.push(read(entry.name, row.host_id).then((runtime) => [row.id, runtime]));
-		return row;
-	});
-	return { rows, states: Promise.all(pending).then((pairs) => present(event, Object.fromEntries(pairs))), capped };
-}
-
-/** Never rejects: it runs after the page is sent, where a redirect can no longer happen. */
-async function containerRuntime(event: RequestEvent, projectId: string, entry: string, hostId: string): Promise<ServiceRuntime> {
-	// A read still queued when the browser has gone away is not sent.
-	if (event.request.signal?.aborted) return UNKNOWN_RUNTIME;
-	try {
-		const payload = await apiFetch(
-			event,
-			`/v1/projects/${projectId}/catalog/${entry}/status`,
-			{ method: 'POST', body: JSON.stringify({ host_id: hostId }) },
-			STATUS_TIMEOUT_MS
-		);
-		const status = parseImageStatus(payload);
-		return status ? runtimeFromImageStatus(status) : UNKNOWN_RUNTIME;
-	} catch {
-		return UNKNOWN_RUNTIME;
-	}
 }
 
 const empty = {

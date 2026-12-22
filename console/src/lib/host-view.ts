@@ -1,13 +1,14 @@
 import type { AgentUpgrade, Host, HostAccess, HostAlertSettings, HostDisk, HostEdge, OrgRole, Project, ProcessItem, ProcessSample } from './api-types';
 import type { HostFilesTab } from './host-files';
 import type { HostPolicyTab } from './host-policy';
+import type { HostServicesTab } from './host-services';
 import { isCatalogHost } from './catalog';
 import { parseRange, type RangeKey } from './ranges';
 import type { Column } from '@more-than-code/product-kit-web/data-table';
 
 export const METRIC_REFRESH_MS = 30_000;
 
-export const HOST_TABS = ['overview', 'processes', 'files', 'policy'] as const;
+export const HOST_TABS = ['overview', 'processes', 'services', 'files', 'policy'] as const;
 export type HostTab = (typeof HOST_TABS)[number];
 
 export type ProcessSort = 'cpu' | 'memory';
@@ -142,7 +143,7 @@ export type MetricChart = {
 	series: Array<{ name: string; points: MetricPoint[] }>;
 };
 
-/** Label and optional project Services link for one process row. */
+/** Label and link of one process row's service: its project's Catalog & services tab, else this host's Services tab. */
 export type ServiceLink = {
 	label: string;
 	href: string | null;
@@ -176,6 +177,10 @@ export type HostPage = {
 	files?: HostFilesTab | null;
 	/** The Policy tab (api-v1 v1.51), read only on `tab=policy` for org owners and admins. */
 	policy?: HostPolicyTab | null;
+	/** Org owner or admin, or a member of a project with `deploy` access: the Services tab. */
+	canSeeServices?: boolean;
+	/** The Services tab (spec-host-services-tab), read only on `tab=services`. */
+	services?: HostServicesTab | null;
 	/** The host's agent upgrades, newest first (api-v1 v1.48), read only on the Overview tab. */
 	upgrades?: AgentUpgrade[];
 	/** The upgrade history read failed. */
@@ -193,7 +198,7 @@ export type HostPage = {
 };
 
 export function parseHostTab(value: string | null): HostTab {
-	if (value === 'processes' || value === 'files' || value === 'policy') return value;
+	if (value === 'processes' || value === 'services' || value === 'files' || value === 'policy') return value;
 	return 'overview';
 }
 

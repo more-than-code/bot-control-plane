@@ -21,6 +21,7 @@
 	import PolicyTab from './PolicyTab.svelte';
 	import OverviewTab from './OverviewTab.svelte';
 	import ProcessesTab from './ProcessesTab.svelte';
+	import ServicesTab from './ServicesTab.svelte';
 
 	let { data, form } = $props();
 
@@ -42,6 +43,7 @@
 	const tabs = $derived([
 		{ key: 'overview', label: 'Overview', href: `?tab=overview&range=${data.range}` },
 		{ key: 'processes', label: 'Processes', href: `?tab=processes&sort=${data.processSort}` },
+		...(data.canSeeServices ? [{ key: 'services', label: 'Services', href: '?tab=services' }] : []),
 		{ key: 'files', label: 'Config files', href: '?tab=files' },
 		...(data.canManageAccess ? [{ key: 'policy', label: 'Policy', href: '?tab=policy' }] : [])
 	]);
@@ -129,6 +131,15 @@
 				canEdit={data.canEditAlerts ?? false}
 				loadMessage={data.alertsMessage ?? null}
 				actionMessage={typeof form?.alertsMessage === 'string' ? form.alertsMessage : null}
+			/>
+		{/if}
+	{:else if data.tab === 'services'}
+		{#if data.services}
+			<ServicesTab
+				services={data.services}
+				serviceStates={data.serviceStates}
+				runResult={form?.scope === 'catalog' ? (form.catalogAction ?? null) : null}
+				removeResult={form?.scope === 'catalog' ? (form.imageDeploy ?? null) : null}
 			/>
 		{/if}
 	{:else if data.tab === 'files'}

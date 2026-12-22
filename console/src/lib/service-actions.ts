@@ -222,13 +222,13 @@ export function restartNote(state: ServiceControls): string | null {
 }
 
 /**
- * Reads each (entry, host) once and at most `max` at a time. Rows of the same copy share one promise.
+ * Reads each (project, entry, host) once and at most `max` at a time. Rows of the same copy share one promise.
  * `read` must not reject.
  */
 export function statusReader(
-	read: (entry: string, hostId: string) => Promise<ServiceRuntime>,
+	read: (projectId: string, entry: string, hostId: string) => Promise<ServiceRuntime>,
 	max = 4
-): (entry: string, hostId: string) => Promise<ServiceRuntime> {
+): (projectId: string, entry: string, hostId: string) => Promise<ServiceRuntime> {
 	const seen = new Map<string, Promise<ServiceRuntime>>();
 	const waiting: Array<() => void> = [];
 	let running = 0;
@@ -244,11 +244,11 @@ export function statusReader(
 		}
 	}
 
-	return (entry, hostId) => {
-		const key = `${entry}\n${hostId}`;
+	return (projectId, entry, hostId) => {
+		const key = `${projectId}\n${entry}\n${hostId}`;
 		let found = seen.get(key);
 		if (found == null) {
-			found = slot(() => read(entry, hostId));
+			found = slot(() => read(projectId, entry, hostId));
 			seen.set(key, found);
 		}
 		return found;

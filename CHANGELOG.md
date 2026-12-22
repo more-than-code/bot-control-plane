@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The host page has a Services tab: everything running on that host across your projects, plus what Deploybot did not deploy (read-only). Start, stop, restart, read logs or remove a container there, by the same permissions as on the project page. Removing a container keeps its catalog entry and volumes.
+
 ## v0.2.59 — 2026-12-17
 - Project owners and admins can show a saved secret value again after a passkey check (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and each value shown is audited. MCP `list_env_sets` links each such key.
 - Lost every passkey? Ask in Account, Passkeys to remove them all: they go after 24 hours, and the bell shows the request with Cancel. The same page has Sign out everywhere.

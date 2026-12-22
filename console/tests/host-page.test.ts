@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
-import { isActionFailure, isRedirect } from '@sveltejs/kit';
+import { isActionFailure } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
@@ -125,37 +125,6 @@ describe('host page', { concurrency: false }, () => {
 		}
 		assert.equal(overview.calls.some((call) => call.url.pathname.endsWith('/services')), false);
 		assert.equal(overview.calls.some((call) => call.url.pathname.endsWith('/processes')), false);
-
-		// tab=services finds the first session project whose host list has the host at deploy.
-		const serviceCalls = installFetch((call) => {
-			if (call.url.pathname === `/v1/hosts/${HOST_ID}`) return envelope(HOST);
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}/hosts`) return envelope({ items: [HOST], next_cursor: null });
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		await assert.rejects(
-			async () => {
-				await hostLoad(
-					fakeEvent({
-						url: `http://console.example/hosts/${HOST_ID}?tab=services&range=6h`,
-						session: TOKEN,
-						user: USER,
-						projects: [PROJECT],
-						params: { id: HOST_ID }
-					}).event as never
-				);
-			},
-			(err: unknown) =>
-				isRedirect(err) &&
-				err.status === 303 &&
-				err.location === `/projects/${PROJECT.id}?tab=catalog&catalog.host=${HOST_ID}`
-		);
-		assert.equal(serviceCalls.some((call) => call.url.pathname.endsWith('/metrics')), false);
-		assert.equal(serviceCalls.some((call) => call.url.pathname.endsWith('/processes')), false);
-		assert.equal(serviceCalls.some((call) => call.url.pathname === `/v1/services/${SERVICE_ID}`), false);
-		assert.deepEqual(
-			serviceCalls.filter((call) => call.url.pathname.includes('/projects/')).map((call) => call.url.pathname),
-			[`/v1/projects/${PROJECT.id}/hosts`]
-		);
 
 		const processes = await loadHost(
 			`http://console.example/hosts/${HOST_ID}?tab=processes&sort=memory&q=node`,
@@ -318,7 +287,6 @@ describe('host page', { concurrency: false }, () => {
 		assert.match(projectPage, /scope === 'catalog'/);
 		assert.doesNotMatch(projectPage, /'services'/);
 		assert.match(hostPage, /data\.tab === 'overview'[\s\S]*snapshot=\{form\?\.snapshot/);
-		assert.doesNotMatch(hostPage, /ServicesTab/);
 
 		const probeAction = actionUrlFrom(
 			new URL(`http://console.example/projects/${PROJECT.id}?tab=catalog&catalog.q=api&catalog.page=2`),
@@ -349,27 +317,6 @@ describe('host page', { concurrency: false }, () => {
 		if (!probe || isActionFailure(probe)) assert.fail('expected a probe result');
 		assert.equal(probe.probe?.result, 'success');
 		assert.equal(probe.scope, 'catalog');
-		const moved = installFetch((call) => {
-			if (call.url.pathname === `/v1/hosts/${HOST_ID}`) return envelope(HOST);
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}/hosts`) return envelope({ items: [HOST], next_cursor: null });
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		await assert.rejects(
-			async () => {
-				await hostLoad(
-					fakeEvent({
-						url: `http://console.example/hosts/${HOST_ID}?tab=services&range=6h`,
-						session: TOKEN,
-						user: USER,
-						projects: [PROJECT],
-						params: { id: HOST_ID }
-					}).event as never
-				);
-			},
-			(err: unknown) => isRedirect(err) && err.status === 303 && !err.location.includes('range=')
-		);
-		assert.equal(moved.some((call) => call.url.pathname.endsWith('/services')), false);
-
 		const snapshotAction = actionUrlFrom(
 			new URL(`http://console.example/hosts/${HOST_ID}?tab=overview&range=7d`),
 			'snapshot'
@@ -489,7 +436,7 @@ describe('host page', { concurrency: false }, () => {
 		assert.equal(parseProbe({ protocol: 'http', result: 'success', path: tooLong })?.path, null);
 	});
 
-	test('the host page tabs are Overview and Processes', () => {
+	test('the host page tabs leave out Services for a caller its route refuses', () => {
 		setPageUrl(`http://console.example/hosts/${HOST_ID}?tab=processes`);
 		const html = render(HostPage, {
 			props: {
