@@ -1,8 +1,10 @@
 # Sign up and sign in with email and a password, from Product Kit (api-v1 v1.84, migration 0051)
 
-Rev 1, 2026-12-22. DD `DEF-20261222-google-only-sign-in-shuts-out-users-in-m-xpmw` (requirement, P2). Tier 3: new sign-in routes, a migration, a new credential and a user-visible flow. No agent-protocol change.
+Rev 2, 2026-12-22 (rev 1 the same day; rev 2 records Joe's approval and the sender address). DD `DEF-20261222-google-only-sign-in-shuts-out-users-in-m-xpmw` (requirement, P2). Tier 3: new sign-in routes, a migration, a new credential and a user-visible flow. No agent-protocol change.
 
 Direction from Joe, 2026-12-22 (project chat): "you can check if [Product Kit] provide the normal email, the self-registered, self-service email-based sign up and sign in. If yes, then we implement it." and "we adopt it since this is the common shell code owned by product kit. You don't invent it yourself."
+
+Approved by Joe, 2026-12-22 07:37Z (project chat): "both", answering the post that asked "Do you approve these choices?" for sign-up (D3), self-hosted servers (D4) and password reset (D5), and suggested the sender `no-reply@deploybot.dev`.
 
 The kit has it. Section "What the kit provides" says what was read; section "Decisions" says which lines Joe settled and which this spec proposes.
 
@@ -28,9 +30,9 @@ Deploybot's own sessions (`app.sessions`, the HttpOnly cookie, 7 days) stay as t
 |---|---|---|
 | D1 | The method is email and password with a mailed verify link, using the kit's `account`, `password` and `mail`. No Deploybot copy of that logic. | Joe |
 | D2 | One account per address. A person who has a Google account in Deploybot and wants a password uses "Forgot password" on the sign-in page: the reset link sets one (the kit's rule for an account with no password). A person who registered by email and later signs in with Google at the same address is linked to the same account, because Google vouches for the address (`SignInWithIdentity`). Today that second case is refused as a conflict (`UpsertGoogleUser`). | this spec, the kit's rule |
-| D3 | Anyone may register, as anyone with a Google account may today. An account that has not confirmed its link cannot sign in, has no organization, and cannot be added to a project by email. Its personal organization is created when the link is confirmed. | this spec, needs Joe |
-| D4 | Email sign-in is on only when the server has mail settings. A self-hosted server without them shows Google only, as today. Google settings become optional: a server needs at least one of the two, so a server in mainland China can run with email only. | this spec, needs Joe |
-| D5 | A password reset signs the person out everywhere: console sessions, MCP sessions and grants, and CLI sessions. Passkeys stay, and a pending 24-hour passkey removal stays (v1.81). The bell shows "Password was reset" for 7 days in the next session, and an audit row is written. | this spec, the kit's rule for sessions |
+| D3 | Anyone may register, as anyone with a Google account may today. An account that has not confirmed its link cannot sign in, has no organization, and cannot be added to a project by email. Its personal organization is created when the link is confirmed. | Joe (approved 2026-12-22) |
+| D4 | Email sign-in is on only when the server has mail settings. A self-hosted server without them shows Google only, as today. Google settings become optional: a server needs at least one of the two, so a server in mainland China can run with email only. | Joe (approved 2026-12-22) |
+| D5 | A password reset signs the person out everywhere: console sessions, MCP sessions and grants, and CLI sessions. Passkeys stay, and a pending 24-hour passkey removal stays (v1.81). The bell shows "Password was reset" for 7 days in the next session, and an audit row is written. | Joe (approved 2026-12-22) |
 | D6 | The mail is written in English and Simplified Chinese in one message (Chinese-language text is also reported to pass QQ's filters better). The pages are English until the kit's translation support (Product Kit DD `134z`) reaches the console. | this spec |
 | D7 | Not in this version: change of address, change of password while signed in (reset covers it), sign-in by mailed code, an SMTP sender, an operator switch to close registration. Each can be added when someone needs it. | this spec |
 
@@ -129,9 +131,6 @@ Rollback: unset the mail settings and email sign-in is off; accounts and passwor
 - MCP connect and `deploybot login` complete from an email session.
 - Every new route is in `delegated_routes_test.go` terms a browser route: none is reachable with a delegated token.
 
-## Open for Joe
+## Settled with Joe
 
-1. D3: may anyone register, as with Google today?
-2. D4: email sign-in off on a server without mail settings, and Google optional?
-3. D5: a password reset also disconnects MCP and the CLI?
-4. The sender address, for example `no-reply@deploybot.dev`, and whether Deploybot gets its own Resend key.
+D3, D4 and D5 are approved as written. The sender is `Deploybot <no-reply@deploybot.dev>` on the hosted server; Joe did not name another, and it is only the value of `BOT_API_MAIL_FROM`, so it can change without a release. The Resend account, its DNS records and the key stay with Joe; the key is never sent through a chat.
