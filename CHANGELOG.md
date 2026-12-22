@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- The host page has a Services tab: everything running on that host across your projects, plus what Deploybot did not deploy (read-only). Start, stop, restart, read logs or remove a container there, by the same permissions as on the project page. Removing a container keeps its catalog entry and volumes.
+- The host page has a Services tab: everything on that host across your projects, with start, stop, restart, logs and remove.
 - An entry can publish a port on its host's private network (Tailscale, NetBird, a cloud VPC), so services on your other hosts reach it while the internet does not. Pick Private network on the port, or `private` over MCP; the host page and `list_hosts` show the address. The host's root first adds `private_interface` to runner.toml. Needs bot-agent with agent-protocol v1.34 (the next agent release), in either order; no migration. Before going back to an older server, make every private port not private: it can't read those entries.
 
 ## v0.2.59 — 2026-12-17
