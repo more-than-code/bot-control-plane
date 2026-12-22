@@ -5,7 +5,7 @@ import { t } from '../src/lib/i18n.ts';
 import { isActionFailure, isHttpError, isRedirect } from '@sveltejs/kit';
 import { load as layoutLoad } from '../src/routes/+layout.ts';
 import { load as signInLoad } from '../src/routes/signin/+page.ts';
-import { signinActions, signoutActions } from '../src/lib/actions/session.ts';
+import { signoutActions } from '../src/lib/actions/session.ts';
 import { actions as deviceActions, load as deviceLoad } from '../src/lib/device-page.ts';
 import { load as projectsLoad } from '../src/routes/projects/+page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
@@ -30,34 +30,6 @@ describe('auth routes', { concurrency: false }, () => {
 
 	after(() => {
 		globalThis.fetch = originalFetch;
-	});
-
-	test('sign-in posts /auth/signin with the safe next and the CSRF header, then goes to the https authorize URL', async () => {
-		const calls = installFetch(() => envelope({ authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' }));
-		const result = await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?/', form: { next: '//evil.com' } });
-		assert.deepEqual(result, { type: 'redirect', status: 303, location: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' });
-		assert.equal(calls.length, 1);
-		assert.equal(calls[0].method, 'POST');
-		assert.equal(calls[0].url.href, 'http://console.example/auth/signin');
-		assert.equal(calls[0].headers.get('x-deploybot-console'), '1');
-		assert.equal(calls[0].authorization, null);
-		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { next: '/projects' });
-
-		// The form's next, else the page's ?next=.
-		const fromQuery = installFetch(() => envelope({ authorize_url: 'https://accounts.google.com/x' }));
-		await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?next=%2Fhosts%2Fh1&/', form: { next: '' } });
-		assert.deepEqual(JSON.parse(fromQuery[0].body ?? ''), { next: '/hosts/h1' });
-	});
-
-	test('sign-in refuses a non-https authorize URL and shows the API refusal', async () => {
-		for (const url of ['http://accounts.google.com/x', 'javascript:alert(1)', null]) {
-			installFetch(() => envelope({ authorize_url: url }));
-			const refused = await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?/', form: { next: '/projects' } });
-			assert.deepEqual(refused, { type: 'failure', status: 502, data: { message: 'Sign-in could not start.', next: '/projects' } });
-		}
-		installFetch(() => envelope(null, 503, 'unavailable', 'Sign-in is temporarily unavailable.'));
-		const down = await runClientAction(signinActions, 'default', { url: 'http://console.example/signin?/', form: { next: '/projects' } });
-		assert.deepEqual(down, { type: 'failure', status: 503, data: { message: 'Sign-in is temporarily unavailable.', next: '/projects' } });
 	});
 
 	test('a signed-in visitor skips the sign-in page and goes to the safe next path', async () => {
@@ -96,6 +68,7 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal('email' in (layoutData.user ?? {}), false);
 		assert.equal(containsToken(layoutData), false);
 
+		installFetch(() => envelope({ google: true, email: true }));
 		const signInData = pageData(await runPageLoad(signInLoad as never, { url: 'http://console.example/signin?next=//evil.com', user: null })) as { next: string };
 		assert.equal(signInData.next, '/projects');
 		assert.equal(containsToken(signInData), false);

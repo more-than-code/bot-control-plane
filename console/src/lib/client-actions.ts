@@ -5,7 +5,7 @@ import { hostActions } from './actions/host';
 import { orgActions } from './actions/org';
 import { projectActions } from './actions/project';
 import { projectsActions } from './actions/projects';
-import { signinActions, signoutActions } from './actions/session';
+import { signoutActions } from './actions/session';
 import { connectActions, consentActions, deviceActions, enrollActions, fillActions, fillFileActions, inviteActions, setupActions } from './actions/request-pages';
 
 /**
@@ -27,7 +27,6 @@ const ROUTES: Array<[route: string, actions: Record<string, ClientAction>]> = [
 	['/fill/[id]', fillActions],
 	['/fill-file/[id]', fillFileActions],
 	['/setup/[id]', setupActions],
-	['/signin', signinActions],
 	['/signout', signoutActions]
 ];
 

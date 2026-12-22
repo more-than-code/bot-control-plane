@@ -31,7 +31,7 @@ export type CallInit = {
 
 /** A `/v1/...` path with no scheme, host, dot segment, backslash, fragment or NUL; else null. */
 /** The API's browser routes on the console host (spec-console-embedded §4.2), besides `/v1`. */
-const BROWSER_ROUTES = new Set(['/auth/signin', '/auth/signout']);
+const BROWSER_ROUTES = new Set(['/auth/methods', '/auth/signout']);
 
 function checkedPath(path: string): string | null {
 	if (BROWSER_ROUTES.has(path)) return path;
