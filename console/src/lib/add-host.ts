@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 /**
  * Instructions an admin pastes into their own AI agent. The agent runs every step, enrols the host with
  * `--approve` and gives the person the `approve:` link it prints; only the person approves the host.
@@ -7,17 +9,12 @@
  * slug for the admin to fill in.
  */
 export function agentPrompt(slug: string | null, server?: string | null): string {
-	const enrol = server
-		? `Enrol it with "install.sh enroll --approve" and --server set to the URL on the next line, then give me the "approve:" link it prints. I will approve the host myself.\n${server}`
-		: 'Enrol it with "install.sh enroll --approve" and the enrol server URL from Deploybot MCP list_orgs, then give me the "approve:" link it prints. I will approve the host myself.';
-	const target = slug ? `project "${slug}"` : 'organization';
-	const flag = slug ?? '<project slug>';
 	return [
-		`Help me add a host to my Deploybot ${target}. Run the steps on <host> with the access I give you (my SSH, a shell on the host, my cloud console, or commands I paste).`,
-		'Follow https://deploybot.dev/llms.txt and the AI agent enrol runbook it links.',
-		`Before you install, show me the install command and stop until I agree. If this host only runs catalog images, it uses the policy flags (--project ${flag}, the --image patterns, --enable).`,
-		enrol,
-		'Never approve the host yourself.'
+		slug ? t('addhost_prompt_project', { slug }) : t('addhost_prompt_org'),
+		t('addhost_prompt_follow', { url: 'https://deploybot.dev/llms.txt' }),
+		t('addhost_prompt_stop', { slug: slug ?? '<project slug>' }),
+		...(server ? [t('addhost_prompt_enrol_server'), server] : [t('addhost_prompt_enrol')]),
+		t('addhost_prompt_never')
 	].join('\n');
 }
 

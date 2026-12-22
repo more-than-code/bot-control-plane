@@ -1,10 +1,9 @@
 import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { CatalogEntry, EnvSet, Host, Invite, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
 import { catalogForCaller } from '$lib/catalog';
-import { COPIES_CAPPED_NOTE, COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies, STATUS_READ_LIMIT } from '$lib/catalog-copies';
+import { COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies } from '$lib/catalog-copies';
 import {
 	HEALTH_CHECK_LIMIT,
-	HEALTH_NEEDS_CONFIRMATION,
 	UNREAD_HEALTH_CHECKS,
 	CHECKS_NEED_API,
 	dockerCheckFromEntry,
@@ -18,16 +17,12 @@ import {
 import {
 	entryHostIndex,
 	entryRef,
-	needsContainerStatus,
 	notRunningPairs,
 	ownerEntry,
-	runtimeFromImageStatus,
-	runtimeFromRow,
-	statusReader,
-	UNKNOWN_RUNTIME,
 	type NotRunningPair,
 	type ServiceEntryRef
 } from '$lib/service-actions';
+import { withRuntime } from '$lib/service-runtime';
 import type { ActionField, ProjectScope } from '$lib/project-action';
 import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList } from '$lib/request-api';
 import {
@@ -86,7 +81,6 @@ import {
 	parseCreatedInvite,
 	parseHealthChecks,
 	parseHost,
-	parseImageStatus,
 	parseInvite,
 	parseMember,
 	parseProbe,
@@ -97,6 +91,7 @@ import {
 } from '$lib/shape';
 import { cleanDisplayName, cleanEmail, cleanName, cleanRole, isUuid } from '$lib/validate';
 import { backTo, servicesTabTarget } from '$lib/url';
+import { t } from '$lib/i18n';
 
 
 function projectId(params: { id?: string }): string {
@@ -127,6 +122,8 @@ type CopiesLoad = {
 	copiesComplete: boolean;
 	copiesOmitted: number;
 	copiesMessage: string | null;
+	/** More copies than the page reads (`COPIES_MAX_PAGES`). */
+	copiesCapped: boolean;
 	/** More container copies than `STATUS_READ_LIMIT`: the rest show an unknown state. */
 	statusCapped: boolean;
 	/** Programs that never ran on a host that can run them. */
@@ -145,17 +142,12 @@ const noCopies: CopiesLoad = {
 	copiesComplete: true,
 	copiesOmitted: 0,
 	copiesMessage: null,
+	copiesCapped: false,
 	statusCapped: false,
 	notRunning: [],
 	notRunningKnown: true,
 	serviceStates: Promise.resolve({})
 };
-
-/** A status read that takes longer leaves the copy's state unknown. */
-const STATUS_TIMEOUT_MS = 8_000;
-/** At most this many status reads at once per page load. */
-const STATUS_CONCURRENCY = 4;
-
 
 type CopyRowsRead = {
 	/** Every parsed row of this project, before grouping. */
@@ -206,7 +198,7 @@ async function readCopyRows(event: RequestEvent, projectId: string): Promise<Cop
 			cursor = page.nextCursor;
 			if (cursor == null) return { rows, omitted, complete: omitted === 0, capped: false, message: null };
 		}
-		return { rows, omitted, complete: false, capped: true, message: COPIES_CAPPED_NOTE };
+		return { rows, omitted, complete: false, capped: true, message: null };
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		return { rows: [], omitted: 0, complete: false, capped: false, message: loadFailure(err).message };
@@ -232,7 +224,7 @@ async function loadCopies(
 	// Entry order, then host order: the status read cap keeps the first ones.
 	const flat = catalog.flatMap((entry) => listed[entry.name] ?? []);
 	const checked = canAdmin ? withDockerChecks(flat, catalog) : flat;
-	const withState = withRuntime(event, projectId, checked, entries);
+	const withState = withRuntime(event, checked, (row) => ownerEntry(row, projectId, entries));
 	const byId = new Map(withState.rows.map((row) => [row.id, row]));
 	const copies: Record<string, ProjectServiceRow[]> = {};
 	for (const [name, rows] of Object.entries(listed)) copies[name] = rows.map((row) => byId.get(row.id) ?? row);
@@ -241,6 +233,7 @@ async function loadCopies(
 		copiesComplete: read.complete,
 		copiesOmitted: read.omitted,
 		copiesMessage: read.message,
+		copiesCapped: read.capped,
 		statusCapped: withState.capped,
 		notRunning: read.complete ? notRunningPairs(entries, hosts, entryHostIndex(read.rows)) : [],
 		notRunningKnown: read.complete || !entries.some((entry) => entry.kind === 'program' && entry.my_actions.includes('run')),
@@ -258,56 +251,6 @@ function withDockerChecks(copies: ProjectServiceRow[], catalog: CatalogEntry[]):
 	return copies.map((row) =>
 		row.health?.source === 'docker' ? { ...row, dockerCheck: dockerCheckFromEntry(entries.get(row.catalog_entry ?? '')) } : row
 	);
-}
-
-/**
- * Each copy of an entry the caller has a grant on gets its state. Programs are known from the row. The
- * services list does not say whether a container is running, so each owned container on an online host is
- * read with catalog status (not audited): once per (entry, host), at most four at a time, and streamed so
- * the page does not wait for slow hosts. Past `STATUS_READ_LIMIT` copies a container is not read and its
- * state is unknown.
- */
-function withRuntime(
-	event: RequestEvent,
-	projectId: string,
-	services: ProjectServiceRow[],
-	entries: ServiceEntryRef[]
-): { rows: ProjectServiceRow[]; states: Promise<Record<string, ServiceRuntime>>; capped: boolean } {
-	const read = statusReader((entry, hostId) => containerRuntime(event, projectId, entry, hostId), STATUS_CONCURRENCY);
-	const pending: Array<Promise<[string, ServiceRuntime]>> = [];
-	let reads = 0;
-	let capped = false;
-	const rows = services.map((row) => {
-		const entry = ownerEntry(row, projectId, entries);
-		if (entry == null) return row;
-		if (!needsContainerStatus(row, entry)) return { ...row, runtime: runtimeFromRow(row) };
-		if (reads >= STATUS_READ_LIMIT) {
-			capped = true;
-			return { ...row, runtime: UNKNOWN_RUNTIME };
-		}
-		reads += 1;
-		pending.push(read(entry.name, row.host_id).then((runtime) => [row.id, runtime]));
-		return row;
-	});
-	return { rows, states: Promise.all(pending).then((pairs) => present(event, Object.fromEntries(pairs))), capped };
-}
-
-/** Never rejects: it runs after the page is sent, where a redirect can no longer happen. */
-async function containerRuntime(event: RequestEvent, projectId: string, entry: string, hostId: string): Promise<ServiceRuntime> {
-	// A read still queued when the browser has gone away is not sent.
-	if (event.request.signal?.aborted) return UNKNOWN_RUNTIME;
-	try {
-		const payload = await apiFetch(
-			event,
-			`/v1/projects/${projectId}/catalog/${entry}/status`,
-			{ method: 'POST', body: JSON.stringify({ host_id: hostId }) },
-			STATUS_TIMEOUT_MS
-		);
-		const status = parseImageStatus(payload);
-		return status ? runtimeFromImageStatus(status) : UNKNOWN_RUNTIME;
-	} catch {
-		return UNKNOWN_RUNTIME;
-	}
 }
 
 const empty = {
@@ -574,7 +517,7 @@ function shapePorts(port: string): number[] {
 }
 
 async function replaceHealthChecks(event: RequestEvent, serviceId: string, form: FormData) {
-	if (!isUuid(serviceId)) return invalid(event, 'catalog', 'That service is not valid.');
+	if (!isUuid(serviceId)) return invalid(event, 'catalog', t('copy_bad_service'));
 	const read = draftsFromForm(form);
 	if (!read.ok) return healthFieldFailure(event, serviceId, 400, read.field, read.index, read.message);
 	try {
@@ -589,7 +532,7 @@ async function replaceHealthChecks(event: RequestEvent, serviceId: string, form:
 			body: JSON.stringify({ checks: healthCheckPayload(read.drafts) })
 		});
 		if (payloadHasConfirmation(saved)) {
-			return healthFieldFailure(event, serviceId, 409, 'form', null, HEALTH_NEEDS_CONFIRMATION);
+			return healthFieldFailure(event, serviceId, 409, 'form', null, t('check_needs_confirmation'));
 		}
 		const dest = new URL(backTo(event.url), event.url.origin);
 		const qs = dest.searchParams.toString();
@@ -607,7 +550,7 @@ async function replaceHealthChecks(event: RequestEvent, serviceId: string, form:
 }
 
 async function renameService(event: RequestEvent, serviceId: string, form: FormData) {
-	if (!isUuid(serviceId)) return invalid(event, 'catalog', 'That service is not valid.');
+	if (!isUuid(serviceId)) return invalid(event, 'catalog', t('copy_bad_service'));
 	const typed = formText(form, 'display_name');
 	const clearing = formText(form, 'clear') === '1';
 	let body: { display_name: string | null };
@@ -615,7 +558,7 @@ async function renameService(event: RequestEvent, serviceId: string, form: FormD
 		body = { display_name: null };
 	} else {
 		const name = cleanDisplayName(typed);
-		if (!name) return keptName(event, serviceId, typed, 400, 'Enter a display name (1–64 characters).');
+		if (!name) return keptName(event, serviceId, typed, 400, t('copy_bad_name'));
 		body = { display_name: name };
 	}
 	try {
@@ -684,7 +627,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		projectId(event.params);
 		const hostId = formText(await event.request.formData(), 'host_id');
-		if (!isUuid(hostId)) return invalid(event, 'hosts', 'That host is not valid.');
+		if (!isUuid(hostId)) return invalid(event, 'hosts', t('access_bad_host'));
 		return present(event, { scope: 'hosts', confirmHostId: hostId });
 	},
 
@@ -698,8 +641,8 @@ export const actions: Record<string, Action> = {
 		const form = await event.request.formData();
 		const email = cleanEmail(formText(form, 'email'));
 		const role = cleanRole(formText(form, 'role'));
-		if (!email) return invalid(event, 'members', 'Enter an email address.', 'addMember');
-		if (!role) return invalid(event, 'members', 'Choose admin or viewer.', 'addMember');
+		if (!email) return invalid(event, 'members', t('member_bad_email'), 'addMember');
+		if (!role) return invalid(event, 'members', t('member_pick_role'), 'addMember');
 		try {
 			await apiFetch(event, `/v1/projects/${id}/members`, {
 				method: 'POST',
@@ -717,8 +660,8 @@ export const actions: Record<string, Action> = {
 		const form = await event.request.formData();
 		const userId = formText(form, 'user_id');
 		const role = cleanRole(formText(form, 'role'));
-		if (!isUuid(userId)) return invalid(event, 'members', 'That member is not valid.');
-		if (!role) return invalid(event, 'members', 'Choose admin or viewer.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
+		if (!role) return invalid(event, 'members', t('member_pick_role'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/members/${userId}`, {
 				method: 'PATCH',
@@ -734,7 +677,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = projectId(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
-		if (!isUuid(userId)) return invalid(event, 'members', 'That member is not valid.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/members/${userId}`, { method: 'DELETE' });
 			redirect(303, backTo(event.url));
@@ -750,9 +693,9 @@ export const actions: Record<string, Action> = {
 		const role = cleanRole(formText(form, 'role'));
 		const expires = INVITE_EXPIRY_SEC[formText(form, 'expires_in_sec')];
 		const maxUses = INVITE_USES[formText(form, 'max_uses')];
-		if (!role) return inviteInvalid(event, 'Choose admin or viewer.');
-		if (!expires) return inviteInvalid(event, 'Choose an expiry of 1, 7, or 30 days.');
-		if (!maxUses) return inviteInvalid(event, 'Choose 1, 5, or 25 uses.');
+		if (!role) return inviteInvalid(event, t('member_pick_role'));
+		if (!expires) return inviteInvalid(event, t('invite_bad_expiry'));
+		if (!maxUses) return inviteInvalid(event, t('invite_bad_uses'));
 		try {
 			const created = parseCreatedInvite(
 				await apiFetch(event, `/v1/projects/${id}/invites`, {
@@ -775,7 +718,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = projectId(event.params);
 		const inviteId = formText(await event.request.formData(), 'invite_id');
-		if (!isUuid(inviteId)) return invalid(event, 'members', 'That invite is not valid.');
+		if (!isUuid(inviteId)) return invalid(event, 'members', t('invite_invalid'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/invites/${inviteId}`, { method: 'DELETE' });
 			redirect(303, backTo(event.url));
@@ -788,7 +731,7 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const id = projectId(event.params);
 		const userId = formText(await event.request.formData(), 'user_id');
-		if (!isUuid(userId)) return invalid(event, 'members', 'Choose a member.');
+		if (!isUuid(userId)) return invalid(event, 'members', t('member_pick_error'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}/transfer-ownership`, {
 				method: 'POST',
@@ -807,7 +750,7 @@ export const actions: Record<string, Action> = {
 		const serviceId = formText(form, 'service_id');
 		if (serviceId !== '') return renameService(event, serviceId, form);
 		const name = cleanName(formText(form, 'name'));
-		if (!name) return invalid(event, 'settings', 'Enter a project name (1–80 characters).');
+		if (!name) return invalid(event, 'settings', t('psettings_bad_name'));
 		try {
 			await apiFetch(event, `/v1/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
 			redirect(303, backTo(event.url));
@@ -823,12 +766,12 @@ export const actions: Record<string, Action> = {
 		const serviceId = formText(form, 'service_id');
 		const checkId = formText(form, 'check_id');
 		if (!isUuid(serviceId)) {
-			return fail(400, present(event, { scope: 'catalog', message: 'That health check is not valid.' }));
+			return fail(400, present(event, { scope: 'catalog', message: t('check_invalid') }));
 		}
 		// Saved rows still post only check_id. The editor posts protocol, port, and path.
 		if (checkId !== '') {
 			if (!isUuid(checkId)) {
-				return fail(400, present(event, { scope: 'catalog', message: 'That health check is not valid.' }));
+				return fail(400, present(event, { scope: 'catalog', message: t('check_invalid') }));
 			}
 			try {
 				const probe = parseProbe(
@@ -844,7 +787,7 @@ export const actions: Record<string, Action> = {
 			}
 		}
 		if (formText(form, 'protocol') === '') {
-			return fail(400, present(event, { scope: 'catalog', message: 'That health check is not valid.' }));
+			return fail(400, present(event, { scope: 'catalog', message: t('check_invalid') }));
 		}
 		const protocol = formText(form, 'protocol');
 		const port = formText(form, 'port');
@@ -897,7 +840,7 @@ export const actions: Record<string, Action> = {
 		try {
 			const current = parseProject(await apiFetch(event, `/v1/projects/${id}`));
 			if (!current || typed !== current.name) {
-				return invalid(event, 'settings', 'Type the project name exactly to delete it.');
+				return invalid(event, 'settings', t('psettings_type_exactly'));
 			}
 			await apiFetch(event, `/v1/projects/${id}`, { method: 'DELETE' });
 			redirect(303, '/projects');

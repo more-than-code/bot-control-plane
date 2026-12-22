@@ -2,6 +2,7 @@
 	import { enhance } from '$lib/forms';
 	import type { Snippet } from 'svelte';
 	import { confirmSubmitDisabled } from '$lib/confirm';
+	import { t } from '$lib/i18n';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -79,7 +80,7 @@
 		{#if cancel}
 			{@render cancel()}
 		{:else}
-			<Button type="button">Cancel</Button>
+			<Button type="button">{t('common_cancel')}</Button>
 		{/if}
 	</div>
 </form>

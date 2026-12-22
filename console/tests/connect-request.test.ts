@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
+import en from '../src/lib/i18n/en.ts';
 import { GITHUB_NOTES } from '../src/lib/settings-auto.ts';
-import { CONNECT_TEXT, connectedText, connectView, isConnectRequestId, parseConnectRequest, replaceNote } from '../src/lib/connect-request.ts';
+import { CONNECT_TEXT as CONNECT_KEYS, connectedText, connectView, isConnectRequestId, parseConnectRequest, replaceNote } from '../src/lib/connect-request.ts';
 import { safeNext } from '../src/lib/safe-next.ts';
 import { githubCallback } from '../src/lib/github-callback-page.ts';
 import { actions, load } from '../src/lib/connect-page.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, TOKEN, useSessionStorage, USER } from './harness.ts';
+import { said, UNEXPECTED } from './said.ts';
+
+const CONNECT_TEXT = said(CONNECT_KEYS);
 
 // api-v1 v1.31 items 4–7, spec-settings-automatic §3.6.
 
@@ -152,7 +156,7 @@ describe('connect request page', () => {
 			[envelope(page({ state: 'declined' })), CONNECT_TEXT.declined],
 			[envelope(page({ state: 'expired' })), CONNECT_TEXT.expired],
 			[envelope(null, 404, 'not_found', 'not found'), CONNECT_TEXT.missing],
-			[envelope(page({ registry: 'x' })), CONNECT_TEXT.unexpected]
+			[envelope(page({ registry: 'x' })), UNEXPECTED]
 		];
 		for (const [response, text] of cases) {
 			installFetch(() => response.clone());
@@ -197,7 +201,7 @@ describe('connect request page', () => {
 			[envelope(null, 409, 'conflict', 'this request was already used'), 'this request was already used', true],
 			[envelope(null, 409, 'conflict', 'this request has expired; ask the agent for a new one'), 'this request has expired; ask the agent for a new one', true],
 			[envelope(null, 404, 'not_found', 'not found'), CONNECT_TEXT.missing, true],
-			[envelope({ authorize_url: 'https://evil.test/login/oauth/authorize' }), CONNECT_TEXT.unexpected, false]
+			[envelope({ authorize_url: 'https://evil.test/login/oauth/authorize' }), UNEXPECTED, false]
 		];
 		for (const [response, text, closed] of cases) {
 			installFetch((call) => (call.method === 'GET' ? envelope(page()) : response.clone()));
@@ -385,7 +389,7 @@ describe('connect request page', () => {
 				assert.equal(loaded.connectedEnded, false, code);
 			} else {
 				assert.deepEqual(loaded.note, GITHUB_NOTES[code], code);
-				assert.ok(html.includes(GITHUB_NOTES[code].text), code);
+				assert.ok(html.includes(en[GITHUB_NOTES[code].text]), code);
 			}
 			// An ended request: only connected says the login is saved; failure codes add no note.
 			installFetch(() => envelope(page({ state: 'expired' })));

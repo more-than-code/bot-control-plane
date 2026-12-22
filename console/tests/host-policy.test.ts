@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
+import PolicyTab from '../src/routes/hosts/[id]/PolicyTab.svelte';
 import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import {
 	changeIsEmpty,
@@ -309,4 +310,19 @@ test('the tab strips the link after staging it and does not read it again after 
 	assert.match(source, /replaceState\(withoutPolicyLink\(new URL\(location\.href\)\), page\.state\)/);
 	const hashEffect = source.slice(source.indexOf('let stagedFor'), source.indexOf('const apply = $derived'));
 	assert.doesNotMatch(hashEffect, /stagedFromUrl|stageLink/, 'a new policy hash resets to the host values only');
+});
+
+test('each add form closes before its own list (DD btv3)', () => {
+	const html = render(PolicyTab, {
+		props: { hostName: 'pi3', tab: { policy: parseHostPolicy(MANAGED), message: null }, online: true, formMessage: null, formApply: null }
+	}).body;
+	for (const [input, list] of [
+		['id="policy-add-image"', 'data-policy-images'],
+		['id="policy-add-project"', 'data-policy-projects']
+	] as const) {
+		const at = html.indexOf(input);
+		const formEnd = html.indexOf('</form>', at);
+		assert.ok(at >= 0 && formEnd > at, input);
+		assert.ok(html.indexOf(list) > formEnd, `${list} comes after its form`);
+	}
 });

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$lib/forms';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { clearSecretField } from '$lib/secret-field';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -51,15 +53,15 @@
 
 <form method="POST" {action} class="grid gap-3" use:enhance={clearToken}>
 	<Label class="grid gap-1.5" for="registry-host">
-		Host
+		{t('registry_host')}
 		<Input id="registry-host" name="host" required maxlength={255} autocomplete="off" spellcheck="false" />
 	</Label>
 	<Label class="grid gap-1.5" for="registry-username">
-		Username
+		{t('registry_username')}
 		<Input id="registry-username" name="username" required maxlength={255} autocomplete="off" spellcheck="false" />
 	</Label>
 	<Label class="grid gap-1.5" for="registry-token">
-		Token
+		{t('registry_token')}
 		<Input
 			id="registry-token"
 			name="token"
@@ -77,11 +79,11 @@
 	</Label>
 	{#if error}
 		<div id="registry-token-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-			<Notice tone="error">{error}</Notice>
+			<Notice tone="error"><MessageText text={error} /></Notice>
 		</div>
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">
-		<Button type="submit">Add registry</Button>
+		<Button type="submit">{t('registry_add')}</Button>
 		{@render cancel?.()}
 	</div>
 </form>

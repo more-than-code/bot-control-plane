@@ -13,6 +13,7 @@ import type {
 	EnvSetKey,
 	Grant,
 	HostEdgePolicy,
+	HostPrivatePorts,
 	Health,
 	HealthCheck,
 	HealthHistoryPoint,
@@ -399,6 +400,8 @@ export function parseHostPrograms(value: unknown): HostPrograms | null {
 	if (listed !== null && typeof listed !== 'boolean') return null;
 	const edge = parseEdgePolicy(value.edge);
 	if (edge === undefined) return null;
+	const private_ports = parsePrivatePorts(value.private_ports);
+	if (private_ports === undefined) return null;
 	return {
 		enabled: value.enabled,
 		run_as,
@@ -414,8 +417,18 @@ export function parseHostPrograms(value: unknown): HostPrograms | null {
 		project_listed: listed,
 		shared_networks,
 		env_hash,
-		edge
+		edge,
+		private_ports
 	};
+}
+
+/** `programs.private_ports` (api-v1 v1.83). Missing or null: an agent before agent-protocol v1.34 (null). */
+function parsePrivatePorts(value: unknown): HostPrivatePorts | null | undefined {
+	if (value == null) return null;
+	if (!isRecord(value) || typeof value.interface !== 'string' || typeof value.address !== 'string') return undefined;
+	if (!/^([A-Za-z0-9][A-Za-z0-9_.-]{0,14})?$/.test(value.interface)) return undefined;
+	if (value.address !== '' && !isIpv4Cidr(`${value.address}/32`)) return undefined;
+	return { interface: value.interface, address: value.address };
 }
 
 /**
@@ -1314,11 +1327,13 @@ function parseImagePorts(value: unknown): ImagePort[] | null {
 	const hosts = new Set<number>();
 	for (const item of value) {
 		if (!isRecord(item) || typeof item.public !== 'boolean') return null;
+		const isPrivate = item.private ?? false;
+		if (typeof isPrivate !== 'boolean' || (isPrivate && item.public)) return null;
 		const host = boundedInt(item.host, 1, 65535);
 		const container = boundedInt(item.container, 1, 65535);
 		if (host == null || container == null || hosts.has(host)) return null;
 		hosts.add(host);
-		ports.push({ host, container, public: item.public });
+		ports.push({ host, container, public: item.public, ...(isPrivate ? { private: true } : {}) });
 	}
 	return ports;
 }

@@ -1,3 +1,4 @@
+import { t } from '../src/lib/i18n.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
@@ -7,10 +8,9 @@ import type { EnvSet, HostPrograms } from '../src/lib/api-types.ts';
 import { imageEnvHashNote } from '../src/lib/catalog.ts';
 import {
 	GENERATE_KINDS,
-	GENERATE_LABELS,
+	generateLabel,
 	PASSWORD_LENGTH,
 	REVEAL_CLOSED,
-	REVEAL_ONCE_NOTE,
 	envRowActions,
 	generateRequestBody,
 	isGenerateKind,
@@ -26,7 +26,7 @@ import { envRefHints, scanEnvRefs } from '../src/lib/env-references.ts';
 import { looksSecret, looksSecretLine, secretLookingKeys } from '../src/lib/env-secret-name.ts';
 import { envSource } from '../src/lib/env-precedence.ts';
 import { parseEnvSet, parseEnvSetList, parseHostPrograms } from '../src/lib/shape.ts';
-import { addFailed, addIsSecret, addKeyError, addKeyExistsMessage, addTabFailed, initialAddDraft, initialAddVariables, placeholderRule, setAddSecret, setAddSource } from '../src/routes/projects/[id]/env-add-variable.ts';
+import { addFailed, addIsSecret, addKeyError, addTabFailed, initialAddDraft, initialAddVariables, placeholderRule, setAddSecret, setAddSource } from '../src/routes/projects/[id]/env-add-variable.ts';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
@@ -69,7 +69,7 @@ describe('generate for a new key (api-v1 v1.27 item 1)', () => {
 
 	test('request bodies: password sends PASSWORD_LENGTH, hex and base64url send the kind only, always secret', () => {
 		assert.equal(PASSWORD_LENGTH, 32);
-		assert.equal(GENERATE_LABELS.password, `Password, ${PASSWORD_LENGTH} characters`);
+		assert.deepEqual(GENERATE_KINDS.map((kind) => generateLabel(kind)), ['Password, 32 characters', 'Hex, 64 characters', 'Base64url, 43 characters']);
 		assert.deepEqual(generateRequestBody('password'), { generate: { kind: 'password', length: PASSWORD_LENGTH }, is_secret: true });
 		assert.deepEqual(generateRequestBody('hex'), { generate: { kind: 'hex' }, is_secret: true });
 		assert.deepEqual(generateRequestBody('base64url'), { generate: { kind: 'base64url' }, is_secret: true });
@@ -123,7 +123,7 @@ describe('generate for a new key (api-v1 v1.27 item 1)', () => {
 		assert.equal(addIsSecret(typed), false);
 		assert.equal(setAddSource(gen, 'value').source, 'value');
 		// Generate is for new keys: the existing-key refusal runs before sending, whatever the source.
-		assert.equal(addKeyError('DB_PASSWORD', ['DB_PASSWORD']), addKeyExistsMessage('DB_PASSWORD'));
+		assert.equal(addKeyError('DB_PASSWORD', ['DB_PASSWORD']), t('envset_key_exists', { key: 'DB_PASSWORD' }));
 		const failed = addFailed(gen, 'refused');
 		assert.equal(failed.retype, false);
 		assert.equal(failed.error, 'refused');
@@ -136,7 +136,7 @@ describe('generate for a new key (api-v1 v1.27 item 1)', () => {
 		const fields = readFileSync(new URL('../src/lib/components/ValueSourceFields.svelte', import.meta.url), 'utf8');
 		// The pressed item cannot be unpressed (getter/setter bind ignores ''), and the select is labelled Kind.
 		assert.match(fields, /bind:value=\{\s*\(\) => source,/);
-		assert.match(fields, /<Label for=\{idOf\('kind'\)\}>Kind<\/Label>/);
+		assert.match(fields, /<Label for=\{idOf\('kind'\)\}>\{t\('value_kind'\)\}<\/Label>/);
 		// The value input is not rendered while generating, so nothing typed is posted.
 		assert.match(dialog, /\{#if !generating\}[^]*?id=\{id\('add-value'\)\}/);
 	});
@@ -237,7 +237,7 @@ describe('reveal once (api-v1 v1.27 item 3)', () => {
 		const newer = revealOpened('DB_PASSWORD', 2);
 		assert.deepEqual(revealSettled(newer, 'DB_PASSWORD', 1, { ok: false, message: 'conflict' }), newer);
 		assert.equal(revealSettled(newer, 'DB_PASSWORD', 2, { ok: true, value: REVEALED }).status, 'shown');
-		assert.equal(REVEAL_ONCE_NOTE, "You won't see this value again.");
+		assert.equal(t('envset_reveal_once'), "You won't see this value again.");
 		const dialog = source('EnvRevealDialog.svelte');
 		// The result is read from its own fetch, never applied to page.form, and cleared on unmount.
 		assert.equal(dialog.includes('applyAction'), false);
@@ -249,11 +249,11 @@ describe('reveal once (api-v1 v1.27 item 3)', () => {
 		assert.match(dialog, /const holdsValue = \$derived\(reveal\.status === 'shown'\)/);
 		assert.match(dialog, /escapeKeydownBehavior=\{closable && !holdsValue \? 'close' : 'ignore'\}/);
 		assert.match(dialog, /showCloseButton=\{closable && !holdsValue\}/);
-		assert.match(dialog, /disabled=\{!closable\}>\{holdsValue \? 'Done, I saved it' : 'Close'\}</);
+		assert.match(dialog, /disabled=\{!closable\}>\{holdsValue \? t\('envset_reveal_done'\) : t\('run_close'\)\}</);
 		assert.match(dialog, /input\.focus\(\);\s*input\.select\(\);/);
-		assert.match(dialog, /`Value ready for \$\{frame\.key\}`/);
+		assert.match(dialog, /t\('envset_reveal_ready', \{ key: frame\.key \}\)/);
 		assert.match(dialog, /readonly value=\{frame\.value\} class="[^"]*font-mono/);
-		assert.match(dialog, /<CopyButton value=\{frame\.value\} label="Copy" \/>/);
+		assert.match(dialog, /<CopyButton value=\{frame\.value\} label=\{t\('common_copy'\)\} \/>/);
 	});
 });
 

@@ -2,6 +2,9 @@
 	import { page } from '$app/state';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
+	import { roleName } from '$lib/roles';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import type { Project } from '$lib/api-types';
@@ -15,24 +18,24 @@
 
 	/** Long names wrap, as before. */
 	const WRAP = 'whitespace-normal break-words';
-	const columns: Column<Project>[] = [
-		{ key: 'name', label: 'Name', class: WRAP },
-		{ key: 'slug', label: 'Slug', class: WRAP },
-		{ key: 'org', label: 'Organization', class: WRAP },
-		{ key: 'role', label: 'Role' },
-		{ key: 'created', label: 'Created' }
-	];
+	const columns = $derived<Column<Project>[]>([
+		{ key: 'name', label: t('common_name'), class: WRAP },
+		{ key: 'slug', label: t('oproj_slug'), class: WRAP },
+		{ key: 'org', label: t('common_organization'), class: WRAP },
+		{ key: 'role', label: t('member_role') },
+		{ key: 'created', label: t('oproj_created') }
+	]);
 	const table = tableUrl('projects');
 </script>
 
 <svelte:head>
-	<title>Projects · Deploybot</title>
+	<title>{t('shell_projects')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Projects" headingId="projects-heading">
+<PageHeader title={t('shell_projects')} headingId="projects-heading">
 	{#snippet actions()}
 		{#if data.askOrgAdmin}
-			<p class="text-muted-foreground text-sm">Ask an org admin to create a project.</p>
+			<p class="text-muted-foreground text-sm">{t('projects_ask_admin')}</p>
 		{:else}
 			<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.orgs} />
 		{/if}
@@ -41,21 +44,21 @@
 	{/snippet}
 </PageHeader>
 {#if data.message}
-	<Notice tone="error">{data.message}</Notice>
+	<Notice tone="error"><MessageText text={data.message} /></Notice>
 {/if}
 
 
 {#if data.omitted > 0}
-	<p class="text-muted-foreground mb-2 text-sm">{data.omitted} more {data.omitted === 1 ? 'row' : 'rows'} left out.</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: data.omitted })}</p>
 {/if}
 {#if data.truncated}
-	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
 {/if}
 <DataTable
 	rows={data.projects}
 	{columns}
-	label="Projects"
-	empty="No projects yet."
+	label={t('shell_projects')}
+	empty={t('oproj_none')}
 	rowKey={(project) => project.id}
 	pageSize={25}
 	bind:page={() => table.page, (next) => (table.page = next)}
@@ -69,10 +72,10 @@
 			{#if project.org_id && data.orgNames[project.org_id]}
 				<a class={CELL_LINK} href="/orgs/{project.org_id}">{data.orgNames[project.org_id]}</a>
 			{:else}
-				n/a
+				{t('common_na')}
 			{/if}
 		{:else if column.key === 'role'}
-			{project.role}{project.via === 'org' ? ' (org)' : ''}
+			{project.via === 'org' ? t('oproj_role_org', { role: roleName(project.role) }) : roleName(project.role)}
 		{:else}
 			<LocalTime iso={project.created_at} />
 		{/if}

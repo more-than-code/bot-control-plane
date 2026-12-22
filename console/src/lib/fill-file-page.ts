@@ -1,9 +1,13 @@
 import { fail, type Action, type RequestEvent } from '@sveltejs/kit';
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
 import { formText } from '$lib/form';
+import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { requestPage } from '$lib/actions/request-page';
 import { FILE_FILL_TEXT, fileFillBody, isFileExistsMessage, isFileRequestId, parseFileFillRequest, postedContent } from '$lib/file-request';
+
+/** In English: a load must not call `t()`, and the page translates it where it shows. */
+const UNEXPECTED = 'The API returned an unexpected response.';
 
 /** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
@@ -35,17 +39,17 @@ export const actions: Record<string, Action> = {
 	save: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = event.params.id ?? '';
-		if (!isFileRequestId(id)) return fail(400, { message: FILE_FILL_TEXT.invalid });
+		if (!isFileRequestId(id)) return fail(400, { message: t(FILE_FILL_TEXT.invalid) });
 		const form = await event.request.formData();
 		// A picked file comes byte-exact as content_b64; typed or pasted text has its CRLF made LF.
 		const content = postedContent(formText(form, 'content_b64'), formText(form, 'content'));
-		if (content == null) return fail(400, { message: FILE_FILL_TEXT.notText });
+		if (content == null) return fail(400, { message: t(FILE_FILL_TEXT.notText) });
 		const parsed = fileFillBody(content, formText(form, 'secret'));
 		if (!parsed.ok) return fail(400, { message: parsed.message });
 		try {
 			const payload = await apiFetch(event, `${page.path(id)}/fill`, { method: 'POST', body: JSON.stringify(parsed.body) });
 			const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
-			if (record?.state !== 'filled' || typeof record.secret !== 'boolean') return fail(502, { message: FILE_FILL_TEXT.unexpected });
+			if (record?.state !== 'filled' || typeof record.secret !== 'boolean') return fail(502, { message: UNEXPECTED });
 			return { saved: true as const, secret: record.secret };
 		} catch (err) {
 			return saveFailure(err);

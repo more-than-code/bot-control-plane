@@ -3,21 +3,20 @@
  * through `$lib/api` (spec-console-embedded §9 PR 6b).
  */
 import type { Notification, NotificationList, ProblemKind } from './api-types';
-import { formatAgo, formatWhen } from './format';
+import { formatAgo, formatWhen, notAvailable } from './format';
+import { i18n, t } from './i18n';
 
 /** The bell's list (GET) and its read marks (POST), api-v1 v1.37 items 1 and 2. */
 export const NOTIFICATIONS_PATH = '/v1/me/notifications';
 export const NOTIFICATIONS_READ_PATH = '/v1/me/notifications/read';
-
-export const NOTIFICATIONS_ERROR = 'Notifications could not be loaded.';
 
 /**
  * "Notifications, N unread, M need action", without the last part when nothing unread needs action, or
  * "Notifications" when nothing is unread or the list did not load.
  */
 export function bellLabel(unread: number | null, needAction = 0): string {
-	if (unread == null || unread <= 0) return 'Notifications';
-	return needAction > 0 ? `Notifications, ${unread} unread, ${needAction} need action` : `Notifications, ${unread} unread`;
+	if (unread == null || unread <= 0) return t('bell_label');
+	return needAction > 0 ? t('bell_label_urgent', { unread, urgent: needAction }) : t('bell_label_unread', { unread });
 }
 
 /** An unread open problem that needs action (api-v1 v1.41): the bell dot turns red while one exists. */
@@ -55,10 +54,10 @@ export const BELL_POLL_MS = 2 * 60_000;
 
 function span(ms: number): string {
 	const minutes = Math.max(1, Math.floor(ms / 60_000));
-	if (minutes < 60) return `${minutes} min`;
+	if (minutes < 60) return t('problem_minutes', { count: minutes });
 	const hours = Math.floor(minutes / 60);
-	if (hours < 48) return `${hours} h`;
-	return `${Math.floor(hours / 24)} d`;
+	if (hours < 48) return t('problem_hours', { count: hours });
+	return t('problem_days', { count: Math.floor(hours / 24) });
 }
 
 /** A problem row's age: "open 25 min" or "resolved 3 h ago"; null for other kinds or a bad time. */
@@ -67,17 +66,20 @@ export function problemAge(item: Notification, now: number = Date.now()): string
 	const at = Date.parse(item.at);
 	if (!Number.isFinite(at) || !Number.isFinite(now)) return null;
 	const ms = Math.max(0, now - at);
-	return item.state === 'resolved' ? `resolved ${span(ms)} ago` : `open ${span(ms)}`;
+	return item.state === 'resolved' ? t('problem_resolved_ago', { time: span(ms) }) : t('problem_open_for', { time: span(ms) });
 }
 
 /** A release's day, as its CHANGELOG states it: "24 Nov". UTC, so the day never shifts in the viewer's zone. */
-export const RELEASE_DAY = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const RELEASE_DATE = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+function releaseDay(at: number): string {
+	return i18n.formatDate(at, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
 
 /** The tooltip of a release row's time: the CHANGELOG date only, with no invented clock time. */
 export function releaseDateTitle(item: Notification): string | undefined {
 	const at = Date.parse(item.at);
-	return Number.isFinite(at) ? `Released ${RELEASE_DATE.format(at)}` : undefined;
+	return Number.isFinite(at)
+		? t('bell_released', { date: i18n.formatDate(at, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) })
+		: undefined;
 }
 
 /** A release row whose `at` is only its CHANGELOG date (api-v1 v1.57 `date_only`; missing means a date). */
@@ -93,7 +95,7 @@ export function releaseDateOnly(item: Notification): boolean {
 export function rowTime(item: Notification, now: number = Date.now()): string {
 	if (releaseDateOnly(item)) {
 		const at = Date.parse(item.at);
-		return Number.isFinite(at) ? RELEASE_DAY.format(at) : 'n/a';
+		return Number.isFinite(at) ? releaseDay(at) : notAvailable();
 	}
 	return problemAge(item, now) ?? formatAgo(item.at, now);
 }

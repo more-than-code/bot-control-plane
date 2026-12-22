@@ -5,7 +5,8 @@
 	import type { ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CutText from '$lib/components/CutText.svelte';
-	import { COPY_FAILED_NOTE, COPY_FAILURE_MS, shownDigestFailure } from '$lib/copy-failure';
+	import { t } from '$lib/i18n';
+	import { COPY_FAILURE_MS, shownDigestFailure } from '$lib/copy-failure';
 	import { copyText } from '@more-than-code/product-kit-web/copy-button';
 	import { canEditHealthChecks } from '$lib/health-checks';
 	import { serviceDomId } from '$lib/host-view';
@@ -15,11 +16,10 @@
 	import { copyOfText, healthSourceLabel, imageDigestText } from '$lib/service-view';
 	import {
 		CATALOG_CELL,
-		COPY_STATE_TEXT,
 		copyDetailText,
+		copyStateText,
 		copyUptime,
 		healthNote,
-		NO_STATUS_TIP,
 		portsText,
 		SERVICES_CELL,
 		type CopyState
@@ -27,7 +27,6 @@
 	import { RowMenu } from '@more-than-code/product-kit-web/row-menu';
 	import { shortDigest } from '$lib/image-spec';
 	import { copyMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
-	import { UNREAD_HEALTH_CHECKS } from '$lib/health-checks';
 	import { actionUrlFrom } from '$lib/url';
 	import HealthChecks from './HealthChecks.svelte';
 	import RenameService from './RenameService.svelte';
@@ -109,22 +108,23 @@
 	const note = $derived(healthNote(copy, copyState));
 	const detail = $derived(
 		copyState === 'noStatus'
-			? `${NO_STATUS_TIP}. ${liveDetail}`.trim()
+			? `${t('copy_sentence', { text: t('copy_no_status_tip') })} ${liveDetail}`.trim()
 			: note
-				? `${liveDetail} ${note}.`.trim()
+				? `${liveDetail} ${t('copy_sentence', { text: note })}`.trim()
 				: liveDetail
 	);
 	const badgeTone = $derived(
 		copyState === 'running' ? 'up' : copyState === 'unhealthy' ? 'down' : copyState === 'stopped' ? 'stopped' : 'unknown'
 	);
-	const badgeText = $derived(copyState === 'loading' ? null : COPY_STATE_TEXT[copyState]);
+	const badgeText = $derived(copyState === 'loading' ? null : copyStateText(copyState));
 	const short = $derived(shortDigest(digest));
 	const uptime = $derived(copyUptime(copyState, runtime, now));
 	/** The phone's second line: "port N · sha256:short · up 3h 2m". */
-	const phoneLine = $derived([copyDetailText(copy.ports, short), uptime === '—' ? '' : `up ${uptime}`].filter(Boolean).join(' · '));
+	const phoneLine = $derived([copyDetailText(copy.ports, short), uptime === '—' ? '' : t('copy_up', { time: uptime })].filter(Boolean).join(' · '));
 
 	// The ⋯ menu: Health checks and Rename always; below `sm` also Start/Stop, Restart and Logs.
 	const menuId = $derived(`copy-menu-${copy.id}`);
+	const onHost = $derived(t('copy_on_host', { name: label, host: copy.host_name }));
 	const live = $derived(controls != null && controls !== 'checking' ? controls : null);
 	const menuItems = $derived(
 		copyMenuItems({
@@ -133,13 +133,13 @@
 			state:
 				live && (live.stateAction || live.blockedReason)
 					? {
-							label: live.stateAction === 'stop' ? 'Stop' : 'Start',
+							action: live.stateAction === 'stop' ? 'stop' : 'run',
 							disabledReason: live.stateAction ? null : live.blockedReason
 						}
 					: null,
 			restart: live?.restart ?? false,
 			logs: live?.logs ?? false,
-			health: renameAllowed ? { disabledReason: copy.checksMessage != null ? UNREAD_HEALTH_CHECKS : null } : null,
+			health: renameAllowed ? { disabledReason: copy.checksMessage != null ? t('copy_checks_unread') : null } : null,
 			rename: renameAllowed,
 			label,
 			digest: digest != null
@@ -222,12 +222,12 @@
 			</span>
 		</div>
 		<div class="text-muted-foreground min-w-0">
-			<span class="sr-only">{'Label '}</span>
+			<span class="sr-only">{t('copy_label_lead')}</span>
 			<CutText
 				value={label}
 				class="inline-block max-w-48 align-bottom text-xs"
 				title={copy.kind === 'container' && copy.container_name && copy.container_name !== label
-					? `${label} (container ${copy.container_name})`
+					? t('copy_with_container', { label, name: copy.container_name })
 					: label}
 			/>
 		</div>
@@ -237,7 +237,7 @@
 		{#if digestFailure}
 			<div class="mt-1 grid gap-1">
 				<p class="font-mono text-sm break-all select-text">{digestFailure.value}</p>
-				<p class="text-muted-foreground text-sm" role="status">{COPY_FAILED_NOTE}</p>
+				<p class="text-muted-foreground text-sm" role="status">{t('common_copy_failed')}</p>
 			</div>
 		{/if}
 	</td>
@@ -256,7 +256,7 @@
 		{#if digest}
 			<span class="inline-flex items-center gap-1">
 				<span class="font-mono text-xs" data-digest>{short ?? digest}</span>
-				<CopyButton value={digest} label="Image digest {digest}" icon={Fingerprint} iconOnly onResult={(copied) => onDigestResult(digest, copied)} />
+				<CopyButton value={digest} label={t('copy_digest', { digest })} icon={Fingerprint} iconOnly onResult={(copied) => onDigestResult(digest, copied)} />
 			</span>
 		{/if}
 	</td>
@@ -284,9 +284,9 @@
 {#snippet copyActions()}
 	<RowMenu
 		id={menuId}
-		label="More actions for {label} on {copy.host_name}"
-		subject="{label} on {copy.host_name}"
-		drop={[`${copy.catalog_entry ?? ''} on ${copy.host_name}`, label]}
+		label={t('catalog_more_actions', { name: onHost })}
+		subject={onHost}
+		drop={[t('copy_on_host', { name: copy.catalog_entry ?? '', host: copy.host_name }), label]}
 		items={rowMenuItems(menuItems, onMenu)}
 		keepSlot
 	/>

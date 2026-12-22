@@ -60,8 +60,8 @@ describe('row menu sheet (§3.1)', () => {
 
 	test('the catalog rows name their sheet', () => {
 		assert.match(read('src/routes/projects/[id]/CatalogEntryActions.svelte'), /subject=\{entry\.name\}/);
-		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /subject="\{label\} on \{copy\.host_name\}"\s+drop=\{\[`\$\{copy\.catalog_entry \?\? ''\} on \$\{copy\.host_name\}`, label\]\}/);
-		assert.match(read('src/routes/projects/[id]/CatalogIdleRow.svelte'), /subject="\{entry\} on \{host\.name\}"/);
+		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /subject=\{onHost\}\s+drop=\{\[t\('copy_on_host', \{ name: copy\.catalog_entry \?\? '', host: copy\.host_name \}\), label\]\}/);
+		assert.match(read('src/routes/projects/[id]/CatalogIdleRow.svelte'), /subject=\{onHost\}/);
 	});
 });
 
@@ -139,7 +139,7 @@ describe('nothing depends on hover (rule 8)', () => {
 		assert.doesNotMatch(titled, /title="web"/);
 		assert.match(source, /onclick=\{\(\) => \(open = !open\)\}/);
 		// Opened, Copy sits beside the text: a button's text cannot be selected on a phone (problem 10).
-		assert.match(source, /\{#if open\}\s*<CopyButton \{value\} label="Copy" tip="Copy" iconOnly/);
+		assert.match(source, /\{#if open\}\s*<CopyButton \{value\} label=\{t\('common_copy'\)\} tip=\{t\('common_copy'\)\} iconOnly/);
 		assert.match(read('src/routes/projects/[id]/CatalogCopyRow.svelte'), /<CutText\s+value=\{label\}/);
 		// It opens wherever no tooltip can show the text: the phone layout, or a screen that cannot hover.
 		assert.match(source, /\{#if tapToOpen\.current\}/);

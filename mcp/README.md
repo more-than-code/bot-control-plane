@@ -14,6 +14,7 @@ export BOT_MCP_LISTEN=127.0.0.1:8091
 export BOT_MCP_API_URL=https://<api>
 export BOT_MCP_PUBLIC_ORIGIN=https://<mcp>
 export BOT_MCP_CLIENT_SECRET_FILE=/path/to/client-secret
+export BOT_MCP_CONSOLE_ORIGIN=https://<console>   # optional: the console links in tool results
 go run ./cmd/deploybot-server mcp   # from the repository root
 ```
 
@@ -26,6 +27,8 @@ go run ./cmd/deploybot-server mcp   # from the repository root
 Each `/mcp` request writes one `request` log line (2026-10-27): `method` (`GET`, `POST`, `DELETE`, `HEAD`, `OPTIONS`, else `other`), `status`, `ms`; for a POST whose body the server read in full (up to 64 KiB), the JSON-RPC `rpc` method (up to four slash-separated words of letters and underscores such as `tools/call` or `subscriptions/listen`; `response` for a client reply, `batch`, or `other`) and, for `tools/call`, `tool` (a lowercase tool name, else `other`); `client_closed=true` when the client went away before the handler finished; `aborted=true` if the handler panicked. A request refused by the Host or token check is logged with its status and no `rpc`, because its body is not read. It never logs headers, tokens, request ids or arguments. `/health` and the metadata route are not logged.
 
 `BOT_MCP_API_URL` is an origin (`https://host[:port]`, optional trailing slash). A path, query, or fragment is refused at startup. `BOT_MCP_API_URL` and `BOT_MCP_PUBLIC_ORIGIN` must be `https`. Cleartext `http` is allowed only for `localhost`, `127.0.0.1`, and `::1`, or when `BOT_MCP_ALLOW_INSECURE_HTTP=1` (development/internal testing only). The API client does not follow redirects.
+
+`BOT_MCP_CONSOLE_ORIGIN` is the console's origin, under the same rules. Set it on every server that has a console: without it no tool result carries a console link (`console_url`, `reveal_url`), so agents can't hand the person the page to open.
 
 Phase 1 tools are read-only: `list_orgs`, `list_projects`, `list_hosts`, `list_services`, `query_metrics`, `list_processes`, `service_health_history`, `host_snapshot`, `probe_service`. `host_snapshot` and `probe_service` contact the host when they are called.
 

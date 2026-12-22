@@ -13,8 +13,10 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as Tabs from '@more-than-code/product-kit-web/tabs';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import ValueSourceFields from '$lib/components/ValueSourceFields.svelte';
 	import { dotenvWarnings, envValueWarnings } from '$lib/env-lint';
+	import { t } from '$lib/i18n';
 	import { looksSecret, looksSecretLine, secretLookingKeys } from '$lib/env-secret-name';
 	import {
 		addErrorText,
@@ -202,19 +204,19 @@
 {/snippet}
 
 <Dialog.Root bind:open {onOpenChange}>
-	<Dialog.Trigger id={triggerId} class={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label="Add variables to {setName}">
-		Add variables
+	<Dialog.Trigger id={triggerId} class={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label={t('envset_add_variables_to', { set: setName })}>
+		{t('envset_add_variables')}
 	</Dialog.Trigger>
 	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl" {onCloseAutoFocus}>
 		<Dialog.Header class="shrink-0 pr-8">
-			<Dialog.Title class="break-all">Add variables to {setName}</Dialog.Title>
-			<Dialog.Description>Secret values are encrypted and shown only as a short preview.</Dialog.Description>
+			<Dialog.Title class="break-all">{t('envset_add_variables_to', { set: setName })}</Dialog.Title>
+			<Dialog.Description>{t('envset_add_help')}</Dialog.Description>
 		</Dialog.Header>
 		<div class="grid min-h-0 gap-3 overflow-y-auto">
 			<Tabs.Root bind:value={() => view.tab, (tab) => (view = switchAddTab(view, tab as AddTab))}>
-				<Tabs.List aria-label="How to add" class="group-data-[orientation=horizontal]/tabs:h-10">
-					<Tabs.Trigger value="one" id={id('tab-one')}>One variable</Tabs.Trigger>
-					<Tabs.Trigger value="paste" id={id('tab-paste')}>Paste several</Tabs.Trigger>
+				<Tabs.List aria-label={t('envset_how_to_add')} class="group-data-[orientation=horizontal]/tabs:h-10">
+					<Tabs.Trigger value="one" id={id('tab-one')}>{t('envset_tab_one')}</Tabs.Trigger>
+					<Tabs.Trigger value="paste" id={id('tab-paste')}>{t('envset_tab_paste')}</Tabs.Trigger>
 				</Tabs.List>
 				<Tabs.Content value="one">
 					<form id={id('add-form')} method="POST" action={addAction} class="grid gap-3" use:enhance={submitOne}>
@@ -225,7 +227,7 @@
 							<Input type="hidden" name="generate_kind" value={view.draft.kind} />
 						{/if}
 						<Label class="grid gap-1.5" for={id('add-key')}>
-							Key
+							{t('editor_key')}
 							<Input
 								id={id('add-key')}
 								name="key"
@@ -250,7 +252,7 @@
 						/>
 						{#if !generating}
 							<Label class="grid gap-1.5" for={id('add-value')}>
-								<span class="sr-only">Value</span>
+								<span class="sr-only">{t('value_label')}</span>
 								<Input
 									id={id('add-value')}
 									name="value"
@@ -274,7 +276,7 @@
 								aria-describedby={[placeholder.note ? id('add-placeholder') : null, keyLooksSecret ? id('add-looks-secret') : null].filter(Boolean).join(' ') || undefined}
 								onCheckedChange={(value) => (view = { ...view, draft: setAddSecret(view.draft, value === true) })}
 							/>
-							Secret
+							{t('envset_secret')}
 						</Label>
 						{#if keyLooksSecret}
 							<p id={id('add-looks-secret')} class="text-muted-foreground text-sm break-words">{keyLooksSecret}</p>
@@ -284,7 +286,7 @@
 						{/if}
 						{#if view.draft.error}
 							<div id={id('add-error')} tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-								<Notice tone="error">{addErrorText(view.draft)}</Notice>
+								<Notice tone="error"><MessageText text={addErrorText(view.draft)} /></Notice>
 							</div>
 						{/if}
 					</form>
@@ -293,10 +295,10 @@
 					<form id={id('merge-form')} method="POST" action={mergeAction} class="grid gap-3" use:enhance={submitPaste}>
 						<Input type="hidden" name="set" value={setName} />
 						<p class="text-muted-foreground text-sm">
-							Paste the variables, one KEY=value per line, like a .env file. Existing keys keep the secret flag they already have; other keys in the set are kept.
+							{t('envset_paste_merge_help')}
 						</p>
 						<Label class="grid gap-1.5" for={id('merge-dotenv')}>
-							Variables (one KEY=value per line)
+							{t('envset_paste_label')}
 							<Textarea
 								id={id('merge-dotenv')}
 								name="dotenv"
@@ -318,14 +320,14 @@
 								aria-describedby={pasteLooksSecret ? id('merge-looks-secret') : undefined}
 								onCheckedChange={(value) => (view = { ...view, pasteSecret: value === true })}
 							/>
-							New keys are secret
+							{t('envset_new_keys_secret')}
 						</Label>
 						{#if pasteLooksSecret}
 							<p id={id('merge-looks-secret')} class="text-muted-foreground text-sm break-words">{pasteLooksSecret}</p>
 						{/if}
 						{#if view.pasteError}
 							<div id={id('merge-error')} tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-								<Notice tone="error">{view.pasteError}</Notice>
+								<Notice tone="error"><MessageText text={view.pasteError} /></Notice>
 							</div>
 						{/if}
 					</form>
@@ -333,11 +335,11 @@
 			</Tabs.Root>
 			<div class="flex flex-wrap items-center gap-2">
 				{#if view.tab === 'one'}
-					<Button type="submit" form={id('add-form')}>Add variable</Button>
+					<Button type="submit" form={id('add-form')}>{t('envset_add_variable')}</Button>
 				{:else}
-					<Button type="submit" form={id('merge-form')}>Add variables</Button>
+					<Button type="submit" form={id('merge-form')}>{t('envset_add_variables')}</Button>
 				{/if}
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</div>
 	</Dialog.Content>

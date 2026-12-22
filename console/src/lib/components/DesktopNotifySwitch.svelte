@@ -5,15 +5,14 @@
 	import { Switch } from '@more-than-code/product-kit-web/switch';
 	import { SHEET_ROW, SHEET_RULE } from '@more-than-code/product-kit-web';
 	import {
-		BLOCKED_TEXT,
 		browserNotifications,
 		browserPrefs,
-		DESKTOP_LABEL,
 		readPref,
 		switchView,
 		toggleDesktop,
 		type SwitchView
 	} from '$lib/desktop-notify';
+	import { t } from '$lib/i18n';
 	import { cn } from '$lib/utils';
 
 	/**
@@ -39,20 +38,20 @@
 		<!-- An item, not a disabled one: arrow keys reach it, it reads at full opacity, and choosing it keeps the menu open. -->
 		<DropdownMenu.Item
 			data-desktop-notify="blocked"
-			aria-label="{DESKTOP_LABEL}: {BLOCKED_TEXT}"
+			aria-label={t('shell_desktop_blocked_label')}
 			onSelect={(event) => event.preventDefault()}
 		>
 			<BellOff class="size-4" />
 			<span class="grid min-w-0">
-				<span>{DESKTOP_LABEL}</span>
-				<span class="text-muted-foreground text-xs">{BLOCKED_TEXT}</span>
+				<span>{t('shell_desktop_notifications')}</span>
+				<span class="text-muted-foreground text-xs">{t('shell_desktop_blocked')}</span>
 			</span>
 		</DropdownMenu.Item>
 	{:else}
 		<DropdownMenu.CheckboxItem bind:checked={() => view.checked, (next) => void changed(next)} data-desktop-notify="switch">
-			<Bell class="size-4" />{DESKTOP_LABEL}
+			<Bell class="size-4" />{t('shell_desktop_notifications')}
 			<!-- The vendored indicator shows a check only when on; this word shows the state either way. -->
-			<span data-desktop-notify-state class="text-muted-foreground ml-auto pl-2 text-xs">{view.checked ? 'On' : 'Off'}</span>
+			<span data-desktop-notify-state class="text-muted-foreground ml-auto pl-2 text-xs">{view.checked ? t('common_on') : t('common_off')}</span>
 		</DropdownMenu.CheckboxItem>
 	{/if}
 {:else if view.shown}
@@ -61,14 +60,14 @@
 		<p data-desktop-notify="blocked" class={cn(SHEET_ROW, 'hover:bg-transparent')}>
 			<BellOff class="size-5 shrink-0" />
 			<span class="grid min-w-0">
-				<span>{DESKTOP_LABEL}</span>
-				<span class="text-muted-foreground text-sm">{BLOCKED_TEXT}</span>
+				<span>{t('shell_desktop_notifications')}</span>
+				<span class="text-muted-foreground text-sm">{t('shell_desktop_blocked')}</span>
 			</span>
 		</p>
 	{:else}
 		<label data-desktop-notify="switch" class={SHEET_ROW}>
 			<Bell class="size-5 shrink-0" />
-			<span class="min-w-0 flex-1">{DESKTOP_LABEL}</span>
+			<span class="min-w-0 flex-1">{t('shell_desktop_notifications')}</span>
 			<Switch bind:checked={() => view.checked, (next) => void changed(next)} />
 		</label>
 	{/if}

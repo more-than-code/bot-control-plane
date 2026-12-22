@@ -15,11 +15,16 @@ The public site (deploybot.dev) lives in the repo more-than-code/deploybot-site 
 
 ## Gates (bot-control-plane)
 
-Change gates, for each pull request in bot-control-plane; paste each command and its result into the pull request body (`.github/pull_request_template.md`):
+Change gates: `scripts/gates.sh` from the repo root, as a non-root user, with the test database set (in a cloud session, which runs as root, through the `runuser` line `scripts/cloud-setup.sh` prints). "Merging into dev" below runs the checks the path map selects for the branch; `bash scripts/gates.sh go db` runs the checks named; with no argument it runs every check. Each check runs these commands, in order, and stops at the first failure:
 
-- `gofmt -l .` prints nothing, then `go build ./...`, `go vet ./...` and `go test ./...`.
-- A console change: `pnpm check` and `pnpm test` in `console/`.
-- A database change (a migration, `api/internal/db`, `api/internal/store`, memstore parity): also `go test ./api/internal/db/ -run '<the changed area>'` against a test database, and the migration's up, down and up again. Without `DEPLOYBOT_TEST_DATABASE_URL` those tests skip. The test database is PostgreSQL 18 with TimescaleDB, set up as `api/README.md` describes (a database named `deploybot_test`, `migrations/roles.sql.example` applied, both `DEPLOYBOT_TEST_*` variables set). Run the tests as a non-root user: some agent and file tests behave differently as root.
+- `go` and `db`: `gofmt -l .` prints nothing; `go build ./... && go vet ./...`.
+- `db`: `BOT_TEST_PERF=1 go test -count=1 ./...` against the test database with 0 failed and 0 skipped, then `go test -count=2 ./api/internal/db/`. The test database is PostgreSQL 18 with TimescaleDB, set up as `api/README.md` describes (a database named `deploybot_test`, `migrations/roles.sql.example` applied, both `DEPLOYBOT_TEST_*` variables set); `scripts/cloud-setup.sh` does all of it. Without it the `db` check fails rather than skips.
+- `go` without `db`: `go test -count=1 ./...`; `go` always: `node --test scripts/path-map.test.mjs`.
+- `console`: `pnpm install --frozen-lockfile && pnpm check && pnpm test` in `console/`.
+
+Paste the command and its result into the pull request body (`.github/pull_request_template.md`). Also:
+
+- A pull request with a migration: also run it up, down and up again against the test database (skill `deploybot-api-change`); the author and the review thread both do, CI does not.
 - A new table, query or written column needs an explicit `deploybot_api` grant and a test that runs the store code as that role (`TestValueRequestsAsAPIRole`); a migration that changes an older table joins the down-and-forget test helpers. Detail: skill `deploybot-api-change`.
 - A new api-v1 version: add one sentence for it to `docs/contract-status.md`. Main Dev copies the contract section into the umbrella source and the frozen copies at release.
 
@@ -28,6 +33,29 @@ Release gates, run by the release workflow (`.github/workflows/release.yml`, whi
 Sessions never approve a pending deployment and never change environments, secrets, rulesets or repository settings. A change to `.github/workflows/` or `scripts/release-bundle.sh` is Tier 3 and goes through a reviewed PR.
 
 Database access: one Postgres role and password per application, limited to its own database (CONNECT only there; no superuser, CREATEDB or CREATEROLE). Deploybot uses `deploybot_owner` (owns the schema), `deploybot_migrator` (runs migrations) and `deploybot_api` (the API at run time). The `postgres` superuser is for administration only, never for an application.
+
+## Merging into dev
+
+CI does not run on pull requests into `dev`, and no check is required on `dev` (no ruleset or branch protection on `dev` names one); the gates run on people's and threads' machines instead (Joe, 2026-12-21). Every run uses the same path map as release CI.
+
+1. The author merges the latest `origin/dev` into the branch and runs the gates its changed paths select (below) before opening the pull request, and pastes the output: the changed files, their groups and the result table.
+2. An independent review thread, never the author, merges each pull request into `dev`. On its own machine it merges the latest `origin/dev` into the PR branch, runs the same gates, and merges only if every selected check passes. If `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never rebases a pushed branch.
+3. The release pull request (`dev` into `main`) runs `.github/workflows/checks.yml` once on the combined diff: product-kit's `actions/path-gates` picks the checks with the path map on `main` and the job runs `scripts/gates.sh` with them. A manual run (`workflow_dispatch`) runs every check. Nothing repeats them after the merge: `release.yml` runs the release gates on that commit (Joe, 2026-12-22). A red release run means a dev merge skipped step 2: fix it on `dev` first.
+4. `checks.yml` runs only on `pull_request` into `main` and `workflow_dispatch`, on GitHub-hosted runners (a public repo never uses the shared self-hosted runner). Keep its triggers and `scripts/gates.sh` in line with this section.
+
+Run the gates as a non-root user, with Node on `PATH` and, for `db`, both `DEPLOYBOT_TEST_*` variables set:
+
+```bash
+git fetch origin dev && git merge origin/dev
+pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
+gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs
+curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
+node "$gates" run
+```
+
+This takes the kit's file at the commit `checks.yml` pins. `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the checks with the map on `origin/dev`, runs each one's `commands` and stops at the first failure. When the branch changes a command, it prints both versions and runs nothing: read the difference, then add `--accept-commands`. A run that ends without the result table did not pass, whatever its exit code: releases before v0.3.1 did nothing and exited 0 when the file's path went through a symlink, hence `pwd -P`.
+
+Path map (`.github/path-gates.json`), checks: `go` (gofmt, build, vet, test), `db` (the full suite against the test database, the db package twice more), `console` (`pnpm check`, `pnpm test`). Group `docs` (docs, specs, READMEs, skills, Skill Forge files) skips all three; `api` skips `console`; `mcp-cli` (`mcp/`, `cmd/`) skips `db` and `console`; `console` skips `go` and `db`; `all` (workflows, scripts, build, `go.mod`, `CHANGELOG.md`, console manifests, `api/internal/api/problems.go`) skips nothing. A check is skipped only when every changed file is in a group that may skip it; a file in no group, or an empty diff, runs every check. Every tracked file must be in a group (the coverage check): place a new folder in the group whose checks read it. `scripts/path-map.test.mjs`, run by `go`, proves that no file the db or console tests read skips them. Release gates always run everything.
 
 ## Go: API and MCP (bot-control-plane)
 
@@ -59,8 +87,9 @@ Hard rules (detail in the design doc):
 
 - Every page runs in the browser and calls the API through `$lib/api` on its own origin; shared page code calls `$lib/request-api` `apiFetch` with a `$lib/browser-event` event. Form actions are client actions registered in `$lib/client-actions`; forms import `enhance` from `$lib/forms`. No `+page.server.ts`, `+layout.server.ts`, `+server.ts` or `hooks.server.ts`. JavaScript is required; URL state stays; no `?confirm=` or `?catalog.edit=` path.
 - Svelte 5 runes, Tailwind CSS v4, shadcn-svelte, bits-ui, `@lucide/svelte`. Do not edit `src/lib/components/ui/**` and do not add a dependency for a one-off widget.
-- Product-kit (Joe, 2026-12-06): the server code (`github.com/more-than-code/product-kit/server`: `token`, wrapped by `api/internal/secret`; `console`, the embedded console handler; `role`, the org role names; `clientip`, `ratelimit`, `writecheck` and `httpx`, the request safety pieces; `safefetch`, the registry fetch guard; `release`, the changelog parser) and from `@more-than-code/product-kit-web` the primitives `alert`, `alert-dialog`, `badge`, `button`, `card`, `checkbox`, `dialog`, `dropdown-menu`, `input`, `label`, `popover`, `select`, `separator`, `sheet`, `skeleton`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `toggle`, `toggle-group`, `tooltip`, the `bottom-sheet`, `cn()`, `withCsrf`, the phone helpers, the `theme` (`createTheme`, `ThemeSwitch`, `static/theme-init.js`), the `app-shell`, the `account-menu`, the `data-table`, `filter-bar`, `url-filters`, the `guard`, `release-notes` (`parseChangelog`, `ReleaseList`) and the page pieces `copy-button`, `row-menu`, `row-action`, `page-header` and `notice`, the drawer handle `sheet-resize`, the `breadcrumb` (`Breadcrumbs`), the `notifications-bell` view and the `consent` card are frozen here. Never copy or patch them in this repo: file the change in the DD project "Product Kit" and adopt the new kit tag.
+- Product-kit (Joe, 2026-12-06): the server code (`github.com/more-than-code/product-kit/server`: `token`, wrapped by `api/internal/secret`; `console`, the embedded console handler; `role`, the org role names; `clientip`, `ratelimit`, `writecheck` and `httpx`, the request safety pieces; `safefetch`, the registry fetch guard; `account`, `password` and `mail`, the email sign-in rules, wired by `api/internal/account`; `release`, the changelog parser) and from `@more-than-code/product-kit-web` the primitives `alert`, `alert-dialog`, `badge`, `button`, `card`, `checkbox`, `dialog`, `dropdown-menu`, `input`, `label`, `popover`, `select`, `separator`, `sheet`, `skeleton`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `toggle`, `toggle-group`, `tooltip`, the `bottom-sheet`, `cn()`, `withCsrf`, the phone helpers, the `theme` (`createTheme`, `ThemeSwitch`, `static/theme-init.js`), the `app-shell`, the `account-menu`, the `data-table`, `filter-bar`, `url-filters`, the `guard`, `release-notes` (`parseChangelog`, `ReleaseList`) and the page pieces `copy-button`, `row-menu`, `row-action`, `page-header` and `notice`, the drawer handle `sheet-resize`, the `breadcrumb` (`Breadcrumbs`), the `form-dialog` (`FormDialog`), the `notifications-bell` view, the `consent` card and the `sign-in` cards (email accounts) are frozen here. Never copy or patch them in this repo: file the change in the DD project "Product Kit" and adopt the new kit tag.
+- Text: every text a person reads comes from `t()` (`$lib/i18n`), with its English, Simplified and Traditional Chinese in the same pull request; words in `console/docs/i18n-terms.md`, rules in the design doc, "Languages".
 - Colours are tokens in `src/app.css` only: no colour literal or inline colour style in a `.svelte` file outside `ui/**`, and no `forceMount` or `portalProps` outside it.
 - Route pages use the shared components; `tests/components-reuse.test.ts` enforces it.
-- `tests/kit-guard.test.ts` runs the kit guard (`checkKitGuard`): no local copy of a kit component under `src/lib/components/ui/` and no colour literal in a `.svelte` file. An exception names its reason and the step that removes it.
+- `tests/kit-guard.test.ts` runs the kit guard (`checkKitGuard`): no local copy of a kit component under `src/lib/components/ui/`, no colour literal in a `.svelte` file, and no form or form dialog under the list it acts on (an action that starts something or acts on a whole list sits above it, in a header's actions; since `web/v0.35.0` the guard sees plain buttons too). An exception names its reason and the step that removes it.
 - `node --test` loads TypeScript directly: a value import from a module under test ends in `.ts`.

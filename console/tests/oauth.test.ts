@@ -357,7 +357,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 
 	test('the account menu links to connected apps', () => {
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
-		assert.match(layout, /href: '\/account\/apps', label: 'Connected apps'/);
+		assert.match(layout, /href: '\/account\/apps', label: t\('shell_connected_apps'\)/);
 		assert.match(layout, /<AccountMenu /);
 	});
 });

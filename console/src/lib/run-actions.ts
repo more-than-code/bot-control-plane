@@ -2,23 +2,13 @@ import Play from '@lucide/svelte/icons/play';
 import RotateCw from '@lucide/svelte/icons/rotate-cw';
 import ScrollText from '@lucide/svelte/icons/scroll-text';
 import Square from '@lucide/svelte/icons/square';
+import { t } from '$lib/i18n';
 import type { CatalogRunKind, CatalogRunState } from '$lib/project-action';
 
 /** Button and form label for each catalog action on a copy row. `run` is shown as Start. */
-export const RUN_LABEL: Record<CatalogRunKind, string> = {
-	run: 'Start',
-	stop: 'Stop',
-	restart: 'Restart',
-	logs: 'Logs'
-};
-
-/** Result dialog title word once the action answered. */
-export const RUN_DONE: Record<CatalogRunKind, string> = {
-	run: 'Started',
-	stop: 'Stopped',
-	restart: 'Restarted',
-	logs: 'Logs'
-};
+export function runLabel(kind: CatalogRunKind): string {
+	return t(`run_${kind}`);
+}
 
 export const RUN_ICON = { run: Play, stop: Square, restart: RotateCw, logs: ScrollText } as const;
 
@@ -33,8 +23,8 @@ export const RUN_FORM_ACTION: Record<CatalogRunKind, string> = {
 /** Title of a result view: what ran, and whether it worked. */
 export function runResultTitle(state: CatalogRunState, fallbackName: string): string {
 	const name = state.name || fallbackName;
-	if (state.message) return `${RUN_LABEL[state.kind]} ${name} failed`;
-	return `${RUN_DONE[state.kind]} ${name}`;
+	if (state.message) return t(`run_failed_${state.kind}`, { name });
+	return t(`run_done_${state.kind}`, { name });
 }
 
 /**

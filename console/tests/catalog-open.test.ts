@@ -378,7 +378,7 @@ describe('row actions: fixed slots and ⋯ menus', () => {
 		const items = copyMenuItems({
 			entry: 'web',
 			host: 'pi1',
-			state: { label: 'Stop', disabledReason: null },
+			state: { action: 'stop', disabledReason: null },
 			restart: true,
 			logs: true,
 			health: { disabledReason: null },
@@ -395,7 +395,7 @@ describe('row actions: fixed slots and ⋯ menus', () => {
 				['Rename Web', false]
 			]
 		);
-		const blocked = copyMenuItems({ entry: 'web', host: 'pi1', state: { label: 'Start', disabledReason: 'Host offline.' }, restart: false, logs: true, health: null, rename: false, label: 'Web' });
+		const blocked = copyMenuItems({ entry: 'web', host: 'pi1', state: { action: 'run', disabledReason: 'Host offline.' }, restart: false, logs: true, health: null, rename: false, label: 'Web' });
 		assert.equal(blocked[0]?.disabledReason, 'Host offline.');
 		assert.equal(menuOnWide(blocked), false);
 	});

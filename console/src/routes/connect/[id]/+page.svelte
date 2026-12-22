@@ -2,10 +2,12 @@
 	import { enhance } from '$lib/forms';
 	import { tick } from 'svelte';
 	import Plug from '@lucide/svelte/icons/plug';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { t } from '$lib/i18n';
 	import { CONNECT_TEXT, connectedText, replaceNote } from '$lib/connect-request';
 
 	let { data, form } = $props();
@@ -17,7 +19,7 @@
 	const closed = $derived(form != null && 'closed' in form && form.closed === true);
 	const outcome = $derived.by(() => {
 		if (declined || closed) return null;
-		if (data.connectedEnded) return { kind: 'info' as const, text: CONNECT_TEXT.connectedEnded };
+		if (data.connectedEnded) return { kind: 'info' as const, text: t(CONNECT_TEXT.connectedEnded) };
 		switch (data.view) {
 			case 'connected':
 				return { kind: 'success' as const, text: connectedText(request?.current_login ?? null) };
@@ -25,7 +27,7 @@
 			case 'expired':
 			case 'missing':
 			case 'invalid':
-				return { kind: 'info' as const, text: CONNECT_TEXT[data.view] };
+				return { kind: 'info' as const, text: t(CONNECT_TEXT[data.view]) };
 			default:
 				return null;
 		}
@@ -43,32 +45,32 @@
 </script>
 
 <svelte:head>
-	<title>Connect GitHub · Deploybot</title>
+	<title>{t('github_connect')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Connect GitHub" subtitle="An AI agent asked to connect GitHub for a project. Only you can approve it." />
+<PageHeader title={t('github_connect')} subtitle={t('ghreq_about')} />
 <div id="connect-result" tabindex="-1" class="grid gap-2 outline-none">
 	{#if message}
-		<Notice tone="error">{message}</Notice>
+		<Notice tone="error"><MessageText text={message} /></Notice>
 	{/if}
 	{#if data.note && showButtons}
-		<Notice tone={data.note.kind}>{data.note.text}</Notice>
+		<Notice tone={data.note.kind}>{t(data.note.text)}</Notice>
 	{/if}
 	{#if outcome}
 		<Notice tone={outcome.kind}>{outcome.text}</Notice>
 	{/if}
 	{#if declined}
-		<Notice tone="info">{CONNECT_TEXT.declinedNow}</Notice>
+		<Notice tone="info">{t(CONNECT_TEXT.declinedNow)}</Notice>
 	{/if}
 </div>
 
 {#if request && data.view === 'form' && !closed && !declined}
 	<dl class="mt-4 grid max-w-xl grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-		<dt class="text-muted-foreground">Project</dt>
+		<dt class="text-muted-foreground">{t('common_project')}</dt>
 		<dd class="break-words">{request.project_name}</dd>
-		<dt class="text-muted-foreground">Registry</dt>
+		<dt class="text-muted-foreground">{t('ready_registry')}</dt>
 		<dd class="font-mono break-all">ghcr.io</dd>
-		<dt class="text-muted-foreground">Expires</dt>
+		<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 		<dd><LocalTime iso={request.expires_at} /></dd>
 	</dl>
 	{#if replaces}
@@ -76,7 +78,7 @@
 	{/if}
 	{#if request.reason !== ''}
 		<section class="mt-4 max-w-xl" aria-labelledby="connect-reason-label">
-			<h2 id="connect-reason-label" class="text-sm font-medium">Note from the agent</h2>
+			<h2 id="connect-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
 			<!-- Plain text: Svelte escapes it, and it is never a link. -->
 			<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
 		</section>
@@ -85,17 +87,17 @@
 
 {#if showButtons}
 	<div class="mt-6 grid max-w-xl gap-4">
-		<p class="text-muted-foreground text-sm">{CONNECT_TEXT.safety}</p>
+		<p class="text-muted-foreground text-sm">{t(CONNECT_TEXT.safety)}</p>
 		<div class="flex flex-wrap gap-2">
 			<!-- The browser action keeps the return target and redirects to github.com (spec-console-embedded §12 A2). -->
 			<form method="POST" action="?/continue" use:enhance>
 				<Button type="submit">
 					<Plug class="size-4" />
-					Continue to GitHub
+					{t('ghreq_continue')}
 				</Button>
 			</form>
 			<form method="POST" action="?/decline" use:enhance>
-				<Button type="submit" variant="outline">Decline</Button>
+				<Button type="submit" variant="outline">{t('req_decline')}</Button>
 			</form>
 		</div>
 	</div>

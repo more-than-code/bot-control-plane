@@ -11,9 +11,6 @@ const PROGRAM_CHOICES: readonly number[] = [200, 500, 1000];
 const IMAGE_CHOICES: readonly number[] = [200, 500, 1000, 2000];
 const LIVE_CHOICES: readonly number[] = [200, 500];
 
-/** agent-protocol v1.3/v1.4 cap each answer at 64 KiB of text, keeping the newest lines. */
-export const TRUNCATED_NOTE = 'Only the newest lines that fit in 64 KB are shown.';
-
 /** Every value the kind allows; the server action checks against this. */
 export function logLineChoices(kind: LogEntryKind): readonly number[] {
 	return kind === 'image' ? IMAGE_CHOICES : PROGRAM_CHOICES;

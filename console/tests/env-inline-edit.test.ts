@@ -1,3 +1,4 @@
+import { t } from '../src/lib/i18n.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
@@ -7,7 +8,6 @@ import type { EnvSet } from '../src/lib/api-types.ts';
 import EnvSetTable from '../src/routes/projects/[id]/EnvSetTable.svelte';
 import EnvValueEditor from '../src/routes/projects/[id]/EnvValueEditor.svelte';
 import {
-	ADD_KEY_MESSAGE,
 	addErrorText,
 	addFailed,
 	addKeyError,
@@ -17,8 +17,6 @@ import {
 	settleAdd
 } from '../src/routes/projects/[id]/env-add-variable.ts';
 import {
-	EMPTY_SECRET_MESSAGE,
-	RETYPE_VALUE,
 	editValueField,
 	envDomId,
 	failureMessage,
@@ -119,16 +117,16 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.equal(html.includes('id="env-add-variable-app"'), false);
 		assert.equal(html.includes('aria-label="Add variable to app"'), false);
 		const dialog = source('EnvAddVariablesDialog.svelte');
-		assert.match(dialog, /<Dialog\.Title[^>]*>Add variables to \{setName\}<\/Dialog\.Title>/);
+		assert.match(dialog, /<Dialog\.Title[^>]*>\{t\('envset_add_variables_to', \{ set: setName \}\)\}<\/Dialog\.Title>/);
 		assert.match(dialog, /name="key"[\s\S]*?required[\s\S]*?maxlength=\{64\}[\s\S]*?autocomplete="off"[\s\S]*?spellcheck="false"/);
-		assert.match(dialog, /<Button type="submit" form=\{id\('add-form'\)\}>Add variable<\/Button>/);
-		assert.match(dialog, /<Dialog\.Close [^>]*>Cancel<\/Dialog\.Close>/);
+		assert.match(dialog, /<Button type="submit" form=\{id\('add-form'\)\}>\{t\('envset_add_variable'\)\}<\/Button>/);
+		assert.match(dialog, /<Dialog\.Close [^>]*>\{t\('common_cancel'\)\}<\/Dialog\.Close>/);
 	});
 
 	test('the dialog resets its draft on close, shows the paste-again hint, and links its fields', () => {
 		const dialog = source('EnvAddVariablesDialog.svelte');
 		assert.match(dialog, /function onOpenChange\(\) \{\s*view = closeAddVariables\(view\);\s*\}/);
-		assert.match(dialog, /<Notice tone="error">\{addErrorText\(view\.draft\)\}<\/Notice>/);
+		assert.match(dialog, /<Notice tone="error"><MessageText text=\{addErrorText\(view\.draft\)\} \/><\/Notice>/);
 		// Key is marked invalid only for a key error; Value always points at the error.
 		assert.match(dialog, /aria-invalid=\{keyError \? true : undefined\}\s*aria-describedby=\{keyError \? id\('add-error'\) : undefined\}/);
 		assert.match(dialog, /aria-describedby=\{\[view\.draft\.error \? id\('add-error'\) : null, valueWarnings\.length > 0 \? id\('add-warnings'\) : null\]/);
@@ -139,7 +137,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.match(dialog, /const triggerId = \$derived\(id\('add-variables'\)\)/);
 
 		const failed = addFailed({ ...initialAddDraft(), key: 'TOKEN', value: TYPED, secret: true }, 'refused [redacted]');
-		assert.equal(addErrorText(failed), `refused [redacted] ${RETYPE_VALUE}`);
+		assert.equal(addErrorText(failed), 'refused [redacted] Paste the value again.');
 		assert.equal(addErrorText(addValueTyped(failed)), 'refused [redacted]');
 		assert.equal(addErrorText(initialAddDraft()), '');
 	});
@@ -151,18 +149,18 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.deepEqual(plain, { key: 'LOG', value: 'debug', secret: false, error: 'refused', errorField: 'form', retype: false, source: 'value', kind: 'password' });
 		assert.equal(addFailed({ ...initialAddDraft(), key: 'TOKEN' }, 'bad key').retype, false);
 		assert.equal(addKeyError('API_TOKEN'), null);
-		assert.equal(addKeyError('bad key'), ADD_KEY_MESSAGE);
-		assert.equal(addKeyError(''), ADD_KEY_MESSAGE);
+		assert.equal(addKeyError('bad key'), t('envset_key_rule'));
+		assert.equal(addKeyError(''), t('envset_key_rule'));
 		assert.equal(addKeyError('API_TOKEN', ['API_TOKEN']), 'API_TOKEN is already in this set. Use Edit on its row to change the value.');
-		assert.equal(addKeyError('bad key', ['bad key']), ADD_KEY_MESSAGE);
+		assert.equal(addKeyError('bad key', ['bad key']), t('envset_key_rule'));
 		assert.equal(addKeyError('NEW_KEY', ['API_TOKEN']), null);
 		// A Key refused before sending keeps the typed secret value: nothing was sent.
 		const typed = { ...initialAddDraft(), key: 'bad key', value: TYPED, secret: true, retype: true };
-		assert.deepEqual(addKeyRefused(typed, ADD_KEY_MESSAGE), {
+		assert.deepEqual(addKeyRefused(typed, t('envset_key_rule')), {
 			key: 'bad key',
 			value: TYPED,
 			secret: true,
-			error: ADD_KEY_MESSAGE,
+			error: t('envset_key_rule'),
 			errorField: 'key',
 			retype: false,
 			source: 'value',
@@ -246,7 +244,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.equal(rowEditFailed(null, 'DB_URL', 'refused', false), null);
 		assert.equal(rowEditErrorText(null), '');
 		assert.equal(rowEditErrorText({ key: 'A', error: 'refused', retype: false }), 'refused');
-		assert.equal(rowEditErrorText({ key: 'A', error: 'refused', retype: true }), `refused ${RETYPE_VALUE}`);
+		assert.equal(rowEditErrorText({ key: 'A', error: 'refused', retype: true }), 'refused Paste the value again.');
 
 		const table = source('EnvSetTable.svelte');
 		// T3: one edit state for the table.
@@ -277,7 +275,7 @@ describe('env-set inline edit and Add variable dialog', () => {
 		assert.ok(updateAt > 0);
 		assert.match(save.slice(updateAt), /await update\(\);[\s\S]*?const free = [^\n]*\n\s*if \(edit\?\.key === item\.key\) \{\s*edit = null;/);
 		assert.match(save.slice(updateAt), /await tick\(\);\s*if \(free\) focusById\(focusAfterEditSave\(set\.name, set\.keys\.map\(\(row\) => row\.key\), item\.key\)\)/);
-		assert.match(save, /statusNote = `Saved \$\{item\.key\}\.`/);
+		assert.match(save, /say\(t\('envset_saved_key', \{ key: item\.key \}\)\)/);
 		assert.equal(focusAfterEditSave('app', ['API_TOKEN', 'DB_URL'], 'DB_URL'), 'env-edit-app-DB_URL');
 		assert.equal(focusAfterEditSave('app', ['API_TOKEN'], 'DB_URL'), 'env-status-app');
 	});
@@ -340,8 +338,8 @@ describe('env-set inline edit and Add variable dialog', () => {
 	test('while a row is edited it has only Save and Cancel', () => {
 		const block = editBlock(source('EnvSetTable.svelte'));
 		assert.match(block, /<form\s+id=\{domId\('edit-form', item\.key\)\}/);
-		assert.match(block, /<Button type="submit" size="sm" aria-label="Save \{item\.key\}">Save<\/Button>/);
-		assert.match(block, /aria-label="Cancel editing \{item\.key\}" onclick=\{\(\) => cancelEdit\(item\.key\)\}>Cancel<\/Button>/);
+		assert.match(block, /<Button type="submit" size="sm" aria-label=\{t\('envset_save_key', \{ key: item\.key \}\)\}>\{t\('common_save'\)\}<\/Button>/);
+		assert.match(block, /aria-label=\{t\('envset_cancel_key', \{ key: item\.key \}\)\} onclick=\{\(\) => cancelEdit\(item\.key\)\}>\{t\('common_cancel'\)\}<\/Button>/);
 		assert.equal(block.includes('CopyButton'), false);
 		assert.equal(block.includes('ConfirmAction'), false);
 		assert.equal(block.includes('Make'), false);
@@ -352,19 +350,19 @@ describe('env-set inline edit and Add variable dialog', () => {
 	test('an empty secret inline save is refused locally; a plain key may be saved empty', () => {
 		const secret = SET.keys[0]!;
 		const plain = SET.keys[1]!;
-		assert.equal(secretEditRefusal(secret, ''), EMPTY_SECRET_MESSAGE);
-		assert.equal(EMPTY_SECRET_MESSAGE, 'Enter a new value, or Cancel to keep the current one.');
+		assert.equal(secretEditRefusal(secret, ''), t('envset_empty_secret'));
+		assert.equal(t('envset_empty_secret'), 'Enter a new value, or Cancel to keep the current one.');
 		assert.equal(secretEditRefusal(secret, TYPED), null);
 		assert.equal(secretEditRefusal(plain, ''), null);
 		// The refusal is not followed by the retype hint.
-		const refused = rowEditFailed({ key: secret.key, error: '', retype: false }, secret.key, EMPTY_SECRET_MESSAGE, false);
+		const refused = rowEditFailed({ key: secret.key, error: '', retype: false }, secret.key, t('envset_empty_secret'), false);
 		const html = editor(secret, rowEditErrorText(refused));
 		assert.match(inputTag(html), /aria-describedby="env-value-error-app-API_TOKEN"/);
 		assert.match(html, /<div id="env-value-error-app-API_TOKEN"[^>]*>(?:<!--[^>]*-->)*<div data-slot="notice" role="alert"[\s\S]*?Enter a new value, or Cancel to keep the current one\./);
-		assert.equal(html.includes(RETYPE_VALUE), false);
+		assert.equal(html.includes('Paste the value again.'), false);
 		// The table cancels the submit before putEnvKey is called and keeps the row in edit state.
 		const table = source('EnvSetTable.svelte');
-		const guard = table.slice(table.indexOf('function saveEdit'), table.indexOf("statusNote = '';", table.indexOf('function saveEdit')));
+		const guard = table.slice(table.indexOf('function saveEdit'), table.indexOf("say('');", table.indexOf('function saveEdit')));
 		assert.match(guard, /secretEditRefusal\(item, String\(formData\.get\('value'\) \?\? ''\)\)/);
 		assert.match(guard, /cancel\(\);\s*void showRowError\(item\.key, refused, false\)/);
 	});
@@ -463,7 +461,7 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 			assert.equal(visibleText(edit), '');
 		}
 		const table = source('EnvSetTable.svelte');
-		assert.match(table, /<RowAction\s+id=\{domId\('edit', item\.key\)\}\s+label="Edit \{item\.key\}"\s+icon=\{Pencil\}\s+describedBy=\{item\.needs_value \? domId\('needs', item\.key\) : undefined\}\s+onclick=\{\(\) => startEdit\(item\)\}\s*\/>/);
+		assert.match(table, /<RowAction\s+id=\{domId\('edit', item\.key\)\}\s+label=\{t\('envset_edit', \{ key: item\.key \}\)\}\s+icon=\{Pencil\}\s+describedBy=\{item\.needs_value \? domId\('needs', item\.key\) : undefined\}\s+onclick=\{\(\) => startEdit\(item\)\}\s*\/>/);
 	});
 
 	test('the Actions header is for screen readers only, as on every kit table', () => {
@@ -475,14 +473,15 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 	test('Delete keeps its confirm, closeOnFailure and failure focus; Copy keeps its feedback', () => {
 		const table = source('EnvSetTable.svelte');
 		const keyDelete = table.match(/<ConfirmAction\s+id=\{domId\('delete', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
-		assert.match(keyDelete, /\slabel="Delete \{item\.key\}"\s/);
-		assert.match(keyDelete, /\srowLabel="Delete \{item\.key\}"\s/);
-		assert.match(keyDelete, /confirmLabel="Delete"/);
+		assert.match(keyDelete, /\slabel=\{t\('envset_delete_key', \{ key: item\.key \}\)\}\s/);
+		assert.match(keyDelete, /\srowLabel=\{t\('envset_delete_key', \{ key: item\.key \}\)\}\s/);
+		assert.match(keyDelete, /confirmLabel=\{t\('catalog_delete'\)\}/);
 		assert.match(keyDelete, /\scloseOnFailure\s/);
 		assert.match(keyDelete, /failureFocusId="settings-error"/);
-		assert.match(table, /<CopyButton value=\{item\.value \?\? ''\} label="Copy \{item\.key\}" tip="Copy \{item\.key\}" iconOnly onResult=\{copyResult\} \/>/);
+		assert.match(table, /<CopyButton value=\{item\.value \?\? ''\} label=\{t\('envset_copy', \{ key: item\.key \}\)\} tip=\{t\('envset_copy', \{ key: item\.key \}\)\} iconOnly onResult=\{copyResult\} \/>/);
 		// Copied shows on the kit CopyButton itself; a failure goes to the status line.
-		assert.match(table, /function copyResult\(copied: boolean\) \{\s*if \(!copied\) statusNote = COPY_FAILED_NOTE;/);
+		assert.match(table, /function copyResult\(copied: boolean\) \{\s*copyFailed = !copied;/);
+		assert.match(table, /shownNote = \$derived\(copyFailed \? t\('common_copy_failed'\) : statusNote\)/);
 	});
 
 	test('a plain value wraps at spaces and hyphens before breaking a token', () => {
@@ -496,9 +495,9 @@ describe('env-set rows: icon-only Copy and Delete (v0.2.14 item 7)', () => {
 
 	test('the edit form names the kind, and other env actions clear "Saved env set"', () => {
 		const table = source('EnvSetTable.svelte');
-		assert.match(table, /aria-label="Edit \{item\.key\} in \{set\.name\} \(\{item\.is_secret \? 'secret' : 'plain'\}\)"/);
+		assert.match(table, /aria-label=\{t\(item\.is_secret \? 'envset_edit_form_secret' : 'envset_edit_form_plain', \{ key: item\.key, set: set\.name \}\)\}/);
 		// Inline save, add, make secret, key delete and set delete each call onAction.
-		assert.match(table, /statusNote = '';\s*onAction\(\);\s*return async/);
+		assert.match(table, /say\(''\);\s*onAction\(\);\s*return async/);
 		assert.match(table, /onAdded=\{\(key\) => \{\s*onAction\(\);/);
 		assert.match(table, /async function afterMakeSecret\(form: FormData\) \{\s*onAction\(\);/);
 		assert.equal(table.match(/onSuccess=\{onAction\}/g)?.length, 2);

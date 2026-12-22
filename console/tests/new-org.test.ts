@@ -97,10 +97,10 @@ describe('NewOrganization dialog', () => {
 		assert.equal(source.match(/<Input\b/g)?.length, 1);
 		assert.match(
 			source,
-			/<Dialog\.Description id="org-name-help">You will be its owner\. Add projects, members and hosts from its page\.<\/Dialog\.Description>/
+			/<Dialog\.Description id="org-name-help">\{t\('shell_new_org_help'\)\}<\/Dialog\.Description>/
 		);
-		assert.match(source, /<Button type="submit" disabled=\{saving\}>Create<\/Button>/);
-		assert.match(source, /<Dialog\.Close[^>]*>Cancel<\/Dialog\.Close>/);
+		assert.match(source, /<Button type="submit" disabled=\{saving\}>\{t\('common_create'\)\}<\/Button>/);
+		assert.match(source, /<Dialog\.Close[^>]*>\{t\('common_cancel'\)\}<\/Dialog\.Close>/);
 		assert.match(source, /startSubmit\(saving\)[\s\S]*submitResultStep\(\{/);
 	});
 
@@ -192,16 +192,16 @@ describe('header model: New organization', () => {
 		const source = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		const start = source.indexOf('{#snippet orgItems(from: string)}');
 		const items = source.slice(start, source.indexOf('{#snippet projectItems'));
-		const order = ['{#each nav.orgs as org', 'New organization', '<DropdownMenu.Separator />', 'nav.orgPage', 'All projects'].map((text) =>
+		const order = ['{#each nav.orgs as org', "t('shell_new_org')", '<DropdownMenu.Separator />', 'nav.orgPage', "t('shell_all_projects')"].map((text) =>
 			items.indexOf(text)
 		);
 		assert.ok(order.every((index) => index >= 0), JSON.stringify(order));
 		assert.deepEqual([...order].sort((a, b) => a - b), order);
-		assert.match(items, /<DropdownMenu\.Item onSelect=\{\(\) => newOrg\(from\)\}><Plus class="size-4" \/>New organization/);
+		assert.match(items, /<DropdownMenu\.Item onSelect=\{\(\) => newOrg\(from\)\}><Plus class="size-4" \/>\{t\('shell_new_org'\)\}/);
 		assert.match(source, /\{@render orgItems\(ORG_ID\)\}/);
 		// The phone sheet's org group (spec-console-phone §3.1): org list, New organization, org page; after the projects.
 		const orgs = source.slice(source.indexOf('data-sheet-group="orgs"'));
-		const phone = ['{#each nav.orgs as org', 'New organization', 'nav.orgPage'].map((text) => orgs.indexOf(text));
+		const phone = ['{#each nav.orgs as org', "t('shell_new_org')", 'nav.orgPage'].map((text) => orgs.indexOf(text));
 		assert.ok(phone.every((index) => index >= 0), JSON.stringify(phone));
 		assert.deepEqual([...phone].sort((a, b) => a - b), phone);
 		assert.ok(source.indexOf('data-sheet-group="projects"') < source.indexOf('data-sheet-group="orgs"'));

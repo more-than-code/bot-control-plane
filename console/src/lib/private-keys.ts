@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 /**
  * An entry's private keys (api-v1 v1.33 item 6): the keys of its private set `@<entry>`, as `GET /catalog/{name}`
  * lists them. Names and flags only: the API never sends a value here, and nothing here would keep one.
@@ -35,9 +37,9 @@ export function parsePrivateKeys(entry: unknown): PrivateKey[] | null {
 
 /** The short state words after a key: its kind, then what it still needs. */
 export function privateKeyNotes(row: PrivateKey): string[] {
-	const notes = [row.is_secret ? 'secret' : 'plain'];
-	if (row.needs_value) notes.push('needs a value');
-	if (row.reveal_pending) notes.push('generated, not shown yet');
+	const notes = [row.is_secret ? t('secrets_secret') : t('secrets_plain')];
+	if (row.needs_value) notes.push(t('secrets_needs_value'));
+	if (row.reveal_pending) notes.push(t('secrets_not_shown'));
 	return notes;
 }
 

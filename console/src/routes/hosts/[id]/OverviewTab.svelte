@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CommandText from '$lib/components/CommandText.svelte';
 	import DiskUsageCard from './DiskUsageCard.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
@@ -13,7 +16,7 @@
 	import type { DockerUsage } from '$lib/disk-usage';
 	import { upgradeLine } from '$lib/agent-upgrade';
 	import { formatBytes, formatCapacity, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
-	import { alignSeries, hostPolicyLine, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
+	import { alignSeries, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { RANGES, type RangeKey } from '$lib/ranges';
@@ -64,12 +67,12 @@
 			const drawn = spec.series.map((series) => {
 				const index = chart?.series.findIndex((item) => item.name === series.name) ?? -1;
 				return {
-					label: series.label,
+					label: series.label ? t(series.label) : series.name,
 					color: series.color,
 					values: index >= 0 ? (aligned.columns[index] ?? []) : aligned.times.map(() => null)
 				};
 			});
-			const title = spec.m === 'disk' && disks.length > 1 ? `${spec.title} ${diskPath}` : spec.title;
+			const title = spec.m === 'disk' && disks.length > 1 ? `${t(spec.title)} ${diskPath}` : t(spec.title);
 			return { spec, title, chart, times: aligned.times, drawn };
 		})
 	);
@@ -77,50 +80,51 @@
 	const rangeKeys = Object.keys(RANGES) as RangeKey[];
 	type Disk = SnapshotView['disks'][number];
 	type Top = SnapshotView['top'][number];
-	const diskColumns: Column<Disk>[] = [
-		{ key: 'path', label: 'Disk' },
-		{ key: 'used', label: 'Used' }
-	];
-	const topColumns: Column<Top>[] = [
-		{ key: 'pid', label: 'PID' },
-		{ key: 'process', label: 'Process', phoneTitle: true },
-		{ key: 'user', label: 'User' },
-		{ key: 'cpu', label: 'CPU', numeric: true },
-		{ key: 'rss', label: 'RSS', numeric: true }
-	];
+	const diskColumns = $derived<Column<Disk>[]>([
+		{ key: 'path', label: t('chart_disk') },
+		{ key: 'used', label: t('chart_used') }
+	]);
+	const topColumns = $derived<Column<Top>[]>([
+		{ key: 'pid', label: t('proc_pid') },
+		{ key: 'process', label: t('proc_process'), phoneTitle: true },
+		{ key: 'user', label: t('proc_user') },
+		{ key: 'cpu', label: t('chart_cpu'), numeric: true },
+		{ key: 'rss', label: t('proc_rss'), numeric: true }
+	]);
 	const diskTable = tableUrl('snapshot-disks');
 	const topTable = tableUrl('snapshot-top');
 
 	function rawNumber(value: number | null): string {
-		if (value == null || !Number.isFinite(value)) return 'n/a';
+		if (value == null || !Number.isFinite(value)) return t('common_na');
 		return String(value);
 	}
 
 	const policyLine = $derived(hostPolicyLine(host));
 	const sharedNetworks = $derived(hostSharedNetworks(host));
+	const privateAddress = $derived(hostPrivateAddress(host));
 </script>
 
 <dl class="mb-4 grid gap-3 sm:grid-cols-2">
-	<div><dt class="text-muted-foreground text-sm">Status</dt><dd><StatusBadge status={host.status} /></dd></div>
-	<div><dt class="text-muted-foreground text-sm">Last seen</dt><dd><LocalTime iso={host.last_seen_at} /></dd></div>
+	<div><dt class="text-muted-foreground text-sm">{t('common_status')}</dt><dd><StatusBadge status={host.status} /></dd></div>
+	<div><dt class="text-muted-foreground text-sm">{t('host_last_seen')}</dt><dd><LocalTime iso={host.last_seen_at} /></dd></div>
 	<!-- The bell's agent_upgrade problem links here (/hosts/{id}#agent-upgrade, DD 9cca); the sticky phone header must not cover it. -->
-	<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">Agent</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
-	<div><dt class="text-muted-foreground text-sm">System</dt><dd>{host.os}/{host.arch}</dd></div>
-	<div><dt class="text-muted-foreground text-sm">Always on</dt><dd>{host.always_on ? 'yes' : 'no'}</dd></div>
+	<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">{t('hpage_agent')}</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
+	<div><dt class="text-muted-foreground text-sm">{t('hpage_system')}</dt><dd>{host.os}/{host.arch}</dd></div>
+	<div><dt class="text-muted-foreground text-sm">{t('hpage_always_on')}</dt><dd>{host.always_on ? t('hpage_yes') : t('hpage_no')}</dd></div>
 	{#if policyLine}
-		<div><dt class="text-muted-foreground text-sm">Host policy</dt><dd class="break-words">{policyLine}</dd></div>
+		<div><dt class="text-muted-foreground text-sm">{t('hpage_host_policy')}</dt><dd class="break-words">{policyLine}</dd></div>
 	{/if}
 	{#if upgrades.length > 0 || upgradesMessage}
 		<div class="sm:col-span-2">
-			<dt class="text-muted-foreground text-sm">Agent upgrades</dt>
+			<dt class="text-muted-foreground text-sm">{t('hpage_upgrades')}</dt>
 			<dd>
 				{#if upgradesMessage}
-					<Notice tone="error">{upgradesMessage}</Notice>
+					<Notice tone="error"><MessageText text={upgradesMessage} /></Notice>
 				{:else}
 					<ul class="grid gap-0.5 text-sm">
 						{#each upgrades.slice(0, 5) as row (row.id)}
 							<li>
-								<LocalTime iso={row.started_at} />: {upgradeLine(row)}{row.started_by.name ? `, by ${row.started_by.name}` : ''}
+								{#each textParts(row.started_by.name ? 'hpage_upgrade_row_by' : 'hpage_upgrade_row', { line: upgradeLine(row), name: row.started_by.name ?? '' }) as part, index (index)}{#if part.name}<LocalTime iso={row.started_at} />{:else}{part.text}{/if}{/each}
 							</li>
 						{/each}
 					</ul>
@@ -128,9 +132,20 @@
 			</dd>
 		</div>
 	{/if}
+	{#if privateAddress}
+		<div>
+			<dt class="text-muted-foreground text-sm">{t('hpage_private_address')}</dt>
+			<dd class="flex min-w-0 flex-wrap items-center gap-2">
+				<span class="min-w-0 break-words">{privateAddress.line}</span>
+				{#if privateAddress.address}
+					<CopyButton value={privateAddress.address} label={t('hpage_copy_private')} tip={t('hpage_copy_private')} iconOnly />
+				{/if}
+			</dd>
+		</div>
+	{/if}
 	{#if sharedNetworks}
 		<div>
-			<dt class="text-muted-foreground text-sm">Shared networks</dt>
+			<dt class="text-muted-foreground text-sm">{t('hpage_networks')}</dt>
 			<dd class="break-words">
 				{#if 'networks' in sharedNetworks}
 					<ul class="grid gap-0.5">
@@ -139,61 +154,61 @@
 						{/each}
 					</ul>
 				{:else}
-					{sharedNetworks.status}
+					{sharedNetworks.status === 'none' ? t('hpage_none') : t('hpage_not_reported')}
 				{/if}
 			</dd>
 		</div>
 	{/if}
 </dl>
 
-<nav class="mb-3 flex flex-wrap gap-2" aria-label="Time range">
+<nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
 	{#each rangeKeys as key (key)}
 		<Button
 			href={overviewHref(key, diskPath)}
 			variant={range === key ? 'default' : 'outline'}
 			size="sm"
-			aria-current={range === key ? 'page' : undefined}>{RANGES[key].label}</Button>
+			aria-current={range === key ? 'page' : undefined}>{t(`range_${key}`)}</Button>
 	{/each}
 </nav>
 
 <form method="POST" action={actionUrlFrom(page.url, 'snapshot')} class="mb-4" use:enhance>
-	<Button type="submit">Snapshot</Button>
+	<Button type="submit">{t('hpage_snapshot')}</Button>
 </form>
 
 {#if snapshot}
 	<Card.Root class="mb-4">
 		<Card.Header>
-			<Card.Title>Snapshot</Card.Title>
-			<Card.Description>Sampled <LocalTime iso={snapshot.sampled_at} />.</Card.Description>
+			<Card.Title>{t('hpage_snapshot')}</Card.Title>
+			<Card.Description>{#each textParts('hpage_sampled') as part, index (index)}{#if part.name}<LocalTime iso={snapshot.sampled_at} />{:else}{part.text}{/if}{/each}</Card.Description>
 		</Card.Header>
 		<Card.Content class="grid min-w-0 gap-3">
 			<dl class="grid gap-2 sm:grid-cols-2">
-				<div><dt class="text-muted-foreground text-sm">CPU</dt><dd>{formatPercent(snapshot.cpu_percent)}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('chart_cpu')}</dt><dd>{formatPercent(snapshot.cpu_percent)}</dd></div>
 				<div>
-					<dt class="text-muted-foreground text-sm">Memory</dt>
+					<dt class="text-muted-foreground text-sm">{t('chart_memory')}</dt>
 					<dd>
 						{snapshot.mem
 							? formatCapacity(snapshot.mem.used, snapshot.mem.total, snapshot.mem.used_percent)
-							: 'n/a'}
+							: t('common_na')}
 					</dd>
 				</div>
 				<div>
-					<dt class="text-muted-foreground text-sm">Load</dt>
+					<dt class="text-muted-foreground text-sm">{t('chart_load')}</dt>
 					<dd>
 						{snapshot.load
 							? `${formatLoad(snapshot.load[0])} ${formatLoad(snapshot.load[1])} ${formatLoad(snapshot.load[2])}`
-							: 'n/a'}
+							: t('common_na')}
 					</dd>
 				</div>
-				<div><dt class="text-muted-foreground text-sm">Temp</dt><dd>{formatTemp(snapshot.temp_celsius)}</dd></div>
-				<div><dt class="text-muted-foreground text-sm">Uptime</dt><dd>{formatUptime(snapshot.uptime_sec)}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('hpage_temp')}</dt><dd>{formatTemp(snapshot.temp_celsius)}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('hpage_uptime')}</dt><dd>{formatUptime(snapshot.uptime_sec)}</dd></div>
 			</dl>
 			{#if snapshot.disks.length > 0}
 				<DataTable
 					rows={snapshot.disks}
 					columns={diskColumns}
-					label="Disks"
-					empty="No disks."
+					label={t('hpage_disks')}
+					empty={t('hpage_no_disks')}
 					rowKey={(disk) => disk.path}
 					pageSize={25}
 					bind:page={() => diskTable.page, (next) => (diskTable.page = next)}
@@ -211,8 +226,8 @@
 				<DataTable
 					rows={snapshot.top}
 					columns={topColumns}
-					label="Top processes"
-					empty="No processes."
+					label={t('hpage_top')}
+					empty={t('hpage_no_processes')}
 					rowKey={(row) => String(row.pid)}
 					pageSize={25}
 					bind:page={() => topTable.page, (next) => (topTable.page = next)}
@@ -221,9 +236,9 @@
 						{#if column.key === 'pid'}
 							<span class="font-mono">{row.pid}</span>
 						{:else if column.key === 'process'}
-							<span class="block sm:max-w-64"><CommandText value={row.cmdline || row.process_name || 'n/a'} /></span>
+							<span class="block sm:max-w-64"><CommandText value={row.cmdline || row.process_name || t('common_na')} /></span>
 						{:else if column.key === 'user'}
-							{row.user || 'n/a'}
+							{row.user || t('common_na')}
 						{:else if column.key === 'cpu'}
 							<span class="font-mono">{rawNumber(row.cpu_usage)}</span>
 						{:else}
@@ -245,11 +260,11 @@
 	message={dockerUsageMessage}
 />
 
-<p class="text-muted-foreground mb-3 text-sm">Charts refresh every 30 seconds while this tab is visible.</p>
+<p class="text-muted-foreground mb-3 text-sm">{t('hpage_charts_refresh')}</p>
 
 {#if disks.length > 1}
-	<nav class="mb-3 flex min-w-0 flex-wrap items-center gap-2" aria-label="Disk mount" data-disk-picker>
-		<span class="text-muted-foreground text-sm">Disk</span>
+	<nav class="mb-3 flex min-w-0 flex-wrap items-center gap-2" aria-label={t('hpage_disk_mount')} data-disk-picker>
+		<span class="text-muted-foreground text-sm">{t('chart_disk')}</span>
 		{#each disks as disk (disk.path)}
 			<Button
 				href={overviewHref(range, disk.path)}
@@ -266,7 +281,7 @@
 		{#if item.chart?.message}
 			<figure class="bg-card min-w-0 rounded-xl p-3 ring-1 ring-foreground/10">
 				<h2 class="mb-2 text-base font-medium">{item.title}</h2>
-				<Notice tone="error">{item.chart.message}</Notice>
+				<Notice tone="error"><MessageText text={item.chart.message} /></Notice>
 			</figure>
 		{:else}
 			<LineChart

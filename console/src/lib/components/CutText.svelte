@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { COPY_FAILED_NOTE } from '$lib/copy-failure';
+	import { t } from '$lib/i18n';
 	import { tapToOpen } from '@more-than-code/product-kit-web';
 	import { cn } from '$lib/utils';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
@@ -31,8 +31,8 @@
 			onclick={() => (open = !open)}>{value}</button
 		>
 		{#if open}
-			<CopyButton {value} label="Copy" tip="Copy" iconOnly onResult={(copied) => (failed = !copied)} />
-			{#if failed}<span class="text-muted-foreground basis-full text-sm" role="status">{COPY_FAILED_NOTE}</span>{/if}
+			<CopyButton {value} label={t('common_copy')} tip={t('common_copy')} iconOnly onResult={(copied) => (failed = !copied)} />
+			{#if failed}<span class="text-muted-foreground basis-full text-sm" role="status">{t('common_copy_failed')}</span>{/if}
 		{/if}
 	</span>
 {:else}

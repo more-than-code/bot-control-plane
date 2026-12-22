@@ -5,9 +5,11 @@
 	import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 	import { tick, untrack } from 'svelte';
 	import type { DockerCheckView, Health, HealthCheck, ProbeView } from '$lib/api-types';
+	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
@@ -20,9 +22,7 @@
 	import DockerHealthNote from './DockerHealthNote.svelte';
 	import {
 		HEALTH_CHECK_LIMIT,
-		HEALTH_CHECK_NOTE,
 		HEALTH_FORM,
-		UNREAD_HEALTH_CHECKS,
 		addCheckLabel,
 		addablePorts,
 		addTcpCheck,
@@ -269,14 +269,19 @@
 	}
 </script>
 
+{#snippet issueText(index: number | null, field: CheckField)}
+	{@const text = shown(index, field)}
+	{#if text}<MessageText {text} />{/if}
+{/snippet}
+
 {#if unread}
 	{#if showTrigger}
-		<RowAction label={UNREAD_HEALTH_CHECKS} icon={HeartPulse} disabled />
+		<RowAction label={t('copy_checks_unread')} icon={HeartPulse} disabled />
 	{/if}
 {:else}
 <Dialog.Root bind:open onOpenChangeComplete={finishClose}>
 	{#if showTrigger}
-		<RowAction label="Health checks {rowLabel}" icon={HeartPulse}>
+		<RowAction label={t('menu_health', { name: rowLabel })} icon={HeartPulse}>
 			{#snippet trigger(props)}
 				<Dialog.Trigger {...props}>
 					<HeartPulse class="size-4" />
@@ -286,16 +291,16 @@
 	{/if}
 	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl">
 		<Dialog.Header class="shrink-0 pr-8">
-			<Dialog.Title>Health checks</Dialog.Title>
-			<Dialog.Description>{HEALTH_CHECK_NOTE}</Dialog.Description>
+			<Dialog.Title>{t('check_title')}</Dialog.Title>
+			<Dialog.Description>{t('check_note')}</Dialog.Description>
 		</Dialog.Header>
 		<div class="grid min-h-0 gap-3 overflow-y-auto">
 			{#if health?.source === 'docker'}
-				<p class="text-sm">Docker reports this container's health; the checks below are used only when Docker has none.</p>
+				<p class="text-sm">{t('check_docker_first')}</p>
 				<DockerHealthNote {dockerCheck} {catalogEntry} onNavigate={() => (open = false)} />
 			{/if}
 			<p class="text-sm">
-				Latest result
+				{t('check_latest')}
 				<StatusBadge status={health?.status ?? 'unknown'} />
 				<span class="text-muted-foreground"><LocalTime iso={health?.last_checked_at ?? null} /></span>
 				{#if health?.latency_ms != null}
@@ -308,10 +313,10 @@
 			{#if checksIssue || shown(null, 'form')}
 				<Notice tone="error">
 					{#if checksIssue}
-						<span id={errorId(null, 'checks')} tabindex="-1" class="focus-visible:ring-3 focus-visible:ring-ring">{checksIssue}</span>
+						<span id={errorId(null, 'checks')} tabindex="-1" class="focus-visible:ring-3 focus-visible:ring-ring"><MessageText text={checksIssue} /></span>
 					{/if}
 					{#if shown(null, 'form')}
-						<span id={errorId(null, 'form')} tabindex="-1" class="focus-visible:ring-3 focus-visible:ring-ring">{shown(null, 'form')}</span>
+						<span id={errorId(null, 'form')} tabindex="-1" class="focus-visible:ring-3 focus-visible:ring-ring">{@render issueText(null, 'form')}</span>
 					{/if}
 				</Notice>
 			{/if}
@@ -322,7 +327,7 @@
 				<div class="grid gap-2 rounded-lg border border-border p-2">
 					<div class="grid gap-2 sm:grid-cols-2">
 						<div class="grid gap-1.5">
-							<Label for={fieldId(index, 'protocol')}>Protocol</Label>
+							<Label for={fieldId(index, 'protocol')}>{t('check_protocol')}</Label>
 							<Select.Root type="single" value={row.protocol} onValueChange={(value) => onProtocol(index, value)}>
 								<Select.Trigger
 									id={fieldId(index, 'protocol')}
@@ -338,13 +343,13 @@
 								</Select.Content>
 							</Select.Root>
 							{#if shown(index, 'protocol')}
-								<Notice tone="error"><span id={errorId(index, 'protocol')}>{shown(index, 'protocol')}</span></Notice>
+								<Notice tone="error"><span id={errorId(index, 'protocol')}>{@render issueText(index, 'protocol')}</span></Notice>
 							{/if}
 						</div>
 						<div class="grid gap-1.5">
-							<Label for={fieldId(index, 'port')}>Port</Label>
+							<Label for={fieldId(index, 'port')}>{t('copy_port_column')}</Label>
 							{#if ports.length === 0}
-								<span class="text-muted-foreground text-sm">This service has no ports.</span>
+								<span class="text-muted-foreground text-sm">{t('check_service_no_ports')}</span>
 							{:else}
 								<Select.Root
 									type="single"
@@ -357,7 +362,7 @@
 										aria-invalid={shown(index, 'port') != null ? true : undefined}
 										aria-describedby={describedBy(index, 'port')}
 									>
-										<Select.Value placeholder="Port">{row.port ?? 'Port'}</Select.Value>
+										<Select.Value placeholder={t('copy_port_column')}>{row.port ?? t('copy_port_column')}</Select.Value>
 									</Select.Trigger>
 									<Select.Content>
 										{#each ports as port, portIndex (`${port}-${portIndex}`)}
@@ -367,13 +372,13 @@
 								</Select.Root>
 							{/if}
 							{#if shown(index, 'port')}
-								<Notice tone="error"><span id={errorId(index, 'port')}>{shown(index, 'port')}</span></Notice>
+								<Notice tone="error"><span id={errorId(index, 'port')}>{@render issueText(index, 'port')}</span></Notice>
 							{/if}
 						</div>
 					</div>
 					{#if row.protocol === 'http'}
 						<Label class="grid gap-1.5" for={fieldId(index, 'path')}>
-							Path
+							{t('check_path')}
 							<Input
 								id={fieldId(index, 'path')}
 								type="text"
@@ -385,11 +390,11 @@
 							/>
 						</Label>
 						{#if shown(index, 'path')}
-							<Notice tone="error"><span id={errorId(index, 'path')}>{shown(index, 'path')}</span></Notice>
+							<Notice tone="error"><span id={errorId(index, 'path')}>{@render issueText(index, 'path')}</span></Notice>
 						{/if}
 					{/if}
 					<Label class="grid gap-1.5" for={fieldId(index, 'interval')}>
-						Interval (seconds)
+						{t('check_interval')}
 						<Input
 							id={fieldId(index, 'interval')}
 							type="text"
@@ -402,12 +407,12 @@
 						/>
 					</Label>
 					{#if shown(index, 'interval')}
-						<Notice tone="error"><span id={errorId(index, 'interval')}>{shown(index, 'interval')}</span></Notice>
+						<Notice tone="error"><span id={errorId(index, 'interval')}>{@render issueText(index, 'interval')}</span></Notice>
 					{/if}
 					{#if row.protocol === 'http'}
 						<div class="grid gap-2 sm:grid-cols-2">
 							<Label class="grid gap-1.5" for={fieldId(index, 'expect-min')}>
-								Expected status min
+								{t('check_expect_min')}
 								<Input
 									id={fieldId(index, 'expect-min')}
 									type="text"
@@ -420,7 +425,7 @@
 								/>
 							</Label>
 							<Label class="grid gap-1.5" for={fieldId(index, 'expect-max')}>
-								Expected status max
+								{t('check_expect_max')}
 								<Input
 									id={fieldId(index, 'expect-max')}
 									type="text"
@@ -434,31 +439,31 @@
 							</Label>
 						</div>
 						{#if shown(index, 'expect')}
-							<Notice tone="error"><span id={errorId(index, 'expect')}>{shown(index, 'expect')}</span></Notice>
+							<Notice tone="error"><span id={errorId(index, 'expect')}>{@render issueText(index, 'expect')}</span></Notice>
 						{/if}
 					{/if}
 					{#if probeMessage && probeMessage !== dismissedProbeText && probeIndex === index}
-						<Notice tone="error"><span id={fieldId(index, 'probe-error')}>{probeMessage}</span></Notice>
+						<Notice tone="error"><span id={fieldId(index, 'probe-error')}><MessageText text={probeMessage} /></span></Notice>
 					{/if}
 					{#if showProbe && probe && probeIndex === index}
 						<Notice tone="info">
 							<div id={fieldId(index, 'probe')}>
 								<dl class="grid gap-2 sm:grid-cols-2">
-									<div><dt class="text-muted-foreground text-sm">Service</dt><dd>{probe.service ?? 'n/a'}</dd></div>
-									<div><dt class="text-muted-foreground text-sm">Protocol</dt><dd>{probe.protocol ?? 'n/a'}</dd></div>
-									<div><dt class="text-muted-foreground text-sm">Port</dt><dd>{probe.port ?? 'n/a'}</dd></div>
-									<div><dt class="text-muted-foreground text-sm">Path</dt><dd>{probe.path ?? 'n/a'}</dd></div>
-									<div><dt class="text-muted-foreground text-sm">Result</dt><dd>{probe.result ?? 'n/a'}</dd></div>
-									<div><dt class="text-muted-foreground text-sm">HTTP</dt><dd>{probe.http_status ?? 'n/a'}</dd></div>
-									<div><dt class="text-muted-foreground text-sm">Latency</dt><dd>{formatLatency(probe.latency_ms)}</dd></div>
-									<div><dt class="text-muted-foreground text-sm">Checked</dt><dd><LocalTime iso={probe.checked_at} /></dd></div>
+									<div><dt class="text-muted-foreground text-sm">{t('catalog_service')}</dt><dd>{probe.service ?? t('common_na')}</dd></div>
+									<div><dt class="text-muted-foreground text-sm">{t('check_protocol')}</dt><dd>{probe.protocol ?? t('common_na')}</dd></div>
+									<div><dt class="text-muted-foreground text-sm">{t('copy_port_column')}</dt><dd>{probe.port ?? t('common_na')}</dd></div>
+									<div><dt class="text-muted-foreground text-sm">{t('check_path')}</dt><dd>{probe.path ?? t('common_na')}</dd></div>
+									<div><dt class="text-muted-foreground text-sm">{t('catalog_result')}</dt><dd>{probe.result ?? t('common_na')}</dd></div>
+									<div><dt class="text-muted-foreground text-sm">HTTP</dt><dd>{probe.http_status ?? t('common_na')}</dd></div>
+									<div><dt class="text-muted-foreground text-sm">{t('catalog_latency')}</dt><dd>{formatLatency(probe.latency_ms)}</dd></div>
+									<div><dt class="text-muted-foreground text-sm">{t('catalog_checked')}</dt><dd><LocalTime iso={probe.checked_at} /></dd></div>
 								</dl>
 							</div>
 						</Notice>
 					{/if}
 					<Label class="flex items-center gap-2">
 						<Checkbox checked={row.enabled} onCheckedChange={(value) => patch(index, { enabled: value === true })} />
-						Enabled
+						{t('check_enabled')}
 					</Label>
 					<form
 						method="POST"
@@ -491,9 +496,9 @@
 						<Input type="hidden" name="protocol" value={row.protocol} />
 						<Input type="hidden" name="port" value={row.port ?? ''} />
 						<Input type="hidden" name="path" value={row.protocol === 'http' ? row.path : ''} />
-						<RowAction type="submit" label="Probe draft {row.protocol} {row.port ?? ''}" icon={Activity} />
+						<RowAction type="submit" label={t('check_probe', { protocol: row.protocol, port: row.port ?? '' })} icon={Activity} />
 					</form>
-					<Button type="button" variant="outline" onclick={() => removeAt(index)}>Remove</Button>
+					<Button type="button" variant="outline" onclick={() => removeAt(index)}>{t('common_remove')}</Button>
 				</div>
 			{/each}
 			{#if suggestions.length > 0}
@@ -555,8 +560,8 @@
 					<Input type="hidden" name={HEALTH_FORM.expectMax} value={row.expectMax} />
 					<Input type="hidden" name={HEALTH_FORM.enabled} value={row.enabled} />
 				{/each}
-				<Button type="submit">Save</Button>
-				<Dialog.Close type="button">Cancel</Dialog.Close>
+				<Button type="submit">{t('common_save')}</Button>
+				<Dialog.Close type="button">{t('common_cancel')}</Dialog.Close>
 			</form>
 	</Dialog.Content>
 </Dialog.Root>

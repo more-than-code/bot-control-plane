@@ -10,7 +10,9 @@
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { dotenvWarnings } from '$lib/env-lint';
+	import { t } from '$lib/i18n';
 	import { looksSecretLine, secretLookingKeys } from '$lib/env-secret-name';
 	import { ENV_SET_STATUS_ID, savedEnvSetNote, settleEnvSetSave } from './env-set-panel';
 
@@ -97,20 +99,20 @@
 <Dialog.Root bind:open>
 	<Dialog.Trigger id="new-env-set" class={buttonVariants({ variant: 'outline' })}>
 		<Plus class="size-4" />
-		Add env set
+		{t('envset_add_set')}
 	</Dialog.Trigger>
 	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl" {onCloseAutoFocus}>
 		<Dialog.Header class="shrink-0 pr-8">
-			<Dialog.Title>Add env set</Dialog.Title>
-			<Dialog.Description>Paste the variables, one KEY=value per line, like a .env file. Existing keys keep the secret flag they already have.</Dialog.Description>
+			<Dialog.Title>{t('envset_add_set')}</Dialog.Title>
+			<Dialog.Description>{t('envset_paste_help')}</Dialog.Description>
 		</Dialog.Header>
 		<form method="POST" {action} class="grid min-h-0 gap-3 overflow-y-auto" use:enhance={submit}>
 			<Label class="grid gap-1.5" for="env-set-name">
-				Set name
+				{t('envset_set_name')}
 				<Input id="env-set-name" name="set" bind:value={setName} required maxlength={48} autocomplete="off" spellcheck="false" />
 			</Label>
 			<Label class="grid gap-1.5" for="env-set-dotenv">
-				Variables (one KEY=value per line)
+				{t('envset_paste_label')}
 				<Textarea
 					id="env-set-dotenv"
 					name="dotenv"
@@ -119,7 +121,7 @@
 					class="field-sizing-fixed"
 					spellcheck="false"
 					autocomplete="off"
-					aria-label="Env set variables"
+					aria-label={t('envset_paste_box')}
 					aria-invalid={settingsField === 'dotenv' && message ? true : undefined}
 					aria-describedby={[settingsField === 'dotenv' && message ? 'env-set-error' : null, pasteWarnings.length > 0 ? 'env-set-warnings' : null].filter(Boolean).join(' ') || undefined}
 				/>
@@ -141,19 +143,19 @@
 						newKeysSecret = value === true;
 					}}
 				/>
-				New keys are secret
+				{t('envset_new_keys_secret')}
 			</Label>
 			{#if looksSecretText}
 				<p id="env-set-looks-secret" class="text-muted-foreground text-sm break-words">{looksSecretText}</p>
 			{/if}
 			{#if settingsField === 'dotenv' && message}
 				<div id="env-set-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-					<Notice tone="error">{message}</Notice>
+					<Notice tone="error"><MessageText text={message} /></Notice>
 				</div>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit">Add env set</Button>
-				<Dialog.Close type="button">Cancel</Dialog.Close>
+				<Button type="submit">{t('envset_add_set')}</Button>
+				<Dialog.Close type="button">{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>
 	</Dialog.Content>

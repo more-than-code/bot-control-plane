@@ -1,50 +1,36 @@
-const formatters = new Map<string, Intl.DateTimeFormat>();
+import { i18n, t } from './i18n';
 
-function dateFormat(kind: 'when' | 'clock' | 'zoned' | 'time' | 'day', timeZone: string | undefined): Intl.DateTimeFormat {
-	const key = `${kind}:${timeZone ?? ''}`;
-	const cached = formatters.get(key);
-	if (cached) return cached;
-	const options: Intl.DateTimeFormatOptions = { hourCycle: 'h23' };
-	if (timeZone) options.timeZone = timeZone;
-	if (kind === 'when') {
-		options.day = '2-digit';
-		options.month = 'short';
-		options.year = 'numeric';
-		options.hour = '2-digit';
-		options.minute = '2-digit';
-		options.second = '2-digit';
-		options.timeZoneName = 'short';
-	} else if (kind === 'clock' || kind === 'zoned') {
-		options.hour = '2-digit';
-		options.minute = '2-digit';
-		if (kind === 'zoned') options.timeZoneName = 'short';
-	} else if (kind === 'time') {
-		options.hour = '2-digit';
-		options.minute = '2-digit';
-		options.second = '2-digit';
-	} else {
-		options.day = 'numeric';
-		options.month = 'short';
-		options.hour = '2-digit';
-		options.minute = '2-digit';
-	}
+const TWO = '2-digit';
+const FORMATS = {
+	when: { day: TWO, month: 'short', year: 'numeric', hour: TWO, minute: TWO, second: TWO, timeZoneName: 'short' },
+	clock: { hour: TWO, minute: TWO },
+	zoned: { hour: TWO, minute: TWO, timeZoneName: 'short' },
+	time: { hour: TWO, minute: TWO, second: TWO },
+	day: { day: 'numeric', month: 'short', hour: TWO, minute: TWO }
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/** The person's language, a 24-hour clock and `timeZone`. The kit keeps one formatter for each. */
+function formatDate(kind: keyof typeof FORMATS, date: Date, timeZone: string | undefined): string {
+	const options: Intl.DateTimeFormatOptions = { hourCycle: 'h23', ...FORMATS[kind] };
 	try {
-		const format = new Intl.DateTimeFormat('en-NZ', options);
-		formatters.set(key, format);
-		return format;
+		return i18n.formatDate(date, timeZone ? { ...options, timeZone } : options);
 	} catch {
 		// A bad zone name throws. Fall back to the runtime zone instead of blanking the page.
-		if (timeZone) return dateFormat(kind, undefined);
-		throw new Error('could not format a time');
+		return i18n.formatDate(date, options);
 	}
+}
+
+/** The word for a value that is missing: "n/a". Compare the value, never this text. */
+export function notAvailable(): string {
+	return t('common_na');
 }
 
 /** `timeZone` is an IANA name. Omit it to use the runtime zone. */
 export function formatWhen(iso: string | null, timeZone?: string): string {
-	if (!iso) return 'n/a';
+	if (!iso) return notAvailable();
 	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return 'n/a';
-	return dateFormat('when', timeZone || undefined).format(date);
+	if (Number.isNaN(date.getTime())) return notAvailable();
+	return formatDate('when', date, timeZone || undefined);
 }
 
 /**
@@ -52,21 +38,21 @@ export function formatWhen(iso: string | null, timeZone?: string): string {
  * then "5 min ago", "3 h ago", "2 d ago". A missing or unparsable time is `n/a`.
  */
 export function formatAgo(iso: string | null, now: number = Date.now()): string {
-	if (!iso) return 'n/a';
+	if (!iso) return notAvailable();
 	const time = Date.parse(iso);
-	if (!Number.isFinite(time) || !Number.isFinite(now)) return 'n/a';
+	if (!Number.isFinite(time) || !Number.isFinite(now)) return notAvailable();
 	const minutes = Math.floor((now - time) / 60_000);
-	if (minutes < 1) return 'just now';
-	if (minutes < 60) return `${minutes} min ago`;
+	if (minutes < 1) return t('time_just_now');
+	if (minutes < 60) return t('time_minutes_ago', { count: minutes });
 	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return `${hours} h ago`;
-	return `${Math.floor(hours / 24)} d ago`;
+	if (hours < 24) return t('time_hours_ago', { count: hours });
+	return t('time_days_ago', { count: Math.floor(hours / 24) });
 }
 
 /** `hh:mm:ss`. `timeZone` is an IANA name. Omit it to use the runtime zone. */
 export function formatTime(date: Date, timeZone?: string): string {
 	if (Number.isNaN(date.getTime())) return '';
-	return dateFormat('time', timeZone || undefined).format(date);
+	return formatDate('time', date, timeZone || undefined);
 }
 
 /** `hh:mm`, with the zone abbreviation when `withZone`. A missing or unparsable time is ''. */
@@ -74,7 +60,7 @@ export function formatClock(iso: string | null | undefined, timeZone?: string, w
 	if (!iso) return '';
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return '';
-	return dateFormat(withZone ? 'zoned' : 'clock', timeZone || undefined).format(date);
+	return formatDate(withZone ? 'zoned' : 'clock', date, timeZone || undefined);
 }
 
 /** `timeZone` is an IANA name. Omit it to use the runtime zone. */
@@ -82,11 +68,11 @@ export function formatTick(iso: string, spanMs: number, timeZone?: string): stri
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) return '';
 	const kind = spanMs > 36 * 60 * 60 * 1000 ? 'day' : 'clock';
-	return dateFormat(kind, timeZone || undefined).format(date);
+	return formatDate(kind, date, timeZone || undefined);
 }
 
 export function formatPercent(value: number | null | undefined): string {
-	if (value == null || !Number.isFinite(value)) return 'n/a';
+	if (value == null || !Number.isFinite(value)) return notAvailable();
 	return `${value.toFixed(1)}%`;
 }
 
@@ -114,7 +100,7 @@ function formatScaled(amount: number): string {
  * Missing or negative is `n/a`.
  */
 export function formatDecimalBytes(value: number | null | undefined): string {
-	if (value == null || !Number.isFinite(value) || value < 0) return 'n/a';
+	if (value == null || !Number.isFinite(value) || value < 0) return notAvailable();
 	return scaledBytes(value, 1000, ['B', 'kB', 'MB', 'GB', 'TB', 'PB']);
 }
 
@@ -134,7 +120,7 @@ function scaledBytes(value: number, base: number, units: readonly string[]): str
 }
 
 export function formatBytes(value: number | null | undefined): string {
-	if (value == null || !Number.isFinite(value) || value < 0) return 'n/a';
+	if (value == null || !Number.isFinite(value) || value < 0) return notAvailable();
 	return scaledBytes(value, 1024, BYTE_UNITS);
 }
 
@@ -151,7 +137,7 @@ export function formatCapacity(
 	if (!totalOk) return formatPercent(percent);
 	const usedOk = used != null && Number.isFinite(used) && used >= 0;
 	const { scale, label } = byteUnit(total);
-	const usedText = usedOk ? formatScaled(used / scale) : 'n/a';
+	const usedText = usedOk ? formatScaled(used / scale) : notAvailable();
 	const totalText = formatScaled(total / scale);
 	const body = `${usedText} / ${totalText} ${label}`;
 	if (percent == null || !Number.isFinite(percent)) return body;
@@ -159,30 +145,30 @@ export function formatCapacity(
 }
 
 export function formatTemp(value: number | null): string {
-	if (value == null || !Number.isFinite(value)) return 'n/a';
+	if (value == null || !Number.isFinite(value)) return notAvailable();
 	return `${value.toFixed(1)}°C`;
 }
 
 export function formatLoad(value: number | null): string {
-	if (value == null || !Number.isFinite(value)) return 'n/a';
+	if (value == null || !Number.isFinite(value)) return notAvailable();
 	return value.toFixed(2);
 }
 
 export function formatUptime(seconds: number | null): string {
-	if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return 'n/a';
+	if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return notAvailable();
 	const total = Math.floor(seconds);
 	const days = Math.floor(total / 86_400);
 	const hours = Math.floor((total % 86_400) / 3_600);
 	const minutes = Math.floor((total % 3_600) / 60);
-	if (days > 0) return `${days}d ${hours}h`;
-	if (hours > 0) return `${hours}h ${minutes}m`;
-	return `${minutes}m`;
+	if (days > 0) return t('time_up_days', { days, hours });
+	if (hours > 0) return t('time_up_hours', { hours, minutes });
+	return t('time_up_minutes', { minutes });
 }
 
 const RATE_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s'] as const;
 
 export function formatLatency(ms: number | null | undefined): string {
-	if (ms == null || !Number.isFinite(ms) || ms < 0) return 'n/a';
+	if (ms == null || !Number.isFinite(ms) || ms < 0) return notAvailable();
 	if (ms < 10) return `${ms.toFixed(1)} ms`;
 	return `${Math.round(ms)} ms`;
 }
@@ -194,14 +180,14 @@ export function formatProcessMemory(
 ): string {
 	const size = formatBytes(bytes);
 	const share = formatPercent(percent);
-	if (size === 'n/a' && share === 'n/a') return 'n/a';
-	if (size === 'n/a') return share;
-	if (share === 'n/a') return size;
+	const none = notAvailable();
+	if (size === none) return share;
+	if (share === none) return size;
 	return `${size} (${share})`;
 }
 
 export function formatRate(value: number | null): string {
-	if (value == null || !Number.isFinite(value) || value < 0) return 'n/a';
+	if (value == null || !Number.isFinite(value) || value < 0) return notAvailable();
 	let amount = value;
 	let unit = 0;
 	while (amount >= 1000 && unit < RATE_UNITS.length - 1) {

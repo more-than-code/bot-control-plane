@@ -1,12 +1,6 @@
 import type { CatalogAction, CatalogEntry, Host, HostStatus, ImageState, ImageStatus, ServiceRuntime } from '$lib/api-types';
-import {
-	hostBlockReason,
-	IMAGE_RUN_TIP,
-	isCatalogHost,
-	PROGRAM_SECRET_RESTART_NOTE,
-	PROGRAM_SECRET_START_NOTE,
-	programUsesSecrets
-} from '$lib/catalog';
+import { hostBlockReason, isCatalogHost, programUsesSecrets } from '$lib/catalog';
+import { t } from '$lib/i18n';
 import { shortDigest } from '$lib/image-spec';
 
 /** What a copy row needs from its catalog entry to act on that running copy. */
@@ -25,27 +19,18 @@ export type ServiceEntryRef = {
 /** A running container at or above this restart count says how many restarts it has had. */
 export const MANY_RESTARTS = 5;
 
-export const STATE_UNKNOWN_NOTE = 'State unknown.';
-export const NO_CONTAINER_NOTE = 'No container on this host. Deploy it from its catalog entry.';
-/** Shown in place of the buttons while the row's container status is still being read. */
-export const CHECKING_NOTE = 'checking…';
-
-function restartsText(restarts: number): string {
-	return `${restarts} ${restarts === 1 ? 'restart' : 'restarts'}`;
-}
-
 /** Tooltip line for a container Docker keeps restarting. */
 export function restartingNote(restarts: number): string {
-	return `restarting, ${restartsText(restarts)}`;
+	return t('copy_restarting', { count: restarts });
 }
 
 /** Tooltip line for a running container that has restarted many times. */
 export function manyRestartsNote(restarts: number): string {
-	return `${restartsText(restarts)} so far`;
+	return t('copy_many_restarts', { count: restarts });
 }
 
 export function hostDownNote(status: HostStatus): string {
-	return `Host ${status}.`;
+	return t('copy_host_state', { status: t(`status_${status}`) });
 }
 
 export function entryRef(entry: CatalogEntry): ServiceEntryRef {
@@ -95,18 +80,18 @@ export function runtimeDetail(runtime: ServiceRuntime, hostStatus: HostStatus): 
 	if (hostStatus !== 'online') return hostDownNote(hostStatus);
 	const container = runtime.container;
 	if (container == null) {
-		if (runtime.state === 'unknown') return STATE_UNKNOWN_NOTE;
-		if (runtime.state === 'missing') return NO_CONTAINER_NOTE;
-		return `Program ${runtime.state}.`;
+		if (runtime.state === 'unknown') return t('copy_state_unknown');
+		if (runtime.state === 'missing') return t('copy_no_container');
+		return t('copy_program_state', { state: t(`copy_state_${runtime.state}`) });
 	}
-	if (container.state === 'missing') return NO_CONTAINER_NOTE;
-	const parts = [`Docker ${container.state}`];
-	if (runtime.state === 'stopped' && container.exitCode != null) parts.push(`exit ${container.exitCode}`);
-	if (runtime.restarts != null) parts.push(restartsText(runtime.restarts));
+	if (container.state === 'missing') return t('copy_no_container');
+	const parts = [t('copy_docker_state', { state: container.state })];
+	if (runtime.state === 'stopped' && container.exitCode != null) parts.push(t('copy_exit', { code: container.exitCode }));
+	if (runtime.restarts != null) parts.push(t('copy_restarts', { count: runtime.restarts }));
 	const digest = shortDigest(container.digest);
 	if (digest) parts.push(digest);
-	parts.push(container.ports.length > 0 ? `ports ${container.ports.join(', ')}` : 'no ports');
-	return `${parts.join(', ')}.`;
+	parts.push(container.ports.length > 0 ? t('copy_ports', { ports: container.ports.join(', ') }) : t('copy_no_ports'));
+	return t('copy_sentence', { text: parts.join(t('common_list_separator')) });
 }
 
 type OwnedRow = {
@@ -197,38 +182,38 @@ export function serviceControls(
 			if (runBlock != null) return blocked(runBlock);
 			return { ...base, stateAction: can('run') ? 'run' : null };
 		case 'missing':
-			return blocked(NO_CONTAINER_NOTE);
+			return blocked(t('copy_no_container'));
 		default:
-			return blocked(STATE_UNKNOWN_NOTE);
+			return blocked(t('copy_state_unknown'));
 	}
 }
 
 /** Hover sentence on the Start/Stop control: the restart count on Stop, what Start does otherwise. */
 export function stateTip(state: ServiceControls): string | undefined {
 	if (state.stateAction === 'stop') return state.crashNote ?? undefined;
-	if (state.stateAction === 'run' && state.entryKind === 'image') return IMAGE_RUN_TIP;
-	if (state.stateAction === 'run' && state.secrets) return PROGRAM_SECRET_START_NOTE;
+	if (state.stateAction === 'run' && state.entryKind === 'image') return t('run_image_tip');
+	if (state.stateAction === 'run' && state.secrets) return t('run_secret_start');
 	return undefined;
 }
 
 /** The line in the Start dialog of a program that uses env sets. Null otherwise, or while Stop is shown. */
 export function startNote(state: ServiceControls): string | null {
-	return state.secrets && (state.stateAction ?? 'run') === 'run' ? PROGRAM_SECRET_START_NOTE : null;
+	return state.secrets && (state.stateAction ?? 'run') === 'run' ? t('run_secret_start') : null;
 }
 
 /** Restart's hover sentence and dialog line for a program that uses env sets (spec-program-secrets §3.4). */
 export function restartNote(state: ServiceControls): string | null {
-	return state.secrets ? PROGRAM_SECRET_RESTART_NOTE : null;
+	return state.secrets ? t('run_secret_restart') : null;
 }
 
 /**
- * Reads each (entry, host) once and at most `max` at a time. Rows of the same copy share one promise.
+ * Reads each (project, entry, host) once and at most `max` at a time. Rows of the same copy share one promise.
  * `read` must not reject.
  */
 export function statusReader(
-	read: (entry: string, hostId: string) => Promise<ServiceRuntime>,
+	read: (projectId: string, entry: string, hostId: string) => Promise<ServiceRuntime>,
 	max = 4
-): (entry: string, hostId: string) => Promise<ServiceRuntime> {
+): (projectId: string, entry: string, hostId: string) => Promise<ServiceRuntime> {
 	const seen = new Map<string, Promise<ServiceRuntime>>();
 	const waiting: Array<() => void> = [];
 	let running = 0;
@@ -244,11 +229,11 @@ export function statusReader(
 		}
 	}
 
-	return (entry, hostId) => {
-		const key = `${entry}\n${hostId}`;
+	return (projectId, entry, hostId) => {
+		const key = `${projectId}\n${entry}\n${hostId}`;
 		let found = seen.get(key);
 		if (found == null) {
-			found = slot(() => read(entry, hostId));
+			found = slot(() => read(projectId, entry, hostId));
 			seen.set(key, found);
 		}
 		return found;

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.60 — 2026-12-23
+- The whole console speaks Simplified and Traditional Chinese (简体中文, 繁體中文). A first visit follows the browser's language; the account menu and the sign-in page change it. Release notes and the API's own messages stay in English.
+- The host page has a Services tab: everything on that host across your projects, with start, stop, restart, logs and remove.
+- A link to a secret value opens at its key: the row is in the middle of the screen, highlighted, and says which button to use.
+- Add and Grant buttons sit above their lists: members, invites, passkeys, host access and host policy.
+- An entry can publish a port on its host's private network (Tailscale, NetBird, a cloud VPC), so services on your other hosts reach it while the internet does not. Pick Private network on the port, or `private` over MCP. The host's root first adds `private_interface` to runner.toml.
+- Private ports need the next bot-agent release (agent-protocol v1.34), in either order; the host page and `list_hosts` then show the address. Before going back to an older server, make every private port not private: it can't read those entries.
+- Sign up and sign in with an email address and a password, or reset it, with or without Google. It stays off until the server has its mail settings.
+- Migration 0051 (email accounts): migrate, then the API. No bot-agent release is needed; hosts stay on bot-agent v0.2.24.
+
 ## v0.2.59 — 2026-12-17
 - Project owners and admins can show a saved secret value again after a passkey check (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and each value shown is audited. MCP `list_env_sets` links each such key.
 - Lost every passkey? Ask in Account, Passkeys to remove them all: they go after 24 hours, and the bell shows the request with Cancel. The same page has Sign out everywhere.

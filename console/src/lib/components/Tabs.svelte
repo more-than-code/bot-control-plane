@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Boxes from '@lucide/svelte/icons/boxes';
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import FileCog from '@lucide/svelte/icons/file-cog';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
@@ -31,15 +32,17 @@
 		if (tab) nav.scrollLeft += stripScrollBy(nav.getBoundingClientRect(), tab.getBoundingClientRect());
 	}
 
+	/** By the tab's key. */
 	const icons: Record<string, Component> = {
-		Projects: FolderKanban,
-		Hosts: Server,
-		'Catalog & services': Library,
-		Processes: Cpu,
-		'Config files': FileCog,
-		Policy: ShieldCheck,
-		Members: Users,
-		Settings: SettingsIcon
+		projects: FolderKanban,
+		hosts: Server,
+		catalog: Library,
+		processes: Cpu,
+		services: Boxes,
+		files: FileCog,
+		policy: ShieldCheck,
+		members: Users,
+		settings: SettingsIcon
 	};
 </script>
 
@@ -50,7 +53,7 @@
 	{@attach showCurrent}
 >
 	{#each items as item (item.key)}
-		{@const Icon = icons[item.label]}
+		{@const Icon = icons[item.key]}
 		<a
 			href={item.href}
 			data-sveltekit-preload-data={item.preload}

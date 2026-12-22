@@ -135,7 +135,9 @@ describe('loads (items 27, 28)', { concurrency: false }, () => {
 
 		installFetch(handler(() => envelope({ items: [ACCESS_ROW, { ...ACCESS_ROW, level: 'owner' }], next_cursor: null })));
 		const omitted = pageData(await hostLoad(hostEvent(`http://console.example/hosts/${HOST_ID}?tab=policy`)));
-		assert.equal(omitted.accessMessage, '1 access row could not be read.');
+		assert.equal(omitted.accessMessage, null);
+		// The load keeps the key and the count; the page makes the sentence, so it follows the language.
+		assert.deepEqual(omitted.accessNotes, [{ text: 'hpage_access_omitted', count: 1 }]);
 
 		// A project admin who is not in the host's org: no org and no access reads.
 		const none = installFetch(handler(() => assert.fail('no access read')));
@@ -301,7 +303,7 @@ describe('rendered visibility (item 30)', () => {
 		}).body;
 		assert.equal(conflict.includes('Move services and leave'), true);
 		const source = readFileSync(new URL('../src/routes/projects/[id]/HostsSection.svelte', import.meta.url), 'utf8');
-		assert.match(source, /label="Move services and leave"[\s\S]*?\{ name: 'reassign', value: '1' \}/);
+		assert.match(source, /label=\{t\('phost_move'\)\}[\s\S]*?\{ name: 'reassign', value: '1' \}/);
 	});
 
 	test('org Hosts: Manage access and Revoke credential per host', () => {

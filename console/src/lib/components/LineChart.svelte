@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { formatTick } from '$lib/format';
+	import { formatTick, notAvailable } from '$lib/format';
+	import { t } from '$lib/i18n';
 	import { timeZoneSource } from '$lib/time-zone';
 
 	type ChartSeries = {
@@ -133,7 +134,7 @@
 				label: item.label,
 				color: item.color,
 				segments,
-				latestText: latest == null ? 'n/a' : format(latest)
+				latestText: latest == null ? notAvailable() : format(latest)
 			};
 		});
 
@@ -152,7 +153,7 @@
 				label: item.label,
 				color: item.color,
 				text: item.values[index] == null || !Number.isFinite(item.values[index])
-					? 'n/a'
+					? notAvailable()
 					: format(item.values[index] as number)
 			}))
 		};
@@ -194,7 +195,7 @@
 		</p>
 	</div>
 	{#if !layout}
-		<p class="text-muted-foreground text-sm">No data</p>
+		<p class="text-muted-foreground text-sm">{t('common_no_data')}</p>
 	{:else}
 		<svg
 			class="h-auto w-full"

@@ -4,9 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import type { Host, ProjectServiceRow } from '../src/lib/api-types.ts';
 import {
-	HEALTH_CHECK_NOTE,
 	HEALTH_FORM,
-	SAVED_HEALTH_CHECKS,
 	addHttpCheck,
 	addTcpCheck,
 	blankCheck,
@@ -32,6 +30,7 @@ import { actions as projectActions } from '../src/lib/project-page.ts';
 import { containsToken, envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { programCatalogEntry, renderCopies } from './copies.ts';
 import { copyMenuItems } from '../src/lib/row-menu.ts';
+import en from '../src/lib/i18n/en.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
 const SERVICE_ID = '00000000-0000-4000-8000-0000000000bb';
@@ -303,7 +302,7 @@ describe('redundant TCP checks', () => {
 describe('health check save state', () => {
 	test('the dialog note says checks use loopback and not HTTPS', () => {
 		assert.equal(
-			HEALTH_CHECK_NOTE,
+			en.check_note,
 			'Checks run on the host against 127.0.0.1:<port>. HTTPS and virtual hosts are not supported yet.'
 		);
 	});
@@ -311,11 +310,11 @@ describe('health check save state', () => {
 	test('success closes the dialog and names the saved line', () => {
 		assert.deepEqual(healthChecksSaveState({ outcome: 'success' }), {
 			close: true,
-			notice: SAVED_HEALTH_CHECKS,
+			notice: en.check_saved,
 			field: null,
 			message: null
 		});
-		assert.equal(SAVED_HEALTH_CHECKS, 'Saved health checks.');
+		assert.equal(en.check_saved, 'Saved health checks.');
 	});
 
 	test('bad_request stays open with the message on the field', () => {
@@ -716,7 +715,7 @@ test('the copy row editor calls the health-check functions', () => {
 	const read = (name: string) => readFileSync(new URL(name, root), 'utf8');
 	const anchors: Array<[string, string]> = [
 		['lib/health-checks.ts', 'return canRenameService('],
-		['routes/projects/[id]/HealthChecks.svelte', 'HEALTH_CHECK_NOTE'],
+		['routes/projects/[id]/HealthChecks.svelte', "t('check_note')"],
 		['routes/projects/[id]/HealthChecks.svelte', 'addablePorts('],
 		['routes/projects/[id]/HealthChecks.svelte', 'setCheckProtocol('],
 		['routes/projects/[id]/HealthChecks.svelte', 'setCheckPort('],
@@ -736,7 +735,7 @@ test('the copy row editor calls the health-check functions', () => {
 		['lib/project-page.ts', 'probeRequestBody('],
 		['lib/project-page.ts', 'fieldForHealthMessage('],
 		['routes/projects/[id]/CatalogCopyRow.svelte', 'canEditHealthChecks('],
-		['lib/success-toast.ts', 'toast.success(SAVED_HEALTH_CHECKS)'],
+		['lib/success-toast.ts', 'toast.success(t(\'toast_saved_health\'))'],
 		['routes/projects/[id]/CatalogCopyRow.svelte', '{#if renameAllowed}']
 	];
 	for (const [file, needle] of anchors) {

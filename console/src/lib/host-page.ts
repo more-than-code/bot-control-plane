@@ -1,18 +1,28 @@
-import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
-import type { Host, HostAccess, HostEdge, ProcessSample, Project } from '$lib/api-types';
+import { error, fail, isHttpError, isRedirect, type Action, type RequestEvent } from '@sveltejs/kit';
+import type { Host, HostAccess, HostEdge, ProcessSample, Project, ServiceRuntime, ServiceSummary } from '$lib/api-types';
 import type { HostPage, MetricChart, ProcessSort, ServiceLink } from '$lib/host-view';
 import { hostQuery, MEM_API_SERIES, METRIC_SPECS, withAvailablePercent } from '$lib/host-view';
 import { loadAlertSettings, loadHostDisks, saveAlerts } from '$lib/actions/host-alerts';
 import { checkDockerUsage } from '$lib/actions/disk-usage';
 import { rangeWindow, type RangeKey } from '$lib/ranges';
-import { processServiceHref, serviceLabel } from '$lib/service-label';
+import { hostServicesHref, processServiceHref, serviceLabel } from '$lib/service-label';
 import { removeAccessAction, setAccessAction } from '$lib/actions/access-actions';
-import { actionFailure, apiFetch, apiList, loadFailure } from '$lib/request-api';
+import { ApiError, actionFailure, apiFetch, apiList, emptyList, loadFailure, loadList } from '$lib/request-api';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
-import { isOrgAdmin } from '$lib/roles';
-import { isCatalogHost } from '$lib/catalog';
+import { isOrgAdmin, roleAtLeast } from '$lib/roles';
+import { isCatalogHost, programRunBlock, type ProgramRunBlock } from '$lib/catalog';
+import { STATUS_READ_LIMIT } from '$lib/catalog-copies';
+import { isDeployed, sortHostServices, type HostServiceRow, type HostServicesTab } from '$lib/host-services';
+import { entryRef, type ServiceEntryRef } from '$lib/service-actions';
+import { withRuntime } from '$lib/service-runtime';
+import { catalogLogs, catalogRestart, catalogRun, catalogStop } from '$lib/actions/catalog-actions';
+import { catalogRemove } from '$lib/actions/image-actions';
+import { catalogReadiness, hostPolicySnippet } from '$lib/actions/settings-auto';
+import { ACTION_PROJECT_PARAM } from '$lib/url';
 import {
+	parseCatalogEntry,
+	parseCatalogList,
 	parseHost,
 	parseHostAccess,
 	parseListPayload,
@@ -48,7 +58,7 @@ const noAccess = {
 	edgeMessage: null as string | null
 };
 
-type AccessData = Pick<HostPage, 'org' | 'canManageAccess' | 'accessLoaded' | 'access' | 'accessProjects' | 'accessMessage' | 'edge' | 'edgeMessage'>;
+type AccessData = Pick<HostPage, 'org' | 'canManageAccess' | 'accessLoaded' | 'access' | 'accessProjects' | 'accessMessage' | 'accessNotes' | 'edge' | 'edgeMessage'>;
 
 function blank(tab: HostPage['tab'], range: RangeKey, processSort: ProcessSort, message: string): HostPage {
 	return {
@@ -124,47 +134,157 @@ async function loadOverview(event: LoadEvent, host: Host, range: RangeKey, proce
 	};
 }
 
-/** At most this many session projects are scanned for the host, one host-list page each. Further pages are not followed. */
-const HOST_SCAN_PROJECTS = 20;
+/** At most this many rows of the host's services list are read. */
+const SERVICES_LIMIT = 500;
 
-/**
- * The first of at most 20 session projects whose first host page lists the host with deploy access (a project
- * that can see its services there). Projects in the host's org are checked first.
- */
-async function projectForServices(event: LoadEvent, host: Host): Promise<string | null> {
-	const inOrg = event.locals.projects.filter((project) => host.org_id != null && project.org_id === host.org_id);
-	const others = event.locals.projects.filter((project) => !inOrg.includes(project));
-	for (const project of [...inOrg, ...others].slice(0, HOST_SCAN_PROJECTS)) {
-		try {
-			const payload = await apiFetch(event, `/v1/projects/${project.id}/hosts?limit=200`);
-			const parsed = parseListPayload(payload);
-			if (!parsed) continue;
-			for (const raw of parsed.raw) {
-				const item = parseHost(raw);
-				if (item?.id === host.id && isCatalogHost(item)) return project.id;
-			}
-		} catch (err) {
-			if (isRedirect(err) || isHttpError(err)) throw err;
-		}
-	}
-	return null;
+/** The Services tab, for whoever `GET /v1/hosts/{id}/services` answers: org owners and admins, and projects with `deploy`. */
+function canSeeServices(event: RequestEvent, host: Host): boolean {
+	return isOrgAdmin(event.locals.orgs, host.org_id) || isCatalogHost(host);
 }
 
-async function readServiceLinks(event: RequestEvent, hostId: string): Promise<Record<string, ServiceLink>> {
+type EntriesRead = { refs: Map<string, ServiceEntryRef>; deleted: Set<string>; failed: boolean };
+
+/**
+ * One project's catalog entries with the person's grants on them, for its rows on this host. The list leaves out an
+ * entry the person has no grant on, so for a gone row not in it (or a list cut short) the entry itself is read:
+ * `not_found` means the entry was deleted.
+ */
+async function readEntries(event: RequestEvent, projectId: string, rows: readonly ServiceSummary[]): Promise<EntriesRead> {
+	const refs = new Map<string, ServiceEntryRef>();
+	const deleted = new Set<string>();
+	let whole = false;
 	try {
-		const parsed = parseListPayload(await apiFetch(event, `/v1/hosts/${hostId}/services`));
+		const list = parseCatalogList(await apiFetch(event, `/v1/projects/${projectId}/catalog`));
+		if (!list) return { refs, deleted, failed: true };
+		for (const entry of list.items) refs.set(entry.name, entryRef(entry));
+		whole = !list.truncated && list.omitted === 0;
+	} catch (err) {
+		if (isRedirect(err) || isHttpError(err)) throw err;
+		return { refs, deleted, failed: true };
+	}
+	const unlisted = new Set<string>();
+	for (const row of rows) {
+		if (row.catalog_entry && !refs.has(row.catalog_entry) && (row.gone_at != null || !whole)) unlisted.add(row.catalog_entry);
+	}
+	await Promise.all(
+		[...unlisted].map(async (name) => {
+			try {
+				const entry = parseCatalogEntry(await apiFetch(event, `/v1/projects/${projectId}/catalog/${encodeURIComponent(name)}`));
+				if (entry) refs.set(name, entryRef(entry));
+			} catch (err) {
+				if (isRedirect(err) || isHttpError(err)) throw err;
+				if (err instanceof ApiError && err.status === 404) deleted.add(name);
+			}
+		})
+	);
+	return { refs, deleted, failed: false };
+}
+
+/** `programRunBlock` for one project: with the host's allowlist (org admins see it), the project's slug decides. */
+function runBlockFor(host: Host, slug: string | null, entry: ServiceEntryRef | null): ProgramRunBlock | null {
+	if (entry?.kind !== 'program') return null;
+	const programs = host.programs;
+	const listed = programs?.projects != null && slug != null ? programs.projects.includes(slug) : (programs?.project_listed ?? null);
+	return programRunBlock({ programs: programs && { ...programs, project_listed: listed } }, entry.secrets);
+}
+
+/**
+ * Every service on the host (docs/spec-host-services-tab.md): the host's list, the projects' names, and each
+ * project's catalog for the person's grants. Container states stream after the page (`states`).
+ */
+async function readServices(event: RequestEvent, host: Host): Promise<{ tab: HostServicesTab; states: Promise<Record<string, ServiceRuntime>> }> {
+	const orgAdmin = isOrgAdmin(event.locals.orgs, host.org_id);
+	const [list, orgProjects] = await Promise.all([
+		apiFetch(event, `/v1/hosts/${host.id}/services`).then(
+			(payload) => ({ parsed: parseListPayload(payload), message: 'The API returned an unexpected response.' }),
+			(err) => ({ parsed: null, message: loadFailure(err).message })
+		),
+		orgAdmin ? loadList(event, `/v1/orgs/${host.org_id}/projects`, parseProject) : emptyList<Project>()
+	]);
+	if (!list.parsed) return { tab: { rows: [], message: list.message, notes: [] }, states: Promise.resolve({}) };
+	const services = list.parsed.raw.slice(0, SERVICES_LIMIT).map(parseService).filter((row) => row != null);
+	const omitted = list.parsed.raw.length - services.length;
+
+	const members = new Map(event.locals.projects.map((project) => [project.id, project]));
+	const known = new Map([...orgProjects.items, ...event.locals.projects].map((project) => [project.id, project]));
+	const projectIds = [...new Set(services.filter(isDeployed).map((row) => row.project_id))].filter((id) => id != null);
+	const entries = new Map(
+		await Promise.all(
+			projectIds.map(async (id) => [id, await readEntries(event, id, services.filter((row) => row.project_id === id))] as const)
+		)
+	);
+
+	const rows: HostServiceRow[] = [];
+	for (const service of services) {
+		const id = isDeployed(service) ? service.project_id : null;
+		const read = id ? entries.get(id) : undefined;
+		const name = service.catalog_entry;
+		// The project page's rule: a gone copy of a deleted entry is not listed.
+		if (service.gone_at != null && name && read?.deleted.has(name)) continue;
+		const entry = (name && read?.refs.get(name)) || null;
+		const project = id ? known.get(id) : undefined;
+		const canOpen = id != null && (orgAdmin || members.has(id));
+		rows.push({
+			...service,
+			host_id: host.id,
+			host_name: host.name,
+			host_status: host.status,
+			project_name: project?.name ?? null,
+			project: canOpen ? { id, canAdmin: orgAdmin || roleAtLeast(members.get(id)?.role, 'admin'), canOrgAdmin: orgAdmin } : null,
+			entry: entry && entry.my_actions.length > 0 ? entry : null,
+			runBlock: runBlockFor(host, project?.slug ?? null, entry)
+		});
+	}
+	const withState = withRuntime(event, sortHostServices(rows), (row) => row.entry);
+	const failed = [...entries.values()].filter((read) => read.failed).length;
+	const notes = [
+		omitted > 0 ? { text: 'hsvc_omitted' as const, count: omitted } : null,
+		failed > 0 ? { text: 'hsvc_catalogs_failed' as const, count: failed } : null,
+		orgProjects.message ? { text: 'hsvc_names_missing' as const, count: 0 } : null,
+		withState.capped ? { text: 'catalog_states_capped' as const, count: STATUS_READ_LIMIT } : null
+	].filter((note) => note != null);
+	return { tab: { rows: withState.rows, message: null, notes }, states: withState.states };
+}
+
+async function loadServices(
+	services: Promise<{ tab: HostServicesTab }>,
+	host: Host,
+	range: RangeKey,
+	processSort: ProcessSort,
+	accessLoad: Promise<AccessData>
+): Promise<HostPage> {
+	const [read, access] = await Promise.all([services, accessLoad]);
+	return {
+		host,
+		tab: 'services',
+		range,
+		processSort,
+		message: null,
+		serviceLinks: {},
+		metrics: [],
+		processes: null,
+		processesMessage: null,
+		services: read.tab,
+		...access
+	};
+}
+
+async function readServiceLinks(event: RequestEvent, host: Host): Promise<Record<string, ServiceLink>> {
+	try {
+		const parsed = parseListPayload(await apiFetch(event, `/v1/hosts/${host.id}/services`));
 		if (!parsed) return {};
 		const members = new Set(event.locals.projects.map((project) => project.id));
 		const links: Record<string, ServiceLink> = {};
-		for (const item of parsed.raw.slice(0, 500)) {
+		for (const item of parsed.raw.slice(0, SERVICES_LIMIT)) {
 			const service = parseService(item);
 			if (!service) continue;
-			// Only a catalog copy has a row on the project's Catalog & services tab.
+			const label = serviceLabel(service);
+			// Only a catalog copy has a row on the project's Catalog & services tab; any other is on this host's Services tab.
 			const href =
 				service.project_id && members.has(service.project_id) && service.source === 'owned' && service.catalog_entry
-					? processServiceHref(service.project_id, hostId, service.catalog_entry)
-					: null;
-			links[service.id] = { label: serviceLabel(service), href };
+					? processServiceHref(service.project_id, host.id, service.catalog_entry)
+					: hostServicesHref(label);
+			links[service.id] = { label, href };
 		}
 		return links;
 	} catch (err) {
@@ -185,7 +305,7 @@ async function readProcesses(event: RequestEvent, id: string, sort: ProcessSort)
 }
 
 async function loadProcesses(event: RequestEvent, host: Host, range: RangeKey, processSort: ProcessSort, accessLoad: Promise<AccessData>): Promise<HostPage> {
-	const [processes, serviceLinks, access] = await Promise.all([readProcesses(event, host.id, processSort), readServiceLinks(event, host.id), accessLoad]);
+	const [processes, serviceLinks, access] = await Promise.all([readProcesses(event, host.id, processSort), canSeeServices(event, host) ? readServiceLinks(event, host) : {}, accessLoad]);
 	return {
 		host,
 		tab: 'processes',
@@ -266,8 +386,8 @@ async function loadAccess(event: RequestEvent, host: Host, reads: boolean): Prom
 			edgeRead
 		]);
 		const notes = [
-			rows.omitted > 0 ? `${rows.omitted} access ${rows.omitted === 1 ? 'row' : 'rows'} could not be read.` : null,
-			projects.omitted > 0 ? `${projects.omitted} ${projects.omitted === 1 ? 'project' : 'projects'} could not be read.` : null
+			rows.omitted > 0 ? { text: 'hpage_access_omitted' as const, count: rows.omitted } : null,
+			projects.omitted > 0 ? { text: 'hpage_projects_omitted' as const, count: projects.omitted } : null
 		].filter((note) => note != null);
 		return {
 			org: orgView,
@@ -275,7 +395,8 @@ async function loadAccess(event: RequestEvent, host: Host, reads: boolean): Prom
 			accessLoaded: true,
 			access: rows.items,
 			accessProjects: projects.items,
-			accessMessage: notes.length > 0 ? notes.join(' ') : null,
+			accessMessage: null,
+			accessNotes: notes,
 			...edge
 		};
 	} catch (err) {
@@ -296,29 +417,54 @@ export const load = async (event: LoadEvent) => {
 	try {
 		const host = parseHost(await apiFetch(event, `/v1/hosts/${id}`));
 		if (!host) return present(event, blank(query.tab, query.range, query.processSort, 'The API returned an unexpected response.'));
-		if (event.url.searchParams.get('tab') === 'services') {
-			const project = await projectForServices(event, host);
-			if (project) redirect(303, `/projects/${project}?tab=catalog&catalog.host=${host.id}`);
-		}
-		// Policy is for org owners and admins; anyone else gets Overview.
-		const tab = query.tab === 'policy' && !isOrgAdmin(event.locals.orgs, host.org_id) ? 'overview' : query.tab;
+		const servicesShown = canSeeServices(event, host);
+		// Policy is for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
+		const refused = (query.tab === 'policy' && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
+		const tab = refused ? 'overview' : query.tab;
 		// Each section has one home (DD 7am4): Edge and Access on Policy, Alerts on Overview. Their reads run
 		// alongside the tab's own reads.
 		const access = loadAccess(event, host, tab === 'policy');
 		const alertsRead = tab === 'overview' ? loadAlertSettings(event, host.id) : Promise.resolve({ alerts: null, alertsMessage: null });
+		const servicesRead = tab === 'services' ? readServices(event, host) : null;
 		let page: HostPage;
-		if (tab === 'processes') page = await loadProcesses(event, host, query.range, query.processSort, access);
+		if (servicesRead) page = await loadServices(servicesRead, host, query.range, query.processSort, access);
+		else if (tab === 'processes') page = await loadProcesses(event, host, query.range, query.processSort, access);
 		else if (tab === 'files') page = await loadFiles(event, host, query.range, query.processSort, access);
 		else if (tab === 'policy') page = await loadPolicy(event, host, query.range, query.processSort, access);
 		else page = await loadOverview(event, host, query.range, query.processSort, access, query.diskPath);
-		return present(event, { ...page, ...(await alertsRead), canEditAlerts: isOrgAdmin(event.locals.orgs, host.org_id) && host.revoked_at == null });
+		return {
+			...present(event, {
+				...page,
+				...(await alertsRead),
+				canEditAlerts: isOrgAdmin(event.locals.orgs, host.org_id) && host.revoked_at == null,
+				canSeeServices: servicesShown
+			}),
+			// Stays a promise: present() would turn it into a plain object.
+			serviceStates: (await servicesRead)?.states
+		};
 	} catch (err) {
 		const failure = loadFailure(err);
 		return present(event, blank(query.tab, query.range, query.processSort, failure.message));
 	}
 };
 
+/** A project page's catalog action, run for the project the Services tab's action URL names (`catalogActionUrl`). */
+function forProject(action: (event: RequestEvent) => unknown): Action {
+	return (event) => {
+		const id = event.url.searchParams.get(ACTION_PROJECT_PARAM);
+		if (!id || !isUuid(id)) error(404, 'Not found');
+		return action({ ...event, params: { ...event.params, id } }) as ReturnType<Action>;
+	};
+}
+
 export const actions: Record<string, Action> = {
+	catalogRun: forProject(catalogRun),
+	catalogStop: forProject(catalogStop),
+	catalogRestart: forProject(catalogRestart),
+	catalogLogs: forProject(catalogLogs),
+	catalogRemove: forProject(catalogRemove),
+	catalogReadiness: forProject(catalogReadiness),
+	hostPolicySnippet: forProject(hostPolicySnippet),
 	setAccess: setAccessAction('access'),
 	removeAccess: removeAccessAction('access'),
 	setEdge,

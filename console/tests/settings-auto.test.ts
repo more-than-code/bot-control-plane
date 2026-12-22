@@ -33,7 +33,7 @@ import { parseRegistry } from '../src/lib/shape.ts';
 import { githubConnectOf } from '../src/lib/actions/image-actions.ts';
 import { githubRefused } from '../src/lib/actions/settings-auto.ts';
 import { githubCallback } from '../src/lib/github-callback-page.ts';
-import { connectGitHubInNewTab, CONNECT_TAB_BLOCKED } from '../src/lib/github-connect-tab.ts';
+import { connectGitHubInNewTab } from '../src/lib/github-connect-tab.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessList from '../src/routes/projects/[id]/ReadinessList.svelte';
@@ -42,6 +42,7 @@ import ImageAccessLine from '../src/routes/projects/[id]/ImageAccessLine.svelte'
 import GitHubConnect from '../src/routes/projects/[id]/GitHubConnect.svelte';
 import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, TOKEN, useSessionStorage, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
+import en from '../src/lib/i18n/en.ts';
 
 const originalFetch = globalThis.fetch;
 const STATE = 'S'.repeat(43);
@@ -144,7 +145,7 @@ test('github helpers: only GitHub authorize URLs, short note codes', () => {
 	assert.equal(githubFailureCode('bad_request', 'this GitHub sign-in expired or was already used; start again'), 'expired');
 	assert.equal(githubFailureCode('forbidden', 'forbidden'), 'forbidden');
 	assert.equal(githubFailureCode('bad_gateway', 'GitHub sign-in failed; try again'), 'failed');
-	assert.equal(GITHUB_NOTES.revoke_failed.text, 'Disconnected here; also revoke Deploybot in your GitHub settings.');
+	assert.equal(en[GITHUB_NOTES.revoke_failed.text], 'Disconnected here; also revoke Deploybot in your GitHub settings.');
 });
 
 test('registry rows: source and connected_by, older API is manual', () => {
@@ -332,7 +333,7 @@ describe('Registries card and readiness markup', () => {
 	test('a GitHub row reads as a connection, with Reconnect and Disconnect', () => {
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=settings`);
 		const html = render(SettingsSection, { props: props({ registries: [github], githubConnect: true }) }).body;
-		assert.match(html, /connected to GitHub as <span[^>]*>octo<\/span> by Ada,/);
+		assert.match(html.replace(/<!--[^]*?-->/g, ''), /connected to GitHub as <span[^>]*>octo<\/span> by Ada,/);
 		assert.match(html, />\s*Reconnect\s*</);
 		assert.match(html, /Disconnect GitHub from ghcr\.io/);
 		assert.equal(html.includes('>Refused<'), false);
@@ -410,7 +411,7 @@ describe('Registries card and readiness markup', () => {
 		assert.match(drawer, /readinessBand\?\.contains\(target\)/);
 		const run = readFileSync(new URL('../src/routes/projects/[id]/CatalogRunDialog.svelte', import.meta.url), 'utf8');
 		assert.match(run, /entryKind === 'program' && \(kind === 'run' \|\| kind === 'restart'\)/);
-		assert.match(run, /<ReadinessList entry=\{entryName\} \{hostId\} \{hostName\} refreshKey=\{result\} \/>/);
+		assert.match(run, /<ReadinessList entry=\{entryName\} \{hostId\} \{hostName\} \{project\} refreshKey=\{result\} \/>/);
 	});
 });
 
@@ -841,7 +842,7 @@ describe('Connect GitHub from the Image field (DD 6he4)', () => {
 	test('a blocked pop-up says so and posts nothing', async () => {
 		let posted = false;
 		const line = await connectGitHubInNewTab('?/connectGitHub', async () => ((posted = true), { type: 'success', status: 200 }), () => null);
-		assert.equal(line, CONNECT_TAB_BLOCKED);
+		assert.equal(line, en.access_tab_blocked);
 		assert.equal(posted, false);
 	});
 });

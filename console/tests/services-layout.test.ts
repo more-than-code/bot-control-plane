@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { HealthCheck, ProjectServiceRow } from '../src/lib/api-types.ts';
-import { PROCESS_COLUMNS } from '../src/lib/host-view.ts';
+import { processColumns } from '../src/lib/host-view.ts';
 import { imageDigestText } from '../src/lib/service-view.ts';
 import { CATALOG_CELL, SERVICES_CELL } from '../src/lib/catalog-copies.ts';
 import { copyRow, entryDetail, renderCopies } from './copies.ts';
@@ -68,7 +68,7 @@ test('health-check lines and Probe are not in the services table (they are in th
 
 test('process numeric cells stay right-aligned with their headers', () => {
 	assert.deepEqual(
-		PROCESS_COLUMNS.filter((column) => column.numeric).map((column) => column.key),
+		processColumns().filter((column) => column.numeric).map((column) => column.key),
 		['pid', 'cpu', 'rss', 'memory', 'threads']
 	);
 	const processes = readFileSync(new URL('../src/routes/hosts/[id]/ProcessesTab.svelte', import.meta.url), 'utf8');

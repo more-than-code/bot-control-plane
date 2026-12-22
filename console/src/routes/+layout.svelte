@@ -17,6 +17,7 @@
 	import { browserPrefs } from '$lib/desktop-notify';
 	import { signOutCleanup } from '$lib/problem-alerts';
 	import NotificationsBell from '$lib/components/NotificationsBell.svelte';
+	import { i18n, t } from '$lib/i18n';
 	import { adoptLegacyTheme, THEME_KEY } from '$lib/legacy-theme';
 	import { browserTimeZone, provideTimeZone, rememberTimeZone } from '$lib/time-zone';
 	import { cn } from '$lib/utils';
@@ -61,11 +62,11 @@
 	}
 
 	const accountLinks: AccountLink[] = $derived([
-		{ href: '/account/passkeys', label: 'Passkeys', icon: KeyRound },
-		{ href: '/account/apps', label: 'Connected apps', icon: AppWindow },
-		{ href: '/requests', label: 'Open requests', icon: Inbox },
+		{ href: '/account/passkeys', label: t('shell_passkeys'), icon: KeyRound },
+		{ href: '/account/apps', label: t('shell_connected_apps'), icon: AppWindow },
+		{ href: '/requests', label: t('shell_open_requests'), icon: Inbox },
 		...(data.whatsNew
-			? [{ href: '/whats-new', label: "What's new", icon: Sparkles, meta: data.whatsNew.version ? `v${data.whatsNew.version}` : undefined }]
+			? [{ href: '/whats-new', label: t('shell_whats_new'), icon: Sparkles, meta: data.whatsNew.version ? `v${data.whatsNew.version}` : undefined }]
 			: [])
 	]);
 
@@ -98,13 +99,13 @@
 	{/snippet}
 	{#snippet account()}
 		{#if data.user}
-			<AccountMenu user={data.user} links={accountLinks} extra={accountExtra} {theme} onsignout={signOut} />
+			<AccountMenu user={data.user} links={accountLinks} extra={accountExtra} {theme} {i18n} onsignout={signOut} />
 		{/if}
 	{/snippet}
 	{#snippet footer()}
-		<nav class="flex flex-wrap gap-x-4 gap-y-1" aria-label="Legal">
-			<a class={footerLink} href="{SITE_URL}/privacy">Privacy</a>
-			<a class={footerLink} href="{SITE_URL}/terms">Terms</a>
+		<nav class="flex flex-wrap gap-x-4 gap-y-1" aria-label={t('shell_legal')}>
+			<a class={footerLink} href="{SITE_URL}/privacy">{t('shell_privacy')}</a>
+			<a class={footerLink} href="{SITE_URL}/terms">{t('shell_terms')}</a>
 		</nav>
 	{/snippet}
 	{@render children()}

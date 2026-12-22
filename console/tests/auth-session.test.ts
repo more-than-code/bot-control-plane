@@ -125,7 +125,7 @@ describe('auth session', { concurrency: false }, () => {
 			'src/routes/projects/[id]/MembersSection.svelte'
 		]) {
 			const text = readFileSync(resolve(root, file), 'utf8');
-			assert.equal(text.includes('More items not shown'), true, file);
+			assert.equal(/More items not shown|t\('common_more_items'\)/.test(text), true, file);
 			assert.equal(text.includes('truncated'), true, file);
 		}
 	});

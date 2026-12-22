@@ -6,6 +6,8 @@
  * the diff and the apply state words.
  */
 
+import { t } from './i18n';
+
 export const POLICY_MAX_IMAGES = 64;
 export const POLICY_MAX_PROJECTS = 32;
 /** The tab re-reads the policy this often while an apply runs. */
@@ -94,17 +96,17 @@ export function isImagePattern(value: string): boolean {
 
 /** Why a typed image pattern cannot be added, or null. */
 export function imagePatternProblem(value: string, current: readonly string[]): string | null {
-	if (!isImagePattern(value)) return 'Enter a pattern such as ghcr.io/acme/* : a registry host, then path parts in lower case, where * stands for one whole part.';
-	if (current.includes(value)) return 'That pattern is already in the list.';
-	if (current.length >= POLICY_MAX_IMAGES) return `A host allows at most ${POLICY_MAX_IMAGES} image patterns.`;
+	if (!isImagePattern(value)) return t('policy_bad_image');
+	if (current.includes(value)) return t('policy_image_listed');
+	if (current.length >= POLICY_MAX_IMAGES) return t('policy_images_max', { max: POLICY_MAX_IMAGES });
 	return null;
 }
 
 /** Why a typed project slug cannot be added, or null. */
 export function projectProblem(value: string, current: readonly string[]): string | null {
-	if (!isPolicyProject(value)) return 'Enter a project slug: lower-case letters, digits and hyphens, starting with a letter or digit.';
-	if (current.includes(value)) return 'That project is already in the list.';
-	if (current.length >= POLICY_MAX_PROJECTS) return `A host allows at most ${POLICY_MAX_PROJECTS} projects.`;
+	if (!isPolicyProject(value)) return t('policy_bad_project');
+	if (current.includes(value)) return t('policy_project_listed');
+	if (current.length >= POLICY_MAX_PROJECTS) return t('policy_projects_max', { max: POLICY_MAX_PROJECTS });
 	return null;
 }
 
@@ -144,12 +146,13 @@ export function stagedFromUrl(params: URLSearchParams, base: PolicyValues): { va
 	const edge = params.get('policy.edge');
 	if (edge === 'on' || edge === 'off') {
 		values.edge = edge === 'on';
-		if (values.edge === base.edge) already.push(`the edge is ${edge}`);
+		if (values.edge === base.edge) already.push(t(values.edge ? 'policy_edge_is_on' : 'policy_edge_is_off'));
 	} else if (edge != null) dropped.push(`policy.edge=${shown(edge)}`);
 	for (const raw of params.getAll('policy.add_image').slice(0, POLICY_MAX_IMAGES)) {
 		const value = raw.trim();
 		if (base.images.includes(value)) {
-			if (!already.includes(`images ${value} are allowed`)) already.push(`images ${value} are allowed`);
+			const line = t('policy_images_allowed', { pattern: value });
+			if (!already.includes(line)) already.push(line);
 			continue;
 		}
 		if (imagePatternProblem(value, values.images)) {
@@ -161,7 +164,8 @@ export function stagedFromUrl(params: URLSearchParams, base: PolicyValues): { va
 	for (const raw of params.getAll('policy.add_project').slice(0, POLICY_MAX_PROJECTS)) {
 		const value = raw.trim();
 		if (base.projects.includes(value)) {
-			if (!already.includes(`project ${value} is listed`)) already.push(`project ${value} is listed`);
+			const line = t('policy_project_is_listed', { project: value });
+			if (!already.includes(line)) already.push(line);
 			continue;
 		}
 		if (projectProblem(value, values.projects)) {
@@ -196,20 +200,25 @@ export function changeIsEmpty(c: PolicyChange): boolean {
  */
 export function changeLines(c: PolicyChange, projectsBefore?: readonly string[]): string[] {
 	const lines: string[] = [];
-	if (c.edge_from !== c.edge_to) lines.push(c.edge_to ? 'Turn on the edge' : 'Turn off the edge');
-	for (const x of c.images_added) lines.push(`Allow images ${x}`);
-	for (const x of c.images_removed) lines.push(`Stop allowing images ${x}`);
+	if (c.edge_from !== c.edge_to) lines.push(t(c.edge_to ? 'policy_line_edge_on' : 'policy_line_edge_off'));
+	for (const x of c.images_added) lines.push(t('policy_line_image_add', { pattern: x }));
+	for (const x of c.images_removed) lines.push(t('policy_line_image_remove', { pattern: x }));
 	const after = projectsBefore?.filter((x) => !c.projects_removed.includes(x)).concat(c.projects_added);
 	if (projectsBefore && projectsBefore.length === 0 && c.projects_added.length > 0) {
-		const names = c.projects_added.join(', ');
-		lines.push(`Let only ${c.projects_added.length === 1 ? 'project' : 'projects'} ${names} deploy here (until now every project with deploy access could)`);
+		const projects = c.projects_added.join(t('common_list_separator'));
+		lines.push(t('policy_line_only', { count: c.projects_added.length, projects }));
 	} else if (projectsBefore && after && projectsBefore.length > 0 && after.length === 0) {
-		lines.push(`Remove the project list (${c.projects_removed.join(', ')}): every project with deploy access may then deploy here`);
+		lines.push(t('policy_line_list_removed', { projects: c.projects_removed.join(t('common_list_separator')) }));
 	} else {
-		for (const x of c.projects_added) lines.push(`Allow project ${x}`);
-		for (const x of c.projects_removed) lines.push(`Stop allowing project ${x}`);
+		for (const x of c.projects_added) lines.push(t('policy_line_project_add', { project: x }));
+		for (const x of c.projects_removed) lines.push(t('policy_line_project_remove', { project: x }));
 	}
 	return lines;
+}
+
+/** The change's lines as sentences in a row, for the confirm: `Turn on the edge. Allow project web`. */
+export function joinLines(lines: readonly string[]): string {
+	return lines.length === 0 ? '' : lines.reduce((a, b) => t('policy_line_separator', { a, b }));
 }
 
 /**
@@ -225,13 +234,13 @@ export function projectsBeforeApply(apply: PolicyApply, current: readonly string
 export function applyStateText(state: PolicyApplyState): string {
 	switch (state) {
 		case 'running':
-			return 'Applying: the agent restarts with the new policy, and the old one comes back if it does not reconnect.';
+			return t('policy_state_running');
 		case 'applied':
-			return 'Applied: the agent reconnected with the new policy.';
+			return t('policy_state_applied');
 		case 'rolled_back':
-			return 'Rolled back: the agent did not reconnect with the new policy, so the previous runner.toml was put back.';
+			return t('policy_state_rolled_back');
 		default:
-			return 'Result unknown: the host has not reported the new policy or the old one. Check the host, then reload.';
+			return t('policy_state_unknown');
 	}
 }
 
@@ -239,13 +248,13 @@ export function applyStateText(state: PolicyApplyState): string {
 export function applyBadge(state: PolicyApplyState): { status: string; text: string } {
 	switch (state) {
 		case 'running':
-			return { status: 'in_flight', text: 'applying' };
+			return { status: 'in_flight', text: t('policy_badge_running') };
 		case 'applied':
-			return { status: 'succeeded', text: 'applied' };
+			return { status: 'succeeded', text: t('policy_badge_applied') };
 		case 'rolled_back':
-			return { status: 'rolled_back', text: 'rolled back' };
+			return { status: 'rolled_back', text: t('policy_badge_rolled_back') };
 		default:
-			return { status: 'unknown', text: 'unknown' };
+			return { status: 'unknown', text: t('status_unknown') };
 	}
 }
 

@@ -1,8 +1,11 @@
 <script lang="ts">
+	import Ban from '@lucide/svelte/icons/ban';
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import type { Grant } from '$lib/api-types';
@@ -11,34 +14,34 @@
 
 	let { data, form } = $props();
 
-	const columns: Column<Grant>[] = [
-		{ key: 'app', label: 'App', class: 'whitespace-normal break-words' },
-		{ key: 'host', label: 'Redirect host', class: 'whitespace-normal break-all' },
-		{ key: 'kind', label: 'Kind' },
-		{ key: 'created', label: 'Created' },
-		{ key: 'used', label: 'Last used' },
-		{ key: 'revoke', label: 'Revoke', srLabel: true }
-	];
+	const columns = $derived<Column<Grant>[]>([
+		{ key: 'app', label: t('app_app'), class: 'whitespace-normal break-words' },
+		{ key: 'host', label: t('app_redirect_host'), class: 'whitespace-normal break-all' },
+		{ key: 'kind', label: t('value_kind') },
+		{ key: 'created', label: t('oproj_created') },
+		{ key: 'used', label: t('app_last_used') },
+		{ key: 'revoke', label: t('invite_revoke'), srLabel: true }
+	]);
 	const table = tableUrl('apps');
 </script>
 
 <svelte:head>
-	<title>Connected apps · Deploybot</title>
+	<title>{t('shell_connected_apps')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Connected apps" />
+<PageHeader title={t('shell_connected_apps')} />
 {#if form?.message || data.message}
-	<Notice tone="error">{form?.message ?? data.message}</Notice>
+	<Notice tone="error"><MessageText text={form?.message ?? data.message ?? ''} /></Notice>
 {/if}
 {#if data.grants.length === 0 && !data.message}
-	<Notice tone="info">No connected apps.</Notice>
+	<Notice tone="info">{t('app_none')}</Notice>
 {:else if data.grants.length > 0}
-	<h2 class="sr-only">Connected apps</h2>
+	<h2 class="sr-only">{t('shell_connected_apps')}</h2>
 	<DataTable
 		rows={data.grants}
 		{columns}
-		label="Connected apps"
-		empty="No connected apps."
+		label={t('shell_connected_apps')}
+		empty={t('app_none')}
 		rowKey={(grant) => grant.id}
 		pageSize={25}
 		bind:page={() => table.page, (next) => (table.page = next)}
@@ -49,7 +52,7 @@
 			{:else if column.key === 'host'}
 				<span class="font-mono">{grant.redirect_host}</span>
 			{:else if column.key === 'kind'}
-				{grant.kind}
+				{t(grant.kind === 'device' ? 'app_kind_device' : 'app_kind_oauth')}
 			{:else if column.key === 'created'}
 				<LocalTime iso={grant.created_at} />
 			{:else if column.key === 'used'}
@@ -58,11 +61,13 @@
 				<ConfirmAction
 					id="revoke-grant-{grant.id}"
 					action={actionUrlFrom(page.url, 'revoke')}
-					label="Revoke"
-					confirmLabel="Revoke"
-					message="Revoke {grant.client_name}?"
+					label={t('invite_revoke')}
+					confirmLabel={t('invite_revoke')}
+					icon={Ban}
+					destructive
+					message={t('app_revoke_confirm', { name: grant.client_name })}
 					hidden={[{ name: 'grant_id', value: grant.id }]}
-					rowLabel="Revoke {grant.client_name}"
+					rowLabel={t('app_revoke_row', { name: grant.client_name })}
 				/>
 			{/if}
 		{/snippet}

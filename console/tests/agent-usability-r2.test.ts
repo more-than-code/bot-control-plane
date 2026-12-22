@@ -8,13 +8,13 @@ import type { CatalogEntry, EnvSet, Host, HostPrograms, ImageEntry, ImageSpec } 
 import { addNetworkByName, networkChoices, networksLimitText, openSharedNetworks, projectNetworkRows, toggleNetwork } from '../src/lib/catalog.ts';
 import { fillSubject, parseFillRequest } from '../src/lib/fill-request.ts';
 import { isRequestHandle, isRequestId } from '../src/lib/request-shape.ts';
-import { openRequestHref, parseOpenRequests, OPEN_REQUEST_TEXT } from '../src/lib/open-requests.ts';
+import en from '../src/lib/i18n/en.ts';
+import { openRequestHref, parseOpenRequests } from '../src/lib/open-requests.ts';
 import { afterPrivateReveal, parsePrivateKeys, privateKeyNotes, privateKeyRevealPath, privateKeysFolded, privateSetEntry } from '../src/lib/private-keys.ts';
 import {
 	checkLabel,
 	fixHref,
 	fixLabel,
-	NETWORK_SNIPPET_NO_ACCESS,
 	networkSnippetHeading,
 	networkSnippetHosts,
 	networkSnippetProblem,
@@ -207,7 +207,7 @@ describe('F2 handles and the /requests page', () => {
 		assert.equal(html.includes('app.API_KEY'), true);
 		const empty = render(RequestsPage, { props: { data: { requests: [], message: null } } as never }).body;
 		assert.equal(empty.includes('No open requests.'), true);
-		assert.equal(OPEN_REQUEST_TEXT.empty.startsWith('No open requests.'), true);
+		assert.equal(en.req_empty.startsWith('No open requests.'), true);
 
 		installFetch(() => envelope(null, 403, 'forbidden', 'forbidden'));
 		const refused = (await requestsLoad(event)) as { requests: unknown[]; message: string | null };
@@ -230,8 +230,8 @@ describe('G: private sets, used_by, env_pairs', () => {
 	});
 
 	test('the fill page names a private set by its entry', () => {
-		assert.deepEqual(fillSubject('@serve'), { label: 'Entry', name: 'serve' });
-		assert.deepEqual(fillSubject('services'), { label: 'Env set', name: 'services' });
+		assert.deepEqual(fillSubject('@serve'), { label: 'fill_entry', name: 'serve' });
+		assert.deepEqual(fillSubject('services'), { label: 'fill_env_set', name: 'services' });
 		const request = parseFillRequest(fill('@serve'), ID);
 		assert.equal(request?.set, '@serve');
 		assert.equal(parseFillRequest(fill('@Bad'), ID), null);
@@ -515,8 +515,8 @@ describe('rotation and entry on the value fill page (v1.33 items 3 and 6)', () =
 	});
 
 	test('the entry field wins over the @ name; the @ name is the fallback', () => {
-		assert.deepEqual(fillSubject('@serve', 'web'), { label: 'Entry', name: 'web' });
-		assert.deepEqual(fillSubject('@serve', ''), { label: 'Entry', name: 'serve' });
+		assert.deepEqual(fillSubject('@serve', 'web'), { label: 'fill_entry', name: 'web' });
+		assert.deepEqual(fillSubject('@serve', ''), { label: 'fill_entry', name: 'serve' });
 		const html = page(parseFillRequest({ ...base, set: '@serve', entry: 'web' }, ID));
 		assert.match(html, /data-fill-subject[^>]*>web<\/dd>/);
 	});
@@ -731,7 +731,7 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		const other = { ...pending, key: 'L' };
 		assert.deepEqual(afterPrivateReveal([pending, other], 'K'), [{ ...pending, reveal_pending: false }, other]);
 		assert.deepEqual(privateKeyNotes(afterPrivateReveal([pending], 'K')[0]!), ['secret']);
-		assert.match(source, /label="Reveal \{row\.key\} once"/);
+		assert.match(source, /label=\{t\('envset_reveal', \{ key: row\.key \}\)\}/);
 		assert.match(source, /<EnvRevealDialog setName="@\{entry\}" \{revealKey\} action=\{revealAction\}/);
 	});
 
@@ -759,8 +759,7 @@ describe('private-key reveal (api-v1 v1.33) and snippet access', () => {
 		}).event as never;
 		const refused = (await projectActions.networkSnippet(ev)) as { status: number; data: { networkSnippetMessage: string } };
 		assert.equal(refused.status, 404);
-		assert.equal(refused.data.networkSnippetMessage, NETWORK_SNIPPET_NO_ACCESS);
-		assert.equal(NETWORK_SNIPPET_NO_ACCESS, "This project can't deploy to that host.");
+		assert.equal(refused.data.networkSnippetMessage, "This project can't deploy to that host.");
 		globalThis.fetch = originalFetch;
 	});
 });

@@ -4,7 +4,9 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { tick } from 'svelte';
+	import { t, textParts } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { toastRoutesSaved } from '$lib/success-toast';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
@@ -105,7 +107,7 @@
 			omitted = typeof data.routesOmitted === 'number' ? data.routesOmitted : 0;
 			loadMessage = null;
 		} else {
-			loadMessage = typeof data.routesMessage === 'string' ? data.routesMessage : 'Public addresses could not be read.';
+			loadMessage = typeof data.routesMessage === 'string' ? data.routesMessage : t('route_unread');
 		}
 	}
 
@@ -133,7 +135,7 @@
 			editMessage = null;
 		} else {
 			plan = null;
-			editMessage = typeof data.routesMessage === 'string' ? data.routesMessage : 'The change could not be planned.';
+			editMessage = typeof data.routesMessage === 'string' ? data.routesMessage : t('route_plan_failed');
 		}
 	}
 
@@ -156,7 +158,7 @@
 		}
 		// An expired or used plan cannot be confirmed again: go back to editing.
 		plan = null;
-		editMessage = typeof data.routesMessage === 'string' ? data.routesMessage : 'The change was not applied.';
+		editMessage = typeof data.routesMessage === 'string' ? data.routesMessage : t('route_not_applied');
 	}
 
 	function edited() {
@@ -190,34 +192,33 @@
 	<FieldsPost bind:this={confirmPost} action={confirmAction} onResult={takeConfirm} />
 	<section id={sectionId} class="mt-2 grid min-w-0 gap-1" aria-labelledby="{sectionId}-heading" data-entry-routes>
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
-			<h3 id="{sectionId}-heading" class="text-sm font-medium">Public addresses{collapsed && routes.length > 0 ? ` (${routes.length})` : ''}</h3>
+			<h3 id="{sectionId}-heading" class="text-sm font-medium">{collapsed && routes.length > 0 ? t('route_title_count', { count: routes.length }) : t('route_title')}</h3>
 			<Dialog.Root bind:open {onOpenChangeComplete}>
 				<Dialog.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })} disabled={loading || loadMessage != null}>
-					<Globe class="size-4" />Edit public addresses
+					<Globe class="size-4" />{t('route_edit')}
 				</Dialog.Trigger>
 				<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-2xl">
 					<Dialog.Header class="pr-8">
-						<Dialog.Title class="break-all">Public addresses of {entry.name}</Dialog.Title>
+						<Dialog.Title class="break-all">{t('route_of', { name: entry.name })}</Dialog.Title>
 						<Dialog.Description>
-							Each address sends https://host/path to a port of this entry, on hosts where it is deployed and whose edge is on. The host name must be under a verified domain
-							assigned to this project.
+							{t('route_help')}
 						</Dialog.Description>
 					</Dialog.Header>
 					<form class="grid min-w-0 gap-3" onsubmit={review}>
 						{#if ports != null && ports.length === 0}
 							<p class="text-muted-foreground text-sm" data-routes-no-ports>
-								This container publishes no port. Add a ports line for the port to route (127.0.0.1 is enough) and save the entry first.
+								{t('route_no_ports')}
 							</p>
 						{/if}
 						{#if drafts.length === 0}
-							<p class="text-muted-foreground text-sm">No public address. Saving with none removes every address of this entry.</p>
+							<p class="text-muted-foreground text-sm">{t('route_none_saving')}</p>
 						{/if}
 						{#each drafts as draft, index (index)}
 							<fieldset class="grid min-w-0 gap-2 rounded-md border p-2" data-route-row={index}>
-								<legend class="px-1 text-sm font-medium">Address {index + 1}</legend>
+								<legend class="px-1 text-sm font-medium">{t('route_address', { n: index + 1 })}</legend>
 								<div class="grid min-w-0 gap-2 sm:grid-cols-[2fr_1fr_1fr]">
 									<Label class="grid gap-1.5" for="{sectionId}-host-{index}">
-										Host name
+										{t('route_host_name')}
 										<Input
 											id="{sectionId}-host-{index}"
 											bind:value={drafts[index].hostname}
@@ -229,14 +230,14 @@
 										/>
 									</Label>
 									<Label class="grid gap-1.5" for="{sectionId}-path-{index}">
-										Path
+										{t('check_path')}
 										<Input id="{sectionId}-path-{index}" bind:value={drafts[index].path_prefix} oninput={edited} maxlength={256} autocomplete="off" spellcheck="false" placeholder="/" />
 									</Label>
 									{#if ports != null}
 										<div class="grid gap-1.5">
-											<Label for="{sectionId}-port-{index}">Port</Label>
+											<Label for="{sectionId}-port-{index}">{t('copy_port_column')}</Label>
 											<Select.Root type="single" bind:value={drafts[index].port} onValueChange={edited}>
-												<Select.Trigger id="{sectionId}-port-{index}" class="w-full font-mono">{draft.port === '' ? 'Choose' : draft.port}</Select.Trigger>
+												<Select.Trigger id="{sectionId}-port-{index}" class="w-full font-mono">{draft.port === '' ? t('route_choose') : draft.port}</Select.Trigger>
 												<Select.Content>
 													{#each ports as port (port)}
 														<Select.Item value={String(port)} label={String(port)}>{port}</Select.Item>
@@ -246,7 +247,7 @@
 										</div>
 									{:else}
 										<Label class="grid gap-1.5" for="{sectionId}-port-{index}">
-											Port
+											{t('copy_port_column')}
 											<Input id="{sectionId}-port-{index}" bind:value={drafts[index].port} oninput={edited} inputmode="numeric" maxlength={5} placeholder="8080" />
 										</Label>
 									{/if}
@@ -260,10 +261,10 @@
 											edited();
 										}}
 									/>
-									Behind Cloudflare (take the client address from CF-Connecting-IP, only from Cloudflare's ranges)
+									{t('route_cloudflare')}
 								</Label>
 								<Label class="grid gap-1.5" for="{sectionId}-nostore-{index}">
-									No-store paths (one per line, at most {NO_STORE_MAX})
+									{t('route_no_store', { max: NO_STORE_MAX })}
 									<Textarea
 										id="{sectionId}-nostore-{index}"
 										bind:value={drafts[index].no_store}
@@ -275,31 +276,31 @@
 									/>
 								</Label>
 								<div>
-									<Button type="button" variant="outline" size="sm" aria-label="Remove address {index + 1}" onclick={() => removeRow(index)}>Remove</Button>
+									<Button type="button" variant="outline" size="sm" aria-label={t('route_remove', { n: index + 1 })} onclick={() => removeRow(index)}>{t('common_remove')}</Button>
 								</div>
 							</fieldset>
 						{/each}
 						<div>
 							<Button id="{sectionId}-add" type="button" variant="outline" disabled={drafts.length >= ROUTES_MAX || (ports != null && ports.length === 0)} onclick={addRow}>
-								<Plus class="size-4" />Add address
+								<Plus class="size-4" />{t('route_add')}
 							</Button>
 						</div>
 						{#if editMessage}
-							<div class="max-w-full min-w-0 break-words" data-routes-error><Notice tone="error">{editMessage}</Notice></div>
+							<div class="max-w-full min-w-0 break-words" data-routes-error><Notice tone="error"><MessageText text={editMessage} /></Notice></div>
 						{/if}
 						{#if plan}
-							<div class="max-w-full min-w-0 break-words whitespace-pre-line" data-routes-plan><Notice tone="info">{plan.plan}</Notice></div>
+							<div class="max-w-full min-w-0 break-words whitespace-pre-line" data-routes-plan><Notice tone="info"><MessageText text={plan.plan} /></Notice></div>
 							{#if plan.expires_at}
-								<p class="text-muted-foreground text-sm" data-routes-plan-expiry>Confirm before <LocalTime iso={plan.expires_at} />.</p>
+								<p class="text-muted-foreground text-sm" data-routes-plan-expiry>{#each textParts('route_confirm_before') as part, index (index)}{#if part.name}<LocalTime iso={plan.expires_at} />{:else}{part.text}{/if}{/each}</p>
 							{/if}
 							<div class="flex flex-wrap gap-2">
-								<Button type="button" disabled={busy} aria-busy={busy} onclick={confirmPlan}>Confirm</Button>
-								<Button type="button" variant="outline" disabled={busy} onclick={edited}>Back to edit</Button>
+								<Button type="button" disabled={busy} aria-busy={busy} onclick={confirmPlan}>{t('deploy_confirm')}</Button>
+								<Button type="button" variant="outline" disabled={busy} onclick={edited}>{t('route_back')}</Button>
 							</div>
 						{:else}
 							<div class="flex flex-wrap gap-2">
-								<Button type="submit" variant="outline" aria-busy={busy} aria-disabled={busy}>{busy ? 'Checking…' : 'Review changes'}</Button>
-								<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+								<Button type="submit" variant="outline" aria-busy={busy} aria-disabled={busy}>{busy ? t('route_checking') : t('route_review')}</Button>
+								<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 							</div>
 						{/if}
 					</form>
@@ -307,33 +308,33 @@
 			</Dialog.Root>
 		</div>
 		{#if loading}
-			<p class="sr-only" role="status">Loading public addresses</p>
+			<p class="sr-only" role="status">{t('route_loading')}</p>
 		{:else if loadMessage}
 			<div class="flex min-w-0 flex-wrap items-center gap-2" data-routes-load-error>
-				<p class="text-muted-foreground text-sm break-words">Public addresses could not be read: {loadMessage}</p>
-				<Button type="button" variant="outline" size="sm" onclick={load}>Retry</Button>
+				<p class="text-muted-foreground text-sm break-words">{#each textParts('route_unread_why') as part, index (index)}{#if part.name}<MessageText text={loadMessage} />{:else}{part.text}{/if}{/each}</p>
+				<Button type="button" variant="outline" size="sm" onclick={load}>{t('deploy_retry')}</Button>
 			</div>
 		{:else if routes.length === 0}
-			<p class="text-muted-foreground text-sm">None.</p>
+			<p class="text-muted-foreground text-sm">{t('route_none')}</p>
 		{:else if !collapsed}
 			<ul class="grid min-w-0 gap-0.5 text-sm">
 				{#each routes as route (routeUrl(route))}
 					{@const badge = routeStateBadge(route.state)}
 					<li class="flex min-w-0 flex-wrap items-center gap-x-2 break-words" data-route={routeUrl(route)}>
 						<span class="font-mono break-all">{routeUrl(route)}</span>
-						<span class="text-muted-foreground">→ port {route.port}</span>
+						<span class="text-muted-foreground">{t('route_to_port', { port: route.port })}</span>
 						<StatusBadge status={badge.status} text={badge.text} />
-						{#if route.client_ip_from === 'cloudflare'}<span class="text-muted-foreground">behind Cloudflare</span>{/if}
-						{#if route.no_store_paths.length > 0}<span class="text-muted-foreground">no-store {route.no_store_paths.join(', ')}</span>{/if}
+						{#if route.client_ip_from === 'cloudflare'}<span class="text-muted-foreground">{t('route_behind')}</span>{/if}
+						{#if route.no_store_paths.length > 0}<span class="text-muted-foreground">{t('route_no_store_list', { paths: route.no_store_paths.join(', ') })}</span>{/if}
 					</li>
 				{/each}
 			</ul>
 			{#if routes.some((route) => route.state === 'pending')}
-				<p class="text-muted-foreground text-sm">Pending: the entry is not deployed on a host with the edge on, or it is not listening on that port yet.</p>
+				<p class="text-muted-foreground text-sm">{t('route_pending_help')}</p>
 			{/if}
 		{/if}
 		{#if omitted > 0}
-			<p class="text-muted-foreground text-sm">{omitted} {omitted === 1 ? 'address' : 'addresses'} could not be read.</p>
+			<p class="text-muted-foreground text-sm">{t('route_omitted', { count: omitted })}</p>
 		{/if}
 	</section>
 {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Plug from '@lucide/svelte/icons/plug';
+	import { t } from '$lib/i18n';
 	import { enhance } from '$lib/forms';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -12,14 +13,14 @@
 	 */
 	let {
 		action,
-		label = 'Connect GitHub',
+		kind = 'connect',
 		replaces = null,
 		size = 'sm',
 		deletePackages = false
 	}: {
 		/** `?/connectGitHub` on the project page. */
 		action: string;
-		label?: 'Connect GitHub' | 'Reconnect' | 'Allow deleting image versions';
+		kind?: 'connect' | 'reconnect' | 'allow_delete';
 		/** The username of a manual ghcr.io login this connection would replace. */
 		replaces?: string | null;
 		size?: 'sm' | 'default';
@@ -37,27 +38,27 @@
 		{/if}
 		<Button type="submit" variant="outline" {size}>
 			<Plug class="size-4" />
-			{label}
+			{t(`github_${kind}`)}
 		</Button>
 	</form>
 {:else}
 	<AlertDialog.Root bind:open>
 		<AlertDialog.Trigger class={buttonVariants({ variant: 'outline', size })}>
 			<Plug class="size-4" />
-			{label}
+			{t(`github_${kind}`)}
 		</AlertDialog.Trigger>
 		<AlertDialog.Content>
 			<AlertDialog.Header>
-				<AlertDialog.Title>Replace the ghcr.io login?</AlertDialog.Title>
+				<AlertDialog.Title>{t('github_replace_title')}</AlertDialog.Title>
 				<AlertDialog.Description class="max-w-full min-w-0 break-words">
-					ghcr.io has a login typed by hand ({replaces}). Connecting GitHub replaces it with your GitHub login. The old token is not revoked anywhere.
+					{t('github_replace_help', { user: replaces })}
 				</AlertDialog.Description>
 			</AlertDialog.Header>
 			<form method="POST" {action} class="flex flex-wrap justify-end gap-2" use:enhance>
-				<AlertDialog.Cancel type="button">Cancel</AlertDialog.Cancel>
+				<AlertDialog.Cancel type="button">{t('common_cancel')}</AlertDialog.Cancel>
 				<Button type="submit">
 					<Plug class="size-4" />
-					Connect GitHub
+					{t('github_connect')}
 				</Button>
 			</form>
 		</AlertDialog.Content>

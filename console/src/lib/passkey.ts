@@ -6,6 +6,7 @@
  * fetch) and the button that starts the browser prompt calls `navigator.credentials` before any other await.
  */
 import { apiCall, ApiError } from './api';
+import { t, type TextKey } from './i18n';
 import { isRecord } from './shape';
 
 export const PASSKEYS_PATH = '/v1/me/passkeys';
@@ -101,27 +102,27 @@ export function checkCurrent(status: Pick<PasskeyStatus, 'checked_until'>, now: 
 
 /** What a passkey event row says. */
 export function eventText(event: PasskeyEvent): string {
-	const name = event.name ? ` (${event.name})` : '';
+	const named = (key: TextKey) => (event.name ? t('pkpage_event', { event: t(key), name: event.name }) : t(key));
 	switch (event.action) {
 		case 'passkey.add':
-			return `Passkey added${name}`;
+			return named('pkpage_event_add');
 		case 'passkey.remove':
-			return `Passkey removed${name}`;
+			return named('pkpage_event_remove');
 		case 'passkey.check':
-			return event.ok ? `Passkey check${name}` : `Passkey check failed${name}`;
+			return named(event.ok ? 'pkpage_event_check' : 'pkpage_event_check_failed');
 		case 'passkey.removal_requested':
-			return 'Asked to remove all passkeys';
+			return t('pkpage_event_removal');
 		case 'passkey.removal_cancelled':
-			return 'Cancelled removing all passkeys';
+			return t('pkpage_event_removal_cancelled');
 		default:
 			return event.action;
 	}
 }
 
-/** A name for a new passkey: trimmed, at most 40 characters, `Passkey` when empty. */
+/** A name for a new passkey: trimmed, at most 40 characters, "Passkey" in the page's language when empty. */
 export function passkeyName(value: string): string {
 	const trimmed = value.trim().replace(CONTROL, '');
-	return Array.from(trimmed === '' ? 'Passkey' : trimmed)
+	return Array.from(trimmed === '' ? t('pkpage_default_name') : trimmed)
 		.slice(0, PASSKEY_NAME_MAX)
 		.join('');
 }
@@ -228,19 +229,19 @@ export function credentialJSON(credential: CredentialLike): Record<string, unkno
 
 /** Why passkeys cannot work in this browser, or null when they can. */
 export function passkeyUnsupported(): string | null {
-	if (typeof window === 'undefined' || !window.isSecureContext) return 'Passkeys need the console on its https address.';
-	if (typeof window.PublicKeyCredential !== 'function' || !navigator.credentials) return 'This browser does not support passkeys.';
+	if (typeof window === 'undefined' || !window.isSecureContext) return t('passkey_https');
+	if (typeof window.PublicKeyCredential !== 'function' || !navigator.credentials) return t('passkey_no_browser');
 	return null;
 }
 
 /** The message for a browser prompt that ended without a credential. */
 export function promptFailedText(err: unknown): string {
 	if (err instanceof DOMException) {
-		if (err.name === 'NotAllowedError' || err.name === 'AbortError') return 'The passkey prompt was closed or timed out. Try again.';
-		if (err.name === 'InvalidStateError') return 'This device already has a passkey for your account.';
-		if (err.name === 'SecurityError') return 'Passkeys need the console on its own https address.';
+		if (err.name === 'NotAllowedError' || err.name === 'AbortError') return t('passkey_closed');
+		if (err.name === 'InvalidStateError') return t('passkey_exists');
+		if (err.name === 'SecurityError') return t('passkey_own_https');
 	}
-	return 'The passkey did not work in this browser. Try again.';
+	return t('passkey_failed');
 }
 
 export type Prepared<T> = { options: T; at: number };

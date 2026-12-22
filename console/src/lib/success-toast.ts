@@ -1,5 +1,5 @@
 import { toast } from 'svelte-sonner';
-import { SAVED_HEALTH_CHECKS } from './health-checks';
+import { t } from './i18n';
 
 // Success confirmations show as a toast at the bottom of the window (the Toaster in
 // the root layout). Errors stay inline. Each runs once, after its dialog has finished
@@ -7,52 +7,52 @@ import { SAVED_HEALTH_CHECKS } from './health-checks';
 
 /** "Saved {entry}." after an image save. `imageSaveView` has already trimmed the name and dropped a blank one. */
 export function toastImageSaved(name: string): void {
-	toast.success(`Saved ${name}.`);
+	toast.success(t('toast_saved', { name }));
 }
 
 /** "Saved health checks." after a health-check save. */
 export function toastHealthSaved(): void {
-	toast.success(SAVED_HEALTH_CHECKS);
+	toast.success(t('toast_saved_health'));
 }
 
 /** "Added {email}." after the Add member dialog succeeds. */
 export function toastMemberAdded(email: string): void {
-	toast.success(`Added ${email}.`);
+	toast.success(t('toast_member_added', { email }));
 }
 
 /** "Saved public addresses." after an entry's routes are confirmed (api-v1 v1.35). */
 export function toastRoutesSaved(): void {
-	toast.success('Saved public addresses.');
+	toast.success(t('toast_saved_routes'));
 }
 
 /** "Renamed {old} to {new}." after a host rename (api-v1 v1.38). */
 export function toastHostRenamed(from: string, to: string): void {
-	toast.success(`Renamed ${from} to ${to}.`);
+	toast.success(t('toast_host_renamed', { from, to }));
 }
 
 /** "Removed {host}." after a revoked host is removed from the lists (api-v1 v1.40). */
 export function toastHostRemoved(name: string): void {
-	toast.success(`Removed ${name}.`);
+	toast.success(t('toast_removed', { name }));
 }
 
 /** "Deleted version sha256:… (n tags)." after an image version delete (api-v1 v1.45). */
 export function toastVersionDeleted(shortDigest: string, tags: number): void {
-	toast.success(`Deleted version ${shortDigest} (${tags} ${tags === 1 ? 'tag' : 'tags'}).`);
+	toast.success(t('toast_version_deleted', { digest: shortDigest, count: tags }));
 }
 
 /** "Verified {domain}." after a domain's Verify finds its TXT record (api-v1 v1.35). */
 export function toastDomainVerified(name: string): void {
-	toast.success(`Verified ${name}.`);
+	toast.success(t('toast_verified', { name }));
 }
 
 /** "Saved alerts." after a host's Alerts card is saved (api-v1 v1.49). */
 export function toastAlertsSaved(): void {
-	toast.success('Saved alerts.');
+	toast.success(t('toast_saved_alerts'));
 }
 
 /** "Cloned {source} as {name}." after a clone (api-v1 v1.66); the new entry's Edit dialog opens next. */
 export function toastCloned(source: string, name: string): void {
-	toast.success(`Cloned ${source} as ${name}.`);
+	toast.success(t('toast_cloned', { source, name }));
 }
 
 /**
@@ -60,5 +60,10 @@ export function toastCloned(source: string, name: string): void {
  * drops the Upgrade button and its inline outcome (nothing is left to upgrade), so the toast is what stays.
  */
 export function toastAgentUpgraded(host: string, text: string): void {
-	toast.success(`${host}: ${text}`);
+	toast.success(t('toast_agent_upgraded', { host, text }));
+}
+
+/** "Removed {entry} from {host}." after Remove container on the host's Services tab. */
+export function toastContainerRemoved(entry: string, host: string): void {
+	toast.success(t('toast_container_removed', { entry, host }));
 }

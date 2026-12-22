@@ -1,0 +1,160 @@
+// The email account pages (docs/spec-email-sign-in.md, api-v1 v1.84): the calls, the loads and what each page shows.
+// The cards are the kit's and tested there; here is what the console passes them.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { after, describe, test } from 'node:test';
+import { isRedirect } from '@sveltejs/kit';
+import { AccountRefusal } from '@more-than-code/product-kit-web/sign-in';
+import { render } from 'svelte/server';
+import {
+	forgotPassword,
+	googleLocation,
+	inspectReset,
+	inspectVerification,
+	register,
+	resendVerification,
+	resetPassword,
+	signIn,
+	verify,
+	withNext
+} from '../src/lib/account.ts';
+import ForgotPage from '../src/routes/forgot/+page.svelte';
+import { load as forgotLoad } from '../src/routes/forgot/+page.ts';
+import ResetPage from '../src/routes/reset/+page.svelte';
+import SigninPage from '../src/routes/signin/+page.svelte';
+import { load as signinLoad } from '../src/routes/signin/+page.ts';
+import SignupPage from '../src/routes/signup/+page.svelte';
+import { load as signupLoad } from '../src/routes/signup/+page.ts';
+import VerifyPage from '../src/routes/verify/+page.svelte';
+import { envelope, installFetch, runPageLoad } from './harness.ts';
+
+const LINK = 'v'.repeat(43);
+const PASSWORD = 'correct horse battery';
+const savedFetch = globalThis.fetch;
+
+const redirectsTo = (location: string) => (err: unknown) => isRedirect(err) && err.location === location;
+const runLoad = (load: unknown, url: string, signedIn = false) =>
+	Promise.resolve().then(() => runPageLoad(load as never, { url: `http://console.example${url}`, ...(signedIn ? {} : { user: null }) }));
+const html = (page: unknown, data: object = {}) => render(page as never, { props: { data } as never }).body;
+
+describe('email account pages', { concurrency: false }, () => {
+	after(() => {
+		globalThis.fetch = savedFetch;
+	});
+
+	test('each call posts JSON to its browser route with the CSRF header', async () => {
+		const calls = installFetch(() => envelope({ email: 'ann@example.com', next: '/hosts/h1', authorize_url: 'https://accounts.google.com/x' }));
+		await register({ name: 'Ann', email: 'ann@example.com' });
+		await resendVerification('ann@example.com');
+		await forgotPassword('ann@example.com');
+		assert.deepEqual((await inspectVerification(LINK)).email, 'ann@example.com');
+		assert.deepEqual((await inspectReset(LINK)).email, 'ann@example.com');
+		await resetPassword({ token: LINK, password: PASSWORD });
+		assert.equal(await verify({ token: LINK, password: PASSWORD }), '/hosts/h1');
+		assert.equal(await signIn({ email: 'ann@example.com', password: PASSWORD }, '/hosts/h1'), '/hosts/h1');
+		assert.equal(await googleLocation('/hosts/h1'), 'https://accounts.google.com/x');
+		assert.deepEqual(
+			calls.map((call) => [call.url.pathname + call.url.search, JSON.parse(call.body ?? '')]),
+			[
+				['/auth/register', { name: 'Ann', email: 'ann@example.com' }],
+				['/auth/verify/resend', { email: 'ann@example.com' }],
+				['/auth/forgot', { email: 'ann@example.com' }],
+				['/auth/verify/inspect', { token: LINK }],
+				['/auth/reset/inspect', { token: LINK }],
+				['/auth/reset', { token: LINK, password: PASSWORD }],
+				['/auth/verify', { token: LINK, password: PASSWORD }],
+				['/auth/signin/password', { email: 'ann@example.com', password: PASSWORD, next: '/hosts/h1' }],
+				['/auth/signin', { next: '/hosts/h1' }]
+			]
+		);
+		for (const call of calls) {
+			assert.equal(call.method, 'POST');
+			assert.equal(call.headers.get('x-deploybot-console'), '1', call.url.pathname);
+		}
+	});
+
+	test('a 401 is a wrong password or a used link: it rejects with its code and never goes to sign-in', async () => {
+		installFetch(() => envelope(null, 401, 'invalid_credentials', 'wrong email or password'));
+		const refused = (code: string) => (err: unknown) => err instanceof AccountRefusal && err.code === code && err.status === 401;
+		await assert.rejects(signIn({ email: 'ann@example.com', password: PASSWORD }, '/projects'), refused('invalid_credentials'));
+		installFetch(() => envelope(null, 401, 'invalid_token', 'used'));
+		await assert.rejects(inspectVerification(LINK), refused('invalid_token'));
+		await assert.rejects(resetPassword({ token: LINK, password: PASSWORD }), refused('invalid_token'));
+	});
+
+	test('an answer never sends the browser off the console, and Google only to an https address', async () => {
+		for (const next of ['//evil.example', 'https://evil.example/', '/\\evil.example', 7, undefined]) {
+			installFetch(() => envelope({ next }));
+			assert.equal(await signIn({ email: 'ann@example.com', password: PASSWORD }, '/projects'), '/projects');
+			assert.equal(await verify({ token: LINK, password: PASSWORD }), '/projects');
+		}
+		for (const url of ['http://accounts.google.com/x', 'javascript:alert(1)', null]) {
+			installFetch(() => envelope({ authorize_url: url }));
+			await assert.rejects(googleLocation('/projects'));
+		}
+		const calls = installFetch(() => envelope({ authorize_url: 'https://accounts.google.com/x' }));
+		await googleLocation('//evil.example');
+		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { next: '/projects' });
+	});
+
+	test('the loads read what the server has on, skip a signed-in visitor and send email pages to sign-in when email is off', async () => {
+		installFetch(() => envelope({ google: true, email: true }));
+		assert.deepEqual(await runLoad(signinLoad, '/signin?next=%2Fhosts%2Fh1'), { next: '/hosts/h1', methods: { google: true, email: true } });
+		assert.deepEqual(await runLoad(signupLoad, '/signup?next=//evil.example'), { next: '/projects' });
+		await assert.rejects(runLoad(signupLoad, '/signup?next=%2Fhosts%2Fh1', true), redirectsTo('/hosts/h1'));
+		await assert.rejects(runLoad(forgotLoad, '/forgot', true), redirectsTo('/projects'));
+
+		installFetch(() => envelope({ google: true, email: false }));
+		await assert.rejects(runLoad(signupLoad, '/signup?next=%2Fhosts%2Fh1'), redirectsTo('/signin?next=%2Fhosts%2Fh1'));
+		await assert.rejects(runLoad(forgotLoad, '/forgot'), redirectsTo('/signin'));
+
+		installFetch(() => {
+			throw new Error('down');
+		});
+		assert.deepEqual(await runLoad(signinLoad, '/signin'), { next: '/projects', methods: null });
+		assert.deepEqual(await runLoad(forgotLoad, '/forgot'), { next: '/projects' });
+	});
+
+	test('sign-in shows the methods that are on, and its links keep where the person was going', () => {
+		const both = html(SigninPage, { next: '/oauth/consent?request=r1', methods: { google: true, email: true } });
+		assert.match(both, /Continue with Google/);
+		assert.match(both, /autocomplete="current-password"/);
+		assert.ok(both.includes(`href="${withNext('/signup', '/oauth/consent?request=r1')}"`));
+		assert.ok(both.includes('href="/forgot?next=%2Foauth%2Fconsent%3Frequest%3Dr1"'));
+
+		const google = html(SigninPage, { next: '/projects', methods: { google: true, email: false } });
+		assert.match(google, /Continue with Google/);
+		assert.doesNotMatch(google, /type="password"|\/signup|\/forgot/);
+
+		const email = html(SigninPage, { next: '/projects', methods: { google: false, email: true } });
+		assert.doesNotMatch(email, /Google/);
+		assert.match(email, /href="\/signup"/);
+
+		const down = html(SigninPage, { next: '/projects', methods: null });
+		assert.match(down, /Sign-in is temporarily unavailable\./);
+		assert.match(down, /Try again/);
+	});
+
+	test('sign-up asks for a name and an address, no password; forgot asks for an address', () => {
+		const signup = html(SignupPage, { next: '/projects' });
+		assert.match(signup, /autocomplete="name"/);
+		assert.match(signup, /type="email"/);
+		assert.doesNotMatch(signup, /type="password"/);
+		const forgot = html(ForgotPage, { next: '/projects' });
+		assert.match(forgot, /type="email"/);
+		assert.doesNotMatch(forgot, /type="password"/);
+	});
+
+	test('the mailed links open a page that checks the link first', () => {
+		for (const page of [VerifyPage, ResetPage]) assert.match(html(page), /Checking your link…/);
+	});
+
+	test('no console source loads anything from a Google host, which mainland China blocks', () => {
+		const root = new URL('../src/', import.meta.url);
+		const files = (readdirSync(root, { recursive: true }) as string[]).filter((file) => /\.(svelte|ts|css|html)$/.test(file));
+		assert.ok(files.length > 100);
+		for (const file of files) {
+			assert.doesNotMatch(readFileSync(new URL(file, root), 'utf8'), /(googleapis|gstatic|google|googletagmanager)\.com/, file);
+		}
+	});
+});

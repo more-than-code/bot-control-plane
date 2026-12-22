@@ -1,4 +1,5 @@
 import type { HostDisk } from './api-types';
+import { t } from './i18n';
 
 /**
  * What fills a host's disk (api-v1 v1.59, spec-disk-usage-breakdown §10): the mounts table order and the Docker
@@ -28,12 +29,6 @@ const STRING_CAP = 200;
 const CONTROL = /[\u0000-\u001F\u007F]/g;
 
 const TOTAL_KEYS = ['images', 'containers', 'volumes', 'build_cache'] as const;
-const TOTAL_LABELS: Record<(typeof TOTAL_KEYS)[number], string> = {
-	images: 'Images',
-	containers: 'Containers',
-	volumes: 'Volumes',
-	build_cache: 'Build cache'
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -77,9 +72,9 @@ export function parseDockerUsage(payload: unknown): DockerUsage | null {
 	if (!isRecord(payload) || !isRecord(payload.totals) || typeof payload.at !== 'string' || Number.isNaN(Date.parse(payload.at))) return null;
 	const totals: Partial<DockerUsage['totals']> = {};
 	for (const key of TOTAL_KEYS) {
-		const t = total(payload.totals[key]);
-		if (!t) return null;
-		totals[key] = t;
+		const row = total(payload.totals[key]);
+		if (!row) return null;
+		totals[key] = row;
 	}
 	const images = list(payload.images, (item) => {
 		const ref = text(item.ref);
@@ -105,7 +100,7 @@ export function parseDockerUsage(payload: unknown): DockerUsage | null {
 
 /** The four total rows in the card's order. */
 export function dockerTotalRows(usage: DockerUsage): Array<{ key: string; label: string } & DockerUsageTotal> {
-	return TOTAL_KEYS.map((key) => ({ key, label: TOTAL_LABELS[key], ...usage.totals[key] }));
+	return TOTAL_KEYS.map((key) => ({ key, label: t(`disk_total_${key}`), ...usage.totals[key] }));
 }
 
 /** Docker's whole size and what could be reclaimed, over the four totals. */

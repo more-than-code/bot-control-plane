@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Notification } from '../src/lib/api-types.ts';
 import { formatWhen } from '../src/lib/format.ts';
-import { RELEASE_DAY, releaseDateOnly, releaseDateTitle, rowTime, rowTitle } from '../src/lib/notifications.ts';
+import { releaseDateOnly, releaseDateTitle, rowTime, rowTitle } from '../src/lib/notifications.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 
@@ -49,7 +49,7 @@ describe('bell row time', () => {
 		assert.equal(rowTime({ ...RELEASE, at: '2026-11-24T23:59:59Z' }, NOW), '24 Nov');
 		assert.equal(rowTime({ ...RELEASE, at: 'nope' }, NOW), 'n/a');
 		// Pinned to UTC, so a viewer (or test machine) west of UTC never sees 23 Nov.
-		assert.equal(RELEASE_DAY.resolvedOptions().timeZone, 'UTC');
+		assert.equal(rowTime({ ...RELEASE, at: '2026-11-24T00:00:00Z' }, NOW), '24 Nov');
 	});
 
 	test('the tooltip of a release row is its date only, with no invented clock time', () => {

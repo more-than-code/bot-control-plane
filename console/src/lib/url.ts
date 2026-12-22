@@ -64,6 +64,20 @@ export function actionUrlFrom(url: URL, name: string, drop: readonly string[] = 
 	return qs ? `?${qs}&/${name}` : `?/${name}`;
 }
 
+/** The host page's param naming the project a catalog action is for. It is only in action URLs, never the address. */
+export const ACTION_PROJECT_PARAM = 'project';
+
+/** The project a catalog row belongs to, when the page is not that project's own page (the host's Services tab). */
+export type RowProject = { id: string; canAdmin: boolean; canOrgAdmin: boolean };
+
+/** Named catalog action on the current page. With `project` it goes to the host page's action for that project. */
+export function catalogActionUrl(url: URL, name: string, project: RowProject | null): string {
+	if (!project) return actionUrlFrom(url, name);
+	const target = new URL(url);
+	target.searchParams.set(ACTION_PROJECT_PARAM, project.id);
+	return actionUrlFrom(target, name);
+}
+
 /** Same path and query after a successful action. Drops `confirm`, `catalog.logs`, and the `/name` action key. */
 export function backTo(url: URL): string {
 	const params = new URLSearchParams(url.searchParams);

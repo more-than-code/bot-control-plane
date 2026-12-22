@@ -111,7 +111,7 @@ describe('What\'s new moves to the bell', () => {
 		assert.equal(html.includes('(new release)'), false);
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
 		assert.match(layout, /href: '\/whats-new'/);
-		assert.match(layout, /What's new/);
+		assert.match(layout, /label: t\('shell_whats_new'\)/);
 		assert.match(layout, /meta: data\.whatsNew\.version \? `v\$\{data\.whatsNew\.version\}` : undefined/);
 		assert.doesNotMatch(layout, /data-unseen-dot|SEEN_VERSION_COOKIE|unseen/);
 		const shell = readFileSync(new URL('../src/routes/+layout.ts', import.meta.url), 'utf8');

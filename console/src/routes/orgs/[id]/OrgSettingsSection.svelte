@@ -1,10 +1,13 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { createDraftFollower } from '$lib/draft-field';
 	import { untrack } from 'svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
+	import { t, textParts } from '$lib/i18n';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Org } from '$lib/api-types';
 	import { actionUrlFrom } from '$lib/url';
@@ -26,21 +29,21 @@
 
 {#if message}
 	<div id={ORG_ERROR_ID} tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
-		<Notice tone="error">{message}</Notice>
+		<Notice tone="error"><MessageText text={message} /></Notice>
 	</div>
 {/if}
 <Card.Root class="mb-4">
 	<Card.Header>
-		<Card.Title>Rename</Card.Title>
+		<Card.Title>{t('psettings_rename')}</Card.Title>
 	</Card.Header>
 	<Card.Content>
 		<form method="POST" action={actionUrlFrom(page.url, 'rename')} class="grid gap-3" use:enhance>
 			<Label class="grid gap-1.5" for="org-rename">
-				Organization name
+				{t('oset_name')}
 				<Input id="org-rename" name="name" bind:value={renameDraft} required maxlength={80} autocomplete="off" />
 			</Label>
 			<div>
-				<Button type="submit">Rename organization</Button>
+				<Button type="submit">{t('oset_rename')}</Button>
 			</div>
 		</form>
 	</Card.Content>
@@ -48,26 +51,22 @@
 <!-- api-v1 v1.58: the metrics_retention problem links here (#metrics-retention). -->
 <Card.Root id="metrics-retention" class="mb-4 scroll-mt-4">
 	<Card.Header>
-		<Card.Title>Metrics retention</Card.Title>
+		<Card.Title>{t('oset_retention')}</Card.Title>
 		<Card.Description>
-			Only relevant if this organization owns the host that runs this Deploybot server. Deploybot then checks every hour that its database deletes
-			metrics older than 7 days, and tells this organization's owners and admins in the bell if it doesn't.
+			{t('oset_retention_about')}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="text-sm">
 		<p>
-			The problem's detail names the affected tables. Old metrics that are not deleted can fill the database host's disk. The fix is on that host:
-			check TimescaleDB's retention jobs (<code class="bg-muted rounded px-1 py-0.5 font-mono break-all">timescaledb_information.job_stats</code>),
-			its worker limit (<code class="bg-muted rounded px-1 py-0.5 font-mono break-all">timescaledb.max_background_workers</code>), and that the job
-			owner can connect. The problem clears itself within an hour of the jobs succeeding again.
+			{#each textParts('oset_retention_fix') as part, index (index)}{#if part.name}<code class="bg-muted rounded px-1 py-0.5 font-mono break-all">{part.name === 'jobs' ? 'timescaledb_information.job_stats' : 'timescaledb.max_background_workers'}</code>{:else}{part.text}{/if}{/each}
 		</p>
 	</Card.Content>
 </Card.Root>
 {#if canOwner}
 	<Card.Root>
 		<Card.Header>
-			<Card.Title>Delete</Card.Title>
-			<Card.Description>Deleting the organization revokes every host's credential and deletes its projects.</Card.Description>
+			<Card.Title>{t('catalog_delete')}</Card.Title>
+			<Card.Description>{t('oset_delete_about')}</Card.Description>
 		</Card.Header>
 		<Card.Content>
 			<ConfirmAction
@@ -75,13 +74,15 @@
 				failureFocusId={ORG_ERROR_ID}
 				id="delete-org"
 				action={actionUrlFrom(page.url, 'deleteOrg')}
-				label="Delete organization"
-				confirmLabel="Delete organization"
-				message="Delete {org.name}? This revokes every host's credential and deletes every project in it."
-				typeToConfirm={{ name: 'confirm', expected: org.name, label: `Type ${org.name} to confirm` }}
+				label={t('oset_delete')}
+				confirmLabel={t('oset_delete')}
+				icon={Trash2}
+				destructive
+				message={t('oset_delete_confirm', { name: org.name })}
+				typeToConfirm={{ name: 'confirm', expected: org.name, label: t('psettings_type_name', { name: org.name }) }}
 			/>
 		</Card.Content>
 	</Card.Root>
 {:else}
-	<p class="text-muted-foreground text-sm">Only the owner can delete this organization.</p>
+	<p class="text-muted-foreground text-sm">{t('oset_owner_only')}</p>
 {/if}

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { enhance, postAction } from '$lib/forms';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { page } from '$app/state';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import InfoIcon from '@lucide/svelte/icons/info';
@@ -30,14 +32,16 @@
 		loggingForPreview,
 		parseDockerRun,
 		resolveHealthPolicy,
-		setPortPublic,
+		portAccess,
+		PORT_ACCESS,
+		portAccessLabel,
+		setPortAccess,
 		sharedNetworkNames,
 		storedHealthKeys,
 		type ImageDraft,
 		type KnownSet
 	} from '$lib/image-spec';
 	import {
-		TAGS_LOADING,
 		filterTags,
 		imageDescribedBy,
 		imageRepository,
@@ -123,7 +127,7 @@
 			image: spec.image,
 			command: spec.command && spec.command.length > 0 ? [...spec.command] : [''],
 			entrypoint: spec.entrypoint && spec.entrypoint.length > 0 ? [...spec.entrypoint] : [''],
-			ports: spec.ports.map((port) => ({ host: String(port.host), container: String(port.container), public: port.public })),
+			ports: spec.ports.map((port) => ({ host: String(port.host), container: String(port.container), public: port.public, private: port.private })),
 			env: Object.entries(spec.env).map(([key, value]) => ({ key, value })),
 			envSets: [...spec.env_sets],
 			secrets: Object.entries(spec.secret_env).map(([key, reference]) => {
@@ -155,8 +159,10 @@
 		};
 	}
 
-	const DEPLOY_FAILURE_LABELS = { rollback: 'Roll back', stop: 'Stop', keep: 'Keep running' } as const;
-	const UNHEALTHY_LABELS = { none: 'Do nothing', restart: 'Restart', rollback: 'Roll back' } as const;
+	/** Docker's own names for the restart policies. */
+	const RESTARTS = ['unless-stopped', 'on-failure', 'no'] as const;
+	const DEPLOY_FAILURE_LABELS = { rollback: 'editor_roll_back', stop: 'editor_stop', keep: 'editor_keep' } as const;
+	const UNHEALTHY_LABELS = { none: 'editor_nothing', restart: 'editor_do_restart', rollback: 'editor_roll_back' } as const;
 
 	let draft = $state<ImageDraft>(untrack(() => (editor ? editor.draft : entry ? fromEntry(entry) : blankImageDraft())));
 	let clientMessage = $state<string | null>(null);
@@ -192,7 +198,7 @@
 			entrypoint: draft.entrypoint.map((item) => item.trim()).filter((item) => item !== ''),
 			ports: draft.ports.flatMap((port) => {
 				if (!/^[0-9]+$/.test(port.host) || !/^[0-9]+$/.test(port.container)) return [];
-				return [{ host: Number(port.host), container: Number(port.container), public: port.public }];
+				return [{ host: Number(port.host), container: Number(port.container), public: port.public, private: port.private }];
 			}),
 			envKeys: [...draft.env.map((row) => row.key.trim()), ...draft.secrets.map((row) => row.key.trim()), ...setKeys],
 			volumes: draft.volumes
@@ -421,7 +427,7 @@
 			<p class="text-sm font-medium">{entry.name}</p>
 		{:else}
 			<Label class="grid gap-1.5" for="{fieldId}-name">
-				Name
+				{t('common_name')}
 				<Input id="{fieldId}-name" name="name" bind:value={draft.name} required maxlength={48} autocomplete="off" aria-invalid={invalid('name')} aria-describedby={describedBy('name')} />
 			</Label>
 		{/if}
@@ -434,17 +440,17 @@
 		{#snippet fieldNotice(name: string)}
 			{#if message && field === name}
 				<div id="{fieldId}-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-					<Notice tone="error">{message}</Notice>
+					<Notice tone="error"><MessageText text={message} /></Notice>
 				</div>
 			{/if}
 		{/snippet}
 		{@render fieldNotice('name')}
-		<div class="flex flex-wrap gap-2" role="group" aria-label="Workload">
-			<Button type="button" variant={draft.workload === 'service' ? 'default' : 'outline'} aria-pressed={draft.workload === 'service'} onclick={() => (draft.workload = 'service')}>Service</Button>
-			<Button type="button" variant={draft.workload === 'job' ? 'default' : 'outline'} aria-pressed={draft.workload === 'job'} onclick={() => (draft.workload = 'job')}>Job</Button>
+		<div class="flex flex-wrap gap-2" role="group" aria-label={t('editor_workload')}>
+			<Button type="button" variant={draft.workload === 'service' ? 'default' : 'outline'} aria-pressed={draft.workload === 'service'} onclick={() => (draft.workload = 'service')}>{t('catalog_kind_service')}</Button>
+			<Button type="button" variant={draft.workload === 'job' ? 'default' : 'outline'} aria-pressed={draft.workload === 'job'} onclick={() => (draft.workload = 'job')}>{t('catalog_kind_job')}</Button>
 		</div>
 		<Label class="grid gap-1.5" for="{fieldId}-image">
-			Image
+			{t('editor_image')}
 			<Combobox.Root bind:open={() => tagListOpen && hasTagList, (next) => (tagListOpen = next)} onPick={pickTag}>
 				<Combobox.Input
 					id="{fieldId}-image"
@@ -463,7 +469,7 @@
 					onblur={() => (imageFocused = false)}
 				/>
 				{#if hasTagList}
-					<Combobox.Content aria-label="Image tags" footer={tagOptions.more > 0 ? moreFooter : undefined}>
+					<Combobox.Content aria-label={t('editor_image_tags')} footer={tagOptions.more > 0 ? moreFooter : undefined}>
 						{#each tagOptions.shown as tag (tag)}
 							<Combobox.Item value={tag} label={imageRepo == null ? tag : taggedRef(imageRepo, tag)}>{tag}</Combobox.Item>
 						{/each}
@@ -476,7 +482,7 @@
 		{/snippet}
 		{#if tagLookup?.state === 'loading'}
 			<!-- The live region below announces this; the line is for sighted users. -->
-			<p class="text-muted-foreground text-sm" aria-hidden="true">{TAGS_LOADING}</p>
+			<p class="text-muted-foreground text-sm" aria-hidden="true">{t('tag_loading')}</p>
 		{/if}
 		<div class="sr-only" role="status" aria-live="polite">{tagStatus}</div>
 		<ImageTagNotes {fieldId} message={tagsMessage} cut={tagsCut(tagLookup)} authFailed={tagLookup?.state === 'auth_failed'} {settingsHref} {pinLine} />
@@ -489,15 +495,15 @@
 				onConnect={connectGitHub}
 			/>
 			{#if connectError}
-				<Notice tone="error">{connectError}</Notice>
+				<Notice tone="error"><MessageText text={connectError} /></Notice>
 			{/if}
 		{/if}
 		{@render fieldNotice('image')}
 		<div class="grid gap-1.5">
-			<p class="text-sm font-medium">Paste a docker run</p>
-			<Textarea bind:value={paste} rows={3} class="field-sizing-fixed" spellcheck="false" aria-label="Paste a docker run command" />
+			<p class="text-sm font-medium">{t('editor_paste')}</p>
+			<Textarea bind:value={paste} rows={3} class="field-sizing-fixed" spellcheck="false" aria-label={t('editor_paste_label')} />
 			<div>
-				<Button type="button" variant="outline" onclick={applyPaste}>Apply paste</Button>
+				<Button type="button" variant="outline" onclick={applyPaste}>{t('editor_paste_apply')}</Button>
 			</div>
 			{#if pasteNote}
 				<div class="max-w-full min-w-0 break-words">
@@ -505,60 +511,71 @@
 				</div>
 			{/if}
 			{#if unsupported.length > 0}
-				<p class="text-muted-foreground text-sm">Not applied: {unsupported.join(', ')}</p>
+				<p class="text-muted-foreground text-sm">{t('editor_paste_ignored', { flags: unsupported.join(', ') })}</p>
 			{/if}
 		</div>
 		<div class="grid gap-1.5">
-			<p class="text-sm font-medium">Command</p>
+			<p class="text-sm font-medium">{t('editor_command')}</p>
 			{#each draft.command as row, index (index)}
 				<div class="flex items-center gap-2">
-					<Label class="sr-only" for="{fieldId}-command-{index}">Command argument {index + 1}</Label>
+					<Label class="sr-only" for="{fieldId}-command-{index}">{t('editor_command_argument', { n: index + 1 })}</Label>
 					<Input id="{fieldId}-command-{index}" name="command" bind:value={draft.command[index]} maxlength={4096} spellcheck="false" aria-invalid={invalid('command')} aria-describedby={describedBy('command')} />
-					<Button type="button" variant="outline" aria-label="Remove command argument {index + 1}" onclick={() => (draft.command = draft.command.filter((_, item) => item !== index))}>Remove</Button>
+					<Button type="button" variant="outline" aria-label={t('editor_remove_command_argument', { n: index + 1 })} onclick={() => (draft.command = draft.command.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 				</div>
 			{/each}
-			<Button type="button" variant="outline" disabled={draft.command.length >= 32} onclick={() => (draft.command = [...draft.command, ''])}>Add argument</Button>
+			<Button type="button" variant="outline" disabled={draft.command.length >= 32} onclick={() => (draft.command = [...draft.command, ''])}>{t('editor_add_argument')}</Button>
 			{@render fieldNotice('command')}
 		</div>
 		<div class="grid gap-1.5">
-			<p class="text-sm font-medium">Entrypoint</p>
+			<p class="text-sm font-medium">{t('editor_entrypoint')}</p>
 			{#each draft.entrypoint as row, index (index)}
 				<div class="flex items-center gap-2">
-					<Label class="sr-only" for="{fieldId}-entry-{index}">Entrypoint argument {index + 1}</Label>
+					<Label class="sr-only" for="{fieldId}-entry-{index}">{t('editor_entrypoint_argument', { n: index + 1 })}</Label>
 					<Input id="{fieldId}-entry-{index}" name="entrypoint" bind:value={draft.entrypoint[index]} maxlength={4096} spellcheck="false" aria-invalid={invalid('entrypoint')} aria-describedby={describedBy('entrypoint')} />
-					<Button type="button" variant="outline" aria-label="Remove entrypoint argument {index + 1}" onclick={() => (draft.entrypoint = draft.entrypoint.filter((_, item) => item !== index))}>Remove</Button>
+					<Button type="button" variant="outline" aria-label={t('editor_remove_entrypoint_argument', { n: index + 1 })} onclick={() => (draft.entrypoint = draft.entrypoint.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 				</div>
 			{/each}
-			<Button type="button" variant="outline" disabled={draft.entrypoint.length >= 32} onclick={() => (draft.entrypoint = [...draft.entrypoint, ''])}>Add argument</Button>
+			<Button type="button" variant="outline" disabled={draft.entrypoint.length >= 32} onclick={() => (draft.entrypoint = [...draft.entrypoint, ''])}>{t('editor_add_argument')}</Button>
 			{@render fieldNotice('entrypoint')}
 		</div>
 		<div class="grid gap-1.5">
-			<p class="text-sm font-medium">Ports</p>
-			<p class="text-muted-foreground text-sm">Public ports listen on all of the host's interfaces and are only allowed when the host's runner.toml sets allow_public_ports = true. Otherwise the deploy is refused.</p>
+			<p class="text-sm font-medium">{t('editor_ports')}</p>
+			<ul class="text-muted-foreground grid gap-0.5 text-sm">
+				{#each PORT_ACCESS as access (access)}
+					<li>{t(`editor_port_${access}_help`, { access: portAccessLabel(access) })}</li>
+				{/each}
+			</ul>
 			{#each draft.ports as row, index (index)}
 				<div class="flex flex-wrap items-center gap-2">
-					<Input type="hidden" name="port_public" value={row.public ? '1' : '0'} />
-					<Label class="sr-only" for="{fieldId}-port-host-{index}">Host port {index + 1}</Label>
-					<Input id="{fieldId}-port-host-{index}" name="port_host" bind:value={draft.ports[index].host} inputmode="numeric" maxlength={5} placeholder="Host" aria-invalid={invalid('ports')} aria-describedby={describedBy('ports')} />
-					<Label class="sr-only" for="{fieldId}-port-container-{index}">Container port {index + 1}</Label>
-					<Input id="{fieldId}-port-container-{index}" name="port_container" bind:value={draft.ports[index].container} inputmode="numeric" maxlength={5} placeholder="Container" aria-invalid={invalid('ports')} aria-describedby={describedBy('ports')} />
-					<Label class="flex items-center gap-2" for="{fieldId}-port-public-{index}">
-						<Checkbox id="{fieldId}-port-public-{index}" checked={row.public} aria-label="Public (all interfaces) port {index + 1}" onCheckedChange={(value) => setPortPublic(draft.ports[index], value)} />
-						Public (all interfaces)
-					</Label>
-					<Button type="button" variant="outline" aria-label="Remove port {index + 1}" onclick={() => (draft.ports = draft.ports.filter((_, item) => item !== index))}>Remove</Button>
+					<Input type="hidden" name="port_access" value={portAccess(row)} />
+					<Label class="sr-only" for="{fieldId}-port-host-{index}">{t('editor_host_port', { n: index + 1 })}</Label>
+					<Input id="{fieldId}-port-host-{index}" name="port_host" bind:value={draft.ports[index].host} inputmode="numeric" maxlength={5} placeholder={t('catalog_host')} aria-invalid={invalid('ports')} aria-describedby={describedBy('ports')} />
+					<Label class="sr-only" for="{fieldId}-port-container-{index}">{t('editor_container_port', { n: index + 1 })}</Label>
+					<Input id="{fieldId}-port-container-{index}" name="port_container" bind:value={draft.ports[index].container} inputmode="numeric" maxlength={5} placeholder={t('common_panel_container')} aria-invalid={invalid('ports')} aria-describedby={describedBy('ports')} />
+					<Label class="sr-only" for="{fieldId}-port-access-{index}">{t('editor_port_access', { n: index + 1 })}</Label>
+					<Select.Root type="single" bind:value={() => portAccess(row), (value) => setPortAccess(draft.ports[index], value)}>
+						<Select.Trigger id="{fieldId}-port-access-{index}" class="min-w-0" aria-invalid={invalid('ports') ? true : undefined} aria-describedby={describedBy('ports')}>
+							<Select.Value>{portAccessLabel(portAccess(row))}</Select.Value>
+						</Select.Trigger>
+						<Select.Content>
+							{#each PORT_ACCESS as value (value)}
+								<Select.Item {value} label={portAccessLabel(value)}>{portAccessLabel(value)}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<Button type="button" variant="outline" aria-label={t('editor_remove_port', { n: index + 1 })} onclick={() => (draft.ports = draft.ports.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 				</div>
 			{/each}
-			<Button type="button" variant="outline" disabled={draft.ports.length >= 16} onclick={() => (draft.ports = [...draft.ports, { host: '', container: '', public: false }])}>Add port</Button>
+			<Button type="button" variant="outline" disabled={draft.ports.length >= 16} onclick={() => (draft.ports = [...draft.ports, { host: '', container: '', public: false }])}>{t('editor_add_port')}</Button>
 			{@render fieldNotice('ports')}
 		</div>
 		<div class="grid gap-1.5">
-			<p class="text-sm font-medium">Environment</p>
+			<p class="text-sm font-medium">{t('editor_environment')}</p>
 			{#each draft.env as row, index (index)}
 				{@const note = envOverrideNote(overrides, row.key)}
 				{@const hints = refHints(row.value)}
 				<div class="flex flex-wrap items-center gap-2">
-					<Label class="sr-only" for="{fieldId}-env-key-{index}">Environment key {index + 1}</Label>
+					<Label class="sr-only" for="{fieldId}-env-key-{index}">{t('editor_env_key', { n: index + 1 })}</Label>
 					<Input
 						id="{fieldId}-env-key-{index}"
 						name="env_key"
@@ -569,9 +586,9 @@
 						aria-invalid={invalid('env')}
 						aria-describedby={withNote(note ? `${fieldId}-env-note-${index}` : null, 'env')}
 					/>
-					<Label class="sr-only" for="{fieldId}-env-value-{index}">Environment value {index + 1}</Label>
-					<Input id="{fieldId}-env-value-{index}" name="env_value" bind:value={draft.env[index].value} maxlength={4096} placeholder="Value" spellcheck="false" aria-invalid={invalid('env')} aria-describedby={withNote(hints.length > 0 ? `${fieldId}-env-refs-${index}` : null, 'env')} />
-					<Button type="button" variant="outline" aria-label="Remove env var {index + 1}" onclick={() => (draft.env = draft.env.filter((_, item) => item !== index))}>Remove</Button>
+					<Label class="sr-only" for="{fieldId}-env-value-{index}">{t('editor_env_value', { n: index + 1 })}</Label>
+					<Input id="{fieldId}-env-value-{index}" name="env_value" bind:value={draft.env[index].value} maxlength={4096} placeholder={t('editor_value')} spellcheck="false" aria-invalid={invalid('env')} aria-describedby={withNote(hints.length > 0 ? `${fieldId}-env-refs-${index}` : null, 'env')} />
+					<Button type="button" variant="outline" aria-label={t('editor_remove_env', { n: index + 1 })} onclick={() => (draft.env = draft.env.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 				</div>
 				{#if note}
 					{@render overrideNote(`${fieldId}-env-note-${index}`, note)}
@@ -591,7 +608,7 @@
 					</ul>
 				{/if}
 			{/each}
-			<Button type="button" variant="outline" disabled={draft.env.length >= 64} onclick={() => (draft.env = [...draft.env, { key: '', value: '' }])}>Add variable</Button>
+			<Button type="button" variant="outline" disabled={draft.env.length >= 64} onclick={() => (draft.env = [...draft.env, { key: '', value: '' }])}>{t('editor_add_variable')}</Button>
 			{@render fieldNotice('env')}
 		</div>
 		<EnvSourceFields
@@ -609,43 +626,43 @@
 			notice={fieldNotice}
 		/>
 		<div class="grid gap-1.5">
-			<p class="text-sm font-medium">Volumes</p>
+			<p class="text-sm font-medium">{t('editor_volumes')}</p>
 			{#each draft.volumes as row, index (index)}
 				<div class="flex flex-wrap items-center gap-2">
 					<Input type="hidden" name="volume_ro" value={row.readOnly ? '1' : '0'} />
-					<Label class="sr-only" for="{fieldId}-volume-name-{index}">Volume name {index + 1}</Label>
-					<Input id="{fieldId}-volume-name-{index}" name="volume_name" bind:value={draft.volumes[index].name} maxlength={48} placeholder="Name" spellcheck="false" aria-invalid={invalid('volumes')} aria-describedby={describedBy('volumes')} />
-					<Label class="sr-only" for="{fieldId}-volume-target-{index}">Volume target {index + 1}</Label>
+					<Label class="sr-only" for="{fieldId}-volume-name-{index}">{t('editor_volume_name', { n: index + 1 })}</Label>
+					<Input id="{fieldId}-volume-name-{index}" name="volume_name" bind:value={draft.volumes[index].name} maxlength={48} placeholder={t('common_name')} spellcheck="false" aria-invalid={invalid('volumes')} aria-describedby={describedBy('volumes')} />
+					<Label class="sr-only" for="{fieldId}-volume-target-{index}">{t('editor_volume_target', { n: index + 1 })}</Label>
 					<Input id="{fieldId}-volume-target-{index}" name="volume_target" bind:value={draft.volumes[index].target} maxlength={255} placeholder="/target" spellcheck="false" aria-invalid={invalid('volumes')} aria-describedby={describedBy('volumes')} />
 					<Label class="flex items-center gap-2">
-						<Checkbox checked={row.readOnly} aria-label="Read only volume {index + 1}" onCheckedChange={(value) => (draft.volumes[index].readOnly = value === true)} />
-						Read only
+						<Checkbox checked={row.readOnly} aria-label={t('editor_volume_read_only', { n: index + 1 })} onCheckedChange={(value) => (draft.volumes[index].readOnly = value === true)} />
+						{t('editor_read_only')}
 					</Label>
-					<Button type="button" variant="outline" aria-label="Remove volume {index + 1}" onclick={() => (draft.volumes = draft.volumes.filter((_, item) => item !== index))}>Remove</Button>
+					<Button type="button" variant="outline" aria-label={t('editor_remove_volume', { n: index + 1 })} onclick={() => (draft.volumes = draft.volumes.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 				</div>
 			{/each}
-			<Button type="button" variant="outline" disabled={draft.volumes.length >= 8} onclick={() => (draft.volumes = [...draft.volumes, { name: '', target: '', readOnly: false }])}>Add volume</Button>
+			<Button type="button" variant="outline" disabled={draft.volumes.length >= 8} onclick={() => (draft.volumes = [...draft.volumes, { name: '', target: '', readOnly: false }])}>{t('editor_add_volume')}</Button>
 			{@render fieldNotice('volumes')}
 		</div>
 		<div class="grid gap-1.5">
-			<p class="text-sm font-medium">Files</p>
+			<p class="text-sm font-medium">{t('editor_files')}</p>
 			{#if filesStatus === 'loading'}
-				<p class="text-muted-foreground text-sm">Loading files…</p>
+				<p class="text-muted-foreground text-sm">{t('editor_loading_files')}</p>
 			{:else if filesStatus === 'error'}
-				<Notice tone="error">{filesMessage ?? 'Files could not be loaded.'}</Notice>
+				<Notice tone="error"><MessageText text={filesMessage ?? t('editor_files_failed')} /></Notice>
 				{#if retryFiles}
-					<Button type="button" variant="outline" onclick={retryFiles}>Retry</Button>
+					<Button type="button" variant="outline" onclick={retryFiles}>{t('deploy_retry')}</Button>
 				{/if}
 			{:else if fileOptions.length === 0 && draft.files.length === 0}
-				<p class="text-muted-foreground text-sm">No files yet.</p>
+				<p class="text-muted-foreground text-sm">{t('editor_no_files')}</p>
 			{/if}
 			{#each draft.files as row, index (index)}
 				<div class="flex flex-wrap items-center gap-2">
 					<Input type="hidden" name="file_name" value={row.file} />
-					<Label class="sr-only" for="{fieldId}-file-{index}">File {index + 1}</Label>
+					<Label class="sr-only" for="{fieldId}-file-{index}">{t('editor_file', { n: index + 1 })}</Label>
 					<Select.Root type="single" bind:value={draft.files[index].file}>
 						<Select.Trigger id="{fieldId}-file-{index}" class="w-full min-w-0" aria-invalid={invalid('files') ? true : undefined} aria-describedby={describedBy('files')}>
-							<Select.Value placeholder="Choose a file">{row.file === '' ? 'Choose a file' : row.file}</Select.Value>
+							<Select.Value placeholder={t('editor_choose_file')}>{row.file === '' ? t('editor_choose_file') : row.file}</Select.Value>
 						</Select.Trigger>
 						<Select.Content class="max-w-[calc(100vw-2rem)]">
 							{#each optionsFor(row.file) as name (name)}
@@ -659,39 +676,39 @@
 							{/each}
 						</Select.Content>
 					</Select.Root>
-					<Label class="sr-only" for="{fieldId}-file-target-{index}">File target {index + 1}</Label>
+					<Label class="sr-only" for="{fieldId}-file-target-{index}">{t('editor_file_target', { n: index + 1 })}</Label>
 					<Input id="{fieldId}-file-target-{index}" name="file_target" bind:value={draft.files[index].target} maxlength={255} placeholder="/target" spellcheck="false" aria-invalid={invalid('files')} aria-describedby={describedBy('files')} />
-					<Button type="button" variant="outline" aria-label="Remove file {index + 1}" onclick={() => (draft.files = draft.files.filter((_, item) => item !== index))}>Remove</Button>
+					<Button type="button" variant="outline" aria-label={t('editor_remove_file', { n: index + 1 })} onclick={() => (draft.files = draft.files.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 				</div>
 			{/each}
-			<Button type="button" variant="outline" disabled={draft.files.length >= 16} onclick={() => (draft.files = [...draft.files, { file: '', target: '' }])}>Add file</Button>
+			<Button type="button" variant="outline" disabled={draft.files.length >= 16} onclick={() => (draft.files = [...draft.files, { file: '', target: '' }])}>{t('editor_add_file')}</Button>
 			{@render fieldNotice('files')}
 		</div>
 		{#if draft.workload === 'service'}
 			<Label class="grid gap-1.5" for="{fieldId}-restart">
-				Restart
+				{t('editor_restart')}
 				<Select.Root type="single" name="restart" bind:value={draft.restart}>
 					<Select.Trigger id="{fieldId}-restart" class="w-full min-w-0" aria-invalid={invalid('restart') ? true : undefined} aria-describedby={describedBy('restart')}>
 						<Select.Value>{draft.restart}</Select.Value>
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="unless-stopped" label="unless-stopped">unless-stopped</Select.Item>
-						<Select.Item value="on-failure" label="on-failure">on-failure</Select.Item>
-						<Select.Item value="no" label="no">no</Select.Item>
+						{#each RESTARTS as value (value)}
+							<Select.Item {value} label={value}>{value}</Select.Item>
+						{/each}
 					</Select.Content>
 				</Select.Root>
 			</Label>
 			{@render fieldNotice('restart')}
 			<Label class="grid gap-1.5" for="{fieldId}-healthy">
-				Healthy after seconds
+				{t('editor_healthy_after')}
 				<Input id="{fieldId}-healthy" name="healthy_after_sec" bind:value={draft.healthyAfter} inputmode="numeric" maxlength={3} placeholder="30" aria-invalid={invalid('healthy_after_sec')} aria-describedby={describedBy('healthy_after_sec')} />
 			</Label>
 			{@render fieldNotice('healthy_after_sec')}
-			<div class="grid gap-3" role="group" aria-label="Health check (Docker)">
-				<p class="text-sm font-medium">Health check (Docker)</p>
-				<p id="{fieldId}-health-test-hint" class="text-muted-foreground text-sm">One argument per line, starting with the command (for example redis-cli, then ping). Deploybot adds CMD. For a shell, use sh, -c, then the command. Leave the command empty to use the image default.</p>
+			<div class="grid gap-3" role="group" aria-label={t('editor_docker_check')}>
+				<p class="text-sm font-medium">{t('editor_docker_check')}</p>
+				<p id="{fieldId}-health-test-hint" class="text-muted-foreground text-sm">{t('editor_docker_check_help')}</p>
 				<Label class="grid gap-1.5" for="{fieldId}-health-test">
-					Command
+					{t('editor_command')}
 					<Textarea
 						id="{fieldId}-health-test"
 						name="health_test"
@@ -706,7 +723,7 @@
 				</Label>
 				{@render fieldNotice('healthcheck')}
 				<Label class="grid gap-1.5" for="{fieldId}-health-interval">
-					Interval seconds
+					{t('editor_interval')}
 					<Input
 						id="{fieldId}-health-interval"
 						name="health_interval"
@@ -724,7 +741,7 @@
 				</Label>
 				{@render fieldNotice('healthcheck.interval_sec')}
 				<Label class="grid gap-1.5" for="{fieldId}-health-timeout">
-					Timeout seconds
+					{t('editor_timeout')}
 					<Input
 						id="{fieldId}-health-timeout"
 						name="health_timeout"
@@ -742,7 +759,7 @@
 				</Label>
 				{@render fieldNotice('healthcheck.timeout_sec')}
 				<Label class="grid gap-1.5" for="{fieldId}-health-retries">
-					Retries
+					{t('editor_retries')}
 					<Input
 						id="{fieldId}-health-retries"
 						name="health_retries"
@@ -760,7 +777,7 @@
 				</Label>
 				{@render fieldNotice('healthcheck.retries')}
 				<Label class="grid gap-1.5" for="{fieldId}-health-start">
-					Start period seconds
+					{t('editor_start_period')}
 					<Input
 						id="{fieldId}-health-start"
 						name="health_start"
@@ -778,10 +795,10 @@
 				</Label>
 				{@render fieldNotice('healthcheck.start_period_sec')}
 			</div>
-			<div class="grid gap-3" role="group" aria-label="When health fails">
-				<p class="text-sm font-medium">When health fails</p>
+			<div class="grid gap-3" role="group" aria-label={t('editor_when_fails')}>
+				<p class="text-sm font-medium">{t('editor_when_fails')}</p>
 				<Label class="grid gap-1.5" for="{fieldId}-on-deploy-failure">
-					If a deploy fails
+					{t('editor_if_deploy_fails')}
 					<Select.Root type="single" name="health_on_deploy_failure" bind:value={draft.healthOnDeployFailure}>
 						<Select.Trigger
 							id="{fieldId}-on-deploy-failure"
@@ -789,18 +806,18 @@
 							aria-invalid={invalid('health_policy.on_deploy_failure') ? true : undefined}
 							aria-describedby={describedBy('health_policy.on_deploy_failure')}
 						>
-							<Select.Value>{DEPLOY_FAILURE_LABELS[draft.healthOnDeployFailure]}</Select.Value>
+							<Select.Value>{t(DEPLOY_FAILURE_LABELS[draft.healthOnDeployFailure])}</Select.Value>
 						</Select.Trigger>
 						<Select.Content>
-							<Select.Item value="rollback" label="Roll back">Roll back</Select.Item>
-							<Select.Item value="stop" label="Stop">Stop</Select.Item>
-							<Select.Item value="keep" label="Keep running">Keep running</Select.Item>
+							<Select.Item value="rollback" label={t('editor_roll_back')}>{t('editor_roll_back')}</Select.Item>
+							<Select.Item value="stop" label={t('editor_stop')}>{t('editor_stop')}</Select.Item>
+							<Select.Item value="keep" label={t('editor_keep')}>{t('editor_keep')}</Select.Item>
 						</Select.Content>
 					</Select.Root>
 				</Label>
 				{@render fieldNotice('health_policy.on_deploy_failure')}
 				<Label class="grid gap-1.5" for="{fieldId}-on-unhealthy">
-					If it turns unhealthy later
+					{t('editor_if_unhealthy')}
 					<Select.Root type="single" name="health_on_unhealthy" bind:value={draft.healthOnUnhealthy}>
 						<Select.Trigger
 							id="{fieldId}-on-unhealthy"
@@ -808,20 +825,20 @@
 							aria-invalid={invalid('health_policy.on_unhealthy') ? true : undefined}
 							aria-describedby={unhealthyDescribedBy()}
 						>
-							<Select.Value>{UNHEALTHY_LABELS[draft.healthOnUnhealthy]}</Select.Value>
+							<Select.Value>{t(UNHEALTHY_LABELS[draft.healthOnUnhealthy])}</Select.Value>
 						</Select.Trigger>
 						<Select.Content>
-							<Select.Item value="none" label="Do nothing">Do nothing</Select.Item>
-							<Select.Item value="restart" label="Restart">Restart</Select.Item>
-							<Select.Item value="rollback" label="Roll back">Roll back</Select.Item>
+							<Select.Item value="none" label={t('editor_nothing')}>{t('editor_nothing')}</Select.Item>
+							<Select.Item value="restart" label={t('editor_do_restart')}>{t('editor_do_restart')}</Select.Item>
+							<Select.Item value="rollback" label={t('editor_roll_back')}>{t('editor_roll_back')}</Select.Item>
 						</Select.Content>
 					</Select.Root>
 				</Label>
 				{#if draft.healthOnUnhealthy !== 'none'}
 					<p id="{fieldId}-unhealthy-hint" class="text-muted-foreground text-sm">
 						{draft.healthTest.split('\n').every((line) => line === '')
-							? "Uses the image's own HEALTHCHECK. If the image has none, the deploy fails."
-							: 'Uses the Docker health check command above.'}
+							? t('editor_uses_image_check')
+							: t('editor_uses_command_check')}
 					</p>
 				{/if}
 				{@render fieldNotice('health_policy.on_unhealthy')}
@@ -837,7 +854,7 @@
 				{/if}
 				{#if draft.healthOnUnhealthy !== 'none'}
 					<Label class="grid gap-1.5" for="{fieldId}-unhealthy-after">
-						Unhealthy for (seconds)
+						{t('editor_unhealthy_for')}
 						<Input
 							id="{fieldId}-unhealthy-after"
 							name="health_unhealthy_after_sec"
@@ -855,7 +872,7 @@
 					</Label>
 					{@render fieldNotice('health_policy.unhealthy_after_sec')}
 					<Label class="grid gap-1.5" for="{fieldId}-max-actions">
-						Max actions per hour
+						{t('editor_max_actions')}
 						<Input
 							id="{fieldId}-max-actions"
 							name="health_max_actions_per_hour"
@@ -877,16 +894,16 @@
 		{:else}
 			<Input type="hidden" name="restart" value="no" />
 			<Label class="grid gap-1.5" for="{fieldId}-timeout">
-				Timeout seconds
+				{t('editor_timeout')}
 				<Input id="{fieldId}-timeout" name="timeout_sec" bind:value={draft.timeoutSec} inputmode="numeric" maxlength={4} placeholder="600" aria-invalid={invalid('timeout_sec')} aria-describedby={describedBy('timeout_sec')} />
 			</Label>
 			{@render fieldNotice('timeout_sec')}
 		{/if}
-		<div class="grid gap-3" role="group" aria-label="Logs">
-			<p class="text-sm font-medium">Logs</p>
-			<p class="text-muted-foreground text-sm">Leave both empty and Deploybot uses {DEFAULT_LOG_SIZE_MB} MB and {DEFAULT_LOG_FILES} files.</p>
+		<div class="grid gap-3" role="group" aria-label={t('editor_logs')}>
+			<p class="text-sm font-medium">{t('editor_logs')}</p>
+			<p class="text-muted-foreground text-sm">{t('editor_logs_help', { size: DEFAULT_LOG_SIZE_MB, files: DEFAULT_LOG_FILES })}</p>
 			<Label class="grid gap-1.5" for="{fieldId}-log-size">
-				Max size per file (MB)
+				{t('editor_log_size')}
 				<Input
 					id="{fieldId}-log-size"
 					name="log_max_size_mb"
@@ -904,7 +921,7 @@
 			</Label>
 			{@render fieldNotice('logging.max_size_mb')}
 			<Label class="grid gap-1.5" for="{fieldId}-log-files">
-				Files kept
+				{t('editor_log_files')}
 				<Input
 					id="{fieldId}-log-files"
 					name="log_max_files"
@@ -923,24 +940,24 @@
 			{@render fieldNotice('logging.max_files')}
 		</div>
 		<Label class="grid gap-1.5" for="{fieldId}-user">
-			User
+			{t('editor_user')}
 			<Input id="{fieldId}-user" name="user" bind:value={draft.user} maxlength={64} autocomplete="off" spellcheck="false" aria-invalid={invalid('user')} aria-describedby={describedBy('user')} />
 		</Label>
 		{@render fieldNotice('user')}
 		<Label class="grid gap-1.5" for="{fieldId}-memory">
-			Memory MB
-			<Input id="{fieldId}-memory" name="memory_mb" bind:value={draft.memoryMb} inputmode="numeric" maxlength={5} placeholder="Suggested {SUGGESTED_MEMORY_MB}" aria-invalid={invalid('memory_mb')} aria-describedby={describedBy('memory_mb')} />
+			{t('editor_memory')}
+			<Input id="{fieldId}-memory" name="memory_mb" bind:value={draft.memoryMb} inputmode="numeric" maxlength={5} placeholder={t('editor_suggested', { value: SUGGESTED_MEMORY_MB })} aria-invalid={invalid('memory_mb')} aria-describedby={describedBy('memory_mb')} />
 		</Label>
 		{@render fieldNotice('memory_mb')}
 		{#if draft.network === 'host'}
 			<!-- api-v1 v1.50: set over MCP or the API; posted back unchanged so an edit keeps it. -->
 			<Input type="hidden" name="network" value="host" />
 			<p class="text-sm" data-image-network="host">
-				<span class="font-medium">Network:</span> host. The container shares the host's network and binds its loopback; ports are not published. A host deploys it only when its runner.toml allows this project (host_network_projects).
+				<span class="font-medium">{t('editor_network')}</span> {t('editor_network_host')}
 			</p>
 		{/if}
 		<div class="grid gap-1.5" role="group" aria-labelledby="{fieldId}-networks-label" aria-describedby={networksDescribedBy()}>
-			<p id="{fieldId}-networks-label" class="text-sm font-medium">Shared networks</p>
+			<p id="{fieldId}-networks-label" class="text-sm font-medium">{t('editor_networks')}</p>
 			<!-- The chosen names, posted as the comma-separated field the server reads. -->
 			<Input type="hidden" name="networks" value={draft.networks} />
 			{#each networkOptions as choice (choice.name)}
@@ -956,7 +973,7 @@
 					/>
 					<span class="grid min-w-0 gap-0.5">
 						<span class="font-mono break-all">{choice.name}</span>
-						<span class="text-muted-foreground text-xs break-words">{choice.open ? `Open on ${choice.where.join(', ')}` : 'Not open on any host'}</span>
+						<span class="text-muted-foreground text-xs break-words">{choice.open ? t('editor_network_open_on', { hosts: choice.where.join(t('common_list_separator')) }) : t('editor_network_not_open')}</span>
 					</span>
 				</Label>
 			{/each}
@@ -964,7 +981,7 @@
 			<p class="text-muted-foreground text-sm" aria-live="polite" data-networks-limit>{networksFull ? networksLimitText(SHARED_NETWORKS_MAX) : ''}</p>
 			{#if hostsIncomplete}
 				<div class="grid gap-1.5">
-					<Label for="{fieldId}-network-by-name">Add by name</Label>
+					<Label for="{fieldId}-network-by-name">{t('editor_add_by_name')}</Label>
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<Input
 							id="{fieldId}-network-by-name"
@@ -984,7 +1001,7 @@
 								}
 							}}
 						/>
-						<Button type="button" variant="outline" size="sm" onclick={addNetwork}>Add</Button>
+						<Button type="button" variant="outline" size="sm" onclick={addNetwork}>{t('editor_add')}</Button>
 					</div>
 					{#if networkByNameError}
 						<p id="{fieldId}-network-by-name-error" class="text-destructive text-sm break-words">{networkByNameError}</p>
@@ -993,29 +1010,29 @@
 			{/if}
 		</div>
 		<div id="{fieldId}-networks-hint" class="text-muted-foreground grid gap-1 text-sm">
-			<p class="break-words">Choose up to {SHARED_NETWORKS_MAX} shared networks. A host's administrator opens a network to a project in runner.toml.</p>
-			<p class="break-words">Other entries on the same shared network reach this one by its container name, {containerName}.</p>
+			<p class="break-words">{t('editor_networks_help', { max: SHARED_NETWORKS_MAX })}</p>
+			<p class="break-words">{t('editor_networks_name', { container: containerName })}</p>
 			{#if openNetworks.length === 0}
-				<p class="break-words">{hostsIncomplete ? 'None of the hosts read opens a shared network to this project.' : 'No host opens a shared network to this project.'}</p>
+				<p class="break-words">{hostsIncomplete ? t('editor_networks_none_read') : t('editor_networks_none')}</p>
 			{/if}
 			{#if hostsIncomplete}
-				<p class="break-words">The choices come only from the hosts that were read. Not every host could be read, so another host may open more networks; add one by name.</p>
+				<p class="break-words">{t('editor_networks_partial')}</p>
 			{/if}
 		</div>
 		{@render fieldNotice('networks')}
 		<div class="grid gap-1.5">
 			<p class="text-sm font-medium">docker run</p>
-			<pre class="bg-muted max-h-40 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap" aria-label="docker run preview">{previewLine}</pre>
+			<pre class="bg-muted max-h-40 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap" aria-label={t('editor_run_preview')}>{previewLine}</pre>
 		</div>
 		{#if message && field == null}
 			<div id="{fieldId}-error" tabindex="-1" class="max-w-full min-w-0 break-words focus-visible:ring-3 focus-visible:ring-ring">
-				<Notice tone="error">{message}</Notice>
+				<Notice tone="error"><MessageText text={message} /></Notice>
 			</div>
 		{/if}
 	</div>
 	<!-- Pinned below the scrolling fields, so Save is reachable without scrolling to the end. -->
 	<Sheet.Footer class="bg-popover flex-row flex-wrap items-center border-t">
-		<Button type="submit">{mode === 'create' ? 'Create' : 'Save'}</Button>
+		<Button type="submit">{mode === 'create' ? t('common_create') : t('common_save')}</Button>
 		{#if cancel}
 			{@render cancel()}
 		{/if}

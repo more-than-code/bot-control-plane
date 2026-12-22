@@ -74,9 +74,19 @@ const hostPolicySnippetSchema = `{
   "properties": {
     "project_id": {"type": "string", "format": "uuid"},
     "entry": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"},
-    "host_id": {"type": "string", "format": "uuid"}
+    "host_id": {"type": "string", "format": "uuid"},
+    "private_interface": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$", "description": "Optional. The host's private network interface, such as tailscale0 or wt0, as the person names it. Adds the private_interface line that opens private ports on it."}
   }
 }`
+
+var privateInterfacePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$`)
+
+// validPrivateInterface is the bot-agent rule for private_interface
+// (agent-protocol v1.34).
+func validPrivateInterface(name string) bool {
+	return privateInterfacePattern.MatchString(name) && name != "lo" &&
+		!strings.HasPrefix(name, "docker") && !strings.HasPrefix(name, "br-") && !strings.HasPrefix(name, "veth")
+}
 
 var (
 	readyCheckNames = map[string]bool{
@@ -236,7 +246,7 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		Name: "host_policy_snippet",
 		Description: noSecretRule + " Get the lines a host's root adds to /etc/bot-agent/runner.toml so the host allows this image entry: the image pattern (the entry's repository), " +
 			"the project slug, the runner.toml lines and the matching install.sh command. Show the snippet to the person: only the host's root can apply it, " +
-			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image and the project on the host's console Policy tab (console_url opens it with both staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing; several missing setup steps can go into one propose_setup instead. Needs owner or admin. Text only. Does not contact any host.",
+			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image and the project on the host's console Policy tab (console_url opens it with both staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing; several missing setup steps can go into one propose_setup instead. With private_interface (ask the person for the name, such as tailscale0), it adds the line that opens private ports on that interface, which only the root can add. Needs owner or admin. Text only. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(hostPolicySnippetSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -244,6 +254,7 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 			ProjectID string `json:"project_id"`
 			Entry     string `json:"entry"`
 			HostID    string `json:"host_id"`
+			Interface string `json:"private_interface"`
 		}
 		if err := decodeArgs(raw, &in); err != nil {
 			return badRequest(err)
@@ -256,6 +267,9 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		}
 		if err := requireUUID("host_id", in.HostID); err != nil {
 			return badRequest(err)
+		}
+		if in.Interface != "" && !validPrivateInterface(in.Interface) {
+			return badRequest(errors.New("private_interface must be a network interface name such as tailscale0: at most 15 letters, digits, dots, dashes or underscores, not lo, docker*, br-* or veth*"))
 		}
 		q := url.Values{}
 		q.Set("host_id", in.HostID)
@@ -273,6 +287,9 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		}
 		// The text is rebuilt from the two checked names.
 		toml := fmt.Sprintf("images = [%q]\nprojects = [%q]\n", body.ImagePattern, body.Project)
+		if in.Interface != "" {
+			toml += fmt.Sprintf("private_interface = %q\n", in.Interface)
+		}
 		command := fmt.Sprintf("sudo ./install.sh install --runner --project %s --image '%s'", body.Project, body.ImagePattern)
 		note := clip(publicString(body.Note), maxErrorBytes)
 		link := hostPolicyURL(api, in.HostID, false, body.ImagePattern, body.Project)
@@ -291,6 +308,9 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		if link != "" {
 			summary = "Send the person this link: on a host whose root set console_policy = true, an org owner or admin allows the image and the project on the host's Policy tab, with the change already staged: " + link + "\n" +
 				"On a host without it, the host's root applies the snippet instead.\n" + summary
+		}
+		if in.Interface != "" {
+			summary += "\nThe private_interface line is always the root's: neither the Policy tab nor install.sh adds it. The host needs bot-agent 0.2.25 or later first (an older one turns programs and images off when it reads the line); restart bot-agent after adding it."
 		}
 		return present(out, summary)
 	})
@@ -621,6 +641,16 @@ func checkStep(check, message, projectID string) string {
 			return "the host's root adds this project to host_network_projects in /etc/bot-agent/runner.toml (Deploybot never edits it); tell the person, or deploy to a host that allows it. Then run check_readiness again."
 		}
 		return fmt.Sprintf("call shared_network_snippet with project_id %s, the host_id and each network the message names, and show the person the snippet; the host's root applies it. Then run check_readiness again.", projectID)
+	case "host_policy":
+		// api-v1 v1.83: the private port gate, whose fix is the root's.
+		switch {
+		case strings.Contains(message, "does not support private ports"):
+			return "upgrade bot-agent on this host (list_hosts says whether upgrade_agent can do it), or make the port not private (update_catalog_entry). Then run check_readiness again."
+		case strings.Contains(message, "does not allow private ports"):
+			return "ask the person for the host's private network interface (such as tailscale0), call host_policy_snippet with private_interface and show the person the snippet; the host's root applies it (Deploybot never edits runner.toml). Then run check_readiness again."
+		case strings.Contains(message, "private interface"):
+			return "ask the person to bring the private network up on the host and restart bot-agent there, which reads the address again. Then run check_readiness again."
+		}
 	case "host_images":
 		return "this host's agent does not run containers: its root installs it with the container runner (install.sh install --runner) and Docker; tell the person, or deploy to another host (list_hosts)."
 	}

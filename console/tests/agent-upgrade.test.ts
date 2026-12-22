@@ -248,5 +248,5 @@ test("the bell's agent_upgrade link has a target on the host Overview (DD 9cca)"
 	const problems = readFileSync(new URL('../../api/internal/api/problems.go', import.meta.url), 'utf8');
 	assert.match(problems, /"#agent-upgrade"/, 'the API still links #agent-upgrade');
 	// The Agent row carries the id, and a scroll margin so the sticky phone header does not cover it.
-	assert.match(overview, /<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">Agent<\/dt>/);
+	assert.match(overview, /<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">\{t\('hpage_agent'\)\}<\/dt>/);
 });

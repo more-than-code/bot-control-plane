@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { enhance } from '$lib/forms';
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -137,12 +138,12 @@
 >
 	<Input type="hidden" name="org" value={orgId} />
 	<Input type="hidden" name="name" value={name} />
-	<Label for="host-file-content">Content (latest saved: {versionText(latest)})</Label>
+	<Label for="host-file-content">{t('hfile_content', { version: versionText(latest) })}</Label>
 	{#if changedTo != null && unsaved}
-		<Notice tone="info">The file changed since you opened it (now v{changedTo}). Your text is kept; Save makes it the next version.</Notice>
+		<Notice tone="info">{t('hfile_changed', { version: changedTo })}</Notice>
 	{/if}
 	{#if warned}
-		<Notice tone="info">You have unsaved changes. Save them, or follow the link again to leave without saving.</Notice>
+		<Notice tone="info">{t('hfile_leave_unsaved')}</Notice>
 	{/if}
 	<Textarea
 		id="host-file-content"
@@ -154,28 +155,28 @@
 	/>
 	<div class="flex flex-wrap items-center gap-2">
 		<Button type="submit" aria-disabled={saving || !unsaved ? 'true' : undefined} class={saving || !unsaved ? 'opacity-50' : undefined}
-			><Save class="size-4" />Save</Button
+			><Save class="size-4" />{t('common_save')}</Button
 		>
 		<Button
 			type="button"
 			variant="outline"
 			disabled={linkPresent}
 			aria-describedby={linkPresent ? linkHintId : undefined}
-			onclick={insertLink}><Link class="size-4" />Insert Deploybot link</Button
+			onclick={insertLink}><Link class="size-4" />{t('hfile_insert_link')}</Button
 		>
 	</div>
 	{#if linkPresent}
-		<p id={linkHintId} class="text-muted-foreground text-sm">The file already has a managed_url line.</p>
+		<p id={linkHintId} class="text-muted-foreground text-sm">{t('hfile_link_present')}</p>
 	{/if}
 </form>
 
 <section class="mt-4" aria-labelledby="host-file-diff-heading">
 	<h4 id="host-file-diff-heading" class="mb-2 text-sm font-medium">
-		{applied == null ? 'Changes (nothing applied yet; every line is new)' : `Changes against the applied version (v${applied})`}
+		{applied == null ? t('hfile_changes_new') : t('hfile_changes_against', { version: applied })}
 	</h4>
 	{#if applied != null && appliedContent == null}
-		<p class="text-muted-foreground text-sm">The applied version could not be read.</p>
+		<p class="text-muted-foreground text-sm">{t('hfile_applied_unreadable')}</p>
 	{:else}
-		<FileDiff before={appliedContent ?? ''} after={diffText} label="Editor text against the applied version" />
+		<FileDiff before={appliedContent ?? ''} after={diffText} label={t('hfile_editor_against')} />
 	{/if}
 </section>

@@ -4,7 +4,6 @@ import { describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import type { CatalogEntry } from '../src/lib/api-types.ts';
 import {
-	CLONE_FAILED,
 	cloneNameMessage,
 	cloneOutcome,
 	clonePortWarnings,
@@ -17,6 +16,7 @@ import { actions as projectActions } from '../src/lib/project-page.ts';
 import { entryMenuItems } from '../src/lib/row-menu.ts';
 import { imageCatalogEntry, programCatalogEntry } from './copies.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
+import en from '../src/lib/i18n/en.ts';
 
 function withVolumesAndPorts(): CatalogEntry {
 	const entry = imageCatalogEntry('web');
@@ -92,7 +92,7 @@ describe('clone a catalog entry (api-v1 v1.66)', () => {
 			message: null
 		});
 		assert.deepEqual(cloneOutcome({ catalogClone: { result: null, message: 'web-2 exists' } }), { result: null, message: 'web-2 exists' });
-		assert.deepEqual(cloneOutcome(undefined), { result: null, message: CLONE_FAILED });
+		assert.deepEqual(cloneOutcome(undefined), { result: null, message: en.clone_failed });
 	});
 
 	test('the action posts the new name to the clone route and returns the new entry', async () => {
@@ -134,8 +134,8 @@ describe('clone a catalog entry (api-v1 v1.66)', () => {
 		assert.match(dialog, /defaultCloneName\(entry\.name, taken\)/);
 		assert.match(dialog, /cloneNameMessage\(entry, trimmed, taken\)/);
 		assert.match(dialog, /clonePortWarnings\(entry\)/);
-		assert.match(dialog, /Volumes start empty:/);
-		assert.match(dialog, /Not copied: routes, permissions and health checks\./);
+		assert.match(dialog, /textParts\('clone_volumes'\)/);
+		assert.match(dialog, /t\('clone_not_copied'\)/);
 		assert.match(dialog, /name="source" value=\{entry\.name\}/);
 	});
 

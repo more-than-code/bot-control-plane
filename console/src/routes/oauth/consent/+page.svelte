@@ -3,12 +3,16 @@
 	import { enhance } from '$lib/forms';
 	import { ConsentCard, ConsentUnavailable } from '@more-than-code/product-kit-web/consent';
 	import { Input } from '@more-than-code/product-kit-web/input';
+	import { messageText, t, textParts } from '$lib/i18n';
 	import { actionUrl } from '$lib/url';
 
 	let { data, form } = $props();
 
 	let busy = $state(false);
-	const message = $derived(form?.message ?? data.message);
+	const message = $derived.by(() => {
+		const text = form?.message ?? data.message;
+		return text ? messageText(text) : null;
+	});
 	const approveAction = $derived(data.request ? actionUrl('approve', { request: data.request.id }) : '');
 	const denyAction = $derived(data.request ? actionUrl('deny', { request: data.request.id }) : '');
 	// The console's enhance stops the kit card's own submit handler, so the submit callback disables the buttons
@@ -23,13 +27,13 @@
 </script>
 
 <svelte:head>
-	<title>Allow access? · Deploybot</title>
+	<title>{t('grant_title')} · Deploybot</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-lg">
 	{#if data.request}
 		<ConsentCard
-			title="Allow access?"
+			title={t('grant_title')}
 			unverified={!data.request.client.verified}
 			returnsTo={data.request.redirect_host}
 			actsAs={data.user?.name}
@@ -39,14 +43,13 @@
 			denyAction={denyAction}
 			{attach}
 		>
-			{#snippet lead()}<strong class="text-foreground">{data.request?.client.name}</strong> wants to use Deploybot as you.{/snippet}
+			{#snippet lead()}{#each textParts('grant_lead') as part, index (index)}{#if part.name}<strong class="text-foreground">{data.request?.client.name}</strong>{:else}{part.text}{/if}{/each}{/snippet}
 			<Input type="hidden" name="request" value={data.request.id} />
 			<p class="text-sm">
-				It acts as you, with your role in each of your {data.request.projects_count} projects (as an organization admin, that includes your
-				organization's projects). It cannot change organizations, members or host access, or approve a new host.
+				{t('grant_about', { n: data.request.projects_count })}
 			</p>
 		</ConsentCard>
 	{:else}
-		<ConsentUnavailable title="This request can't be used" message={message ?? ''} homeHref="/projects" homeLabel="Back to projects" />
+		<ConsentUnavailable title={t('grant_unavailable')} message={message ?? ''} homeHref="/projects" homeLabel={t('back_to_projects')} />
 	{/if}
 </div>

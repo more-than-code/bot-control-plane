@@ -47,6 +47,10 @@ export async function resolve(specifier, context, nextResolve) {
 	if (specifier === '$app/environment') {
 		return { url: fileUrl(resolvePath(root, 'tests/stubs/app-environment.ts')), shortCircuit: true };
 	}
+	// The stub renders the kit's own FormDialog, so its import is let through.
+	if (specifier === '@more-than-code/product-kit-web/form-dialog' && !context.parentURL?.endsWith('/tests/stubs/FormDialog.svelte')) {
+		return { url: fileUrl(resolvePath(root, 'tests/stubs/form-dialog.ts')), shortCircuit: true };
+	}
 	// Vite `?raw` (the root CHANGELOG.md): the file's text as the default export.
 	if (specifier.endsWith('?raw') && (specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL?.startsWith('file:')) {
 		const abs = resolvePath(dirname(fileURLToPath(context.parentURL)), specifier.slice(0, -'?raw'.length));

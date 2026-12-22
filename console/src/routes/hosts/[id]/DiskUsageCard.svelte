@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
@@ -43,41 +45,40 @@
 
 	let checking = $state(false);
 	const offline = $derived(hostStatus !== 'online');
-	const offlineNote = 'This host is offline; Docker usage needs it online.';
 
 	const mounts = $derived(mountsByUse(disks));
 	const totals = $derived(usage ? dockerTotalRows(usage) : []);
 	const sums = $derived(usage ? dockerSums(usage) : null);
 
 	type TotalRow = (typeof totals)[number];
-	const mountColumns: Column<HostDisk>[] = [
-		{ key: 'path', label: 'Mount' },
-		{ key: 'used', label: 'Used', numeric: true },
-		{ key: 'total', label: 'Size', numeric: true },
+	const mountColumns = $derived<Column<HostDisk>[]>([
+		{ key: 'path', label: t('disk_mount') },
+		{ key: 'used', label: t('chart_used'), numeric: true },
+		{ key: 'total', label: t('disk_size'), numeric: true },
 		{ key: 'used_percent', label: '%', numeric: true },
-		{ key: 'at', label: 'As of' }
-	];
-	const totalColumns: Column<TotalRow>[] = [
-		{ key: 'label', label: 'Type' },
-		{ key: 'count', label: 'Count', numeric: true },
-		{ key: 'size', label: 'Size', numeric: true },
-		{ key: 'reclaimable', label: 'Reclaimable', numeric: true }
-	];
-	const imageColumns: Column<DockerUsageImage>[] = [
-		{ key: 'ref', label: 'Image' },
-		{ key: 'size', label: 'Size', numeric: true },
-		{ key: 'containers', label: 'Containers', numeric: true }
-	];
-	const volumeColumns: Column<DockerUsageVolume>[] = [
-		{ key: 'name', label: 'Volume' },
-		{ key: 'size', label: 'Size', numeric: true },
-		{ key: 'in_use', label: 'In use' }
-	];
-	const containerColumns: Column<DockerUsageContainer>[] = [
-		{ key: 'name', label: 'Container' },
-		{ key: 'state', label: 'State' },
-		{ key: 'size', label: 'Size', numeric: true }
-	];
+		{ key: 'at', label: t('disk_as_of') }
+	]);
+	const totalColumns = $derived<Column<TotalRow>[]>([
+		{ key: 'label', label: t('disk_type') },
+		{ key: 'count', label: t('disk_count'), numeric: true },
+		{ key: 'size', label: t('disk_size'), numeric: true },
+		{ key: 'reclaimable', label: t('disk_reclaimable'), numeric: true }
+	]);
+	const imageColumns = $derived<Column<DockerUsageImage>[]>([
+		{ key: 'ref', label: t('disk_image') },
+		{ key: 'size', label: t('disk_size'), numeric: true },
+		{ key: 'containers', label: t('disk_total_containers'), numeric: true }
+	]);
+	const volumeColumns = $derived<Column<DockerUsageVolume>[]>([
+		{ key: 'name', label: t('disk_volume') },
+		{ key: 'size', label: t('disk_size'), numeric: true },
+		{ key: 'in_use', label: t('disk_in_use') }
+	]);
+	const containerColumns = $derived<Column<DockerUsageContainer>[]>([
+		{ key: 'name', label: t('disk_container') },
+		{ key: 'state', label: t('disk_state') },
+		{ key: 'size', label: t('disk_size'), numeric: true }
+	]);
 	const tables = {
 		mounts: tableUrl('disk-usage-mounts'),
 		totals: tableUrl('docker-usage-totals'),
@@ -93,16 +94,57 @@
 {/snippet}
 
 <Card.Root class="mb-4" data-disk-usage>
-	<Card.Header>
-		<Card.Title>Disk usage</Card.Title>
-		<Card.Description>Each mount's newest sample from the last 24 hours.</Card.Description>
+	<Card.Header class="max-sm:has-data-[slot=card-action]:grid-cols-1">
+		<Card.Title>{t('disk_title')}</Card.Title>
+		<Card.Description>{t('disk_about')}</Card.Description>
+		{#if canCheck && !revoked}
+			<!-- Above the mounts it acts on; on a phone it is a row of its own under the title. -->
+			<Card.Action class="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start">
+				{#if offline}
+					<Tooltip.Provider>
+						<Tooltip.Root>
+							<Tooltip.Trigger>
+								{#snippet child({ props })}
+									<!-- aria-disabled, not disabled: it stays focusable, so the tooltip shows on keyboard focus too. -->
+									<Button
+										{...props}
+										type="button"
+										variant="outline"
+										class="w-max opacity-50"
+										aria-disabled="true"
+										aria-describedby="docker-usage-offline"
+										data-docker-offline>{t('disk_check')}</Button
+									>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>{t('disk_offline')}</Tooltip.Content>
+						</Tooltip.Root>
+					</Tooltip.Provider>
+					<span id="docker-usage-offline" class="sr-only">{t('disk_offline')}</span>
+				{:else}
+					<form
+						method="POST"
+						action={actionUrlFrom(page.url, 'dockerUsage')}
+						use:enhance={() => {
+							checking = true;
+							return async ({ update }) => {
+								await update();
+								checking = false;
+							};
+						}}
+					>
+						<Button type="submit" variant="outline" disabled={checking}>{checking ? t('disk_checking') : t('disk_check')}</Button>
+					</form>
+				{/if}
+			</Card.Action>
+		{/if}
 	</Card.Header>
 	<Card.Content class="grid min-w-0 gap-3">
 		<DataTable
 			rows={mounts}
 			columns={mountColumns}
-			label="Mounts"
-			empty="No disk data"
+			label={t('disk_mounts')}
+			empty={t('disk_no_data')}
 			rowKey={(disk) => disk.path}
 			pageSize={25}
 			bind:page={() => tables.mounts.page, (next) => (tables.mounts.page = next)}
@@ -116,72 +158,35 @@
 			{/snippet}
 		</DataTable>
 
-		{#if canCheck && !revoked && offline}
-			<Tooltip.Provider>
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<!-- aria-disabled, not disabled: it stays focusable, so the tooltip shows on keyboard focus too. -->
-							<Button
-								{...props}
-								type="button"
-								variant="outline"
-								class="w-max opacity-50"
-								aria-disabled="true"
-								aria-describedby="docker-usage-offline"
-								data-docker-offline>Check Docker usage</Button
-							>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>{offlineNote}</Tooltip.Content>
-				</Tooltip.Root>
-			</Tooltip.Provider>
-			<span id="docker-usage-offline" class="sr-only">{offlineNote}</span>
-		{:else if canCheck && !revoked}
-			<form
-				method="POST"
-				action={actionUrlFrom(page.url, 'dockerUsage')}
-				use:enhance={() => {
-					checking = true;
-					return async ({ update }) => {
-						await update();
-						checking = false;
-					};
-				}}
-			>
-				<Button type="submit" variant="outline" disabled={checking}>{checking ? 'Checking Docker usage…' : 'Check Docker usage'}</Button>
-			</form>
-		{/if}
-
 		{#if message}
-			<Notice tone="error">{message}</Notice>
+			<Notice tone="error"><MessageText text={message} /></Notice>
 		{/if}
 
 		{#if usage && sums}
 			<p class="text-sm">
-				Docker uses {formatDecimalBytes(sums.size)}, of which {formatDecimalBytes(sums.reclaimable)} can be reclaimed. Checked <LocalTime iso={usage.at} />.
+				{#each textParts('disk_summary', { size: formatDecimalBytes(sums.size), reclaimable: formatDecimalBytes(sums.reclaimable) }) as part, index (index)}{#if part.name}<LocalTime iso={usage.at} />{:else}{part.text}{/if}{/each}
 			</p>
 			<DataTable
 				rows={totals}
 				columns={totalColumns}
-				label="Docker totals"
-				empty="No Docker data."
-				rowKey={(t) => t.key}
+				label={t('disk_totals')}
+				empty={t('disk_no_docker')}
+				rowKey={(row) => row.key}
 				pageSize={25}
 				bind:page={() => tables.totals.page, (next) => (tables.totals.page = next)}
 			>
-				{#snippet cell(t, column)}
-					{#if column.key === 'label'}{t.label}
-					{:else if column.key === 'count'}<span class="font-mono">{t.count}</span>
-					{:else if column.key === 'size'}{formatDecimalBytes(t.size)}
-					{:else}{formatDecimalBytes(t.reclaimable)}{/if}
+				{#snippet cell(row, column)}
+					{#if column.key === 'label'}{row.label}
+					{:else if column.key === 'count'}<span class="font-mono">{row.count}</span>
+					{:else if column.key === 'size'}{formatDecimalBytes(row.size)}
+					{:else}{formatDecimalBytes(row.reclaimable)}{/if}
 				{/snippet}
 			</DataTable>
 			<DataTable
 				rows={usage.images}
 				columns={imageColumns}
-				label="Largest images"
-				empty="No images."
+				label={t('disk_top_images')}
+				empty={t('disk_no_images')}
 				rowKey={(im) => `${im.ref} ${im.id}`}
 				pageSize={25}
 				bind:page={() => tables.images.page, (next) => (tables.images.page = next)}
@@ -195,8 +200,8 @@
 			<DataTable
 				rows={usage.volumes}
 				columns={volumeColumns}
-				label="Largest volumes"
-				empty="No volumes."
+				label={t('disk_top_volumes')}
+				empty={t('disk_no_volumes')}
 				rowKey={(v) => v.name}
 				pageSize={25}
 				bind:page={() => tables.volumes.page, (next) => (tables.volumes.page = next)}
@@ -204,14 +209,14 @@
 				{#snippet cell(v, column)}
 					{#if column.key === 'name'}{@render cut(v.name)}
 					{:else if column.key === 'size'}{formatDecimalBytes(v.size)}
-					{:else}{v.in_use ? 'yes' : 'no'}{/if}
+					{:else}{v.in_use ? t('hpage_yes') : t('hpage_no')}{/if}
 				{/snippet}
 			</DataTable>
 			<DataTable
 				rows={usage.containers}
 				columns={containerColumns}
-				label="Largest containers"
-				empty="No containers."
+				label={t('disk_top_containers')}
+				empty={t('disk_no_containers')}
 				rowKey={(c) => c.name}
 				pageSize={25}
 				bind:page={() => tables.containers.page, (next) => (tables.containers.page = next)}
@@ -223,8 +228,7 @@
 				{/snippet}
 			</DataTable>
 			<p class="text-muted-foreground text-sm" data-reclaim-note>
-				Reclaim on the host with <code>docker image prune</code>, <code>docker builder prune</code> and <code>docker container prune</code>.
-				Check a volume before removing it: it may hold data.
+				{#each textParts('disk_reclaim') as part, index (index)}{#if part.name}<code>docker {part.name} prune</code>{:else}{part.text}{/if}{/each}
 			</p>
 		{/if}
 	</Card.Content>

@@ -1,4 +1,5 @@
 import type { Org, OrgRole, Role } from './api-types';
+import { t } from './i18n';
 
 const RANK: Record<Role, number> = { viewer: 1, admin: 2, owner: 3 };
 const ORG_RANK: Record<OrgRole, number> = { member: 1, admin: 2, owner: 3 };
@@ -44,4 +45,9 @@ export function orgRoleAtLeast(role: OrgRole | null | undefined, minimum: OrgRol
 /** Org owner or admin: manages the org's hosts, host enrolment and host access (api-v1 v1.24 item 2). */
 export function isOrgAdmin(orgs: readonly Org[], orgId: string | null | undefined): boolean {
 	return orgRoleAtLeast(orgRoleOf(orgs, orgId), 'admin');
+}
+
+/** A project or organization role's word in the page's language. Forms and the API keep the role itself. */
+export function roleName(role: Role | OrgRole): string {
+	return t(`role_${role}`);
 }

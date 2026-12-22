@@ -4,6 +4,8 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { HostAlertSettings } from '$lib/api-types';
 	import { ALERT_FIELDS, ALERT_LINK_KEYS, alertsStagedFromUrl, alertValueText, hasAlertLink } from '$lib/host-alerts';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import { toastAlertsSaved } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -20,9 +22,12 @@
 		settings,
 		canEdit,
 		loadMessage = null,
-		actionMessage = null
-	}: { settings: HostAlertSettings | null; canEdit: boolean; loadMessage?: string | null; actionMessage?: string | null } = $props();
+		actionMessage = null,
+		actionField = null
+	}: { settings: HostAlertSettings | null; canEdit: boolean; loadMessage?: string | null; actionMessage?: string | null; actionField?: string | null } = $props();
 
+	// The field a refusal is about: the form check names it, and the API's text starts with it.
+	const badField = $derived(actionField ?? ALERT_FIELDS.find((field) => actionMessage?.startsWith(field.name))?.name ?? null);
 	const ERROR_ID = 'alerts-error';
 	let saving = $state(false);
 	const linked = $derived(hasAlertLink(page.url.searchParams));
@@ -45,25 +50,25 @@
 </script>
 
 <section id="alerts" class="mt-8 grid min-w-0 gap-3" aria-labelledby="alerts-heading">
-	<h2 id="alerts-heading" class="text-lg font-semibold tracking-tight">Alerts</h2>
+	<h2 id="alerts-heading" class="text-lg font-semibold tracking-tight">{t('alert_title')}</h2>
 	<p id="alerts-help" class="text-muted-foreground text-sm">
-		Org owners and admins get a notice when this host runs low on memory or disk, or stays busy. Leave a field empty to use the default.
+		{t('alert_help')}
 	</p>
 	{#if actionMessage}
 		<div id={ERROR_ID}>
-			<Notice tone="error">{actionMessage}</Notice>
+			<Notice tone="error"><MessageText text={actionMessage} /></Notice>
 		</div>
 	{/if}
 	{#if loadMessage}
-		<Notice tone="error">{loadMessage}</Notice>
+		<Notice tone="error"><MessageText text={loadMessage} /></Notice>
 	{:else if settings && canEdit && shown}
 		{#if staged && staged.changes.length > 0}
 			<div data-alerts-staged>
-				<Notice tone="info">A link filled in this change: {staged.changes.join('; ')}. Nothing is saved until you tap Save.</Notice>
+				<Notice tone="info">{t('alert_link_change', { changes: staged.changes.join(t('alert_change_separator')) })}</Notice>
 			</div>
 		{/if}
 		{#if staged && staged.dropped > 0}
-			<Notice tone="error">{staged.dropped === 1 ? '1 value in the link was not valid and was left out.' : `${staged.dropped} values in the link were not valid and were left out.`}</Notice>
+			<Notice tone="error">{t('alert_link_dropped', { count: staged.dropped })}</Notice>
 		{/if}
 		<form
 			method="POST"
@@ -88,14 +93,14 @@
 		>
 			<div class="flex items-center gap-2">
 				<Switch id="alerts-enabled" name="alerts_enabled" value="1" bind:checked={enabled} aria-describedby="alerts-help" />
-				<Label for="alerts-enabled">Alerts</Label>
-				{#if staged?.changed.includes('alerts_enabled')}<span class="text-xs font-medium" data-alerts-changed>from the link</span>{/if}
+				<Label for="alerts-enabled">{t('alert_title')}</Label>
+				{#if staged?.changed.includes('alerts_enabled')}<span class="text-xs font-medium" data-alerts-changed>{t('alert_from_link')}</span>{/if}
 			</div>
 			{#each ALERT_FIELDS as field (field.name)}
 				<div class="grid gap-1">
 					<Label for="alerts-{field.name}">
-						{field.label} (%)
-						{#if staged?.changed.includes(field.name)}<span class="text-xs font-medium" data-alerts-changed>from the link</span>{/if}
+						{t('alert_label_percent', { label: t(field.label) })}
+						{#if staged?.changed.includes(field.name)}<span class="text-xs font-medium" data-alerts-changed>{t('alert_from_link')}</span>{/if}
 					</Label>
 					<Input
 						id="alerts-{field.name}"
@@ -105,27 +110,27 @@
 						min={field.min}
 						max={field.max}
 						step="1"
-						placeholder="Default ({field.fallback})"
+						placeholder={t('alert_default', { value: field.fallback })}
 						value={shown[field.name] ?? ''}
 						aria-describedby="alerts-{field.name}-help"
-						aria-invalid={actionMessage && (actionMessage.startsWith(field.label) || actionMessage.startsWith(field.name)) ? 'true' : undefined}
+						aria-invalid={actionMessage && badField === field.name ? 'true' : undefined}
 					/>
-					<span id="alerts-{field.name}-help" class="text-muted-foreground text-xs">{field.help}; {field.min}–{field.max}</span>
+					<span id="alerts-{field.name}-help" class="text-muted-foreground text-xs">{t('alert_help_range', { help: t(field.help), min: field.min, max: field.max })}</span>
 				</div>
 			{/each}
 			<div>
-				<Button type="submit" size="sm" disabled={saving} aria-busy={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+				<Button type="submit" size="sm" disabled={saving} aria-busy={saving}>{saving ? t('alert_saving') : t('common_save')}</Button>
 			</div>
 		</form>
 	{:else if settings}
 		{#if linked}
-			<p class="text-muted-foreground text-sm" data-alerts-link-readonly>This link proposes an alert change; an org owner or admin can apply it.</p>
+			<p class="text-muted-foreground text-sm" data-alerts-link-readonly>{t('alert_link_readonly')}</p>
 		{/if}
 		<dl class="text-sm grid grid-cols-[auto_1fr] gap-x-3 gap-y-1" data-alerts-readonly>
-			<dt class="text-muted-foreground">Alerts</dt>
-			<dd>{settings.alerts_enabled ? 'On' : 'Off'}</dd>
+			<dt class="text-muted-foreground">{t('alert_title')}</dt>
+			<dd>{settings.alerts_enabled ? t('common_on') : t('common_off')}</dd>
 			{#each ALERT_FIELDS as field (field.name)}
-				<dt class="text-muted-foreground">{field.label}</dt>
+				<dt class="text-muted-foreground">{t(field.label)}</dt>
 				<dd>{alertValueText(settings, field)}</dd>
 			{/each}
 		</dl>

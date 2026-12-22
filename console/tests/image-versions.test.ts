@@ -13,12 +13,12 @@ import {
 	splitStale,
 	versionStatus,
 	versionsReasonText,
-	VERSIONS_FAILED,
 	type ImageVersion,
 	type ImageVersionsList
 } from '../src/lib/image-versions.ts';
 import { entryMenuItems } from '../src/lib/row-menu.ts';
 import { postViaFetch } from './harness.ts';
+import en from '../src/lib/i18n/en.ts';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -131,7 +131,7 @@ describe('image versions (api-v1 v1.45)', () => {
 		const refused = await readImageVersions(deps({ type: 'failure', status: 400, data: { imageVersions: { list: null, message: 'nope' } } }), 'ghcr.io/acme/web');
 		assert.deepEqual(refused, { kind: 'state', state: { state: 'failed', message: 'nope' } });
 		const thrown = await readImageVersions(deps(new Error('net')), 'ghcr.io/acme/web');
-		assert.deepEqual(thrown, { kind: 'state', state: { state: 'failed', message: VERSIONS_FAILED } });
+		assert.deepEqual(thrown, { kind: 'state', state: { state: 'failed', message: en.version_failed } });
 		const away = await readImageVersions(deps({ type: 'redirect', status: 303, location: '/signin' }), 'ghcr.io/acme/web');
 		assert.deepEqual(away, { kind: 'redirect', path: '/signin' });
 	});

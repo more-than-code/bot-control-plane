@@ -22,6 +22,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 const oauthVerifier = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
@@ -49,7 +50,7 @@ func seedLegacyMCPSession(t *testing.T, d *DB, ctx context.Context) (uuid.UUID, 
 		}
 	}
 	at := time.Now().UTC()
-	user, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
 		Subject: "legacy-mcp-cutover",
 		Email:   "legacy-mcp-cutover@example.com",
 		Name:    "Legacy",
@@ -83,7 +84,7 @@ func assertLegacyMCPExpired(t *testing.T, d *DB, ctx context.Context, id uuid.UU
 func replayMCPCutover(t *testing.T, d *DB, ctx context.Context) {
 	t.Helper()
 	at := time.Now().UTC()
-	user, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
 		Subject: "replay-mcp-cutover",
 		Email:   "replay-mcp-cutover@example.com",
 		Name:    "Replay",
@@ -241,7 +242,7 @@ func oauthHTTPIntegration(t *testing.T, d *DB, ctx context.Context) {
 		Log:   log,
 		Now:   clock,
 	}).Handler()
-	user, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
 		Subject: "oauth-http", Email: "oauth-http@example.com", Name: "OAuth", At: now,
 	})
 	if err != nil {

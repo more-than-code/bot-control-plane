@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { enhance } from '$lib/forms';
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -100,23 +102,22 @@
 			.map((key) => ({ name: key, set: false }))
 	]);
 
-	const columns: Column<HostFileKey>[] = [
-		{ key: 'name', label: 'Key', sortable: true, searchable: true, value: (row) => row.name },
-		{ key: 'set', label: 'Value', sortable: true, searchable: false, value: (row) => (row.set ? 'set' : 'unset') },
-		{ key: 'staged', label: 'Change', searchable: false, value: (row) => staged[row.name]?.op ?? '' },
-		{ key: 'actions', label: 'Actions', srLabel: true, class: 'text-right' }
-	];
+	const columns = $derived<Column<HostFileKey>[]>([
+		{ key: 'name', label: t('editor_key'), sortable: true, searchable: true, value: (row) => row.name },
+		{ key: 'set', label: t('value_label'), sortable: true, searchable: false, value: (row) => (row.set ? t('hkey_set') : t('hkey_unset')) },
+		{ key: 'staged', label: t('policy_change'), searchable: false, value: (row) => staged[row.name]?.op ?? '' },
+		{ key: 'actions', label: t('common_actions'), srLabel: true, class: 'text-right' }
+	]);
 	const table = tableUrl('filekeys');
 	const shown = $derived(searchRows(rows, columns, table.values.q));
 </script>
 
 <p class="text-muted-foreground text-sm">
-	Values are stored encrypted and never shown. Set value, Remove and Add key are staged here; Save makes one new version, and
-	Apply puts the latest version on the host.
+	{t('hkey_about')}
 </p>
 <FilterBar
 	bind:query={() => table.values.q, (next) => (table.values.q = next)}
-	searchLabel="Search keys"
+	searchLabel={t('hkey_search')}
 	count={shown.length}
 	total={rows.length}
 	active={table.values.q !== ''}
@@ -125,9 +126,9 @@
 <DataTable
 	rows={shown}
 	{columns}
-	label="Keys of {name}"
-	empty="No keys yet. Add one."
-	emptyFiltered="No matching keys."
+	label={t('hkey_table', { name })}
+	empty={t('hkey_none')}
+	emptyFiltered={t('hkey_no_match')}
 	total={rows.length}
 	rowKey={(row) => row.name}
 	defaultSort={{ key: 'name', dir: 'asc' }}
@@ -142,23 +143,23 @@
 			<span class="font-mono">{row.name}</span>
 		{:else if column.key === 'set'}
 			{#if keys.some((item) => item.name === row.name)}
-				<StatusBadge status={row.set ? 'up' : 'unknown'} text={row.set ? 'set' : 'unset'} />
+				<StatusBadge status={row.set ? 'up' : 'unknown'} text={row.set ? t('hkey_set') : t('hkey_unset')} />
 			{:else}
-				<span class="text-muted-foreground">new</span>
+				<span class="text-muted-foreground">{t('hkey_new')}</span>
 			{/if}
 		{:else if column.key === 'staged'}
-			{#if change}<Badge variant="outline" data-staged={change.op}>{change.op === 'set' ? 'will be set' : 'will be removed'}</Badge>{/if}
+			{#if change}<Badge variant="outline" data-staged={change.op}>{change.op === 'set' ? t('hkey_will_set') : t('hkey_will_remove')}</Badge>{/if}
 		{:else}
 			<span class="inline-flex items-center gap-1">
 				{#if change}
-					<RowAction label="Undo {row.name}" icon={Undo2} onclick={() => unstage(row.name)} />
+					<RowAction label={t('hkey_undo', { name: row.name })} icon={Undo2} onclick={() => unstage(row.name)} />
 				{:else}
 					<SecretKeyDialog key={row.name} onStage={stage} />
 					<RowAction
-						label="Remove {row.name}"
+						label={t('policy_remove_row', { name: row.name })}
 						icon={Trash2}
 						destructive
-						blockedReason={keysAfter(keys, { ...staged, [row.name]: { op: 'remove' } }) === 0 ? 'A secret file keeps at least one key.' : null}
+						blockedReason={keysAfter(keys, { ...staged, [row.name]: { op: 'remove' } }) === 0 ? t('hkey_keep_one') : null}
 						onclick={() => stageRemove(row.name)}
 					/>
 				{/if}
@@ -173,20 +174,20 @@
 
 {#if count > 0}
 	<section class="grid gap-2" aria-labelledby="host-file-staged-heading">
-		<h4 id="host-file-staged-heading" class="text-sm font-medium">Staged changes</h4>
+		<h4 id="host-file-staged-heading" class="text-sm font-medium">{t('hkey_staged')}</h4>
 		<ul class="text-sm" data-staged-list>
 			{#each Object.entries(staged).sort(([a], [b]) => (a < b ? -1 : 1)) as [key, change] (key)}
-				<li><span class="font-mono">{key}</span> {change.op === 'set' ? 'will be set' : 'will be removed'}</li>
+				<li><span class="font-mono">{key}</span> {change.op === 'set' ? t('hkey_will_set') : t('hkey_will_remove')}</li>
 			{/each}
 		</ul>
 		{#if warned}
-			<Notice tone="info">You have staged changes. Save them, or follow the link again to leave without saving.</Notice>
+			<Notice tone="info">{t('hkey_leave_staged')}</Notice>
 		{/if}
 		{#if conflict}
-			<Notice tone="info">The file changed since you opened it (now {latest == null ? 'no version' : `v${latest}`}). Your staged changes are kept; Save puts them on top of it.</Notice>
+			<Notice tone="info">{t('hkey_changed', { version: latest == null ? t('hkey_no_version') : `v${latest}` })}</Notice>
 		{/if}
 		{#if message}
-			<Notice tone="error">{message}</Notice>
+			<Notice tone="error"><MessageText text={message} /></Notice>
 		{/if}
 		<form
 			method="POST"
@@ -219,9 +220,9 @@
 			<Input type="hidden" name="name" value={name} />
 			<Input type="hidden" name="base_version" value={String(latest ?? 0)} />
 			<Button type="submit" aria-disabled={saving ? 'true' : undefined} class={saving ? 'opacity-50' : undefined}
-				><Save class="size-4" />Save {count} {count === 1 ? 'change' : 'changes'}</Button
+				><Save class="size-4" />{t('hkey_save', { count })}</Button
 			>
-			<Button type="button" variant="outline" onclick={discard}>Discard</Button>
+			<Button type="button" variant="outline" onclick={discard}>{t('policy_discard')}</Button>
 		</form>
 	</section>
 {/if}

@@ -10,6 +10,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { apiCall, failureMessage } from '$lib/api';
 	import {
@@ -29,12 +30,13 @@
 		type Passkey,
 		type Prepared
 	} from '$lib/passkey';
+	import { t, textParts } from '$lib/i18n';
 	import { tableUrl } from '$lib/table-url';
 
 	let { data } = $props();
 
 	const status = $derived(data.status);
-	const unsupported = passkeyUnsupported();
+	const unsupported = $derived(passkeyUnsupported());
 
 	// The check lasts 5 minutes; the page reads the clock again every 15 seconds.
 	let now = $state(Date.now());
@@ -91,7 +93,7 @@
 		try {
 			if (!ready) ready = await prepareCheck();
 			const result = await runCheck(ready);
-			if (result.ok) return await reload('Confirmed with your passkey for 5 minutes.');
+			if (result.ok) return await reload(t('pkpage_confirmed'));
 			if (result.code === undefined) preparedCheck = ready;
 			error = result.message;
 		} catch (err) {
@@ -113,7 +115,7 @@
 			const result = await runAdd(ready);
 			if (result.ok) {
 				name = '';
-				return await reload(`Added passkey ${want}.`);
+				return await reload(t('pkpage_added_note', { name: want }));
 			}
 			if (result.code === undefined) preparedAdd = ready;
 			error = result.message;
@@ -142,15 +144,15 @@
 	function removeOne() {
 		const target = removing;
 		if (!target) return;
-		void step(() => apiCall(fetch, `${PASSKEYS_PATH}/${encodeURIComponent(target.id)}`, { method: 'DELETE' }), `Removed passkey ${target.name}.`, () => (removing = null));
+		void step(() => apiCall(fetch, `${PASSKEYS_PATH}/${encodeURIComponent(target.id)}`, { method: 'DELETE' }), t('pkpage_removed_note', { name: target.name }), () => (removing = null));
 	}
 
 	function requestRemoval() {
-		void step(() => apiCall(fetch, `${PASSKEYS_PATH}/removal`, { method: 'POST', body: {} }), 'All your passkeys will be removed in 24 hours unless you cancel.', () => (removeAll = false));
+		void step(() => apiCall(fetch, `${PASSKEYS_PATH}/removal`, { method: 'POST', body: {} }), t('pkpage_removal_note'), () => (removeAll = false));
 	}
 
 	function cancelRemoval() {
-		void step(() => apiCall(fetch, `${PASSKEYS_PATH}/removal`, { method: 'DELETE' }), 'Cancelled. Your passkeys stay.', () => {});
+		void step(() => apiCall(fetch, `${PASSKEYS_PATH}/removal`, { method: 'DELETE' }), t('pkpage_cancelled_note'), () => {});
 	}
 
 	async function signOutEverywhere() {
@@ -163,34 +165,33 @@
 		else error = result.message;
 	}
 
-	const columns: Column<Passkey>[] = [
-		{ key: 'name', label: 'Name', class: 'whitespace-normal break-words' },
-		{ key: 'added', label: 'Added' },
-		{ key: 'used', label: 'Last used' },
-		{ key: 'remove', label: 'Remove', srLabel: true }
-	];
+	const columns = $derived<Column<Passkey>[]>([
+		{ key: 'name', label: t('common_name'), class: 'whitespace-normal break-words' },
+		{ key: 'added', label: t('omember_added') },
+		{ key: 'used', label: t('app_last_used') },
+		{ key: 'remove', label: t('common_remove'), srLabel: true }
+	]);
 	const table = tableUrl('passkeys');
 </script>
 
 <svelte:head>
-	<title>Passkeys · Deploybot</title>
+	<title>{t('shell_passkeys')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Passkeys" />
+<PageHeader title={t('shell_passkeys')} />
 <div class="grid gap-4">
 	<p class="text-muted-foreground max-w-prose text-sm">
-		A passkey is this device's Face ID, fingerprint or screen lock. Deploybot asks for it before it shows a saved secret value again, and
-		before you add or remove a passkey. A check lasts 5 minutes.
+		{t('pkpage_about')}
 	</p>
 
 	{#if data.message}
-		<Notice tone="error">{data.message}</Notice>
+		<Notice tone="error"><MessageText text={data.message} /></Notice>
 	{/if}
 	{#if unsupported}
 		<Notice tone="info">{unsupported}</Notice>
 	{/if}
 	{#if error}
-		<div class="max-w-full min-w-0 break-words"><Notice tone="error">{error}</Notice></div>
+		<div class="max-w-full min-w-0 break-words"><Notice tone="error"><MessageText text={error} /></Notice></div>
 	{/if}
 	<p class={note ? 'text-sm' : 'sr-only'} role="status" aria-live="polite">{note}</p>
 
@@ -198,37 +199,58 @@
 		{#if status.removal}
 			<Notice tone="warning">
 				<div class="flex flex-wrap items-center gap-2">
-					<span>All your passkeys will be removed on <LocalTime iso={status.removal.effective_at} />. If this was not you, cancel it.</span>
-					<Button type="button" size="sm" variant="outline" disabled={busy} onclick={cancelRemoval}>Cancel removal</Button>
+					<span>{#each textParts('pkpage_removal') as part, index (index)}{#if part.name}<LocalTime iso={status.removal.effective_at} />{:else}{part.text}{/if}{/each}</span>
+					<Button type="button" size="sm" variant="outline" disabled={busy} onclick={cancelRemoval}>{t('pkpage_cancel_removal')}</Button>
 				</div>
 			</Notice>
 		{/if}
 
 		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>Your passkeys</h2></Card.Title>
+			<!-- One column on a phone: the form goes under the title and text, at full width. -->
+			<Card.Header class="max-sm:grid-cols-1!">
+				<Card.Title><h2>{t('pkpage_yours')}</h2></Card.Title>
 				<Card.Description>
 					{#if count === 0}
-						You have no passkey yet. Add one to show saved secret values again.
+						{t('pkpage_none')}
 					{:else if checked && status.checked_until}
-						Confirmed with your passkey until <LocalTime iso={status.checked_until} />.
+						{#each textParts('pkpage_confirmed_until') as part, index (index)}{#if part.name}<LocalTime iso={status.checked_until} />{:else}{part.text}{/if}{/each}
 					{:else}
-						Adding another passkey or removing one needs a passkey check first.
+						{t('pkpage_needs_check')}
 					{/if}
 				</Card.Description>
+				<Card.Action class="grid gap-3 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-stretch">
+					{#if needsCheck}
+						<div>
+							<Button type="button" disabled={busy || unsupported != null} onclick={onCheck}>{t('passkey_confirm')}</Button>
+						</div>
+					{/if}
+					<form class="grid gap-2" onsubmit={onAdd}>
+						<Label for="passkey-name">{t('pkpage_name')}</Label>
+						<div class="flex flex-wrap items-center gap-2">
+							<Input
+								id="passkey-name"
+								class="min-w-0 flex-1"
+								maxlength={PASSKEY_NAME_MAX}
+								placeholder={t('pkpage_default_name')}
+								autocomplete="off"
+								bind:value={name}
+								onchange={() => void prepare()}
+							/>
+							<Button type="submit" disabled={busy || !canAdd}>{t('passkey_add')}</Button>
+						</div>
+						{#if count >= PASSKEY_MAX}
+							<p class="text-muted-foreground text-sm">{t('pkpage_max', { max: PASSKEY_MAX })}</p>
+						{/if}
+					</form>
+				</Card.Action>
 			</Card.Header>
-			<Card.Content class="grid gap-4">
-				{#if needsCheck}
-					<div>
-						<Button type="button" disabled={busy || unsupported != null} onclick={onCheck}>Confirm with passkey</Button>
-					</div>
-				{/if}
-				{#if count > 0}
+			{#if count > 0}
+				<Card.Content>
 					<DataTable
 						rows={status.passkeys}
 						{columns}
-						label="Your passkeys"
-						empty="No passkeys."
+						label={t('pkpage_yours')}
+						empty={t('pkpage_empty')}
 						rowKey={(row) => row.id}
 						pageSize={25}
 						bind:page={() => table.page, (next) => (table.page = next)}
@@ -239,48 +261,30 @@
 							{:else if column.key === 'added'}
 								<LocalTime iso={row.created_at} />
 							{:else if column.key === 'used'}
-								{#if row.last_used_at}<LocalTime iso={row.last_used_at} />{:else}Not yet{/if}
+								{#if row.last_used_at}<LocalTime iso={row.last_used_at} />{:else}{t('pkpage_not_yet')}{/if}
 							{:else}
 								<RowAction
-									label="Remove {row.name}"
+									label={t('hsvc_remove_name', { name: row.name })}
 									icon={Trash2}
 									disabled={busy}
-									blockedReason={checked ? undefined : 'Confirm with your passkey first'}
+									blockedReason={checked ? undefined : t('pkpage_confirm_first')}
 									onclick={() => (removing = row)}
 								/>
 							{/if}
 						{/snippet}
 					</DataTable>
-				{/if}
-				<form class="grid max-w-md gap-2" onsubmit={onAdd}>
-					<Label for="passkey-name">Name for a new passkey</Label>
-					<div class="flex flex-wrap items-center gap-2">
-						<Input
-							id="passkey-name"
-							class="min-w-0 flex-1"
-							maxlength={PASSKEY_NAME_MAX}
-							placeholder="Passkey"
-							autocomplete="off"
-							bind:value={name}
-							onchange={() => void prepare()}
-						/>
-						<Button type="submit" disabled={busy || !canAdd}>Add a passkey</Button>
-					</div>
-					{#if count >= PASSKEY_MAX}
-						<p class="text-muted-foreground text-sm">You have {PASSKEY_MAX} passkeys; remove one to add another.</p>
-					{/if}
-				</form>
-			</Card.Content>
+				</Card.Content>
+			{/if}
 		</Card.Root>
 
 		<Card.Root>
 			<Card.Header>
-				<Card.Title><h2>Recent activity</h2></Card.Title>
-				<Card.Description>Passkeys added or removed and failed checks in the last 30 days.</Card.Description>
+				<Card.Title><h2>{t('pkpage_activity')}</h2></Card.Title>
+				<Card.Description>{t('pkpage_activity_about')}</Card.Description>
 			</Card.Header>
 			<Card.Content>
 				{#if status.events.length === 0}
-					<p class="text-muted-foreground text-sm">Nothing in the last 30 days.</p>
+					<p class="text-muted-foreground text-sm">{t('pkpage_activity_none')}</p>
 				{:else}
 					<ul class="grid gap-1 text-sm">
 						{#each status.events as event (event.at + event.action + event.name)}
@@ -296,16 +300,15 @@
 
 		<Card.Root>
 			<Card.Header>
-				<Card.Title><h2>If something is wrong</h2></Card.Title>
+				<Card.Title><h2>{t('pkpage_wrong')}</h2></Card.Title>
 				<Card.Description>
-					Sign out everywhere ends every console session of yours, this one included. If you lost every passkey, ask to remove them all:
-					that happens after 24 hours, and until then any of your console sessions can cancel it.
+					{t('pkpage_wrong_about')}
 				</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-wrap gap-2">
-				<Button type="button" variant="outline" disabled={busy} onclick={() => (signOutAll = true)}>Sign out everywhere</Button>
+				<Button type="button" variant="outline" disabled={busy} onclick={() => (signOutAll = true)}>{t('pkpage_sign_out')}</Button>
 				{#if count > 0 && !status.removal}
-					<Button type="button" variant="outline" disabled={busy} onclick={() => (removeAll = true)}>Remove all passkeys in 24 hours</Button>
+					<Button type="button" variant="outline" disabled={busy} onclick={() => (removeAll = true)}>{t('pkpage_remove_all')}</Button>
 				{/if}
 			</Card.Content>
 		</Card.Root>
@@ -315,12 +318,12 @@
 <AlertDialog.Root open={removing != null} onOpenChange={(open) => !open && (removing = null)}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title class="break-words">Remove passkey {removing?.name}?</AlertDialog.Title>
-			<AlertDialog.Description>That device can no longer confirm for you on Deploybot. You can add it again later.</AlertDialog.Description>
+			<AlertDialog.Title class="break-words">{t('pkpage_remove_title', { name: removing?.name ?? '' })}</AlertDialog.Title>
+			<AlertDialog.Description>{t('pkpage_remove_about')}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel type="button" disabled={busy}>Cancel</AlertDialog.Cancel>
-			<Button type="button" variant="destructive" disabled={busy} onclick={removeOne}>Remove</Button>
+			<AlertDialog.Cancel type="button" disabled={busy}>{t('common_cancel')}</AlertDialog.Cancel>
+			<Button type="button" variant="destructive" disabled={busy} onclick={removeOne}>{t('common_remove')}</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
@@ -328,15 +331,14 @@
 <AlertDialog.Root bind:open={removeAll}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>Remove all your passkeys in 24 hours?</AlertDialog.Title>
+			<AlertDialog.Title>{t('pkpage_remove_all_title')}</AlertDialog.Title>
 			<AlertDialog.Description>
-				Use this only if you lost every passkey. Each of your console sessions shows the request in the bell, and any of them can cancel it.
-				After 24 hours you can add a new passkey.
+				{t('pkpage_remove_all_about')}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel type="button" disabled={busy}>Cancel</AlertDialog.Cancel>
-			<Button type="button" variant="destructive" disabled={busy} onclick={requestRemoval}>Remove in 24 hours</Button>
+			<AlertDialog.Cancel type="button" disabled={busy}>{t('common_cancel')}</AlertDialog.Cancel>
+			<Button type="button" variant="destructive" disabled={busy} onclick={requestRemoval}>{t('pkpage_remove_all_button')}</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
@@ -344,12 +346,12 @@
 <AlertDialog.Root bind:open={signOutAll}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>Sign out everywhere?</AlertDialog.Title>
-			<AlertDialog.Description>Every console session of yours ends, this one included. Connected apps keep working; revoke them in Connected apps.</AlertDialog.Description>
+			<AlertDialog.Title>{t('pkpage_sign_out_title')}</AlertDialog.Title>
+			<AlertDialog.Description>{t('pkpage_sign_out_about')}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel type="button" disabled={busy}>Cancel</AlertDialog.Cancel>
-			<Button type="button" disabled={busy} onclick={signOutEverywhere}>Sign out everywhere</Button>
+			<AlertDialog.Cancel type="button" disabled={busy}>{t('common_cancel')}</AlertDialog.Cancel>
+			<Button type="button" disabled={busy} onclick={signOutEverywhere}>{t('pkpage_sign_out')}</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

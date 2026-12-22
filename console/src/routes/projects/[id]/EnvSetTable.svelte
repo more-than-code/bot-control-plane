@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { enhance } from '$lib/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import Eye from '@lucide/svelte/icons/eye';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -14,8 +15,8 @@
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { EnvSet, EnvSetKey } from '$lib/api-types';
-	import { COPY_FAILED_NOTE } from '$lib/copy-failure';
-	import { envKeyLink, envLinkNote, envRowActions } from '$lib/env-generate';
+	import { t } from '$lib/i18n';
+	import { envKeyLink, envLinkNote, envRowActions, type EnvKeyLink } from '$lib/env-generate';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -27,7 +28,6 @@
 	import EnvShowValueDialog from './EnvShowValueDialog.svelte';
 	import EnvValueEditor from './EnvValueEditor.svelte';
 	import {
-		MAKE_SECRET_MESSAGE,
 		editValueField,
 		envDomId,
 		envSetKeyCount,
@@ -81,15 +81,23 @@
 	// The row's trigger is gone by now (the row reloaded as secret), so the table moves focus.
 	async function afterMakeSecret(form: FormData) {
 		onAction();
-		statusNote = madeSecretNote(String(form.get('keys')));
+		say(madeSecretNote(String(form.get('keys'))));
 		await tick();
 		document.getElementById(domId('status'))?.focus();
 	}
 
-	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line.
+	// An icon-only copy shows "Copied" on the button itself; a failure goes to the status line, in place of
+	// `statusNote`, until a copy works or something else is said.
+	let copyFailed = $state(false);
+	const shownNote = $derived(copyFailed ? t('common_copy_failed') : statusNote);
+
+	function say(note: string) {
+		copyFailed = false;
+		statusNote = note;
+	}
+
 	function copyResult(copied: boolean) {
-		if (!copied) statusNote = COPY_FAILED_NOTE;
-		else if (statusNote === COPY_FAILED_NOTE) statusNote = '';
+		copyFailed = !copied;
 	}
 
 	// The key whose saved value the Show value dialog shows after a passkey check (api-v1 v1.81), or null.
@@ -134,22 +142,25 @@
 	// Collapse hides the table. It does not clear an edit in progress.
 	let panel = $state(initialEnvSetPanel());
 
-	// An agent's deep link (api-v1 v1.54: env.set, env.key, env.do) opens this set and says which row and button to
-	// use, or why the link's key or action is not available. It never presses a button and never focuses one (a
-	// stray Enter on Reveal once would use up the only reveal): focus goes to the note. Read once, when the table mounts.
-	let linkNote = $state<{ tone: 'info' | 'error'; text: string } | null>(null);
+	// An agent's deep link (api-v1 v1.54: env.set, env.key, env.do) opens this set, highlights the key's row and says
+	// there which button to use, or why the link's key or action is not available. It never presses a button and never
+	// focuses one (a stray Enter on Reveal once would use up the only reveal): focus goes to the note. Read once, when
+	// the table mounts: a reload after a save (same URL) must not pull focus back to the row.
+	let followed = $state.raw<{ link: EnvKeyLink; keys: EnvSetKey[] } | null>(null);
+	const linkNote = $derived(followed && envLinkNote(followed.link, followed.keys));
+	const linkKey = $derived(followed?.link.key ?? null);
+	// The link's row, or null when the set has no such key: the note then sits above the table.
+	const linkRow = $derived(set.keys.some((item) => item.key === linkKey) ? linkKey : null);
 	let linkFollowed = false;
-	$effect(() => {
+	// After the navigation, not in an effect: the router scrolls to the link's #env-sets anchor once the page has mounted.
+	afterNavigate(() => {
 		if (linkFollowed) return;
 		linkFollowed = true;
-		// Untracked: a reload after a save (new `set` object, same URL) must not pull focus back to the row.
-		const link = untrack(() => envKeyLink(page.url.searchParams));
-		if (!link || link.set !== untrack(() => set.name)) return;
-		untrack(() => {
-			panel = { ...panel, open: true };
-			linkNote = envLinkNote(link, set.keys);
-		});
-		// A macrotask: on a first load the router resets focus once it has started, after this effect.
+		const link = envKeyLink(page.url.searchParams);
+		if (!link || link.set !== set.name) return;
+		panel = { ...panel, open: true };
+		followed = { link, keys: set.keys };
+		// A macrotask: the router has queued its focus reset, which also goes to the anchor, just before this callback.
 		void tick().then(() =>
 			setTimeout(() => {
 				const note = document.getElementById(domId('link'));
@@ -165,12 +176,16 @@
 	const tableId = $derived(`env-table-${set.name}`);
 	// Several sets share the Settings tab, so each keeps its sort in the page, not the URL; none keeps the API's order.
 	let sort = $state<Sort>(null);
-	const ENV_COLUMNS: Column<EnvSetKey>[] = [
-		{ key: 'key', label: 'Key', value: (item) => item.key, sortable: true, class: 'whitespace-normal' },
-		{ key: 'value', label: 'Value', class: 'max-w-md whitespace-normal' },
-		{ key: 'kind', label: 'Kind', value: (item) => (item.is_secret ? 'Secret' : 'Plain'), sortable: true },
-		{ key: 'actions', label: 'Actions', srLabel: true, class: 'whitespace-normal' }
-	];
+	const columns = $derived<Column<EnvSetKey>[]>([
+		{ key: 'key', label: t('editor_key'), value: (item) => item.key, sortable: true, class: 'whitespace-normal' },
+		{ key: 'value', label: t('value_label'), class: 'max-w-md whitespace-normal' },
+		{ key: 'kind', label: t('value_kind'), value: kindText, sortable: true },
+		{ key: 'actions', label: t('common_actions'), srLabel: true, class: 'whitespace-normal' }
+	]);
+
+	function kindText(item: EnvSetKey): string {
+		return item.is_secret ? t('envset_secret') : t('envset_plain');
+	}
 
 	function domId(part: string, key = ''): string {
 		return envDomId(set.name, part, key);
@@ -221,7 +236,7 @@
 				void showRowError(item.key, refused, false);
 				return;
 			}
-			statusNote = '';
+			say('');
 			onAction();
 			return async ({ update, result }: { update: () => Promise<void>; result: { type: string; data?: unknown } }) => {
 				const input = document.getElementById(domId('value', item.key));
@@ -236,7 +251,7 @@
 					await update();
 					return;
 				}
-				statusNote = `Saved ${item.key}.`;
+				say(t('envset_saved_key', { key: item.key }));
 				// Leave edit state only once the reloaded value is there, so the old one does not flash.
 				const savedRow = formElement.closest('tr');
 				await update();
@@ -263,7 +278,7 @@
 			aria-controls={tableId}
 			onclick={() => {
 				panel = toggleEnvSet(panel);
-				statusNote = '';
+				say('');
 			}}
 		>
 			{#if panel.open}
@@ -285,23 +300,25 @@
 				{mergeError}
 				onAdded={(key) => {
 					onAction();
-					statusNote = `Added ${key}.`;
+					say(t('envset_added_key', { key }));
 					panel = { ...panel, open: true };
 				}}
 				onGenerated={showOnce}
 				onMerged={() => {
 					onAction();
-					statusNote = savedVariablesNote(set.name);
+					say(savedVariablesNote(set.name));
 					panel = { ...panel, open: true };
 				}}
 			/>
 			<ConfirmAction
 				id="delete-env-{set.name}"
 				action={deleteSetAction}
-				label="Delete"
-				triggerLabel="Delete env set {set.name}"
-				confirmLabel="Delete"
-				message="Delete env set {set.name}?"
+				label={t('catalog_delete')}
+				triggerLabel={t('envset_delete_set', { set: set.name })}
+				confirmLabel={t('catalog_delete')}
+				icon={Trash2}
+				destructive
+				message={t('envset_delete_set_confirm', { set: set.name })}
 				onSuccess={onAction}
 				closeOnFailure
 				failureFocusId="settings-error"
@@ -309,20 +326,24 @@
 			/>
 		</div>
 	</div>
-	<p id={domId('status')} role="status" tabindex="-1" class={statusNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{statusNote}</p>
-	{#if linkNote}
-		<div id={domId('link')} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring" data-env-link>
-			<Notice tone={linkNote.tone}>{linkNote.text}</Notice>
-		</div>
-	{/if}
+	<p id={domId('status')} role="status" tabindex="-1" class={shownNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{shownNote}</p>
+	{#snippet linkMessage()}
+		{#if linkNote}
+			<div id={domId('link')} tabindex="-1" class={['max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring', linkRow !== null && 'mt-1.5']} data-env-link>
+				<Notice tone={linkNote.tone}>{linkNote.text}</Notice>
+			</div>
+		{/if}
+	{/snippet}
+	{#if linkRow === null}{@render linkMessage()}{/if}
 	<!-- Below sm each key is a stacked row with a Sort button: the key, its value and kind, the actions (spec-console-phone §3.3). -->
 	<div id={tableId} class="grid gap-3" hidden={!panel.open}>
-		<DataTable rows={set.keys} columns={ENV_COLUMNS} label="{set.name} variables" empty="No keys." rowKey={(item) => item.key} bind:sort>
+		<DataTable rows={set.keys} {columns} label={t('envset_table', { set: set.name })} empty={t('envset_empty')} rowKey={(item) => item.key} activeKey={linkRow} bind:sort>
 			{#snippet cell(item, column)}
 				{@const editingRow = edit?.key === item.key}
 				{#if column.key === 'key'}
 					<!-- Wraps after an underscore (<wbr>); only a part wider than the cap breaks inside. -->
 					<span class="inline-block max-w-full font-mono break-words sm:max-w-48">{#each keyWrapParts(item.key) as part, i}{#if i > 0}<wbr />{/if}{part}{/each}</span>
+					{#if item.key === linkRow}{@render linkMessage()}{/if}
 				{:else if column.key === 'value' && editingRow}
 					<!-- Escape cancels the edit from the input or from Save and Cancel. -->
 					<div class="min-w-0" role="presentation" onkeydown={onRowKeydown(item.key)}>
@@ -339,7 +360,7 @@
 				{:else if column.key === 'value'}
 					{#if item.is_secret}
 						<span class="font-mono text-sm">
-							<span class="sr-only">secret, preview only</span>
+							<span class="sr-only">{t('envset_secret_preview')}</span>
 							<span class="select-none" aria-hidden="true">{item.preview ?? ''}</span>
 						</span>
 					{:else}
@@ -348,10 +369,10 @@
 					{/if}
 				{:else if column.key === 'kind'}
 					<div class="flex flex-wrap items-center gap-1">
-						<Badge variant="outline">{item.is_secret ? 'Secret' : 'Plain'}</Badge>
+						<Badge variant="outline">{kindText(item)}</Badge>
 						{#if item.needs_value}
 							<!-- api-v1 v1.27 item 4: a placeholder; a deploy that uses it is refused until it has a value. -->
-							<Badge id={domId('needs', item.key)} variant="secondary">Needs value</Badge>
+							<Badge id={domId('needs', item.key)} variant="secondary">{t('envset_needs_value')}</Badge>
 						{/if}
 					</div>
 				{:else if editingRow}
@@ -361,13 +382,13 @@
 							method="POST"
 							action={putAction}
 							class="flex flex-wrap items-center gap-2"
-							aria-label="Edit {item.key} in {set.name} ({item.is_secret ? 'secret' : 'plain'})"
+							aria-label={t(item.is_secret ? 'envset_edit_form_secret' : 'envset_edit_form_plain', { key: item.key, set: set.name })}
 							use:enhance={saveEdit(item)}
 						>
 							<Input type="hidden" name="set" value={set.name} />
 							<Input type="hidden" name="key" value={item.key} />
-							<Button type="submit" size="sm" aria-label="Save {item.key}">Save</Button>
-							<Button type="button" variant="outline" size="sm" aria-label="Cancel editing {item.key}" onclick={() => cancelEdit(item.key)}>Cancel</Button>
+							<Button type="submit" size="sm" aria-label={t('envset_save_key', { key: item.key })}>{t('common_save')}</Button>
+							<Button type="button" variant="outline" size="sm" aria-label={t('envset_cancel_key', { key: item.key })} onclick={() => cancelEdit(item.key)}>{t('common_cancel')}</Button>
 						</form>
 					</div>
 				{:else}
@@ -375,33 +396,34 @@
 					<div class="flex flex-wrap items-center gap-1">
 						<RowAction
 							id={domId('edit', item.key)}
-							label="Edit {item.key}"
+							label={t('envset_edit', { key: item.key })}
 							icon={Pencil}
 							describedBy={item.needs_value ? domId('needs', item.key) : undefined}
 							onclick={() => startEdit(item)}
 						/>
 						{#if rowActions.revealOnce}
-							<RowAction id={domId('reveal', item.key)} label="Reveal {item.key} once" icon={Eye} onclick={() => showOnce(item.key)} />
+							<RowAction id={domId('reveal', item.key)} label={t('envset_reveal', { key: item.key })} icon={Eye} onclick={() => showOnce(item.key)} />
 						{/if}
 						{#if rowActions.showValue}
-							<RowAction id={domId('show', item.key)} label="Show value of {item.key}" icon={KeyRound} onclick={() => (showKey = item.key)} />
+							<RowAction id={domId('show', item.key)} label={t('envset_show', { key: item.key })} icon={KeyRound} onclick={() => (showKey = item.key)} />
 						{/if}
 						{#if rowActions.regenerate && regenerateAction}
-							<RowAction id={domId('regenerate', item.key)} label="Regenerate {item.key}" icon={RotateCcw} onclick={() => (regenKey = item.key)} />
+							<RowAction id={domId('regenerate', item.key)} label={t('envset_regenerate', { key: item.key })} icon={RotateCcw} onclick={() => (regenKey = item.key)} />
 						{/if}
 						{#if !item.is_secret}
-							<CopyButton value={item.value ?? ''} label="Copy {item.key}" tip="Copy {item.key}" iconOnly onResult={copyResult} />
+							<CopyButton value={item.value ?? ''} label={t('envset_copy', { key: item.key })} tip={t('envset_copy', { key: item.key })} iconOnly onResult={copyResult} />
 						{/if}
 						{#if !item.is_secret}
 							<!-- `label` stays fixed so a key name such as DELETE_ME never makes it destructive. -->
 							<ConfirmAction
 								id={domId('make-secret', item.key)}
 								action={makeSecretAction}
-								label="Make secret"
-								rowLabel="Make {item.key} secret"
+								label={t('envset_make_secret')}
+								rowLabel={t('envset_make_secret_key', { key: item.key })}
 								icon={Lock}
-								confirmLabel="Make secret"
-								message="Make {item.key} secret? {MAKE_SECRET_MESSAGE}"
+								confirmLabel={t('envset_make_secret')}
+								destructive={false}
+								message={t('envset_make_secret_confirm', { key: item.key })}
 								messageClass="max-w-full min-w-0 break-words"
 								closeOnFailure
 								failureFocusId="settings-error"
@@ -415,10 +437,12 @@
 						<ConfirmAction
 							id={domId('delete', item.key)}
 							action={deleteAction}
-							label="Delete {item.key}"
-							rowLabel="Delete {item.key}"
-							confirmLabel="Delete"
-							message="Delete {item.key} from {set.name}?"
+							label={t('envset_delete_key', { key: item.key })}
+							rowLabel={t('envset_delete_key', { key: item.key })}
+							confirmLabel={t('catalog_delete')}
+							icon={Trash2}
+							destructive
+							message={t('envset_delete_key_confirm', { key: item.key, set: set.name })}
 							onSuccess={onAction}
 							closeOnFailure
 							failureFocusId="settings-error"

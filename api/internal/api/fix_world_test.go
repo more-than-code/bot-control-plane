@@ -20,6 +20,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // world is one memstore behind the real REST mux and the agent socket.
@@ -80,7 +81,7 @@ func newWorldLog(t *testing.T, log *slog.Logger) *world {
 
 func (w *world) user(email, name string) store.User {
 	w.t.Helper()
-	u, err := w.mem.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), w.mem, store.GoogleSignIn{
 		Subject: email, Email: email, Name: name, At: w.now,
 	})
 	if err != nil {

@@ -3,6 +3,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import type { ProjectFile } from '$lib/api-types';
 	import { restoreFocusTo } from '$lib/dialog-focus';
+	import { t } from '$lib/i18n';
 	import { formatBytes } from '$lib/format';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -37,7 +38,7 @@
 		</Dialog.Header>
 		<FileViewBody name={file.name} {content} {contentId} />
 		<div>
-			<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Close</Dialog.Close>
+			<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('run_close')}</Dialog.Close>
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

@@ -1,4 +1,5 @@
 import type { ActionResult } from '@sveltejs/kit';
+import { t } from '$lib/i18n';
 import { imageRepository } from '$lib/image-tags';
 import { sameOriginPath } from '$lib/log-view';
 
@@ -8,7 +9,6 @@ import { sameOriginPath } from '$lib/log-view';
  */
 
 export const GHCR = 'ghcr.io';
-export const VERSIONS_FAILED = 'Image versions could not be read. Close the dialog and try again.';
 export const VERSIONS_CAP = 500;
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -104,7 +104,7 @@ export function parseImageVersions(payload: unknown): ImageVersionsList | null {
 		items,
 		truncated: payload.truncated || payload.items.length > VERSIONS_CAP,
 		can_delete: payload.can_delete,
-		can_delete_reason: payload.can_delete ? null : (reason ?? 'You cannot delete image versions here.').slice(0, 300)
+		can_delete_reason: payload.can_delete ? null : (reason ?? t('version_cannot_delete')).slice(0, 300)
 	};
 }
 
@@ -118,39 +118,32 @@ export function shortDigest(digest: string): string {
 	return 'sha256:' + confirmCode(digest);
 }
 
-const WHY: Record<HoldWhy, string> = {
-	running: 'running',
-	rollback_target: 'rollback target',
-	recent_deploy: 'recent deploy'
-};
-
 /** "web on pi4 (running)", with the project name when it is not this project. */
 export function holderText(holder: VersionHolder, projectId: string): string {
 	const entry = holder.project_id === projectId ? holder.entry : `${holder.project_name} / ${holder.entry}`;
-	return `${entry} on ${holder.host_name} (${WHY[holder.why]})`;
+	return t(`version_why_${holder.why}`, { entry, host: holder.host_name });
 }
 
 /** The Status cell: In use, Stale, or Unused, with the first holder. */
 export function versionStatus(version: ImageVersion, projectId: string): string {
 	if (version.in_use.length > 0) {
-		const more = version.in_use.length > 1 ? ` and ${version.in_use.length - 1} more` : '';
-		return `In use: ${holderText(version.in_use[0], projectId)}${more}`;
+		const holder = holderText(version.in_use[0], projectId);
+		return version.in_use.length > 1 ? t('version_in_use_more', { holder, count: version.in_use.length - 1 }) : t('version_in_use', { holder });
 	}
-	return version.stale ? 'Stale' : 'Unused';
+	return version.stale ? t('version_stale') : t('version_unused');
 }
 
 /** Why a version's Delete is not offered, or null when it is. */
 export function deleteBlocked(list: ImageVersionsList, version: ImageVersion, projectId: string): string | null {
 	if (!list.can_delete) return list.can_delete_reason;
-	if (version.in_use.length > 0) return `In use: ${holderText(version.in_use[0], projectId)}`;
+	if (version.in_use.length > 0) return t('version_in_use', { holder: holderText(version.in_use[0], projectId) });
 	return null;
 }
 
 /** The delete dialog's text: every tag that goes with it, the digest, and that it cannot be undone. */
 export function deleteMessage(version: ImageVersion): string {
-	const tags = version.tags.length === 0 ? 'It has no tags.' : `Deleting this version removes all of these tags: ${version.tags.join(', ')}.`;
-	const release = version.release ? ' This version has a release tag.' : '';
-	return `Delete ${version.digest} from GitHub? ${tags}${release} This cannot be undone.`;
+	const tags = version.tags.length === 0 ? t('version_delete_no_tags') : t('version_delete_tags', { tags: version.tags.join(t('common_list_separator')) });
+	return t('version_delete_ask', { digest: version.digest, tags: version.release ? t('version_delete_release', { tags }) : tags });
 }
 
 /** Current versions first, stale ones in their own group (collapsed by default). */
@@ -180,17 +173,17 @@ export async function readImageVersions(deps: VersionsReadDeps, image: string, s
 		const result = await deps.post(deps.action, body, signal);
 		if (result.type === 'redirect') {
 			const path = sameOriginPath(result.location, deps.origin);
-			return path == null ? failed(VERSIONS_FAILED) : { kind: 'redirect', path };
+			return path == null ? failed(t('version_failed')) : { kind: 'redirect', path };
 		}
-		if (result.type === 'error') return failed(VERSIONS_FAILED);
+		if (result.type === 'error') return failed(t('version_failed'));
 		const data = (result.data as { imageVersions?: { list?: unknown; message?: unknown } } | undefined)?.imageVersions;
 		if (result.type === 'success') {
 			const list = parseImageVersions(data?.list);
-			return list ? { kind: 'state', state: { state: 'ready', list } } : failed(VERSIONS_FAILED);
+			return list ? { kind: 'state', state: { state: 'ready', list } } : failed(t('version_failed'));
 		}
-		return failed(typeof data?.message === 'string' && data.message !== '' ? data.message : VERSIONS_FAILED);
+		return failed(typeof data?.message === 'string' && data.message !== '' ? data.message : t('version_failed'));
 	} catch {
-		return failed(VERSIONS_FAILED);
+		return failed(t('version_failed'));
 	}
 }
 
@@ -198,12 +191,12 @@ export async function readImageVersions(deps: VersionsReadDeps, image: string, s
 export function versionsReasonText(reason: unknown): string {
 	switch (reason) {
 		case 'not_found':
-			return 'GitHub did not find this package, or the GitHub login cannot see it.';
+			return t('version_not_found');
 		case 'delete_refused':
-			return "GitHub refused the delete. You need admin rights on the package, and the org must allow Deploybot's GitHub app.";
+			return t('version_refused');
 		case 'timeout':
-			return 'GitHub did not answer in time. Try again.';
+			return t('version_timeout');
 		default:
-			return 'Could not reach GitHub. Try again.';
+			return t('version_unreachable');
 	}
 }

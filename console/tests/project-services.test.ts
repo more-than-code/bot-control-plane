@@ -6,7 +6,7 @@ import type { Host, ProbeView, ProcessSample, ProjectServiceRow } from '../src/l
 import RenameForm from '../src/lib/components/RenameForm.svelte';
 import { CHECKS_NEED_API, UNREAD_HEALTH_CHECKS } from '../src/lib/health-checks.ts';
 import { serviceHostReachable } from '../src/lib/host-view.ts';
-import { chosenHost, COPIES_CAPPED_NOTE, hostChoices } from '../src/lib/catalog-copies.ts';
+import { chosenHost, hostChoices } from '../src/lib/catalog-copies.ts';
 import { nextRenameOpen, servicesRenameView } from '../src/lib/project-action.ts';
 import ProcessesTab from '../src/routes/hosts/[id]/ProcessesTab.svelte';
 import { load as hostLoad } from '../src/lib/host-page.ts';
@@ -16,6 +16,7 @@ import { formatLatency, formatWhen } from '../src/lib/format.ts';
 
 import { parseHost, parseListPayload, parseProjectService, parseService, parseServicePage } from '../src/lib/shape.ts';
 import { actionUrlFrom } from '../src/lib/url.ts';
+import { t } from '../src/lib/i18n.ts';
 import { containsToken, envelope, fakeEvent, installFetch, ORG, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -303,7 +304,7 @@ describe('project services', { concurrency: false }, () => {
 			[null, 'c1', 'c2', 'c3', 'c4']
 		);
 		assert.equal(data.copies.api?.length, 5);
-		assert.equal(data.copiesMessage, COPIES_CAPPED_NOTE);
+		assert.deepEqual([data.copiesMessage, data.copiesCapped], [null, true]);
 		setPageUrl(url);
 		const html = decode(render(ProjectPage, { props: { data: data as never, form: null } }).body);
 		assert.match(html, /role="status"[^>]*>(?:(?!<\/div>)[\s\S])*Some running copies could not be listed\./);
@@ -441,7 +442,7 @@ describe('project services', { concurrency: false }, () => {
 		const capped = await loadWith((call) =>
 			envelope({ items: [projectItem({ id: `00000000-0000-4000-8500-00000000000${call.url.searchParams.get('cursor')?.length ?? 0}` })], total: 9, next_cursor: `${call.url.searchParams.get('cursor') ?? ''}x`, prev_cursor: null })
 		);
-		assert.equal(capped.copiesMessage, COPIES_CAPPED_NOTE);
+		assert.deepEqual([capped.copiesMessage, capped.copiesCapped], [null, true]);
 		assert.equal(capped.copiesComplete, false);
 		const cappedHtml = decode(render(ProjectPage, { props: { data: capped as never, form: null } }).body);
 		assert.equal(cappedHtml.includes('Some running copies could not be listed.'), true);
@@ -618,131 +619,7 @@ describe('project services', { concurrency: false }, () => {
 		assert.equal(containsToken(probe), false);
 	});
 
-	test('host tab=services redirects to the first session project with deploy access, or stays', async () => {
-		const ownerCalls = installFetch((call) => {
-			if (call.url.pathname === `/v1/hosts/${HOST_ID}`) return envelope(HOST);
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}/hosts`) return envelope({ items: [HOST], next_cursor: null });
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		await assert.rejects(
-			async () => {
-				await hostLoad(
-					fakeEvent({
-						url: `http://console.example/hosts/${HOST_ID}?tab=services&range=7d`,
-						session: TOKEN,
-						user: USER,
-						projects: [PROJECT, OTHER],
-						params: { id: HOST_ID }
-					}).event as never
-				);
-			},
-			(err: unknown) =>
-				isRedirect(err) &&
-				err.status === 303 &&
-				err.location === `/projects/${PROJECT.id}?tab=catalog&catalog.host=${HOST_ID}`
-		);
-		assert.deepEqual(
-			ownerCalls.filter((call) => call.url.pathname.includes('/projects/')).map((call) => call.url.pathname),
-			[`/v1/projects/${PROJECT.id}/hosts`]
-		);
-
-		const THIRD_ID = '00000000-0000-4000-8000-000000000097';
-		const THIRD = { ...PROJECT, id: THIRD_ID, name: 'Third', slug: 'third', role: 'viewer' as const };
-		const shareCalls = installFetch((call) => {
-			if (call.url.pathname === `/v1/hosts/${HOST_ID}`) return envelope(HOST);
-			if (call.url.pathname === `/v1/projects/${OTHER_ID}/hosts`) return envelope({ items: [], next_cursor: 'more' });
-			if (call.url.pathname === `/v1/projects/${SECOND_ID}/hosts`) return envelope({ items: [HOST], next_cursor: 'more' });
-			if (call.url.pathname === `/v1/projects/${THIRD_ID}/hosts`) return envelope({ items: [HOST], next_cursor: null });
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		await assert.rejects(
-			async () => {
-				await hostLoad(
-					fakeEvent({
-						url: `http://console.example/hosts/${HOST_ID}?tab=services`,
-						session: TOKEN,
-						user: USER,
-						projects: [OTHER, SECOND, THIRD],
-						params: { id: HOST_ID }
-					}).event as never
-				);
-			},
-			(err: unknown) =>
-				isRedirect(err) &&
-				err.status === 303 &&
-				err.location === `/projects/${SECOND_ID}?tab=catalog&catalog.host=${HOST_ID}`
-		);
-		const shareLists = shareCalls.filter((call) => call.url.pathname.endsWith('/hosts') && call.url.pathname.includes('/projects/'));
-		assert.deepEqual(
-			shareLists.map((call) => call.url.pathname),
-			[`/v1/projects/${OTHER_ID}/hosts`, `/v1/projects/${SECOND_ID}/hosts`]
-		);
-		for (const call of shareLists) {
-			assert.equal(call.url.searchParams.get('limit'), '200');
-			assert.equal(call.url.searchParams.has('cursor'), false);
-		}
-		assert.equal(shareCalls.some((call) => call.url.pathname.includes(THIRD_ID)), false);
-
-		const neitherCalls = installFetch((call) => {
-			if (call.url.pathname === `/v1/hosts/${HOST_ID}`) return envelope(HOST);
-			if (call.url.pathname === `/v1/projects/${OTHER_ID}/hosts`) return envelope({ items: [], next_cursor: null });
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope(PROJECT);
-			if (call.url.pathname.endsWith('/metrics')) return envelope(null, 503, 'unavailable', 'down');
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		const neither = pageData(
-			await hostLoad(
-				fakeEvent({
-					url: `http://console.example/hosts/${HOST_ID}?tab=services`,
-					session: TOKEN,
-					user: USER,
-					projects: [OTHER],
-					params: { id: HOST_ID }
-				}).event as never
-			)
-		);
-		assert.equal(neither.tab, 'overview');
-		assert.equal(neither.message, null);
-		assert.equal(neitherCalls.some((call) => call.url.pathname.endsWith('/services')), false);
-
-		const scans = Array.from({ length: 21 }, (_, index) => {
-			const n = index + 1;
-			const id = `00000000-0000-4000-8100-${n.toString(16).padStart(12, '0')}`;
-			return { ...PROJECT, id, name: `Scan ${n}`, slug: `scan-${n}`, role: 'viewer' as const };
-		});
-		const capCalls = installFetch((call) => {
-			if (call.url.pathname === `/v1/hosts/${HOST_ID}`) return envelope(HOST);
-			if (call.url.pathname.endsWith('/hosts')) return envelope({ items: [], next_cursor: 'more' });
-			if (call.url.pathname === `/v1/projects/${PROJECT.id}`) return envelope(PROJECT);
-			if (call.url.pathname.endsWith('/metrics')) return envelope(null, 503, 'unavailable', 'down');
-			return envelope(null, 500, 'error', 'unexpected');
-		});
-		const capped = pageData(
-			await hostLoad(
-				fakeEvent({
-					url: `http://console.example/hosts/${HOST_ID}?tab=services`,
-					session: TOKEN,
-					user: USER,
-					projects: scans,
-					params: { id: HOST_ID }
-				}).event as never
-			)
-		);
-		assert.equal(capped.tab, 'overview');
-		assert.equal(capped.message, null);
-		const scanned = capCalls.filter((call) => /\/v1\/projects\/[^/]+\/hosts$/.test(call.url.pathname));
-		assert.equal(scanned.length, 20);
-		assert.equal(
-			scanned.some((call) => call.url.pathname.includes(scans[20]?.id ?? 'missing')),
-			false
-		);
-		assert.equal(
-			scanned.every((call) => call.url.searchParams.get('limit') === '200' && !call.url.searchParams.has('cursor')),
-			true
-		);
-	});
-
-	test('a process links to the catalog copy only when the caller is a member', async () => {
+	test('a process links to the catalog copy when the caller is a member, else to the host Services tab', async () => {
 		const DISCOVERED_ID = '00000000-0000-4000-8000-0000000000dd';
 		const serviceBody = {
 			items: [
@@ -797,14 +674,14 @@ describe('project services', { concurrency: false }, () => {
 			member.data.serviceLinks[SERVICE_ID]?.href,
 			`/projects/${PROJECT.id}?tab=catalog&catalog.host=${HOST_ID}&catalog.q=api`
 		);
-		// A discovered service has no row on that tab, so it is not a link.
+		// A discovered service has no row on that tab, so it links to this host's Services tab.
 		assert.equal(member.data.serviceLinks[DISCOVERED_ID]?.label, 'nginx');
-		assert.equal(member.data.serviceLinks[DISCOVERED_ID]?.href, null);
+		assert.equal(member.data.serviceLinks[DISCOVERED_ID]?.href, '?tab=services&services.q=nginx');
 		assert.equal(member.data.message, null);
 
 		const stranger = await loadProcesses([OTHER]);
 		assert.equal(stranger.data.serviceLinks[SERVICE_ID]?.label, 'API');
-		assert.equal(stranger.data.serviceLinks[SERVICE_ID]?.href, null);
+		assert.equal(stranger.data.serviceLinks[SERVICE_ID]?.href, '?tab=services&services.q=API');
 
 		const denied = installFetch((call) => {
 			if (call.url.pathname === `/v1/hosts/${HOST_ID}`) return envelope(HOST);

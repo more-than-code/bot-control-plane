@@ -13,6 +13,8 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -75,6 +77,7 @@ type Service struct {
 	limits    map[string]*ratelimit.Limiter // by rule Kind
 	mcpSecret []byte
 	lastSweep time.Time
+	accounts  *account.Service
 }
 
 type oauthState struct {
@@ -107,8 +110,25 @@ func New(st store.Store, cfg config.Config, now func() time.Time) *Service {
 		polls:  map[string]pollRec{},
 	}
 	s.limits = newLimiters(s.now, 0)
+	if st != nil {
+		accounts, err := account.New(account.Options{Store: st, Audit: audit.Writer{Store: st, Now: s.now}, Now: s.now})
+		if err != nil {
+			panic(err) // only for a nil store
+		}
+		s.accounts = accounts
+	}
 	return s
 }
+
+// SetAccounts replaces the account service New made, which has no mail, with
+// one that has. Call it before serving.
+func (s *Service) SetAccounts(a *account.Service) { s.accounts = a }
+
+// Accounts is the account service: email sign-in and the Google link.
+func (s *Service) Accounts() *account.Service { return s.accounts }
+
+// GoogleOn reports whether Google sign-in is configured (api-v1 v1.84).
+func (s *Service) GoogleOn() bool { return s.cfg.GoogleClientID != "" }
 
 // SetHTTPClient sets the client used for discovery and token exchange.
 func (s *Service) SetHTTPClient(c *http.Client) {
@@ -168,6 +188,9 @@ func (s *Service) oauthConf(p *oidc.Provider, redirectURI string) *oauth2.Config
 // StartGoogle begins an authorization-code flow when redirectURI is allowlisted.
 // The in-memory state map is capped at 10 000 entries. A full map returns ErrUnavailable.
 func (s *Service) StartGoogle(ctx context.Context, redirectURI string) (GoogleStart, error) {
+	if !s.GoogleOn() {
+		return GoogleStart{}, ErrUnavailable
+	}
 	if !s.cfg.RedirectAllowed(redirectURI) {
 		return GoogleStart{}, ErrRedirect
 	}
@@ -373,17 +396,26 @@ func (s *Service) FinishGoogle(ctx context.Context, code, state, redirectURI str
 	if email == "" || !claims.EmailVerified {
 		return SessionIssue{}, ErrUnverified
 	}
-	at := s.now()
-	user, err := s.st.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := s.accounts.Google(ctx, store.GoogleSignIn{
 		Subject:   claims.Sub,
 		Email:     email,
 		Name:      claims.Name,
 		AvatarURL: claims.Picture,
-		At:        at,
+		At:        s.now(),
 	})
 	if err != nil {
 		return SessionIssue{}, err
 	}
+	return s.OpenConsoleSession(ctx, user)
+}
+
+// OpenConsoleSession issues a console session for a user a sign-in just
+// proved. A disabled user is store.ErrUnauthorized.
+func (s *Service) OpenConsoleSession(ctx context.Context, user store.User) (SessionIssue, error) {
+	if user.DisabledAt != nil {
+		return SessionIssue{}, store.ErrUnauthorized
+	}
+	at := s.now()
 	plain, hash, err := secret.NewToken()
 	if err != nil {
 		return SessionIssue{}, err

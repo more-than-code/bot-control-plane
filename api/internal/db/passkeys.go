@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -237,34 +236,7 @@ DELETE FROM app.passkey_removals WHERE user_id = $1::uuid AND effective_at <= $2
 
 func (d *DB) ListPasskeyAudit(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]store.AuditEntry, error) {
 	// The LIKE matches the partial index audit_log_passkey_actor_idx.
-	rows, err := d.pool.Query(ctx, `
-SELECT id, at, via, action, decision, error_code, detail
-FROM app.audit_log
-WHERE actor_user_id = $1::uuid AND action LIKE 'passkey.%' AND at >= $2
-ORDER BY at DESC, id DESC
-LIMIT $3`, userID.String(), since, pageLimit(limit))
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	defer rows.Close()
-	out := []store.AuditEntry{}
-	for rows.Next() {
-		var e store.AuditEntry
-		var id int64
-		var detail []byte
-		if err := rows.Scan(&id, &e.At, &e.Via, &e.Action, &e.Decision, &e.ErrorCode, &detail); err != nil {
-			return nil, mapErr(err)
-		}
-		e.ID = strconv.FormatInt(id, 10)
-		actor := userID
-		e.ActorUserID = &actor
-		if detail == nil {
-			detail = []byte(`{}`)
-		}
-		e.Detail = detail
-		out = append(out, e)
-	}
-	return out, mapErr(rows.Err())
+	return d.listActorAudit(ctx, `action LIKE 'passkey.%'`, userID, since, limit)
 }
 
 func (d *DB) DeleteConsoleSessions(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {

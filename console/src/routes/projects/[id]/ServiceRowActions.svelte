@@ -2,9 +2,10 @@
 	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
 	import type { CatalogRunKind, CatalogRunState } from '$lib/project-action';
+	import { t } from '$lib/i18n';
 	import { RUN_FORM_ACTION } from '$lib/run-actions';
-	import { CHECKING_NOTE, restartNote, startNote, stateTip, type ServiceControls } from '$lib/service-actions';
-	import { actionUrlFrom } from '$lib/url';
+	import { restartNote, startNote, stateTip, type ServiceControls } from '$lib/service-actions';
+	import { catalogActionUrl, type RowProject } from '$lib/url';
 	import CatalogRunDialog from './CatalogRunDialog.svelte';
 	import LogsDrawer from './LogsDrawer.svelte';
 
@@ -13,6 +14,7 @@
 		hostId,
 		hostName,
 		serviceId = null,
+		project = null,
 		runResult = null,
 		startOnly = false,
 		logsOpen = false,
@@ -29,6 +31,8 @@
 		hostName: string;
 		/** The copy's service row. Null for a not-running item, which has no row yet. */
 		serviceId?: string | null;
+		/** The row's project, on a page that is not that project's own (the host's Services tab). */
+		project?: RowProject | null;
 		/** The last start, stop, or restart result on this page. Shown only on its own row. Logs open in a drawer. */
 		runResult?: CatalogRunState | null;
 		/** A program that never ran: Start only, since there are no logs yet. */
@@ -75,7 +79,7 @@
      runs, the whole group (extra too) is disabled. -->
 <fieldset disabled={busy} class={className || 'm-0 flex flex-nowrap items-center gap-0.5 border-0 p-0 whitespace-nowrap'}>
 	{#if controls === 'checking'}
-		<span class="text-muted-foreground col-span-3 text-sm whitespace-nowrap max-sm:hidden" data-row-checking>{CHECKING_NOTE}</span>
+		<span class="text-muted-foreground col-span-3 text-sm whitespace-nowrap max-sm:hidden" data-row-checking>{t('copy_checking')}</span>
 	{:else}
 		<span class="max-sm:hidden" data-slot-state>
 			{#if live && (live.stateAction || live.blockedReason)}
@@ -86,7 +90,8 @@
 					{hostId}
 					{hostName}
 					{serviceId}
-					action={actionUrlFrom(page.url, RUN_FORM_ACTION[live.stateAction ?? 'run'])}
+					{project}
+					action={catalogActionUrl(page.url, RUN_FORM_ACTION[live.stateAction ?? 'run'], project)}
 					result={resultFor(['run', 'stop'])}
 					entryKind={live.entryKind}
 					tip={stateTip(live)}
@@ -108,7 +113,8 @@
 					{hostId}
 					{hostName}
 					{serviceId}
-					action={actionUrlFrom(page.url, RUN_FORM_ACTION.restart)}
+					{project}
+					action={catalogActionUrl(page.url, RUN_FORM_ACTION.restart, project)}
 					result={resultFor(['restart'])}
 					entryKind={live.entryKind}
 					tip={restartNote(live) ?? undefined}
@@ -129,7 +135,7 @@
 					entryKind={live.entryKind}
 					{hostId}
 					{hostName}
-					action={actionUrlFrom(page.url, RUN_FORM_ACTION.logs)}
+					action={catalogActionUrl(page.url, RUN_FORM_ACTION.logs, project)}
 					tip={logsTip}
 					initialOpen={logsOpen}
 					openRequest={logsRequest}

@@ -13,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
 
@@ -161,7 +162,7 @@ func TestValueRequestGenerateMigration(t *testing.T) {
 func memVRProject(t *testing.T, mem *memstore.Mem, at time.Time) (uuid.UUID, uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
-	owner, err := mem.UpsertGoogleUser(ctx, store.GoogleSignIn{Subject: "vrgen-mem", Email: "vrgen-mem@example.com", Name: "vrgen-mem", At: at})
+	owner, err := testuser.Google(ctx, mem, store.GoogleSignIn{Subject: "vrgen-mem", Email: "vrgen-mem@example.com", Name: "vrgen-mem", At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

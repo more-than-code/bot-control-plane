@@ -1,4 +1,5 @@
 import type { EnvSetKey } from '$lib/api-types';
+import { messageText, t } from '$lib/i18n';
 
 /** Open state for one env set. Collapse only flips `open`, so an edit in progress stays. */
 
@@ -11,7 +12,7 @@ export function initialEnvSetPanel(): EnvSetPanel {
 }
 
 export function envSetKeyCount(count: number): string {
-	return count === 1 ? '1 key' : `${count} keys`;
+	return t('envset_keys', { count });
 }
 
 export function toggleEnvSet(panel: EnvSetPanel): EnvSetPanel {
@@ -32,7 +33,10 @@ export function keyWrapParts(key: string): string[] {
 	return key.match(/[^_]*_|[^_]+/g) ?? [];
 }
 
-export const RETYPE_VALUE = 'Paste the value again.';
+/** "{message} Paste the value again.": a secret is not kept after a failure. */
+export function retypeText(message: string): string {
+	return t('envset_retype', { message: messageText(message) });
+}
 
 /**
  * The one row in edit state (Edit on another row replaces it), its error, and whether the
@@ -48,7 +52,7 @@ export function rowEditFailed(edit: RowEdit, key: string, message: string, retyp
 
 export function rowEditErrorText(edit: RowEdit): string {
 	if (!edit || edit.error === '') return '';
-	return edit.retype ? `${edit.error} ${RETYPE_VALUE}` : edit.error;
+	return edit.retype ? retypeText(edit.error) : edit.error;
 }
 
 /** The inline input's start. A plain key starts with its value; a secret starts empty with the preview as placeholder. */
@@ -57,11 +61,9 @@ export function editValueField(item: EnvSetKey): { value: string; placeholder: s
 	return { value: item.value ?? '', placeholder: '' };
 }
 
-export const EMPTY_SECRET_MESSAGE = 'Enter a new value, or Cancel to keep the current one.';
-
 /** An inline save of a secret with an empty input is refused locally; a plain key may be saved empty. */
 export function secretEditRefusal(item: EnvSetKey, value: string): string | null {
-	return item.is_secret && value === '' ? EMPTY_SECRET_MESSAGE : null;
+	return item.is_secret && value === '' ? t('envset_empty_secret') : null;
 }
 
 /** Escape anywhere in the editing row cancels the edit. */
@@ -94,21 +96,18 @@ export function failureMessage(result: { type: string; data?: unknown }): string
 		const message = (data as { message: string }).message;
 		if (message !== '') return message;
 	}
-	return 'The value could not be saved.';
+	return t('envset_not_saved');
 }
 
-export const MAKE_SECRET_MESSAGE =
-	"This value will be encrypted and hidden. This can't be undone; to make a key plain again, delete it and add it again.";
-
 export function madeSecretNote(key: string): string {
-	return `Made ${key} secret.`;
+	return t('envset_made_secret', { key });
 }
 
 /** The Env sets card's status line, outside the dialog and any one set panel. */
 export const ENV_SET_STATUS_ID = 'env-set-status';
 
 export function savedEnvSetNote(name: string): string {
-	return `Saved env set ${name}.`;
+	return t('envset_saved_set', { set: name });
 }
 
 export type EnvSetSaveEffects = {
@@ -156,5 +155,5 @@ export async function settleEnvSetSave(
 
 /** The set's status line after Add variables (api-v1 v1.19 merge). */
 export function savedVariablesNote(name: string): string {
-	return `Saved variables in ${name}.`;
+	return t('envset_saved_variables', { set: name });
 }

@@ -1,8 +1,12 @@
 <script lang="ts">
+	import ShieldOff from '@lucide/svelte/icons/shield-off';
+	import Ban from '@lucide/svelte/icons/ban';
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
 	import type { Snippet } from 'svelte';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import { page } from '$app/state';
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -47,12 +51,12 @@
 	} = $props();
 
 	const columns = $derived<Column<Host>[]>([
-		{ key: 'name', label: 'Name', class: 'whitespace-normal break-words' },
-		{ key: 'access', label: 'Access' },
-		{ key: 'status', label: 'Status' },
-		{ key: 'seen', label: 'Last seen' },
-		{ key: 'version', label: 'Version' },
-		...(canAdmin || canOrgAdmin ? [{ key: 'actions', label: 'Actions', srLabel: true }] : [])
+		{ key: 'name', label: t('common_name'), class: 'whitespace-normal break-words' },
+		{ key: 'access', label: t('phost_access') },
+		{ key: 'status', label: t('common_status') },
+		{ key: 'seen', label: t('host_last_seen') },
+		{ key: 'version', label: t('host_version') },
+		...(canAdmin || canOrgAdmin ? [{ key: 'actions', label: t('common_actions'), srLabel: true }] : [])
 	]);
 	const conflictHost = $derived(
 		accessFailure?.accessConflict ? (hosts.find((host) => host.id === accessFailure.accessConflict?.hostId) ?? null) : null
@@ -64,19 +68,21 @@
 </script>
 
 {#if message}
-	<Notice tone="error">{message}</Notice>
+	<Notice tone="error"><MessageText text={message} /></Notice>
 {/if}
 {#if accessFailure}
 	<div id={leaveFailureId} tabindex="-1" class="mb-4 grid gap-2 rounded-md focus-visible:ring-3 focus-visible:ring-ring">
 		{#if conflictHost}
-			<Notice tone="error">This project still has services on {conflictHost.name}. Move them to the organization and leave?</Notice>
+			<Notice tone="error">{t('phost_conflict', { host: conflictHost.name })}</Notice>
 			<div>
 				<ConfirmAction
 					id="leave-reassign-{conflictHost.id}"
 					action={actionUrlFrom(page.url, 'leaveAccess')}
-					label="Move services and leave"
-					confirmLabel="Move services and leave"
-					message="Move this project's services on {conflictHost.name} to the organization and leave the host? They keep running."
+					label={t('phost_move')}
+					confirmLabel={t('phost_move')}
+					icon={Ban}
+					destructive={false}
+					message={t('phost_move_confirm', { host: conflictHost.name })}
 					hidden={[
 						{ name: 'host_id', value: conflictHost.id },
 						{ name: 'project_id', value: projectId },
@@ -85,36 +91,36 @@
 				/>
 			</div>
 		{:else}
-			<Notice tone="error">{accessFailure.message}</Notice>
+			<Notice tone="error"><MessageText text={accessFailure.message} /></Notice>
 		{/if}
 	</div>
 {/if}
 {@render children?.()}
 {#if canAdmin && !canOrgAdmin && !hostsMessage}
-	<p class="text-muted-foreground mb-4 text-sm">Ask an org admin to add a host.</p>
+	<p class="text-muted-foreground mb-4 text-sm">{t('phost_ask')}</p>
 {/if}
 {#if omitted > 0}
-	<p class="text-muted-foreground mb-2 text-sm">{omitted} more {omitted === 1 ? 'row' : 'rows'} left out.</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: omitted })}</p>
 {/if}
 {#if truncated}
-	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
 {/if}
-<h2 class="sr-only">Hosts</h2>
+<h2 class="sr-only">{t('host_list')}</h2>
 <DataTable
 	{rows}
 	{columns}
-	label="Hosts"
+	label={t('host_list')}
 	rowKey={(host) => host.id}
 	pageSize={25}
 	bind:page={() => table.page, (next) => (table.page = next)}
 >
 	{#snippet empty()}
-		No hosts yet.{#if !hostsMessage}
-			{#if canOrgAdmin}
-				{' '}<a class="text-primary underline underline-offset-4" href="#new-host">Add a host</a>
-			{:else if !canAdmin}
-				{' '}Ask an org admin to add a host.
-			{/if}
+		{#if !hostsMessage && canOrgAdmin}
+			{#each textParts('phost_none_add') as part, index (index)}{#if part.name === 'link'}<a class="text-primary underline underline-offset-4" href="#new-host">{t('addhost_title')}</a>{:else}{part.text}{/if}{/each}
+		{:else if !hostsMessage && !canAdmin}
+			{t('phost_none_ask')}
+		{:else}
+			{t('phost_none')}
 		{/if}
 	{/snippet}
 	{#snippet cell(host, column)}
@@ -122,9 +128,9 @@
 			<a class={CELL_LINK} href="/hosts/{host.id}" aria-label={host.status === 'revoked' ? hostLabel(host) : undefined}>{host.name}</a>
 		{:else if column.key === 'access'}
 			{#if host.access_level}
-				<Badge variant="outline">{host.access_level}</Badge>
+				<Badge variant="outline">{t(`access_${host.access_level}`)}</Badge>
 			{:else}
-				n/a
+				{t('common_na')}
 			{/if}
 		{:else if column.key === 'status'}
 			<StatusBadge status={host.status} />
@@ -138,14 +144,15 @@
 					<ConfirmAction
 						id="leave-host-{host.id}"
 						action={actionUrlFrom(page.url, 'leaveAccess')}
-						label="Leave"
-						confirmLabel="Leave host"
-						message="Remove this project's access to {host.name}? The host stays in the organization."
+						label={t('phost_leave')}
+						confirmLabel={t('phost_leave_host')}
+						destructive={false}
+						message={t('phost_leave_confirm', { host: host.name })}
 						hidden={[
 							{ name: 'host_id', value: host.id },
 							{ name: 'project_id', value: projectId }
 						]}
-						rowLabel="Leave {hostLabel(host)}"
+						rowLabel={t('phost_leave_row', { host: hostLabel(host) })}
 						icon={LogOut}
 						closeOnFailure
 						failureFocusId={leaveFailureId}
@@ -155,11 +162,13 @@
 					<ConfirmAction
 						id="revoke-host-{host.id}"
 						action={actionUrlFrom(page.url, 'revokeCredential')}
-						label="Revoke credential"
-						confirmLabel="Revoke credential"
-						message="Revoke the credential for {host.name}? The agent connection closes for every project that uses it."
+						label={t('host_revoke')}
+						confirmLabel={t('host_revoke')}
+						icon={ShieldOff}
+						destructive
+						message={t('host_revoke_confirm', { host: host.name })}
 						hidden={[{ name: 'host_id', value: host.id }]}
-						rowLabel="Revoke credential {host.name}"
+						rowLabel={t('host_revoke_row', { host: host.name })}
 					/>
 				{/if}
 			</div>

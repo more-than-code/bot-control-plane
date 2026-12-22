@@ -11,7 +11,6 @@ import {
 	IMAGE_ACTION_WAIT_MS,
 	RUNNING_POLL_GRACE_MS,
 	RUNNING_POLL_MS,
-	STILL_RUNNING,
 	finishedOutcome,
 	historyPollDelay,
 	historyTimeoutMs,
@@ -23,6 +22,7 @@ import { parseDeployPayload, parseImageDeploy, parseImageDeployList } from '../s
 import type { ImageDeployState } from '../src/lib/project-action.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
+import { t } from '../src/lib/i18n.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
@@ -266,7 +266,7 @@ describe('deploy stuck', { concurrency: false }, () => {
 				)
 			);
 			for (const state of [deployed, rolled, confirmed, removed]) {
-				assert.equal(state.message, STILL_RUNNING);
+				assert.equal(state.message, t('deploy_still_running'));
 				assert.equal(state.history?.[0]?.outcome, 'in_flight');
 				assert.equal(state.history?.[0]?.ends_by, '2026-10-14T12:09:00Z');
 			}
@@ -332,8 +332,8 @@ describe('deploy stuck', { concurrency: false }, () => {
 		assert.match(html, /role="status"[^>]*>[\s\S]*?Try again after/);
 		assert.equal(html.includes('role="alert"'), false);
 
-		const still = formHtml(stateWith([], { message: STILL_RUNNING, history: null }));
-		assert.equal(still.includes(STILL_RUNNING), true);
+		const still = formHtml(stateWith([], { message: t('deploy_still_running'), stillRunning: true, history: null }));
+		assert.equal(still.includes(t('deploy_still_running')), true);
 		assert.equal(still.includes('role="alert"'), false);
 		// Other failures stay errors.
 		const other = formHtml(stateWith([], { message: 'The entry changed after this plan was made. Plan again.', history: null }));

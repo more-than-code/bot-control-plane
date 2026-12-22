@@ -1,0 +1,77 @@
+{
+  "checks": ["go", "db", "console"],
+  "commands": {
+    "go": "env -u DEPLOYBOT_TEST_DATABASE_URL -u DEPLOYBOT_TEST_API_DATABASE_URL bash scripts/gates.sh go",
+    "db": "bash scripts/gates.sh db",
+    "console": "bash scripts/gates.sh console"
+  },
+  "groups": [
+    {
+      "name": "docs",
+      "paths": [
+        "docs/**",
+        "api/docs/**",
+        "mcp/docs/**",
+        "console/docs/**",
+        "*.md",
+        "api/README.md",
+        "mcp/README.md",
+        "console/README.md",
+        "console/tasks/**",
+        ".agents/**",
+        ".claude/**",
+        "LICENSE",
+        ".github/pull_request_template.md",
+        "skill-forge.json",
+        "skill-forge.lock.json",
+        "**/.env.example"
+      ],
+      "except": ["CHANGELOG.md", "api/docs/examples/**", "console/docs/examples/**"],
+      "skip": ["go", "db", "console"]
+    },
+    {
+      "name": "api",
+      "paths": ["*.go", "api/*.go", "api/internal/**", "api/migrations/**", "api/docs/examples/**"],
+      "except": ["api/internal/api/problems.go", "**/.gitignore"],
+      "skip": ["console"]
+    },
+    {
+      "name": "mcp-cli",
+      "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**"],
+      "skip": ["db", "console"]
+    },
+    {
+      "name": "console",
+      "paths": [
+        "console/src/**",
+        "console/static/**",
+        "console/tests/**",
+        "console/docs/examples/**",
+        "console/components.json",
+        "console/svelte.config.js",
+        "console/tsconfig.json",
+        "console/vite.config.ts"
+      ],
+      "skip": ["go", "db"]
+    },
+    {
+      "name": "all",
+      "paths": [
+        ".github/workflows/**",
+        ".github/path-gates.json",
+        "scripts/**",
+        "build/**",
+        "go.mod",
+        "go.sum",
+        "CHANGELOG.md",
+        "console/package.json",
+        "console/pnpm-lock.yaml",
+        "console/pnpm-workspace.yaml",
+        "api/internal/api/problems.go",
+        "**/.gitignore",
+        ".dockerignore"
+      ],
+      "skip": []
+    }
+  ]
+}

@@ -4,6 +4,8 @@
  * ever passes through here: the API answers carry names, statuses and fixed texts only.
  */
 
+import { t } from './i18n';
+
 export const IMAGE_ACCESSES = ['public', 'private_ok', 'private_no_login', 'login_failed', 'not_found', 'unknown'] as const;
 export type ImageAccess = (typeof IMAGE_ACCESSES)[number];
 export const IMAGE_LOGINS = ['none', 'manual', 'github'] as const;
@@ -91,9 +93,9 @@ export function refusalsOf(list: (AccessRefusal | null | undefined)[]): AccessRe
 /** The Refused badge's tooltip: Reconnect only when it can help. */
 export function refusedTitle(state: GitHubRefused): string {
 	const refusals = typeof state === 'object' ? state.refusals : [];
-	if (refusals.some((r) => r.reason === 'org_restricted')) return 'ghcr.io refused this login: a GitHub organization has not granted the Deploybot GitHub app access.';
-	if (refusals.some((r) => r.reason === 'no_package_access')) return 'ghcr.io refused this login: the connected GitHub account cannot see a package in the catalog.';
-	return 'ghcr.io refused this login for an image in the catalog. Reconnect GitHub.';
+	if (refusals.some((r) => r.reason === 'org_restricted')) return t('registry_refused_org');
+	if (refusals.some((r) => r.reason === 'no_package_access')) return t('registry_refused_package');
+	return t('registry_refused_reconnect');
 }
 
 /**
@@ -103,11 +105,10 @@ export function refusedTitle(state: GitHubRefused): string {
 export function refusalText(refusal: AccessRefusal | null | undefined): string | null {
 	if (!refusal?.owner) return null;
 	if (refusal.reason === 'org_restricted') {
-		return `The ${refusal.owner} organization has not granted the Deploybot GitHub app access, so Reconnect will not help. An owner of ${refusal.owner} clicks Grant (a member clicks Request) next to ${refusal.owner} on GitHub.`;
+		return t('access_org_help', { owner: refusal.owner });
 	}
 	if (refusal.reason === 'no_package_access') {
-		const account = refusal.account ? `The GitHub account ${refusal.account}` : 'The connected GitHub account';
-		return `${account} cannot see the ${refusal.owner} package. Give it read access to the package on GitHub, or reconnect as an account that can.`;
+		return refusal.account ? t('access_package_account', { account: refusal.account, owner: refusal.owner }) : t('access_package', { owner: refusal.owner });
 	}
 	return null;
 }
@@ -120,32 +121,32 @@ export function accessLine(result: ImageAccessResult): { text: string; connect: 
 	const github = result.registry === GITHUB_REGISTRY;
 	switch (result.access) {
 		case 'public':
-			return { text: 'Public image, no login needed.', connect: false, settings: false };
+			return { text: t('access_public'), connect: false, settings: false };
 		case 'private_ok':
 			return {
-				text: result.login === 'github' ? 'Private, uses the GitHub connection.' : `Private, uses the stored login for ${result.registry}.`,
+				text: result.login === 'github' ? t('access_github') : t('access_login', { registry: result.registry }),
 				connect: false,
 				settings: false
 			};
 		case 'private_no_login':
 			return github
-				? { text: 'Private or missing: Connect GitHub.', connect: true, settings: false }
-				: { text: `Private or missing: add a login for ${result.registry}.`, connect: false, settings: true };
+				? { text: t('access_missing_github'), connect: true, settings: false }
+				: { text: t('access_missing_login', { registry: result.registry }), connect: false, settings: true };
 		case 'login_failed':
 			if (github && result.refusal?.reason === 'org_restricted' && result.refusal.owner) {
-				const line = { text: `ghcr.io refused the GitHub connection: the ${result.refusal.owner} organization has not granted the Deploybot GitHub app access.`, connect: false, settings: false };
+				const line = { text: t('access_org_refused', { owner: result.refusal.owner }), connect: false, settings: false };
 				return result.refusal.url ? { ...line, github: result.refusal.url } : { ...line, settings: true };
 			}
 			if (github && result.refusal?.reason === 'no_package_access') {
-				return { text: `ghcr.io refused the GitHub connection: ${refusalText(result.refusal)}`, connect: true, settings: false };
+				return { text: t('access_refused', { reason: refusalText(result.refusal) ?? '' }), connect: true, settings: false };
 			}
 			return github
-				? { text: 'The stored login for ghcr.io was refused: reconnect GitHub.', connect: true, settings: false }
-				: { text: `The stored login for ${result.registry} was refused: update it.`, connect: false, settings: true };
+				? { text: t('access_reconnect'), connect: true, settings: false }
+				: { text: t('access_update_login', { registry: result.registry }), connect: false, settings: true };
 		case 'not_found':
-			return { text: 'The registry has no image with this tag. Without a tag, latest is used.', connect: false, settings: false };
+			return { text: t('access_no_tag'), connect: false, settings: false };
 		default:
-			return { text: 'Image access could not be checked.', connect: false, settings: false };
+			return { text: t('access_unknown'), connect: false, settings: false };
 	}
 }
 
@@ -209,48 +210,29 @@ export function parseReadiness(value: unknown): Readiness | null {
 	return { ready: v.ready, checks };
 }
 
-const CHECK_LABELS: Record<ReadyCheckName, string> = {
-	env_sets: 'Env sets',
-	env_values: 'Env values',
-	env_refs: 'Env references',
-	files: 'Files',
-	registry: 'Registry',
-	host_access: 'Host access',
-	host_online: 'Host online',
-	host_images: 'Containers',
-	host_policy: 'Host policy',
-	networks: 'Shared networks',
-	/** api-v1 v1.33 item 5: a client ID and its secret come from different places. Advisory (`warn`). */
-	env_pairs: 'Env pairs',
-	/** api-v1 v1.35 item 4: the entry's public addresses (domain, published port, the host's edge). Advisory (`warn`). */
-	routes: 'Public addresses',
-	/** api-v1 v1.72: the host's projects allowlist in runner.toml. */
-	host_projects: 'Host projects'
-};
-
 export function checkLabel(name: ReadyCheckName): string {
-	return CHECK_LABELS[name];
+	return t(`ready_${name}`);
 }
 
 /** The badge word for a status. */
 export function statusWord(status: ReadyStatus): string {
 	switch (status) {
 		case 'ok':
-			return 'OK';
+			return t('ready_ok');
 		case 'missing':
-			return 'Missing';
+			return t('ready_missing');
 		case 'warn':
-			return 'Check';
+			return t('ready_warn');
 		default:
-			return 'Unknown';
+			return t('ready_unknown');
 	}
 }
 
 /** The readiness summary line. */
 export function readinessSummary(r: Readiness): string {
 	const missing = r.checks.filter((c) => c.status === 'missing').length;
-	if (r.ready) return 'Ready as far as Deploybot can check. Deploy still runs its own checks.';
-	return `${missing} item${missing === 1 ? '' : 's'} missing. You can still deploy; the deploy may be refused.`;
+	if (r.ready) return t('ready_summary_ok');
+	return t('ready_summary_missing', { count: missing });
 }
 
 /**
@@ -264,27 +246,27 @@ export function privateFixEntry(fix: ReadinessFix): string | null {
 
 /** The label of a fix's button or link, or null for none. */
 export function fixLabel(fix: ReadinessFix): string | null {
-	if (privateFixEntry(fix) != null) return 'Open entry secrets';
+	if (privateFixEntry(fix) != null) return t('ready_fix_entry_secrets');
 	switch (fix.action) {
 		case 'connect_github':
-			return 'Connect GitHub';
+			return t('ready_fix_connect_github');
 		case 'add_registry_login':
-			return 'Add registry login';
+			return t('ready_fix_registry_login');
 		case 'fill_value':
-			return 'Fill value';
+			return t('ready_fix_value');
 		case 'create_env_set':
-			return 'Add env set';
+			return t('ready_fix_env_set');
 		case 'add_file':
-			return 'Add file';
+			return t('ready_fix_file');
 		case 'grant_deploy_access':
-			return 'Grant access';
+			return t('ready_fix_access');
 		case 'host_policy_snippet':
 		case 'allow_project':
-			return 'Allow on host';
+			return t('ready_fix_policy');
 		case 'github_org_access':
-			return 'Grant on GitHub';
+			return t('ready_fix_github_org');
 		case 'upgrade_agent':
-			return 'Upgrade bot-agent';
+			return t('ready_fix_agent');
 		default:
 			return null;
 	}
@@ -347,9 +329,9 @@ const IPV4_CIDR = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
  * check only; the API decides what a host accepts. Null when valid, else the message to show.
  */
 export function networkSnippetProblem(network: string, subnet: string): string | null {
-	if (!NETWORK_NAME.test(network)) return 'A shared network name starts with a lowercase letter or digit and uses up to 32 lowercase letters, digits, and hyphens.';
+	if (!NETWORK_NAME.test(network)) return t('net_bad_name');
 	const match = IPV4_CIDR.exec(subnet);
-	if (!match || !match.slice(1, 5).every((octet) => Number(octet) <= 255) || Number(match[5]) > 32) return 'Enter the subnet as an IPv4 range, such as 10.200.10.0/24.';
+	if (!match || !match.slice(1, 5).every((octet) => Number(octet) <= 255) || Number(match[5]) > 32) return t('net_bad_subnet');
 	return null;
 }
 
@@ -364,11 +346,8 @@ export function sameSnippetAsk(a: NetworkSnippetAsk | null, b: NetworkSnippetAsk
 }
 
 export function networkSnippetHeading(result: NetworkSnippetResult): string {
-	return `Add to /etc/bot-agent/runner.toml on ${result.hostName} (network ${result.network}, ${result.subnet}), keeping what is there, then restart bot-agent:`;
+	return t('net_heading', { host: result.hostName, network: result.network, subnet: result.subnet });
 }
-
-/** The snippet route's `not_found`: the project has no deploy access to the host (api-v1 v1.33 item 7). */
-export const NETWORK_SNIPPET_NO_ACCESS = "This project can't deploy to that host.";
 
 /** Hosts the snippet may be asked for: this project deploys containers there (`access_level` `deploy`). */
 export function networkSnippetHosts<H extends { id: string; name: string; access_level?: string | null }>(
@@ -380,7 +359,7 @@ export function networkSnippetHosts<H extends { id: string; name: string; access
 
 /** The Host select's trigger text: the chosen host's name (never its id), or the prompt. */
 export function snippetHostLabel(hosts: ReadonlyArray<{ id: string; name: string }>, hostId: string): string {
-	return hosts.find((host) => host.id === hostId)?.name ?? 'Choose a host';
+	return hosts.find((host) => host.id === hostId)?.name ?? t('net_pick_host');
 }
 
 /** The snippet answer: its runner.toml lines as text, or null when it is not `{"snippet": string}`. */
@@ -401,16 +380,19 @@ export function isGitHubAuthorizeUrl(value: unknown): value is string {
 	}
 }
 
-/** Notes after Connect GitHub or Disconnect, carried as a short code (never API text) in `?github=`. */
+/**
+ * Notes after Connect GitHub or Disconnect, carried as a short code (never API text) in `?github=`. `text` is a text
+ * key: page loads read this table, so the sentence is made where it is shown.
+ */
 export const GITHUB_NOTES = {
-	connected: { kind: 'success', text: 'Connected to GitHub. ghcr.io now uses that login.' },
-	expired: { kind: 'error', text: 'This GitHub sign-in expired or was already used. Start again.' },
-	scope: { kind: 'error', text: 'GitHub did not grant read:packages, so nothing was saved.' },
-	failed: { kind: 'error', text: 'GitHub sign-in failed. Try again.' },
-	forbidden: { kind: 'error', text: 'Only an owner or admin of this project can connect GitHub.' },
-	denied: { kind: 'info', text: 'GitHub sign-in was cancelled. Nothing was changed.' },
-	off: { kind: 'error', text: 'GitHub is not configured on this server.' },
-	revoke_failed: { kind: 'info', text: 'Disconnected here; also revoke Deploybot in your GitHub settings.' }
+	connected: { kind: 'success', text: 'github_note_connected' },
+	expired: { kind: 'error', text: 'github_note_expired' },
+	scope: { kind: 'error', text: 'github_note_scope' },
+	failed: { kind: 'error', text: 'github_note_failed' },
+	forbidden: { kind: 'error', text: 'github_note_forbidden' },
+	denied: { kind: 'info', text: 'github_note_denied' },
+	off: { kind: 'error', text: 'github_note_off' },
+	revoke_failed: { kind: 'info', text: 'github_note_revoke_failed' }
 } as const;
 export type GitHubNoteCode = keyof typeof GITHUB_NOTES;
 
@@ -469,8 +451,8 @@ export function registryUsers(catalog: readonly UsedByEntry[], host: string): st
  * truncated or left entries out: then an empty list is "Usage unknown", and a list may be incomplete.
  */
 export function usedByText(users: readonly string[], known = true): string {
-	if (users.length === 0) return known ? 'Not used by any entry' : 'Usage unknown';
-	return `Used by ${users.join(', ')}${known ? '' : ' (the list may be incomplete)'}`;
+	if (users.length === 0) return known ? t('used_by_none') : t('used_by_unknown');
+	return t(known ? 'used_by' : 'used_by_incomplete', { entries: users.join(t('common_list_separator')) });
 }
 
 /** Who may act on a fix: project admins for the Settings fixes, org admins for host access. */
@@ -483,23 +465,23 @@ export type FixRights = { canAdmin: boolean; canOrgAdmin: boolean; githubConnect
 export function fixAsk(fix: ReadinessFix, rights: FixRights): string | null {
 	switch (fix.action) {
 		case 'connect_github':
-			return rights.canAdmin ? null : 'Ask an admin to connect GitHub.';
+			return rights.canAdmin ? null : t('ready_ask_connect_github');
 		case 'add_registry_login':
-			return rights.canAdmin ? null : 'Ask an admin to add the registry login.';
+			return rights.canAdmin ? null : t('ready_ask_registry_login');
 		case 'fill_value':
-			return rights.canAdmin ? null : 'Ask an admin to fill the value.';
+			return rights.canAdmin ? null : t('ready_ask_value');
 		case 'create_env_set':
-			return rights.canAdmin ? null : 'Ask an admin to add the env set.';
+			return rights.canAdmin ? null : t('ready_ask_env_set');
 		case 'add_file':
-			return rights.canAdmin ? null : 'Ask an admin to add the file.';
+			return rights.canAdmin ? null : t('ready_ask_file');
 		case 'host_policy_snippet':
-			return rights.canAdmin ? null : 'Ask an admin for the host policy lines.';
+			return rights.canAdmin ? null : t('ready_ask_policy');
 		case 'grant_deploy_access':
-			return rights.canOrgAdmin ? null : 'Ask an org admin to grant deploy access.';
+			return rights.canOrgAdmin ? null : t('ready_ask_access');
 		case 'allow_project':
-			return rights.canOrgAdmin ? null : `Ask an org admin to allow project ${fix.project ?? 'this project'} on the host's Policy tab.`;
+			return rights.canOrgAdmin ? null : fix.project ? t('ready_ask_project', { project: fix.project }) : t('ready_ask_this_project');
 		case 'upgrade_agent':
-			return rights.canOrgAdmin ? null : 'Ask an org admin to upgrade bot-agent on the host.';
+			return rights.canOrgAdmin ? null : t('ready_ask_agent');
 		default:
 			return null;
 	}
@@ -509,6 +491,6 @@ export function fixAsk(fix: ReadinessFix, rights: FixRights): string | null {
 export type AccessLineState = { result: ImageAccessResult } | { failed: true };
 
 export function accessLineText(state: AccessLineState): { text: string; connect: boolean; settings: boolean; github?: string } {
-	if ('failed' in state) return { text: 'Image access could not be checked.', connect: false, settings: false };
+	if ('failed' in state) return { text: t('access_unknown'), connect: false, settings: false };
 	return accessLine(state.result);
 }

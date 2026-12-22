@@ -5,7 +5,6 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import {
 		REVEAL_CLOSED,
-		REVEAL_ONCE_NOTE,
 		revealAnswer,
 		revealCanClose,
 		revealClosed,
@@ -14,6 +13,8 @@
 		revealSettled,
 		type RevealState
 	} from '$lib/env-generate';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -50,7 +51,7 @@
 	// The value is shown once: while it is on screen only the Done button closes the dialog, never Escape or the X.
 	const holdsValue = $derived(reveal.status === 'shown');
 	const inputId = $derived(envDomId(setName, 'reveal-value'));
-	const liveText = $derived(frame.status === 'loading' ? 'Loading the value…' : frame.status === 'shown' ? `Value ready for ${frame.key}` : '');
+	const liveText = $derived(frame.status === 'loading' ? t('envset_reveal_loading') : frame.status === 'shown' ? t('envset_reveal_ready', { key: frame.key }) : '');
 
 	function setReveal(next: RevealState) {
 		reveal = next;
@@ -129,8 +130,8 @@
 	>
 		{#if frame.status !== 'closed'}
 			<Dialog.Header class="pr-8">
-				<Dialog.Title class="break-all">Value of {frame.key}</Dialog.Title>
-				<Dialog.Description>{note === '' ? REVEAL_ONCE_NOTE : `${REVEAL_ONCE_NOTE} ${note}`}</Dialog.Description>
+				<Dialog.Title class="break-all">{t('envset_reveal_title', { key: frame.key })}</Dialog.Title>
+				<Dialog.Description>{note === '' ? t('envset_reveal_once') : `${t('envset_reveal_once')} ${note}`}</Dialog.Description>
 			</Dialog.Header>
 			<p class={frame.status === 'loading' ? 'text-muted-foreground text-sm' : 'sr-only'} role="status" aria-live="polite">{liveText}</p>
 			{#if frame.status === 'shown'}
@@ -138,16 +139,16 @@
 					<Label for={inputId}>{frame.key}</Label>
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<Input id={inputId} readonly value={frame.value} class="min-w-0 flex-1 font-mono" autocomplete="off" spellcheck="false" />
-						<CopyButton value={frame.value} label="Copy" />
+						<CopyButton value={frame.value} label={t('common_copy')} />
 					</div>
 				</div>
 			{:else if frame.status === 'failed'}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice tone="error">{frame.message}</Notice>
+					<Notice tone="error"><MessageText text={frame.message} /></Notice>
 				</div>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={!closable}>{holdsValue ? 'Done, I saved it' : 'Close'}</Dialog.Close>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })} disabled={!closable}>{holdsValue ? t('envset_reveal_done') : t('run_close')}</Dialog.Close>
 			</div>
 		{/if}
 	</Dialog.Content>

@@ -8,7 +8,6 @@ import { formatTime } from '../src/lib/format.ts';
 import {
 	DEFAULT_LOG_LINES,
 	LIVE_LOG_LINES_MAX,
-	TRUNCATED_NOTE,
 	linesKept,
 	linesOnLiveOff,
 	linesOnLiveOn,
@@ -16,14 +15,15 @@ import {
 	logLinesChoice,
 	pickerChoices
 } from '../src/lib/log-lines.ts';
-import { LOGS_FAILED, LOGS_LOADING, atBottom, logsAnnouncement, logsInfoLine, logsOutcome, sameOriginPath, scrollAfterUpdate } from '../src/lib/log-view.ts';
+import { atBottom, logsAnnouncement, logsInfoLine, logsOutcome, sameOriginPath, scrollAfterUpdate } from '../src/lib/log-view.ts';
 import { LogsLoader, canCopy, chooseLines, emptyLogsView, logsText, switchLive, type LogsView } from '../src/lib/logs-load.ts';
-import { LIVE_DELAY_MS, LIVE_MAX_MS, LIVE_NOTE, LIVE_TIMEOUT_NOTE, createLogsPoller, type LiveEnd } from '../src/lib/logs-poll.ts';
+import { LIVE_DELAY_MS, LIVE_MAX_MS, createLogsPoller, type LiveEnd } from '../src/lib/logs-poll.ts';
 import type { CatalogRunState } from '../src/lib/project-action.ts';
 import type { ServiceControls } from '../src/lib/service-actions.ts';
 import { parseImageLogs, parseProcessSample, parseProgramLogs } from '../src/lib/shape.ts';
 import type { VisibilityDoc } from '../src/lib/visibility.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
+import { t } from '../src/lib/i18n.ts';
 import ServiceRowActions from '../src/routes/projects/[id]/ServiceRowActions.svelte';
 import { envelope, fakeEvent, installFetch, postViaFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -326,8 +326,8 @@ describe('logs-poll', () => {
 	});
 
 	test('the notes are built from the timings', () => {
-		assert.equal(LIVE_NOTE, 'Live, every 3 s');
-		assert.equal(LIVE_TIMEOUT_NOTE, 'Live stopped after 15 minutes.');
+		assert.equal(t('logs_live_note', { seconds: 3 }), 'Live, every 3 s.');
+		assert.equal(t('logs_live_ended', { minutes: 15 }), 'Live stopped after 15 minutes.');
 	});
 });
 
@@ -421,9 +421,9 @@ describe('logs-load', () => {
 		const network = logs.load(false);
 		fetcher.calls[2]!.fail();
 		assert.equal(await network, false);
-		assert.equal(logs.view.error, LOGS_FAILED);
+		assert.equal(logs.view.error, t('logs_failed'));
 		assert.deepEqual(logs.view.logs?.lines, ['kept']);
-		logs.endLive(LIVE_TIMEOUT_NOTE);
+		logs.endLive(t('logs_live_ended', { minutes: 15 }));
 		const next = logs.load(true);
 		fetcher.calls[3]!.answer(linesResult(['new']));
 		assert.equal(await next, true);
@@ -491,7 +491,7 @@ describe('logs-load', () => {
 			fetcher.calls[0]!.answer({ type: 'redirect', status: 303, location });
 			assert.equal(await pending, false);
 			assert.deepEqual(gone, expected == null ? [] : [expected], location);
-			assert.equal(logs.view.error, expected == null ? LOGS_FAILED : null, location);
+			assert.equal(logs.view.error, expected == null ? t('logs_failed') : null, location);
 			assert.equal(logs.view.loading, false);
 		}
 	});
@@ -501,7 +501,7 @@ describe('logs-load', () => {
 		assert.equal(canCopy(view), false);
 		assert.equal(canCopy({ ...view, logs: { unit: 'u', lines: [], truncated: false } }), false);
 		assert.equal(canCopy({ ...view, logs: { unit: 'u', lines: ['a'], truncated: false } }), true);
-		assert.match(source('LogsDrawer.svelte'), /<CopyButton value=\{text\} label="Copy" disabled=\{!canCopy\(view\)\} \/>/);
+		assert.match(source('LogsDrawer.svelte'), /<CopyButton value=\{text\} label=\{t\('common_copy'\)\} disabled=\{!canCopy\(view\)\} \/>/);
 	});
 });
 
@@ -572,15 +572,15 @@ describe('log text', () => {
 			kind: 'error',
 			message: 'Host offline.'
 		});
-		assert.deepEqual(logsOutcome({ type: 'success', status: 200, data: {} }), { kind: 'error', message: LOGS_FAILED });
-		assert.deepEqual(logsOutcome({ type: 'error', error: new Error('stack') }), { kind: 'error', message: LOGS_FAILED });
+		assert.deepEqual(logsOutcome({ type: 'success', status: 200, data: {} }), { kind: 'error', message: t('logs_failed') });
+		assert.deepEqual(logsOutcome({ type: 'error', error: new Error('stack') }), { kind: 'error', message: t('logs_failed') });
 		assert.deepEqual(logsOutcome({ type: 'redirect', status: 303, location: '/signin' }), { kind: 'redirect', location: '/signin' });
 	});
 
 	test('the live region holds the error, the end note, or the first-load message; the info line is separate', () => {
-		assert.equal(logsAnnouncement({ error: 'Host offline.', endNote: LIVE_TIMEOUT_NOTE, firstLoad: true }), 'Host offline.');
-		assert.equal(logsAnnouncement({ error: null, endNote: LIVE_TIMEOUT_NOTE, firstLoad: false }), LIVE_TIMEOUT_NOTE);
-		assert.equal(logsAnnouncement({ error: null, endNote: null, firstLoad: true }), LOGS_LOADING);
+		assert.equal(logsAnnouncement({ error: 'Host offline.', endNote: t('logs_live_ended', { minutes: 15 }), firstLoad: true }), 'Host offline.');
+		assert.equal(logsAnnouncement({ error: null, endNote: t('logs_live_ended', { minutes: 15 }), firstLoad: false }), t('logs_live_ended', { minutes: 15 }));
+		assert.equal(logsAnnouncement({ error: null, endNote: null, firstLoad: true }), t('logs_loading'));
 		assert.equal(logsAnnouncement({ error: null, endNote: null, firstLoad: false }), '');
 		assert.equal(logsInfoLine({ live: true, updated: '10:00:00' }), 'Live, every 3 s. Updated 10:00:00.');
 		assert.equal(logsInfoLine({ live: true, updated: null }), 'Live, every 3 s.');
@@ -625,24 +625,24 @@ describe('Logs drawer', () => {
 		// Live has one owner: shown one way, changed in the handler and by the poller's end.
 		assert.match(drawer, /<Switch id=\{liveId\} checked=\{live\} onCheckedChange=\{onLive\} \/>/);
 		assert.equal(drawer.includes('bind:checked'), false);
-		assert.match(drawer, /<Label for=\{liveId\}>Live<\/Label>/);
+		assert.match(drawer, /<Label for=\{liveId\}>\{t\('logs_live'\)\}<\/Label>/);
 		// Refresh stays focusable while a request runs.
 		assert.match(drawer, /aria-disabled=\{view\.loading \? 'true' : undefined\}/);
 		assert.equal(/<Button[^>]*\sdisabled=/.test(drawer), false);
 		// One always-present status region; the Live and update text is not live.
 		assert.equal((drawer.match(/role="status"/g) ?? []).length, 1);
 		assert.equal(drawer.includes('aria-live'), false);
-		assert.match(drawer, /role="region"\s+tabindex="0"\s+aria-label="Log lines"/);
+		assert.match(drawer, /role="region"\s+tabindex="0"\s+aria-label=\{t\('logs_region'\)\}/);
 		assert.match(drawer, /function jumpToEnd\(\) \{\s*viewEl\?\.focus\(\);/);
 		assert.match(drawer, /current\.close\(\);/);
-		for (const note of ['No log lines.', 'New lines below']) assert.ok(drawer.includes(note), note);
+		for (const key of ['logs_none', 'logs_new_below']) assert.ok(drawer.includes(`{t('${key}')}`), key);
 		assert.match(drawer, /data-\[side=right\]:w-full/);
 		// Lines picker: the vendored Select with a visible label, reset to 200 on close, the 64 KB note.
-		assert.match(drawer, /<Label for=\{linesId\}>Lines<\/Label>/);
+		assert.match(drawer, /<Label for=\{linesId\}>\{t\('logs_lines'\)\}<\/Label>/);
 		assert.match(drawer, /<Select\.Trigger id=\{linesId\}/);
 		assert.match(drawer, /\{#each choices as choice \(choice\)\}/);
 		assert.match(drawer, /live = false;\s*lines = \{ choice: DEFAULT_LOG_LINES, beforeLive: null \};/);
-		assert.match(drawer, /\{TRUNCATED_NOTE\}/);
+		assert.match(drawer, /\{t\('logs_cut'\)\}/);
 		assert.equal(drawer.includes('Older lines were left out.'), false);
 		assert.match(drawer, /pickerChoices\(entryKind, live\)/);
 		assert.match(drawer, /function onLiveEnd\(reason: LiveEnd\) \{\s*live = false;\s*lines = linesKept\(lines\);/);
@@ -777,7 +777,7 @@ describe('log-lines', () => {
 	});
 
 	test('the note', () => {
-		assert.equal(TRUNCATED_NOTE, 'Only the newest lines that fit in 64 KB are shown.');
+		assert.equal(t('logs_cut'), 'Only the newest lines that fit in 64 KB are shown.');
 	});
 
 	test('the loader sends the current choice with every fetch', async () => {

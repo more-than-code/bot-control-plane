@@ -7,9 +7,6 @@ export const LIVE_MAX_MS = 15 * 60 * 1000;
 /** Live turns itself off after this many failed fetches in a row. */
 export const LIVE_MAX_FAILURES = 3;
 
-export const LIVE_NOTE = `Live, every ${LIVE_DELAY_MS / 1000} s`;
-export const LIVE_TIMEOUT_NOTE = `Live stopped after ${LIVE_MAX_MS / 60_000} minutes.`;
-
 export type LiveEnd = 'timeout' | 'failures';
 
 export type LogsPoller = {

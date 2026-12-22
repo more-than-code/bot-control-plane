@@ -44,6 +44,7 @@ func TestPolicyDeniedCause(t *testing.T) {
 		{"digest", "the host allows this image only at other digests", "none"},
 		{"shared_network", "a network in the spec is not open to this project on the host", "none"},
 		{"host_network", "host networking is not allowed for this project on the host", "none"},
+		{"private_port", "this host does not allow private ports; its root adds private_interface to runner.toml", "none"},
 		// An older agent, or a cause this API does not know: today's text.
 		{"", agentws.PolicyDenied, "host_policy_snippet"},
 		{"acme/web", agentws.PolicyDenied, "host_policy_snippet"},
@@ -95,7 +96,7 @@ func TestPolicyDeniedCause(t *testing.T) {
 func TestRejectCause(t *testing.T) {
 	for in, want := range map[string]string{
 		"images_off": "images_off", "project": "project", "image": "image", "digest": "digest",
-		"shared_network": "shared_network", "host_network": "host_network",
+		"shared_network": "shared_network", "host_network": "host_network", "private_port": "private_port",
 		"": "", "Image": "", "acme": "", "ghcr.io/joe/app": "",
 	} {
 		if got := agentws.RejectCause(in); got != want {

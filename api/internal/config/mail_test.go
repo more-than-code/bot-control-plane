@@ -1,0 +1,79 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// api-v1 v1.84: email sign-in is off, or set completely; Google is then
+// optional, but never half set.
+func TestEmailSettings(t *testing.T) {
+	load := func(changes map[string]string) (Config, error) {
+		env := map[string]string{
+			"BOT_API_LISTEN": ":8090", "DATABASE_URL": "postgres://x", "BOT_API_DEVICE_VERIFICATION_URI": "http://127.0.0.1/device",
+			"BOT_API_AGENT_WS_URL": "ws://127.0.0.1/agent/v1/ws", "BOT_API_CONSOLE_EMBED": "on", "BOT_API_CONSOLE_ORIGIN": "https://console.example.com",
+			"BOT_API_RESEND_API_KEY": "s3cret-key", "BOT_API_ACCOUNT_SALT_FILE": "/etc/salt", "BOT_API_MAIL_FROM": "Deploybot <no-reply@example.com>",
+		}
+		for k, v := range changes {
+			env[k] = v
+		}
+		return FromEnv(func(k string) string { return env[k] }, false)
+	}
+	if cfg, err := load(nil); err != nil || !cfg.EmailConfigured() || cfg.GoogleClientID != "" || cfg.MailHourlyCap != 0 {
+		t.Fatalf("email only: %v", err)
+	}
+	if cfg, err := load(map[string]string{"BOT_API_MAIL_HOURLY_CAP": "50"}); err != nil || cfg.MailHourlyCap != 50 {
+		t.Fatalf("cap %d %v", cfg.MailHourlyCap, err)
+	}
+	none := map[string]string{"BOT_API_RESEND_API_KEY": "", "BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_MAIL_FROM": ""}
+	for name, c := range map[string]struct {
+		changes map[string]string
+		names   string
+	}{
+		"no key":           {map[string]string{"BOT_API_RESEND_API_KEY": ""}, "BOT_API_RESEND_API_KEY"},
+		"no salt":          {map[string]string{"BOT_API_ACCOUNT_SALT_FILE": ""}, "BOT_API_ACCOUNT_SALT"},
+		"no from":          {map[string]string{"BOT_API_MAIL_FROM": ""}, "BOT_API_MAIL_FROM"},
+		"half Google":      {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id"}, "BOT_API_GOOGLE_CLIENT_SECRET"},
+		"no redirect":      {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s"}, "BOT_API_OAUTH_REDIRECT_URIS"},
+		"no method at all": {none, "BOT_API_GOOGLE_CLIENT_ID"},
+		"console apart":    {map[string]string{"BOT_API_CONSOLE_EMBED": "off"}, "BOT_API_CONSOLE_EMBED=on"},
+		"key twice":        {map[string]string{"BOT_API_RESEND_API_KEY_FILE": "/etc/key"}, "are both set"},
+		"bad sender":       {map[string]string{"BOT_API_MAIL_FROM": "Deploybot"}, "BOT_API_MAIL_FROM"},
+		"bad reply-to":     {map[string]string{"BOT_API_MAIL_REPLY_TO": "a@example.com, b@example.com"}, "BOT_API_MAIL_REPLY_TO"},
+		"cap 0":            {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},
+		"cap too high":     {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "100001"}, "BOT_API_MAIL_HOURLY_CAP"},
+		"cap not a number": {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "many"}, "BOT_API_MAIL_HOURLY_CAP"},
+	} {
+		_, err := load(c.changes)
+		if err == nil || !strings.Contains(err.Error(), c.names) || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestLoadMailSecrets(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(path, []byte("0123456789abcdef\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if key, err := LoadResendAPIKey("", path); err != nil || key != "0123456789abcdef" {
+		t.Fatalf("key file: %v", err)
+	}
+	if salt, err := LoadAccountSalt("", path); err != nil || string(salt) != "0123456789abcdef" {
+		t.Fatalf("salt file: %v", err)
+	}
+	if salt, err := LoadAccountSalt("0123456789abcdefg", ""); err != nil || len(salt) != 17 {
+		t.Fatalf("salt value: %v", err)
+	}
+	if _, err := LoadAccountSalt("fifteen-letters", ""); err == nil || strings.Contains(err.Error(), "fifteen") {
+		t.Fatalf("short salt: %v", err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadResendAPIKey("", path); err == nil {
+		t.Fatal("a key file everyone can read was taken")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -105,6 +106,9 @@ type Port struct {
 	Host      int  `json:"host"`
 	Container int  `json:"container"`
 	Public    bool `json:"public"`
+	// Private is api-v1 v1.83: also publish on the host's private address.
+	// It is written only when true, so older specs keep their hash.
+	Private bool `json:"private"`
 }
 
 // Volume is one named volume. Target is absolute.
@@ -577,12 +581,23 @@ type storedImage struct {
 	Network         string            `json:"network"`
 }
 
+// PrivatePorts reports a port published on the host's private address
+// (api-v1 v1.83). Network "host" publishes nothing, so private has no
+// effect there.
+func (img Image) PrivatePorts() bool {
+	return img.Network != NetworkHost && slices.ContainsFunc(img.Ports, func(p Port) bool { return p.Private })
+}
+
 func (p Port) MarshalJSON() ([]byte, error) {
 	pub := "false"
 	if p.Public {
 		pub = "true"
 	}
-	ro := `{"container":` + strconv.Itoa(p.Container) + `,"host":` + strconv.Itoa(p.Host) + `,"public":` + pub + `}`
+	private := ""
+	if p.Private {
+		private = `,"private":true`
+	}
+	ro := `{"container":` + strconv.Itoa(p.Container) + `,"host":` + strconv.Itoa(p.Host) + private + `,"public":` + pub + `}`
 	return []byte(ro), nil
 }
 
@@ -940,7 +955,11 @@ func decodePorts(raw json.RawMessage) ([]Port, error) {
 		if item.Public != nil {
 			pub = *item.Public
 		}
-		out = append(out, Port{Host: *item.Host, Container: *item.Container, Public: pub})
+		private := item.Private != nil && *item.Private
+		if pub && private {
+			return nil, fieldErr("invalid ports")
+		}
+		out = append(out, Port{Host: *item.Host, Container: *item.Container, Public: pub, Private: private})
 	}
 	return out, nil
 }
@@ -949,6 +968,7 @@ type portIn struct {
 	Host      *int  `json:"host"`
 	Container *int  `json:"container"`
 	Public    *bool `json:"public"`
+	Private   *bool `json:"private"`
 }
 
 func decodeVolumes(raw json.RawMessage) ([]Volume, error) {

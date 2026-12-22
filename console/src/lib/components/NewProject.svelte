@@ -3,6 +3,8 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import { focusFallbackAfterClose, formDialogOutcome, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -86,13 +88,13 @@
 	{#if showTrigger}
 		<Dialog.Trigger class={buttonVariants()}>
 			<Plus class="size-4" />
-			New project
+			{t('shell_new_project')}
 		</Dialog.Trigger>
 	{/if}
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>New project</Dialog.Title>
-			<Dialog.Description>You become its owner.{orgs.length === 1 && orgName ? ` It belongs to ${orgName}.` : ''}</Dialog.Description>
+			<Dialog.Title>{t('shell_new_project')}</Dialog.Title>
+			<Dialog.Description>{orgs.length === 1 && orgName ? t('shell_new_project_help_org', { org: orgName }) : t('shell_new_project_help')}</Dialog.Description>
 		</Dialog.Header>
 		<form
 			method="POST"
@@ -102,7 +104,7 @@
 				return async ({ result, update }) => {
 					if (ownResult && result.type === 'failure') {
 						const data = result.data as { message?: unknown } | undefined;
-						ownMessage = typeof data?.message === 'string' ? data.message : 'The project could not be created.';
+						ownMessage = typeof data?.message === 'string' ? data.message : t('shell_project_failed');
 						return;
 					}
 					ownMessage = null;
@@ -112,15 +114,15 @@
 			}}
 		>
 			{#if shownMessage}
-				<Notice tone="error">{shownMessage}</Notice>
+				<Notice tone="error"><MessageText text={shownMessage} /></Notice>
 			{/if}
 			{#if orgs.length === 1}
 				<Input type="hidden" name="org_id" value={orgId} />
 			{:else if orgs.length > 1}
 				<Label class="grid gap-1.5" for="project-org">
-					Organization
+					{t('common_organization')}
 					<Select.Root type="single" name="org_id" bind:value={orgId} required>
-						<Select.Trigger id="project-org" class="w-full">{orgName ?? 'Choose an organization'}</Select.Trigger>
+						<Select.Trigger id="project-org" class="w-full">{orgName ?? t('shell_choose_org')}</Select.Trigger>
 						<Select.Content>
 							{#each orgs as org (org.id)}
 								<Select.Item value={org.id} label={org.name}>{org.name}</Select.Item>
@@ -130,12 +132,12 @@
 				</Label>
 			{/if}
 			<Label class="grid gap-1.5" for="project-name">
-				Project name
+				{t('shell_project_name')}
 				<Input id="project-name" name="name" required maxlength={80} autocomplete="off" />
 			</Label>
 			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit">Create project</Button>
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<Button type="submit">{t('shell_create_project')}</Button>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>
 	</Dialog.Content>

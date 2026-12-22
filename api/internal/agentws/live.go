@@ -433,7 +433,7 @@ func RejectField(s string) string {
 	return s
 }
 
-// The task_reject policy_denied causes of agent-protocol v1.33, and the
+// The task_reject policy_denied causes of agent-protocol v1.33 and v1.34, and the
 // sentence a deploy or rollback refusal says for each, with the step that
 // fixes it. None holds a value from the task or the policy.
 var policyCauseMsgs = map[string]string{
@@ -443,7 +443,13 @@ var policyCauseMsgs = map[string]string{
 	"digest":         "the host allows this image only at other digests",
 	"shared_network": "a network in the spec is not open to this project on the host",
 	"host_network":   "host networking is not allowed for this project on the host",
+	"private_port":   PrivatePortsOff,
 }
+
+// PrivatePortsOff is the refusal of a private port on a host whose root did
+// not name a private interface (api-v1 v1.83): the API's own gate and the
+// agent's private_port cause say the same.
+const PrivatePortsOff = "this host does not allow private ports; its root adds private_interface to runner.toml"
 
 // RejectCause returns s when it is a known task_reject cause, else "".
 func RejectCause(s string) string {

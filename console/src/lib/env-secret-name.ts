@@ -1,4 +1,5 @@
 import { dotenvPairs } from '$lib/env-lint';
+import { t } from '$lib/i18n';
 
 /**
  * Secret suggestion by name (spec-env-generate rev 3 §3.4, phase B): a key that ends in _KEY, _SECRET, _TOKEN or
@@ -22,5 +23,5 @@ export function secretLookingKeys(dotenv: string, existing: readonly string[] = 
 
 /** The muted line under a paste box, or '' when no new key looks secret. */
 export function looksSecretLine(keys: readonly string[]): string {
-	return keys.length > 0 ? `Looks secret: ${keys.join(', ')}` : '';
+	return keys.length > 0 ? t('envset_looks_secret', { keys: keys.join(t('common_list_separator')) }) : '';
 }

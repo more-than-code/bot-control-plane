@@ -1,4 +1,5 @@
 import type { CatalogEntry, DomainPattern, DomainStatus, EdgeRoute, EdgeStatus, RouteState } from './api-types';
+import { t, type TextKey } from './i18n';
 
 /**
  * Domains, the per-host edge and routes (api-v1 v1.35, spec `docs/spec-domains-edge-routes.md` rev 2). Shared by the
@@ -130,15 +131,15 @@ function portOf(value: string | number): number | null {
 /** One route checked and shaped for the API, or the first problem as a sentence. `n` is 1-based. */
 function routeBodyOf(input: { hostname: string; path_prefix: string; port: string | number; cloudflare: boolean; no_store: string[] }, n: number): RouteBody | string {
 	const hostname = input.hostname.trim().toLowerCase().replace(/\.$/, '');
-	if (!isDomainName(hostname)) return `Route ${n}: enter a host name such as app.example.com.`;
+	if (!isDomainName(hostname)) return t('route_bad_host', { n });
 	const path_prefix = input.path_prefix.trim() === '' ? '/' : input.path_prefix.trim();
-	if (!isPathPrefix(path_prefix)) return `Route ${n}: the path must be / or start with / and name path segments, such as /api.`;
+	if (!isPathPrefix(path_prefix)) return t('route_bad_path', { n });
 	const port = portOf(input.port);
-	if (port == null) return `Route ${n}: choose a port (1–65535).`;
+	if (port == null) return t('route_bad_port', { n });
 	const paths = input.no_store.map((path) => path.trim()).filter((path) => path !== '');
-	if (paths.length > NO_STORE_MAX) return `Route ${n}: at most ${NO_STORE_MAX} no-store paths.`;
+	if (paths.length > NO_STORE_MAX) return t('route_no_store_max', { n, max: NO_STORE_MAX });
 	const bad = paths.find((path) => !isNoStorePath(path));
-	if (bad != null) return `Route ${n}: ${bad.slice(0, 80)} is not a path such as /evidence/.`;
+	if (bad != null) return t('route_bad_no_store', { n, path: bad.slice(0, 80) });
 	const body: RouteBody = { hostname, path_prefix, port };
 	if (input.cloudflare) body.client_ip_from = 'cloudflare';
 	if (paths.length > 0) body.no_store_paths = [...new Set(paths)];
@@ -146,11 +147,11 @@ function routeBodyOf(input: { hostname: string; path_prefix: string; port: strin
 }
 
 function checkList(bodies: RouteBody[]): string | null {
-	if (bodies.length > ROUTES_MAX) return `At most ${ROUTES_MAX} routes per entry.`;
+	if (bodies.length > ROUTES_MAX) return t('route_max', { max: ROUTES_MAX });
 	const seen = new Set<string>();
 	for (const body of bodies) {
 		const url = routeUrl(body);
-		if (seen.has(url)) return `${url} is listed twice.`;
+		if (seen.has(url)) return t('route_twice', { url });
 		seen.add(url);
 	}
 	return null;
@@ -173,7 +174,7 @@ export function routesFromDrafts(drafts: readonly RouteDraft[]): { ok: true; rou
  * are read, anything else is dropped. Null with a message when it is not a valid list.
  */
 export function routesFromField(raw: string): { ok: true; routes: RouteBody[] } | { ok: false; message: string } {
-	const invalid = { ok: false as const, message: 'The routes are not valid.' };
+	const invalid = { ok: false as const, message: t('route_invalid') };
 	if (raw.length === 0 || raw.length > 64_000) return invalid;
 	let value: unknown;
 	try {
@@ -182,7 +183,7 @@ export function routesFromField(raw: string): { ok: true; routes: RouteBody[] } 
 		return invalid;
 	}
 	if (!Array.isArray(value)) return invalid;
-	if (value.length > ROUTES_MAX) return { ok: false, message: `At most ${ROUTES_MAX} routes per entry.` };
+	if (value.length > ROUTES_MAX) return { ok: false, message: t('route_max', { max: ROUTES_MAX }) };
 	const routes: RouteBody[] = [];
 	for (const [index, item] of value.entries()) {
 		if (item == null || typeof item !== 'object' || Array.isArray(item)) return invalid;
@@ -223,35 +224,35 @@ export function defaultRoutePort(entry: CatalogEntry): number | null {
 export function routeStateBadge(state: RouteState): { status: string; text: string } {
 	switch (state) {
 		case 'live':
-			return { status: 'up', text: 'Live' };
+			return { status: 'up', text: t('route_live') };
 		case 'error':
-			return { status: 'down', text: 'Error' };
+			return { status: 'down', text: t('route_error') };
 		default:
-			return { status: 'asleep', text: 'Pending' };
+			return { status: 'asleep', text: t('route_pending') };
 	}
 }
 
 export function domainStatusBadge(status: DomainStatus): { status: string; text: string } {
 	switch (status) {
 		case 'verified':
-			return { status: 'up', text: 'Verified' };
+			return { status: 'up', text: t('dom_verified') };
 		case 'lapsed':
-			return { status: 'down', text: 'Lapsed' };
+			return { status: 'down', text: t('dom_lapsed') };
 		default:
-			return { status: 'asleep', text: 'Pending' };
+			return { status: 'asleep', text: t('edge_pending') };
 	}
 }
 
 export function edgeStatusBadge(status: EdgeStatus): { status: string; text: string } {
 	switch (status) {
 		case 'applied':
-			return { status: 'up', text: 'Applied' };
+			return { status: 'up', text: t('edge_applied') };
 		case 'pending':
-			return { status: 'asleep', text: 'Pending' };
+			return { status: 'asleep', text: t('edge_pending') };
 		case 'error':
-			return { status: 'down', text: 'Error' };
+			return { status: 'down', text: t('edge_error') };
 		default:
-			return { status: 'offline', text: 'Off' };
+			return { status: 'offline', text: t('edge_off') };
 	}
 }
 
@@ -276,19 +277,22 @@ export function assignLinkRow(params: URLSearchParams, domain: { id: string; nam
 	return { project_id: project, pattern };
 }
 
+/** A text key and its values: the section makes the sentence, so it follows the language. */
+export type AssignLinkProblem = { text: TextKey; values: { name: string; pattern: string } };
+
 /**
  * Why an Assign link stages nothing here, or null when there is no link or it fits one of these domains: the
  * domain or the project is not in the org any more, or the name does not fit under the domain.
  */
-export function assignLinkProblem(params: URLSearchParams, domains: ReadonlyArray<{ id: string; name: string }>, projectIds: readonly string[]): string | null {
+export function assignLinkProblem(params: URLSearchParams, domains: ReadonlyArray<{ id: string; name: string }>, projectIds: readonly string[]): AssignLinkProblem | null {
 	const id = params.get('domains.assign');
 	if (id == null) return null;
 	const domain = domains.find((item) => item.id === id);
-	if (!domain) return 'This Assign link names a domain this organization no longer has, so nothing was staged.';
+	if (!domain) return { text: 'assign_link_no_domain', values: { name: '', pattern: '' } };
 	if (assignLinkRow(params, domain, projectIds)) return null;
-	if (!projectIds.includes(params.get('domains.project') ?? '')) return `This Assign link names a project that is no longer in this organization, so nothing was staged for ${domain.name}.`;
+	if (!projectIds.includes(params.get('domains.project') ?? '')) return { text: 'assign_link_no_project', values: { name: domain.name, pattern: '' } };
 	const pattern = (params.get('domains.pattern') ?? '').slice(0, 100);
-	return `This Assign link's name "${pattern}" does not fit under ${domain.name}, so nothing was staged.`;
+	return { text: 'assign_link_bad_name', values: { name: domain.name, pattern } };
 }
 
 /** The same URL without the Assign link keys, so the link opens the dialog once. */

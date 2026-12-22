@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import { stackKinds } from '@more-than-code/product-kit-web/data-table';
-import { PROCESS_COLUMNS } from '../src/lib/host-view.ts';
+import { processColumns } from '../src/lib/host-view.ts';
 import { tableUrl } from '../src/lib/table-url.ts';
 import ProjectsPage from '../src/routes/projects/+page.svelte';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
@@ -109,11 +109,10 @@ describe('the kit table', () => {
 
 	test('tables without a visible heading keep their sr-only heading (DD azqe)', () => {
 		for (const [file, heading] of [
-			['src/routes/requests/+page.svelte', '<h2 class="sr-only">Open requests</h2>'],
-			['src/routes/account/apps/+page.svelte', '<h2 class="sr-only">Connected apps</h2>'],
-			['src/lib/components/HostAccessEditor.svelte', '<h3 class="sr-only">Project access to {hostName}</h3>'],
-			['src/routes/projects/[id]/HostsSection.svelte', '<h2 class="sr-only">Hosts</h2>'],
-			['src/routes/projects/[id]/MembersSection.svelte', '<h2 class="sr-only">Members</h2>']
+			['src/routes/requests/+page.svelte', '<h2 class="sr-only">{t(\'shell_open_requests\')}</h2>'],
+			['src/routes/account/apps/+page.svelte', '<h2 class="sr-only">{t(\'shell_connected_apps\')}</h2>'],
+			['src/lib/components/HostAccessEditor.svelte', '<h3 class="sr-only">{t(\'access_table\', { host: hostName })}</h3>'],
+			['src/routes/projects/[id]/HostsSection.svelte', '<h2 class="sr-only">{t(\'host_list\')}</h2>']
 		])
 			assert.ok(read(file).includes(heading), file);
 	});
@@ -202,29 +201,29 @@ describe('the kit table', () => {
 // Moved from tests/phone-stack.test.ts when the last local table went (phase 3, DD 0t9w): the kit stacks every table now.
 describe('stacked rows on the kit table', () => {
 	test('a network with no entries says None in a stacked row too, not a missing field (DD 9xq5)', () => {
-		assert.match(read('src/routes/projects/[id]/NetworksCard.svelte'), /key: 'entries', label: 'Entries', value: \(row\) => row\.entries\.join\(', '\) \|\| 'None'/);
+		assert.match(read('src/routes/projects/[id]/NetworksCard.svelte'), /key: 'entries', label: t\('net_entries'\), value: \(row\) => row\.entries\.join\(t\('common_list_separator'\)\) \|\| t\('net_no_entries'\)/);
 	});
 
 	test('a member row leaves the Role field out where the role select already shows it', () => {
 		for (const file of ['src/routes/projects/[id]/MembersSection.svelte', 'src/routes/orgs/[id]/OrgMembersSection.svelte'])
-			assert.match(read(file), /value: \(member\) => \(canAdmin && member\.role !== 'owner' \? '' : member\.role\)/, file);
+			assert.match(read(file), /value: \(member\) => \(canAdmin && member\.role !== 'owner' \? '' : (member\.role|roleName\(member\.role\))\)/, file);
 	});
 
 	test('Processes rows are titled by the process name, not the PID', () => {
-		const kinds = stackKinds(PROCESS_COLUMNS);
-		assert.equal(PROCESS_COLUMNS[kinds.indexOf('title')]?.label, 'Process');
+		const kinds = stackKinds(processColumns());
+		assert.equal(processColumns()[kinds.indexOf('title')]?.label, 'Process');
 		assert.equal(kinds[0], 'field');
-		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: 'Process', phoneTitle: true\s*[,}]/);
+		assert.match(read('src/routes/hosts/[id]/OverviewTab.svelte'), /\{ key: 'process', label: t\('proc_process'\), phoneTitle: true\s*[,}]/);
 	});
 
 	test('env set keys are a stacked kit table with a Sort button: Key the title, Actions last, Key and Kind sortable', () => {
 		const env = read('src/routes/projects/[id]/EnvSetTable.svelte');
-		assert.match(env, /<DataTable rows=\{set\.keys\} columns=\{ENV_COLUMNS\} label="\{set\.name\} variables" empty="No keys\." rowKey=\{\(item\) => item\.key\} bind:sort>/);
+		assert.match(env, /<DataTable rows=\{set\.keys\} \{columns\} label=\{t\('envset_table', \{ set: set\.name \}\)\} empty=\{t\('envset_empty'\)\} rowKey=\{\(item\) => item\.key\} activeKey=\{linkRow\} bind:sort>/);
 		// The default stack: no `stack={false}`, so rows stack below 640 px and the Sort sheet shows.
 		assert.doesNotMatch(env, /stack=\{false\}/);
-		assert.match(env, /\{ key: 'key', label: 'Key', value: \(item\) => item\.key, sortable: true/);
-		assert.match(env, /\{ key: 'kind', label: 'Kind', value: \(item\) => \(item\.is_secret \? 'Secret' : 'Plain'\), sortable: true \}/);
-		assert.match(env, /\{ key: 'actions', label: 'Actions', srLabel: true/);
+		assert.match(env, /\{ key: 'key', label: t\('editor_key'\), value: \(item\) => item\.key, sortable: true/);
+		assert.match(env, /\{ key: 'kind', label: t\('value_kind'\), value: kindText, sortable: true \}/);
+		assert.match(env, /\{ key: 'actions', label: t\('common_actions'\), srLabel: true/);
 		// The disclosure button still controls the wrapper the table hides in.
 		assert.match(env, /<div id=\{tableId\} class="grid gap-3" hidden=\{!panel\.open\}>/);
 	});

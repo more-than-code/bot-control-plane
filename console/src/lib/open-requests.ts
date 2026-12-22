@@ -3,6 +3,7 @@
  * setup (v1.76) requests an agent asked for and that still wait. The API sends a handle (the stored SHA-256 of the id), never
  * the id, and no reason, value or URL. Each row links to its fill page by `h-<handle>`.
  */
+import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestHandle, UUID } from '$lib/request-shape';
 
 export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup'] as const;
@@ -23,15 +24,15 @@ export type OpenRequest = {
 /** The API sends at most 60. */
 export const OPEN_REQUESTS_MAX = 60;
 
-export const OPEN_REQUEST_TEXT = {
-	empty: 'No open requests. When an AI agent asks you for a value, a file, a GitHub connection or a project setup, it shows here until you answer it or it expires.',
-	unexpected: 'The API returned an unexpected response.'
-} as const;
-
-const TYPE_LABELS: Record<OpenRequestType, string> = { value: 'Env value', file: 'File', connect: 'Connect GitHub', setup: 'Set up project' };
+const TYPE_LABELS: Record<OpenRequestType, TextKey> = {
+	value: 'req_type_value',
+	file: 'req_type_file',
+	connect: 'github_connect',
+	setup: 'req_type_setup'
+};
 
 export function openRequestTypeLabel(type: OpenRequestType): string {
-	return TYPE_LABELS[type];
+	return t(TYPE_LABELS[type]);
 }
 
 /** The fill page of a request, by its handle. */

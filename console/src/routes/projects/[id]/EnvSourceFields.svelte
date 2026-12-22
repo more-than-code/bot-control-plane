@@ -1,6 +1,8 @@
 <script lang="ts">
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import type { Snippet } from 'svelte';
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
@@ -91,20 +93,20 @@
 {/snippet}
 
 <div class="grid gap-1.5">
-	<p class="text-sm font-medium">Env sets</p>
+	<p class="text-sm font-medium">{t('env_sets')}</p>
 	<!-- Posted in draft order, not the alphabetical list order: a later set wins (api-v1 rule 12). -->
 	{#each envSets as name (name)}
 		<Input type="hidden" name="env_set" value={name} />
 	{/each}
 	{#if setsStatus === 'loading'}
-		<p class="text-muted-foreground text-sm">Loading env sets…</p>
+		<p class="text-muted-foreground text-sm">{t('env_sets_loading')}</p>
 	{:else if setsStatus === 'error'}
-		<Notice tone="error">{setsMessage ?? 'Env sets could not be loaded.'}</Notice>
+		<Notice tone="error"><MessageText text={setsMessage ?? t('env_sets_failed')} /></Notice>
 		{#if retrySets}
-			<Button type="button" variant="outline" onclick={retrySets}>Retry</Button>
+			<Button type="button" variant="outline" onclick={retrySets}>{t('deploy_retry')}</Button>
 		{/if}
 	{:else if setOptions.length === 0}
-		<p class="text-muted-foreground text-sm">No env sets yet.</p>
+		<p class="text-muted-foreground text-sm">{t('env_sets_none')}</p>
 	{:else}
 		{#each setOptions as name (name)}
 			<Label class="flex min-w-0 items-start gap-2">
@@ -122,7 +124,7 @@
 	{@render notice?.('env_sets')}
 </div>
 <div class="grid gap-1.5">
-	<p class="text-sm font-medium">Secret env</p>
+	<p class="text-sm font-medium">{t('env_secret')}</p>
 	{#each secrets as row, index (index)}
 		{@const note = secretOverrideNote(overrides, row.key)}
 		{#if isOwnPrivateRow(row, entryName)}
@@ -131,15 +133,15 @@
 				<Input type="hidden" name="secret_set" value={row.set} />
 				<Input type="hidden" name="secret_name" value={row.name} />
 				<p class="min-w-0 text-sm break-words">
-					<span class="font-mono break-all">{row.key}</span>{#if row.name !== row.key}<span class="text-muted-foreground">{' from '}<span class="font-mono break-all">{row.name}</span></span>{/if}
-					<span class="text-muted-foreground">{' — private, managed for this entry'}</span>
+					<span class="font-mono break-all">{row.key}</span>{#if row.name !== row.key}<span class="text-muted-foreground">{' '}{#each textParts('env_secret_from') as part, partIndex (partIndex)}{#if part.name}<span class="font-mono break-all">{row.name}</span>{:else}{part.text}{/if}{/each}</span>{/if}
+					<span class="text-muted-foreground">{` — ${t('env_secret_private')}`}</span>
 				</p>
-				<Button type="button" variant="outline" aria-label="Remove private secret {row.key}" onclick={() => (secrets = secrets.filter((_, item) => item !== index))}>Remove</Button>
+				<Button type="button" variant="outline" aria-label={t('env_secret_remove_private', { key: row.key })} onclick={() => (secrets = secrets.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 			</div>
 		{:else}
 		<div class="grid gap-2">
 			<div class="flex flex-wrap items-center gap-2">
-				<Label class="sr-only" for="{fieldId}-secret-key-{index}">Secret key {index + 1}</Label>
+				<Label class="sr-only" for="{fieldId}-secret-key-{index}">{t('env_secret_key', { n: index + 1 })}</Label>
 				<Input
 					id="{fieldId}-secret-key-{index}"
 					name="secret_key"
@@ -150,13 +152,13 @@
 					aria-invalid={invalid('secret_env')}
 					aria-describedby={withNote(note ? `${fieldId}-secret-note-${index}` : null, 'secret_env')}
 				/>
-				<Button type="button" variant="outline" aria-label="Remove secret {index + 1}" onclick={() => (secrets = secrets.filter((_, item) => item !== index))}>Remove</Button>
+				<Button type="button" variant="outline" aria-label={t('env_secret_remove', { n: index + 1 })} onclick={() => (secrets = secrets.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 			</div>
 			{#if note}
 				{@render overrideNote(`${fieldId}-secret-note-${index}`, note)}
 			{/if}
 			<Input type="hidden" name="secret_set" value={row.set} />
-			<div role="radiogroup" aria-label="Secret set {index + 1}" class="grid min-w-0 gap-1">
+			<div role="radiogroup" aria-label={t('env_secret_set', { n: index + 1 })} class="grid min-w-0 gap-1">
 				{#each setOptions as name (name)}
 					<Button
 						type="button"
@@ -168,7 +170,7 @@
 				{/each}
 			</div>
 			<Input type="hidden" name="secret_name" value={row.name} />
-			<div role="radiogroup" aria-label="Secret name {index + 1}" class="grid min-w-0 gap-1">
+			<div role="radiogroup" aria-label={t('env_secret_name', { n: index + 1 })} class="grid min-w-0 gap-1">
 				{#each keysFor(row.set, row.name) as key (key)}
 					<Button
 						type="button"
@@ -182,6 +184,6 @@
 		</div>
 		{/if}
 	{/each}
-	<Button type="button" variant="outline" disabled={secrets.length >= 64} onclick={() => (secrets = [...secrets, { key: '', set: '', name: '' }])}>Add secret</Button>
+	<Button type="button" variant="outline" disabled={secrets.length >= 64} onclick={() => (secrets = [...secrets, { key: '', set: '', name: '' }])}>{t('env_secret_add')}</Button>
 	{@render notice?.('secret_env')}
 </div>

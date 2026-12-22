@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import en from '../src/lib/i18n/en.ts';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
@@ -27,8 +28,6 @@ import {
 	secretSaveBody,
 	unsavedLeave,
 	APPLY_LOST_MS,
-	APPLY_LOST_TEXT,
-	WORKER_BUSY_TEXT,
 	type HostFile,
 	type HostFilesTab
 } from '../src/lib/host-files.ts';
@@ -158,7 +157,7 @@ function renderPage(data: Record<string, unknown>, form: unknown = null): string
 
 describe('host config files: helpers', () => {
 	test('the files tab parses and is listed', () => {
-		assert.deepEqual([...HOST_TABS], ['overview', 'processes', 'files', 'policy']);
+		assert.deepEqual([...HOST_TABS], ['overview', 'processes', 'services', 'files', 'policy']);
 		assert.equal(parseHostTab('files'), 'files');
 		assert.equal(parseHostTab('nope'), 'overview');
 		assert.equal(hostQuery(new URL(`http://x/hosts/${HOST_ID}?tab=files&files.name=dd-policy`)).tab, 'files');
@@ -281,7 +280,7 @@ describe('host config files: helpers', () => {
 		// A reload's watch has the current last apply as its snapshot: one newer than its start still settles it.
 		const reloaded = stepWatches([{ ...watch, lastApplyAt: '2026-11-22T00:05:00Z' }], [], [item('2026-11-22T00:05:00Z')], since + 400_000);
 		assert.equal(reloaded.outcomes.length, 1);
-		assert.deepEqual(gaveUp.outcomes, [{ name: 'dd-policy', done: { apply: null, message: APPLY_LOST_TEXT } }]);
+		assert.deepEqual(gaveUp.outcomes, [{ name: 'dd-policy', done: { apply: null, message: en.hfile_lost } }]);
 	});
 
 	test('the secret value input is masked, never bound, and the dialog only stages', () => {
@@ -475,7 +474,7 @@ describe('host config files: load and actions', { concurrency: false }, () => {
 		assert.equal(busy.result.status, 409);
 		const busyData = busy.result.data as unknown as { filesMessage: string; hostFileApply: { busy: boolean } };
 		assert.equal(busyData.hostFileApply.busy, true);
-		assert.equal(busyData.filesMessage, WORKER_BUSY_TEXT);
+		assert.equal(busyData.filesMessage, en.hfile_worker_busy);
 		const forced = await act('applyFile', { org: ORG.id, name: 'dd-policy', version: '2', force: '1' }, (call) => {
 			assert.deepEqual(JSON.parse(call.body ?? ''), { version: 2, force: true });
 			return envelope({ outcome: 'succeeded', stage: null, reason: null, took_ms: 30000 });
@@ -616,7 +615,7 @@ describe('host config files: load and actions', { concurrency: false }, () => {
 		// One live region for progress and outcome, there before any apply.
 		assert.match(adminHtml, /aria-live="polite"[^>]*data-apply-status/);
 
-		const busyHtml = renderPage(admin.data, { filesMessage: WORKER_BUSY_TEXT, hostFileApply: { name: 'dd-policy', version: 2, busy: true, result: null } });
+		const busyHtml = renderPage(admin.data, { filesMessage: en.hfile_worker_busy, hostFileApply: { name: 'dd-policy', version: 2, busy: true, result: null } });
 		assert.match(busyHtml, /The program on this host is running a job\. Applying now interrupts it\./);
 		assert.match(busyHtml, /Apply anyway/);
 

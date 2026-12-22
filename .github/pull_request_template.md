@@ -8,13 +8,12 @@
 
 ## Gates
 
+Gates the path map selects, on this branch with the latest `origin/dev` merged in (AGENTS.md "Merging into dev"); CI does not run on pull requests into `dev`. Paste the changed files' groups and the result table from the output.
+
 | Gate | Command | Result |
 |---|---|---|
-| Format | `gofmt -l .` | |
-| Build, vet | `go build ./... && go vet ./...` | |
-| Go tests | `go test ./...` | |
-| Console | `pnpm check && pnpm test` (in `console/`) | |
-| Database | `go test ./api/internal/db/ -run '…'` with a test DB, migration up/down/up | run / **not run: no test DB** |
+| Path-selected gates (`go`, `db`, `console`: run / skipped) | `node "$gates" run` | |
+| Migration up, down, up (a migration only) | see skill `deploybot-api-change` | run / not needed |
 
 ## Review
 

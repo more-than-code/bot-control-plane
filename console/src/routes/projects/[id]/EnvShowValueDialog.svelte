@@ -8,6 +8,8 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { failureMessage } from '$lib/api';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import { revealAnswer, revealFailedText } from '$lib/env-generate';
 	import {
 		SHOW_VALUE_MS,
@@ -74,7 +76,7 @@
 	}
 
 	async function fetchValue(at: number) {
-		settle(at, { status: 'busy', text: 'Loading the value…' });
+		settle(at, { status: 'busy', text: t('envset_reveal_loading') });
 		const body = new FormData();
 		body.set('set', setName);
 		body.set('key', key);
@@ -114,7 +116,8 @@
 			if (unsupported) return settle(at, { status: 'failed', message: unsupported });
 			if (status.passkeys.length > 0) return void toCheck(at);
 			settle(at, { status: 'add', prepared: null });
-			const prepared = await prepareAdd('Passkey');
+			// An empty name becomes "Passkey" in the page's language.
+			const prepared = await prepareAdd('');
 			settle(at, { status: 'add', prepared });
 		} catch (err) {
 			settle(at, { status: 'failed', message: failureMessage(err) });
@@ -143,12 +146,12 @@
 		try {
 			if (current.status === 'check') {
 				const prepared = preparedFresh(current.prepared) && current.prepared ? current.prepared : await prepareCheck();
-				step = { status: 'busy', text: 'Waiting for your passkey…' };
+				step = { status: 'busy', text: t('envset_show_waiting') };
 				result = await runCheck(prepared);
 				if (!result.ok) settle(at, { status: 'check', prepared: result.code === undefined ? prepared : null });
 			} else {
-				const prepared = preparedFresh(current.prepared) && current.prepared ? current.prepared : await prepareAdd('Passkey');
-				step = { status: 'busy', text: 'Waiting for your passkey…' };
+				const prepared = preparedFresh(current.prepared) && current.prepared ? current.prepared : await prepareAdd('');
+				step = { status: 'busy', text: t('envset_show_waiting') };
 				result = await runAdd(prepared);
 				if (!result.ok) settle(at, { status: 'add', prepared: result.code === undefined ? prepared : null });
 			}
@@ -190,17 +193,17 @@
 <Dialog.Root {open} {onOpenChange}>
 	<Dialog.Content class="sm:max-w-lg" interactOutsideBehavior="ignore" {onCloseAutoFocus}>
 		<Dialog.Header class="pr-8">
-			<Dialog.Title class="break-all">Value of {key}</Dialog.Title>
-			<Dialog.Description>Shown only to you, after your passkey. Every value shown is in the audit log.</Dialog.Description>
+			<Dialog.Title class="break-all">{t('envset_reveal_title', { key })}</Dialog.Title>
+			<Dialog.Description>{t('envset_show_help')}</Dialog.Description>
 		</Dialog.Header>
 		{#if step.status === 'loading' || step.status === 'busy'}
-			<p class="text-muted-foreground text-sm" role="status" aria-live="polite">{step.status === 'busy' ? step.text : 'Checking your passkeys…'}</p>
+			<p class="text-muted-foreground text-sm" role="status" aria-live="polite">{step.status === 'busy' ? step.text : t('envset_show_checking')}</p>
 		{:else if step.status === 'add'}
-			<p class="text-sm">Showing a saved secret needs a passkey on this device (Face ID, fingerprint or screen lock).</p>
-			<div><Button type="button" onclick={confirmTap}>Add a passkey</Button></div>
+			<p class="text-sm">{t('envset_show_add_help')}</p>
+			<div><Button type="button" onclick={confirmTap}>{t('passkey_add')}</Button></div>
 		{:else if step.status === 'check'}
-			<p class="text-sm">Confirm it is you with your passkey. The check lasts 5 minutes.</p>
-			<div><Button type="button" onclick={confirmTap}>Confirm with passkey</Button></div>
+			<p class="text-sm">{t('envset_show_confirm_help')}</p>
+			<div><Button type="button" onclick={confirmTap}>{t('passkey_confirm')}</Button></div>
 		{:else if step.status === 'shown'}
 			<div class="grid gap-2">
 				<Label for={inputId}>{key}</Label>
@@ -216,20 +219,20 @@
 						{...PASSWORD_MANAGER_IGNORE}
 					/>
 					<Button type="button" variant="outline" aria-pressed={step.visible} onclick={() => step.status === 'shown' && (step = { ...step, visible: !step.visible })}>
-						{step.visible ? 'Hide' : 'Show'}
+						{step.visible ? t('envset_show_off') : t('envset_show_on')}
 					</Button>
-					<CopyButton value={step.value} label="Copy" />
+					<CopyButton value={step.value} label={t('common_copy')} />
 				</div>
-				<p class="text-muted-foreground text-sm">This closes by itself after a minute.</p>
+				<p class="text-muted-foreground text-sm">{t('envset_show_closes')}</p>
 			</div>
 		{:else if step.status === 'failed'}
-			<div class="max-w-full min-w-0 break-words"><Notice tone="error">{step.message}</Notice></div>
+			<div class="max-w-full min-w-0 break-words"><Notice tone="error"><MessageText text={step.message} /></Notice></div>
 		{/if}
 		{#if error}
-			<div class="max-w-full min-w-0 break-words"><Notice tone="error">{error}</Notice></div>
+			<div class="max-w-full min-w-0 break-words"><Notice tone="error"><MessageText text={error} /></Notice></div>
 		{/if}
 		<div class="flex flex-wrap items-center gap-2">
-			<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{step.status === 'shown' ? 'Done' : 'Close'}</Dialog.Close>
+			<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{step.status === 'shown' ? t('envset_done') : t('run_close')}</Dialog.Close>
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

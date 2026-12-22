@@ -6,6 +6,8 @@
 	import { CATALOG_DEPLOY_PARAM, deployLogRequest, withoutDeployLog } from '$lib/deploy-log';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -14,8 +16,8 @@
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import type { CatalogEntry, Host, Member, ProbeView, ProjectServiceRow, ServiceRuntime } from '$lib/api-types';
 	import {
-		CATALOG_KIND_OPTIONS,
 		catalogKindInfo,
+		catalogKindOptions,
 		LAST_DEPLOYED_SORT,
 		lastDeployedValue,
 		programRunBlockReason
@@ -25,17 +27,16 @@
 		catalogEmptyText,
 		catalogRows,
 		chosenHost,
-		COPIES_CAPPED_NOTE,
 		copySearchText,
 		copyState,
 		copySummary,
 		hostChoices,
 		type CopyState,
 		rowsOnHost,
-		STATUS_CAPPED_NOTE,
+		STATUS_READ_LIMIT,
 		type CatalogRow
 	} from '$lib/catalog-copies';
-	import { formatLatency } from '$lib/format';
+	import { formatLatency, notAvailable } from '$lib/format';
 	import { serviceDomId } from '$lib/host-view';
 	import {
 		canOpen,
@@ -106,6 +107,7 @@
 		copiesComplete = true,
 		copiesOmitted = 0,
 		copiesMessage = null,
+		copiesCapped = false,
 		statusCapped = false,
 		initialOpen = [],
 		notRunning = [],
@@ -149,6 +151,8 @@
 		copiesComplete?: boolean;
 		copiesOmitted?: number;
 		copiesMessage?: string | null;
+		/** More running copies than the page reads. */
+		copiesCapped?: boolean;
 		/** More container copies than the status read cap: the rest show an unknown state. */
 		statusCapped?: boolean;
 		/**
@@ -181,10 +185,10 @@
 	const table = tableUrl(CATALOG_TABLE_ID, { kind: '', host: '' });
 
 	// Below sm only Name and the actions show; the kit table keeps its table layout (`stack={false}`).
-	const columns: Column<CatalogRow>[] = [
+	const columns = $derived<Column<CatalogRow>[]>([
 		{
 			key: 'name',
-			label: 'Name',
+			label: t('catalog_name_column'),
 			sortable: true,
 			value: (row) => row.entry.name,
 			// A copy's host or label finds its entry, which is then shown with all its copies.
@@ -193,7 +197,7 @@
 		},
 		{
 			key: 'kind',
-			label: 'Kind',
+			label: t('catalog_kind'),
 			sortable: true,
 			// Program, Service, Job, then by name.
 			value: (row) => `${catalogKindInfo(row.entry).order}:${row.entry.name}`,
@@ -201,12 +205,12 @@
 			hideBelowSm: true,
 			class: CATALOG_CELL.kind
 		},
-		{ key: 'command', label: 'Command', sortable: true, hideBelowSm: true, value: (row) => row.entry.command_display, class: CATALOG_CELL.command },
+		{ key: 'command', label: t('catalog_command'), sortable: true, hideBelowSm: true, value: (row) => row.entry.command_display, class: CATALOG_CELL.command },
 		// The copies' summary: not sortable (it changes as the states stream in).
-		{ key: 'services', label: 'Services', hideBelowSm: true, class: CATALOG_CELL.services },
+		{ key: 'services', label: t('catalog_services'), hideBelowSm: true, class: CATALOG_CELL.services },
 		{
 			key: LAST_DEPLOYED_SORT,
-			label: 'Last deployed',
+			label: t('catalog_last_deployed'),
 			sortable: true,
 			searchable: false,
 			hideBelowSm: true,
@@ -214,8 +218,8 @@
 			value: (row) => lastDeployedValue(row.entry),
 			class: CATALOG_CELL.lastDeployed
 		},
-		{ key: 'actions', label: 'Actions', srLabel: true, class: CATALOG_CELL.actions }
-	];
+		{ key: 'actions', label: t('common_actions'), srLabel: true, class: CATALOG_CELL.actions }
+	]);
 
 	const defaultSort = $derived(catalogDefaultSort(entries));
 
@@ -263,12 +267,13 @@
 	const hostNotice = $derived(hostFilter.notice);
 	const hostValue = $derived(hostChosen && selectedHost ? selectedHost : 'all');
 	const hostLabel = $derived(
-		hostValue === 'all' ? 'All hosts' : (serviceHosts.find((host) => host.id === hostValue)?.name ?? 'All hosts')
+		serviceHosts.find((host) => host.id === hostValue)?.name ?? t('catalog_all_hosts')
 	);
 
 	// Kind filter (`catalog.kind`): Programs, Services or Jobs. Anything else is ignored.
 	const kindValue = $derived(catalogKindFilter(table.values.kind) ?? 'all');
-	const kindLabel = $derived(CATALOG_KIND_OPTIONS.find((option) => option.value === kindValue)?.label ?? 'All kinds');
+	const kindOptions = $derived(catalogKindOptions());
+	const kindLabel = $derived(kindOptions.find((option) => option.value === kindValue)?.label ?? t('catalog_all_kinds'));
 	const searchText = $derived(readSearch(table.values.q));
 
 	const refs = $derived(entries.map(entryRef).filter((entry) => entry.my_actions.length > 0));
@@ -288,7 +293,7 @@
 	let statesFrom = $state.raw<unknown>(undefined);
 	const statesPending = $derived(statesFrom !== serviceStates);
 	/** One polite line for screen readers when the states have been read. */
-	let statesNote = $state('');
+	let statesRead = $state(false);
 
 	$effect(() => {
 		const source = serviceStates;
@@ -297,7 +302,7 @@
 			if (!live) return;
 			states = value;
 			statesFrom = source;
-			if (Object.keys(value).length > 0) statesNote = 'Service states updated.';
+			if (Object.keys(value).length > 0) statesRead = true;
 		};
 		Promise.resolve(source ?? {}).then(settle, () => settle({}));
 		return () => {
@@ -407,7 +412,7 @@
 		selected != null && selected.filters === filterKey ? selected.id : (logsTarget?.id ?? null)
 	);
 	const logsMissing = $derived(
-		logsRequest != null && (logsTarget == null || logsPage?.page == null) && message == null && copiesMessage == null
+		logsRequest != null && (logsTarget == null || logsPage?.page == null) && message == null && copiesMessage == null && !copiesCapped
 			? serviceLogsMissingNote(logsRequest.entry)
 			: null
 	);
@@ -478,56 +483,59 @@
 </script>
 
 {#if message}
-	<Notice tone="error">{message}</Notice>
+	<Notice tone="error"><MessageText text={message} /></Notice>
 {/if}
 {#if copiesMessage}
-	<Notice tone={copiesMessage === COPIES_CAPPED_NOTE ? 'info' : 'error'}>{copiesMessage}</Notice>
+	<Notice tone="error"><MessageText text={copiesMessage} /></Notice>
+{/if}
+{#if copiesCapped}
+	<Notice tone="info">{t('catalog_copies_capped')}</Notice>
 {/if}
 {#if hostNotice}
 	<Notice tone="error">{hostNotice}</Notice>
 {/if}
 {#if statusCapped}
-	<Notice tone="info">{STATUS_CAPPED_NOTE}</Notice>
+	<Notice tone="info">{t('catalog_states_capped', { count: STATUS_READ_LIMIT })}</Notice>
 {/if}
-<p class="sr-only" role="status" data-states-note>{statesNote}</p>
+<p class="sr-only" role="status" data-states-note>{statesRead ? t('catalog_states_updated') : ''}</p>
 {#if logsMissing}
 	<p class="text-muted-foreground mb-2 text-sm" role="status" data-logs-missing>{logsMissing}</p>
 {/if}
 {#if probe}
 	<Card.Root class="mb-4" role="status">
 		<Card.Header>
-			<Card.Title>Probe</Card.Title>
+			<Card.Title>{t('catalog_probe')}</Card.Title>
 		</Card.Header>
 		<Card.Content>
 			<dl class="grid gap-2 sm:grid-cols-2">
-				<div><dt class="text-muted-foreground text-sm">Service</dt><dd>{probed ? serviceLabel(probed) : (probe.service ?? 'n/a')}</dd></div>
-				<div><dt class="text-muted-foreground text-sm">Host</dt><dd>{probed?.host_name ?? 'n/a'}</dd></div>
-				<div><dt class="text-muted-foreground text-sm">Check</dt><dd class="font-mono">{probe.protocol ?? 'n/a'} {probe.port ?? ''} {probe.path ?? ''}</dd></div>
-				<div><dt class="text-muted-foreground text-sm">Result</dt><dd>{probe.result ?? 'n/a'}</dd></div>
-				<div><dt class="text-muted-foreground text-sm">HTTP</dt><dd>{probe.http_status ?? 'n/a'}</dd></div>
-				<div><dt class="text-muted-foreground text-sm">Latency</dt><dd>{formatLatency(probe.latency_ms)}</dd></div>
-				<div><dt class="text-muted-foreground text-sm">Checked</dt><dd><LocalTime iso={probe.checked_at} /></dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('catalog_service')}</dt><dd>{probed ? serviceLabel(probed) : (probe.service ?? notAvailable())}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('catalog_host')}</dt><dd>{probed?.host_name ?? notAvailable()}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('catalog_check')}</dt><dd class="font-mono">{probe.protocol ?? notAvailable()} {probe.port ?? ''} {probe.path ?? ''}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('catalog_result')}</dt><dd>{probe.result ?? notAvailable()}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">HTTP</dt><dd>{probe.http_status ?? notAvailable()}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('catalog_latency')}</dt><dd>{formatLatency(probe.latency_ms)}</dd></div>
+				<div><dt class="text-muted-foreground text-sm">{t('catalog_checked')}</dt><dd><LocalTime iso={probe.checked_at} /></dd></div>
 			</dl>
 		</Card.Content>
 	</Card.Root>
 {/if}
 {#if omitted > 0}
-	<p class="text-muted-foreground mb-2 text-sm">{omitted} more {omitted === 1 ? 'row' : 'rows'} left out.</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: omitted })}</p>
 {/if}
 {#if truncated}
-	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
 {/if}
 {#if copiesOmitted > 0}
-	<p class="text-muted-foreground mb-2 text-sm">{copiesOmitted} more running {copiesOmitted === 1 ? 'copy' : 'copies'} left out.</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('catalog_copies_omitted', { count: copiesOmitted })}</p>
 {/if}
 {#if !notRunningKnown}
-	<p class="text-muted-foreground mb-2 text-sm">Hosts a program never ran on could not be listed.</p>
+	<p class="text-muted-foreground mb-2 text-sm">{t('catalog_idle_unknown')}</p>
 {/if}
-<h2 id="catalog-heading" class="sr-only">Catalog & services</h2>
+<h2 id="catalog-heading" class="sr-only">{t('catalog_title')}</h2>
 <div class="mb-3">
 	<FilterBar
 		bind:query={() => table.values.q, (next) => (table.values.q = next)}
-		searchLabel="Search name, kind, command, host or label"
+		searchLabel={t('catalog_search')}
 		count={shownRows.length}
 		total={rows.length}
 		changed={table.changed(['kind', 'host'])}
@@ -536,13 +544,13 @@
 	>
 		{#snippet fields()}
 			<div class="grid min-w-0 gap-1.5 sm:w-56">
-				<Label for="catalog-host">Host</Label>
+				<Label for="catalog-host">{t('catalog_host')}</Label>
 				<Select.Root type="single" value={hostValue} onValueChange={(value) => (table.values.host = value === 'all' ? '' : value)}>
 					<Select.Trigger id="catalog-host" class="w-full min-w-0">
-						<Select.Value class="min-w-0 truncate" placeholder="All hosts">{hostLabel}</Select.Value>
+						<Select.Value class="min-w-0 truncate" placeholder={t('catalog_all_hosts')}>{hostLabel}</Select.Value>
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="all">All hosts</Select.Item>
+						<Select.Item value="all">{t('catalog_all_hosts')}</Select.Item>
 						{#each serviceHosts as host (host.id)}
 							<Select.Item value={host.id}>{host.name}</Select.Item>
 						{/each}
@@ -550,14 +558,14 @@
 				</Select.Root>
 			</div>
 			<div class="grid min-w-0 gap-1.5 sm:w-44" data-kind-select>
-				<Label for="catalog-kind">Kind</Label>
+				<Label for="catalog-kind">{t('catalog_kind')}</Label>
 				<Select.Root type="single" value={kindValue} onValueChange={(value) => (table.values.kind = value === 'all' ? '' : value)}>
 					<Select.Trigger id="catalog-kind" class="w-full min-w-0">
-						<Select.Value class="min-w-0 truncate" placeholder="All kinds">{kindLabel}</Select.Value>
+						<Select.Value class="min-w-0 truncate" placeholder={t('catalog_all_kinds')}>{kindLabel}</Select.Value>
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="all">All kinds</Select.Item>
-						{#each CATALOG_KIND_OPTIONS as option (option.value)}
+						<Select.Item value="all">{t('catalog_all_kinds')}</Select.Item>
+						{#each kindOptions as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>
@@ -567,7 +575,7 @@
 	</FilterBar>
 	{#if shownNames.length > 0}
 		<Button type="button" variant="outline" class="mt-1 max-sm:min-h-11" onclick={toggleAll} data-expand-all>
-			{allOpen ? 'Collapse all' : 'Expand all'}
+			{allOpen ? t('catalog_collapse_all') : t('catalog_expand_all')}
 		</Button>
 	{/if}
 </div>
@@ -575,10 +583,10 @@
 <DataTable
 	rows={shownRows}
 	{columns}
-	label="Catalog & services"
+	label={t('catalog_title')}
 	empty={emptyText}
 	total={rows.length}
-	emptyFiltered="No entries match this search or filter."
+	emptyFiltered={t('catalog_no_match')}
 	rowKey={(row) => row.entry.id}
 	stack={false}
 	{defaultSort}
@@ -590,7 +598,7 @@
 	{expanded}
 	ontoggle={(row) => dispatch({ type: 'toggle', name: row.entry.name, forced: forced.has(row.entry.name) })}
 	expandable={canOpen}
-	expandLabel={(row) => `Services of ${row.entry.name}`}
+	expandLabel={(row) => t('catalog_services_of', { name: row.entry.name })}
 >
 	{#snippet cell(catalogRow, column)}
 		{@const entry = catalogRow.entry}
@@ -630,7 +638,7 @@
 </DataTable>
 {#snippet servicesOf(catalogRow: CatalogRow)}
 	<ServicesTable
-		label="Services of {catalogRow.entry.name}"
+		label={t('catalog_services_of', { name: catalogRow.entry.name })}
 		entry={catalogRow.entry.name}
 		entryId={catalogRow.entry.id}
 		busy={catalogRow.copies.some((copy) => copyStateOf(copy) === 'loading')}

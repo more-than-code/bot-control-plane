@@ -7,11 +7,8 @@ import type { CatalogAction, CatalogEntry, Host, HostStatus, ProjectServiceRow, 
 import type { CatalogRunState } from '../src/lib/project-action.ts';
 import { formatWhen } from '../src/lib/format.ts';
 import { runResultTitle } from '../src/lib/run-actions.ts';
-import { COPIES_CAPPED_NOTE } from '../src/lib/catalog-copies.ts';
 import { statusTooltipText } from '../src/lib/service-view.ts';
 import {
-	NO_CONTAINER_NOTE,
-	STATE_UNKNOWN_NOTE,
 	entryHostIndex,
 	keyAfterResult,
 	keyForKind,
@@ -28,6 +25,7 @@ import {
 import CatalogRunResult from '../src/routes/projects/[id]/CatalogRunResult.svelte';
 import RuntimeBadge from '../src/routes/projects/[id]/RuntimeBadge.svelte';
 import { load as projectLoad } from '../src/lib/project-page.ts';
+import { t } from '../src/lib/i18n.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { imageCatalogEntry, programCatalogEntry, renderCopies } from './copies.ts';
 
@@ -128,8 +126,8 @@ const STATES: Array<{
 	{ label: 'exited', host: 'online', runtime: runtimeFromImageState('exited', 1), stateBy: 'run', blocked: null, restart: false, crash: null },
 	{ label: 'created', host: 'online', runtime: runtimeFromImageState('created', 0), stateBy: 'run', blocked: null, restart: false, crash: null },
 	{ label: 'dead', host: 'online', runtime: runtimeFromImageState('dead', 0), stateBy: 'run', blocked: null, restart: false, crash: null },
-	{ label: 'missing', host: 'online', runtime: runtimeFromImageState('missing', 0), stateBy: null, blocked: NO_CONTAINER_NOTE, restart: false, crash: null },
-	{ label: 'unknown', host: 'online', runtime: runtimeFromImageState('unknown', 0), stateBy: null, blocked: STATE_UNKNOWN_NOTE, restart: false, crash: null },
+	{ label: 'missing', host: 'online', runtime: runtimeFromImageState('missing', 0), stateBy: null, blocked: t('copy_no_container'), restart: false, crash: null },
+	{ label: 'unknown', host: 'online', runtime: runtimeFromImageState('unknown', 0), stateBy: null, blocked: t('copy_state_unknown'), restart: false, crash: null },
 	{ label: 'host offline', host: 'offline', runtime: runtimeFromImageState('running', 9), stateBy: null, blocked: 'Host offline.', restart: false, crash: null }
 ];
 
@@ -195,30 +193,32 @@ test('the status badge details: Docker state, exit code when stopped, restarts, 
 		});
 	assert.equal(runtimeDetail(status('running', null), 'online'), `Docker running, 2 restarts, sha256:${'a'.repeat(12)}, ports 80, 443.`);
 	assert.equal(runtimeDetail(status('exited', 137), 'online'), `Docker exited, exit 137, 2 restarts, sha256:${'a'.repeat(12)}, ports 80, 443.`);
-	assert.equal(runtimeDetail(status('missing', null), 'online'), NO_CONTAINER_NOTE);
+	assert.equal(runtimeDetail(status('missing', null), 'online'), t('copy_no_container'));
 	assert.equal(runtimeDetail({ state: 'stopped', restarts: null }, 'online'), 'Program stopped.');
 	assert.equal(runtimeDetail({ state: 'running', restarts: null }, 'online'), 'Program running.');
 	assert.equal(runtimeDetail(running, 'offline'), 'Host offline.');
-	assert.equal(runtimeDetail({ state: 'unknown', restarts: null }, 'online'), STATE_UNKNOWN_NOTE);
+	assert.equal(runtimeDetail({ state: 'unknown', restarts: null }, 'online'), t('copy_state_unknown'));
 });
 
-test('status reads are deduplicated per (entry, host) and capped at four at a time', async () => {
+test('status reads are deduplicated per (project, entry, host) and capped at four at a time', async () => {
 	let inFlight = 0;
 	let most = 0;
 	const reads: string[] = [];
-	const read = statusReader(async (entry, hostId) => {
-		reads.push(`${entry}@${hostId}`);
+	const read = statusReader(async (projectId, entry, hostId) => {
+		reads.push(`${projectId}/${entry}@${hostId}`);
 		inFlight += 1;
 		most = Math.max(most, inFlight);
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		inFlight -= 1;
 		return running;
 	}, 4);
-	const keys = Array.from({ length: 10 }, (_, index) => [`e${index}`, HOST_ID] as const);
-	const results = await Promise.all([...keys, ...keys, ['e0', OTHER_HOST] as const].map(([entry, hostId]) => read(entry, hostId)));
-	assert.equal(results.length, 21);
-	assert.equal(reads.length, 11);
-	assert.equal(new Set(reads).size, 11);
+	const keys = Array.from({ length: 10 }, (_, index) => [PROJECT.id, `e${index}`, HOST_ID] as const);
+	// The same entry name on another host, and in another project, is another copy.
+	const others = [[PROJECT.id, 'e0', OTHER_HOST] as const, [FOREIGN_PROJECT, 'e0', HOST_ID] as const];
+	const results = await Promise.all([...keys, ...keys, ...others].map(([projectId, entry, hostId]) => read(projectId, entry, hostId)));
+	assert.equal(results.length, 22);
+	assert.equal(reads.length, 12);
+	assert.equal(new Set(reads).size, 12);
 	assert.equal(most, 4);
 });
 
@@ -331,9 +331,9 @@ describe('copy rows', () => {
 	test('a gone container that still exists offers Start; a missing one a blocked Start', () => {
 		const gone = renderSection([row({ gone_at: '2026-10-14T00:00:00Z', runtime: runtimeFromImageState('exited', 0) })], [image()]);
 		assert.equal(actions(gone).includes('Start web on pi1'), true);
-		assert.equal(gone.includes(NO_CONTAINER_NOTE), false);
+		assert.equal(gone.includes(t('copy_no_container')), false);
 		const missing = renderSection([row({ runtime: runtimeFromImageState('missing', 0) })], [image()]);
-		assert.match(missing, new RegExp(`>${NO_CONTAINER_NOTE.replaceAll('.', '\\.')}<`));
+		assert.match(missing, new RegExp(`>${t('copy_no_container').replaceAll('.', '\\.')}<`));
 	});
 
 	test('no grant means no button, and discovered or foreign rows are not listed', () => {
@@ -723,7 +723,7 @@ describe('copies load for row actions', { concurrency: false }, () => {
 		assert.equal(pages[1]?.url.searchParams.get('cursor'), 'more');
 		assert.equal(partial.data.notRunningKnown, false);
 		assert.deepEqual(partial.data.notRunning, []);
-		assert.equal(partial.data.copiesMessage, COPIES_CAPPED_NOTE);
+		assert.deepEqual([partial.data.copiesMessage, partial.data.copiesCapped], [null, true]);
 		// Every page repeated the same row: it is listed once.
 		assert.equal(((partial.data.copies as Record<string, ProjectServiceRow[]>).web ?? []).length, 1);
 		assert.equal(partial.data.copiesComplete, false);

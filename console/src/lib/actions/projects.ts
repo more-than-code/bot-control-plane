@@ -2,6 +2,7 @@ import { apiCall } from '../api';
 import { apiFailure, failure, redirectTo, type ClientAction } from '../action-result';
 import type { Org } from '../api-types';
 import { formText } from '../form';
+import { t } from '../i18n';
 import { isOrgAdmin } from '../roles';
 import { parseOrg, parseProject } from '../shape';
 import { cleanName } from '../validate';
@@ -22,10 +23,10 @@ export const projectsActions: Record<string, ClientAction> = {
 	async create({ formData, url, data, signal }) {
 		const name = cleanName(formText(formData, 'name'));
 		const orgId = formText(formData, 'org_id');
-		if (!name) return failure(400, { message: 'Enter a project name (1–80 characters).' });
+		if (!name) return failure(400, { message: t('shell_enter_project_name') });
 		const creatable = creatableOrgs(layoutOrgs(data));
-		if (orgId !== '' && !creatable.some((org) => org.id === orgId)) return failure(400, { message: 'Choose an organization.' });
-		if (orgId === '' && creatable.length > 1) return failure(400, { message: 'Choose an organization.' });
+		if (orgId !== '' && !creatable.some((org) => org.id === orgId)) return failure(400, { message: t('shell_choose_org_error') });
+		if (orgId === '' && creatable.length > 1) return failure(400, { message: t('shell_choose_org_error') });
 		// api-v1 v1.24: a project is created in an org. Without one, POST /v1/projects uses the caller's only org.
 		const path = orgId ? `/v1/orgs/${encodeURIComponent(orgId)}/projects` : '/v1/projects';
 		try {
@@ -39,7 +40,7 @@ export const projectsActions: Record<string, ClientAction> = {
 	// spec-new-org: any signed-in user may create an org (POST /v1/orgs) and becomes its owner.
 	async createOrg({ formData, url, signal }) {
 		const name = cleanName(formText(formData, 'name'));
-		if (!name) return failure(400, { message: 'Enter an organization name (1–80 characters).' });
+		if (!name) return failure(400, { message: t('shell_enter_org_name') });
 		try {
 			const org = parseOrg(await apiCall(fetch, '/v1/orgs', { method: 'POST', body: { name }, signal }));
 			if (!org) return failure(502, { message: UNEXPECTED });
