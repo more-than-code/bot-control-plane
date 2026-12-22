@@ -40,7 +40,8 @@ const listImageTagsSchema = `{
 
 func registerListImageTags(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
-		Name: "list_image_tags",
+		Name:  "list_image_tags",
+		Title: "List image tags",
 		Description: "List the tags of an image repository, newest first, to choose the version to deploy. Pass entry (an image catalog entry: its repository is listed and the tag it stores is marked current) or image (any reference). " +
 			"order is time when the tags are sorted by push time (ghcr.io with Connect GitHub; each tag then has updated_at), else name (version-like tags highest first, then latest, then the rest); say which when you call one the newest. " +
 			"Each item has image, the full reference to pass to set_entry_image; then confirm and call deploy_entry for each host. Program entries have no image tags. Needs owner or admin. Asks the image registry (cached 60 s, 20 lookups per minute). Does not contact any host.",

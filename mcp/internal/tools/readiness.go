@@ -112,7 +112,8 @@ const settingsHint = "project Settings"
 
 func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
-		Name: "check_readiness",
+		Name:  "check_readiness",
+		Title: "Check deploy readiness",
 		Description: noSecretRule + " Check whether a catalog entry is ready to deploy, before deploy_entry, or whether an image spec would be, before create_catalog_entry: pass exactly one of entry (a stored entry) or spec (the ImageSpec create_catalog_entry takes; nothing is stored, and env sets, keys and files it names may still be missing). Checks: env sets exist, env keys have values, ${KEY} references resolve, managed files exist, " +
 			"the image registry is reachable with the stored login, and, with host_id, deploy access, the host being online, containers, the host's project allowlist and image policy and shared networks, and for an entry with routes (set_routes), the routes check: a verified domain, a published port and the edge on the entry's host (an org admin turns the edge on in the console). " +
 			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser), upgrade_agent with upgrade_agent; " +
@@ -178,7 +179,8 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 	})
 
 	addTool(server, &mcp.Tool{
-		Name: "image_access",
+		Name:  "image_access",
+		Title: "Check image access",
 		Description: noSecretRule + " Say whether an image can be pulled with the project's registry logins: public (no login needed), private_ok (the stored login works), " +
 			"private_no_login (private or missing) or login_failed (the stored login was refused): for ghcr.io call connect_registry, which gives the person a link to approve on github.com; for another registry only the person can add or update the login, and console_url is the page to send them. not_found, or unknown. " +
 			"For a refused GitHub connection, refusal says why when GitHub told: github_sign_in (reconnect GitHub), org_restricted (the owner organization has not granted the Deploybot GitHub app; github_url is the GitHub page where an org owner clicks Grant, so send the person that link instead of reconnecting), or no_package_access (the connected account cannot see the package). " +
@@ -243,7 +245,8 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 	})
 
 	addTool(server, &mcp.Tool{
-		Name: "host_policy_snippet",
+		Name:  "host_policy_snippet",
+		Title: "Get host policy lines",
 		Description: noSecretRule + " Get the lines a host's root adds to /etc/bot-agent/runner.toml so the host allows this image entry: the image pattern (the entry's repository), " +
 			"the project slug, the runner.toml lines and the matching install.sh command. Show the snippet to the person: only the host's root can apply it, " +
 			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image and the project on the host's console Policy tab (console_url opens it with both staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing; several missing setup steps can go into one propose_setup instead. With private_interface (ask the person for the name, such as tailscale0), it adds the line that opens private ports on that interface, which only the root can add. Needs owner or admin. Text only. Does not contact any host.",
@@ -719,7 +722,8 @@ var snippetLine = regexp.MustCompile(`^(# [ -~]{1,200}|shared_networks = \["[a-z
 // registerSharedNetworkSnippet is api-v1 v1.33 item 7.
 func registerSharedNetworkSnippet(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
-		Name: "shared_network_snippet",
+		Name:  "shared_network_snippet",
+		Title: "Get shared network lines",
 		Description: noSecretRule + " Get the runner.toml lines a host's root adds so a shared network on that host is open to this project (shared_networks and shared_network_projects). " +
 			"Show the snippet to the person: only the host's root can apply it, over SSH or Cloud Assistant; Deploybot never edits runner.toml or creates a network. " +
 			"Use it when list_hosts shows no shared network open to the project, or a deploy was refused for a closed network. Needs owner or admin. Text only. Does not contact any host.",

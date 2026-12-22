@@ -59,9 +59,9 @@ const getFileRequestSchema = `{
 }`
 
 func registerFileRequests(server *mcp.Server, api *apiclient.Client) {
-	closedWorld := false
 	addElicitingTool(server, &mcp.Tool{
-		Name: "request_file",
+		Name:  "request_file",
+		Title: "Request a file",
 		Description: fileRule + " Ask the signed-in person to add one managed file to a project in the Deploybot console. " +
 			"Deploybot makes a one-time link, valid for 15 minutes, that only that person can use; they paste the content or pick a text file " +
 			"from their computer in their own browser, and it is stored (encrypted when secret, the default). You get the link, never the content. " +
@@ -69,14 +69,15 @@ func registerFileRequests(server *mcp.Server, api *apiclient.Client) {
 			"Needs owner or admin on the project. The file must not exist yet; an existing file is replaced in the console. Files are UTF-8 text of at most 64 KiB, at most 64 per project. " +
 			"Asking again for the same name replaces your earlier link, which then stops working. " +
 			"Check the outcome with get_file_request or check_readiness. Does not contact any host.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, OpenWorldHint: &closedWorld},
+		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(requestFileSchema),
 	}, func(ctx context.Context, call requestCall) *mcp.CallToolResult {
 		return requestFile(ctx, api, call)
 	})
 
 	addTool(server, &mcp.Tool{
-		Name: "get_file_request",
+		Name:  "get_file_request",
+		Title: "Get a file request",
 		Description: fileRule + " Read the state of a file request you made with request_file: pending, filled, declined or expired. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),

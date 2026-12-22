@@ -30,6 +30,7 @@ const queryMetricsSchema = `{
 func registerQueryMetrics(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "query_metrics",
+		Title:       "Query host metrics",
 		Description: "Read stored metrics for a host. metric is one of cpu, mem, disk, diskio, net, system, temp. Optional from and to are RFC3339 UTC timestamps (default last 1 hour; span at most 31 days). Optional step is the bucket size in seconds (10–3600). mem has used_percent, used, total and available (bytes). disk is one mount: optional path (default /; an unknown mount gives an empty series). Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(queryMetricsSchema),

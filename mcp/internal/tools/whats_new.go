@@ -30,6 +30,7 @@ const whatsNewSchema = `{
 func registerWhatsNew(server *mcp.Server) {
 	addTool(server, &mcp.Tool{
 		Name:        "whats_new",
+		Title:       "What's new in Deploybot",
 		Description: "What changed in Deploybot: the newest releases of this server (version, date and the list of changes), newest first. count is 1–10 (default 3). Use it when the user asks what is new, or when a tool you expected is missing or behaves differently. Reads the release notes built into this server. Does not contact any host or call the API.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(whatsNewSchema),

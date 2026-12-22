@@ -40,7 +40,7 @@ type cloneCatalogBody struct {
 }
 
 func registerCloneCatalogEntry(server *mcp.Server, api *apiclient.Client) {
-	addTool(server, catalogWriteTool("clone_catalog_entry", cloneCatalogDescription, cloneCatalogSchema),
+	addTool(server, catalogWriteTool("clone_catalog_entry", "Clone a catalog entry", cloneCatalogDescription, cloneCatalogSchema),
 		func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
 			var in cloneCatalogArgs
 			if err := decodeArgs(raw, &in); err != nil {

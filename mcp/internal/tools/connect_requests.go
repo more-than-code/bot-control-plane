@@ -55,23 +55,24 @@ var connectRequestKind = requestKind{
 }
 
 func registerConnectRequests(server *mcp.Server, api *apiclient.Client) {
-	closedWorld := false
 	addElicitingTool(server, &mcp.Tool{
-		Name: "connect_registry",
+		Name:  "connect_registry",
+		Title: "Request a registry login",
 		Description: connectRule + " Ask the signed-in person to connect GitHub for a project, so Deploybot can pull private ghcr.io images. " +
 			"Deploybot makes a one-time link, valid for 15 minutes, that only that person can use; they open it in their own browser, " +
 			"continue to github.com and approve read:packages there. The login is stored encrypted for the project and replaces any ghcr.io login it has. " +
 			"The result always has the link as text, alone on its first line, and the call returns at once; show it to the person. " + severalLinks + " " +
 			"Needs owner or admin on the project, and Connect GitHub configured on the server. Asking again for the same project replaces your earlier link, which then stops working. " +
 			"Check the outcome with get_registry_connect_request. Does not contact any host.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, OpenWorldHint: &closedWorld},
+		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(connectRegistrySchema),
 	}, func(ctx context.Context, call requestCall) *mcp.CallToolResult {
 		return connectRegistry(ctx, api, call)
 	})
 
 	addTool(server, &mcp.Tool{
-		Name: "get_registry_connect_request",
+		Name:  "get_registry_connect_request",
+		Title: "Get a registry login request",
 		Description: connectRule + " Read the state of a connect request you made with connect_registry: pending, connected, declined or expired. " +
 			"Only the person who asked can read it. last_failure, when set, says why the person's last attempt failed (for example GitHub did not grant read:packages); " +
 			"the request stays pending, so tell the person the reason and ask them to open the link again and start over. Reads stored API data. Does not contact any host.",

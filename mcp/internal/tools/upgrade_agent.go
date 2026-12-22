@@ -45,6 +45,7 @@ var pendingUpgrades = newLocalPlans[upgradePlan](10*time.Minute, "upgrade ", "do
 func registerUpgradeAgent(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "upgrade_agent",
+		Title:       "Upgrade a host's agent",
 		Description: "Plan an upgrade of a host's bot-agent to the latest release (latest_agent_version in list_hosts). Organization owners and admins only. Nothing runs until confirm, and this call does not contact the host: show the plan to the user, and after they agree call confirm with the returned confirmation_id and the same idempotency_key. The host must allow it (agent_upgrade_allowed in list_hosts; its administrator sets agent_upgrade = true in runner.toml) and be online. On confirm the host downloads the signed release from GitHub, swaps and restarts its agent, and puts the previous agent back by itself if the new one does not come back. The result arrives later: list_hosts shows agent_upgrade with state running, then succeeded, rolled_back, failed or unknown.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(upgradeAgentSchema),

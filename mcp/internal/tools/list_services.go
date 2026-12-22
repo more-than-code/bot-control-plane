@@ -62,6 +62,7 @@ type listServicesArgs struct {
 func registerListServices(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "list_services",
+		Title:       "List services",
 		Description: "List services on a host or in a project. With host_id, read stored service records on that host, including the last known health status. With project_id, results are paged (next_cursor, prev_cursor, total) and limited to what that project may see. Optional q (at most 100 characters), sort (name, host, kind, status, last_seen), dir (asc or desc), limit (1–200), cursor, and view apply only with project_id. view is all (every row; omit view to leave the API default all), deploybot (source owned or declared, gone or not, except a gone owned row whose catalog entry was deleted, which only all lists), or deploybot_and_discovered (those rows plus discovered rows the host still reports). gone_at set means the host no longer reports the service (a stopped program or a listener that went away); null means the latest report still includes it. health.source is docker when Docker health supplied the status, check for a Deploybot check, and null when there is no sample. Results are limited to what the caller's projects may see. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listServicesSchema),
