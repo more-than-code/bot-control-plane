@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { enhance } from '$lib/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import Eye from '@lucide/svelte/icons/eye';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -143,22 +143,25 @@
 	// Collapse hides the table. It does not clear an edit in progress.
 	let panel = $state(initialEnvSetPanel());
 
-	// An agent's deep link (api-v1 v1.54: env.set, env.key, env.do) opens this set and says which row and button to
-	// use, or why the link's key or action is not available. It never presses a button and never focuses one (a
-	// stray Enter on Reveal once would use up the only reveal): focus goes to the note. Read once, when the table mounts.
+	// An agent's deep link (api-v1 v1.54: env.set, env.key, env.do) opens this set, highlights the key's row and says
+	// there which button to use, or why the link's key or action is not available. It never presses a button and never
+	// focuses one (a stray Enter on Reveal once would use up the only reveal): focus goes to the note. Read once, when
+	// the table mounts: a reload after a save (same URL) must not pull focus back to the row.
 	let linkNote = $state<{ tone: 'info' | 'error'; text: string } | null>(null);
+	let linkKey = $state<string | null>(null);
+	// The link's row, or null when the set has no such key: the note then sits above the table.
+	const linkRow = $derived(set.keys.some((item) => item.key === linkKey) ? linkKey : null);
 	let linkFollowed = false;
-	$effect(() => {
+	// After the navigation, not in an effect: the router scrolls to the link's #env-sets anchor once the page has mounted.
+	afterNavigate(() => {
 		if (linkFollowed) return;
 		linkFollowed = true;
-		// Untracked: a reload after a save (new `set` object, same URL) must not pull focus back to the row.
-		const link = untrack(() => envKeyLink(page.url.searchParams));
-		if (!link || link.set !== untrack(() => set.name)) return;
-		untrack(() => {
-			panel = { ...panel, open: true };
-			linkNote = envLinkNote(link, set.keys);
-		});
-		// A macrotask: on a first load the router resets focus once it has started, after this effect.
+		const link = envKeyLink(page.url.searchParams);
+		if (!link || link.set !== set.name) return;
+		panel = { ...panel, open: true };
+		linkNote = envLinkNote(link, set.keys);
+		linkKey = link.key;
+		// A macrotask: the router has queued its focus reset, which also goes to the anchor, just before this callback.
 		void tick().then(() =>
 			setTimeout(() => {
 				const note = document.getElementById(domId('link'));
@@ -321,19 +324,23 @@
 		</div>
 	</div>
 	<p id={domId('status')} role="status" tabindex="-1" class={shownNote ? 'text-sm break-all rounded-md focus-visible:ring-3 focus-visible:ring-ring' : 'sr-only'}>{shownNote}</p>
-	{#if linkNote}
-		<div id={domId('link')} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring" data-env-link>
-			<Notice tone={linkNote.tone}>{linkNote.text}</Notice>
-		</div>
-	{/if}
+	{#snippet linkMessage()}
+		{#if linkNote}
+			<div id={domId('link')} tabindex="-1" class={['max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring', linkRow !== null && 'mt-1.5']} data-env-link>
+				<Notice tone={linkNote.tone}>{linkNote.text}</Notice>
+			</div>
+		{/if}
+	{/snippet}
+	{#if linkRow === null}{@render linkMessage()}{/if}
 	<!-- Below sm each key is a stacked row with a Sort button: the key, its value and kind, the actions (spec-console-phone §3.3). -->
 	<div id={tableId} class="grid gap-3" hidden={!panel.open}>
-		<DataTable rows={set.keys} columns={ENV_COLUMNS} label="{set.name} variables" empty="No keys." rowKey={(item) => item.key} bind:sort>
+		<DataTable rows={set.keys} columns={ENV_COLUMNS} label="{set.name} variables" empty="No keys." rowKey={(item) => item.key} activeKey={linkRow} bind:sort>
 			{#snippet cell(item, column)}
 				{@const editingRow = edit?.key === item.key}
 				{#if column.key === 'key'}
 					<!-- Wraps after an underscore (<wbr>); only a part wider than the cap breaks inside. -->
 					<span class="inline-block max-w-full font-mono break-words sm:max-w-48">{#each keyWrapParts(item.key) as part, i}{#if i > 0}<wbr />{/if}{part}{/each}</span>
+					{#if item.key === linkRow}{@render linkMessage()}{/if}
 				{:else if column.key === 'value' && editingRow}
 					<!-- Escape cancels the edit from the input or from Save and Cancel. -->
 					<div class="min-w-0" role="presentation" onkeydown={onRowKeydown(item.key)}>

@@ -7,6 +7,7 @@
 - An entry can publish a port on its host's private network (Tailscale, NetBird, a cloud VPC), so services on your other hosts reach it while the internet does not. Pick Private network on the port, or `private` over MCP; the host page and `list_hosts` show the address. The host's root first adds `private_interface` to runner.toml. Needs bot-agent with agent-protocol v1.34 (the next agent release), in either order; no migration.
 - Migration 0051: migrate, then the API. It prepares sign-up and sign-in by email, which stay off until the server has its mail settings.
 - Before going back to an older server, make every private port not private: it can't read those entries.
+- A link to a secret value opens at its key: the row is in the middle of the screen, highlighted, and says which button to use.
 
 ## v0.2.59 — 2026-12-17
 - Project owners and admins can show a saved secret value again after a passkey check (Face ID, fingerprint or screen lock). Add passkeys in Account, Passkeys; a check lasts 5 minutes and each value shown is audited. MCP `list_env_sets` links each such key.
