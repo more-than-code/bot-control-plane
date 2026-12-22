@@ -223,7 +223,7 @@
 	{#if invitesTruncated}
 		<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 	{/if}
-	<PageHeader level={2} title="Pending invites" headingId="invites-heading">
+	<PageHeader level={2} title="Pending invites" headingId="invites-heading" class="mt-6">
 		{#snippet actions()}
 			<Dialog.Root bind:open>
 				<Dialog.Trigger class={buttonVariants()}>
