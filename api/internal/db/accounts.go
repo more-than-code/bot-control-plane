@@ -462,13 +462,16 @@ WHERE user_id = $1::uuid AND provider = 'google' AND provider_subject = $2
 	if tag.RowsAffected() == 0 {
 		return store.User{}, store.ErrNotFound
 	}
+	// A row with an identity that is still unproven was made by an older API
+	// after a rollback: Google vouches for its address too.
 	user, err := scanUser(tx.QueryRow(ctx, `
 UPDATE app.users
 SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END,
-    avatar_url = CASE WHEN $3 <> '' THEN $3 ELSE avatar_url END
+    avatar_url = CASE WHEN $3 <> '' THEN $3 ELSE avatar_url END,
+    email_verified = email_verified OR email = $4
 WHERE id = $1::uuid
 RETURNING id::text, email, name, avatar_url, disabled_at, created_at
-`, userID.String(), in.Name, in.AvatarURL))
+`, userID.String(), in.Name, in.AvatarURL, strings.ToLower(in.Email)))
 	if err != nil {
 		return store.User{}, err
 	}

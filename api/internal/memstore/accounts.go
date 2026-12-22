@@ -409,6 +409,10 @@ func (m *Mem) RecordGoogleSignIn(_ context.Context, userID uuid.UUID, in store.G
 		user.AvatarURL = in.AvatarURL
 	}
 	m.users[userID] = user
+	if sec := m.secrets[userID]; user.Email == ident.Email {
+		sec.verified = true
+		m.secrets[userID] = sec
+	}
 	// D-8 for users from before orgs who own no project (review B16).
 	return user, m.ensureOrgLocked(userID, in.At)
 }

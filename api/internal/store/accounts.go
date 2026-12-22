@@ -29,7 +29,9 @@ type AccountStore interface {
 	// RecordGoogleSignIn stores what Google said at this sign-in on the
 	// user's Google identity in.Subject (address, time) and the user (name,
 	// picture), creates a personal org when the user is in none, and returns
-	// the user. It never changes users.email. No such identity is ErrNotFound.
+	// the user. It never changes users.email; an unproven account whose
+	// address is the one Google reports becomes proven (an older API makes
+	// such rows after a rollback). No such identity is ErrNotFound.
 	RecordGoogleSignIn(ctx context.Context, userID uuid.UUID, in GoogleSignIn) (User, error)
 	// SweepAccounts deletes the accounts created before before that were
 	// never proven and have no identity, with their links, and every link

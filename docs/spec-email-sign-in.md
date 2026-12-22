@@ -41,7 +41,7 @@ Deploybot's own sessions (`app.sessions`, the HttpOnly cookie, 7 days) stay as t
 
 New package `api/internal/account` wires the kit: an `account.Service` over Deploybot's store, the mail sender, and the routes below. It holds no sign-in rule of its own.
 
-**Store.** `account.Store` is implemented by the Postgres store and the memstore, and both pass `accounttest.Run`. Google sign-in moves onto the same store: `FinishGoogle` keeps its handshake and calls `account.SignInWithIdentity` in place of `UpsertGoogleUser`, so the linking rule exists once. `account.Config.SkipVerification` is never set and no setting reaches it. The link token prefix (`dbl_`) differs from every other token prefix Deploybot has.
+**Store.** `account.Store` is implemented by the Postgres store and the memstore, and both pass `accounttest.Run`. Google sign-in moves onto the same store: `FinishGoogle` keeps its handshake and calls `account.SignInWithIdentity` in place of `UpsertGoogleUser`, which is gone, so the linking rule exists once; `RecordGoogleSignIn` then stores what Google reported. `account.Config.SkipVerification` is never set and no setting reaches it. The link token prefix (`dbl_`) differs from every other token prefix Deploybot has.
 
 **The kit's confirm step.** Product Kit `DEF-20261222-account-confirming-a-stranger-s-verify-l-e0ja` (P1) is fixed: `ConfirmRegistration` takes a new password and sets it, for a first link and a resent one, and `Register` hashes before it looks the address up, so a taken address costs the same scrypt as a new one. The kit's `Register` still takes a password; since the page has none, the server passes a random one that it neither stores in the clear nor returns. What is left of the timing difference is the short database write for a new address, behind the limit of 10 registrations a minute per caller; it is accepted. The kit has no call that shows a verify link's address without using it, so `/auth/verify/inspect` reads it through the store's `PeekLink` under the kit's own limiter.
 
@@ -66,11 +66,11 @@ One limit is Deploybot's own, because anyone can make the server mail any addres
 
 **Settings.** Email sign-in is on when all three are set, and the API refuses to start with only some of them:
 
-- `BOT_API_RESEND_API_KEY_FILE`: the Resend key, read from a file like the other secrets.
+- `BOT_API_RESEND_API_KEY` or `BOT_API_RESEND_API_KEY_FILE`: the Resend key, as an env value or a file like the other secrets (v1.50; both set is refused).
 - `BOT_API_MAIL_FROM`: such as `Deploybot <no-reply@deploybot.dev>`; optional `BOT_API_MAIL_REPLY_TO`.
-- `BOT_API_ACCOUNT_SALT_FILE`: at least 16 random bytes for the limiter's HMAC. Not shared with any other key.
+- `BOT_API_ACCOUNT_SALT` or `BOT_API_ACCOUNT_SALT_FILE`: one line of at least 16 random characters for the limiter's HMAC. Not shared with any other key.
 
-`BOT_API_GOOGLE_CLIENT_ID` and `BOT_API_GOOGLE_CLIENT_SECRET` become optional; with neither method configured the API refuses to start.
+`BOT_API_GOOGLE_CLIENT_ID` and `BOT_API_GOOGLE_CLIENT_SECRET` become optional (with `BOT_API_OAUTH_REDIRECT_URIS`), but not one without the other; with neither method configured the API refuses to start. Email sign-in needs `BOT_API_CONSOLE_EMBED=on`, because its routes and pages are the console's.
 
 **Routes (api-v1 v1.84).** All are browser routes on the console origin, beside `POST /auth/signin`, because they set or need the session cookie. Each passes the console write check (`consoleWriteAllowed`), takes the caller's address from the kit's `clientip`, answers `Cache-Control: no-store`, and is refused with `not_found` when email sign-in is off.
 
@@ -79,12 +79,14 @@ One limit is Deploybot's own, because anyone can make the server mail any addres
 | `GET /auth/methods` | | `{"google": bool, "email": bool}` for the sign-in page |
 | `POST /auth/register` | `email`, `name` | `200 {}` whether the address is new, unproven or taken; `bad_request`, `rate_limited` |
 | `POST /auth/verify/inspect` | `token` | `{"email": …}` without using the link up; `invalid_token`, `rate_limited` |
-| `POST /auth/verify` | `token`, `password` | sets the new password and the session cookie; `invalid_token`, `weak_password` (the link is not used up), `rate_limited` |
+| `POST /auth/verify` | `token`, `password` | sets the new password and the session cookie, `{"next": …}`; `invalid_token`, `weak_password` (the link is not used up), `rate_limited` |
 | `POST /auth/verify/resend` | `email` | `200 {}` always, or `rate_limited` |
-| `POST /auth/signin/password` | `email`, `password`, `next` | sets the session cookie; `invalid_credentials`, `email_unverified` (only after the password matched), `rate_limited` |
+| `POST /auth/signin/password` | `email`, `password`, `next` | sets the session cookie, `{"next": …}` (a safe path, as after Google); `invalid_credentials`, `email_unverified` (only after the password matched), `rate_limited` |
 | `POST /auth/forgot` | `email` | `200 {}` always, or `rate_limited` |
 | `POST /auth/reset/inspect` | `token` | `{"email": …}`; `invalid_token`, `rate_limited` |
 | `POST /auth/reset` | `token`, `password` | `200 {}`, no session: the person signs in with the new password; `weak_password`, `invalid_token`, `rate_limited` |
+
+Status codes: `bad_request` and `weak_password` 400, `invalid_credentials` and `invalid_token` 401, `email_unverified` 403, `rate_limited` 429 with `Retry-After`. The console must not take these 401s for an ended session.
 
 `POST /auth/register` answers the same for a taken address, where the kit returns `ErrEmailTaken`, so the form does not say who has an account. The page says "If this address is new, we sent you a link. Already have an account? Sign in or reset your password."
 

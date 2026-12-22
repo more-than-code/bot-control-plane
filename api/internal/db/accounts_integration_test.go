@@ -557,11 +557,28 @@ func TestAccountsMigration(t *testing.T) {
 			t.Fatalf("%s after the up: %+v %v", name, u, err)
 		}
 	}
-	// A row inserted without the column is unproven.
+	// A row inserted without the column, as an older API does after a
+	// rollback, is unproven until its next Google sign-in.
 	var verified bool
+	older := uuid.New()
 	if err := d.pool.QueryRow(ctx, `INSERT INTO app.users (id, email, name, avatar_url) VALUES ($1::uuid, $2, '', '') RETURNING email_verified`,
-		uuid.NewString(), p.email("default")).Scan(&verified); err != nil || verified {
+		older.String(), p.email("older")).Scan(&verified); err != nil || verified {
 		t.Fatalf("default %v %v", verified, err)
+	}
+	if _, err := d.pool.Exec(ctx, `INSERT INTO app.user_identities (id, user_id, provider, provider_subject, email, email_verified, created_at, last_login_at)
+VALUES ($1::uuid, $2::uuid, 'google', $3, $4, true, now(), now())`, uuid.NewString(), older.String(), "older-"+p.tag, p.email("older")); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		email string
+		want  error
+	}{{"elsewhere", store.ErrNotFound}, {"older", nil}} {
+		if _, err := d.RecordGoogleSignIn(ctx, older, store.GoogleSignIn{Subject: "older-" + p.tag, Email: p.email(step.email), At: p.at}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.UserByEmail(ctx, p.email("older")); !errors.Is(err, step.want) {
+			t.Fatalf("after Google said %s: %v", step.email, err)
+		}
 	}
 }
 
