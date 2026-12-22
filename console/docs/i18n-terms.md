@@ -20,9 +20,19 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | container | 容器 | 容器 |
 | image | 镜像 | 映像檔 |
 | program | 程序 | 程式 |
+| command | 命令 | 指令 |
+| job | 任务 | 任務 |
 | process | 进程 | 處理程序 |
 | deploy | 部署 | 部署 |
 | roll back | 回滚 | 還原 |
+| digest | 摘要 | 摘要 |
+| history (of deploys) | 历史记录 | 歷程記錄 |
+| copy (of an entry on a host) | 副本 | 副本 |
+| clone | 克隆 | 複製 |
+| log | 日志 | 日誌 |
+| port | 端口 | 連接埠 |
+| shared network | 共享网络 | 共用網路 |
+| readiness | 就绪检查 | 就緒檢查 |
 | upgrade (the agent) | 升级 | 升級 |
 | access | 访问权限 | 存取權限 |
 | access level: metrics | 监控 | 監控 |
@@ -73,6 +83,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | Refresh | 刷新 | 重新整理 |
 | Generate | 生成 | 產生 |
 | Rename | 重命名 | 重新命名 |
+| Start | 启动 | 啟動 |
+| Stop | 停止 | 停止 |
+| Restart | 重启 | 重新啟動 |
 
 ## Not translated
 

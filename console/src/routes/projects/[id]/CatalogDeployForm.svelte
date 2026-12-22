@@ -7,7 +7,9 @@
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
+	import { t, textLang, textParts } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -29,7 +31,6 @@
 		nextHistory,
 		nextIdempotencyKey,
 		nextRollbackKey,
-		STILL_RUNNING,
 		finishedOutcome,
 		historyPollDelay,
 		localConflictMessage,
@@ -40,7 +41,7 @@
 	import { formatClock } from '$lib/format';
 	import { timeZoneSource } from '$lib/time-zone';
 	import type { DeployLogState, ImageDeployState } from '$lib/project-action';
-	import { DEPLOY_NOT_FOUND, canShowLog, deployLogNote } from '$lib/deploy-log';
+	import { canShowLog, deployLogNote, outcomeText } from '$lib/deploy-log';
 	import { serviceLogsHref } from '$lib/service-label';
 	import { onPlainClick } from '$lib/url';
 	import FlightStatus from './FlightStatus.svelte';
@@ -101,7 +102,7 @@
 
 	const eligible = $derived(hosts.filter((host) => isCatalogHost(host)));
 	const waitSec = $derived(entry.spec.kind === 'job' ? entry.spec.timeout_sec : entry.spec.healthy_after_sec);
-	const actionLabel = $derived(entry.spec.kind === 'job' ? 'Run job' : 'Deploy');
+	const actionLabel = $derived(t(entry.spec.kind === 'job' ? 'deploy_run_job' : 'deploy_action'));
 	// The Deploy button sits in the pinned footer, outside the form, because History's rollback forms come between.
 	const formIds = $props.id();
 	const deployFormId = `${formIds}-deploy`;
@@ -177,7 +178,7 @@
 	// Still running and a running-operation conflict are informational (role=status). They clear
 	// once History shows the operation finished, or no longer lists a running row for that host.
 	let clearedFor = $state<string | null>(null);
-	const infoNotice = $derived(result?.message != null && (result.message === STILL_RUNNING || hasRunningConflict({ imageDeploy: result })));
+	const infoNotice = $derived(result?.message != null && (result.stillRunning === true || hasRunningConflict({ imageDeploy: result })));
 	const noticeCleared = $derived(infoNotice && clearedFor != null && clearedFor === (result?.resultId ?? null));
 	const noticeText = $derived(
 		result?.message && !noticeCleared ? localConflictMessage(result.message, result.conflict ?? null, zones?.current) : null
@@ -427,7 +428,7 @@
 			deploy?.message ?? null
 		);
 		const ended = finishedOutcome(history, next.history);
-		if (ended != null) finishedNote = `${entry.name} finished: ${ended.replaceAll('_', ' ')}.`;
+		if (ended != null) finishedNote = t('deploy_finished', { name: entry.name, outcome: outcomeText(ended) });
 		// A refresh after this result that shows the operation finished, or no running row for the
 		// result's host, clears the still-running or running-conflict notice.
 		if (ended != null || (next.ready && next.listedHost === result?.hostId && runningRow(next.history) == null)) {
@@ -474,12 +475,12 @@
 			// A late answer for a log that was closed or replaced is dropped.
 			if (requested !== logDeployId || !logPending) return;
 			logPending = false;
-			if (data?.deployLog?.message === DEPLOY_NOT_FOUND) {
+			if (data?.deployLog?.missing) {
 				logMissing = true;
 				logDeployId = '';
 				return;
 			}
-			logView = data?.deployLog ?? { deployId: requested, hostId: logHost, deploy: null, lines: null, message: 'The log could not be read.' };
+			logView = data?.deployLog ?? { deployId: requested, hostId: logHost, deploy: null, lines: null, message: t('deploy_log_failed') };
 		};
 	}}
 >
@@ -503,7 +504,7 @@
 			<Input type="hidden" name="wait_sec" value={String(waitSec)} />
 			<Input type="hidden" name="idempotency_key" value={deployKey} />
 			<div class="grid min-w-0 gap-1.5">
-				<Label id="deploy-{entry.name}-host">Host</Label>
+				<Label id="deploy-{entry.name}-host">{t('catalog_host')}</Label>
 				<div role="radiogroup" aria-labelledby="deploy-{entry.name}-host" class="grid min-w-0 gap-1">
 					{#each eligible as host (host.id)}
 						<Button
@@ -529,24 +530,24 @@
 						{@const networksReason = imageNetworksBlockReason(host, entry.spec.networks, projectSlug)}
 						{#if projectReason}
 							<p class="text-muted-foreground text-sm">
-								{host.name}: {projectReason}
-								{#if projectSlug}<a class="underline underline-offset-3" href={policyAddProjectHref(host.id, projectSlug)}>Open {host.name}'s Policy tab</a>{/if}
+								{t('block_row', { host: host.name, reason: projectReason })}
+								{#if projectSlug}<a class="underline underline-offset-3" href={policyAddProjectHref(host.id, projectSlug)}>{t('block_open_policy', { host: host.name })}</a>{/if}
 							</p>
 						{/if}
 						{#if reason}
-							<p class="text-muted-foreground text-sm">{host.name}: {reason}</p>
+							<p class="text-muted-foreground text-sm">{t('block_row', { host: host.name, reason: reason })}</p>
 						{/if}
 						{#if filesReason}
-							<p class="text-muted-foreground text-sm">{host.name}: {filesReason}</p>
+							<p class="text-muted-foreground text-sm">{t('block_row', { host: host.name, reason: filesReason })}</p>
 						{/if}
 						{#if loggingReason}
-							<p class="text-muted-foreground text-sm">{host.name}: {loggingReason}</p>
+							<p class="text-muted-foreground text-sm">{t('block_row', { host: host.name, reason: loggingReason })}</p>
 						{/if}
 						{#if policyReason}
-							<p class="text-muted-foreground text-sm">{host.name}: {policyReason}</p>
+							<p class="text-muted-foreground text-sm">{t('block_row', { host: host.name, reason: policyReason })}</p>
 						{/if}
 						{#if networksReason}
-							<p class="text-muted-foreground text-sm">{host.name}: {networksReason}</p>
+							<p class="text-muted-foreground text-sm">{t('block_row', { host: host.name, reason: networksReason })}</p>
 						{/if}
 					{/each}
 				</div>
@@ -555,7 +556,7 @@
 					{#each eligible as host (host.id)}
 						{@const envHashNote = imageEnvHashNote(host, entry.spec.kind)}
 						{#if envHashNote}
-							<p class="text-muted-foreground text-sm">{host.name}: {envHashNote}</p>
+							<p class="text-muted-foreground text-sm">{t('block_row', { host: host.name, reason: envHashNote })}</p>
 						{/if}
 					{/each}
 				</div>
@@ -565,11 +566,11 @@
 			{/if}
 			<Label class="flex items-center gap-2">
 				<Checkbox name="force" value="1" bind:checked={force} disabled={busy} />
-				Force
+				{t('deploy_force')}
 			</Label>
 			{#if noticeText}
 				<div bind:this={noticeEl} tabindex="-1" class="max-w-full min-w-0 focus-visible:ring-3 focus-visible:ring-ring break-words">
-					<Notice tone={infoNotice ? 'info' : 'error'}>{noticeText}</Notice>
+					<Notice tone={infoNotice ? 'info' : 'error'}><MessageText text={noticeText} /></Notice>
 				</div>
 			{/if}
 			{#if result?.outcome}
@@ -582,10 +583,10 @@
 						{/if}
 						<!-- No exit text when no container ran (a refused deploy). -->
 						{#if result.outcome.exit_code != null}
-							<span class="text-sm">exit {result.outcome.exit_code}</span>
+							<span class="text-sm">{t('copy_exit', { code: result.outcome.exit_code })}</span>
 						{/if}
 						{#if result.outcome.reason}
-							<span class="text-sm w-full break-words">{result.outcome.reason}</span>
+							<span class="text-sm w-full break-words" lang={textLang(result.outcome.reason)}>{result.outcome.reason}</span>
 						{/if}
 					</div>
 				{#if logsHref && !busy}
@@ -595,14 +596,14 @@
 						href={logsHref}
 						data-sveltekit-preload-data="off"
 						data-logs-link
-						onclick={onPlainClick(onViewLogs)}>View logs</a
+						onclick={onPlainClick(onViewLogs)}>{t('deploy_view_logs')}</a
 					>
 				{/if}
 				</div>
 			{/if}
 			{#if result?.status && (result.status.state === 'unknown' || !result.outcome)}
 				<p role="status" class="flex flex-wrap items-center gap-2 text-sm">
-					{result.status.container ?? 'unnamed'}
+					{result.status.container ?? t('deploy_unnamed')}
 					{#if result.status.state === 'unknown'}
 						<StatusBadge status="unknown" />
 					{:else}
@@ -616,17 +617,17 @@
 				<pre
 					role="region"
 					tabindex="0"
-					aria-label="Deploy log"
+					aria-label={t('deploy_log')}
 					class="bg-muted h-[min(50dvh,32rem)] min-h-40 shrink-0 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap contain-size focus-visible:ring-3 focus-visible:ring-ring">{result.lines.join('\n')}</pre>
 			{/if}
 			{#if portLine !== ''}
 				<p class="font-mono text-sm">{portLine}</p>
 			{/if}
 			{#if publishesPublic}
-				<p class="text-muted-foreground text-sm">Publishes on all of the host's interfaces.</p>
+				<p class="text-muted-foreground text-sm">{t('deploy_public_note')}</p>
 			{/if}
 			{#if publishesPrivate}
-				<p class="text-muted-foreground text-sm">Publishes on the host's private network address.</p>
+				<p class="text-muted-foreground text-sm">{t('deploy_private_note')}</p>
 			{/if}
 		</form>
 		<!-- Advisory (api-v1 v1.29): Deploy stays enabled whatever it says. Outside the deploy form: it posts its own. -->
@@ -644,40 +645,40 @@
 				<Input type="hidden" name="confirm_kind" value={result.confirmKind} />
 				<Input type="hidden" name="idempotency_key" value={confirmKey} />
 				<div class="max-w-full min-w-0 break-words">
-					<Notice tone="info">{result.confirmation.plan}</Notice>
+					<Notice tone="info"><MessageText text={result.confirmation.plan} /></Notice>
 				</div>
 				<div>
-					<Button type="submit" disabled={busy || submitting}>Confirm</Button>
+					<Button type="submit" disabled={busy || submitting}>{t('deploy_confirm')}</Button>
 				</div>
 			</form>
 		{/if}
 
 		<div class="mt-4 grid gap-2">
-			<h3 class="text-sm font-medium">{logOpen ? 'Deploy log' : 'History'}</h3>
+			<h3 class="text-sm font-medium">{logOpen ? t('deploy_log') : t('deploy_history')}</h3>
 			<p class="sr-only" role="status">{finishedNote}</p>
 			{#if logOpen}
 				<div class="grid gap-2" data-deploy-log>
 					<div>
-						<Button type="button" variant="outline" size="sm" bind:ref={logBackEl} onclick={closeLog}>Back to history</Button>
+						<Button type="button" variant="outline" size="sm" bind:ref={logBackEl} onclick={closeLog}>{t('deploy_back')}</Button>
 					</div>
 					{#if logPending}
-						<p class="text-muted-foreground text-sm" role="status">Loading log…</p>
+						<p class="text-muted-foreground text-sm" role="status">{t('deploy_loading_log')}</p>
 					{:else if logView?.message}
 						<div class="max-w-full min-w-0 break-words">
-							<Notice tone="error">{logView.message}</Notice>
+							<Notice tone="error"><MessageText text={logView.message} /></Notice>
 						</div>
 					{:else if logView?.deploy}
 						<p class="flex flex-wrap items-center gap-2 text-sm" role="status">
 							<StatusBadge status={logView.deploy.outcome} />
 							{#if logView.deploy.outcome !== 'auto_failed'}
-								<span class="font-mono">{shortDigest(logView.deploy.digest) ?? 'no digest'}</span>
+								<span class="font-mono">{shortDigest(logView.deploy.digest) ?? t('deploy_no_digest')}</span>
 							{/if}
 							<span class="text-muted-foreground"><LocalTime iso={logView.deploy.finished_at ?? logView.deploy.started_at} /></span>
 							{#if logView.deploy.via === 'agent'}
-								<span class="text-muted-foreground">Deploybot agent</span>
+								<span class="text-muted-foreground">{t('deploy_by_agent')}</span>
 							{/if}
 							{#if logView.deploy.reason}
-								<span class="w-full break-words">{logView.deploy.reason}</span>
+								<span class="w-full break-words" lang={textLang(logView.deploy.reason)}>{logView.deploy.reason}</span>
 							{/if}
 						</p>
 						{#if deployLogNote(logView.lines)}
@@ -688,7 +689,7 @@
 							<pre
 								role="region"
 								tabindex="0"
-								aria-label="Stored deploy log"
+								aria-label={t('deploy_stored_log')}
 								class="bg-muted h-[min(50dvh,32rem)] min-h-40 shrink-0 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap contain-size focus-visible:ring-3 focus-visible:ring-ring">{(logView.lines ?? []).join('\n')}</pre>
 						{/if}
 					{/if}
@@ -696,68 +697,68 @@
 			{:else}
 			{#if logMissing}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice tone="info">{DEPLOY_NOT_FOUND}</Notice>
+					<Notice tone="info">{t('deploy_not_found')}</Notice>
 				</div>
 			{/if}
 			{#if historyError}
 				<div class="max-w-full min-w-0 break-words">
-					<Notice tone="error">{historyError}</Notice>
+					<Notice tone="error"><MessageText text={historyError} /></Notice>
 				</div>
 			{/if}
 			{#if historyError || historyPending || (result?.message && result.history == null && !historyReady)}
 				<div>
-					<Button type="button" variant="outline" disabled={busy} onclick={() => historyForm?.requestSubmit()}>Retry</Button>
+					<Button type="button" variant="outline" disabled={busy} onclick={() => historyForm?.requestSubmit()}>{t('deploy_retry')}</Button>
 				</div>
 			{/if}
 			{#if notice === 'empty'}
-				<p class="text-muted-foreground text-sm">No deploys yet.</p>
+				<p class="text-muted-foreground text-sm">{t('deploy_none')}</p>
 			{:else if notice === 'list'}
 				<ul class="grid gap-2">
 					{#each history as item (item.id)}
 						<li class="flex flex-wrap items-center gap-2 text-sm">
 							<StatusBadge status={item.outcome} />
 							{#if item.outcome === 'in_flight'}
-								<span class="text-muted-foreground">since <LocalTime iso={item.started_at} /></span>
+								<span class="text-muted-foreground">{#each textParts('deploy_since') as part, index (index)}{#if part.name}<LocalTime iso={item.started_at} />{:else}{part.text}{/if}{/each}</span>
 								{#if formatClock(item.ends_by, zones?.current) !== ''}
-									<span class="text-muted-foreground">ends by {formatClock(item.ends_by, zones?.current)}</span>
+									<span class="text-muted-foreground">{t('deploy_ends_by', { time: formatClock(item.ends_by, zones?.current) })}</span>
 								{/if}
 							{:else}
 								{#if item.outcome !== 'auto_failed'}
-									<span class="font-mono">{shortDigest(item.digest) ?? 'no digest'}</span>
+									<span class="font-mono">{shortDigest(item.digest) ?? t('deploy_no_digest')}</span>
 								{/if}
 								<span class="text-muted-foreground"><LocalTime iso={item.finished_at ?? item.started_at} /></span>
 							{/if}
 							{#if item.via === 'agent'}
-								<span class="text-muted-foreground">Deploybot agent</span>
+								<span class="text-muted-foreground">{t('deploy_by_agent')}</span>
 							{/if}
 							{#if canShowLog(item)}
-								<Button type="button" variant="link" size="sm" class="h-auto p-0" data-show-log onclick={() => showLog(item.id)}>Show log</Button>
+								<Button type="button" variant="link" size="sm" class="h-auto p-0" data-show-log onclick={() => showLog(item.id)}>{t('deploy_show_log')}</Button>
 							{/if}
 							{#if item.reason}
-								<span class="text-muted-foreground w-full break-words">{item.reason}</span>
+								<span class="text-muted-foreground w-full break-words" lang={textLang(item.reason)}>{item.reason}</span>
 							{/if}
 						</li>
 					{/each}
 				</ul>
 			{:else if notice === 'no-hosts'}
-				<p class="text-muted-foreground text-sm">No hosts in this project.</p>
+				<p class="text-muted-foreground text-sm">{t('deploy_no_hosts')}</p>
 			{:else if notice === 'loading'}
-				<p class="text-muted-foreground text-sm">Loading history…</p>
+				<p class="text-muted-foreground text-sm">{t('deploy_loading_history')}</p>
 			{/if}
 			{#if historyReady && targets.length > 0 && healthPolicyBlocked && selectedHost}
 				<p id="rollback-{entry.name}-blocked" class="text-muted-foreground text-sm">
-					{selectedHost.name}: {imageHealthPolicyBlockReason(selectedHost, hasHealthPolicy)}
+					{t('block_row', { host: selectedHost.name, reason: imageHealthPolicyBlockReason(selectedHost, hasHealthPolicy) ?? '' })}
 				</p>
 			{/if}
 			{#if historyReady && targets.length > 0 && projectBlocked && selectedHost}
 				<p id="rollback-{entry.name}-project" class="text-muted-foreground text-sm">
-					{selectedHost.name}: {projectListedBlockReason(selectedHost)}
-					{#if projectSlug}<a class="underline underline-offset-3" href={policyAddProjectHref(selectedHost.id, projectSlug)}>Open {selectedHost.name}'s Policy tab</a>{/if}
+					{t('block_row', { host: selectedHost.name, reason: projectListedBlockReason(selectedHost) ?? '' })}
+					{#if projectSlug}<a class="underline underline-offset-3" href={policyAddProjectHref(selectedHost.id, projectSlug)}>{t('block_open_policy', { host: selectedHost.name })}</a>{/if}
 				</p>
 			{/if}
 			{#if historyReady && targets.length > 0 && networksBlocked && selectedHost}
 				<p id="rollback-{entry.name}-networks" class="text-muted-foreground text-sm">
-					{selectedHost.name}: {imageNetworksBlockReason(selectedHost, entry.spec.networks, projectSlug)}
+					{t('block_row', { host: selectedHost.name, reason: imageNetworksBlockReason(selectedHost, entry.spec.networks, projectSlug) ?? '' })}
 				</p>
 			{/if}
 			{#if historyReady}
@@ -786,7 +787,7 @@
 										<Loader2 class="size-4 motion-safe:animate-spin" />
 										{flightLabel('rollback')}
 									{:else}
-										{item.sameImage ? 'Previous version (same image)' : `Roll back to ${shortDigest(item.digest) ?? item.digest}`}
+										{item.sameImage ? t('deploy_previous') : t('deploy_roll_back_to', { digest: shortDigest(item.digest) ?? item.digest })}
 									{/if}
 								</Button>
 							</span>
@@ -795,7 +796,7 @@
 							{/if}
 						</div>
 						{#if item.sameImage}
-							<p class="text-muted-foreground text-sm">Restores the previous container with its earlier files and settings.</p>
+							<p class="text-muted-foreground text-sm">{t('deploy_previous_help')}</p>
 						{/if}
 						{#if activeFlight === 'rollback' && shownDigest === item.digest}
 							<FlightStatus />
@@ -809,12 +810,12 @@
 					<ConfirmAction
 						id="remove-image-{entry.name}"
 						action={removeAction}
-						label="Remove"
-						confirmLabel="Remove"
+						label={t('common_remove')}
+						confirmLabel={t('common_remove')}
 						icon={UserMinus}
 						destructive
 						disabled={containerBlocked || busy}
-						message="Remove {entry.name} from {hostLabel}?"
+						message={t('deploy_remove_confirm', { name: entry.name, host: hostLabel })}
 						hidden={[
 							{ name: 'name', value: entry.name },
 							{ name: 'host_id', value: hostId },

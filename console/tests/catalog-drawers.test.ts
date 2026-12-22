@@ -104,7 +104,7 @@ describe('Catalog drawers', () => {
 			assertDrawerSource(source(name), name);
 		}
 		// Triggers keep their names and are Sheet triggers.
-		assert.match(source('CatalogDeployDialog.svelte'), /label="Deploy \{entry\.name\}"[\s\S]*?<Sheet\.Trigger \{\.\.\.props\}>/);
+		assert.match(source('CatalogDeployDialog.svelte'), /label=\{t\('deploy_title', \{ name: entry\.name \}\)\}[\s\S]*?<Sheet\.Trigger \{\.\.\.props\}>/);
 		for (const name of ['CatalogImageDialog.svelte', 'CatalogEntryDialog.svelte']) {
 			const text = source(name);
 			assert.match(text, /<Sheet\.Trigger class=\{buttonVariants\(\)\}>/, name);

@@ -319,9 +319,9 @@ test('an in-flight deploy shows a spinner, a label, and a timer', () => {
 		assert.match(source, /escapeKeydownBehavior=\{flight \? 'ignore' : 'close'\}/);
 		assert.match(source, /interactOutsideBehavior=\{flight \? 'ignore' : 'close'\}/);
 	}
-	assert.match(runDialog, /<Dialog\.Close type="button" disabled=\{flight\}>Cancel<\/Dialog\.Close>/);
+	assert.match(runDialog, /<Dialog\.Close type="button" disabled=\{flight\}>\{t\('common_cancel'\)\}<\/Dialog\.Close>/);
 	// Deploy is a drawer now; its Cancel is the Sheet's close, still blocked in flight.
-	assert.match(deployDialog, /<Sheet\.Close type="button" class=\{buttonVariants\(\{ variant: 'outline' \}\)\} disabled=\{flight\}>Cancel<\/Sheet\.Close>/);
+	assert.match(deployDialog, /<Sheet\.Close type="button" class=\{buttonVariants\(\{ variant: 'outline' \}\)\} disabled=\{flight\}>\{t\('common_cancel'\)\}<\/Sheet\.Close>/);
 	assert.equal(readSource('CatalogEntryActions.svelte').includes('disabled={rowBusy}'), true);
 	assert.equal(readSource('ServiceRowActions.svelte').includes('<fieldset disabled={busy}'), true);
 	assert.equal(runDialog.includes('<CatalogRunForm'), true);
@@ -331,7 +331,7 @@ test('an in-flight deploy shows a spinner, a label, and a timer', () => {
 test('a deploy outcome without an exit code shows no exit text (DD 0hqe)', () => {
 	const form = readFileSync(new URL('../src/routes/projects/[id]/CatalogDeployForm.svelte', import.meta.url), 'utf8');
 	assert.equal(form.includes('exit none'), false);
-	assert.match(form, /\{#if result\.outcome\.exit_code != null\}\s*<span class="text-sm">exit \{result\.outcome\.exit_code\}<\/span>/);
+	assert.match(form, /\{#if result\.outcome\.exit_code != null\}\s*<span class="text-sm">\{t\('copy_exit', \{ code: result\.outcome\.exit_code \}\)\}<\/span>/);
 	// The stored log tail of a past deploy opens from the history (Show log, api-v1 v1.67).
-	assert.match(form, /data-show-log onclick=\{\(\) => showLog\(item\.id\)\}>Show log</);
+	assert.match(form, /data-show-log onclick=\{\(\) => showLog\(item\.id\)\}>\{t\('deploy_show_log'\)\}</);
 });

@@ -7,6 +7,9 @@ import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
 import { accessSummary } from '../src/lib/host-access.ts';
 import { agentUpdateTooltip, upgradeLine, upgradeOutcomeText } from '../src/lib/agent-upgrade.ts';
 import { formatAgo, formatPercent, formatProcessMemory, formatUptime, formatWhen } from '../src/lib/format.ts';
+import { outcomeText } from '../src/lib/deploy-log.ts';
+import { runtimeDetail } from '../src/lib/service-actions.ts';
+import { parseReadiness } from '../src/lib/settings-auto.ts';
 import { headerNav } from '../src/lib/header-nav.ts';
 import { i18n, messageText, t, textLang, textParts } from '../src/lib/i18n.ts';
 import { bellLabel, releaseDateTitle } from '../src/lib/notifications.ts';
@@ -22,6 +25,7 @@ import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
 import { agentPrompt } from '../src/lib/add-host.ts';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
+import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
@@ -166,6 +170,35 @@ describe('add a host, approve it and the org\'s hosts, in both Chinese scripts',
 		const { body } = render(OrgHostsSection, { props: { hosts: [host], omitted: 2, truncated: true, projects: [], message: 'The API is unavailable.' } as never });
 		assert.match(text(body), /API 無法使用。.*還有 2 列未顯示。.*專案權限.*上次上線/);
 		assert.match(body, /aria-label="移除 pi2（已撤銷）"/);
+	});
+});
+
+describe('the catalog, a deploy, logs and readiness, in both Chinese scripts', () => {
+	test('a deploy that finished, one still running and an unknown outcome', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.equal(outcomeText('rolled_back'), '已回滚');
+		assert.equal(outcomeText('brand_new'), 'brand new');
+		assert.equal(t('deploy_finished', { name: 'web', outcome: outcomeText('succeeded') }), 'web 已结束：成功。');
+		await i18n.setLocale('zh-TW');
+		assert.equal(outcomeText('rolled_back'), '已還原');
+	});
+
+	test('the readiness list: own words translated, the API\'s detail marked as English', async () => {
+		await i18n.setLocale('zh-TW');
+		const result = parseReadiness({ ready: false, checks: [{ check: 'host_online', status: 'missing', message: 'pi9 is offline', fix: { action: 'none' } }] });
+		const { body } = render(ReadinessView, {
+			props: { result, rights: { canAdmin: true, canOrgAdmin: true, githubConnect: false }, entry: 'web', projectPath: '/projects/p1', connectAction: '?/c', snippetAction: '?/s' }
+		});
+		assert.match(body, /lang="en"[^>]*>\s*(<!--[^>]*-->)*\s*pi9 is offline/);
+		assert.match(text(body), /主機線上/);
+	});
+
+	test('a container\'s state and why it cannot start', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.equal(runtimeDetail({ state: 'missing', restarts: null }, 'online'), t('copy_no_container'));
+		assert.match(runtimeDetail({ state: 'unknown', restarts: null }, 'offline') ?? '', /离线/);
+		await i18n.setLocale('zh-TW');
+		assert.match(t('copy_no_container'), /此主機上沒有容器/);
 	});
 });
 

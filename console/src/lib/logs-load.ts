@@ -1,7 +1,8 @@
 import type { ActionResult } from '@sveltejs/kit';
 import type { ImageLogs, ProgramLogs } from '$lib/api-types';
 import { DEFAULT_LOG_LINES, linesOnLiveOff, linesOnLiveOn, type LinesState } from '$lib/log-lines';
-import { LOGS_FAILED, logsOutcome, sameOriginPath } from '$lib/log-view';
+import { t } from '$lib/i18n';
+import { logsOutcome, sameOriginPath } from '$lib/log-view';
 import type { LogsPoller } from '$lib/logs-poll';
 
 /** What the drawer shows. */
@@ -95,7 +96,7 @@ export class LogsLoader {
 		const current = () => generation === this.generation && !controller.signal.aborted;
 		let ok = false;
 		/** A redirect off this site, or an unreadable answer, shows the generic error. */
-		let error: string | null = LOGS_FAILED;
+		let error: string | null = t('logs_failed');
 		try {
 			const { action, name, hostId, entryKind } = this.deps.form;
 			const body = new FormData();

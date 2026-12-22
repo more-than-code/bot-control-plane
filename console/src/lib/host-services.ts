@@ -1,9 +1,11 @@
 import type { Column, Sort } from '@more-than-code/product-kit-web/data-table';
 import type { RowMenuItem } from '@more-than-code/product-kit-web/row-menu';
 import type { HostStatus, ProjectService, ServiceRuntime } from './api-types';
-import { NO_STATUS_TIP, portsText } from './catalog-copies';
+import type { ProgramRunBlock } from './catalog';
+import { t } from './i18n';
+import { portsText } from './catalog-copies';
 import { copyMenuItems, rowMenuItems, type MenuKey } from './row-menu';
-import { hostDownNote, NO_CONTAINER_NOTE, runtimeDetail, serviceControls, type ServiceControls, type ServiceEntryRef } from './service-actions';
+import { hostDownNote, runtimeDetail, serviceControls, type ServiceControls, type ServiceEntryRef } from './service-actions';
 import { processServiceHref, serviceLabel } from './service-label';
 import type { RowProject } from './url';
 
@@ -15,8 +17,8 @@ export type HostServiceRow = Omit<ProjectService, 'project_name'> & {
 	project: RowProject | null;
 	/** The row's catalog entry with the person's grants on it. Null: no grant, or the entry could not be read. */
 	entry: ServiceEntryRef | null;
-	/** Why Start of a program is refused on this host (`programRunBlockReason`). */
-	runBlock: string | null;
+	/** Why Start of a program is refused on this host (`programRunBlock`). */
+	runBlock: ProgramRunBlock | null;
 	/** Known when the page loads. Containers get theirs from the streamed states. */
 	runtime?: ServiceRuntime;
 };
@@ -175,7 +177,7 @@ export function hostServiceState(row: HostServiceRow, runtime: ServiceRuntime | 
 		case 'missing':
 			return state('Missing', 'stopped', detail);
 		default:
-			return row.gone_at != null ? gone : state('No status', 'unknown', `${NO_STATUS_TIP}.`);
+			return row.gone_at != null ? gone : state('No status', 'unknown', t('copy_sentence', { text: t('copy_no_status_tip') }));
 	}
 }
 
@@ -183,7 +185,7 @@ export function hostServiceState(row: HostServiceRow, runtime: ServiceRuntime | 
 export function hostServiceControls(row: HostServiceRow, runtime: ServiceRuntime | null): ServiceControls | 'checking' | null {
 	if (row.entry == null || row.project == null) return null;
 	if (row.host_status === 'online' && runtime == null) return 'checking';
-	return serviceControls(row.entry, row.host_status, runtime ?? { state: 'unknown', restarts: null }, row.runBlock);
+	return serviceControls(row.entry, row.host_status, runtime ?? { state: 'unknown', restarts: null }, row.runBlock && t(row.runBlock));
 }
 
 /** Remove container: image entries only, with the entry's `deploy` grant. */
@@ -193,7 +195,7 @@ export function canRemoveContainer(row: HostServiceRow): boolean {
 
 function removeBlock(status: HostStatus, runtime: ServiceRuntime | null): string | null {
 	if (status !== 'online') return hostDownNote(status);
-	return runtime?.state === 'missing' ? NO_CONTAINER_NOTE : null;
+	return runtime?.state === 'missing' ? t('copy_no_container') : null;
 }
 
 /** The "⋯" menu: Open in project and Remove container; below `sm` also Start or Stop, Restart and Logs. Empty: no menu. */
@@ -211,7 +213,7 @@ export function hostServiceMenu(
 			host: row.host_name,
 			state:
 				live && (live.stateAction || live.blockedReason)
-					? { label: live.stateAction === 'stop' ? 'Stop' : 'Start', disabledReason: live.stateAction ? null : live.blockedReason }
+					? { action: live.stateAction === 'stop' ? 'stop' : 'run', disabledReason: live.stateAction ? null : live.blockedReason }
 					: null,
 			restart: live?.restart ?? false,
 			logs: live?.logs ?? false,

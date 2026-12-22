@@ -7,7 +7,8 @@
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import * as Tooltip from '@more-than-code/product-kit-web/tooltip';
 	import { catalogKindInfo } from '$lib/catalog';
-	import { hostsText, NOT_DEPLOYED, worstState, type CopySummary } from '$lib/catalog-copies';
+	import { hostsText, worstState, type CopySummary } from '$lib/catalog-copies';
+	import { t } from '$lib/i18n';
 	import { formatAgo, formatWhen } from '$lib/format';
 
 	/** One cell of a catalog entry's row (the kit table's cell snippet), except Actions (`CatalogEntryActions`). */
@@ -49,14 +50,14 @@
 		<div class="flex min-w-0 items-center gap-1 text-sm sm:hidden" data-phone-summary>
 			{#if summary.loading}
 				<LoaderCircle class="text-muted-foreground size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-				<span class="sr-only">Reading the states…</span>
+				<span class="sr-only">{t('copy_reading_all')}</span>
 			{:else if worst}
 				<StatusBadge status={worst.tone} text={worst.text} />
 			{/if}
-			<CutText value="{summary.total} on {hostsText(summary.hosts)}" class="text-muted-foreground" />
+			<CutText value={t('copy_count_on', { count: summary.total, hosts: hostsText(summary.hosts) })} class="text-muted-foreground" />
 		</div>
 	{:else if copiesComplete}
-		<div class="sm:hidden" data-phone-summary><StatusBadge status="unknown" text={NOT_DEPLOYED} /></div>
+		<div class="sm:hidden" data-phone-summary><StatusBadge status="unknown" text={t('copy_not_deployed')} /></div>
 	{/if}
 {:else if column === 'kind'}
 	{#if kind.tip}
@@ -65,7 +66,7 @@
 				<Tooltip.Trigger>
 					{#snippet child({ props })}
 						<span {...props} title={kind.tip} data-kind={kind.kind}>
-							<Badge variant="outline">{kind.label}<span class="sr-only">: {kind.tip}</span></Badge>
+							<Badge variant="outline"><span aria-hidden="true">{kind.label}</span><span class="sr-only">{t('catalog_kind_help', { label: kind.label, tip: kind.tip })}</span></Badge>
 						</span>
 					{/snippet}
 				</Tooltip.Trigger>
@@ -82,19 +83,19 @@
 	<div data-summary>
 		{#if summary.total === 0}
 			<!-- Only a complete copy list may say so (spec §10): not capped, nothing left out, no failure. -->
-			{#if copiesComplete}<StatusBadge status="unknown" text={NOT_DEPLOYED} />{/if}
+			{#if copiesComplete}<StatusBadge status="unknown" text={t('copy_not_deployed')} />{/if}
 		{:else}
 			<div class="flex min-w-0 flex-wrap items-center gap-1">
-				<span class="text-sm" title={summary.hosts.join(', ')}>{summary.total} on {hostsText(summary.hosts)}</span>
-				{#if summary.running > 0}<StatusBadge status="up" text="{summary.running} running" />{/if}
-				{#if summary.unhealthy > 0}<StatusBadge status="down" text="{summary.unhealthy} unhealthy" />{/if}
-				{#if summary.stopped > 0}<StatusBadge status="stopped" text="{summary.stopped} stopped" />{/if}
-				{#if summary.notStarted > 0}<StatusBadge status="unknown" text="{summary.notStarted} not started" />{/if}
-				{#if summary.noStatus > 0}<StatusBadge status="unknown" text="{summary.noStatus} no status" />{/if}
+				<span class="text-sm" title={summary.hosts.join(', ')}>{t('copy_count_on', { count: summary.total, hosts: hostsText(summary.hosts) })}</span>
+				{#if summary.running > 0}<StatusBadge status="up" text={t('copy_count_running', { count: summary.running })} />{/if}
+				{#if summary.unhealthy > 0}<StatusBadge status="down" text={t('copy_count_unhealthy', { count: summary.unhealthy })} />{/if}
+				{#if summary.stopped > 0}<StatusBadge status="stopped" text={t('copy_count_stopped', { count: summary.stopped })} />{/if}
+				{#if summary.notStarted > 0}<StatusBadge status="unknown" text={t('copy_count_not_started', { count: summary.notStarted })} />{/if}
+				{#if summary.noStatus > 0}<StatusBadge status="unknown" text={t('copy_count_no_status', { count: summary.noStatus })} />{/if}
 				{#if summary.loading}
 					<span class="text-muted-foreground inline-flex items-center" data-state-loading>
 						<LoaderCircle class="size-4 motion-safe:animate-spin" aria-hidden="true" />
-						<span class="sr-only">Reading the states…</span>
+						<span class="sr-only">{t('copy_reading_all')}</span>
 					</span>
 				{/if}
 			</div>
@@ -118,7 +119,7 @@
 				</Tooltip.Root>
 			</Tooltip.Provider>
 		{:else if entry.last_deployed_at === null}
-			Never
+			{t('catalog_never')}
 		{/if}
 	</span>
 {/if}

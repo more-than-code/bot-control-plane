@@ -1,6 +1,8 @@
 <script lang="ts">
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import { t, textLang } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
@@ -111,15 +113,15 @@
 <section class="grid min-w-0 gap-2" aria-labelledby={headingId} aria-busy={loading}>
 	<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
 		<!-- In the compact state the line says "Ready:", so the heading is for screen readers only. -->
-		<h3 id={headingId} class={compact ? 'sr-only' : 'text-sm font-medium'}>Readiness</h3>
+		<h3 id={headingId} class={compact ? 'sr-only' : 'text-sm font-medium'}>{t('ready_title')}</h3>
 		{#if compact && result}
 			<p class="flex min-w-0 items-center gap-1.5 text-sm break-words" role="status" data-readiness-line>
 				<CircleCheck class="text-status-up size-4 shrink-0" aria-hidden="true" />
-				Ready: {passed.length} check{passed.length === 1 ? '' : 's'} passed
+				{t('ready_passed', { count: passed.length })}
 			</p>
 			<!-- Open, it takes its own row after Check again. -->
 			<details class="min-w-0 open:order-last open:basis-full" data-readiness-details bind:open={detailsOpen}>
-				<summary class={summaryClass}>Details</summary>
+				<summary class={summaryClass}>{t('ready_details')}</summary>
 				<div class="mt-2 grid min-w-0 gap-2">
 					<p class="text-muted-foreground text-sm break-words">{readinessSummary(result)}</p>
 					{@render list(result.checks)}
@@ -128,21 +130,21 @@
 		{/if}
 		{#if onRefresh}
 			<div class="ml-auto">
-				<RowAction label="Check readiness again" icon={RefreshCw} disabled={loading} onclick={onRefresh} />
+				<RowAction label={t('ready_again')} icon={RefreshCw} disabled={loading} onclick={onRefresh} />
 			</div>
 		{/if}
 	</div>
 	{#if loading}
-		<p class="text-muted-foreground text-sm" role="status">Checking…</p>
+		<p class="text-muted-foreground text-sm" role="status">{t('ready_checking')}</p>
 	{:else if message}
 		<div class="max-w-full min-w-0 break-words">
-			<Notice tone="error">{message}</Notice>
+			<Notice tone="error"><MessageText text={message} /></Notice>
 		</div>
 	{:else if result && !compact}
 		<p class="text-sm break-words" role="status">{readinessSummary(result)}</p>
 		{#if collapsed}
 			<details class="min-w-0" data-readiness-attention bind:open={attentionOpen}>
-				<summary class={summaryClass}>Show {attention.length} item{attention.length === 1 ? '' : 's'} that need action</summary>
+				<summary class={summaryClass}>{t('ready_show_attention', { count: attention.length })}</summary>
 				<div class="mt-2 min-w-0">{@render list(attention)}</div>
 			</details>
 		{:else}
@@ -150,7 +152,7 @@
 		{/if}
 		{#if passed.length > 0}
 			<details class="min-w-0" data-readiness-passed bind:open={passedOpen}>
-				<summary class={summaryClass}>Show {passed.length} passed check{passed.length === 1 ? '' : 's'}</summary>
+				<summary class={summaryClass}>{t('ready_show_passed', { count: passed.length })}</summary>
 				<div class="mt-2 min-w-0">{@render list(passed)}</div>
 			</details>
 		{/if}
@@ -169,7 +171,7 @@
 						<Badge variant={badgeVariant(check.status)} class={check.status === 'ok' ? OK_BADGE : undefined}>{statusWord(check.status)}</Badge>
 						<span class="font-medium">{checkLabel(check.check)}</span>
 					</p>
-					<p class="text-muted-foreground text-sm break-words">{check.message}</p>
+					<p class="text-muted-foreground text-sm break-words" lang={textLang(check.message)}>{check.message}</p>
 				</div>
 				{#if check.status !== 'ok' && label}
 					<div class="flex min-w-0 shrink-0 flex-wrap gap-2">
@@ -185,9 +187,9 @@
 							<HostPolicyDialog action={snippetAction} {entry} {hostId} {hostName} />
 						{:else}
 							{@const target = href ?? `${projectPath}?tab=settings#registries`}
-							{@const text = check.fix.action === 'connect_github' ? 'Add registry login' : label}
+							{@const text = check.fix.action === 'connect_github' ? t('ready_fix_registry_login') : label}
 							<a class={buttonVariants({ variant: 'outline', size: 'sm' })} href={target} target="_blank" rel="noopener noreferrer">
-								{text}<span class="sr-only">{' (opens in a new tab)'}</span>
+								{text}<span class="sr-only">{` ${t('addhost_new_tab')}`}</span>
 							</a>
 						{/if}
 					</div>

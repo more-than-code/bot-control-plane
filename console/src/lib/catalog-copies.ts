@@ -1,5 +1,6 @@
 import type { CatalogEntry, Host, ProjectServiceRow } from './api-types';
 import { formatUptime } from './format';
+import { t } from './i18n';
 import { serviceHostReachable } from './host-view';
 import type { NotRunningPair } from './service-actions';
 import { serviceLabel } from './service-label';
@@ -18,13 +19,11 @@ export type CatalogRow = {
 export const COPIES_PAGE_LIMIT = 200;
 /** At most this many services pages are read for one tab load. */
 export const COPIES_MAX_PAGES = 5;
-export const COPIES_CAPPED_NOTE = 'Some running copies could not be listed.';
 /**
  * At most this many container copies get a status read per page load (spec §10): the first ones in entry
  * order, then host order. Every load reads them, so this bounds the fan-out to the hosts.
  */
 export const STATUS_READ_LIMIT = 100;
-export const STATUS_CAPPED_NOTE = `Live state is shown for the first ${STATUS_READ_LIMIT} copies.`;
 
 function raw(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;
@@ -128,10 +127,6 @@ export const SERVICES_CELL = {
 	actions: 'px-2 py-1.5 align-middle text-right'
 } as const;
 
-export const HOST_UNREACHABLE = 'That host is not available for this project.';
-export const NOTHING_ON_HOST = 'Nothing in the catalog runs on this host.';
-export const NO_ENTRIES = 'No catalog entries.';
-
 /** The hosts the host filter offers: hosts this project has `deploy` access to. */
 export function hostChoices<H extends Pick<Host, 'access_level'>>(hosts: readonly H[]): H[] {
 	return hosts.filter((host) => serviceHostReachable(host));
@@ -144,27 +139,28 @@ export function hostChoices<H extends Pick<Host, 'access_level'>>(hosts: readonl
 export function chosenHost(raw: string | null, choices: readonly { id: string }[]): { hostId: string | null; notice: string | null } {
 	if (raw == null || raw === '') return { hostId: null, notice: null };
 	if (choices.some((host) => host.id === raw)) return { hostId: raw, notice: null };
-	return { hostId: null, notice: HOST_UNREACHABLE };
+	return { hostId: null, notice: t('catalog_host_unreachable') };
 }
 
 /** The empty-table line: the host text only for a host filter alone, with no search and no Kind filter. */
 export function catalogEmptyText(input: { hostChosen: boolean; searching: boolean; kindFiltered: boolean; entries: number }): string {
-	if (input.hostChosen && !input.searching && !input.kindFiltered && input.entries > 0) return NOTHING_ON_HOST;
-	return NO_ENTRIES;
+	if (input.hostChosen && !input.searching && !input.kindFiltered && input.entries > 0) return t('catalog_none_on_host');
+	return t('catalog_none');
 }
 
 /** What a copy's badge says. `loading` is a spinner while its state is still being read. */
 export type CopyState = 'running' | 'unhealthy' | 'stopped' | 'noStatus' | 'loading';
 
-export const COPY_STATE_TEXT: Record<Exclude<CopyState, 'loading'>, string> = {
-	running: 'Running',
-	unhealthy: 'Unhealthy',
-	stopped: 'Stopped',
-	noStatus: 'No status'
-};
-export const NO_STATUS_TIP = "Couldn't read the state from the host";
-export const NOT_STARTED = 'Not started';
-export const NOT_DEPLOYED = 'Not deployed';
+const COPY_STATE_KEYS = {
+	running: 'copy_running',
+	unhealthy: 'copy_unhealthy',
+	stopped: 'copy_stopped',
+	noStatus: 'copy_no_status'
+} as const;
+
+export function copyStateText(state: Exclude<CopyState, 'loading'>): string {
+	return t(COPY_STATE_KEYS[state]);
+}
 
 /**
  * One copy's state word: the service Status badge and the summary counts (spec §10, status badge rule),
@@ -213,7 +209,7 @@ export function healthNote(
 	state: CopyState
 ): string | null {
 	if (state !== 'running' || copy.kind !== 'container' || copy.health?.status === 'up') return null;
-	return copy.health?.source ? 'Health not checked recently' : 'No health check';
+	return copy.health?.source ? t('copy_health_stale') : t('copy_no_health_check');
 }
 
 export type CopySummary = {
@@ -258,8 +254,8 @@ export function hostsText(hosts: readonly string[], max = 3): string {
 /** The copy line's mono detail: "port 8080 · sha256:abcdef123456" (parts left out when missing). */
 export function copyDetailText(ports: readonly number[], shortDigest: string | null): string {
 	const parts: string[] = [];
-	if (ports.length === 1) parts.push(`port ${ports[0]}`);
-	else if (ports.length > 1) parts.push(`ports ${ports.join(', ')}`);
+	if (ports.length === 1) parts.push(t('copy_port', { ports: ports[0] }));
+	else if (ports.length > 1) parts.push(t('copy_ports', { ports: ports.join(', ') }));
 	if (shortDigest) parts.push(shortDigest);
 	return parts.join(' · ');
 }
@@ -282,7 +278,7 @@ export function copyUptime(
 	const time = Date.parse(started);
 	if (!Number.isFinite(time) || time > now + UPTIME_SKEW_MS) return '—';
 	const seconds = Math.max(0, (now - time) / 1000);
-	return seconds < 60 ? '<1m' : formatUptime(seconds);
+	return seconds < 60 ? t('copy_under_minute') : formatUptime(seconds);
 }
 
 /** The ports text: "8080" or "80, 443"; blank when there are none. */
@@ -295,10 +291,10 @@ export function portsText(ports: readonly number[]): string {
  * status, stopped, not started, running), with its count. Null when nothing has been read yet.
  */
 export function worstState(summary: CopySummary): { tone: string; text: string } | null {
-	if (summary.unhealthy > 0) return { tone: 'down', text: `${summary.unhealthy} unhealthy` };
-	if (summary.noStatus > 0) return { tone: 'unknown', text: `${summary.noStatus} no status` };
-	if (summary.stopped > 0) return { tone: 'stopped', text: `${summary.stopped} stopped` };
-	if (summary.notStarted > 0) return { tone: 'unknown', text: `${summary.notStarted} not started` };
-	if (summary.running > 0) return { tone: 'up', text: `${summary.running} running` };
+	if (summary.unhealthy > 0) return { tone: 'down', text: t('copy_count_unhealthy', { count: summary.unhealthy }) };
+	if (summary.noStatus > 0) return { tone: 'unknown', text: t('copy_count_no_status', { count: summary.noStatus }) };
+	if (summary.stopped > 0) return { tone: 'stopped', text: t('copy_count_stopped', { count: summary.stopped }) };
+	if (summary.notStarted > 0) return { tone: 'unknown', text: t('copy_count_not_started', { count: summary.notStarted }) };
+	if (summary.running > 0) return { tone: 'up', text: t('copy_count_running', { count: summary.running }) };
 	return null;
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import { untrack } from 'svelte';
+	import { t } from '$lib/i18n';
 	import RenameForm from '$lib/components/RenameForm.svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { focusFallbackAfterClose, nextFormDialog, type DialogOutcome } from '$lib/dialog-open';
@@ -70,7 +71,7 @@
 
 <Dialog.Root bind:open>
 	{#if showTrigger}
-		<RowAction label="Rename {rowLabel}" icon={Pencil}>
+		<RowAction label={t('menu_rename', { name: rowLabel })} icon={Pencil}>
 			{#snippet trigger(props)}
 				<Dialog.Trigger {...props}>
 					<Pencil class="size-4" />
@@ -80,12 +81,12 @@
 	{/if}
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Rename service</Dialog.Title>
-			<Dialog.Description>Changes only the name Deploybot shows. The container, unit or catalog entry keeps its own name. Clear restores the default name.</Dialog.Description>
+			<Dialog.Title>{t('copy_rename_title')}</Dialog.Title>
+			<Dialog.Description>{t('copy_rename_help')}</Dialog.Description>
 		</Dialog.Header>
 		<RenameForm {action} {serviceId} bind:value={draft} message={failed ? message : null} onSettled={settle}>
 			{#snippet cancel()}
-				<Dialog.Close type="button">Cancel</Dialog.Close>
+				<Dialog.Close type="button">{t('common_cancel')}</Dialog.Close>
 			{/snippet}
 		</RenameForm>
 	</Dialog.Content>
