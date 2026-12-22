@@ -78,7 +78,7 @@ export default {
 	editor_memory: '記憶體（MB）',
 	editor_suggested: '建議 {value}',
 	editor_network: '網路：',
-	editor_network_host: 'host。容器共用主機的網路並綁定其回送位址；不發布連接埠。只有主機的 runner.toml 允許此專案（host_network_projects）時，主機才會部署它。',
+	editor_network_host: 'host。容器共用主機的網路並繫結其回送位址；不發布連接埠。只有主機的 runner.toml 允許此專案（host_network_projects）時，主機才會部署它。',
 	editor_networks: '共用網路',
 	editor_network_open_on: '開放於 {hosts}',
 	editor_network_not_open: '未在任何主機上開放',
