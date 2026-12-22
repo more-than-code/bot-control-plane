@@ -119,10 +119,9 @@ describe('the console in Simplified Chinese', () => {
 		await i18n.setLocale('zh-CN');
 		setPageUrl('http://console.example/signin');
 		setRouteId('/signin');
-		const signin = render(SigninPage, { props: { data: { next: '/projects' }, form: { message: 'host is offline', next: '/projects' } } as never }).body;
-		assert.match(text(signin), /使用 Google 登录/);
+		const signin = render(SigninPage, { props: { data: { next: '/projects', methods: { google: true, email: true } } } as never }).body;
+		assert.match(text(signin), /使用 Google 继续/);
 		assert.match(text(signin), /继续即表示你同意 服务条款 ，并已知悉 隐私政策 。/);
-		assert.match(signin, /<span lang="en">host is offline<\/span>/);
 		assert.match(signin, /简体中文/);
 
 		setPageUrl('http://console.example/projects');
@@ -273,9 +272,9 @@ test('the console in Traditional Chinese uses Taiwan\'s words, the kit\'s own te
 	await i18n.setLocale('zh-TW');
 	setPageUrl('http://console.example/signin');
 	setRouteId('/signin');
-	const signin = render(SigninPage, { props: { data: { next: '/projects' }, form: { message: 'The API is unavailable.', next: '/projects' } } as never }).body;
-	assert.match(text(signin), /使用 Google 登入/);
-	assert.match(text(signin), /API 無法使用。/);
+	const signin = render(SigninPage, { props: { data: { next: '/projects', methods: { google: true, email: true } } } as never }).body;
+	assert.match(text(signin), /使用 Google 繼續/);
+	assert.match(text(signin), /忘記密碼？/);
 	assert.match(signin, /aria-label="語言"/);
 	assert.match(signin, /繁體中文/);
 	assert.equal(formatWhen('2026-12-22T09:05:06Z', 'UTC'), '2026年12月22日 09:05:06 [UTC]');

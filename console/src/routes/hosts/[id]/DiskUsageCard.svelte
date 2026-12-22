@@ -93,9 +93,50 @@
 {/snippet}
 
 <Card.Root class="mb-4" data-disk-usage>
-	<Card.Header>
+	<Card.Header class="max-sm:has-data-[slot=card-action]:grid-cols-1">
 		<Card.Title>Disk usage</Card.Title>
 		<Card.Description>Each mount's newest sample from the last 24 hours.</Card.Description>
+		{#if canCheck && !revoked}
+			<!-- Above the mounts it acts on; on a phone it is a row of its own under the title. -->
+			<Card.Action class="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start">
+				{#if offline}
+					<Tooltip.Provider>
+						<Tooltip.Root>
+							<Tooltip.Trigger>
+								{#snippet child({ props })}
+									<!-- aria-disabled, not disabled: it stays focusable, so the tooltip shows on keyboard focus too. -->
+									<Button
+										{...props}
+										type="button"
+										variant="outline"
+										class="w-max opacity-50"
+										aria-disabled="true"
+										aria-describedby="docker-usage-offline"
+										data-docker-offline>Check Docker usage</Button
+									>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>{offlineNote}</Tooltip.Content>
+						</Tooltip.Root>
+					</Tooltip.Provider>
+					<span id="docker-usage-offline" class="sr-only">{offlineNote}</span>
+				{:else}
+					<form
+						method="POST"
+						action={actionUrlFrom(page.url, 'dockerUsage')}
+						use:enhance={() => {
+							checking = true;
+							return async ({ update }) => {
+								await update();
+								checking = false;
+							};
+						}}
+					>
+						<Button type="submit" variant="outline" disabled={checking}>{checking ? 'Checking Docker usage…' : 'Check Docker usage'}</Button>
+					</form>
+				{/if}
+			</Card.Action>
+		{/if}
 	</Card.Header>
 	<Card.Content class="grid min-w-0 gap-3">
 		<DataTable
@@ -115,43 +156,6 @@
 				{:else}<LocalTime iso={disk.at ?? null} />{/if}
 			{/snippet}
 		</DataTable>
-
-		{#if canCheck && !revoked && offline}
-			<Tooltip.Provider>
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<!-- aria-disabled, not disabled: it stays focusable, so the tooltip shows on keyboard focus too. -->
-							<Button
-								{...props}
-								type="button"
-								variant="outline"
-								class="w-max opacity-50"
-								aria-disabled="true"
-								aria-describedby="docker-usage-offline"
-								data-docker-offline>Check Docker usage</Button
-							>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>{offlineNote}</Tooltip.Content>
-				</Tooltip.Root>
-			</Tooltip.Provider>
-			<span id="docker-usage-offline" class="sr-only">{offlineNote}</span>
-		{:else if canCheck && !revoked}
-			<form
-				method="POST"
-				action={actionUrlFrom(page.url, 'dockerUsage')}
-				use:enhance={() => {
-					checking = true;
-					return async ({ update }) => {
-						await update();
-						checking = false;
-					};
-				}}
-			>
-				<Button type="submit" variant="outline" disabled={checking}>{checking ? 'Checking Docker usage…' : 'Check Docker usage'}</Button>
-			</form>
-		{/if}
 
 		{#if message}
 			<Notice tone="error">{message}</Notice>

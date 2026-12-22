@@ -70,6 +70,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | account | 账户 | 帳號 |
 | console | 控制台 | 主控台 |
 | sign in, sign out | 登录、退出登录 | 登入、登出 |
+| email (address) | 邮箱 | 電子郵件 |
+| password | 密码 | 密碼 |
+| link (in a mail) | 链接 | 連結 |
 
 | State | Simplified | Traditional |
 |---|---|---|
