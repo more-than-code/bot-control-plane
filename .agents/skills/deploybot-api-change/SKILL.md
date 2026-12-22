@@ -42,6 +42,6 @@ A new route, a schema change or a migration is Tier 3 in this Project: write `do
 
 ## Gates before the PR
 
-- `bash scripts/gates.sh --changed` (the checks the path map selects), as a non-root user, with the test database (`scripts/cloud-setup.sh`) and the latest `origin/dev` merged in (AGENTS.md "Merging into dev").
+- The gates the path map selects, run as AGENTS.md "Merging into dev" says: as a non-root user, with the test database (`scripts/cloud-setup.sh`) and the latest `origin/dev` merged in.
 - A migration: also run it up, down and up again against the test database.
 - Report skipped tests as skipped. A database test that skipped is a gate that did not run.

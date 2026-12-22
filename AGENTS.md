@@ -15,11 +15,11 @@ The public site (deploybot.dev) lives in the repo more-than-code/deploybot-site 
 
 ## Gates (bot-control-plane)
 
-Change gates: `scripts/gates.sh` from the repo root, as a non-root user, with the test database set (in a cloud session, which runs as root, through the `runuser` line `scripts/cloud-setup.sh` prints). `bash scripts/gates.sh --changed` runs the checks the path map selects for the branch (below); `bash scripts/gates.sh go db` runs the checks named; with no argument it runs every check. Each check runs these commands, in order, and stops at the first failure:
+Change gates: `scripts/gates.sh` from the repo root, as a non-root user, with the test database set (in a cloud session, which runs as root, through the `runuser` line `scripts/cloud-setup.sh` prints). "Merging into dev" below runs the checks the path map selects for the branch; `bash scripts/gates.sh go db` runs the checks named; with no argument it runs every check. Each check runs these commands, in order, and stops at the first failure:
 
 - `go` and `db`: `gofmt -l .` prints nothing; `go build ./... && go vet ./...`.
 - `db`: `BOT_TEST_PERF=1 go test -count=1 ./...` against the test database with 0 failed and 0 skipped, then `go test -count=2 ./api/internal/db/`. The test database is PostgreSQL 18 with TimescaleDB, set up as `api/README.md` describes (a database named `deploybot_test`, `migrations/roles.sql.example` applied, both `DEPLOYBOT_TEST_*` variables set); `scripts/cloud-setup.sh` does all of it. Without it the `db` check fails rather than skips.
-- `go` without `db` (when the path map skips `db`): `go test -count=1 ./...`.
+- `go` without `db`: `go test -count=1 ./...`; `go` always: `node --test scripts/path-map.test.mjs`.
 - `console`: `pnpm install --frozen-lockfile && pnpm check && pnpm test` in `console/`.
 
 Paste the command and its result into the pull request body (`.github/pull_request_template.md`). Also:
@@ -38,12 +38,24 @@ Database access: one Postgres role and password per application, limited to its 
 
 CI does not run on pull requests into `dev`, and no check is required on `dev` (no ruleset or branch protection on `dev` names one); the gates run on people's and threads' machines instead (Joe, 2026-12-21). Every run uses the same path map as release CI.
 
-1. The author merges the latest `origin/dev` into the branch, runs `bash scripts/gates.sh --changed` (the checks the path map selects for the changes since `origin/dev`) before opening the pull request, and pastes the output: the changed files, their groups, the checks run and skipped, and each check's result.
-2. An independent review thread, never the author, merges each pull request into `dev`. On its own machine it merges the latest `origin/dev` into the PR branch, runs `bash scripts/gates.sh --changed`, and merges only if every selected check passes. If `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never rebases a pushed branch.
-3. The release pull request (`dev` into `main`) runs `.github/workflows/checks.yml` once on the combined diff: `scripts/pathgates` picks the checks from the path map and the job runs `scripts/gates.sh` with them. A push to `main` or a manual run (`workflow_dispatch`) runs every check. A red release run means a dev merge skipped step 2: fix it on `dev` first.
-4. `checks.yml` runs only on `pull_request` into `main`, `push` to `main` and `workflow_dispatch`, on GitHub-hosted runners (a public repo never uses the shared self-hosted runner). Keep its triggers and `scripts/gates.sh` in line with this section.
+1. The author merges the latest `origin/dev` into the branch and runs the gates its changed paths select (below) before opening the pull request, and pastes the output: the changed files, their groups and the result table.
+2. An independent review thread, never the author, merges each pull request into `dev`. On its own machine it merges the latest `origin/dev` into the PR branch, runs the same gates, and merges only if every selected check passes. If `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never rebases a pushed branch.
+3. The release pull request (`dev` into `main`) runs `.github/workflows/checks.yml` once on the combined diff: product-kit's `actions/path-gates` picks the checks with the path map on `main` and the job runs `scripts/gates.sh` with them. A manual run (`workflow_dispatch`) runs every check. Nothing repeats them after the merge: `release.yml` runs the release gates on that commit (Joe, 2026-12-22). A red release run means a dev merge skipped step 2: fix it on `dev` first.
+4. `checks.yml` runs only on `pull_request` into `main` and `workflow_dispatch`, on GitHub-hosted runners (a public repo never uses the shared self-hosted runner). Keep its triggers and `scripts/gates.sh` in line with this section.
 
-Path map (`.github/path-gates.json`): `go run ./scripts/pathgates <base>` lists the checks a branch needs (`origin/dev`: the dev pull request; `origin/main`: the release pull request); `scripts/gates.sh --changed [base]` runs it first and then those checks. Checks: `go` (gofmt, build, vet, test), `db` (the full suite against the test database, the db package twice more), `console` (`pnpm check`, `pnpm test`). Group `docs` (docs, specs, READMEs, skills, Skill Forge files) skips all three; `api` skips `console`; `mcp-cli` (`mcp/`, `cmd/`) skips `db` and `console`; `console` skips `go` and `db`; `all` (workflows, scripts, build, `go.mod`, `CHANGELOG.md`, console manifests, `api/internal/api/problems.go`) skips nothing. A check is skipped only when every changed file is in a group that may skip it; a file in no group, or an empty diff, runs every check. Every tracked file must be in a group (`scripts/pathgates` tests): place a new folder in the group whose checks read it. Release gates always run everything.
+Run the gates as a non-root user, with Node on `PATH` and, for `db`, both `DEPLOYBOT_TEST_*` variables set:
+
+```bash
+git fetch origin dev && git merge origin/dev
+pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
+gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs
+curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
+node "$gates" run
+```
+
+This takes the kit's file at the commit `checks.yml` pins. `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the checks with the map on `origin/dev`, runs each one's `commands` and stops at the first failure. When the branch changes a command, it prints both versions and runs nothing: read the difference, then add `--accept-commands`. A run that ends without the result table did not pass, whatever its exit code: v0.3.0 does nothing and exits 0 when the file's path goes through a symlink, hence `pwd -P`.
+
+Path map (`.github/path-gates.json`), checks: `go` (gofmt, build, vet, test), `db` (the full suite against the test database, the db package twice more), `console` (`pnpm check`, `pnpm test`). Group `docs` (docs, specs, READMEs, skills, Skill Forge files) skips all three; `api` skips `console`; `mcp-cli` (`mcp/`, `cmd/`) skips `db` and `console`; `console` skips `go` and `db`; `all` (workflows, scripts, build, `go.mod`, `CHANGELOG.md`, console manifests, `api/internal/api/problems.go`) skips nothing. A check is skipped only when every changed file is in a group that may skip it; a file in no group, or an empty diff, runs every check. Every tracked file must be in a group (the coverage check): place a new folder in the group whose checks read it. `scripts/path-map.test.mjs`, run by `go`, proves that no file the db or console tests read skips them. Release gates always run everything.
 
 ## Go: API and MCP (bot-control-plane)
 

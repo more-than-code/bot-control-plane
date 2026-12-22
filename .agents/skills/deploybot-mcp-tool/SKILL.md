@@ -32,4 +32,4 @@ MCP tools act as the signed-in user, through the delegated token only, and call 
 - Add the tool's row to `mcp/docs/design.md` (Args and API columns, with the api-v1 version).
 - Add a `CHANGELOG.md` bullet. It feeds `whats_new`, the server instructions' "New in this release" line and the console.
 - Tests in `mcp/` or `mcp/internal/tools/`: args validation, the API path called, the result shape, `console_url` with and without a console origin, and description checks like `description_test.go` when the wording carries a rule.
-- Gates: `bash scripts/gates.sh --changed`, as a non-root user, with the latest `origin/dev` merged in (AGENTS.md "Merging into dev").
+- Gates: the ones the path map selects, run as AGENTS.md "Merging into dev" says: as a non-root user, with the latest `origin/dev` merged in.
