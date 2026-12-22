@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"net/http"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -259,6 +260,14 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	if cfg.EmailConfigured() && !cfg.ConsoleEmbed {
 		return Config{}, fmt.Errorf("email sign-in (BOT_API_MAIL_FROM) needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
+	}
+	for _, a := range []struct{ name, value string }{{"BOT_API_MAIL_FROM", cfg.MailFrom}, {"BOT_API_MAIL_REPLY_TO", cfg.MailReplyTo}} {
+		if a.value == "" {
+			continue
+		}
+		if _, err := mail.ParseAddress(a.value); err != nil {
+			return Config{}, fmt.Errorf("%s must be one address, such as Name <name@example.com>", a.name)
+		}
 	}
 	if v := strings.TrimSpace(getenv("BOT_API_MAIL_HOURLY_CAP")); v != "" {
 		n, err := strconv.Atoi(v)
