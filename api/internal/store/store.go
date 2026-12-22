@@ -94,6 +94,7 @@ type Identity struct {
 	LastLoginAt     time.Time `json:"-"`
 }
 
+// GoogleSignIn is what Google said about a person at one sign-in.
 type GoogleSignIn struct {
 	Subject   string
 	Email     string
@@ -543,16 +544,16 @@ type Store interface {
 	AgentUpgradeStore
 	HostAlertStore
 	PasskeyStore
+	AccountStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect and setup requests at at, newest first, at most max (api-v1
 	// v1.33 item 8, v1.76), in projects that are not deleted (a setup
 	// request: in an org that is not deleted).
 	ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Time, max int) ([]OpenRequest, error)
 
-	// UpsertGoogleUser creates the user on first sign-in together with a
-	// personal org that the user owns (spec-organizations D-8).
-	UpsertGoogleUser(ctx context.Context, in GoogleSignIn) (User, error)
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
+	// UserByEmail finds only a user whose address is proven: a sign-up that
+	// was never confirmed is ErrNotFound (api-v1 v1.84).
 	UserByEmail(ctx context.Context, email string) (User, error)
 	ListIdentities(ctx context.Context, userID uuid.UUID) ([]Identity, error)
 

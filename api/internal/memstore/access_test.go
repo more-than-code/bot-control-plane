@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // TestHostFactsOrgAndAccess: the caller's org role and every access row of
@@ -358,7 +359,7 @@ func TestHostListCursorByName(t *testing.T) {
 
 func mustUser(t *testing.T, mem *Mem, email string, at time.Time) store.User {
 	t.Helper()
-	u, err := mem.UpsertGoogleUser(context.Background(), store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), mem, store.GoogleSignIn{
 		Subject: email, Email: email, Name: email, At: at,
 	})
 	if err != nil {

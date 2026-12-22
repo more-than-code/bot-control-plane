@@ -293,6 +293,15 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		"handleConsoleSignIn":         true,
 		"handleConsoleGoogleCallback": true,
 		"handleConsoleSignOut":        true,
+		"handleAuthMethods":           true,
+		"handleAccountRegister":       true,
+		"handleAccountVerify":         true,
+		"handleAccountVerifyInspect":  true,
+		"handleAccountResend":         true,
+		"handleAccountSignIn":         true,
+		"handleAccountForgot":         true,
+		"handleAccountReset":          true,
+		"handleAccountResetInspect":   true,
 	}
 	// The removed v1.24 routes answer 410 to any signed-in caller.
 	gone := map[string]bool{"handleSharesGone": true, "handleApprovalsGone": true}

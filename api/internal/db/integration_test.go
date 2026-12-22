@@ -14,6 +14,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
 // isTestDatabase is the guard every integration test applies before it
@@ -140,6 +141,7 @@ TRUNCATE TABLE
     app.projects,
     app.org_members,
     app.orgs,
+    app.account_links,
     app.users
 `); err != nil {
 		t.Fatalf("truncate: %v", err)
@@ -172,7 +174,7 @@ TRUNCATE TABLE
 	}
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	user, err := d.UpsertGoogleUser(ctx, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
 		Subject: "google-subject",
 		Email:   "Owner@Example.com",
 		Name:    "Owner",

@@ -374,3 +374,21 @@ func TestRecordReleaseServed(t *testing.T) {
 		t.Fatalf("log %q", out)
 	}
 }
+
+// api-v1 v1.84: a bad mail setting stops the start before the database, and
+// its error names no value.
+func TestAccountMail(t *testing.T) {
+	if m, err := accountMail(config.Config{}); err != nil || m != nil {
+		t.Fatalf("off: %v %v", m, err)
+	}
+	good := config.Config{ResendAPIKey: "re_test_not_a_key", AccountSalt: "0123456789abcdef", MailFrom: "Deploybot <no-reply@example.com>",
+		ConsoleOrigin: "https://console.example.com", MailHourlyCap: 7}
+	if m, err := accountMail(good); err != nil || m.Origin != good.ConsoleOrigin || m.HourlyCap != 7 || m.Sender == nil || string(m.Salt) != good.AccountSalt {
+		t.Fatalf("on: %+v %v", m, err)
+	}
+	bad := good
+	bad.AccountSalt = "short"
+	if _, err := accountMail(bad); err == nil || strings.Contains(err.Error(), "re_test") {
+		t.Fatalf("short salt: %v", err)
+	}
+}
