@@ -83,7 +83,7 @@ const catalogWriteSchema = `{
         "entrypoint": {"type": ["array", "null"], "items": {"type": "string"}},
         "ports": {
           "type": ["array", "null"],
-          "description": "Published ports, at most 16. Each is {\"host\": N, \"container\": N} with an optional \"public\". public false (the default) binds 127.0.0.1 on the host, which is enough for a route (set_routes) or another service on the host; public true binds 0.0.0.0 and needs allow_public_ports = true in the host's runner.toml. Host ports are unique within the entry. Strings like \"80:80\" are not accepted.",
+          "description": "Published ports, at most 16. Each is {\"host\": N, \"container\": N} with an optional \"public\" or \"private\". With neither (the default) it binds 127.0.0.1 on the host, which is enough for a route (set_routes) or another service on the host; public true binds 0.0.0.0 and needs allow_public_ports = true in the host's runner.toml. private true also binds the host's private network address (list_hosts private_address), so an entry on another host of the same private network reaches it at that address and port; it needs private_interface in the host's runner.toml. A port is not both. Host ports are unique within the entry. Strings like \"80:80\" are not accepted.",
           "maxItems": 16,
           "items": {
             "type": "object",
@@ -92,7 +92,8 @@ const catalogWriteSchema = `{
             "properties": {
               "host": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "Port on the host."},
               "container": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "Port inside the container (TCP)."},
-              "public": {"type": "boolean", "default": false, "description": "false binds 127.0.0.1; true binds 0.0.0.0 (needs allow_public_ports on the host)."}
+              "public": {"type": "boolean", "default": false, "description": "false binds 127.0.0.1; true binds 0.0.0.0 (needs allow_public_ports on the host)."},
+              "private": {"type": "boolean", "default": false, "description": "true binds 127.0.0.1 and the host's private network address (needs private_interface on the host)."}
             }
           }
         },

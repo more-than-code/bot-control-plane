@@ -756,6 +756,12 @@ func (s *Server) checkHostPolicy(ctx context.Context, rd readiness, host store.H
 		list.add("host_policy", readyUnknown, "the host's policy is checked when the program runs", readyFix{})
 		return nil
 	}
+	// api-v1 v1.83: the private port deploy gate. The key is the host root's,
+	// so there is no console fix.
+	if _, msg := privatePortsReason(host, rd.img); msg != "" {
+		list.add("host_policy", readyMissing, msg, readyFix{})
+		return nil
+	}
 	// api-v1 v1.51: a console-managed host sends its image patterns, so
 	// the check is exact.
 	if host.Programs != nil && host.Programs.ConsolePolicy {

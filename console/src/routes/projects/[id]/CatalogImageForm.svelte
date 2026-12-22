@@ -30,7 +30,9 @@
 		loggingForPreview,
 		parseDockerRun,
 		resolveHealthPolicy,
-		setPortPublic,
+		portAccess,
+		PORT_ACCESS_LABELS,
+		setPortAccess,
 		sharedNetworkNames,
 		storedHealthKeys,
 		type ImageDraft,
@@ -123,7 +125,7 @@
 			image: spec.image,
 			command: spec.command && spec.command.length > 0 ? [...spec.command] : [''],
 			entrypoint: spec.entrypoint && spec.entrypoint.length > 0 ? [...spec.entrypoint] : [''],
-			ports: spec.ports.map((port) => ({ host: String(port.host), container: String(port.container), public: port.public })),
+			ports: spec.ports.map((port) => ({ host: String(port.host), container: String(port.container), public: port.public, private: port.private })),
 			env: Object.entries(spec.env).map(([key, value]) => ({ key, value })),
 			envSets: [...spec.env_sets],
 			secrets: Object.entries(spec.secret_env).map(([key, reference]) => {
@@ -192,7 +194,7 @@
 			entrypoint: draft.entrypoint.map((item) => item.trim()).filter((item) => item !== ''),
 			ports: draft.ports.flatMap((port) => {
 				if (!/^[0-9]+$/.test(port.host) || !/^[0-9]+$/.test(port.container)) return [];
-				return [{ host: Number(port.host), container: Number(port.container), public: port.public }];
+				return [{ host: Number(port.host), container: Number(port.container), public: port.public, private: port.private }];
 			}),
 			envKeys: [...draft.env.map((row) => row.key.trim()), ...draft.secrets.map((row) => row.key.trim()), ...setKeys],
 			volumes: draft.volumes
@@ -534,18 +536,29 @@
 		</div>
 		<div class="grid gap-1.5">
 			<p class="text-sm font-medium">Ports</p>
-			<p class="text-muted-foreground text-sm">Public ports listen on all of the host's interfaces and are only allowed when the host's runner.toml sets allow_public_ports = true. Otherwise the deploy is refused.</p>
+			<ul class="text-muted-foreground grid gap-0.5 text-sm">
+				<li>{PORT_ACCESS_LABELS.host}: listens on 127.0.0.1, enough for a public address or another service on the host.</li>
+				<li>{PORT_ACCESS_LABELS.private}: also listens on the host's private address, for your other hosts. Needs private_interface in the host's runner.toml.</li>
+				<li>{PORT_ACCESS_LABELS.public}: listens on all of the host's interfaces. Needs allow_public_ports = true in the host's runner.toml.</li>
+			</ul>
 			{#each draft.ports as row, index (index)}
 				<div class="flex flex-wrap items-center gap-2">
-					<Input type="hidden" name="port_public" value={row.public ? '1' : '0'} />
+					<Input type="hidden" name="port_access" value={portAccess(row)} />
 					<Label class="sr-only" for="{fieldId}-port-host-{index}">Host port {index + 1}</Label>
 					<Input id="{fieldId}-port-host-{index}" name="port_host" bind:value={draft.ports[index].host} inputmode="numeric" maxlength={5} placeholder="Host" aria-invalid={invalid('ports')} aria-describedby={describedBy('ports')} />
 					<Label class="sr-only" for="{fieldId}-port-container-{index}">Container port {index + 1}</Label>
 					<Input id="{fieldId}-port-container-{index}" name="port_container" bind:value={draft.ports[index].container} inputmode="numeric" maxlength={5} placeholder="Container" aria-invalid={invalid('ports')} aria-describedby={describedBy('ports')} />
-					<Label class="flex items-center gap-2" for="{fieldId}-port-public-{index}">
-						<Checkbox id="{fieldId}-port-public-{index}" checked={row.public} aria-label="Public (all interfaces) port {index + 1}" onCheckedChange={(value) => setPortPublic(draft.ports[index], value)} />
-						Public (all interfaces)
-					</Label>
+					<Label class="sr-only" for="{fieldId}-port-access-{index}">Who can reach port {index + 1}</Label>
+					<Select.Root type="single" bind:value={() => portAccess(row), (value) => setPortAccess(draft.ports[index], value)}>
+						<Select.Trigger id="{fieldId}-port-access-{index}" class="min-w-0" aria-invalid={invalid('ports') ? true : undefined} aria-describedby={describedBy('ports')}>
+							<Select.Value>{PORT_ACCESS_LABELS[portAccess(row)]}</Select.Value>
+						</Select.Trigger>
+						<Select.Content>
+							{#each Object.entries(PORT_ACCESS_LABELS) as [value, label] (value)}
+								<Select.Item {value} {label}>{label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
 					<Button type="button" variant="outline" aria-label="Remove port {index + 1}" onclick={() => (draft.ports = draft.ports.filter((_, item) => item !== index))}>Remove</Button>
 				</div>
 			{/each}

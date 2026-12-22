@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -423,6 +424,10 @@ func parsePrograms(raw json.RawMessage) (*store.HostPrograms, bool) {
 	if p.Edge != nil && p.Edge.Image != "" && !edgeImageRe.MatchString(p.Edge.Image) {
 		return nil, false
 	}
+	// api-v1 v1.83: a value out of bounds drops the key, not the object.
+	if p.PrivatePorts != nil && !validPrivatePorts(*p.PrivatePorts) {
+		p.PrivatePorts = nil
+	}
 	// api-v1 v1.25 amendment A2: a network's "projects": null is no members.
 	for i := range p.SharedNetworks {
 		if p.SharedNetworks[i].Projects == nil {
@@ -437,6 +442,32 @@ var rfc1918 = []netip.Prefix{
 	netip.MustParsePrefix("10.0.0.0/8"),
 	netip.MustParsePrefix("172.16.0.0/12"),
 	netip.MustParsePrefix("192.168.0.0/16"),
+}
+
+// privateInterfaceRe is the agent's private_interface name rule.
+var privateInterfaceRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$`)
+
+// sharedAddressSpace is 100.64.0.0/10, which Tailscale and NetBird use.
+var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+
+// validPrivatePorts checks hello.programs.private_ports (agent-protocol
+// v1.34): an interface name or "", and a canonical private IPv4 address or
+// "". An address without an interface is refused.
+func validPrivatePorts(p store.HostPrivatePorts) bool {
+	if p.Interface == "" {
+		return p.Address == ""
+	}
+	if !privateInterfaceRe.MatchString(p.Interface) {
+		return false
+	}
+	if p.Address == "" {
+		return true
+	}
+	addr, err := netip.ParseAddr(p.Address)
+	if err != nil || addr.String() != p.Address {
+		return false
+	}
+	return sharedAddressSpace.Contains(addr) || slices.ContainsFunc(rfc1918, func(r netip.Prefix) bool { return r.Contains(addr) })
 }
 
 // validSharedNetworks checks hello.programs.shared_networks (api-v1 v1.25

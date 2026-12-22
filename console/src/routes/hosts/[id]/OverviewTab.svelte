@@ -2,6 +2,7 @@
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
+	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CommandText from '$lib/components/CommandText.svelte';
 	import DiskUsageCard from './DiskUsageCard.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
@@ -13,7 +14,7 @@
 	import type { DockerUsage } from '$lib/disk-usage';
 	import { upgradeLine } from '$lib/agent-upgrade';
 	import { formatBytes, formatCapacity, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
-	import { alignSeries, hostPolicyLine, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
+	import { alignSeries, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { RANGES, type RangeKey } from '$lib/ranges';
@@ -98,6 +99,7 @@
 
 	const policyLine = $derived(hostPolicyLine(host));
 	const sharedNetworks = $derived(hostSharedNetworks(host));
+	const privateAddress = $derived(hostPrivateAddress(host));
 </script>
 
 <dl class="mb-4 grid gap-3 sm:grid-cols-2">
@@ -124,6 +126,17 @@
 							</li>
 						{/each}
 					</ul>
+				{/if}
+			</dd>
+		</div>
+	{/if}
+	{#if privateAddress}
+		<div>
+			<dt class="text-muted-foreground text-sm">Private address</dt>
+			<dd class="flex min-w-0 flex-wrap items-center gap-2">
+				<span class="min-w-0 break-words">{privateAddress.line}</span>
+				{#if privateAddress.address}
+					<CopyButton value={privateAddress.address} label="Copy private address" tip="Copy private address" iconOnly />
 				{/if}
 			</dd>
 		</div>

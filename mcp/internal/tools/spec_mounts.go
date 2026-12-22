@@ -21,7 +21,7 @@ const (
 	filesMax       = 16
 	mountTargetMax = 255
 
-	portsShape   = `each port is {"host": 1-65535, "container": 1-65535, "public": false}; public false (the default) binds 127.0.0.1 on the host, public true binds 0.0.0.0 and needs allow_public_ports in the host's runner.toml`
+	portsShape   = `each port is {"host": 1-65535, "container": 1-65535, "public": false, "private": false}; with both false (the default) it binds 127.0.0.1 on the host, public true binds 0.0.0.0 and needs allow_public_ports in the host's runner.toml, private true also binds the host's private network address and needs private_interface there; not both`
 	volumesShape = `each volume is {"name": "data", "target": "/var/lib/app", "read_only": false}; name is lowercase letters, digits and -, at most 48 characters (the host volume is <project>-<name>); target is an absolute path in the container`
 	filesShape   = `each file is {"file": "<project file name>", "target": "/etc/app/config.yaml"}, mounted read-only; the file must already exist in the project (request_file adds one)`
 )
@@ -113,6 +113,11 @@ func specString(raw json.RawMessage) (string, bool) {
 	return s, true
 }
 
+// specTrue reports a JSON true. An absent field is false.
+func specTrue(raw json.RawMessage) bool {
+	return string(bytes.TrimSpace(raw)) == "true"
+}
+
 // validatePorts is ImageSpec rule 4 with the accepted shape in each message.
 func validatePorts(raw json.RawMessage) error {
 	items, _, err := decodeSpecList(raw, "ports", portsShape, portsMax)
@@ -122,7 +127,7 @@ func validatePorts(raw json.RawMessage) error {
 	hosts := map[int]struct{}{}
 	for i, item := range items {
 		label := fmt.Sprintf("ports[%d]", i)
-		fields, err := decodeSpecItem(item, label, portsShape, "host", "container", "public")
+		fields, err := decodeSpecItem(item, label, portsShape, "host", "container", "public", "private")
 		if err != nil {
 			return err
 		}
@@ -140,6 +145,12 @@ func validatePorts(raw json.RawMessage) error {
 		}
 		if public, ok := fields["public"]; ok && !specBool(public) {
 			return fmt.Errorf("%s.public must be true or false (false binds 127.0.0.1, true binds 0.0.0.0)", label)
+		}
+		if private, ok := fields["private"]; ok && !specBool(private) {
+			return fmt.Errorf("%s.private must be true or false (true also binds the host's private network address)", label)
+		}
+		if specTrue(fields["public"]) && specTrue(fields["private"]) {
+			return fmt.Errorf("%s cannot be both public and private: %s", label, portsShape)
 		}
 		if _, dup := hosts[h]; dup {
 			return fmt.Errorf("%s.host repeats an earlier host port; host ports must be unique", label)

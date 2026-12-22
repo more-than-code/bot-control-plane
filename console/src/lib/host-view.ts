@@ -323,6 +323,17 @@ export function hostPolicyLine(host: Pick<Host, 'access' | 'programs'>): string 
 }
 
 /** The host page "Shared networks" item: one line per network, or a status when there are none. */
+/**
+ * The host page "Private address" item (api-v1 v1.83): `100.101.102.103 (tailscale0)`, the address private ports are
+ * published on. Null when the host's root did not open private ports or the agent did not say.
+ */
+export function hostPrivateAddress(host: Pick<Host, 'programs'>): { line: string; address: string | null } | null {
+	const ports = host.programs?.private_ports ?? null;
+	if (ports == null || ports.interface === '') return null;
+	if (ports.address === '') return { line: `none (${ports.interface} has no address)`, address: null };
+	return { line: `${ports.address} (${ports.interface})`, address: ports.address };
+}
+
 export type HostSharedNetworks = { networks: string[] } | { status: 'none' | 'not reported' };
 
 /**

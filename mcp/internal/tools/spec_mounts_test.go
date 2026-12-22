@@ -15,7 +15,7 @@ func TestSpecMountSchemas(t *testing.T) {
 	}
 	specProps := schema["properties"].(map[string]any)["spec"].(map[string]any)["properties"].(map[string]any)
 	want := map[string][]string{
-		"ports":   {"host", "container", "public"},
+		"ports":   {"host", "container", "public", "private"},
 		"volumes": {"name", "target", "read_only"},
 		"files":   {"file", "target"},
 	}
@@ -55,6 +55,7 @@ func TestSpecMountsAccepted(t *testing.T) {
 	for _, spec := range []string{
 		`{"kind":"service","image":"nginx","ports":[{"host":8080,"container":80}]}`,
 		`{"kind":"service","image":"nginx","ports":[{"host":80,"container":80,"public":true},{"host":443,"container":443,"public":false}]}`,
+		`{"kind":"service","image":"nginx","ports":[{"host":5432,"container":5432,"private":true}]}`,
 		`{"kind":"service","image":"nginx","ports":null,"volumes":null,"files":null}`,
 		`{"kind":"service","image":"nginx","ports":[],"volumes":[],"files":[]}`,
 		`{"kind":"service","image":"nginx","volumes":[{"name":"data","target":"/var/lib/app","read_only":true}]}`,
@@ -80,6 +81,8 @@ func TestSpecMountsRefused(t *testing.T) {
 		{"missing container", `{"ports":[{"host":80}]}`, []string{"ports[0] needs host and container"}},
 		{"host range", `{"ports":[{"host":0,"container":80}]}`, []string{"ports[0].host must be an integer from 1 to 65535"}},
 		{"container float", `{"ports":[{"host":80,"container":80.5}]}`, []string{"ports[0].container must be an integer"}},
+		{"private string", `{"ports":[{"host":80,"container":80,"private":"yes"}]}`, []string{"ports[0].private must be true or false"}},
+		{"public and private", `{"ports":[{"host":80,"container":80,"public":true,"private":true}]}`, []string{"ports[0]", "private"}},
 		{"public string", `{"ports":[{"host":80,"container":80,"public":"yes"}]}`, []string{"ports[0].public must be true or false"}},
 		{"dup host", `{"ports":[{"host":80,"container":80},{"host":80,"container":81}]}`, []string{"ports[1].host repeats"}},
 		{"too many ports", `{"ports":[` + strings.TrimSuffix(strings.Repeat(`{"host":1,"container":1},`, 17), ",") + `]}`, []string{"ports allows at most 16"}},
