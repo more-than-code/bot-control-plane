@@ -49,7 +49,7 @@ export default {
 	dom_omitted_other: '有 {count} 個網域無法讀取。',
 	dom_verified: '已驗證',
 	dom_lapsed: '已失效',
-	dom_lapsed_note: '已連續 7 天沒有找到 TXT 記錄。此網域下的路由仍可使用，但不再接受新的路由。請重新新增這筆記錄並驗證。',
+	dom_lapsed_note: '已連續 7 天沒有找到 TXT 記錄。此網域下的路由仍可使用，但不再接受新的路由。請再次新增這筆記錄並驗證。',
 	dom_txt_about: '請到你的 DNS 服務商處新增這筆 TXT 記錄，然後驗證。',
 	dom_copy_name: '複製名稱',
 	dom_copy_value: '複製值',
