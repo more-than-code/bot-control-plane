@@ -57,6 +57,10 @@ func clonePrograms(p *store.HostPrograms) *store.HostPrograms {
 		edge := *p.Edge
 		cp.Edge = &edge
 	}
+	if p.PrivatePorts != nil {
+		private := *p.PrivatePorts
+		cp.PrivatePorts = &private
+	}
 	return &cp
 }
 

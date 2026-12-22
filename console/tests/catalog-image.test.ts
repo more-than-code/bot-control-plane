@@ -26,7 +26,8 @@ import {
 	refusedInlineKey,
 	draftForBrowser,
 	isSecretLookingKey,
-	setPortPublic,
+	portAccess,
+	setPortAccess,
 	nextHistory,
 	nextIdempotencyKey,
 	nextRollbackKey,
@@ -300,7 +301,7 @@ describe('catalog images', { concurrency: false }, () => {
 		service.append('entrypoint', '');
 		service.append('port_host', '8080');
 		service.append('port_container', '80');
-		service.append('port_public', '1');
+		service.append('port_access', 'public');
 		const built = imageDraftFromForm(service);
 		assert.equal(built.message, null);
 		const check = imageSpecFromDraft(built.draft, undefined, true);
@@ -513,10 +514,10 @@ describe('catalog images', { concurrency: false }, () => {
 		form.set('image', 'nginx');
 		form.append('port_host', '8080');
 		form.append('port_container', '80');
-		form.append('port_public', '1');
+		form.append('port_access', 'public');
 		form.append('port_host', '9090');
 		form.append('port_container', '90');
-		form.append('port_public', '0');
+		form.append('port_access', 'host');
 		const built = imageDraftFromForm(form);
 		assert.equal(built.message, null);
 		assert.deepEqual(built.draft.ports, [
@@ -619,12 +620,13 @@ describe('catalog images', { concurrency: false }, () => {
 		}
 	});
 
-	test('the container form labels a public checkbox and keeps an existing public port', () => {
+	test('the container form offers who can reach each port and keeps an existing choice', () => {
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=catalog`);
 		const entry = imageEntry(['deploy']);
 		entry.spec.ports = [
 			{ host: 8080, container: 80, public: true },
-			{ host: 9090, container: 90, public: false }
+			{ host: 9090, container: 90, public: false },
+			{ host: 5432, container: 5432, public: false, private: true }
 		];
 		const editHtml = render(CatalogImageForm, {
 			props: {
@@ -650,36 +652,30 @@ describe('catalog images', { concurrency: false }, () => {
 		assert.equal(dialogSource.includes('image-form-scroll'), false);
 		assert.equal(dialogSource.includes('Dialog.'), false);
 		assert.match(dialogSource, /<Sheet\.Content side="right" class="data-\[side=right\]:w-full data-\[side=right\]:sm:max-w-2xl"[^>]*>/);
-		function portBox(source: string, label: string): string {
-			const tag = [...source.matchAll(/<button\b[^>]*>/g)].map((match) => match[0]).find((item) => item.includes(`aria-label="${label}"`));
-			assert.equal(tag != null, true, label);
-			return tag ?? '';
+		function trigger(source: string, id: string): string {
+			const tag = new RegExp(`<button\\b[^>]*id="${id}"[^>]*>[\\s\\S]*?</button>`).exec(source)?.[0] ?? '';
+			return tag.replace(/<!--.*?-->|<[^>]*>/g, '').trim();
 		}
-		function publicValues(source: string): string[] {
+		function accessValues(source: string): string[] {
 			return [...source.matchAll(/<input\b[^>]*>/g)]
 				.map((match) => match[0])
-				.filter((tag) => tag.includes('name="port_public"'))
+				.filter((tag) => tag.includes('name="port_access"'))
 				.map((tag) => /value="([^"]*)"/.exec(tag)?.[1] ?? '');
 		}
-		const open = portBox(editHtml, 'Public (all interfaces) port 1');
-		const loopback = portBox(editHtml, 'Public (all interfaces) port 2');
-		assert.equal(open.includes('role="checkbox"'), true);
-		assert.equal(open.includes('type="button"'), true);
-		assert.equal(open.includes('id="catalog-image-web-port-public-0"'), true);
-		assert.equal(open.includes('aria-checked="true"'), true);
-		assert.equal(loopback.includes('role="checkbox"'), true);
-		assert.equal(loopback.includes('id="catalog-image-web-port-public-1"'), true);
-		assert.equal(loopback.includes('aria-checked="false"'), true);
-		assert.match(editHtml, /for="catalog-image-web-port-public-0"/);
-		assert.equal([...editHtml.matchAll(/Public \(all interfaces\)<!----><\/label>/g)].length, 2);
-		assert.deepEqual(publicValues(editHtml), ['1', '0']);
-		assert.match(editHtml, /Public ports listen on all of the host's interfaces/);
+		assert.equal(trigger(editHtml, 'catalog-image-web-port-access-0'), 'Public');
+		assert.equal(trigger(editHtml, 'catalog-image-web-port-access-1'), 'This host only');
+		assert.equal(trigger(editHtml, 'catalog-image-web-port-access-2'), 'Private network');
+		assert.match(editHtml, /for="catalog-image-web-port-access-2"[^>]*>(?:<!--.*?-->)?Who can reach port 3/);
+		assert.deepEqual(accessValues(editHtml), ['public', 'host', 'private']);
+		assert.match(editHtml, /Public listens on all of the host's interfaces/);
+		assert.match(editHtml, /must set private_interface/);
 		assert.match(editHtml, /allow_public_ports = true/);
 		assert.match(editHtml, /Otherwise the deploy is refused\./);
 		const editPreview = editHtml.slice(editHtml.indexOf('aria-label="docker run preview"'), editHtml.indexOf('</pre>', editHtml.indexOf('aria-label="docker run preview"')));
 		assert.match(editPreview, /-p 8080:80\b/);
 		assert.match(editPreview, /-p 127\.0\.0\.1:9090:90\b/);
 		assert.equal(editPreview.includes('127.0.0.1:8080'), false);
+		assert.match(editPreview, /-p 127\.0\.0\.1:5432:5432 -p &lt;private address>:5432:5432/);
 		const created = blankImageDraft();
 		created.ports = [{ host: '80', container: '80', public: false }];
 		const createHtml = render(CatalogImageForm, {
@@ -691,39 +687,49 @@ describe('catalog images', { concurrency: false }, () => {
 				editor: { mode: 'create', name: null, draft: created, field: null, message: null }
 			}
 		}).body;
-		const fresh = portBox(createHtml, 'Public (all interfaces) port 1');
-		assert.equal(fresh.includes('role="checkbox"'), true);
-		assert.equal(fresh.includes('aria-checked="false"'), true);
-		assert.deepEqual(publicValues(createHtml), ['0']);
+		assert.equal(trigger(createHtml, 'catalog-image-new-port-access-0'), 'This host only');
+		assert.deepEqual(accessValues(createHtml), ['host']);
 		const empty = render(CatalogImageForm, {
 			props: { mode: 'create', saveAction: '?/catalogCreate', sets: [], setsStatus: 'ready', editor: null }
 		}).body;
 		assert.match(empty, /allow_public_ports = true/);
-		assert.equal(empty.includes('aria-label="Public (all interfaces) port 1"'), false);
+		assert.deepEqual(accessValues(empty), []);
 		const formSource = readFileSync(new URL('../src/routes/projects/[id]/CatalogImageForm.svelte', import.meta.url), 'utf8');
 		assert.match(formSource, /\{ host: '', container: '', public: false \}/);
 	});
 
-	test('setPortPublic toggles one port row and the checkbox calls it', () => {
+	test('setPortAccess changes one port row, and an unknown choice keeps it on this host', () => {
 		const ports = [
 			{ host: '8080', container: '80', public: false },
 			{ host: '9090', container: '90', public: true }
 		];
-		const first = ports[0];
-		const second = ports[1];
-		assert.ok(first);
-		assert.ok(second);
-		setPortPublic(first, true);
-		assert.equal(first.public, true);
-		assert.equal(second.public, true);
-		setPortPublic(second, false);
-		assert.equal(second.public, false);
-		assert.equal(first.public, true);
-		setPortPublic(first, 'indeterminate');
-		assert.equal(first.public, false);
-		assert.equal(second.public, false);
-		const formSource = readFileSync(new URL('../src/routes/projects/[id]/CatalogImageForm.svelte', import.meta.url), 'utf8');
-		assert.match(formSource, /onCheckedChange=\{\(value\) => setPortPublic\(draft\.ports\[index\], value\)\}/);
+		const [first, second] = ports;
+		assert.ok(first && second);
+		setPortAccess(first, 'private');
+		assert.equal(portAccess(first), 'private');
+		assert.equal(portAccess(second), 'public');
+		setPortAccess(first, 'public');
+		assert.equal(portAccess(first), 'public');
+		setPortAccess(second, 'host');
+		assert.equal(portAccess(second), 'host');
+		setPortAccess(first, 'everyone');
+		assert.equal(portAccess(first), 'host');
+	});
+
+	test('a private port goes from the form to the spec, and the spec writes private only when true', () => {
+		const form = new FormData();
+		form.set('name', 'db');
+		form.set('image', 'postgres');
+		for (const [host, access] of [['5432', 'private'], ['9090', 'everyone']] as const) {
+			form.append('port_host', host);
+			form.append('port_container', host);
+			form.append('port_access', access);
+		}
+		const check = imageSpecFromDraft(imageDraftFromForm(form).draft, undefined, true);
+		assert.equal(check.ok, true);
+		if (!check.ok) return;
+		assert.equal(JSON.stringify(check.spec.ports), '[{"host":5432,"container":5432,"public":false,"private":true},{"host":9090,"container":9090,"public":false}]');
+		assert.equal(imagePortText({ host: 8080, container: 80, public: false, private: true }), 'private:8080:80');
 	});
 
 	test('parseImageSpec keeps a public port and refuses a non-boolean', () => {
@@ -748,9 +754,14 @@ describe('catalog images', { concurrency: false }, () => {
 			assert.equal(parseImageSpec({ ...spec, ports: [{ host: 80, container: 80, public: flag }] }), null, String(flag));
 		}
 		assert.equal(parseImageSpec({ ...spec, ports: [{ host: 80, container: 80 }] }), null);
+		const stored = { host: 80, container: 80, public: false };
+		assert.deepEqual(parseImageSpec({ ...spec, ports: [{ ...stored, private: true }] })?.ports, [{ ...stored, private: true }]);
+		assert.deepEqual(parseImageSpec({ ...spec, ports: [{ ...stored, private: false }] })?.ports, [stored]);
+		assert.equal(parseImageSpec({ ...spec, ports: [{ ...stored, private: 'true' }] }), null);
+		assert.equal(parseImageSpec({ ...spec, ports: [{ ...stored, public: true, private: true }] }), null);
 	});
 
-	test('catalog update posts mixed port_public flags', async () => {
+	test('catalog update posts the access of each port', async () => {
 		const calls = installFetch(() => envelope({ id: ENTRY_ID }));
 		const base = { session: TOKEN, user: USER, projects: [PROJECT], params: { id: PROJECT.id } };
 		await assert.rejects(
@@ -768,7 +779,7 @@ describe('catalog images', { concurrency: false }, () => {
 							restart: 'unless-stopped',
 							port_host: ['8080', '9090'],
 							port_container: ['80', '90'],
-							port_public: ['1', '0']
+							port_access: ['public', 'host']
 						}
 					}).event as never
 				);
@@ -1671,7 +1682,7 @@ describe('catalog images', { concurrency: false }, () => {
 							command: '',
 							port_host: '8080',
 							port_container: '80',
-							port_public: '1'
+							port_access: 'public'
 						}
 					}).event as never
 				);

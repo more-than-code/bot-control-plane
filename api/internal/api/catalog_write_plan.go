@@ -144,6 +144,8 @@ func portsPhrase(ports []catalog.Port) string {
 		arrow := strconv.Itoa(p.Host) + "→" + strconv.Itoa(p.Container)
 		if p.Public {
 			parts[i] = "public " + arrow
+		} else if p.Private {
+			parts[i] = "private network " + arrow
 		} else {
 			parts[i] = "127.0.0.1:" + arrow
 		}

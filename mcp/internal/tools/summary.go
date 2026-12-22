@@ -191,6 +191,9 @@ func summarizeHosts(payload json.RawMessage, org bool) string {
 					Name   string `json:"name"`
 					Subnet string `json:"subnet"`
 				} `json:"shared_networks"`
+				PrivatePorts struct {
+					Address string `json:"address"`
+				} `json:"private_ports"`
 			} `json:"programs"`
 		} `json:"items"`
 	}
@@ -244,6 +247,10 @@ func summarizeHosts(payload json.RawMessage, org bool) string {
 				nets = append(nets, summaryField(n.Name)+" "+summaryField(n.Subnet))
 			}
 			line += " (shared networks: " + strings.Join(nets, ", ") + ")"
+		}
+		// api-v1 v1.83: where another host reaches this one's private ports.
+		if h.Programs != nil && h.Programs.PrivatePorts.Address != "" {
+			line += " (private address: " + summaryField(h.Programs.PrivatePorts.Address) + ")"
 		}
 		// api-v1 v1.35: the host's Deploybot edge (routes go live only where it is on).
 		switch {
