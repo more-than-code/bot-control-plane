@@ -21,7 +21,7 @@ export default {
 	catalog_tip_service: '长期运行的容器：部署时用镜像创建，可以设置健康检查。',
 	catalog_tip_job: '运行一次就结束的容器：部署就是运行这个任务。',
 	catalog_kind_help: '{label}：{tip}',
-	catalog_search: '搜索名称、类型、命令或主机',
+	catalog_search: '搜索名称、类型、命令、主机或标签',
 	catalog_no_match: '没有符合搜索或筛选条件的条目。',
 	catalog_none: '目录中没有条目。',
 	catalog_none_on_host: '目录中没有条目在此主机上运行。',

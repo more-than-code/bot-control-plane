@@ -21,7 +21,7 @@ export default {
 	catalog_tip_service: '長時間執行的容器：部署時用映像檔建立，可以設定健康檢查。',
 	catalog_tip_job: '執行一次就結束的容器：部署就是執行這個任務。',
 	catalog_kind_help: '{label}：{tip}',
-	catalog_search: '搜尋名稱、類型、命令或主機',
+	catalog_search: '搜尋名稱、類型、命令、主機或標籤',
 	catalog_no_match: '沒有符合搜尋或篩選條件的項目。',
 	catalog_none: '目錄中沒有項目。',
 	catalog_none_on_host: '目錄中沒有項目在此主機上執行。',
