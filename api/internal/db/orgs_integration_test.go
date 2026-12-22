@@ -17,7 +17,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
 
-// personalOrg is the user's oldest owned org (UpsertGoogleUser creates one, D-8).
+// personalOrg is the user's oldest owned org (a first sign-in creates one, D-8).
 func personalOrg(t *testing.T, d *DB, ctx context.Context, userID uuid.UUID) uuid.UUID {
 	t.Helper()
 	orgs, err := d.ListUserOrgs(ctx, userID)
@@ -717,7 +717,7 @@ func TestOrgsMigrationProductionShape(t *testing.T) {
 	// Other test data must not trip require_all_projects.
 	exec(`UPDATE app.projects SET deleted_at = now() WHERE deleted_at IS NULL`)
 	joe, uat := uuid.New(), uuid.New()
-	exec(`INSERT INTO app.users (id, email, name, avatar_url) VALUES ($1::uuid, $2, 'Joe', ''), ($3::uuid, $4, 'UAT owner', '')`,
+	exec(`INSERT INTO app.users (id, email, name, avatar_url, email_verified) VALUES ($1::uuid, $2, 'Joe', '', true), ($3::uuid, $4, 'UAT owner', '', true)`,
 		joe.String(), "joe-"+tag+"@example.com", uat.String(), "uat-"+tag+"@example.com")
 	slugs := []string{"deploybot", "mohiguide", "ai-hub", "daikou", "defect-drainer", "ai-hub-uat"}
 	pid := map[string]uuid.UUID{}
