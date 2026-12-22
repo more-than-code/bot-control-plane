@@ -7,7 +7,7 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import FormDialog from '$lib/components/FormDialog.svelte';
+	import { FormDialog } from '@more-than-code/product-kit-web/form-dialog';
 	import EnvSetDialog from './EnvSetDialog.svelte';
 	import EnvSetTable from './EnvSetTable.svelte';
 	import FileViewDialog, { viewButtonId } from './FileViewDialog.svelte';

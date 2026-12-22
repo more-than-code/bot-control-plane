@@ -59,10 +59,9 @@ describe('success toasts', () => {
 	});
 
 	test('the Add member toast waits until the dialog has finished closing', () => {
-		const dialog = read('src/lib/components/FormDialog.svelte');
-		assert.notEqual(dialog.indexOf('<Dialog.Root bind:open onOpenChangeComplete={closeComplete}>'), -1);
-		assert.match(dialog, /function closeComplete\(isOpen: boolean\) \{\s*if \(!isOpen\) onCloseComplete\?\.\(\);/);
 		const members = read('src/routes/projects/[id]/MembersSection.svelte');
+		// The kit's FormDialog runs onCloseComplete once the dialog is gone.
+		assert.match(members, /import \{ FormDialog \} from '@more-than-code\/product-kit-web\/form-dialog';/);
 		assert.notEqual(members.indexOf('onAdded={(email) => (pendingAdded = email)}'), -1);
 		assert.notEqual(members.indexOf('onCloseComplete={onAddMemberClosed}'), -1);
 		assert.match(

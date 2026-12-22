@@ -101,6 +101,45 @@
 			</div>
 		</div>
 	{/if}
+	{#if choices.length > 0}
+		<form method="POST" action={setAction} class="grid gap-3 sm:max-w-md" use:enhance>
+			<Input type="hidden" name="host_id" value={hostId} />
+			<Label class="grid gap-1.5" for="grant-project-{hostId}">
+				Project
+				<Select.Root type="single" name="project_id" bind:value={grantProject}>
+					<Select.Trigger id="grant-project-{hostId}" class="w-full">
+						{choices.find((project) => project.id === grantProject)?.name ?? 'Choose a project'}
+					</Select.Trigger>
+					<Select.Content>
+						{#each choices as project (project.id)}
+							<Select.Item value={project.id} label={project.name}>{project.name}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</Label>
+			<Label class="grid gap-1.5" for="grant-level-{hostId}">
+				Level
+				<Select.Root type="single" name="level" bind:value={grantLevel}>
+					<Select.Trigger id="grant-level-{hostId}" class="w-full">
+						<Select.Value />
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="metrics">metrics</Select.Item>
+						<Select.Item value="deploy">deploy</Select.Item>
+					</Select.Content>
+				</Select.Root>
+			</Label>
+			<p class="text-muted-foreground text-sm">{ACCESS_LEVEL_TEXT[grantLevel]}</p>
+			{#if grantSlug && grantLevel === 'deploy'}
+				<p class="text-sm">{@render runnerNote(grantSlug)}</p>
+			{/if}
+			<div>
+				<Button type="submit" disabled={!choices.some((project) => project.id === grantProject)}>Grant access</Button>
+			</div>
+		</form>
+	{:else if projects.length > 0}
+		<p class="text-muted-foreground text-sm">Every project in the organization has access to this host.</p>
+	{/if}
 	<h3 class="sr-only">Project access to {hostName}</h3>
 	<DataTable
 		{rows}
@@ -155,43 +194,4 @@
 			{/if}
 		{/snippet}
 	</DataTable>
-	{#if choices.length > 0}
-		<form method="POST" action={setAction} class="grid gap-3 sm:max-w-md" use:enhance>
-			<Input type="hidden" name="host_id" value={hostId} />
-			<Label class="grid gap-1.5" for="grant-project-{hostId}">
-				Project
-				<Select.Root type="single" name="project_id" bind:value={grantProject}>
-					<Select.Trigger id="grant-project-{hostId}" class="w-full">
-						{choices.find((project) => project.id === grantProject)?.name ?? 'Choose a project'}
-					</Select.Trigger>
-					<Select.Content>
-						{#each choices as project (project.id)}
-							<Select.Item value={project.id} label={project.name}>{project.name}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</Label>
-			<Label class="grid gap-1.5" for="grant-level-{hostId}">
-				Level
-				<Select.Root type="single" name="level" bind:value={grantLevel}>
-					<Select.Trigger id="grant-level-{hostId}" class="w-full">
-						<Select.Value />
-					</Select.Trigger>
-					<Select.Content>
-						<Select.Item value="metrics">metrics</Select.Item>
-						<Select.Item value="deploy">deploy</Select.Item>
-					</Select.Content>
-				</Select.Root>
-			</Label>
-			<p class="text-muted-foreground text-sm">{ACCESS_LEVEL_TEXT[grantLevel]}</p>
-			{#if grantSlug && grantLevel === 'deploy'}
-				<p class="text-sm">{@render runnerNote(grantSlug)}</p>
-			{/if}
-			<div>
-				<Button type="submit" disabled={!choices.some((project) => project.id === grantProject)}>Grant access</Button>
-			</div>
-		</form>
-	{:else if projects.length > 0}
-		<p class="text-muted-foreground text-sm">Every project in the organization has access to this host.</p>
-	{/if}
 </div>
