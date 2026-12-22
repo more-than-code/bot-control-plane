@@ -199,6 +199,6 @@ test('the confirm button is off while its post runs and can say so (DD 6201)', (
 	assert.match(source, /finally \{\s*submitting = false;/);
 	assert.match(source, /submitting && pendingLabel \? pendingLabel : confirmLabel/);
 	const policy = readFileSync(new URL('../src/routes/hosts/[id]/PolicyTab.svelte', import.meta.url), 'utf8');
-	assert.match(policy, /pendingLabel="Applying…"/);
+	assert.match(policy, /pendingLabel=\{t\('policy_applying'\)\}/);
 	assert.match(policy, /disabled=\{empty \|\| running \|\| submitting \|\| !online\}/);
 });

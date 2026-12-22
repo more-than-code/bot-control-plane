@@ -148,7 +148,7 @@ export default {
 	registry_connected: '— 已连接 GitHub 账户 {user}，{time}',
 	registry_connected_by: '— 已由 {name} 连接 GitHub 账户 {user}，{time}',
 	registry_can_delete: '可以删除镜像版本：组织的所有者和管理员可以在目录的“镜像版本”中删除未使用的版本。',
-	registry_cannot_delete: '不能删除镜像版本。允许之后，可以从目录中清理旧版本；GitHub 会请你授予 delete:packages 权限。',
+	registry_cannot_delete: '不能删除镜像版本。允许之后，可以从目录中清理过期版本；GitHub 会请你授予 delete:packages 权限。',
 	registry_disconnect: '断开连接',
 	registry_disconnect_row: '断开 {registry} 与 GitHub 的连接',
 	registry_disconnect_confirm: '要断开 GitHub 吗？这里的 ghcr.io 登录信息会被删除，Deploybot 在 GitHub 上的访问权限也会被撤销。',

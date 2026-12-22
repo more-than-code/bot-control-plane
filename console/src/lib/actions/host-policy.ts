@@ -4,6 +4,7 @@
  */
 import { error, fail, isHttpError, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import type { Host } from '$lib/api-types';
+import { t } from '$lib/i18n';
 import {
 	imagePatternProblem,
 	isPolicyHash,
@@ -51,15 +52,15 @@ export async function applyHostPolicy(event: RequestEvent) {
 	const form = await event.request.formData();
 	const baseHash = form.get('base_hash');
 	const edge = form.get('edge');
-	if (!isPolicyHash(baseHash) || (edge !== '1' && edge !== '0')) return policyFailure(event, 400, 'Reload the page and make the change again.');
+	if (!isPolicyHash(baseHash) || (edge !== '1' && edge !== '0')) return policyFailure(event, 400, t('policy_reload'));
 	const images: string[] = [];
 	for (const value of form.getAll('image')) {
-		if (typeof value !== 'string' || imagePatternProblem(value, images)) return policyFailure(event, 400, 'An image pattern is not valid. Reload the page and make the change again.');
+		if (typeof value !== 'string' || imagePatternProblem(value, images)) return policyFailure(event, 400, t('policy_reload_image'));
 		images.push(value);
 	}
 	const projects: string[] = [];
 	for (const value of form.getAll('project')) {
-		if (typeof value !== 'string' || projectProblem(value, projects)) return policyFailure(event, 400, 'A project slug is not valid. Reload the page and make the change again.');
+		if (typeof value !== 'string' || projectProblem(value, projects)) return policyFailure(event, 400, t('policy_reload_project'));
 		projects.push(value);
 	}
 	let orgId: string | null = null;
@@ -69,7 +70,7 @@ export async function applyHostPolicy(event: RequestEvent) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		return policyFailure(event, err instanceof ApiError ? err.status : 503, err instanceof ApiError ? err.msg : 'The API is unavailable.');
 	}
-	if (!orgId || !isOrgAdmin(event.locals.orgs, orgId)) return policyFailure(event, 403, 'Only org owners and admins change a host policy.');
+	if (!orgId || !isOrgAdmin(event.locals.orgs, orgId)) return policyFailure(event, 403, t('policy_admins_only'));
 	try {
 		const answer = await apiFetch(
 			event,

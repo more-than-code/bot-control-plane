@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { goto, invalidate } from '$app/navigation';
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -34,18 +36,18 @@
 					{ label: data.host.name }
 				]
 			: [
-					{ label: 'Projects', href: '/projects' },
-					{ label: data.host ? data.host.name : 'Host' }
+					{ label: t('shell_projects'), href: '/projects' },
+					{ label: data.host ? data.host.name : t('catalog_host') }
 				]
 	);
 	const accessFailure = $derived(accessFailureOf(form));
 
 	const tabs = $derived([
-		{ key: 'overview', label: 'Overview', href: `?tab=overview&range=${data.range}` },
-		{ key: 'processes', label: 'Processes', href: `?tab=processes&sort=${data.processSort}` },
-		...(data.canSeeServices ? [{ key: 'services', label: 'Services', href: '?tab=services' }] : []),
-		{ key: 'files', label: 'Config files', href: '?tab=files' },
-		...(data.canManageAccess ? [{ key: 'policy', label: 'Policy', href: '?tab=policy' }] : [])
+		{ key: 'overview', label: t('hpage_overview'), href: `?tab=overview&range=${data.range}` },
+		{ key: 'processes', label: t('hpage_processes'), href: `?tab=processes&sort=${data.processSort}` },
+		...(data.canSeeServices ? [{ key: 'services', label: t('catalog_services'), href: '?tab=services' }] : []),
+		{ key: 'files', label: t('hpage_files'), href: '?tab=files' },
+		...(data.canManageAccess ? [{ key: 'policy', label: t('hpage_policy'), href: '?tab=policy' }] : [])
 	]);
 	const refusedNote = $derived(data.host ? refusedTabNote('host', page.url.searchParams.get('tab'), data.tab, data.host.name) : null);
 	const policyMessage = $derived(typeof form?.policyMessage === 'string' ? form.policyMessage : null);
@@ -83,30 +85,30 @@
 </script>
 
 <svelte:head>
-	<title>{data.host ? data.host.name : 'Host'} · Deploybot</title>
+	<title>{data.host ? data.host.name : t('catalog_host')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={data.host ? data.host.name : 'Host'}>
+<PageHeader title={data.host ? data.host.name : t('catalog_host')}>
 	{#snippet before()}<Breadcrumbs items={crumbs} />{/snippet}
 	{#snippet actions()}
 		{#if data.host}
 			<RefreshButton />
 		{/if}
 		{#if data.host && data.canManageAccess}
-			<a class={buttonVariants({ variant: 'outline' })} href={data.tab === 'policy' ? '#access' : '?tab=policy#access'}><ShieldCheck class="size-4" />Manage access</a>
+			<a class={buttonVariants({ variant: 'outline' })} href={data.tab === 'policy' ? '#access' : '?tab=policy#access'}><ShieldCheck class="size-4" />{t('hpage_manage_access')}</a>
 		{/if}
 	{/snippet}
 </PageHeader>
 {#if !data.host}
-	<Notice tone="error">{data.message ?? 'This host is not available.'}</Notice>
+	<Notice tone="error">{#if data.message}<MessageText text={data.message} />{:else}{t('hpage_unavailable')}{/if}</Notice>
 {:else}
 	{#if data.message || (form?.message && !accessFailure)}
-		<Notice tone="error">{(accessFailure ? null : form?.message) ?? data.message}</Notice>
+		<Notice tone="error"><MessageText text={(accessFailure ? null : form?.message) ?? data.message ?? ''} /></Notice>
 	{/if}
 	{#if data.host.archived_at}
-		<p class="text-muted-foreground mb-4 text-sm">This host was removed from the lists on <LocalTime iso={data.host.archived_at} />.</p>
+		<p class="text-muted-foreground mb-4 text-sm">{#each textParts('hpage_removed') as part, index (index)}{#if part.name}<LocalTime iso={data.host.archived_at} />{:else}{part.text}{/if}{/each}</p>
 	{/if}
-	<Tabs label="Host sections" current={data.tab} items={tabs} />
+	<Tabs label={t('hpage_tabs')} current={data.tab} items={tabs} />
 	{#if refusedNote}
 		<div class="my-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}
@@ -160,9 +162,11 @@
 				policyHref="?tab=policy&policy.edge=on"
 			/>
 			<section id="access" class="mt-8">
-				<h2 class="mb-3 text-lg font-semibold tracking-tight">Access</h2>
+				<h2 class="mb-3 text-lg font-semibold tracking-tight">{t('phost_access')}</h2>
 				{#if data.accessMessage}
-					<Notice tone="error">{data.accessMessage}</Notice>
+					<Notice tone="error"><MessageText text={data.accessMessage} /></Notice>
+				{:else if data.accessNotes && data.accessNotes.length > 0}
+					<Notice tone="error">{data.accessNotes.map((note) => t(note.text, { count: note.count })).join(' ')}</Notice>
 				{/if}
 				{#if data.accessLoaded}
 					<HostAccessEditor

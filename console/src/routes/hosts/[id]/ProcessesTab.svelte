@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import CommandText from '$lib/components/CommandText.svelte';
 	import { DataTable, searchRows } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
@@ -29,7 +31,7 @@
 	const shown = $derived(searchRows(all, columns, table.values.q));
 
 	function count(value: number | null): string {
-		if (value == null || !Number.isFinite(value)) return 'n/a';
+		if (value == null || !Number.isFinite(value)) return t('common_na');
 		return String(value);
 	}
 </script>
@@ -45,21 +47,21 @@
 	{/if}
 {/snippet}
 
-<h2 id="processes-heading" class="mb-1 text-base font-medium">Processes</h2>
-<p class="text-muted-foreground mb-3 text-sm">CPU % is irix mode: 100 means one core. RSS is resident memory.</p>
+<h2 id="processes-heading" class="mb-1 text-base font-medium">{t('hpage_processes')}</h2>
+<p class="text-muted-foreground mb-3 text-sm">{t('proc_about')}</p>
 {#if message}
-	<Notice tone="error">{message}</Notice>
+	<Notice tone="error"><MessageText text={message} /></Notice>
 {:else if !sample}
-	<p class="text-muted-foreground text-sm">No process sample yet</p>
+	<p class="text-muted-foreground text-sm">{t('proc_no_sample')}</p>
 {:else}
-	<p class="text-muted-foreground mb-2 text-sm">Sampled <LocalTime iso={sample.sampled_at} />.</p>
+	<p class="text-muted-foreground mb-2 text-sm">{#each textParts('hpage_sampled') as part, index (index)}{#if part.name}<LocalTime iso={sample.sampled_at} />{:else}{part.text}{/if}{/each}</p>
 	{#if sample.skipped > 0}
-		<p class="text-muted-foreground mb-2 text-sm">{sample.skipped} rows skipped</p>
+		<p class="text-muted-foreground mb-2 text-sm">{t('proc_skipped', { rows: String(sample.skipped) })}</p>
 	{/if}
 	{#if sample.items.length > 0}
 		<FilterBar
 			bind:query={() => table.values.q, (next) => (table.values.q = next)}
-			searchLabel="Search pid, process, service, user, or command"
+			searchLabel={t('proc_search')}
 			count={shown.length}
 			total={all.length}
 			active={table.values.q !== ''}
@@ -68,9 +70,9 @@
 		<DataTable
 			rows={shown}
 			{columns}
-			label="Processes"
-			empty="No matching processes."
-			emptyFiltered="No processes match this search."
+			label={t('hpage_processes')}
+			empty={t('proc_no_matching')}
+			emptyFiltered={t('proc_no_match')}
 			total={all.length}
 			rowKey={(row) => `${row.pid}-${row.started_at ?? ''}`}
 			defaultSort={{ key: sort, dir: 'desc' }}
@@ -83,13 +85,13 @@
 				{#if column.key === 'pid'}
 					<span class="font-mono">{row.pid}</span>
 				{:else if column.key === 'process'}
-					{row.process_name || 'n/a'}
+					{row.process_name || t('common_na')}
 				{:else if column.key === 'service'}
 					{@render serviceCell(row)}
 				{:else if column.key === 'user'}
-					{row.user || 'n/a'}
+					{row.user || t('common_na')}
 				{:else if column.key === 'command'}
-					<span class="block sm:max-w-64"><CommandText value={row.cmdline || 'n/a'} /></span>
+					<span class="block sm:max-w-64"><CommandText value={row.cmdline || t('common_na')} /></span>
 				{:else if column.key === 'cpu'}
 					<span class="font-mono">{formatPercent(row.cpu_usage)}</span>
 				{:else if column.key === 'rss'}

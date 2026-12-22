@@ -58,7 +58,7 @@ const noAccess = {
 	edgeMessage: null as string | null
 };
 
-type AccessData = Pick<HostPage, 'org' | 'canManageAccess' | 'accessLoaded' | 'access' | 'accessProjects' | 'accessMessage' | 'edge' | 'edgeMessage'>;
+type AccessData = Pick<HostPage, 'org' | 'canManageAccess' | 'accessLoaded' | 'access' | 'accessProjects' | 'accessMessage' | 'accessNotes' | 'edge' | 'edgeMessage'>;
 
 function blank(tab: HostPage['tab'], range: RangeKey, processSort: ProcessSort, message: string): HostPage {
 	return {
@@ -238,10 +238,10 @@ async function readServices(event: RequestEvent, host: Host): Promise<{ tab: Hos
 	const withState = withRuntime(event, sortHostServices(rows), (row) => row.entry);
 	const failed = [...entries.values()].filter((read) => read.failed).length;
 	const notes = [
-		omitted > 0 ? `${omitted} ${omitted === 1 ? 'service' : 'services'} could not be read.` : null,
-		failed > 0 ? `The catalog of ${failed} ${failed === 1 ? 'project' : 'projects'} could not be read, so those services show no state or actions.` : null,
-		orgProjects.message ? 'Some project names could not be read.' : null,
-		withState.capped ? `Live state is shown for the first ${STATUS_READ_LIMIT} copies.` : null
+		omitted > 0 ? { text: 'hsvc_omitted' as const, count: omitted } : null,
+		failed > 0 ? { text: 'hsvc_catalogs_failed' as const, count: failed } : null,
+		orgProjects.message ? { text: 'hsvc_names_missing' as const, count: 0 } : null,
+		withState.capped ? { text: 'catalog_states_capped' as const, count: STATUS_READ_LIMIT } : null
 	].filter((note) => note != null);
 	return { tab: { rows: withState.rows, message: null, notes }, states: withState.states };
 }
@@ -386,8 +386,8 @@ async function loadAccess(event: RequestEvent, host: Host, reads: boolean): Prom
 			edgeRead
 		]);
 		const notes = [
-			rows.omitted > 0 ? `${rows.omitted} access ${rows.omitted === 1 ? 'row' : 'rows'} could not be read.` : null,
-			projects.omitted > 0 ? `${projects.omitted} ${projects.omitted === 1 ? 'project' : 'projects'} could not be read.` : null
+			rows.omitted > 0 ? { text: 'hpage_access_omitted' as const, count: rows.omitted } : null,
+			projects.omitted > 0 ? { text: 'hpage_projects_omitted' as const, count: projects.omitted } : null
 		].filter((note) => note != null);
 		return {
 			org: orgView,
@@ -395,7 +395,8 @@ async function loadAccess(event: RequestEvent, host: Host, reads: boolean): Prom
 			accessLoaded: true,
 			access: rows.items,
 			accessProjects: projects.items,
-			accessMessage: notes.length > 0 ? notes.join(' ') : null,
+			accessMessage: null,
+			accessNotes: notes,
 			...edge
 		};
 	} catch (err) {

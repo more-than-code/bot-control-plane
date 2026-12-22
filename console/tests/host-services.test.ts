@@ -8,7 +8,7 @@ import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.t
 import {
 	canRemoveContainer,
 	filterHostServices,
-	HOST_SERVICE_COLUMNS,
+	hostServiceColumns,
 	HOST_SERVICE_SORT,
 	hostKindText,
 	hostServiceControls,
@@ -21,6 +21,7 @@ import {
 	sortHostServices,
 	type HostServiceRow
 } from '../src/lib/host-services.ts';
+import type { PageNote } from '../src/lib/host-view.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import type { ServiceEntryRef } from '../src/lib/service-actions.ts';
 import { catalogActionUrl } from '../src/lib/url.ts';
@@ -87,8 +88,8 @@ describe('the Services tab rows', () => {
 	test('sort by project then service, with rows Deploybot did not deploy last', () => {
 		const sorted = sortHostServices([seen(), shopWeb, row(), labApi]);
 		assert.deepEqual(sorted.map((item) => item.id), [id(3), id(1), id(2), id(9)]);
-		assert.deepEqual(sortRows(sorted, HOST_SERVICE_COLUMNS, HOST_SERVICE_SORT).map((item) => item.id), [id(3), id(1), id(2), id(9)]);
-		assert.deepEqual(sortRows(sorted, HOST_SERVICE_COLUMNS, { key: 'project', dir: 'desc' }).map((item) => item.id), [id(9), id(2), id(3), id(1)]);
+		assert.deepEqual(sortRows(sorted, hostServiceColumns(), HOST_SERVICE_SORT).map((item) => item.id), [id(3), id(1), id(2), id(9)]);
+		assert.deepEqual(sortRows(sorted, hostServiceColumns(), { key: 'project', dir: 'desc' }).map((item) => item.id), [id(9), id(2), id(3), id(1)]);
 	});
 
 	test('the line above the table counts only rows that are not gone', () => {
@@ -101,8 +102,8 @@ describe('the Services tab rows', () => {
 		assert.equal(filterHostServices(rows, hostServiceFilter('nope')).length, 3);
 		assert.deepEqual(filterHostServices(rows, 'deploybot').map((item) => item.id), [id(1), id(2)]);
 		assert.deepEqual(filterHostServices(rows, 'other').map((item) => item.id), [id(9)]);
-		assert.deepEqual(searchRows(rows, HOST_SERVICE_COLUMNS, 'shop').map((item) => item.id), [id(2)]);
-		assert.deepEqual(searchRows(rows, HOST_SERVICE_COLUMNS, 'not deployed').map((item) => item.id), [id(9)]);
+		assert.deepEqual(searchRows(rows, hostServiceColumns(), 'shop').map((item) => item.id), [id(2)]);
+		assert.deepEqual(searchRows(rows, hostServiceColumns(), 'not deployed').map((item) => item.id), [id(9)]);
 	});
 
 	test('kind words', () => {
@@ -182,7 +183,7 @@ async function loadTab(input: LoadInput, services: unknown[], catalogs: Record<s
 	const data = await hostLoad(
 		fakeEvent({ url: input.url ?? URL_TAB, session: TOKEN, user: USER, orgs: input.orgs, projects: input.projects, params: { id: host.id } }).event as never
 	);
-	return { data: data as typeof data & { services?: { rows: HostServiceRow[]; notes: string[] }; serviceStates?: Promise<Record<string, ServiceRuntime>> }, calls };
+	return { data: data as typeof data & { services?: { rows: HostServiceRow[]; notes: PageNote[] }; serviceStates?: Promise<Record<string, ServiceRuntime>> }, calls };
 }
 
 describe('the Services tab load', { concurrency: false }, () => {
@@ -276,7 +277,8 @@ describe('the Services tab load', { concurrency: false }, () => {
 			call.url.pathname.endsWith('/catalog') ? envelope(null, 503, 'unavailable', 'down') : null
 		);
 		assert.equal(data.services?.rows.length, 1);
-		assert.match(data.services?.notes[0] ?? '', /catalog of 1 project could not be read/);
+		assert.deepEqual(data.services?.notes, [{ text: 'hsvc_catalogs_failed', count: 1 }]);
+		assert.match(render(HostPage, { props: { data: data as never, form: null } }).body, /The catalog of 1 project could not be read/);
 	});
 
 	test('the tab renders links, actions and the read-only row', async () => {

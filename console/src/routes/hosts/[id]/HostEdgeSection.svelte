@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { enhance } from '$lib/forms';
 	import { page } from '$app/state';
 	import Power from '@lucide/svelte/icons/power';
@@ -33,44 +35,44 @@
 </script>
 
 <section id="edge" class="mt-8 grid min-w-0 gap-3" aria-labelledby="edge-heading">
-	<h2 id="edge-heading" class="text-lg font-semibold tracking-tight">Edge</h2>
+	<h2 id="edge-heading" class="text-lg font-semibold tracking-tight">{t('edge_title')}</h2>
 	<p class="text-muted-foreground text-sm">
-		The edge serves this host's public addresses on ports 80 and 443 and gets their certificates by itself. Certificates come from Let's Encrypt, so ports 80 and 443 must reach this host from the internet, directly or through a proxy such as Cloudflare.
+		{t('edge_about')}
 	</p>
 	{#if actionMessage}
 		<!-- A refused Turn off closes its confirm and focuses this (failureFocusId). -->
 		<div id={EDGE_ERROR_ID} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring" data-edge-error>
-			<Notice tone="error">{actionMessage}</Notice>
+			<Notice tone="error"><MessageText text={actionMessage} /></Notice>
 		</div>
 	{/if}
 	{#if loadMessage}
-		<Notice tone="error">{loadMessage}</Notice>
+		<Notice tone="error"><MessageText text={loadMessage} /></Notice>
 	{:else if edge}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
-			<span class="text-sm font-medium">{edge.enabled ? 'On' : 'Off'}</span>
+			<span class="text-sm font-medium">{edge.enabled ? t('common_on') : t('common_off')}</span>
 			{#if badge}<StatusBadge status={badge.status} text={badge.text} />{/if}
-			<span class="text-muted-foreground text-sm">{edge.routes} {edge.routes === 1 ? 'route' : 'routes'}</span>
+			<span class="text-muted-foreground text-sm">{t('edge_routes', { count: edge.routes })}</span>
 		</div>
 		{#if edge.detail}
 			<p class="text-sm break-words" data-edge-detail>{edge.detail}</p>
 		{/if}
 		<dl class="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-			<dt>Last applied</dt>
+			<dt>{t('edge_last_applied')}</dt>
 			<dd><LocalTime iso={edge.applied_at} /></dd>
 			{#if edge.config_hash}
-				<dt>Config</dt>
+				<dt>{t('edge_config')}</dt>
 				<dd class="font-mono break-all">{edge.config_hash.slice(0, 16)}</dd>
 			{/if}
 		</dl>
 		{#if !edge.available}
 			<div class="grid min-w-0 gap-2" data-edge-unavailable>
 				<p class="text-sm">
-					This host does not allow the edge yet. Its root adds this line to /etc/bot-agent/runner.toml and restarts bot-agent (version 0.2.11 or later):
+					{t('edge_unavailable')}
 				</p>
-				<CommandBlock command={EDGE_POLICY_LINE} label="Copy runner.toml line" ariaLabel="runner.toml line" />
+				<CommandBlock command={EDGE_POLICY_LINE} label={t('runner_copy_line')} ariaLabel={t('runner_line')} />
 				{#if policyHref}
 					<p class="text-sm" data-edge-policy-link>
-						If the host lets the console change its policy, <a class="underline underline-offset-4" href={policyHref}>allow the edge in Host policy above</a> instead.
+						{#each textParts('edge_policy_link') as part, index (index)}{#if part.name}<a class="underline underline-offset-4" href={policyHref}>{t('edge_policy_link_text')}</a>{:else}{part.text}{/if}{/each}
 					</p>
 				{/if}
 			</div>
@@ -80,14 +82,14 @@
 				<ConfirmAction
 					id="edge-off"
 					action={actionUrlFrom(page.url, 'setEdge')}
-					label="Turn off edge"
-					confirmLabel="Turn off edge"
+					label={t('edge_turn_off')}
+					confirmLabel={t('edge_turn_off')}
 					icon={Power}
 					destructive
 					closeOnFailure
 					failureFocusId={EDGE_ERROR_ID}
 					hidden={[{ name: 'enabled', value: '0' }]}
-					message="Turn off the edge on {hostName}? Every public address on this host stops answering until it is turned on again. Certificates are kept."
+					message={t('edge_off_confirm', { host: hostName })}
 				/>
 			{:else}
 				<form
@@ -112,7 +114,7 @@
 				>
 					<Input type="hidden" name="enabled" value="1" />
 					<Button type="submit" variant="outline" size="sm" disabled={!edge.available || turningOn} aria-busy={turningOn}>
-						<Power class="size-4" />{turningOn ? 'Turning on…' : 'Turn on edge'}
+						<Power class="size-4" />{turningOn ? t('edge_turning_on') : t('edge_turn_on')}
 					</Button>
 				</form>
 			{/if}

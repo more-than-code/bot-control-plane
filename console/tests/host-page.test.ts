@@ -263,7 +263,7 @@ describe('host page', { concurrency: false }, () => {
 		assert.match(processes, /row\.process_name/);
 		assert.doesNotMatch(processes, /serviceTabHref/);
 		assert.match(processes, /DataTable/);
-		assert.match(processes, /searchLabel="Search pid, process, service, user, or command"/);
+		assert.match(processes, /searchLabel=\{t\('proc_search'\)\}/);
 		const server = readFileSync(new URL('../src/lib/host-page.ts', import.meta.url), 'utf8');
 		assert.match(server, /depends\('host:metrics'\)/);
 		for (const key of ['1h', '6h', '24h', '7d'] as RangeKey[]) {
@@ -413,7 +413,7 @@ describe('host page', { concurrency: false }, () => {
 		assert.equal(data.processes?.items.length, 1);
 		assert.equal(data.processes?.items[0]?.cmdline, 'echo\uFFFDok');
 		const processes = readFileSync(new URL('../src/routes/hosts/[id]/ProcessesTab.svelte', import.meta.url), 'utf8');
-		assert.match(processes, /\{sample\.skipped\} rows skipped/);
+		assert.match(processes, /t\('proc_skipped', \{ rows: String\(sample\.skipped\) \}\)/);
 		assert.match(processes, /\{row\.cmdline/);
 	});
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -67,8 +68,8 @@
 		<ConfirmAction
 			id="remove-container-{row.id}"
 			action={catalogActionUrl(page.url, 'catalogRemove', row.project)}
-			label="Remove container"
-			confirmLabel="Remove {name}"
+			label={t('hsvc_remove')}
+			confirmLabel={t('hsvc_remove_name', { name })}
 			destructive
 			message={removeContainerMessage(row)}
 			messageClass="break-words"
@@ -83,12 +84,12 @@
 			fallbackFocusId={menuId}
 			closeOnFailure
 			{failureFocusId}
-			pendingLabel="Removing…"
+			pendingLabel={t('hsvc_removing')}
 			onSuccess={() => toastContainerRemoved(name, row.host_name)}
 		/>
 	{/if}
 {/if}
 
 {#snippet more()}
-	<RowMenu id={menuId} label="More actions for {name}" subject={name} drop={[`${name} on ${row.host_name}`]} {items} keepSlot />
+	<RowMenu id={menuId} label={t('catalog_more_actions', { name })} subject={name} drop={[t('copy_on_host', { name, host: row.host_name })]} {items} keepSlot />
 {/snippet}

@@ -3,6 +3,7 @@ import type { HostFilesTab } from './host-files';
 import type { HostPolicyTab } from './host-policy';
 import type { HostServicesTab } from './host-services';
 import { isCatalogHost } from './catalog';
+import { t, type TextKey } from './i18n';
 import { parseRange, type RangeKey } from './ranges';
 import type { Column } from '@more-than-code/product-kit-web/data-table';
 
@@ -19,86 +20,87 @@ export type MetricName = 'cpu' | 'mem' | 'disk' | 'net' | 'diskio' | 'system' | 
 
 export type MetricSpec = {
 	m: MetricName;
-	title: string;
+	title: TextKey;
 	yMin: number | null;
 	yMax: number | null;
 	format: MetricFormat;
-	series: ReadonlyArray<{ name: string; label: string; color: string }>;
+	/** `label` null: the series' own name is shown. */
+	series: ReadonlyArray<{ name: string; label: TextKey | null; color: string }>;
 };
 
 /** Series names are the api-v1 set. Colors are the existing chart tokens. */
 export const METRIC_SPECS: readonly MetricSpec[] = [
 	{
 		m: 'cpu',
-		title: 'CPU',
+		title: 'chart_cpu',
 		yMin: 0,
 		yMax: 100,
 		format: 'percent',
-		series: [{ name: 'usage_percent', label: 'CPU', color: 'var(--chart-1)' }]
+		series: [{ name: 'usage_percent', label: 'chart_cpu', color: 'var(--chart-1)' }]
 	},
 	{
 		m: 'mem',
-		title: 'Memory',
+		title: 'chart_memory',
 		yMin: 0,
 		yMax: 100,
 		format: 'percent',
 		series: [
 			// Used is the warm line; the second line is memory still free to use (Linux "available", not
 			// "free"), in green, so a high value never reads as a problem (Joe, 2026-11-24).
-			{ name: 'used_percent', label: 'Used', color: 'var(--chart-3)' },
+			{ name: 'used_percent', label: 'chart_used', color: 'var(--chart-3)' },
 			// Worked out from `available` and `total` (api-v1 v1.49 item 4), see withAvailablePercent.
-			{ name: 'available_percent', label: 'Free to use', color: 'var(--chart-5)' }
+			{ name: 'available_percent', label: 'chart_free', color: 'var(--chart-5)' }
 		]
 	},
 	{
 		m: 'disk',
-		title: 'Disk',
+		title: 'chart_disk',
 		yMin: 0,
 		yMax: 100,
 		format: 'percent',
-		series: [{ name: 'used_percent', label: 'Used', color: 'var(--chart-3)' }]
+		series: [{ name: 'used_percent', label: 'chart_used', color: 'var(--chart-3)' }]
 	},
 	{
 		m: 'net',
-		title: 'Network',
+		title: 'chart_network',
 		yMin: 0,
 		yMax: null,
 		format: 'rate',
 		series: [
-			{ name: 'rx_bps', label: 'Receive', color: 'var(--chart-1)' },
-			{ name: 'tx_bps', label: 'Transmit', color: 'var(--chart-5)' }
+			{ name: 'rx_bps', label: 'chart_receive', color: 'var(--chart-1)' },
+			{ name: 'tx_bps', label: 'chart_transmit', color: 'var(--chart-5)' }
 		]
 	},
 	{
 		m: 'diskio',
-		title: 'Disk IO',
+		title: 'chart_disk_io',
 		yMin: 0,
 		yMax: null,
 		format: 'rate',
 		series: [
-			{ name: 'read_bps', label: 'Read', color: 'var(--chart-2)' },
-			{ name: 'write_bps', label: 'Write', color: 'var(--chart-4)' }
+			{ name: 'read_bps', label: 'chart_read', color: 'var(--chart-2)' },
+			{ name: 'write_bps', label: 'chart_write', color: 'var(--chart-4)' }
 		]
 	},
 	{
 		m: 'system',
-		title: 'Load',
+		title: 'chart_load',
 		yMin: 0,
 		yMax: null,
 		format: 'load',
 		series: [
-			{ name: 'load1', label: 'load1', color: 'var(--chart-5)' },
-			{ name: 'load5', label: 'load5', color: 'var(--chart-1)' },
-			{ name: 'load15', label: 'load15', color: 'var(--chart-2)' }
+			{ name: 'load1', label: null, color: 'var(--chart-5)' },
+			{ name: 'load5', label: null, color: 'var(--chart-1)' },
+			{ name: 'load15', label: null, color: 'var(--chart-2)' }
 		]
 	},
 	{
 		m: 'temp',
-		title: 'Temperature',
+		title: 'chart_temperature',
 		yMin: null,
 		yMax: null,
 		format: 'temp',
-		series: [{ name: 'celsius', label: 'Temperature', color: 'var(--chart-4)' }]
+		series: [{ name: 'celsius', label: 'chart_temperature', color: 'var(--chart-4)' }]
 	}
 ];
 
@@ -149,6 +151,9 @@ export type ServiceLink = {
 	href: string | null;
 };
 
+/** A sentence the load asks the page to show: its text and its count. */
+export type PageNote = { text: TextKey; count: number };
+
 export type HostPage = {
 	host: Host | null;
 	tab: HostTab;
@@ -169,6 +174,8 @@ export type HostPage = {
 	/** The org's projects the access form may grant (it needs their slugs for the runner.toml note). */
 	accessProjects: Project[];
 	accessMessage: string | null;
+	/** Access rows and projects that were left out: the sentences are made where they show. */
+	accessNotes?: PageNote[];
 	/** The host's edge (api-v1 v1.35 item 2), read for org owners and admins only. */
 	edge?: HostEdge | null;
 	/** The edge read failed. */
@@ -254,34 +261,30 @@ export function processServiceText(
 	links: Readonly<Record<string, { label: string }>>
 ): string {
 	if (!row.service_id) return '';
-	return links[row.service_id]?.label ?? 'service';
+	return links[row.service_id]?.label ?? t('proc_a_service');
 }
 
-export const PROCESS_COLUMNS: Column<ProcessItem>[] = [
-	{ key: 'pid', label: 'PID', numeric: true, sortable: true, searchable: true, value: (row) => row.pid },
-	{ key: 'process', label: 'Process', sortable: true, searchable: true, phoneTitle: true, value: (row) => row.process_name },
+/** The processes table's columns; the Service search and sort value comes from the label map. */
+export function processColumns(links: Readonly<Record<string, { label: string }>> = {}): Column<ProcessItem>[] {
+	return [
+	{ key: 'pid', label: t('proc_pid'), numeric: true, sortable: true, searchable: true, value: (row) => row.pid },
+	{ key: 'process', label: t('proc_process'), sortable: true, searchable: true, phoneTitle: true, value: (row) => row.process_name },
 	{
 		key: 'service',
-		label: 'Service',
+		label: t('catalog_service'),
 		sortable: true,
 		searchable: true,
-		value: (row) => (row.service_id ? 'service' : ''),
+		value: (row) => processServiceText(row, links),
 		class: 'whitespace-normal'
 	},
-	{ key: 'user', label: 'User', sortable: true, searchable: true, value: (row) => row.user },
-	{ key: 'command', label: 'Command', sortable: true, searchable: true, value: (row) => row.cmdline ?? '', class: 'whitespace-normal' },
-	{ key: 'cpu', label: 'CPU %', numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.cpu_usage },
-	{ key: 'rss', label: 'RSS', numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.memory_rss },
-	{ key: 'memory', label: 'Mem %', numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.memory_usage },
-	{ key: 'threads', label: 'Threads', numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.num_threads },
-	{ key: 'started', label: 'Started', sortable: true, searchable: false, value: (row) => row.started_at }
+	{ key: 'user', label: t('proc_user'), sortable: true, searchable: true, value: (row) => row.user },
+	{ key: 'command', label: t('catalog_command'), sortable: true, searchable: true, value: (row) => row.cmdline ?? '', class: 'whitespace-normal' },
+	{ key: 'cpu', label: t('proc_cpu'), numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.cpu_usage },
+	{ key: 'rss', label: t('proc_rss'), numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.memory_rss },
+	{ key: 'memory', label: t('proc_memory'), numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.memory_usage },
+	{ key: 'threads', label: t('proc_threads'), numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.num_threads },
+	{ key: 'started', label: t('proc_started'), sortable: true, searchable: false, value: (row) => row.started_at }
 ];
-
-/** Process columns with the Service search and sort value taken from the label map. */
-export function processColumns(links: Readonly<Record<string, { label: string }>>): Column<ProcessItem>[] {
-	return PROCESS_COLUMNS.map((column) =>
-		column.key === 'service' ? { ...column, value: (row) => processServiceText(row, links) } : column
-	);
 }
 
 /** One time axis. A series missing a timestamp, or a null value, is a gap. */
@@ -315,11 +318,11 @@ export function alignSeries(series: ReadonlyArray<{ points: readonly MetricPoint
 export function hostPolicyLine(host: Pick<Host, 'access' | 'programs'>): string | null {
 	if (host.programs?.projects == null && host.access == null) return null;
 	const programs = host.programs;
-	const projects = programs?.projects == null ? 'not reported' : programs.projects.length === 0 ? 'none' : programs.projects.join(', ');
+	const projects = programs?.projects == null ? t('hpage_not_reported') : programs.projects.length === 0 ? t('hpage_none') : programs.projects.join(t('common_list_separator'));
 	// No policy from the agent at all: nothing is known about programs or images either.
-	if (programs == null) return `Programs not reported, Images not reported, Projects: ${projects}`;
-	const onOff = (value: boolean) => (value ? 'on' : 'off');
-	return `Programs ${onOff(programs.enabled)}, Images ${onOff(programs.images)}, Projects: ${projects}`;
+	if (programs == null) return t('hpage_policy_line', { programs: t('hpage_not_reported'), images: t('hpage_not_reported'), projects });
+	const onOff = (value: boolean) => t(value ? 'alert_state_on' : 'alert_state_off');
+	return t('hpage_policy_line', { programs: onOff(programs.enabled), images: onOff(programs.images), projects });
 }
 
 /** The host page "Shared networks" item: one line per network, or a status when there are none. */
@@ -330,8 +333,8 @@ export function hostPolicyLine(host: Pick<Host, 'access' | 'programs'>): string 
 export function hostPrivateAddress(host: Pick<Host, 'programs'>): { line: string; address: string | null } | null {
 	const ports = host.programs?.private_ports ?? null;
 	if (ports == null || ports.interface === '') return null;
-	if (ports.address === '') return { line: `none (${ports.interface} has no address)`, address: null };
-	return { line: `${ports.address} (${ports.interface})`, address: ports.address };
+	if (ports.address === '') return { line: t('hpage_private_none', { interface: ports.interface }), address: null };
+	return { line: t('hpage_private_line', { address: ports.address, interface: ports.interface }), address: ports.address };
 }
 
 export type HostSharedNetworks = { networks: string[] } | { status: 'none' | 'not reported' };
@@ -347,9 +350,10 @@ export function hostSharedNetworks(host: Pick<Host, 'access' | 'programs'>): Hos
 	if (shared != null && shared.length > 0) {
 		return {
 			networks: shared.map((network) => {
-				const head = `${network.name} (${network.subnet})`;
-				if (network.projects == null) return head;
-				return `${head}: ${network.projects.length === 0 ? 'no projects' : network.projects.join(', ')}`;
+				const { name, subnet } = network;
+				if (network.projects == null) return t('hpage_network_line', { name, subnet });
+				const projects = network.projects.length === 0 ? t('hpage_no_projects') : network.projects.join(t('common_list_separator'));
+				return t('hpage_network_projects', { name, subnet, projects });
 			})
 		};
 	}

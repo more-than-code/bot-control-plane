@@ -3,15 +3,15 @@
  * `/v1/orgs/{org}/hosts/{host}/files…`. A secret file's value is posted to the API and never returned to the
  * page: no load or action result carries one.
  */
+import { t } from '$lib/i18n';
 import { fail, isHttpError, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import {
 	byteLength,
+	HOST_FILE_KEY,
 	HOST_FILE_MAX_BYTES,
 	isHostFileName,
 	latestVersion,
 	parseSecretChanges,
-	secretKeyProblem,
-	WORKER_BUSY_TEXT,
 	type HostFile,
 	type HostFileApplyData,
 	type HostFileApplyResult,
@@ -131,7 +131,7 @@ export function parseHostFileDetail(value: unknown, secret: boolean): HostFileDe
 	const keys: HostFileKey[] = [];
 	for (const item of value.keys.slice(0, 256)) {
 		if (!isRecord(item) || typeof item.name !== 'string' || typeof item.set !== 'boolean') continue;
-		if (secretKeyProblem(item.name) != null) continue;
+		if (!HOST_FILE_KEY.test(item.name)) continue;
 		keys.push({ name: item.name, set: item.set });
 	}
 	return { secret: true, keys, versions };
@@ -274,7 +274,7 @@ function failFiles(event: RequestEvent, status: number, data: FilesFailure) {
 /** An API error as a status and message, without throwing (the apply may end after the request did). */
 function errorOf(err: unknown): { status: number; message: string } {
 	if (err instanceof ApiError) return { status: err.status >= 400 && err.status <= 599 ? err.status : 503, message: err.msg };
-	if (isRedirect(err)) return { status: 401, message: 'Sign in again, then check the file.' };
+	if (isRedirect(err)) return { status: 401, message: t('hfile_sign_in') };
 	if (isHttpError(err)) return { status: err.status, message: err.body.message };
 	console.error('bot api request failed');
 	return { status: 503, message: 'The API is unavailable.' };
@@ -310,11 +310,11 @@ export async function saveHostFile(event: RequestEvent) {
 	const form = await event.request.formData();
 	const content = formText(form, 'content').replaceAll('\r\n', '\n');
 	const at = target(event, form);
-	if (!at) return failFiles(event, 400, { filesMessage: 'Choose a file.', content });
+	if (!at) return failFiles(event, 400, { filesMessage: t('hfile_pick'), content });
 	const size = byteLength(content);
-	if (size === 0) return failFiles(event, 400, { filesMessage: 'The file cannot be empty.', content });
-	if (size > HOST_FILE_MAX_BYTES) return failFiles(event, 400, { filesMessage: `The file is at most ${HOST_FILE_MAX_BYTES} bytes.`, content });
-	if (content.includes('\0')) return failFiles(event, 400, { filesMessage: 'The file cannot contain a NUL character.', content });
+	if (size === 0) return failFiles(event, 400, { filesMessage: t('hfile_empty'), content });
+	if (size > HOST_FILE_MAX_BYTES) return failFiles(event, 400, { filesMessage: t('hfile_max', { max: String(HOST_FILE_MAX_BYTES) }), content });
+	if (content.includes('\0')) return failFiles(event, 400, { filesMessage: t('hfile_nul'), content });
 	try {
 		const payload = await apiFetch(event, filesPath(at.orgId, at.hostId, at.name), { method: 'PUT', body: JSON.stringify({ content }) });
 		const version = isRecord(payload) ? optInt(payload.version) : undefined;
@@ -339,7 +339,7 @@ export async function saveSecretHostFile(event: RequestEvent) {
 	const form = await event.request.formData();
 	const at = target(event, form);
 	const base = baseVersion(form);
-	if (!at || base == null) return failFiles(event, 400, { filesMessage: 'Choose a file.', filesField: 'secret' });
+	if (!at || base == null) return failFiles(event, 400, { filesMessage: t('hfile_pick'), filesField: 'secret' });
 	const changes = parseSecretChanges(formText(form, 'changes'));
 	if (typeof changes === 'string') return failFiles(event, 400, { filesMessage: changes, filesField: 'secret' });
 	try {
@@ -361,7 +361,7 @@ function doneOf(name: string, version: number, payload: unknown): { done: HostFi
 
 function doneOfError(name: string, version: number, err: unknown): { done: HostFileRunDone; status: number } {
 	if (err instanceof ApiError && err.code === 'worker_busy') {
-		return { done: { apply: { name, version, busy: true, result: parseApplyResult(err.payload) }, message: WORKER_BUSY_TEXT }, status: 409 };
+		return { done: { apply: { name, version, busy: true, result: parseApplyResult(err.payload) }, message: t('hfile_worker_busy') }, status: 409 };
 	}
 	const { status, message } = errorOf(err);
 	return { done: { apply: null, message }, status };
@@ -377,7 +377,7 @@ function lostCall(err: unknown): boolean {
 
 function answer(event: RequestEvent, done: HostFileRunDone, status: number) {
 	if (done.apply && !done.apply.busy) return present(event, { hostFileApply: done.apply });
-	if (done.apply?.busy) return failFiles(event, 409, { filesMessage: done.message ?? WORKER_BUSY_TEXT, hostFileApply: done.apply });
+	if (done.apply?.busy) return failFiles(event, 409, { filesMessage: done.message ?? t('hfile_worker_busy'), hostFileApply: done.apply });
 	return failFiles(event, status, { filesMessage: done.message ?? UNEXPECTED });
 }
 
@@ -392,11 +392,11 @@ export async function applyHostFile(event: RequestEvent) {
 	const form = await event.request.formData();
 	const at = target(event, form);
 	const version = versionParam(formText(form, 'version'));
-	if (!at || version == null) return failFiles(event, 400, { filesMessage: 'Choose a version to apply.' });
+	if (!at || version == null) return failFiles(event, 400, { filesMessage: t('hfile_pick_version') });
 	const now = Date.now();
 	sweep(now);
 	// Only an org owner or admin of the posted org touches the runs (the API checks the host belongs to it).
-	if (!isOrgAdmin(event.locals.orgs, at.orgId)) return failFiles(event, 403, { filesMessage: 'Only organization owners and admins can apply config files.' });
+	if (!isOrgAdmin(event.locals.orgs, at.orgId)) return failFiles(event, 403, { filesMessage: t('hfile_admins_only') });
 	const key = runKey(at.orgId, at.hostId, at.name);
 	const running = runs.get(key);
 	// A run whose result is unknown does not block: the API answers `conflict` if that apply is still going.

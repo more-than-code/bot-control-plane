@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import en from '../src/lib/i18n/en.ts';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
@@ -346,7 +347,7 @@ describe('memory chart labels (Joe 2026-11-24: "Available 92.9%" read as usage)'
 		const mem = METRIC_SPECS.find((spec) => spec.m === 'mem');
 		assert.ok(mem);
 		assert.deepEqual(
-			mem.series.map((s) => [s.name, s.label, s.color]),
+			mem.series.map((s) => [s.name, s.label && en[s.label as keyof typeof en], s.color]),
 			[
 				['used_percent', 'Used', 'var(--chart-3)'],
 				['available_percent', 'Free to use', 'var(--chart-5)']
