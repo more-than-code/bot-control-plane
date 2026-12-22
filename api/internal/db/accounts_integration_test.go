@@ -14,7 +14,6 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 	"github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/account/accounttest"
-	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/session"
 	"github.com/more-than-code/product-kit/server/token"
 )
@@ -129,7 +128,11 @@ func runAccountContract(t *testing.T, st store.Store) {
 		return accounttest.Fixture{
 			Store:    taggedAccounts{Store: st.Accounts(store.AccountHooks{}), tag: newTag()},
 			Sessions: contractSessions{st: st},
-			Limits:   ratelimit.NewMemStore(0), // the one package account uses
+			// Deploybot has no limit store of its own: package account uses the
+			// kit's ratelimit.MemStore, which keeps one window per bucket and so
+			// is not what this part of the contract checks. The kit's reference
+			// store fills the slot, because an empty one skips a subtest.
+			Limits: accounttest.NewMemStore(nil),
 		}
 	})
 }
