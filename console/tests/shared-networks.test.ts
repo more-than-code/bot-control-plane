@@ -9,7 +9,7 @@ import {
 	openSharedNetworks,
 	sharedNetworkClosedBlock
 } from '../src/lib/catalog.ts';
-import { hostSharedNetworks } from '../src/lib/host-view.ts';
+import { hostPrivateAddress, hostSharedNetworks } from '../src/lib/host-view.ts';
 import {
 	applyDockerPaste,
 	blankImageDraft,
@@ -379,6 +379,31 @@ describe('shared networks (api-v1 v1.25)', () => {
 		}).body;
 		assert.equal(blank.includes('reach this one by its container name, &lt;project>-&lt;entry>.'), true);
 		assert.equal(blank.includes('Open on'), false);
+	});
+
+	test('Host Overview: the private address with a copy button, and nothing when private ports are off (api-v1 v1.83)', () => {
+		const tail = { interface: 'tailscale0', address: '100.101.102.103' };
+		assert.deepEqual(hostPrivateAddress(host(policy({ private_ports: tail }))), { line: '100.101.102.103 (tailscale0)', address: '100.101.102.103' });
+		assert.deepEqual(hostPrivateAddress(host(policy({ private_ports: { ...tail, address: '' } }))), { line: 'none (tailscale0 has no address)', address: null });
+		assert.equal(hostPrivateAddress(host(policy({ private_ports: { interface: '', address: '' } }))), null);
+		assert.equal(hostPrivateAddress(host(policy())), null);
+		assert.equal(hostPrivateAddress(host(null)), null);
+
+		const wire = { ...policy(), projects: undefined };
+		assert.deepEqual(parseHostPrograms({ ...wire, private_ports: tail })?.private_ports, tail);
+		assert.equal(parseHostPrograms(wire)?.private_ports, null);
+		for (const bad of ['tailscale0', { interface: 'a b', address: '' }, { interface: 'tailscale0', address: 'nope' }, { interface: 'tailscale0' }]) {
+			assert.equal(parseHostPrograms({ ...wire, private_ports: bad }), null, JSON.stringify(bad));
+		}
+
+		setPageUrl(`http://console.example/hosts/${HOST_ID}?tab=overview`);
+		const props = { range: '1h' as const, metrics: [], snapshot: null };
+		const shown = render(OverviewTab, { props: { ...props, host: host(policy({ private_ports: tail })) } }).body;
+		assert.match(shown, /Private address<\/dt>/);
+		assert.match(shown, /100\.101\.102\.103 \(tailscale0\)/);
+		assert.match(shown, /aria-label="Copy private address"/);
+		const off = render(OverviewTab, { props: { ...props, host: host(policy({ private_ports: { interface: '', address: '' } })) } }).body;
+		assert.equal(off.includes('Private address'), false);
 	});
 
 	test('Host Overview: one network per line, members for org admins, none and not reported where the policy shows', () => {

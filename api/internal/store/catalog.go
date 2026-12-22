@@ -84,6 +84,18 @@ type HostPrograms struct {
 	// ConsolePolicy is true. The API never puts it on a Host answer; the
 	// org-scoped policy route returns it to org owners and admins.
 	ImagePatterns []string `json:"image_patterns,omitzero"`
+	// PrivatePorts is hello.programs.private_ports (api-v1 v1.83,
+	// agent-protocol v1.34). Nil when the agent did not send it: private
+	// ports are then unsupported.
+	PrivatePorts *HostPrivatePorts `json:"private_ports,omitempty"`
+}
+
+// HostPrivatePorts is the host's private network: the interface its root
+// named in runner.toml ("" when private ports are off) and that interface's
+// private IPv4 address when the agent connected ("" when it had none).
+type HostPrivatePorts struct {
+	Interface string `json:"interface"`
+	Address   string `json:"address"`
 }
 
 // HostEdgePolicy is the runner.toml edge switch and the Caddy image digest

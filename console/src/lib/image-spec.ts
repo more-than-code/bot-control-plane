@@ -66,7 +66,7 @@ export type ImageDraft = {
 	image: string;
 	command: string[];
 	entrypoint: string[];
-	ports: Array<{ host: string; container: string; public: boolean }>;
+	ports: Array<{ host: string; container: string; public: boolean; private?: boolean }>;
 	env: Array<{ key: string; value: string }>;
 	envSets: string[];
 	secrets: Array<{ key: string; set: string; name: string }>;
@@ -309,7 +309,8 @@ function cleanPorts(rows: ImageDraft['ports']): { ok: true; ports: ImageSpec['po
 		if (host < 1 || host > 65535 || container < 1 || container > 65535) return fail('ports', 'Ports must be from 1 to 65535.');
 		if (seen.has(host)) return fail('ports', 'Each host port can appear once.');
 		seen.add(host);
-		ports.push({ host, container, public: row.public === true });
+		const access = portAccess(row);
+		ports.push({ host, container, ...portFlags(access) });
 	}
 	if (ports.length > 16) return fail('ports', 'At most 16 ports.');
 	return { ok: true, ports };
@@ -575,7 +576,7 @@ export function cleanEnvSources(
 
 /**
  * Map a container form onto an ImageSpec. Empty command and entrypoint lists become null.
- * A job's restart is always `no`. A port is public only when the draft says so.
+ * A job's restart is always `no`. A port is public or private only when the draft says so.
  */
 export function imageSpecFromDraft(
 	draft: ImageDraft,
@@ -823,15 +824,37 @@ function shellQuote(value: string): string {
 	return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-/** Catalog and deploy label. A public port reads `8080:80 public`; a loopback port stays `9090:90`. */
-export function imagePortText(port: { host: number | string; container: number | string; public?: boolean }): string {
-	const pair = `${port.host}:${port.container}`;
-	return port.public === true ? `${pair} public` : pair;
+/** Who reaches a published port: this host (127.0.0.1), its private network too (api-v1 v1.83), or everyone. */
+export type PortAccess = 'host' | 'private' | 'public';
+
+export const PORT_ACCESS_LABELS: Record<PortAccess, string> = {
+	host: 'This host only',
+	private: 'Private network',
+	public: 'Public'
+};
+
+export function portAccess(port: { public?: boolean; private?: boolean }): PortAccess {
+	if (port.public === true) return 'public';
+	return port.private === true ? 'private' : 'host';
 }
 
-/** One port row. bits-ui passes true, false, or 'indeterminate'; only true publishes that row. */
-export function setPortPublic(row: { public: boolean }, value: boolean | 'indeterminate'): void {
-	row.public = value === true;
+/** The spec's port flags. `private` is written only when true, as the API stores it. */
+function portFlags(access: PortAccess): { public: boolean; private?: true } {
+	return access === 'private' ? { public: false, private: true } : { public: access === 'public' };
+}
+
+/** Catalog and deploy label: `8080:80 public`, `private:8080:80`, or `9090:90` for a loopback port. */
+export function imagePortText(port: { host: number | string; container: number | string; public?: boolean; private?: boolean }): string {
+	const pair = `${port.host}:${port.container}`;
+	const access = portAccess(port);
+	if (access === 'private') return `private:${pair}`;
+	return access === 'public' ? `${pair} public` : pair;
+}
+
+/** One port row's choice. A value that is not a choice keeps the port on this host only. */
+export function setPortAccess(row: { public: boolean; private?: boolean }, value: string): void {
+	row.public = value === 'public';
+	row.private = value === 'private';
 }
 
 /** Read-only `docker run` line. Every env source is `-e KEY` with no value. */
@@ -840,7 +863,7 @@ export function dockerRunPreview(input: {
 	image: string;
 	command: readonly string[];
 	entrypoint: readonly string[];
-	ports: readonly { host: number; container: number; public?: boolean }[];
+	ports: readonly { host: number; container: number; public?: boolean; private?: boolean }[];
 	envKeys: readonly string[];
 	volumes: readonly { name: string; target: string; readOnly: boolean }[];
 	files?: readonly { file: string; target: string }[];
@@ -859,8 +882,10 @@ export function dockerRunPreview(input: {
 	parts.push('--log-opt', `max-size=${logs.size}m`, '--log-opt', `max-file=${logs.files}`);
 	for (const network of input.networks ?? []) parts.push('--network', shellQuote(`${SHARED_NETWORK_PREFIX}${network}`));
 	for (const port of input.ports) {
-		const binding = port.public === true ? `${port.host}:${port.container}` : `127.0.0.1:${port.host}:${port.container}`;
-		parts.push('-p', binding);
+		const pair = `${port.host}:${port.container}`;
+		const access = portAccess(port);
+		parts.push('-p', access === 'public' ? pair : `127.0.0.1:${pair}`);
+		if (access === 'private') parts.push('-p', `<private address>:${pair}`);
 	}
 	const seen = new Set<string>();
 	for (const key of input.envKeys) {
@@ -1479,7 +1504,7 @@ export function imageDraftFromForm(form: FormData): { draft: ImageDraft; message
 	const entrypoint = stringList(form, 'entrypoint', 40);
 	const portHost = stringList(form, 'port_host', 20);
 	const portContainer = stringList(form, 'port_container', 20);
-	const portPublic = stringList(form, 'port_public', 20);
+	const portAccesses = stringList(form, 'port_access', 20);
 	const envKey = stringList(form, 'env_key', 80);
 	const envValue = stringList(form, 'env_value', 80);
 	const envSets = stringList(form, 'env_set', 12);
@@ -1491,7 +1516,7 @@ export function imageDraftFromForm(form: FormData): { draft: ImageDraft; message
 	const volumeRo = stringList(form, 'volume_ro', 12);
 	const fileName = stringList(form, 'file_name', 20);
 	const fileTarget = stringList(form, 'file_target', 20);
-	const lists = [command, entrypoint, portHost, portContainer, portPublic, envKey, envValue, envSets, secretKey, secretSet, secretName, volumeName, volumeTarget, volumeRo, fileName, fileTarget];
+	const lists = [command, entrypoint, portHost, portContainer, portAccesses, envKey, envValue, envSets, secretKey, secretSet, secretName, volumeName, volumeTarget, volumeRo, fileName, fileTarget];
 	const draft = blankImageDraft();
 	draft.name = formText(form, 'name').slice(0, 48);
 	draft.workload = formText(form, 'workload') === 'job' ? 'job' : 'service';
@@ -1555,11 +1580,14 @@ export function imageDraftFromForm(form: FormData): { draft: ImageDraft; message
 		message = 'An entrypoint argument is too long.';
 		field = 'entrypoint';
 	}));
-	draft.ports = portHost.values.map((host, index) => ({
-		host: host.slice(0, 5),
-		container: (portContainer.values[index] ?? '').slice(0, 5),
-		public: portPublic.values[index] === '1'
-	}));
+	draft.ports = portHost.values.map((host, index) => {
+		const choice = portAccesses.values[index];
+		return {
+			host: host.slice(0, 5),
+			container: (portContainer.values[index] ?? '').slice(0, 5),
+			...portFlags(choice === 'public' || choice === 'private' ? choice : 'host')
+		};
+	});
 	draft.env = envKey.values.map((key, index) => {
 		const raw = envValue.values[index] ?? '';
 		return { key: key.slice(0, 64), value: clip(raw, 4096, () => {

@@ -486,15 +486,14 @@ func TestTools(t *testing.T) {
 	}
 
 	res = mustCall(t, cs, "list_hosts", map[string]any{"org_id": orgID})
-	assertTool(t, fake, res, http.MethodGet, "/v1/orgs/"+orgID+"/hosts", "", "")
+	assertHosts(t, fake, res, "/v1/orgs/"+orgID+"/hosts", nil, nil)
 	if textOf(t, res) != "2 hosts: pi1 online (access: lab deploy), pi2 online (access: lab metrics)" {
 		t.Fatalf("list_hosts org text %q", textOf(t, res))
 	}
 
 	res = mustCall(t, cs, "list_hosts", map[string]any{"project_id": projectID})
-	assertTool(t, fake, res, http.MethodGet, "/v1/projects/"+projectID+"/hosts", "", "")
-	if textOf(t, res) != "2 hosts: pi1 online (deploy), pi2 online (metrics)" {
-		t.Fatalf("list_hosts text %q", textOf(t, res))
+	assertHosts(t, fake, res, "/v1/projects/"+projectID+"/hosts", "100.101.102.103", nil)
+	if textOf(t, res) != "2 hosts: pi1 online (deploy) (private address: 100.101.102.103), pi2 online (metrics)" {
 	}
 	hostItems, ok := structuredMap(t, res)["items"].([]any)
 	if !ok || len(hostItems) != 2 {
@@ -1868,10 +1867,12 @@ func (f *fakeAPI) reply(r *http.Request) (int, string, string, any) {
 				map[string]any{
 					"id": hostID, "name": "pi1", "status": "online", "org_id": orgID,
 					"access_level": "deploy",
+					"programs":     map[string]any{"private_ports": map[string]any{"interface": "tailscale0", "address": "100.101.102.103"}},
 				},
 				map[string]any{
 					"id": sharedHostID, "name": "pi2", "status": "online", "org_id": orgID,
 					"access_level": "metrics",
+					"programs":     map[string]any{"private_ports": map[string]any{"interface": "tailscale0", "address": ""}},
 				},
 			},
 			"next_cursor": nil,
@@ -2515,6 +2516,25 @@ func assertTool(t *testing.T, fake *fakeAPI, res *mcp.CallToolResult, method, pa
 	t.Helper()
 	assertLast(t, fake, method, path, rawQuery, body)
 	assertPayload(t, res, fake.last().Payload)
+}
+
+// assertHosts checks a list_hosts result: the API's payload plus each row's
+// private_address (api-v1 v1.83).
+func assertHosts(t *testing.T, fake *fakeAPI, res *mcp.CallToolResult, path string, addresses ...any) {
+	t.Helper()
+	assertLast(t, fake, http.MethodGet, path, "", "")
+	var want map[string]any
+	if err := json.Unmarshal(fake.last().Payload, &want); err != nil {
+		t.Fatal(err)
+	}
+	for i, address := range addresses {
+		want["items"].([]any)[i].(map[string]any)["private_address"] = address
+	}
+	raw, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPayload(t, res, raw)
 }
 
 func assertPayload(t *testing.T, res *mcp.CallToolResult, payload json.RawMessage) {

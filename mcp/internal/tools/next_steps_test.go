@@ -54,6 +54,22 @@ func TestPresentTextCopyIsCompact(t *testing.T) {
 	}
 }
 
+// TestReadinessPrivatePorts is api-v1 v1.83: each private port refusal gets
+// the step that fixes it, and a host_policy row of another kind none of them.
+func TestReadinessPrivatePorts(t *testing.T) {
+	for message, want := range map[string]string{
+		"this host's agent does not support private ports; upgrade bot-agent":                                "upgrade bot-agent on this host",
+		"this host does not allow private ports; its root adds private_interface to runner.toml":             "call host_policy_snippet with private_interface",
+		"this host's private interface tailscale0 has no address; check the private network on the host":     "bring the private network up on the host",
+		"the host's runner.toml does not enable images; an org admin turns them on on the host's Policy tab": "",
+	} {
+		got := checkStep("host_policy", message, "p")
+		if (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q", message, got)
+		}
+	}
+}
+
 // TestReadinessAgentGateAndManaged is api-v1 v1.77 (DD mkds, h22e part 3):
 // the upgrade_agent fix names the tool, and a host fix's managed flag picks
 // the one step that works on that host.

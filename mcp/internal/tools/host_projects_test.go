@@ -57,4 +57,20 @@ func TestHostPolicySnippetStagesProject(t *testing.T) {
 	if out["console_url"] != want || !strings.Contains(text, want) || !strings.Contains(text, "allows the image and the project") {
 		t.Fatalf("%v\n%s", out["console_url"], text)
 	}
+	if strings.Contains(text, "private_interface") {
+		t.Fatalf("private_interface without the argument: %s", text)
+	}
+
+	// agent-protocol v1.34: the line that opens private ports, for a name
+	// the agent would accept.
+	args := map[string]any{"project_id": lnProject, "entry": "web", "host_id": lnHost, "private_interface": "tailscale0"}
+	if res, text, _ = callVR(t, cs, "host_policy_snippet", args); res.IsError || !strings.Contains(text, "private_interface = \"tailscale0\"\n") {
+		t.Fatalf("private interface: %s", text)
+	}
+	for _, bad := range []string{"lo", "docker0", "br-1", "veth1", "a b", "x\"\nedge = true"} {
+		args["private_interface"] = bad
+		if res, _, _ = callVR(t, cs, "host_policy_snippet", args); !res.IsError {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
 }
