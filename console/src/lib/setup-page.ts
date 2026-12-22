@@ -1,8 +1,12 @@
 import { fail, isHttpError, isRedirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
+import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { isSetupRequestId, parseSetupRequest, SETUP_STEPS, SETUP_TEXT, setupView, type SetupRequest, type SetupView } from '$lib/setup-request';
+
+/** In English: a load must not call `t()`, and the page translates it where it shows. */
+const UNEXPECTED = 'The API returned an unexpected response.';
 
 /** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
@@ -23,7 +27,7 @@ async function loadRequest(event: RequestEvent, id: string): Promise<Loaded> {
 	if (!isSetupRequestId(id)) return { view: 'invalid', request: null, message: null };
 	try {
 		const request = parseSetupRequest(await apiFetch(event, `${requestPath(id)}/page`));
-		if (!request) return { view: 'error', request: null, message: SETUP_TEXT.unexpected };
+		if (!request) return { view: 'error', request: null, message: UNEXPECTED };
 		return { view: setupView(request.state), request, message: null };
 	} catch (err) {
 		if (err instanceof ApiError && err.code === 'not_found') return { view: 'missing', request: null, message: null };
@@ -44,7 +48,7 @@ export const load = async (event: LoadEvent) => {
  */
 function failure(err: unknown) {
 	if (isRedirect(err) || isHttpError(err)) throw err;
-	if (err instanceof ApiError && err.code === 'not_found') return fail(404, { message: SETUP_TEXT.missing, closed: true });
+	if (err instanceof ApiError && err.code === 'not_found') return fail(404, { message: t(SETUP_TEXT.missing), closed: true });
 	const status = err instanceof ApiError && err.status >= 400 && err.status <= 599 ? err.status : 503;
 	const closed = err instanceof ApiError && err.code === 'conflict';
 	return fail(status, { message: loadFailure(err).message, closed });
@@ -61,7 +65,7 @@ export const actions: Record<string, Action> = {
 	approve: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = event.params.id ?? '';
-		if (!isSetupRequestId(id)) return fail(400, { message: SETUP_TEXT.invalid, closed: true });
+		if (!isSetupRequestId(id)) return fail(400, { message: t(SETUP_TEXT.invalid), closed: true });
 		const steps = tickedSteps(await event.request.formData());
 		try {
 			await apiFetch(event, `${requestPath(id)}/approve`, { method: 'POST', body: JSON.stringify({ steps }) });
@@ -75,7 +79,7 @@ export const actions: Record<string, Action> = {
 	decline: async (event: RequestEvent) => {
 		requireUser(event);
 		const id = event.params.id ?? '';
-		if (!isSetupRequestId(id)) return fail(400, { message: SETUP_TEXT.invalid, closed: true });
+		if (!isSetupRequestId(id)) return fail(400, { message: t(SETUP_TEXT.invalid), closed: true });
 		try {
 			await apiFetch(event, `${requestPath(id)}/decline`, { method: 'POST', body: '{}' });
 			return { declined: true as const };

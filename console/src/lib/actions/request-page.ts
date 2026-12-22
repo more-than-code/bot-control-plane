@@ -1,5 +1,6 @@
 import { fail, isHttpError, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
+import { t, type TextKey } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { isRequestId, requestView, type RequestState, type RequestView } from '$lib/request-shape';
@@ -11,9 +12,8 @@ import { isRequestId, requestView, type RequestState, type RequestView } from '$
 
 export type RequestPageTexts = {
 	/** Not found: another user's request, or the creator is no longer owner or admin. */
-	missing: string;
-	invalid: string;
-	unexpected: string;
+	missing: TextKey;
+	invalid: TextKey;
 };
 
 export type LoadedRequest<R> = { view: RequestView; request: R | null; message: string | null };
@@ -34,7 +34,7 @@ export function requestPage<R extends { state: RequestState }>(options: {
 		if (!isRequestId(id)) return { view: 'invalid', request: null, message: null };
 		try {
 			const request = parse(await apiFetch(event, `${path(id)}/fill`), id);
-			if (!request) return { view: 'error', request: null, message: texts.unexpected };
+			if (!request) return { view: 'error', request: null, message: 'The API returned an unexpected response.' };
 			return { view: requestView(request.state), request, message: null };
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'not_found') return { view: 'missing', request: null, message: null };
@@ -51,7 +51,7 @@ export function requestPage<R extends { state: RequestState }>(options: {
 	 */
 	function failure(err: unknown, redact: (message: string) => string = (message) => message) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
-		if (err instanceof ApiError && err.code === 'not_found') return fail(404, { message: texts.missing, closed: true });
+		if (err instanceof ApiError && err.code === 'not_found') return fail(404, { message: t(texts.missing), closed: true });
 		const status = err instanceof ApiError && err.status >= 400 && err.status <= 599 ? err.status : 503;
 		const closed = err instanceof ApiError && err.code === 'conflict';
 		return fail(status, { message: redact(loadFailure(err).message), closed });
@@ -71,7 +71,7 @@ export function requestPage<R extends { state: RequestState }>(options: {
 		decline: async (event: RequestEvent) => {
 			requireUser(event);
 			const id = event.params.id ?? '';
-			if (!isRequestId(id)) return fail(400, { message: texts.invalid });
+			if (!isRequestId(id)) return fail(400, { message: t(texts.invalid) });
 			try {
 				await apiFetch(event, `${path(id)}/decline`, { method: 'POST', body: '{}' });
 				return { declined: true as const };

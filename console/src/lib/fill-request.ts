@@ -4,6 +4,7 @@
  * else: it is never in page data, `form`, a URL, or a log.
  */
 import { GENERATE_KINDS, isGenerateKind, PASSWORD_LENGTH, type GenerateKind } from '$lib/env-generate';
+import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, isRequestState, requestView, UUID, type RequestState, type RequestView } from '$lib/request-shape';
 
 const SET_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
@@ -38,25 +39,24 @@ export type FillGenerate = { kind: GenerateKind; length?: number };
 /** What the page shows: the form, or one problem with no form. `error` is a load failure: its message only. */
 export type FillView = RequestView;
 
+/** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const FILL_TEXT = {
-	used: 'This request was already used. You can close this tab.',
-	expired: 'This request has expired. Ask the agent for a new one.',
-	missing: 'This request was not found. It belongs to the account that asked for it, so sign in as that person. You must also still be an owner or admin of the project.',
-	invalid: 'This link is not valid. Check that you copied all of it.',
-	saved: 'Saved. You can close this tab.',
+	used: 'req_used',
+	expired: 'req_expired',
+	missing: 'req_missing',
+	invalid: 'req_invalid',
+	saved: 'req_saved',
 	// api-v1 v1.78: the agent asked for a generated value; the page opens on Generate.
-	generateAsked: 'The agent asked Deploybot to generate this value. Save, then copy it once if another system needs it.',
-	copyOnce: 'Copy it now if another system needs the same value.',
-	replaceNote: "Saving replaces the current value. The old value can't be recovered.",
-	declined: 'Declined. The agent will see that you declined. You can close this tab.',
-	unexpected: 'The API returned an unexpected response.',
-	noValue: 'Enter a value, or choose Generate.',
+	generateAsked: 'fill_generate_asked',
+	copyOnce: 'fill_copy_once',
+	replaceNote: 'fill_replace_note',
+	declined: 'req_declined',
+	noValue: 'fill_no_value',
 	// api-v1 v1.39 item 3: env values refuse line breaks (v1.6 item 8), so a key file goes through a file request.
-	lineBreak:
-		'This value has line breaks, which env values cannot hold. For a key file such as a PEM, ask the agent to use a file request (request_file) instead.',
-	lineBreakHint: 'One line only.',
-	safety: "The value goes straight to Deploybot and is stored encrypted. The agent never sees it."
-} as const;
+	lineBreak: 'fill_line_break',
+	lineBreakHint: 'fill_line_break_hint',
+	safety: 'fill_safety'
+} as const satisfies Record<string, TextKey>;
 
 export const isValueRequestId = isRequestId;
 
@@ -98,9 +98,9 @@ export function parseFillGenerate(value: unknown): FillGenerate | null {
  * What the page names the request's place by: a shared env set by its name, an entry-private set `@<entry>`
  * (api-v1 v1.33 item 6) by its entry.
  */
-export function fillSubject(set: string, entry = ''): { label: 'Env set' | 'Entry'; name: string } {
-	if (entry !== '') return { label: 'Entry', name: entry };
-	return PRIVATE_SET_NAME.test(set) ? { label: 'Entry', name: set.slice(1) } : { label: 'Env set', name: set };
+export function fillSubject(set: string, entry = ''): { label: 'fill_env_set' | 'fill_entry'; name: string } {
+	if (entry !== '') return { label: 'fill_entry', name: entry };
+	return PRIVATE_SET_NAME.test(set) ? { label: 'fill_entry', name: set.slice(1) } : { label: 'fill_env_set', name: set };
 }
 
 /** The view for a loaded request. */
@@ -116,14 +116,14 @@ export type FillBody = { value: string } | { generate: { kind: GenerateKind; len
  */
 export function fillBody(source: string, value: string, kind: string, length = ''): { ok: true; body: FillBody } | { ok: false; message: string } {
 	if (source === 'generate') {
-		if (!isGenerateKind(kind)) return { ok: false, message: `Choose ${GENERATE_KINDS.join(', ')}.` };
+		if (!isGenerateKind(kind)) return { ok: false, message: t('fill_choose_kind', { kinds: GENERATE_KINDS.join(', ') }) };
 		// The length the agent asked for (api-v1 v1.78), else the console's own.
 		const asked = Number(length);
 		const chars = Number.isInteger(asked) && asked >= 16 && asked <= 64 ? asked : PASSWORD_LENGTH;
 		return { ok: true, body: { generate: kind === 'password' ? { kind, length: chars } : { kind } } };
 	}
-	if (value === '') return { ok: false, message: FILL_TEXT.noValue };
-	if (lineBreakCheck(value).block) return { ok: false, message: FILL_TEXT.lineBreak };
+	if (value === '') return { ok: false, message: t(FILL_TEXT.noValue) };
+	if (lineBreakCheck(value).block) return { ok: false, message: t(FILL_TEXT.lineBreak) };
 	return { ok: true, body: { value } };
 }
 

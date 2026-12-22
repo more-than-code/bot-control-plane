@@ -2,7 +2,7 @@ import { type RequestEvent, type Action } from '@sveltejs/kit';
 import { apiFetch, loadFailure } from '$lib/request-api';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
-import { OPEN_REQUEST_TEXT, parseOpenRequests, type OpenRequest } from '$lib/open-requests';
+import { parseOpenRequests, type OpenRequest } from '$lib/open-requests';
 
 /** The load's event: `$lib/browser-event` (spec §12 A7). */
 type LoadEvent = RequestEvent & { depends(...deps: `${string}:${string}`[]): void };
@@ -16,7 +16,7 @@ export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	try {
 		const items = parseOpenRequests(await apiFetch(event, '/v1/me/requests'));
-		if (!items) return present(event, { requests: [] as OpenRequest[], message: OPEN_REQUEST_TEXT.unexpected as string | null });
+		if (!items) return present(event, { requests: [] as OpenRequest[], message: 'The API returned an unexpected response.' as string | null });
 		return present(event, { requests: items, message: null as string | null });
 	} catch (err) {
 		return present(event, { requests: [] as OpenRequest[], message: loadFailure(err).message as string | null });

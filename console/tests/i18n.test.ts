@@ -55,6 +55,18 @@ import HostsSection from '../src/routes/projects/[id]/HostsSection.svelte';
 import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
+import RequestsPage from '../src/routes/requests/+page.svelte';
+import SetupPage from '../src/routes/setup/[id]/+page.svelte';
+import FillPage from '../src/routes/fill/[id]/+page.svelte';
+import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
+import InvitePage from '../src/routes/invite/[token]/+page.svelte';
+import PasskeysPage from '../src/routes/account/passkeys/+page.svelte';
+import ProjectsPage from '../src/routes/projects/+page.svelte';
+import { fillBody } from '../src/lib/fill-request.ts';
+import { eventText, passkeyName } from '../src/lib/passkey.ts';
+import { stepFacts, stepResult, stepSentence, wideWarning, type SetupStep } from '../src/lib/setup-request.ts';
+import en from '../src/lib/i18n/en.ts';
+import zhCN from '../src/lib/i18n/zh-CN.ts';
 import OrgDomainsSection from '../src/routes/orgs/[id]/OrgDomainsSection.svelte';
 import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
 import OrgProjectsSection from '../src/routes/orgs/[id]/OrgProjectsSection.svelte';
@@ -526,5 +538,105 @@ describe('the organization page, in both Chinese scripts', () => {
 		await i18n.setLocale('zh-TW');
 		assert.match(domains(), /這個指派連結指向的網域已不屬於這個組織.*有 1 個網域無法讀取。.*→ 某個專案/);
 		assert.match(settings(), /重新命名組織.*監控資料的保留.*刪除組織/);
+	});
+});
+
+describe('the small pages, in both Chinese scripts', () => {
+	const AT = '2026-12-22T08:00:00Z';
+	const ID = '11111111-1111-4111-8111-111111111111';
+	const step = (over: Partial<SetupStep>): SetupStep => ({
+		step: 'host_access', state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], project: null, edge: false, snippet: null,
+		can_run: true, reason: null, current_level: null, domain: null, name: null, rows: [], managed: true, adds: null, wide: [], ...over
+	});
+	const request = {
+		state: 'pending', org_id: ID, org_name: 'Acme', project_id: null, project_name: 'web', project_slug: 'web', host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' },
+		reason: 'note', expires_at: AT, steps: [step({ step: 'create_project', level: null }), step({ wide: ['ghcr.io/acme/*'], can_run: false, reason: 'the host is offline' })]
+	};
+	const show = (page: unknown, data: unknown, form: unknown = null) => text(render(page as never, { props: { data, form } as never }).body);
+
+	test('a setup request: whole sentences for each access level, and the page', async () => {
+		const given = (level: string | null) => stepSentence(step({ level }), request as never);
+		const now = (current_level: string | null) => stepFacts(step({ current_level }), request as never)[0];
+		assert.deepEqual([given('deploy'), given('metrics'), given(null)], ['Give it Deploy access to pi3', 'Give it Metrics access to pi3', 'Give it no access to pi3']);
+		assert.deepEqual([now('deploy'), now('metrics'), now(null)], ['Now: Deploy access', 'Now: Metrics access', 'Now: no access']);
+		setPageUrl('http://console.example/setup/x');
+		const page = () => show(SetupPage, { view: 'form', request, message: null });
+		await i18n.setLocale('zh-CN');
+		assert.deepEqual([given('deploy'), given(null), now('metrics')], ['授予它对 pi3 的部署权限', '不授予它对 pi3 的访问权限', '当前：监控权限']);
+		assert.equal(stepResult(step({ state: 'failed', message: 'host offline' })), '失败：host offline');
+		assert.match(page(), /在 pi3 上设置 web .*AI agent 提出了这些步骤.*pi3 · 在线.*在 Acme 中创建项目 web.*现在无法运行：the host is offline。.*ghcr\.io\/acme\/\* 含有通配符.*批准 .*拒绝/);
+		await i18n.setLocale('zh-TW');
+		assert.match(page(), /在 pi3 上設定 web .*pi3 · 線上.*在 Acme 中建立專案 web.*核准 .*拒絕/);
+		assert.match(wideWarning('ghcr.io/x'), /^ghcr\.io\/x 沒有指明擁有者/);
+	});
+
+	test('open requests, a value to fill and its refusals', async () => {
+		setPageUrl('http://console.example/requests');
+		const row = { type: 'value', handle: 'a'.repeat(64), project_id: ID, project_name: 'Lab', subject: 'app.API_KEY', expires_at: AT, created_at: AT };
+		const fill = { request_id: 'r', project_id: ID, project_name: 'Lab', set: '@web', key: 'API_KEY', state: 'pending', expires_at: AT, reason: '', replace: true, entry: 'web', generate: null };
+		await i18n.setLocale('zh-CN');
+		assert.match(show(RequestsPage, { requests: [row], message: null }), /待处理的请求.*环境变量值 ?Lab 的 app\.API_KEY/);
+		assert.match(show(FillPage, { view: 'form', request: fill, message: null }), /替换 API_KEY 的值.*条目 web .*保存会替换当前的值.*替换值 .*拒绝/);
+		assert.match(show(FillPage, { view: 'expired', request: null, message: null }), /这个请求已过期。/);
+		assert.match(show(FillPage, { view: 'error', request: null, message: 'The API returned an unexpected response.' }), new RegExp(zhCN.api_unexpected));
+		assert.deepEqual(fillBody('value', '', ''), { ok: false, message: '请输入值，或选择“生成”。' });
+		await i18n.setLocale('zh-TW');
+		assert.match(show(RequestsPage, { requests: [], message: null }), /沒有待處理的請求。當 AI agent 向你請求值/);
+		assert.deepEqual(fillBody('value', '', ''), { ok: false, message: '請輸入值，或選擇「產生」。' });
+	});
+
+	test('consent, an invite, projects and passkeys', async () => {
+		setPageUrl('http://console.example/oauth/consent');
+		const ask = { id: 'r', client: { name: 'Claude', verified: true }, redirect_host: 'claude.ai', projects_count: 3, remembered: false };
+		const status = { passkeys: [{ id: ID, name: 'Phone', created_at: AT, last_used_at: null }], events: [{ at: AT, action: 'passkey.check', name: 'Phone', ok: false }], checked_until: null, can_add: 'check', removal: { requested_at: AT, effective_at: AT } };
+		const project = { id: ID, name: 'web', slug: 'web', role: 'viewer', via: 'org', org_id: null, created_at: AT };
+		const projects = () => show(ProjectsPage, { projects: [project], omitted: 1, truncated: false, message: null, orgs: [], orgNames: {}, askOrgAdmin: true });
+		assert.match(projects(), /Ask an org admin to create a project\..*1 more row left out\..*viewer \(org\)/);
+		assert.equal(passkeyName(' '), 'Passkey');
+		await i18n.setLocale('zh-CN');
+		assert.match(show(ConsentPage, { request: ask, message: null, user: { name: 'Ada' } }), /要允许访问吗？.*Claude 想以你的身份使用 Deploybot。.*在你的 3 个项目中/);
+		assert.match(show(ConsentPage, { request: null, message: en.grant_expired, user: null }), /无法使用这个请求.*这个登录请求已过期或已使用过。/);
+		assert.match(show(InvitePage, { view: 'join', projectName: 'Lab', projectId: null, role: 'viewer', message: null }), /要加入 Lab 吗？.*你将以查看者的身份加入。.*加入/);
+		assert.match(show(InvitePage, { view: 'member', projectName: 'Lab', projectId: ID, role: null, message: null }), /你已经是 Lab 的成员。/);
+		assert.match(projects(), /请让组织管理员创建项目。.*查看者（来自组织）/);
+		assert.match(show(PasskeysPage, { status, message: null }), /你的所有通行密钥将于 .* 移除。如果不是你本人操作，请取消。.*通行密钥验证失败（Phone）/);
+		assert.equal(passkeyName(' '), '通行密钥');
+		await i18n.setLocale('zh-TW');
+		assert.match(show(InvitePage, { view: 'invalid', projectName: null, projectId: null, role: null, message: null }), /這個邀請連結無效、已過期或已使用過。.*返回專案清單/);
+		assert.match(projects(), /請讓組織管理員建立專案。.*檢視者（來自組織）/);
+		assert.equal(eventText({ at: AT, action: 'passkey.add', name: '', ok: true }), '已新增通行金鑰');
+		assert.equal(eventText({ at: AT, action: 'passkey.other', name: 'x', ok: true }), 'passkey.other');
+	});
+});
+
+describe('the first visit follows the browser\'s language', () => {
+	const KEY = 'deploybot_locale';
+	async function firstVisit(languages: string[], saved: string | null = null): Promise<string> {
+		const before = [Object.getOwnPropertyDescriptor(globalThis, 'navigator'), Object.getOwnPropertyDescriptor(globalThis, 'localStorage')] as const;
+		const store = new Map(saved ? [[KEY, saved]] : []);
+		Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { languages, language: languages[0] } });
+		Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) } });
+		try {
+			await i18n.start();
+			assert.equal(store.get(KEY) ?? null, saved, 'the browser\'s language is not saved as a choice');
+			return i18n.locale;
+		} finally {
+			for (const [index, name] of (['navigator', 'localStorage'] as const).entries()) {
+				const old = before[index];
+				if (old) Object.defineProperty(globalThis, name, old);
+				else delete (globalThis as Record<string, unknown>)[name];
+			}
+		}
+	}
+
+	test('Chinese by script, English for a language the console does not have', async () => {
+		for (const tag of ['zh-CN', 'zh', 'zh-SG', 'zh-Hans-HK']) assert.equal(await firstVisit([tag]), 'zh-CN', tag);
+		for (const tag of ['zh-TW', 'zh-HK', 'zh-Hant']) assert.equal(await firstVisit([tag]), 'zh-TW', tag);
+		for (const tag of ['en-US', 'en-NZ', 'fr-FR', 'ja']) assert.equal(await firstVisit([tag]), 'en', tag);
+	});
+
+	test('a choice made here wins over the browser', async () => {
+		assert.equal(await firstVisit(['zh-CN'], 'en'), 'en');
+		assert.equal(await firstVisit(['en-US'], 'zh-TW'), 'zh-TW');
 	});
 });

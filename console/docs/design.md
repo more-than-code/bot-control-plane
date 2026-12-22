@@ -267,7 +267,7 @@ src/lib/api.ts               same-origin API client (envelope, 401 → sign-in, 
 src/lib/request-api.ts       apiFetch for shared page code (35s timeout; deploy, rollback and their confirm pass 80s, IMAGE_ACTION_WAIT_MS; a host-file apply passes 620s, the API's 610 s wait plus a margin, HOST_FILE_APPLY_WAIT_MS, on the default dispatcher; Check Docker usage passes 55 s, the API's 50 s wait plus a margin, DOCKER_USAGE_WAIT_MS in src/lib/disk-usage.ts)
 src/lib/account.ts           sign-in, sign-up, verify, forgot and reset calls and loads (/auth routes; https authorize_url only)
 src/lib/actions/session.ts   sign-out client action
-src/lib/i18n.ts              the language (saved in the browser, English first), `t`, `textParts`, `messageText`, `textLang`
+src/lib/i18n.ts              the language (the one chosen here before, else the browser's, else English), `t`, `textParts`, `messageText`, `textLang`
 src/lib/i18n/en/, zh-CN/, zh-TW/  the texts, one file per area; the Chinese ones download when chosen; `zh-TW/kit.ts` is the kit's own text
 static/theme-init.js         theme class before paint
 src/lib/host-view.ts         host tabs, metric series names, service and process columns, chart alignment
@@ -322,14 +322,14 @@ tests/                       node:test, import paths end in .ts
 
 ### Languages
 
-English, Simplified Chinese (`zh-CN`) and Traditional Chinese in Taiwan's words (`zh-TW`), on the kit's `createI18n` (spec `docs/spec-console-i18n.md`; words and Chinese writing rules: `console/docs/i18n-terms.md`). Not every page is moved yet: `TRANSLATED` in `tests/kit-guard.test.ts` lists the folders that are.
+English, Simplified Chinese (`zh-CN`) and Traditional Chinese in Taiwan's words (`zh-TW`), on the kit's `createI18n` (spec `docs/spec-console-i18n.md`; words and Chinese writing rules: `console/docs/i18n-terms.md`). Every page is translated. A first visit follows the browser's language (`detect`): zh-TW, zh-HK and other Traditional tags show Traditional, other Chinese shows Simplified, anything else English. A choice in the language menu is kept in the browser and wins.
 
 - Every text a person reads comes from `t()` in `$lib/i18n`. A helper in `src/lib` that builds a sentence calls `t` and returns the sentence.
 - Call `t()` where the text is shown, or inside a function or `$derived`. Never at a module's top level or in a `load`: that text would not follow the language.
 - A sentence with a value is one key with `{name}`; never glue translated halves. A count uses the `_one` and `_other` keys. A sentence with a link or `<code>` in it uses `textParts`.
 - A failure's message is shown with `<MessageText text={…} />`. The console's own sentences travel in errors and page data in English and are translated there (`OWN_MESSAGES`); the API's text stays English and gets `lang="en"`.
 - Never decide anything from a shown text (`=== 'n/a'`, a label's words): compare the value, and key icons and styles by an id.
-- A pull request that adds or changes an English text changes both Chinese texts in the same one, in the same area file (`src/lib/i18n/en/<area>.ts`, `zh-CN/<area>.ts` and `zh-TW/<area>.ts`; a key starts with its area). The kit's own phrases in Traditional are in `zh-TW/kit.ts`; the kit has the Simplified ones. The kit guard fails on a missing key or English in the markup of a translated folder. It does not read `<script>` or helper modules, so review does.
+- A pull request that adds or changes an English text changes both Chinese texts in the same one, in the same area file (`src/lib/i18n/en/<area>.ts`, `zh-CN/<area>.ts` and `zh-TW/<area>.ts`; a key starts with its area). The kit's own phrases in Traditional are in `zh-TW/kit.ts`; the kit has the Simplified ones. The kit guard fails on a missing key or English in the markup of any page or component. It does not read `<script>` or helper modules, so review does.
 - Not translated: product and tool names, commands, file names, config keys, `<code>`, names people typed, log lines and the changelog.
 
 ### Conventions

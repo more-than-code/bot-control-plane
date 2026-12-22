@@ -3,6 +3,8 @@
 	import { tick, untrack } from 'svelte';
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -49,7 +51,7 @@
 	// A save or decline the API refused for good (used, expired, not found): the form goes, the message stays.
 	const closed = $derived(form != null && 'closed' in form && form.closed === true);
 	// After a save or decline the reload says the request is used; the outcome notice replaces that.
-	const problem = $derived(data.view === 'form' || data.view === 'error' || saved || declined || closed ? null : FILL_TEXT[data.view]);
+	const problem = $derived(data.view === 'form' || data.view === 'error' || saved || declined || closed ? null : t(FILL_TEXT[data.view]));
 	const showForm = $derived(data.view === 'form' && request != null && !saved && !declined && !closed);
 
 	// A generated value opens the show-once dialog once, right after the save.
@@ -88,41 +90,41 @@
 </script>
 
 <svelte:head>
-	<title>Enter a value · Deploybot</title>
+	<title>{t('fill_title')} · Deploybot</title>
 </svelte:head>
 
 <PageHeader
-	title={replacing && request ? `Replace the value of ${request.key}` : 'Enter a value'}
-	subtitle={replacing ? 'An AI agent asked you to replace a secret value. Only you can do it.' : 'An AI agent asked for an env value. Only you can fill it.'}
+	title={replacing && request ? t('fill_title_replace', { key: request.key }) : t('fill_title')}
+	subtitle={t(replacing ? 'fill_about_replace' : 'fill_about')}
 />
 <div id="fill-result" tabindex="-1" class="grid gap-2 outline-none">
 	{#if message}
-		<Notice tone="error">{message}</Notice>
+		<Notice tone="error"><MessageText text={message} /></Notice>
 	{/if}
 	{#if problem}
 		<Notice tone="info">{problem}</Notice>
 	{/if}
 	{#if saved}
-		<Notice tone="success">{FILL_TEXT.saved}</Notice>
+		<Notice tone="success">{t(FILL_TEXT.saved)}</Notice>
 	{:else if declined}
-		<Notice tone="info">{FILL_TEXT.declined}</Notice>
+		<Notice tone="info">{t(FILL_TEXT.declined)}</Notice>
 	{/if}
 </div>
 
 {#if request && data.view === 'form' && !closed}
 	<dl class="mt-4 grid max-w-xl grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-		<dt class="text-muted-foreground">Project</dt>
+		<dt class="text-muted-foreground">{t('common_project')}</dt>
 		<dd class="break-words">{request.project_name}</dd>
-		<dt class="text-muted-foreground">{subject?.label}</dt>
+		<dt class="text-muted-foreground">{subject ? t(subject.label) : ''}</dt>
 		<dd class="font-mono break-all" data-fill-subject>{subject?.name}</dd>
-		<dt class="text-muted-foreground">Key</dt>
+		<dt class="text-muted-foreground">{t('editor_key')}</dt>
 		<dd class="font-mono break-all">{request.key}</dd>
-		<dt class="text-muted-foreground">Expires</dt>
+		<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 		<dd><LocalTime iso={request.expires_at} /></dd>
 	</dl>
 	{#if request.reason !== ''}
 		<section class="mt-4 max-w-xl" aria-labelledby="fill-reason-label">
-			<h2 id="fill-reason-label" class="text-sm font-medium">Note from the agent</h2>
+			<h2 id="fill-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
 			<!-- Plain text: Svelte escapes it, and it is never a link. -->
 			<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
 		</section>
@@ -131,12 +133,12 @@
 
 {#if showForm && request}
 	<form method="POST" action="?/save" class="mt-6 grid max-w-xl gap-4" use:enhance>
-		<p class="text-muted-foreground text-sm">{FILL_TEXT.safety}</p>
+		<p class="text-muted-foreground text-sm">{t(FILL_TEXT.safety)}</p>
 		{#if asked}
-			<p class="text-sm" data-generate-asked>{FILL_TEXT.generateAsked}</p>
+			<p class="text-sm" data-generate-asked>{t(FILL_TEXT.generateAsked)}</p>
 		{/if}
 		{#if replacing}
-			<p class="text-sm font-medium" data-replace-note>{FILL_TEXT.replaceNote}</p>
+			<p class="text-sm font-medium" data-replace-note>{t(FILL_TEXT.replaceNote)}</p>
 		{/if}
 		<Input type="hidden" name="source" value={source} />
 		<ValueSourceFields
@@ -145,7 +147,7 @@
 			{kind}
 			{onSource}
 			onKind={(next) => (kind = next)}
-			typeLabel="Type or paste"
+			typeLabel={t('fill_type_or_paste')}
 			kindAdvanced={asked != null}
 			passwordLength={askedLength}
 		/>
@@ -156,7 +158,7 @@
 			{/if}
 		{:else}
 			<div class="grid gap-1.5">
-				<Label for="fill-value">New value for {request.key}</Label>
+				<Label for="fill-value">{t('envset_new_value', { key: request.key })}</Label>
 				<div class="flex min-w-0 items-center gap-2">
 					<Input
 						id="fill-value"
@@ -177,28 +179,28 @@
 						type="button"
 						variant="outline"
 						size="icon"
-						aria-label="Show value"
+						aria-label={t('fill_show_value')}
 						aria-pressed={shown}
 						onclick={() => (shown = !shown)}
 					>
 						{#if shown}<EyeOff />{:else}<Eye />{/if}
 					</Button>
 				</div>
-				<p id="fill-value-hint" class="text-muted-foreground text-sm">{FILL_TEXT.lineBreakHint}</p>
+				<p id="fill-value-hint" class="text-muted-foreground text-sm">{t(FILL_TEXT.lineBreakHint)}</p>
 				{#if lineBreak}
-					<div id="fill-value-error"><Notice tone="error">{FILL_TEXT.lineBreak}</Notice></div>
+					<div id="fill-value-error"><Notice tone="error">{t(FILL_TEXT.lineBreak)}</Notice></div>
 				{/if}
 			</div>
 		{/if}
 		<div class="flex flex-wrap gap-2">
-			<Button type="submit">{replacing ? 'Replace value' : 'Save'}</Button>
+			<Button type="submit">{t(replacing ? 'fill_replace_button' : 'common_save')}</Button>
 			<!-- Submits the empty decline form below, so a typed value is never posted with a decline. -->
-			<Button type="submit" variant="outline" form="fill-decline">Decline</Button>
+			<Button type="submit" variant="outline" form="fill-decline">{t('req_decline')}</Button>
 		</div>
 	</form>
 	<form id="fill-decline" method="POST" action="?/decline" use:enhance></form>
 {/if}
 
 {#if request && generated}
-	<EnvRevealDialog setName={request.set} {revealKey} action="?/reveal" onClose={afterReveal} note={FILL_TEXT.copyOnce} />
+	<EnvRevealDialog setName={request.set} {revealKey} action="?/reveal" onClose={afterReveal} note={t(FILL_TEXT.copyOnce)} />
 {/if}

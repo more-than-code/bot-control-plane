@@ -116,7 +116,8 @@
 			if (unsupported) return settle(at, { status: 'failed', message: unsupported });
 			if (status.passkeys.length > 0) return void toCheck(at);
 			settle(at, { status: 'add', prepared: null });
-			const prepared = await prepareAdd('Passkey');
+			// An empty name becomes "Passkey" in the page's language.
+			const prepared = await prepareAdd('');
 			settle(at, { status: 'add', prepared });
 		} catch (err) {
 			settle(at, { status: 'failed', message: failureMessage(err) });
@@ -149,7 +150,7 @@
 				result = await runCheck(prepared);
 				if (!result.ok) settle(at, { status: 'check', prepared: result.code === undefined ? prepared : null });
 			} else {
-				const prepared = preparedFresh(current.prepared) && current.prepared ? current.prepared : await prepareAdd('Passkey');
+				const prepared = preparedFresh(current.prepared) && current.prepared ? current.prepared : await prepareAdd('');
 				step = { status: 'busy', text: t('envset_show_waiting') };
 				result = await runAdd(prepared);
 				if (!result.ok) settle(at, { status: 'add', prepared: result.code === undefined ? prepared : null });

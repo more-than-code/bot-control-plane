@@ -107,6 +107,11 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | record (in DNS) | 记录 | 記錄 |
 | retention (of metrics) | 保留 | 保留 |
 | slug | slug | slug |
+| request (an agent's, for a value, a file or a setup) | 请求 | 請求 |
+| decline (a request) | 拒绝 | 拒絕 |
+| step (of a setup) | 步骤 | 步驟 |
+| wildcard | 通配符 | 萬用字元 |
+| console session | 控制台会话 | 主控台工作階段 |
 
 | State | Simplified | Traditional |
 |---|---|---|
@@ -141,7 +146,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 
 ## Not translated
 
-- Product and tool names: Deploybot, bot-agent, GitHub, Google, Docker, systemd, MCP, API. The host's agent is "agent".
+- Product and tool names: Deploybot, bot-agent, GitHub, Google, Docker, systemd, MCP, API. The host's agent is "agent"; a person's assistant is always "AI agent".
 - Commands, file names and config keys (`runner.toml`, `agent_upgrade`), and anything in `<code>`.
 - What a person typed (host, project and entry names), log lines, the changelog on What's new, and the API's own messages.
 

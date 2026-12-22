@@ -562,7 +562,7 @@ describe('project invite links', { concurrency: false }, () => {
 		);
 		assert.equal(data.view, 'member');
 		const html = render(InvitePage, { props: { data, form: null } as never }).body;
-		assert.match(html, /You're already a member of <a[^>]*>Lab &lt;ops><\/a>\./);
+		assert.match(html.replace(/<!--.*?-->/g, ''), /You're already a member of <a[^>]*>Lab &lt;ops><\/a>\./);
 		assert.match(html, new RegExp(`href="/projects/${PROJECT.id}"`));
 		assert.equal(html.includes('<ops>'), false);
 		assert.equal(html.includes('>Join<'), false);

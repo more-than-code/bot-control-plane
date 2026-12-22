@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { tick } from 'svelte';
+	import MessageText from '$lib/components/MessageText.svelte';
+	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -50,7 +52,7 @@
 	// The file exists by now: the request stays pending, so only Decline is left.
 	const exists = $derived(form != null && 'exists' in form && form.exists === true);
 	// After a save or decline the reload says the request is used; the outcome notice replaces that.
-	const problem = $derived(data.view === 'form' || data.view === 'error' || saved || declined || closed ? null : FILE_FILL_TEXT[data.view]);
+	const problem = $derived(data.view === 'form' || data.view === 'error' || saved || declined || closed ? null : t(FILE_FILL_TEXT[data.view]));
 	const canDecline = $derived(data.view === 'form' && request != null && !saved && !declined && !closed);
 	const showForm = $derived(canDecline && !exists);
 
@@ -92,40 +94,40 @@
 </script>
 
 <svelte:head>
-	<title>Add a file · Deploybot</title>
+	<title>{t('filereq_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title="Add a file" subtitle="An AI agent asked for a project file. Only you can add it." />
+<PageHeader title={t('filereq_title')} subtitle={t('filereq_about')} />
 <div id="fill-result" tabindex="-1" class="grid gap-2 outline-none">
 	{#if message}
 		<div id="fill-error">
-			<Notice tone="error">{message}</Notice>
+			<Notice tone="error"><MessageText text={message} /></Notice>
 		</div>
 	{/if}
 	{#if problem}
 		<Notice tone="info">{problem}</Notice>
 	{/if}
 	{#if saved}
-		<Notice tone="success">{FILE_FILL_TEXT.saved}</Notice>
+		<Notice tone="success">{t(FILE_FILL_TEXT.saved)}</Notice>
 	{:else if declined}
-		<Notice tone="info">{FILE_FILL_TEXT.declined}</Notice>
+		<Notice tone="info">{t(FILE_FILL_TEXT.declined)}</Notice>
 	{/if}
 </div>
 
 {#if request && data.view === 'form' && !closed}
 	<dl class="mt-4 grid max-w-xl grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-		<dt class="text-muted-foreground">Project</dt>
+		<dt class="text-muted-foreground">{t('common_project')}</dt>
 		<dd class="break-words">{request.project_name}</dd>
-		<dt class="text-muted-foreground">File</dt>
+		<dt class="text-muted-foreground">{t('req_type_file')}</dt>
 		<dd class="font-mono break-all">{request.name}</dd>
-		<dt class="text-muted-foreground">Kind</dt>
-		<dd>{request.secret ? 'Secret (stored encrypted)' : 'Plain'}</dd>
-		<dt class="text-muted-foreground">Expires</dt>
+		<dt class="text-muted-foreground">{t('value_kind')}</dt>
+		<dd>{t(request.secret ? 'filereq_secret_stored' : 'envset_plain')}</dd>
+		<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 		<dd><LocalTime iso={request.expires_at} /></dd>
 	</dl>
 	{#if request.reason !== ''}
 		<section class="mt-4 max-w-xl" aria-labelledby="fill-reason-label">
-			<h2 id="fill-reason-label" class="text-sm font-medium">Note from the agent</h2>
+			<h2 id="fill-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
 			<!-- Plain text: Svelte escapes it, and it is never a link. -->
 			<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
 		</section>
@@ -134,9 +136,9 @@
 
 {#if showForm && request}
 	<form method="POST" action="?/save" class="mt-6 grid max-w-xl gap-4" use:enhance={once}>
-		<p class="text-muted-foreground text-sm">{FILE_FILL_TEXT.safety}</p>
+		<p class="text-muted-foreground text-sm">{t(FILE_FILL_TEXT.safety)}</p>
 		<div class="grid gap-1.5">
-			<Label for="fill-content">Content of {request.name}</Label>
+			<Label for="fill-content">{t('filereq_content', { name: request.name })}</Label>
 			{#if pick.picked}
 				<!-- The picked file, read-only. It is posted byte-exact as content_b64, not as this value. -->
 				<Textarea id="fill-content" value={pick.picked.text} readonly rows={10} spellcheck="false" class="field-sizing-fixed font-mono" />
@@ -156,7 +158,7 @@
 			{/if}
 		</div>
 		<div class="grid gap-1.5">
-			<Label for="fill-pick">Or choose a text file (up to 64 KiB)</Label>
+			<Label for="fill-pick">{t('filereq_pick')}</Label>
 			<Input
 				id="fill-pick"
 				type="file"
@@ -166,15 +168,15 @@
 				onchange={pickFile}
 			/>
 			<!-- Announces the picked file; empty (and hidden) in paste mode. -->
-			<p role="status" class="text-muted-foreground text-sm break-all empty:hidden">{#if pick.picked}Using {pick.picked.name}, stored exactly as it is on disk.{/if}</p>
+			<p role="status" class="text-muted-foreground text-sm break-all empty:hidden">{#if pick.picked}{t('filereq_using', { name: pick.picked.name })}{/if}</p>
 			{#if pick.picked}
 				<div>
-					<Button type="button" variant="outline" size="sm" onclick={clearPicked}>Clear file</Button>
+					<Button type="button" variant="outline" size="sm" onclick={clearPicked}>{t('filereq_clear')}</Button>
 				</div>
 			{/if}
 			{#if pick.error}
 				<div id="fill-pick-error">
-					<Notice tone="error">{pick.error}</Notice>
+					<Notice tone="error">{t(pick.error)}</Notice>
 				</div>
 			{/if}
 		</div>
@@ -187,21 +189,21 @@
 				aria-describedby={request.secret ? 'fill-secret-note' : undefined}
 				onCheckedChange={(value) => (ticked = value === true)}
 			/>
-			Secret
+			{t('envset_secret')}
 		</Label>
 		{#if request.secret}
-			<p id="fill-secret-note" class="text-muted-foreground text-sm">The agent asked for a secret file. A secret file cannot be made plain.</p>
+			<p id="fill-secret-note" class="text-muted-foreground text-sm">{t('filereq_secret_note')}</p>
 		{/if}
 		<div class="flex flex-wrap gap-2">
-			<Button type="submit" disabled={submitting}>Save</Button>
+			<Button type="submit" disabled={submitting}>{t('common_save')}</Button>
 			<!-- Submits the empty decline form below, so content is never posted with a decline. -->
-			<Button type="submit" variant="outline" form="fill-decline" disabled={submitting}>Decline</Button>
+			<Button type="submit" variant="outline" form="fill-decline" disabled={submitting}>{t('req_decline')}</Button>
 		</div>
 	</form>
 {:else if canDecline && exists}
 	<!-- The file exists by now and the request is still pending: the person can still close it. -->
 	<div class="mt-6">
-		<Button type="submit" variant="outline" form="fill-decline" disabled={submitting}>Decline</Button>
+		<Button type="submit" variant="outline" form="fill-decline" disabled={submitting}>{t('req_decline')}</Button>
 	</div>
 {/if}
 {#if canDecline}
