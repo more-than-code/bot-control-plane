@@ -20,6 +20,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | container | 容器 | 容器 |
 | image | 镜像 | 映像檔 |
 | program | 程序 | 程式 |
+| command | 命令 | 指令 |
 | job | 任务 | 任務 |
 | process | 进程 | 處理程序 |
 | deploy | 部署 | 部署 |

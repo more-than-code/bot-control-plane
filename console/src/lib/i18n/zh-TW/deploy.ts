@@ -53,7 +53,7 @@ export default {
 	deploy_flight_restart: '正在重新啟動…',
 	deploy_flight_rollback: '正在還原…',
 	deploy_progress: '提取映像檔，啟動容器。',
-	deploy_progress_health: '提取映像檔，啟動容器，然後等待它恢復正常（最多 {minutes} 分鐘）。',
+	deploy_progress_health: '提取映像檔，啟動容器，然後等待健康檢查通過（最多 {minutes} 分鐘）。',
 
 	block_row: '{host}：{reason}',
 	block_open_policy: '開啟 {host} 的政策分頁',

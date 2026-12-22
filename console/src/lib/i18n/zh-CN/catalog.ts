@@ -111,7 +111,7 @@ export default {
 	copy_many_restarts_other: '至今已重启 {count} 次',
 	copy_checks_unread: '无法读取健康检查。',
 	copy_rename_title: '重命名服务',
-	copy_rename_help: '只更改 Deploybot 显示的名称。容器、单元或目录条目保留自己的名称。清空可恢复默认名称。',
+	copy_rename_help: '只更改 Deploybot 显示的名称。容器、单元或目录条目保留自己的名称。清除可恢复默认名称。',
 	copy_bad_service: '该服务无效。',
 	copy_bad_name: '请输入显示名称（1–64 个字符）。',
 	copy_docker_runs: 'Docker 运行（来自目录条目）：{command} {timings}',

@@ -11,6 +11,7 @@ import {
 	HOST_SERVICE_COLUMNS,
 	HOST_SERVICE_SORT,
 	hostKindText,
+	hostServiceControls,
 	hostServiceFilter,
 	hostServiceHref,
 	hostServiceMenu,
@@ -20,6 +21,7 @@ import {
 	sortHostServices,
 	type HostServiceRow
 } from '../src/lib/host-services.ts';
+import { i18n } from '../src/lib/i18n.ts';
 import type { ServiceEntryRef } from '../src/lib/service-actions.ts';
 import { catalogActionUrl } from '../src/lib/url.ts';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
@@ -246,7 +248,27 @@ describe('the Services tab load', { concurrency: false }, () => {
 			[owned(1, PROJECT, 'api', { kind: 'systemd' }), owned(2, SHOP, 'api', { kind: 'systemd' })],
 			{ [PROJECT.id]: [programCatalogEntry('api', ALL, id(50))], [SHOP.id]: [programCatalogEntry('api', ALL, id(50))] }
 		);
-		assert.deepEqual(data.services?.rows.map((item) => item.runBlock != null), [true, false]);
+		assert.deepEqual(data.services?.rows.map((item) => item.runBlock), ['block_project', null]);
+	});
+
+	test("a blocked Start's reason follows a change of language on the same page data", async () => {
+		const blocked = row({ kind: 'systemd', entry: ref(ALL, 'program', 'api'), runBlock: 'block_project' });
+		const reason = () => {
+			const controls = hostServiceControls(blocked, { state: 'stopped', restarts: null });
+			return controls != null && controls !== 'checking' ? controls.blockedReason : null;
+		};
+		const english = reason();
+		assert.match(english ?? '', /[A-Za-z]/);
+		try {
+			await i18n.setLocale('zh-CN');
+			assert.match(reason() ?? '', /\p{Script=Han}/u);
+			assert.match(hostServiceState(row(), { state: 'unknown', restarts: null }).detail, /\p{Script=Han}。$/u);
+			await i18n.setLocale('zh-TW');
+			assert.match(reason() ?? '', /\p{Script=Han}/u);
+		} finally {
+			await i18n.setLocale('en');
+		}
+		assert.equal(reason(), english);
 	});
 
 	test('a catalog that cannot be read keeps the rows, with a note', async () => {
