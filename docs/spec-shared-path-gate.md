@@ -39,7 +39,7 @@ One pull request per repo. Every use of the action is pinned to:
    ```bash
    git fetch origin dev && git merge origin/dev
    pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
-   gates=$(mktemp -d)/path-gates.mjs
+   gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs
    curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
    node "$gates" run
    ```

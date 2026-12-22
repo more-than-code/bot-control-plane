@@ -48,12 +48,12 @@ Run the gates as a non-root user, with Node on `PATH` and, for `db`, both `DEPLO
 ```bash
 git fetch origin dev && git merge origin/dev
 pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
-gates=$(mktemp -d)/path-gates.mjs
+gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
 node "$gates" run
 ```
 
-This takes the kit's file at the commit `checks.yml` pins. `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the checks with the map on `origin/dev`, runs each one's `commands` and stops at the first failure. When the branch changes a command, it prints both versions and runs nothing: read the difference, then add `--accept-commands`.
+This takes the kit's file at the commit `checks.yml` pins. `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the checks with the map on `origin/dev`, runs each one's `commands` and stops at the first failure. When the branch changes a command, it prints both versions and runs nothing: read the difference, then add `--accept-commands`. A run that ends without the result table did not pass, whatever its exit code: v0.3.0 does nothing and exits 0 when the file's path goes through a symlink, hence `pwd -P`.
 
 Path map (`.github/path-gates.json`), checks: `go` (gofmt, build, vet, test), `db` (the full suite against the test database, the db package twice more), `console` (`pnpm check`, `pnpm test`). Group `docs` (docs, specs, READMEs, skills, Skill Forge files) skips all three; `api` skips `console`; `mcp-cli` (`mcp/`, `cmd/`) skips `db` and `console`; `console` skips `go` and `db`; `all` (workflows, scripts, build, `go.mod`, `CHANGELOG.md`, console manifests, `api/internal/api/problems.go`) skips nothing. A check is skipped only when every changed file is in a group that may skip it; a file in no group, or an empty diff, runs every check. Every tracked file must be in a group (the coverage check): place a new folder in the group whose checks read it. `scripts/path-map.test.mjs`, run by `go`, proves that no file the db or console tests read skips them. Release gates always run everything.
 
