@@ -109,6 +109,7 @@ describe('Disk usage card', () => {
 		const html = render(DiskUsageCard, { props: { disks, canCheck: true, usage } }).body;
 		assert.match(html, /action="\?tab=overview&amp;range=6h&amp;\/dockerUsage"/);
 		assert.match(html, /Check Docker usage/);
+		assert.ok(html.indexOf('Check Docker usage') < html.indexOf('>/<'), 'the button is above the mounts');
 		for (const word of ['Images', 'Containers', 'Volumes', 'Build cache', 'Reclaimable', 'ghcr.io/o/app:1.2', '0123456789ab', 'pgdata', 'deploybot-api']) {
 			assert.ok(html.includes(word), word);
 		}

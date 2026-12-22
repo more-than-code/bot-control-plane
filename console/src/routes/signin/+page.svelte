@@ -1,34 +1,32 @@
 <script lang="ts">
-	import { enhance } from '$lib/forms';
-	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { invalidateAll } from '$app/navigation';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import { Button } from '@more-than-code/product-kit-web/button';
-	import { Input } from '@more-than-code/product-kit-web/input';
-	import { LanguageSwitch } from '@more-than-code/product-kit-web/i18n';
-	import MessageText from '$lib/components/MessageText.svelte';
-	import { i18n, t, textParts } from '$lib/i18n';
-	import { SITE_URL } from '$lib/site-url';
+	import { SignInCard } from '@more-than-code/product-kit-web/sign-in';
+	import { ErrorState } from '@more-than-code/product-kit-web/state';
+	import { googleLocation, resendVerification, signIn, withNext } from '$lib/account';
+	import AccountFooter from '$lib/components/AccountFooter.svelte';
+	import { t } from '$lib/i18n';
 
-	let { data, form } = $props();
-	const next = $derived(form?.next ?? data.next);
-	// Same link style as the app-shell footer.
-	const legalLink =
-		'rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+	let { data } = $props();
 </script>
 
 <svelte:head>
 	<title>{t('auth_sign_in')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('auth_sign_in')} />
-{#if form?.message}
-	<Notice tone="error"><MessageText text={form.message} /></Notice>
+{#if data.methods}
+	<SignInCard
+		methods={data.methods}
+		ongoogle={async () => location.assign(await googleLocation(data.next))}
+		onsubmit={async (values) => location.assign(await signIn(values, data.next))}
+		onresend={resendVerification}
+		signUpHref={withNext('/signup', data.next)}
+		forgotHref={withNext('/forgot', data.next)}
+	>
+		{#snippet footer()}<AccountFooter legal />{/snippet}
+	</SignInCard>
+{:else}
+	<PageHeader title={t('auth_sign_in')} />
+	<ErrorState message={t('auth_unavailable')} onretry={invalidateAll} />
+	<AccountFooter />
 {/if}
-<form method="POST" class="mt-4" use:enhance>
-	<Input type="hidden" name="next" value={next} />
-	<Button type="submit">{t('auth_sign_in_google')}</Button>
-</form>
-<p class="text-muted-foreground mt-4 text-sm">
-	{#each textParts('auth_legal') as part, index (index)}{#if part.name === 'terms'}<a class={legalLink} href="{SITE_URL}/terms">{t('auth_terms')}</a>{:else if part.name}<a class={legalLink} href="{SITE_URL}/privacy">{t('auth_privacy')}</a>{:else}{part.text}{/if}{/each}
-</p>
-<div class="mt-4"><LanguageSwitch {i18n} /></div>

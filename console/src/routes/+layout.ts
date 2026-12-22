@@ -24,14 +24,16 @@ export type ShellData = {
 	agentServerUrl?: string | null;
 };
 
-/** Pages that show without a session. */
+/** Pages that show without a session: sign-in and the email account pages. */
+const PUBLIC_PAGES = new Set(['/signin', '/signup', '/verify', '/forgot', '/reset']);
+
 export function isPublicPage(pathname: string): boolean {
-	return pathname === '/signin';
+	return PUBLIC_PAGES.has(pathname);
 }
 
 /**
  * The shell's data from the session's `/v1/me` (spec-console-embedded §9 PR 7b): the user, and the header's
- * Org ▾ / Project ▾ (spec-header-org-project-bell §3.1). Signed out, every page but sign-in goes to sign-in and back.
+ * Org ▾ / Project ▾ (spec-header-org-project-bell §3.1). Signed out, every page but the public ones goes to sign-in and back.
  * The path is read untracked, so a navigation does not read `/v1/me` again; `invalidateAll` does.
  */
 export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {

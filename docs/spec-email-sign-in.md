@@ -33,7 +33,7 @@ Deploybot's own sessions (`app.sessions`, the HttpOnly cookie, 7 days) stay as t
 | D3 | Anyone may register, as anyone with a Google account may today. An account that has not confirmed its link cannot sign in, has no organization, and cannot be added to a project by email. Its personal organization is created when the link is confirmed. | Joe (approved 2026-12-22) |
 | D4 | Email sign-in is on only when the server has mail settings. A self-hosted server without them shows Google only, as today. Google settings become optional: a server needs at least one of the two, so a server in mainland China can run with email only. | Joe (approved 2026-12-22) |
 | D5 | A password reset signs the person out everywhere: console sessions, MCP sessions and grants, CLI sessions, and every approval still in flight ("Reset" below). Passkeys stay, and a pending 24-hour passkey removal stays (v1.81). The bell shows "Password was reset" for 7 days in the next session, and an audit row is written. | Joe (approved 2026-12-22) |
-| D6 | The mail is written in English and Simplified Chinese in one message (Chinese-language text is also reported to pass QQ's filters better). The pages are English until the kit's translation support (Product Kit DD `134z`) reaches the console. | this spec |
+| D6 | The mail is written in English and Simplified Chinese in one message (Chinese-language text is also reported to pass QQ's filters better). The pages are in the console's three languages (`docs/spec-console-i18n.md`): the cards' text is the kit's, its Traditional Chinese is in `console/src/lib/i18n/zh-TW/kit.ts`. | this spec |
 | D7 | Not in this version: change of address, change of password while signed in (reset covers it), sign-in by mailed code, an SMTP sender, an operator switch to close registration. Each can be added when someone needs it. | this spec |
 | D8 | The person chooses their password once, on the page the mailed link opens. Sign-up asks only for a name and an address, so a stranger who registers someone's address never has a password on the account. | review finding 1, Joe (2026-12-22, "Once, after opening the email") |
 
@@ -100,7 +100,7 @@ Audit: `account.verified` (account created), `account.password_reset`, `account.
 
 Pages, all without the app frame's signed-in parts: `/signin` gains an email and password form beside "Sign in with Google" (each shown only when `GET /auth/methods` says so), with links to `/signup` and `/forgot`; `/signup` (name and address only); `/verify` (reads the token, shows the address, asks for a new password, and posts both); `/forgot`; `/reset` (shows the address from inspect, takes the new password). The mailed links carry the token in the URL fragment (`/verify#…`, `/reset#…`), so it reaches no server log or referrer.
 
-The form pieces come from the kit (item below), not from a Deploybot copy. `next` works as it does for Google sign-in (`safeNext`), so a person sent to `/signin` from the MCP consent page or the `deploybot login` page returns there after either method. No page loads anything from a Google host; a test checks the built sign-in pages for that.
+The pages are the kit's cards (`sign-in`, product-kit `web/v0.36.0`), not a Deploybot copy. `next` works as it does for Google sign-in (`safeNext`), so a person sent to `/signin` from the MCP consent page or the `deploybot login` page returns there after either method. No page loads anything from a Google host; a test checks the built sign-in pages for that.
 
 ## MCP and the CLI
 

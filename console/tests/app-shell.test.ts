@@ -10,6 +10,7 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import RootLayout from '../src/routes/+layout.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
+import SignupPage from '../src/routes/signup/+page.svelte';
 import { SITE_URL } from '../src/lib/site-url.ts';
 import { load as layoutLoad } from '../src/routes/+layout.ts';
 import { load as rootLoad } from '../src/routes/+page.ts';
@@ -46,7 +47,7 @@ describe('app shell without the public site', () => {
 		}
 	});
 
-	test('signed out, every page but sign-in goes to /signin and back after one /v1/me read; / goes to /projects', async () => {
+	test('signed out, every page but sign-in and the email account pages goes to /signin and back after one /v1/me read; / goes to /projects', async () => {
 		for (const path of ['/about', '/privacy', '/not-found', '/projects', '/account/apps', '/hosts/x']) {
 			const calls = installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
 			await assert.rejects(Promise.resolve(runLayoutLoad(layoutLoad as never, `http://pi.local${path}`)), (err: unknown) => {
@@ -58,8 +59,10 @@ describe('app shell without the public site', () => {
 			assert.deepEqual(calls.map((call) => call.url.pathname), ['/v1/me'], path);
 		}
 		installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
-		const signin = (await runLayoutLoad(layoutLoad as never, 'http://pi.local/signin?next=/projects')) as { user: unknown };
-		assert.equal(signin.user, null);
+		for (const path of ['/signin?next=/projects', '/signup', '/verify', '/forgot', '/reset']) {
+			const page = (await runLayoutLoad(layoutLoad as never, `http://pi.local${path}`)) as { user: unknown };
+			assert.equal(page.user, null, path);
+		}
 		assert.throws(() => (rootLoad as (event: never) => unknown)({} as never), (err: unknown) => isRedirect(err) && err.location === '/projects');
 	});
 
@@ -120,10 +123,11 @@ describe('app shell without the public site', () => {
 		setRouteId('/projects');
 		const app = render(RootLayout, { props: { children, data: LAYOUT } }).body;
 		assert.deepEqual(hrefs(app.slice(app.indexOf('</main>'))), legal);
-		for (const form of [null, { message: 'Sign-in failed.', next: '/projects' }]) {
-			const signin = render(SigninPage, { props: { data: { ...LAYOUT, next: '/projects' }, form } }).body;
-			assert.ok(text(signin).includes('By continuing you agree to the Terms of Service and acknowledge the Privacy Policy.'));
-			for (const href of legal) assert.ok(hrefs(signin).includes(href), href);
+		const data = { ...LAYOUT, next: '/projects', methods: { google: true, email: true } };
+		for (const page of [SigninPage, SignupPage]) {
+			const html = render(page, { props: { data } }).body;
+			assert.ok(text(html).includes('By continuing you agree to the Terms of Service and acknowledge the Privacy Policy.'));
+			for (const href of legal) assert.ok(hrefs(html).includes(href), href);
 		}
 	});
 });
