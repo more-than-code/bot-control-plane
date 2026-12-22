@@ -5,6 +5,7 @@ import { isCatalogName, isIdempotencyKey } from '$lib/catalog';
 import { ASSIGNMENTS_MAX, cleanDomainName, cleanDomainPattern, isDomainPattern, routesFromField, type DomainPlan } from '$lib/edge-routes';
 import { isConfirmationId } from '$lib/image-spec';
 import { ApiError, apiFetch } from '$lib/request-api';
+import { t } from '$lib/i18n';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
@@ -197,7 +198,7 @@ export async function catalogRoutes(event: RequestEvent) {
 	requireUser(event);
 	const id = uuidParam(event.params);
 	const entry = formText(await event.request.formData(), 'entry');
-	if (!isCatalogName(entry)) return routesFailure(event, 400, 'That entry is not valid.');
+	if (!isCatalogName(entry)) return routesFailure(event, 400, t('route_bad_entry'));
 	try {
 		const list = parseRouteList(await apiFetch(event, `/v1/projects/${id}/catalog/${entry}/routes`));
 		if (!list) return routesFailure(event, 502, UNEXPECTED);
@@ -215,8 +216,8 @@ export async function catalogRoutesSave(event: RequestEvent) {
 	const form = await event.request.formData();
 	const entry = formText(form, 'entry');
 	const key = formText(form, 'idempotency_key');
-	if (!isCatalogName(entry)) return routesFailure(event, 400, 'That entry is not valid.');
-	if (!isIdempotencyKey(key)) return routesFailure(event, 400, 'The idempotency key is not valid.');
+	if (!isCatalogName(entry)) return routesFailure(event, 400, t('route_bad_entry'));
+	if (!isIdempotencyKey(key)) return routesFailure(event, 400, t('catalog_bad_key'));
 	const built = routesFromField(formText(form, 'routes'));
 	if (!built.ok) return routesFailure(event, 400, built.message);
 	try {
@@ -243,7 +244,7 @@ export async function catalogRoutesConfirm(event: RequestEvent) {
 	const confirmationId = formText(form, 'confirmation_id');
 	const key = formText(form, 'idempotency_key');
 	if (!isCatalogName(entry) || !isConfirmationId(confirmationId) || !isIdempotencyKey(key)) {
-		return routesFailure(event, 400, 'That confirmation is not valid.');
+		return routesFailure(event, 400, t('deploy_bad_confirmation'));
 	}
 	try {
 		await apiFetch(event, `/v1/confirmations/${confirmationId}`, { method: 'POST', body: JSON.stringify({ idempotency_key: key }) });

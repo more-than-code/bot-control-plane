@@ -1,5 +1,6 @@
 import { error, fail, isHttpError, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import { ApiError, apiFetch } from '$lib/request-api';
+import { t } from '$lib/i18n';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
@@ -8,7 +9,6 @@ import { confirmCode, ghcrRepository, parseImageVersions, versionsReasonText, ty
 
 /** Image versions (api-v1 v1.45): the dialog's list and the guarded delete. The browser never calls the API. */
 
-const UNEXPECTED = 'The API returned an unexpected response.';
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 function projectIdOf(params: { id?: string }): string {
@@ -20,14 +20,14 @@ function projectIdOf(params: { id?: string }): string {
 function versionsError(err: unknown): { status: number; message: string } {
 	if (!(err instanceof ApiError)) {
 		console.error('bot api request failed');
-		return { status: 503, message: 'The API is unavailable.' };
+		return { status: 503, message: t('api_unavailable') };
 	}
 	const status = err.status >= 400 && err.status <= 599 ? err.status : 503;
 	if (err.code === 'registry_unavailable') {
 		const reason = err.payload != null && typeof err.payload === 'object' ? (err.payload as Record<string, unknown>).reason : undefined;
 		return { status, message: versionsReasonText(reason) };
 	}
-	if (err.status === 404 && err.code !== 'not_found') return { status, message: 'This API does not list image versions yet.' };
+	if (err.status === 404 && err.code !== 'not_found') return { status, message: t('version_old_api') };
 	return { status, message: err.msg };
 }
 
@@ -37,10 +37,10 @@ export async function catalogImageVersions(event: RequestEvent) {
 	const id = projectIdOf(event.params);
 	const image = ghcrRepository(formText(await event.request.formData(), 'image'));
 	const answer = (list: ImageVersionsList | null, message: string | null) => present(event, { scope: 'catalog' as const, imageVersions: { list, message } });
-	if (image == null) return fail(400, answer(null, 'Image versions are only listed for ghcr.io images.'));
+	if (image == null) return fail(400, answer(null, t('version_ghcr_only')));
 	try {
 		const list = parseImageVersions(await apiFetch(event, `/v1/projects/${id}/image-versions?image=${encodeURIComponent(image)}`));
-		if (!list) return fail(502, answer(null, UNEXPECTED));
+		if (!list) return fail(502, answer(null, t('api_unexpected')));
 		return answer(list, null);
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
@@ -60,8 +60,8 @@ export async function catalogImageVersionDelete(event: RequestEvent) {
 	const confirm = formText(form, 'confirm').trim();
 	const answer = (message: string | null, deleted: string | null = null) =>
 		present(event, { scope: 'catalog' as const, imageVersionDelete: { message, deleted } });
-	if (image == null || !/^[1-9][0-9]{0,15}$/.test(versionId) || !DIGEST.test(digest)) return fail(400, answer('Choose a version to delete.'));
-	if (confirm.toLowerCase() !== confirmCode(digest)) return fail(400, answer('Type the first 12 characters of the digest to confirm.'));
+	if (image == null || !/^[1-9][0-9]{0,15}$/.test(versionId) || !DIGEST.test(digest)) return fail(400, answer(t('version_pick')));
+	if (confirm.toLowerCase() !== confirmCode(digest)) return fail(400, answer(t('version_type_code')));
 	try {
 		await apiFetch(event, `/v1/projects/${id}/image-versions/${versionId}?image=${encodeURIComponent(image)}`, {
 			method: 'DELETE',

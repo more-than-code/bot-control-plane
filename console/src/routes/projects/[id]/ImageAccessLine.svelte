@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Plug from '@lucide/svelte/icons/plug';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { t } from '$lib/i18n';
 	import { accessLineText, type AccessLineState } from '$lib/settings-auto';
 
 	/**
@@ -30,17 +31,17 @@
 	{#if line.github}
 		<!-- api-v1 v1.53: an organization has not granted the GitHub app; the fix is on GitHub, not here. -->
 		<a class="text-foreground underline underline-offset-3" href={line.github} rel="noopener noreferrer" target="_blank"
-			>Grant on GitHub<span class="sr-only">{' (opens in a new tab)'}</span></a
+			>{t('access_grant')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span></a
 		>
 	{:else if line.connect && canConnect && onConnect}
 		<Button type="button" variant="outline" size="sm" onclick={onConnect}>
 			<Plug class="size-4" />
-			Connect GitHub<span class="sr-only">{' (opens in a new tab)'}</span>
+			{t('github_connect')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span>
 		</Button>
 	{:else if line.connect || line.settings}
 		<!-- A new tab keeps the unsaved edit in this drawer. -->
 		<a class="text-foreground underline underline-offset-3" href={settingsHref} rel="noopener noreferrer" target="_blank"
-			>Settings → Registries<span class="sr-only">{' (opens in a new tab)'}</span></a
+			>{t('tag_registries_link')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span></a
 		>
 	{/if}
 </p>

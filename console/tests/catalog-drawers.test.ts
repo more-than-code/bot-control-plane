@@ -108,8 +108,8 @@ describe('Catalog drawers', () => {
 		for (const name of ['CatalogImageDialog.svelte', 'CatalogEntryDialog.svelte']) {
 			const text = source(name);
 			assert.match(text, /<Sheet\.Trigger class=\{buttonVariants\(\)\}>/, name);
-			assert.match(text, /label="Edit \{entry\.name\}"[\s\S]*?<Sheet\.Trigger \{\.\.\.props\}>/, name);
-			assert.match(text, /<Sheet\.Close type="button" class=\{buttonVariants\(\{ variant: 'outline' \}\)\}>Cancel<\/Sheet\.Close>/, name);
+			assert.match(text, /label=\{t\('editor_edit', \{ name: entry\.name \}\)\}[\s\S]*?<Sheet\.Trigger \{\.\.\.props\}>/, name);
+			assert.match(text, /<Sheet\.Close type="button" class=\{buttonVariants\(\{ variant: 'outline' \}\)\}>\{t\('common_cancel'\)\}<\/Sheet\.Close>/, name);
 		}
 		// Other dialogs stay dialogs.
 		assert.match(source('CatalogRunDialog.svelte'), /<Dialog\.Root/);

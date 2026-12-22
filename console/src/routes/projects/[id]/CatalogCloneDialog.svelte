@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance } from '$lib/forms';
+	import { t, textParts } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import type { CatalogEntry } from '$lib/api-types';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -8,7 +10,7 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { restoreFocusTo } from '$lib/dialog-focus';
-	import { CLONE_FAILED, cloneNameMessage, cloneOutcome, clonePortWarnings, cloneVolumes, defaultCloneName } from '$lib/catalog-clone';
+	import { cloneNameMessage, cloneOutcome, clonePortWarnings, cloneVolumes, defaultCloneName } from '$lib/catalog-clone';
 
 	/**
 	 * Clone an entry (api-v1 v1.66): copies its definition, env and private secrets into a new entry in this project.
@@ -57,8 +59,8 @@
 <Dialog.Root bind:open {onOpenChangeComplete}>
 	<Dialog.Content class="sm:max-w-lg" {onCloseAutoFocus}>
 		<Dialog.Header class="pr-8">
-			<Dialog.Title>Clone {entry.name}</Dialog.Title>
-			<Dialog.Description>Makes a new entry in this project with the same definition. Nothing is deployed.</Dialog.Description>
+			<Dialog.Title>{t('clone_title', { name: entry.name })}</Dialog.Title>
+			<Dialog.Description>{t('clone_help')}</Dialog.Description>
 		</Dialog.Header>
 		<form
 			method="POST"
@@ -85,18 +87,18 @@
 						return;
 					}
 					if (result.type === 'redirect' || result.type === 'error') {
-						message = CLONE_FAILED;
+						message = t('clone_failed');
 						await update();
 					}
 				};
 			}}
 		>
 			{#if message}
-				<div id={noticeId} class="max-w-full min-w-0 break-words" data-clone-error><Notice tone="error">{message}</Notice></div>
+				<div id={noticeId} class="max-w-full min-w-0 break-words" data-clone-error><Notice tone="error"><MessageText text={message} /></Notice></div>
 			{/if}
 			<Input type="hidden" name="source" value={entry.name} />
 			<Label class="grid gap-1.5">
-				<span>Name of the new entry</span>
+				<span>{t('clone_name')}</span>
 				<Input
 					type="text"
 					name="name"
@@ -112,22 +114,22 @@
 				<p id="clone-name-problem" class="text-destructive text-sm break-words" data-name-problem>{nameProblem}</p>
 			{/if}
 			<ul class="text-muted-foreground grid min-w-0 gap-1 text-sm break-words" data-clone-notes>
-				<li>Copied: the image or command, settings, env and secrets.</li>
+				<li>{t('clone_copied')}</li>
 				{#if volumes.length > 0}
 					<li>
-						Volumes start empty:
-						{#each volumes as volume, index (volume.from)}<span class="font-mono">{volume.from} → {volume.to}</span
-							>{index < volumes.length - 1 ? ', ' : ''}{/each}.
+						{#each textParts('clone_volumes') as part, partIndex (partIndex)}{#if part.name}{#each volumes as volume, index (volume.from)}<span class="font-mono"
+										>{volume.from} → {volume.to}</span
+									>{index < volumes.length - 1 ? t('common_list_separator') : ''}{/each}{:else}{part.text}{/if}{/each}
 					</li>
 				{/if}
-				<li>Not copied: routes, permissions and health checks.</li>
+				<li>{t('clone_not_copied')}</li>
 			</ul>
 			{#each portWarnings as warning (warning)}
 				<Notice tone="info">{warning}</Notice>
 			{/each}
 			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit" disabled={busy || nameProblem != null || trimmed === ''}>{busy ? 'Cloning…' : 'Clone'}</Button>
-				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<Button type="submit" disabled={busy || nameProblem != null || trimmed === ''}>{busy ? t('clone_busy') : t('clone_do')}</Button>
+				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>
 	</Dialog.Content>

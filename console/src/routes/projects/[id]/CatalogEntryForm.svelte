@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
+	import { t } from '$lib/i18n';
+	import MessageText from '$lib/components/MessageText.svelte';
 	import { untrack, type Snippet } from 'svelte';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -13,8 +15,6 @@
 	import type { Host, ProgramEntry } from '$lib/api-types';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import {
-		PROGRAM_SECRET_HELP,
-		PROGRAM_SECRET_KEYS_HELP,
 		hoistPreviewEnv,
 		previewToken,
 		runAsChoices,
@@ -53,6 +53,9 @@
 		retrySets?: () => void;
 		cancel?: Snippet;
 	} = $props();
+
+	/** systemd's own names for the restart policies. */
+	const RESTARTS = ['on-failure', 'no'] as const;
 
 	function emptyDraft(): CatalogDraft {
 		return { name: '', command: '', shell: false, dir: '', runAs: '', port: '', restart: 'on-failure', env: [], envSets: [], secrets: [] };
@@ -195,37 +198,37 @@
 >
 	<div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto scroll-py-4 px-4 pb-4" data-slot="form-body">
 		{#if saveMessage}
-			<Notice tone="error">{saveMessage}</Notice>
+			<Notice tone="error"><MessageText text={saveMessage} /></Notice>
 		{/if}
 		<Input type="hidden" name="editor_mode" value={mode === 'edit' ? 'edit' : 'create'} />
 		{#if mode === 'edit' && entry}
 			<Input type="hidden" name="entry_name" value={entry.name} />
 		{:else}
 			<Label class="grid gap-1.5" for="{fieldId}-name">
-				Name
+				{t('common_name')}
 				<Input id="{fieldId}-name" name="name" bind:value={name} required maxlength={48} autocomplete="off" />
 			</Label>
 		{/if}
 		<Label class="grid gap-1.5" for="{fieldId}-dir">
-			Working directory
+			{t('editor_dir')}
 			<Input id="{fieldId}-dir" name="dir" bind:value={dir} required maxlength={255} autocomplete="off" />
 		</Label>
 		<Label class="grid gap-1.5" for="{fieldId}-command">
-			Command
+			{t('editor_command')}
 			<Input id="{fieldId}-command" name="command" bind:value={command} required maxlength={4096} autocomplete="off" />
 		</Label>
 		<Label class="flex items-center gap-2" for="{fieldId}-shell">
 			<Checkbox id="{fieldId}-shell" name="shell" value="1" checked={shell} onCheckedChange={(value) => (shell = value)} />
-			Run through a shell
+			{t('editor_shell')}
 		</Label>
 		{#if shell && risk}
 			<p class="text-muted-foreground text-sm">{risk}</p>
 		{/if}
 		<div class="grid gap-1.5">
-			<Label for="{fieldId}-run-as">Run as</Label>
+			<Label for="{fieldId}-run-as">{t('editor_run_as')}</Label>
 			<Select.Root type="single" name="run_as" bind:value={runAs}>
 				<Select.Trigger id="{fieldId}-run-as" class="w-full">
-					<Select.Value placeholder="Choose an account" />
+					<Select.Value placeholder={t('editor_choose_account')} />
 				</Select.Trigger>
 				<Select.Content>
 					{#each choices as account (account)}
@@ -234,32 +237,33 @@
 				</Select.Content>
 			</Select.Root>
 			{#if choices.length === 0}
-				<p class="text-muted-foreground text-sm">No eligible host allows a run-as account.</p>
+				<p class="text-muted-foreground text-sm">{t('editor_no_account')}</p>
 			{/if}
 		</div>
 		<Label class="grid gap-1.5" for="{fieldId}-port">
-			Expected port
+			{t('editor_expected_port')}
 			<Input id="{fieldId}-port" name="port" bind:value={port} inputmode="numeric" maxlength={5} autocomplete="off" />
 		</Label>
 		<div class="grid gap-1.5">
-			<Label for="{fieldId}-restart">Restart</Label>
+			<Label for="{fieldId}-restart">{t('editor_restart')}</Label>
 			<Select.Root type="single" name="restart" bind:value={restart}>
 				<Select.Trigger id="{fieldId}-restart" class="w-40">
 					<Select.Value />
 				</Select.Trigger>
 				<Select.Content>
-					<Select.Item value="on-failure">on-failure</Select.Item>
-					<Select.Item value="no">no</Select.Item>
+					{#each RESTARTS as value (value)}
+						<Select.Item {value}>{value}</Select.Item>
+					{/each}
 				</Select.Content>
 			</Select.Root>
 		</div>
 		<div class="grid gap-2">
-			<p class="text-sm font-medium">Environment</p>
+			<p class="text-sm font-medium">{t('editor_environment')}</p>
 			{#each envRows as row, index (index)}
 				{@const note = envOverrideNote(overrides, row.key)}
 				<div class="flex flex-wrap items-end gap-2">
 					<Label class="grid min-w-0 flex-1 gap-1.5" for="{fieldId}-env-key-{index}">
-						Key
+						{t('editor_key')}
 						<Input
 							id="{fieldId}-env-key-{index}"
 							name="env_key"
@@ -270,10 +274,10 @@
 						/>
 					</Label>
 					<Label class="grid min-w-0 flex-1 gap-1.5" for="{fieldId}-env-value-{index}">
-						Value
+						{t('editor_value')}
 						<Input id="{fieldId}-env-value-{index}" name="env_value" bind:value={envRows[index].value} maxlength={4096} autocomplete="off" />
 					</Label>
-					<Button type="button" variant="outline" onclick={() => removeEnv(index)}>Remove</Button>
+					<Button type="button" variant="outline" onclick={() => removeEnv(index)}>{t('common_remove')}</Button>
 				</div>
 				{#if note}
 					<p id="{fieldId}-env-note-{index}" class="text-muted-foreground flex min-w-0 items-start gap-1.5 text-sm break-words">
@@ -282,26 +286,26 @@
 					</p>
 				{/if}
 			{/each}
-			<Button type="button" variant="outline" disabled={envRows.length >= 64} onclick={addEnv}>Add variable</Button>
+			<Button type="button" variant="outline" disabled={envRows.length >= 64} onclick={addEnv}>{t('editor_add_variable')}</Button>
 		</div>
 		<EnvSourceFields {fieldId} entryName={mode === 'edit' && entry ? entry.name : null} bind:envSets bind:secrets {sets} {setsStatus} {setsMessage} {retrySets} {overrides} />
-		<p class="text-muted-foreground text-sm">{PROGRAM_SECRET_HELP}</p>
-		<p class="text-muted-foreground text-sm">{PROGRAM_SECRET_KEYS_HELP}</p>
+		<p class="text-muted-foreground text-sm">{t('editor_secret_help')}</p>
+		<p class="text-muted-foreground text-sm">{t('editor_secret_keys_help')}</p>
 		{#if preview}
 			<p class="flex flex-wrap items-center gap-1">
-				will run:
+				{t('editor_will_run')}
 				{#each argv as arg, index (index)}
 					<Badge variant="outline" class="max-w-full min-w-0 whitespace-normal break-all">{arg}</Badge>
 				{/each}
 			</p>
 		{/if}
 		{#if previewMessage}
-			<Notice tone="error">{previewMessage}</Notice>
+			<Notice tone="error"><MessageText text={previewMessage} /></Notice>
 		{/if}
 	</div>
 	<Sheet.Footer class="bg-popover flex-row flex-wrap items-center border-t">
-		<Button type="submit">Save</Button>
-		<Button type="submit" variant="outline" formaction={parseAction} formnovalidate bind:ref={previewButton}>Preview</Button>
+		<Button type="submit">{t('common_save')}</Button>
+		<Button type="submit" variant="outline" formaction={parseAction} formnovalidate bind:ref={previewButton}>{t('editor_preview')}</Button>
 		{#if cancel}
 			{@render cancel()}
 		{/if}

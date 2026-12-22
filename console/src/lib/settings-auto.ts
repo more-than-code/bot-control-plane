@@ -105,11 +105,10 @@ export function refusedTitle(state: GitHubRefused): string {
 export function refusalText(refusal: AccessRefusal | null | undefined): string | null {
 	if (!refusal?.owner) return null;
 	if (refusal.reason === 'org_restricted') {
-		return `The ${refusal.owner} organization has not granted the Deploybot GitHub app access, so Reconnect will not help. An owner of ${refusal.owner} clicks Grant (a member clicks Request) next to ${refusal.owner} on GitHub.`;
+		return t('access_org_help', { owner: refusal.owner });
 	}
 	if (refusal.reason === 'no_package_access') {
-		const account = refusal.account ? `The GitHub account ${refusal.account}` : 'The connected GitHub account';
-		return `${account} cannot see the ${refusal.owner} package. Give it read access to the package on GitHub, or reconnect as an account that can.`;
+		return refusal.account ? t('access_package_account', { account: refusal.account, owner: refusal.owner }) : t('access_package', { owner: refusal.owner });
 	}
 	return null;
 }
@@ -122,32 +121,32 @@ export function accessLine(result: ImageAccessResult): { text: string; connect: 
 	const github = result.registry === GITHUB_REGISTRY;
 	switch (result.access) {
 		case 'public':
-			return { text: 'Public image, no login needed.', connect: false, settings: false };
+			return { text: t('access_public'), connect: false, settings: false };
 		case 'private_ok':
 			return {
-				text: result.login === 'github' ? 'Private, uses the GitHub connection.' : `Private, uses the stored login for ${result.registry}.`,
+				text: result.login === 'github' ? t('access_github') : t('access_login', { registry: result.registry }),
 				connect: false,
 				settings: false
 			};
 		case 'private_no_login':
 			return github
-				? { text: 'Private or missing: Connect GitHub.', connect: true, settings: false }
-				: { text: `Private or missing: add a login for ${result.registry}.`, connect: false, settings: true };
+				? { text: t('access_missing_github'), connect: true, settings: false }
+				: { text: t('access_missing_login', { registry: result.registry }), connect: false, settings: true };
 		case 'login_failed':
 			if (github && result.refusal?.reason === 'org_restricted' && result.refusal.owner) {
-				const line = { text: `ghcr.io refused the GitHub connection: the ${result.refusal.owner} organization has not granted the Deploybot GitHub app access.`, connect: false, settings: false };
+				const line = { text: t('access_org_refused', { owner: result.refusal.owner }), connect: false, settings: false };
 				return result.refusal.url ? { ...line, github: result.refusal.url } : { ...line, settings: true };
 			}
 			if (github && result.refusal?.reason === 'no_package_access') {
-				return { text: `ghcr.io refused the GitHub connection: ${refusalText(result.refusal)}`, connect: true, settings: false };
+				return { text: t('access_refused', { reason: refusalText(result.refusal) ?? '' }), connect: true, settings: false };
 			}
 			return github
-				? { text: 'The stored login for ghcr.io was refused: reconnect GitHub.', connect: true, settings: false }
-				: { text: `The stored login for ${result.registry} was refused: update it.`, connect: false, settings: true };
+				? { text: t('access_reconnect'), connect: true, settings: false }
+				: { text: t('access_update_login', { registry: result.registry }), connect: false, settings: true };
 		case 'not_found':
-			return { text: 'The registry has no image with this tag. Without a tag, latest is used.', connect: false, settings: false };
+			return { text: t('access_no_tag'), connect: false, settings: false };
 		default:
-			return { text: 'Image access could not be checked.', connect: false, settings: false };
+			return { text: t('access_unknown'), connect: false, settings: false };
 	}
 }
 
@@ -492,6 +491,6 @@ export function fixAsk(fix: ReadinessFix, rights: FixRights): string | null {
 export type AccessLineState = { result: ImageAccessResult } | { failed: true };
 
 export function accessLineText(state: AccessLineState): { text: string; connect: boolean; settings: boolean; github?: string } {
-	if ('failed' in state) return { text: 'Image access could not be checked.', connect: false, settings: false };
+	if ('failed' in state) return { text: t('access_unknown'), connect: false, settings: false };
 	return accessLine(state.result);
 }

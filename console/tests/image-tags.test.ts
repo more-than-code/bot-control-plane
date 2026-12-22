@@ -3,9 +3,6 @@ import { after, before, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import {
-	PIN_FAILED,
-	TAG_MESSAGES,
-	TAGS_CUT_NOTE,
 	filterTags,
 	imageDescribedBy,
 	imageRepository,
@@ -29,6 +26,7 @@ import ImageTagNotes from '../src/routes/projects/[id]/ImageTagNotes.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
+import en from '../src/lib/i18n/en.ts';
 
 const DIGEST = `sha256:${'c143be'.repeat(10)}abcd`;
 const REPO = 'ghcr.io/joe-and-his-friends/mo-services';
@@ -283,7 +281,7 @@ describe('image tag rendering', () => {
 	test('the error and pin lines render with the ids aria-describedby names', () => {
 		const settingsHref = `/projects/${PROJECT.id}?tab=settings#registries`;
 		const html = render(ImageTagNotes, {
-			props: { fieldId: 'catalog-image-web', message: TAG_MESSAGES.auth_failed, authFailed: true, settingsHref, pinLine: pinnedLine(DIGEST) }
+			props: { fieldId: 'catalog-image-web', message: en.tag_auth_failed, authFailed: true, settingsHref, pinLine: pinnedLine(DIGEST) }
 		}).body;
 		const describedBy = imageDescribedBy('catalog-image-web', { error: false, tags: true, pin: true });
 		assert.equal(describedBy, 'catalog-image-web-image-tags catalog-image-web-image-pin');
@@ -292,7 +290,7 @@ describe('image tag rendering', () => {
 		assert.match(html, new RegExp(`href="${settingsHref.replace(/[?]/g, '\\?')}" rel="noopener noreferrer" target="_blank"`));
 		assert.match(html, /Settings → Registries<span class="sr-only">\s*\(opens in a new tab\)<\/span>/);
 		assert.match(html, /Pinned to sha256:c143bec143be…/);
-		const failed = render(ImageTagNotes, { props: { fieldId: 'f', settingsHref, pinLine: PIN_FAILED } }).body;
+		const failed = render(ImageTagNotes, { props: { fieldId: 'f', settingsHref, pinLine: en.tag_pin_failed } }).body;
 		assert.match(failed, /Could not pin a digest; the tag will be used\./);
 		assert.equal(failed.includes('Settings → Registries'), false);
 		assert.equal(render(ImageTagNotes, { props: { fieldId: 'f', settingsHref } }).body.includes('<p'), false);
@@ -493,7 +491,7 @@ describe('ImageTagLookup', () => {
 			const h = harness();
 			const picked = h.lookup.pick(REPO, 'v1.4.0') ?? '';
 			assert.equal(h.lookup.takeDigest(picked, picked, result), null);
-			assert.equal(h.lookup.pinLine(picked), PIN_FAILED);
+			assert.equal(h.lookup.pinLine(picked), en.tag_pin_failed);
 		}
 		const h = harness();
 		const picked = h.lookup.pick(REPO, 'v1') ?? '';
@@ -507,7 +505,7 @@ describe('ImageTagLookup', () => {
 		const picked = h.lookup.pick(longRepo, 'v1') ?? '';
 		assert.ok(picked.length + 1 + DIGEST.length > 255);
 		assert.equal(h.lookup.takeDigest(picked, picked, { state: 'ready', digest: DIGEST }), null);
-		assert.equal(h.lookup.pinLine(picked), PIN_FAILED);
+		assert.equal(h.lookup.pinLine(picked), en.tag_pin_failed);
 	});
 
 	test('a pinned reference of exactly 255 bytes is written; 256 is not', () => {
@@ -522,7 +520,7 @@ describe('ImageTagLookup', () => {
 			assert.equal(`${picked}@${DIGEST}`.length, size);
 			const value = h.lookup.takeDigest(picked, picked, { state: 'ready', digest: DIGEST });
 			assert.equal(value != null, pinned, String(size));
-			assert.equal(h.lookup.pinLine(value ?? picked), pinned ? pinnedLine(DIGEST) : PIN_FAILED);
+			assert.equal(h.lookup.pinLine(value ?? picked), pinned ? pinnedLine(DIGEST) : en.tag_pin_failed);
 		}
 	});
 
@@ -560,9 +558,9 @@ describe('ImageTagLookup', () => {
 		assert.equal(tagAnnouncement({ state: 'loading' }, null), 'Loading tags…');
 		assert.equal(tagAnnouncement({ state: 'ready', tags: ['a', 'b'], truncated: false }, null), '2 tags');
 		assert.equal(tagAnnouncement({ state: 'ready', tags: ['a'], truncated: false }, null), '1 tag');
-		assert.equal(tagAnnouncement({ state: 'not_found' }, null), TAG_MESSAGES.not_found);
+		assert.equal(tagAnnouncement({ state: 'not_found' }, null), en.tag_not_found);
 		assert.equal(tagAnnouncement({ state: 'unsupported' }, null), '');
-		assert.equal(tagAnnouncement(undefined, PIN_FAILED), PIN_FAILED);
+		assert.equal(tagAnnouncement(undefined, en.tag_pin_failed), en.tag_pin_failed);
 		const many = { state: 'ready' as const, tags: Array.from({ length: 83 }, (_, index) => `t${index}`), truncated: false };
 		assert.equal(tagAnnouncement(many, null), '83 tags');
 		assert.equal(tagAnnouncement(many, null, 50), '83 tags, 50 shown; type to filter');
@@ -584,14 +582,14 @@ describe('ImageTagLookup', () => {
 
 	test('a cut tag list shows the note on screen, not twice in the announcement (spec-release-v0239 F7)', () => {
 		const cut = { state: 'ready' as const, tags: ['v2', 'v1'], truncated: true };
-		assert.equal(TAGS_CUT_NOTE, 'This image has more tags than this list shows. Type the tag you want.');
+		assert.equal(en.tag_cut, 'This image has more tags than this list shows. Type the tag you want.');
 		assert.equal(tagsCut(cut), true);
 		assert.equal(tagsCut({ ...cut, truncated: false }), false);
 		assert.equal(tagsCut({ state: 'loading' }), false);
 		assert.equal(tagsCut(undefined), false);
 		assert.equal(tagAnnouncement(cut, null), '2 tags');
 		assert.equal(tagAnnouncement(cut, null, undefined, 1), '1 of 2 tags');
-		assert.equal(tagAnnouncement(cut, null).includes(TAGS_CUT_NOTE), false);
+		assert.equal(tagAnnouncement(cut, null).includes(en.tag_cut), false);
 		const settingsHref = `/projects/${PROJECT.id}?tab=settings#registries`;
 		const shown = render(ImageTagNotes, { props: { fieldId: 'f', settingsHref, cut: true } }).body;
 		assert.match(shown, /<p class="text-muted-foreground[^"]*"[^>]*data-tags-cut[^>]*>This image has more tags than this list shows\. Type the tag you want\.<\/p>/);

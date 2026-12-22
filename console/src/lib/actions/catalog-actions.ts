@@ -31,9 +31,6 @@ import { isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
 import { parseCloneAnswer, type CloneResult } from '$lib/catalog-clone';
 
-const UNEXPECTED = 'The API returned an unexpected response.';
-const OWNER_ONLY = 'Only the project owner can change permissions.';
-
 function projectIdOf(params: { id?: string }): string {
 	if (!params.id || !isUuid(params.id)) error(404, 'Not found');
 	return params.id;
@@ -46,7 +43,7 @@ function apiStatus(err: unknown): number {
 function apiMessage(err: unknown): string {
 	if (err instanceof ApiError) return err.msg;
 	console.error('bot api request failed');
-	return 'The API is unavailable.';
+	return t('api_unavailable');
 }
 
 function editorMode(form: FormData): 'create' | 'edit' {
@@ -61,15 +58,15 @@ function entryName(form: FormData): string | null {
 function readEnv(form: FormData): { rows: CatalogDraft['env']; message: string | null } {
 	const keys = form.getAll('env_key');
 	const values = form.getAll('env_value');
-	if (keys.length !== values.length) return { rows: [], message: 'An environment value needs a key.' };
-	if (keys.length > 64) return { rows: [], message: 'At most 64 environment variables.' };
+	if (keys.length !== values.length) return { rows: [], message: t('rule_env_no_key') };
+	if (keys.length > 64) return { rows: [], message: t('rule_env_max') };
 	const rows: CatalogDraft['env'] = [];
 	for (let index = 0; index < keys.length; index += 1) {
 		const key = keys[index];
 		const value = values[index];
-		if (typeof key !== 'string' || typeof value !== 'string') return { rows: [], message: 'An environment value needs a key.' };
+		if (typeof key !== 'string' || typeof value !== 'string') return { rows: [], message: t('rule_env_no_key') };
 		if (key.length > 64 || new TextEncoder().encode(value).byteLength > 4096) {
-			return { rows: [], message: 'An environment value is too long.' };
+			return { rows: [], message: t('rule_env_long') };
 		}
 		rows.push({ key, value });
 	}
@@ -98,22 +95,22 @@ function draftFrom(form: FormData): { draft: CatalogDraft; message: string | nul
 		secrets: sources.secrets
 	};
 	if (name.length > 48) {
-		return { draft, message: 'Name must start with a letter or digit and use lowercase letters, digits, and hyphens.' };
+		return { draft, message: t('rule_program_name') };
 	}
 	if (command.length > 4096 || byteLength(command) > 4096) {
-		return { draft, message: 'Enter one command line (1–4096 bytes, one line).' };
+		return { draft, message: t('rule_command') };
 	}
 	if (dir.length > 255 || byteLength(dir) > 255) {
-		return { draft, message: 'Working directory must be an absolute path, at most 255 bytes, with no .. segment.' };
+		return { draft, message: t('rule_dir') };
 	}
 	if (runAs.length > 32) {
-		return { draft, message: 'Choose a run-as account that an eligible host allows.' };
+		return { draft, message: t('rule_run_as') };
 	}
 	if (port.length > 5) {
-		return { draft, message: 'Expected port must be from 1 to 65535, or blank.' };
+		return { draft, message: t('rule_expected_port') };
 	}
 	if (restartRaw !== '' && restartRaw !== 'on-failure' && restartRaw !== 'no') {
-		return { draft, message: 'Choose a restart policy.' };
+		return { draft, message: t('rule_restart') };
 	}
 	return { draft, message: env.message ?? sources.message };
 }
@@ -159,17 +156,17 @@ type ProgramBody = { ok: true; body: Record<string, unknown> } | { ok: false; me
 /** `entryName` is the entry being edited: its own private set refs (`@<entry>.KEY`, api-v1 v1.33 item 6) are kept. */
 function programBody(draft: CatalogDraft, hosts: Host[], includeName: boolean, entryName: string | null = null): ProgramBody {
 	const command = cleanCommand(draft.command);
-	if (!command) return { ok: false, message: 'Enter one command line (1–4096 bytes, one line).' };
+	if (!command) return { ok: false, message: t('rule_command') };
 	const dir = cleanDir(draft.dir);
-	if (!dir) return { ok: false, message: 'Working directory must be an absolute path, at most 255 bytes, with no .. segment.' };
+	if (!dir) return { ok: false, message: t('rule_dir') };
 	const runAs = cleanRunAs(draft.runAs);
 	if (!runAs || !isAllowedRunAs(hosts, runAs, draft.shell)) {
-		return { ok: false, message: 'Choose a run-as account that an eligible host allows.' };
+		return { ok: false, message: t('rule_run_as') };
 	}
 	const port = cleanPort(draft.port);
-	if (port === undefined) return { ok: false, message: 'Expected port must be from 1 to 65535, or blank.' };
+	if (port === undefined) return { ok: false, message: t('rule_expected_port') };
 	const restart = cleanRestart(draft.restart);
-	if (!restart) return { ok: false, message: 'Choose a restart policy.' };
+	if (!restart) return { ok: false, message: t('rule_restart') };
 	const env = cleanEnv(draft.env);
 	if (!env.ok) return { ok: false, message: env.message };
 	const sources = cleanEnvSources(draft.envSets, draft.secrets, undefined, entryName);
@@ -177,7 +174,7 @@ function programBody(draft: CatalogDraft, hosts: Host[], includeName: boolean, e
 	const body: Record<string, unknown> = { kind: 'program', command, shell: draft.shell, dir, run_as: runAs, restart };
 	if (includeName) {
 		if (!isCatalogName(draft.name)) {
-			return { ok: false, message: 'Name must start with a letter or digit and use lowercase letters, digits, and hyphens.' };
+			return { ok: false, message: t('rule_program_name') };
 		}
 		body.name = draft.name;
 	}
@@ -224,7 +221,7 @@ function readGrants(form: FormData, members: Member[]): { grants: CatalogGrant[]
 	if (admin) grants.push(admin);
 	if (viewer) grants.push(viewer);
 	const indexes = memberIndexes(form);
-	if (indexes == null) return { grants, message: 'At most 100 grants.' };
+	if (indexes == null) return { grants, message: t('perm_max') };
 	const seen = new Set<string>();
 	let message: string | null = null;
 	for (const index of indexes) {
@@ -232,18 +229,18 @@ function readGrants(form: FormData, members: Member[]): { grants: CatalogGrant[]
 		const actions = allowed.filter((action) => formText(form, `member_${index}_${action}`) === '1');
 		if (user === '' && actions.length === 0) continue;
 		if (!isUuid(user)) {
-			message ??= user === '' ? 'Choose a member.' : 'That member is not valid.';
+			message ??= user === '' ? t('perm_pick') : t('perm_bad_member');
 			continue;
 		}
 		const member = members.find((item) => item.user_id === user);
-		if (!member) message ??= 'Choose a current member.';
-		else if (member.role === 'owner') message ??= 'The owner already has every action.';
-		if (seen.has(user)) message ??= 'Each member can appear once.';
+		if (!member) message ??= t('perm_not_current');
+		else if (member.role === 'owner') message ??= t('perm_owner_has');
+		if (seen.has(user)) message ??= t('perm_once');
 		seen.add(user);
-		if (actions.length === 0) message ??= 'Choose at least one action for that member.';
+		if (actions.length === 0) message ??= t('perm_needs_action');
 		else grants.push({ subject: `user:${user}`, actions: [...actions] });
 	}
-	if (grants.length > 100) return { grants: grants.slice(0, 100), message: 'At most 100 grants.' };
+	if (grants.length > 100) return { grants: grants.slice(0, 100), message: t('perm_max') };
 	return { grants, message };
 }
 
@@ -277,7 +274,7 @@ async function saveEntry(event: RequestEvent, mode: 'create' | 'edit') {
 	}
 	if (built.message) return editorResult(event, 400, mode, name, built.draft, null, null, built.message);
 	const hosts = await loadHosts(event, id);
-	if (!hosts) return editorResult(event, 503, mode, name, built.draft, null, null, 'Hosts could not be loaded, so the run-as account was not checked.');
+	if (!hosts) return editorResult(event, 503, mode, name, built.draft, null, null, t('rule_hosts_unread'));
 	const body = programBody(built.draft, hosts, mode === 'create', name);
 	if (!body.ok) return editorResult(event, 400, mode, name, built.draft, null, null, body.message);
 	const path = mode === 'create' ? `/v1/projects/${id}/catalog` : `/v1/projects/${id}/catalog/${name}`;
@@ -327,11 +324,11 @@ async function catalogAct(event: RequestEvent, kind: CatalogRunKind) {
 		});
 		if (kind === 'logs') {
 			const logs = image ? parseImageLogs(payload) : parseProgramLogs(payload);
-			if (!logs) return runFailure(event, 502, target, kind, UNEXPECTED);
+			if (!logs) return runFailure(event, 502, target, kind, t('api_unexpected'));
 			return present(event, { scope: 'catalog' as const, catalogAction: runResult(target, kind, null, logs, null) });
 		}
 		const status = image ? parseImageStatus(payload) : parseProgramStatus(payload);
-		if (!status) return runFailure(event, 502, target, kind, UNEXPECTED);
+		if (!status) return runFailure(event, 502, target, kind, t('api_unexpected'));
 		return present(event, { scope: 'catalog' as const, catalogAction: runResult(target, kind, status, null, null) });
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
@@ -370,14 +367,14 @@ export async function catalogClone(event: RequestEvent) {
 	const answer = (result: CloneResult | null, message: string | null) =>
 		present(event, { scope: 'catalog' as const, catalogClone: { source, result, message } });
 	if (!isCatalogName(source)) return fail(400, answer(null, t('catalog_bad_entry')));
-	if (!isCatalogName(name)) return fail(400, answer(null, 'Use 1–48 lowercase letters, digits and hyphens, starting with a letter or digit.'));
+	if (!isCatalogName(name)) return fail(400, answer(null, t('clone_bad_name')));
 	try {
 		const payload = await apiFetch(event, `/v1/projects/${id}/catalog/${source}/clone`, {
 			method: 'POST',
 			body: JSON.stringify({ name })
 		});
 		const result = parseCloneAnswer(payload);
-		if (!result) return fail(502, answer(null, UNEXPECTED));
+		if (!result) return fail(502, answer(null, t('api_unexpected')));
 		return answer(result, null);
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
@@ -395,7 +392,7 @@ export async function catalogParse(event: RequestEvent) {
 	if (built.message) return editorResult(event, 400, mode, name, built.draft, null, built.message, null);
 	const command = cleanCommand(built.draft.command);
 	if (!command) {
-		return editorResult(event, 400, mode, name, built.draft, null, 'Enter one command line (1–4096 bytes, one line).', null);
+		return editorResult(event, 400, mode, name, built.draft, null, t('rule_command'), null);
 	}
 	try {
 		const payload = await apiFetch(event, `/v1/projects/${id}/catalog/parse`, {
@@ -403,7 +400,7 @@ export async function catalogParse(event: RequestEvent) {
 			body: JSON.stringify({ command, shell: built.draft.shell })
 		});
 		const preview = parseCatalogPreview(payload);
-		if (!preview) return editorResult(event, 502, mode, name, built.draft, null, UNEXPECTED, null);
+		if (!preview) return editorResult(event, 502, mode, name, built.draft, null, t('api_unexpected'), null);
 		return present(event, {
 			scope: 'catalog' as const,
 			catalogEditor: { mode, name, draft: built.draft, preview, previewMessage: null, message: null }
@@ -443,11 +440,11 @@ export async function catalogPermissionsRead(event: RequestEvent) {
 	}
 	const role = event.locals.projects.find((project) => project.id === id)?.role ?? null;
 	if (!roleAtLeast(role, 'owner')) {
-		return fail(403, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], OWNER_ONLY, false) }));
+		return fail(403, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], t('perm_owner_only'), false) }));
 	}
 	try {
 		const grants = parseCatalogGrants(await apiFetch(event, `/v1/projects/${id}/catalog/${name}/permissions`));
-		if (!grants) return fail(502, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], UNEXPECTED, false) }));
+		if (!grants) return fail(502, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], t('api_unexpected'), false) }));
 		return present(event, { scope: 'catalog' as const, permissions: permissionsState(name, grants, null, true) });
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
@@ -466,7 +463,7 @@ export async function catalogPermissions(event: RequestEvent) {
 	}
 	const members = await loadMembers(event, id);
 	if (!members) {
-		return fail(503, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], 'Members could not be loaded.', true) }));
+		return fail(503, present(event, { scope: 'catalog' as const, permissions: permissionsState(name, [], t('perm_members_failed'), true) }));
 	}
 	const read = readGrants(form, members);
 	if (read.message) {

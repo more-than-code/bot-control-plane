@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
+	import { t } from '$lib/i18n';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
@@ -181,7 +182,7 @@
 	function takeSets(data: Record<string, unknown> | null | undefined) {
 		if (!data || !('catalogSets' in data)) {
 			setsStatus = 'error';
-			setsMessage = 'Env sets could not be loaded.';
+			setsMessage = t('env_sets_failed');
 			return;
 		}
 		const next = data.catalogSets;
@@ -199,7 +200,7 @@
 	function takeFiles(data: Record<string, unknown> | null | undefined) {
 		if (!data || !('catalogFiles' in data)) {
 			filesStatus = 'error';
-			filesMessage = 'Files could not be loaded.';
+			filesMessage = t('editor_files_failed');
 			return;
 		}
 		const next = data.catalogFiles;
@@ -219,10 +220,10 @@
 	{#if mode === 'create'}
 		<Sheet.Trigger class={buttonVariants()}>
 			<Plus class="size-4" />
-			Container
+			{t('common_panel_container')}
 		</Sheet.Trigger>
 	{:else if entry}
-		<RowAction label="Edit {entry.name}" icon={Pencil} {disabled}>
+		<RowAction label={t('editor_edit', { name: entry.name })} icon={Pencil} {disabled}>
 			{#snippet trigger(props)}
 				<Sheet.Trigger {...props}>
 					<Pencil class="size-4" />
@@ -234,8 +235,8 @@
 	<Sheet.Content side="right" class="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" onscrollcapture={foldReadinessOnScroll}>
 		{#snippet after()}<DrawerResize type="container" />{/snippet}
 		<Sheet.Header class="pr-12 pb-0">
-			<Sheet.Title class="break-all">{mode === 'create' ? 'Container' : `Edit ${entry?.name ?? 'image'}`}</Sheet.Title>
-			<Sheet.Description>An image runs on a host that has Docker.</Sheet.Description>
+			<Sheet.Title class="break-all">{mode === 'create' ? t('common_panel_container') : t('editor_edit', { name: entry?.name ?? '' })}</Sheet.Title>
+			<Sheet.Description>{t('editor_container_help')}</Sheet.Description>
 		</Sheet.Header>
 		<form
 			bind:this={setsForm}
@@ -269,7 +270,7 @@
 		{/if}
 		<CatalogImageForm {mode} {entry} {hosts} {hostsIncomplete} {projectSlug} {saveAction} {sets} {setsMessage} {setsStatus} {retrySets} {files} {filesMessage} {filesStatus} {retryFiles} {tagsAction} {digestAction} {editor} onSettled={settle}>
 			{#snippet cancel()}
-				<Sheet.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Sheet.Close>
+				<Sheet.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Sheet.Close>
 			{/snippet}
 		</CatalogImageForm>
 	</Sheet.Content>

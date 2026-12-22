@@ -14,18 +14,12 @@ export const EXPECT_DEFAULT_MIN = 200;
 export const EXPECT_DEFAULT_MAX = 399;
 export const PATH_MAX_BYTES = 512;
 
-export const SAVED_HEALTH_CHECKS = 'Saved health checks.';
+/** Page data from a load, so it stays English: the console only checks that it is set and shows its own text. */
 export const UNREAD_HEALTH_CHECKS = 'Health checks could not be read.';
 /** A services row without `health_checks`: the API is older than v1.18. */
 export const CHECKS_NEED_API = 'Health checks need API v1.18 or later.';
-export const HEALTH_NEEDS_CONFIRMATION =
-	'This change needs a confirmation; save it from the console session.';
 /** Same wait the catalog image dialog uses when bits-ui never reports the close. */
 export const HEALTH_CLOSE_FALLBACK_MS = 1000;
-export const HEALTH_CHECK_NOTE =
-	'Checks run on the host against 127.0.0.1:<port>. HTTPS and virtual hosts are not supported yet.';
-export const NO_PORTS_FOR_CHECKS =
-	"This service reports no open ports, so a TCP or HTTP check isn't possible. Ports appear when the host reports them.";
 export const HEALTH_FORM = {
 	protocol: 'hc_protocol',
 	port: 'hc_port',
@@ -88,35 +82,24 @@ export type HealthSaveView = {
 	message: string | null;
 };
 
-const MISSING_PATH = 'Enter a path that starts with /.';
-const BAD_PATH = 'Enter a path that starts with a single / and has no spaces or @ \\ ? #.';
-const LONG_PATH = 'Path must be at most 512 bytes.';
-const BAD_PORT = 'Choose a port on this service.';
-const TOO_MANY = 'At most 10 health checks.';
-const BAD_INTERVAL = 'Interval must be between 30 and 300 seconds.';
-const BAD_EXPECT = 'Expected status must be between 200 and 399.';
-const EXPECT_ORDER = 'Expected status min must be at most the max.';
-const BAD_PROTOCOL = 'Choose TCP or HTTP.';
-const BAD_FORM = UNREAD_HEALTH_CHECKS;
-
 /** Same gate as Rename: admin+ of this project, for its own services. */
 export function canEditHealthChecks(input: Parameters<typeof canRenameService>[0]): boolean {
 	return canRenameService(input);
 }
 
 export function replacedTcpNotice(port: number): string {
-	return `Replaced the TCP check on ${port} (HTTP covers it).`;
+	return t('check_replaced_tcp', { port });
 }
 
 /** The new row starts as TCP; its Protocol select switches it to HTTP. */
 export function addCheckLabel(port: number): string {
-	return `Add health check on ${port}`;
+	return t('check_add', { port });
 }
 
 /** No rows: with ports the add buttons explain themselves; without ports say why there are none. */
 export function emptyChecksText(ports: readonly number[], drafts: readonly CheckDraft[]): string | null {
 	if (drafts.length > 0) return null;
-	return ports.length === 0 ? NO_PORTS_FOR_CHECKS : 'No health checks.';
+	return ports.length === 0 ? t('check_no_ports') : t('check_none');
 }
 
 /** An image entry's Docker healthcheck. A missing or program entry is unknown (null). */
@@ -240,15 +223,15 @@ export function setCheckPort(drafts: readonly CheckDraft[], index: number, port:
 export function validateHealthChecks(drafts: readonly CheckDraft[], ports: readonly number[]): CheckIssue[] {
 	const issues: CheckIssue[] = [];
 	if (drafts.length > HEALTH_CHECK_LIMIT) {
-		issues.push({ index: null, field: 'checks', message: TOO_MANY });
+		issues.push({ index: null, field: 'checks', message: t('check_too_many') });
 	}
 	const allowed = new Set(ports);
 	drafts.forEach((draft, index) => {
 		if (draft.protocol !== 'tcp' && draft.protocol !== 'http') {
-			issues.push({ index, field: 'protocol', message: BAD_PROTOCOL });
+			issues.push({ index, field: 'protocol', message: t('check_protocol_bad') });
 		}
 		if (draft.port == null || !allowed.has(draft.port)) {
-			issues.push({ index, field: 'port', message: BAD_PORT });
+			issues.push({ index, field: 'port', message: t('check_port_bad') });
 		}
 		if (draft.protocol === 'http') {
 			const path = pathIssue(draft.path);
@@ -257,7 +240,7 @@ export function validateHealthChecks(drafts: readonly CheckDraft[], ports: reado
 			if (expect) issues.push({ index, field: 'expect', message: expect });
 		}
 		if (draft.intervalSec == null || draft.intervalSec < INTERVAL_MIN || draft.intervalSec > INTERVAL_MAX) {
-			issues.push({ index, field: 'interval', message: BAD_INTERVAL });
+			issues.push({ index, field: 'interval', message: t('check_interval_bad') });
 		}
 	});
 	return issues;
@@ -309,21 +292,21 @@ export function draftsFromForm(form: {
 	const enabled = formStrings(form, HEALTH_FORM.enabled);
 	const columns = [protocols, ports, paths, intervals, expectMins, expectMaxes, enabled];
 	if (columns.some((column) => column == null)) {
-		return { ok: false, field: 'form', index: null, message: BAD_FORM };
+		return { ok: false, field: 'form', index: null, message: t('copy_checks_unread') };
 	}
 	const count = protocols?.length ?? 0;
 	if (columns.some((column) => column?.length !== count)) {
-		return { ok: false, field: 'form', index: null, message: BAD_FORM };
+		return { ok: false, field: 'form', index: null, message: t('copy_checks_unread') };
 	}
 	if (count > HEALTH_CHECK_LIMIT) {
-		return { ok: false, field: 'checks', index: null, message: TOO_MANY };
+		return { ok: false, field: 'checks', index: null, message: t('check_too_many') };
 	}
 	const drafts: CheckDraft[] = [];
 	for (let index = 0; index < count; index += 1) {
 		const protocol = protocols?.[index];
 		const flag = enabled?.[index];
 		if ((protocol !== 'tcp' && protocol !== 'http') || (flag !== '0' && flag !== '1')) {
-			return { ok: false, field: 'form', index, message: BAD_FORM };
+			return { ok: false, field: 'form', index, message: t('copy_checks_unread') };
 		}
 		drafts.push({
 			key: `form-${index}`,
@@ -352,14 +335,14 @@ export function probeRequestBody(input: {
 	| { ok: true; body: { protocol: CheckProtocol; port: number; path: string | null } }
 	| { ok: false; field: 'protocol' | 'port' | 'path'; message: string } {
 	if (input.protocol !== 'tcp' && input.protocol !== 'http') {
-		return { ok: false, field: 'protocol', message: BAD_PROTOCOL };
+		return { ok: false, field: 'protocol', message: t('check_protocol_bad') };
 	}
 	const port = strictInt(input.port);
 	if (port == null || port < 1 || port > 65535) {
-		return { ok: false, field: 'port', message: BAD_PORT };
+		return { ok: false, field: 'port', message: t('check_port_bad') };
 	}
 	if (!input.ports?.includes(port)) {
-		return { ok: false, field: 'port', message: BAD_PORT };
+		return { ok: false, field: 'port', message: t('check_port_bad') };
 	}
 	if (input.protocol === 'tcp') {
 		return { ok: true, body: { protocol: 'tcp', port, path: null } };
@@ -376,7 +359,7 @@ export function healthChecksSaveState(input: {
 	field?: string | null;
 }): HealthSaveView {
 	if (input.outcome === 'success') {
-		return { close: true, notice: SAVED_HEALTH_CHECKS, field: null, message: null };
+		return { close: true, notice: t('check_saved'), field: null, message: null };
 	}
 	if (input.outcome === 'bad_request') {
 		const field = input.field && input.field !== '' ? input.field : 'form';
@@ -481,17 +464,17 @@ function withoutRedundantTcp(drafts: CheckDraft[], httpIndex: number): DraftChan
 }
 
 function pathIssue(path: string): string | null {
-	if (path === '' || !path.startsWith('/')) return MISSING_PATH;
-	if (path.startsWith('//') || PATH_FORBIDDEN.test(path) || CONTROL.test(path)) return BAD_PATH;
-	if (utf8.encode(path).byteLength > PATH_MAX_BYTES) return LONG_PATH;
+	if (path === '' || !path.startsWith('/')) return t('check_path_missing');
+	if (path.startsWith('//') || PATH_FORBIDDEN.test(path) || CONTROL.test(path)) return t('check_path_bad');
+	if (utf8.encode(path).byteLength > PATH_MAX_BYTES) return t('check_path_long');
 	return null;
 }
 
 function expectIssue(min: number | null, max: number | null): string | null {
 	if (min == null || max == null || min < EXPECT_MIN || min > EXPECT_MAX || max < EXPECT_MIN || max > EXPECT_MAX) {
-		return BAD_EXPECT;
+		return t('check_expect_bad');
 	}
-	if (min > max) return EXPECT_ORDER;
+	if (min > max) return t('check_expect_order');
 	return null;
 }
 

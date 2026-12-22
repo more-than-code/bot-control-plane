@@ -1,12 +1,12 @@
 import type { CatalogEntry } from '$lib/api-types';
 import { CATALOG_NAME } from '$lib/catalog';
+import { t } from '$lib/i18n';
 
 /**
  * Clone a catalog entry (api-v1 v1.66): the dialog's default name, its notes and the result the action returns.
  * The API copies the definition into a new entry in the same project; nothing runs until it is deployed.
  */
 
-export const CLONE_FAILED = 'The clone did not finish. Close the dialog and try again.';
 const NAME_MAX = 48;
 const VOLUME_MAX = 48;
 
@@ -23,13 +23,13 @@ export function defaultCloneName(name: string, taken: Iterable<string>): string 
 
 /** Why the name cannot be used, or null. The API checks again. */
 export function cloneNameMessage(entry: CatalogEntry, name: string, taken: Iterable<string>): string | null {
-	if (!CATALOG_NAME.test(name)) return 'Use 1–48 lowercase letters, digits and hyphens, starting with a letter or digit.';
+	if (!CATALOG_NAME.test(name)) return t('clone_bad_name');
 	if (entry.kind === 'image' && (name.endsWith('-') || name.endsWith('-prev') || name.endsWith('-old'))) {
-		return 'A service or job name cannot end in -, -prev or -old.';
+		return t('clone_bad_ending');
 	}
-	for (const used of taken) if (used === name) return `${name} already exists. Pick another name.`;
+	for (const used of taken) if (used === name) return t('clone_taken', { name });
 	for (const volume of cloneVolumes(entry, name)) {
-		if (volume.to.length > VOLUME_MAX) return `Volume ${volume.from} becomes ${volume.to}, longer than 48 characters. Pick a shorter name.`;
+		if (volume.to.length > VOLUME_MAX) return t('clone_volume_long', { from: volume.from, to: volume.to });
 	}
 	return null;
 }
@@ -43,9 +43,9 @@ export function cloneVolumes(entry: CatalogEntry, name: string): { from: string;
 /** The host ports both entries would publish, as the API's warnings say them. */
 export function clonePortWarnings(entry: CatalogEntry): string[] {
 	if (entry.kind === 'program') {
-		return entry.spec.port == null ? [] : [`Port ${entry.spec.port} is also used by ${entry.name}. Change it before running both on one host.`];
+		return entry.spec.port == null ? [] : [t('clone_port_program', { port: entry.spec.port, name: entry.name })];
 	}
-	return entry.spec.ports.map((port) => `Host port ${port.host} is also published by ${entry.name}. Change it before deploying both on one host.`);
+	return entry.spec.ports.map((port) => t('clone_port_image', { port: port.host, name: entry.name }));
 }
 
 export type CloneResult = { name: string; warnings: string[] };
@@ -64,10 +64,10 @@ export function parseCloneAnswer(payload: unknown): CloneResult | null {
 /** The `catalogClone` action's data, as the dialog reads it. */
 export function cloneOutcome(data: unknown): { result: CloneResult | null; message: string | null } {
 	const clone = isRecord(data) && isRecord(data.catalogClone) ? data.catalogClone : null;
-	if (!clone) return { result: null, message: CLONE_FAILED };
+	if (!clone) return { result: null, message: t('clone_failed') };
 	const result = parseCloneAnswer(clone.result);
 	const message = typeof clone.message === 'string' && clone.message !== '' ? clone.message : null;
-	return { result, message: result ? null : (message ?? CLONE_FAILED) };
+	return { result, message: result ? null : (message ?? t('clone_failed')) };
 }
 
 /**

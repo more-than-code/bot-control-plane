@@ -35,10 +35,11 @@ import {
 } from '../src/lib/shape.ts';
 import { envelope, fakeEvent, installFetch, postViaFetch, PROJECT, TOKEN, USER } from './harness.ts';
 import { assertDrawerForm, assertDrawerSource } from './drawer-assert.ts';
-import { PERMISSIONS_FAILED, readPermissions, saveRedirectOutcome } from '../src/lib/permissions-read.ts';
+import { readPermissions, saveRedirectOutcome } from '../src/lib/permissions-read.ts';
 import { entryMenuItems } from '../src/lib/row-menu.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 import { COPY_ID, copyRow, renderCopies } from './copies.ts';
+import en from '../src/lib/i18n/en.ts';
 
 
 const closeSnippet = createRawSnippet(() => ({ render: () => '<button type="button">Close</button>' }));
@@ -719,10 +720,10 @@ describe('catalog', { concurrency: false }, () => {
 		// It reads through the named action with fetch and shows a loading Notice first. The only navigation is the
 		// read's or the save's redirect off this page (an expired session), decided by the pure functions tested below.
 		assert.match(source, /readPermissions\(/);
-		assert.match(source, /Loading permissions…/);
+		assert.match(source, /t\('perm_loading'\)/);
 		assert.deepEqual(source.match(/goto\(/g), ['goto(']);
 		assert.match(source, /if \(read\.kind === 'redirect'\) void goto\(read\.path\);/);
-		assert.match(source, /<Button type="button" variant="outline" onclick=\{\(\) => \(open = false\)\}>Cancel<\/Button>/);
+		assert.match(source, /<Button type="button" variant="outline" onclick=\{\(\) => \(open = false\)\}>\{t\('common_cancel'\)\}<\/Button>/);
 		const formSource = readFileSync(new URL('../src/routes/projects/[id]/CatalogPermissionsForm.svelte', import.meta.url), 'utf8');
 		assert.deepEqual(formSource.match(/goto\(/g), ['goto(']);
 		assert.match(formSource, /if \(next\.kind === 'navigate'\) \{\s*await goto\(next\.path\);/);
@@ -770,7 +771,7 @@ describe('catalog', { concurrency: false }, () => {
 		);
 		assert.deepEqual(refused, { kind: 'state', state: { name: 'web', grants: [], message: 'owner role required', loaded: false } });
 		const broken = await readPermissions(deps({ type: 'error', status: 500, error: { message: 'x' } }), 'web');
-		assert.deepEqual(broken, { kind: 'state', state: { name: 'web', grants: [], message: PERMISSIONS_FAILED, loaded: false } });
+		assert.deepEqual(broken, { kind: 'state', state: { name: 'web', grants: [], message: en.perm_failed, loaded: false } });
 		assert.deepEqual(await readPermissions(deps({ type: 'redirect', status: 303, location: '/signin?next=%2Fprojects' }), 'web'), {
 			kind: 'redirect',
 			path: '/signin?next=%2Fprojects'
@@ -780,14 +781,14 @@ describe('catalog', { concurrency: false }, () => {
 		// A success without a grants array, or a refusal with no message, reads as the generic failure.
 		assert.deepEqual(await readPermissions(deps({ type: 'success', status: 200, data: { scope: 'catalog', permissions: { name: 'web', message: null, loaded: true } } }), 'web'), {
 			kind: 'state',
-			state: { name: 'web', grants: [], message: PERMISSIONS_FAILED, loaded: false }
+			state: { name: 'web', grants: [], message: en.perm_failed, loaded: false }
 		});
 		assert.deepEqual(await readPermissions(deps({ type: 'failure', status: 403, data: { scope: 'catalog', permissions: { name: 'web', grants: [], message: '', loaded: false } } }), 'web'), {
 			kind: 'state',
-			state: { name: 'web', grants: [], message: PERMISSIONS_FAILED, loaded: false }
+			state: { name: 'web', grants: [], message: en.perm_failed, loaded: false }
 		});
 		const offline = await readPermissions({ ...deps(null), post: async () => Promise.reject(new Error('offline')) }, 'web');
-		assert.equal(offline.kind === 'state' && offline.state.message, PERMISSIONS_FAILED);
+		assert.equal(offline.kind === 'state' && offline.state.message, en.perm_failed);
 	});
 
 	test('a save redirect back to this page is a save; sign-in is followed; off-site is left to SvelteKit', () => {

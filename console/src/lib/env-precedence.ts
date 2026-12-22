@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 /**
  * Which env source wins for a catalog image or program entry (api-v1 rule 12; programs from v1.22):
  * `env_sets` in order < `secret_env` < `env`. Keys are compared trimmed and case-sensitive.
@@ -62,46 +64,45 @@ export function envOverrides(envKeys: readonly string[], secretRows: readonly Se
 
 function joinNames(names: readonly string[]): string {
 	if (names.length <= 1) return names.join('');
-	return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+	return t('env_and', { list: names.slice(0, -1).join(t('common_list_separator')), last: names[names.length - 1] });
 }
 
 /** "env set a", "env sets a and b", "env sets a, b and the secret env", "the secret env". */
 function sourceList(sets: readonly string[], secret: boolean): string {
-	const items = [...sets, ...(secret ? ['the secret env'] : [])];
-	const prefix = sets.length === 0 ? '' : sets.length === 1 ? 'env set ' : 'env sets ';
-	return prefix + joinNames(items);
-}
-
-function winnerText(used: Winner): string {
-	if (used.kind === 'env') return 'the inline env value is used';
-	if (used.kind === 'secret') return 'the secret env value is used';
-	return `${used.name} is used because it comes later in that order`;
+	if (sets.length === 0) return secret ? t('env_from_secret') : '';
+	const names = joinNames([...sets, ...(secret ? [t('env_from_secret')] : [])]);
+	return sets.length === 1 ? t('env_from_set', { name: names }) : t('env_from_sets', { names });
 }
 
 /** The note under an inline env row, or null when the key overrides nothing. */
 export function envOverrideNote(overrides: EnvOverrides, key: string): string | null {
 	const hit = overrides.env.get(key.trim());
 	if (!hit) return null;
-	return `Overrides the value from ${sourceList(hit.sets, hit.secret)}. This value is used.`;
+	return t('env_overrides_used', { source: sourceList(hit.sets, hit.secret) });
 }
 
 /** The note under a secret env row, or null when the key overrides nothing and is not overridden. */
 export function secretOverrideNote(overrides: EnvOverrides, key: string): string | null {
 	const hit = overrides.secrets.get(key.trim());
 	if (!hit) return null;
-	if (hit.sets.length === 0) return 'The inline env value with this key overrides this secret.';
-	return `Overrides the value from ${sourceList(hit.sets, false)}. ${hit.byEnv ? 'The inline env value with this key is used.' : 'This value is used.'}`;
+	if (hit.sets.length === 0) return t('env_inline_overrides');
+	return t(hit.byEnv ? 'env_overrides_inline' : 'env_overrides_used', { source: sourceList(hit.sets, false) });
 }
 
 /** The line under the Env sets list once two or more are selected, in the order the API resolves them. */
 export function setOrderLine(selected: readonly string[]): string | null {
 	if (selected.length < 2) return null;
-	return `Order used: ${selected.join(', ')}. A later set wins for keys in ${selected.length === 2 ? 'both' : 'more than one'}.`;
+	return t(selected.length === 2 ? 'env_order_two' : 'env_order_many', { names: selected.join(', ') });
 }
 
 /** One note per key that two or more selected sets share. */
 export function setConflictNotes(overrides: EnvOverrides): Array<{ key: string; sets: string[]; text: string }> {
-	return overrides.conflicts.map(({ key, sets, used }) => ({ key, sets, text: `${key} is in ${joinNames(sets)}; ${winnerText(used)}.` }));
+	return overrides.conflicts.map(({ key, sets, used }) => {
+		const where = { key, sets: joinNames(sets) };
+		if (used.kind === 'env') return { key, sets, text: t('env_conflict_inline', where) };
+		if (used.kind === 'secret') return { key, sets, text: t('env_conflict_secret', where) };
+		return { key, sets, text: t('env_conflict_set', { ...where, used: used.name }) };
+	});
 }
 
 /**

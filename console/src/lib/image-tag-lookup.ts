@@ -1,7 +1,7 @@
 import { byteLength } from '$lib/catalog';
+import { t } from '$lib/i18n';
 import {
 	DIGEST_PATTERN,
-	PIN_FAILED,
 	TAG_DEBOUNCE_MS,
 	imageRepository,
 	pinnedLine,
@@ -137,7 +137,7 @@ export class ImageTagLookup {
 	/** "Pinned to …" or the pin failure line, only while the field holds that value. */
 	pinLine(value: string): string | null {
 		if (this.pinned && this.pinned.image === value) return pinnedLine(this.pinned.digest);
-		if (this.pinFailedFor === value) return PIN_FAILED;
+		if (this.pinFailedFor === value) return t('tag_pin_failed');
 		return null;
 	}
 

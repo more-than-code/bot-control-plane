@@ -5,7 +5,6 @@ import { isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { Host, ProjectServiceRow } from '../src/lib/api-types.ts';
 import {
-	NO_PORTS_FOR_CHECKS,
 	blankCheck,
 	catalogEntryHref,
 	dockerCheckFromEntry,
@@ -19,6 +18,7 @@ import DockerHealthNote from '../src/routes/projects/[id]/DockerHealthNote.svelt
 import { load as projectLoad } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER, type FetchCall } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
+import en from '../src/lib/i18n/en.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
 const SERVICE_ID = '00000000-0000-4000-8000-0000000000bb';
@@ -106,9 +106,9 @@ function catalogItem(name: string, healthcheck: unknown) {
 
 describe('health check empty state', () => {
 	test('no ports says why there is no check; ports keep "No health checks."', () => {
-		assert.equal(emptyChecksText([], []), NO_PORTS_FOR_CHECKS);
+		assert.equal(emptyChecksText([], []), en.check_no_ports);
 		assert.equal(
-			NO_PORTS_FOR_CHECKS,
+			en.check_no_ports,
 			"This service reports no open ports, so a TCP or HTTP check isn't possible. Ports appear when the host reports them."
 		);
 		assert.equal(emptyChecksText([80], []), 'No health checks.');
