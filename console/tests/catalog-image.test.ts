@@ -667,10 +667,9 @@ describe('catalog images', { concurrency: false }, () => {
 		assert.equal(trigger(editHtml, 'catalog-image-web-port-access-2'), 'Private network');
 		assert.match(editHtml, /for="catalog-image-web-port-access-2"[^>]*>(?:<!--.*?-->)?Who can reach port 3/);
 		assert.deepEqual(accessValues(editHtml), ['public', 'host', 'private']);
-		assert.match(editHtml, /Public listens on all of the host's interfaces/);
-		assert.match(editHtml, /must set private_interface/);
+		assert.match(editHtml, /Public: listens on all of the host's interfaces/);
+		assert.match(editHtml, /Needs private_interface/);
 		assert.match(editHtml, /allow_public_ports = true/);
-		assert.match(editHtml, /Otherwise the deploy is refused\./);
 		const editPreview = editHtml.slice(editHtml.indexOf('aria-label="docker run preview"'), editHtml.indexOf('</pre>', editHtml.indexOf('aria-label="docker run preview"')));
 		assert.match(editPreview, /-p 8080:80\b/);
 		assert.match(editPreview, /-p 127\.0\.0\.1:9090:90\b/);

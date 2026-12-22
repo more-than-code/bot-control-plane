@@ -536,7 +536,11 @@
 		</div>
 		<div class="grid gap-1.5">
 			<p class="text-sm font-medium">Ports</p>
-			<p class="text-muted-foreground text-sm">This host only listens on 127.0.0.1, which is enough for a public address (a route) or another service on the host. Private network also listens on the host's private address, for services on your other hosts; the host's runner.toml must set private_interface. Public listens on all of the host's interfaces; the host's runner.toml must set allow_public_ports = true. Otherwise the deploy is refused.</p>
+			<ul class="text-muted-foreground grid gap-0.5 text-sm">
+				<li>{PORT_ACCESS_LABELS.host}: listens on 127.0.0.1, enough for a public address or another service on the host.</li>
+				<li>{PORT_ACCESS_LABELS.private}: also listens on the host's private address, for your other hosts. Needs private_interface in the host's runner.toml.</li>
+				<li>{PORT_ACCESS_LABELS.public}: listens on all of the host's interfaces. Needs allow_public_ports = true in the host's runner.toml.</li>
+			</ul>
 			{#each draft.ports as row, index (index)}
 				<div class="flex flex-wrap items-center gap-2">
 					<Input type="hidden" name="port_access" value={portAccess(row)} />
