@@ -258,9 +258,10 @@ type catalogDeleteBody struct {
 	RemoveContainers bool   `json:"remove_containers,omitempty"`
 }
 
-func catalogWriteTool(name, description, schema string) *mcp.Tool {
+func catalogWriteTool(name, title, description, schema string) *mcp.Tool {
 	return &mcp.Tool{
 		Name:        name,
+		Title:       title,
 		Description: description,
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(schema),

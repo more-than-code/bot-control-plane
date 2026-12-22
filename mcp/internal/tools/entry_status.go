@@ -27,6 +27,7 @@ const entryStatusSchema = `{
 func registerEntryStatus(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "entry_status",
+		Title:       "Live entry status",
 		Description: "Read the live status of a catalog program or image container on a host. This contacts the host now and waits for the agent (up to 30 seconds). For a program, returns the unit state, pid, start time, and ports. For an image, returns the container state, digest, and exit code. Fails if the host is offline or asleep. host_id is optional: without it, the host is taken from the project's running copies of the entry when they are all on one host; with none or several, the result lists the hosts (names and ids) and asks for host_id.",
 		Annotations: readOnlyAnnotations(true),
 		InputSchema: json.RawMessage(entryStatusSchema),

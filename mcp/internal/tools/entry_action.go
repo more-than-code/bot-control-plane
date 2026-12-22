@@ -33,9 +33,10 @@ type entryActionBody struct {
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
-func registerEntryAction(server *mcp.Server, api *apiclient.Client, name, verb, description string) {
+func registerEntryAction(server *mcp.Server, api *apiclient.Client, name, title, verb, description string) {
 	addTool(server, &mcp.Tool{
 		Name:        name,
+		Title:       title,
 		Description: description,
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(entryActionSchema),

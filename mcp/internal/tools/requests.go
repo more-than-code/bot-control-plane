@@ -66,6 +66,7 @@ type requestCall struct {
 // addElicitingTool registers a request tool. It uses server.AddTool directly
 // (not addTool) because it reads a retry's requestState and inputResponses.
 func addElicitingTool(server *mcp.Server, tool *mcp.Tool, h func(context.Context, requestCall) *mcp.CallToolResult) {
+	copyTitle(tool)
 	server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (res *mcp.CallToolResult, err error) {
 		defer func() {
 			if recover() != nil {

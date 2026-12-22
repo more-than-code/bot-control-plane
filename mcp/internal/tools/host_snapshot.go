@@ -21,6 +21,7 @@ const hostSnapshotSchema = `{
 func registerHostSnapshot(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "host_snapshot",
+		Title:       "Live host snapshot",
 		Description: "Take a live snapshot of a host. This contacts the host now and waits for the agent (up to 30 seconds). Returns current CPU, memory, disks, load, temperature, uptime, and the top processes. Fails if the host is offline or asleep.",
 		Annotations: readOnlyAnnotations(true),
 		InputSchema: json.RawMessage(hostSnapshotSchema),

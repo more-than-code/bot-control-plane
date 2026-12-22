@@ -7,12 +7,13 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// listToolDescriptions registers every tool and reads tools/list over an in-memory session.
-func listToolDescriptions(t *testing.T) map[string]string {
+// listTools registers every tool and reads tools/list over an in-memory session.
+func listTools(t *testing.T) []*mcp.Tool {
 	t.Helper()
 	ctx := context.Background()
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "0"}, nil)
@@ -33,11 +34,50 @@ func listToolDescriptions(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return res.Tools
+}
+
+func listToolDescriptions(t *testing.T) map[string]string {
+	t.Helper()
 	out := map[string]string{}
-	for _, tool := range res.Tools {
+	for _, tool := range listTools(t) {
 		out[tool.Name] = tool.Description
 	}
 	return out
+}
+
+// The Claude Connectors Directory review wants a title, a read-only or a
+// destructive hint, and a name of at most 64 characters on every tool (DD fnzk).
+func TestToolTitlesAndHints(t *testing.T) {
+	tools := listTools(t)
+	if len(tools) == 0 {
+		t.Fatal("no tools registered")
+	}
+	titles := map[string]string{}
+	for _, tool := range tools {
+		if len(tool.Name) > 64 {
+			t.Errorf("%s: name is %d characters, want at most 64", tool.Name, len(tool.Name))
+		}
+		if n := utf8.RuneCountInString(tool.Title); n < 5 || n > 40 || strings.TrimSpace(tool.Title) != tool.Title || strings.Contains(tool.Title, "_") {
+			t.Errorf("%s: title %q is not 5 to 40 characters of plain words", tool.Name, tool.Title)
+		}
+		if other, ok := titles[tool.Title]; ok {
+			t.Errorf("%s and %s share the title %q", tool.Name, other, tool.Title)
+		}
+		titles[tool.Title] = tool.Name
+		a := tool.Annotations
+		if a == nil {
+			t.Errorf("%s has no annotations", tool.Name)
+			continue
+		}
+		if a.Title != tool.Title {
+			t.Errorf("%s: annotations title %q, tool title %q", tool.Name, a.Title, tool.Title)
+		}
+		destructive := a.DestructiveHint != nil && *a.DestructiveHint
+		if a.ReadOnlyHint == destructive {
+			t.Errorf("%s: readOnlyHint %v and destructiveHint %v, want exactly one", tool.Name, a.ReadOnlyHint, destructive)
+		}
+	}
 }
 
 // Brief program-entries-over-mcp item A: agents read the first words first.

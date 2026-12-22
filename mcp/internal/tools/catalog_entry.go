@@ -67,6 +67,7 @@ func entryOrName(entry, name string) (string, error) {
 func registerGetCatalogEntry(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "get_catalog_entry",
+		Title:       "Get a catalog entry",
 		Description: "Read one catalog entry in full. For an image entry it returns the whole spec as update_catalog_entry takes it: image, kind, command, entrypoint, ports, inline env values (plain values only), secret_env as references (\"<set>.<KEY>\"), env set names, volumes and files with their targets, the healthcheck command and timings, logging, health_policy, restart, user, memory and wait times. Secret values and file contents are never returned. A program entry returns name, kind, command_display and my_actions only; programs are edited in the console. console_url is the entry's console page, where the person edits a program, reveals a generated secret or fills a private key; post it rather than describing clicks. To change only the image, use set_entry_image instead of rewriting the spec. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getCatalogEntrySchema),
@@ -116,6 +117,7 @@ func registerGetCatalogEntry(server *mcp.Server, api *apiclient.Client) {
 func registerSetEntryImage(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, catalogWriteTool(
 		"set_entry_image",
+		"Change an entry's image",
 		"Image entries only. Change only the image reference of an image catalog entry and keep every other setting (env, secret_env, env sets, volumes, files, healthcheck, logging, health policy, ports and the rest) exactly as stored. Use it to roll an entry forward to a new version (list_image_tags lists the repository's tags, newest first): pass the new reference, for example ghcr.io/org/app:1.4.0 or ghcr.io/org/app@sha256:<64 hex>. An owner or admin may change it. The plan shows the image change (image: old → new). Nothing changes until confirm after the user agrees; then call deploy_entry for each host to run the new image. rollback_entry only takes a digest this entry deployed before. Program entries are edited in the console. Does not contact the host.",
 		setEntryImageSchema,
 	), func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
