@@ -76,7 +76,7 @@ export default {
 	clone_title: '複製 {name}',
 	clone_help: '在此專案中用相同的定義建立新項目。不會部署任何內容。',
 	clone_name: '新項目的名稱',
-	clone_copied: '會複製：映像檔或命令、設定、環境變數和金鑰。',
+	clone_copied: '會複製：映像檔或指令、設定、環境變數和金鑰。',
 	clone_volumes: '磁碟區從空白開始：{volumes}。',
 	clone_not_copied: '不會複製：路由、權限和健康檢查。',
 	clone_busy: '正在複製…',
