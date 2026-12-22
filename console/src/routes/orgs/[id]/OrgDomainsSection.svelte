@@ -7,7 +7,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { onMount, tick, untrack } from 'svelte';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
-	import FormDialog from '$lib/components/FormDialog.svelte';
+	import { FormDialog } from '@more-than-code/product-kit-web/form-dialog';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';

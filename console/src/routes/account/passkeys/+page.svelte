@@ -205,7 +205,8 @@
 		{/if}
 
 		<Card.Root>
-			<Card.Header>
+			<!-- One column on a phone: the form goes under the title and text, at full width. -->
+			<Card.Header class="max-sm:grid-cols-1!">
 				<Card.Title><h2>Your passkeys</h2></Card.Title>
 				<Card.Description>
 					{#if count === 0}
@@ -216,14 +217,34 @@
 						Adding another passkey or removing one needs a passkey check first.
 					{/if}
 				</Card.Description>
+				<Card.Action class="grid gap-3 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-stretch">
+					{#if needsCheck}
+						<div>
+							<Button type="button" disabled={busy || unsupported != null} onclick={onCheck}>Confirm with passkey</Button>
+						</div>
+					{/if}
+					<form class="grid gap-2" onsubmit={onAdd}>
+						<Label for="passkey-name">Name for a new passkey</Label>
+						<div class="flex flex-wrap items-center gap-2">
+							<Input
+								id="passkey-name"
+								class="min-w-0 flex-1"
+								maxlength={PASSKEY_NAME_MAX}
+								placeholder="Passkey"
+								autocomplete="off"
+								bind:value={name}
+								onchange={() => void prepare()}
+							/>
+							<Button type="submit" disabled={busy || !canAdd}>Add a passkey</Button>
+						</div>
+						{#if count >= PASSKEY_MAX}
+							<p class="text-muted-foreground text-sm">You have {PASSKEY_MAX} passkeys; remove one to add another.</p>
+						{/if}
+					</form>
+				</Card.Action>
 			</Card.Header>
-			<Card.Content class="grid gap-4">
-				{#if needsCheck}
-					<div>
-						<Button type="button" disabled={busy || unsupported != null} onclick={onCheck}>Confirm with passkey</Button>
-					</div>
-				{/if}
-				{#if count > 0}
+			{#if count > 0}
+				<Card.Content>
 					<DataTable
 						rows={status.passkeys}
 						{columns}
@@ -251,26 +272,8 @@
 							{/if}
 						{/snippet}
 					</DataTable>
-				{/if}
-				<form class="grid max-w-md gap-2" onsubmit={onAdd}>
-					<Label for="passkey-name">Name for a new passkey</Label>
-					<div class="flex flex-wrap items-center gap-2">
-						<Input
-							id="passkey-name"
-							class="min-w-0 flex-1"
-							maxlength={PASSKEY_NAME_MAX}
-							placeholder="Passkey"
-							autocomplete="off"
-							bind:value={name}
-							onchange={() => void prepare()}
-						/>
-						<Button type="submit" disabled={busy || !canAdd}>Add a passkey</Button>
-					</div>
-					{#if count >= PASSKEY_MAX}
-						<p class="text-muted-foreground text-sm">You have {PASSKEY_MAX} passkeys; remove one to add another.</p>
-					{/if}
-				</form>
-			</Card.Content>
+				</Card.Content>
+			{/if}
 		</Card.Root>
 
 		<Card.Root>

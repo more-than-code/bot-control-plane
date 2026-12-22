@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import UserCog from '@lucide/svelte/icons/user-cog';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import FormDialog from '$lib/components/FormDialog.svelte';
+	import { FormDialog } from '@more-than-code/product-kit-web/form-dialog';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
@@ -18,6 +18,7 @@
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import * as Select from '@more-than-code/product-kit-web/select';
 
 	let {
@@ -81,7 +82,53 @@
 {#if truncated}
 	<p class="text-muted-foreground mb-2 text-sm">More items not shown</p>
 {/if}
-<h2 id="org-members-heading" class="sr-only">Members</h2>
+<PageHeader level={2} title="Members" headingId="org-members-heading">
+	{#snippet actions()}
+		{#if canAdmin}
+			<FormDialog id="add-org-member" label="Add member" title="Add member" description="The person must have signed in to Deploybot before." failed={addMemberMessage != null} onCloseComplete={() => addedEmail && toastMemberAdded(addedEmail)}>
+				{#snippet children(settle, cancel)}
+					<form
+						method="POST"
+						action={actionUrlFrom(page.url, 'addMember')}
+						class="grid gap-3"
+						use:enhance={({ formData }) => {
+							const email = String(formData.get('email') ?? '').trim();
+							return async ({ result, update }) => {
+								await update();
+								addedEmail = result.type === 'redirect' ? email : '';
+								settle(result.type);
+							};
+						}}
+					>
+						{#if addMemberMessage}
+							<Notice tone="error">{addMemberMessage}</Notice>
+						{/if}
+						<Label class="grid gap-1.5" for="org-member-email">
+							Email
+							<Input id="org-member-email" name="email" type="email" required maxlength={254} autocomplete="off" />
+						</Label>
+						<div class="grid gap-1.5">
+							<Label for="org-member-new-role">Role</Label>
+							<Select.Root type="single" name="role" value="member">
+								<Select.Trigger id="org-member-new-role" class="w-full sm:w-40">
+									<Select.Value />
+								</Select.Trigger>
+								<Select.Content>
+									<Select.Item value="member">member</Select.Item>
+									<Select.Item value="admin">admin</Select.Item>
+								</Select.Content>
+							</Select.Root>
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							<Button type="submit">Add member</Button>
+							{@render cancel()}
+						</div>
+					</form>
+				{/snippet}
+			</FormDialog>
+		{/if}
+	{/snippet}
+</PageHeader>
 <FilterBar
 	bind:query={() => table.values.q, (next) => (table.values.q = next)}
 	searchLabel="Search name or email"
@@ -153,52 +200,6 @@
 		{/if}
 	{/snippet}
 </DataTable>
-
-{#if canAdmin}
-	<div class="mt-6">
-		<FormDialog id="add-org-member" label="Add member" title="Add member" description="The person must have signed in to Deploybot before." failed={addMemberMessage != null} onCloseComplete={() => addedEmail && toastMemberAdded(addedEmail)}>
-			{#snippet children(settle, cancel)}
-				<form
-					method="POST"
-					action={actionUrlFrom(page.url, 'addMember')}
-					class="grid gap-3"
-					use:enhance={({ formData }) => {
-						const email = String(formData.get('email') ?? '').trim();
-						return async ({ result, update }) => {
-							await update();
-							addedEmail = result.type === 'redirect' ? email : '';
-							settle(result.type);
-						};
-					}}
-				>
-					{#if addMemberMessage}
-						<Notice tone="error">{addMemberMessage}</Notice>
-					{/if}
-					<Label class="grid gap-1.5" for="org-member-email">
-						Email
-						<Input id="org-member-email" name="email" type="email" required maxlength={254} autocomplete="off" />
-					</Label>
-					<div class="grid gap-1.5">
-						<Label for="org-member-new-role">Role</Label>
-						<Select.Root type="single" name="role" value="member">
-							<Select.Trigger id="org-member-new-role" class="w-full sm:w-40">
-								<Select.Value />
-							</Select.Trigger>
-							<Select.Content>
-								<Select.Item value="member">member</Select.Item>
-								<Select.Item value="admin">admin</Select.Item>
-							</Select.Content>
-						</Select.Root>
-					</div>
-					<div class="flex flex-wrap items-center gap-2">
-						<Button type="submit">Add member</Button>
-						{@render cancel()}
-					</div>
-				</form>
-			{/snippet}
-		</FormDialog>
-	</div>
-{/if}
 
 {#if canOwner}
 	<Card.Root class="mt-4">
