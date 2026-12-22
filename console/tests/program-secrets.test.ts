@@ -357,7 +357,7 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 		assert.equal(Object.hasOwn(body, 'secret_env'), false);
 	});
 
-	test('labels: the create button is Program, the drawer New program, the edit fallback program', () => {
+	test('labels: the create button is Program, the drawer New program, an edit names the entry', () => {
 		setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=catalog`);
 		const html = render(CatalogEntryDialog, {
 			props: { mode: 'create', hosts: [host()], saveAction: '?/catalogCreate', parseAction: '?/catalogParse', setsAction: '?/catalogEnvSets' }
@@ -365,7 +365,7 @@ describe('program secrets and the projects allowlist (console)', { concurrency: 
 		assert.match(html.replaceAll('<!---->', ''), /<\/svg>\s*Program\s*<\/button>/);
 		assert.equal(html.includes('New service'), false);
 		const source = readFileSync(new URL('../src/routes/projects/[id]/CatalogEntryDialog.svelte', import.meta.url), 'utf8');
-		assert.equal(source.includes("mode === 'create' ? 'New program' : `Edit ${entry?.name ?? 'program'}`"), true);
+		assert.equal(source.includes("mode === 'create' ? t('editor_new_program') : t('editor_edit', { name: entry?.name ?? '' })"), true);
 		assert.equal(source.includes('New service'), false);
 		assert.equal(source.includes("'service'"), false);
 	});

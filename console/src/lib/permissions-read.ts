@@ -1,8 +1,7 @@
 import type { ActionResult } from '@sveltejs/kit';
+import { t } from '$lib/i18n';
 import { sameOriginPath } from '$lib/log-view';
 import type { CatalogPermissionsState } from '$lib/project-action';
-
-export const PERMISSIONS_FAILED = 'Permissions could not be read. Close the drawer and try again.';
 
 export type PermissionsReadDeps = {
 	/** Posts a form action and returns its result: `$lib/forms` `postAction` (a client action, else the server action). */
@@ -31,16 +30,16 @@ export async function readPermissions(deps: PermissionsReadDeps, name: string, s
 		const result = await deps.post(deps.action, body, signal);
 		if (result.type === 'redirect') {
 			const path = sameOriginPath(result.location, deps.origin);
-			return path == null ? failed(name, PERMISSIONS_FAILED) : { kind: 'redirect', path };
+			return path == null ? failed(name, t('perm_failed')) : { kind: 'redirect', path };
 		}
-		if (result.type === 'error') return failed(name, PERMISSIONS_FAILED);
+		if (result.type === 'error') return failed(name, t('perm_failed'));
 		const state = (result.data as { permissions?: CatalogPermissionsState } | undefined)?.permissions;
-		if (!state || !Array.isArray(state.grants)) return failed(name, PERMISSIONS_FAILED);
+		if (!state || !Array.isArray(state.grants)) return failed(name, t('perm_failed'));
 		// Only a success carries grants to edit; a refusal (a non-owner, a missing entry) is a message with no Save.
 		if (result.type === 'success') return { kind: 'state', state: { name, grants: state.grants, message: null, loaded: true } };
-		return failed(name, state.message || PERMISSIONS_FAILED);
+		return failed(name, state.message || t('perm_failed'));
 	} catch {
-		return failed(name, PERMISSIONS_FAILED);
+		return failed(name, t('perm_failed'));
 	}
 }
 

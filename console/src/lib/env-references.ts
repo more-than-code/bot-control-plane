@@ -1,4 +1,5 @@
 import { ENV_KEY } from '$lib/catalog';
+import { t } from '$lib/i18n';
 import { envSource, type SelectedSet, type Winner } from '$lib/env-precedence';
 
 /**
@@ -37,9 +38,9 @@ export function scanEnvRefs(value: string): EnvRefScan {
 export type EnvRefHint = { kind: 'source'; name: string; text: string } | { kind: 'unknown'; name: string; text: string } | { kind: 'unterminated'; text: string };
 
 function sourceText(source: Winner): string {
-	if (source.kind === 'env') return 'the inline env';
-	if (source.kind === 'secret') return 'the secret env';
-	return `env set ${source.name}`;
+	if (source.kind === 'env') return t('env_from_inline');
+	if (source.kind === 'secret') return t('env_from_secret');
+	return t('env_from_set', { name: source.name });
 }
 
 /**
@@ -50,9 +51,9 @@ export function envRefHints(value: string, envKeys: readonly string[], secretKey
 	const scan = scanEnvRefs(value);
 	const hints: EnvRefHint[] = scan.names.map((name) => {
 		const source = envSource(name, envKeys, secretKeys, selected);
-		if (!source) return { kind: 'unknown', name, text: `References \${${name}}, which is not set for this entry.` };
-		return { kind: 'source', name, text: `\${${name}} comes from ${sourceText(source)}.` };
+		if (!source) return { kind: 'unknown', name, text: t('env_ref_unset', { ref: `\${${name}}` }) };
+		return { kind: 'source', name, text: t('env_ref_source', { ref: `\${${name}}`, source: sourceText(source) }) };
 	});
-	if (scan.unterminated) hints.push({ kind: 'unterminated', text: 'This value has a ${ with no closing }. Write $${ for a literal ${.' });
+	if (scan.unterminated) hints.push({ kind: 'unterminated', text: t('env_ref_unterminated', { open: '${', close: '}', escaped: '$${' }) });
 	return hints;
 }

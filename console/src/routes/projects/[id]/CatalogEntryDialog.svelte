@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { enhance } from '$lib/forms';
+	import { t } from '$lib/i18n';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
@@ -89,7 +90,7 @@
 	function takeSets(data: Record<string, unknown>) {
 		if (!('catalogSets' in data)) {
 			setsStatus = 'error';
-			setsMessage = 'Env sets could not be loaded.';
+			setsMessage = t('env_sets_failed');
 			return;
 		}
 		const next = data.catalogSets;
@@ -109,10 +110,10 @@
 	{#if mode === 'create'}
 		<Sheet.Trigger class={buttonVariants()}>
 			<Plus class="size-4" />
-			Program
+			{t('common_panel_program')}
 		</Sheet.Trigger>
 	{:else if entry}
-		<RowAction label="Edit {entry.name}" icon={Pencil} {disabled}>
+		<RowAction label={t('editor_edit', { name: entry.name })} icon={Pencil} {disabled}>
 			{#snippet trigger(props)}
 				<Sheet.Trigger {...props}>
 					<Pencil class="size-4" />
@@ -124,8 +125,8 @@
 	<Sheet.Content side="right" class="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
 		{#snippet after()}<DrawerResize type="program" />{/snippet}
 		<Sheet.Header class="pr-12 pb-0">
-			<Sheet.Title class="break-all">{mode === 'create' ? 'New program' : `Edit ${entry?.name ?? 'program'}`}</Sheet.Title>
-			<Sheet.Description>A program runs one command in a working directory.</Sheet.Description>
+			<Sheet.Title class="break-all">{mode === 'create' ? t('editor_new_program') : t('editor_edit', { name: entry?.name ?? '' })}</Sheet.Title>
+			<Sheet.Description>{t('editor_program_help')}</Sheet.Description>
 		</Sheet.Header>
 		<form
 			bind:this={setsForm}
@@ -146,7 +147,7 @@
 		{/if}
 		<CatalogEntryForm {mode} {entry} {hosts} {saveAction} {parseAction} {editor} {sets} {setsMessage} {setsStatus} {retrySets}>
 			{#snippet cancel()}
-				<Sheet.Close type="button" class={buttonVariants({ variant: 'outline' })}>Cancel</Sheet.Close>
+				<Sheet.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Sheet.Close>
 			{/snippet}
 		</CatalogEntryForm>
 	</Sheet.Content>
