@@ -1,6 +1,6 @@
 # Deploybot
 
-> Deploybot lets any AI agent that speaks MCP run your own servers, without handing it SSH keys or a cloud token. It can only deploy what your catalog allows, as you, after a confirm step. People use the same controls through a web console.
+> Deploybot lets any AI agent that speaks MCP run your own servers, without handing it SSH keys or a cloud token. It acts as you, runs only what your catalog allows, and returns a plan before every change. People use the same controls through a web console.
 
 Deploybot is a control plane for your own hosts: Raspberry Pis, VPSs and cloud VMs. A small agent, bot-agent, runs on each host and dials out to the Deploybot API, so hosts open no inbound ports and can sit behind NAT. Project owners keep a catalog of approved container images and programs. People and AI agents can deploy, run, stop, restart and roll back only those entries, within their role in the project.
 
@@ -68,7 +68,7 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 
 ## Features
 
-- Safety: Catalog (only approved images and programs run); Plan and confirm (every change waits for the user's yes); Acts as you (the user's role, no more); Host allowlist (each host's own, root-owned); Secret requests (one-time page); Audit log.
+- Safety: Catalog (only approved images and programs run); Plan and confirm (every change is a plan first, and runs only once the plan is confirmed); Acts as you (the user's role, no more); Host allowlist (each host's own, root-owned); Secret requests (one-time page); Audit log.
 - Deploys: Health-gated deploys (Docker health status or HTTP/TCP checks); Automatic rollback (an unhealthy deploy goes back to the previous container); Digest rollback (to an earlier image digest); Health policy (per service); Run/stop/restart; Persistent programs (systemd units that survive reboot).
 - Configuration: Env sets (for containers and programs); Entry secrets (generate, show once); Managed files (for containers); Registry logins (for private images); Readiness check (before deploy). Secret values are encrypted at rest.
 - Networking: Public addresses (your own domain over HTTPS, from a per-host edge); Route options (client IPs from Cloudflare, no-store paths); Shared networks (between projects on one host, offered by the host's admin).
