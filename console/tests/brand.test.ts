@@ -33,6 +33,15 @@ test('the header shows the lockup for each theme and names the link Deploybot', 
 		assert.ok(existsSync(new URL(`../static/brand/${file}`, import.meta.url)), file);
 });
 
+test('the brand SVGs are plain shapes: no mask, clip or filter a browser can fail to apply', () => {
+	// A mark cut out of a rectangle by a <mask> showed as a solid square in a browser that skipped the mask (DD 5ew5).
+	for (const file of ['favicon.svg', 'lockup-light.svg', 'lockup-dark.svg']) {
+		const svg = read(`static/brand/${file}`);
+		assert.match(svg, /<path /, file);
+		assert.doesNotMatch(svg, /<(mask|clipPath|filter|rect|use)\b|url\(/, file);
+	}
+});
+
 test('static/favicon.ico is an ICO that embeds the brand PNGs', () => {
 	const ico = readFileSync(new URL('../static/favicon.ico', import.meta.url));
 	// ICONDIR: reserved 0, type 1 (icon), then the image count.
