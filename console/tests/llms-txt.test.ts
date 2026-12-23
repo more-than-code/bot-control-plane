@@ -69,6 +69,13 @@ test('llms.txt explains public addresses: verifying a domain and the edge switch
 	assert.ok(LLMS.includes('catalog, env-set and route edits'));
 });
 
+test('llms.txt has the user run the setup, and never asks for access to the host', () => {
+	const part = LLMS.slice(LLMS.indexOf('## Add a host'), LLMS.indexOf('## Guides'));
+	assert.ok(part.includes('By default, prepare each setup command and let the user run it on the host'));
+	assert.ok(part.includes('Do not ask for SSH or a shell.'));
+	assert.ok(part.includes('only if the user offers their own access'));
+});
+
 test('llms.txt explains the components in text', () => {
 	assert.ok(
 		LLMS.includes(
