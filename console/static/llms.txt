@@ -16,7 +16,7 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 - Each host has its own root-owned allowlist that the server cannot change: the projects that may run programs and containers on it, the accounts, directories and commands programs may use, and the images containers may use.
 - Secret values (env sets, files and registry logins) are encrypted at rest and write-only for people. MCP tools return env key names, never env values. Logs are redacted.
 - Secrets never pass through the AI. Never ask the user to paste a secret into chat. Use `request_env_value` or `request_file`; the user fills it on a one-time console page, and you poll `get_env_value_request` / `get_file_request`.
-- Changes are recorded in an audit log.
+- Changes made through Deploybot are recorded in an audit log.
 
 ## Instructions for AI agents
 
@@ -69,7 +69,7 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 ## Features
 
 - Safety: Catalog (only approved images and programs run); Plan and confirm (every change is a plan first, and runs only once the plan is confirmed); Acts as you (the user's role, no more); Host allowlist (each host's own, root-owned); Secret requests (one-time page); Audit log.
-- Deploys: Health-gated deploys (Docker health status or HTTP/TCP checks); Automatic rollback (an unhealthy deploy goes back to the previous container); Digest rollback (to an earlier image digest); Health policy (per service); Run/stop/restart; Persistent programs (systemd units that survive reboot).
+- Deploys: Health-gated deploys (Docker health status or HTTP/TCP checks); Automatic rollback (when a container's new version fails its health check, the previous one comes back, unless that is turned off; not for a first deploy, a job or a systemd program); Digest rollback (to an earlier image digest); Health policy (per service); Run/stop/restart; Persistent programs (systemd units that survive reboot).
 - Configuration: Env sets (for containers and programs); Entry secrets (generate, show once); Managed files (for containers); Registry logins (for private images); Readiness check (before deploy). Secret values are encrypted at rest.
 - Networking: Public addresses (your own domain over HTTPS, from a per-host edge); Route options (client IPs from Cloudflare, no-store paths); Shared networks (between projects on one host, offered by the host's admin).
 - Visibility: Host metrics (with history); Processes and services (running and discovered); Health history (per service); Live logs (redacted, capped at 10 MB × 3 by default).
