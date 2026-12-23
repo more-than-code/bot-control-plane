@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { SignInCard } from '@more-than-code/product-kit-web/sign-in';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
@@ -26,7 +27,9 @@
 		{#snippet footer()}<AccountFooter legal />{/snippet}
 	</SignInCard>
 {:else}
-	<PageHeader title={t('auth_sign_in')} />
-	<ErrorState message={t('auth_unavailable')} onretry={invalidateAll} />
-	<AccountFooter />
+	<PageBody width="narrow">
+		<PageHeader title={t('auth_sign_in')} />
+		<ErrorState message={t('auth_unavailable')} onretry={invalidateAll} />
+		<AccountFooter />
+	</PageBody>
 {/if}
