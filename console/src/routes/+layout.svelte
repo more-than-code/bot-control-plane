@@ -81,7 +81,7 @@
 
 <!-- The kit's frame (product-kit web/v0.6.0): Deploybot has no page navigation. Below sm the header is one row that
      sticks to the top (spec-console-phone §3.2); the account menu opens as a bottom sheet there. -->
-<AppShell width="6xl" pathname={page.url.pathname}>
+<AppShell width="wide" pathname={page.url.pathname}>
 	{#snippet brand()}
 		<!-- Signed in, below md the mark stands for the lockup, so the org and project names have room from 640 px. -->
 		<a class={cn('shrink-0', data.user && 'max-sm:flex max-sm:size-11 max-sm:items-center')} href="/projects" aria-label="Deploybot">

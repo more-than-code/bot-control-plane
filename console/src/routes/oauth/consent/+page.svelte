@@ -3,6 +3,7 @@
 	import { enhance } from '$lib/forms';
 	import { ConsentCard, ConsentUnavailable } from '@more-than-code/product-kit-web/consent';
 	import { Input } from '@more-than-code/product-kit-web/input';
+	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { messageText, t, textParts } from '$lib/i18n';
 	import { actionUrl } from '$lib/url';
 
@@ -30,7 +31,7 @@
 	<title>{t('grant_title')} · Deploybot</title>
 </svelte:head>
 
-<div class="mx-auto w-full max-w-lg">
+<PageBody width="narrow">
 	{#if data.request}
 		<ConsentCard
 			title={t('grant_title')}
@@ -52,4 +53,4 @@
 	{:else}
 		<ConsentUnavailable title={t('grant_unavailable')} message={message ?? ''} homeHref="/projects" homeLabel={t('back_to_projects')} />
 	{/if}
-</div>
+</PageBody>
