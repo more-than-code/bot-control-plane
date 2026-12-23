@@ -5,6 +5,7 @@
 - `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you before it calls them.
 - The page where you allow an app access is a little narrower on a computer.
 - The Deploybot logo no longer shows as a plain square in some browsers.
+- Deploybot has a new logo: a white robot on a blue tile, the same in the browser tab, the header and on your phone's home screen.
 
 ## v0.2.60 — 2026-12-23
 - The whole console speaks Simplified and Traditional Chinese (简体中文, 繁體中文). A first visit follows the browser's language; the account menu and the sign-in page change it. Release notes and the API's own messages stay in English.
