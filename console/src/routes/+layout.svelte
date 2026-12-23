@@ -86,8 +86,8 @@
 		<!-- Signed in, below md the mark stands for the lockup, so the org and project names have room from 640 px. -->
 		<a class={cn('shrink-0', data.user && 'max-sm:flex max-sm:size-11 max-sm:items-center')} href="/projects" aria-label="Deploybot">
 			{#if data.user}<img src="/brand/favicon.svg" alt="" class="size-7 md:hidden" />{/if}
-			<img src="/brand/lockup-light.svg" alt="" class={cn('h-6 w-auto dark:hidden', data.user && 'max-md:hidden')} />
-			<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-6 w-auto dark:block', data.user && 'max-md:dark:hidden')} />
+			<img src="/brand/lockup-light.svg" alt="" class={cn('h-7 w-auto dark:hidden', data.user && 'max-md:hidden')} />
+			<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-7 w-auto dark:block', data.user && 'max-md:dark:hidden')} />
 		</a>
 	{/snippet}
 	{#snippet context()}
