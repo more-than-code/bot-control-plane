@@ -1,17 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.
-- Removing a container also removes the previous copy kept for rollback, and `remove_entry` clears one a deleted entry left behind (pass the entry's name). Needs the next bot-agent release on that host.
-- A host's Services tab lists only what you deployed there from a catalog. Every other program on the host is on Processes, which now shows ports.
+- Removing a container also removes the previous copy kept for rollback, and `remove_entry` clears one a deleted entry left behind (pass the entry's name). Needs bot-agent v0.2.25 on that host.
+- Give your organization a unique name, such as `acme-tools`, in its Settings: first come, first served, one change every 30 days. A new organization picks one. `list_orgs` shows it as `handle`.
 - Pages where you approve something stand alone, without the menus: they say who it is for, who it affects and in which role you approve, and let you switch to another account.
-- Give your organization a unique name, such as `acme-tools`, in its Settings: first come, first served, one change every 30 days. A new organization picks one. `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
-- Every MCP tool has a short title, such as "Deploy an entry", so AI clients can show it instead of the tool's name.
-- `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you before it calls them.
-- The page where you allow an app access is a little narrower on a computer.
-- The Deploybot logo no longer shows as a plain square in some browsers.
-- "Are you sure" dialogs have full-width buttons on a phone, and long ones scroll with the buttons in view.
-- Deploybot has a new logo: a white robot on a blue tile, the same in the browser tab, the header and on your phone's home screen.
+- A host's Services tab lists only what you deployed there from a catalog. Every other program on the host is on Processes, which now shows ports.
+- Every MCP tool has a short title, such as "Deploy an entry". `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you first.
+- Deploybot has a new logo: a white robot on a blue tile, the same in the browser tab, the header and on your phone's home screen. "Are you sure" dialogs have full-width buttons on a phone, and long ones scroll with the buttons in view.
+- Migration 0052 (unique organization names): migrate, then the API. Works with bot-agent v0.2.24 and v0.2.25, in either order.
 
 ## v0.2.60 — 2026-12-23
 - The whole console speaks Simplified and Traditional Chinese (简体中文, 繁體中文). A first visit follows the browser's language; the account menu and the sign-in page change it. Release notes and the API's own messages stay in English.
