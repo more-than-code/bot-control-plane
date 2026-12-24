@@ -41,6 +41,7 @@ const (
 	ActionHostAccessRevoke         = "host.access_revoke"
 	ActionOrgCreate                = "org.create"
 	ActionOrgRename                = "org.rename"
+	ActionOrgHandle                = "org.handle"
 	ActionOrgDelete                = "org.delete"
 	ActionOrgTransfer              = "org.transfer"
 	ActionOrgMemberAdd             = "org_member.add"

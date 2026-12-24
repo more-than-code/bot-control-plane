@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/product-kit/server/handle"
 )
 
 var (
@@ -139,9 +140,11 @@ type Project struct {
 // Org is an organization (api-v1 v1.24). Role is the caller's org role.
 // Slug is server-side only and is never sent to agents.
 type Org struct {
-	ID        uuid.UUID  `json:"id"`
-	Name      string     `json:"name"`
-	Slug      string     `json:"slug"`
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Slug string    `json:"slug"`
+	// Handle is the unique name (api-v1 v1.85), nil until the owner picks one.
+	Handle    *string    `json:"handle"`
 	Role      string     `json:"role"`
 	CreatedBy uuid.UUID  `json:"-"`
 	CreatedAt time.Time  `json:"created_at"`
@@ -563,8 +566,13 @@ type Store interface {
 	DeleteSession(ctx context.Context, id uuid.UUID) error
 	TouchSession(ctx context.Context, id uuid.UUID, at time.Time) error
 
-	// CreateOrg creates an org owned by ownerID. The slug is baseSlug, made unique.
-	CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug string, at time.Time) (Org, error)
+	// CreateOrg creates an org owned by ownerID. The slug is baseSlug, made
+	// unique. uniqueName is its handle, already checked by the kit's
+	// handle.Service, or "" for none; when it is taken nothing is made and the
+	// error is handle.ErrUnavailable.
+	CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (Org, error)
+	// OrgHandles is the storage of unique org names (migration 0052).
+	OrgHandles() handle.Store
 	// GetOrg returns ErrNotFound for a missing or deleted org. Role is empty.
 	GetOrg(ctx context.Context, id uuid.UUID) (Org, error)
 	// OrgRole returns ErrNotFound when the user is not a member or the org is deleted or missing.

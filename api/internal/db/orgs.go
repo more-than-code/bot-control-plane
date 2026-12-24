@@ -9,11 +9,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/handle"
 )
 
 // createOrgTx inserts an org with ownerID as its owner. The slug is
-// baseSlug, made unique with -2 style suffixes.
-func createOrgTx(ctx context.Context, tx pgx.Tx, ownerID uuid.UUID, name, baseSlug string, at time.Time) (store.Org, error) {
+// baseSlug, made unique with -2 style suffixes. uniqueName is its handle,
+// already checked, or "" for none; a taken one is handle.ErrUnavailable.
+func createOrgTx(ctx context.Context, tx pgx.Tx, ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (store.Org, error) {
 	var takenErr error
 	slug, err := store.Unique(baseSlug, store.MaxOrgSlug, func(candidate string) bool {
 		if takenErr != nil {
@@ -45,10 +47,16 @@ VALUES ($1::uuid, $2::uuid, 'owner', $2::uuid, $3)
 `, o.ID.String(), ownerID.String(), at); err != nil {
 		return store.Org{}, err
 	}
+	if uniqueName != "" {
+		if err := claimHandleTx(ctx, tx, o.ID, uniqueName); err != nil {
+			return store.Org{}, err
+		}
+		o.Handle = &uniqueName
+	}
 	return o, nil
 }
 
-func (d *DB) CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug string, at time.Time) (store.Org, error) {
+func (d *DB) CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (store.Org, error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return store.Org{}, mapErr(err)
@@ -61,7 +69,10 @@ func (d *DB) CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug st
 	if !exists {
 		return store.Org{}, store.ErrNotFound
 	}
-	o, err := createOrgTx(ctx, tx, ownerID, name, baseSlug, at)
+	o, err := createOrgTx(ctx, tx, ownerID, name, baseSlug, uniqueName, at)
+	if errors.Is(err, handle.ErrUnavailable) {
+		return store.Org{}, err
+	}
 	if err != nil {
 		return store.Org{}, mapErr(err)
 	}
@@ -74,7 +85,7 @@ func (d *DB) CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug st
 func scanOrg(row pgx.Row) (store.Org, error) {
 	var o store.Org
 	var id, createdBy string
-	if err := row.Scan(&id, &o.Name, &o.Slug, &o.Role, &createdBy, &o.CreatedAt); err != nil {
+	if err := row.Scan(&id, &o.Name, &o.Slug, &o.Role, &createdBy, &o.CreatedAt, &o.Handle); err != nil {
 		return store.Org{}, mapErr(err)
 	}
 	var err error
@@ -89,8 +100,8 @@ func scanOrg(row pgx.Row) (store.Org, error) {
 
 func (d *DB) GetOrg(ctx context.Context, id uuid.UUID) (store.Org, error) {
 	return scanOrg(d.pool.QueryRow(ctx, `
-SELECT id::text, name, slug, ''::text, created_by::text, created_at
-FROM app.orgs WHERE id = $1::uuid AND deleted_at IS NULL
+SELECT o.id::text, o.name, o.slug, ''::text, o.created_by::text, o.created_at, `+currentHandle+`
+FROM app.orgs o WHERE o.id = $1::uuid AND o.deleted_at IS NULL
 `, id.String()))
 }
 
@@ -109,7 +120,7 @@ WHERE m.org_id = $1::uuid AND m.user_id = $2::uuid
 
 func (d *DB) ListUserOrgs(ctx context.Context, userID uuid.UUID) ([]store.Org, error) {
 	rows, err := d.pool.Query(ctx, `
-SELECT o.id::text, o.name, o.slug, m.role, o.created_by::text, o.created_at
+SELECT o.id::text, o.name, o.slug, m.role, o.created_by::text, o.created_at, `+currentHandle+`
 FROM app.org_members m
 JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
 WHERE m.user_id = $1::uuid
@@ -132,9 +143,9 @@ ORDER BY o.created_at, o.id
 
 func (d *DB) RenameOrg(ctx context.Context, id uuid.UUID, name string) (store.Org, error) {
 	return scanOrg(d.pool.QueryRow(ctx, `
-UPDATE app.orgs SET name = $2
-WHERE id = $1::uuid AND deleted_at IS NULL
-RETURNING id::text, name, slug, ''::text, created_by::text, created_at
+UPDATE app.orgs o SET name = $2
+WHERE o.id = $1::uuid AND o.deleted_at IS NULL
+RETURNING o.id::text, o.name, o.slug, ''::text, o.created_by::text, o.created_at, `+currentHandle+`
 `, id.String(), name))
 }
 

@@ -121,7 +121,7 @@ func (m *Mem) ensureOrgLocked(userID uuid.UUID, at time.Time) error {
 		return nil
 	}
 	u := m.users[userID]
-	_, err := m.createOrgLocked(userID, store.PersonalOrgName(u.Name, u.Email), store.PersonalOrgSlug(userID), at)
+	_, err := m.createOrgLocked(userID, store.PersonalOrgName(u.Name, u.Email), store.PersonalOrgSlug(userID), "", at)
 	return err
 }
 
