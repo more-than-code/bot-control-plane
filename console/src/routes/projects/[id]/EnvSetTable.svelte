@@ -424,7 +424,6 @@
 								confirmLabel={t('envset_make_secret')}
 								destructive={false}
 								message={t('envset_make_secret_confirm', { key: item.key })}
-								messageClass="max-w-full min-w-0 break-words"
 								closeOnFailure
 								failureFocusId="settings-error"
 								onSuccess={afterMakeSecret}

@@ -17,8 +17,8 @@ test('the Settings Delete buttons name the env set, file or registry they delete
 	const html = render(SettingsSection, {
 		props: { project: PROJECT, canOwner: true, canAdmin: true, message: null, envSets: [envSet], files: [file], registries: [registry] }
 	}).body;
-	// Each alert-dialog trigger: its accessible name (aria-label, else its text) and its visible text.
-	const triggers = [...html.matchAll(/<button([^>]*data-slot="alert-dialog-trigger"[^>]*)>([\s\S]*?)<\/button>/g)].map((match) => {
+	// Each confirm's trigger: its accessible name (aria-label, else its text) and its visible text.
+	const triggers = [...html.matchAll(/<button([^>]*aria-haspopup="dialog"[^>]*)>([\s\S]*?)<\/button>/g)].map((match) => {
 		const text = match[2].replace(/<!--[\s\S]*?-->/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').trim();
 		return { name: /aria-label="([^"]*)"/.exec(match[1])?.[1] ?? text, text };
 	});

@@ -25,10 +25,6 @@ function attr(tag: string, name: string): string | null {
 	return found ? decode(found[1] ?? '') : null;
 }
 
-function disabled(tag: string): boolean {
-	return /(?:^|\s)disabled(?:="[^"]*"|=""|[\s>]|$)/.test(tag);
-}
-
 const hidden = [{ name: 'host_id', value: '00000000-0000-4000-8000-0000000000aa' }];
 
 test('the confirm dialog posts the hidden fields', () => {
@@ -39,13 +35,13 @@ test('the confirm dialog posts the hidden fields', () => {
 			props: {
 				id: 'revoke-host-1',
 				action,
-				confirmLabel: 'Revoke credential',
 				hidden
 			}
 		}).body
 	);
 	assert.equal(body.includes('confirm='), false);
-	assert.match(body, />Revoke credential</);
+	// The kit's Confirm draws the buttons; the form in it holds none.
+	assert.deepEqual(buttonTags(body), []);
 	const form = body.match(/<form\b[^>]*>/);
 	assert.ok(form);
 	assert.equal(attr(form[0], 'method'), 'POST');
@@ -69,7 +65,7 @@ test('the confirm dialog posts repeated hidden names, such as a host policy with
 	];
 	const body = decode(
 		render(ConfirmForm, {
-			props: { id: 'apply-policy', action: '?tab=policy&/applyPolicy', confirmLabel: 'Apply', destructive: false, hidden: policy }
+			props: { id: 'apply-policy', action: '?tab=policy&/applyPolicy', hidden: policy }
 		}).body
 	);
 	assert.deepEqual(
@@ -100,7 +96,6 @@ test('type-to-confirm stays disabled until the text matches', () => {
 				props: {
 					id: 'delete-project',
 					action: '?tab=settings&/deleteProject',
-					confirmLabel: 'Delete project',
 					typeToConfirm: { name: 'confirm', expected: 'Lab', label: 'Type Lab to confirm' },
 					typed: item.typed
 				}
@@ -111,10 +106,12 @@ test('type-to-confirm stays disabled until the text matches', () => {
 		assert.equal(attr(confirm, 'value'), item.typed);
 		assert.equal(confirm.includes('value="Lab"') && item.typed !== 'Lab', false);
 		assert.equal(body.includes('type="hidden"'), false);
-		const submit = buttonTags(body).find((tag) => attr(tag, 'type') === 'submit');
-		assert.ok(submit);
-		assert.equal(disabled(submit), item.disabled);
 	}
+	// The confirm button's rule, and the same rule for Enter in the field (the form has no button to block it).
+	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
+	assert.match(action, /confirmDisabled=\{confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\}/);
+	const form = readFileSync(new URL('../src/lib/components/ConfirmForm.svelte', import.meta.url), 'utf8');
+	assert.match(form, /if \(submitting \|\| confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\) return cancel\(\);/);
 });
 
 test('settings delete does not submit the project name', () => {
@@ -140,7 +137,6 @@ test('settings delete does not submit the project name', () => {
 			props: {
 				id: 'delete-project',
 				action: '?tab=settings&/deleteProject',
-				confirmLabel: 'Delete project',
 				typeToConfirm: { name: 'confirm', expected: PROJECT.name, label: `Type ${PROJECT.name} to confirm` }
 			}
 		}).body
@@ -156,32 +152,13 @@ test('settings delete does not submit the project name', () => {
 });
 
 test('Make secret confirms with the default button; Delete, Remove and Revoke stay destructive', () => {
-	setPageUrl('http://console.example/projects/1?tab=settings');
-	const submitOf = (destructive: boolean | undefined) => {
-		const body = decode(
-			render(ConfirmForm, {
-				props: { id: 'x', action: '?/makeEnvKeysSecret', confirmLabel: 'Make secret', ...(destructive === undefined ? {} : { destructive }) }
-			}).body
-		);
-		const submit = buttonTags(body).find((tag) => attr(tag, 'type') === 'submit');
-		assert.ok(submit);
-		return attr(submit, 'class') ?? '';
-	};
-	const neutral = submitOf(false);
-	assert.equal(neutral.includes('destructive/10'), false);
-	assert.equal(neutral.includes('text-destructive'), false);
-	assert.match(neutral, /\bbg-primary\b/);
-	// Without the prop (and with true) the confirm stays destructive, as for Delete.
-	for (const value of [undefined, true]) {
-		const red = submitOf(value);
-		assert.match(red, /bg-destructive\/10/);
-		assert.match(red, /--destructive-tint-foreground/);
-	}
 	// Every caller says its style and icon: a label is a translated text, so nothing is read from its words.
 	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
 	assert.match(action, /\n\t\ticon: Component;/);
 	assert.match(action, /\n\t\tdestructive: boolean;/);
-	assert.match(action, /<ConfirmForm [^>]*\{destructive\}/);
+	// The kit's Confirm draws the button in that style.
+	assert.match(action, /import \{ Confirm \} from '@more-than-code\/product-kit-web\/confirm';/);
+	assert.match(action, /<Confirm\s[^]*?\n\t\{destructive\}\n/);
 	// The Make secret row action's label is the same on every row; key Delete names the key.
 	const table = readFileSync(new URL('../src/routes/projects/[id]/EnvSetTable.svelte', import.meta.url), 'utf8');
 	const makeSecret = table.match(/<ConfirmAction\s+id=\{domId\('make-secret', item\.key\)\}[^]*?\/>/)?.[0] ?? '';
@@ -194,10 +171,11 @@ test('Make secret confirms with the default button; Delete, Remove and Revoke st
 
 test('the confirm button is off while its post runs and can say so (DD 6201)', () => {
 	const source = readFileSync(new URL('../src/lib/components/ConfirmForm.svelte', import.meta.url), 'utf8');
-	assert.match(source, /const disabled = \$derived\(submitting \|\| confirmSubmitDisabled\(/);
 	assert.match(source, /submitting = true;\s*onSubmitting\?\.\(true\)/);
 	assert.match(source, /finally \{\s*submitting = false;/);
-	assert.match(source, /submitting && pendingLabel \? pendingLabel : confirmLabel/);
+	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
+	assert.match(action, /\n\tbusy=\{submitting\}\n/);
+	assert.match(action, /confirmLabel=\{submitting && pendingLabel \? pendingLabel : confirmLabel\}/);
 	const policy = readFileSync(new URL('../src/routes/hosts/[id]/PolicyTab.svelte', import.meta.url), 'utf8');
 	assert.match(policy, /pendingLabel=\{t\('policy_applying'\)\}/);
 	assert.match(policy, /disabled=\{empty \|\| running \|\| submitting \|\| !online\}/);

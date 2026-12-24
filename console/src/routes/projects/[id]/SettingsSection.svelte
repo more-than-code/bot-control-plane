@@ -296,7 +296,6 @@
 								icon={Trash2}
 								destructive
 								message={t('file_delete_confirm', { file: file.name })}
-								messageClass="max-w-full min-w-0 break-all"
 								closeOnFailure
 								hidden={[{ name: 'name', value: file.name }]}
 							/>
