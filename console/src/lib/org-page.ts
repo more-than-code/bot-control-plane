@@ -2,11 +2,13 @@ import { error, fail, redirect, type Action, type RequestEvent } from '@sveltejs
 import type { Host, OrgDomain, OrgMember, Project } from '$lib/api-types';
 import { validHostName } from '$lib/host-name';
 import { t } from '$lib/i18n';
+import { handleRefusal } from '$lib/org-handle';
 import { cleanOrgMemberRole, orgTabOf, type OrgScope } from '$lib/org-view';
 import { removeAccessAction, revokeCredentialAction, setAccessAction } from '$lib/actions/access-actions';
 import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, verifyDomain } from '$lib/actions/edge-actions';
 import { parseDomainList } from '$lib/edge-shape';
 import { actionFailure, apiFetch, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
+import { failureStatus } from '$lib/api';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
@@ -202,6 +204,21 @@ export const actions: Record<string, Action> = {
 			redirect(303, backTo(event.url));
 		} catch (err) {
 			return actionFailure(event, err, 'settings');
+		}
+	},
+
+	/** PUT /v1/orgs/{id}/handle (api-v1 v1.85): the unique name, owner only. A refusal of the name shows under its field. */
+	setHandle: async (event: RequestEvent) => {
+		requireUser(event);
+		const id = orgIdOf(event.params);
+		const handle = formText(await event.request.formData(), 'handle').trim();
+		try {
+			await apiFetch(event, `/v1/orgs/${id}/handle`, { method: 'PUT', body: JSON.stringify({ handle }) });
+			redirect(303, backTo(event.url));
+		} catch (err) {
+			const refusal = handleRefusal(err);
+			if (!refusal) return actionFailure(event, err, 'settings');
+			return fail(failureStatus(err), present(event, { scope: 'settings' as const, field: 'handle' as const, handleError: refusal }));
 		}
 	},
 

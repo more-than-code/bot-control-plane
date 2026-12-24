@@ -31,6 +31,7 @@ export const ORG: Org = {
 	id: '00000000-0000-4000-8000-0000000000a0',
 	name: 'Home Lab',
 	slug: 'home-lab',
+	handle: null,
 	role: 'owner',
 	created_at: '2026-10-13T00:00:00Z'
 };
