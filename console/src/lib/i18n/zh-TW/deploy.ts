@@ -38,7 +38,7 @@ export default {
 	deploy_previous: '上一版本（相同映像檔）',
 	deploy_previous_help: '復原上一個容器及其當時的檔案和設定。',
 	deploy_roll_back_to: '還原到 {digest}',
-	deploy_remove_confirm: '要從 {host} 移除 {name} 嗎？如果主機的 bot-agent 是最新版本，它的上一個副本也會一併移除，之後還原時會從映像檔儲存庫重新拉取該版本。',
+	deploy_remove_confirm: '要從 {host} 移除 {name} 嗎？如果主機的 bot-agent 是最新版本，它的上一個副本也會一併移除，之後還原時會從映像檔儲存庫重新提取該版本。',
 	deploy_finished: '{name} 已結束：{outcome}。',
 	deploy_still_running: '仍在主機上執行。歷程記錄會顯示它，並在結束時更新。',
 	deploy_not_found: '找不到該次部署。',
