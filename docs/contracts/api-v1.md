@@ -1618,3 +1618,27 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 5. New codes: `weak_password` (400; 10 to 1024 characters; the link stays usable), `invalid_credentials` (401), `email_unverified` (403, only after the password matched). A used or expired link is `invalid_token` (401). `rate_limited` (429) carries `Retry-After`.
 6. Accounts are one per address: a Google sign-in at an address that has an email account links to it. Adding a member by email, to a project or an org, finds only people whose address is proven; anyone else is `not_found`. A sign-up nobody confirms is deleted after 7 days.
 7. Audit: `account.verified`, `account.password_reset`, `account.identity_linked`. `GET /v1/me/notifications` gains kinds `password_reset` and `google_linked`, for 7 days.
+
+## v1.85 unique organization names (2026-12-24, approved spec `docs/spec-org-names.md` rev 2, Joe "Approve, keep both names"; Defect Drainer DEF kbmy; additive; migration 0052; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #216, #218, #222); released in v0.2.61)
+
+1. `Org` gains `handle` (string or `null`) wherever it is returned: `GET /v1/me` `orgs`, and `GET`, `POST` and `PATCH /v1/orgs/{id}`. `null`: no unique name yet, an ordinary state. `name` and `slug` are unchanged. Nothing refers to an org by its handle.
+2. `POST /v1/orgs` takes an optional `handle`, stored in the same transaction: a refused name makes no org.
+3. `PUT /v1/orgs/{id}/handle` (`{"handle"}`) → `200` with the `Org`. Owner only: another member gets `forbidden`, anyone else `not_found`; refused to delegated (MCP) sessions. The current name again changes nothing. No route clears one, and `PATCH /v1/orgs/{id}` does not take it.
+4. A name is 1 to 39 lower-case letters, digits and single hyphens. An org can go back to its old names; nobody else can take them, also after the org is deleted. One change in 30 days; the first name does not count as a change.
+5. New codes: `invalid_input` (400, not a name by that form), `name_unavailable` (409, reserved, or another org has or had it; the answer does not say which), `rename_too_soon` (409, `payload.rename_after`). More than 10 names asked for in an hour per person, items 2 and 3 together, is `rate_limited` (429) with `Retry-After`.
+6. Audit: `org.create` detail gains `handle`; new action `org.handle` with `from` (or null) and `to`. MCP `list_orgs` shows `handle`.
+
+## v1.86 removing a container also clears its previous copy (2026-12-24, approved spec bot-agent `docs/spec-remove-previous-container.md` rev 1, Joe "Approve as written"; Defect Drainer DEF 3zvq; amends v1.79; additive; no migration; with agent-protocol v1.35; implemented on bot-control-plane `dev` (PR #220); released in v0.2.61)
+
+1. `POST /v1/projects/{id}/hosts/{host_id}/services/{entry}/remove` also accepts a host that reports only `<project slug>-<entry>-prev`, the copy a deleted entry left behind. The plan says that it removes the previous copy.
+2. When only that copy is there and the host's agent does not send `programs.remove_prev`, the plan and the confirm answer `409 unsupported_agent`, `this host's agent cannot remove a previous copy; upgrade bot-agent`.
+3. The plans for remove and for a catalog delete with `remove_containers` say that the previous copy goes too, on hosts whose agent sends `remove_prev`. With an older agent these routes work as before.
+4. `remove_prev` is not on a Host answer. MCP: no new tool or argument; `remove_entry` clears a leftover copy when given the entry's name.
+
+## v1.87 a host check that only reports (2026-12-24, approved spec `docs/spec-host-check.md` rev 2 sections 3 and 4, Joe "Approve as written"; Defect Drainer DEF owbr, step 1; additive; no migration, no agent-protocol change; implemented on bot-control-plane `dev` (PR #223); released in v0.2.61)
+
+1. `POST /v1/hosts/{id}/check`, no body, for the owners and admins of the host's org; open to delegated (MCP) sessions, because it only reads. `403 forbidden` for another member, `404 not_found` for a host the caller cannot see, `503 host_offline`, `409 busy` while a check of the host runs. Nothing is stored; audit action `host.check` with counts only.
+2. `200` → `{"at","sampled_at","items","docker"}`. An item has `section` (`outside_catalog`, `programs` or `docker`), `kind` (`container`, `program`, `port` or `image`), `name`, `ports`, `user`, `state` (`running`, `stopped` or null), `first_seen_at`, `started_at`, `cpu_usage`, `memory_rss`, `size`, `notes`, `worth_a_look` and `entry` (`{"project_id","name","exists"}`). A fact that is not known is null. At most 500 items and 200 characters per string; names come from the host and are data.
+3. `docker` is `{"images_unused","reclaimable","containers_stopped"}`, or `{"error"}` when the host could not say; the rest of the report still comes.
+4. `worth_a_look` goes with the notes `entry_not_in_catalog` (a container Deploybot made for an entry that is not in the catalog), `new_listener` (a found program or port first seen in the last 7 days) and `outside_catalog_stopped`. Two more notes mark nothing: `kept_for_rollback` and `job` say why a stopped container is expected. Rows that are gone and Deploybot's own edge container are not listed.
+5. MCP `check_host` returns the same report with a link to the host's Check tab.
