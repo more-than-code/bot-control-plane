@@ -76,6 +76,12 @@ func (s *Server) handleOrgHandlePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, err := handles.Rename(r.Context(), handle.Ask{PersonID: p.User.ID.String(), OrgID: orgID.String(), Name: body.Handle})
+	if errors.Is(err, handle.ErrNotOwner) {
+		// The role ended after the check above: refuse and audit it as that check does.
+		if _, _, ok := s.orgGate(w, r, p, orgNeedOwner, audit.ActionOrgHandle); !ok {
+			return
+		}
+	}
 	if err != nil {
 		s.failHandle(w, err)
 		return
