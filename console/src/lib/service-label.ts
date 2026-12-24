@@ -11,6 +11,12 @@ function capSearch(value: string): string {
 	return points.slice(0, LINK_SEARCH_MAX).join('');
 }
 
+/** The port of a listener whose program the agent could not name (`port-<n>`), else null. */
+export function unnamedPort(name: string): number | null {
+	const port = PORT_NAME.exec(name);
+	return port ? Number(port[1]) : null;
+}
+
 /**
  * v1.2 label: `display_name`, otherwise a container's `container_name`,
  * otherwise the discovered `name`, unless that name is `port-<n>`,
@@ -29,11 +35,10 @@ export function serviceLabel(service: {
 		const container = service.container_name?.trim() ?? '';
 		if (container) return container;
 	}
-	const port = PORT_NAME.exec(service.name);
-	if (!port) return service.name;
+	const port = unnamedPort(service.name);
+	if (port == null) return service.name;
 	const owner = service.owner_user?.trim() ?? '';
-	const number = port[1] ?? '';
-	return owner ? `port ${number} \u00b7 ${owner}` : `port ${number}`;
+	return owner ? `port ${port} \u00b7 ${owner}` : `port ${port}`;
 }
 
 /** The rename field starts from the display name, or a container's own name so it can be edited. */

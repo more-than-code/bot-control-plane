@@ -23,14 +23,30 @@ test('app.html links the brand icons and manifest, and each file ships in static
 
 test('the header shows the lockup for each theme and names the link Deploybot', () => {
 	const layout = read('src/routes/+layout.svelte');
-	assert.match(layout, /<a class=\{cn\('shrink-0', [^}]*\)\} href="\/projects" aria-label="Deploybot">/);
-	assert.match(layout, /src="\/brand\/lockup-light\.svg" alt="" class=\{cn\('h-6 w-auto dark:hidden', data\.user && 'max-md:hidden'\)\}/);
-	assert.match(layout, /src="\/brand\/lockup-dark\.svg" alt="" class=\{cn\('hidden h-6 w-auto dark:block', data\.user && 'max-md:dark:hidden'\)\}/);
-	// Signed in below md the mark stands for the lockup (spec-console-phone §3.2); signed out keeps the lockup.
-	assert.match(layout, /\{#if data\.user\}<img src="\/brand\/favicon\.svg" alt="" class="size-7 md:hidden" \/>\{\/if\}/);
+	assert.match(layout, /<a class=\{cn\('shrink-0 [^']*', [^}]*\)\} href="\/projects" aria-label="Deploybot">/);
+	assert.match(layout, /src="\/brand\/lockup-light\.svg" alt="" class=\{cn\('h-7 w-auto dark:hidden', menus && 'max-md:hidden'\)\}/);
+	assert.match(layout, /src="\/brand\/lockup-dark\.svg" alt="" class=\{cn\('hidden h-7 w-auto dark:block', menus && 'max-md:dark:hidden'\)\}/);
+	// With the menus, below md the mark stands for the lockup (spec-console-phone §3.2); signed out and on an approve page it stays.
+	assert.match(layout, /\{#if menus\}<img src="\/brand\/favicon\.svg" alt="" class="size-7 md:hidden" \/>\{\/if\}/);
 	assert.ok(existsSync(new URL('../static/brand/favicon.svg', import.meta.url)));
 	for (const file of ['lockup-light.svg', 'lockup-dark.svg'])
 		assert.ok(existsSync(new URL(`../static/brand/${file}`, import.meta.url)), file);
+});
+
+test('the brand SVGs are plain shapes: no mask, clip or filter a browser can fail to apply', () => {
+	// A mark cut out of a rectangle by a <mask> showed as a solid square in a browser that skipped the mask (DD 5ew5).
+	for (const file of ['favicon.svg', 'lockup-light.svg', 'lockup-dark.svg']) {
+		const svg = read(`static/brand/${file}`);
+		assert.match(svg, /<path /, file);
+		assert.doesNotMatch(svg, /<(mask|clipPath|filter|use)\b|url\(/, file);
+	}
+});
+
+test('one drawing: each lockup holds the mark of favicon.svg, shape for shape', () => {
+	const mark = read('static/brand/favicon.svg').match(/<(?:rect|path) [^>]*>/g) ?? [];
+	assert.equal(mark.length, 8);
+	for (const file of ['lockup-light.svg', 'lockup-dark.svg'])
+		assert.deepEqual((read(`static/brand/${file}`).match(/<(?:rect|path) [^>]*>/g) ?? []).slice(0, mark.length), mark, file);
 });
 
 test('static/favicon.ico is an ICO that embeds the brand PNGs', () => {

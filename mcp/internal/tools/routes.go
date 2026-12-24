@@ -182,7 +182,8 @@ func validateRoutes(routes []routeArg) error {
 
 func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
-		Name: "set_routes",
+		Name:  "set_routes",
+		Title: "Set an entry's routes",
 		Description: "Replace a catalog entry's public routes (hostname and optional path to a port), served over HTTPS with automatic certificates by the Deploybot edge on the host where the entry runs. Nothing changes until confirm after the user agrees; the plan names every address that goes live or stops, one per line. " +
 			"Each hostname must be under a domain an org admin verified and assigned to the project in the console (domains and turning the edge on are console only). A hostname that is under a verified domain of the org but not assigned yet is refused with a console link an org owner or admin opens to assign that one name; show them the link, and never try to assign a domain yourself. For an image entry the port is a container port the entry publishes in ports (127.0.0.1 is enough). " +
 			"A hostname and path already routed elsewhere is refused. A route stays pending until the entry runs on a host whose edge is on; check_readiness reports what is missing. Routes never change the entry's spec or restart it. " +
@@ -229,6 +230,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 
 	addTool(server, &mcp.Tool{
 		Name:        "list_routes",
+		Title:       "List routes",
 		Description: "List a project's routes, or one entry's: hostname, path_prefix, port, options, the host and the state (live, pending until the entry runs on a host whose edge is on and the config is applied, or error). With no routes yet, console_url is the org's Domains page, where an org owner or admin adds, verifies and assigns the project's first domain. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listRoutesSchema),

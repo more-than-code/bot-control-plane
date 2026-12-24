@@ -11,10 +11,10 @@ import { projectsActions } from '../src/lib/actions/projects.ts';
 import { envelope, installFetch, ORG, runClientAction } from './harness.ts';
 
 const NEW_ORG = '00000000-0000-4000-8000-0000000000e1';
-const CREATED = { id: NEW_ORG, name: 'Kea Studio', slug: 'kea-studio', role: 'owner', created_at: '2026-11-22T00:00:00Z' };
+const CREATED = { id: NEW_ORG, name: 'Kea Studio', slug: 'kea-studio', handle: 'kea-studio', role: 'owner', created_at: '2026-11-22T00:00:00Z' };
 
 function createOrg(form: Record<string, string>) {
-	return runClientAction(projectsActions, 'createOrg', { url: 'http://console.example/projects?/createOrg', orgs: [ORG], form });
+	return runClientAction(projectsActions, 'createOrg', { url: 'http://console.example/projects?/createOrg', orgs: [ORG], form: { handle: 'kea-studio', ...form } });
 }
 
 function failureData(result: ActionResult): { status: number; message: unknown } {
@@ -25,15 +25,15 @@ function failureData(result: ActionResult): { status: number; message: unknown }
 
 // The action runs in the browser (spec-console-embedded §9 PR 3): it calls /v1 on the console's own origin.
 describe('createOrg action', () => {
-	test('posts {"name"} once to /v1/orgs and lands on the new org Projects tab', async () => {
+	test('posts the name and the unique name once to /v1/orgs and lands on the new org Projects tab', async () => {
 		const calls = installFetch(() => envelope(CREATED, 201));
-		assert.deepEqual(await createOrg({ name: '  Kea Studio  ' }), { type: 'redirect', status: 303, location: `/orgs/${NEW_ORG}?tab=projects` });
+		assert.deepEqual(await createOrg({ name: '  Kea Studio  ', handle: ' Kea-Studio ' }), { type: 'redirect', status: 303, location: `/orgs/${NEW_ORG}?tab=projects` });
 		assert.equal(calls.length, 1);
 		assert.equal(calls[0]?.method, 'POST');
 		assert.equal(calls[0]?.url.href, 'http://console.example/v1/orgs');
 		assert.equal(calls[0]?.authorization, null);
 		assert.equal(calls[0]?.headers.get('x-deploybot-console'), '1');
-		assert.equal(calls[0]?.body, JSON.stringify({ name: 'Kea Studio' }));
+		assert.equal(calls[0]?.body, JSON.stringify({ name: 'Kea Studio', handle: 'Kea-Studio' }));
 	});
 
 	test('an empty or 81-character name fails inline with no API call', async () => {
@@ -66,6 +66,30 @@ describe('createOrg action', () => {
 		}
 	});
 
+	test('no unique name fails under its box with no API call', async () => {
+		const calls = installFetch(() => envelope(CREATED, 201));
+		const result = (await createOrg({ name: '微软', handle: '  ' })) as { status: number; data: unknown };
+		assert.equal(result.status, 400);
+		assert.deepEqual(result.data, { handleError: { code: 'invalid_input', payload: null } });
+		assert.equal(calls.length, 0);
+	});
+
+	test('a refused unique name keeps its code and payload, with no message of its own', async () => {
+		for (const [status, code] of [
+			[400, 'invalid_input'],
+			[409, 'name_unavailable'],
+			[429, 'rate_limited']
+		] as const) {
+			installFetch(() => envelope(null, status, code, 'words of the API'));
+			const result = (await createOrg({ name: 'Kea Studio' })) as { status: number; data: unknown };
+			assert.equal(result.status, status);
+			assert.deepEqual(result.data, { handleError: { code, payload: null } });
+		}
+		// A lost connection has the code the kit words as "could not be checked on GitHub": it stays the form's message.
+		installFetch(() => envelope(null, 503, 'unavailable', 'down'));
+		assert.equal(failureData(await createOrg({ name: 'Kea Studio' })).message, 'down');
+	});
+
 	test('a malformed answer is a 502', async () => {
 		for (const payload of [null, { id: 'not-a-uuid', name: 'Kea Studio' }, { ...CREATED, slug: 'Bad Slug' }]) {
 			installFetch(() => envelope(payload, 201));
@@ -91,10 +115,11 @@ describe('NewOrganization dialog', () => {
 		assert.equal(hidden.includes('New organization'), false);
 	});
 
-	test('source: one Name field (80) described by the owner line, Create and Cancel, and the shared helpers', () => {
+	test('source: Name (80) described by the owner line, the kit unique name box, Create and Cancel, and the shared helpers', () => {
 		const source = readFileSync(new URL('../src/lib/components/NewOrganization.svelte', import.meta.url), 'utf8');
-		assert.match(source, /<Input id="org-name" name="name" required maxlength=\{80\}[^>]*aria-describedby="org-name-help"/);
+		assert.match(source, /<Input id="org-name" name="name" bind:value=\{name\} oninput=\{followName\} required maxlength=\{80\}[^>]*aria-describedby="org-name-help"/);
 		assert.equal(source.match(/<Input\b/g)?.length, 1);
+		assert.match(source, /<HandleField name="handle" label=\{t\('oset_handle'\)\} bind:value=\{handle\} error=\{handleError\} \/>/);
 		assert.match(
 			source,
 			/<Dialog\.Description id="org-name-help">\{t\('shell_new_org_help'\)\}<\/Dialog\.Description>/
@@ -102,6 +127,12 @@ describe('NewOrganization dialog', () => {
 		assert.match(source, /<Button type="submit" disabled=\{saving\}>\{t\('common_create'\)\}<\/Button>/);
 		assert.match(source, /<Dialog\.Close[^>]*>\{t\('common_cancel'\)\}<\/Dialog\.Close>/);
 		assert.match(source, /startSubmit\(saving\)[\s\S]*submitResultStep\(\{/);
+	});
+
+	test('source: an answer that arrives after its dialog was closed shows no error on the next one', () => {
+		const source = readFileSync(new URL('../src/lib/components/NewOrganization.svelte', import.meta.url), 'utf8');
+		assert.match(source, /function clearDraft\(\) \{\s*closes\+\+;[^}]*handleError = null;\s*ownMessage = null;/);
+		assert.match(source, /const closesBefore = closes;\s*return async[\s\S]*if \(closes === closesBefore\) \{\s*handleError = [^}]*ownMessage = /);
 	});
 
 	test('the header and /projects post to createOrg with ownResult', () => {

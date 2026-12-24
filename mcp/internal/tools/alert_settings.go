@@ -55,6 +55,7 @@ var errAlertSettingsShape = errors.New("alert settings response was not usable")
 func registerAlertSettings(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "get_alert_settings",
+		Title:       "Get alert settings",
 		Description: "Read a host's resource alert settings: alerts_enabled and three thresholds, each a number or null for the default. mem_min_available_percent (default 15 %, or 96 MiB on a small host; a set value is the percent alone, with no MiB floor): a problem opens when available memory stays under it for 10 minutes. disk_max_used_percent (default 90): when a mount stays at or above it for 10 minutes. cpu_max_busy_percent (default 90): when CPU stays that busy for 15 minutes. Load (2 per core for 15 minutes) has no setting. Any user who can see the host may read them. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getAlertSettingsSchema),
@@ -76,6 +77,7 @@ func registerAlertSettings(server *mcp.Server, api *apiclient.Client) {
 	})
 	addTool(server, &mcp.Tool{
 		Name:        "set_alert_settings",
+		Title:       "Propose alert settings",
 		Description: "Propose new resource alert settings for a host. Only the person can change them, in the console, as an organization owner or admin there; this tool changes nothing. Send alerts_enabled, and mem_min_available_percent (5–50), disk_max_used_percent (50–99) and cpu_max_busy_percent (50–100), each null or left out for the default. With a threshold set, a problem resolves only when the value is 5 points kinder, and for memory the percent alone decides (the default also keeps a 96 MiB open and 128 MiB resolve floor). Returns current, proposed and changes, and console_url: the host's Alerts card with the change filled in, for the person to review and Save. " + linkRule + " There is no confirm step for alert settings. Read the current settings first with get_alert_settings. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(setAlertSettingsSchema),

@@ -121,7 +121,7 @@ SELECT EXISTS (
 	if inOrg {
 		return nil
 	}
-	_, err := createOrgTx(ctx, tx, userID, store.PersonalOrgName(name, email), store.PersonalOrgSlug(userID), at)
+	_, err := createOrgTx(ctx, tx, userID, store.PersonalOrgName(name, email), store.PersonalOrgSlug(userID), "", at)
 	return mapErr(err)
 }
 

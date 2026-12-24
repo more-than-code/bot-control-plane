@@ -7,6 +7,6 @@ import (
 )
 
 func registerRunEntry(server *mcp.Server, api *apiclient.Client) {
-	registerEntryAction(server, api, "run_entry", "run",
+	registerEntryAction(server, api, "run_entry", "Run a program entry", "run",
 		"Run a catalog program entry on a host. The action is real and is audited. Nothing runs until a second confirm call with the returned confirmation id, after the user agrees. This call does not contact the host.")
 }

@@ -44,6 +44,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerServiceHealthHistory(server, api)
 	registerHostSnapshot(server, api)
 	registerHostDiskUsage(server, api)
+	registerCheckHost(server, api)
 	registerProbeService(server, api)
 	registerGetHealthChecks(server, api)
 	registerListCatalog(server, api)
@@ -82,6 +83,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 }
 
 func addTool(server *mcp.Server, tool *mcp.Tool, h func(context.Context, json.RawMessage) *mcp.CallToolResult) {
+	copyTitle(tool)
 	server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (res *mcp.CallToolResult, err error) {
 		defer func() {
 			if recover() != nil {
@@ -98,6 +100,13 @@ func addTool(server *mcp.Server, tool *mcp.Tool, h func(context.Context, json.Ra
 		res = h(ctx, args)
 		return res, nil
 	})
+}
+
+// copyTitle puts the tool's title in its annotations too: newer clients read
+// the tool's own title, older ones and the Claude directory review read the
+// annotation.
+func copyTitle(tool *mcp.Tool) {
+	tool.Annotations.Title = tool.Title
 }
 
 func readOnlyAnnotations(openWorld bool) *mcp.ToolAnnotations {
@@ -119,6 +128,15 @@ func mutatingAnnotations(openWorld bool) *mcp.ToolAnnotations {
 		IdempotentHint:  true,
 		OpenWorldHint:   &open,
 	}
+}
+
+// requestAnnotations marks a tool that makes a one-time link for the person
+// (request_env_value, request_file, connect_registry, propose_setup). It is
+// destructive because asking again replaces the earlier link, and not
+// idempotent because each call makes a new one. It contacts no host.
+func requestAnnotations() *mcp.ToolAnnotations {
+	destructive, open := true, false
+	return &mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &open}
 }
 
 func toolError(code, msg string) *mcp.CallToolResult {

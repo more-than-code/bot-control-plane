@@ -1,9 +1,10 @@
 import { error, fail, isHttpError, isRedirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { Host, HostAccess, HostEdge, ProcessSample, Project, ServiceRuntime, ServiceSummary } from '$lib/api-types';
-import type { HostPage, MetricChart, ProcessSort, ServiceLink } from '$lib/host-view';
+import type { HostPage, MetricChart, ProcessSort, ServiceLink, UnnamedPort } from '$lib/host-view';
 import { hostQuery, MEM_API_SERIES, METRIC_SPECS, withAvailablePercent } from '$lib/host-view';
 import { loadAlertSettings, loadHostDisks, saveAlerts } from '$lib/actions/host-alerts';
 import { checkDockerUsage } from '$lib/actions/disk-usage';
+import { checkHost } from '$lib/actions/host-check';
 import { rangeWindow, type RangeKey } from '$lib/ranges';
 import { hostServicesHref, processServiceHref, serviceLabel } from '$lib/service-label';
 import { removeAccessAction, setAccessAction } from '$lib/actions/access-actions';
@@ -15,6 +16,7 @@ import { isCatalogHost, programRunBlock, type ProgramRunBlock } from '$lib/catal
 import { STATUS_READ_LIMIT } from '$lib/catalog-copies';
 import { isDeployed, sortHostServices, type HostServiceRow, type HostServicesTab } from '$lib/host-services';
 import { entryRef, type ServiceEntryRef } from '$lib/service-actions';
+import { unnamedPorts } from '$lib/process-ports';
 import { withRuntime } from '$lib/service-runtime';
 import { catalogLogs, catalogRestart, catalogRun, catalogStop } from '$lib/actions/catalog-actions';
 import { catalogRemove } from '$lib/actions/image-actions';
@@ -189,7 +191,7 @@ function runBlockFor(host: Host, slug: string | null, entry: ServiceEntryRef | n
 }
 
 /**
- * Every service on the host (docs/spec-host-services-tab.md): the host's list, the projects' names, and each
+ * What was deployed on the host from a catalog (docs/spec-host-programs-on-processes.md): the host's list, the projects' names, and each
  * project's catalog for the person's grants. Container states stream after the page (`states`).
  */
 async function readServices(event: RequestEvent, host: Host): Promise<{ tab: HostServicesTab; states: Promise<Record<string, ServiceRuntime>> }> {
@@ -202,12 +204,13 @@ async function readServices(event: RequestEvent, host: Host): Promise<{ tab: Hos
 		orgAdmin ? loadList(event, `/v1/orgs/${host.org_id}/projects`, parseProject) : emptyList<Project>()
 	]);
 	if (!list.parsed) return { tab: { rows: [], message: list.message, notes: [] }, states: Promise.resolve({}) };
-	const services = list.parsed.raw.slice(0, SERVICES_LIMIT).map(parseService).filter((row) => row != null);
-	const omitted = list.parsed.raw.length - services.length;
+	const readable = list.parsed.raw.slice(0, SERVICES_LIMIT).map(parseService).filter((row) => row != null);
+	const omitted = list.parsed.raw.length - readable.length;
+	const services = readable.filter(isDeployed);
 
 	const members = new Map(event.locals.projects.map((project) => [project.id, project]));
 	const known = new Map([...orgProjects.items, ...event.locals.projects].map((project) => [project.id, project]));
-	const projectIds = [...new Set(services.filter(isDeployed).map((row) => row.project_id))].filter((id) => id != null);
+	const projectIds = [...new Set(services.map((row) => row.project_id))].filter((id) => id != null);
 	const entries = new Map(
 		await Promise.all(
 			projectIds.map(async (id) => [id, await readEntries(event, id, services.filter((row) => row.project_id === id))] as const)
@@ -216,7 +219,7 @@ async function readServices(event: RequestEvent, host: Host): Promise<{ tab: Hos
 
 	const rows: HostServiceRow[] = [];
 	for (const service of services) {
-		const id = isDeployed(service) ? service.project_id : null;
+		const id = service.project_id;
 		const read = id ? entries.get(id) : undefined;
 		const name = service.catalog_entry;
 		// The project page's rule: a gone copy of a deleted entry is not listed.
@@ -269,27 +272,33 @@ async function loadServices(
 	};
 }
 
-async function readServiceLinks(event: RequestEvent, host: Host): Promise<Record<string, ServiceLink>> {
+type ProcessServices = { links: Record<string, ServiceLink>; unnamed: UnnamedPort[] };
+
+const NO_SERVICES: ProcessServices = { links: {}, unnamed: [] };
+
+/** The host's services for the Processes tab. A failed read leaves the processes without service names and ports. */
+async function readProcessServices(event: RequestEvent, host: Host): Promise<ProcessServices> {
 	try {
 		const parsed = parseListPayload(await apiFetch(event, `/v1/hosts/${host.id}/services`));
-		if (!parsed) return {};
+		if (!parsed) return NO_SERVICES;
 		const members = new Set(event.locals.projects.map((project) => project.id));
 		const links: Record<string, ServiceLink> = {};
-		for (const item of parsed.raw.slice(0, SERVICES_LIMIT)) {
-			const service = parseService(item);
-			if (!service) continue;
+		const services = parsed.raw.slice(0, SERVICES_LIMIT).map(parseService).filter((row) => row != null);
+		for (const service of services) {
 			const label = serviceLabel(service);
-			// Only a catalog copy has a row on the project's Catalog & services tab; any other is on this host's Services tab.
-			const href =
-				service.project_id && members.has(service.project_id) && service.source === 'owned' && service.catalog_entry
-					? processServiceHref(service.project_id, host.id, service.catalog_entry)
-					: hostServicesHref(label);
-			links[service.id] = { label, href };
+			let href: string | null = null;
+			if (isDeployed(service)) {
+				href =
+					service.project_id && members.has(service.project_id) && service.catalog_entry
+						? processServiceHref(service.project_id, host.id, service.catalog_entry)
+						: hostServicesHref(label);
+			}
+			links[service.id] = { label, href, ports: service.gone_at == null ? service.ports : [] };
 		}
-		return links;
+		return { links, unnamed: unnamedPorts(services) };
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
-		return {};
+		return NO_SERVICES;
 	}
 }
 
@@ -305,14 +314,15 @@ async function readProcesses(event: RequestEvent, id: string, sort: ProcessSort)
 }
 
 async function loadProcesses(event: RequestEvent, host: Host, range: RangeKey, processSort: ProcessSort, accessLoad: Promise<AccessData>): Promise<HostPage> {
-	const [processes, serviceLinks, access] = await Promise.all([readProcesses(event, host.id, processSort), canSeeServices(event, host) ? readServiceLinks(event, host) : {}, accessLoad]);
+	const [processes, services, access] = await Promise.all([readProcesses(event, host.id, processSort), canSeeServices(event, host) ? readProcessServices(event, host) : NO_SERVICES, accessLoad]);
 	return {
 		host,
 		tab: 'processes',
 		range,
 		processSort,
 		message: null,
-		serviceLinks,
+		serviceLinks: services.links,
+		unnamedPorts: services.unnamed,
 		metrics: [],
 		processes: processes.sample,
 		processesMessage: processes.message,
@@ -355,6 +365,22 @@ async function loadPolicy(event: LoadEvent, host: Host, range: RangeKey, process
 		processesMessage: null,
 		policy,
 		...access
+	};
+}
+
+/** Check (api-v1 v1.87): org owners and admins only; anyone else gets Overview. Nothing is read until the person presses the button. */
+async function loadCheck(host: Host, range: RangeKey, processSort: ProcessSort, accessLoad: Promise<AccessData>): Promise<HostPage> {
+	return {
+		host,
+		tab: 'check',
+		range,
+		processSort,
+		message: null,
+		serviceLinks: {},
+		metrics: [],
+		processes: null,
+		processesMessage: null,
+		...(await accessLoad)
 	};
 }
 
@@ -418,8 +444,8 @@ export const load = async (event: LoadEvent) => {
 		const host = parseHost(await apiFetch(event, `/v1/hosts/${id}`));
 		if (!host) return present(event, blank(query.tab, query.range, query.processSort, 'The API returned an unexpected response.'));
 		const servicesShown = canSeeServices(event, host);
-		// Policy is for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
-		const refused = (query.tab === 'policy' && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
+		// Policy and Check are for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
+		const refused = ((query.tab === 'policy' || query.tab === 'check') && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
 		const tab = refused ? 'overview' : query.tab;
 		// Each section has one home (DD 7am4): Edge and Access on Policy, Alerts on Overview. Their reads run
 		// alongside the tab's own reads.
@@ -429,6 +455,7 @@ export const load = async (event: LoadEvent) => {
 		let page: HostPage;
 		if (servicesRead) page = await loadServices(servicesRead, host, query.range, query.processSort, access);
 		else if (tab === 'processes') page = await loadProcesses(event, host, query.range, query.processSort, access);
+		else if (tab === 'check') page = await loadCheck(host, query.range, query.processSort, access);
 		else if (tab === 'files') page = await loadFiles(event, host, query.range, query.processSort, access);
 		else if (tab === 'policy') page = await loadPolicy(event, host, query.range, query.processSort, access);
 		else page = await loadOverview(event, host, query.range, query.processSort, access, query.diskPath);
@@ -470,6 +497,7 @@ export const actions: Record<string, Action> = {
 	setEdge,
 	saveAlerts,
 	dockerUsage: checkDockerUsage,
+	check: checkHost,
 	saveFile: saveHostFile,
 	saveSecretFile: saveSecretHostFile,
 	applyFile: applyHostFile,

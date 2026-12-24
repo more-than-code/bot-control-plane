@@ -8,6 +8,7 @@ export default {
 	project_settings: '设置',
 
 	refused_host_policy: '这个链接打开的是 {name} 的“策略”标签页，只有组织的所有者和管理员可以使用。请把链接发给他们。',
+	refused_host_check: '这个链接打开的是 {name} 的“检查”标签页，只有组织的所有者和管理员可以使用。请把链接发给他们。',
 	refused_host_services: '这个链接打开的是 {name} 的“服务”标签页，只有组织的所有者和管理员，以及对它有部署权限的项目的成员可以使用。请把链接发给他们。',
 	refused_project_settings: '这个链接打开的是 {name} 的“设置”标签页，只有项目的管理员，以及所属组织的所有者和管理员可以使用。请把链接发给他们。',
 	refused_org_hosts: '这个链接打开的是 {name} 的“主机”标签页，只有它的所有者和管理员可以使用。请把链接发给他们。',

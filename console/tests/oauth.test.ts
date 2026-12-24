@@ -12,7 +12,7 @@ import { load as appLoad } from '../src/routes/account/apps/+page.ts';
 import AppsPage from '../src/routes/account/apps/+page.svelte';
 import { actions as consentActions, load as consentLoad } from '../src/lib/consent-page.ts';
 import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, runClientAction, runLayoutLoad, runPageLoad, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, runClientAction, runLayoutLoad, runPageLoad, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const REQUEST = '0123456789abcdef0123456789abcdef';
@@ -164,7 +164,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		const loaded = pageData(await consentLoad(consentEvent({}).event as never));
 		assert.equal(loaded.request, null);
 		assert.equal(loaded.message, EXPIRED);
-		const html = render(ConsentPage, { props: { data: loaded, form: null } as never }).body;
+		const html = render(ConsentPage, { props: { data: { ...SHELL, ...loaded }, form: null } as never }).body;
 		assert.match(html, new RegExp(EXPIRED));
 		assert.equal(html.includes('>Allow<'), false);
 		assert.equal(html.includes('>Deny<'), false);
@@ -202,7 +202,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		const loaded = pageData(await consentLoad(event as never));
 		assert.equal(loaded.request?.client.name, 'Sketch');
 		assert.equal(loaded.message, null);
-		const html = render(ConsentPage, { props: { data: loaded, form: null } as never }).body;
+		const html = render(ConsentPage, { props: { data: { ...SHELL, ...loaded }, form: null } as never }).body;
 		assert.match(html, /Allow access\?/);
 		assert.match(html, /Sketch/);
 		assert.match(html, /Unverified app/);
@@ -223,7 +223,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		const hostile = oauthBody({ client: { id: 'client-0123456789abcdef', name: 'Sketch <lab>', verified: false } });
 		const escaped = render(ConsentPage, {
 			props: {
-				data: { request: parseOauthRequest(hostile), message: null },
+				data: { ...SHELL, request: parseOauthRequest(hostile), message: null },
 				form: null
 			} as never
 		}).body;

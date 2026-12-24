@@ -23,6 +23,7 @@ import (
 var delegatedDenyPatterns = []string{
 	"POST /v1/orgs",
 	"PATCH /v1/orgs/{id}",
+	"PUT /v1/orgs/{id}/handle",
 	"DELETE /v1/orgs/{id}",
 	"POST /v1/orgs/{id}/members",
 	"PATCH /v1/orgs/{id}/members/{user_id}",
@@ -94,6 +95,7 @@ var delegatedDenyPatterns = []string{
 var delegatedAllowPatterns = []string{
 	"POST /v1/hosts/{id}/snapshot",
 	"POST /v1/hosts/{id}/docker-usage",
+	"POST /v1/hosts/{id}/check",
 	"POST /v1/services/{id}/probe",
 	"POST /v1/projects/{id}/catalog/{name}/logs",
 	"POST /v1/projects/{id}/catalog/{name}/status",
@@ -202,6 +204,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	}{
 		{"POST /v1/orgs", http.MethodPost, "/v1/orgs", `{"name":"Nope"}`, orgSnap},
 		{"PATCH /v1/orgs/{id}", http.MethodPatch, org, `{"name":"Renamed"}`, orgSnap},
+		{"PUT /v1/orgs/{id}/handle", http.MethodPut, org + "/handle", `{"handle":"nope"}`, orgSnap},
 		{"DELETE /v1/orgs/{id}", http.MethodDelete, org, "", orgSnap},
 		{"POST /v1/orgs/{id}/members", http.MethodPost, org + "/members", `{"email":"` + extra.Email + `","role":"member"}`, orgSnap},
 		{"PATCH /v1/orgs/{id}/members/{user_id}", http.MethodPatch, org + "/members/" + spare.ID.String(), `{"role":"admin"}`, orgSnap},
@@ -848,6 +851,9 @@ func orgState(t *testing.T, w *world, userID, orgID uuid.UUID) string {
 	}
 	sort.Slice(members, func(i, j int) bool { return members[i].UserID.String() < members[j].UserID.String() })
 	parts := []string{org.Name}
+	if org.Handle != nil {
+		parts = append(parts, "handle="+*org.Handle)
+	}
 	for _, m := range members {
 		parts = append(parts, m.UserID.String()+"="+m.Role)
 	}

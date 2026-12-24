@@ -6,6 +6,7 @@ export default {
 	project_settings: 'Settings',
 
 	refused_host_policy: 'This link opens the Policy tab of {name}, which only owners and admins of the organization can use. Send them the link.',
+	refused_host_check: 'This link opens the Check tab of {name}, which only owners and admins of the organization can use. Send them the link.',
 	refused_host_services: 'This link opens the Services tab of {name}, which only owners and admins of the organization and members of a project with deploy access to it can use. Send them the link.',
 	refused_project_settings: 'This link opens the Settings tab of {name}, which only admins of the project and owners and admins of its organization can use. Send them the link.',
 	refused_org_hosts: 'This link opens the Hosts tab of {name}, which only its owners and admins can use. Send them the link.',

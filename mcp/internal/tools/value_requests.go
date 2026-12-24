@@ -67,9 +67,9 @@ const getEnvValueRequestSchema = `{
 }`
 
 func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
-	closedWorld := false
 	addElicitingTool(server, &mcp.Tool{
-		Name: "request_env_value",
+		Name:  "request_env_value",
+		Title: "Request an env value",
 		Description: valueRule + " Ask the signed-in person to enter one env value in the Deploybot console. " +
 			"Deploybot makes a one-time link, valid for 15 minutes, that only that person can use; they type or paste the value " +
 			"(or let Deploybot generate one) in their own browser, and it is stored encrypted as a secret. You get the link, never the value. " +
@@ -79,14 +79,15 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 			"The key may be new to the set, a placeholder without a value, or a secret that already has a value: the person then replaces it (a rotation). A plain key with a value is refused; change it with update_env_set. " +
 			"Asking again for the same key replaces your earlier link, which then stops working. " +
 			"Check the outcome with get_env_value_request. Does not contact any host.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, OpenWorldHint: &closedWorld},
+		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(requestEnvValueSchema),
 	}, func(ctx context.Context, call requestCall) *mcp.CallToolResult {
 		return requestEnvValue(ctx, api, call)
 	})
 
 	addTool(server, &mcp.Tool{
-		Name: "get_env_value_request",
+		Name:  "get_env_value_request",
+		Title: "Get an env value request",
 		Description: valueRule + " Read the state of a value request you made with request_env_value: pending, filled, declined or expired. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),

@@ -182,7 +182,7 @@ func TestTools(t *testing.T) {
 		"set_alert_settings": true,
 	}
 	live := map[string]bool{
-		"host_snapshot": true, "probe_service": true, "host_disk_usage": true,
+		"host_snapshot": true, "probe_service": true, "host_disk_usage": true, "check_host": true,
 		"entry_logs": true, "entry_status": true, "confirm": true,
 	}
 	pending := map[string]bool{
@@ -411,7 +411,7 @@ func TestTools(t *testing.T) {
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
 		"set_routes", "list_routes", "list_domains", "list_problems", "upgrade_agent",
-		"get_alert_settings", "set_alert_settings", "host_disk_usage",
+		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
 	} {
 		if !seen[name] {
 			t.Errorf("missing tool %s", name)
@@ -423,8 +423,8 @@ func TestTools(t *testing.T) {
 	// plus upgrade_agent (v1.48), plus get_alert_settings and set_alert_settings (v1.49),
 	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66),
 	// plus propose_setup and get_setup_request (v1.76), plus list_domains (v1.82),
-	// plus remove_entry (v1.79).
-	if len(seen) != 54 {
+	// plus remove_entry (v1.79), plus check_host (v1.87).
+	if len(seen) != 55 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 
@@ -481,7 +481,7 @@ func TestTools(t *testing.T) {
 	if _, ok := orgBody["user"]; ok || len(orgBody) != 2 || orgBody["enrol_server_url"] != "wss://api.example/agent/v1/ws" {
 		t.Fatalf("list_orgs returned more than orgs: %#v", orgBody)
 	}
-	if o := orgBody["orgs"].([]any)[0].(map[string]any); o["id"] != orgID || o["slug"] != "home-lab" || o["role"] != "owner" {
+	if o := orgBody["orgs"].([]any)[0].(map[string]any); o["id"] != orgID || o["slug"] != "home-lab" || o["handle"] != "home" || o["role"] != "owner" {
 		t.Fatalf("list_orgs org %#v", o)
 	}
 
@@ -1846,7 +1846,7 @@ func (f *fakeAPI) reply(r *http.Request) (int, string, string, any) {
 			"identities":       []any{map[string]any{"provider": "google", "email": "ada@example"}},
 			"agent_server_url": "wss://api.example/agent/v1/ws",
 			"orgs": []any{map[string]any{
-				"id": orgID, "name": "Home Lab", "slug": "home-lab", "role": "owner", "created_at": "2026-10-01T00:00:00Z",
+				"id": orgID, "name": "Home Lab", "slug": "home-lab", "handle": "home", "role": "owner", "created_at": "2026-10-01T00:00:00Z",
 			}},
 			"projects": []any{map[string]any{
 				"id": projectID, "name": "lab", "slug": "lab", "role": "owner", "created_at": "2026-10-01T00:00:00Z",

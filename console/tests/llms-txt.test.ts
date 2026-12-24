@@ -58,14 +58,22 @@ test('llms.txt lists the released MCP tools, with env-set and route edits under 
 	}
 });
 
-test('llms.txt explains public addresses: domains and the edge switch are console-only, routes go through set_routes', () => {
+test('llms.txt explains public addresses: verifying a domain and the edge switch are console-only, routes go through set_routes', () => {
 	const part = LLMS.slice(LLMS.indexOf('## Public addresses'), LLMS.indexOf('## Add a host'));
 	assert.ok(part.startsWith('## Public addresses\n'));
-	assert.ok(part.includes('there is no MCP tool for domains or for turning the edge on'));
+	assert.ok(part.includes('There is no MCP tool for verifying a domain or for turning the edge on'));
+	assert.ok(part.includes('`propose_setup` can propose assigning a name on a verified domain for the user to approve'));
 	assert.ok(part.includes('`set_routes`') && part.includes('`list_routes`'));
 	assert.ok(part.includes('client IPs from Cloudflare') && part.includes('no-store paths'));
 	assert.ok(part.includes('pending') && part.includes('live'));
 	assert.ok(LLMS.includes('catalog, env-set and route edits'));
+});
+
+test('llms.txt has the user run the setup, and never asks for access to the host', () => {
+	const part = LLMS.slice(LLMS.indexOf('## Add a host'), LLMS.indexOf('## Guides'));
+	assert.ok(part.includes('By default, prepare each setup command and let the user run it on the host'));
+	assert.ok(part.includes('Do not ask for SSH or a shell.'));
+	assert.ok(part.includes('only if the user offers their own access'));
 });
 
 test('llms.txt explains the components in text', () => {

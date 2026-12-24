@@ -7,7 +7,7 @@ import { FILL_TEXT as FILL_KEYS, fillBody, fillView, isValueRequestId, lineBreak
 import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { said, UNEXPECTED } from './said.ts';
 
 const FILL_TEXT = said(FILL_KEYS);
@@ -52,7 +52,7 @@ function data<T>(value: T): Exclude<T, void | undefined | null> {
 }
 
 function htmlOf(loaded: unknown, form: unknown = null): string {
-	return render(FillPage, { props: { data: loaded, form } as never }).body;
+	return render(FillPage, { props: { data: { ...SHELL, ...(loaded as object) }, form } as never }).body;
 }
 
 describe('value request fill page', () => {

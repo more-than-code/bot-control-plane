@@ -16,7 +16,8 @@ const listOrgsSchema = `{"type":"object","additionalProperties":false}`
 func registerListOrgs(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "list_orgs",
-		Description: "List the organizations the signed-in user belongs to (id, name, slug, role). An organization owns hosts and contains projects; its owners and admins act as admin on every project in it and can list all of its hosts with list_hosts org_id. Also returns enrol_server_url, this Deploybot server's address for hosts: when you run or hand over the bot-agent enrol command (install.sh enroll --approve), put exactly this value in --server and never another. Reads the caller's profile from stored API data. Read-only: organizations, members, host approval and host access are managed in the console. Does not contact any host.",
+		Title:       "List organizations",
+		Description: "List the organizations the signed-in user belongs to (id, name, handle, slug, role). name is free text that several organizations can share; handle is the unique name, or null when its owner has not picked one. An organization owns hosts and contains projects; its owners and admins act as admin on every project in it and can list all of its hosts with list_hosts org_id. Also returns enrol_server_url, this Deploybot server's address for hosts: when you run or hand over the bot-agent enrol command (install.sh enroll --approve), put exactly this value in --server and never another. Reads the caller's profile from stored API data. Read-only: organizations, members, host approval and host access are managed in the console. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listOrgsSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {

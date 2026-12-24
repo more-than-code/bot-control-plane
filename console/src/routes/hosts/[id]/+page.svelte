@@ -19,6 +19,7 @@
 	import { refusedTabNote } from '$lib/tab-refused';
 	import HostAlertsSection from './HostAlertsSection.svelte';
 	import HostEdgeSection from './HostEdgeSection.svelte';
+	import CheckTab from './CheckTab.svelte';
 	import ConfigFilesTab from './ConfigFilesTab.svelte';
 	import PolicyTab from './PolicyTab.svelte';
 	import OverviewTab from './OverviewTab.svelte';
@@ -46,6 +47,7 @@
 		{ key: 'overview', label: t('hpage_overview'), href: `?tab=overview&range=${data.range}` },
 		{ key: 'processes', label: t('hpage_processes'), href: `?tab=processes&sort=${data.processSort}` },
 		...(data.canSeeServices ? [{ key: 'services', label: t('catalog_services'), href: '?tab=services' }] : []),
+		...(data.canManageAccess ? [{ key: 'check', label: t('hcheck_tab'), href: '?tab=check' }] : []),
 		{ key: 'files', label: t('hpage_files'), href: '?tab=files' },
 		...(data.canManageAccess ? [{ key: 'policy', label: t('hpage_policy'), href: '?tab=policy' }] : [])
 	]);
@@ -145,6 +147,10 @@
 				removeResult={form?.scope === 'catalog' ? (form.imageDeploy ?? null) : null}
 			/>
 		{/if}
+	{:else if data.tab === 'check'}
+		{#key data.host.id}
+			<CheckTab online={data.host.status === 'online'} report={form?.hostCheck ?? null} message={typeof form?.hostCheckMessage === 'string' ? form.hostCheckMessage : null} />
+		{/key}
 	{:else if data.tab === 'files'}
 		{#if data.files}
 			<ConfigFilesTab hostId={data.host.id} files={data.files} {form} />
@@ -189,6 +195,7 @@
 			processes={data.processes}
 			message={data.processesMessage}
 			serviceLinks={data.serviceLinks}
+			unnamedPorts={data.unnamedPorts}
 		/>
 	{/if}
 {/if}

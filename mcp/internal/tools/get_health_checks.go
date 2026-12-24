@@ -27,6 +27,7 @@ var errServiceShape = errors.New("service response was not usable")
 func registerGetHealthChecks(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "get_health_checks",
+		Title:       "Get health checks",
 		Description: "Read the current health checks for a service, plus its name, ports, and health. health.source is docker when Docker health supplied the status, check for a Deploybot check, or null when there is no sample. latency_ms is null for Docker health. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getHealthChecksSchema),

@@ -27,6 +27,7 @@ const probeServiceSchema = `{
 func registerProbeService(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "probe_service",
+		Title:       "Probe a service",
 		Description: "Probe a service now. This contacts the host now and waits for the agent (up to 30 seconds). Pass check_id to run a saved health check, or protocol (http or tcp), port, and path (required for http, must start with /). Fails if the host is offline or asleep.",
 		Annotations: readOnlyAnnotations(true),
 		InputSchema: json.RawMessage(probeServiceSchema),

@@ -9,7 +9,7 @@ import type { Column } from '@more-than-code/product-kit-web/data-table';
 
 export const METRIC_REFRESH_MS = 30_000;
 
-export const HOST_TABS = ['overview', 'processes', 'services', 'files', 'policy'] as const;
+export const HOST_TABS = ['overview', 'processes', 'services', 'check', 'files', 'policy'] as const;
 export type HostTab = (typeof HOST_TABS)[number];
 
 export type ProcessSort = 'cpu' | 'memory';
@@ -145,11 +145,19 @@ export type MetricChart = {
 	series: Array<{ name: string; points: MetricPoint[] }>;
 };
 
-/** Label and link of one process row's service: its project's Catalog & services tab, else this host's Services tab. */
+/**
+ * One process row's service. A deployed one links to its project's Catalog & services tab, else this host's Services
+ * tab; a program Deploybot did not deploy is on neither and has no link.
+ */
 export type ServiceLink = {
 	label: string;
 	href: string | null;
+	/** Its listening ports; none once it is gone. */
+	ports: number[];
 };
+
+/** A listening port whose program the agent cannot name, and the user that holds it. */
+export type UnnamedPort = { port: number; user: string | null };
 
 /** A sentence the load asks the page to show: its text and its count. */
 export type PageNote = { text: TextKey; count: number };
@@ -161,6 +169,8 @@ export type HostPage = {
 	processSort: ProcessSort;
 	message: string | null;
 	serviceLinks: Record<string, ServiceLink>;
+	/** Processes tab: ports in use by a program the agent cannot name. */
+	unnamedPorts?: UnnamedPort[];
 	metrics: MetricChart[];
 	processes: ProcessSample | null;
 	processesMessage: string | null;
@@ -205,7 +215,7 @@ export type HostPage = {
 };
 
 export function parseHostTab(value: string | null): HostTab {
-	if (value === 'processes' || value === 'services' || value === 'files' || value === 'policy') return value;
+	if (value === 'processes' || value === 'services' || value === 'check' || value === 'files' || value === 'policy') return value;
 	return 'overview';
 }
 
@@ -264,8 +274,8 @@ export function processServiceText(
 	return links[row.service_id]?.label ?? t('proc_a_service');
 }
 
-/** The processes table's columns; the Service search and sort value comes from the label map. */
-export function processColumns(links: Readonly<Record<string, { label: string }>> = {}): Column<ProcessItem>[] {
+/** The processes table's columns; the Service value comes from the label map, the Ports value from `processPorts`. */
+export function processColumns(links: Readonly<Record<string, { label: string }>> = {}, ports: ReadonlyMap<number, string> = new Map()): Column<ProcessItem>[] {
 	return [
 	{ key: 'pid', label: t('proc_pid'), numeric: true, sortable: true, searchable: true, value: (row) => row.pid },
 	{ key: 'process', label: t('proc_process'), sortable: true, searchable: true, phoneTitle: true, value: (row) => row.process_name },
@@ -277,6 +287,7 @@ export function processColumns(links: Readonly<Record<string, { label: string }>
 		value: (row) => processServiceText(row, links),
 		class: 'whitespace-normal'
 	},
+	{ key: 'ports', label: t('hsvc_ports'), searchable: true, value: (row) => ports.get(row.pid) ?? '' },
 	{ key: 'user', label: t('proc_user'), sortable: true, searchable: true, value: (row) => row.user },
 	{ key: 'command', label: t('catalog_command'), sortable: true, searchable: true, value: (row) => row.cmdline ?? '', class: 'whitespace-normal' },
 	{ key: 'cpu', label: t('proc_cpu'), numeric: true, sortable: true, searchable: false, firstDir: 'desc', value: (row) => row.cpu_usage },

@@ -11,6 +11,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | host | 主机 | 主機 |
 | project | 项目 | 專案 |
 | organization | 组织 | 組織 |
+| unique name (of an organization) | 唯一名称 | 唯一名稱 |
 | member | 成员 | 成員 |
 | owner | 所有者 | 擁有者 |
 | admin | 管理员 | 管理員 |
@@ -111,6 +112,10 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | decline (a request) | 拒绝 | 拒絕 |
 | step (of a setup) | 步骤 | 步驟 |
 | wildcard | 通配符 | 萬用字元 |
+| check (a host) | 检查 | 檢查 |
+| worth a look (a mark in the host check) | 值得留意 | 值得留意 |
+| leftover | 遗留 | 遺留 |
+| security scan | 安全扫描 | 安全掃描 |
 | console session | 控制台会话 | 主控台工作階段 |
 
 | State | Simplified | Traditional |

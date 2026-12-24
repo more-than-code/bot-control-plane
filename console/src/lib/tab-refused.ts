@@ -7,7 +7,7 @@ import { t, type TextKey } from './i18n';
 
 /** The restricted tabs a link can name, per page, with the note that names the tab and who may use it. */
 const REFUSED: Record<'host' | 'project' | 'org', Record<string, TextKey>> = {
-	host: { policy: 'refused_host_policy', services: 'refused_host_services' },
+	host: { policy: 'refused_host_policy', services: 'refused_host_services', check: 'refused_host_check' },
 	project: { settings: 'refused_project_settings' },
 	org: { hosts: 'refused_org_hosts', tokens: 'refused_org_hosts', settings: 'refused_org_settings' }
 };

@@ -1,0 +1,99 @@
+import type { Who } from '@more-than-code/product-kit-web/approval';
+import type { Org, Project } from './api-types';
+import { t } from './i18n';
+
+/**
+ * The three lines of an approve page (docs/spec-approve-pages.md): who it is for, who it affects, and in what role the
+ * person approves. The role is looked up by the request's own organization or project, never by what is selected in the
+ * app. It only words the line: the API decides who may approve.
+ */
+
+/** The part of the layout's data the lines need. */
+export type Me = {
+	user: { name: string; email: string } | null;
+	orgs: ReadonlyArray<Pick<Org, 'id' | 'name' | 'role'>>;
+	projects: ReadonlyArray<Pick<Project, 'id' | 'org_id' | 'role' | 'via'> & { org_name: string | null }>;
+};
+
+/** The signed-in account as a person knows it: the email address, or the name of an account without one. */
+export function accountName(user: Me['user']): string {
+	return user?.email || user?.name || '';
+}
+
+/** "Owner of Acme", "Admin of Acme"; null for a role that approves nothing. */
+function roleOf(role: string | undefined, name: string): string | null {
+	if (role === 'owner') return t('who_role_owner', { name });
+	if (role === 'admin') return t('who_role_admin', { name });
+	return null;
+}
+
+function orgRole(me: Me, orgId: string | null | undefined, name?: string): string | null {
+	const org = me.orgs.find((item) => item.id === orgId);
+	return org ? roleOf(org.role, name ?? org.name) : null;
+}
+
+/**
+ * The role that lets the person answer for a project: their own membership first, then the organization's. `/v1/me` gives
+ * an org owner who is a viewer member of the project `role: "viewer", via: "member"`, and the API still lets them approve.
+ */
+export function projectRole(me: Me, project: { id: string; name: string }): string {
+	const found = me.projects.find((item) => item.id === project.id);
+	const own = found?.via === 'member' ? roleOf(found.role, project.name) : null;
+	// The API shows the page only to an owner or admin, so the last line is true when the role is not known here.
+	return own ?? orgRole(me, found?.org_id) ?? t('who_role_either', { name: project.name });
+}
+
+function forProject(me: Me, request: { project_id: string; project_name: string }, affects: string): Who {
+	const organization = me.projects.find((item) => item.id === request.project_id)?.org_name;
+	return {
+		scope: 'project',
+		owner: request.project_name,
+		note: organization ? t('who_project_in', { organization }) : undefined,
+		affects,
+		role: projectRole(me, { id: request.project_id, name: request.project_name }),
+		account: accountName(me.user)
+	};
+}
+
+export function setupWho(me: Me, request: { org_id: string; org_name: string; project_name: string; host: { name: string } | null }): Who {
+	const project = request.project_name;
+	return {
+		scope: 'organization',
+		owner: request.org_name,
+		affects: request.host ? t('who_setup_host', { project, host: request.host.name }) : t('who_setup', { project }),
+		role: orgRole(me, request.org_id, request.org_name) ?? t('who_role_either', { name: request.org_name }),
+		account: accountName(me.user)
+	};
+}
+
+export function valueWho(me: Me, request: { project_id: string; project_name: string; set: string; entry: string | null }): Who {
+	const project = request.project_name;
+	return forProject(me, request, request.entry ? t('who_value_entry', { entry: request.entry, project }) : t('who_value_set', { project, set: request.set }));
+}
+
+export function fileWho(me: Me, request: { project_id: string; project_name: string }): Who {
+	return forProject(me, request, t('who_file', { project: request.project_name }));
+}
+
+export function githubWho(me: Me, request: { project_id: string; project_name: string }): Who {
+	return forProject(me, request, t('who_github', { project: request.project_name }));
+}
+
+/** An app or device that will act as the person: `/device` and `/oauth/consent`. */
+export function appWho(me: Me, app: string): Who {
+	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app }), role: t('who_yourself'), account: accountName(me.user) };
+}
+
+/** The host's organization is the one picked in the form; `project` is the access picked with it. */
+export function enrollWho(me: Me, orgId: string, project: string | null): Who {
+	const account = accountName(me.user);
+	const org = me.orgs.find((item) => item.id === orgId);
+	if (!org) return { scope: 'organization', owner: t('who_no_org'), note: '', affects: t('who_pick_org'), role: t('who_role_picked'), account };
+	return {
+		scope: 'organization',
+		owner: org.name,
+		affects: project ? t('who_host_project', { organization: org.name, project }) : t('who_host', { organization: org.name }),
+		role: orgRole(me, org.id) ?? t('who_role_either', { name: org.name }),
+		account
+	};
+}

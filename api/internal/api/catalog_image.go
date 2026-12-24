@@ -44,6 +44,10 @@ const (
 	// unsupported_agent) for a private port on an agent without
 	// programs.private_ports.
 	reasonNoPrivatePorts = "this host's agent does not support private ports; upgrade bot-agent"
+	// reasonNoRemovePrev is the api-v1 v1.86 refusal (409
+	// unsupported_agent) for a lone previous container on an agent without
+	// programs.remove_prev.
+	reasonNoRemovePrev = "this host's agent cannot remove a previous copy; upgrade bot-agent"
 	// msgPlanKept is added to a deploy or rollback refusal when its
 	// confirmation was reopened (api-v1 v1.55 item 2). It takes the
 	// plan's expiry as HH:MM UTC.

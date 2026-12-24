@@ -18,8 +18,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
-	"github.com/more-than-code/product-kit/server/console"
 	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/webui"
 	"github.com/more-than-code/product-kit/server/writecheck"
 )
 
@@ -162,20 +162,20 @@ const consoleCSP = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'"
 // consoleFileOptions are Deploybot's choices for the kit's console handler:
 // the CSP on every response, the adapter-static fallback page first, and a
 // page that is never stored.
-var consoleFileOptions = console.Options{
+var consoleFileOptions = webui.Options{
 	Header:           http.Header{"Content-Security-Policy": {consoleCSP}},
 	Pages:            []string{"200.html", "index.html"},
 	PageCacheControl: "no-store",
 }
 
 // handleConsoleFile serves the embedded console build (product-kit
-// server/console). Without a build it is 404.
+// server/webui). Without a build it is 404.
 func (s *Server) handleConsoleFile(w http.ResponseWriter, r *http.Request) {
 	if s.ConsoleFiles == nil {
 		http.NotFound(w, r)
 		return
 	}
-	console.Handler(s.ConsoleFiles, consoleFileOptions).ServeHTTP(w, r)
+	webui.Handler(s.ConsoleFiles, consoleFileOptions).ServeHTTP(w, r)
 }
 
 // consoleRedirectURI is the Google redirect for the console's own callback.

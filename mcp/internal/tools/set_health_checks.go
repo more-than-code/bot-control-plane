@@ -98,6 +98,7 @@ var errHealthChecksShape = errors.New("health check response was not usable")
 func registerSetHealthChecks(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "set_health_checks",
+		Title:       "Replace health checks",
 		Description: "Replace all health checks on a service. Nothing changes until confirm after the user agrees. Pass the same idempotency_key to confirm. Checks connect only to 127.0.0.1 on the host. Read the current checks first with get_health_checks. The set replaces all checks.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(setHealthChecksSchema),

@@ -319,7 +319,7 @@ func assertProjectDeleteOrg(t *testing.T, d *DB, ctx context.Context) {
 func assertOrgDelete(t *testing.T, d *DB, ctx context.Context) {
 	f := newPgFix(t, d, ctx)
 	owner := f.user("oo")
-	org, err := d.CreateOrg(ctx, owner.ID, "Gone", "gone-"+f.tag, f.at)
+	org, err := d.CreateOrg(ctx, owner.ID, "Gone", "gone-"+f.tag, "", f.at)
 	if err != nil {
 		t.Fatal(err)
 	}

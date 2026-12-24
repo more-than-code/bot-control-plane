@@ -106,8 +106,14 @@ type Server struct {
 	// dockerUsageRuns holds the host ids with a Docker usage check in
 	// flight (api-v1 v1.59: one per host at a time).
 	dockerUsageRuns sync.Map
+	// hostCheckRuns holds the host ids with a host check in flight (api-v1
+	// v1.87: one per host at a time).
+	hostCheckRuns sync.Map
 	// registryLimits counts registry lookups per user (registry.LookupRule).
 	registryLimits lazyLimiter
+	// handleLimits counts the unique org names asked for per user
+	// (handle.CheckRule, api-v1 v1.85).
+	handleLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
@@ -208,6 +214,8 @@ func contractRoutes() []route {
 		{"POST /v1/orgs", false, (*Server).handleOrgCreate, delegatedDeny},
 		{"GET /v1/orgs/{id}", false, (*Server).handleOrgGet, delegatedAllow},
 		{"PATCH /v1/orgs/{id}", false, (*Server).handleOrgPatch, delegatedDeny},
+		// api-v1 v1.85: the unique name, org owner only.
+		{"PUT /v1/orgs/{id}/handle", false, (*Server).handleOrgHandlePut, delegatedDeny},
 		{"DELETE /v1/orgs/{id}", false, (*Server).handleOrgDelete, delegatedDeny},
 		{"GET /v1/orgs/{id}/members", false, (*Server).handleOrgMemberList, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/members", false, (*Server).handleOrgMemberAdd, delegatedDeny},
@@ -384,6 +392,8 @@ func contractRoutes() []route {
 		{"POST /v1/hosts/{id}/snapshot", false, (*Server).handleSnapshot, delegatedAllow},
 		// api-v1 v1.59 item 2: Docker usage, org owners and admins.
 		{"POST /v1/hosts/{id}/docker-usage", false, (*Server).handleDockerUsage, delegatedAllow},
+		// api-v1 v1.87: the report-only host check, org owners and admins.
+		{"POST /v1/hosts/{id}/check", false, (*Server).handleHostCheck, delegatedAllow},
 		{"POST /v1/services/{id}/probe", false, (*Server).handleProbe, delegatedAllow},
 		{"POST /v1/confirmations/{confirmation_id}", false, (*Server).handleConfirmation, delegatedAllow},
 		{"GET /v1/projects/{id}/audit", false, (*Server).handleAudit, delegatedAllow},
@@ -515,14 +525,19 @@ type lazyLimiter struct {
 // registryAllow takes one registry lookup for key. When refused, wait is the
 // time left in the window, at least a second. A limiter error refuses too.
 func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait time.Duration) {
-	s.registryLimits.once.Do(func() {
-		l, err := ratelimit.New(ratelimit.NewMemStore(0), s.now)
+	return s.registryLimits.allow(ctx, s.now, registry.LookupRule, key)
+}
+
+// allow takes one slot of rule for key, as registryAllow describes.
+func (z *lazyLimiter) allow(ctx context.Context, now func() time.Time, rule ratelimit.Rule, key string) (ok bool, wait time.Duration) {
+	z.once.Do(func() {
+		l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
 		if err != nil {
 			panic(err) // only for a nil store
 		}
-		s.registryLimits.l = l
+		z.l = l
 	})
-	ok, wait, err := s.registryLimits.l.Allow(ctx, registry.LookupRule, key)
+	ok, wait, err := z.l.Allow(ctx, rule, key)
 	if err != nil {
 		return false, time.Second
 	}
@@ -791,14 +806,16 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 	allowed := agentUpgradeAllowed(h)
 	// api-v1 v1.44: host files are listed by their own route, never on a
 	// Host; v1.48: nor is programs.agent_upgrade; v1.50: nor is
-	// programs.host_network; v1.63: nor is programs.image_healthcheck_policy.
+	// programs.host_network; v1.63: nor is programs.image_healthcheck_policy;
+	// v1.86: nor is programs.remove_prev.
 	// Every Host answer goes through here (hostViews, hostRead).
-	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.ImagePatterns != nil) {
+	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ImagePatterns != nil) {
 		cp := *h.Programs
 		cp.HostFiles = nil
 		cp.AgentUpgrade = false
 		cp.HostNetwork = false
 		cp.ImageHealthcheckPolicy = false
+		cp.RemovePrev = false
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil
 		h.Programs = &cp

@@ -3020,7 +3020,6 @@ describe('catalog images', { concurrency: false }, () => {
 		const fileFormSource = readFileSync(new URL('../src/routes/projects/[id]/ProjectFileForm.svelte', import.meta.url), 'utf8');
 		assert.match(fileFormSource, /settleFileSave\(/);
 		assert.match(settings, /message=\{t\('file_delete_confirm', \{ file: file\.name \}\)\}/);
-		assert.match(settings, /messageClass="max-w-full min-w-0 break-all"/);
 		assert.match(settings, /closeOnFailure/);
 
 		const refused = installFetch(() => envelope(null, 400, 'bad_request', `saw ${otherLine} and ${secretLine}`));

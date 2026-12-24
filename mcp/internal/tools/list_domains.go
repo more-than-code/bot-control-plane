@@ -53,7 +53,8 @@ type domainItem struct {
 
 func registerListDomains(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
-		Name: "list_domains",
+		Name:  "list_domains",
+		Title: "List domains",
 		Description: "List an organization's domains (org owners and admins only): id, name, status (pending: its TXT record is not found yet; verified; lapsed: the daily check stopped finding it), txt_name and txt_value (the exact DNS TXT record that proves the org controls the domain), verified_at, last_check_at, the assignments (project and pattern, with the name written out) and next, the step for each domain. " +
 			"For a pending or lapsed domain, add the TXT record at the domain's DNS provider (with a DNS tool you have, or ask the person), then the person clicks Verify on the Domains page (console_url). A verified domain with no assignment can be assigned with propose_setup (domain_id and domain_pattern), which the person approves; set_routes then takes hostnames under it. " +
 			"Adding, verifying, assigning and deleting a domain are console only. " + linkRule + " Changes nothing. Reads stored API data. Does not contact any host or DNS server.",

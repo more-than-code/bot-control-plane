@@ -20,6 +20,8 @@ So the tab is a new view over routes that exist. Nothing new is allowed to anyon
 
 ## 3. The tab
 
+> Superseded in part by `docs/spec-host-programs-on-processes.md` (Joe, 2026-12-24): the tab lists only what was deployed from a catalog entry. "Rows shown", the filter, the Process kind, the "Not deployed by Deploybot" and "Seen" texts, "Rows Deploybot did not deploy" (section 4) and decision D3 no longer hold.
+
 Tabs become: Overview, Processes, **Services**, Config files, Policy. URL `?tab=services`: the redirect to the project page goes, and this supersedes the "Host page: drop the Services tab" line and the redirect in `console/docs/spec-project-services.md` (section 3 and its acceptance case 6). The tests that assert the redirect and the missing tab (`project-services.test.ts`, `host-page.test.ts`) change on purpose, and the PR says so. The tab shows for whoever the list route answers: org owners and admins, and members of a project with `deploy` access. A member with only `metrics` access does not get the tab (an old link shows the existing "not available" note).
 
 Rows shown: every row the route returns, except a gone owned row whose catalog entry no longer exists (the entry read the tab makes for its actions answers `not_found`), the rule the project page has. Above the table, one line: `N services from M projects, K not deployed by Deploybot`, counting only rows that are not gone. A filter with three choices (All, Deployed by Deploybot, Other) and the usual search box (`FilterBar`, `tableUrl('services')`).

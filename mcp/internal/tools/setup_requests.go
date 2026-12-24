@@ -51,9 +51,9 @@ const getSetupRequestSchema = `{
 }`
 
 func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
-	closedWorld := false
 	addTool(server, &mcp.Tool{
-		Name: "propose_setup",
+		Name:  "propose_setup",
+		Title: "Propose a project setup",
 		Description: setupRule + " Propose, in one link, the steps that put a project on a host: create the project in the org (project_name), " +
 			"give it access to the host (access), add it and its image patterns to the host's policy allowlist (allow_project, images, edge), " +
 			"and assign it a name on a verified domain of the org (domain_id, domain_pattern). Every step only adds; none removes anything. " +
@@ -62,14 +62,15 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 			"When every step is already true no request is made and there is no link. Show the link to the person. " +
 			"Needs owner or admin of the org. Asking again for the same project and host replaces your earlier link. " +
 			"The reason is shown to the person as plain text. Check the outcome with get_setup_request. Does not contact any host.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, OpenWorldHint: &closedWorld},
+		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(proposeSetupSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
 		return proposeSetup(ctx, api, raw)
 	})
 
 	addTool(server, &mcp.Tool{
-		Name: "get_setup_request",
+		Name:  "get_setup_request",
+		Title: "Get a setup request",
 		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined or expired), project_id once the project exists, " +
 			"and each step's state: proposed, already, done, skipped (the person unticked it), failed (with error_code and message; the person can tap Approve again), " +
 			"or needs_root (the host's root must add the lines in detail.snippet to runner.toml; nothing was done). " +

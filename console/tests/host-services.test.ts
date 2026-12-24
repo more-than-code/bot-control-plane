@@ -7,12 +7,10 @@ import type { CatalogAction, Host, Org, Project, ServiceRuntime } from '../src/l
 import { actions as hostActions, load as hostLoad } from '../src/lib/host-page.ts';
 import {
 	canRemoveContainer,
-	filterHostServices,
 	hostServiceColumns,
 	HOST_SERVICE_SORT,
 	hostKindText,
 	hostServiceControls,
-	hostServiceFilter,
 	hostServiceHref,
 	hostServiceMenu,
 	hostServiceState,
@@ -72,10 +70,6 @@ function row(overrides: Partial<HostServiceRow> = {}): HostServiceRow {
 	};
 }
 
-function seen(overrides: Partial<HostServiceRow> = {}): HostServiceRow {
-	return row({ id: id(9), name: 'redis', source: 'discovered', project_id: null, project_name: null, project: null, entry: null, catalog_entry: null, container_name: 'redis', ...overrides });
-}
-
 function menu(item: HostServiceRow, runtime: ServiceRuntime | null): string[] {
 	return hostServiceMenu(item, runtime, { action() {}, remove() {} }).map((entry) => (entry === 'separator' ? '-' : (entry.key ?? entry.label)));
 }
@@ -85,32 +79,28 @@ describe('the Services tab rows', () => {
 	const labApi = row({ id: id(3), catalog_entry: 'api', container_name: 'x-api' });
 	const goneApi = row({ id: id(4), catalog_entry: 'old', gone_at: '2026-12-01T00:00:00Z' });
 
-	test('sort by project then service, with rows Deploybot did not deploy last', () => {
-		const sorted = sortHostServices([seen(), shopWeb, row(), labApi]);
+	test('sort by project then service, with unnamed projects last', () => {
+		const unnamed = row({ id: id(9), project_id: id(90), project_name: null, project: null });
+		const sorted = sortHostServices([unnamed, shopWeb, row(), labApi]);
 		assert.deepEqual(sorted.map((item) => item.id), [id(3), id(1), id(2), id(9)]);
 		assert.deepEqual(sortRows(sorted, hostServiceColumns(), HOST_SERVICE_SORT).map((item) => item.id), [id(3), id(1), id(2), id(9)]);
 		assert.deepEqual(sortRows(sorted, hostServiceColumns(), { key: 'project', dir: 'desc' }).map((item) => item.id), [id(9), id(2), id(3), id(1)]);
 	});
 
 	test('the line above the table counts only rows that are not gone', () => {
-		assert.equal(hostServicesSummary([row(), labApi, shopWeb, goneApi, seen(), seen({ gone_at: '2026-12-01T00:00:00Z' })]), '3 services from 2 projects, 1 not deployed by Deploybot');
-		assert.equal(hostServicesSummary([row()]), '1 service from 1 project, 0 not deployed by Deploybot');
+		assert.equal(hostServicesSummary([row(), labApi, shopWeb, goneApi]), '3 services from 2 projects');
+		assert.equal(hostServicesSummary([row()]), '1 service from 1 project');
+		assert.equal(hostServicesSummary([]), '0 services from 0 projects');
 	});
 
-	test('filter and search', () => {
-		const rows = [row(), shopWeb, seen()];
-		assert.equal(filterHostServices(rows, hostServiceFilter('nope')).length, 3);
-		assert.deepEqual(filterHostServices(rows, 'deploybot').map((item) => item.id), [id(1), id(2)]);
-		assert.deepEqual(filterHostServices(rows, 'other').map((item) => item.id), [id(9)]);
-		assert.deepEqual(searchRows(rows, hostServiceColumns(), 'shop').map((item) => item.id), [id(2)]);
-		assert.deepEqual(searchRows(rows, hostServiceColumns(), 'not deployed').map((item) => item.id), [id(9)]);
+	test('search', () => {
+		assert.deepEqual(searchRows([row(), shopWeb], hostServiceColumns(), 'shop').map((item) => item.id), [id(2)]);
 	});
 
 	test('kind words', () => {
 		assert.equal(hostKindText(row()), 'Container');
 		assert.equal(hostKindText(row({ kind: 'systemd' })), 'Program');
 		assert.equal(hostKindText(row({ kind: 'process' })), 'Program');
-		assert.equal(hostKindText(seen({ kind: 'process' })), 'Process');
 	});
 
 	test('state words', () => {
@@ -122,8 +112,7 @@ describe('the Services tab rows', () => {
 		assert.equal(text(row(), { state: 'stopped', restarts: 0 }), 'Stopped');
 		assert.equal(text(row(), { state: 'missing', restarts: null }), 'Missing');
 		assert.equal(text(row(), { state: 'unknown', restarts: null }), 'No status');
-		assert.equal(text(seen(), null), 'Seen');
-		assert.equal(hostServiceState(seen({ gone_at: '2026-12-01T00:00:00Z' }), null).goneSince, '2026-12-01T00:00:00Z');
+		assert.equal(hostServiceState(row({ entry: null, gone_at: '2026-12-01T00:00:00Z' }), null).goneSince, '2026-12-01T00:00:00Z');
 		// An offline host: a program's row says running, but nothing is known now.
 		const offline = hostServiceState(row({ kind: 'systemd', entry: ref(ALL, 'program'), host_status: 'offline', runtime: running }), running);
 		assert.deepEqual([offline.text, offline.detail], ['No status', 'Host offline.']);
@@ -131,12 +120,11 @@ describe('the Services tab rows', () => {
 });
 
 describe('the Services tab actions follow my_actions', () => {
-	test('every grant, logs only, none, and a row Deploybot did not deploy', () => {
+	test('every grant, logs only, and none', () => {
 		assert.deepEqual(menu(row(), running), ['state', 'restart', 'logs', 'project', 'remove']);
 		// An org admin whose role:admin grant the project owner narrowed to logs.
 		assert.deepEqual(menu(row({ entry: ref(['logs']) }), running), ['logs', 'project']);
 		assert.deepEqual(menu(row({ entry: null }), running), ['project']);
-		assert.deepEqual(menu(seen(), null), []);
 	});
 
 	test('a program has no Remove, and a project the person cannot open gives no link and no action', () => {
@@ -154,7 +142,7 @@ describe('the Services tab actions follow my_actions', () => {
 	});
 
 	test('the Remove confirmation says what stays', () => {
-		assert.equal(removeContainerMessage(row()), "Removes the container from pi1. The entry stays in Lab's catalog. Volumes are kept.");
+		assert.equal(removeContainerMessage(row()), "Removes the container from pi1. The entry stays in Lab's catalog. If the host's bot-agent is up to date, its previous copy is removed too, and a later rollback pulls that version from the registry again. Volumes are kept.");
 	});
 });
 
@@ -192,7 +180,7 @@ describe('the Services tab load', { concurrency: false }, () => {
 		globalThis.fetch = originalFetch;
 	});
 
-	test('an org admin sees two projects and a hand-run container; the same entry name keeps its own state', async () => {
+	test('an org admin sees two projects and no hand-run container; the same entry name keeps its own state', async () => {
 		const services = [
 			{ id: id(9), name: 'redis', source: 'discovered', kind: 'container', container_name: 'redis', ports: [], health: null },
 			owned(2, SHOP, 'web'),
@@ -202,8 +190,8 @@ describe('the Services tab load', { concurrency: false }, () => {
 			call.url.pathname === `/v1/projects/${SHOP.id}/catalog/web/status` ? envelope({ ...STATUS, state: 'paused' }) : null
 		);
 		assert.equal(data.tab, 'services');
-		assert.deepEqual(data.services?.rows.map((item) => [item.project_name, item.id]), [['Lab', id(1)], ['Shop', id(2)], [null, id(9)]]);
-		assert.deepEqual(data.services?.rows.map((item) => item.entry?.my_actions ?? null), [ALL, ['logs'], null]);
+		assert.deepEqual(data.services?.rows.map((item) => [item.project_name, item.id]), [['Lab', id(1)], ['Shop', id(2)]]);
+		assert.deepEqual(data.services?.rows.map((item) => item.entry?.my_actions ?? null), [ALL, ['logs']]);
 		assert.deepEqual(data.services?.notes, []);
 		const states = await data.serviceStates;
 		assert.equal(states?.[id(1)]?.state, 'running');
@@ -281,18 +269,38 @@ describe('the Services tab load', { concurrency: false }, () => {
 		assert.match(render(HostPage, { props: { data: data as never, form: null } }).body, /The catalog of 1 project could not be read/);
 	});
 
-	test('the tab renders links, actions and the read-only row', async () => {
-		const { data } = await loadTab({ orgs: [ORG] }, [owned(1, PROJECT, 'web'), { id: id(9), name: 'redis', source: 'discovered', kind: 'process', ports: [6379], health: null }], {
-			[PROJECT.id]: [imageCatalogEntry('web', ALL, id(50))]
-		});
+	test('the tab lists only what a catalog deployed, with links and actions', async () => {
+		// The host of docs/spec-host-programs-on-processes.md section 7, plus gone rows.
+		const gone = { gone_at: '2026-12-01T00:00:00Z' };
+		const { data } = await loadTab(
+			{ orgs: [ORG] },
+			[
+				owned(1, PROJECT, 'web'),
+				owned(2, PROJECT, 'worker', { kind: 'systemd' }),
+				owned(3, PROJECT, 'old', gone),
+				{ id: id(9), name: 'redis', source: 'discovered', kind: 'container', container_name: 'redis', ports: [6379], health: null },
+				{ id: id(10), name: 'caddy', source: 'discovered', kind: 'systemd', ports: [80, 443], health: null },
+				{ id: id(11), name: 'port-22', source: 'discovered', kind: 'process', owner_user: 'root', ports: [22], health: null },
+				{ id: id(12), name: 'nginx', source: 'discovered', kind: 'process', ports: [8080], health: null, ...gone }
+			],
+			{ [PROJECT.id]: [imageCatalogEntry('web', ALL, id(50)), programCatalogEntry('worker', ALL, id(51)), imageCatalogEntry('old', ALL, id(52))] }
+		);
+		assert.deepEqual(data.services?.rows.map((item) => item.id), [id(3), id(1), id(2)]);
+		assert.deepEqual(data.services?.notes, []);
 		const states = await data.serviceStates;
-		data.services?.rows.forEach((item) => (item.runtime = states?.[item.id]));
+		data.services?.rows.forEach((item) => (item.runtime ??= states?.[item.id]));
 		setPageUrl(URL_TAB);
 		const html = render(HostPage, { props: { data: data as never, form: null } }).body.replaceAll('&amp;', '&');
-		assert.match(html, /1 service from 1 project, 1 not deployed by Deploybot/);
+		assert.match(html, />2 services from 1 project</);
 		assert.ok(html.includes(`href="/projects/${PROJECT.id}?tab=catalog&catalog.host=${HOST.id}&catalog.q=web"`));
 		for (const label of ['Stop web on pi1', 'Restart web on pi1', 'Logs web on pi1', 'More actions for web']) assert.ok(html.includes(label), label);
-		assert.equal(html.includes('More actions for redis'), false);
+		for (const text of ['redis', 'caddy', 'port 22', 'nginx', 'services-show', 'Not deployed by Deploybot']) assert.equal(html.includes(text), false, text);
+	});
+
+	test('a host with only found programs says nothing was deployed from a catalog', async () => {
+		const { data } = await loadTab({ orgs: [ORG] }, [{ id: id(9), name: 'redis', source: 'discovered', kind: 'process', ports: [6379], health: null }], {});
+		setPageUrl(URL_TAB);
+		assert.match(render(HostPage, { props: { data: data as never, form: null } }).body, /Nothing has been deployed to this host from a catalog yet\./);
 	});
 });
 
