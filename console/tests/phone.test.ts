@@ -90,7 +90,7 @@ describe('bottom sheet (§3.1)', () => {
 
 describe('one sticky header row (§3.2)', () => {
 	const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
-	const layout = (user: { id: string; name: string; avatarUrl: null } | null) => {
+	const layout = (user: { id: string; name: string; email: string; avatarUrl: null } | null) => {
 		setPageUrl(`http://console.example${user ? '/projects' : '/signin'}`);
 		setRouteId(user ? '/projects' : '/signin');
 		return render(RootLayout, {
@@ -102,7 +102,7 @@ describe('one sticky header row (§3.2)', () => {
 	};
 
 	test("signed in: the kit's header sticks below sm with the mark; the avatar opens the account sheet there", () => {
-		const html = layout({ id: USER.id, name: USER.name, avatarUrl: null });
+		const html = layout({ id: USER.id, name: USER.name, email: USER.email, avatarUrl: null });
 		const header = /<header class="([^"]*)" data-slot="app-shell-header"/.exec(html)?.[1] ?? '';
 		for (const want of ['max-sm:sticky', 'max-sm:top-0', 'max-sm:z-30', 'max-sm:border-b', 'bg-background'])
 			assert.ok(header.split(' ').includes(want), `${want} in ${header}`);

@@ -63,9 +63,10 @@ describe('auth routes', { concurrency: false }, () => {
 
 	test('page data never includes the session token', async () => {
 		installFetch(() => meEnvelope());
-		const layoutData = pageData(await runLayoutLoad(layoutLoad as never, 'http://console.example/projects')) as { user: { name: string } | null };
+		const layoutData = pageData(await runLayoutLoad(layoutLoad as never, 'http://console.example/projects')) as { user: { name: string; email: string } | null };
 		assert.equal(layoutData.user?.name, 'Ada');
-		assert.equal('email' in (layoutData.user ?? {}), false);
+		// The person's own address, for "Signed in as" on the approve pages (docs/spec-approve-pages.md).
+		assert.equal(layoutData.user?.email, USER.email);
 		assert.equal(containsToken(layoutData), false);
 
 		installFetch(() => envelope({ google: true, email: true }));

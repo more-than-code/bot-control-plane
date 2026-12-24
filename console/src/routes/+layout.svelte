@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { applyAction, postAction } from '$lib/forms';
-	import { clearOpenStorage, visitStorage } from '$lib/catalog-open';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { watchKeyboard } from '@more-than-code/product-kit-web';
@@ -15,12 +14,13 @@
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
 	import DesktopNotifySwitch from '$lib/components/DesktopNotifySwitch.svelte';
 	import { browserPrefs } from '$lib/desktop-notify';
-	import { signOutCleanup } from '$lib/problem-alerts';
 	import NotificationsBell from '$lib/components/NotificationsBell.svelte';
 	import { i18n, t } from '$lib/i18n';
+	import { isBareRoute } from '$lib/bare-route';
 	import { adoptLegacyTheme, THEME_KEY } from '$lib/legacy-theme';
 	import { browserTimeZone, provideTimeZone, rememberTimeZone } from '$lib/time-zone';
 	import { cn } from '$lib/utils';
+	import { forgetTab } from '$lib/switch-account';
 	import { SITE_URL } from '$lib/site-url';
 	import '../app.css';
 
@@ -49,12 +49,6 @@
 	// A dialog anchored to the bottom of a phone screen stays above the on-screen keyboard.
 	onMount(() => watchKeyboard());
 
-	/** Signing out also forgets which catalog entries were open in this tab, its alert keys and the desktop notifications choice. */
-	function forgetTab() {
-		clearOpenStorage(visitStorage());
-		signOutCleanup(visitStorage(), browserPrefs());
-	}
-
 	/** Sign out from the account menu: the same client action as the `/signout` form, then sign-in. */
 	async function signOut() {
 		forgetTab();
@@ -77,17 +71,20 @@
 	const pageOrgId = $derived(
 		page.route.id === '/hosts/[id]' ? ((page.data as { org?: { id?: string } | null }).org?.id ?? null) : null
 	);
+	// A page that asks for one decision stands alone, with only the logo (docs/spec-approve-pages.md).
+	const bare = $derived(isBareRoute(page.route.id));
+	const menus = $derived(data.user != null && !bare);
 </script>
 
 <!-- The kit's frame (product-kit web/v0.6.0): Deploybot has no page navigation. Below sm the header is one row that
      sticks to the top (spec-console-phone §3.2); the account menu opens as a bottom sheet there. -->
-<AppShell width="wide" pathname={page.url.pathname}>
+<AppShell width="wide" {bare} pathname={page.url.pathname}>
 	{#snippet brand()}
-		<!-- Signed in, below md the mark stands for the lockup, so the org and project names have room from 640 px. -->
-		<a class={cn('shrink-0', data.user && 'max-sm:flex max-sm:size-11 max-sm:items-center')} href="/projects" aria-label="Deploybot">
-			{#if data.user}<img src="/brand/favicon.svg" alt="" class="size-7 md:hidden" />{/if}
-			<img src="/brand/lockup-light.svg" alt="" class={cn('h-7 w-auto dark:hidden', data.user && 'max-md:hidden')} />
-			<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-7 w-auto dark:block', data.user && 'max-md:dark:hidden')} />
+		<!-- With the menus, below md the mark stands for the lockup, so the org and project names have room from 640 px. -->
+		<a class={cn('shrink-0 max-sm:flex max-sm:min-h-11 max-sm:items-center', menus && 'max-sm:w-11')} href="/projects" aria-label="Deploybot">
+			{#if menus}<img src="/brand/favicon.svg" alt="" class="size-7 md:hidden" />{/if}
+			<img src="/brand/lockup-light.svg" alt="" class={cn('h-7 w-auto dark:hidden', menus && 'max-md:hidden')} />
+			<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-7 w-auto dark:block', menus && 'max-md:dark:hidden')} />
 		</a>
 	{/snippet}
 	{#snippet context()}

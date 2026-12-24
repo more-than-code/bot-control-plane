@@ -1,6 +1,6 @@
 # Approve pages stand alone and say who the approval is for (Product Kit web/v0.52.0)
 
-Rev 1, 2026-12-24. **Waiting for Joe's approval; no code yet.** Defect Drainer `DEF-20261224-approve-pages-stand-alone-and-say-who-th-heyl` (requirement). Tier 3: a user-visible flow on seven console pages. Console only: no api-v1 change, no migration, no MCP change, no bot-agent change.
+Rev 1, 2026-12-24. **Approved by Joe on 2026-12-24** (decision card in the project thread: "Approve, with a switch-account link", so D1 = a). Built in the same pull request. Defect Drainer `DEF-20261224-approve-pages-stand-alone-and-say-who-th-heyl` (requirement). Tier 3: a user-visible flow on seven console pages. Console only: no api-v1 change, no migration, no MCP change, no bot-agent change.
 
 ## Where this comes from
 
@@ -26,7 +26,7 @@ Nothing changes in what a request does, who may open it, how long it lasts, or w
 - **b:** Wait for the kit to ship the link, and adopt v0.52.0 after that.
 - **c:** Only "Back to projects". The person signs out from the account menu there and opens the original link again.
 
-Approving this spec as written means D1 = a.
+**Decided (Joe, 2026-12-24): a.** The Product Kit item is `DEF-20261224-approve-pages-a-sign-out-and-use-another-1bax`.
 
 ## The seven pages
 
@@ -34,7 +34,7 @@ All paths are under `console/src/routes/`. Today each has the full frame with th
 
 | Page | Today | What changes besides the frame |
 |---|---|---|
-| Setup request `/setup/[id]` | Names the organization and host in a list, then the steps, Approve, Decline | Three lines; the Organization row goes, because the first line says it |
+| Setup request `/setup/[id]` | Names the organization and host in a list, then the steps, Approve, Decline | Three lines; the Organization row goes while the request waits, because the first line says it, and shows once it is approved, when the lines are gone |
 | Secret value `/fill/[id]` | Names the project, env set and key, then the value form | Three lines; the Project row goes |
 | File `/fill-file/[id]` | Names the project and file, then the file form | Three lines; the Project row goes |
 | GitHub registry login `/connect/[id]` | Names the project and ghcr.io, then Continue to GitHub, Decline | Three lines; the Project row goes. The return from GitHub lands on the same page |
@@ -42,7 +42,7 @@ All paths are under `console/src/routes/`. Today each has the full frame with th
 | Host enrolment `/enroll` | Host facts, a form (organization, name, project access), Approve host, Deny | Three lines that follow the organization picked in the form |
 | Agent consent `/oauth/consent` | The kit's `ConsentCard` with "Signed in as" | `who` replaces `actsAs`; the frame goes |
 
-`/device` and `/enroll` without a code show only the code field. They are the same route, so they stand alone too, without the three lines. The lines also go once a request is decided, expired or not found, as on the kit's own card; the links under the card stay in every state.
+`/device` and `/enroll` without a code show only the code field. They are the same route, so they stand alone too, without the three lines. The lines also go once a request is decided, expired or not found, as on the kit's own card; the links under the card stay in every state. An unusable consent request already has the kit's Back to projects button, so only the account link stands under it. On `/enroll`, a person who administers no organization cannot approve, so that page shows its existing message without the lines.
 
 ### What the three lines say
 

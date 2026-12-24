@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
+import { isBareRoute } from '../src/lib/bare-route.ts';
 import en from '../src/lib/i18n/en.ts';
 import zhCN from '../src/lib/i18n/zh-CN.ts';
 import zhTW from '../src/lib/i18n/zh-TW.ts';
@@ -10,6 +11,7 @@ import kitZhTW from '../src/lib/i18n/zh-TW/kit.ts';
 test('no local copies of kit components, no colour literals, no actions under a list, every text translated (kit guard)', () => {
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url),
+		bareRoutes: isBareRoute,
 		i18n: { base: en, locales: { 'zh-CN': zhCN, 'zh-TW': zhTW }, kit: { 'zh-TW': kitZhTW }, folders: ['src'], words: ['Deploybot', 'HTTP', 'TCP', 'KEY', '/target', '/evidence/', 'app.example.com', 'example.com', 'shared-net', 'ghcr.io/acme/*', 'ghcr.io', 'project-slug', 'docker run'] }
 	});
 	assert.deepEqual(violations, [], formatViolations(violations));

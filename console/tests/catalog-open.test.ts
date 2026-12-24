@@ -347,7 +347,7 @@ describe('collapsible entries', () => {
 		assert.deepEqual([...store.keys()], ['other']);
 		assert.equal(clearOpenStorage(null), 0);
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
-		assert.match(layout, /function forgetTab\(\) \{\s*clearOpenStorage\(visitStorage\(\)\);/);
+		assert.match(readFileSync(new URL('../src/lib/switch-account.ts', import.meta.url), 'utf8'), /function forgetTab\(\): void \{\s*clearOpenStorage\(visitStorage\(\)\);/);
 		// The account menu (dropdown and phone sheet) signs out through the same cleanup, then the /signout client action.
 		assert.match(layout, /async function signOut\(\) \{\s*forgetTab\(\);\s*await applyAction\(await postAction\('\/signout', new FormData\(\)\)\);/);
 		assert.match(layout, /<AccountMenu [^>]*onsignout=\{signOut\}/);
