@@ -1,6 +1,6 @@
 # Spec: a host check that reports what is left over or worth a look, then cleans up
 
-Rev 1, 2026-12-24. DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: waiting for Joe's approval. No code before it.**
+Rev 1, 2026-12-24. DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: approved by Joe on 2026-12-24 ("Approve as written", decision card), with the recommendations of section 8.** Each step is built in its own pull requests.
 
 Joe asked on 2026-12-24, by voice, looking at `us1-portkey-io`: "propose me a way to delete", then for a check the user runs "to diagnose the system", to list the running services and what "might be suspicious" or "is no one to use. No traffic, no callers", with "the process age, … resource used", and asked how traffic "is defined and tracked". On where it shows: "I guess it should be in the host since it's host related." He chose "Check first, then traffic, then delete" on a decision card.
 
