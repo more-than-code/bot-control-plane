@@ -149,7 +149,15 @@
 		{/if}
 	{:else if data.tab === 'check'}
 		{#key data.host.id}
-			<CheckTab online={data.host.status === 'online'} report={form?.hostCheck ?? null} message={typeof form?.hostCheckMessage === 'string' ? form.hostCheckMessage : null} />
+			<CheckTab
+				online={data.host.status === 'online'}
+				hostName={data.host.name}
+				report={form?.hostCheck ?? null}
+				message={typeof form?.hostCheckMessage === 'string' ? form.hostCheckMessage : null}
+				imageResults={form?.imageResults ?? null}
+				copyRemoved={typeof form?.copyRemoved === 'string' ? form.copyRemoved : null}
+				cleanupMessage={typeof form?.hostCleanupMessage === 'string' ? form.hostCleanupMessage : null}
+			/>
 		{/key}
 	{:else if data.tab === 'files'}
 		{#if data.files}
