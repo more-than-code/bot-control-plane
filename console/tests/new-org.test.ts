@@ -129,6 +129,12 @@ describe('NewOrganization dialog', () => {
 		assert.match(source, /startSubmit\(saving\)[\s\S]*submitResultStep\(\{/);
 	});
 
+	test('source: an answer that arrives after its dialog was closed shows no error on the next one', () => {
+		const source = readFileSync(new URL('../src/lib/components/NewOrganization.svelte', import.meta.url), 'utf8');
+		assert.match(source, /function clearDraft\(\) \{\s*closes\+\+;[^}]*handleError = null;\s*ownMessage = null;/);
+		assert.match(source, /const closesBefore = closes;\s*return async[\s\S]*if \(closes === closesBefore\) \{\s*handleError = [^}]*ownMessage = /);
+	});
+
 	test('the header and /projects post to createOrg with ownResult', () => {
 		const header = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		assert.match(header, /<NewOrganization[\s\S]*action="\/projects\?\/createOrg"[\s\S]*showTrigger=\{false\}[\s\S]*ownResult/);

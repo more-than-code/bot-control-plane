@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/handle"
 )
 
@@ -128,6 +129,48 @@ func TestOrgHandlePut(t *testing.T) {
 	}
 	if got := handleAudits(t, fx.w, id, audit.ActionOrgHandle); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("audit rows\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// lostOwner answers the first role lookup with owner, as if the person lost
+// the role right after it.
+type lostOwner struct {
+	store.Store
+	asked int
+}
+
+func (l *lostOwner) OrgRole(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
+	if l.asked++; l.asked == 1 {
+		return store.OrgRoleOwner, nil
+	}
+	return l.Store.OrgRole(ctx, orgID, userID)
+}
+
+// TestOrgHandlePutOwnerLost: a role that ends between the route's check and
+// the store's is refused and audited as the route refuses it.
+func TestOrgHandlePutOwnerLost(t *testing.T) {
+	fx := newAccessFixture(t)
+	id := fx.home.OrgID
+	put := func(actor string) (int, envelope) {
+		return fx.do(actor, http.MethodPut, "/v1/orgs/"+id.String()+"/handle", `{"handle":"acme"}`)
+	}
+	for _, c := range []struct {
+		actor  string
+		status int
+		code   string
+	}{{actOwnerAdmin, http.StatusForbidden, "forbidden"}, {actNone, http.StatusNotFound, "not_found"}} {
+		_, route := put(c.actor)
+		fx.w.srv.Store = &lostOwner{Store: fx.w.mem}
+		status, env := put(c.actor)
+		fx.w.srv.Store = fx.w.mem
+		wantCode(t, status, env, c.status, c.code)
+		if env.Msg == "" || env.Msg != route.Msg {
+			t.Fatalf("msg %q, the route says %q", env.Msg, route.Msg)
+		}
+	}
+	// One row for each refusal of the admin; an outsider's has no org.
+	if got := handleAudits(t, fx.w, id, audit.ActionOrgHandle); strings.Join(got, "\n") != "denied {}\ndenied {}" {
+		t.Fatalf("audit rows %q", got)
 	}
 }
 
