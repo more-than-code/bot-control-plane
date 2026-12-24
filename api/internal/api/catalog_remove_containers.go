@@ -116,7 +116,7 @@ func prevCopyPlan(hosts []store.Host) string {
 	if len(with) == 0 {
 		return ""
 	}
-	return ", with the previous copy kept for rollback on " + containerHostNames(with)
+	return "; its previous copy is removed too on " + containerHostNames(with)
 }
 
 // removeEntryContainers runs image_remove of entry on every host that
@@ -285,7 +285,7 @@ func (s *Server) handleServiceRemove(w http.ResponseWriter, r *http.Request) {
 		}
 		plan := "will stop and remove " + what + " of deleted entry " + planText(name) + " on " + planText(host.Name)
 		if !prevOnly && removesPrev(host) {
-			plan += ", with the previous copy kept for rollback"
+			plan += "; its previous copy is removed too"
 		}
 		plan += "; its volumes are kept"
 		s.storeLeftoverPlan(w, r, p, projectID, host.ID, name, body.Key, hash, plan)

@@ -571,7 +571,7 @@ func (s *Server) issueConfirmation(w http.ResponseWriter, r *http.Request, p pri
 		}
 		plan = imagePlan(action, entry.Name, shown, host.Name, imageNetworks)
 		if action == "remove" && removesPrev(host) {
-			plan += ", with the previous copy kept for rollback"
+			plan += "; its previous copy is removed too, so a later rollback pulls that version from the registry again"
 		}
 		if img, err := catalog.ParseStored(entry.ImageRaw); err == nil && img.Network == catalog.NetworkHost {
 			plan += hostNetworkPlan(action)

@@ -371,18 +371,19 @@ func TestRemoveLeftoverPreviousOldAgent(t *testing.T) {
 // The plans name the previous copy only for an agent that removes it.
 func TestRemovePlansNamePreviousCopy(t *testing.T) {
 	for _, with := range []bool{true, false} {
-		programs, suffix, onHost := allowImages(), "", ""
+		programs, live, onHost, leftover := allowImages(), "", "", ""
 		if with {
 			programs = removePrevPrograms()
-			suffix = ", with the previous copy kept for rollback"
-			onHost = suffix + " on pi4"
+			live = "; its previous copy is removed too, so a later rollback pulls that version from the registry again"
+			onHost = "; its previous copy is removed too on pi4"
+			leftover = "; its previous copy is removed too"
 		}
 		c := newRemoveCastPrograms(t, programs)
 		c.report(t, true)
 		item := catalogItem(c.sc.project.ID, "web")
 		status, env, _ := mustCall(t, c.w, c.tok, http.MethodPost, item+"/remove", `{"host_id":"`+c.host+`","idempotency_key":"live-1"}`)
 		mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
-		if _, plan, _ := healthPlanOf(t, env); plan != "will remove web on pi4"+suffix {
+		if _, plan, _ := healthPlanOf(t, env); plan != "will remove web on pi4"+live {
 			t.Fatalf("live %q", plan)
 		}
 		status, env, _ = mustCall(t, c.w, c.tok, http.MethodDelete, item, `{"idempotency_key":"del-1","remove_containers":true}`)
@@ -395,7 +396,7 @@ func TestRemovePlansNamePreviousCopy(t *testing.T) {
 		c.report(t, false)
 		status, env, _ = mustCall(t, c.w, c.tok, http.MethodPost, "/v1/projects/"+c.project+"/hosts/"+c.host+"/services/web/remove", confirmBody("lo-1"))
 		mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
-		if _, plan, _ := healthPlanOf(t, env); plan != "will stop and remove the container of deleted entry web on pi4"+suffix+"; its volumes are kept" {
+		if _, plan, _ := healthPlanOf(t, env); plan != "will stop and remove the container of deleted entry web on pi4"+leftover+"; its volumes are kept" {
 			t.Fatalf("leftover %q", plan)
 		}
 	}
