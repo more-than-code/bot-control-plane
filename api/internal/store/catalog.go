@@ -80,6 +80,10 @@ type HostPrograms struct {
 	// v1.86); absent = false. The agent's image_remove also removes the
 	// entry's kept previous container. The API never puts it on a Host answer.
 	RemovePrev bool `json:"remove_prev,omitempty"`
+	// ListenerActivity is hello.programs.listener_activity (agent-protocol
+	// v1.37, api-v1 v1.88); absent = false. The agent reports the connections
+	// of each listening port. The API never puts it on a Host answer.
+	ListenerActivity bool `json:"listener_activity,omitempty"`
 	// ConsolePolicy is hello.programs.console_policy (agent-protocol v1.22
 	// item 1, api-v1 v1.51); absent = false. The host's root lets org owners
 	// and admins change edge, images and projects from the console.

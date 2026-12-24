@@ -736,6 +736,14 @@ type Store interface {
 	// DeleteOldBatches removes ingest batch ids received before the cutoff.
 	DeleteOldBatches(ctx context.Context, before time.Time) error
 
+	// AddListenerLooks adds one look to each port's UTC day of at, at most one
+	// element per port (api-v1 v1.88).
+	AddListenerLooks(ctx context.Context, hostID uuid.UUID, looks []ListenerLook, at time.Time) error
+	// ListListenerDays returns the host's kept days, by port, oldest first.
+	ListListenerDays(ctx context.Context, hostID uuid.UUID) ([]ListenerDay, error)
+	// PruneListenerDays deletes the days before before's UTC day.
+	PruneListenerDays(ctx context.Context, before time.Time) error
+
 	InsertAudit(ctx context.Context, row AuditRow) error
 	ListAudit(ctx context.Context, projectID uuid.UUID, limit int, cursor *Cursor) ([]AuditEntry, *Cursor, error)
 	// ListOrgAudit returns the rows whose org_id is orgID, newest first.

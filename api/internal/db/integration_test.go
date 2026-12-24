@@ -129,6 +129,7 @@ TRUNCATE TABLE
     app.host_file_versions,
     app.host_agent_upgrades,
     app.host_alert_settings,
+    app.host_listener_activity,
     app.enroll_requests,
     app.setup_requests,
     app.env_retired_values,

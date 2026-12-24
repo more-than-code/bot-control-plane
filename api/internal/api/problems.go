@@ -200,6 +200,9 @@ func (s *Server) hourlyProblems(ctx context.Context, now time.Time) {
 	if _, err := s.Store.PruneProblems(ctx, now.Add(-store.ProblemRetention)); err != nil {
 		s.logger().Error("problem prune failed")
 	}
+	if err := s.Store.PruneListenerDays(ctx, now.Add(-store.ListenerActivityKeep)); err != nil {
+		s.logger().Error("listener activity prune failed")
+	}
 	s.pruneRetired(ctx, nil)
 }
 

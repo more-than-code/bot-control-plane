@@ -3,7 +3,7 @@ import { after, afterEach, describe, test } from 'node:test';
 import { isActionFailure } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import CheckTab from '../src/routes/hosts/[id]/CheckTab.svelte';
-import { checkDockerMissing, checkItemFacts, checkItemKind, checkItemName, checkItemNotes, parseHostCheck, type HostCheck } from '../src/lib/host-check.ts';
+import { checkDockerMissing, checkItemConnections, checkItemFacts, checkItemKind, checkItemName, checkItemNotes, parseHostCheck, type HostCheck } from '../src/lib/host-check.ts';
 import { actions, load } from '../src/lib/host-page.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import en from '../src/lib/i18n/en.ts';
@@ -12,7 +12,7 @@ import zhTW from '../src/lib/i18n/zh-TW.ts';
 import { envelope, fakeEvent, installFetch, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
-// api-v1 v1.87 (docs/spec-host-check.md): the host page's Check tab.
+// api-v1 v1.87 and v1.88 (docs/spec-host-check.md): the host page's Check tab.
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000d2';
 const ORG_ID = '00000000-0000-4000-8000-0000000000a1';
@@ -30,7 +30,7 @@ const PAYLOAD = {
 		row({ section: 'outside_catalog', kind: 'container', name: 'shop-console-prev', state: 'stopped', first_seen_at: '2026-11-24T18:00:00Z', notes: ['entry_not_in_catalog'], worth_a_look: true, entry: { project_id: HOST_ID, name: 'console', exists: false } }),
 		row({ kind: 'port', name: 'port-2904', ports: [2904], user: 'joe', first_seen_at: '2026-12-22T18:00:00Z', notes: ['new_listener'], worth_a_look: true }),
 		row({ section: 'outside_catalog', kind: 'container', name: 'redis' }),
-		row({ name: 'postgres', ports: [5432, 5433], user: 'postgres', started_at: '2026-12-22T17:00:00Z', cpu_usage: 0.4, memory_rss: 1_048_576 }),
+		row({ name: 'postgres', ports: [5432, 5433], user: 'postgres', started_at: '2026-12-22T17:00:00Z', cpu_usage: 0.4, memory_rss: 1_048_576, listens_on: 'all', connections: { measured: true, watched_since: '2026-12-01', days_watched: 23, last_seen_on: '2026-12-24', from: ['private'] } }),
 		row({ section: 'docker', kind: 'image', name: 'nginx:alpine', size: 63_000_000 }),
 		row({ section: 'docker', kind: 'container', name: 'shop-api-prev', state: 'stopped', size: 0, notes: ['kept_for_rollback', 'a_later_note'], entry: { project_id: HOST_ID, name: 'api', exists: true } })
 	],
@@ -72,6 +72,40 @@ test('a row says what is known, and says so when it is not', () => {
 	assert.match(checkDockerMissing('bad_gateway'), /could not be read/);
 });
 
+// api-v1 v1.88, spec 5.3: the line by rule.
+describe('the connections of a row', () => {
+	const said = (connections: unknown, over: Record<string, unknown> = {}) => {
+		const item = parseHostCheck({ ...PAYLOAD, items: [row({ ports: [5432], connections, ...over })] })!.items[0];
+		return checkItemConnections(item, REPORT.at);
+	};
+	const seen = (over: Record<string, unknown>) => ({ measured: true, watched_since: '2026-12-08', days_watched: 16, from: [], ...over });
+
+	test('too early, none seen, seen, and not measured', () => {
+		assert.equal(said(null), null);
+		assert.equal(said(undefined), null);
+		assert.equal(said(seen({ watched_since: '2026-12-14', days_watched: 13, from: ['public'] })), 'Watching since 14 Dec. Too early to say.');
+		assert.equal(said(seen({})), 'No connection seen in 16 days of watching (since 8 Dec). A hint, not proof.');
+		// Watched longer than the 30 days that count: the date is theirs.
+		assert.equal(said(seen({ watched_since: '2026-10-25', days_watched: 30, last_seen_on: '2026-11-13' })), 'No connection seen in 30 days of watching (since 24 Nov). A hint, not proof.');
+		assert.equal(said(seen({ from: ['local'], last_seen_on: '2026-12-20' })), 'Connections seen from this host · last on 20 Dec');
+		assert.equal(said(seen({ from: ['public', 'local', 'mars', 'private'], last_seen_on: '2026-12-23' })), 'Connections seen from the internet · also from a private network and this host · last on 23 Dec');
+		assert.equal(said({ measured: false, reason: 'container_network' }), 'Connections not measured (container network)');
+		assert.equal(said({ measured: false, reason: 'agent_too_old' }), 'Connections not measured: upgrade bot-agent');
+		for (const other of [{ measured: false, reason: 'not_reported' }, {}, { measured: true }, seen({ watched_since: '8 Dec' })]) assert.equal(said(other), 'Connections not measured');
+	});
+
+	test('the two marks and a port on loopback', () => {
+		const item = parseHostCheck({ ...PAYLOAD, items: [row({ ports: [5432], listens_on: 'loopback', notes: ['no_connection_seen', 'public_listener_outside_catalog'] })] })!.items[0];
+		assert.equal(checkItemKind(item), 'Program · port 5432 · listens on this host only');
+		assert.equal(checkItemKind({ ...item, kind: 'port' }), 'Program not named · listens on this host only');
+		assert.equal(checkItemKind({ ...item, listens_on: 'all' }), 'Program · port 5432');
+		assert.deepEqual(checkItemNotes(item), [
+			{ label: 'No connection seen', text: 'One look a minute misses short calls. A program called briefly a few times a day can read none seen.', look: true },
+			{ label: 'From the internet', text: 'Reached from the internet, and not from the catalog.', look: true }
+		]);
+	});
+});
+
 describe('the Check tab', () => {
 	const show = (props: Record<string, unknown>) => {
 		setPageUrl(`http://console.example/hosts/${HOST_ID}?tab=check`);
@@ -89,6 +123,7 @@ describe('the Check tab', () => {
 		const order = ['Check this host', '6 found, 2 worth a look', 'This is not a security scan.', 'Worth a look · 2', 'Containers outside the catalog · 2', 'Programs Deploybot did not deploy · 2', 'Docker leftovers', '19 images no container uses, 361 MB could be freed · 1 stopped container'];
 		const at = order.map((part) => said.indexOf(part));
 		assert.ok(at.every((place, index) => place > (index ? at[index - 1] : -1)), JSON.stringify([at, said]));
+		assert.match(said, /CPU 0\.4%, memory 1 MB Connections seen from a private network · last on 24 Dec/);
 		assert.equal(said.split('shop-console-prev').length - 1, 2, 'a marked row is repeated under Worth a look');
 	});
 

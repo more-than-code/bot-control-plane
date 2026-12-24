@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- A host's Check tab says which ports had connections, from where, and which had none in up to 30 days of watching. MCP: `check_host`.
+- That needs the next bot-agent release on the host (agent-protocol v1.37), in either order, and 14 days of watching. Published container ports read "not measured". No caller's address leaves the host. Migration 0053: migrate, then the API.
+
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.
 - Removing a container also removes the previous copy kept for rollback, and `remove_entry` clears one a deleted entry left behind (pass the entry's name). Needs bot-agent v0.2.25 on that host.
