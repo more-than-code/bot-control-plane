@@ -15,9 +15,9 @@ export const ssr = false;
 export const prerender = false;
 
 export type ShellData = {
-	user: { id: string; name: string; avatarUrl: string | null } | null;
+	user: { id: string; name: string; email: string; avatarUrl: string | null } | null;
 	orgs: Array<{ id: string; name: string; role: Org['role'] }>;
-	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role'] }>;
+	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role']; via: Project['via'] }>;
 	timeZone: string;
 	whatsNew: { version: string | null } | null;
 	/** The enrol server URL from `/v1/me` (api-v1 v1.71), checked by `acceptedServerUrl`; null when absent. */
@@ -55,7 +55,7 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		if (isPublicPage(path)) return signedOut;
 		error(503, 'Sign-in is temporarily unavailable.');
 	}
-	const user = { id: me.user.id, name: me.user.name, avatarUrl: avatarSrc(me.user.avatar_url) };
+	const user = { id: me.user.id, name: me.user.name, email: me.user.email, avatarUrl: avatarSrc(me.user.avatar_url) };
 	const orgs = me.orgs.map((org) => ({ id: org.id, name: org.name, role: org.role }));
 	const projects = me.projects.map((project) => ({
 		id: project.id,
@@ -63,7 +63,9 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		org_id: project.org_id,
 		org_name: project.org_name ?? null,
 		// The project page's role checks read it in the browser (spec-console-embedded §9 PR 4).
-		role: project.role
+		role: project.role,
+		// The approve pages say in which role the person approves ($lib/approval-who).
+		via: project.via
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
 	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl };

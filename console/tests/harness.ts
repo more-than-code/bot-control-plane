@@ -35,6 +35,13 @@ export const ORG: Org = {
 	created_at: '2026-10-13T00:00:00Z'
 };
 
+/** The part of the root layout's data that every page gets and the approve pages read (`$lib/approval-who`). */
+export const SHELL = {
+	user: { id: USER.id, name: USER.name, email: USER.email, avatarUrl: null },
+	orgs: [{ id: ORG.id, name: ORG.name, role: ORG.role }],
+	projects: [{ id: PROJECT.id, name: PROJECT.name, org_id: PROJECT.org_id, org_name: ORG.name, role: PROJECT.role, via: PROJECT.via }]
+};
+
 export type CookieOp = {
 	op: 'set' | 'delete';
 	name: string;

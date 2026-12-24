@@ -3,15 +3,19 @@
 	import { tick, untrack } from 'svelte';
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import ValueSourceFields from '$lib/components/ValueSourceFields.svelte';
+	import { valueWho } from '$lib/approval-who';
 	import type { GenerateKind } from '$lib/env-generate';
 	import { FILL_TEXT, fillSubject, lineBreakCheck, type FillSource } from '$lib/fill-request';
 	import EnvRevealDialog from '../../projects/[id]/EnvRevealDialog.svelte';
@@ -93,114 +97,116 @@
 	<title>{t('fill_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader
-	title={replacing && request ? t('fill_title_replace', { key: request.key }) : t('fill_title')}
-	subtitle={t(replacing ? 'fill_about_replace' : 'fill_about')}
-/>
-<div id="fill-result" tabindex="-1" class="grid gap-2 outline-none">
-	{#if message}
-		<Notice tone="error"><MessageText text={message} /></Notice>
-	{/if}
-	{#if problem}
-		<Notice tone="info">{problem}</Notice>
-	{/if}
-	{#if saved}
-		<Notice tone="success">{t(FILL_TEXT.saved)}</Notice>
-	{:else if declined}
-		<Notice tone="info">{t(FILL_TEXT.declined)}</Notice>
-	{/if}
-</div>
-
-{#if request && data.view === 'form' && !closed}
-	<dl class="mt-4 grid max-w-xl grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-		<dt class="text-muted-foreground">{t('common_project')}</dt>
-		<dd class="break-words">{request.project_name}</dd>
-		<dt class="text-muted-foreground">{subject ? t(subject.label) : ''}</dt>
-		<dd class="font-mono break-all" data-fill-subject>{subject?.name}</dd>
-		<dt class="text-muted-foreground">{t('editor_key')}</dt>
-		<dd class="font-mono break-all">{request.key}</dd>
-		<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-		<dd><LocalTime iso={request.expires_at} /></dd>
-	</dl>
-	{#if request.reason !== ''}
-		<section class="mt-4 max-w-xl" aria-labelledby="fill-reason-label">
-			<h2 id="fill-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-			<!-- Plain text: Svelte escapes it, and it is never a link. -->
-			<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-		</section>
-	{/if}
-{/if}
-
-{#if showForm && request}
-	<form method="POST" action="?/save" class="mt-6 grid max-w-xl gap-4" use:enhance>
-		<p class="text-muted-foreground text-sm">{t(FILL_TEXT.safety)}</p>
-		{#if asked}
-			<p class="text-sm" data-generate-asked>{t(FILL_TEXT.generateAsked)}</p>
+<PageBody>
+	<PageHeader
+		title={replacing && request ? t('fill_title_replace', { key: request.key }) : t('fill_title')}
+		subtitle={t(replacing ? 'fill_about_replace' : 'fill_about')}
+	/>
+	{#if showForm && request}<ApprovalWho who={valueWho(data, request)} />{/if}
+	<div id="fill-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
+		{#if message}
+			<Notice tone="error"><MessageText text={message} /></Notice>
 		{/if}
-		{#if replacing}
-			<p class="text-sm font-medium" data-replace-note>{t(FILL_TEXT.replaceNote)}</p>
+		{#if problem}
+			<Notice tone="info">{problem}</Notice>
 		{/if}
-		<Input type="hidden" name="source" value={source} />
-		<ValueSourceFields
-			idOf={(part) => `fill-${part}`}
-			{source}
-			{kind}
-			{onSource}
-			onKind={(next) => (kind = next)}
-			typeLabel={t('fill_type_or_paste')}
-			kindAdvanced={asked != null}
-			passwordLength={askedLength}
-		/>
-		{#if source === 'generate'}
-			<Input type="hidden" name="kind" value={kind} />
-			{#if askedLength != null}
-				<Input type="hidden" name="length" value={String(askedLength)} />
+		{#if saved}
+			<Notice tone="success">{t(FILL_TEXT.saved)}</Notice>
+		{:else if declined}
+			<Notice tone="info">{t(FILL_TEXT.declined)}</Notice>
+		{/if}
+	</div>
+
+	{#if request && data.view === 'form' && !closed}
+		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+			<dt class="text-muted-foreground">{subject ? t(subject.label) : ''}</dt>
+			<dd class="font-mono break-all" data-fill-subject>{subject?.name}</dd>
+			<dt class="text-muted-foreground">{t('editor_key')}</dt>
+			<dd class="font-mono break-all">{request.key}</dd>
+			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+			<dd><LocalTime iso={request.expires_at} /></dd>
+		</dl>
+		{#if request.reason !== ''}
+			<section class="mt-4" aria-labelledby="fill-reason-label">
+				<h2 id="fill-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
+				<!-- Plain text: Svelte escapes it, and it is never a link. -->
+				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
+			</section>
+		{/if}
+	{/if}
+
+	{#if showForm && request}
+		<form method="POST" action="?/save" class="mt-6 grid gap-4" use:enhance>
+			<p class="text-muted-foreground text-sm">{t(FILL_TEXT.safety)}</p>
+			{#if asked}
+				<p class="text-sm" data-generate-asked>{t(FILL_TEXT.generateAsked)}</p>
 			{/if}
-		{:else}
-			<div class="grid gap-1.5">
-				<Label for="fill-value">{t('envset_new_value', { key: request.key })}</Label>
-				<div class="flex min-w-0 items-center gap-2">
-					<Input
-						id="fill-value"
-						name="value"
-						type={valueInput.type}
-						autocomplete={valueInput.autocomplete}
-						spellcheck="false"
-						required
-						class="min-w-0 flex-1 font-mono {valueInput.maskClass}"
-						aria-describedby={lineBreak ? 'fill-value-hint fill-value-error' : 'fill-value-hint'}
-						aria-invalid={lineBreak || undefined}
-						onpaste={(event) => onValueInsert(event, event.clipboardData?.getData('text'))}
-						ondrop={(event) => onValueInsert(event, event.dataTransfer?.getData('text'))}
-						oninput={() => (lineBreak = false)}
-						{...PASSWORD_MANAGER_IGNORE}
-					/>
-					<Button
-						type="button"
-						variant="outline"
-						size="icon"
-						aria-label={t('fill_show_value')}
-						aria-pressed={shown}
-						onclick={() => (shown = !shown)}
-					>
-						{#if shown}<EyeOff />{:else}<Eye />{/if}
-					</Button>
-				</div>
-				<p id="fill-value-hint" class="text-muted-foreground text-sm">{t(FILL_TEXT.lineBreakHint)}</p>
-				{#if lineBreak}
-					<div id="fill-value-error"><Notice tone="error">{t(FILL_TEXT.lineBreak)}</Notice></div>
+			{#if replacing}
+				<p class="text-sm font-medium" data-replace-note>{t(FILL_TEXT.replaceNote)}</p>
+			{/if}
+			<Input type="hidden" name="source" value={source} />
+			<ValueSourceFields
+				idOf={(part) => `fill-${part}`}
+				{source}
+				{kind}
+				{onSource}
+				onKind={(next) => (kind = next)}
+				typeLabel={t('fill_type_or_paste')}
+				kindAdvanced={asked != null}
+				passwordLength={askedLength}
+			/>
+			{#if source === 'generate'}
+				<Input type="hidden" name="kind" value={kind} />
+				{#if askedLength != null}
+					<Input type="hidden" name="length" value={String(askedLength)} />
 				{/if}
+			{:else}
+				<div class="grid gap-1.5">
+					<Label for="fill-value">{t('envset_new_value', { key: request.key })}</Label>
+					<div class="flex min-w-0 items-center gap-2">
+						<Input
+							id="fill-value"
+							name="value"
+							type={valueInput.type}
+							autocomplete={valueInput.autocomplete}
+							spellcheck="false"
+							required
+							class="min-w-0 flex-1 font-mono {valueInput.maskClass}"
+							aria-describedby={lineBreak ? 'fill-value-hint fill-value-error' : 'fill-value-hint'}
+							aria-invalid={lineBreak || undefined}
+							onpaste={(event) => onValueInsert(event, event.clipboardData?.getData('text'))}
+							ondrop={(event) => onValueInsert(event, event.dataTransfer?.getData('text'))}
+							oninput={() => (lineBreak = false)}
+							{...PASSWORD_MANAGER_IGNORE}
+						/>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							aria-label={t('fill_show_value')}
+							aria-pressed={shown}
+							onclick={() => (shown = !shown)}
+						>
+							{#if shown}<EyeOff />{:else}<Eye />{/if}
+						</Button>
+					</div>
+					<p id="fill-value-hint" class="text-muted-foreground text-sm">{t(FILL_TEXT.lineBreakHint)}</p>
+					{#if lineBreak}
+						<div id="fill-value-error"><Notice tone="error">{t(FILL_TEXT.lineBreak)}</Notice></div>
+					{/if}
+				</div>
+			{/if}
+			<div class="flex flex-wrap gap-2">
+				<Button type="submit">{t(replacing ? 'fill_replace_button' : 'common_save')}</Button>
+				<!-- Submits the empty decline form below, so a typed value is never posted with a decline. -->
+				<Button type="submit" variant="outline" form="fill-decline">{t('req_decline')}</Button>
 			</div>
-		{/if}
-		<div class="flex flex-wrap gap-2">
-			<Button type="submit">{t(replacing ? 'fill_replace_button' : 'common_save')}</Button>
-			<!-- Submits the empty decline form below, so a typed value is never posted with a decline. -->
-			<Button type="submit" variant="outline" form="fill-decline">{t('req_decline')}</Button>
-		</div>
-	</form>
-	<form id="fill-decline" method="POST" action="?/decline" use:enhance></form>
-{/if}
+		</form>
+		<form id="fill-decline" method="POST" action="?/decline" use:enhance></form>
+	{/if}
 
-{#if request && generated}
-	<EnvRevealDialog setName={request.set} {revealKey} action="?/reveal" onClose={afterReveal} note={t(FILL_TEXT.copyOnce)} />
-{/if}
+	{#if request && generated}
+		<EnvRevealDialog setName={request.set} {revealKey} action="?/reveal" onClose={afterReveal} note={t(FILL_TEXT.copyOnce)} />
+	{/if}
+	<ApproveLinks user={data.user} />
+</PageBody>

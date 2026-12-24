@@ -224,7 +224,7 @@ describe("header model: current org and project", () => {
 
 describe("header render", () => {
   const children = createRawSnippet(() => ({ render: () => "<p>child</p>" }));
-  const user = { id: USER.id, name: USER.name, avatarUrl: null };
+  const user = { id: USER.id, name: USER.name, email: USER.email, avatarUrl: null };
   const page = (path: string, route: string) => {
     setPageUrl(`http://console.example${path}`);
     setRouteId(route);
@@ -234,7 +234,7 @@ describe("header render", () => {
         data: {
           user,
           orgs: ORGS,
-          projects: PROJECTS.map((p) => ({ ...p, role: "viewer" as const })),
+          projects: PROJECTS.map((p) => ({ ...p, role: "viewer" as const, via: "member" as const })),
           timeZone: "UTC",
           whatsNew: { version: "0.2.39" },
         },

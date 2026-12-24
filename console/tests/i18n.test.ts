@@ -75,6 +75,7 @@ import { assignmentsFromForm } from '../src/lib/actions/edge-actions.ts';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
+import { SHELL } from './harness.ts';
 
 const NOW = Date.parse('2026-12-22T09:00:00Z');
 const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -179,7 +180,7 @@ describe('the console in Simplified Chinese', () => {
 describe('add a host, approve it and the org\'s hosts, in both Chinese scripts', () => {
 	const request = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: '2026-12-22T09:15:00Z', hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
 	const orgs = [{ id: 'o1', name: 'Lab', role: 'owner' }];
-	const enroll = (data: object) => text(render(EnrollPage, { props: { data: { request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body);
+	const enroll = (data: object) => text(render(EnrollPage, { props: { data: { ...SHELL, request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body);
 
 	test('the guide keeps commands and placeholders as they are, and translates the rest', async () => {
 		setPageUrl('http://console.example/orgs/o1?tab=hosts');
@@ -204,7 +205,7 @@ describe('add a host, approve it and the org\'s hosts, in both Chinese scripts',
 		assert.match(enroll({ message: 'That code is not valid. Check the code the host printed and try again.' }), /该代码无效。/);
 		assert.match(enroll({ request: { ...request, status: 'consumed' } }), /此主机已被其他人批准。/);
 		const device = { user_code: 'BCDF-GHJK', client_name: 'laptop', expires_at: '2026-12-22T09:15:00Z', status: 'expired' };
-		const shown = (data: object) => text(render(DevicePage, { props: { data: { device: null, code: '', message: null, ...data }, form: null } as never }).body);
+		const shown = (data: object) => text(render(DevicePage, { props: { data: { ...SHELL, device: null, code: '', message: null, ...data }, form: null } as never }).body);
 		assert.match(shown({ device }), /laptop 将以你的身份操作.*代码 BCDF-GHJK 。过期时间：.*此代码已过期。/);
 		assert.match(shown({ message: 'That device code is not valid. Check the code and try again.' }), /该设备代码无效。/);
 	});
@@ -552,7 +553,7 @@ describe('the small pages, in both Chinese scripts', () => {
 		state: 'pending', org_id: ID, org_name: 'Acme', project_id: null, project_name: 'web', project_slug: 'web', host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' },
 		reason: 'note', expires_at: AT, steps: [step({ step: 'create_project', level: null }), step({ wide: ['ghcr.io/acme/*'], can_run: false, reason: 'the host is offline' })]
 	};
-	const show = (page: unknown, data: unknown, form: unknown = null) => text(render(page as never, { props: { data, form } as never }).body);
+	const show = (page: unknown, data: object, form: unknown = null) => text(render(page as never, { props: { data: { ...SHELL, ...data }, form } as never }).body);
 
 	test('a setup request: whole sentences for each access level, and the page', async () => {
 		const given = (level: string | null) => stepSentence(step({ level }), request as never);
@@ -594,7 +595,7 @@ describe('the small pages, in both Chinese scripts', () => {
 		assert.match(projects(), /Ask an org admin to create a project\..*1 more row left out\..*viewer \(org\)/);
 		assert.equal(passkeyName(' '), 'Passkey');
 		await i18n.setLocale('zh-CN');
-		assert.match(show(ConsentPage, { request: ask, message: null, user: { name: 'Ada' } }), /要允许访问吗？.*Claude 想以你的身份使用 Deploybot。.*在你的 3 个项目中/);
+		assert.match(show(ConsentPage, { request: ask, message: null }), /要允许访问吗？.*Claude 想以你的身份使用 Deploybot。.*在你的 3 个项目中/);
 		assert.match(show(ConsentPage, { request: null, message: en.grant_expired, user: null }), /无法使用这个请求.*这个登录请求已过期或已使用过。/);
 		assert.match(show(InvitePage, { view: 'join', projectName: 'Lab', projectId: null, role: 'viewer', message: null }), /要加入 Lab 吗？.*你将以查看者的身份加入。.*加入/);
 		assert.match(show(InvitePage, { view: 'member', projectName: 'Lab', projectId: ID, role: null, message: null }), /你已经是 Lab 的成员。/);
