@@ -3,21 +3,16 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { DataTable, searchRows } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
-	import { Label } from '@more-than-code/product-kit-web/label';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import * as Select from '@more-than-code/product-kit-web/select';
 	import type { ServiceRuntime } from '$lib/api-types';
 	import { portsText } from '$lib/catalog-copies';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import {
-		filterHostServices,
-		HOST_SERVICE_FILTERS,
 		HOST_SERVICE_SORT,
 		hostHealthStatus,
 		hostKindText,
 		hostProjectText,
 		hostServiceColumns,
-		hostServiceFilter,
 		hostServiceHref,
 		hostServiceName,
 		hostServicesSummary,
@@ -35,7 +30,7 @@
 	import RuntimeBadge from '../../projects/[id]/RuntimeBadge.svelte';
 	import HostServiceActions from './HostServiceActions.svelte';
 
-	/** Every service on the host, of every project the person can see (docs/spec-host-services-tab.md). */
+	/** What was deployed on the host from a catalog, of every project the person can see (docs/spec-host-programs-on-processes.md). */
 	let {
 		services,
 		serviceStates = null,
@@ -53,11 +48,9 @@
 
 	const REMOVE_NOTICE_ID = 'host-services-remove-notice';
 	const zones = timeZoneSource();
-	const table = tableUrl('services', { show: '' });
-	const filter = $derived(hostServiceFilter(table.values.show));
-	const filterLabel = $derived(t(HOST_SERVICE_FILTERS.find((option) => option.value === filter)?.text ?? 'hsvc_show_all'));
+	const table = tableUrl('services');
 	const columns = $derived(hostServiceColumns());
-	const shown = $derived(searchRows(filterHostServices(services.rows, filter), columns, table.values.q));
+	const shown = $derived(searchRows(services.rows, columns, table.values.q));
 
 	/**
 	 * The last answered states and the load they came from. A reload keeps them until the new read answers, so open
@@ -112,26 +105,9 @@
 		searchLabel={t('hsvc_search')}
 		count={shown.length}
 		total={services.rows.length}
-		changed={table.changed(['show'])}
-		active={table.changed(['q', 'show']) > 0}
-		onclear={() => table.reset(['q', 'show'])}
-	>
-		{#snippet fields()}
-			<div class="grid min-w-0 gap-1.5 sm:w-56">
-				<Label for="services-show">{t('hsvc_show')}</Label>
-				<Select.Root type="single" value={filter} onValueChange={(value) => (table.values.show = value === 'all' ? '' : value)}>
-					<Select.Trigger id="services-show" class="w-full min-w-0">
-						<Select.Value class="min-w-0 truncate" placeholder={t('hsvc_show_all')}>{filterLabel}</Select.Value>
-					</Select.Trigger>
-					<Select.Content>
-						{#each HOST_SERVICE_FILTERS as option (option.value)}
-							<Select.Item value={option.value}>{t(option.text)}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</div>
-		{/snippet}
-	</FilterBar>
+		active={table.values.q !== ''}
+		onclear={() => table.reset(['q'])}
+	/>
 	<DataTable
 		rows={shown}
 		{columns}
@@ -142,7 +118,7 @@
 		rowKey={(row) => row.id}
 		defaultSort={HOST_SERVICE_SORT}
 		pageSize={25}
-		resetOn={[table.values.q, table.values.show]}
+		resetOn={[table.values.q]}
 		bind:sort={() => table.sort, (next) => (table.sort = next)}
 		bind:page={() => table.page, (next) => (table.page = next)}
 	>

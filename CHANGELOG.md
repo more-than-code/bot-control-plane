@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- A host's Services tab lists only what you deployed there from a catalog. Every other program on the host is on Processes, which now shows ports.
 - An organization can have a unique name, such as `more-than-code`, first come, first served; `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
 - Every MCP tool has a short title, such as "Deploy an entry", so AI clients can show it instead of the tool's name.
 - `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you before it calls them.

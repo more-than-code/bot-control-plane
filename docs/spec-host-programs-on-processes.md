@@ -29,7 +29,7 @@ Rows shown: only rows deployed from a catalog entry, a container or a program (`
 ## 4. Processes tab
 
 1. **Service column.** A process of a found program shows the program's name (after the agent change: `postgresql-18-main`, `caddy`), as plain text, since its row is no longer on Services. A process of a deployed entry keeps its link.
-2. **Ports column**, new, after Service: the listening ports of the row's service, shown once, on the service's main process (the pid the service row carries), and blank on its other processes. The search box finds a port. On a phone the field is left out when blank, as the kit's table does.
+2. **Ports column**, new, after Service: the listening ports of the row's service, shown once, on the service's main process, and blank on its other processes. The services route carries no pid, so the main process is the service's oldest one in the sample (the lowest pid when two started together). The search box finds a port. On a phone the field is left out when blank, as the kit's table does.
 3. **Ports with no known program**, one line under the table: `Ports in use by a program the agent cannot name: 22 (root), 2904 (joe)`. These are the found rows named `port-<n>` that the latest report still holds. Without the line they would be nowhere in the console, because such a listener has no process row to sit on. The line is left out when there is none.
 4. **Running.** No state badge is added: every row on Processes is a running process in the sample whose time the tab already shows ("Sampled at …"). A program that stops leaves the list at the next sample, within about a minute.
 
@@ -53,7 +53,7 @@ What a person sees for Postgres after both changes: on Processes, the `postgres`
 
 ## 7. Plan
 
-One PR in bot-control-plane, console only: `$lib/host-services.ts` and `routes/hosts/[id]/ServicesTab.svelte` (rows shown, summary, the filter removed), `$lib/host-view.ts` and `routes/hosts/[id]/ProcessesTab.svelte` (Service text, Ports column, the line), the texts in English, Simplified and Traditional Chinese, `CHANGELOG.md`, `console/docs/design.md`, and a note in `docs/spec-host-services-tab.md` that section 3 is superseded here. It does not wait for the agent release: before it, Postgres shows on Processes without a service and port 5432 is in the line of unnamed ports.
+One PR in bot-control-plane, console only: `$lib/host-services.ts` and `routes/hosts/[id]/ServicesTab.svelte` (rows shown, summary, the filter removed), `$lib/host-view.ts`, `$lib/process-ports.ts` and `routes/hosts/[id]/ProcessesTab.svelte` (Service text, Ports column, the line), the texts in English, Simplified and Traditional Chinese, `CHANGELOG.md`, `console/docs/design.md`, and a note in `docs/spec-host-services-tab.md` that section 3 is superseded here. It does not wait for the agent release: before it, Postgres shows on Processes without a service and port 5432 is in the line of unnamed ports.
 
 Acceptance:
 

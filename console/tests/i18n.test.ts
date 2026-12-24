@@ -440,21 +440,21 @@ describe('the host page, in both Chinese scripts', () => {
 		const usage = { totals: { images: total, containers: total, volumes: total, build_cache: total }, images: [], volumes: [], containers: [], at: AT };
 		const card = text(render(DiskUsageCard, { props: { usage } as never }).body);
 		assert.match(card, /Docker 占用 8 GB，其中 4 GB 可以回收。检查时间：.*构建缓存.*用 docker image prune 、 docker builder prune 和 docker container prune 回收空间。/);
-		assert.deepEqual(processColumns().map((column) => column.label).slice(0, 5), ['PID', '进程', '服务', '用户', '命令']);
+		assert.deepEqual(processColumns().map((column) => column.label).slice(0, 6), ['PID', '进程', '服务', '端口', '用户', '命令']);
 		await i18n.setLocale('zh-TW');
 		assert.match(text(html()), /永遠在線上 是.*操作者：Ada.*1 小時.*記憶體.*磁碟讀寫.*負載/);
 	});
 
 	test('the services: the load\'s order does not follow the language', async () => {
 		const row = (id: string, project: string | null, extra = {}) => ({ id, name: id, source: 'owned', project_id: `p-${id}`, project_name: project, catalog_entry: id, gone_at: null, ...extra });
-		const rows = [row('a', null), row('b', 'zeta'), row('c', 'alpha'), row('d', null, { source: 'discovered', project_id: null })] as never[];
+		const rows = [row('a', null), row('b', 'zeta'), row('c', 'alpha')] as never[];
 		const order = () => sortHostServices(rows).map((item) => item.id);
-		assert.deepEqual(order(), ['c', 'b', 'a', 'd']);
+		assert.deepEqual(order(), ['c', 'b', 'a']);
 		await i18n.setLocale('zh-CN');
-		assert.deepEqual(order(), ['c', 'b', 'a', 'd']);
-		assert.equal(hostServicesSummary(rows), '3 个服务，来自 3 个项目；另有 1 个不是由 Deploybot 部署');
+		assert.deepEqual(order(), ['c', 'b', 'a']);
+		assert.equal(hostServicesSummary(rows), '3 个服务，来自 3 个项目');
 		await i18n.setLocale('zh-TW');
-		assert.equal(hostServicesSummary(rows), '3 個服務，來自 3 個專案；另有 1 個不是由 Deploybot 部署');
+		assert.equal(hostServicesSummary(rows), '3 個服務，來自 3 個專案');
 	});
 
 	test('the edge and the policy: a link\'s change, the lines and the refusals', async () => {
