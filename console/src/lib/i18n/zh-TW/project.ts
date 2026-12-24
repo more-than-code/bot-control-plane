@@ -8,6 +8,7 @@ export default {
 	project_settings: '設定',
 
 	refused_host_policy: '這個連結開啟的是 {name} 的「政策」分頁，只有組織的擁有者和管理員可以使用。請把連結傳給他們。',
+	refused_host_check: '這個連結開啟的是 {name} 的「檢查」分頁，只有組織的擁有者和管理員可以使用。請把連結傳給他們。',
 	refused_host_services: '這個連結開啟的是 {name} 的「服務」分頁，只有組織的擁有者和管理員，以及對它有部署權限的專案的成員可以使用。請把連結傳給他們。',
 	refused_project_settings: '這個連結開啟的是 {name} 的「設定」分頁，只有專案的管理員，以及所屬組織的擁有者和管理員可以使用。請把連結傳給他們。',
 	refused_org_hosts: '這個連結開啟的是 {name} 的「主機」分頁，只有它的擁有者和管理員可以使用。請把連結傳給他們。',

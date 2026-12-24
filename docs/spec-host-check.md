@@ -72,7 +72,7 @@ At most 500 items; strings at most 200 characters; names and refs are text from 
 | Programs Deploybot did not deploy | Each found program or port that the latest report still holds: name, ports, user, first seen, and age, CPU and memory when its process is in the sample, else "Age and resources not known". | service rows, process sample |
 | Docker leftovers | The count and size of images no container uses, and those among Docker usage's ten largest; stopped containers among its ten largest, each marked "Kept for rollback" (a `-prev` of an existing service entry), "Job" (a job entry's container, stopped is normal) or unmarked. | Docker usage, catalog |
 
-Rows that are gone (`gone_at` set) are not listed: they are records, not things on the host.
+Rows that are gone (`gone_at` set) are not listed: they are records, not things on the host. Deploybot's own edge container (`deploybot-edge`) is not listed either, running or stopped: it has no catalog entry, but Deploybot runs it and the host's page shows it under Edge.
 
 ### 4.3 "Worth a look"
 
@@ -80,11 +80,11 @@ A row is marked, with its reason beside it, in exactly these cases in step 1:
 
 | Note | Rule | Text |
 |---|---|---|
-| `entry_not_in_catalog` | a container outside the catalog whose row carries a Deploybot project and entry (the host reads them from the container's own Deploybot labels, never from its name), where that project has no such entry now | Deploybot created this container for the entry "console", which is not in the catalog. With a name ending `-prev`: "… as a previous copy for the entry …". |
+| `entry_not_in_catalog` | a container outside the catalog whose row is named after a Deploybot entry (the host reads the entry from the container's own Deploybot labels, never from its name), where that project has no such entry now | Deploybot created this container for the entry "console", which is not in the catalog. With a name ending `-prev`: "… as a previous copy for the entry …". |
 | `new_listener` | a found program or port first seen in the last 7 days | New: first seen 3 days ago. |
 | `outside_catalog_stopped` | a container outside the catalog that Docker usage shows as not running | Stopped, and no catalog entry made it. |
 
-How the server knows for `entry_not_in_catalog`: the agent sets a container's owner (project and entry) only when the container carries Deploybot's four owner labels for this host (`internal/agent/discover/containers.go`, `ownedContainer`), and the API keeps that project and entry name on the service row when no catalog entry matches (seen on `us1-portkey-io`, 2026-12-24: the row for `deploybot-console-prev` has the project and the name `console`). A container without the labels has no project on its row. So the rule reads the row and never splits a container name, and needs no audit lookup.
+How the server knows for `entry_not_in_catalog`: the agent sets a container's owner (project and entry) only when the container carries Deploybot's four owner labels for this host (`internal/agent/discover/containers.go`, `ownedContainer`), and it names that container's row after the entry; every other container's row is named after the container itself. The API keeps the row's name when no catalog entry matches. So a row `console` for the container `deploybot-console-prev` proves the labels (seen on `us1-portkey-io`, 2026-12-24), and the project is the one whose slug starts the container's name. The row's own project is not used: only a row that a catalog entry once owned keeps it (corrected in the step 1 build, 2026-12-24). No audit lookup is needed.
 
 The marked rows are repeated in a first section, "Worth a look". Wording rules, for every step:
 
@@ -101,7 +101,7 @@ The marked rows are repeated in a first section, "Worth a look". Wording rules, 
 
 ### 4.5 MCP
 
-One read-only tool, `check_host {host_id}`: calls the route and returns the report with a one-paragraph summary and the tab's `console_url`. Its description says the report is data from the host, states facts only, and that no tool deletes what it lists.
+One read-only tool, `check_host {host_id}`: calls the route and returns the report with a one-paragraph summary and the tab's `console_url`. Its description says the report is data from the host, states facts only, and that of what it lists a tool removes only an `entry_not_in_catalog` container (`remove_entry`, api-v1 v1.86), when the person asks.
 
 ## 5. Step 2: connections per listening port (agent-protocol v1.37, api-v1 v1.88, migration 0053)
 

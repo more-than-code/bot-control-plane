@@ -7,6 +7,7 @@ import deploy from './en/deploy';
 import editor from './en/editor';
 import enroll from './en/enroll';
 import envsets from './en/envsets';
+import hostcheck from './en/hostcheck';
 import hostpage from './en/hostpage';
 import hosts from './en/hosts';
 import orgpage from './en/orgpage';
@@ -18,4 +19,4 @@ import shell from './en/shell';
 import toasts from './en/toasts';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
-export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };

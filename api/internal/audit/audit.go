@@ -140,6 +140,9 @@ const (
 	// Docker usage (api-v1 v1.59 item 2). Detail: host; error_code is the
 	// refusal or failure code.
 	ActionHostDockerUsage = "host.docker_usage"
+	// The host check (api-v1 v1.87). Detail: host and, when a report was
+	// made, items and worth_a_look (counts); error_code is the refusal code.
+	ActionHostCheck = "host.check"
 	// Console host policy (api-v1 v1.51). Detail: host, the change
 	// (edge_from, edge_to, images_added, images_removed, projects_added,
 	// projects_removed), the refusal reason on a denied start; host and
