@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Pages where you approve something stand alone, without the menus: they say who it is for, who it affects and in which role you approve, and let you switch to another account.
 - An organization can have a unique name, such as `more-than-code`, first come, first served; `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
 - Every MCP tool has a short title, such as "Deploy an entry", so AI clients can show it instead of the tool's name.
 - `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you before it calls them.

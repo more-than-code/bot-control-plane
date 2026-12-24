@@ -103,7 +103,7 @@ describe('What\'s new moves to the bell', () => {
 		setPageUrl('http://console.example/projects');
 		setRouteId('/projects');
 		const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
-		const user = { id: USER.id, name: USER.name, avatarUrl: null };
+		const user = { id: USER.id, name: USER.name, email: USER.email, avatarUrl: null };
 		const html = render(RootLayout, {
 			props: { children, data: { user, orgs: [], projects: [], timeZone: 'UTC', whatsNew: { version: latest } } }
 		}).body;
