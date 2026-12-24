@@ -246,7 +246,7 @@ describe('links into the status-reading tab', () => {
 					items: [{ pid: 3, process_name: 'node', user: 'bot', cmdline: 'node', service_id: id(1), cpu_usage: 1, memory_rss: 1, memory_usage: 1, num_threads: 1, started_at: '2026-10-14T00:00:00Z' }]
 				},
 				message: null,
-				serviceLinks: { [id(1)]: { label: 'web', href } }
+				serviceLinks: { [id(1)]: { label: 'web', href, ports: [] } }
 			}
 		}).body.replaceAll('&amp;', '&');
 		assert.match(processes, new RegExp(`<a[^>]*href="${href.replace(/[.?]/g, '\\$&')}"[^>]*data-sveltekit-preload-data="off"`));

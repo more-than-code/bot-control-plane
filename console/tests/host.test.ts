@@ -58,7 +58,7 @@ test('metric ranges default to 1h and map onto exact from/to windows', () => {
 test('process search matches pid, process, user, and command', () => {
 	assert.deepEqual(
 		processColumns().filter((column) => column.searchable).map((column) => column.key),
-		['pid', 'process', 'service', 'user', 'command']
+		['pid', 'process', 'service', 'ports', 'user', 'command']
 	);
 	const linked = processColumns({
 		svc: { label: 'API' }
@@ -104,7 +104,7 @@ test('process search matches pid, process, user, and command', () => {
 		['cpu', 'rss', 'memory', 'threads']
 	);
 	const processes = readFileSync(new URL('../src/routes/hosts/[id]/ProcessesTab.svelte', import.meta.url), 'utf8');
-	assert.match(processes, /processColumns\(serviceLinks\)/);
+	assert.match(processes, /processColumns\(serviceLinks, ports\)/);
 	assert.match(processes, /defaultSort=\{\{ key: sort, dir: 'desc' \}\}/);
 });
 

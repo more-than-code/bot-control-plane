@@ -1,18 +1,18 @@
 import type { Column, Sort } from '@more-than-code/product-kit-web/data-table';
 import type { RowMenuItem } from '@more-than-code/product-kit-web/row-menu';
-import type { HostStatus, ProjectService, ServiceRuntime } from './api-types';
+import type { HostStatus, ProjectService, ServiceRuntime, ServiceSummary } from './api-types';
 import type { ProgramRunBlock } from './catalog';
 import type { PageNote } from './host-view';
-import { t, type TextKey } from './i18n';
+import { t } from './i18n';
 import { portsText } from './catalog-copies';
 import { copyMenuItems, rowMenuItems, type MenuKey } from './row-menu';
 import { hostDownNote, runtimeDetail, serviceControls, type ServiceControls, type ServiceEntryRef } from './service-actions';
 import { processServiceHref, serviceLabel } from './service-label';
 import type { RowProject } from './url';
 
-/** One row of the host's Services tab: a service on this host, of any project or none. */
+/** One row of the host's Services tab: a container or program deployed on this host from a project's catalog entry. */
 export type HostServiceRow = Omit<ProjectService, 'project_name'> & {
-	/** Null for a row with no project, and when the project's name could not be read. */
+	/** Null when the project's name could not be read. */
 	project_name: string | null;
 	/** The row's project when the person can open it: links and actions need it. */
 	project: RowProject | null;
@@ -26,7 +26,7 @@ export type HostServiceRow = Omit<ProjectService, 'project_name'> & {
 
 /** The Services tab's data. The streamed container states come beside it (`serviceStates`). */
 export type HostServicesTab = {
-	/** In project, then service name order; rows with no project last. */
+	/** In project, then service name order; projects without a name last. */
 	rows: HostServiceRow[];
 	/** The list could not be read. */
 	message: string | null;
@@ -34,18 +34,18 @@ export type HostServicesTab = {
 	notes: PageNote[];
 };
 
-/** Deploybot runs it for a project's catalog entry. Everything else is only seen on the host. */
-export function isDeployed(row: Pick<HostServiceRow, 'source' | 'project_id'>): boolean {
+/** Deployed from a project's catalog entry: the only rows the Services tab lists. Other programs are on Processes. */
+export function isDeployed(row: Pick<ServiceSummary, 'source' | 'project_id'>): boolean {
 	return row.source === 'owned' && row.project_id != null;
 }
 
-/** The Service cell: the entry's name for a deployed row, else the service label. */
+/** The Service cell: the entry's name, else the service label. */
 export function hostServiceName(row: HostServiceRow): string {
-	return isDeployed(row) && row.catalog_entry ? row.catalog_entry : serviceLabel(row);
+	return row.catalog_entry || serviceLabel(row);
 }
 
 export function hostProjectText(row: HostServiceRow): string {
-	return isDeployed(row) ? (row.project_name ?? t('hsvc_other_project')) : t('hsvc_not_deployed');
+	return row.project_name ?? t('hsvc_other_project');
 }
 
 /** The row's place on its project's Catalog & services tab, or null when the person cannot open the project. */
@@ -54,36 +54,16 @@ export function hostServiceHref(row: HostServiceRow): string | null {
 }
 
 export function hostKindText(row: HostServiceRow): string {
-	if (row.kind === 'container') return t('disk_container');
-	return row.kind === 'systemd' || isDeployed(row) ? t('catalog_kind_program') : t('hsvc_kind_process');
+	return row.kind === 'container' ? t('disk_container') : t('catalog_kind_program');
 }
 
-export const HOST_SERVICE_FILTERS = [
-	{ value: 'all', text: 'hsvc_show_all' },
-	{ value: 'deploybot', text: 'hsvc_show_deploybot' },
-	{ value: 'other', text: 'hsvc_show_other' }
-] as const satisfies ReadonlyArray<{ value: string; text: TextKey }>;
-export type HostServiceFilter = (typeof HOST_SERVICE_FILTERS)[number]['value'];
-
-/** `services.show`; anything unknown is All. */
-export function hostServiceFilter(value: string): HostServiceFilter {
-	return HOST_SERVICE_FILTERS.find((option) => option.value === value)?.value ?? 'all';
-}
-
-export function filterHostServices(rows: readonly HostServiceRow[], filter: HostServiceFilter): HostServiceRow[] {
-	if (filter === 'all') return [...rows];
-	return rows.filter((row) => isDeployed(row) === (filter === 'deploybot'));
-}
-
-/** "5 services from 2 projects, 1 not deployed by Deploybot", counting only rows that are not gone. */
+/** "5 services from 2 projects", counting only rows that are not gone. */
 export function hostServicesSummary(rows: readonly HostServiceRow[]): string {
 	const present = rows.filter((row) => row.gone_at == null);
-	const deployed = present.filter(isDeployed);
-	const projects = new Set(deployed.map((row) => row.project_id));
+	const projects = new Set(present.map((row) => row.project_id));
 	return t('hsvc_summary', {
-		services: t('hsvc_count', { count: deployed.length }),
-		projects: t('hsvc_projects', { count: projects.size }),
-		other: present.length - deployed.length
+		services: t('hsvc_count', { count: present.length }),
+		projects: t('hsvc_projects', { count: projects.size })
 	});
 }
 
@@ -91,12 +71,12 @@ function byText(a: string, b: string): number {
 	return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 }
 
-/** By project name, with unnamed projects and then rows Deploybot did not deploy after the named ones. The load sorts with it, so it reads no shown text. */
+/** By project name, with unnamed projects after the named ones. The load sorts with it, so it reads no shown text. */
 function byProject(a: HostServiceRow, b: HostServiceRow): number {
-	return Number(isDeployed(b)) - Number(isDeployed(a)) || Number(a.project_name == null) - Number(b.project_name == null) || byText(a.project_name ?? '', b.project_name ?? '');
+	return Number(a.project_name == null) - Number(b.project_name == null) || byText(a.project_name ?? '', b.project_name ?? '');
 }
 
-/** Project name, then service name; rows Deploybot did not deploy last. */
+/** Project name, then service name. */
 export function sortHostServices(rows: readonly HostServiceRow[]): HostServiceRow[] {
 	return [...rows].sort(
 		(a, b) =>
@@ -140,8 +120,7 @@ export type HostServiceState = {
 };
 
 /**
- * The State cell. `runtime` null: still being read. Only a deployed row whose entry the person has a grant on has a
- * live state; the services report does not say more than "seen" about the others.
+ * The State cell. `runtime` null: still being read. Only a row whose entry the person has a grant on has a live state.
  */
 export function hostServiceState(row: HostServiceRow, runtime: ServiceRuntime | null): HostServiceState {
 	const state = (text: string, tone: HostServiceState['tone'], detail = ''): HostServiceState => ({
@@ -153,7 +132,6 @@ export function hostServiceState(row: HostServiceRow, runtime: ServiceRuntime | 
 		detail
 	});
 	const gone = { ...state(t('hsvc_gone_since'), 'unknown'), goneSince: row.gone_at };
-	if (!isDeployed(row)) return row.gone_at != null ? gone : state(t('hsvc_seen'), 'unknown');
 	if (row.host_status !== 'online') return state(t('copy_no_status'), 'unknown', hostDownNote(row.host_status));
 	if (row.entry == null) {
 		if (row.gone_at != null) return gone;
