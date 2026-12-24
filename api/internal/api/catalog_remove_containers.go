@@ -92,11 +92,31 @@ func deleteContainersPlan(hosts []store.Host, remove bool) string {
 		return ""
 	case remove:
 		return "; first its container is stopped and removed on " + containerHostNames(hosts) +
-			" (volumes are kept); if a host cannot remove it, the entry is not deleted"
+			" (volumes are kept)" + prevCopyPlan(hosts) + "; if a host cannot remove it, the entry is not deleted"
 	default:
 		return "; its container is still on " + containerHostNames(hosts) +
 			" and is not stopped or removed (ask with remove_containers to remove it first)"
 	}
+}
+
+// removesPrev reports that image_remove on this host also removes the
+// entry's kept previous container (hello programs.remove_prev, api-v1 v1.86).
+func removesPrev(host store.Host) bool {
+	return host.Programs != nil && host.Programs.RemovePrev
+}
+
+// prevCopyPlan names the hosts whose agent also removes the previous copy.
+func prevCopyPlan(hosts []store.Host) string {
+	var with []store.Host
+	for _, h := range hosts {
+		if removesPrev(h) {
+			with = append(with, h)
+		}
+	}
+	if len(with) == 0 {
+		return ""
+	}
+	return "; its previous copy is removed too on " + containerHostNames(with)
 }
 
 // removeEntryContainers runs image_remove of entry on every host that
@@ -245,7 +265,7 @@ func (s *Server) handleServiceRemove(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid idempotency_key")
 		return
 	}
-	host, code, msg, err := s.leftoverHost(r.Context(), projectID, hostID, name)
+	host, prevOnly, code, msg, err := s.leftoverHost(r.Context(), projectID, hostID, name)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -259,7 +279,15 @@ func (s *Server) handleServiceRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Session.Kind == store.KindDelegated {
-		plan := "will stop and remove the container of deleted entry " + planText(name) + " on " + planText(host.Name) + "; its volumes are kept"
+		what := "the container"
+		if prevOnly {
+			what = "the previous copy"
+		}
+		plan := "will stop and remove " + what + " of deleted entry " + planText(name) + " on " + planText(host.Name)
+		if !prevOnly && removesPrev(host) {
+			plan += "; its previous copy is removed too"
+		}
+		plan += "; its volumes are kept"
 		s.storeLeftoverPlan(w, r, p, projectID, host.ID, name, body.Key, hash, plan)
 		return
 	}
@@ -271,37 +299,76 @@ func (s *Server) handleServiceRemove(w http.ResponseWriter, r *http.Request) {
 // refusal; host is set when code is "". After the entry is deleted the
 // host reports the container as discovered, under the name Deploybot gave
 // it (<project slug>-<entry>); the agent removes it only when its labels
-// name this project and entry.
-func (s *Server) leftoverHost(ctx context.Context, projectID, hostID uuid.UUID, name string) (store.Host, string, string, error) {
-	_, err := s.Store.GetCatalogEntry(ctx, projectID, name)
+// name this project and entry. prevOnly is a host that has only the entry's
+// kept previous container, <project slug>-<entry>-prev (api-v1 v1.86): an
+// agent without programs.remove_prev would answer success and leave it, so
+// that is a refusal.
+func (s *Server) leftoverHost(ctx context.Context, projectID, hostID uuid.UUID, name string) (host store.Host, prevOnly bool, code, msg string, err error) {
+	refuse := func(code, msg string) (store.Host, bool, string, string, error) {
+		return store.Host{}, false, code, msg, nil
+	}
+	fail := func(err error) (store.Host, bool, string, string, error) {
+		return store.Host{}, false, "", "", err
+	}
+	_, err = s.Store.GetCatalogEntry(ctx, projectID, name)
 	if err == nil {
-		return store.Host{}, "conflict", "catalog entry " + name + " exists: remove its container with the catalog remove route (MCP remove_entry)", nil
+		return refuse("conflict", "catalog entry "+name+" exists: remove its container with the catalog remove route (MCP remove_entry)")
 	}
 	if !errors.Is(err, store.ErrNotFound) {
-		return store.Host{}, "", "", err
+		return fail(err)
 	}
 	notFound := "that host reports no Deploybot container of " + name + " in this project"
 	level, err := s.Store.HostProjectAccess(ctx, projectID, hostID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && level != "deploy") {
-		return store.Host{}, "not_found", notFound, nil
+		return refuse("not_found", notFound)
 	}
 	if err != nil {
-		return store.Host{}, "", "", err
+		return fail(err)
 	}
 	project, err := s.Store.GetProject(ctx, projectID)
 	if err != nil {
-		return store.Host{}, "", "", err
+		return fail(err)
 	}
-	hosts, err := s.Store.EntryContainerHosts(ctx, projectID, name, project.Slug+"-"+name)
-	if err != nil {
-		return store.Host{}, "", "", err
-	}
-	for _, h := range hosts {
-		if h.ID == hostID {
-			return h, "", "", nil
+	current := project.Slug + "-" + name
+	for _, container := range []string{current, current + "-prev"} {
+		hosts, err := s.Store.EntryContainerHosts(ctx, projectID, name, container)
+		if err != nil {
+			return fail(err)
+		}
+		for _, h := range hosts {
+			if h.ID != hostID {
+				continue
+			}
+			prevOnly := container != current
+			if !prevOnly {
+				if prevOnly, err = s.ownedPrev(ctx, projectID, hostID, name, current+"-prev"); err != nil {
+					return fail(err)
+				}
+			}
+			if prevOnly && !removesPrev(h) {
+				return refuse("unsupported_agent", reasonNoRemovePrev)
+			}
+			return h, prevOnly, "", "", nil
 		}
 	}
-	return store.Host{}, "not_found", notFound, nil
+	return refuse("not_found", notFound)
+}
+
+// ownedPrev reports that the entry's owned row on the host is its previous
+// container. The agent reports that one only when the current container is
+// gone, and the row stays owned until the first report after the delete.
+func (s *Server) ownedPrev(ctx context.Context, projectID, hostID uuid.UUID, name, container string) (bool, error) {
+	rows, err := s.Store.ListServices(ctx, hostID, []uuid.UUID{projectID}, s.now())
+	if err != nil {
+		return false, err
+	}
+	for _, r := range rows {
+		if r.Source == "owned" && r.GoneAt == nil && r.CatalogEntry != nil && *r.CatalogEntry == name &&
+			r.ContainerName != nil && *r.ContainerName == container {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func leftoverRequestHash(projectID, hostID uuid.UUID, name string) []byte {
@@ -354,7 +421,7 @@ func (s *Server) confirmLeftover(w http.ResponseWriter, r *http.Request, p princ
 		s.fail(w, errors.New("remove_leftover plan without host"))
 		return
 	}
-	host, code, msg, err := s.leftoverHost(r.Context(), c.ProjectID, *c.HostID, c.EntryName)
+	host, _, code, msg, err := s.leftoverHost(r.Context(), c.ProjectID, *c.HostID, c.EntryName)
 	if err != nil {
 		s.fail(w, err)
 		return

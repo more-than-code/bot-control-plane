@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Removing a container also removes the previous copy kept for rollback, and `remove_entry` clears one a deleted entry left behind (pass the entry's name). Needs the next bot-agent release on that host.
 - A host's Services tab lists only what you deployed there from a catalog. Every other program on the host is on Processes, which now shows ports.
 - Pages where you approve something stand alone, without the menus: they say who it is for, who it affects and in which role you approve, and let you switch to another account.
 - Give your organization a unique name, such as `acme-tools`, in its Settings: first come, first served, one change every 30 days. A new organization picks one. `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
