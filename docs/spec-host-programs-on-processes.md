@@ -2,7 +2,7 @@
 
 DD vtvm (`DEF-20261224-host-services-tab-name-found-programs-po-vtvm`). Joe, 2026-12-24, by voice, looking at `us1-portkey-io`: Postgres has no name and no status ("the state column shows seen"), found programs "should be different from … deployed service", "we have three caddies", and, asked whether programs that are on both tabs should be in one place: "just in one place, Processes is enough. Don't duplicate." Status: waits for Joe's approval. No code before that.
 
-Tier 3: a user-visible flow. Console only: no api-v1 number, no migration. Pairs with the agent spec bot-agent `docs/spec-listener-unit-by-user.md` (agent-protocol v1.35), which gives the names this page shows.
+Tier 3: a user-visible flow. Console only: no api-v1 number, no migration. Pairs with the agent spec bot-agent `docs/spec-listener-unit-by-user.md` (agent-protocol v1.36), which gives the names this page shows.
 
 **How Joe's words are read here** (correct this if wrong): a program that runs directly on the host and that Deploybot did not deploy (Postgres, Caddy, sshd) leaves the Services tab and shows on the Processes tab only. Containers stay on Services, also the ones Deploybot did not deploy.
 
