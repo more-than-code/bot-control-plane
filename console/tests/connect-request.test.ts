@@ -10,7 +10,7 @@ import { githubCallback } from '../src/lib/github-callback-page.ts';
 import { actions, load } from '../src/lib/connect-page.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, TOKEN, useSessionStorage, USER } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, SHELL, TOKEN, USER, useSessionStorage } from './harness.ts';
 import { said, UNEXPECTED } from './said.ts';
 
 const CONNECT_TEXT = said(CONNECT_KEYS);
@@ -56,7 +56,7 @@ function data<T>(value: T): Exclude<T, void | undefined | null> {
 }
 
 function htmlOf(loaded: unknown, form: unknown = null): string {
-	return render(ConnectPage, { props: { data: loaded, form } as never }).body;
+	return render(ConnectPage, { props: { data: { ...SHELL, ...(loaded as object) }, form } as never }).body;
 }
 
 function redirectOf(err: unknown): { status: number; location: string } {

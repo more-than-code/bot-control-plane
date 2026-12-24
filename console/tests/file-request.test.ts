@@ -26,7 +26,7 @@ import {
 import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-file-page.ts';
 import FillFilePage from '../src/routes/fill-file/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { said, UNEXPECTED } from './said.ts';
 
 const FILE_FILL_TEXT = said(FILE_FILL_KEYS);
@@ -70,7 +70,7 @@ function data<T>(value: T): Exclude<T, void | undefined | null> {
 }
 
 function htmlOf(loaded: unknown, form: unknown = null): string {
-	return render(FillFilePage, { props: { data: loaded, form } as never }).body;
+	return render(FillFilePage, { props: { data: { ...SHELL, ...(loaded as object) }, form } as never }).body;
 }
 
 const SOURCE = readFileSync(new URL('../src/routes/fill-file/[id]/+page.svelte', import.meta.url), 'utf8');
