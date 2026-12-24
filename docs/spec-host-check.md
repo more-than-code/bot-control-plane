@@ -1,6 +1,6 @@
 # Spec: a host check that reports what is left over or worth a look, then cleans up
 
-Rev 2, 2026-12-24 (review corrections, section 12; nothing Joe approved changes). DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: approved by Joe on 2026-12-24 ("Approve as written", decision card), with the recommendations of section 8.** Each step is built in its own pull requests.
+Rev 3, 2026-12-24 (5.2, how a published container port is recognised, after a measurement; waiting for Joe. Rev 2: section 12). DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: approved by Joe on 2026-12-24 ("Approve as written", decision card), with the recommendations of section 8.** Each step is built in its own pull requests.
 
 Joe asked on 2026-12-24, by voice, looking at `us1-portkey-io`: "propose me a way to delete", then for a check the user runs "to diagnose the system", to list the running services and what "might be suspicious" or "is no one to use. No traffic, no callers", with "the process age, … resource used", and asked how traffic "is defined and tracked". On where it shows: "I guess it should be in the host since it's host related." He chose "Check first, then traffic, then delete" on a decision card.
 
@@ -115,13 +115,13 @@ It is not: HTTP requests, RPC calls, bytes, UDP, or sockets without a port. The 
 
 | Case | Why | The page says |
 |---|---|---|
-| A container on a Docker network (most catalog containers, the edge's upstreams), whoever made it | traffic from other machines to a published port is forwarded by the kernel and never becomes a socket of the host. With Docker's default userland proxy the host does hold a root-owned `docker-proxy` listener for each published port, but only calls from the host itself reach it, so watching it would show "none" or "this host only" while internet traffic flows | "Connections not measured (container network)". The agent recognises such a port by its `docker-proxy` process, whose command line names the host port and which every user may read, and reports it as not measured. With the proxy off the host has no listener for the port and nothing is listed |
+| A container on a Docker network (most catalog containers, the edge's upstreams), whoever made it | traffic from other machines to a published port is forwarded by the kernel and never becomes a socket of the host. With Docker's default userland proxy the host does hold a root-owned `docker-proxy` listener for each published port, but only calls from the host itself reach it, so watching it would show "none" or "this host only" while internet traffic flows | "Connections not measured (container network)". The agent recognises such a port by its `docker-proxy` process, whose command line names the host port and which every user may read, and reports it as not measured. With the proxy off, Docker 29's own daemon holds the listener and no connection ever shows on it, so the agent takes the published ports from its container list first (measured 2026-12-24, agent spec section 1a) |
 | Short calls | one look a minute sees only connections open at that moment. A program that serves a few short calls a day (a webhook, a nightly backup target) will usually read "none seen" even after 30 days | the mark's detail says: "One look a minute misses short calls. A program called briefly a few times a day can read none seen." So the mark means "look", never "idle" |
 | A program reached only by a Unix socket or UDP | no TCP port | "Connections not measured" |
 | A program with no port (a timer, a worker, a job) | nothing to watch | no traffic line at all |
 | A listener on one specific address | discovery reads only `0.0.0.0`, `127.0.0.1` and `::` today | not listed, as today |
 
-Host programs and host-network containers (on `us1-portkey-io`: Caddy, Postgres, sshd, and Deploybot's own api and mcp) are covered. Traffic for containers on Docker networks is not in this spec (decision D3). The step 2 build starts by measuring this on a host, with Docker's userland proxy on and off, before any code relies on it.
+Host programs and host-network containers (on `us1-portkey-io`: Caddy, Postgres, sshd, and Deploybot's own api and mcp) are covered. Traffic for containers on Docker networks is not in this spec (decision D3). Measured before the build with Docker's userland proxy on and off: agent spec section 1a.
 
 ### 5.3 Storage and the line on the page
 
@@ -183,13 +183,13 @@ The switch is `image_cleanup = true` in the root-owned `runner.toml`, off by def
 |---|---|---|
 | api-v1 v1.87 | none | `POST /v1/hosts/{id}/check`; audit `host.check`; MCP `check_host` |
 | agent-protocol v1.37 | service report carries rows only | also listener activity and `listens_on`; `hello.programs.listener_activity` |
-| api-v1 v1.88 | check items carry no connection facts | `listens_on`, `connections`; two tables (migration 0053) |
+| api-v1 v1.88 | check items carry no connection facts | `listens_on`, `connections`; one table (migration 0053) |
 | agent-protocol v1.38 | no task lists or deletes an image (the existing task `image_remove` removes an entry's container and is unchanged) | tasks `unused_image_list` and `unused_image_remove`; `runner.toml` `image_cleanup`; `hello.programs.image_cleanup` |
 | api-v1 v1.89 | none | `POST /v1/hosts/{id}/cleanup/images` (`delegatedDeny`); the check lists every unused image; audit `host.image_cleanup` |
 
 Every change is additive. Servers from v0.2.55 ignore hello flags they do not know and an older agent rejects the two new task kinds as unknown (both names are new: neither reuses an existing kind), so no release order is needed: each part shows "upgrade bot-agent" until the host's agent has it. An agent older than step 3 rejects the `image_cleanup` key and turns programs and images off, as for every new key: upgrade the agent before adding it.
 
-Rollback: step 1 and the routes are removed by rolling the server back. Migration 0053's down drops the two tables (the data is a 90-day watch and can be lost). Turning `image_cleanup` off, or leaving it off, removes step 3 on a host. A deleted image cannot be restored except by pulling it again from its registry, and one with no registry not at all; the confirmation says so.
+Rollback: step 1 and the routes are removed by rolling the server back. Migration 0053's down drops the table (the data is a 90-day watch and can be lost). Turning `image_cleanup` off, or leaving it off, removes step 3 on a host. A deleted image cannot be restored except by pulling it again from its registry, and one with no registry not at all; the confirmation says so.
 
 ## 10. Acceptance
 
