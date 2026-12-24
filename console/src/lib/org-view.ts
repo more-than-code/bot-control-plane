@@ -1,5 +1,6 @@
 import type { OrgRole } from './api-types';
 import type { DomainPlan } from './edge-routes';
+import type { HandleRefusal } from './org-handle';
 
 /** Org page tabs (spec-organizations §4.3). Hosts and Settings are for org owners and admins. */
 export type OrgScope = 'projects' | 'hosts' | 'members' | 'settings';
@@ -26,7 +27,9 @@ export function cleanOrgMemberRole(value: string): 'admin' | 'member' | null {
 export type OrgActionData = {
 	scope?: OrgScope;
 	message?: string | null;
-	field?: 'addMember' | 'createProject' | 'addDomain' | 'domain' | 'domainVerified' | 'assignments' | 'renameHost';
+	field?: 'addMember' | 'createProject' | 'addDomain' | 'domain' | 'domainVerified' | 'assignments' | 'renameHost' | 'handle';
+	/** The refusal of a `handle` form (api-v1 v1.85), worded by the kit's name field. */
+	handleError?: HandleRefusal | null;
 	/** The host a `renameHost` message belongs to (api-v1 v1.38): its Rename dialog opens again with it. */
 	hostId?: string | null;
 	/** The domain a `domain` or `assignments` message belongs to, or that `domainVerified` just verified (api-v1 v1.35). */

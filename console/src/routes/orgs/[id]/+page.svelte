@@ -78,7 +78,9 @@
 {:else}
 	<PageHeader
 		title={data.org.name}
-		subtitle={t('org_subtitle', { role: roleName(data.org.role) })}
+		subtitle={data.org.handle
+			? t('org_subtitle_handle', { handle: data.org.handle, role: roleName(data.org.role) })
+			: t('org_subtitle', { role: roleName(data.org.role) })}
 	>
 		{#snippet actions()}
 			<RefreshButton />
@@ -138,6 +140,6 @@
 			rowMessageId={action?.domainId ?? null}
 			verifiedId={action?.field === 'domainVerified' ? (action.domainId ?? null) : null}
 		/>
-		<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} />
+		<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} handleError={action?.field === 'handle' ? action.handleError : null} />
 	{/if}
 {/if}
