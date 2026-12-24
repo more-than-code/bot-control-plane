@@ -8,6 +8,8 @@ export type Org = {
 	id: string;
 	name: string;
 	slug: string;
+	/** The unique name (api-v1 v1.85); null until the owner picks one. */
+	handle: string | null;
 	role: OrgRole;
 	created_at: string;
 };
