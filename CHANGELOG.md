@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- A host's page has a Check tab for the organization's owners and admins: press Check this host to list the containers, programs and ports no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP `check_host` gives the same report.
+- A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.
 - Pages where you approve something stand alone, without the menus: they say who it is for, who it affects and in which role you approve, and let you switch to another account.
 - Give your organization a unique name, such as `acme-tools`, in its Settings: first come, first served, one change every 30 days. A new organization picks one. `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
 - Every MCP tool has a short title, such as "Deploy an entry", so AI clients can show it instead of the tool's name.
