@@ -1,8 +1,8 @@
 # Copy named secrets from one project to another with one approval (api-v1 v1.90, migration 0054)
 
-Rev 1, 2026-12-24. **Not approved yet: waits for Joe.** Defect Drainer `DEF-20261224-reusing-a-secret-from-another-project-ne-bg3w` (requirement, P2; related `l81v`, `6rqh`). Tier 3: new api-v1 routes, a migration, two MCP tools, a new console page and a new way for a secret value to move. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 1, 2026-12-24. **Approved by Joe on 2026-12-24** (decision card in the project thread: "Approve as written", so D1 to D6 as recommended). Defect Drainer `DEF-20261224-reusing-a-secret-from-another-project-ne-bg3w` (requirement, P2; related `l81v`, `6rqh`). Tier 3: new api-v1 routes, a migration, two MCP tools, a new console page and a new way for a secret value to move. bot-control-plane only; bot-agent and the agent protocol do not change.
 
-Direction: the Skill Forge project reports Joe's words of 2026-12-24 22:24Z on the two ways the item offers: "Yes, that's a better solution. Just one approve link. For that process. I don't like to copy paste around." That is the other project's record of a voice call; this repository has no message from Joe about it. It chooses the direction (one approval link that copies), not the details, so this spec asks for his approval of them (section "Decisions for Joe").
+Direction: the Skill Forge project reports Joe's words of 2026-12-24 22:24Z on the two ways the item offers: "Yes, that's a better solution. Just one approve link. For that process. I don't like to copy paste around." That is the other project's record of a voice call; this repository has no message from Joe about it. It chooses the direction (one approval link that copies), not the details, so this spec asked for his approval of them (section "Decisions for Joe"), which he gave on the card.
 
 ## Problem
 
@@ -203,7 +203,7 @@ Build order once approved (an Opus thread, two pull requests): API, store, migra
 
 ## Decisions for Joe
 
-All recommended as written above. D1 to D3 are the security choices.
+**Decided (Joe, 2026-12-24, decision card "Approve as written"): D1 to D6 as recommended below.** D1 to D3 are the security choices.
 
 - **D1. Who may approve?** Recommended: **only the person whose agent asked**, and only if they are an owner or admin *member* of the project the secret comes from (the same people who may tap Show value) and an owner or admin of the project it goes to.
 - **D2. Passkey at Approve?** Recommended: **yes**, one Face ID or fingerprint tap, as for Show value. Without it, someone holding a stolen sign-in could copy a secret into a project of their own and read it there.
