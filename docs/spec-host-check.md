@@ -1,6 +1,6 @@
 # Spec: a host check that reports what is left over or worth a look, then cleans up
 
-Rev 1, 2026-12-24. DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: approved by Joe on 2026-12-24 ("Approve as written", decision card), with the recommendations of section 8.** Each step is built in its own pull requests.
+Rev 2, 2026-12-24 (review corrections, section 12; nothing Joe approved changes). DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: approved by Joe on 2026-12-24 ("Approve as written", decision card), with the recommendations of section 8.** Each step is built in its own pull requests.
 
 Joe asked on 2026-12-24, by voice, looking at `us1-portkey-io`: "propose me a way to delete", then for a check the user runs "to diagnose the system", to list the running services and what "might be suspicious" or "is no one to use. No traffic, no callers", with "the process age, … resource used", and asked how traffic "is defined and tracked". On where it shows: "I guess it should be in the host since it's host related." He chose "Check first, then traffic, then delete" on a decision card.
 
@@ -56,7 +56,7 @@ Answer `200`:
             "state": "running|stopped|null",
             "first_seen_at": "...", "started_at": null, "cpu_usage": null, "memory_rss": null,
             "size": null,
-            "notes": ["left_over_previous_copy"],
+            "notes": ["entry_not_in_catalog"],
             "worth_a_look": true,
             "entry": {"project_id": "...", "name": "console", "exists": false}}],
  "docker": {"images_unused": 19, "reclaimable": 361224545, "containers_stopped": 4} }
@@ -80,9 +80,11 @@ A row is marked, with its reason beside it, in exactly these cases in step 1:
 
 | Note | Rule | Text |
 |---|---|---|
-| `left_over_previous_copy` | a container outside the catalog whose name is `<project slug>-<entry>-prev` or `<project slug>-<entry>` for a project of the org, where that entry no longer exists | Left over: previous copy of the deleted entry "console". |
+| `entry_not_in_catalog` | a container outside the catalog whose row carries a Deploybot project and entry (the host reads them from the container's own Deploybot labels, never from its name), where that project has no such entry now | Deploybot created this container for the entry "console", which is not in the catalog. With a name ending `-prev`: "… as a previous copy for the entry …". |
 | `new_listener` | a found program or port first seen in the last 7 days | New: first seen 3 days ago. |
 | `outside_catalog_stopped` | a container outside the catalog that Docker usage shows as not running | Stopped, and no catalog entry made it. |
+
+How the server knows for `entry_not_in_catalog`: the agent sets a container's owner (project and entry) only when the container carries Deploybot's four owner labels for this host (`internal/agent/discover/containers.go`, `ownedContainer`), and the API keeps that project and entry name on the service row when no catalog entry matches (seen on `us1-portkey-io`, 2026-12-24: the row for `deploybot-console-prev` has the project and the name `console`). A container without the labels has no project on its row. So the rule reads the row and never splits a container name, and needs no audit lookup.
 
 The marked rows are repeated in a first section, "Worth a look". Wording rules, for every step:
 
@@ -94,6 +96,7 @@ The marked rows are repeated in a first section, "Worth a look". Wording rules, 
 
 - Docker usage names only the ten largest images and containers; the counts are exact, the lists may be short. Step 3 adds the full list of images.
 - Age, CPU and memory are known only for processes in the sample. After bot-agent PR 71 (agent-protocol v1.36) every process of a named found program is in it; a port whose program the agent cannot name (root's, such as sshd) stays "not known".
+- A container that only has a Deploybot-like name, without the labels, gets no such mark: the name proves nothing. The page cannot say an entry was deleted, only that it is not in the catalog now.
 - Nothing about traffic. Files in home folders and under `/etc` are never looked at (section 7).
 
 ### 4.5 MCP
@@ -112,30 +115,31 @@ It is not: HTTP requests, RPC calls, bytes, UDP, or sockets without a port. The 
 
 | Case | Why | The page says |
 |---|---|---|
-| A container on a Docker network (most catalog containers, the edge's upstreams) | connections to a published port are forwarded by the kernel and are not sockets of the host | "Connections not measured (container network)" |
-| A connection shorter than a minute | it can open and close between two looks | covered by the wording "seen" and the note "a hint, not proof" |
+| A container on a Docker network (most catalog containers, the edge's upstreams), whoever made it | traffic from other machines to a published port is forwarded by the kernel and never becomes a socket of the host. With Docker's default userland proxy the host does hold a root-owned `docker-proxy` listener for each published port, but only calls from the host itself reach it, so watching it would show "none" or "this host only" while internet traffic flows | "Connections not measured (container network)". The agent recognises such a port by its `docker-proxy` process, whose command line names the host port and which every user may read, and reports it as not measured. With the proxy off the host has no listener for the port and nothing is listed |
+| Short calls | one look a minute sees only connections open at that moment. A program that serves a few short calls a day (a webhook, a nightly backup target) will usually read "none seen" even after 30 days | the mark's detail says: "One look a minute misses short calls. A program called briefly a few times a day can read none seen." So the mark means "look", never "idle" |
 | A program reached only by a Unix socket or UDP | no TCP port | "Connections not measured" |
 | A program with no port (a timer, a worker, a job) | nothing to watch | no traffic line at all |
 | A listener on one specific address | discovery reads only `0.0.0.0`, `127.0.0.1` and `::` today | not listed, as today |
 
-Host programs and host-network containers (on `us1-portkey-io`: Caddy, Postgres, sshd, and Deploybot's own api and mcp) are covered. Traffic for containers on Docker networks is not in this spec (decision D3).
+Host programs and host-network containers (on `us1-portkey-io`: Caddy, Postgres, sshd, and Deploybot's own api and mcp) are covered. Traffic for containers on Docker networks is not in this spec (decision D3). The step 2 build starts by measuring this on a host, with Docker's userland proxy on and off, before any code relies on it.
 
 ### 5.3 Storage and the line on the page
 
-Migration 0053 adds two tables, written by the API as agent reports arrive and readable by `deploybot_api`:
+Migration 0053 adds one table, written by the API as agent reports arrive and readable by `deploybot_api`:
 
-- `host_listener_watch (host_id, day, samples)`: how many looks the agent reported that day.
-- `host_listener_activity (host_id, port, day, seen_local, seen_private, seen_public)`: one row per port and day on which a connection was seen.
+- `host_listener_activity (host_id, port, day, looks, seen_local, seen_private, seen_public)`: one row per port for each day on which that port was a measured listener. `looks` counts the reports of that day in which it was one.
 
 Rows older than 90 days are deleted. Deleting a host deletes its rows.
+
+Everything below is counted **per port**, never per host: `watched_since` is the port's first day with a row, a day counts as watched when the port has at least 80% of that day's possible looks (1,152 of 1,440), and `days_watched` is the number of such days in the last 30. A port that began listening last week on a host watched for months has been watched for a week.
 
 `POST /v1/hosts/{id}/check` adds to each item with a port: `listens_on` (`loopback` or `all`), and `connections`: `{"watched_since", "days_watched", "last_seen_on", "from": ["local","private","public"]}`, or `{"measured": false, "reason": "container_network|agent_too_old"}`.
 
 The line, by rule:
 
-- Watched fewer than 14 days, or fewer than 80% of the expected looks in the period: "Watching since 2 Dec. Too early to say."
+- Fewer than 14 watched days for this port in the last 30: "Watching since 2 Dec. Too early to say."
 - A connection seen in the last 30 days: "Connections seen from the internet" (the widest origin seen; all origins in the detail).
-- None seen in the last 30 days of watching (or since the watch began, if shorter but at least 14 days): "No connection seen in 30 days. Watched since 2 Dec. A hint, not proof." This row is marked worth a look (`no_connection_seen`).
+- None seen on any of this port's watched days in the last 30, with at least 14 such days: "No connection seen in 16 days of watching (since 8 Dec). A hint, not proof." The number is the days actually watched; it reads 30 only when all 30 were. This row is marked worth a look (`no_connection_seen`).
 - One more mark, `public_listener_outside_catalog`: a program Deploybot did not deploy that listens on all addresses and had a connection from the internet: "Reached from the internet, and not from the catalog." It says what was seen; it does not say the port is open in a firewall.
 
 A host whose agent is older than this step shows "Connections not measured: upgrade bot-agent".
@@ -144,12 +148,12 @@ A host whose agent is older than this step shows "Connections not measured: upgr
 
 What can be deleted from the Check tab, and nothing else:
 
-1. **Images no container uses.** The tab lists all of them (a new read-only task, at most 200: id, names, size, created), each with a tick box; "Delete N selected (size)" above the list opens a confirmation that names every image and the total size. The helper removes each image by id without force, so Docker itself refuses an image that any container, running or stopped, still points at; the previous copies of live services therefore keep their images.
+1. **Images no container uses.** The tab lists all of them (a new read-only task, at most 200: id, names, size, created, and whether Docker knows a registry for it), each with a tick box; "Delete N selected (size)" above the list opens a confirmation that names every image and the total size, and names separately the images Docker knows no registry for (built or loaded on this host): "These cannot be pulled again. Deleting them is final." The helper removes each image by id without force, so Docker itself refuses an image that any container, running or stopped, still points at; the previous copies of live services therefore keep their images.
 2. **A previous copy left by a deleted entry.** The row's "Remove" opens the existing remove confirmation and calls the leftover remove route of `docs/spec-remove-entry-containers.md` as extended by bot-agent PR 70 (api-v1 v1.86). No new power.
 
 Never deleted from here: volumes, build cache, a running container, the previous copy of a live service, a job's container, and any container Deploybot did not create. For those the row says what it is and, for a container Deploybot did not create, "Deploybot did not create this container and will not remove it."
 
-Route: `POST /v1/hosts/{id}/cleanup/images`, body `{"ids": ["sha256:…"]}` (1 to 50 ids, each `sha256:` and 64 hex digits). Org owners and admins; **`delegatedDeny`**: deleting is the person's step, in the console, and `check_host` returns the tab's `console_url` for it. Refusals before any task: `409 cleanup_disabled` "Deleting images needs image_cleanup turned on in this host's runner.toml", `409 agent_too_old`, `409 busy`, `503 host_offline`. Answer: per id `removed` (with the bytes freed), `in_use`, `missing` or `failed`. Audit action `host.image_cleanup` with the ids and results. `CHANGELOG.md` gets a bullet at each step.
+Route: `POST /v1/hosts/{id}/cleanup/images`, body `{"ids": ["sha256:…"]}` (1 to 50 ids, each `sha256:` and 64 hex digits). Org owners and admins; **`delegatedDeny`**: deleting is the person's step, in the console, and `check_host` returns the tab's `console_url` for it. Refusals before any task: `409 cleanup_disabled` "Deleting images needs image_cleanup turned on in this host's runner.toml", `409 agent_too_old`, `409 busy`, `503 host_offline`. Answer: per id `removed` (with the bytes freed), `in_use`, `refused` (Docker refused for another reason, such as an image with names in several repositories; the page says "Docker refused to delete this image"), `missing` or `failed`. Audit action `host.image_cleanup` with each image's id, names and result, so the row still says what was deleted once the image is gone. `CHANGELOG.md` gets a bullet at each step.
 
 The switch is `image_cleanup = true` in the root-owned `runner.toml`, off by default, not changeable from the console's Policy tab. The hello's `programs` gains `image_cleanup`. Detail and the helper checklist: the agent spec.
 
@@ -180,35 +184,48 @@ The switch is `image_cleanup = true` in the root-owned `runner.toml`, off by def
 | api-v1 v1.87 | none | `POST /v1/hosts/{id}/check`; audit `host.check`; MCP `check_host` |
 | agent-protocol v1.37 | service report carries rows only | also listener activity and `listens_on`; `hello.programs.listener_activity` |
 | api-v1 v1.88 | check items carry no connection facts | `listens_on`, `connections`; two tables (migration 0053) |
-| agent-protocol v1.38 | no image verbs besides pull | tasks `image_unused_list` and `image_remove`; `runner.toml` `image_cleanup`; `hello.programs.image_cleanup` |
+| agent-protocol v1.38 | no task lists or deletes an image (the existing task `image_remove` removes an entry's container and is unchanged) | tasks `unused_image_list` and `unused_image_remove`; `runner.toml` `image_cleanup`; `hello.programs.image_cleanup` |
 | api-v1 v1.89 | none | `POST /v1/hosts/{id}/cleanup/images` (`delegatedDeny`); the check lists every unused image; audit `host.image_cleanup` |
 
-Every change is additive. Servers from v0.2.55 ignore hello flags they do not know and an older agent rejects an unknown task kind, so no release order is needed: each part shows "upgrade bot-agent" until the host's agent has it. An agent older than step 3 rejects the `image_cleanup` key and turns programs and images off, as for every new key: upgrade the agent before adding it.
+Every change is additive. Servers from v0.2.55 ignore hello flags they do not know and an older agent rejects the two new task kinds as unknown (both names are new: neither reuses an existing kind), so no release order is needed: each part shows "upgrade bot-agent" until the host's agent has it. An agent older than step 3 rejects the `image_cleanup` key and turns programs and images off, as for every new key: upgrade the agent before adding it.
 
-Rollback: step 1 and the routes are removed by rolling the server back. Migration 0053's down drops the two tables (the data is a 90-day watch and can be lost). Turning `image_cleanup` off, or leaving it off, removes step 3 on a host. A deleted image cannot be restored except by pulling it again from its registry; the confirmation says so.
+Rollback: step 1 and the routes are removed by rolling the server back. Migration 0053's down drops the two tables (the data is a 90-day watch and can be lost). Turning `image_cleanup` off, or leaving it off, removes step 3 on a host. A deleted image cannot be restored except by pulling it again from its registry, and one with no registry not at all; the confirmation says so.
 
 ## 10. Acceptance
 
 Step 1:
-1. An org admin opens the Check tab of a host with a leftover `-prev` container of a deleted entry, presses Check this host and sees it under Worth a look with the entry's name; a project member does not see the tab and gets `403` from the route.
+1. An org admin opens the Check tab of a host with a leftover `-prev` container of a deleted entry, presses Check this host and sees it under Worth a look with the entry's name; a hand-run container with the same kind of name and no Deploybot labels is listed without the mark; a project member does not see the tab and gets `403` from the route.
 2. With Docker usage unavailable, the report still lists programs and says Docker's part is missing and why.
 3. A found port first seen two days ago is marked New; one first seen in October is not.
 4. A `-prev` of an existing service entry reads "Kept for rollback" and is not marked.
-5. No text on the tab or in the MCP result contains "unused" or "suspicious" (a test over the message catalog in the three languages).
+5. No sentence a person reads, on the tab or in the MCP tool's description and summary, contains "unused" or "suspicious" (a test over the message catalog in the three languages and over the MCP texts). Field names such as `docker.images_unused` are not sentences and keep their names.
 6. Phone, 390 px wide: no sideways scroll, buttons at least 44 px high.
 
 Step 2:
 7. A host watched for 10 days reads "Too early to say" on every port.
-8. After 30 watched days with no connection to a port, the row is marked with the 30-day line; one connection from loopback on any day removes the mark and reads "from this host".
-9. A container on a Docker network reads "not measured"; a host-network container's port is measured.
+8. After 30 watched days with no connection to a port, the row is marked and reads 30 days; after 16 it is marked and reads 16; one connection from loopback on any day removes the mark and reads "from this host". A port that began listening 5 days ago on a host watched for 60 days reads "Too early to say".
+9. A container on a Docker network reads "not measured", whether a catalog entry made it or not, and so does its published port's `docker-proxy` listener; a host-network container's port is measured.
 10. The agent's report contains no remote address (a test on the frame).
 
 Step 3:
 11. With `image_cleanup` off, the tick boxes are not shown and the route answers `409 cleanup_disabled`.
 12. An MCP-delegated token gets `403` from the cleanup route and an audit row `delegated.denied`.
-13. Deleting two ticked images removes exactly those two; an image a stopped container points at answers `in_use` and stays.
+13. Deleting two ticked images removes exactly those two; an image a stopped container points at answers `in_use` and stays. An image with no registry is named as final in the confirmation. The audit row holds the names.
 14. A request naming an id that is not `sha256:` and 64 hex digits is refused whole, and nothing is deleted.
 
 ## 11. Tests and gates
 
-Each step's pull requests run the gates their paths select (AGENTS.md "Merging into dev"). Step 1: API tests for the route's roles, refusals and each rule of 4.3; a delegated-routes entry; console tests for the tab, the three languages and the phone layout. Step 2: the migration run up, down and up; a test that runs the new store code as `deploybot_api`; the rules of 5.3 at their boundaries (13 and 14 days, 79% and 80% of looks). Step 3: the route's refusals; `delegatedDeny`; the helper tests named in the agent spec.
+Each step's pull requests run the gates their paths select (AGENTS.md "Merging into dev"). Step 1: API tests for the route's roles, refusals and each rule of 4.3; a delegated-routes entry; console tests for the tab, the three languages and the phone layout. Step 2: the migration run up, down and up; a test that runs the new store code as `deploybot_api`; the rules of 5.3 at their boundaries (13 and 14 watched days, 1,151 and 1,152 looks in a day), per port. Step 3: the route's refusals; `delegatedDeny`; the helper tests named in the agent spec.
+
+## 12. Changes in rev 2 (review of 2026-12-24)
+
+Corrections from the review thread; the three steps and decisions D1 to D7 are as Joe approved them.
+
+1. The new tasks are `unused_image_list` and `unused_image_remove`. `image_remove` is an existing task kind with another meaning.
+2. A published container port's `docker-proxy` listener is recognised and reported as not measured (5.2, acceptance 9).
+3. The watch is counted per port, in one table (5.3).
+4. The "no connection" line names the days actually watched (5.3, acceptance 8).
+5. The limit for short calls is stated on the page (5.2).
+6. The left-over mark goes by the container's Deploybot labels and says "not in the catalog", not "deleted" (4.3, 4.4, acceptance 1).
+7. Images Docker knows no registry for are named as final in the confirmation (6, acceptance 13).
+8. A result `refused` for Docker's other refusals; the audit row keeps image names (6).
