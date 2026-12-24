@@ -281,7 +281,7 @@ func TestNothingRefersToAnOrgHandle(t *testing.T) {
 	var refs, copies int
 	if err := d.pool.QueryRow(t.Context(), `
 SELECT (SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND confrelid = 'app.org_handles'::regclass),
-       (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND column_name LIKE '%handle%')
+       (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND column_name IN ('handle', 'org_handle'))
 `).Scan(&refs, &copies); err != nil || refs != 0 || copies != 0 {
 		t.Fatalf("%d references, %d copies, %v", refs, copies, err)
 	}

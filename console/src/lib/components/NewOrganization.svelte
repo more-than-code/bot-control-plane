@@ -61,9 +61,13 @@
 		if (handle === suggested) handle = next;
 		suggested = next;
 	}
+	// Counts the closes, so an answer that arrives after its dialog was closed shows nothing on the next one.
+	let closes = 0;
 	function clearDraft() {
+		closes++;
 		name = handle = suggested = '';
 		handleError = null;
+		ownMessage = null;
 	}
 	// A second submit while the first is pending, or while a success redirect navigates, is ignored.
 	let saving = $state(false);
@@ -119,6 +123,7 @@
 					cancel();
 					return;
 				}
+				const closesBefore = closes;
 				return async ({ result, update }) => {
 					const data = result.type === 'failure' ? (result.data as { message?: unknown; handleError?: HandleRefusal } | undefined) : undefined;
 					const step = submitResultStep({
@@ -128,9 +133,11 @@
 						fallback: t('shell_org_failed')
 					});
 					saving = step.saving;
-					handleError = data?.handleError ?? null;
-					// A refused unique name shows under its box, not above the form as well.
-					ownMessage = handleError ? null : step.ownMessage;
+					if (closes === closesBefore) {
+						handleError = data?.handleError ?? null;
+						// A refused unique name shows under its box, not above the form as well.
+						ownMessage = handleError ? null : step.ownMessage;
+					}
 					if (!step.update) return;
 					await update();
 					if (step.settle) settle(step.settle);
