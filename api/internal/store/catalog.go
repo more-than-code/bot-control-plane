@@ -84,6 +84,11 @@ type HostPrograms struct {
 	// v1.37, api-v1 v1.88); absent = false. The agent reports the connections
 	// of each listening port. The API never puts it on a Host answer.
 	ListenerActivity bool `json:"listener_activity,omitempty"`
+	// ImageCleanup is hello.programs.image_cleanup (agent-protocol v1.38,
+	// api-v1 v1.89): whether runner.toml lets the console delete images no
+	// container uses. Nil when the agent did not send it: it has no such
+	// tasks. The API never puts it on a Host answer; the host check says it.
+	ImageCleanup *bool `json:"image_cleanup,omitempty"`
 	// ConsolePolicy is hello.programs.console_policy (agent-protocol v1.22
 	// item 1, api-v1 v1.51); absent = false. The host's root lets org owners
 	// and admins change edge, images and projects from the console.

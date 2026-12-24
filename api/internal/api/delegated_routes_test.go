@@ -73,6 +73,7 @@ var delegatedDenyPatterns = []string{
 	"PUT /v1/orgs/{id}/domains/{domain_id}/assignments",
 	"DELETE /v1/orgs/{id}/domains/{domain_id}",
 	"PUT /v1/hosts/{id}/edge",
+	"POST /v1/hosts/{id}/cleanup/images",
 	"POST /v1/me/notifications/read",
 	"POST /v1/me/passkeys/register/begin",
 	"POST /v1/me/passkeys/register/finish",
@@ -364,6 +365,10 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return fmt.Sprintf("%v %s", e.Enabled, e.Status)
 		}},
+		{"POST /v1/hosts/{id}/cleanup/images", http.MethodPost, "/v1/hosts/" + host + "/cleanup/images",
+			`{"ids":["sha256:` + strings.Repeat("a", 64) + `"]}`, func(t *testing.T) string {
+				return hostFileSnap(t, w, sc.host.ID)
+			}},
 		{"POST /v1/me/notifications/read", http.MethodPost, "/v1/me/notifications/read", `{"keys":["release:0.2.40"]}`, func(t *testing.T) string {
 			reads, err := w.mem.NotificationReads(ctx, owner.ID, []string{"release:0.2.40"})
 			if err != nil {

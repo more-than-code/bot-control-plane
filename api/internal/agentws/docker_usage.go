@@ -93,23 +93,28 @@ type DockerUsageSummary struct {
 func (h *Hub) DockerUsage(ctx context.Context, host store.Host) (DockerUsageSummary, error) {
 	res, err := h.live(ctx, host, "docker_usage", nil, map[string]any{}, DockerUsageTimeoutSec)
 	if err != nil {
-		var ce *CallError
-		if !errors.As(err, &ce) {
-			return DockerUsageSummary{}, err
-		}
-		reason := ce.Agent
-		if reason == "" {
-			reason = payloadReason(ce.Payload)
-		}
-		if ce.Code == "timeout" && reason == "" {
-			reason = DockerUsageTimeout
-		}
-		if reason == "" && ce.Code == "unavailable" {
-			return DockerUsageSummary{}, ce
-		}
-		return DockerUsageSummary{}, &CallError{Code: ce.Code, Msg: ce.Msg, Agent: reason, FromResult: ce.FromResult}
+		return DockerUsageSummary{}, dockerCallError(err)
 	}
 	return ParseDockerUsage(res.Payload)
+}
+
+// dockerCallError puts the reason of a failed Docker task in Agent.
+func dockerCallError(err error) error {
+	var ce *CallError
+	if !errors.As(err, &ce) {
+		return err
+	}
+	reason := ce.Agent
+	if reason == "" {
+		reason = payloadReason(ce.Payload)
+	}
+	if ce.Code == "timeout" && reason == "" {
+		reason = DockerUsageTimeout
+	}
+	if reason == "" && ce.Code == "unavailable" {
+		return ce
+	}
+	return &CallError{Code: ce.Code, Msg: ce.Msg, Agent: reason, FromResult: ce.FromResult}
 }
 
 // ParseDockerUsage reads a succeeded docker_usage payload, exactly as

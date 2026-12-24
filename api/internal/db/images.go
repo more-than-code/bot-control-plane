@@ -98,6 +98,16 @@ LIMIT 1
 `, entryID.String(), hostID.String()))
 }
 
+func (d *DB) HostImageOpRunning(ctx context.Context, hostID uuid.UUID, at time.Time) (bool, error) {
+	var running bool
+	err := d.pool.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM app.image_deploys
+    WHERE host_id = $1::uuid AND in_flight AND in_flight_until > $2
+)`, hostID.String(), at).Scan(&running)
+	return running, mapErr(err)
+}
+
 func (d *DB) FinishImageDeploy(ctx context.Context, id uuid.UUID, outcome string, digest *string, exitCode *int, at time.Time) (store.ImageDeploy, error) {
 	return d.FinishImageDeployWith(ctx, id, store.DeployFinish{Outcome: outcome, Digest: digest, ExitCode: exitCode, At: at})
 }

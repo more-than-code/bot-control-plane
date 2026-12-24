@@ -78,6 +78,8 @@ type checkReport struct {
 	SampledAt *time.Time      `json:"sampled_at"`
 	Items     []hostCheckItem `json:"items"`
 	Docker    map[string]any  `json:"docker"`
+
+	ImageCleanup hostCheckCleanup `json:"image_cleanup"`
 }
 
 func runCheck(t *testing.T, fx *accessFixture) checkReport {
@@ -178,9 +180,9 @@ func TestHostCheckContainers(t *testing.T) {
 		{slug + "-console-prev", checkOutside, "stopped", noteNotInCatalog, "console", false, true},
 		{slug + "-old", checkOutside, "", noteNotInCatalog, "old", false, true},
 		// The name fits, but the container has no Deploybot labels.
-		{slug + "-db-prev", checkOutside, "stopped", noteOutsideStopped, "", false, true},
-		{"redis", checkOutside, "running", "", "", false, false},
-		{"hidden", checkOutside, "", "", "", false, false},
+		{slug + "-db-prev", checkOutside, "stopped", noteOutsideStopped + "," + noteNotDeploybots, "", false, true},
+		{"redis", checkOutside, "running", noteNotDeploybots, "", false, false},
+		{"hidden", checkOutside, "", noteNotDeploybots, "", false, false},
 		{slug + "-api-prev", checkDocker, "stopped", noteKeptRollback, "api", true, false},
 		{slug + "-migrate", checkDocker, "stopped", noteJob, "migrate", true, false},
 		// Known from Docker's list only, where a name proves nothing.
