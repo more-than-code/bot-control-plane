@@ -81,7 +81,7 @@
 <AppShell width="wide" {bare} pathname={page.url.pathname}>
 	{#snippet brand()}
 		<!-- With the menus, below md the mark stands for the lockup, so the org and project names have room from 640 px. -->
-		<a class={cn('shrink-0 max-sm:flex max-sm:min-h-11 max-sm:items-center', menus && 'max-sm:w-11')} href="/projects" aria-label="Deploybot">
+		<a class={cn('shrink-0 max-sm:flex max-sm:min-h-11 max-sm:items-center', menus && 'max-sm:size-11')} href="/projects" aria-label="Deploybot">
 			{#if menus}<img src="/brand/favicon.svg" alt="" class="size-7 md:hidden" />{/if}
 			<img src="/brand/lockup-light.svg" alt="" class={cn('h-7 w-auto dark:hidden', menus && 'max-md:hidden')} />
 			<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-7 w-auto dark:block', menus && 'max-md:dark:hidden')} />
