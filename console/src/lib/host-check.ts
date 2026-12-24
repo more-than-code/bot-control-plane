@@ -2,7 +2,7 @@ import { formatAgo, formatBytes, formatDecimalBytes, formatPercent, formatUptime
 import { t } from './i18n';
 
 /**
- * The host check (api-v1 v1.87, connections v1.88, docs/spec-host-check.md): the answer of `POST /v1/hosts/{id}/check`, read field by
+ * The host check (api-v1 v1.87, connections v1.88, deleting images v1.89, docs/spec-host-check.md): the answer of `POST /v1/hosts/{id}/check`, read field by
  * field, and the words for a row. The words state facts; a missing fact is written as not known, never guessed.
  */
 
@@ -15,6 +15,15 @@ export type HostCheckOrigin = 'local' | 'private' | 'public';
 export type HostCheckConnections =
 	| { measured: true; watched_since: string; days_watched: number; last_seen_on: string | null; from: HostCheckOrigin[] }
 	| { measured: false; reason: string };
+
+/** An image the host can be asked to delete, by its full id. */
+export type HostCheckImage = {
+	id: string;
+	refs: string[];
+	created: string | null;
+	/** Docker shows that it came from a registry. */
+	pullable: boolean;
+};
 
 export type HostCheckItem = {
 	/** The row's place in the answer: names may repeat. */
@@ -33,19 +42,36 @@ export type HostCheckItem = {
 	notes: string[];
 	worth_a_look: boolean;
 	entry: string | null;
+	/** The entry's project. */
+	project: string | null;
 	listens_on: 'loopback' | 'all' | null;
 	/** Null for a row without a port, and from an API before v1.88. */
 	connections: HostCheckConnections | null;
+	/** Null for a row that is not an image, and for an image the host did not list with its id. */
+	image: HostCheckImage | null;
 };
 
 export type HostCheckDocker = { images_unused: number; reclaimable: number; containers_stopped: number } | { error: string };
 
-export type HostCheck = { at: string; items: HostCheckItem[]; docker: HostCheckDocker };
+/** Whether images can be deleted on this host. `listed`: the report has every image no container uses, unless `more`. */
+export type HostCheckCleanup = { state: 'on' | 'off' | 'agent_too_old'; listed: boolean; more: boolean };
+
+export type HostCheck = { at: string; items: HostCheckItem[]; docker: HostCheckDocker; cleanup: HostCheckCleanup };
+
+export type ImageResult = { id: string; result: string };
 
 /** The console waits this long for the action: the API's 50 s Docker wait plus a margin. */
 export const HOST_CHECK_WAIT_MS = 55_000;
 
+/** The API waits 50 s for the host's list and 65 s for the delete. */
+export const IMAGE_CLEANUP_WAIT_MS = 120_000;
+
+/** The API's limit for one delete. */
+export const IMAGE_CLEANUP_MAX = 50;
+
 const ITEM_CAP = 500;
+const REF_CAP = 5;
+const IMAGE_ID = /^sha256:[0-9a-f]{64}$/;
 const STRING_CAP = 200;
 const CONTROL = /[\u0000-\u001F\u007F]/g;
 const SECTIONS: readonly string[] = ['outside_catalog', 'programs', 'docker'] satisfies HostCheckSection[];
@@ -83,6 +109,17 @@ function parseConnections(raw: unknown): HostCheckConnections | null {
 	return { measured: true, watched_since, days_watched, last_seen_on: day(raw.last_seen_on), from: ORIGINS.filter((origin) => from.includes(origin)) };
 }
 
+function parseImage(raw: unknown): HostCheckImage | null {
+	if (!isRecord(raw) || typeof raw.id !== 'string' || !IMAGE_ID.test(raw.id)) return null;
+	const refs = Array.isArray(raw.refs) ? raw.refs.map(text).filter((ref) => ref != null).slice(0, REF_CAP) : [];
+	return { id: raw.id, refs, created: time(raw.created), pullable: raw.pullable === true };
+}
+
+function parseCleanup(raw: unknown): HostCheckCleanup {
+	if (!isRecord(raw) || (raw.state !== 'on' && raw.state !== 'off')) return { state: 'agent_too_old', listed: false, more: false };
+	return { state: raw.state, listed: raw.error == null, more: raw.more === true };
+}
+
 function parseItem(raw: unknown, index: number): HostCheckItem | null {
 	if (!isRecord(raw)) return null;
 	const name = text(raw.name);
@@ -104,8 +141,10 @@ function parseItem(raw: unknown, index: number): HostCheckItem | null {
 		notes: Array.isArray(raw.notes) ? raw.notes.filter((note) => typeof note === 'string') : [],
 		worth_a_look: raw.worth_a_look === true,
 		entry: isRecord(raw.entry) ? text(raw.entry.name) : null,
+		project: isRecord(raw.entry) ? text(raw.entry.project_id) : null,
 		listens_on: raw.listens_on === 'loopback' || raw.listens_on === 'all' ? raw.listens_on : null,
-		connections: parseConnections(raw.connections)
+		connections: parseConnections(raw.connections),
+		image: raw.kind === 'image' ? parseImage(raw.image) : null
 	};
 }
 
@@ -125,7 +164,7 @@ export function parseHostCheck(payload: unknown): HostCheck | null {
 	const at = time(payload.at);
 	const docker = parseDocker(payload.docker);
 	if (!at || !docker) return null;
-	return { at, items: payload.items.slice(0, ITEM_CAP).map(parseItem).filter((item) => item != null), docker };
+	return { at, items: payload.items.slice(0, ITEM_CAP).map(parseItem).filter((item) => item != null), docker, cleanup: parseCleanup(payload.image_cleanup) };
 }
 
 /** The row's title. A port whose program has no name reads as the port and its user. */
@@ -141,6 +180,8 @@ export function checkItemKind(item: HostCheckItem): string {
 	const parts = [t(item.kind === 'port' ? 'hcheck_port_unnamed' : `hcheck_${item.kind}`)];
 	if (item.kind !== 'port' && item.ports.length > 0) parts.push(t('hcheck_ports', { count: item.ports.length, ports: item.ports.join(', ') }));
 	if (item.kind !== 'port' && item.user) parts.push(item.user);
+	const names = item.image?.refs.slice(1) ?? [];
+	if (names.length > 0) parts.push(t('hcheck_also_named', { names: names.join(', ') }));
 	if (item.listens_on === 'loopback') parts.push(t('hcheck_loopback'));
 	return parts.join(' · ');
 }
@@ -158,6 +199,7 @@ export function checkItemFacts(item: HostCheckItem, at: string): string {
 		if (known) parts.push(t('hcheck_usage', { cpu: formatPercent(item.cpu_usage), memory: formatBytes(item.memory_rss) }));
 	}
 	if (item.section === 'docker') parts.push(item.size == null ? t('hcheck_size_unknown') : formatDecimalBytes(item.size));
+	if (item.image?.created) parts.push(t('hcheck_image_created', { ago: formatAgo(item.image.created, now) }));
 	if (item.first_seen_at) parts.push(t('hcheck_first_seen', { ago: formatAgo(item.first_seen_at, now) }));
 	return parts.join(' · ');
 }
@@ -188,6 +230,7 @@ export function checkItemConnections(item: HostCheckItem, at: string): string | 
 	return parts.join(' · ');
 }
 
+/** The row's label is empty for a plain sentence. */
 export type HostCheckNote = { label: string; text: string; look: boolean };
 
 /** The row's notes: a short label and its sentence. A note this console does not know is left out. */
@@ -205,6 +248,8 @@ export function checkItemNotes(item: HostCheckItem): HostCheckNote[] {
 				return [{ label: t('hcheck_no_connection'), text: t('hcheck_no_connection_text'), look: true }];
 			case 'public_listener_outside_catalog':
 				return [{ label: t('hcheck_from_internet'), text: t('hcheck_from_internet_text'), look: true }];
+			case 'not_created_by_deploybot':
+				return [{ label: '', text: t('hcheck_not_ours'), look: false }];
 			case 'kept_for_rollback':
 				return [{ label: t('hcheck_kept'), text: t('hcheck_kept_text', { entry }), look: false }];
 			case 'job':
@@ -220,4 +265,50 @@ const DOCKER_ERRORS = ['agent_too_old', 'busy', 'docker_usage_disabled', 'docker
 export function checkDockerMissing(code: string): string {
 	const known = DOCKER_ERRORS.find((name) => name === code);
 	return t('hcheck_docker_missing', { why: t(known ? `hcheck_docker_${known}` : 'hcheck_docker_other') });
+}
+
+/**
+ * Whether "Remove" may be offered for the row: a stopped previous copy that a deleted entry left behind, and no other
+ * container of that entry in the report, because the same route would remove that one too.
+ */
+export function canRemoveCopy(item: HostCheckItem, items: readonly HostCheckItem[]): boolean {
+	const { entry, project } = item;
+	if (!entry || !project || item.kind !== 'container' || item.state !== 'stopped') return false;
+	if (!item.notes.includes('entry_not_in_catalog') || !item.name.endsWith(`-${entry}-prev`)) return false;
+	return !items.some((other) => other !== item && other.kind === 'container' && other.entry === entry && other.project === project);
+}
+
+export type ImageChoice = { size: string; pulled: HostCheckItem[]; doubtful: HostCheckItem[] };
+
+/** What the confirmation says of the ticked images: their size together, and those that may exist only on this host. */
+export function imageChoice(items: readonly HostCheckItem[]): ImageChoice {
+	return {
+		size: formatDecimalBytes(items.reduce((sum, item) => sum + (item.size ?? 0), 0)),
+		pulled: items.filter((item) => item.image?.pullable),
+		doubtful: items.filter((item) => !item.image?.pullable)
+	};
+}
+
+/** The answer of a delete, or null when it is not usable. */
+export function parseImageResults(payload: unknown): ImageResult[] | null {
+	if (!isRecord(payload) || !Array.isArray(payload.results)) return null;
+	const results = payload.results.flatMap((raw) => (isRecord(raw) && typeof raw.id === 'string' && typeof raw.result === 'string' ? [{ id: raw.id, result: raw.result }] : []));
+	return results.length === payload.results.length ? results : null;
+}
+
+/** The images of a delete that are no longer on the host. */
+export function goneImages(results: readonly ImageResult[]): string[] {
+	return results.filter(({ result }) => result === 'removed' || result === 'missing').map(({ id }) => id);
+}
+
+/** What happened: how many were deleted, then a line for each image that was not. */
+export function imageResultLines(results: readonly ImageResult[], items: readonly HostCheckItem[]): string[] {
+	const names = new Map(items.flatMap((item) => (item.image ? [[item.image.id, item.name] as const] : [])));
+	const lines = [t('hcheck_del_done', { count: results.filter(({ result }) => result === 'removed').length })];
+	for (const { id, result } of results) {
+		if (result === 'removed') continue;
+		const known = (['in_use', 'refused', 'missing'] as const).find((name) => name === result);
+		lines.push(t(`hcheck_del_${known ?? 'failed'}`, { name: names.get(id) ?? id.slice(7, 19) }));
+	}
+	return lines;
 }

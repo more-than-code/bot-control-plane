@@ -326,6 +326,17 @@ func (m *Mem) RunningImageOp(_ context.Context, entryID, hostID uuid.UUID) (stor
 	return store.ImageDeploy{}, store.ErrNotFound
 }
 
+func (m *Mem) HostImageOpRunning(_ context.Context, hostID uuid.UUID, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, row := range m.imageDeploys {
+		if row.InFlight && row.HostID == hostID && row.InFlightUntil.After(at) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (m *Mem) ListImageDeploys(_ context.Context, entryID, hostID uuid.UUID) ([]store.ImageDeploy, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

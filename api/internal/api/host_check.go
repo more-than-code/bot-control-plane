@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,8 +36,9 @@ const (
 	checkDocker   = "docker"
 )
 
-// Notes. The first five mark a row worth a look (spec 4.3 and 5.3); the other
-// two say why a stopped container is expected (spec 4.2).
+// Notes. The first five mark a row worth a look (spec 4.3 and 5.3), the next
+// two say why a stopped container is expected (spec 4.2), and the last that
+// Deploybot will not remove the container (spec 6, api-v1 v1.89).
 const (
 	noteNotInCatalog   = "entry_not_in_catalog"
 	noteNewListener    = "new_listener"
@@ -45,6 +47,7 @@ const (
 	notePublicListener = "public_listener_outside_catalog"
 	noteKeptRollback   = "kept_for_rollback"
 	noteJob            = "job"
+	noteNotDeploybots  = "not_created_by_deploybot"
 )
 
 // unnamedPortRe is the name the agent gives a listening port whose program
@@ -76,6 +79,26 @@ type hostCheckItem struct {
 	// port; ListensOn also when the agent did not say.
 	ListensOn   *string               `json:"listens_on"`
 	Connections *hostCheckConnections `json:"connections"`
+	// Image (api-v1 v1.89) is null for a row that is not an image, and for an
+	// image known from Docker usage only.
+	Image *hostCheckImage `json:"image"`
+}
+
+// hostCheckImage is what a person needs to choose an image to delete.
+type hostCheckImage struct {
+	ID       string     `json:"id"`
+	Refs     []string   `json:"refs"`
+	Created  *time.Time `json:"created"`
+	Pullable bool       `json:"pullable"`
+}
+
+// hostCheckCleanup says whether images can be deleted on this host (on, off
+// or agent_too_old) and whether the report lists them all: Error is why the
+// list is missing, More that the host has further ones.
+type hostCheckCleanup struct {
+	State string  `json:"state"`
+	More  bool    `json:"more"`
+	Error *string `json:"error"`
 }
 
 type hostCheckDocker struct {
@@ -89,7 +112,8 @@ type hostCheckView struct {
 	SampledAt *time.Time      `json:"sampled_at"`
 	Items     []hostCheckItem `json:"items"`
 	// Docker is a hostCheckDocker, or {"error": code} when it is missing.
-	Docker any `json:"docker"`
+	Docker       any              `json:"docker"`
+	ImageCleanup hostCheckCleanup `json:"image_cleanup"`
 }
 
 // handleHostCheck is POST /v1/hosts/{id}/check.
@@ -151,7 +175,14 @@ func (s *Server) handleHostCheck(w http.ResponseWriter, r *http.Request) {
 // answer is part of the report, not a failure. The reads outlive a caller
 // who leaves during the Docker wait, so the check is still audited.
 func (s *Server) hostCheck(ctx context.Context, userID uuid.UUID, host store.Host) (hostCheckView, error) {
+	cleanup := hostCheckCleanup{State: cleanupState(host)}
+	var images *agentws.UnusedImageList
+	var wait sync.WaitGroup
+	if cleanup.State != cleanupOld {
+		wait.Go(func() { images = s.hostCheckImages(ctx, host, &cleanup) })
+	}
 	docker, dockerCode := s.hostCheckDockerUsage(ctx, host)
+	wait.Wait()
 	ctx = context.WithoutCancel(ctx)
 	now := s.now()
 	services, err := s.Store.ListServices(ctx, host.ID, nil, now)
@@ -188,11 +219,17 @@ func (s *Server) hostCheck(ctx context.Context, userID uuid.UUID, host store.Hos
 		}
 		c.program(svc)
 	}
-	view := hostCheckView{At: now.UTC().Format(time.RFC3339), SampledAt: sampled}
+	view := hostCheckView{At: now.UTC().Format(time.RFC3339), SampledAt: sampled, ImageCleanup: cleanup}
+	switch {
+	case images != nil:
+		c.unusedImages(images.Images)
+	case docker != nil:
+		c.dockerImages(docker.Images)
+	}
 	if docker == nil {
 		view.Docker = map[string]string{"error": dockerCode}
 	} else {
-		c.dockerLeftovers(*docker)
+		c.stoppedContainers(docker.Containers)
 		images, containers := docker.Totals.Images, docker.Totals.Containers
 		view.Docker = hostCheckDocker{
 			ImagesUnused:      max(images.Count-images.Active, 0),
@@ -202,6 +239,19 @@ func (s *Server) hostCheck(ctx context.Context, userID uuid.UUID, host store.Hos
 	}
 	view.Items = c.sorted()
 	return view, nil
+}
+
+// hostCheckImages is the host's whole list of images no container uses, or
+// nil with the reason in cleanup.
+func (s *Server) hostCheckImages(ctx context.Context, host store.Host, cleanup *hostCheckCleanup) *agentws.UnusedImageList {
+	list, err := s.unusedImages(ctx, host)
+	if err != nil {
+		_, code, _ := dockerUsageFailure(err)
+		cleanup.Error = &code
+		return nil
+	}
+	cleanup.More = list.More
+	return &list
 }
 
 // hostCheckDockerUsage is the live Docker summary, or nil and the code that
@@ -273,6 +323,10 @@ func (c *hostCheckBuilder) outsideContainer(svc store.Service) {
 	case it.Entry == nil && it.State != nil && *it.State == "stopped":
 		it.Notes = append(it.Notes, noteOutsideStopped)
 	}
+	// The agent names a container without Deploybot's labels after itself.
+	if svc.Name == name {
+		it.Notes = append(it.Notes, noteNotDeploybots)
+	}
 	it.ListensOn, it.Connections, _ = c.watch.of("container", svc.Ports)
 	c.add(it)
 }
@@ -299,10 +353,22 @@ func (c *hostCheckBuilder) program(svc store.Service) {
 	c.add(it)
 }
 
-// dockerLeftovers lists, from Docker usage's ten largest of each, the images
-// no container uses and the stopped containers not listed yet.
-func (c *hostCheckBuilder) dockerLeftovers(sum agentws.DockerUsageSummary) {
-	for _, im := range sum.Images {
+// unusedImages lists the images the host says no container was created from.
+func (c *hostCheckBuilder) unusedImages(images []agentws.UnusedImage) {
+	for _, im := range images {
+		name := strings.TrimPrefix(im.ID, "sha256:")[:12]
+		if len(im.Refs) > 0 {
+			name = im.Refs[0]
+		}
+		c.add(hostCheckItem{Section: checkDocker, Kind: "image", Name: name, Size: im.Size,
+			Image: &hostCheckImage{ID: im.ID, Refs: im.Refs, Created: im.Created, Pullable: im.Pullable}})
+	}
+}
+
+// dockerImages lists the images no container uses among Docker usage's ten
+// largest, for a host that did not send its whole list.
+func (c *hostCheckBuilder) dockerImages(images []agentws.DockerUsageImage) {
+	for _, im := range images {
 		if im.Containers > 0 {
 			continue
 		}
@@ -312,7 +378,12 @@ func (c *hostCheckBuilder) dockerLeftovers(sum agentws.DockerUsageSummary) {
 		}
 		c.add(hostCheckItem{Section: checkDocker, Kind: "image", Name: name, Size: im.Size})
 	}
-	for _, ct := range sum.Containers {
+}
+
+// stoppedContainers lists the stopped containers not listed yet among Docker
+// usage's ten largest.
+func (c *hostCheckBuilder) stoppedContainers(containers []agentws.DockerUsageContainer) {
+	for _, ct := range containers {
 		if ct.Name == "" || ct.Name == edgeContainer || c.listed[ct.Name] || containerRunState(ct.State) != "stopped" {
 			continue
 		}

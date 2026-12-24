@@ -921,6 +921,9 @@ type Store interface {
 	// RunningImageOp returns the in-flight row for (entry, host), whatever
 	// its deadline, or ErrNotFound when there is none (api-v1 v1.42 item 1).
 	RunningImageOp(ctx context.Context, entryID, hostID uuid.UUID) (ImageDeploy, error)
+	// HostImageOpRunning reports whether any entry has an image operation in
+	// flight on the host, its deadline still after at.
+	HostImageOpRunning(ctx context.Context, hostID uuid.UUID, at time.Time) (bool, error)
 	// RollbackDigests returns up to three newest distinct succeeded or unchanged digests.
 	RollbackDigests(ctx context.Context, entryID, hostID uuid.UUID) ([]string, error)
 	// ImageDigestHolds lists the digests the given image entries hold

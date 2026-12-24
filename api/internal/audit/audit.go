@@ -143,6 +143,9 @@ const (
 	// The host check (api-v1 v1.87). Detail: host and, when a report was
 	// made, items and worth_a_look (counts); error_code is the refusal code.
 	ActionHostCheck = "host.check"
+	// Images deleted from a host (api-v1 v1.89). Detail: host and images, each
+	// with its id, names and result; error_code is the refusal or failure code.
+	ActionHostImageCleanup = "host.image_cleanup"
 	// Console host policy (api-v1 v1.51). Detail: host, the change
 	// (edge_from, edge_to, images_added, images_removed, projects_added,
 	// projects_removed), the refusal reason on a denied start; host and
