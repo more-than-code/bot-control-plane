@@ -7,6 +7,7 @@ import deploy from './zh-TW/deploy';
 import editor from './zh-TW/editor';
 import enroll from './zh-TW/enroll';
 import envsets from './zh-TW/envsets';
+import hostcheck from './zh-TW/hostcheck';
 import hostpage from './zh-TW/hostpage';
 import hosts from './zh-TW/hosts';
 import orgpage from './zh-TW/orgpage';
@@ -18,4 +19,4 @@ import shell from './zh-TW/shell';
 import toasts from './zh-TW/toasts';
 
 /** The Traditional Chinese texts, in the words used in Taiwan; the words are in docs/i18n-terms.md. */
-export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };

@@ -4,6 +4,7 @@ import type { HostPage, MetricChart, ProcessSort, ServiceLink } from '$lib/host-
 import { hostQuery, MEM_API_SERIES, METRIC_SPECS, withAvailablePercent } from '$lib/host-view';
 import { loadAlertSettings, loadHostDisks, saveAlerts } from '$lib/actions/host-alerts';
 import { checkDockerUsage } from '$lib/actions/disk-usage';
+import { checkHost } from '$lib/actions/host-check';
 import { rangeWindow, type RangeKey } from '$lib/ranges';
 import { hostServicesHref, processServiceHref, serviceLabel } from '$lib/service-label';
 import { removeAccessAction, setAccessAction } from '$lib/actions/access-actions';
@@ -358,6 +359,22 @@ async function loadPolicy(event: LoadEvent, host: Host, range: RangeKey, process
 	};
 }
 
+/** Check (api-v1 v1.87): org owners and admins only; anyone else gets Overview. Nothing is read until the person presses the button. */
+async function loadCheck(host: Host, range: RangeKey, processSort: ProcessSort, accessLoad: Promise<AccessData>): Promise<HostPage> {
+	return {
+		host,
+		tab: 'check',
+		range,
+		processSort,
+		message: null,
+		serviceLinks: {},
+		metrics: [],
+		processes: null,
+		processesMessage: null,
+		...(await accessLoad)
+	};
+}
+
 /** The host's edge (api-v1 v1.35 item 2), for org owners and admins. A failure stays in the Edge section. */
 async function loadEdge(event: RequestEvent, hostId: string): Promise<{ edge: HostEdge | null; edgeMessage: string | null }> {
 	try {
@@ -418,8 +435,8 @@ export const load = async (event: LoadEvent) => {
 		const host = parseHost(await apiFetch(event, `/v1/hosts/${id}`));
 		if (!host) return present(event, blank(query.tab, query.range, query.processSort, 'The API returned an unexpected response.'));
 		const servicesShown = canSeeServices(event, host);
-		// Policy is for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
-		const refused = (query.tab === 'policy' && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
+		// Policy and Check are for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
+		const refused = ((query.tab === 'policy' || query.tab === 'check') && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
 		const tab = refused ? 'overview' : query.tab;
 		// Each section has one home (DD 7am4): Edge and Access on Policy, Alerts on Overview. Their reads run
 		// alongside the tab's own reads.
@@ -429,6 +446,7 @@ export const load = async (event: LoadEvent) => {
 		let page: HostPage;
 		if (servicesRead) page = await loadServices(servicesRead, host, query.range, query.processSort, access);
 		else if (tab === 'processes') page = await loadProcesses(event, host, query.range, query.processSort, access);
+		else if (tab === 'check') page = await loadCheck(host, query.range, query.processSort, access);
 		else if (tab === 'files') page = await loadFiles(event, host, query.range, query.processSort, access);
 		else if (tab === 'policy') page = await loadPolicy(event, host, query.range, query.processSort, access);
 		else page = await loadOverview(event, host, query.range, query.processSort, access, query.diskPath);
@@ -470,6 +488,7 @@ export const actions: Record<string, Action> = {
 	setEdge,
 	saveAlerts,
 	dockerUsage: checkDockerUsage,
+	check: checkHost,
 	saveFile: saveHostFile,
 	saveSecretFile: saveSecretHostFile,
 	applyFile: applyHostFile,

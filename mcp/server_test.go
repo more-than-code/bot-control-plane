@@ -182,7 +182,7 @@ func TestTools(t *testing.T) {
 		"set_alert_settings": true,
 	}
 	live := map[string]bool{
-		"host_snapshot": true, "probe_service": true, "host_disk_usage": true,
+		"host_snapshot": true, "probe_service": true, "host_disk_usage": true, "check_host": true,
 		"entry_logs": true, "entry_status": true, "confirm": true,
 	}
 	pending := map[string]bool{
@@ -411,7 +411,7 @@ func TestTools(t *testing.T) {
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
 		"set_routes", "list_routes", "list_domains", "list_problems", "upgrade_agent",
-		"get_alert_settings", "set_alert_settings", "host_disk_usage",
+		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
 	} {
 		if !seen[name] {
 			t.Errorf("missing tool %s", name)
@@ -423,8 +423,8 @@ func TestTools(t *testing.T) {
 	// plus upgrade_agent (v1.48), plus get_alert_settings and set_alert_settings (v1.49),
 	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66),
 	// plus propose_setup and get_setup_request (v1.76), plus list_domains (v1.82),
-	// plus remove_entry (v1.79).
-	if len(seen) != 54 {
+	// plus remove_entry (v1.79), plus check_host (v1.87).
+	if len(seen) != 55 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

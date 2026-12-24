@@ -12,6 +12,7 @@ test('a refused admin-only tab gets a note; a shown or unknown tab does not', ()
 	);
 	assert.equal(refusedTabNote('host', 'policy', 'policy', 'pi3'), null);
 	assert.match(refusedTabNote('host', 'services', 'overview', 'pi3') ?? '', /Services tab of pi3, which only owners and admins of the organization and members of a project with deploy access/);
+	assert.match(refusedTabNote('host', 'check', 'overview', 'pi3') ?? '', /Check tab of pi3, which only owners and admins of the organization/);
 	assert.equal(refusedTabNote('host', null, 'overview', 'pi3'), null);
 	assert.equal(refusedTabNote('host', 'processes', 'overview', 'pi3'), null);
 	assert.match(refusedTabNote('project', 'settings', 'hosts', 'web') ?? '', /Settings tab of web, which only admins of the project/);

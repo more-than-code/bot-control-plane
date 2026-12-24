@@ -26,6 +26,7 @@ const CONVERTED: Array<[string, string]> = [
 	['src/routes/projects/[id]/MembersSection.svelte', 'members'],
 	['src/routes/projects/[id]/MembersSection.svelte', 'invites'],
 	['src/routes/projects/[id]/NetworksCard.svelte', 'networks'],
+	['src/routes/hosts/[id]/CheckTab.svelte', 'check-look'],
 	['src/routes/hosts/[id]/ConfigFilesTab.svelte', 'files'],
 	['src/routes/hosts/[id]/ConfigFilesTab.svelte', 'fileversions'],
 	['src/routes/hosts/[id]/DiskUsageCard.svelte', 'disk-usage-mounts'],

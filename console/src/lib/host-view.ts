@@ -9,7 +9,7 @@ import type { Column } from '@more-than-code/product-kit-web/data-table';
 
 export const METRIC_REFRESH_MS = 30_000;
 
-export const HOST_TABS = ['overview', 'processes', 'services', 'files', 'policy'] as const;
+export const HOST_TABS = ['overview', 'processes', 'services', 'check', 'files', 'policy'] as const;
 export type HostTab = (typeof HOST_TABS)[number];
 
 export type ProcessSort = 'cpu' | 'memory';
@@ -205,7 +205,7 @@ export type HostPage = {
 };
 
 export function parseHostTab(value: string | null): HostTab {
-	if (value === 'processes' || value === 'services' || value === 'files' || value === 'policy') return value;
+	if (value === 'processes' || value === 'services' || value === 'check' || value === 'files' || value === 'policy') return value;
 	return 'overview';
 }
 
