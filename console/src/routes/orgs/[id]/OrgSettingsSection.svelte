@@ -8,15 +8,22 @@
 	import { t, textParts } from '$lib/i18n';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
+	import { HandleField } from '@more-than-code/product-kit-web/handle-field';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Org } from '$lib/api-types';
+	import type { HandleRefusal } from '$lib/org-handle';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 
-	let { org, canOwner, message }: { org: Org; canOwner: boolean; message: string | null } = $props();
+	let {
+		org,
+		canOwner,
+		message,
+		handleError = null
+	}: { org: Org; canOwner: boolean; message: string | null; handleError?: HandleRefusal | null } = $props();
 
 	// The rename field keeps what was typed across Refresh; it follows the name only when the name changes.
 	let renameDraft = $state(untrack(() => org.name));
@@ -24,6 +31,12 @@
 	$effect(() => {
 		const next = followName(org.name, untrack(() => renameDraft));
 		if (next !== untrack(() => renameDraft)) renameDraft = next;
+	});
+	let handleDraft = $state(untrack(() => org.handle ?? ''));
+	const followHandle = createDraftFollower(untrack(() => org.handle ?? ''));
+	$effect(() => {
+		const next = followHandle(org.handle ?? '', untrack(() => handleDraft));
+		if (next !== untrack(() => handleDraft)) handleDraft = next;
 	});
 </script>
 
@@ -46,6 +59,26 @@
 				<Button type="submit">{t('oset_rename')}</Button>
 			</div>
 		</form>
+	</Card.Content>
+</Card.Root>
+<!-- api-v1 v1.85: the unique name. Only the owner sets it. -->
+<Card.Root class="mb-4">
+	<Card.Header>
+		<Card.Title>{t('oset_handle')}</Card.Title>
+		<Card.Description>{t(org.handle ? 'oset_handle_about' : 'oset_handle_none')}</Card.Description>
+	</Card.Header>
+	<Card.Content>
+		{#if canOwner}
+			<form method="POST" action={actionUrlFrom(page.url, 'setHandle')} class="grid gap-3" use:enhance>
+				<HandleField name="handle" label={t('oset_handle')} bind:value={handleDraft} current={org.handle} error={handleError} />
+				<div>
+					<Button type="submit">{t('common_save')}</Button>
+				</div>
+			</form>
+		{:else}
+			{#if org.handle}<p class="font-mono text-sm break-all">{org.handle}</p>{/if}
+			<p class="text-muted-foreground text-sm">{t('oset_handle_owner_only')}</p>
+		{/if}
 	</Card.Content>
 </Card.Root>
 <!-- api-v1 v1.58: the metrics_retention problem links here (#metrics-retention). -->

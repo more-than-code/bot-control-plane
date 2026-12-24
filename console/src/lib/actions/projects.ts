@@ -1,8 +1,9 @@
-import { apiCall } from '../api';
+import { apiCall, failureStatus } from '../api';
 import { apiFailure, failure, redirectTo, type ClientAction } from '../action-result';
 import type { Org } from '../api-types';
 import { formText } from '../form';
 import { t } from '../i18n';
+import { handleRefusal } from '../org-handle';
 import { isOrgAdmin } from '../roles';
 import { parseOrg, parseProject } from '../shape';
 import { cleanName } from '../validate';
@@ -37,15 +38,20 @@ export const projectsActions: Record<string, ClientAction> = {
 			return apiFailure(err, url);
 		}
 	},
-	// spec-new-org: any signed-in user may create an org (POST /v1/orgs) and becomes its owner.
+	// spec-new-org: any signed-in user may create an org (POST /v1/orgs) and becomes its owner. The unique name is
+	// required here, though not by the API (docs/spec-org-names.md D5).
 	async createOrg({ formData, url, signal }) {
 		const name = cleanName(formText(formData, 'name'));
 		if (!name) return failure(400, { message: t('shell_enter_org_name') });
+		const handle = formText(formData, 'handle').trim();
+		if (!handle) return failure(400, { handleError: { code: 'invalid_input', payload: null } });
 		try {
-			const org = parseOrg(await apiCall(fetch, '/v1/orgs', { method: 'POST', body: { name }, signal }));
+			const org = parseOrg(await apiCall(fetch, '/v1/orgs', { method: 'POST', body: { name, handle }, signal }));
 			if (!org) return failure(502, { message: UNEXPECTED });
 			return redirectTo(`/orgs/${encodeURIComponent(org.id)}?tab=projects`);
 		} catch (err) {
+			const refusal = handleRefusal(err);
+			if (refusal) return failure(failureStatus(err), { handleError: refusal });
 			return apiFailure(err, url);
 		}
 	}

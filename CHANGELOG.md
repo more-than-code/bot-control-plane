@@ -3,7 +3,7 @@
 ## Unreleased
 - A host's page has a Check tab for the organization's owners and admins: press Check this host to list the containers, programs and ports no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP `check_host` gives the same report.
 - Pages where you approve something stand alone, without the menus: they say who it is for, who it affects and in which role you approve, and let you switch to another account.
-- An organization can have a unique name, such as `more-than-code`, first come, first served; `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
+- Give your organization a unique name, such as `acme-tools`, in its Settings: first come, first served, one change every 30 days. A new organization picks one. `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
 - Every MCP tool has a short title, such as "Deploy an entry", so AI clients can show it instead of the tool's name.
 - `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you before it calls them.
 - The page where you allow an app access is a little narrower on a computer.

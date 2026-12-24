@@ -3,6 +3,7 @@ import type en from '../en/orgpage';
 export default {
 	org_unavailable: '無法檢視這個組織。',
 	org_subtitle: '組織 · 你的角色：{role}',
+	org_subtitle_handle: '{handle} · 組織 · 你的角色：{role}',
 	org_sections: '組織的各個部分',
 
 	oproj_slug: 'Slug',
@@ -30,6 +31,10 @@ export default {
 
 	oset_name: '組織名稱',
 	oset_rename: '重新命名組織',
+	oset_handle: '唯一名稱',
+	oset_handle_about: '與其他組織都不同的名稱，先到先得。',
+	oset_handle_none: '這個組織還沒有唯一名稱。名稱先到先得。',
+	oset_handle_owner_only: '只有擁有者可以設定唯一名稱。',
 	oset_retention: '監控資料的保留',
 	oset_retention_about: '只有當執行此 Deploybot 伺服器的主機屬於這個組織時才相關。這時 Deploybot 每小時檢查一次它的資料庫是否刪除了超過 7 天的監控資料；如果沒有刪除，會透過鈴鐺通知這個組織的擁有者和管理員。',
 	oset_retention_fix: '問題的詳細資料會列出受影響的資料表。未刪除的舊監控資料可能占滿資料庫主機的磁碟。需要在那台主機上修復：檢查 TimescaleDB 的保留任務（{jobs}）、它的 worker 數量上限（{workers}），以及任務的擁有者能否連線。任務重新成功後，這個問題會在一小時內自動消除。',

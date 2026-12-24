@@ -173,6 +173,8 @@ export function parseProject(value: unknown): Project | null {
 
 /** The agent slug grammar (api-v1 v1.24 item 1). */
 const ORG_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** The unique name's form (api-v1 v1.85, the kit's `server/handle`). */
+const ORG_HANDLE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function parseOrg(value: unknown): Org | null {
 	if (!isRecord(value)) return null;
@@ -181,7 +183,9 @@ export function parseOrg(value: unknown): Org | null {
 	const slug = text(value.slug, 64);
 	const created_at = timestamp(value.created_at);
 	if (!id || !isUuid(id) || !name || !slug || !ORG_SLUG.test(slug) || !created_at || !isOrgRole(value.role)) return null;
-	return { id, name, slug, role: value.role, created_at };
+	// Missing (an older API) or odd is no unique name, not a lost organization.
+	const handle = text(value.handle, 39);
+	return { id, name, slug, handle: handle && ORG_HANDLE.test(handle) ? handle : null, role: value.role, created_at };
 }
 
 export function parseOrgMember(value: unknown): OrgMember | null {
