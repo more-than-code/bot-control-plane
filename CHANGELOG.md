@@ -5,6 +5,7 @@
 - `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you before it calls them.
 - The page where you allow an app access is a little narrower on a computer.
 - The Deploybot logo no longer shows as a plain square in some browsers.
+- "Are you sure" dialogs have full-width buttons on a phone, and long ones scroll with the buttons in view.
 - Deploybot has a new logo: a white robot on a blue tile, the same in the browser tab, the header and on your phone's home screen.
 
 ## v0.2.60 — 2026-12-23

@@ -3,9 +3,10 @@
 	import ConfirmForm from '$lib/components/ConfirmForm.svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { confirmSettle, focusFallbackAfterClose } from '$lib/dialog-open';
+	import { confirmSubmitDisabled } from '$lib/confirm';
 	import { t } from '$lib/i18n';
-	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
-	import { buttonVariants } from '@more-than-code/product-kit-web/button';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Confirm } from '@more-than-code/product-kit-web/confirm';
 
 	type TypeToConfirm = {
 		name: string;
@@ -24,7 +25,6 @@
 		rowLabel = null,
 		disabled = false,
 		closeOnFailure = false,
-		messageClass = '',
 		icon: Icon,
 		failureFocusId = null,
 		onSuccess,
@@ -50,7 +50,6 @@
 		disabled?: boolean;
 		/** A failure closes the dialog instead of leaving it open over the page. */
 		closeOnFailure?: boolean;
-		messageClass?: string;
 		/** Trigger icon. */
 		icon: Component;
 		/** With `closeOnFailure`: focus and scroll to this notice after a failure. */
@@ -93,6 +92,8 @@
 	});
 	let sawFailure = $state(false);
 	let typed = $state('');
+	let form = $state<HTMLFormElement | null>(null);
+	let submitting = $state(false);
 	// Set when a failure closes the dialog: its close focus goes to the notice instead of the trigger.
 	let focusNoticeOnClose = false;
 
@@ -124,36 +125,45 @@
 	}
 </script>
 
-<AlertDialog.Root bind:open>
-	{#if !showTrigger}
-		<!-- Opened by a menu item. -->
-	{:else if rowLabel}
-		<RowAction label={rowLabel} icon={Icon} {destructive} {disabled}>
-			{#snippet trigger(props)}
-				<AlertDialog.Trigger {...props}>
-					<Icon class="size-4" />
-				</AlertDialog.Trigger>
-			{/snippet}
-		</RowAction>
-	{:else}
-		<AlertDialog.Trigger
-			class={buttonVariants({ variant: destructive ? 'destructive' : 'outline', size: 'sm' })}
-			disabled={disabled}
-			aria-label={triggerLabel ?? undefined}
-		>
-			<Icon class="size-4" />
-			{label}
-		</AlertDialog.Trigger>
-	{/if}
-	<AlertDialog.Content {onCloseAutoFocus}>
-		<AlertDialog.Header>
-			<AlertDialog.Title>{confirmLabel}</AlertDialog.Title>
-			<AlertDialog.Description class={messageClass}>{message}</AlertDialog.Description>
-		</AlertDialog.Header>
-		<ConfirmForm {id} {action} {confirmLabel} {destructive} {hidden} {typeToConfirm} bind:typed onSettled={settle} {onSubmitting} {pendingLabel}>
-			{#snippet cancel()}
-				<AlertDialog.Cancel type="button">{t('common_cancel')}</AlertDialog.Cancel>
-			{/snippet}
-		</ConfirmForm>
-	</AlertDialog.Content>
-</AlertDialog.Root>
+{#if !showTrigger}
+	<!-- Opened by a menu item. -->
+{:else if rowLabel}
+	<RowAction label={rowLabel} icon={Icon} {destructive} {disabled}>
+		{#snippet trigger(props)}
+			<button {...props} type="button" aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = true)}>
+				<Icon class="size-4" />
+			</button>
+		{/snippet}
+	</RowAction>
+{:else}
+	<Button
+		variant={destructive ? 'destructive' : 'outline'}
+		size="sm"
+		{disabled}
+		aria-label={triggerLabel ?? undefined}
+		aria-haspopup="dialog"
+		aria-expanded={open}
+		onclick={() => (open = true)}
+	>
+		<Icon class="size-4" />
+		{label}
+	</Button>
+{/if}
+<!-- No `busy`: it would lock Cancel and Escape, and a post can take over a minute (a policy apply waits 80 s).
+     The person may close the dialog while it runs and see the page's own progress note. -->
+<Confirm
+	bind:open
+	title={confirmLabel}
+	{message}
+	confirmLabel={submitting && pendingLabel ? pendingLabel : confirmLabel}
+	cancelLabel={t('common_cancel')}
+	{destructive}
+	confirmDisabled={submitting || confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null)}
+	holdOutside
+	onconfirm={() => form?.requestSubmit()}
+	{onCloseAutoFocus}
+>
+	{#snippet details()}
+		<ConfirmForm {id} {action} {hidden} {typeToConfirm} bind:typed bind:form bind:submitting onSettled={settle} {onSubmitting} />
+	{/snippet}
+</Confirm>

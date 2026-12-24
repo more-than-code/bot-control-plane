@@ -127,7 +127,6 @@
 				destructive
 				rowLabel={t('version_delete_name', { digest: shortDigest(version.digest) })}
 				message={deleteMessage(version)}
-				messageClass="wrap-anywhere"
 				hidden={[
 					{ name: 'image', value: image },
 					{ name: 'version_id', value: String(version.version_id) },

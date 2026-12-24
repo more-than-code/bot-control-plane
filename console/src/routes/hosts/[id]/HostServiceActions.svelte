@@ -72,7 +72,6 @@
 			confirmLabel={t('hsvc_remove_name', { name })}
 			destructive
 			message={removeContainerMessage(row)}
-			messageClass="break-words"
 			icon={Trash2}
 			hidden={[
 				{ name: 'name', value: name },
