@@ -250,7 +250,7 @@ VALUES ($1::uuid, $2::uuid, 'org-other-svc', 'owned', 'process', '{}', $3, $3, $
 	}
 
 	// Org delete revokes the org's hosts.
-	doomed, err := d.CreateOrg(ctx, guest.ID, "Doomed", "doomed-org", at)
+	doomed, err := d.CreateOrg(ctx, guest.ID, "Doomed", "doomed-org", "", at)
 	if err != nil || doomed.Slug != "doomed-org" {
 		t.Fatalf("create org %+v %v", doomed, err)
 	}
@@ -524,6 +524,8 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	dropEnrollSchema(t, ctx, conn)
 	// 0046 (app.setup_requests) references app.orgs, app.projects and app.hosts.
 	dropSetupSchema(t, ctx, conn)
+	// 0052 (app.org_handles) references app.orgs.
+	dropOrgHandlesSchema(t, ctx, conn)
 	// Other tests on the shared test database leave hosts in orgs that
 	// never had a project, which the down script refuses (DD luz9). Which
 	// ones are left depends on the tests run before, so give each such host
@@ -845,7 +847,7 @@ VALUES ($1::uuid, $2::uuid, $3, $4, 'process', '{}', now(), now(), $5::uuid, $6)
 	mtc := orgID(t, d, ctx, "mtc-"+tag)
 	bare := enrollOrgHost(t, d, ctx, mtc, nil, joe, "bare-"+tag, time.Now().UTC())
 	// An org with no project, with a host: the down script refuses until it is deleted.
-	empty, err := d.CreateOrg(ctx, joe, "Empty", "empty-"+tag, time.Now().UTC())
+	empty, err := d.CreateOrg(ctx, joe, "Empty", "empty-"+tag, "", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -125,11 +125,11 @@ func runParity(t *testing.T, fn func(p parity)) {
 func TestParityOrgs(t *testing.T) {
 	runParity(t, func(p parity) {
 		owner, admin, outside := p.user("po"), p.user("pa"), p.user("px")
-		first, err := p.st.CreateOrg(p.ctx, owner.ID, "Dup", "dup-"+p.tag, p.at)
+		first, err := p.st.CreateOrg(p.ctx, owner.ID, "Dup", "dup-"+p.tag, "", p.at)
 		if err != nil {
 			p.t.Fatal(err)
 		}
-		second, err := p.st.CreateOrg(p.ctx, owner.ID, "Dup", "dup-"+p.tag, p.at)
+		second, err := p.st.CreateOrg(p.ctx, owner.ID, "Dup", "dup-"+p.tag, "", p.at)
 		if err != nil || second.Slug != first.Slug+"-2" {
 			p.t.Fatalf("slug suffix %q %v", second.Slug, err)
 		}
