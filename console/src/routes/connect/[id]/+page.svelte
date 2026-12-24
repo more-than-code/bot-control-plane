@@ -2,13 +2,17 @@
 	import { enhance } from '$lib/forms';
 	import { tick } from 'svelte';
 	import Plug from '@lucide/svelte/icons/plug';
+	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { t } from '$lib/i18n';
 	import { CONNECT_TEXT, connectedText, replaceNote } from '$lib/connect-request';
+	import { githubWho } from '$lib/approval-who';
 
 	let { data, form } = $props();
 
@@ -48,57 +52,59 @@
 	<title>{t('github_connect')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('github_connect')} subtitle={t('ghreq_about')} />
-<div id="connect-result" tabindex="-1" class="grid gap-2 outline-none">
-	{#if message}
-		<Notice tone="error"><MessageText text={message} /></Notice>
-	{/if}
-	{#if data.note && showButtons}
-		<Notice tone={data.note.kind}>{t(data.note.text)}</Notice>
-	{/if}
-	{#if outcome}
-		<Notice tone={outcome.kind}>{outcome.text}</Notice>
-	{/if}
-	{#if declined}
-		<Notice tone="info">{t(CONNECT_TEXT.declinedNow)}</Notice>
-	{/if}
-</div>
-
-{#if request && data.view === 'form' && !closed && !declined}
-	<dl class="mt-4 grid max-w-xl grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-		<dt class="text-muted-foreground">{t('common_project')}</dt>
-		<dd class="break-words">{request.project_name}</dd>
-		<dt class="text-muted-foreground">{t('ready_registry')}</dt>
-		<dd class="font-mono break-all">ghcr.io</dd>
-		<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-		<dd><LocalTime iso={request.expires_at} /></dd>
-	</dl>
-	{#if replaces}
-		<p class="mt-3 max-w-xl text-sm break-words">{replaces}</p>
-	{/if}
-	{#if request.reason !== ''}
-		<section class="mt-4 max-w-xl" aria-labelledby="connect-reason-label">
-			<h2 id="connect-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-			<!-- Plain text: Svelte escapes it, and it is never a link. -->
-			<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-		</section>
-	{/if}
-{/if}
-
-{#if showButtons}
-	<div class="mt-6 grid max-w-xl gap-4">
-		<p class="text-muted-foreground text-sm">{t(CONNECT_TEXT.safety)}</p>
-		<div class="flex flex-wrap gap-2">
-			<!-- The browser action keeps the return target and redirects to github.com (spec-console-embedded §12 A2). -->
-			<form method="POST" action="?/continue" use:enhance>
-				<Button type="submit">
-					<Plug class="size-4" />
-					{t('ghreq_continue')}
-				</Button>
-			</form>
-			<form method="POST" action="?/decline" use:enhance>
-				<Button type="submit" variant="outline">{t('req_decline')}</Button>
-			</form>
-		</div>
+<PageBody width="narrow">
+	<PageHeader title={t('github_connect')} subtitle={t('ghreq_about')} />
+	{#if showButtons && request}<ApprovalWho who={githubWho(data, request)} />{/if}
+	<div id="connect-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
+		{#if message}
+			<Notice tone="error"><MessageText text={message} /></Notice>
+		{/if}
+		{#if data.note && showButtons}
+			<Notice tone={data.note.kind}>{t(data.note.text)}</Notice>
+		{/if}
+		{#if outcome}
+			<Notice tone={outcome.kind}>{outcome.text}</Notice>
+		{/if}
+		{#if declined}
+			<Notice tone="info">{t(CONNECT_TEXT.declinedNow)}</Notice>
+		{/if}
 	</div>
-{/if}
+
+	{#if request && data.view === 'form' && !closed && !declined}
+		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+			<dt class="text-muted-foreground">{t('ready_registry')}</dt>
+			<dd class="font-mono break-all">ghcr.io</dd>
+			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+			<dd><LocalTime iso={request.expires_at} /></dd>
+		</dl>
+		{#if replaces}
+			<p class="mt-3 text-sm break-words">{replaces}</p>
+		{/if}
+		{#if request.reason !== ''}
+			<section class="mt-4" aria-labelledby="connect-reason-label">
+				<h2 id="connect-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
+				<!-- Plain text: Svelte escapes it, and it is never a link. -->
+				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
+			</section>
+		{/if}
+	{/if}
+
+	{#if showButtons}
+		<div class="mt-6 grid gap-4">
+			<p class="text-muted-foreground text-sm">{t(CONNECT_TEXT.safety)}</p>
+			<div class="flex flex-wrap gap-2">
+				<!-- The browser action keeps the return target and redirects to github.com (spec-console-embedded §12 A2). -->
+				<form method="POST" action="?/continue" use:enhance>
+					<Button type="submit">
+						<Plug class="size-4" />
+						{t('ghreq_continue')}
+					</Button>
+				</form>
+				<form method="POST" action="?/decline" use:enhance>
+					<Button type="submit" variant="outline">{t('req_decline')}</Button>
+				</form>
+			</div>
+		</div>
+	{/if}
+	<ApproveLinks user={data.user} />
+</PageBody>
