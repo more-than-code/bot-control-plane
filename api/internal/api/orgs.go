@@ -10,6 +10,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/handle"
 )
 
 // Org route levels (api-v1 v1.24 item 3).
@@ -62,8 +63,10 @@ func (s *Server) handleOrgCreate(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, nil, nil, nil, audit.ActionOrgCreate, err)
 		return
 	}
+	// handle is the optional unique name (api-v1 v1.85).
 	var body struct {
-		Name string `json:"name"`
+		Name   string  `json:"name"`
+		Handle *string `json:"handle"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -72,15 +75,30 @@ func (s *Server) handleOrgCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	org, err := s.Store.CreateOrg(r.Context(), p.User.ID, name, store.OrgSlug(name), s.now())
+	detail := map[string]any{}
+	var uniqueName string
+	if body.Handle != nil {
+		handles, ok := s.orgHandles(w, r, p)
+		if !ok {
+			return
+		}
+		var err error
+		if uniqueName, err = handles.Check(r.Context(), handle.Ask{PersonID: p.User.ID.String(), Name: *body.Handle}); err != nil {
+			s.failHandle(w, err)
+			return
+		}
+		detail["handle"] = uniqueName
+	}
+	org, err := s.Store.CreateOrg(r.Context(), p.User.ID, name, store.OrgSlug(name), uniqueName, s.now())
 	if err != nil {
-		s.fail(w, err)
+		s.failHandle(w, err)
 		return
 	}
+	detail["slug"] = org.Slug
 	s.auditOK(r.Context(), p, store.AuditRow{
 		OrgID:  idPtr(org.ID),
 		Action: audit.ActionOrgCreate,
-		Detail: map[string]any{"slug": org.Slug},
+		Detail: detail,
 	})
 	writeOK(w, http.StatusCreated, org)
 }

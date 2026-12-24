@@ -1,6 +1,6 @@
 # Unique organization names, first come, first served (api-v1 v1.85, migration 0052)
 
-Rev 1, 2026-12-24. DD `DEF-20261224-local-code-the-kit-now-ships-org-forms-c-kbmy`, the organizations part. Tier 3: an API contract, a migration and a user-visible flow. No agent-protocol change. **Waits for Joe's approval; no code before it.** Background: the [plan](https://claude.ai/artifact/AeuHrMRjxz3QT2uWPV56xD).
+Rev 2, 2026-12-24. DD `DEF-20261224-local-code-the-kit-now-ships-org-forms-c-kbmy`, the organizations part. Tier 3: an API contract, a migration and a user-visible flow. No agent-protocol change. **Approved by Joe on 2026-12-24 17:38 UTC** ("Approve, keep both names"). Background: the [plan](https://claude.ai/artifact/AeuHrMRjxz3QT2uWPV56xD).
 
 Direction from Joe, 2026-12-24 11:27 UTC, given in the Product Kit project and sent here with their Allow: names are first come, first served, and "The unverified one can use that name, but if someone can verify it is Microsoft, then the previous one should be changing the name." Verification and its badge are designed in the kit (Product Kit `DEF-20261224-verified-badge-on-organizations-ksap`). This spec neither builds them nor waits for them; "Room for a name to be given up" says what it leaves open.
 
@@ -10,15 +10,15 @@ An organization has a free-text name of up to 80 characters that any number of o
 
 Expected: each organization can have one unique name, written like a GitHub login (`more-than-code`), under the kit's rules, set from the kit's name box.
 
-## Decision for Joe
+## Decision by Joe
 
-**Q1. Does the free-text name stay beside the unique one?** Recommended: **yes**, as GitHub does with a display name. The console goes on showing "More Than Code", Chinese names stay possible (the unique name takes only letters, digits and hyphens), and nobody has to do anything on release day.
+**Q1. Does the free-text name stay beside the unique one?** **Yes** (Joe, 2026-12-24), as GitHub does with a display name. The console goes on showing "More Than Code", Chinese names stay possible (the unique name takes only letters, digits and hyphens), and nobody has to do anything on release day.
 
 What it costs: the free-text name stays open to everyone, so an unverified organization can still *display* "Microsoft" after it has lost the name `microsoft`. Today only an organization's own members, the members of its projects and whoever runs the agent on its hosts see that text, and it is on no public page. The badge design must therefore put the badge beside the unique name, not beside the free text alone.
 
-If no: the unique name replaces the free text everywhere, each organization must pick one, and "More Than Code" becomes `more-than-code` in every menu. The spec then needs a second revision (a forced choice for existing organizations, and no Chinese names).
+Not chosen: the unique name replacing the free text everywhere, which would force every organization to pick one and rule out Chinese names.
 
-The rest of this spec assumes yes. In the text below, *name* is the free text and *unique name* is the new one, `handle` in the API.
+In the text below, *name* is the free text and *unique name* is the new one, `handle` in the API.
 
 ## Decisions
 

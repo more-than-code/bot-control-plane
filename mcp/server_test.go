@@ -481,7 +481,7 @@ func TestTools(t *testing.T) {
 	if _, ok := orgBody["user"]; ok || len(orgBody) != 2 || orgBody["enrol_server_url"] != "wss://api.example/agent/v1/ws" {
 		t.Fatalf("list_orgs returned more than orgs: %#v", orgBody)
 	}
-	if o := orgBody["orgs"].([]any)[0].(map[string]any); o["id"] != orgID || o["slug"] != "home-lab" || o["role"] != "owner" {
+	if o := orgBody["orgs"].([]any)[0].(map[string]any); o["id"] != orgID || o["slug"] != "home-lab" || o["handle"] != "home" || o["role"] != "owner" {
 		t.Fatalf("list_orgs org %#v", o)
 	}
 
@@ -1846,7 +1846,7 @@ func (f *fakeAPI) reply(r *http.Request) (int, string, string, any) {
 			"identities":       []any{map[string]any{"provider": "google", "email": "ada@example"}},
 			"agent_server_url": "wss://api.example/agent/v1/ws",
 			"orgs": []any{map[string]any{
-				"id": orgID, "name": "Home Lab", "slug": "home-lab", "role": "owner", "created_at": "2026-10-01T00:00:00Z",
+				"id": orgID, "name": "Home Lab", "slug": "home-lab", "handle": "home", "role": "owner", "created_at": "2026-10-01T00:00:00Z",
 			}},
 			"projects": []any{map[string]any{
 				"id": projectID, "name": "lab", "slug": "lab", "role": "owner", "created_at": "2026-10-01T00:00:00Z",
