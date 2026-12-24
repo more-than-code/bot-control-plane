@@ -109,7 +109,7 @@ test('type-to-confirm stays disabled until the text matches', () => {
 	}
 	// The confirm button's rule, and the same rule for Enter in the field (the form has no button to block it).
 	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
-	assert.match(action, /confirmDisabled=\{confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\}/);
+	assert.match(action, /confirmDisabled=\{submitting \|\| confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\}/);
 	const form = readFileSync(new URL('../src/lib/components/ConfirmForm.svelte', import.meta.url), 'utf8');
 	assert.match(form, /if \(submitting \|\| confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\) return cancel\(\);/);
 });
@@ -174,7 +174,9 @@ test('the confirm button is off while its post runs and can say so (DD 6201)', (
 	assert.match(source, /submitting = true;\s*onSubmitting\?\.\(true\)/);
 	assert.match(source, /finally \{\s*submitting = false;/);
 	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
-	assert.match(action, /\n\tbusy=\{submitting\}\n/);
+	assert.match(action, /confirmDisabled=\{submitting \|\| confirmSubmitDisabled\(/);
+	// `busy` would also lock Cancel and Escape, and a policy apply waits up to 80 s behind the dialog.
+	assert.doesNotMatch(action, /\tbusy[=\n]/);
 	assert.match(action, /confirmLabel=\{submitting && pendingLabel \? pendingLabel : confirmLabel\}/);
 	const policy = readFileSync(new URL('../src/routes/hosts/[id]/PolicyTab.svelte', import.meta.url), 'utf8');
 	assert.match(policy, /pendingLabel=\{t\('policy_applying'\)\}/);

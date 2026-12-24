@@ -149,7 +149,8 @@
 		{label}
 	</Button>
 {/if}
-<!-- `busy` holds the dialog while the form posts, so `onconfirm` only starts it. -->
+<!-- No `busy`: it would lock Cancel and Escape, and a post can take over a minute (a policy apply waits 80 s).
+     The person may close the dialog while it runs and see the page's own progress note. -->
 <Confirm
 	bind:open
 	title={confirmLabel}
@@ -157,8 +158,7 @@
 	confirmLabel={submitting && pendingLabel ? pendingLabel : confirmLabel}
 	cancelLabel={t('common_cancel')}
 	{destructive}
-	busy={submitting}
-	confirmDisabled={confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null)}
+	confirmDisabled={submitting || confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null)}
 	holdOutside
 	onconfirm={() => form?.requestSubmit()}
 	{onCloseAutoFocus}

@@ -29,7 +29,7 @@
 		typed?: string;
 		/** The form element: the dialog's confirm button submits it with `requestSubmit()`. */
 		form?: HTMLFormElement | null;
-		/** True while the post runs, so the dialog waits. */
+		/** True while the post runs: the dialog's confirm button is disabled, its Cancel is not. */
 		submitting?: boolean;
 		/** `form` is what was submitted, read before the reload changes the props. */
 		onSettled?: (resultType: string, form: FormData) => void | Promise<void>;
