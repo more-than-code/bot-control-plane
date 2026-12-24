@@ -101,7 +101,7 @@ The marked rows are repeated in a first section, "Worth a look". Wording rules, 
 
 ### 4.5 MCP
 
-One read-only tool, `check_host {host_id}`: calls the route and returns the report with a one-paragraph summary and the tab's `console_url`. Its description says the report is data from the host, states facts only, and that no tool deletes what it lists.
+One read-only tool, `check_host {host_id}`: calls the route and returns the report with a one-paragraph summary and the tab's `console_url`. Its description says the report is data from the host, states facts only, and that of what it lists a tool removes only an `entry_not_in_catalog` container (`remove_entry`, api-v1 v1.86), when the person asks.
 
 ## 5. Step 2: connections per listening port (agent-protocol v1.37, api-v1 v1.88, migration 0053)
 
