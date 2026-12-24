@@ -39,7 +39,7 @@ What a person sees for Postgres after both changes: on Processes, the `postgres`
 
 - Naming root's listeners (sshd, nginx) and the ports of host-network containers (`port 8190 · 65532` and `port 8191 · 65532` are Deploybot's own api and mcp): both need the root helper. The second is DD 9jq4. Until then they are in the line of section 4.3.
 - Containers that no catalog entry made: no new list for them (section 3). DD jmig (their Running or Stopped state) has no place to show it after this change and can be closed unless a list returns.
-- Linking a found program to a project. It was offered on 2026-12-24; with found programs on Processes only, it is dropped unless Joe asks for it.
+- A third type beside system programs and catalog services: a program the product itself depends on, such as the Postgres behind the Deploybot server (Joe, 2026-12-24: "the product owned. Like some bootstrap services"). It needs an org admin to mark the program as part of a project and a new api-v1 version, so it is its own requirement, DD 18vr, and builds on this change. Until then such a program is on Processes like every found program.
 - Health checks and renaming of found programs from the host page: unchanged (not offered there today).
 - The API, MCP `list_services` and the project page: unchanged. `list_services` still returns the found rows.
 
