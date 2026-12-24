@@ -98,6 +98,9 @@ func (p pointJSON) MarshalJSON() ([]byte, error) {
 	return []byte(fmt.Sprintf("[%s,%s]", ts, num)), nil
 }
 
+// processSampleMaxAge is how old the newest process sample may be.
+const processSampleMaxAge = 90 * time.Second
+
 func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	p, host, ok := s.fetchHost(w, r)
 	if !ok {
@@ -121,7 +124,7 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	if limit > 200 {
 		limit = 200
 	}
-	sampled, items, err := s.Store.LatestProcesses(r.Context(), host.ID, s.now().Add(-90*time.Second), sortKey, limit)
+	sampled, items, err := s.Store.LatestProcesses(r.Context(), host.ID, s.now().Add(-processSampleMaxAge), sortKey, limit)
 	if err != nil {
 		s.fail(w, err)
 		return

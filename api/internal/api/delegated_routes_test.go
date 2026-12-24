@@ -95,6 +95,7 @@ var delegatedDenyPatterns = []string{
 var delegatedAllowPatterns = []string{
 	"POST /v1/hosts/{id}/snapshot",
 	"POST /v1/hosts/{id}/docker-usage",
+	"POST /v1/hosts/{id}/check",
 	"POST /v1/services/{id}/probe",
 	"POST /v1/projects/{id}/catalog/{name}/logs",
 	"POST /v1/projects/{id}/catalog/{name}/status",

@@ -106,6 +106,9 @@ type Server struct {
 	// dockerUsageRuns holds the host ids with a Docker usage check in
 	// flight (api-v1 v1.59: one per host at a time).
 	dockerUsageRuns sync.Map
+	// hostCheckRuns holds the host ids with a host check in flight (api-v1
+	// v1.87: one per host at a time).
+	hostCheckRuns sync.Map
 	// registryLimits counts registry lookups per user (registry.LookupRule).
 	registryLimits lazyLimiter
 	// handleLimits counts the unique org names asked for per user
@@ -389,6 +392,8 @@ func contractRoutes() []route {
 		{"POST /v1/hosts/{id}/snapshot", false, (*Server).handleSnapshot, delegatedAllow},
 		// api-v1 v1.59 item 2: Docker usage, org owners and admins.
 		{"POST /v1/hosts/{id}/docker-usage", false, (*Server).handleDockerUsage, delegatedAllow},
+		// api-v1 v1.87: the report-only host check, org owners and admins.
+		{"POST /v1/hosts/{id}/check", false, (*Server).handleHostCheck, delegatedAllow},
 		{"POST /v1/services/{id}/probe", false, (*Server).handleProbe, delegatedAllow},
 		{"POST /v1/confirmations/{confirmation_id}", false, (*Server).handleConfirmation, delegatedAllow},
 		{"GET /v1/projects/{id}/audit", false, (*Server).handleAudit, delegatedAllow},

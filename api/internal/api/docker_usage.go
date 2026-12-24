@@ -11,6 +11,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // Docker usage on demand (api-v1 v1.59 item 2, spec
@@ -81,14 +82,11 @@ func (s *Server) handleDockerUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// One check per host at a time (spec §8): system/df can take seconds.
-	if _, running := s.dockerUsageRuns.LoadOrStore(host.ID, struct{}{}); running {
+	sum, started, err := s.dockerUsageOnce(r.Context(), host)
+	if !started {
 		answer(http.StatusConflict, "busy", msgDockerUsageBusy)
 		return
 	}
-	defer s.dockerUsageRuns.Delete(host.ID)
-	ctx, cancel := context.WithTimeout(r.Context(), s.dockerUsageWaitFor())
-	sum, err := s.Hub.DockerUsage(ctx, host)
-	cancel()
 	// The caller may have left during the wait: the audit row is still written.
 	after := context.WithoutCancel(r.Context())
 	if err != nil {
@@ -99,6 +97,20 @@ func (s *Server) handleDockerUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	record(after, audit.DecisionAllowed, "")
 	writeOK(w, http.StatusOK, dockerUsageView{DockerUsageSummary: sum, At: s.now().UTC().Format(time.RFC3339)})
+}
+
+// dockerUsageOnce asks the host for its Docker usage unless a check of that
+// host is already running (started false). The host check (api-v1 v1.87)
+// shares the guard, so the two never ask one host at the same time.
+func (s *Server) dockerUsageOnce(ctx context.Context, host store.Host) (sum agentws.DockerUsageSummary, started bool, err error) {
+	if _, running := s.dockerUsageRuns.LoadOrStore(host.ID, struct{}{}); running {
+		return agentws.DockerUsageSummary{}, false, nil
+	}
+	defer s.dockerUsageRuns.Delete(host.ID)
+	ctx, cancel := context.WithTimeout(ctx, s.dockerUsageWaitFor())
+	defer cancel()
+	sum, err = s.Hub.DockerUsage(ctx, host)
+	return sum, true, err
 }
 
 func (s *Server) dockerUsageWaitFor() time.Duration {
