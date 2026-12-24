@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Boxes from '@lucide/svelte/icons/boxes';
+	import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import FileCog from '@lucide/svelte/icons/file-cog';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
@@ -39,6 +40,7 @@
 		catalog: Library,
 		processes: Cpu,
 		services: Boxes,
+		check: ClipboardCheck,
 		files: FileCog,
 		policy: ShieldCheck,
 		members: Users,
