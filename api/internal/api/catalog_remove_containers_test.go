@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -28,6 +29,10 @@ type removeCast struct {
 }
 
 func newRemoveCast(t *testing.T) *removeCast {
+	return newRemoveCastPrograms(t, allowImages())
+}
+
+func newRemoveCastPrograms(t *testing.T, programs map[string]any) *removeCast {
 	t.Helper()
 	w := newWorld(t)
 	owner := w.user("owner@ex.com", "Owner")
@@ -39,7 +44,7 @@ func newRemoveCast(t *testing.T) *removeCast {
 	c.project = c.sc.project.ID.String()
 	c.host = c.sc.host.ID.String()
 	createImage(t, w, c.console, c.sc.project.ID, "web", `{"kind":"service","image":"nginx"}`)
-	conn := helloAgent(t, w, c.sc.host, c.sc.credPlain, c.sc.credID, allowImages(), nil)
+	conn := helloAgent(t, w, c.sc.host, c.sc.credPlain, c.sc.credID, programs, nil)
 	c.tasks = watchTasks(t, conn, func(msg map[string]any) map[string]any {
 		c.mu.Lock()
 		refuse := c.refuse
@@ -57,7 +62,11 @@ func newRemoveCast(t *testing.T) *removeCast {
 // or, after the delete, the same container as a discovered row.
 func (c *removeCast) report(t *testing.T, owned bool) {
 	t.Helper()
-	name := "proj-web"
+	c.reportNamed(t, "proj-web", owned)
+}
+
+func (c *removeCast) reportNamed(t *testing.T, name string, owned bool) {
+	t.Helper()
 	item := store.Discovered{Name: name, Kind: "container", ContainerName: &name}
 	if owned {
 		item.Owner = &store.DiscoveredOwner{Kind: "image", Project: "proj", Entry: "web"}
@@ -270,5 +279,124 @@ func TestRemoveContainersNeedDeployAccess(t *testing.T) {
 	}
 	if c.tasks.count() != 0 {
 		t.Fatalf("tasks %d", c.tasks.count())
+	}
+}
+
+func removePrevPrograms() map[string]any {
+	p := allowImages()
+	p["remove_prev"] = true
+	return p
+}
+
+const leftoverPrevPlan = "will stop and remove the previous copy of deleted entry web on pi4; its volumes are kept"
+
+// api-v1 v1.86 (DD 3zvq): a host that has only a deleted entry's previous
+// container can be cleared, by MCP and by a console session.
+func TestRemoveLeftoverPrevious(t *testing.T) {
+	c := newRemoveCastPrograms(t, removePrevPrograms())
+	leftover := "/v1/projects/" + c.project + "/hosts/" + c.host + "/services/web/remove"
+	c.reportNamed(t, "proj-web-prev", true)
+	status, env, _ := mustCall(t, c.w, c.tok, http.MethodPost, leftover, confirmBody("pv-0"))
+	if status != http.StatusConflict || env.Code != "conflict" {
+		t.Fatalf("entry exists %d %s", status, env.Code)
+	}
+	status, env, _ = mustCall(t, c.w, c.console, http.MethodDelete, catalogItem(c.sc.project.ID, "web"), "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+
+	// The row stays owned until the next report, then it is discovered.
+	for i, owned := range []bool{true, false} {
+		c.reportNamed(t, "proj-web-prev", owned)
+		key := "pv-" + string(rune('a'+i))
+		status, env, _ = mustCall(t, c.w, c.tok, http.MethodPost, leftover, confirmBody(key))
+		mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
+		id, plan, _ := healthPlanOf(t, env)
+		if plan != leftoverPrevPlan {
+			t.Fatalf("owned %v plan %q", owned, plan)
+		}
+		if owned {
+			continue
+		}
+		status, env = c.w.do(c.tok, http.MethodPost, "/v1/confirmations/"+id, confirmBody(key))
+		mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+		if len(removedHosts(t, env)) != 1 || c.tasks.count() != 1 {
+			t.Fatalf("confirm %#v tasks %d", env.Payload, c.tasks.count())
+		}
+	}
+	spec, _ := c.tasks.raw(0)["spec"].(map[string]any)
+	if spec["project"] != "proj" || spec["entry"] != "web" || len(spec) != 2 {
+		t.Fatalf("spec %#v", spec)
+	}
+	status, env, _ = mustCall(t, c.w, c.console, http.MethodPost, leftover, confirmBody("pv-c"))
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+
+	// Another project's previous container is not this one's.
+	c.reportNamed(t, "other-web-prev", false)
+	status, env, _ = mustCall(t, c.w, c.tok, http.MethodPost, leftover, confirmBody("pv-d"))
+	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "that host reports no Deploybot container of web in this project")
+
+	// The Host answer never carries the flag.
+	_, _, raw := mustCall(t, c.w, c.console, http.MethodGet, "/v1/hosts/"+c.host, "")
+	if strings.Contains(raw, "remove_prev") {
+		t.Fatalf("host answer shows remove_prev: %s", raw)
+	}
+}
+
+// An older agent would answer success and leave the container: refused at
+// the plan, and at the confirm of a plan made before a downgrade.
+func TestRemoveLeftoverPreviousOldAgent(t *testing.T) {
+	c := newRemoveCast(t)
+	leftover := "/v1/projects/" + c.project + "/hosts/" + c.host + "/services/web/remove"
+	c.reportNamed(t, "proj-web-prev", true)
+	status, env, _ := mustCall(t, c.w, c.console, http.MethodDelete, catalogItem(c.sc.project.ID, "web"), "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	for i, owned := range []bool{true, false} {
+		c.reportNamed(t, "proj-web-prev", owned)
+		for _, tok := range []string{c.tok, c.console} {
+			status, env, _ = mustCall(t, c.w, tok, http.MethodPost, leftover, confirmBody("old-"+string(rune('a'+i))))
+			mustHTTP(t, status, env, http.StatusConflict, "unsupported_agent", reasonNoRemovePrev)
+		}
+	}
+	setPrograms(t, c.w, c.sc.host.ID, &store.HostPrograms{Enabled: true, Images: true, Docker: true, RemovePrev: true})
+	status, env, _ = mustCall(t, c.w, c.tok, http.MethodPost, leftover, confirmBody("old-plan"))
+	mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
+	id, _, _ := healthPlanOf(t, env)
+	setPrograms(t, c.w, c.sc.host.ID, &store.HostPrograms{Enabled: true, Images: true, Docker: true})
+	status, env = c.w.do(c.tok, http.MethodPost, "/v1/confirmations/"+id, confirmBody("old-plan"))
+	mustHTTP(t, status, env, http.StatusConflict, "unsupported_agent", reasonNoRemovePrev)
+	if c.tasks.count() != 0 {
+		t.Fatalf("tasks %d", c.tasks.count())
+	}
+}
+
+// The plans name the previous copy only for an agent that removes it.
+func TestRemovePlansNamePreviousCopy(t *testing.T) {
+	for _, with := range []bool{true, false} {
+		programs, suffix, onHost := allowImages(), "", ""
+		if with {
+			programs = removePrevPrograms()
+			suffix = ", with the previous copy kept for rollback"
+			onHost = suffix + " on pi4"
+		}
+		c := newRemoveCastPrograms(t, programs)
+		c.report(t, true)
+		item := catalogItem(c.sc.project.ID, "web")
+		status, env, _ := mustCall(t, c.w, c.tok, http.MethodPost, item+"/remove", `{"host_id":"`+c.host+`","idempotency_key":"live-1"}`)
+		mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
+		if _, plan, _ := healthPlanOf(t, env); plan != "will remove web on pi4"+suffix {
+			t.Fatalf("live %q", plan)
+		}
+		status, env, _ = mustCall(t, c.w, c.tok, http.MethodDelete, item, `{"idempotency_key":"del-1","remove_containers":true}`)
+		mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
+		if _, plan, _ := healthPlanOf(t, env); plan != "will delete image entry web; its grants are removed; first its container is stopped and removed on pi4 (volumes are kept)"+onHost+"; if a host cannot remove it, the entry is not deleted" {
+			t.Fatalf("delete %q", plan)
+		}
+		status, env, _ = mustCall(t, c.w, c.console, http.MethodDelete, item, "")
+		mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+		c.report(t, false)
+		status, env, _ = mustCall(t, c.w, c.tok, http.MethodPost, "/v1/projects/"+c.project+"/hosts/"+c.host+"/services/web/remove", confirmBody("lo-1"))
+		mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
+		if _, plan, _ := healthPlanOf(t, env); plan != "will stop and remove the container of deleted entry web on pi4"+suffix+"; its volumes are kept" {
+			t.Fatalf("leftover %q", plan)
+		}
 	}
 }

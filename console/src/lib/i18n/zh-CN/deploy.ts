@@ -38,7 +38,7 @@ export default {
 	deploy_previous: '上一版本（相同镜像）',
 	deploy_previous_help: '恢复上一个容器及其当时的文件和设置。',
 	deploy_roll_back_to: '回滚到 {digest}',
-	deploy_remove_confirm: '要从 {host} 移除 {name} 吗？',
+	deploy_remove_confirm: '要从 {host} 移除 {name} 吗？如果主机的 bot-agent 是最新版本，为回滚保留的副本也会一并移除。',
 	deploy_finished: '{name} 已结束：{outcome}。',
 	deploy_still_running: '仍在主机上运行。历史记录会显示它，并在结束时更新。',
 	deploy_not_found: '找不到该次部署。',

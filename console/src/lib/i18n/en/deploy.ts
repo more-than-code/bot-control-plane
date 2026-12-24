@@ -37,7 +37,7 @@ export default {
 	deploy_previous: 'Previous version (same image)',
 	deploy_previous_help: 'Restores the previous container with its earlier files and settings.',
 	deploy_roll_back_to: 'Roll back to {digest}',
-	deploy_remove_confirm: 'Remove {name} from {host}?',
+	deploy_remove_confirm: "Remove {name} from {host}? The copy kept for rollback goes too, if the host's bot-agent is up to date.",
 	deploy_finished: '{name} finished: {outcome}.',
 	deploy_still_running: 'Still running on the host. History shows it and updates when it finishes.',
 	deploy_not_found: 'That deploy was not found.',

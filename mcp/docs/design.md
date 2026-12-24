@@ -93,7 +93,7 @@ Added 2026-10-15. Image deploy and rollback added with api-v1 v1.8. Every call s
 | `restart_entry` | same | POST `…/catalog/{entry}/restart` |
 | `deploy_entry` | `project_id`, `entry`, `host_id`, `idempotency_key`, `force?` | POST `…/catalog/{entry}/deploy` |
 | `rollback_entry` | `project_id`, `entry`, `host_id`, `digest`, `idempotency_key` | POST `…/catalog/{entry}/rollback` |
-| `remove_entry` | `project_id`, `entry`, `host_id`, `idempotency_key` | POST `…/catalog/{entry}/remove` (DD f76v: plan then confirm; the container is stopped and removed, volumes and the entry kept). When that answers `not_found` (the entry was deleted), POST `/v1/projects/{id}/hosts/{host_id}/services/{entry}/remove` with the same key removes the leftover container (api-v1 v1.79) |
+| `remove_entry` | `project_id`, `entry`, `host_id`, `idempotency_key` | POST `…/catalog/{entry}/remove` (DD f76v: plan then confirm; the container is stopped and removed, volumes and the entry kept). When that answers `not_found` (the entry was deleted), POST `/v1/projects/{id}/hosts/{host_id}/services/{entry}/remove` with the same key removes the leftover container (api-v1 v1.79), also when only its previous copy `<project>-<entry>-prev` is left (v1.86; `unsupported_agent` on an older bot-agent) |
 | `get_health_checks` | `service_id` | GET `/v1/services/{id}` |
 | `set_health_checks` | `service_id`, `checks`, `idempotency_key` | PUT `/v1/services/{id}/health-checks` |
 | `create_catalog_entry` | `project_id`, `name`, `spec`, `idempotency_key` | POST `/v1/projects/{id}/catalog` |

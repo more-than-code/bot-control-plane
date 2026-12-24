@@ -139,7 +139,7 @@ export default {
 	hsvc_remove: 'Remove container',
 	hsvc_remove_name: 'Remove {name}',
 	hsvc_removing: 'Removing…',
-	hsvc_remove_confirm: "Removes the container from {host}. The entry stays in {project}'s catalog. Volumes are kept.",
+	hsvc_remove_confirm: "Removes the container from {host}. The entry stays in {project}'s catalog. The copy kept for rollback goes too, if the host's bot-agent is up to date. Volumes are kept.",
 	hsvc_search: 'Search service, project, kind or port',
 	hsvc_none: 'No services seen on this host yet.',
 	hsvc_no_match: 'No services match this search or filter.',

@@ -135,7 +135,7 @@ export default {
 	hsvc_remove: '移除容器',
 	hsvc_remove_name: '移除 {name}',
 	hsvc_removing: '正在移除…',
-	hsvc_remove_confirm: '將從 {host} 移除該容器。項目仍保留在 {project} 的目錄中。磁碟區會保留。',
+	hsvc_remove_confirm: '將從 {host} 移除該容器。項目仍保留在 {project} 的目錄中。如果主機的 bot-agent 是最新版本，為還原保留的副本也會一併移除。磁碟區會保留。',
 	hsvc_search: '搜尋服務、專案、類型或連接埠',
 	hsvc_none: '還沒有在此主機上發現服務。',
 	hsvc_no_match: '沒有符合搜尋或篩選條件的服務。',

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Removing a container also removes the previous copy Deploybot keeps for rollback, so nothing of it stays on the host. `remove_entry` also clears a `<project>-<entry>-prev` copy that a deleted entry left behind: pass the entry's name. Needs the next bot-agent release on that host, in either order; a rollback after a remove pulls the older version from the registry.
 - An organization can have a unique name, such as `more-than-code`, first come, first served; `list_orgs` shows it as `handle`. Migration 0052: migrate, then the API.
 - Every MCP tool has a short title, such as "Deploy an entry", so AI clients can show it instead of the tool's name.
 - `request_env_value`, `request_file`, `connect_registry` and `propose_setup` now say that they change something (asking again replaces your earlier link), so a client can ask you before it calls them.

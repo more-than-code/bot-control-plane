@@ -154,7 +154,7 @@ describe('the Services tab actions follow my_actions', () => {
 	});
 
 	test('the Remove confirmation says what stays', () => {
-		assert.equal(removeContainerMessage(row()), "Removes the container from pi1. The entry stays in Lab's catalog. Volumes are kept.");
+		assert.equal(removeContainerMessage(row()), "Removes the container from pi1. The entry stays in Lab's catalog. The copy kept for rollback goes too, if the host's bot-agent is up to date. Volumes are kept.");
 	});
 });
 
