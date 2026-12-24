@@ -347,7 +347,7 @@ func TestHostFilesWhoMay(t *testing.T) {
 		}
 	}
 	// A host of another org under this org's path, and this host under another org's path.
-	other, err := c.w.mem.CreateOrg(context.Background(), c.owner.ID, "Other", "other", c.w.now)
+	other, err := c.w.mem.CreateOrg(context.Background(), c.owner.ID, "Other", "other", "", c.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

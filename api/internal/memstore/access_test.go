@@ -266,11 +266,11 @@ func TestOrgMembersAndReach(t *testing.T) {
 	admin := mustUser(t, mem, "adm@ex.com", at)
 	member := mustUser(t, mem, "mem@ex.com", at)
 	outside := mustUser(t, mem, "out@ex.com", at)
-	org, err := mem.CreateOrg(ctx, owner.ID, "More Than Code", "more-than-code", at)
+	org, err := mem.CreateOrg(ctx, owner.ID, "More Than Code", "more-than-code", "", at)
 	if err != nil || org.Role != "owner" || org.Slug != "more-than-code" {
 		t.Fatalf("org %+v %v", org, err)
 	}
-	if again, err := mem.CreateOrg(ctx, owner.ID, "Again", "more-than-code", at); err != nil || again.Slug != "more-than-code-2" {
+	if again, err := mem.CreateOrg(ctx, owner.ID, "Again", "more-than-code", "", at); err != nil || again.Slug != "more-than-code-2" {
 		t.Fatalf("slug suffix %+v %v", again, err)
 	}
 	p := mustProject(t, mem, org.ID, owner.ID, "App", "app", at)
