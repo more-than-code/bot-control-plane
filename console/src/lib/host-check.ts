@@ -142,7 +142,7 @@ export function checkItemNotes(item: HostCheckItem): HostCheckNote[] {
 	return item.notes.flatMap((note): HostCheckNote[] => {
 		switch (note) {
 			case 'entry_not_in_catalog':
-				return [{ label: t('hcheck_left_over'), text: t(item.name.endsWith('-prev') ? 'hcheck_left_over_prev' : 'hcheck_left_over_text', { entry }), look: true }];
+				return [{ label: t('hcheck_left_over'), text: t(item.name.endsWith(`-${entry}-prev`) ? 'hcheck_left_over_prev' : 'hcheck_left_over_text', { entry }), look: true }];
 			case 'new_listener':
 				return [{ label: t('hcheck_new'), text: t('hcheck_new_text'), look: true }];
 			case 'outside_catalog_stopped':

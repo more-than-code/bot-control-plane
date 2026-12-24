@@ -66,6 +66,7 @@ test('a row says what is known, and says so when it is not', () => {
 	assert.equal(checkItemFacts(image, REPORT.at), '63 MB');
 	assert.equal(checkItemNotes(leftover)[0].text, 'Deploybot created this container as a previous copy for the entry "console", which is not in the catalog.');
 	assert.equal(checkItemNotes({ ...leftover, name: 'shop-console' })[0].text, 'Deploybot created this container for the entry "console", which is not in the catalog.');
+	assert.equal(checkItemNotes({ ...leftover, name: 'shop-web-prev', entry: 'web-prev' })[0].text, 'Deploybot created this container for the entry "web-prev", which is not in the catalog.');
 	assert.deepEqual(checkItemNotes(prev), [{ label: 'Kept for rollback', text: 'The previous copy of "api".', look: false }]);
 	assert.match(checkDockerMissing('agent_too_old'), /bot-agent is too old/);
 	assert.match(checkDockerMissing('bad_gateway'), /could not be read/);

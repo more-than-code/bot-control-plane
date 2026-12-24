@@ -127,6 +127,28 @@ func TestHostCheckWho(t *testing.T) {
 	mustHTTP(t, code, env, http.StatusOK, "ok", "ok")
 }
 
+// TestHostCheckLeavesOutEdge: the edge is Deploybot's own container, reported
+// without a project (owner kind edge), so it is never a stray, whether it runs
+// or not and whichever source names it.
+func TestHostCheckLeavesOutEdge(t *testing.T) {
+	for _, state := range []string{"running", "exited"} {
+		for _, reported := range []bool{true, false} {
+			fx := newAccessFixture(t)
+			dockerAgent(t, fx, "0.2.17", checkDockerReply([]any{}, []any{dockerContainer(edgeContainer, state), dockerContainer("redis", "exited")}))
+			names := []string{"redis"}
+			if reported {
+				names = append(names, edgeContainer)
+			}
+			reportContainers(t, fx, names...)
+			r := runCheck(t, fx)
+			checkItem(t, r, "redis")
+			if len(r.Items) != 1 {
+				t.Errorf("edge %s, reported %v: %+v", state, reported, r.Items)
+			}
+		}
+	}
+}
+
 // TestHostCheckContainers covers the container rules of spec 4.2 and 4.3.
 func TestHostCheckContainers(t *testing.T) {
 	fx := newAccessFixture(t)

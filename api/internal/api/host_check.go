@@ -167,8 +167,9 @@ func (s *Server) hostCheck(ctx context.Context, userID uuid.UUID, host store.Hos
 		}
 	}
 	for _, svc := range services {
-		// Gone rows are records, not things on the host.
-		if svc.Source != "discovered" || svc.GoneAt != nil {
+		// Gone rows are records, not things on the host, and the edge is
+		// Deploybot's own container.
+		if svc.Source != "discovered" || svc.GoneAt != nil || isEdgeService(svc) {
 			continue
 		}
 		if svc.Kind == "container" {
@@ -296,7 +297,7 @@ func (c *hostCheckBuilder) dockerLeftovers(sum agentws.DockerUsageSummary) {
 		c.add(hostCheckItem{Section: checkDocker, Kind: "image", Name: name, Size: im.Size})
 	}
 	for _, ct := range sum.Containers {
-		if ct.Name == "" || c.listed[ct.Name] || containerRunState(ct.State) != "stopped" {
+		if ct.Name == "" || ct.Name == edgeContainer || c.listed[ct.Name] || containerRunState(ct.State) != "stopped" {
 			continue
 		}
 		stopped := "stopped"

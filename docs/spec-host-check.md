@@ -72,7 +72,7 @@ At most 500 items; strings at most 200 characters; names and refs are text from 
 | Programs Deploybot did not deploy | Each found program or port that the latest report still holds: name, ports, user, first seen, and age, CPU and memory when its process is in the sample, else "Age and resources not known". | service rows, process sample |
 | Docker leftovers | The count and size of images no container uses, and those among Docker usage's ten largest; stopped containers among its ten largest, each marked "Kept for rollback" (a `-prev` of an existing service entry), "Job" (a job entry's container, stopped is normal) or unmarked. | Docker usage, catalog |
 
-Rows that are gone (`gone_at` set) are not listed: they are records, not things on the host.
+Rows that are gone (`gone_at` set) are not listed: they are records, not things on the host. Deploybot's own edge container (`deploybot-edge`) is not listed either, running or stopped: it has no catalog entry, but Deploybot runs it and the host's page shows it under Edge.
 
 ### 4.3 "Worth a look"
 
