@@ -36,7 +36,7 @@ import NetworksCard from '../src/routes/projects/[id]/NetworksCard.svelte';
 import ReadinessView from '../src/routes/projects/[id]/ReadinessView.svelte';
 import PrivateKeys from '../src/routes/projects/[id]/PrivateKeys.svelte';
 import SettingsSection from '../src/routes/projects/[id]/SettingsSection.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // spec-agent-usability-1 rev 3 (G, H, F2 and the extras), api-v1 v1.33 items 4–8: console only.
@@ -236,10 +236,10 @@ describe('G: private sets, used_by, env_pairs', () => {
 		assert.equal(request?.set, '@serve');
 		assert.equal(parseFillRequest(fill('@Bad'), ID), null);
 		assert.equal(parseFillRequest(fill('@'), ID), null);
-		const html = render(FillPage, { props: { data: { view: 'form', request, message: null }, form: null } as never }).body;
+		const html = render(FillPage, { props: { data: { ...SHELL, view: 'form', request, message: null }, form: null } as never }).body;
 		assert.match(html, /<dt[^>]*>Entry<\/dt>\s*<dd[^>]*data-fill-subject[^>]*>serve<\/dd>/);
 		assert.equal(html.includes('>Env set<'), false);
-		const shared = render(FillPage, { props: { data: { view: 'form', request: parseFillRequest(fill('services'), ID), message: null }, form: null } as never }).body;
+		const shared = render(FillPage, { props: { data: { ...SHELL, view: 'form', request: parseFillRequest(fill('services'), ID), message: null }, form: null } as never }).body;
 		assert.match(shared, /<dt[^>]*>Env set<\/dt>\s*<dd[^>]*data-fill-subject[^>]*>services<\/dd>/);
 	});
 
@@ -501,7 +501,7 @@ describe('rotation and entry on the value fill page (v1.33 items 3 and 6)', () =
 		created_at: '2026-11-16T10:00:00Z',
 		reason: ''
 	};
-	const page = (request: unknown) => render(FillPage, { props: { data: { view: 'form', request, message: null }, form: null } as never }).body;
+	const page = (request: unknown) => render(FillPage, { props: { data: { ...SHELL, view: 'form', request, message: null }, form: null } as never }).body;
 
 	test('replace and entry parse tolerantly', () => {
 		const old = parseFillRequest(base, ID);

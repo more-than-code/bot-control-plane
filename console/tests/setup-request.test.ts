@@ -6,7 +6,7 @@ import { isSetupRequestId, parseSetupRequest, setupView, stepResult, stepSentenc
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 
 // api-v1 v1.76, docs/spec-setup-requests.md.
 
@@ -77,7 +77,7 @@ function data<T>(value: T): Exclude<T, void | undefined | null> {
 }
 
 function htmlOf(loaded: unknown, form: unknown = null): string {
-	return render(SetupPage, { props: { data: loaded, form } as never }).body;
+	return render(SetupPage, { props: { data: { ...SHELL, ...(loaded as object) }, form } as never }).body;
 }
 
 function approveForm(html: string): string {

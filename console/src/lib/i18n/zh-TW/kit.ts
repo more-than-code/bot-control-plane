@@ -5,8 +5,14 @@ import type { KitMessages } from '@more-than-code/product-kit-web/i18n';
  * Chinese only; every other language's is kept here (Joe, 2026-12-22). The kit guard reports one the kit adds.
  */
 export default {
+	about_column: '關於「{column}」',
+	about_columns: '各欄說明',
 	account: '帳號',
 	allow: '允許',
+	approval_affects: '會影響誰',
+	approval_as: '你的核准身分',
+	approval_for: '核准對象',
+	approval_not_for: '與 {name} 或任何其他組織無關。',
 	approve: '核准',
 	approve_unverified_hint: '此應用程式的名稱由它自行填寫，未經查核。只有當這項變更是你要求它做的，才核准。',
 	breadcrumb: '目前位置',
@@ -83,6 +89,7 @@ export default {
 	needs_action_prefix: '需要處理：',
 	next_page: '下一頁',
 	no_release_notes: '尚無更新說明。',
+	note_optional: '備註（選填）',
 	nothing_new: '沒有新通知。',
 	notifications: '通知',
 	notifications_unread: '通知，{unread} 則未讀',
@@ -109,6 +116,7 @@ export default {
 	org_unnamed: '尚無名稱',
 	pages: '頁面',
 	previous_page: '上一頁',
+	project: '專案',
 	range: '第 {from}–{to} 項，共 {count} 項',
 	range_empty: '共 0 項',
 	resize_drawer: '調整側邊面板寬度',

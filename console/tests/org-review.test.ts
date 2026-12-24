@@ -355,7 +355,7 @@ describe('rendered visibility (item 30)', () => {
 		setPageUrl(`http://console.example/orgs/${ORG.id}`);
 		setRouteId('/orgs/[id]');
 		const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
-		const user = { id: USER.id, name: USER.name, avatarUrl: null };
+		const user = { id: USER.id, name: USER.name, email: USER.email, avatarUrl: null };
 		const html = render(RootLayout, {
 			props: {
 				children,

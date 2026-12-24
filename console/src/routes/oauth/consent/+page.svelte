@@ -5,6 +5,8 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { messageText, t, textParts } from '$lib/i18n';
+	import { appWho } from '$lib/approval-who';
+	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import { actionUrl } from '$lib/url';
 
 	let { data, form } = $props();
@@ -37,7 +39,7 @@
 			title={t('grant_title')}
 			unverified={!data.request.client.verified}
 			returnsTo={data.request.redirect_host}
-			actsAs={data.user?.name}
+			who={appWho(data, data.request.client.name)}
 			error={message ?? undefined}
 			bind:busy
 			allowAction={approveAction}
@@ -53,4 +55,5 @@
 	{:else}
 		<ConsentUnavailable title={t('grant_unavailable')} message={message ?? ''} homeHref="/projects" homeLabel={t('back_to_projects')} />
 	{/if}
+	<ApproveLinks user={data.user} home={data.request !== null} />
 </PageBody>
