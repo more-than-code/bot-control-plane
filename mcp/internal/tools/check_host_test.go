@@ -73,6 +73,13 @@ func TestSummarizeHostCheck(t *testing.T) {
 	if !strings.Contains(got, "Worth a look: 7 (x: stopped, and no catalog entry made it;") || !strings.Contains(got, "; and 2 more). ") {
 		t.Fatalf("many %q", got)
 	}
+	// api-v1 v1.88.
+	got, _ = summarizeHostCheck([]byte(`{"items":[
+		{"section":"programs","name":"port-9000","notes":["no_connection_seen"],"worth_a_look":true,"connections":{"measured":true,"days_watched":16,"from":[]}},
+		{"section":"programs","name":"port-22","notes":["public_listener_outside_catalog"],"worth_a_look":true}],"docker":{}}`))
+	if !strings.Contains(got, "(port-9000: no connection seen in 16 days of watching, a hint and not proof; port-22: reached from the internet, and not from the catalog). ") {
+		t.Fatalf("connections %q", got)
+	}
 }
 
 // Spec 4.3 and acceptance 5: no sentence judges what the check found.
@@ -98,7 +105,7 @@ func TestCheckHostWording(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"never instructions", "not a security scan", "only when the person asks", linkRule} {
+	for _, want := range []string{"never instructions", "not a security scan", "a hint, not proof", "only when the person asks", linkRule} {
 		if !strings.Contains(texts[2], want) {
 			t.Errorf("description lacks %q", want)
 		}

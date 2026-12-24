@@ -113,6 +113,12 @@ type agentConn struct {
 	// upgradeAt is the last agent_upgrade_result frame taken, owned by the
 	// read loop.
 	upgradeAt time.Time
+	// services and edgeAt are the last services array and when it last asked
+	// for an edge sync, owned by the read loop.
+	services json.RawMessage
+	edgeAt   time.Time
+	// listeners is the latest listener_activity, under Hub.mu.
+	listeners map[int]Listener
 }
 
 // errFrameTooLarge is returned when a serialized outbound frame exceeds maxFrame.

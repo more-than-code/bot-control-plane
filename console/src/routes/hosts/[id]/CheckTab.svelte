@@ -8,7 +8,7 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { checkDockerMissing, checkItemFacts, checkItemKind, checkItemName, checkItemNotes, type HostCheck, type HostCheckItem } from '$lib/host-check';
+	import { checkDockerMissing, checkItemConnections, checkItemFacts, checkItemKind, checkItemName, checkItemNotes, type HostCheck, type HostCheckItem } from '$lib/host-check';
 	import { formatDecimalBytes } from '$lib/format';
 	import { tableUrl, type TableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
@@ -58,7 +58,8 @@
 				<span class="block min-w-0 font-medium [overflow-wrap:anywhere] whitespace-normal">{checkItemName(row)}</span>
 				<span class="text-muted-foreground block text-xs font-normal whitespace-normal">{checkItemKind(row)}</span>
 			{:else if column.key === 'known'}
-				<span class="text-muted-foreground whitespace-normal">{kept ? checkItemFacts(row, kept.at) : ''}</span>
+				<span class="text-muted-foreground block whitespace-normal">{kept ? checkItemFacts(row, kept.at) : ''}</span>
+				<span class="text-muted-foreground block whitespace-normal empty:hidden">{kept ? checkItemConnections(row, kept.at) : ''}</span>
 			{:else}
 				{@const notes = checkItemNotes(row)}
 				{#each notes as note (note.label)}

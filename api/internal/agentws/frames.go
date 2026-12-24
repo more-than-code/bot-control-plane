@@ -25,6 +25,8 @@ type frame struct {
 	CredentialID     string          `json:"credential_id"`
 	Services         json.RawMessage `json:"services"`
 	ServicesComplete json.RawMessage `json:"services_complete"`
+	// ListenerActivity is on a services frame (agent-protocol v1.37).
+	ListenerActivity json.RawMessage `json:"listener_activity"`
 	Programs         json.RawMessage `json:"programs"`
 	BatchID          string          `json:"batch_id"`
 	Samples          json.RawMessage `json:"samples"`

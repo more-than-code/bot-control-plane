@@ -287,8 +287,14 @@ func (h *Hub) dispatch(ac *agentConn, f frame) error {
 		return h.onPing(ac)
 	case "services":
 		h.upsertServices(ac, f.Services, true)
-		// A deploy, stop or removal changes which routes a host serves.
-		h.notifyEdge(ac.hostID, false)
+		h.listenerActivity(ac, f.ListenerActivity)
+		// A deploy, stop or removal changes which routes a host serves. An
+		// agent from v1.37 on reports every minute: an unchanged set still
+		// asks only every 5 minutes, so a failing edge is not tried more.
+		if now := h.now(); !bytes.Equal(ac.services, f.Services) || now.Sub(ac.edgeAt) >= edgeAskEvery {
+			ac.services, ac.edgeAt = f.Services, now
+			h.notifyEdge(ac.hostID, false)
+		}
 		return nil
 	case "metrics":
 		return h.onMetrics(ac, f)

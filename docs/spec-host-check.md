@@ -1,6 +1,6 @@
 # Spec: a host check that reports what is left over or worth a look, then cleans up
 
-Rev 3, 2026-12-24 (5.2, how a published container port is recognised, after a measurement; waiting for Joe. Rev 2: section 12). DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: approved by Joe on 2026-12-24 ("Approve as written", decision card), with the recommendations of section 8.** Each step is built in its own pull requests.
+Rev 3, 2026-12-24 (5.2, how a published container port is recognised, after a measurement; approved by Joe on 2026-12-24, "Approve the correction", decision card. Rev 2: section 12). DD owbr (`DEF-20261224-host-check-report-what-looks-unused-or-o-owbr`). Tier 3: a user-visible flow, api-v1, the agent protocol, a migration and the root helper. **Status: approved by Joe on 2026-12-24 ("Approve as written", decision card), with the recommendations of section 8.** Each step is built in its own pull requests.
 
 Joe asked on 2026-12-24, by voice, looking at `us1-portkey-io`: "propose me a way to delete", then for a check the user runs "to diagnose the system", to list the running services and what "might be suspicious" or "is no one to use. No traffic, no callers", with "the process age, … resource used", and asked how traffic "is defined and tracked". On where it shows: "I guess it should be in the host since it's host related." He chose "Check first, then traffic, then delete" on a decision card.
 
@@ -142,7 +142,15 @@ The line, by rule:
 - None seen on any of this port's watched days in the last 30, with at least 14 such days: "No connection seen in 16 days of watching (since 8 Dec). A hint, not proof." The number is the days actually watched; it reads 30 only when all 30 were. This row is marked worth a look (`no_connection_seen`).
 - One more mark, `public_listener_outside_catalog`: a program Deploybot did not deploy that listens on all addresses and had a connection from the internet: "Reached from the internet, and not from the catalog." It says what was seen; it does not say the port is open in a firewall.
 
-A host whose agent is older than this step shows "Connections not measured: upgrade bot-agent".
+A host whose agent is older than this step shows "Connections not measured: upgrade bot-agent". A container's row reads "container network" on any agent, since an upgrade would not change it.
+
+As built (v1.88):
+
+- The answer carries `measured` in both shapes, and a third reason, `not_reported`: the agent has not reported since it connected (under a minute), or its latest report does not hold the port. The page says "Connections not measured".
+- A row with several ports reads as its least watched one: the latest `watched_since` and the fewest `days_watched`; `from` and `last_seen_on` cover all of them. One port that is not measured makes the row not measured, so a doubt never reads as "none seen".
+- Days are UTC days. The last 30 are the 30 days before today, and today: a connection today counts at once, today counts as watched once it has its 1,152 looks, and `days_watched` never exceeds 30.
+- `last_seen_on` looks at all 90 kept days, `from` at the last 30. The page's "since" date is never earlier than those 30 days.
+- `listens_on` comes from the agent's latest report and is not stored.
 
 ## 6. Step 3: delete what is ticked (agent-protocol v1.38, api-v1 v1.89)
 

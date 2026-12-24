@@ -19,7 +19,7 @@ import (
 // The host check (api-v1 v1.87, docs/spec-host-check.md section 4): one
 // report of what is on a host outside the catalog, what Docker holds that
 // no container uses, and which facts deserve a look. It only reads, and
-// nothing is stored.
+// nothing is stored. The connections of a port are in host_check_watch.go.
 
 const (
 	hostCheckMaxItems  = 500
@@ -35,12 +35,14 @@ const (
 	checkDocker   = "docker"
 )
 
-// Notes. The first three mark a row worth a look (spec 4.3); the other two
-// say why a stopped container is expected (spec 4.2).
+// Notes. The first five mark a row worth a look (spec 4.3 and 5.3); the other
+// two say why a stopped container is expected (spec 4.2).
 const (
 	noteNotInCatalog   = "entry_not_in_catalog"
 	noteNewListener    = "new_listener"
 	noteOutsideStopped = "outside_catalog_stopped"
+	noteNoConnection   = "no_connection_seen"
+	notePublicListener = "public_listener_outside_catalog"
 	noteKeptRollback   = "kept_for_rollback"
 	noteJob            = "job"
 )
@@ -70,6 +72,10 @@ type hostCheckItem struct {
 	Notes       []string        `json:"notes"`
 	WorthALook  bool            `json:"worth_a_look"`
 	Entry       *hostCheckEntry `json:"entry"`
+	// ListensOn and Connections (api-v1 v1.88) are null for a row without a
+	// port; ListensOn also when the agent did not say.
+	ListensOn   *string               `json:"listens_on"`
+	Connections *hostCheckConnections `json:"connections"`
 }
 
 type hostCheckDocker struct {
@@ -160,7 +166,11 @@ func (s *Server) hostCheck(ctx context.Context, userID uuid.UUID, host store.Hos
 	if err != nil {
 		return hostCheckView{}, err
 	}
-	c := hostCheckBuilder{now: now, names: names, states: map[string]string{}, listed: map[string]bool{}, usage: processUsage(processes)}
+	watch, err := s.portWatch(ctx, host, now)
+	if err != nil {
+		return hostCheckView{}, err
+	}
+	c := hostCheckBuilder{now: now, names: names, watch: watch, states: map[string]string{}, listed: map[string]bool{}, usage: processUsage(processes)}
 	if docker != nil {
 		for _, ct := range docker.Containers {
 			c.states[ct.Name] = containerRunState(ct.State)
@@ -214,6 +224,7 @@ func (s *Server) hostCheckDockerUsage(ctx context.Context, host store.Host) (*ag
 type hostCheckBuilder struct {
 	now    time.Time
 	names  *containerNames
+	watch  portWatch
 	states map[string]string
 	usage  map[uuid.UUID]serviceUsage
 	// listed holds the containers already in the report, so Docker's list
@@ -235,7 +246,8 @@ func (c *hostCheckBuilder) add(it hostCheckItem) {
 		it.Notes = []string{}
 	}
 	for _, n := range it.Notes {
-		if n == noteNotInCatalog || n == noteNewListener || n == noteOutsideStopped {
+		switch n {
+		case noteNotInCatalog, noteNewListener, noteOutsideStopped, noteNoConnection, notePublicListener:
 			it.WorthALook = true
 		}
 	}
@@ -261,6 +273,7 @@ func (c *hostCheckBuilder) outsideContainer(svc store.Service) {
 	case it.Entry == nil && it.State != nil && *it.State == "stopped":
 		it.Notes = append(it.Notes, noteOutsideStopped)
 	}
+	it.ListensOn, it.Connections, _ = c.watch.of("container", svc.Ports)
 	c.add(it)
 }
 
@@ -280,6 +293,9 @@ func (c *hostCheckBuilder) program(svc store.Service) {
 	if c.now.Sub(first) < hostCheckNewFor {
 		it.Notes = append(it.Notes, noteNewListener)
 	}
+	var notes []string
+	it.ListensOn, it.Connections, notes = c.watch.of(it.Kind, svc.Ports)
+	it.Notes = append(it.Notes, notes...)
 	c.add(it)
 }
 
