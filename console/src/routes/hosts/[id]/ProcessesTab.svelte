@@ -8,7 +8,8 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { ProcessSample } from '$lib/api-types';
 	import { formatBytes, formatPercent } from '$lib/format';
-	import { hasProcessSample, processColumns, processServiceText, type ProcessSort, type ServiceLink } from '$lib/host-view';
+	import { hasProcessSample, processColumns, processServiceText, type ProcessSort, type ServiceLink, type UnnamedPort } from '$lib/host-view';
+	import { processPorts, unnamedPortsText } from '$lib/process-ports';
 	import { tableUrl } from '$lib/table-url';
 	import { CELL_LINK } from '$lib/table-cells';
 
@@ -16,18 +17,22 @@
 		sort,
 		processes,
 		message,
-		serviceLinks
+		serviceLinks,
+		unnamedPorts = []
 	}: {
 		sort: ProcessSort;
 		processes: ProcessSample | null;
 		message: string | null;
 		serviceLinks: Record<string, ServiceLink>;
+		/** Ports in use by a program the agent cannot name: they have no process row to sit on. */
+		unnamedPorts?: UnnamedPort[];
 	} = $props();
 
 	const sample = $derived(hasProcessSample(processes) ? processes : null);
-	const columns = $derived(processColumns(serviceLinks));
 	const table = tableUrl('processes');
 	const all = $derived(sample?.items ?? []);
+	const ports = $derived(processPorts(all, serviceLinks));
+	const columns = $derived(processColumns(serviceLinks, ports));
 	const shown = $derived(searchRows(all, columns, table.values.q));
 
 	function count(value: number | null): string {
@@ -88,6 +93,8 @@
 					{row.process_name || t('common_na')}
 				{:else if column.key === 'service'}
 					{@render serviceCell(row)}
+				{:else if column.key === 'ports'}
+					<span class="font-mono text-xs">{ports.get(row.pid) ?? ''}</span>
 				{:else if column.key === 'user'}
 					{row.user || t('common_na')}
 				{:else if column.key === 'command'}
@@ -106,4 +113,7 @@
 			{/snippet}
 		</DataTable>
 	{/if}
+{/if}
+{#if unnamedPorts.length > 0}
+	<p class="text-muted-foreground mt-3 text-sm break-words" data-unnamed-ports>{t('proc_unnamed_ports', { ports: unnamedPortsText(unnamedPorts) })}</p>
 {/if}

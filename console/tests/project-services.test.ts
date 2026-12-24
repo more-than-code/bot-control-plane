@@ -674,9 +674,9 @@ describe('project services', { concurrency: false }, () => {
 			member.data.serviceLinks[SERVICE_ID]?.href,
 			`/projects/${PROJECT.id}?tab=catalog&catalog.host=${HOST_ID}&catalog.q=api`
 		);
-		// A discovered service has no row on that tab, so it links to this host's Services tab.
+		// A program Deploybot did not deploy is on neither Services tab, so its name is not a link.
 		assert.equal(member.data.serviceLinks[DISCOVERED_ID]?.label, 'nginx');
-		assert.equal(member.data.serviceLinks[DISCOVERED_ID]?.href, '?tab=services&services.q=nginx');
+		assert.equal(member.data.serviceLinks[DISCOVERED_ID]?.href, null);
 		assert.equal(member.data.message, null);
 
 		const stranger = await loadProcesses([OTHER]);
@@ -1032,7 +1032,7 @@ test('a process row links for a member and stays plain text otherwise', () => {
 				sort: 'cpu',
 				processes: sample,
 				message: null,
-				serviceLinks: { [SERVICE_ID]: { label: 'API', href } }
+				serviceLinks: { [SERVICE_ID]: { label: 'API', href, ports: [] } }
 			}
 		}).body
 	);
@@ -1055,7 +1055,7 @@ test('a process row links for a member and stays plain text otherwise', () => {
 				sort: 'cpu',
 				processes: { ...sample, items: [sample.items[0]] },
 				message: null,
-				serviceLinks: { [SERVICE_ID]: { label: 'API', href: null } }
+				serviceLinks: { [SERVICE_ID]: { label: 'API', href: null, ports: [] } }
 			}
 		}).body
 	);
