@@ -76,6 +76,10 @@ type HostPrograms struct {
 	// v1.29, api-v1 v1.68): the agent sends auto_action lines once the
 	// config enables them.
 	AutoActionLines bool `json:"auto_action_lines,omitempty"`
+	// RemovePrev is hello.programs.remove_prev (agent-protocol v1.35, api-v1
+	// v1.86); absent = false. The agent's image_remove also removes the
+	// entry's kept previous container. The API never puts it on a Host answer.
+	RemovePrev bool `json:"remove_prev,omitempty"`
 	// ConsolePolicy is hello.programs.console_policy (agent-protocol v1.22
 	// item 1, api-v1 v1.51); absent = false. The host's root lets org owners
 	// and admins change edge, images and projects from the console.

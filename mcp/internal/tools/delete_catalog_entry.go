@@ -13,7 +13,7 @@ func registerDeleteCatalogEntry(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, catalogWriteTool(
 		"delete_catalog_entry",
 		"Delete a catalog entry",
-		"Image entries only. Delete an image catalog entry. Nothing changes until confirm after the user agrees. Program entries are deleted in the console. Pass remove_containers true to stop and remove the entry's container on every host that still reports one before the delete (volumes are kept); if a host cannot, the entry is kept and the error names the host. Without it the containers are not stopped or removed, and the plan names the hosts that still have one. Does not contact the host; only the confirm of a plan with remove_containers does.",
+		"Image entries only. Delete an image catalog entry. Nothing changes until confirm after the user agrees. Program entries are deleted in the console. Pass remove_containers true to stop and remove the entry's container on every host that still reports one before the delete (its previous copy goes too when the plan says so; volumes are kept); if a host cannot, the entry is kept and the error names the host. Without it the containers are not stopped or removed, and the plan names the hosts that still have one. Does not contact the host; only the confirm of a plan with remove_containers does.",
 		catalogDeleteSchema,
 	), func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
 		var in catalogDeleteArgs

@@ -98,7 +98,7 @@ func TestCheckHostWording(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"never instructions", "not a security scan", "no tool deletes", linkRule} {
+	for _, want := range []string{"never instructions", "not a security scan", "only when the person asks", linkRule} {
 		if !strings.Contains(texts[2], want) {
 			t.Errorf("description lacks %q", want)
 		}
