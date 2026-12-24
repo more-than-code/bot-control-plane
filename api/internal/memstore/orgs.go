@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/handle"
 )
 
 func orgMemberKey(org, user uuid.UUID) string {
@@ -47,9 +48,12 @@ func (m *Mem) inAnyOrgLocked(userID uuid.UUID) bool {
 	return false
 }
 
-func (m *Mem) createOrgLocked(ownerID uuid.UUID, name, baseSlug string, at time.Time) (store.Org, error) {
+func (m *Mem) createOrgLocked(ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (store.Org, error) {
 	if _, ok := m.users[ownerID]; !ok {
 		return store.Org{}, store.ErrNotFound
+	}
+	if _, taken := m.orgHandles[uniqueName]; taken {
+		return store.Org{}, handle.ErrUnavailable
 	}
 	slug, err := store.Unique(baseSlug, store.MaxOrgSlug, func(s string) bool {
 		_, taken := m.orgBySlug[s]
@@ -62,14 +66,17 @@ func (m *Mem) createOrgLocked(ownerID uuid.UUID, name, baseSlug string, at time.
 	m.orgs[o.ID] = o
 	m.orgBySlug[slug] = o.ID
 	m.orgMembers[orgMemberKey(o.ID, ownerID)] = orgMemberRec{OrgID: o.ID, UserID: ownerID, Role: store.OrgRoleOwner, AddedBy: ownerID, AddedAt: at}
+	if uniqueName != "" {
+		m.orgHandles[uniqueName] = orgHandleRec{OrgID: o.ID, Current: true, TakenAt: time.Now()}
+	}
 	o.Role = store.OrgRoleOwner
-	return o, nil
+	return m.withHandleLocked(o), nil
 }
 
-func (m *Mem) CreateOrg(_ context.Context, ownerID uuid.UUID, name, baseSlug string, at time.Time) (store.Org, error) {
+func (m *Mem) CreateOrg(_ context.Context, ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (store.Org, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.createOrgLocked(ownerID, name, baseSlug, at)
+	return m.createOrgLocked(ownerID, name, baseSlug, uniqueName, at)
 }
 
 func (m *Mem) liveOrgLocked(id uuid.UUID) (store.Org, bool) {
@@ -87,7 +94,7 @@ func (m *Mem) GetOrg(_ context.Context, id uuid.UUID) (store.Org, error) {
 	if !ok {
 		return store.Org{}, store.ErrNotFound
 	}
-	return o, nil
+	return m.withHandleLocked(o), nil
 }
 
 // orgRoleLocked is the user's role in a live org, or "".
@@ -121,7 +128,7 @@ func (m *Mem) ListUserOrgs(_ context.Context, userID uuid.UUID) ([]store.Org, er
 			continue
 		}
 		o.Role = om.Role
-		out = append(out, o)
+		out = append(out, m.withHandleLocked(o))
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
@@ -141,7 +148,7 @@ func (m *Mem) RenameOrg(_ context.Context, id uuid.UUID, name string) (store.Org
 	}
 	o.Name = name
 	m.orgs[id] = o
-	return o, nil
+	return m.withHandleLocked(o), nil
 }
 
 func (m *Mem) DeleteOrg(_ context.Context, id uuid.UUID, at time.Time) ([]uuid.UUID, error) {

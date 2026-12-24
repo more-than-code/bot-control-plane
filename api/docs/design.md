@@ -431,3 +431,12 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 - **Routes.** `internal/api/account_http.go`, on the console host only, under the console write check. The answer never says whether an address has an account; the lookup and the mail for forgot and resend run after it (`Service.later`).
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
+
+## Unique organization names (api-v1 v1.85)
+
+Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change in 30 days, a name never passes on) are product-kit's `server/handle`, frozen here; GitHub is not asked (`SkipGitHub`).
+
+- **Store.** `store.OrgHandles()` is the kit's `handle.Store` on Postgres (`app.org_handles`, migration 0052) and memstore; both run the kit's `handletest.Run`, Postgres as `deploybot_api`. `CreateOrg` takes the unique name, so the org and its name are one transaction. `Org.Handle` is the current one, or nil, which is an ordinary state.
+- **Who.** The org owner, checked in the route and again in the store under the org's row lock. Admins edit only the free-text `name`.
+- **Nothing keys on it.** Routes, audit, hosts and projects use the org id, and `deploybot_api` may not update `org_id` or delete a row: a verified organization taking a name is a later step (Product Kit DD ksap). Tests hold both.
+- **Limit.** The kit's 10 names an hour per person, in memory (one API process), over create and change together.

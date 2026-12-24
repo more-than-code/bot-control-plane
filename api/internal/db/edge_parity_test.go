@@ -591,7 +591,7 @@ func TestDomainsEdgeRoutesAsAPIRole(t *testing.T) {
 
 	// Project delete drops its routes and assignments; org delete drops
 	// its domains.
-	other, err := api.CreateOrg(ctx, owner.ID, "Edge API", "edge-api-"+p.tag, p.at)
+	other, err := api.CreateOrg(ctx, owner.ID, "Edge API", "edge-api-"+p.tag, "", p.at)
 	if err != nil {
 		t.Fatal(err)
 	}

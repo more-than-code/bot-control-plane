@@ -140,6 +140,7 @@ TRUNCATE TABLE
     app.user_identities,
     app.projects,
     app.org_members,
+    app.org_handles,
     app.orgs,
     app.account_links,
     app.users

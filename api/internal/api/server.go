@@ -108,6 +108,9 @@ type Server struct {
 	dockerUsageRuns sync.Map
 	// registryLimits counts registry lookups per user (registry.LookupRule).
 	registryLimits lazyLimiter
+	// handleLimits counts the unique org names asked for per user
+	// (handle.CheckRule, api-v1 v1.85).
+	handleLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
@@ -208,6 +211,8 @@ func contractRoutes() []route {
 		{"POST /v1/orgs", false, (*Server).handleOrgCreate, delegatedDeny},
 		{"GET /v1/orgs/{id}", false, (*Server).handleOrgGet, delegatedAllow},
 		{"PATCH /v1/orgs/{id}", false, (*Server).handleOrgPatch, delegatedDeny},
+		// api-v1 v1.85: the unique name, org owner only.
+		{"PUT /v1/orgs/{id}/handle", false, (*Server).handleOrgHandlePut, delegatedDeny},
 		{"DELETE /v1/orgs/{id}", false, (*Server).handleOrgDelete, delegatedDeny},
 		{"GET /v1/orgs/{id}/members", false, (*Server).handleOrgMemberList, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/members", false, (*Server).handleOrgMemberAdd, delegatedDeny},
@@ -515,14 +520,19 @@ type lazyLimiter struct {
 // registryAllow takes one registry lookup for key. When refused, wait is the
 // time left in the window, at least a second. A limiter error refuses too.
 func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait time.Duration) {
-	s.registryLimits.once.Do(func() {
-		l, err := ratelimit.New(ratelimit.NewMemStore(0), s.now)
+	return s.registryLimits.allow(ctx, s.now, registry.LookupRule, key)
+}
+
+// allow takes one slot of rule for key, as registryAllow describes.
+func (z *lazyLimiter) allow(ctx context.Context, now func() time.Time, rule ratelimit.Rule, key string) (ok bool, wait time.Duration) {
+	z.once.Do(func() {
+		l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
 		if err != nil {
 			panic(err) // only for a nil store
 		}
-		s.registryLimits.l = l
+		z.l = l
 	})
-	ok, wait, err := s.registryLimits.l.Allow(ctx, registry.LookupRule, key)
+	ok, wait, err := z.l.Allow(ctx, rule, key)
 	if err != nil {
 		return false, time.Second
 	}
