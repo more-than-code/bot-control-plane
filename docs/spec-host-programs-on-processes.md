@@ -1,6 +1,6 @@
 # Spec: programs found on a host show on Processes only
 
-DD vtvm (`DEF-20261224-host-services-tab-name-found-programs-po-vtvm`). Joe, 2026-12-24, by voice, looking at `us1-portkey-io`: Postgres has no name and no status ("the state column shows seen"), found programs "should be different from … deployed service", "we have three caddies", and, asked whether programs that are on both tabs should be in one place: "just in one place, Processes is enough. Don't duplicate." Status: waits for Joe's approval. No code before that.
+DD vtvm (`DEF-20261224-host-services-tab-name-found-programs-po-vtvm`). Joe, 2026-12-24, by voice, looking at `us1-portkey-io`: Postgres has no name and no status ("the state column shows seen"), found programs "should be different from … deployed service", "we have three caddies", and, asked whether programs that are on both tabs should be in one place: "just in one place, Processes is enough. Don't duplicate." Approved by Joe on 2026-12-24 ("Approve as written", decision card): the reading below and every recommendation in section 6.
 
 Tier 3: a user-visible flow. Console only: no api-v1 number, no migration. Pairs with the agent spec bot-agent `docs/spec-listener-unit-by-user.md` (agent-protocol v1.36), which gives the names this page shows.
 
@@ -42,7 +42,7 @@ What a person sees for Postgres after both changes: on Processes, the `postgres`
 - Health checks and renaming of found programs from the host page: unchanged (not offered there today).
 - The API, MCP `list_services` and the project page: unchanged. `list_services` still returns the found rows.
 
-## 6. Decisions for Joe
+## 6. Decisions (Joe approved every recommendation, 2026-12-24)
 
 | | Question | Recommendation |
 |---|---|---|
