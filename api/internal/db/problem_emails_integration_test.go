@@ -166,6 +166,8 @@ func checkProblemEmails(p parity) {
 	if got, err = p.st.ListProblemRecipients(p.ctx, []uuid.UUID{org.ID, other.ID}); err != nil || len(got) != 3 {
 		t.Fatalf("two orgs %+v %v", got, err)
 	}
+	// 0051 down deletes unproven sign-ups, and a real one is in no org.
+	must(p.st.RemoveOrgMember(p.ctx, org.ID, unproven))
 	if got, err = p.st.ListProblemRecipients(p.ctx, nil); err != nil || len(got) != 0 {
 		t.Fatalf("no org %+v %v", got, err)
 	}

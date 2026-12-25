@@ -123,6 +123,7 @@ TRUNCATE TABLE
     app.oauth_requests,
     app.oauth_grants,
     app.problems,
+    app.problem_emails,
     app.notification_reads,
     app.host_update_notices,
     app.host_file_applies,
