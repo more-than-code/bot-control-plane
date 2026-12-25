@@ -59,7 +59,7 @@ func oldBackups(db store.Database, runs []store.DatabaseRun, tested *store.Datab
 }
 
 // holdsOld reports whether nothing old may go for now: the newest test failed,
-// or the secret, host or schemas changed and no later backup passed a test.
+// or the secret, host, networks or schemas changed and no later backup passed a test.
 // Without tests, a change counts for backupKeepAfterChange.
 func holdsOld(db store.Database, tested *store.DatabaseRun, now time.Time) bool {
 	changed, outcome := db.SourceChangedAt, testOutcome(tested)

@@ -515,6 +515,26 @@ func TestRestoreOutcomeIsSettled(t *testing.T) {
 			}
 		}
 	})
+	t.Run("another database answers", func(t *testing.T) {
+		f := newRSFixture(t)
+		f.onRun(func(mode string, task map[string]any) map[string]any {
+			if mode == backup.ModeRestore {
+				f.safety(task)
+				return bkReply(task, 1, unknown)
+			}
+			return bkReply(task, 1, `result {"v":1,"ok":false,"mode":"settle","reason":"unknown"}`)
+		})
+		id := f.approved(`["web"]`)
+		for range 4 {
+			f.sweep()
+		}
+		if run := f.restore(id); run["state"] != "failed" || noteCode(run["reason"]) != string(backup.ReasonUnknown) || heldState(run, "web") != "started" {
+			t.Fatal(run)
+		}
+		if did := f.took(); did != "stop web, restore, settle, start web" {
+			t.Fatal(did)
+		}
+	})
 	t.Run("nothing stored", func(t *testing.T) {
 		f := newRSFixture(t)
 		f.onRun(func(mode string, task map[string]any) map[string]any { return bkReply(task, 2) })
@@ -535,17 +555,28 @@ func TestRestoreOutcomeIsSettled(t *testing.T) {
 // a check could only mislead.
 func TestRestoreOutcomeIsLost(t *testing.T) {
 	ctx := context.Background()
-	for name, change := range map[string]func(f *rsFixture){
-		"host": func(f *rsFixture) {
+	set := func(edit func(db *store.Database)) func(f *rsFixture) {
+		return func(f *rsFixture) {
 			db, err := f.mem.GetDatabase(ctx, f.sc.project.ID, "shop")
 			if err != nil {
 				f.t.Fatal(err)
 			}
-			db.URLKey, db.UpdatedAt = "OTHER_URL", f.at
+			edit(&db)
+			db.UpdatedAt = f.at
 			if _, _, err := f.mem.PutDatabase(ctx, db); err != nil {
 				f.t.Fatal(err)
 			}
-		},
+		}
+	}
+	for name, change := range map[string]func(f *rsFixture){
+		"other secret": set(func(db *store.Database) { db.URLKey = "OTHER_URL" }),
+		"network": set(func(db *store.Database) {
+			if db.Network != store.DatabaseNetworkHost {
+				t.Fatal(db.Network)
+			}
+			db.Network = store.DatabaseNetworkProject
+		}),
+		"shared networks": set(func(db *store.Database) { db.Networks = []string{"other"} }),
 		"secret": func(f *rsFixture) {
 			yes := true
 			if status, env, _ := putKey(f.t, f.world, f.tok, f.sc.project.ID.String(), "db", "URL", "postgres://app:${PASSWORD}@127.0.0.1:5433/shop", &yes); env.Code != "ok" {
