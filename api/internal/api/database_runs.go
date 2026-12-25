@@ -118,41 +118,44 @@ var runReasons = map[string]string{
 	string(backup.ReasonStopped):       "the backup was stopped on the host",
 }
 
+// runSlot names a database's container on its host. A database set up again
+// under the name of a removed one has another id and the same slot.
+type runSlot struct {
+	project uuid.UUID
+	name    string
+}
+
+func slotOf(db store.Database) runSlot { return runSlot{db.ProjectID, db.Name} }
+
 // databaseRuns is this process's own state of the sweep.
 type databaseRuns struct {
 	mu sync.Mutex
-	// busy is the databases whose run or container this process is waiting
-	// for: nothing else starts, settles or cleans for them.
-	busy        map[uuid.UUID]bool
+	// busy is the slots whose run or container this process is waiting for:
+	// nothing else starts, settles or cleans in them.
+	busy        map[runSlot]bool
 	wake        chan struct{}
 	lastHourly  time.Time
 	background  sync.WaitGroup
 	checkPauses []time.Duration // tests shorten them
 }
 
-func (d *databaseRuns) take(id uuid.UUID) bool {
+func (d *databaseRuns) take(slot runSlot) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.busy[id] {
+	if d.busy[slot] {
 		return false
 	}
 	if d.busy == nil {
-		d.busy = map[uuid.UUID]bool{}
+		d.busy = map[runSlot]bool{}
 	}
-	d.busy[id] = true
+	d.busy[slot] = true
 	return true
 }
 
-func (d *databaseRuns) release(id uuid.UUID) {
+func (d *databaseRuns) release(slot runSlot) {
 	d.mu.Lock()
-	delete(d.busy, id)
+	delete(d.busy, slot)
 	d.mu.Unlock()
-}
-
-func (d *databaseRuns) isBusy(id uuid.UUID) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.busy[id]
 }
 
 func (d *databaseRuns) waker() chan struct{} {
@@ -172,18 +175,37 @@ func (s *Server) wakeDatabases() {
 	}
 }
 
-// forDatabase runs fn in the background as the only work on a database, or
-// reports false when there is some already.
-func (s *Server) forDatabase(id uuid.UUID, fn func()) bool {
-	if !s.databaseRuns.take(id) {
-		return false
-	}
+// inSlot runs fn in the background in a slot the caller took, then releases
+// it. fn reports whether it got something done: only then may a sweep follow
+// at once, so that a host that says busy is asked again at the next minute.
+func (s *Server) inSlot(slot runSlot, fn func() bool) {
 	s.databaseRuns.background.Go(func() {
-		defer s.wakeDatabases()
-		defer s.databaseRuns.release(id)
-		fn()
+		done := false
+		defer func() {
+			s.databaseRuns.release(slot)
+			if done {
+				s.wakeDatabases()
+			}
+		}()
+		done = fn()
 	})
-	return true
+}
+
+// goingSlots is the slots of the running runs, also of those that an earlier
+// process started.
+func (s *Server) goingSlots(ctx context.Context, runs []store.DatabaseRun) (map[runSlot]bool, error) {
+	going := map[runSlot]bool{}
+	for _, run := range runs {
+		if run.State != store.RunRunning {
+			continue
+		}
+		db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
+		if err != nil {
+			return nil, err
+		}
+		going[slotOf(db)] = true
+	}
+	return going, nil
 }
 
 // RunDatabaseSweep sweeps every minute, and when woken, until ctx ends.
@@ -202,14 +224,14 @@ func (s *Server) RunDatabaseSweep(ctx context.Context) {
 }
 
 // SweepDatabases is one sweep: queue what is due, settle runs whose result
-// never came, remove leftover containers, start what can start, and once an
+// never came, start what can start, remove leftover containers, and once an
 // hour delete the copies of removed databases and old rows. It never waits
 // for a host.
 func (s *Server) SweepDatabases(ctx context.Context) {
 	if s.Secrets == nil || s.Hub == nil {
 		return
 	}
-	for _, step := range []func(context.Context) error{s.queueDue, s.settleOverdue, s.sweepRunContainers, s.startQueued, s.databaseHousekeeping} {
+	for _, step := range []func(context.Context) error{s.queueDue, s.settleOverdue, s.startQueued, s.sweepRunContainers, s.databaseHousekeeping} {
 		if err := step(ctx); err != nil {
 			s.logger().Error("database sweep failed", "sqlstate", dbErrCode(err))
 		}
@@ -251,15 +273,35 @@ func (s *Server) startQueued(ctx context.Context) error {
 			running[run.HostID]++
 		}
 	}
+	going, err := s.goingSlots(ctx, runs)
+	if err != nil {
+		return err
+	}
 	for _, run := range runs {
-		if run.State != store.RunQueued || s.databaseRuns.isBusy(run.DatabaseID) {
+		if run.State != store.RunQueued {
 			continue
 		}
 		db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
 		if err != nil {
 			return err
 		}
-		wait, reason, err := s.tryStart(ctx, db, run, running)
+		// The slot is taken before the run is marked running: a run marked so
+		// is always sent.
+		slot := slotOf(db)
+		if !s.databaseRuns.take(slot) {
+			continue
+		}
+		wait, reason := waitHostBusy, ""
+		var work func() bool
+		if !going[slot] {
+			wait, reason, work, err = s.tryStart(ctx, db, run, running)
+		}
+		if work != nil {
+			going[slot] = true
+			s.inSlot(slot, work)
+			continue
+		}
+		s.databaseRuns.release(slot)
 		switch {
 		case err != nil:
 			// One database's trouble does not hold up the others.
@@ -277,60 +319,61 @@ func (s *Server) startQueued(ctx context.Context) error {
 	return nil
 }
 
-// tryStart starts run, or says why it waits, or why it can never start. A
-// started run has no wait and counts in running.
-func (s *Server) tryStart(ctx context.Context, db store.Database, run store.DatabaseRun, running map[uuid.UUID]int) (wait, reason string, err error) {
+// tryStart marks run as running, counts it in running and returns the work
+// that sends it, or says why it waits, or why it can never start. The caller
+// holds the database's slot.
+func (s *Server) tryStart(ctx context.Context, db store.Database, run store.DatabaseRun, running map[uuid.UUID]int) (wait, reason string, work func() bool, err error) {
 	storage, err := s.Store.GetBackupStorage(ctx, db.OrgID)
 	if errors.Is(err, store.ErrNotFound) {
-		return waitStorage, "", nil
+		return waitStorage, "", nil, nil
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	host, err := s.Store.GetHost(ctx, db.HostID)
 	if errors.Is(err, store.ErrNotFound) {
-		return "", reasonRunHostGone, nil
+		return "", reasonRunHostGone, nil, nil
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	blocks, err := s.runBlocks(ctx, db.ProjectID, db.ProjectSlug, host, db.DatabaseSettings)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	if len(blocks) > 0 {
-		return "", blocks[0], nil
+		return "", blocks[0], nil, nil
 	}
 	if s.hostStatus(host) != "online" {
-		return waitHostOffline, "", nil
+		return waitHostOffline, "", nil, nil
 	}
 	slots, enough, err := s.hostRoom(ctx, host.ID)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	if running[host.ID] >= slots {
-		return waitHostBusy, "", nil
+		return waitHostBusy, "", nil, nil
 	}
 	if !enough {
-		return waitMemory, "", nil
+		return waitMemory, "", nil, nil
 	}
 	databaseURL, reason, err := s.databaseURL(ctx, db)
 	if err != nil || reason != "" {
-		return "", reason, err
+		return "", reason, nil, err
 	}
 	bucket, err := s.openStorage(storage)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	limit, err := s.runLimit(ctx, run)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	now := s.now()
 	key := strings.Join([]string{db.OrgID.String(), db.ProjectID.String(), db.Name, now.UTC().Format("20060102T150405Z") + "-" + run.ID.String()}, "/")
 	task, err := s.backupTask(db, host, storage, bucket, databaseURL, key, limit, now)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	taskID := uuid.New()
 	deadline := now.Add(time.Duration(task.timeoutSec+resultMarginSec+staleGraceSec) * time.Second)
@@ -339,15 +382,14 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 	// outlives this process still finds its run.
 	err = s.Store.StartRun(ctx, run.ID, host.ID, start)
 	if errors.Is(err, store.ErrNotFound) {
-		return "", "", nil // the database was removed meanwhile
+		return "", "", nil, nil // the database was removed meanwhile
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	running[host.ID]++
 	run.HostID, run.RunStart, run.State = host.ID, start, store.RunRunning
-	s.forDatabase(db.ID, func() { s.performRun(context.WithoutCancel(ctx), db, host, run, task) })
-	return "", "", nil
+	return "", "", func() bool { return s.performRun(context.WithoutCancel(ctx), db, host, run, task) }, nil
 }
 
 // runBlocks is every reason a backup of settings cannot run on host, the
@@ -557,7 +599,8 @@ func (s *Server) backupTask(db store.Database, host store.Host, storage store.Ba
 
 // performRun sends a started run's task and settles the run. A run whose
 // result does not come stays running: a late result or settleOverdue ends it.
-func (s *Server) performRun(ctx context.Context, db store.Database, host store.Host, run store.DatabaseRun, task backupTaskFrame) {
+// It reports whether the run ended.
+func (s *Server) performRun(ctx context.Context, db store.Database, host store.Host, run store.DatabaseRun, task backupTaskFrame) bool {
 	wait, cancel := context.WithTimeout(ctx, time.Duration(task.timeoutSec+resultMarginSec)*time.Second)
 	defer cancel()
 	res, err := s.Hub.ImageWithID(wait, host, imageKind("deploy"), task.spec, task.timeoutSec, *run.TaskID)
@@ -565,20 +608,20 @@ func (s *Server) performRun(ctx context.Context, db store.Database, host store.H
 	if errors.As(err, &call) && !call.FromResult {
 		switch {
 		case call.MaybeSent, call.Code == "timeout":
-			return
+			return false
 		case call.Agent == "busy":
 			s.requeue(ctx, run, waitHostBusy)
-			return
+			return false
 		case call.Code == "unavailable":
 			s.requeue(ctx, run, waitHostOffline)
-			return
+			return false
 		}
 		// Refused: there is no container and no file.
 		s.finishRun(ctx, run, store.RunFinish{Reason: refusedRunReason(call.Cause)})
 		s.logStoreErr("backup cleanup not stored", run, errors.Join(s.Store.RunFilesGone(ctx, run.ID), s.Store.RunCleaned(ctx, run.ID)))
-		return
+		return true
 	}
-	s.endRun(ctx, db, run, takeDeploy(res, err, task.forms), true)
+	return s.endRun(ctx, db, run, takeDeploy(res, err, task.forms), true)
 }
 
 // refusedRunReason maps the agent's policy_denied cause.
@@ -611,14 +654,15 @@ func (s *Server) logStoreErr(msg string, run store.DatabaseRun, err error) {
 // endRun settles a run from what the host said, tells the agent to forget
 // the result, removes the container and, after a good run, deletes what the
 // keep rule no longer needs. known is false when the output could not be
-// redacted against the run's own secrets: then none of it is kept.
-func (s *Server) endRun(ctx context.Context, db store.Database, run store.DatabaseRun, got imageCall, known bool) {
+// redacted against the run's own secrets: then none of it is kept. It reports
+// whether the end was stored.
+func (s *Server) endRun(ctx context.Context, db store.Database, run store.DatabaseRun, got imageCall, known bool) bool {
 	fin, good := runFinish(got, known)
 	if good {
 		fin.Reason = s.checkBackupFiles(ctx, run, fin)
 	}
 	if !s.finishRun(ctx, run, fin) {
-		return
+		return false
 	}
 	s.Hub.AckResult(run.HostID, *run.TaskID)
 	s.cleanRun(ctx, db, run)
@@ -629,6 +673,7 @@ func (s *Server) endRun(ctx context.Context, db store.Database, run store.Databa
 	case reasonRunStorage, string(backup.ReasonUploadRefused):
 		s.storageRefused(ctx, db.OrgID, *run.StorageID)
 	}
+	return true
 }
 
 // finishRun stores a run's end. false means that the store failed, and the
@@ -736,9 +781,11 @@ func (s *Server) lateRun(ctx context.Context, hostID, taskID uuid.UUID, res agen
 		return true, err
 	}
 	// Off the read loop: the end of a run asks the storage and the host.
-	s.forDatabase(db.ID, func() {
-		s.endRun(context.WithoutCancel(ctx), db, run, takeDeploy(res, callErr, nil), false)
-	})
+	if s.databaseRuns.take(slotOf(db)) {
+		s.inSlot(slotOf(db), func() bool {
+			return s.endRun(context.WithoutCancel(ctx), db, run, takeDeploy(res, callErr, nil), false)
+		})
+	}
 	return true, agentws.ErrAckLater
 }
 
@@ -757,15 +804,18 @@ func (s *Server) settleOverdue(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		s.forDatabase(db.ID, func() {
+		if !s.databaseRuns.take(slotOf(db)) {
+			continue
+		}
+		s.inSlot(slotOf(db), func() bool {
 			ctx := context.WithoutCancel(ctx)
 			got := s.containerEnd(ctx, db, run)
 			if got == nil {
-				s.finishRun(ctx, run, store.RunFinish{Reason: reasonRunNoResult})
+				ended := s.finishRun(ctx, run, store.RunFinish{Reason: reasonRunNoResult})
 				s.cleanRun(ctx, db, run)
-				return
+				return ended
 			}
-			s.endRun(ctx, db, run, *got, false)
+			return s.endRun(ctx, db, run, *got, false)
 		})
 	}
 	return nil
@@ -806,25 +856,29 @@ func (s *Server) runContainer(ctx context.Context, db store.Database, run store.
 	return s.Hub.Image(ctx, host, imageKind(action), spec, timeout)
 }
 
-// cleanRun removes a run's container. What fails is repeated by the sweep.
-func (s *Server) cleanRun(ctx context.Context, db store.Database, run store.DatabaseRun) {
+// cleanRun removes a run's container and reports whether it is gone. What
+// fails is repeated by the sweep.
+func (s *Server) cleanRun(ctx context.Context, db store.Database, run store.DatabaseRun) bool {
 	host, err := s.Store.GetHost(ctx, run.HostID)
 	if err != nil {
-		return
+		return false
 	}
 	if host.RevokedAt == nil {
 		res, err := s.runContainer(ctx, db, run, "remove", nil)
 		got := takeStatus(true, res, err, nil)
 		gone := (!got.request && got.outcome == "succeeded") || got.code == "not_found"
 		if !gone {
-			return
+			return false
 		}
 	}
-	s.logStoreErr("backup cleanup not stored", run, s.Store.RunCleaned(ctx, run.ID))
+	err = s.Store.RunCleaned(ctx, run.ID)
+	s.logStoreErr("backup cleanup not stored", run, err)
+	return err == nil
 }
 
-// sweepRunContainers repeats removals that failed, never while a run of the
-// same database is going, whose container has the same name.
+// sweepRunContainers repeats removals that failed, never while a run in the
+// same slot is going, whose container has the same name. It comes after
+// startQueued, so a removal that keeps failing never holds up a backup.
 func (s *Server) sweepRunContainers(ctx context.Context) error {
 	left, err := s.Store.ListRunCleanups(ctx)
 	if err != nil || len(left) == 0 {
@@ -834,16 +888,11 @@ func (s *Server) sweepRunContainers(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	going := map[uuid.UUID]bool{}
-	for _, run := range runs {
-		if run.State == store.RunRunning {
-			going[run.DatabaseID] = true
-		}
+	going, err := s.goingSlots(ctx, runs)
+	if err != nil {
+		return err
 	}
 	for _, run := range left {
-		if going[run.DatabaseID] {
-			continue
-		}
 		host, err := s.Store.GetHost(ctx, run.HostID)
 		if err != nil {
 			return err
@@ -855,12 +904,10 @@ func (s *Server) sweepRunContainers(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		s.databaseRuns.background.Go(func() {
-			if s.databaseRuns.take(db.ID) {
-				defer s.databaseRuns.release(db.ID)
-				s.cleanRun(context.WithoutCancel(ctx), db, run)
-			}
-		})
+		if going[slotOf(db)] || !s.databaseRuns.take(slotOf(db)) {
+			continue
+		}
+		s.inSlot(slotOf(db), func() bool { return s.cleanRun(context.WithoutCancel(ctx), db, run) })
 	}
 	return nil
 }

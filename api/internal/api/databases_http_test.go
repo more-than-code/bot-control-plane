@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -643,6 +644,128 @@ func TestBackupContainerRemovalIsRepeated(t *testing.T) {
 	if left, _ := f.mem.ListRunCleanups(context.Background()); len(left) != 0 {
 		t.Fatal("not removed")
 	}
+}
+
+// hostBusy answers a task as an agent without a free slot does.
+func hostBusy(task map[string]any) map[string]any {
+	return map[string]any{"v": 1, "type": "task_reject", "task_id": task["task_id"], "error_code": "busy"}
+}
+
+// A host that says it is busy, to a backup or to a removal, is asked again at
+// the next minute and not at once.
+func TestBackupBusyHostIsNotAskedAtOnce(t *testing.T) {
+	for name, set := range map[string]func(*bkFixture){
+		"backup":  func(f *bkFixture) { f.onDeploy(hostBusy) },
+		"removal": func(f *bkFixture) { f.onRemove(hostBusy) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newBKFixture(t)
+			f.setStorage()
+			f.put("")
+			set(f)
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+			f.srv.RunDatabaseSweep(ctx) // woken by the put
+			f.srv.databaseRuns.background.Wait()
+			// One backup, and at most the removal at its end and one repeat.
+			if n := f.tasks.count(); n == 0 || n > 3 {
+				t.Fatalf("%d tasks sent", n)
+			}
+		})
+	}
+}
+
+// A container left by an earlier run does not keep the next run from being
+// sent once it is marked running.
+func TestBackupStartsBesideALeftoverContainer(t *testing.T) {
+	f := newBKFixture(t)
+	f.setStorage()
+	f.put(`,"schedule":{"every":"off"}`)
+	leftovers := func() int {
+		left, _ := f.mem.ListRunCleanups(context.Background())
+		return len(left)
+	}
+	for i := range 10 {
+		f.later(30 * time.Minute) // a person may ask for six an hour
+		f.onRemove(hostBusy)
+		f.backUp()
+		f.sweep()
+		if leftovers() == 0 {
+			t.Fatal("nothing left to remove")
+		}
+		f.onRemove(nil)
+		f.backUp()
+		f.sweep()
+		if run := f.runs()[0]; run["state"] != "succeeded" {
+			t.Fatalf("round %d: %v", i, run)
+		}
+		f.sweep()
+		if n := leftovers(); n != 0 {
+			t.Fatalf("round %d: %d containers left", i, n)
+		}
+	}
+}
+
+// A database set up again under the name of a removed one has the same
+// container name on the host.
+func TestBackupOfARecreatedDatabase(t *testing.T) {
+	ctx := context.Background()
+	again := func(f *bkFixture) {
+		f.t.Helper()
+		if status, env := f.call(f.tok, http.MethodDelete, f.path("/shop"), ""); env.Code != "ok" {
+			f.t.Fatal(status, env)
+		}
+		f.put("")
+	}
+	going := func(map[string]any) map[string]any { return map[string]any{"v": 1, "type": "ping"} }
+	// On a big host, which has room for two runs.
+	setUp := func(t *testing.T) *bkFixture {
+		f := newBKFixture(t)
+		f.setStorage()
+		f.mem.InsertBatch(ctx, f.sc.host.ID, uuid.New(), bkMemory(f.at, 8<<30, 4<<30), f.at)
+		f.put("")
+		return f
+	}
+
+	t.Run("the old container is not removed during the new run", func(t *testing.T) {
+		f := setUp(t)
+		f.onRemove(hostBusy)
+		f.sweep()
+		again(f)
+		f.onRemove(nil)
+		f.onDeploy(going)
+		f.srv.SweepDatabases(ctx)
+		waitUntil(t, func() bool { return f.tasks.count() >= 3 }) // backup, removal, backup
+		f.srv.SweepDatabases(ctx)
+		time.Sleep(100 * time.Millisecond)
+		if n := f.tasks.count(); n != 3 {
+			t.Fatalf("%d tasks: the new run's container was removed", n)
+		}
+		f.hub.CloseAll() // ends the wait for the run that never answers
+	})
+
+	t.Run("the new run waits for the old one", func(t *testing.T) {
+		f := setUp(t)
+		f.onDeploy(going)
+		f.srv.SweepDatabases(ctx)
+		waitUntil(t, func() bool { return f.tasks.count() == 1 })
+		again(f)
+		// Also after an API restart, when nothing in this process holds the old run.
+		held := f.srv.databaseRuns.busy
+		f.srv.databaseRuns.mu.Lock()
+		f.srv.databaseRuns.busy = nil
+		f.srv.databaseRuns.mu.Unlock()
+		f.srv.SweepDatabases(ctx)
+		runs, _ := f.mem.ListActiveRuns(ctx)
+		f.srv.databaseRuns.mu.Lock()
+		f.srv.databaseRuns.busy = held
+		f.srv.databaseRuns.mu.Unlock()
+		slices.SortFunc(runs, func(a, b store.DatabaseRun) int { return strings.Compare(a.State, b.State) }) // both have the same time
+		if len(runs) != 2 || runs[0].State != store.RunQueued || runs[0].Wait != waitHostBusy || runs[1].State != store.RunRunning {
+			t.Fatalf("active %+v", runs)
+		}
+		f.hub.CloseAll() // ends the wait for the run that never answers
+	})
 }
 
 func TestDatabaseSettings(t *testing.T) {
