@@ -74,4 +74,4 @@ GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](LICEN
 
 The Deploybot name and logo are not licensed under the code licence; forks must use a different name. Outside pull requests are not merged yet; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Commercial licences are available for organisations that cannot use AGPL-3.0. Contact licensing@deploybot.dev.
+Commercial licences are available for organisations that cannot use AGPL-3.0. Contact support@deploybot.dev.
