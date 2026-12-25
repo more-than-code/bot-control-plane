@@ -86,7 +86,8 @@ const (
 // OpenRequest is one row of ListOpenRequests. Hash is the stored SHA-256 of
 // the request id; the id itself is not stored. Subject is "set.KEY" for a
 // value request, the file name for a file request, "ghcr.io" for a
-// connect request and the host name ("" when none) for a setup request.
+// connect request, the host name ("" when none) for a setup request and
+// "<source project name>.<source set>" for a copy request.
 // ProjectID is uuid.Nil for a setup request whose project is not created
 // yet; ProjectName is then the name it will get.
 type OpenRequest struct {

@@ -80,6 +80,30 @@ func (s *Server) limitAllow(ctx context.Context, l *lazyLimiter, rule ratelimit.
 	return ok, wait
 }
 
+// takeReveals takes n units of the reveal limit for userID, all or none: a
+// reveal-again takes one, a copy one per key (api-v1 v1.90 rule 6).
+func (s *Server) takeReveals(ctx context.Context, userID uuid.UUID, n int) (bool, time.Duration) {
+	s.revealMu.Lock()
+	defer s.revealMu.Unlock()
+	limiter, key := s.revealLimits.limiter(s.now), userID.String()
+	// Full for this rule means fewer than n units left in revealAgainRule.
+	room := revealAgainRule
+	room.Limit -= n - 1
+	full, wait, err := limiter.Blocked(ctx, room, key)
+	if err != nil {
+		return false, time.Second
+	}
+	if full {
+		return false, wait
+	}
+	for range n {
+		if ok, wait, err := limiter.Allow(ctx, revealAgainRule, key); err != nil || !ok {
+			return false, max(wait, time.Second)
+		}
+	}
+	return true, 0
+}
+
 func writeRetryLimited(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 	writeCode(w, "rate_limited", "rate limited")

@@ -95,12 +95,13 @@ func (m *Mem) syncPrivateEnvLocked(e store.CatalogEntry, p *store.PrivateEnv, ac
 	return nil
 }
 
-// dropEnvSetLocked removes a set, its values and its value requests, as the
+// dropEnvSetLocked removes a set, its values and its value and copy requests, as the
 // Postgres cascades do.
 func (m *Mem) dropEnvSetLocked(projectID uuid.UUID, name string) {
 	delete(m.envSets, envKey(projectID, name))
 	m.setEnvValuesLocked(projectID, name, nil, time.Now().UTC())
 	m.dropValueRequestsLocked(projectID, name)
+	m.dropCopyRequestsLocked(projectID, name)
 }
 
 // dropPrivateSetLocked deletes the private set of an entry being deleted.
@@ -253,6 +254,11 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 	}
 	for key, r := range m.connectRequests {
 		add(store.RequestTypeConnect, key, r.RequestMeta, "ghcr.io")
+	}
+	for key, r := range m.copyRequests {
+		if m.copyAliveLocked(r) {
+			add(store.RequestTypeCopy, key, r.RequestMeta, m.projects[r.FromProjectID].Name+"."+r.FromSet)
+		}
 	}
 	for key, r := range m.setupRequests {
 		if !m.setupAliveLocked(r) || r.UserID != userID || r.StateAt(at) != store.RequestPending {

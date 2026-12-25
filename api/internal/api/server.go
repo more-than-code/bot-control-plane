@@ -145,6 +145,8 @@ type Server struct {
 	passkeyState  passkeyState
 	passkeyLimits lazyLimiter
 	revealLimits  lazyLimiter
+	// revealMu makes a take of several reveal units one step (takeReveals).
+	revealMu sync.Mutex
 }
 
 // delegatedPolicy says what an api_delegated session may do on a route.
@@ -316,6 +318,14 @@ func contractRoutes() []route {
 		{"GET /v1/value-requests/{request_id}/fill", false, (*Server).handleValueRequestFillPage, delegatedDenyRead},
 		{"POST /v1/value-requests/{request_id}/fill", false, (*Server).handleValueRequestFill, delegatedDeny},
 		{"POST /v1/value-requests/{request_id}/decline", false, (*Server).handleValueRequestDecline, delegatedDeny},
+		// api-v1 v1.90 copy requests: create decides in its handler (it only
+		// stores names); the read is for the agent too; the page, approve and
+		// decline are console only.
+		{"POST /v1/projects/{id}/env-sets/{set}/copy-requests", false, (*Server).handleCopyRequestCreate, delegatedHandler},
+		{"GET /v1/copy-requests/{request_id}", false, (*Server).handleCopyRequestGet, delegatedAllow},
+		{"GET /v1/copy-requests/{request_id}/page", false, (*Server).handleCopyRequestPage, delegatedDenyRead},
+		{"POST /v1/copy-requests/{request_id}/approve", false, (*Server).handleCopyRequestApprove, delegatedDeny},
+		{"POST /v1/copy-requests/{request_id}/decline", false, (*Server).handleCopyRequestDecline, delegatedDeny},
 		{"GET /v1/projects/{id}/registries", false, (*Server).handleRegistryList, delegatedAllow},
 		{"PUT /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryPut, delegatedHandler},
 		{"DELETE /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryDelete, delegatedHandler},
@@ -527,6 +537,17 @@ type lazyLimiter struct {
 	l    *ratelimit.Limiter
 }
 
+func (z *lazyLimiter) limiter(now func() time.Time) *ratelimit.Limiter {
+	z.once.Do(func() {
+		l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
+		if err != nil {
+			panic(err) // only for a nil store
+		}
+		z.l = l
+	})
+	return z.l
+}
+
 // registryAllow takes one registry lookup for key. When refused, wait is the
 // time left in the window, at least a second. A limiter error refuses too.
 func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait time.Duration) {
@@ -535,14 +556,7 @@ func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait t
 
 // allow takes one slot of rule for key, as registryAllow describes.
 func (z *lazyLimiter) allow(ctx context.Context, now func() time.Time, rule ratelimit.Rule, key string) (ok bool, wait time.Duration) {
-	z.once.Do(func() {
-		l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
-		if err != nil {
-			panic(err) // only for a nil store
-		}
-		z.l = l
-	})
-	ok, wait, err := z.l.Allow(ctx, rule, key)
+	ok, wait, err := z.limiter(now).Allow(ctx, rule, key)
 	if err != nil {
 		return false, time.Second
 	}

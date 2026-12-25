@@ -533,7 +533,7 @@ func (s *Server) revealAgain(w http.ResponseWriter, r *http.Request, p principal
 		refuse("step_up", "step_up_required", "confirm with your passkey to show this value")
 		return
 	}
-	if ok, wait := s.limitAllow(r.Context(), &s.revealLimits, revealAgainRule, p.User.ID.String()); !ok {
+	if ok, wait := s.takeReveals(r.Context(), p.User.ID, 1); !ok {
 		code := "rate_limited"
 		s.auditOK(ctx, p, store.AuditRow{
 			ProjectID: idPtr(id),

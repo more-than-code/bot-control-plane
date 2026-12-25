@@ -115,8 +115,17 @@ const (
 	// with detail via "value_request".
 	ActionEnvSetValueRequested       = "env_set.value_requested"
 	ActionEnvSetValueRequestDeclined = "env_set.value_request_declined"
-	ActionRegistryPut                = "registry.put"
-	ActionRegistryDelete             = "registry.delete"
+	// Copy requests (api-v1 v1.90). Detail names projects by slug, sets and
+	// keys, never a value or the reason. The target's own row of a copied key
+	// is env_set.key_put with detail via "copy_request".
+	ActionEnvSetCopyRequested = "env_set.copy_requested"
+	ActionEnvSetKeyCopyOut    = "env_set.key_copy_out"
+	ActionEnvSetCopyDeclined  = "env_set.copy_declined"
+	// ActionEnvSetCopyRefused is a refused approval, on the source project:
+	// detail request and reason passkey, role or rate.
+	ActionEnvSetCopyRefused = "env_set.copy_refused"
+	ActionRegistryPut       = "registry.put"
+	ActionRegistryDelete    = "registry.delete"
 	// Connect GitHub (api-v1 v1.29). Detail never holds the token.
 	ActionRegistryGitHubConnected    = "registry.github_connected"
 	ActionRegistryGitHubDisconnected = "registry.github_disconnected"

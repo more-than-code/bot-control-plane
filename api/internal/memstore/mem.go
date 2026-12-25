@@ -109,6 +109,8 @@ type Mem struct {
 	connectRequests map[string]store.ConnectRequest
 	// setupRequests is keyed by hashKey(id hash); see setup_requests.go.
 	setupRequests map[string]store.SetupRequest
+	// copyRequests is keyed by hashKey(id hash); see copy_requests.go.
+	copyRequests map[string]store.CopyRequest
 	// edge is domains, routes and host edges (api-v1 v1.35); see edge.go.
 	edge *edgeData
 	// notificationReads is user id → key → read_at (api-v1 v1.37 item 3).

@@ -91,6 +91,8 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/enroll-requests/{user_code}/deny",
 	"POST /v1/setup-requests/{request_id}/approve",
 	"POST /v1/setup-requests/{request_id}/decline",
+	"POST /v1/copy-requests/{request_id}/approve",
+	"POST /v1/copy-requests/{request_id}/decline",
 }
 
 var delegatedAllowPatterns = []string{
@@ -406,6 +408,10 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/setup-requests/{request_id}/approve", http.MethodPost, "/v1/setup-requests/" + setupID + "/approve",
 			`{"steps":["create_project"]}`, setupSnap},
 		{"POST /v1/setup-requests/{request_id}/decline", http.MethodPost, "/v1/setup-requests/" + setupID + "/decline", "", setupSnap},
+		{"POST /v1/copy-requests/{request_id}/approve", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/approve",
+			`{"keys":["A"]}`, func(t *testing.T) string { return envSnap(t, w, sc.project.ID, "svc") }},
+		{"POST /v1/copy-requests/{request_id}/decline", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/decline",
+			"", func(t *testing.T) string { return envSnap(t, w, sc.project.ID, "svc") }},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

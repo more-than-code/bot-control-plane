@@ -5,6 +5,8 @@
 - That needs the next bot-agent release on the host (agent-protocol v1.37), in either order, and 14 days of watching. Published container ports read "not measured". No caller's address leaves the host. Migration 0053: migrate, then the API.
 - On that tab, organization owners and admins can tick images no container uses and delete them. The confirmation names each one and says which may be gone for good. A previous copy that a deleted entry left behind has Remove. An agent can only link you there.
 - Deleting images is off until the host's root adds `image_cleanup = true` to runner.toml, and needs the next bot-agent release (agent-protocol v1.38). Upgrade the agent before adding the line.
+- An agent can ask to copy named secrets from one of your projects to another: you open one link, confirm with your passkey and approve. The values are never shown or pasted. MCP: `request_env_copy` and `get_env_copy_request`.
+- A copy stays inside one organization, only adds keys, and does not follow later changes of the original. Migration 0054: migrate, then the API.
 
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.

@@ -44,7 +44,7 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 - Before a deploy (read only): `check_readiness`, `image_access`, `host_policy_snippet` (the host allowlist lines for an entry), `shared_network_snippet` (the host allowlist lines for a shared network).
 - Contact a host live (read only): `host_snapshot`, `probe_service`, `entry_status`, `entry_logs`.
 - Change, with plan and confirm: `deploy_entry`, `rollback_entry`, `run_entry`, `stop_entry`, `restart_entry`, `set_health_checks`, `create_catalog_entry`, `update_catalog_entry`, `delete_catalog_entry`, `create_env_set`, `update_env_set`, `delete_env_set`, `set_routes`.
-- Ask the user, who answers on a one-time console page: `request_env_value`, `get_env_value_request`, `request_file`, `get_file_request`, `connect_registry` (connect GitHub for private ghcr.io images), `get_registry_connect_request`, `propose_setup`, `get_setup_request`.
+- Ask the user, who answers on a one-time console page: `request_env_value`, `get_env_value_request`, `request_file`, `get_file_request`, `connect_registry` (connect GitHub for private ghcr.io images), `get_registry_connect_request`, `propose_setup`, `get_setup_request`, `request_env_copy` (copy a secret another project already holds, with one approval and no pasting), `get_env_copy_request`.
 - `confirm`: carries out a plan after the user agrees.
 
 ## Public addresses

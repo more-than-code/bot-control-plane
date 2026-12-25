@@ -331,6 +331,19 @@ func TestTools(t *testing.T) {
 			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "needs_root") {
 				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
 			}
+		case tool.Name == "request_env_copy":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"copies nothing on its own and never returns a value", "same organization", "owner or admin member of the source project", "passkey", "new or a placeholder", "does not follow later changes", "request_env_value plus reveal_url", "get_env_copy_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "get_env_copy_request":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "Names only") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
 		case live[tool.Name]:
 			if tool.Name == "confirm" {
 				if readOnly {
@@ -389,6 +402,9 @@ func TestTools(t *testing.T) {
 				}
 			}
 		}
+		if (tool.Name == "list_env_sets" || tool.Name == "request_env_value") && !strings.Contains(tool.Description, "call request_env_copy instead") {
+			t.Errorf("%s description %q does not point to request_env_copy", tool.Name, tool.Description)
+		}
 		if tool.Name == "list_catalog" {
 			for _, phrase := range []string{"env values", "volume short names"} {
 				if !strings.Contains(tool.Description, phrase) {
@@ -407,7 +423,7 @@ func TestTools(t *testing.T) {
 		"confirm", "entry_logs", "entry_status", "create_env_set", "list_env_sets",
 		"request_env_value", "get_env_value_request", "request_file", "get_file_request",
 		"connect_registry", "get_registry_connect_request",
-		"propose_setup", "get_setup_request",
+		"propose_setup", "get_setup_request", "request_env_copy", "get_env_copy_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
 		"set_routes", "list_routes", "list_domains", "list_problems", "upgrade_agent",
@@ -423,8 +439,9 @@ func TestTools(t *testing.T) {
 	// plus upgrade_agent (v1.48), plus get_alert_settings and set_alert_settings (v1.49),
 	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66),
 	// plus propose_setup and get_setup_request (v1.76), plus list_domains (v1.82),
-	// plus remove_entry (v1.79), plus check_host (v1.87).
-	if len(seen) != 55 {
+	// plus remove_entry (v1.79), plus check_host (v1.87),
+	// plus request_env_copy and get_env_copy_request (v1.90).
+	if len(seen) != 57 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

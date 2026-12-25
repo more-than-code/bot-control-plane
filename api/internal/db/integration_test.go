@@ -132,6 +132,7 @@ TRUNCATE TABLE
     app.host_listener_activity,
     app.enroll_requests,
     app.setup_requests,
+    app.env_copy_requests,
     app.env_retired_values,
     app.passkeys,
     app.passkey_removals,
