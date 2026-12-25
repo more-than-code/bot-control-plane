@@ -1,6 +1,7 @@
 import { fromEventActions } from '../browser-event';
 import { actions as connect } from '../connect-page';
 import { actions as consent } from '../consent-page';
+import { actions as copy } from '../copy-page';
 import { actions as device } from '../device-page';
 import { actions as enroll } from '../enroll-page';
 import { actions as fillFile } from '../fill-file-page';
@@ -17,3 +18,4 @@ export const connectActions = fromEventActions(connect);
 export const fillActions = fromEventActions(fill);
 export const fillFileActions = fromEventActions(fillFile);
 export const setupActions = fromEventActions(setup);
+export const copyActions = fromEventActions(copy);

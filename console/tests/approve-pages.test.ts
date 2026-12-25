@@ -5,6 +5,7 @@ import { after, afterEach, describe, test } from 'node:test';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
+import CopyPage from '../src/routes/copy/[id]/+page.svelte';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
 import FillFilePage from '../src/routes/fill-file/[id]/+page.svelte';
@@ -19,7 +20,7 @@ import { switchAccount, switchLocation } from '../src/lib/switch-account.ts';
 import { envelope, installFetch, SHELL } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
-const BARE = ['/connect/[id]', '/device', '/enroll', '/fill-file/[id]', '/fill/[id]', '/oauth/consent', '/setup/[id]'];
+const BARE = ['/connect/[id]', '/copy/[id]', '/device', '/enroll', '/fill-file/[id]', '/fill/[id]', '/oauth/consent', '/setup/[id]'];
 const savedFetch = globalThis.fetch;
 
 function text(html: string): string {
@@ -40,7 +41,7 @@ const me = (over: Partial<Me> = {}): Me => ({
 const inProject = { project_id: 'p1', project_name: 'Lab' };
 
 describe('which routes stand alone', () => {
-	test('exactly the seven approve pages, of every route folder there is', () => {
+	test('exactly the eight approve pages, of every route folder there is', () => {
 		const routes = (readdirSync(new URL('../src/routes/', import.meta.url), { recursive: true }) as string[])
 			.filter((file) => file.endsWith('+page.svelte'))
 			.map((file) => `/${file.slice(0, -'+page.svelte'.length)}`.replace(/\/$/, '') || '/');
@@ -131,6 +132,7 @@ describe('the pages', () => {
 	const AT = '2026-12-24T18:00:00Z';
 	const project = { project_id: SHELL.projects[0]?.id, project_name: 'Lab', reason: '', expires_at: AT, state: 'pending' };
 	const setup = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', project_id: null, project_name: 'web', project_slug: 'web', host: null, reason: '', expires_at: AT, steps: [] };
+	const copy = { state: 'pending', from: { project_id: 'p2', project_name: 'Forge', set: 'a' }, to: { project_id: SHELL.projects[0]?.id, project_name: 'Lab', set: 'b' }, org_name: 'Home Lab', reason: '', expires_at: AT, keys: [{ from: 'K', to: 'K', state: 'proposed', can_copy: true, why: null }] };
 	const host = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT, hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
 	const device = { client_name: 'Claude', user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT };
 	const pages: Array<{ path: string; page: unknown; open: object; over: object; owner: string; role: string }> = [
@@ -138,6 +140,7 @@ describe('the pages', () => {
 		{ path: '/fill/x', page: FillPage, open: { view: 'form', request: { ...project, set: 'app', key: 'K', entry: null, replace: false, generate: null } }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
 		{ path: '/fill-file/x', page: FillFilePage, open: { view: 'form', request: { ...project, name: 'a.conf', secret: true } }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
 		{ path: '/connect/x', page: ConnectPage, open: { view: 'form', request: { ...project, current_login: null }, note: null, connectedEnded: false }, over: { view: 'missing', request: null, note: null, connectedEnded: false }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
+		{ path: '/copy/x', page: CopyPage, open: { view: 'form', request: copy }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
 		{ path: '/device?code=BCDF-GHJK', page: DevicePage, open: { device, code: 'BCDF-GHJK' }, over: { device: { ...device, status: 'approved' }, code: 'BCDF-GHJK' }, owner: 'Your Deploybot account', role: 'Yourself' },
 		{ path: '/enroll?code=BCDF-GHJK', page: EnrollPage, open: { request: host, code: 'BCDF-GHJK' }, over: { request: { ...host, status: 'denied' }, code: 'BCDF-GHJK' }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
 		{ path: '/oauth/consent?request=r', page: ConsentPage, open: { request: { id: 'r', client: { name: 'Claude', verified: true }, redirect_host: 'claude.ai', projects_count: 1, remembered: false } }, over: { request: null }, owner: 'Your Deploybot account', role: 'Yourself' }
