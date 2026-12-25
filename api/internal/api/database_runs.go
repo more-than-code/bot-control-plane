@@ -149,6 +149,9 @@ var runReasons = map[string]string{
 	string(backup.ReasonRole):            "database users that the backup's grants name do not exist there",
 	string(backup.ReasonDependents):      "something outside the schemas depends on them, or would be deleted with them although no backup holds it",
 	string(backup.ReasonChanged):         "somebody changed the schemas during the restore",
+	string(backup.ReasonNotEmpty):        "the new database already holds something in these schemas",
+	string(backup.ReasonUncounted):       "the database does not count its writes (track_counts is off), so a late one would not be noticed",
+	string(backup.ReasonPrepared):        "a prepared transaction is still open in the database",
 	string(backup.ReasonUnknown):         "the connection was lost at the last moment, so it is not known whether the data was replaced",
 }
 

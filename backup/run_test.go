@@ -32,7 +32,7 @@ const testTools = "/usr/lib/postgresql/18/bin"
 
 // server is a throwaway Postgres 18. The shared test database is not used:
 // pg_dump reads the whole catalog and would trip over other tests' changes.
-type server struct{ port string }
+type server struct{ port, data, opts string }
 
 func startServer(t *testing.T, settings ...string) *server {
 	t.Helper()
@@ -61,7 +61,15 @@ func startServer(t *testing.T, settings ...string) *server {
 		t.Fatalf("start: %s", out)
 	}
 	t.Cleanup(func() { _ = exec.Command(testTools+"/pg_ctl", "-D", data, "-m", "immediate", "stop").Run() })
-	return &server{port: port}
+	return &server{port: port, data: data, opts: opts}
+}
+
+// crash stops the server like a power cut and starts it again.
+func (s *server) crash(t *testing.T) {
+	t.Helper()
+	if out, err := exec.Command(testTools+"/pg_ctl", "-D", s.data, "-w", "-m", "immediate", "-l", s.data+".log", "-o", s.opts, "restart").CombinedOutput(); err != nil {
+		t.Fatalf("restart: %s", out)
+	}
 }
 
 func (s *server) url(user, db string) string {

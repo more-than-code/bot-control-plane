@@ -27,6 +27,7 @@ type job struct {
 	readBack   links
 	from       links // the backup that a test or restore reads
 	files      Files
+	marks      string // EnvMarks
 	identity   age.Identity
 	timeout    time.Duration
 
@@ -98,21 +99,28 @@ func (j job) do(ctx context.Context) (Result, error) {
 		return j.restore(ctx)
 	case ModeSettle:
 		return j.settle(ctx)
+	case ModeCheck:
+		return Result{}, j.check(ctx)
 	}
 	return j.backup(ctx)
 }
 
 func parseJob(getenv func(string) string) (job, error) {
 	bad := failure{reason: ReasonConfig}
-	j := job{mode: getenv(EnvMode), toolsDir: toolsDir, countLimit: 60 * time.Second, maxBytes: MaxFileBytes, storage: newStorageClient()}
+	j := job{mode: getenv(EnvMode), toolsDir: toolsDir, countLimit: 60 * time.Second, maxBytes: MaxFileBytes, storage: newStorageClient(), marks: getenv(EnvMarks)}
 	pair := func(dump, manifest string) (links, bool) {
 		l := links{dump: getenv(dump), manifest: getenv(manifest)}
 		return l, validLink(l.dump) && validLink(l.manifest) && l.dump != l.manifest
 	}
 	ok := true
 	switch j.mode {
-	case ModeBackup:
+	case ModeBackup, ModeCheck:
 		ok = json.Unmarshal([]byte(getenv(EnvSchemas)), &j.schemas) == nil && ValidSchemas(j.schemas)
+		if j.mode == ModeCheck {
+			ok = ok && validSum(j.marks)
+		} else {
+			ok = ok && (j.marks == "" || j.marks == MarksTake)
+		}
 	case ModeTest, ModeRestore:
 		ok = json.Unmarshal([]byte(getenv(EnvFromFiles)), &j.files) == nil && j.files.Dump.valid() && j.files.Manifest.valid()
 		if ok {
@@ -120,6 +128,7 @@ func parseJob(getenv func(string) string) (job, error) {
 		}
 		if ok && j.mode == ModeRestore {
 			j.readBack, ok = pair(EnvReadDumpLink, EnvReadManifestLink)
+			ok = ok && (j.marks == "" || j.marks == MarksEmpty || validSum(j.marks))
 		}
 	case ModeSettle:
 		j.from.manifest = getenv(EnvFromManifestLink)
@@ -139,7 +148,7 @@ func parseJob(getenv func(string) string) (job, error) {
 			return job{}, bad
 		}
 	}
-	if j.mode != ModeBackup {
+	if j.mode != ModeBackup && j.mode != ModeCheck {
 		if j.identity, err = age.ParseX25519Identity(getenv(EnvIdentity)); err != nil {
 			return job{}, bad
 		}
@@ -193,6 +202,15 @@ func ValidSchemas(names []string) bool {
 
 func (j job) backup(ctx context.Context) (Result, error) {
 	j.step("connect")
+	var marks string
+	if j.marks == MarksTake {
+		// Before the snapshot: a later write is in the marks that are read
+		// at the end, whether or not the copy has it.
+		var err error
+		if marks, err = unused(ctx, j.db, j.schemas); err != nil {
+			return Result{}, err
+		}
+	}
 	snap, err := openSnapshot(ctx, j.db)
 	if err != nil {
 		return Result{}, err
@@ -224,7 +242,7 @@ func (j job) backup(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Dump: &c.m.Dump, Manifest: &sealed.File, Server: server, LargeObjects: large}
+	res := Result{Dump: &c.m.Dump, Manifest: &sealed.File, Server: server, LargeObjects: large, Marks: marks}
 	res.other(other)
 	res.count(c.m.Tables)
 	return res, nil

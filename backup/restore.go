@@ -82,6 +82,11 @@ func (j job) restore(ctx context.Context) (Result, error) {
 	if err := db.lock(ctx, present); err != nil {
 		return Result{}, err
 	}
+	if j.marks != "" {
+		if err := db.unusedTarget(ctx, a.m.Schemas, j.marks); err != nil {
+			return Result{}, err
+		}
+	}
 	before, err := db.fingerprint(ctx, present)
 	if err != nil {
 		return Result{}, err
@@ -98,6 +103,12 @@ func (j job) restore(ctx context.Context) (Result, error) {
 	j.step("replace")
 	if err := db.noSessions(ctx); err != nil {
 		return Result{}, err
+	}
+	// Again: a session that ended meanwhile has published its counts only now.
+	if j.marks != "" {
+		if err := db.unusedTarget(ctx, a.m.Schemas, j.marks); err != nil {
+			return Result{}, err
+		}
 	}
 	after, err := db.fingerprint(ctx, present)
 	if err != nil {
@@ -136,14 +147,20 @@ func (j job) restore(ctx context.Context) (Result, error) {
 	if err := db.compare(ctx, a.m); err != nil {
 		return Result{}, err
 	}
+	if err := db.run(ctx, []string{flushCounts}); err != nil {
+		return Result{}, err
+	}
 	if ctx.Err() != nil {
 		return Result{}, failure{reason: ReasonStopped}
 	}
 	j.step("commit")
-	if err := j.commit(ctx, db, old); err != nil {
+	if err := j.commit(ctx, db, safety); err != nil {
 		return Result{}, err
 	}
 	res := Result{Server: server, Manifest: &files.Manifest}
+	if j.marks != "" {
+		res.Marks = marksAfter(ctx, j.db, a.m.Schemas)
+	}
 	res.other(added(old))
 	if len(present) > 0 {
 		res.Dump = &safety.Dump
@@ -195,7 +212,7 @@ func (j job) safetyBackup(ctx context.Context, db *snapshot, server int, present
 // would only hide the outcome.
 const commitWait = 2 * time.Minute
 
-func (j job) commit(ctx context.Context, db *snapshot, old map[string]uint32) error {
+func (j job) commit(ctx context.Context, db *snapshot, safety Manifest) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitWait)
 	defer cancel()
 	err := db.tx.Commit(ctx)
@@ -209,7 +226,7 @@ func (j job) commit(ctx context.Context, db *snapshot, old map[string]uint32) er
 	}
 	// The connection broke, so the commit may or may not have happened.
 	for {
-		restored, err := restoredSince(ctx, j.db, old)
+		restored, err := restoredSince(ctx, j.db, safety)
 		if err == nil && restored {
 			return nil
 		}
@@ -247,7 +264,7 @@ func (j job) settle(ctx context.Context) (Result, error) {
 		return Result{}, failure{reason: ReasonConfig}
 	}
 	j.step("check")
-	restored, err := restoredSince(ctx, j.db, m.Replaces)
+	restored, err := restoredSince(ctx, j.db, m)
 	if err != nil {
 		return Result{}, err
 	}
@@ -260,13 +277,22 @@ func (j job) settle(ctx context.Context) (Result, error) {
 }
 
 // restoredSince reports whether the schemas were replaced since they had the
-// ids in old. It waits for a restore that is still ending on the server.
-func restoredSince(ctx context.Context, t target, old map[string]uint32) (bool, error) {
+// ids in the safety manifest m. It waits for a restore that is still ending on
+// the server. Another database than the one m is of cannot tell.
+func restoredSince(ctx context.Context, t target, m Manifest) (bool, error) {
 	db, err := openTarget(ctx, t)
 	if err != nil {
 		return false, err
 	}
 	defer db.close()
+	id, err := db.identity(ctx)
+	if err != nil {
+		return false, err
+	}
+	if id != "" && m.Database != "" && id != m.Database {
+		return false, failure{reason: ReasonUnknown}
+	}
+	old := m.Replaces
 	names := make([]string, 0, len(old))
 	for s := range old {
 		names = append(names, s)
@@ -397,8 +423,10 @@ func (s *snapshot) checkTarget(ctx context.Context, m Manifest, replaced []strin
 	return nil
 }
 
-// noSessions refuses a database that somebody else is connected to. Another
-// user's session shows only that it is there, which is enough.
+// noSessions refuses a database that somebody else is connected to, or that
+// has a prepared transaction: that one has no session, and its writes appear
+// when it is committed. Another user's session shows only that it is there,
+// which is enough.
 func (s *snapshot) noSessions(ctx context.Context) error {
 	// A transaction keeps the first list it read.
 	if _, err := s.tx.Exec(ctx, `SELECT pg_stat_clear_snapshot()`); err != nil {
@@ -412,6 +440,15 @@ WHERE d.datname = current_database() AND a.pid <> pg_backend_pid() AND a.usename
 	}
 	if len(users) > 0 {
 		return failure{reason: ReasonInUse, names: users}
+	}
+	// After the sessions: one of them may have prepared it and left.
+	owners, err := s.names(ctx, `
+SELECT DISTINCT owner FROM pg_prepared_xacts WHERE database = current_database() AND cardinality($1::text[]) = 0 ORDER BY 1`, []string{})
+	if err != nil {
+		return err
+	}
+	if len(owners) > 0 {
+		return failure{reason: ReasonPrepared, names: owners}
 	}
 	return nil
 }
@@ -488,18 +525,40 @@ ORDER BY 1`, schemas)
 }
 
 // fingerprint changes when anybody adds, alters or drops something in the
-// schemas. The locks do not stop that for what is not a table.
+// schemas. The locks do not stop that for what is not a table. Comments,
+// grants on columns and default privileges are not looked at.
 func (s *snapshot) fingerprint(ctx context.Context, schemas []string) (string, error) {
 	var sum string
 	err := s.tx.QueryRow(ctx, `
 WITH ns AS (SELECT oid FROM pg_namespace WHERE nspname = ANY($1)),
+rel AS (SELECT c.oid, c.xmin FROM pg_class c JOIN ns ON ns.oid = c.relnamespace),
+typ AS (SELECT t.oid, t.xmin FROM pg_type t JOIN ns ON ns.oid = t.typnamespace),
 obj AS (
-  SELECT 'n' AS k, n.oid, n.xmin FROM pg_namespace n JOIN ns ON ns.oid = n.oid
-  UNION ALL SELECT 'c', c.oid, c.xmin FROM pg_class c JOIN ns ON ns.oid = c.relnamespace
-  UNION ALL SELECT 'p', p.oid, p.xmin FROM pg_proc p JOIN ns ON ns.oid = p.pronamespace
-  UNION ALL SELECT 't', t.oid, t.xmin FROM pg_type t JOIN ns ON ns.oid = t.typnamespace
+  SELECT 'namespace' AS k, n.oid, 0 AS sub, n.xmin FROM pg_namespace n JOIN ns ON ns.oid = n.oid
+  UNION ALL SELECT 'class', oid, 0, xmin FROM rel
+  UNION ALL SELECT 'attribute', a.attrelid, a.attnum, a.xmin FROM pg_attribute a JOIN rel ON rel.oid = a.attrelid
+  UNION ALL SELECT 'attrdef', a.oid, 0, a.xmin FROM pg_attrdef a JOIN rel ON rel.oid = a.adrelid
+  UNION ALL SELECT 'index', i.indexrelid, 0, i.xmin FROM pg_index i JOIN rel ON rel.oid = i.indexrelid
+  UNION ALL SELECT 'sequence', s.seqrelid, 0, s.xmin FROM pg_sequence s JOIN rel ON rel.oid = s.seqrelid
+  UNION ALL SELECT 'trigger', t.oid, 0, t.xmin FROM pg_trigger t JOIN rel ON rel.oid = t.tgrelid
+  UNION ALL SELECT 'rewrite', r.oid, 0, r.xmin FROM pg_rewrite r JOIN rel ON rel.oid = r.ev_class
+  UNION ALL SELECT 'policy', p.oid, 0, p.xmin FROM pg_policy p JOIN rel ON rel.oid = p.polrelid
+  UNION ALL SELECT 'constraint', c.oid, 0, c.xmin FROM pg_constraint c JOIN ns ON ns.oid = c.connamespace
+  UNION ALL SELECT 'type', oid, 0, xmin FROM typ
+  UNION ALL SELECT 'enum', e.oid, 0, e.xmin FROM pg_enum e JOIN typ ON typ.oid = e.enumtypid
+  UNION ALL SELECT 'proc', p.oid, 0, p.xmin FROM pg_proc p JOIN ns ON ns.oid = p.pronamespace
+  UNION ALL SELECT 'operator', o.oid, 0, o.xmin FROM pg_operator o JOIN ns ON ns.oid = o.oprnamespace
+  UNION ALL SELECT 'opclass', o.oid, 0, o.xmin FROM pg_opclass o JOIN ns ON ns.oid = o.opcnamespace
+  UNION ALL SELECT 'opfamily', o.oid, 0, o.xmin FROM pg_opfamily o JOIN ns ON ns.oid = o.opfnamespace
+  UNION ALL SELECT 'collation', o.oid, 0, o.xmin FROM pg_collation o JOIN ns ON ns.oid = o.collnamespace
+  UNION ALL SELECT 'conversion', o.oid, 0, o.xmin FROM pg_conversion o JOIN ns ON ns.oid = o.connamespace
+  UNION ALL SELECT 'statistic', o.oid, 0, o.xmin FROM pg_statistic_ext o JOIN ns ON ns.oid = o.stxnamespace
+  UNION ALL SELECT 'ts_parser', o.oid, 0, o.xmin FROM pg_ts_parser o JOIN ns ON ns.oid = o.prsnamespace
+  UNION ALL SELECT 'ts_template', o.oid, 0, o.xmin FROM pg_ts_template o JOIN ns ON ns.oid = o.tmplnamespace
+  UNION ALL SELECT 'ts_dict', o.oid, 0, o.xmin FROM pg_ts_dict o JOIN ns ON ns.oid = o.dictnamespace
+  UNION ALL SELECT 'ts_config', o.oid, 0, o.xmin FROM pg_ts_config o JOIN ns ON ns.oid = o.cfgnamespace
 )
-SELECT coalesce(encode(sha256(convert_to(string_agg(k || oid || ':' || xmin, ',' ORDER BY k, oid), 'UTF8')), 'hex'), '') FROM obj`, schemas).Scan(&sum)
+SELECT coalesce(encode(sha256(convert_to(string_agg(format('%s:%s:%s:%s', k, oid, sub, xmin), ',' ORDER BY k, oid, sub), 'UTF8')), 'hex'), '') FROM obj`, schemas).Scan(&sum)
 	if err != nil {
 		return "", dbFailure(err)
 	}
