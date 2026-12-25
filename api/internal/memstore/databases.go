@@ -300,6 +300,18 @@ func (m *Mem) ListRuns(_ context.Context, databaseID uuid.UUID, kind string, lim
 	return out[:min(limit, len(out))], nil
 }
 
+func (m *Mem) LastEndedTest(_ context.Context, databaseID uuid.UUID, except []string) (store.DatabaseRun, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.runsLocked(func(r store.DatabaseRun) bool {
+		return r.DatabaseID == databaseID && r.Kind == store.RunTest && r.FinishedAt != nil && !slices.Contains(except, r.Reason)
+	})
+	if len(out) == 0 {
+		return store.DatabaseRun{}, store.ErrNotFound
+	}
+	return out[len(out)-1], nil
+}
+
 func (m *Mem) ListActiveRuns(context.Context) ([]store.DatabaseRun, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

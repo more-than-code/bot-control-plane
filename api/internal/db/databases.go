@@ -341,6 +341,12 @@ func (d *DB) ListRuns(ctx context.Context, databaseID uuid.UUID, kind string, li
 WHERE r.database_id = $1::uuid AND ($2 = '' OR r.kind = $2) ORDER BY r.created_at DESC, r.id LIMIT $3`, databaseID.String(), kind, limit)
 }
 
+func (d *DB) LastEndedTest(ctx context.Context, databaseID uuid.UUID, except []string) (store.DatabaseRun, error) {
+	return scanRun(d.pool.QueryRow(ctx, runSelect+`
+WHERE r.database_id = $1::uuid AND r.kind = 'test' AND r.finished_at IS NOT NULL AND NOT (r.reason = ANY($2::text[]))
+ORDER BY r.created_at DESC, r.id LIMIT 1`, databaseID.String(), textArray(except)))
+}
+
 func (d *DB) ListActiveRuns(ctx context.Context) ([]store.DatabaseRun, error) {
 	return collect(ctx, d.pool, scanRun, runSelect+`
 WHERE r.state IN ('queued', 'running') ORDER BY r.created_at, r.id`)

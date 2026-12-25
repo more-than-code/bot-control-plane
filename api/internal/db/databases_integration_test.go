@@ -1,6 +1,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -445,6 +446,23 @@ func restoreScenario(w backupWorld) {
 	if err != nil || len(tests) != 1 || tests[0].Stored || tests[0].SourceRunID == nil || *tests[0].SourceRunID != source || !tests[0].SourceAt.Equal(at) {
 		t.Fatalf("tests %+v %v", tests, err)
 	}
+	// Tests that never ran, one of them still waiting, are passed over.
+	for i, reason := range []string{"waited", "host_busy", ""} {
+		run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db, Kind: store.RunTest, Trigger: store.RunBySchedule, HostID: w.host,
+			CreatedAt: at.Add(time.Duration(2+i) * time.Second), Via: "schedule", SourceRunID: &source, SourceAt: &at}
+		w.must(st.QueueRun(ctx, run))
+		if last, err := st.LastEndedTest(ctx, db, []string{"waited", "host_busy"}); err != nil || last.ID != tests[0].ID {
+			t.Fatalf("last test %+v %v", last, err)
+		}
+		w.must(st.FinishRun(ctx, run.ID, store.RunFinish{Reason: cmp.Or(reason, "rows")}, run.CreatedAt))
+		if reason == "" {
+			if last, err := st.LastEndedTest(ctx, db, []string{"waited", "host_busy"}); err != nil || last.ID != run.ID {
+				t.Fatalf("last test %+v %v", last, err)
+			}
+		}
+	}
+	_, err = st.LastEndedTest(ctx, uuid.New(), nil)
+	missing("test of an unknown database", err)
 	if runs, err := st.ListRuns(ctx, db, store.RunBackup, 10); err != nil || !slices.Equal(runIDs(runs), []uuid.UUID{source}) || runs[0].SourceAt != nil {
 		t.Fatalf("backups %+v %v", runs, err)
 	}

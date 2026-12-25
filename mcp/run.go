@@ -41,6 +41,9 @@ func Run(_ context.Context, _ []string) int {
 		logger.Error("config", "err", err)
 		return 1
 	}
+	if cfg.ConsoleOrigin == "" {
+		logger.Warn("BOT_MCP_CONSOLE_ORIGIN is not set: tool results carry no console links")
+	}
 	api.SetConsoleOrigin(cfg.ConsoleOrigin)
 	handler, err := newHandler(cfg, api, logger)
 	if err != nil {
