@@ -45,7 +45,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 
 Codes: `no_seat`, `has_seat` (this address has one), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`.
 
-Limits: one seat per address, 5 sessions a day per address, 60 sessions an hour in all, 6 actions a minute and 40 per session, 120 requests a minute per address.
+Limits: one seat per address, 5 sessions a day per address, 60 sessions an hour in all, one action in 5 seconds per seat, 120 requests a minute per address.
 
 ## The demo account
 
