@@ -18,6 +18,7 @@ import (
 type failure struct {
 	reason Reason
 	code   string
+	names  []string
 }
 
 func (f failure) Error() string { return strings.TrimSpace(string(f.reason) + " " + f.code) }
@@ -109,7 +110,7 @@ func dbFailure(err error) error {
 	switch {
 	case strings.HasPrefix(pg.Code, "28"):
 		reason = ReasonLogin
-	case pg.Code == "3D000":
+	case pg.Code == "3D000", strings.HasPrefix(pg.Code, "57P"): // no such database; shut down or ended by an administrator
 		reason = ReasonConnect
 	case pg.Code == "55P03":
 		reason = ReasonLocked
@@ -121,12 +122,22 @@ func dbFailure(err error) error {
 	return failure{reason: reason, code: pg.Code}
 }
 
-// snapshot is an open read-only transaction whose snapshot pg_dump shares.
+// snapshot is an open transaction whose snapshot pg_dump shares: a backup's
+// is read-only, a restore's holds the locks.
 type snapshot struct {
 	conn *pgx.Conn
 	tx   pgx.Tx
 	id   string
 }
+
+// With row_security off, a policy that would hide rows is an error, not a
+// silently smaller count. pg_dump does the same.
+// The keepalives let the server end a session, and its locks, a few minutes
+// after the host of this program is gone.
+const sessionSettings = `SELECT set_config('row_security', 'off', false), set_config('lock_timeout', '60s', false),
+	set_config('statement_timeout', '0', false), set_config('idle_in_transaction_session_timeout', '0', false),
+	set_config('tcp_keepalives_idle', '60', false), set_config('tcp_keepalives_interval', '10', false), set_config('tcp_keepalives_count', '6', false),
+	set_config('search_path', 'pg_catalog', false)`
 
 // openSnapshot connects and opens the snapshot. The caller closes it.
 func openSnapshot(ctx context.Context, t target) (*snapshot, error) {
@@ -136,11 +147,7 @@ func openSnapshot(ctx context.Context, t target) (*snapshot, error) {
 	}
 	s := &snapshot{conn: conn}
 	err = func() error {
-		// With row_security off, a policy that would hide rows is an error, not
-		// a silently smaller count. pg_dump does the same.
-		if _, err := conn.Exec(ctx, `SELECT set_config('row_security', 'off', false), set_config('lock_timeout', '60s', false),
-			set_config('statement_timeout', '0', false), set_config('idle_in_transaction_session_timeout', '0', false),
-			set_config('search_path', 'pg_catalog', false)`); err != nil {
+		if _, err := conn.Exec(ctx, sessionSettings); err != nil {
 			return err
 		}
 		if s.tx, err = conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}); err != nil {
@@ -174,14 +181,36 @@ func (s *snapshot) server(ctx context.Context) (int, error) {
 	return n, nil
 }
 
+// supported reads the server's version, refuses one the image has no programs
+// for, and hardens the session.
+func (s *snapshot) supported(ctx context.Context) (int, error) {
+	server, err := s.server(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !slices.Contains(majors, server/10000) {
+		return 0, failure{reason: ReasonVersion, code: strconv.Itoa(server / 10000)}
+	}
+	return server, s.harden(ctx)
+}
+
 // harden sets what only the supported versions have; the caller has checked
 // the version. Without the first setting, the owner of a table could swap it
 // for a view between listing and counting, and the count would run the view's
 // functions as the backup's user. pg_dump protects itself the same way.
 func (s *snapshot) harden(ctx context.Context) error {
-	_, err := s.tx.Exec(ctx, `SELECT set_config('restrict_nonsystem_relation_kind', 'view, foreign-table', false),
-		set_config('transaction_timeout', '0', false)`)
-	if err != nil {
+	if _, err := s.tx.Exec(ctx, `SELECT set_config('transaction_timeout', '0', false)`); err != nil {
+		return dbFailure(err)
+	}
+	return s.allowViews(ctx, false)
+}
+
+func (s *snapshot) allowViews(ctx context.Context, yes bool) error {
+	kinds := "view, foreign-table"
+	if yes {
+		kinds = ""
+	}
+	if _, err := s.tx.Exec(ctx, `SELECT set_config('restrict_nonsystem_relation_kind', $1, false)`, kinds); err != nil {
 		return dbFailure(err)
 	}
 	return nil
@@ -220,8 +249,8 @@ FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind = 'r' AND c.relpersistence <> 't'
   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')`
 
-// countRows counts every table in the snapshot. A count over limit is skipped.
-func (s *snapshot) countRows(ctx context.Context, schemas []string, limit time.Duration) ([]Table, error) {
+// tables lists the schemas' tables, not counted yet.
+func (s *snapshot) tables(ctx context.Context, schemas []string) ([]Table, error) {
 	rows, err := s.tx.Query(ctx, `SELECT n.nspname, c.relname `+ownTables+` AND n.nspname = ANY($1) ORDER BY 1, 2`, schemas)
 	if err != nil {
 		return nil, dbFailure(err)
@@ -234,6 +263,15 @@ func (s *snapshot) countRows(ctx context.Context, schemas []string, limit time.D
 	if err != nil {
 		return nil, dbFailure(err)
 	}
+	return tables, nil
+}
+
+// countRows counts every table in the snapshot. A count over limit is skipped.
+func (s *snapshot) countRows(ctx context.Context, schemas []string, limit time.Duration) ([]Table, error) {
+	tables, err := s.tables(ctx, schemas)
+	if err != nil {
+		return nil, err
+	}
 	for i := range tables {
 		if tables[i].Rows, err = s.countTable(ctx, tables[i], limit); err != nil {
 			return nil, dbFailure(err)
@@ -242,7 +280,7 @@ func (s *snapshot) countRows(ctx context.Context, schemas []string, limit time.D
 	return tables, nil
 }
 
-// countTable returns nil when the count passed limit. The savepoint keeps the
+// countTable returns nil when the count passed limit; 0 is no limit. The savepoint keeps the
 // snapshot usable after that.
 func (s *snapshot) countTable(ctx context.Context, t Table, limit time.Duration) (*int64, error) {
 	sp, err := s.tx.Begin(ctx)
@@ -319,19 +357,27 @@ ORDER BY 1`, schemas)
 }
 
 // roles lists the roles that grants, default privileges and policies name.
+// What pg_dump leaves out does not count: the owner's name, and the grants
+// that every object of its kind has by itself.
 func (s *snapshot) roles(ctx context.Context, schemas []string) ([]string, error) {
 	return s.names(ctx, `
-WITH ns AS (SELECT oid, nspacl FROM pg_namespace WHERE nspname = ANY($1)),
+WITH ns AS (SELECT oid, nspname, nspacl, nspowner FROM pg_namespace WHERE nspname = ANY($1)),
 acl AS (
-  SELECT nspacl AS a FROM ns
-  UNION ALL SELECT c.relacl FROM pg_class c JOIN ns ON ns.oid = c.relnamespace
-  UNION ALL SELECT t.attacl FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid JOIN ns ON ns.oid = c.relnamespace
-  UNION ALL SELECT p.proacl FROM pg_proc p JOIN ns ON ns.oid = p.pronamespace
-  UNION ALL SELECT y.typacl FROM pg_type y JOIN ns ON ns.oid = y.typnamespace
-  UNION ALL SELECT f.defaclacl FROM pg_default_acl f JOIN ns ON ns.oid = f.defaclnamespace
+  SELECT nspacl AS a, nspowner AS owner, acldefault('n', nspowner) AS usual FROM ns
+  UNION ALL SELECT c.relacl, c.relowner, acldefault(CASE c.relkind WHEN 'S' THEN 's' ELSE 'r' END::"char", c.relowner) FROM pg_class c JOIN ns ON ns.oid = c.relnamespace
+  UNION ALL SELECT t.attacl, c.relowner, NULL::aclitem[] FROM pg_attribute t JOIN pg_class c ON c.oid = t.attrelid JOIN ns ON ns.oid = c.relnamespace
+  UNION ALL SELECT p.proacl, p.proowner, acldefault('f', p.proowner) FROM pg_proc p JOIN ns ON ns.oid = p.pronamespace
+  UNION ALL SELECT y.typacl, y.typowner, acldefault('T', y.typowner) FROM pg_type y JOIN ns ON ns.oid = y.typnamespace
+  UNION ALL SELECT f.defaclacl, f.defaclrole, NULL::aclitem[] FROM pg_default_acl f JOIN ns ON ns.oid = f.defaclnamespace
+),
+changed AS (
+  SELECT owner, x.grantee, x.grantor FROM acl, LATERAL (
+    (SELECT * FROM aclexplode(a) EXCEPT SELECT * FROM aclexplode(usual)) UNION ALL (SELECT * FROM aclexplode(usual) EXCEPT SELECT * FROM aclexplode(a))) x
+  WHERE a IS NOT NULL
 ),
 named AS (
-  SELECT unnest(ARRAY[x.grantee, x.grantor]) AS oid FROM acl, LATERAL aclexplode(acl.a) x WHERE acl.a IS NOT NULL
+  SELECT grantee AS oid FROM changed
+  UNION SELECT grantor FROM changed WHERE grantor <> owner
   UNION SELECT f.defaclrole FROM pg_default_acl f JOIN ns ON ns.oid = f.defaclnamespace
   UNION SELECT unnest(y.polroles) FROM pg_policy y JOIN pg_class c ON c.oid = y.polrelid JOIN ns ON ns.oid = c.relnamespace
 )

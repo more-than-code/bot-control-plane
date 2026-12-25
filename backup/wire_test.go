@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -36,7 +37,8 @@ func TestParseJobRefuses(t *testing.T) {
 	} {
 		env := good()
 		env[c.key] = c.value
-		if _, err := parseJob(func(k string) string { return env[k] }); err != (failure{reason: c.want}) {
+		var f failure
+		if _, err := parseJob(func(k string) string { return env[k] }); !errors.As(err, &f) || f.reason != c.want {
 			t.Errorf("%s: %v, want %s", name, err, c.want)
 		}
 	}

@@ -97,6 +97,7 @@ type storage struct {
 	files  map[string][]byte
 	puts   int
 	answer func(put int) int
+	fetch  func(path string) int // the same for a GET
 }
 
 func newStorage(t *testing.T) *storage {
@@ -105,6 +106,23 @@ func newStorage(t *testing.T) *storage {
 		body, err := io.ReadAll(r.Body)
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if r.Method == http.MethodGet {
+			body, ok := s.files[r.URL.Path]
+			code := http.StatusOK
+			if !ok {
+				code = http.StatusNotFound
+			}
+			if s.fetch != nil {
+				if c := s.fetch(r.URL.Path); c != 0 {
+					code = c
+				}
+			}
+			w.WriteHeader(code)
+			if code == http.StatusOK {
+				_, _ = w.Write(body)
+			}
+			return
+		}
 		s.puts++
 		if s.answer != nil {
 			if code := s.answer(s.puts); code != 0 {
@@ -157,8 +175,8 @@ func (w *world) run(ctx context.Context) (int, Result, string) {
 	var out bytes.Buffer
 	code := run(ctx, func(k string) string { return w.env[k] }, &out, func(j *job) {
 		j.toolsDir = func(int) string { return testTools }
-		j.upload.client.Transport = w.store.Client().Transport
-		j.upload.pause = time.Millisecond
+		j.storage.client.Transport = w.store.Client().Transport
+		j.storage.pause = time.Millisecond
 		if w.adjust != nil {
 			w.adjust(j)
 		}
@@ -240,7 +258,7 @@ func TestBackupRestoresWithEitherKey(t *testing.T) {
 	if len(needed) != 3 || !needed["citext"] || needed["pgcrypto"] || needed["pg_trgm"] {
 		t.Fatalf("extensions %+v", m.Extensions)
 	}
-	if got := strings.Join(m.Roles, " "); got != "postgres shop_owner shop_policy shop_reader" {
+	if got := strings.Join(m.Roles, " "); got != "shop_owner shop_policy shop_reader" {
 		t.Fatalf("roles %q", got)
 	}
 
