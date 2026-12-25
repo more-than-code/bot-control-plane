@@ -246,7 +246,8 @@ func TestRefusedCommit(t *testing.T) {
 	}
 }
 
-// Into a new database, which another user owns, there is nothing to save.
+// Into a new database, which another user owns, there is nothing to save. The
+// name of that user needs quotes in SQL.
 func TestRestoreIntoAnotherDatabase(t *testing.T) {
 	t.Parallel()
 	s := startServer(t)
@@ -254,18 +255,24 @@ func TestRestoreIntoAnotherDatabase(t *testing.T) {
 	do(`REVOKE CREATE ON SCHEMA public FROM clinic_app; DROP SCHEMA public CASCADE; CREATE TABLE "Lab ""x""".empty (id int)`)
 	w := newWorld(t, url, lab)
 	backup := w.taken()
-	s.sql(t, "postgres", "postgres", `CREATE ROLE other LOGIN`)
-	s.sql(t, "postgres", "postgres", `CREATE DATABASE other OWNER other`)
+	s.sql(t, "postgres", "postgres", `CREATE ROLE "My-other" LOGIN`)
+	s.sql(t, "postgres", "postgres", `CREATE DATABASE other OWNER "My-other"`)
 	w.reading(ModeRestore, "d", backup, w.project)
-	w.env[EnvDatabaseURL] = s.url("other", "other")
+	w.env[EnvDatabaseURL] = s.url("My-other", "other")
 	code, res, out := w.run(t.Context())
 	if code != 0 || res.Dump != nil || w.store.files["/safety.dump.age"] != nil {
 		t.Fatalf("restore: %s", out)
 	}
 	w.reading(ModeSettle, "safety", backup, w.project)
-	w.env[EnvDatabaseURL] = s.url("other", "other")
+	w.env[EnvDatabaseURL] = s.url("My-other", "other")
 	if code, res, out := w.run(t.Context()); code != 0 || !*res.Restored || res.Dump != nil || res.Manifest == nil {
 		t.Fatalf("settle: %s", out)
+	}
+	own := newWorld(t, s.url("My-other", "other"), "public")
+	backup = own.taken()
+	own.reading(ModeRestore, "d", backup, own.project)
+	if code, _, out := own.run(t.Context()); code != 0 {
+		t.Fatalf("its own public schema: %s", out)
 	}
 }
 

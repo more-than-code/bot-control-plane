@@ -413,7 +413,7 @@ const foreignOwners = `
 WITH ns AS (SELECT oid, nspname, nspowner FROM pg_namespace WHERE nspname = ANY($1)),
 obj AS (
   SELECT 'pg_namespace'::regclass AS classid, oid AS objid,
-    CASE WHEN nspowner = 'pg_database_owner'::regrole AND pg_has_role('pg_database_owner', 'USAGE') THEN current_user::regrole ELSE nspowner END AS owner FROM ns
+    CASE WHEN nspowner = 'pg_database_owner'::regrole AND pg_has_role('pg_database_owner', 'USAGE') THEN (SELECT oid FROM pg_roles WHERE rolname = current_user) ELSE nspowner END AS owner FROM ns
   UNION ALL SELECT 'pg_class'::regclass, c.oid, c.relowner FROM pg_class c JOIN ns ON ns.oid = c.relnamespace
   UNION ALL SELECT 'pg_proc'::regclass, p.oid, p.proowner FROM pg_proc p JOIN ns ON ns.oid = p.pronamespace
   UNION ALL SELECT 'pg_type'::regclass, t.oid, t.typowner FROM pg_type t JOIN ns ON ns.oid = t.typnamespace WHERE t.typelem = 0 AND t.typrelid = 0
@@ -585,7 +585,7 @@ WITH kinds (code, usual, word) AS (VALUES ('r', 'r', 'TABLES'), ('S', 's', 'SEQU
 mine AS (
   SELECT k.word, f.defaclacl AS acl, acldefault(k.usual::"char", f.defaclrole) AS usual
   FROM pg_default_acl f JOIN kinds k ON k.code = f.defaclobjtype::text
-  WHERE f.defaclnamespace = 0 AND f.defaclrole = current_user::regrole
+  WHERE f.defaclnamespace = 0 AND f.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
 ),
 diff AS (
   SELECT word, true AS added, x.* FROM mine, LATERAL (SELECT * FROM aclexplode(acl) EXCEPT SELECT * FROM aclexplode(usual)) x
