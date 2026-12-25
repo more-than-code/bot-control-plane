@@ -17,7 +17,7 @@ import (
 
 // TestImage runs the built image named by BACKUP_IMAGE the way a host does:
 // with its own Postgres programs and within the memory a run gets. It backs
-// up a Postgres 17 and 18, tests each backup, restores it over changed data,
+// up a Postgres 17 and 18, checks that nobody wrote since, tests each backup, restores it over changed data,
 // and restores the one of 17 into 18. scripts/check-backup-image.sh starts it.
 func TestImage(t *testing.T) {
 	image := os.Getenv("BACKUP_IMAGE")
@@ -97,7 +97,10 @@ func TestImage(t *testing.T) {
 			w.env[k] = v
 		}
 		w.env[EnvDatabaseURL], w.env[EnvSchemas], w.env[EnvTimeoutSec] = url(major), string(names), "600"
+		w.env[EnvMarks] = MarksTake
 		backup := run(t, "96m")
+		w.env = map[string]string{EnvMode: ModeCheck, EnvDatabaseURL: url(major), EnvSchemas: string(names), EnvTimeoutSec: "600", EnvMarks: backup.Marks}
+		run(t, "96m")
 		w.reading(ModeTest, "d", backup, w.project)
 		run(t, "160m")
 		exe(t, major, `DELETE FROM t WHERE i > 5`)

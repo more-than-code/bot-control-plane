@@ -34,6 +34,8 @@ func TestParseJobRefuses(t *testing.T) {
 		"no database":        {EnvDatabaseURL, "postgres://u:p@db", ReasonURL},
 		"two hosts":          {EnvDatabaseURL, "postgres://u:p@a:1,b:2/app", ReasonURL},
 		"key file":           {EnvDatabaseURL, "postgres://u:p@db/app?sslkey=/etc/x", ReasonURL},
+		"marks of a backup":  {EnvMarks, MarksEmpty, ReasonConfig},
+		"check without any":  {EnvMode, ModeCheck, ReasonConfig},
 	} {
 		env := good()
 		env[c.key] = c.value
@@ -46,6 +48,15 @@ func TestParseJobRefuses(t *testing.T) {
 	env[EnvManifestLink] = env[EnvDumpLink]
 	if _, err := parseJob(func(k string) string { return env[k] }); err == nil {
 		t.Error("one link for both files was accepted")
+	}
+	w := newWorld(t, "postgres://u:p@db:5432/app", "public")
+	sum := strings.Repeat("a", 64)
+	w.reading(ModeRestore, "d", Result{Dump: &File{1, sum}, Manifest: &File{1, sum}}, w.project)
+	for marks, good := range map[string]bool{"": true, MarksEmpty: true, sum: true, MarksTake: false, sum[1:]: false, strings.ToUpper(sum): false} {
+		w.env[EnvMarks] = marks
+		if _, err := parseJob(func(k string) string { return w.env[k] }); (err == nil) != good {
+			t.Errorf("a restore with marks %q: %v", marks, err)
+		}
 	}
 }
 
@@ -102,7 +113,7 @@ func TestResultLine(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"", "step upload", "result {}", `result {"v":2,"ok":true}`, `result {"v":1,"ok":true}`, `result {"v":1,"ok":false,"reason":"x' OR 1"}`,
-		`result {"v":1,"ok":false,"reason":"database","code":"<b>"}`,
+		`result {"v":1,"ok":false,"reason":"database","code":"<b>"}`, `result {"v":1,"ok":true,"mode":"check","marks":"<b>"}`,
 		`result {"v":1,"ok":true,"dump":{"bytes":0,"sha256":"` + sum + `"},"manifest":{"bytes":1,"sha256":"` + sum + `"}}`,
 	} {
 		if _, err := ParseResult([]string{bad}); err == nil {

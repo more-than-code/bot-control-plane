@@ -82,6 +82,11 @@ func (j job) restore(ctx context.Context) (Result, error) {
 	if err := db.lock(ctx, present); err != nil {
 		return Result{}, err
 	}
+	if j.marks != "" {
+		if err := db.unusedTarget(ctx, a.m.Schemas, j.marks); err != nil {
+			return Result{}, err
+		}
+	}
 	before, err := db.fingerprint(ctx, present)
 	if err != nil {
 		return Result{}, err
@@ -136,6 +141,9 @@ func (j job) restore(ctx context.Context) (Result, error) {
 	if err := db.compare(ctx, a.m); err != nil {
 		return Result{}, err
 	}
+	if err := db.run(ctx, []string{flushCounts}); err != nil {
+		return Result{}, err
+	}
 	if ctx.Err() != nil {
 		return Result{}, failure{reason: ReasonStopped}
 	}
@@ -144,6 +152,9 @@ func (j job) restore(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	res := Result{Server: server, Manifest: &files.Manifest}
+	if j.marks != "" {
+		res.Marks = marksAfter(ctx, j.db, a.m.Schemas)
+	}
 	res.other(added(old))
 	if len(present) > 0 {
 		res.Dump = &safety.Dump
