@@ -1,10 +1,10 @@
 # Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 and 0056)
 
-Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Draft, waiting for Joe's approval. No code until then.** Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Approved by Joe on 2026-12-25** (decision card in the project thread: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Joe, 2026-12-25: "When the shared the db backup, restore, migration services will be done?" and "for the migration. I don't know if it is needed. If so, then cover all three."
 
-Replaces `spec-backup-job.md` (PR 56, never approved, api-v1 v1.64 and migration 0042), which covered only Deploybot's own database. PR 56 is closed when this is approved.
+Replaces `spec-backup-job.md` (PR 56, never approved, api-v1 v1.64 and migration 0042), which covered only Deploybot's own database. PR 56 is closed.
 
 ## In short
 
@@ -262,6 +262,8 @@ Each step is a release of its own and useful alone.
 - **Catalog entries that the project edits:** what exists today; every project repeats and maintains it.
 
 ## Decisions for Joe
+
+**Decided (Joe, 2026-12-25, decision card "Approve as written"): D1 to D5 as recommended below.**
 
 - **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
 - **D2. Where will you keep the recovery key?** Recommended: **a password manager, plus one printed copy**. It is the only way in if Deploybot's database is lost.
