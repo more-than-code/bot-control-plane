@@ -68,7 +68,7 @@
 	});
 
 	// The Databases tab does the same, and more often while a backup runs.
-	let databasesRead = $state.raw<{ base: Database[]; items: Database[] } | null>(null);
+	let databasesRead = $state.raw<{ base: Database[]; items: Database[]; omitted: number } | null>(null);
 	const databases = $derived(databasesRead && databasesRead.base === data.databases ? databasesRead.items : (data.databases ?? []));
 	const backupGoing = $derived(databases.some((database) => runGoing(database.last_run)));
 	const databasesOpen = $derived(scope === 'databases' && data.project != null);
@@ -81,7 +81,7 @@
 			refresh: async () => {
 				const base = data.databases ?? [];
 				const next = parseItems(await apiCall(fetch, path), parseDatabase);
-				if (next && base === data.databases) databasesRead = { base, items: next.items };
+				if (next && base === data.databases) databasesRead = { base, ...next };
 			}
 		});
 	});
@@ -228,7 +228,7 @@
 	{:else if scope === 'databases'}
 		<DatabasesSection
 			{databases}
-			omitted={databases === data.databases ? (data.databasesOmitted ?? 0) : 0}
+			omitted={databasesRead?.items === databases ? databasesRead.omitted : (data.databasesOmitted ?? 0)}
 			message={data.databasesMessage ?? null}
 			failure={action?.scope === 'databases' ? action : null}
 			canAdmin={data.canAdmin}

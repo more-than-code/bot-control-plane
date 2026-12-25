@@ -17,6 +17,8 @@ export type DatabaseRequest = {
 	org_name: string;
 	/** '' when the host is gone or the project may not see it. */
 	host_name: string;
+	/** The host now, by the same rule; '' also for a new database. */
+	current_host_name: string;
 	name: string;
 	settings: DatabaseSettings;
 	/** The settings now; null for a new database. */
@@ -49,16 +51,17 @@ export function parseDatabaseRequest(payload: unknown): DatabaseRequest | null {
 	const project_name = boundedText(rec, 'project_name', 200);
 	const org_name = boundedText(rec, 'org_name', 200);
 	const host_name = boundedText(rec, 'host_name', 200);
+	const current_host_name = boundedText(rec, 'current_host_name', 200);
 	const name = boundedText(rec, 'name', 24);
 	const reason = boundedText(rec, 'reason', 200);
 	const expires_at = boundedText(rec, 'expires_at', 64);
 	const settings = parseSettings(rec.settings);
 	const current = rec.current === null ? null : parseSettings(rec.current);
 	const missing = parseNotes(rec.missing);
-	if (!state || !project_id || !UUID.test(project_id) || !project_name || !org_name || host_name == null || !name || !DATABASE_NAME.test(name)) return null;
+	if (!state || !project_id || !UUID.test(project_id) || !project_name || !org_name || host_name == null || current_host_name == null || !name || !DATABASE_NAME.test(name)) return null;
 	if (reason == null || !expires_at || Number.isNaN(Date.parse(expires_at)) || !settings || !missing) return null;
 	if (rec.current !== null && !current) return null;
-	return { state, project_id, project_name, org_name, host_name, name, settings, current, missing, needs_passkey: rec.needs_passkey, reason, expires_at };
+	return { state, project_id, project_name, org_name, host_name, current_host_name, name, settings, current, missing, needs_passkey: rec.needs_passkey, reason, expires_at };
 }
 
 export function databaseRequestView(state: DatabaseRequestState): DatabaseRequestView {
@@ -69,20 +72,26 @@ export function databaseRequestTitle(request: DatabaseRequest): string {
 	return t(request.current ? 'dbreq_title_change' : 'dbreq_title_new', { name: request.name, project: request.project_name });
 }
 
+/** The chosen host gets the connection URL, so one without a name still shows, with the start of its id. */
+function hostText(name: string, settings: DatabaseSettings): string {
+	return name || t('dbreq_host_unseen', { id: settings.host_id.slice(0, 8) });
+}
+
 /** A row of the page: what it will be, and what it is now when that differs. */
 export type SettingRow = { key: string; label: string; value: string; was: string | null };
 
 export function settingRows(request: DatabaseRequest): SettingRow[] {
 	const list = (items: readonly string[]) => items.join(t('common_list_separator'));
-	const rows = (settings: DatabaseSettings): Array<[string, string, string]> => [
+	const rows = (settings: DatabaseSettings, host: string): Array<[string, string, string]> => [
+		['host', t('db_host'), hostText(host, settings)],
 		['url', t('db_url'), settings.url_ref],
 		['schemas', t('db_schemas'), list(settings.schemas)],
 		['network', t('db_network'), networkText(settings)],
 		['schedule', t('db_schedule'), scheduleText(settings.schedule)],
 		['keep', t('db_keep'), keepText(settings.keep)]
 	];
-	const now = request.current ? rows(request.current) : null;
-	return rows(request.settings).map(([key, label, value], index) => {
+	const now = request.current ? rows(request.current, request.current_host_name) : null;
+	return rows(request.settings, request.host_name).map(([key, label, value], index) => {
 		const was = now?.[index][2] ?? null;
 		return { key, label, value, was: was === value ? null : was };
 	});

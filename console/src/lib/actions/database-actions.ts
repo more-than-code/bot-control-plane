@@ -71,8 +71,11 @@ export async function saveDatabase(event: RequestEvent) {
 	if ('message' in read) return refused(event, 400, read.message, where);
 	const path = databasePath(event, name);
 	try {
-		// The API's PUT also replaces. Add must not change a database that someone else added meanwhile.
-		if (isNew && (await exists(event, path))) return refused(event, 409, t('db_name_taken', { name }), where);
+		// The API's PUT adds or replaces. Add must not change a database that someone else added meanwhile, and Edit
+		// must not bring back one that someone removed.
+		const there = await exists(event, path);
+		if (isNew && there) return refused(event, 409, t('db_name_taken', { name }), where);
+		if (!isNew && !there) return refused(event, 409, t('db_removed_meanwhile', { name }), where);
 		await apiFetch(event, path, { method: 'PUT', body: JSON.stringify(read.body) });
 	} catch (err) {
 		return apiRefused(event, err, where);

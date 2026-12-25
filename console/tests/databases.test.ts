@@ -33,6 +33,7 @@ import { envelope, fakeEvent, installFetch, ORG, PROJECT, SHELL, TOKEN, USER } f
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST = '33333333-4444-4555-8666-777777777777';
+const OTHER_HOST = '22222222-4444-4555-8666-777777777777';
 const RUN = '44444444-5555-4666-8777-888888888888';
 const AT = '2026-12-25T10:00:00Z';
 const PUBLIC = `age1${'q'.repeat(58)}`;
@@ -221,8 +222,8 @@ describe('the Databases tab', () => {
 	test('saving sends every setting', async () => {
 		const calls = installFetch(() => envelope(database()));
 		await assert.rejects(async () => projectActions.saveDatabase(event(form)), (err: unknown) => isRedirect(err));
-		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['PUT', `/v1/projects/${PROJECT.id}/databases/shop`]]);
-		assert.deepEqual(JSON.parse(calls[0].body ?? ''), {
+		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['GET', `/v1/projects/${PROJECT.id}/databases/shop`], ['PUT', `/v1/projects/${PROJECT.id}/databases/shop`]]);
+		assert.deepEqual(JSON.parse(calls[1].body ?? ''), {
 			host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', network: 'project', networks: ['shared-net'], schemas: ['public', 'app'],
 			schedule: { every: 'weekly', at: '03:30', day: 'monday' }, keep: { hourly_days: 2, daily_days: 31 }
 		});
@@ -238,6 +239,14 @@ describe('the Databases tab', () => {
 		there = false;
 		await assert.rejects(async () => projectActions.saveDatabase(event({ ...form, mode: 'create' })), (err: unknown) => isRedirect(err));
 		assert.deepEqual(calls.map((call) => call.method), ['GET', 'GET', 'PUT']);
+	});
+
+	test('editing never brings back a database that was removed meanwhile', async () => {
+		const calls = installFetch(() => envelope(null, 404, 'not_found', 'not found'));
+		const refused = await projectActions.saveDatabase(event(form));
+		assert.ok(isActionFailure(refused));
+		assert.match((refused.data as unknown as { message: string }).message, /shop was removed from backups meanwhile/);
+		assert.deepEqual(calls.map((call) => call.method), ['GET']);
 	});
 
 	test('a wrong value is refused here, and a passkey refusal is passed on', async () => {
@@ -339,7 +348,7 @@ describe('the organization Backup storage', () => {
 describe('the database request page', () => {
 	const page = (over: Record<string, unknown> = {}) => ({
 		request_id: ID, kind: 'setup', state: 'pending', project_id: PROJECT.id, name: 'shop', settings: SETTINGS, created_at: AT, expires_at: '2026-12-26T10:00:00Z', done_at: null,
-		project_name: 'Lab', org_name: 'Home Lab', host_name: 'us1', reason: '', current: null, missing: [], needs_passkey: false, ...over
+		project_name: 'Lab', org_name: 'Home Lab', host_name: 'us1', current_host_name: over.current ? 'us1' : '', reason: '', current: null, missing: [], needs_passkey: false, ...over
 	});
 	const event = (input: { id?: string; form?: Record<string, string>; user?: false } = {}) => {
 		const id = input.id ?? ID;
@@ -384,6 +393,15 @@ describe('the database request page', () => {
 		assert.match(open(over), /<button(?=[^>]*id="database-approve")(?=[^>]*\sdisabled(=|\s|>))/);
 	});
 
+	test('a change of only the host shows both hosts, also when one has no name', () => {
+		const moved = { settings: { ...SETTINGS, host_id: OTHER_HOST }, current: SETTINGS, host_name: 'pi4', current_host_name: 'us1' };
+		const rows = settingRows(parseDatabaseRequest(page(moved))!);
+		assert.deepEqual(rows.filter((row) => row.was != null).map((row) => [row.key, row.value, row.was]), [['host', 'pi4', 'us1']]);
+		assert.match(text(open(moved)), /Host that makes the backups pi4 Now: us1/);
+		// Both names are hidden: the two hosts still differ.
+		assert.match(text(open({ ...moved, host_name: '', current_host_name: '' })), /cannot use \(2{8}\) Now: a host this project cannot use \(/);
+	});
+
 	test('approve and decline, and what each says after', async () => {
 		const calls = installFetch(() => envelope(page({ state: 'approved' })));
 		const approved = await requestActions.approve(event({ form: {} }));
@@ -392,6 +410,8 @@ describe('the database request page', () => {
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['POST', `/v1/database-requests/${ID}/approve`], ['POST', `/v1/database-requests/${ID}/decline`]]);
 		const after = html({ view: 'approved', request: parseDatabaseRequest(page({ state: 'approved' })) }, approved);
 		assert.match(text(after), /Approved\. shop is now backed up on its schedule\. Open Databases in Lab/);
+		const off = html({ view: 'form', request: parseDatabaseRequest(page({ settings: { ...SETTINGS, schedule: { every: 'off' } } })) }, { approved: true });
+		assert.match(text(off), /schedule off, so it is backed up only when someone starts it/);
 		assert.match(after, new RegExp(`href="/projects/${PROJECT.id}\\?tab=databases"`));
 		assert.equal(/already used|type="submit"|approval-who/.test(after), false);
 	});

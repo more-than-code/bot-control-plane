@@ -887,7 +887,7 @@ func TestDatabaseRequests(t *testing.T) {
 	status, env := f.call(f.tok, http.MethodGet, path(id, "/page"), "")
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	page := objectPayload(t, env)
-	if page["current"] != nil || page["needs_passkey"] != false || page["reason"] != "because" || page["host_name"] != "pi4" || noteCode(page["missing"].([]any)[0]) != waitStorage {
+	if page["current"] != nil || page["needs_passkey"] != false || page["reason"] != "because" || page["host_name"] != "pi4" || page["current_host_name"] != "" || noteCode(page["missing"].([]any)[0]) != waitStorage {
 		t.Fatalf("page %v", page)
 	}
 	status, env = f.call(f.tok, http.MethodPost, path(id, "/approve"), "")
@@ -906,7 +906,7 @@ func TestDatabaseRequests(t *testing.T) {
 	id = create(`,"keep":{"hourly_days":1,"daily_days":1}`)
 	unchecked := f.token(f.owner.ID)
 	_, env = f.call(unchecked, http.MethodGet, path(id, "/page"), "")
-	if page := objectPayload(t, env); page["needs_passkey"] != true || page["current"] == nil {
+	if page := objectPayload(t, env); page["needs_passkey"] != true || page["current"] == nil || page["current_host_name"] != "pi4" {
 		t.Fatalf("page %v", page)
 	}
 	if _, env := f.call(unchecked, http.MethodPost, path(id, "/approve"), ""); env.Code != "step_up_required" {

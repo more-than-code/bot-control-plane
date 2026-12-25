@@ -133,7 +133,7 @@
 			<Card.Header>
 				<Card.Title class="font-mono break-all">{database.name}</Card.Title>
 			</Card.Header>
-			<Card.Content class="grid gap-4 text-sm">
+			<Card.Content class="grid grid-cols-[minmax(0,1fr)] gap-4 text-sm">
 				{#if cardFailure}
 					<div id="database-error-{database.name}" tabindex="-1" class="rounded-md focus-visible:ring-3 focus-visible:ring-ring">
 						<Notice tone="error"><MessageText text={cardFailure} /></Notice>
@@ -146,7 +146,7 @@
 						{#if link}<a class="underline underline-offset-3" href={link.href}>{link.label}</a>{/if}
 					</Notice>
 				{/each}
-				<dl class="grid gap-x-4 gap-y-0.5 max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
+				<dl class="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-0.5 max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
 					<dt class="text-muted-foreground">{t('db_last_good')}</dt>
 					<dd class="min-w-0 break-words">
 						{#if good}
@@ -175,7 +175,7 @@
 					<dd class="min-w-0 break-words">{database.host_name || t('status_unknown')} · {networkText(database)} · <span class="font-mono break-all">{database.url_ref}</span></dd>
 					{#if gaps.length > 0}
 						<dt class="text-muted-foreground">{t('db_not_covered')}</dt>
-						<dd class="grid gap-1 break-words">{#each gaps as line (line)}<p>{line}</p>{/each}</dd>
+						<dd class="grid gap-1 wrap-anywhere">{#each gaps as line (line)}<p>{line}</p>{/each}</dd>
 					{/if}
 				</dl>
 				<div class="flex flex-wrap items-center gap-2">

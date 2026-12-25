@@ -44,8 +44,8 @@
 
 	const columns = $derived<Column<DatabaseRun>[]>([
 		{ key: 'when', label: t('db_when'), value: (run) => run.created_at },
-		{ key: 'result', label: t('db_result'), value: (run) => run.state, class: 'whitespace-normal break-words' },
-		{ key: 'size', label: t('db_size'), value: (run) => (run.state === 'succeeded' ? run.bytes : null), class: 'whitespace-normal' }
+		{ key: 'result', label: t('db_result'), value: (run) => run.state, class: 'whitespace-normal wrap-anywhere' },
+		{ key: 'size', label: t('db_size'), value: (run) => (run.state === 'succeeded' ? run.bytes : null), class: 'whitespace-normal wrap-anywhere' }
 	]);
 </script>
 
@@ -74,7 +74,7 @@
 						<span class="grid gap-1">
 							<span>{sizeText(run)}</span>
 							{#if !run.stored}<span class="text-muted-foreground">{t('db_deleted_file')}</span>{/if}
-							{#each leftOut(run) as line (line)}<span class="text-muted-foreground break-words">{line}</span>{/each}
+							{#each leftOut(run) as line (line)}<span class="text-muted-foreground wrap-anywhere">{line}</span>{/each}
 						</span>
 					{/if}
 				{/snippet}

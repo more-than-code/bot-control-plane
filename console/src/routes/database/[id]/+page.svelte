@@ -81,7 +81,7 @@
 			<Notice tone="info">{outcome}</Notice>
 		{/if}
 		{#if approved && request}
-			<Notice tone="success">{t('dbreq_approved', { name: request.name })}</Notice>
+			<Notice tone="success">{t(request.settings.schedule.every === 'off' ? 'dbreq_approved_off' : 'dbreq_approved', { name: request.name })}</Notice>
 			<p class="text-sm">
 				<a class="inline-flex min-h-11 items-center underline underline-offset-3 wrap-anywhere" href="/projects/{request.project_id}?tab=databases">{t('dbreq_open', { project: request.project_name })}</a>
 			</p>
