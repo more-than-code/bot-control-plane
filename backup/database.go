@@ -132,8 +132,11 @@ type snapshot struct {
 
 // With row_security off, a policy that would hide rows is an error, not a
 // silently smaller count. pg_dump does the same.
+// The keepalives let the server end a session, and its locks, a few minutes
+// after the host of this program is gone.
 const sessionSettings = `SELECT set_config('row_security', 'off', false), set_config('lock_timeout', '60s', false),
 	set_config('statement_timeout', '0', false), set_config('idle_in_transaction_session_timeout', '0', false),
+	set_config('tcp_keepalives_idle', '60', false), set_config('tcp_keepalives_interval', '10', false), set_config('tcp_keepalives_count', '6', false),
 	set_config('search_path', 'pg_catalog', false)`
 
 // openSnapshot connects and opens the snapshot. The caller closes it.

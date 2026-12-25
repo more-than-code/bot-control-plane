@@ -61,15 +61,20 @@ func (j job) restore(ctx context.Context) (Result, error) {
 	if server/10000 < a.m.Server/10000 {
 		return Result{}, failure{reason: ReasonOlder}
 	}
-	if err := db.checkTarget(ctx, a.m); err != nil {
+	id, err := db.identity(ctx)
+	if err != nil {
 		return Result{}, err
 	}
-	old, err := db.schemaIDs(ctx, a.m.Schemas)
+	replaced := a.m.replaced(id)
+	if err := db.checkTarget(ctx, a.m, replaced); err != nil {
+		return Result{}, err
+	}
+	old, err := db.schemaIDs(ctx, replaced)
 	if err != nil {
 		return Result{}, err
 	}
 	var present []string
-	for _, s := range a.m.Schemas {
+	for _, s := range replaced {
 		if old[s] != 0 {
 			present = append(present, s)
 		}
@@ -85,7 +90,7 @@ func (j job) restore(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 
-	safety, files, err := j.safetyBackup(ctx, db, server, present, old)
+	safety, files, err := j.safetyBackup(ctx, db, server, present, old, id)
 	if err != nil {
 		return Result{}, err
 	}
@@ -107,11 +112,18 @@ func (j job) restore(ctx context.Context) (Result, error) {
 	if err := db.drop(ctx, present); err != nil {
 		return Result{}, err
 	}
+	defaults, err := db.clearDefaults(ctx)
+	if err != nil {
+		return Result{}, err
+	}
 	if err := db.create(ctx, a.m); err != nil {
 		return Result{}, err
 	}
 	j.step("load")
 	if err := a.load(ctx, db.conn.PgConn(), j.tools(server)); err != nil {
+		return Result{}, err
+	}
+	if err := db.run(ctx, defaults); err != nil {
 		return Result{}, err
 	}
 	j.step("compare")
@@ -142,7 +154,7 @@ func (j job) restore(ctx context.Context) (Result, error) {
 // safetyBackup backs up the schemas that are about to be replaced, uploads
 // them and reads both files back. Its manifest is stored even when there is
 // nothing to back up: it is what a settle run compares with.
-func (j job) safetyBackup(ctx context.Context, db *snapshot, server int, present []string, old map[string]uint32) (Manifest, Files, error) {
+func (j job) safetyBackup(ctx context.Context, db *snapshot, server int, present []string, old map[string]uint32, id string) (Manifest, Files, error) {
 	fail := func(err error) (Manifest, Files, error) { return Manifest{}, Files{}, err }
 	c := copied{m: Manifest{V: 1, TakenAt: time.Now().UTC().Truncate(time.Second), Server: server}}
 	var err error
@@ -155,7 +167,7 @@ func (j job) safetyBackup(ctx context.Context, db *snapshot, server int, present
 		}
 		defer c.file.Close()
 	}
-	c.m.Replaces = old
+	c.m.Replaces, c.m.Database = old, id
 	sealed, err := j.send(ctx, c)
 	if err != nil {
 		return fail(err)
@@ -186,14 +198,13 @@ func (j job) commit(ctx context.Context, db *snapshot, old map[string]uint32) er
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitWait)
 	defer cancel()
 	err := db.tx.Commit(ctx)
-	var pg *pgconn.PgError
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, pgx.ErrTxCommitRollback):
 		return failure{reason: ReasonLoad}
-	case errors.As(err, &pg) && !strings.HasPrefix(pg.Code, "57") && !strings.HasPrefix(pg.Code, "08"):
-		return loadFailure(err) // the server refused the commit
+	case refused(err):
+		return loadFailure(err)
 	}
 	// The connection broke, so the commit may or may not have happened.
 	for {
@@ -210,6 +221,14 @@ func (j job) commit(ctx context.Context, db *snapshot, old map[string]uint32) er
 		case <-time.After(j.storage.pause):
 		}
 	}
+}
+
+// refused reports whether the server answered a commit with an error that
+// rolled it back. One that ended the session, or the whole server, says
+// nothing about the commit.
+func refused(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.SeverityUnlocalized == "ERROR" && !strings.HasPrefix(pg.Code, "57") && !strings.HasPrefix(pg.Code, "08")
 }
 
 // settle says whether a restore whose outcome was lost had been committed.
@@ -298,8 +317,40 @@ func holdsDeploybot(tables []Table) bool {
 	return has("instance") && has("database_runs")
 }
 
+// replaced is the schemas that a restore of m replaces in a database: its own
+// and, when m is that database's safety backup, those that did not exist when
+// it was made. Without the second, undoing a restore would leave behind what
+// that restore added.
+func (m Manifest) replaced(database string) []string {
+	out := slices.Clone(m.Schemas)
+	for s, id := range m.Replaces {
+		if id == 0 && database != "" && m.Database == database && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// identity tells a database from every other one, also on another server. It
+// is empty where the user may not read it.
+func (s *snapshot) identity(ctx context.Context) (string, error) {
+	var allowed bool
+	if err := s.tx.QueryRow(ctx, `SELECT has_function_privilege('pg_control_system()', 'EXECUTE')`).Scan(&allowed); err != nil {
+		return "", dbFailure(err)
+	}
+	if !allowed {
+		return "", nil
+	}
+	var id string
+	if err := s.tx.QueryRow(ctx, `SELECT format('%s/%s', c.system_identifier, d.oid) FROM pg_control_system() c, pg_database d WHERE d.datname = current_database()`).Scan(&id); err != nil {
+		return "", dbFailure(err)
+	}
+	return id, nil
+}
+
 // checkTarget refuses a database that cannot take the backup.
-func (s *snapshot) checkTarget(ctx context.Context, m Manifest) error {
+func (s *snapshot) checkTarget(ctx context.Context, m Manifest, replaced []string) error {
 	own, err := s.tables(ctx, []string{"app"})
 	if err != nil {
 		return err
@@ -317,7 +368,7 @@ func (s *snapshot) checkTarget(ctx context.Context, m Manifest) error {
 	if !may {
 		return failure{reason: ReasonPermission}
 	}
-	owners, err := s.names(ctx, foreignOwners, m.Schemas)
+	owners, err := s.names(ctx, foreignOwners, replaced)
 	if err != nil {
 		return err
 	}
@@ -354,7 +405,9 @@ WHERE d.datname = current_database() AND a.pid <> pg_backend_pid() AND a.usename
 }
 
 // foreignOwners names the owners, other than the user, of what is in the
-// schemas. An extension's objects are left out: they are made again. The
+// schemas. An extension's objects are left out, because they are made again,
+// and so is what Postgres made for another object: the functions of a range
+// type belong to its own superuser. The
 // public schema belongs to whoever owns the database.
 const foreignOwners = `
 WITH ns AS (SELECT oid, nspname, nspowner FROM pg_namespace WHERE nspname = ANY($1)),
@@ -375,7 +428,7 @@ obj AS (
 )
 SELECT DISTINCT r.rolname FROM obj JOIN pg_roles r ON r.oid = obj.owner
 WHERE r.rolname <> current_user
-  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = obj.classid AND d.objid = obj.objid AND d.deptype = 'e')
+  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = obj.classid AND d.objid = obj.objid AND d.deptype IN ('e', 'i'))
 ORDER BY 1`
 
 // schemaIDs returns each schema's object id, 0 for one that does not exist.
@@ -442,11 +495,24 @@ SELECT coalesce(encode(sha256(convert_to(string_agg(k || oid || ':' || xmin, ','
 }
 
 // outside counts what is not in the schemas. Dropping them must not change it.
-// pg_toast holds a part of every table, so it goes with them.
+// pg_toast holds a part of every table, so it goes with them. The catalogs in
+// free hold what has no schema: no dump of schemas contains it. What belongs
+// to an extension is made again with it, and what belongs to an object, such
+// as the cast of a range type, with that.
 const outside = `
 WITH ns AS (SELECT oid FROM pg_namespace WHERE nspname = ANY($1) OR nspname = 'pg_toast'),
 cls AS (SELECT oid FROM pg_class WHERE relnamespace NOT IN (SELECT oid FROM ns)),
-typ AS (SELECT oid FROM pg_type WHERE typnamespace NOT IN (SELECT oid FROM ns))
+typ AS (SELECT oid FROM pg_type WHERE typnamespace NOT IN (SELECT oid FROM ns)),
+free AS (
+  SELECT 'pg_cast'::regclass AS classid, oid AS objid FROM pg_cast
+  UNION ALL SELECT 'pg_transform'::regclass, oid FROM pg_transform
+  UNION ALL SELECT 'pg_language'::regclass, oid FROM pg_language
+  UNION ALL SELECT 'pg_am'::regclass, oid FROM pg_am
+  UNION ALL SELECT 'pg_foreign_data_wrapper'::regclass, oid FROM pg_foreign_data_wrapper
+  UNION ALL SELECT 'pg_foreign_server'::regclass, oid FROM pg_foreign_server
+  UNION ALL SELECT 'pg_user_mapping'::regclass, umid FROM pg_user_mappings
+  UNION ALL SELECT 'pg_event_trigger'::regclass, oid FROM pg_event_trigger
+)
 SELECT ARRAY[
   (SELECT count(*) FROM cls),
   (SELECT count(*) FROM pg_attribute a JOIN cls ON cls.oid = a.attrelid WHERE NOT a.attisdropped),
@@ -464,9 +530,8 @@ SELECT ARRAY[
   (SELECT count(*) FROM pg_ts_dict WHERE dictnamespace NOT IN (SELECT oid FROM ns)),
   (SELECT count(*) FROM pg_statistic_ext WHERE stxnamespace NOT IN (SELECT oid FROM ns)),
   (SELECT count(*) FROM pg_extension WHERE extnamespace NOT IN (SELECT oid FROM ns)),
-  (SELECT count(*) FROM pg_cast WHERE castsource IN (SELECT oid FROM typ) AND casttarget IN (SELECT oid FROM typ)),
-  (SELECT count(*) FROM pg_transform WHERE trftype IN (SELECT oid FROM typ)),
-  (SELECT count(*) FROM pg_event_trigger),
+  (SELECT count(*) FROM free WHERE NOT EXISTS (
+    SELECT 1 FROM pg_depend d WHERE d.classid = free.classid AND d.objid = free.objid AND d.deptype IN ('e', 'i'))),
   (SELECT count(*) FROM pg_publication_rel), (SELECT count(*) FROM pg_publication_namespace)
 ]`
 
@@ -506,6 +571,67 @@ func (s *snapshot) drop(ctx context.Context, schemas []string) error {
 	}
 	if _, err := s.tx.Exec(ctx, `DROP SCHEMA `+quoteNames(schemas)+` CASCADE`); err != nil {
 		return dbFailure(err)
+	}
+	return nil
+}
+
+// clearDefaults takes the user's own default privileges for the whole
+// database out of effect and returns the statements that bring them back.
+// Otherwise the new objects would get them, and the dump, which says what
+// differs from Postgres's own defaults, would not take them away.
+func (s *snapshot) clearDefaults(ctx context.Context) (restore []string, err error) {
+	rows, err := s.tx.Query(ctx, `
+WITH kinds (code, usual, word) AS (VALUES ('r', 'r', 'TABLES'), ('S', 's', 'SEQUENCES'), ('f', 'f', 'FUNCTIONS'), ('T', 'T', 'TYPES'), ('n', 'n', 'SCHEMAS')),
+mine AS (
+  SELECT k.word, f.defaclacl AS acl, acldefault(k.usual::"char", f.defaclrole) AS usual
+  FROM pg_default_acl f JOIN kinds k ON k.code = f.defaclobjtype::text
+  WHERE f.defaclnamespace = 0 AND f.defaclrole = current_user::regrole
+),
+diff AS (
+  SELECT word, true AS added, x.* FROM mine, LATERAL (SELECT * FROM aclexplode(acl) EXCEPT SELECT * FROM aclexplode(usual)) x
+  UNION ALL SELECT word, false, x.* FROM mine, LATERAL (SELECT * FROM aclexplode(usual) EXCEPT SELECT * FROM aclexplode(acl)) x
+),
+named AS (
+  SELECT added, format('%s ON %s', privilege_type, word) AS what, is_grantable,
+    CASE grantee WHEN 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(grantee)) END AS who
+  FROM diff
+)
+SELECT added,
+  format('ALTER DEFAULT PRIVILEGES GRANT %s TO %s%s', what, who, CASE WHEN is_grantable THEN ' WITH GRANT OPTION' ELSE '' END),
+  format('ALTER DEFAULT PRIVILEGES REVOKE %s FROM %s', what, who)
+FROM named ORDER BY added, 2`)
+	if err != nil {
+		return nil, dbFailure(err)
+	}
+	type change struct {
+		Added         bool
+		Grant, Revoke string
+	}
+	changes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[change])
+	if err != nil {
+		return nil, dbFailure(err)
+	}
+	// Revokes come first both ways: a revoke also takes the grant that
+	// differs only in its grant option.
+	var clear, grants []string
+	for _, c := range changes {
+		if c.Added {
+			clear, grants = append(clear, c.Revoke), append(grants, c.Grant)
+		}
+	}
+	for _, c := range changes {
+		if !c.Added {
+			clear, restore = append(clear, c.Grant), append(restore, c.Revoke)
+		}
+	}
+	return append(restore, grants...), s.run(ctx, clear)
+}
+
+func (s *snapshot) run(ctx context.Context, statements []string) error {
+	for _, sql := range statements {
+		if _, err := s.tx.Exec(ctx, sql); err != nil {
+			return dbFailure(err)
+		}
 	}
 	return nil
 }

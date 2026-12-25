@@ -15,6 +15,7 @@ import (
 
 	"filippo.io/age"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // taken runs the world's backup, so that a test or a restore can read it.
@@ -72,7 +73,8 @@ CREATE TYPE "Lab ""x""".kind AS ENUM ('a', 'b');
 CREATE FUNCTION public.shout(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
 COPY nothing FROM stdin;
 SELECT upper(t) $$;
-ALTER FUNCTION public.shout(text) RESET ALL;`
+ALTER FUNCTION public.shout(text) RESET ALL;
+CREATE TYPE public.span AS RANGE (subtype = int4);`
 
 const clinicTables = `
 CREATE TABLE public.people (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name public.citext UNIQUE, note text, loud text GENERATED ALWAYS AS (pg_catalog.upper(note)) STORED, CHECK (length(name) > 0));
@@ -162,6 +164,88 @@ func TestRestoreAndBack(t *testing.T) {
 	}
 }
 
+// Default privileges for the whole database neither change what a restored
+// object allows, nor are they changed.
+func TestRestoreKeepsPrivileges(t *testing.T) {
+	t.Parallel()
+	s := startServer(t)
+	url, do := s.clinic(t, "clinic")
+	do(`GRANT EXECUTE ON FUNCTION public.shout(text) TO clinic_app;
+		ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO clinic_app WITH GRANT OPTION;
+		ALTER DEFAULT PRIVILEGES REVOKE TRUNCATE ON TABLES FROM clinic;
+		ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+		ALTER DEFAULT PRIVILEGES REVOKE USAGE ON TYPES FROM PUBLIC;
+		ALTER DEFAULT PRIVILEGES GRANT USAGE ON SEQUENCES TO PUBLIC;
+		ALTER DEFAULT PRIVILEGES GRANT CREATE ON SCHEMAS TO clinic_app;
+		CREATE FUNCTION public.quiet() RETURNS int LANGUAGE sql AS 'SELECT 1'; CREATE TABLE public.after (id serial)`)
+	w := newWorld(t, url, "public", lab)
+	backup := w.taken()
+	was := s.asIs(t, "clinic")
+	w.reading(ModeRestore, "d", backup, w.project)
+	if code, _, out := w.run(t.Context()); code != 0 {
+		t.Fatalf("restore: %s", out)
+	}
+	if now := s.asIs(t, "clinic"); now != was {
+		t.Fatalf("not what it was: %s", firstDifference(was, now))
+	}
+}
+
+// Undoing a restore also removes a schema that the restore added.
+func TestUndoRemovesWhatARestoreAdded(t *testing.T) {
+	t.Parallel()
+	s := startServer(t)
+	url, do := s.clinic(t, "clinic")
+	w := newWorld(t, url, "public", lab)
+	backup := w.taken()
+	restored := s.asIs(t, "clinic")
+	do(`DROP SCHEMA "Lab ""x""" CASCADE`)
+	was := s.asIs(t, "clinic")
+	step := func(name string, res Result, want string) Result {
+		t.Helper()
+		w.reading(ModeRestore, name, res, w.project)
+		code, res, out := w.run(t.Context())
+		if code != 0 {
+			t.Fatalf("%s: %s", name, out)
+		}
+		if now := s.asIs(t, "clinic"); now != want {
+			t.Fatalf("%s: %s", name, firstDifference(want, now))
+		}
+		for _, end := range []string{".dump.age", ".json.age"} {
+			w.store.files["/after_"+name+end] = w.store.files["/safety"+end]
+		}
+		return res
+	}
+	undo := step("d", backup, restored)
+	redo := step("after_d", undo, was)
+	step("after_after_d", redo, restored)
+
+	// In another database, a schema of that name is not the restore's.
+	s.sql(t, "postgres", "postgres", `CREATE DATABASE other OWNER clinic`)
+	s.sql(t, "clinic", "other", `CREATE SCHEMA "Lab ""x"""; CREATE TABLE "Lab ""x""".own (id int)`)
+	w.reading(ModeRestore, "after_d", undo, w.project)
+	w.env[EnvDatabaseURL] = s.url("clinic", "other")
+	if code, _, out := w.run(t.Context()); code != 0 || !strings.Contains(s.asIs(t, "other"), `CREATE TABLE "Lab ""x""".own`) {
+		t.Fatalf("another database: %s", out)
+	}
+}
+
+func TestRefusedCommit(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want bool
+	}{
+		{&pgconn.PgError{SeverityUnlocalized: "ERROR", Code: "23503"}, true},
+		{&pgconn.PgError{SeverityUnlocalized: "PANIC", Code: "53100"}, false},
+		{&pgconn.PgError{SeverityUnlocalized: "FATAL", Code: "57P01"}, false},
+		{&pgconn.PgError{SeverityUnlocalized: "ERROR", Code: "08006"}, false},
+		{io.ErrUnexpectedEOF, false},
+	} {
+		if refused(c.err) != c.want {
+			t.Errorf("%v", c.err)
+		}
+	}
+}
+
 // Into a new database, which another user owns, there is nothing to save.
 func TestRestoreIntoAnotherDatabase(t *testing.T) {
 	t.Parallel()
@@ -233,6 +317,9 @@ func TestRestoreChangesNothingWhenItFails(t *testing.T) {
 		{name: "a view elsewhere", before: `CREATE SCHEMA elsewhere; CREATE VIEW elsewhere.v AS SELECT id FROM public.people`, want: ReasonDependents},
 		{name: "a column of its type elsewhere", before: `CREATE SCHEMA elsewhere; CREATE TABLE elsewhere.t (id int, k "Lab ""x""".kind)`, want: ReasonDependents},
 		{name: "published", before: `CREATE PUBLICATION p FOR TABLE public.people`, want: ReasonDependents},
+		{name: "a cast of its type", before: `CREATE CAST ("Lab ""x""".kind AS int) WITH INOUT`, want: ReasonDependents},
+		{name: "a foreign server", before: `CREATE EXTENSION postgres_fdw SCHEMA public; CREATE SERVER far FOREIGN DATA WRAPPER postgres_fdw; CREATE USER MAPPING FOR clinic SERVER far OPTIONS (password 'x')`,
+			want: ReasonDependents},
 		{name: "may not create schemas", before: `ALTER DATABASE %s OWNER TO postgres; ALTER SCHEMA public OWNER TO clinic`, want: ReasonPermission},
 		{name: "Deploybot's own", before: `CREATE SCHEMA app; CREATE TABLE app.instance (id int); CREATE TABLE app.database_runs (id int)`, want: ReasonDeploybot},
 		{name: "safety backup refused", want: ReasonUploadRefused, code: "403", during: func(w *world, _ string) { w.store.answer = func(int) int { return 403 } }},

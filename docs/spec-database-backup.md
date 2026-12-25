@@ -58,7 +58,7 @@ One row per database, on the project's new **Databases** page.
 
 The URL's user needs to read every table in those schemas; for a restore it must own everything in them. Deploybot creates no database and no user: that is DD `d4zg`, and a move needs the target database to exist already.
 
-**Limits of this version:** Postgres 17 and 18; one encrypted backup file up to 5 GB (the S3 limit for a single upload); no volumes or other files; no point-in-time recovery. A schema holding a TimescaleDB hypertable is refused with a clear message. Postgres large objects belong to no schema and are left out; a run reports how many the database holds, and the page shows it as "not backed up".
+**Limits of this version:** Postgres 17 and 18; one encrypted backup file up to 5 GB (the S3 limit for a single upload); no volumes or other files; no point-in-time recovery. A schema holding a TimescaleDB hypertable is refused with a clear message. Postgres large objects belong to no schema and are left out; a run reports how many the database holds, and the page shows it as "not backed up". Casts, transforms, foreign servers and their user mappings belong to no schema either, so a backup leaves them out, and a restore that would delete one is refused. A restore makes the extensions in the schemas again, so a REVOKE on an extension's own function has to be repeated afterwards. A table whose name has a line break in it is backed up but cannot be restored.
 
 **Changing settings never strands or thins out old copies.** Shortening `keep` needs a passkey. After `url_ref` or `schemas` changes, or while the newest restore test has failed, nothing old is deleted until a test passes (or for 30 days when tests are off).
 
@@ -126,11 +126,11 @@ Defect Drainer's hand-built version of this test ran on us1 within a 160 MB limi
 5. One container does the rest. It downloads the whole backup, checks its SHA-256 and that it decrypts, then checks the target. Any failure stops here with nothing changed:
    - no other session is connected;
    - the user may create schemas in the database, and owns every object in the schemas to be replaced;
-   - nothing outside those schemas depends on them;
+   - nothing outside those schemas depends on them, and replacing them deletes nothing that the backup does not hold;
    - every role named in a grant or policy exists, and every needed extension can be created by this user;
    - the target's Postgres is not older than the source's.
 6. In **one transaction** it locks the tables against writes, takes a **safety backup** of exactly the schemas about to be replaced, uploads it and reads it back, then replaces those schemas, loads the backup and compares the row counts. It commits only when the whole file was loaded and the counts match. Anything else leaves the old data as it was.
-7. The held services start again. The page keeps a link to restore the safety backup.
+7. The held services start again. The page keeps a link to restore the safety backup. In the same database, that also removes a schema which did not exist before the restore.
 
 The write lock means that no row can slip in between the safety backup and the replacement, even from a program nobody ticked.
 

@@ -251,8 +251,11 @@ type Manifest struct {
 	Roles      []string    `json:"roles"`
 	// Replaces is set in a safety backup: the schemas its restore replaces,
 	// with the object id each had before, 0 for one that did not exist. The
-	// commit changes every one of them.
+	// commit changes the id of every one that it drops or creates. Database
+	// is the database they are in: only there does restoring the safety
+	// backup also drop the schemas that did not exist.
 	Replaces map[string]uint32 `json:"replaces,omitempty"`
+	Database string            `json:"database,omitempty"`
 }
 
 // Table is one table's row count in the dump's snapshot. Rows is nil when
