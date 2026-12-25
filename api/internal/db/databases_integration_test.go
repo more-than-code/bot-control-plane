@@ -17,9 +17,13 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
 
-// Database backups (api-v1 v1.91, migration 0055).
+// Database backups (api-v1 v1.91, migration 0055), their tests and restores
+// (api-v1 v1.92, migration 0056).
 
-const backupMigration = "0055_database_backups.sql"
+const (
+	backupMigration  = "0055_database_backups.sql"
+	restoreMigration = "0056_database_restores.sql"
+)
 
 var testRecipient = "age1" + strings.Repeat("q", 58)
 
@@ -34,26 +38,42 @@ AND table_name IN ('backup_storage', 'project_databases', 'database_runs', 'data
 	return n
 }
 
-// TestDatabaseBackupsMigration runs 0055 up, down, and up again on a test
-// database, with an open problem of each new kind.
+// restoreColumns counts what 0056 adds.
+func restoreColumns(t *testing.T, d *DB, ctx context.Context) int {
+	t.Helper()
+	var n int
+	if err := d.pool.QueryRow(ctx, `
+SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND ((table_name = 'project_databases' AND column_name = 'test')
+OR (table_name = 'database_runs' AND column_name IN ('step', 'source_run_id', 'source_at', 'held', 'holding', 'names')))`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestDatabaseBackupsMigration runs 0055 and 0056 up, down, and up again on a
+// test database.
 func TestDatabaseBackupsMigration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	d, url := openCopyTestDB(t, ctx)
-	restore := func(ctx context.Context) {
-		if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+backupMigration+`'`); err != nil {
+	forget := func(ctx context.Context, names ...string) {
+		if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = ANY($1)`, names); err != nil {
 			t.Error(err)
 		}
 		if err := Migrate(ctx, url); err != nil {
 			t.Errorf("restore migrate: %v", err)
 		}
 	}
+	restore := func(ctx context.Context) { forget(ctx, backupMigration, restoreMigration) }
 	t.Cleanup(func() {
-		// Put 0055 back when a failed run left it rolled back.
+		// Put 0055 and 0056 back when a failed run left them rolled back.
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		if backupTables(t, d, ctx) == 0 {
+		switch {
+		case backupTables(t, d, ctx) == 0:
 			restore(ctx)
+		case restoreColumns(t, d, ctx) == 0:
+			forget(ctx, restoreMigration)
 		}
 	})
 	assertUp := func() {
@@ -67,8 +87,11 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 		assertTablePrivs(t, d, ctx, "instance", true, false, false, false, nil)
 		// The sealed key of a database is written once.
 		assertTablePrivs(t, d, ctx, "project_databases", true, true, false, true, []string{
-			"host_id", "url_set", "url_key", "network", "networks", "schemas", "schedule", "schedule_at", "schedule_day",
+			"host_id", "url_set", "url_key", "network", "networks", "schemas", "schedule", "schedule_at", "schedule_day", "test",
 			"keep_hourly_days", "keep_daily_days", "next_run_at", "scheduled_since", "source_changed_at", "updated_at", "updated_by", "removed_at"})
+		if n := restoreColumns(t, d, ctx); n != 7 {
+			t.Fatalf("%d columns of 0056", n)
+		}
 		var rows int
 		if err := d.pool.QueryRow(ctx, `SELECT count(*) FROM app.instance`).Scan(&rows); err != nil || rows != 1 {
 			t.Fatalf("instance rows %d %v", rows, err)
@@ -76,17 +99,19 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 	}
 	assertUp()
 
-	body, err := migrations.FS.ReadFile(backupMigration)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range strings.Split(string(body), "\n") {
-		if trim := strings.TrimSpace(line); strings.HasPrefix(trim, "--") && strings.ContainsAny(trim, ";'") {
-			t.Fatalf("comment contains a semicolon or an apostrophe: %s", trim)
+	for _, name := range []string{backupMigration, restoreMigration} {
+		body, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if !numberedSQL(backupMigration) || numberedSQL("0055_database_backups.down.sql") {
-		t.Fatal("0055 numbering")
+		for _, line := range strings.Split(string(body), "\n") {
+			if trim := strings.TrimSpace(line); strings.HasPrefix(trim, "--") && strings.ContainsAny(trim, ";'") {
+				t.Fatalf("%s: comment contains a semicolon or an apostrophe: %s", name, trim)
+			}
+		}
+		if !numberedSQL(name) || numberedSQL(strings.TrimSuffix(name, ".sql")+".down.sql") {
+			t.Fatal(name, "numbering")
+		}
 	}
 
 	conn, err := pgx.Connect(ctx, url)
@@ -97,13 +122,30 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
-	down, err := migrations.FS.ReadFile("0055_database_backups.down.sql")
-	if err != nil {
-		t.Fatal(err)
+	down := func(name string) {
+		t.Helper()
+		body, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
-	if _, err := conn.PgConn().Exec(ctx, string(down)).ReadAll(); err != nil {
-		t.Fatalf("down: %v", err)
+	// 0056 alone, with rows that 0055 does not know, then both.
+	w := newBackupWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
+	db, source := w.tested()
+	down("0056_database_restores.down.sql")
+	if n := restoreColumns(t, d, ctx); n != 0 {
+		t.Fatalf("%d columns after down", n)
 	}
+	forget(ctx, restoreMigration)
+	assertUp()
+	if runs, err := d.ListRuns(ctx, db, "", 10); err != nil || !slices.Equal(runIDs(runs), []uuid.UUID{source}) {
+		t.Fatalf("runs after down %v %v", runs, err)
+	}
+	down("0056_database_restores.down.sql")
+	down("0055_database_backups.down.sql")
 	if n := backupTables(t, d, ctx); n != 0 {
 		t.Fatalf("%d tables after down", n)
 	}
@@ -141,7 +183,7 @@ func (w backupWorld) database(name string, at time.Time) store.Database {
 		ID: uuid.New(), ProjectID: w.project, Name: name,
 		DatabaseSettings: store.DatabaseSettings{
 			HostID: w.host, URLSet: "app", URLKey: "DATABASE_URL", Network: store.DatabaseNetworkProject, Networks: []string{"shared"},
-			Schemas: []string{"app", "public"}, Schedule: schedule.Rule{Every: schedule.Hourly}, KeepHourlyDays: 2, KeepDailyDays: 31,
+			Schemas: []string{"app", "public"}, Schedule: schedule.Rule{Every: schedule.Hourly}, KeepHourlyDays: 2, KeepDailyDays: 31, Test: store.TestWeekly,
 		},
 		Recipient: testRecipient, Nonce: []byte{3}, Ciphertext: []byte{4}, KeyVersion: 1,
 		CreatedAt: at, CreatedBy: w.user, UpdatedAt: at, UpdatedBy: w.user,
@@ -170,6 +212,154 @@ func runIDs(runs []store.DatabaseRun) []uuid.UUID {
 		out = append(out, r.ID)
 	}
 	return out
+}
+
+// tested is a database with a good backup and a good test of it.
+func (w backupWorld) tested() (db, source uuid.UUID) {
+	w.t.Helper()
+	s := w.storage(w.at)
+	w.must(w.st.SetBackupStorage(w.ctx, s))
+	v, _, err := w.st.PutDatabase(w.ctx, w.database("main", w.at))
+	w.must(err)
+	source, err = w.queue(v.ID, store.RunBySchedule, w.at)
+	w.must(err)
+	w.start(source, s.ID, w.at)
+	w.must(w.st.FinishRun(w.ctx, source, store.RunFinish{Bytes: 5, ManifestBytes: 1}, w.at))
+	test := store.DatabaseRun{ID: uuid.New(), DatabaseID: v.ID, Kind: store.RunTest, Trigger: store.RunBySchedule, HostID: w.host,
+		CreatedAt: w.at.Add(time.Second), Via: "schedule", SourceRunID: &source, SourceAt: &w.at}
+	w.must(w.st.QueueRun(w.ctx, test))
+	w.start(test.ID, s.ID, w.at)
+	w.must(w.st.FinishRun(w.ctx, test.ID, store.RunFinish{}, w.at.Add(time.Second)))
+	return v.ID, source
+}
+
+// restoreScenario is the life of a restore from its request on.
+func restoreScenario(w backupWorld) {
+	t, st, ctx, at := w.t, w.st, w.ctx, w.at
+	missing := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	db, source := w.tested()
+	if v, err := st.DatabaseByID(ctx, db); err != nil || v.Test != store.TestWeekly {
+		t.Fatalf("test setting %+v %v", v, err)
+	}
+	tests, err := st.ListRuns(ctx, db, store.RunTest, 10)
+	if err != nil || len(tests) != 1 || tests[0].Stored || tests[0].SourceRunID == nil || *tests[0].SourceRunID != source || !tests[0].SourceAt.Equal(at) {
+		t.Fatalf("tests %+v %v", tests, err)
+	}
+	if runs, err := st.ListRuns(ctx, db, store.RunBackup, 10); err != nil || !slices.Equal(runIDs(runs), []uuid.UUID{source}) || runs[0].SourceAt != nil {
+		t.Fatalf("backups %+v %v", runs, err)
+	}
+	if stored, err := st.ListStoredRuns(ctx, db); err != nil || !slices.Equal(runIDs(stored), []uuid.UUID{source}) {
+		t.Fatalf("stored %v %v", stored, err)
+	}
+	_, err = st.GetRun(ctx, uuid.New())
+	missing("unknown run", err)
+
+	at = at.Add(time.Minute)
+	ask := func() []byte {
+		t.Helper()
+		_, hash, _ := secret.NewToken()
+		w.must(st.CreateDatabaseRequest(ctx, hash, store.DatabaseRequest{
+			RequestMeta: store.RequestMeta{UserID: w.user, ProjectID: w.project, CreatedAt: at, ExpiresAt: at.Add(store.DatabaseRequestTTL)},
+			Kind:        store.DatabaseRequestRestore, Name: "main", Restore: &store.DatabaseRestore{RunID: source, Services: []string{"web"}}}))
+		return hash
+	}
+	hash := ask()
+	req, err := st.GetDatabaseRequest(ctx, hash)
+	if err != nil || req.Kind != store.DatabaseRequestRestore || req.Restore == nil || req.Restore.RunID != source || !slices.Equal(req.Restore.Services, []string{"web"}) {
+		t.Fatalf("request %+v %v", req, err)
+	}
+	if open, err := st.ListOpenRequests(ctx, w.user, at, 60); err != nil || len(open) != 1 || open[0].Type != store.RequestTypeRestore || open[0].Subject != "main" {
+		t.Fatalf("open %+v %v", open, err)
+	}
+	entry := uuid.New()
+	restore := func() store.DatabaseRun {
+		return store.DatabaseRun{ID: uuid.New(), DatabaseID: db, Kind: store.RunRestore, Trigger: store.RunByPerson, HostID: w.host, CreatedAt: at, RequestedBy: &w.user, Via: "session",
+			SourceRunID: &source, SourceAt: &w.at, Held: []store.HeldService{{EntryID: entry, Name: "web", HostID: w.host, HostName: "h"}}, Holding: true}
+	}
+	wrong := restore()
+	other := uuid.New()
+	wrong.SourceRunID = &other
+	if err := st.ApproveRestoreRequest(ctx, hash, w.user, wrong); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("approve another backup %v", err)
+	}
+	missing("approve as another person", st.ApproveRestoreRequest(ctx, hash, uuid.New(), restore()))
+	busy, err := w.queue(db, store.RunByPerson, at)
+	w.must(err)
+	if err := st.ApproveRestoreRequest(ctx, hash, w.user, restore()); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("approve beside a run %v", err)
+	}
+	if r, _ := st.GetDatabaseRequest(ctx, hash); r.State != store.RequestPending {
+		t.Fatal("answered although nothing was queued")
+	}
+	w.must(st.FinishRun(ctx, busy, store.RunFinish{Reason: "login"}, at))
+	run := restore()
+	w.must(st.ApproveRestoreRequest(ctx, hash, w.user, run))
+	if err := st.ApproveRestoreRequest(ctx, hash, w.user, restore()); err == nil {
+		t.Fatal("approved twice")
+	}
+	got, err := st.EntryHeld(ctx, entry)
+	if err != nil || got.ID != run.ID || !got.Holding || got.State != store.RunQueued || len(got.Held) != 1 || got.Held[0] != run.Held[0] {
+		t.Fatalf("held %+v %v", got, err)
+	}
+	_, err = st.EntryHeld(ctx, uuid.New())
+	missing("another entry", err)
+
+	cur, err := st.GetBackupStorage(ctx, w.org)
+	w.must(err)
+	missing("unsettle a waiting run", st.UnsettleRun(ctx, run.ID, "unknown", ""))
+	task := w.start(run.ID, cur.ID, at)
+	run.Held[0].State = store.HeldStopped
+	w.must(st.SetRunHeld(ctx, run.ID, run.Held, true))
+	w.must(st.UnsettleRun(ctx, run.ID, "unknown", ""))
+	_, err = st.RunByTask(ctx, w.host, task)
+	missing("the task of an unsettled run", err)
+	got, err = st.GetRun(ctx, run.ID)
+	if err != nil || got.State != store.RunQueued || got.Step != store.StepSettle || got.Reason != "unknown" || !got.Stored || !got.Cleanup || got.ObjectKey == "" || got.StorageID == nil ||
+		got.StartedAt == nil || got.Held[0].State != store.HeldStopped {
+		t.Fatalf("unsettled %+v %v", got, err)
+	}
+	w.start(run.ID, cur.ID, at)
+	w.must(st.UnsettleRun(ctx, run.ID, "connect", "check"))
+	if got, _ := st.GetRun(ctx, run.ID); got.Reason != "unknown" || got.Wait != "check" {
+		t.Fatalf("the first reason is kept: %+v", got)
+	}
+	holding := func() bool {
+		t.Helper()
+		list, err := st.ListHoldingRuns(ctx)
+		w.must(err)
+		return slices.Contains(runIDs(list), run.ID)
+	}
+	if holding() {
+		t.Fatal("a run that has not ended is listed")
+	}
+
+	// Removing the database ends it; its services are still to be started.
+	w.must(st.RemoveDatabase(ctx, w.project, "main", w.user, at))
+	got, err = st.GetRun(ctx, run.ID)
+	if err != nil || got.State != store.RunFailed || got.Reason != "unknown" || !got.Holding || !holding() {
+		t.Fatalf("removed %+v %v", got, err)
+	}
+	w.must(st.RunFilesGone(ctx, run.ID))
+	w.must(st.RunFilesGone(ctx, source))
+	for _, r := range []uuid.UUID{run.ID, source, tests[0].ID} {
+		w.must(st.RunCleaned(ctx, r))
+	}
+	w.must(st.PruneDatabases(ctx, at.Add(time.Minute)))
+	if !holding() {
+		t.Fatal("pruned while it holds a service")
+	}
+	run.Held[0].State = store.HeldStarted
+	w.must(st.SetRunHeld(ctx, run.ID, run.Held, false))
+	_, err = st.EntryHeld(ctx, entry)
+	missing("released entry", err)
+	w.must(st.PruneDatabases(ctx, at.Add(time.Minute)))
+	_, err = st.DatabaseByID(ctx, db)
+	missing("pruned database", err)
 }
 
 // backupScenario is the whole life of a storage, a database and its runs.
@@ -282,7 +472,7 @@ func backupScenario(w backupWorld) {
 	_, err = st.RunByTask(ctx, uuid.New(), task)
 	missing("task of another host", err)
 	w.must(st.RequeueRun(ctx, r1, "host_busy"))
-	runs, err := st.ListRuns(ctx, db.ID, 10)
+	runs, err := st.ListRuns(ctx, db.ID, "", 10)
 	if err != nil || len(runs) != 1 || runs[0].State != store.RunQueued || runs[0].Wait != "host_busy" || runs[0].TaskID != nil || runs[0].Stored || runs[0].Cleanup {
 		t.Fatalf("requeued %+v %v", runs, err)
 	}
@@ -305,7 +495,7 @@ func backupScenario(w backupWorld) {
 	r3, err := w.queue(db.ID, store.RunByPerson, at.Add(4*time.Second))
 	w.must(err)
 	w.must(st.FinishRun(ctx, r3, store.RunFinish{Reason: "no_deploy_access"}, at.Add(4*time.Second)))
-	runs, err = st.ListRuns(ctx, db.ID, 2)
+	runs, err = st.ListRuns(ctx, db.ID, "", 2)
 	if err != nil || !slices.Equal(runIDs(runs), []uuid.UUID{r3, r2}) || runs[1].State != store.RunFailed || runs[1].Reason != "timeout" ||
 		runs[1].RequestedBy == nil || *runs[1].RequestedBy != w.user {
 		t.Fatalf("runs %+v %v", runs, err)
@@ -339,7 +529,7 @@ func backupScenario(w backupWorld) {
 	r4, err := w.queue(db.ID, store.RunBySchedule, at.Add(5*time.Second))
 	w.must(err)
 	w.must(st.PruneDatabases(ctx, at.Add(time.Minute)))
-	runs, _ = st.ListRuns(ctx, db.ID, 10)
+	runs, _ = st.ListRuns(ctx, db.ID, "", 10)
 	if !slices.Equal(runIDs(runs), []uuid.UUID{r4, r1}) || len(runs[1].LogTail) != 0 || runs[1].Bytes != good.Bytes {
 		t.Fatalf("pruned %+v", runs)
 	}
@@ -422,6 +612,10 @@ func TestParityDatabases(t *testing.T) {
 	runParity(t, func(p parity) { backupScenario(newBackupWorld(p)) })
 }
 
+func TestParityRestores(t *testing.T) {
+	runParity(t, func(p parity) { restoreScenario(newBackupWorld(p)) })
+}
+
 // TestParityDatabasesOfDeletedProject: the project's databases are gone, and
 // a file keeps the row.
 func TestParityDatabasesOfDeletedProject(t *testing.T) {
@@ -465,7 +659,9 @@ func TestDatabasesAsAPIRole(t *testing.T) {
 	if err := api.pool.QueryRow(ctx, `SELECT current_user`).Scan(&role); err != nil || role != "deploybot_api" {
 		t.Fatalf("api login is %s %v", role, err)
 	}
-	w := newBackupWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
-	w.st = api
-	backupScenario(w)
+	for _, scenario := range []func(backupWorld){backupScenario, restoreScenario} {
+		w := newBackupWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
+		w.st = api
+		scenario(w)
+	}
 }

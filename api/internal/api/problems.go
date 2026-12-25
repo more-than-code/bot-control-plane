@@ -648,7 +648,7 @@ func (r *problemReader) list(ctx context.Context, since *time.Time) ([]store.Pro
 }
 
 // sees: host_offline, host_file, host_resource, metrics_retention and backup_storage for org owners and admins; registry_login,
-// backup_stale and backup_failed for project owners and admins (org owners and admins are project admins); deploy for
+// backup_stale, backup_failed and restore_test for project owners and admins (org owners and admins are project admins); deploy for
 // those plus anyone holding the entry's deploy action.
 func (r *problemReader) sees(ctx context.Context, p store.Problem) (bool, error) {
 	if p.Kind == store.ProblemHostOffline || p.Kind == store.ProblemHostFile || p.Kind == store.ProblemAgentUpgrade || p.Kind == store.ProblemHostResource ||
@@ -690,7 +690,7 @@ func (r *problemReader) href(ctx context.Context, p store.Problem) string {
 		return "/orgs/" + p.OrgID.String() + "?tab=settings#metrics-retention"
 	case p.Kind == store.ProblemBackupStorage:
 		return "/orgs/" + p.OrgID.String() + "?tab=settings#backup-storage"
-	case (p.Kind == store.ProblemBackupStale || p.Kind == store.ProblemBackupFailed) && p.ProjectID != nil:
+	case (p.Kind == store.ProblemBackupStale || p.Kind == store.ProblemBackupFailed || p.Kind == store.ProblemRestoreTest) && p.ProjectID != nil:
 		return "/projects/" + p.ProjectID.String() + "?tab=databases"
 	case p.Kind == store.ProblemHostFile && p.HostID != nil:
 		_, name, _ := strings.Cut(p.Subject, ":")

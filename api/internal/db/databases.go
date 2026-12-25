@@ -75,7 +75,7 @@ func (d *DB) oneRow(ctx context.Context, sql string, args ...any) error {
 
 const databaseSelect = `
 SELECT d.id, d.project_id, d.name, d.host_id, d.url_set, d.url_key, d.network, d.networks, d.schemas,
-       d.schedule, d.schedule_at, d.schedule_day, d.keep_hourly_days, d.keep_daily_days,
+       d.schedule, d.schedule_at, d.schedule_day, d.keep_hourly_days, d.keep_daily_days, d.test,
        d.recipient, d.nonce, d.ciphertext, d.key_version, d.next_run_at, d.scheduled_since, d.source_changed_at,
        d.created_at, d.created_by, d.updated_at, d.updated_by,
        p.org_id, p.slug, d.removed_at IS NOT NULL OR p.deleted_at IS NOT NULL
@@ -88,7 +88,7 @@ const liveDatabase = `d.removed_at IS NULL AND p.deleted_at IS NULL`
 func scanDatabase(row pgx.Row) (store.Database, error) {
 	var v store.Database
 	err := row.Scan(&v.ID, &v.ProjectID, &v.Name, &v.HostID, &v.URLSet, &v.URLKey, &v.Network, &v.Networks, &v.Schemas,
-		&v.Schedule.Every, &v.Schedule.At, &v.Schedule.Day, &v.KeepHourlyDays, &v.KeepDailyDays,
+		&v.Schedule.Every, &v.Schedule.At, &v.Schedule.Day, &v.KeepHourlyDays, &v.KeepDailyDays, &v.Test,
 		&v.Recipient, &v.Nonce, &v.Ciphertext, &v.KeyVersion, &v.NextRunAt, &v.ScheduledSince, &v.SourceChangedAt,
 		&v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.UpdatedBy,
 		&v.OrgID, &v.ProjectSlug, &v.Gone)
@@ -181,20 +181,20 @@ FOR UPDATE OF d`, in.ProjectID.String(), in.Name))
 		err = exec(ctx, tx, `
 INSERT INTO app.project_databases (id, project_id, name, host_id, url_set, url_key, network, networks, schemas,
     schedule, schedule_at, schedule_day, keep_hourly_days, keep_daily_days, recipient, nonce, ciphertext, key_version,
-    next_run_at, scheduled_since, source_changed_at, created_at, created_by, updated_at, updated_by)
-VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::uuid, $24, $25::uuid)`,
+    next_run_at, scheduled_since, source_changed_at, created_at, created_by, updated_at, updated_by, test)
+VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::uuid, $24, $25::uuid, $26)`,
 			v.ID.String(), v.ProjectID.String(), v.Name, v.HostID.String(), v.URLSet, v.URLKey, v.Network, textArray(v.Networks), textArray(v.Schemas),
 			v.Schedule.Every, v.Schedule.At, v.Schedule.Day, v.KeepHourlyDays, v.KeepDailyDays, v.Recipient, v.Nonce, v.Ciphertext, v.KeyVersion,
-			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.CreatedAt, v.CreatedBy.String(), v.UpdatedAt, v.UpdatedBy.String())
+			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.CreatedAt, v.CreatedBy.String(), v.UpdatedAt, v.UpdatedBy.String(), v.Test)
 	} else {
 		err = exec(ctx, tx, `
 UPDATE app.project_databases SET host_id = $2::uuid, url_set = $3, url_key = $4, network = $5, networks = $6, schemas = $7,
     schedule = $8, schedule_at = $9, schedule_day = $10, keep_hourly_days = $11, keep_daily_days = $12,
-    next_run_at = $13, scheduled_since = $14, source_changed_at = $15, updated_at = $16, updated_by = $17::uuid
+    next_run_at = $13, scheduled_since = $14, source_changed_at = $15, updated_at = $16, updated_by = $17::uuid, test = $18
 WHERE id = $1::uuid`,
 			v.ID.String(), v.HostID.String(), v.URLSet, v.URLKey, v.Network, textArray(v.Networks), textArray(v.Schemas),
 			v.Schedule.Every, v.Schedule.At, v.Schedule.Day, v.KeepHourlyDays, v.KeepDailyDays,
-			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.UpdatedAt, v.UpdatedBy.String())
+			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.UpdatedAt, v.UpdatedBy.String(), v.Test)
 	}
 	if err != nil {
 		return store.Database{}, false, mapErr(err)
@@ -220,6 +220,11 @@ UPDATE app.project_databases SET removed_at = $2, updated_at = $2, updated_by = 
 		v.ID.String(), at, by.String()); err != nil {
 		return mapErr(err)
 	}
+	if err := exec(ctx, tx, `
+UPDATE app.database_runs SET state = 'failed', wait = '', finished_at = $2, reason = 'unknown'
+WHERE database_id = $1::uuid AND state = 'queued' AND step = 'settle'`, v.ID.String(), at); err != nil {
+		return mapErr(err)
+	}
 	if err := exec(ctx, tx, `DELETE FROM app.database_runs WHERE database_id = $1::uuid AND state = 'queued'`, v.ID.String()); err != nil {
 		return mapErr(err)
 	}
@@ -230,17 +235,26 @@ const runSelect = `
 SELECT r.id, r.database_id, r.kind, r.trigger, r.state, r.wait, r.host_id, r.storage_id, r.object_key, r.task_id,
        r.started_at, r.limit_sec, r.deadline_at, r.created_at, r.requested_by, r.via, r.finished_at,
        r.reason, r.code, r.bytes, r.sha256, r.manifest_bytes, r.manifest_sha256, r.server_version, r.tables, r.row_total,
-       r.skipped, r.other_schemas, r.other_total, r.large_objects, r.log_tail, r.stored, r.cleanup
+       r.skipped, r.other_schemas, r.other_total, r.large_objects, r.log_tail, r.stored, r.cleanup,
+       r.source_run_id, r.source_at, r.step, r.held, r.holding, r.names
 FROM app.database_runs r
 `
 
 func scanRun(row pgx.Row) (store.DatabaseRun, error) {
 	var v store.DatabaseRun
+	var held []byte
 	err := row.Scan(&v.ID, &v.DatabaseID, &v.Kind, &v.Trigger, &v.State, &v.Wait, &v.HostID, &v.StorageID, &v.ObjectKey, &v.TaskID,
 		&v.StartedAt, &v.LimitSec, &v.DeadlineAt, &v.CreatedAt, &v.RequestedBy, &v.Via, &v.FinishedAt,
 		&v.Reason, &v.Code, &v.Bytes, &v.SHA256, &v.ManifestBytes, &v.ManifestSHA256, &v.ServerVersion, &v.Tables, &v.Rows,
-		&v.Skipped, &v.OtherSchemas, &v.OtherTotal, &v.LargeObjects, &v.LogTail, &v.Stored, &v.Cleanup)
-	return v, mapErr(err)
+		&v.Skipped, &v.OtherSchemas, &v.OtherTotal, &v.LargeObjects, &v.LogTail, &v.Stored, &v.Cleanup,
+		&v.SourceRunID, &v.SourceAt, &v.Step, &held, &v.Holding, &v.Names)
+	if err != nil {
+		return v, mapErr(err)
+	}
+	if json.Unmarshal(held, &v.Held) != nil {
+		return v, store.ErrInvalid
+	}
+	return v, nil
 }
 
 func (d *DB) QueueRun(ctx context.Context, run store.DatabaseRun) error {
@@ -249,24 +263,44 @@ func (d *DB) QueueRun(ctx context.Context, run store.DatabaseRun) error {
 		return mapErr(err)
 	}
 	defer tx.Rollback(ctx)
+	if err := queueRunTx(ctx, tx, run); err != nil {
+		return err
+	}
+	return mapErr(tx.Commit(ctx))
+}
+
+func queueRunTx(ctx context.Context, tx pgx.Tx, run store.DatabaseRun) error {
+	held, err := heldJSON(run.Held)
+	if err != nil {
+		return err
+	}
 	// The row lock keeps a removal out until the run is in.
 	if _, err := scanDatabase(tx.QueryRow(ctx, databaseSelect+`
 WHERE d.id = $1::uuid AND `+liveDatabase+`
 FOR UPDATE OF d`, run.DatabaseID.String())); err != nil {
 		return err
 	}
-	if err := exec(ctx, tx, `
-INSERT INTO app.database_runs (id, database_id, kind, trigger, state, host_id, created_at, requested_by, via)
-VALUES ($1::uuid, $2::uuid, $3, $4, 'queued', $5::uuid, $6, $7::uuid, $8)`,
-		run.ID.String(), run.DatabaseID.String(), run.Kind, run.Trigger, run.HostID.String(), run.CreatedAt, optID(run.RequestedBy), run.Via); err != nil {
-		return mapErr(err)
-	}
-	return mapErr(tx.Commit(ctx))
+	return mapErr(exec(ctx, tx, `
+INSERT INTO app.database_runs (id, database_id, kind, trigger, state, host_id, created_at, requested_by, via, source_run_id, source_at, held, holding)
+VALUES ($1::uuid, $2::uuid, $3, $4, 'queued', $5::uuid, $6, $7::uuid, $8, $9::uuid, $10, $11, $12)`,
+		run.ID.String(), run.DatabaseID.String(), run.Kind, run.Trigger, run.HostID.String(), run.CreatedAt, optID(run.RequestedBy), run.Via,
+		optID(run.SourceRunID), run.SourceAt, held, run.Holding))
 }
 
-func (d *DB) ListRuns(ctx context.Context, databaseID uuid.UUID, limit int) ([]store.DatabaseRun, error) {
+func heldJSON(held []store.HeldService) ([]byte, error) {
+	if held == nil {
+		held = []store.HeldService{}
+	}
+	return json.Marshal(held)
+}
+
+func (d *DB) GetRun(ctx context.Context, id uuid.UUID) (store.DatabaseRun, error) {
+	return scanRun(d.pool.QueryRow(ctx, runSelect+`WHERE r.id = $1::uuid`, id.String()))
+}
+
+func (d *DB) ListRuns(ctx context.Context, databaseID uuid.UUID, kind string, limit int) ([]store.DatabaseRun, error) {
 	return collect(ctx, d.pool, scanRun, runSelect+`
-WHERE r.database_id = $1::uuid ORDER BY r.created_at DESC, r.id LIMIT $2`, databaseID.String(), limit)
+WHERE r.database_id = $1::uuid AND ($2 = '' OR r.kind = $2) ORDER BY r.created_at DESC, r.id LIMIT $3`, databaseID.String(), kind, limit)
 }
 
 func (d *DB) ListActiveRuns(ctx context.Context) ([]store.DatabaseRun, error) {
@@ -297,7 +331,7 @@ func (d *DB) SetRunWait(ctx context.Context, id uuid.UUID, wait string) error {
 func (d *DB) StartRun(ctx context.Context, id, hostID uuid.UUID, in store.RunStart) error {
 	return d.oneRow(ctx, `
 UPDATE app.database_runs SET state = 'running', wait = '', host_id = $2::uuid, storage_id = $3::uuid, object_key = $4, task_id = $5::uuid,
-    started_at = $6, limit_sec = $7, deadline_at = $8, stored = true, cleanup = true
+    started_at = $6, limit_sec = $7, deadline_at = $8, stored = kind <> 'test', cleanup = true
 WHERE id = $1::uuid AND state = 'queued'`,
 		id.String(), hostID.String(), optID(in.StorageID), in.ObjectKey, optID(in.TaskID), in.StartedAt, in.LimitSec, in.DeadlineAt)
 }
@@ -309,6 +343,31 @@ UPDATE app.database_runs SET state = 'queued', wait = $2, storage_id = NULL, obj
 WHERE id = $1::uuid AND state = 'running'`, id.String(), wait)
 }
 
+func (d *DB) UnsettleRun(ctx context.Context, id uuid.UUID, reason, wait string) error {
+	return d.oneRow(ctx, `
+UPDATE app.database_runs SET state = 'queued', step = 'settle', wait = $3, task_id = NULL, deadline_at = NULL,
+    reason = CASE reason WHEN '' THEN $2 ELSE reason END
+WHERE id = $1::uuid AND state = 'running' AND kind = 'restore'`, id.String(), reason, wait)
+}
+
+func (d *DB) SetRunHeld(ctx context.Context, id uuid.UUID, held []store.HeldService, holding bool) error {
+	raw, err := heldJSON(held)
+	if err != nil {
+		return err
+	}
+	return d.oneRow(ctx, `UPDATE app.database_runs SET held = $2, holding = $3 WHERE id = $1::uuid`, id.String(), raw, holding)
+}
+
+func (d *DB) ListHoldingRuns(ctx context.Context) ([]store.DatabaseRun, error) {
+	return collect(ctx, d.pool, scanRun, runSelect+`
+WHERE r.holding AND r.finished_at IS NOT NULL ORDER BY r.finished_at, r.id`)
+}
+
+func (d *DB) EntryHeld(ctx context.Context, entryID uuid.UUID) (store.DatabaseRun, error) {
+	return scanRun(d.pool.QueryRow(ctx, runSelect+`
+WHERE r.holding AND r.held @> jsonb_build_array(jsonb_build_object('entry_id', $1::text)) ORDER BY r.created_at LIMIT 1`, entryID.String()))
+}
+
 func (d *DB) FinishRun(ctx context.Context, id uuid.UUID, in store.RunFinish, at time.Time) error {
 	state := store.RunSucceeded
 	if in.Reason != "" {
@@ -317,10 +376,10 @@ func (d *DB) FinishRun(ctx context.Context, id uuid.UUID, in store.RunFinish, at
 	return d.oneRow(ctx, `
 UPDATE app.database_runs SET state = $2, wait = '', finished_at = $3, reason = $4, code = $5, bytes = $6, sha256 = $7,
     manifest_bytes = $8, manifest_sha256 = $9, server_version = $10, tables = $11, row_total = $12, skipped = $13,
-    other_schemas = $14, other_total = $15, large_objects = $17, log_tail = $16
+    other_schemas = $14, other_total = $15, large_objects = $17, log_tail = $16, names = $18
 WHERE id = $1::uuid AND state IN ('queued', 'running')`,
 		id.String(), state, at, in.Reason, in.Code, in.Bytes, in.SHA256, in.ManifestBytes, in.ManifestSHA256, in.ServerVersion,
-		in.Tables, in.Rows, in.Skipped, textArray(in.OtherSchemas), in.OtherTotal, textArray(in.LogTail), in.LargeObjects)
+		in.Tables, in.Rows, in.Skipped, textArray(in.OtherSchemas), in.OtherTotal, textArray(in.LogTail), in.LargeObjects, textArray(in.Names))
 }
 
 func (d *DB) RunFilesGone(ctx context.Context, id uuid.UUID) error {
@@ -338,7 +397,7 @@ WHERE r.cleanup AND r.finished_at IS NOT NULL ORDER BY r.finished_at, r.id`)
 
 func (d *DB) PruneDatabases(ctx context.Context, before time.Time) error {
 	for _, sql := range []string{
-		`DELETE FROM app.database_runs WHERE finished_at < $1 AND NOT stored AND NOT cleanup`,
+		`DELETE FROM app.database_runs WHERE finished_at < $1 AND NOT stored AND NOT cleanup AND NOT holding`,
 		`UPDATE app.database_runs SET log_tail = '{}' WHERE finished_at < $1 AND log_tail <> '{}'`,
 	} {
 		if err := exec(ctx, d.pool, sql, before); err != nil {
@@ -347,7 +406,7 @@ func (d *DB) PruneDatabases(ctx context.Context, before time.Time) error {
 	}
 	for _, sql := range []string{
 		`DELETE FROM app.project_databases d USING app.projects p WHERE p.id = d.project_id AND NOT (` + liveDatabase + `)
-    AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.database_id = d.id AND (r.stored OR r.cleanup OR r.finished_at IS NULL))`,
+    AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.database_id = d.id AND (r.stored OR r.cleanup OR r.holding OR r.finished_at IS NULL))`,
 		`DELETE FROM app.backup_storage s WHERE s.retired_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.storage_id = s.id)`,
 	} {
@@ -358,7 +417,7 @@ func (d *DB) PruneDatabases(ctx context.Context, before time.Time) error {
 	return nil
 }
 
-var databaseRequestTable = requestTable{name: "app.database_requests", lockPrefix: "database_requests:", subject: []string{"name"}}
+var databaseRequestTable = requestTable{name: "app.database_requests", lockPrefix: "database_requests:", subject: []string{"kind", "name"}}
 
 const databaseRequestSelect = `
 SELECT r.user_id, r.project_id, r.kind, r.name, r.settings, r.reason, r.state, r.created_at, r.expires_at, r.done_at
@@ -371,8 +430,16 @@ func scanDatabaseRequest(row pgx.Row) (store.DatabaseRequest, error) {
 	if err := row.Scan(&v.UserID, &v.ProjectID, &v.Kind, &v.Name, &settings, &v.Reason, &v.State, &v.CreatedAt, &v.ExpiresAt, &v.DoneAt); err != nil {
 		return store.DatabaseRequest{}, mapErr(err)
 	}
-	if err := json.Unmarshal(settings, &v.Settings); err != nil {
+	into := any(&v.Settings)
+	if v.Kind == store.DatabaseRequestRestore {
+		v.Restore = &store.DatabaseRestore{}
+		into = v.Restore
+	}
+	if err := json.Unmarshal(settings, into); err != nil {
 		return store.DatabaseRequest{}, store.ErrInvalid
+	}
+	if v.Settings.Test == "" {
+		v.Settings.Test = store.TestWeekly // a setup request from before v1.92
 	}
 	return v, nil
 }
@@ -381,7 +448,11 @@ func (d *DB) CreateDatabaseRequest(ctx context.Context, hash []byte, in store.Da
 	if !store.ValidDatabaseName(in.Name) {
 		return store.ErrInvalid
 	}
-	settings, err := json.Marshal(in.Settings)
+	body := any(in.Settings)
+	if in.Kind == store.DatabaseRequestRestore {
+		body = in.Restore
+	}
+	settings, err := json.Marshal(body)
 	if err != nil {
 		return store.ErrInvalid
 	}
@@ -396,7 +467,7 @@ func (d *DB) CreateDatabaseRequest(ctx context.Context, hash []byte, in store.Da
 	if err := requireLiveProject(ctx, tx, in.ProjectID); err != nil {
 		return err
 	}
-	if err := databaseRequestTable.openSlot(ctx, tx, in.RequestMeta, store.ErrTooManyDatabaseRequests, in.Name); err != nil {
+	if err := databaseRequestTable.openSlot(ctx, tx, in.RequestMeta, store.ErrTooManyDatabaseRequests, in.Kind, in.Name); err != nil {
 		return err
 	}
 	if err := exec(ctx, tx, `
@@ -440,7 +511,7 @@ func (d *DB) ApproveDatabaseRequest(ctx context.Context, hash []byte, userID uui
 	if err != nil {
 		return store.Database{}, false, err
 	}
-	if req.ProjectID != in.ProjectID || req.Name != in.Name {
+	if req.Kind != store.DatabaseRequestSetup || req.ProjectID != in.ProjectID || req.Name != in.Name {
 		return store.Database{}, false, store.ErrInvalid
 	}
 	out, created, err := putDatabaseTx(ctx, tx, in)
@@ -448,6 +519,25 @@ func (d *DB) ApproveDatabaseRequest(ctx context.Context, hash []byte, userID uui
 		return store.Database{}, false, err
 	}
 	return out, created, mapErr(tx.Commit(ctx))
+}
+
+func (d *DB) ApproveRestoreRequest(ctx context.Context, hash []byte, userID uuid.UUID, run store.DatabaseRun) error {
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	req, err := answerDatabaseRequest(ctx, tx, hash, userID, store.RequestApproved, run.CreatedAt)
+	if err != nil {
+		return err
+	}
+	if req.Kind != store.DatabaseRequestRestore || run.Kind != store.RunRestore || run.SourceRunID == nil || *run.SourceRunID != req.Restore.RunID {
+		return store.ErrInvalid
+	}
+	if err := queueRunTx(ctx, tx, run); err != nil {
+		return err
+	}
+	return mapErr(tx.Commit(ctx))
 }
 
 func (d *DB) DeclineDatabaseRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error {

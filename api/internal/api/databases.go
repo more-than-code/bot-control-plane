@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,7 +27,8 @@ import (
 // audit row or log line here holds a connection URL, a key or a link.
 
 const (
-	// manualRunsPerHour is how many backups people and agents may ask for.
+	// manualRunsPerHour is how many backups, tests and restores people and
+	// agents may ask for.
 	manualRunsPerHour = 6
 	defaultRunList    = 20
 	defaultKeepHourly = 2
@@ -41,9 +43,11 @@ const (
 	msgDatabaseSchemas  = "schemas must list 1 to 16 different schema names"
 	msgDatabaseSchedule = "schedule must be {every: off or hourly}, {every: daily, at: HH:MM} or {every: weekly, at: HH:MM, day: monday to sunday}, in UTC"
 	msgDatabaseKeep     = "keep.hourly_days must be 1 to 7 and keep.daily_days 1 to 90"
+	msgDatabaseTest     = "test must be weekly or off"
 	msgKeepStepUp       = "confirm with your passkey to keep backups for a shorter time"
 	msgRemoveStepUp     = "confirm with your passkey to remove a database from backups"
-	msgBackupGoing      = "a backup of this database is already waiting or running"
+	msgBackupGoing      = "a backup, test or restore of this database is already waiting or running"
+	msgNothingToTest    = "this database has no stored backup yet"
 )
 
 var weekdays = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
@@ -60,7 +64,8 @@ type keepBody struct {
 }
 
 // databaseBody is a database's settings as people and agents write and read
-// them. schedule and keep may be left out: hourly, 2 days and 31 days.
+// them. schedule, keep and test may be left out: hourly, 2 days and 31 days,
+// and weekly.
 type databaseBody struct {
 	HostID   uuid.UUID     `json:"host_id"`
 	URLRef   string        `json:"url_ref"`
@@ -69,6 +74,8 @@ type databaseBody struct {
 	Schemas  []string      `json:"schemas"`
 	Schedule *scheduleBody `json:"schedule"`
 	Keep     *keepBody     `json:"keep"`
+	// Test is how often the newest backup is tested: weekly or off.
+	Test string `json:"test"`
 }
 
 func viewSettings(d store.DatabaseSettings) databaseBody {
@@ -80,7 +87,7 @@ func viewSettings(d store.DatabaseSettings) databaseBody {
 		sched.Day = weekdays[d.Schedule.Day]
 	}
 	return databaseBody{HostID: d.HostID, URLRef: d.URLSet + "." + d.URLKey, Network: d.Network, Networks: nonNilStrings(d.Networks),
-		Schemas: nonNilStrings(d.Schemas), Schedule: &sched, Keep: &keepBody{d.KeepHourlyDays, d.KeepDailyDays}}
+		Schemas: nonNilStrings(d.Schemas), Schedule: &sched, Keep: &keepBody{d.KeepHourlyDays, d.KeepDailyDays}, Test: d.Test}
 }
 
 func (b scheduleBody) rule() (schedule.Rule, bool) {
@@ -132,10 +139,17 @@ func (b databaseBody) settings(name string) (out store.DatabaseSettings, msg str
 	if keep.HourlyDays < 1 || keep.HourlyDays > store.KeepHourlyDaysMax || keep.DailyDays < 1 || keep.DailyDays > store.KeepDailyDaysMax {
 		return out, msgDatabaseKeep
 	}
+	test := b.Test
+	if test == "" {
+		test = store.TestWeekly
+	}
+	if test != store.TestWeekly && test != store.TestOff {
+		return out, msgDatabaseTest
+	}
 	out = store.DatabaseSettings{HostID: b.HostID, URLSet: set, URLKey: key, Network: b.Network, Networks: b.Networks, Schemas: b.Schemas,
-		Schedule: rule, KeepHourlyDays: keep.HourlyDays, KeepDailyDays: keep.DailyDays}
+		Schedule: rule, KeepHourlyDays: keep.HourlyDays, KeepDailyDays: keep.DailyDays, Test: test}
 	// The rule of a catalog entry's networks.
-	if _, err := backupSpec(name, out, backupMinLimit); err != nil {
+	if _, err := runSpec(name, out, store.DatabaseRun{Kind: store.RunBackup}, backupMinLimit); err != nil {
 		return out, msgDatabaseNetworks
 	}
 	return out, ""
@@ -215,17 +229,29 @@ func note(code string, texts map[string]string) *noted {
 }
 
 type databaseRunView struct {
-	ID         uuid.UUID  `json:"id"`
-	Trigger    string     `json:"trigger"`
-	Via        string     `json:"via"`
-	State      string     `json:"state"`
-	Wait       *noted     `json:"wait"`
-	Reason     *noted     `json:"reason"`
-	ErrorCode  string     `json:"error_code,omitempty"`
+	ID        uuid.UUID `json:"id"`
+	Kind      string    `json:"kind"`
+	Trigger   string    `json:"trigger"`
+	Via       string    `json:"via"`
+	State     string    `json:"state"`
+	Wait      *noted    `json:"wait"`
+	Reason    *noted    `json:"reason"`
+	ErrorCode string    `json:"error_code,omitempty"`
+	// ReasonNames is the roles, extensions or tables that reason is about.
+	ReasonNames []string `json:"reason_names"`
+	// SourceRunID and SourceAt are the backup that a test or a restore reads.
+	SourceRunID *uuid.UUID `json:"source_run_id"`
+	SourceAt    *time.Time `json:"source_at"`
+	// Checking: the outcome of a restore was lost, and Deploybot is finding
+	// out which data the database holds.
+	Checking bool `json:"checking"`
+	// Services is what a restore stops.
+	Services   []heldView `json:"services"`
 	CreatedAt  time.Time  `json:"created_at"`
 	StartedAt  *time.Time `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
-	// Bytes is the encrypted file's size. Stored: the file is still there.
+	// Bytes is the encrypted file's size, of a restore that of the safety
+	// backup it made first. Stored: the file is there and can be restored.
 	Bytes         int64 `json:"bytes"`
 	Stored        bool  `json:"stored"`
 	ServerVersion int   `json:"server_version"`
@@ -233,18 +259,37 @@ type databaseRunView struct {
 	Rows          int64 `json:"rows"`
 	// SkippedCounts is how many tables were too large to count in time.
 	SkippedCounts int `json:"skipped_counts"`
-	// What the database holds and this backup does not.
+	// What the database holds and this backup does not. Of a restore,
+	// OtherSchemas is what did not exist before it: restoring its safety
+	// backup removes them.
 	OtherSchemas     []string `json:"other_schemas"`
 	OtherSchemaTotal int      `json:"other_schema_total"`
 	LargeObjects     int      `json:"large_objects"`
 	LogTail          []string `json:"log_tail"`
 }
 
+type heldView struct {
+	Name     string `json:"name"`
+	HostName string `json:"host_name"`
+	// State is waiting, stopped, started, not_started or idle.
+	State string `json:"state"`
+}
+
+func viewHeld(held []store.HeldService) []heldView {
+	out := make([]heldView, len(held))
+	for i, h := range held {
+		out[i] = heldView{Name: h.Name, HostName: h.HostName, State: cmp.Or(h.State, "waiting")}
+	}
+	return out
+}
+
 func viewRun(run store.DatabaseRun) *databaseRunView {
 	return &databaseRunView{
+		Kind: run.Kind, ReasonNames: nonNilStrings(run.Names), SourceRunID: run.SourceRunID, SourceAt: utcPtr(run.SourceAt),
+		Checking: run.Step == store.StepSettle && run.FinishedAt == nil, Services: viewHeld(run.Held),
 		ID: run.ID, Trigger: run.Trigger, Via: run.Via, State: run.State, Wait: note(run.Wait, runWaits), Reason: note(run.Reason, runReasons), ErrorCode: run.Code,
 		CreatedAt: run.CreatedAt.UTC(), StartedAt: utcPtr(run.StartedAt), FinishedAt: utcPtr(run.FinishedAt),
-		Bytes: run.Bytes, Stored: run.State == store.RunSucceeded && run.Stored, ServerVersion: run.ServerVersion, Tables: run.Tables, Rows: run.Rows, SkippedCounts: run.Skipped,
+		Bytes: run.Bytes, Stored: usable(run), ServerVersion: run.ServerVersion, Tables: run.Tables, Rows: run.Rows, SkippedCounts: run.Skipped,
 		OtherSchemas: nonNilStrings(run.OtherSchemas), OtherSchemaTotal: run.OtherTotal, LargeObjects: run.LargeObjects, LogTail: nonNilStrings(run.LogTail),
 	}
 }
@@ -262,9 +307,13 @@ type databaseView struct {
 	databaseBody
 	HostName  string     `json:"host_name"`
 	NextRunAt *time.Time `json:"next_run_at"`
-	// LastRun is the newest run, LastGood the newest good one.
+	// LastRun is the newest backup, LastGood the newest good one.
 	LastRun  *databaseRunView `json:"last_run"`
 	LastGood *databaseRunView `json:"last_good"`
+	// LastTest is the newest restore test, LastRestore the newest restore
+	// into this database.
+	LastTest    *databaseRunView `json:"last_test"`
+	LastRestore *databaseRunView `json:"last_restore"`
 	// Missing is what a backup needs and does not have.
 	Missing   []noted   `json:"missing"`
 	CreatedAt time.Time `json:"created_at"`
@@ -273,7 +322,16 @@ type databaseView struct {
 
 func (s *Server) viewDatabase(ctx context.Context, db store.Database) (databaseView, error) {
 	v := databaseView{Name: db.Name, databaseBody: viewSettings(db.DatabaseSettings), NextRunAt: utcPtr(db.NextRunAt), CreatedAt: db.CreatedAt.UTC(), UpdatedAt: db.UpdatedAt.UTC()}
-	runs, err := s.Store.ListRuns(ctx, db.ID, runsRead)
+	for kind, to := range map[string]**databaseRunView{store.RunTest: &v.LastTest, store.RunRestore: &v.LastRestore} {
+		runs, err := s.Store.ListRuns(ctx, db.ID, kind, 1)
+		if err != nil {
+			return v, err
+		}
+		if len(runs) > 0 {
+			*to = viewRun(runs[0])
+		}
+	}
+	runs, err := s.Store.ListRuns(ctx, db.ID, store.RunBackup, runsRead)
 	if err != nil {
 		return v, err
 	}
@@ -393,8 +451,9 @@ func (s *Server) writeDatabase(w http.ResponseWriter, r *http.Request, status in
 	writeOK(w, status, v)
 }
 
-// handleDatabaseRuns is GET /v1/projects/{id}/databases/{name}/runs?limit=:
-// the newest runs, at most 100.
+// handleDatabaseRuns is GET /v1/projects/{id}/databases/{name}/runs?limit=&stored=:
+// the newest runs, at most 100. stored=true leaves only those that can be
+// restored, however old.
 func (s *Server) handleDatabaseRuns(w http.ResponseWriter, r *http.Request) {
 	_, id, ok := s.databaseCaller(w, r, authz.CapRead, "")
 	if !ok {
@@ -413,7 +472,19 @@ func (s *Server) handleDatabaseRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	runs, err := s.Store.ListRuns(r.Context(), db.ID, limit)
+	var runs []store.DatabaseRun
+	var err error
+	switch r.URL.Query().Get("stored") {
+	case "":
+		runs, err = s.Store.ListRuns(r.Context(), db.ID, "", limit)
+	case "true":
+		runs, err = s.Store.ListStoredRuns(r.Context(), db.ID)
+		runs = slices.DeleteFunc(runs, func(run store.DatabaseRun) bool { return !usable(run) })
+		runs = runs[:min(limit, len(runs))]
+	default:
+		writeCode(w, "bad_request", "stored must be true")
+		return
+	}
 	if err != nil {
 		s.writeErr(w, err, false)
 		return
@@ -482,7 +553,7 @@ func (s *Server) keepAllowed(w http.ResponseWriter, r *http.Request, p principal
 func (s *Server) databaseSaved(ctx context.Context, p principal, db store.Database, created bool, request string) {
 	v := viewSettings(db.DatabaseSettings)
 	detail := map[string]any{"name": db.Name, "created": created, "url_ref": v.URLRef, "network": v.Network, "networks": v.Networks, "schemas": v.Schemas,
-		"schedule": v.Schedule, "keep": v.Keep}
+		"schedule": v.Schedule, "keep": v.Keep, "test": v.Test}
 	if request != "" {
 		detail["request"] = request
 	}
@@ -518,10 +589,22 @@ func (s *Server) handleDatabaseDelete(w http.ResponseWriter, r *http.Request) {
 // handleDatabaseBackup is POST /v1/projects/{id}/databases/{name}/backup, for
 // the console and for agents: it reads the database and changes nothing.
 func (s *Server) handleDatabaseBackup(w http.ResponseWriter, r *http.Request) {
-	p, id, ok := s.databaseCaller(w, r, authz.CapMembers, audit.ActionDatabaseBackup)
-	if !ok {
-		return
+	if p, id, ok := s.databaseCaller(w, r, authz.CapMembers, audit.ActionDatabaseBackup); ok {
+		s.queueManual(w, r, p, id, store.RunBackup, audit.ActionDatabaseBackup)
 	}
+}
+
+// handleDatabaseTest is POST /v1/projects/{id}/databases/{name}/test, for the
+// console and for agents: it restores the newest backup into a Postgres of
+// the run's own and never touches the database.
+func (s *Server) handleDatabaseTest(w http.ResponseWriter, r *http.Request) {
+	if p, id, ok := s.databaseCaller(w, r, authz.CapMembers, audit.ActionDatabaseTest); ok {
+		s.queueManual(w, r, p, id, store.RunTest, audit.ActionDatabaseTest)
+	}
+}
+
+// queueManual queues a run that p, whom the caller has authorized, asked for.
+func (s *Server) queueManual(w http.ResponseWriter, r *http.Request, p principal, id uuid.UUID, kind, action string) {
 	db, ok := s.loadDatabase(w, r, id)
 	if !ok {
 		return
@@ -536,8 +619,20 @@ func (s *Server) handleDatabaseBackup(w http.ResponseWriter, r *http.Request) {
 		writeRetryLimited(w, 10*time.Minute)
 		return
 	}
-	run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, Kind: store.RunBackup, Trigger: store.RunByPerson, State: store.RunQueued, HostID: db.HostID,
+	run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, Kind: kind, Trigger: store.RunByPerson, State: store.RunQueued, HostID: db.HostID,
 		CreatedAt: now, RequestedBy: idPtr(p.User.ID), Via: viaKind(p.Session.Kind)}
+	if kind == store.RunTest {
+		newest, err := s.newestBackup(r.Context(), db.ID)
+		if err != nil {
+			s.writeErr(w, err, false)
+			return
+		}
+		if newest == nil {
+			writeCode(w, "conflict", msgNothingToTest)
+			return
+		}
+		run.SourceRunID, run.SourceAt = &newest.ID, &newest.CreatedAt
+	}
 	switch err := s.Store.QueueRun(r.Context(), run); {
 	case errors.Is(err, store.ErrConflict):
 		writeCode(w, "conflict", msgBackupGoing)
@@ -546,7 +641,7 @@ func (s *Server) handleDatabaseBackup(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err, false)
 		return
 	}
-	s.auditOK(r.Context(), p, store.AuditRow{ProjectID: idPtr(id), HostID: idPtr(db.HostID), Action: audit.ActionDatabaseBackup,
+	s.auditOK(r.Context(), p, store.AuditRow{ProjectID: idPtr(id), HostID: idPtr(db.HostID), Action: action,
 		Detail: map[string]any{"name": db.Name, "run": run.ID.String(), "via": run.Via}})
 	s.wakeDatabases()
 	writeOK(w, http.StatusAccepted, viewRun(run))

@@ -105,12 +105,14 @@ type bkFixture struct {
 	phone   *passkeytest.Authenticator
 	mcp     string
 	viewer  string
+	reader  store.User // whose token viewer is
 	logs    *bytes.Buffer
 	storage *bkStorage
 	conn    *websocket.Conn
 	mu      sync.Mutex
 	deploy  func(task map[string]any) map[string]any
 	remove  func(task map[string]any) map[string]any
+	other   func(task map[string]any) map[string]any
 	tasks   *taskLog
 }
 
@@ -120,7 +122,7 @@ func newBKFixture(t *testing.T) *bkFixture {
 	w := pw.world
 	logs := captureLog(w)
 	owner, viewer := w.user("owner@ex.com", "Owner"), w.user("v@ex.com", "V")
-	f := &bkFixture{pkWorld: pw, t: t, owner: owner, logs: logs, storage: &bkStorage{files: map[string]int{}}}
+	f := &bkFixture{pkWorld: pw, t: t, owner: owner, reader: viewer, logs: logs, storage: &bkStorage{files: map[string]int{}}}
 	f.sc = w.scene(owner, w.user("a@ex.com", "A"), viewer, w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	f.tok, f.mcp, f.viewer = w.token(owner.ID), tokenKind(t, w, owner.ID, store.KindDelegated), w.token(viewer.ID)
 
@@ -166,7 +168,7 @@ func (f *bkFixture) agent(w *world) {
 	f.conn = helloAgent(f.t, w, f.sc.host, f.sc.credPlain, f.sc.credID, programs, nil)
 	f.tasks = watchTasks(f.t, f.conn, func(task map[string]any) map[string]any {
 		f.mu.Lock()
-		deploy, remove := f.deploy, f.remove
+		deploy, remove, other := f.deploy, f.remove, f.other
 		f.mu.Unlock()
 		switch task["kind"] {
 		case "image_deploy":
@@ -177,6 +179,11 @@ func (f *bkFixture) agent(w *world) {
 		case "image_remove":
 			if remove != nil {
 				return remove(task)
+			}
+		}
+		if other != nil {
+			if reply := other(task); reply != nil {
+				return reply
 			}
 		}
 		return imageStatusReply(task)
@@ -192,6 +199,13 @@ func (f *bkFixture) onDeploy(fn func(map[string]any) map[string]any) {
 func (f *bkFixture) onRemove(fn func(map[string]any) map[string]any) {
 	f.mu.Lock()
 	f.remove = fn
+	f.mu.Unlock()
+}
+
+// onOther answers the other container tasks; nil is the usual answer.
+func (f *bkFixture) onOther(fn func(map[string]any) map[string]any) {
+	f.mu.Lock()
+	f.other = fn
 	f.mu.Unlock()
 }
 
@@ -270,7 +284,7 @@ func (f *bkFixture) setStorage() string {
 }
 
 func (f *bkFixture) settings(more string) string {
-	return `{"host_id":"` + f.sc.host.ID.String() + `","url_ref":"db.URL","network":"host","schemas":["public"]` + more + `}`
+	return `{"host_id":"` + f.sc.host.ID.String() + `","url_ref":"db.URL","network":"host","schemas":["public"],"test":"off"` + more + `}`
 }
 
 func (f *bkFixture) put(more string) {
@@ -975,17 +989,17 @@ func TestBackupNamesAreReserved(t *testing.T) {
 func TestOldBackups(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 30, 0, 0, time.UTC)
 	long := now.Add(-365 * 24 * time.Hour)
-	db := store.Database{DatabaseSettings: store.DatabaseSettings{KeepHourlyDays: 2, KeepDailyDays: 5}}
+	db := store.Database{DatabaseSettings: store.DatabaseSettings{KeepHourlyDays: 2, KeepDailyDays: 5, Test: store.TestOff}}
 	good := func(age time.Duration, trigger string) store.DatabaseRun {
 		at := now.Add(-age)
-		return store.DatabaseRun{ID: uuid.New(), State: store.RunSucceeded, Trigger: trigger, CreatedAt: at, RunStart: store.RunStart{StartedAt: &at, LimitSec: 300}}
+		return store.DatabaseRun{ID: uuid.New(), Kind: store.RunBackup, State: store.RunSucceeded, Trigger: trigger, CreatedAt: at, RunStart: store.RunStart{StartedAt: &at, LimitSec: 300}}
 	}
 	var hourly []store.DatabaseRun
 	for h := range 24 * 10 {
 		hourly = append(hourly, good(time.Duration(h)*time.Hour, store.RunBySchedule))
 	}
 	left := func(db store.Database, runs []store.DatabaseRun) int {
-		return len(runs) - len(oldBackups(db, runs, now))
+		return len(runs) - len(oldBackups(db, runs, nil, now))
 	}
 	// 49 hourly copies (0 to 48 hours) and the last of each of 3 earlier days.
 	if n := left(db, hourly); n != 52 {
@@ -1044,7 +1058,7 @@ func TestOldBackupsAreDeleted(t *testing.T) {
 
 // Every reason and wait has a sentence.
 func TestRunTexts(t *testing.T) {
-	for _, code := range []string{waitStorage, waitHostOffline, waitHostBusy, waitMemory} {
+	for _, code := range []string{waitStorage, waitHostOffline, waitHostBusy, waitMemory, waitCheck} {
 		if runWaits[code] == "" {
 			t.Error(code)
 		}

@@ -1,0 +1,457 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/backup"
+)
+
+// Tests and restores of backups (api-v1 v1.92, docs/spec-database-backup.md,
+// "Proving that a backup works" and "Restoring"): the parts of a run that a
+// backup does not have. The routes are in restore_requests.go.
+
+const (
+	// runWaitLimit is how long a test or a restore may wait to start. A
+	// restore that a person approved must not begin hours later, and a test
+	// must not keep the next backups waiting.
+	runWaitLimit = 30 * time.Minute
+	// How long after a test the next one is due.
+	testEvery = 7 * 24 * time.Hour
+	testRetry = 24 * time.Hour
+	// heldStopTime is the time a restore's deadline allows for its services
+	// to stop.
+	heldStopTime = 3 * time.Minute
+	// heldStartFor is how long an online host is asked again to start a
+	// service that it did not start.
+	heldStartFor = 30 * time.Minute
+	// settlePause is the time between two checks of a restore's outcome.
+	settlePause = 5 * time.Minute
+
+	msgHeld = "%s is stopped while the database %s is restored; it starts again when the restore ends"
+)
+
+// runSource is the backup that a test or a restore reads.
+type runSource struct {
+	run      store.DatabaseRun
+	db       store.Database
+	storage  store.BackupStorage
+	bucket   objstore.Bucket
+	identity string
+}
+
+// usable reports whether run is a good backup, or a safety backup, whose
+// files are still in the storage.
+func usable(run store.DatabaseRun) bool {
+	return run.State == store.RunSucceeded && run.Stored && run.Bytes > 0
+}
+
+// runSource opens what run reads. It is nil for a backup and for a restore
+// that is only settled. reason says why the source cannot be read.
+func (s *Server) runSource(ctx context.Context, run store.DatabaseRun) (src *runSource, reason string, err error) {
+	if run.Kind == store.RunBackup || run.Step == store.StepSettle {
+		return nil, "", nil
+	}
+	if run.SourceRunID == nil {
+		return nil, reasonRunSourceGone, nil
+	}
+	src = &runSource{}
+	src.run, err = s.Store.GetRun(ctx, *run.SourceRunID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && !usable(src.run)) {
+		return nil, reasonRunSourceGone, nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if src.db, err = s.Store.DatabaseByID(ctx, src.run.DatabaseID); err != nil {
+		return nil, "", err
+	}
+	if src.storage, err = s.Store.BackupStorageByID(ctx, *src.run.StorageID); err != nil {
+		return nil, "", err
+	}
+	if src.bucket, err = s.openStorage(src.storage); err != nil {
+		return nil, "", err
+	}
+	src.identity, err = s.databaseKey(src.db)
+	return src, "", err
+}
+
+// databaseKey opens the private key of a database's backups.
+func (s *Server) databaseKey(db store.Database) (string, error) {
+	key, err := s.Secrets.Open(seal.DatabaseKeyAAD(db.ProjectID.String(), db.ID.String()), db.Nonce, db.Ciphertext)
+	if err != nil {
+		return "", errDecrypt
+	}
+	return string(key), nil
+}
+
+// runStorage is where run's own files go or are. A test has none, and its row
+// names the storage it reads.
+func (s *Server) runStorage(ctx context.Context, db store.Database, run store.DatabaseRun, from *runSource) (store.BackupStorage, error) {
+	switch {
+	case run.Step == store.StepSettle:
+		return s.Store.BackupStorageByID(ctx, *run.StorageID)
+	case run.Kind == store.RunTest:
+		return from.storage, nil
+	}
+	return s.Store.GetBackupStorage(ctx, db.OrgID)
+}
+
+// What a database's last ended test says.
+const (
+	testPassed      = "passed"
+	testFailed      = "failed"
+	testNotPossible = "not_possible" // the image lacks an extension
+)
+
+func testOutcome(run *store.DatabaseRun) string {
+	switch {
+	case run == nil:
+		return ""
+	case run.State == store.RunSucceeded:
+		return testPassed
+	case run.Reason == string(backup.ReasonExtension):
+		return testNotPossible
+	}
+	return testFailed
+}
+
+// lastTest is a database's last ended test, or nil.
+func (s *Server) lastTest(ctx context.Context, databaseID uuid.UUID) (*store.DatabaseRun, error) {
+	runs, err := s.Store.ListRuns(ctx, databaseID, store.RunTest, 2) // at most one of them is active
+	if err != nil {
+		return nil, err
+	}
+	for _, run := range runs {
+		if run.FinishedAt != nil {
+			return &run, nil
+		}
+	}
+	return nil, nil
+}
+
+// newestBackup is a database's newest usable backup, or nil.
+func (s *Server) newestBackup(ctx context.Context, databaseID uuid.UUID) (*store.DatabaseRun, error) {
+	runs, err := s.Store.ListStoredRuns(ctx, databaseID)
+	if err != nil {
+		return nil, err
+	}
+	for _, run := range runs {
+		if run.Kind == store.RunBackup && usable(run) {
+			return &run, nil
+		}
+	}
+	return nil, nil
+}
+
+// testDue reports whether newest should be tested now: a week after the last
+// test, a day after one that failed, and at once for the first backup and
+// for the first one after the secret, host or schemas changed.
+func testDue(db store.Database, last *store.DatabaseRun, newest store.DatabaseRun, now time.Time) bool {
+	if last == nil {
+		return true
+	}
+	since := now.Sub(*last.FinishedAt)
+	if changed := db.SourceChangedAt; changed != nil && last.SourceAt.Before(*changed) && !newest.CreatedAt.Before(*changed) {
+		return true
+	}
+	if testOutcome(last) == testFailed {
+		return since >= testRetry
+	}
+	return since >= testEvery
+}
+
+// queueTests queues the tests that are due. It comes after queueDue, so a
+// backup that is due goes first.
+func (s *Server) queueTests(ctx context.Context) error {
+	dbs, err := s.Store.ListScheduledDatabases(ctx)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	for _, db := range dbs {
+		if db.Test == store.TestOff {
+			continue
+		}
+		last, err := s.lastTest(ctx, db.ID)
+		if err != nil {
+			return err
+		}
+		newest, err := s.newestBackup(ctx, db.ID)
+		if err != nil {
+			return err
+		}
+		if newest == nil || !testDue(db, last, *newest, now) {
+			continue
+		}
+		run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, Kind: store.RunTest, Trigger: store.RunBySchedule, HostID: db.HostID, CreatedAt: now, Via: "schedule",
+			SourceRunID: &newest.ID, SourceAt: &newest.CreatedAt}
+		if err := s.Store.QueueRun(ctx, run); err != nil && !errors.Is(err, store.ErrConflict) && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+// settleState is what this process knows about a restore in StepSettle.
+type settleState struct {
+	// begun: the storage holds the restore's safety manifest, or did not say.
+	begun     bool
+	notBefore time.Time
+}
+
+func (d *databaseRuns) settling(id uuid.UUID) settleState {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.settle[id]
+}
+
+func (d *databaseRuns) setSettling(id uuid.UUID, st settleState) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.settle == nil {
+		d.settle = map[uuid.UUID]settleState{}
+	}
+	d.settle[id] = st
+}
+
+// unsettle makes a restore whose outcome is not known wait for a check of the
+// database. Its services stay stopped. reason is how the outcome was lost.
+func (s *Server) unsettle(ctx context.Context, run store.DatabaseRun, reason, wait string) bool {
+	if wait == waitCheck {
+		st := s.databaseRuns.settling(run.ID)
+		st.notBefore = s.now().Add(settlePause)
+		s.databaseRuns.setSettling(run.ID, st)
+	}
+	err := s.settle(func(c context.Context) error { return s.Store.UnsettleRun(c, run.ID, reason, wait) })
+	s.logStoreErr("restore not settled", run, err)
+	if err != nil {
+		return false
+	}
+	s.Hub.AckResult(run.HostID, *run.TaskID)
+	return true
+}
+
+// beforeSettle does what must come before the check of the database: the
+// container that may still restore has to be gone, and if the restore never
+// stored its safety manifest it changed nothing, whatever the host says.
+func (s *Server) beforeSettle(ctx context.Context, db store.Database, run store.DatabaseRun) (wait string, work func() bool, err error) {
+	ctx = context.WithoutCancel(ctx)
+	if run.Cleanup {
+		host, err := s.Store.GetHost(ctx, run.HostID)
+		if err != nil {
+			return "", nil, err
+		}
+		if host.RevokedAt == nil && s.hostStatus(host) != "online" {
+			return waitHostOffline, nil, nil
+		}
+		return "", func() bool { return s.cleanRun(ctx, db, run) }, nil
+	}
+	st := s.databaseRuns.settling(run.ID)
+	if !st.begun {
+		return "", func() bool { return s.restoreBegun(ctx, db, run) }, nil
+	}
+	if s.now().Before(st.notBefore) {
+		return run.Wait, nil, nil
+	}
+	return "", nil, nil
+}
+
+// notRestored is why a settled restore replaced nothing. Its outcome is known
+// now, so it is not backup.ReasonUnknown any more.
+func notRestored(run store.DatabaseRun) string {
+	if run.Reason == string(backup.ReasonUnknown) {
+		return reasonRunNotRestored
+	}
+	return run.Reason
+}
+
+// restoreBegun asks the storage for a restore's safety manifest and ends the
+// restore as failed when there is none.
+func (s *Server) restoreBegun(ctx context.Context, db store.Database, run store.DatabaseRun) bool {
+	storage, err := s.Store.BackupStorageByID(ctx, *run.StorageID)
+	if err != nil {
+		return false
+	}
+	bucket, err := s.openStorage(storage)
+	if err != nil {
+		return false
+	}
+	_, err = s.storedSize(ctx, bucket, manifestKey(run.ObjectKey))
+	if errors.Is(err, objstore.ErrNotFound) {
+		if !s.finishRun(ctx, db, run, store.RunFinish{Reason: notRestored(run)}) {
+			return false
+		}
+		s.releaseHeld(ctx, db, run)
+		return true
+	}
+	s.databaseRuns.setSettling(run.ID, settleState{begun: true})
+	return true
+}
+
+// auditRestored records a restore's outcome for the person who approved it.
+func (s *Server) auditRestored(ctx context.Context, db store.Database, run store.DatabaseRun, fin store.RunFinish) {
+	result := "succeeded"
+	detail := map[string]any{"name": db.Name, "run": run.ID.String()}
+	if fin.Reason != "" {
+		result, detail["reason"] = "failed", fin.Reason
+	}
+	s.Audit.Record(ctx, store.AuditRow{ActorUserID: run.RequestedBy, Via: run.Via, ProjectID: idPtr(db.ProjectID), HostID: idPtr(run.HostID),
+		Action: audit.ActionDatabaseRestored, Decision: audit.DecisionAllowed, Result: &result, Detail: detail})
+}
+
+// Held services.
+
+// heldReason is why action cannot start entry now, or "": a restore holds it.
+func (s *Server) heldReason(ctx context.Context, entry store.CatalogEntry, action string) (string, error) {
+	switch action {
+	case "run", "restart", "deploy", "rollback":
+	default:
+		return "", nil
+	}
+	run, err := s.Store.EntryHeld(ctx, entry.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(msgHeld, entry.Name, db.Name), nil
+}
+
+// heldTask sends one short container task about a held service. ok is false
+// when the host did not do it.
+func (s *Server) heldTask(ctx context.Context, slug string, h store.HeldService, action string) (state string, ok bool) {
+	host, err := s.Store.GetHost(ctx, h.HostID)
+	if err != nil || host.RevokedAt != nil {
+		return "", false
+	}
+	timeout := catalog.ShortTimeoutSec()
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	defer cancel()
+	res, err := s.Hub.Image(ctx, host, imageKind(action), map[string]any{"project": slug, "entry": h.Name}, timeout)
+	got := takeStatus(false, res, err, nil)
+	return got.status.State, !got.request && got.outcome == "succeeded"
+}
+
+// eachHeld runs fn for every service of held at once, and waits.
+func eachHeld(held []store.HeldService, fn func(h *store.HeldService)) {
+	var wg sync.WaitGroup
+	for i := range held {
+		wg.Go(func() { fn(&held[i]) })
+	}
+	wg.Wait()
+}
+
+// containerUp reports whether a container in state runs or will by itself.
+func containerUp(state string) bool {
+	return state == "running" || state == "restarting" || state == "paused"
+}
+
+// stopHeld stops the services of a restore that run now. It stores which
+// ones before it stops any, so that they are started again whatever happens.
+// It returns the name of one that did not stop, or "".
+func (s *Server) stopHeld(ctx context.Context, db store.Database, run *store.DatabaseRun) string {
+	if len(run.Held) == 0 {
+		return ""
+	}
+	held := slices.Clone(run.Held)
+	failed := make(chan string, 2*len(held))
+	eachHeld(held, func(h *store.HeldService) {
+		state, ok := s.heldTask(ctx, db.ProjectSlug, *h, "status")
+		switch {
+		case !ok:
+			failed <- h.Name
+		case containerUp(state):
+			h.State = store.HeldStopped
+		default:
+			h.State = store.HeldIdle
+		}
+	})
+	if len(failed) > 0 {
+		return <-failed // none was stopped, and none is stored as such
+	}
+	if err := s.Store.SetRunHeld(ctx, run.ID, held, true); err != nil {
+		s.logStoreErr("held services not stored", *run, err)
+		return held[0].Name
+	}
+	run.Held = held
+	eachHeld(held, func(h *store.HeldService) {
+		if h.State != store.HeldStopped {
+			return
+		}
+		if state, ok := s.heldTask(ctx, db.ProjectSlug, *h, "stop"); !ok || containerUp(state) {
+			failed <- h.Name
+		}
+	})
+	if len(failed) > 0 {
+		return <-failed
+	}
+	return ""
+}
+
+// releaseHeld starts the services again that an ended restore stopped, and
+// then lets go of all of them. What an offline host holds waits for it.
+func (s *Server) releaseHeld(ctx context.Context, db store.Database, run store.DatabaseRun) {
+	run, err := s.Store.GetRun(ctx, run.ID)
+	if err != nil || !run.Holding || run.FinishedAt == nil {
+		return
+	}
+	giveUp := s.now().Sub(*run.FinishedAt) > heldStartFor
+	eachHeld(run.Held, func(h *store.HeldService) {
+		if h.State != store.HeldStopped {
+			return
+		}
+		host, err := s.Store.GetHost(ctx, h.HostID)
+		switch {
+		case err != nil:
+		case host.RevokedAt != nil:
+			h.State = store.HeldNotStarted
+		default:
+			if state, ok := s.heldTask(ctx, db.ProjectSlug, *h, "run"); ok && containerUp(state) {
+				h.State = store.HeldStarted
+			} else if giveUp && s.hostStatus(host) == "online" {
+				h.State = store.HeldNotStarted
+			}
+		}
+	})
+	holding := slices.ContainsFunc(run.Held, func(h store.HeldService) bool { return h.State == store.HeldStopped })
+	s.logStoreErr("held services not stored", run, s.Store.SetRunHeld(ctx, run.ID, run.Held, holding))
+}
+
+// sweepHeld goes on with releaseHeld for restores whose services did not all
+// start again.
+func (s *Server) sweepHeld(ctx context.Context) error {
+	runs, err := s.Store.ListHoldingRuns(ctx)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
+		if err != nil {
+			return err
+		}
+		if !s.databaseRuns.take(slotOf(db)) {
+			continue
+		}
+		s.inSlot(slotOf(db), func() bool {
+			s.releaseHeld(context.WithoutCancel(ctx), db, run)
+			return false
+		})
+	}
+	return nil
+}

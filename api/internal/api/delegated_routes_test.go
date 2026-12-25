@@ -115,6 +115,7 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/hosts/{id}/agent-upgrade",
 	"GET /v1/orgs/{id}/domains",
 	"POST /v1/projects/{id}/databases/{name}/backup",
+	"POST /v1/projects/{id}/databases/{name}/test",
 	"POST /v1/projects/{id}/database-requests",
 }
 

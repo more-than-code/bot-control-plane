@@ -13,7 +13,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/mcp/internal/apiclient"
 )
 
-// Database backups (api-v1 v1.91, docs/spec-database-backup.md). The agent
+// Database backups (api-v1 v1.91, docs/spec-database-backup.md); restores.go
+// has their tests and restores. The agent
 // reads the databases of a project, may start a backup, and proposes
 // settings; the person who asked approves them on one console page. No
 // connection URL, key or storage link passes through these tools.
@@ -72,6 +73,7 @@ const requestDatabaseSetupSchema = `{
         "daily_days": {"type": "integer", "minimum": 1, "maximum": 90}
       }
     },
+    "test": {"type": "string", "enum": ["weekly", "off"], "description": "Whether Deploybot proves once a week that the newest backup can be restored, in a temporary Postgres on the host. Left out: weekly."},
     "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the approval page, as plain text. At most 200 characters, no line breaks."}
   }
 }`
@@ -81,7 +83,7 @@ const getDatabaseRequestSchema = `{
   "additionalProperties": false,
   "required": ["request_id"],
   "properties": {
-    "request_id": {"type": "string", "description": "The request_id that request_database_setup returned."}
+    "request_id": {"type": "string", "description": "The request_id that request_database_setup or request_restore returned."}
   }
 }`
 
@@ -90,8 +92,10 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 		Name:  "list_databases",
 		Title: "List databases and their backups",
 		Description: "List a project's databases that Deploybot backs up: host, the name of the secret with the URL (never its value), schemas, schedule (UTC), how long copies stay, next_run_at, " +
-			"last_run (state queued, running, succeeded or failed, with wait or reason), last_good (the newest good backup, with bytes, tables and rows) and missing: what a backup still needs. " +
+			"last_run (the newest backup: state queued, running, succeeded or failed, with wait or reason), last_good (the newest good backup, with bytes, tables and rows), " +
+			"last_test (the newest restore test), last_restore and missing: what a backup still needs. " +
 			"last_good also says what that backup leaves out: other_schemas and large_objects; tell the person when either is not empty. " +
+			"A backup counts as proven only when last_test succeeded; run_restore_test tests one now. " +
 			"An empty list means that no database is backed up; propose one with request_database_setup. " + linkRule +
 			" Any project member may read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -123,29 +127,11 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 		Annotations: backupAnnotations(),
 		InputSchema: json.RawMessage(runDatabaseBackupSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
-		var in struct {
-			ProjectID string `json:"project_id"`
-			Name      string `json:"name"`
-		}
-		if err := decodeArgs(raw, &in); err != nil {
-			return badRequest(err)
-		}
-		if err := requireDatabase(in.ProjectID, in.Name); err != nil {
-			return badRequest(err)
-		}
-		payload, fail := post(ctx, api, idPath("v1", "projects", in.ProjectID, "databases", in.Name, "backup"), nil)
-		if fail != nil {
-			return fail
-		}
-		var run databaseRun
-		if json.Unmarshal(payload, &run) != nil || !run.clean() {
-			return toolError("error", errStatusShape.Error())
-		}
-		out, err := json.Marshal(run)
+		projectID, name, err := databaseArgs(raw)
 		if err != nil {
-			return toolError("error", "internal error")
+			return badRequest(err)
 		}
-		return present(out, fmt.Sprintf("Backup of %s: %s. Read list_databases in about a minute to see how it ended.", in.Name, run.text()))
+		return startDatabaseRun(ctx, api, projectID, name, "backup", "Backup of "+name, "last_run")
 	})
 
 	addTool(server, &mcp.Tool{
@@ -166,7 +152,8 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_database_request",
 		Title: "Get a database request",
-		Description: databaseRule + " Read a request you made with request_database_setup: state (pending, approved, declined or expired), the database's name and the proposed settings. " +
+		Description: databaseRule + " Read a request you made with request_database_setup or request_restore: state (pending, approved, declined or expired), the database's name, and the proposed settings or the restore. " +
+			"Once a restore is approved, restore.run says how it stands. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getDatabaseRequestSchema),
@@ -178,7 +165,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 			return badRequest(err)
 		}
 		if !confirmationIDPattern.MatchString(in.RequestID) {
-			return badRequest(errors.New("request_id must be the 43-character id from request_database_setup"))
+			return badRequest(errors.New("request_id must be the 43-character id from request_database_setup or request_restore"))
 		}
 		payload, fail := get(ctx, api, idPath("v1", "database-requests", in.RequestID), nil)
 		if fail != nil {
@@ -219,6 +206,7 @@ type databaseSettings struct {
 	Schemas  []string          `json:"schemas"`
 	Schedule *databaseSchedule `json:"schedule,omitempty"`
 	Keep     *databaseKeep     `json:"keep,omitempty"`
+	Test     string            `json:"test,omitempty"`
 }
 
 type databaseSchedule struct {
@@ -242,6 +230,7 @@ func (d *databaseSettings) clean() bool {
 	if !uuidPattern.MatchString(d.HostID) || !urlRefOK(d.URLRef) || d.Schedule == nil || d.Keep == nil {
 		return false
 	}
+	d.Test = publicString(d.Test)
 	d.Network, d.Networks, d.Schemas = publicString(d.Network), publicStrings(d.Networks), publicStrings(d.Schemas)
 	d.Schedule = &databaseSchedule{publicString(d.Schedule.Every), publicString(d.Schedule.At), publicString(d.Schedule.Day)}
 	return true
@@ -282,10 +271,16 @@ func (n *databaseNote) clean() {
 // a program that read the person's data.
 type databaseRun struct {
 	ID               string        `json:"id"`
+	Kind             string        `json:"kind"`
 	Trigger          string        `json:"trigger"`
 	State            string        `json:"state"`
 	Wait             *databaseNote `json:"wait"`
 	Reason           *databaseNote `json:"reason"`
+	ReasonNames      []string      `json:"reason_names,omitempty"`
+	SourceRunID      *string       `json:"source_run_id,omitempty"`
+	SourceAt         *string       `json:"source_at,omitempty"`
+	Checking         bool          `json:"checking,omitempty"`
+	Services         []heldService `json:"services,omitempty"`
 	CreatedAt        string        `json:"created_at"`
 	FinishedAt       *string       `json:"finished_at"`
 	Bytes            int64         `json:"bytes"`
@@ -299,6 +294,13 @@ type databaseRun struct {
 	LargeObjects     int           `json:"large_objects"`
 }
 
+// heldService is a service that a restore stops.
+type heldService struct {
+	Name     string `json:"name"`
+	HostName string `json:"host_name"`
+	State    string `json:"state"`
+}
+
 var databaseRunStates = map[string]bool{"queued": true, "running": true, "succeeded": true, "failed": true}
 
 func (r *databaseRun) clean() bool {
@@ -306,9 +308,18 @@ func (r *databaseRun) clean() bool {
 		return false
 	}
 	r.Trigger, r.CreatedAt, r.OtherSchemas = publicString(r.Trigger), publicString(r.CreatedAt), publicStrings(r.OtherSchemas)
-	if r.FinishedAt != nil {
-		at := publicString(*r.FinishedAt)
-		r.FinishedAt = &at
+	r.Kind = publicString(r.Kind)
+	for _, field := range []**string{&r.FinishedAt, &r.SourceRunID, &r.SourceAt} {
+		if *field != nil {
+			text := publicString(**field)
+			*field = &text
+		}
+	}
+	if len(r.ReasonNames) > 0 {
+		r.ReasonNames = publicStrings(r.ReasonNames)
+	}
+	for i, h := range r.Services {
+		r.Services[i] = heldService{publicString(h.Name), publicString(h.HostName), publicString(h.State)}
 	}
 	r.Wait.clean()
 	r.Reason.clean()
@@ -320,6 +331,9 @@ func (r databaseRun) text() string {
 	case r.State == "queued" && r.Wait != nil:
 		return "waiting, " + summaryField(r.Wait.Msg)
 	case r.State == "failed" && r.Reason != nil:
+		if len(r.ReasonNames) > 0 {
+			return "failed, " + summaryField(r.Reason.Msg) + " (" + summaryField(strings.Join(r.ReasonNames, ", ")) + ")"
+		}
 		return "failed, " + summaryField(r.Reason.Msg)
 	}
 	return r.State
@@ -328,17 +342,23 @@ func (r databaseRun) text() string {
 type databaseRow struct {
 	Name string `json:"name"`
 	databaseSettings
-	HostName  string         `json:"host_name"`
-	NextRunAt *string        `json:"next_run_at"`
-	LastRun   *databaseRun   `json:"last_run"`
-	LastGood  *databaseRun   `json:"last_good"`
-	Missing   []databaseNote `json:"missing"`
+	HostName    string         `json:"host_name"`
+	NextRunAt   *string        `json:"next_run_at"`
+	LastRun     *databaseRun   `json:"last_run"`
+	LastGood    *databaseRun   `json:"last_good"`
+	LastTest    *databaseRun   `json:"last_test"`
+	LastRestore *databaseRun   `json:"last_restore"`
+	Missing     []databaseNote `json:"missing"`
 }
 
 func (d *databaseRow) clean() bool {
-	if !databaseNamePattern.MatchString(d.Name) || !d.databaseSettings.clean() ||
-		d.LastRun != nil && !d.LastRun.clean() || d.LastGood != nil && !d.LastGood.clean() {
+	if !databaseNamePattern.MatchString(d.Name) || !d.databaseSettings.clean() {
 		return false
+	}
+	for _, run := range []*databaseRun{d.LastRun, d.LastGood, d.LastTest, d.LastRestore} {
+		if run != nil && !run.clean() {
+			return false
+		}
 	}
 	d.HostName = publicString(d.HostName)
 	if d.NextRunAt != nil {
@@ -361,6 +381,17 @@ func (d databaseRow) summary() string {
 	}
 	if d.LastRun != nil && d.LastRun.State != "succeeded" {
 		parts = append(parts, "last run "+d.LastRun.text())
+	}
+	switch {
+	case d.LastTest != nil && d.LastTest.State == "succeeded" && d.LastTest.SourceAt != nil:
+		parts = append(parts, "the backup of "+summaryField(*d.LastTest.SourceAt)+" passed its restore test")
+	case d.LastTest != nil:
+		parts = append(parts, "last restore test "+d.LastTest.text())
+	case d.LastGood != nil:
+		parts = append(parts, "no restore test yet")
+	}
+	if r := d.LastRestore; r != nil && (r.State == "queued" || r.State == "running") {
+		parts = append(parts, "a restore is "+r.text())
 	}
 	if d.LastGood != nil && d.LastGood.OtherSchemaTotal > 0 {
 		parts = append(parts, fmt.Sprintf("%d other schemas are not backed up", d.LastGood.OtherSchemaTotal))
@@ -451,8 +482,15 @@ func requestDatabaseSetup(ctx context.Context, api *apiclient.Client, raw json.R
 		}
 		return fail
 	}
+	return presentCreatedRequest(payload, "/database/", "to back up database "+in.Name, "check the settings and tap Approve")
+}
+
+// presentCreatedRequest answers with the link of a new database request,
+// whose console page is page. what says what it asks for, and do what the
+// person does there.
+func presentCreatedRequest(payload json.RawMessage, page, what, do string) *mcp.CallToolResult {
 	var created createdRequest
-	if json.Unmarshal(payload, &created) != nil || !confirmationIDPattern.MatchString(created.RequestID) || !pageURLOK(created.URL, "/database/", created.RequestID) {
+	if json.Unmarshal(payload, &created) != nil || !confirmationIDPattern.MatchString(created.RequestID) || !pageURLOK(created.URL, page, created.RequestID) {
 		return toolError("error", errStatusShape.Error())
 	}
 	out, err := json.Marshal(map[string]any{
@@ -461,26 +499,29 @@ func requestDatabaseSetup(ctx context.Context, api *apiclient.Client, raw json.R
 	if err != nil {
 		return toolError("error", "internal error")
 	}
-	return present(out, fmt.Sprintf("%s\n%s Request %s to back up database %s is pending until %s. "+
-		"Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, check the settings and tap Approve.\n"+
+	return present(out, fmt.Sprintf("%s\n%s Request %s %s is pending until %s. "+
+		"Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, %s.\n"+
 		"Check the outcome with get_database_request.",
-		created.URL, databaseRule, created.RequestID, in.Name, summaryField(created.ExpiresAt)))
+		created.URL, databaseRule, created.RequestID, what, summaryField(created.ExpiresAt), do))
 }
 
 func presentDatabaseRequest(payload json.RawMessage) *mcp.CallToolResult {
 	var body struct {
-		RequestID string           `json:"request_id"`
-		Kind      string           `json:"kind"`
-		State     string           `json:"state"`
-		ProjectID string           `json:"project_id"`
-		Name      string           `json:"name"`
-		Settings  databaseSettings `json:"settings"`
-		CreatedAt string           `json:"created_at"`
-		ExpiresAt string           `json:"expires_at"`
-		DoneAt    *string          `json:"done_at"`
+		RequestID string            `json:"request_id"`
+		Kind      string            `json:"kind"`
+		State     string            `json:"state"`
+		ProjectID string            `json:"project_id"`
+		Name      string            `json:"name"`
+		Settings  *databaseSettings `json:"settings,omitempty"`
+		Restore   *databaseRestore  `json:"restore,omitempty"`
+		CreatedAt string            `json:"created_at"`
+		ExpiresAt string            `json:"expires_at"`
+		DoneAt    *string           `json:"done_at"`
 	}
-	if json.Unmarshal(payload, &body) != nil || body.Kind != "setup" || !copyStates[body.State] || !uuidPattern.MatchString(body.ProjectID) ||
-		!databaseNamePattern.MatchString(body.Name) || !body.Settings.clean() {
+	if json.Unmarshal(payload, &body) != nil || !copyStates[body.State] || !uuidPattern.MatchString(body.ProjectID) ||
+		!databaseNamePattern.MatchString(body.Name) || (body.Kind != "setup" && body.Kind != "restore") ||
+		(body.Kind == "setup") != (body.Settings != nil) || (body.Kind == "restore") != (body.Restore != nil) ||
+		body.Settings != nil && !body.Settings.clean() || body.Restore != nil && !body.Restore.clean() {
 		return toolError("error", errStatusShape.Error())
 	}
 	body.RequestID, body.CreatedAt, body.ExpiresAt = publicString(body.RequestID), publicString(body.CreatedAt), publicString(body.ExpiresAt)
@@ -492,14 +533,20 @@ func presentDatabaseRequest(payload json.RawMessage) *mcp.CallToolResult {
 	if err != nil {
 		return toolError("error", "internal error")
 	}
-	text := fmt.Sprintf("Request to back up database %s: %s.", body.Name, body.State)
-	switch body.State {
-	case "approved":
+	what, tool := "back up", "request_database_setup"
+	if body.Restore != nil {
+		what, tool = "restore", "request_restore"
+	}
+	text := fmt.Sprintf("Request to %s database %s: %s.", what, body.Name, body.State)
+	switch {
+	case body.State == "approved" && body.Restore != nil:
+		text += body.Restore.text()
+	case body.State == "approved":
 		text += " The settings are saved; list_databases shows the first backup, and run_database_backup starts one now."
-	case "declined":
+	case body.State == "declined":
 		text += " The person declined it; nothing changed."
-	case "expired":
-		text += " Nothing changed. Ask again with request_database_setup if it is still needed."
+	case body.State == "expired":
+		text += " Nothing changed. Ask again with " + tool + " if it is still needed."
 	default:
 		text += " The person has not approved it yet."
 	}

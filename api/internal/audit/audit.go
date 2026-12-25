@@ -132,10 +132,15 @@ const (
 	ActionDatabasePut           = "database.put"
 	ActionDatabaseRemove        = "database.remove"
 	ActionDatabaseBackup        = "database.backup"
-	ActionDatabaseRequested     = "database.requested"
-	ActionDatabaseDeclined      = "database.request_declined"
-	ActionRegistryPut           = "registry.put"
-	ActionRegistryDelete        = "registry.delete"
+	ActionDatabaseTest          = "database.test"
+	// ActionDatabaseRestore is an approved restore, ActionDatabaseRestored
+	// its outcome.
+	ActionDatabaseRestore   = "database.restore"
+	ActionDatabaseRestored  = "database.restored"
+	ActionDatabaseRequested = "database.requested"
+	ActionDatabaseDeclined  = "database.request_declined"
+	ActionRegistryPut       = "registry.put"
+	ActionRegistryDelete    = "registry.delete"
 	// Connect GitHub (api-v1 v1.29). Detail never holds the token.
 	ActionRegistryGitHubConnected    = "registry.github_connected"
 	ActionRegistryGitHubDisconnected = "registry.github_disconnected"
