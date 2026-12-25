@@ -8,9 +8,12 @@
 - An agent can ask to copy named secrets from one of your projects to another: you open one link, confirm with your passkey and approve. The values are never shown or pasted. MCP: `request_env_copy` and `get_env_copy_request`.
 - A copy stays inside one organization, only adds keys, and does not follow later changes of the original. Migration 0054: migrate, then the API.
 - A project's new Databases tab backs up its Postgres 17 or 18 databases on a schedule. Each copy is encrypted on the host before it leaves, and nothing runs between backups. The bell tells you when a backup fails or is late.
-- Backups go to an S3 bucket of your own: an organization owner or admin sets it under Backup storage in the organization's Settings, and saves the recovery key that opens every copy without Deploybot. Restoring from the console comes later; `docs/database-recovery.md` is the way until then.
+- Backups go to an S3 bucket of your own: an organization owner or admin sets it under Backup storage in the organization's Settings, and saves the recovery key that opens every copy without Deploybot.
 - An agent can start a backup and ask to set one up; you approve it with one link. Keeping copies for less, removing a database and changing the storage ask for your passkey. MCP: `list_databases`, `run_database_backup`, `request_database_setup` and `get_database_request`.
 - Entry names that start with `deploybot-backup-` are reserved for database backups. Migration 0055: migrate, then the API.
+- Once a week Deploybot proves that a database's newest backup can be restored: it loads the backup into a temporary Postgres on the host, compares the row counts and never touches the real database. The bell tells you when that fails. MCP: `run_restore_test`.
+- You can restore a backup from the Databases tab, or approve a restore an agent asks for. You tick the services to stop, type the database's name and confirm with your passkey. Deploybot first makes a safety copy, replaces everything or nothing, and starts the services again. The safety copy undoes it. MCP: `list_database_backups` and `request_restore`.
+- Restoring Deploybot's own database stays a job by hand: `docs/database-recovery.md`. Migration 0056: migrate, then the API.
 
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.

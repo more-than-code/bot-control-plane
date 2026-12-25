@@ -29,8 +29,25 @@ const (
 	KeepDailyDaysMax  = 90
 )
 
-// RunBackup is the only run kind of v1.91.
-const RunBackup = "backup"
+// Run kinds (test and restore since v1.92, migration 0056).
+const (
+	RunBackup = "backup"
+	// RunTest restores a backup into a Postgres of the run's own.
+	RunTest = "test"
+	// RunRestore replaces schemas of the database with a backup. Its own
+	// file is the safety backup of what it replaced.
+	RunRestore = "restore"
+)
+
+// StepSettle is a restore whose outcome was lost: its next task only finds
+// out which data the database holds.
+const StepSettle = "settle"
+
+// How often a database's newest backup is tested.
+const (
+	TestOff    = "off"
+	TestWeekly = "weekly"
+)
 
 // What started a run.
 const (
@@ -88,6 +105,8 @@ type DatabaseSettings struct {
 	Schedule       schedule.Rule
 	KeepHourlyDays int
 	KeepDailyDays  int
+	// Test is TestOff or TestWeekly.
+	Test string
 }
 
 // Database is one database of a project. Recipient is the public half of its
@@ -160,6 +179,16 @@ type DatabaseRun struct {
 	// Wait says why a queued run has not started, "" for no reason yet.
 	Wait   string
 	HostID uuid.UUID
+	// SourceRunID is the backup that a test or a restore reads, nil once that
+	// run's row is gone. SourceAt is when it was made, nil for a backup.
+	SourceRunID *uuid.UUID
+	SourceAt    *time.Time
+	// Step is "" or StepSettle.
+	Step string
+	// Held is the services a restore stops. Holding is true until they were
+	// started again: nobody else may start them meanwhile.
+	Held    []HeldService
+	Holding bool
 	RunStart
 	CreatedAt   time.Time
 	RequestedBy *uuid.UUID
@@ -170,6 +199,28 @@ type DatabaseRun struct {
 	Stored bool
 	// Cleanup: a container of this run may be on the host.
 	Cleanup bool
+}
+
+// What became of a held service.
+const (
+	// HeldStopped: this restore stopped it, or was about to.
+	HeldStopped = "stopped"
+	// HeldStarted: started again.
+	HeldStarted = "started"
+	// HeldNotStarted: the host could not start it again.
+	HeldNotStarted = "not_started"
+	// HeldIdle: it was not running.
+	HeldIdle = "idle"
+)
+
+// HeldService is one container of a catalog entry that a restore stops.
+// State is "" before that.
+type HeldService struct {
+	EntryID  uuid.UUID `json:"entry_id"`
+	Name     string    `json:"name"`
+	HostID   uuid.UUID `json:"host_id"`
+	HostName string    `json:"host_name"`
+	State    string    `json:"state,omitempty"`
 }
 
 // RunStart is what a run gets when it starts.
@@ -184,8 +235,10 @@ type RunStart struct {
 
 // RunFinish is a run's outcome. Reason is "" for a good run.
 type RunFinish struct {
-	Reason         string
-	Code           string
+	Reason string
+	Code   string
+	// Names is the roles, extensions or tables that Reason is about.
+	Names          []string
 	Bytes          int64
 	SHA256         string
 	ManifestBytes  int64
@@ -204,8 +257,15 @@ type RunFinish struct {
 // RequestTypeDatabase is a database request in the open-requests list.
 const RequestTypeDatabase = "database"
 
-// DatabaseRequestSetup asks to add a database or change its settings.
-const DatabaseRequestSetup = "setup"
+// RequestTypeRestore is a request to restore a backup, in the same list.
+const RequestTypeRestore = "restore"
+
+const (
+	// DatabaseRequestSetup asks to add a database or change its settings.
+	DatabaseRequestSetup = "setup"
+	// DatabaseRequestRestore asks to restore a backup into a database.
+	DatabaseRequestRestore = "restore"
+)
 
 // DatabaseRequestTTL is how long a database request can be approved.
 const DatabaseRequestTTL = 24 * time.Hour
@@ -214,12 +274,23 @@ const DatabaseRequestTTL = 24 * time.Hour
 // MaxOpenRequests open database requests.
 var ErrTooManyDatabaseRequests = errors.New("too many open database requests; answer or wait for the ones you have")
 
-// DatabaseRequest is an agent's proposal to add or change the database Name.
+// ErrServiceHeld is a run that would stop a service which another run holds.
+var ErrServiceHeld = errors.New("another restore has already stopped one of these services")
+
+// DatabaseRequest is a proposal about the database Name: Settings to add or
+// change it, Restore to restore a backup into it.
 type DatabaseRequest struct {
 	RequestMeta
 	Kind     string
 	Name     string
 	Settings DatabaseSettings
+	Restore  *DatabaseRestore
+}
+
+// DatabaseRestore names the backup, and the services suggested to be stopped.
+type DatabaseRestore struct {
+	RunID    uuid.UUID `json:"run_id"`
+	Services []string  `json:"services"`
 }
 
 // DatabaseStore keeps the backup storage of organizations, the databases of
@@ -246,7 +317,9 @@ type DatabaseStore interface {
 	// reports whether it is new. A deleted project is ErrNotFound.
 	PutDatabase(ctx context.Context, in Database) (Database, bool, error)
 	// RemoveDatabase removes the database and its waiting run. The row stays
-	// until its files are gone (PruneDatabases).
+	// until its files are gone (PruneDatabases). A restore that waits in
+	// StepSettle ends as failed with reason unknown instead: it has files and
+	// holds services.
 	RemoveDatabase(ctx context.Context, projectID uuid.UUID, name string, by uuid.UUID, at time.Time) error
 	// ListScheduledDatabases is every live database whose schedule is on.
 	ListScheduledDatabases(ctx context.Context) ([]Database, error)
@@ -257,10 +330,13 @@ type DatabaseStore interface {
 	SetNextRun(ctx context.Context, id uuid.UUID, next time.Time) error
 
 	// QueueRun adds a waiting run. A database that has a waiting or running
-	// one is ErrConflict, a removed one ErrNotFound.
+	// one is ErrConflict, a removed one ErrNotFound. A service in run.Held
+	// that another run holds is ErrServiceHeld.
 	QueueRun(ctx context.Context, run DatabaseRun) error
-	// ListRuns is a database's newest runs, newest first.
-	ListRuns(ctx context.Context, databaseID uuid.UUID, limit int) ([]DatabaseRun, error)
+	// GetRun is one run, or ErrNotFound.
+	GetRun(ctx context.Context, id uuid.UUID) (DatabaseRun, error)
+	// ListRuns is a database's newest runs of kind, "" for any, newest first.
+	ListRuns(ctx context.Context, databaseID uuid.UUID, kind string, limit int) ([]DatabaseRun, error)
 	// ListActiveRuns is every waiting and running run, oldest first.
 	ListActiveRuns(ctx context.Context) ([]DatabaseRun, error)
 	// ListStoredRuns is a database's finished runs whose file may be in the
@@ -273,12 +349,22 @@ type DatabaseStore interface {
 	// SetRunWait says why a waiting run has not started.
 	SetRunWait(ctx context.Context, id uuid.UUID, wait string) error
 	// StartRun turns a waiting run into a running one on hostID; from now on
-	// it may have a container and files. A run that is not waiting is
-	// ErrNotFound.
+	// it may have a container and, unless it is a test, files. A run that is
+	// not waiting is ErrNotFound.
 	StartRun(ctx context.Context, id, hostID uuid.UUID, in RunStart) error
 	// RequeueRun turns a running run back into a waiting one: its task never
 	// reached the host, so there is no container and no file.
 	RequeueRun(ctx context.Context, id uuid.UUID, wait string) error
+	// UnsettleRun turns a running restore whose outcome is not known into a
+	// waiting one in StepSettle. It keeps its files, container and services,
+	// and the first reason it is given.
+	UnsettleRun(ctx context.Context, id uuid.UUID, reason, wait string) error
+	// SetRunHeld stores what became of a run's held services.
+	SetRunHeld(ctx context.Context, id uuid.UUID, held []HeldService, holding bool) error
+	// ListHoldingRuns is every ended run that still holds services.
+	ListHoldingRuns(ctx context.Context) ([]DatabaseRun, error)
+	// EntryHeld is the run that holds a catalog entry, or ErrNotFound.
+	EntryHeld(ctx context.Context, entryID uuid.UUID) (DatabaseRun, error)
 	// FinishRun ends a waiting or running run: good when in.Reason is "".
 	// An ended run is ErrNotFound.
 	FinishRun(ctx context.Context, id uuid.UUID, in RunFinish, at time.Time) error
@@ -288,8 +374,8 @@ type DatabaseStore interface {
 	// ListRunCleanups is every ended run whose container may still be on its host.
 	ListRunCleanups(ctx context.Context) ([]DatabaseRun, error)
 	// PruneDatabases deletes what nothing needs any more: runs that ended
-	// before before and have neither file nor container, then gone databases
-	// whose runs have neither, then retired storages without a run. The log
+	// before before and have neither file nor container and hold no service,
+	// then gone databases whose runs have none of these, then retired storages without a run. The log
 	// tail of an older run that keeps its file is cleared.
 	PruneDatabases(ctx context.Context, before time.Time) error
 
@@ -300,5 +386,8 @@ type DatabaseStore interface {
 	// ApproveDatabaseRequest marks a pending request of userID approved and
 	// stores in as PutDatabase does, both or neither.
 	ApproveDatabaseRequest(ctx context.Context, hash []byte, userID uuid.UUID, in Database) (Database, bool, error)
+	// ApproveRestoreRequest marks a pending restore request of userID approved
+	// and queues run as QueueRun does, both or neither.
+	ApproveRestoreRequest(ctx context.Context, hash []byte, userID uuid.UUID, run DatabaseRun) error
 	DeclineDatabaseRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error
 }

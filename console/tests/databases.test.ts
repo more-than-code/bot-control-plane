@@ -22,7 +22,10 @@ import { i18n } from '../src/lib/i18n.ts';
 import { problemKindOf } from '../src/lib/notifications.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import { actions as orgActions, load as orgLoad } from '../src/lib/org-page.ts';
+import { parseRestoreRequest, restoreRequestView } from '../src/lib/restore-request.ts';
+import { actions as restoreActions, load as restoreLoad } from '../src/lib/restore-request-page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
+import RestorePage from '../src/routes/restore/[id]/+page.svelte';
 import RequestPage from '../src/routes/database/[id]/+page.svelte';
 import BackupStorageCard from '../src/routes/orgs/[id]/BackupStorageCard.svelte';
 import BackupStorageForm from '../src/routes/orgs/[id]/BackupStorageForm.svelte';
@@ -48,19 +51,20 @@ const SETTINGS = {
 	networks: [],
 	schemas: ['public'],
 	schedule: { every: 'hourly' },
-	keep: { hourly_days: 2, daily_days: 31 }
+	keep: { hourly_days: 2, daily_days: 31 },
+	test: 'weekly'
 };
 
 function run(over: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
-		id: RUN, trigger: 'schedule', via: 'schedule', state: 'succeeded', wait: null, reason: null, created_at: AT, started_at: AT, finished_at: AT,
+		id: RUN, kind: 'backup', reason_names: [], source_run_id: null, source_at: null, checking: false, services: [], trigger: 'schedule', via: 'schedule', state: 'succeeded', wait: null, reason: null, created_at: AT, started_at: AT, finished_at: AT,
 		bytes: 5000, stored: true, server_version: 180001, tables: 3, rows: 42, skipped_counts: 0, other_schemas: [], other_schema_total: 0, large_objects: 0, log_tail: [],
 		...over
 	};
 }
 
 function database(over: Record<string, unknown> = {}): Record<string, unknown> {
-	return { name: 'shop', ...SETTINGS, host_name: 'us1', next_run_at: AT, last_run: run(), last_good: run(), missing: [], created_at: AT, updated_at: AT, ...over };
+	return { name: 'shop', ...SETTINGS, host_name: 'us1', next_run_at: AT, last_run: run(), last_good: run(), last_test: null, last_restore: null, missing: [], created_at: AT, updated_at: AT, ...over };
 }
 
 const STORAGE = { endpoint: 'https://s3.ap-southeast-2.amazonaws.com', region: 'ap-southeast-2', bucket: 'backups', key_id: 'AKIA123', recovery_key: PUBLIC, created_at: AT };
@@ -98,10 +102,13 @@ describe('the shapes', () => {
 			{ next_run_at: 'soon' },
 			{ last_run: { id: 'x' } },
 			{ last_good: undefined },
+			{ last_test: undefined },
+			{ last_restore: { id: 'x' } },
+			{ test: 'daily' },
 			{ missing: [{ code: 'storage' }] }
 		];
 		for (const over of bad) assert.equal(parseDatabase(database(over)), null, JSON.stringify(over));
-		for (const over of [{ state: 'lost' }, { bytes: -1 }, { stored: 'yes' }, { log_tail: 'x' }]) assert.equal(parseRun(run(over)), null, JSON.stringify(over));
+		for (const over of [{ state: 'lost' }, { bytes: -1 }, { stored: 'yes' }, { log_tail: 'x' }, { kind: 'move' }, { source_at: 'x' }, { checking: null }, { services: [{ name: 'web' }] }]) assert.equal(parseRun(run(over)), null, JSON.stringify(over));
 		assert.deepEqual(parseItems({ items: [database(), {}] }, parseDatabase)?.omitted, 1);
 		assert.equal(parseItems({}, parseDatabase), null);
 	});
@@ -171,7 +178,7 @@ describe('the Databases tab', () => {
 	test('a database says what was backed up, when the next one is, and what is left out', () => {
 		const good = run({ other_schemas: ['audit'], other_schema_total: 1 });
 		const said = text(section({}, [database({ last_run: good, last_good: good })]));
-		assert.match(said, /shop Last good backup .* 3 tables, 42 rows Next backup .* Schedule Every hour Kept Every copy for 2 days, then one a day for 31 days Schemas public Source us1 · Host network · app-secrets\.DATABASE_URL Not backed up Schemas audit are not in the backup/);
+		assert.match(said, /shop Last good backup .* 3 tables, 42 rows Last restore test None yet Every week Next backup .* Schedule Every hour Kept Every copy for 2 days, then one a day for 31 days Schemas public Source us1 · Host network · app-secrets\.DATABASE_URL Not backed up Schemas audit are not in the backup/);
 		assert.equal(said.includes('Last backup '), false, 'the last run is the last good one');
 	});
 
@@ -198,7 +205,7 @@ describe('the Databases tab', () => {
 
 	test('a viewer reads and cannot act', () => {
 		const body = section({ canAdmin: false, canOrgAdmin: false });
-		assert.equal(/Add database|Back up now|Edit settings|Remove database/.test(text(body)), false);
+		assert.equal(/Add database|Back up now|Edit settings|Remove database|Test restore|Restore$|Restore the safety/.test(text(body)), false);
 		assert.match(text(body), /Backup history/);
 		assert.match(text(section({ canAdmin: false }, [])), /Ask a project owner or admin to add one/);
 	});
@@ -216,7 +223,7 @@ describe('the Databases tab', () => {
 
 	const form = {
 		mode: 'edit', name: 'shop', host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', network: 'project', networks: 'shared-net', schemas: 'public, app public',
-		every: 'weekly', at: '03:30', day: 'monday', hourly_days: '2', daily_days: '31'
+		every: 'weekly', at: '03:30', day: 'monday', hourly_days: '2', daily_days: '31', test: 'off'
 	};
 
 	test('saving sends every setting', async () => {
@@ -225,7 +232,7 @@ describe('the Databases tab', () => {
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['GET', `/v1/projects/${PROJECT.id}/databases/shop`], ['PUT', `/v1/projects/${PROJECT.id}/databases/shop`]]);
 		assert.deepEqual(JSON.parse(calls[1].body ?? ''), {
 			host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', network: 'project', networks: ['shared-net'], schemas: ['public', 'app'],
-			schedule: { every: 'weekly', at: '03:30', day: 'monday' }, keep: { hourly_days: 2, daily_days: 31 }
+			schedule: { every: 'weekly', at: '03:30', day: 'monday' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'off'
 		});
 	});
 
@@ -278,6 +285,37 @@ describe('the Databases tab', () => {
 		const kept = await projectActions.removeDatabase(event({ name: 'shop' }));
 		assert.ok(isActionFailure(kept));
 		assert.deepEqual({ ...(kept.data as unknown as object) }, { scope: 'databases', message: 'Check your passkey', databaseForm: null, databaseRemove: 'shop', databaseName: null, stepUp: true });
+	});
+
+	test('a restore: what it read, which services stayed off, and its safety copy; everything waits while one runs', () => {
+		const restore = run({ id: HOST, kind: 'restore', source_at: AT, other_schemas: ['audit'], other_schema_total: 1, services: [{ name: 'web', host_name: 'us1', state: 'started' }, { name: 'jobs', host_name: 'us1', state: 'not_started' }] });
+		const body = section({}, [database({ last_restore: restore, last_test: run({ kind: 'test', source_at: AT, bytes: 0, stored: false }) })]);
+		const said = text(body);
+		assert.match(said, /Last restore .* Backup from .* Restored Not started again: jobs on us1\. Start them on the Catalog tab\. Restore the safety copy/);
+		assert.equal(said.includes('not in the backup'), false);
+		assert.match(said, /Last restore test .* Passed 3 tables, 42 rows Every week/);
+		assert.match(body, new RegExp(`<input[^>]*value="${HOST}"[^>]*name="run"`));
+		const going = section({}, [database({ last_restore: run({ id: HOST, kind: 'restore', state: 'running', checking: true, bytes: 0, stored: false, services: [{ name: 'web', host_name: 'us1', state: 'stopped' }] }) })]);
+		assert.match(text(going), /Checking The connection was lost at the last moment\..* Stopped until the restore ends: web on us1/);
+		for (const label of ['Back up shop now', 'Test a restore of shop now', 'Restore the newest backup of shop']) {
+			assert.match(going, new RegExp(`<button(?=[^>]*aria-label="${label}")(?=[^>]*\\sdisabled(=|\\s|>))`), label);
+		}
+		const failed = run({ kind: 'test', state: 'failed', reason: { code: 'rows', msg: 'the loaded tables do not match' }, reason_names: ['public.people'] });
+		assert.match(text(section({}, [database({ last_test: failed })])), /Failed the loaded tables do not match: public\.people/);
+	});
+
+	test('test and restore: a restore opens the page where it is confirmed', async () => {
+		const calls = installFetch((call) => envelope(call.url.pathname.endsWith('/database-requests') ? { request_id: ID, url: `https://evil.test/restore/${ID}`, expires_at: AT } : run()));
+		await assert.rejects(async () => projectActions.testDatabase(event({ name: 'shop' })), (err: unknown) => isRedirect(err));
+		await assert.rejects(async () => projectActions.restoreDatabase(event({ name: 'shop', run: RUN })), (err: unknown) => isRedirect(err) && err.location === `/restore/${ID}`);
+		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [
+			['POST', `/v1/projects/${PROJECT.id}/databases/shop/test`],
+			['POST', `/v1/projects/${PROJECT.id}/database-requests`]
+		]);
+		assert.deepEqual(JSON.parse(calls[1].body ?? ''), { kind: 'restore', name: 'shop', run_id: RUN });
+		installFetch(() => envelope({ request_id: '../x' }));
+		assert.ok(isActionFailure(await projectActions.restoreDatabase(event({ name: 'shop' }))));
+		assert.ok(isActionFailure(await projectActions.restoreDatabase(event({ name: 'shop', run: 'x' }))));
 	});
 
 	test('the history reads the newest runs', async () => {
@@ -450,12 +488,118 @@ describe('the database request page', () => {
 	});
 });
 
+describe('the restore page', () => {
+	const page = (over: Record<string, unknown> = {}) => ({
+		request_id: ID, kind: 'restore', state: 'pending', project_id: PROJECT.id, name: 'shop', restore: { run_id: RUN, services: ['web'], run: null }, created_at: AT, expires_at: '2026-12-26T10:00:00Z', done_at: null,
+		project_name: 'Lab', org_name: 'Home Lab', host_name: 'us1', reason: '', target: SETTINGS, backup: run(), from_project_id: PROJECT.id, from_slug: 'lab', from_project: 'Lab', from_database: 'shop',
+		service_choices: [
+			{ name: 'web', host_name: 'us1', uses: true, suggested: true },
+			{ name: 'web', host_name: 'pi4', uses: true, suggested: true },
+			{ name: 'cache', host_name: 'us1', uses: false, suggested: false }
+		],
+		missing: [], needs_passkey: true, ...over
+	});
+	const event = (input: { id?: string; form?: Record<string, string | string[]>; user?: false } = {}) => {
+		const id = input.id ?? ID;
+		const user = input.user === false ? null : USER;
+		return fakeEvent({ url: `http://console.example/restore/${id}`, session: user ? TOKEN : undefined, user, params: { id }, form: input.form }).event as never;
+	};
+	const html = (over: Record<string, unknown> = {}, form: unknown = null) => {
+		setPageUrl(`http://console.example/restore/${ID}`);
+		const request = parseRestoreRequest(page(over));
+		assert.ok(request);
+		return render(RestorePage as never, { props: { data: { ...SHELL, message: null, view: restoreRequestView(request.state), request }, form } as never }).body;
+	};
+
+	test('signed out goes to sign-in and back; a malformed id is never sent', async () => {
+		await assert.rejects(async () => restoreLoad(event({ user: false })), (err: unknown) => isRedirect(err) && err.location === `/signin?next=${encodeURIComponent(`/restore/${ID}`)}`);
+		installFetch(() => assert.fail('nothing is sent'));
+		assert.equal((await restoreLoad(event({ id: 'bad' }))).view, 'invalid');
+	});
+
+	test('it fails closed on anything unexpected', () => {
+		for (const over of [{ kind: 'setup' }, { state: 'x' }, { target: {} }, { backup: {} }, { restore: null }, { restore: { run: {} } }, { service_choices: [{ name: 'web' }] }, { needs_passkey: false }, { missing: null }, { from_project_id: null }, { from_slug: undefined }]) {
+			assert.equal(parseRestoreRequest(page(over)), null, JSON.stringify(over));
+		}
+	});
+
+	test('it says what is lost, what stops, and waits for the name and the passkey', () => {
+		const body = html({ reason: '<a href="https://evil.test">x</a>' });
+		const said = text(body);
+		assert.match(said, /^Restore shop in Lab This replaces the data in a database with a backup\. Only you can approve it\./);
+		assert.match(said, /Who it affects Database shop in Lab\. Its data is replaced/);
+		assert.match(said, /· \d+ (min|h|d) ago|· just now/);
+		assert.match(said, /3 tables, 42 rows Replaces shop · us1 · app-secrets\.DATABASE_URL/);
+		assert.match(said, /shop loses everything written to it after this backup was made:/);
+		assert.match(said, /web · us1, pi4 · uses the env set with the connection URL cache · us1 Type shop to confirm/);
+		assert.deepEqual([...body.matchAll(/<input[^>]*value="([^"]*)"[^>]*name="service"/g)].map((m) => m[1]), ['web']);
+		assert.match(body, /<button(?=[^>]*id="restore-approve")(?=[^>]*\sdisabled(=|\s|>))/);
+		assert.equal(body.includes('<a href="https://evil.test"'), false);
+		assert.equal(/From shop in Lab|Safety copy, /.test(said), false);
+	});
+
+	test('a backup of another database says so; an undo names the schemas it removes, only in its own database', () => {
+		const other = '0a1b2c3d-0000-4000-8000-00000000000f';
+		assert.match(text(html({ from_project_id: other, from_slug: 'other', from_project: 'Other', from_database: 'old' })), /From old in Other/);
+		assert.match(text(html({ from_project_id: other, from_slug: 'lab-2' })), /From shop in Lab \(lab-2\)/);
+		const safety = run({ kind: 'restore', other_schemas: ['audit'], other_schema_total: 1 });
+		assert.match(text(html({ backup: safety })), /Safety copy, 5 kB .* Also removes these schemas with all their tables, .*: audit/);
+		assert.equal(text(html({ backup: safety, from_database: 'old' })).includes('Also removes'), false);
+		assert.equal(text(html({ backup: safety, from_project_id: other, from_slug: 'lab-2' })).includes('Also removes'), false);
+		assert.match(text(html({ backup: { ...safety, other_schema_total: 12 } })), /that restore: audit and 11 more/);
+	});
+
+	test('what is missing keeps Restore away, and Decline stays', () => {
+		for (const [over, sentence] of [
+			[{ target: null, service_choices: [] }, /shop is no longer in the list/],
+			[{ backup: null, from_project_id: null, from_slug: '', from_project: '', from_database: '' }, /no longer stored/],
+			[{ missing: [{ code: 'storage', msg: 'the organization has no backup storage' }] }, /cannot start until this is fixed\..* the organization has no backup storage/]
+		] as const) {
+			const body = html(over);
+			assert.match(text(body), sentence);
+			assert.equal(body.includes('restore-approve'), false);
+			assert.match(text(body), /Decline/);
+		}
+	});
+
+	test('approve sends the typed name and the ticked services; refusals are passed on', async () => {
+		const calls = installFetch(() => envelope(page({ state: 'approved' })));
+		assert.deepEqual(await restoreActions.approve(event({ form: { name: ' shop ', service: ['web', 'cache'] } })), { approved: true });
+		assert.deepEqual(await restoreActions.decline(event({ form: {} })), { declined: true });
+		assert.deepEqual(calls.map((call) => [call.url.pathname, JSON.parse(call.body ?? '')]), [
+			[`/v1/database-requests/${ID}/approve`, { name: 'shop', services: ['web', 'cache'] }],
+			[`/v1/database-requests/${ID}/decline`, {}]
+		]);
+		installFetch(() => envelope(null, 403, 'step_up_required', 'said by the API'));
+		const refused = await restoreActions.approve(event({ form: { name: 'shop' } }));
+		assert.ok(isActionFailure(refused));
+		assert.deepEqual({ ...(refused.data as unknown as object) }, { message: 'said by the API', stale: false, stepUp: true });
+	});
+
+	test('once approved it shows the restore, also when it is opened again', () => {
+		const over = { state: 'approved', restore: { run_id: RUN, services: ['web'], run: run({ kind: 'restore', state: 'running', services: [{ name: 'web', host_name: 'us1', state: 'stopped' }] }) } };
+		assert.match(text(html(over, { approved: true })), /Approved\. This page shows how the restore goes, .*Running Stopped until the restore ends: web on us1 Open Databases in Lab/);
+		const again = html(over);
+		assert.equal(/already used|type="submit"/.test(again), false);
+		assert.match(text(again), /Running/);
+	});
+
+	test('in both Chinese scripts', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.match(text(html()), /恢复 Lab 中的 shop .*在恢复结束前停止这些服务.*输入 shop 以确认/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(html()), /復原 Lab 中的 shop .*在復原結束前停止這些服務.*輸入 shop 以確認/);
+	});
+});
+
 test('the Requests page lists a database request and links to it by its handle', () => {
 	const handle = 'ab'.repeat(32);
 	const parsed = parseOpenRequests({ items: [{ type: 'database', handle, project_id: PROJECT.id, project_name: 'Lab', subject: 'shop', expires_at: AT, created_at: AT }] });
 	assert.equal(parsed?.length, 1);
 	assert.equal(openRequestHref(parsed[0]), `/database/h-${handle}`);
 	assert.equal(openRequestTypeLabel('database'), 'Back up a database');
+	assert.equal(openRequestHref({ type: 'restore', handle }), `/restore/h-${handle}`);
+	assert.equal(openRequestTypeLabel('restore'), 'Restore a database');
 });
 
 test('the bell tells a backup problem from a host or project one', () => {

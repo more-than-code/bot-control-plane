@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -12,27 +13,49 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
-// Database requests (api-v1 v1.91): an agent proposes to add a database or
-// change its settings, and the person who asked approves on the console page
+// Database requests (api-v1 v1.91; kind restore, v1.92, is in
+// restore_requests.go): an agent proposes to add a database or change its
+// settings, and the person who asked approves on the console page
 // /database/<id>. Approve checks everything again; nothing stored is trusted
 // because it was stored.
 
 // databaseRequestView is the DatabaseRequest object. It has no reason.
 type databaseRequestView struct {
-	RequestID string       `json:"request_id"`
-	Kind      string       `json:"kind"`
-	State     string       `json:"state"`
-	ProjectID uuid.UUID    `json:"project_id"`
-	Name      string       `json:"name"`
-	Settings  databaseBody `json:"settings"`
-	CreatedAt time.Time    `json:"created_at"`
-	ExpiresAt time.Time    `json:"expires_at"`
-	DoneAt    *time.Time   `json:"done_at"`
+	RequestID string    `json:"request_id"`
+	Kind      string    `json:"kind"`
+	State     string    `json:"state"`
+	ProjectID uuid.UUID `json:"project_id"`
+	Name      string    `json:"name"`
+	// Settings is what a setup proposes, Restore what a restore does.
+	Settings  *databaseBody       `json:"settings,omitempty"`
+	Restore   *restoreRequestView `json:"restore,omitempty"`
+	CreatedAt time.Time           `json:"created_at"`
+	ExpiresAt time.Time           `json:"expires_at"`
+	DoneAt    *time.Time          `json:"done_at"`
 }
 
-func viewDatabaseRequest(id string, req store.DatabaseRequest, state string, done *time.Time) databaseRequestView {
-	return databaseRequestView{RequestID: id, Kind: req.Kind, State: state, ProjectID: req.ProjectID, Name: req.Name, Settings: viewSettings(req.Settings),
+func (s *Server) viewDatabaseRequest(ctx context.Context, own ownedRequest[store.DatabaseRequest], state string, done *time.Time) (databaseRequestView, error) {
+	req := own.req
+	v := databaseRequestView{RequestID: own.id, Kind: req.Kind, State: state, ProjectID: req.ProjectID, Name: req.Name,
 		CreatedAt: req.CreatedAt.UTC(), ExpiresAt: req.ExpiresAt.UTC(), DoneAt: utcPtr(done)}
+	if req.Kind == store.DatabaseRequestRestore {
+		var err error
+		v.Restore, err = s.viewRestoreRequest(ctx, own.hash, req)
+		return v, err
+	}
+	settings := viewSettings(req.Settings)
+	v.Settings = &settings
+	return v, nil
+}
+
+// writeDatabaseRequest answers with the request in state.
+func (s *Server) writeDatabaseRequest(w http.ResponseWriter, r *http.Request, own ownedRequest[store.DatabaseRequest], state string, done *time.Time) {
+	v, err := s.viewDatabaseRequest(r.Context(), own, state, done)
+	if err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	writeOK(w, http.StatusOK, v)
 }
 
 // handleDatabaseRequestCreate is POST /v1/projects/{id}/database-requests. A
@@ -46,24 +69,39 @@ func (s *Server) handleDatabaseRequestCreate(w http.ResponseWriter, r *http.Requ
 		Kind string `json:"kind"`
 		Name string `json:"name"`
 		databaseBody
-		Reason string `json:"reason"`
+		// RunID and Services are a restore's: the backup, the newest one
+		// when empty, and the services suggested to be stopped.
+		RunID    string   `json:"run_id"`
+		Services []string `json:"services"`
+		Reason   string   `json:"reason"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.Kind != store.DatabaseRequestSetup {
-		writeCode(w, "bad_request", "kind must be setup")
+	if body.Kind != store.DatabaseRequestSetup && body.Kind != store.DatabaseRequestRestore {
+		writeCode(w, "bad_request", "kind must be setup or restore")
 		return
 	}
 	if !reasonOK(body.Reason) {
 		writeCode(w, "bad_request", msgReason)
 		return
 	}
-	settings, ok := s.databaseSettings(w, r.Context(), id, body.Name, body.databaseBody)
+	req := store.DatabaseRequest{Kind: body.Kind, Name: body.Name}
+	page := "/database/"
+	if body.Kind == store.DatabaseRequestRestore {
+		if body.URLRef != "" || body.HostID != uuid.Nil || len(body.Schemas) > 0 {
+			writeCode(w, "bad_request", msgRestoreSettings)
+			return
+		}
+		page = "/restore/"
+		req.Restore, ok = s.createRestoreRequest(w, r.Context(), p, id, body.Name, body.RunID, body.Services)
+	} else {
+		req.Settings, ok = s.databaseSettings(w, r.Context(), id, body.Name, body.databaseBody)
+	}
 	if !ok {
 		return
 	}
-	prefix, ok := consolePagePrefix(s.ConsoleOrigin, "/database/")
+	prefix, ok := consolePagePrefix(s.ConsoleOrigin, page)
 	if !ok {
 		writeCode(w, "unavailable", "the console address is not configured, so a link cannot be made")
 		return
@@ -75,8 +113,7 @@ func (s *Server) handleDatabaseRequestCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	now := s.now()
-	req := store.DatabaseRequest{Kind: body.Kind, Name: body.Name, Settings: settings,
-		RequestMeta: store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: body.Reason, CreatedAt: now, ExpiresAt: now.Add(store.DatabaseRequestTTL)}}
+	req.RequestMeta = store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: body.Reason, CreatedAt: now, ExpiresAt: now.Add(store.DatabaseRequestTTL)}
 	switch err := s.Store.CreateDatabaseRequest(r.Context(), hash, req); {
 	case errors.Is(err, store.ErrTooManyDatabaseRequests):
 		writeCode(w, "conflict", err.Error())
@@ -100,7 +137,7 @@ func (s *Server) handleDatabaseRequestGet(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	writeOK(w, http.StatusOK, viewDatabaseRequest(own.id, own.req, own.req.StateAt(s.now()), own.req.DoneAt))
+	s.writeDatabaseRequest(w, r, own, own.req.StateAt(s.now()), own.req.DoneAt)
 }
 
 // handleDatabaseRequestPage is GET /v1/database-requests/{request_id}/page:
@@ -111,6 +148,15 @@ func (s *Server) handleDatabaseRequestPage(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	ctx, req := r.Context(), own.req
+	if req.Kind == store.DatabaseRequestRestore {
+		s.restorePage(w, ctx, own)
+		return
+	}
+	view, err := s.viewDatabaseRequest(ctx, own, req.StateAt(s.now()), req.DoneAt)
+	if err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
 	project, err := s.Store.GetProject(ctx, req.ProjectID)
 	if err != nil {
 		s.writeErr(w, err, false)
@@ -135,7 +181,7 @@ func (s *Server) handleDatabaseRequestPage(w http.ResponseWriter, r *http.Reques
 		// Missing is what a backup would still need after approval.
 		Missing      []noted `json:"missing"`
 		NeedsPasskey bool    `json:"needs_passkey"`
-	}{databaseRequestView: viewDatabaseRequest(own.id, req, req.StateAt(s.now()), req.DoneAt), ProjectName: project.Name, OrgName: org.Name, Reason: req.Reason}
+	}{databaseRequestView: view, ProjectName: project.Name, OrgName: org.Name, Reason: req.Reason}
 	old, err := s.Store.GetDatabase(ctx, req.ProjectID, req.Name)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.writeErr(w, err, false)
@@ -163,6 +209,10 @@ func (s *Server) handleDatabaseRequestApprove(w http.ResponseWriter, r *http.Req
 	if !ok || !s.requestOpen(w, own.req.RequestMeta) {
 		return
 	}
+	if own.req.Kind == store.DatabaseRequestRestore {
+		s.approveRestore(w, r, own)
+		return
+	}
 	p, req := own.p, own.req
 	settings, ok := s.databaseSettings(w, r.Context(), req.ProjectID, req.Name, viewSettings(req.Settings))
 	if !ok || !s.keepAllowed(w, r, p, req.ProjectID, req.Name, settings) {
@@ -178,7 +228,7 @@ func (s *Server) handleDatabaseRequestApprove(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.databaseSaved(r.Context(), p, db, created, auditRequestRef(own.hash))
-	writeOK(w, http.StatusOK, viewDatabaseRequest(own.id, req, store.RequestApproved, &in.UpdatedAt))
+	s.writeDatabaseRequest(w, r, own, store.RequestApproved, &in.UpdatedAt)
 }
 
 // handleDatabaseRequestDecline is POST /v1/database-requests/{request_id}/decline.

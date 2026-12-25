@@ -5,6 +5,7 @@ import (
 
 	"github.com/more-than-code/bot-control-plane/api/internal/schedule"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/backup"
 )
 
 const (
@@ -21,20 +22,25 @@ const (
 )
 
 // oldBackups is which of runs (a database's stored runs, newest first) to
-// delete now: rule "keep" of docs/spec-database-backup.md.
-func oldBackups(db store.Database, runs []store.DatabaseRun, now time.Time) []store.DatabaseRun {
+// delete now: rule "keep" of docs/spec-database-backup.md. tested is its last
+// ended test, if any.
+func oldBackups(db store.Database, runs []store.DatabaseRun, tested *store.DatabaseRun, now time.Time) []store.DatabaseRun {
 	var out []store.DatabaseRun
 	good := 0
 	days := map[string]bool{}
-	hold := !db.Gone && db.SourceChangedAt != nil && now.Sub(*db.SourceChangedAt) < backupKeepAfterChange
+	hold := !db.Gone && holdsOld(db, tested, now)
 	for _, run := range runs {
-		if run.State != store.RunSucceeded {
+		// The file of a restore whose outcome nobody found out may be the only
+		// copy of what it replaced.
+		if run.State != store.RunSucceeded && run.Reason != string(backup.ReasonUnknown) {
 			if run.StartedAt == nil || now.Sub(*run.StartedAt) > time.Duration(run.LimitSec)*time.Second+2*backupLinkSpare {
 				out = append(out, run)
 			}
 			continue
 		}
-		good++
+		if run.Kind == store.RunBackup {
+			good++
+		}
 		age := now.Sub(run.CreatedAt)
 		keep := false
 		if run.Trigger == store.RunBySchedule {
@@ -44,12 +50,23 @@ func oldBackups(db store.Database, runs []store.DatabaseRun, now time.Time) []st
 		} else {
 			keep = age <= backupKeepManual
 		}
-		if keep || hold || (!db.Gone && good <= backupKeepNewest) {
+		if keep || hold || (!db.Gone && run.Kind == store.RunBackup && good <= backupKeepNewest) {
 			continue
 		}
 		out = append(out, run)
 	}
 	return out
+}
+
+// holdsOld reports whether nothing old may go for now: the newest test failed,
+// or the secret, host or schemas changed and no later backup passed a test.
+// Without tests, a change counts for backupKeepAfterChange.
+func holdsOld(db store.Database, tested *store.DatabaseRun, now time.Time) bool {
+	changed, outcome := db.SourceChangedAt, testOutcome(tested)
+	if db.Test == store.TestOff || db.Schedule.Every == schedule.Off || outcome == testNotPossible {
+		return changed != nil && now.Sub(*changed) < backupKeepAfterChange
+	}
+	return outcome == testFailed || (changed != nil && (outcome != testPassed || tested.SourceAt.Before(*changed)))
 }
 
 func days24(n int) time.Duration { return time.Duration(n) * 24 * time.Hour }

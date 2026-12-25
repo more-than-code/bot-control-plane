@@ -1,13 +1,14 @@
 import { error, fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
-import { DATABASE_NAME, KEEP_DAILY_MAX, KEEP_HOURLY_MAX, oneOf, parseItems, parseRun, SCHEDULE_KINDS, SCHEMAS_MAX, TIME, URL_REF, WEEKDAYS, type DatabaseRun } from '$lib/database-shape';
+import { DATABASE_NAME, KEEP_DAILY_MAX, KEEP_HOURLY_MAX, oneOf, parseItems, parseRun, record, SCHEDULE_KINDS, SCHEMAS_MAX, TIME, URL_REF, WEEKDAYS, type DatabaseRun } from '$lib/database-shape';
 import { formText } from '$lib/form';
 import { t } from '$lib/i18n';
 import { present } from '$lib/redact';
 import { ApiError, apiFetch, loadFailure, requireUser } from '$lib/request-api';
+import { isRequestId } from '$lib/request-shape';
 import { isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
 
-/** The Databases tab's actions (api-v1 v1.91). They name the secret with the connection URL and never see its value. */
+/** The Databases tab's actions (api-v1 v1.92). They name the secret with the connection URL and never see its value. */
 
 const RUNS_SHOWN = 50;
 
@@ -56,7 +57,7 @@ function settingsFrom(form: FormData): { body: Record<string, unknown> } | { mes
 	if (!within(hourly_days, KEEP_HOURLY_MAX) || !within(daily_days, KEEP_DAILY_MAX)) return { message: t('db_bad_keep') };
 	const schedule = { every, ...(timed ? { at } : {}), ...(every === 'weekly' ? { day } : {}) };
 	const networks = network === 'project' ? names(formText(form, 'networks')) : [];
-	return { body: { host_id, url_ref, network, networks, schemas, schedule, keep: { hourly_days, daily_days } } };
+	return { body: { host_id, url_ref, network, networks, schemas, schedule, keep: { hourly_days, daily_days }, test: formText(form, 'test') === 'off' ? 'off' : 'weekly' } };
 }
 
 /** PUT …/databases/{name}: add a database, or save all of its settings. */
@@ -111,6 +112,29 @@ export const removeDatabase = (event: RequestEvent) => onDatabase(event, 'DELETE
 
 /** POST …/databases/{name}/backup. */
 export const backupDatabase = (event: RequestEvent) => onDatabase(event, 'POST', '/backup');
+
+/** POST …/databases/{name}/test: restore the newest backup into a Postgres of its own and compare. */
+export const testDatabase = (event: RequestEvent) => onDatabase(event, 'POST', '/test');
+
+/** Makes a restore request and opens its page, where the person confirms it. Without `run` it is the newest backup. */
+export async function restoreDatabase(event: RequestEvent) {
+	requireUser(event);
+	const form = await event.request.formData();
+	const name = formText(form, 'name');
+	const run_id = formText(form, 'run');
+	if (!DATABASE_NAME.test(name) || (run_id !== '' && !isUuid(run_id))) return refused(event, 400, t('db_invalid'), {});
+	const id = event.params.id;
+	if (!id || !isUuid(id)) error(404, 'Not found');
+	let request: unknown;
+	try {
+		const made = await apiFetch(event, `/v1/projects/${id}/database-requests`, { method: 'POST', body: JSON.stringify({ kind: 'restore', name, run_id }) });
+		request = record(made)?.request_id;
+	} catch (err) {
+		return apiRefused(event, err, { databaseName: name });
+	}
+	if (typeof request !== 'string' || !isRequestId(request)) return refused(event, 502, t('api_unexpected'), { databaseName: name });
+	redirect(303, `/restore/${request}`);
+}
 
 /** The newest runs, for the history dialog, which reads the answer itself. */
 export async function databaseRuns(event: RequestEvent) {

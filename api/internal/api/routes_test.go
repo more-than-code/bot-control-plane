@@ -160,6 +160,7 @@ func TestRouteTable(t *testing.T) {
 		"DELETE /v1/projects/{id}/databases/{name}",
 		"GET /v1/projects/{id}/databases/{name}/runs",
 		"POST /v1/projects/{id}/databases/{name}/backup",
+		"POST /v1/projects/{id}/databases/{name}/test",
 		"POST /v1/projects/{id}/database-requests",
 		"GET /v1/database-requests/{request_id}",
 		"GET /v1/database-requests/{request_id}/page",

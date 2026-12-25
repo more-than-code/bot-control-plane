@@ -1,5 +1,5 @@
 /**
- * Databases and their backups (api-v1 v1.91, docs/spec-database-backup.md): the shapes the Databases tab, the request
+ * Databases, their backups, restore tests and restores (api-v1 v1.92, docs/spec-database-backup.md): the shapes the Databases tab, the request
  * page and the organization's Backup storage read, checked here. No connection URL, storage secret or private key is
  * ever part of them. Anything unexpected fails closed (null).
  */
@@ -14,6 +14,7 @@ export type Weekday = (typeof WEEKDAYS)[number];
 
 /** `at` (HH:MM) for daily and weekly, `day` for weekly; both are UTC and '' when they do not apply. */
 export type Schedule = { every: ScheduleKind; at: string; day: Weekday | '' };
+export const TEST_KINDS = ['weekly', 'off'] as const;
 export type Keep = { hourly_days: number; daily_days: number };
 
 export type DatabaseSettings = {
@@ -25,6 +26,8 @@ export type DatabaseSettings = {
 	schemas: string[];
 	schedule: Schedule;
 	keep: Keep;
+	/** Restore the newest backup into a Postgres of its own once a week, and compare. */
+	test: (typeof TEST_KINDS)[number];
 };
 
 /** A reason, wait or missing piece: the API's code and its sentence (English). */
@@ -32,23 +35,41 @@ export type Noted = { code: string; msg: string };
 
 export const RUN_STATES = ['queued', 'running', 'succeeded', 'failed'] as const;
 
+export const RUN_KINDS = ['backup', 'test', 'restore'] as const;
+const HELD_STATES = ['waiting', 'stopped', 'started', 'not_started', 'idle'] as const;
+
+/** A service that a restore stops, and where it is now. */
+export type HeldService = { name: string; host_name: string; state: (typeof HELD_STATES)[number] };
+
 export type DatabaseRun = {
 	id: string;
+	kind: (typeof RUN_KINDS)[number];
 	trigger: 'schedule' | 'manual';
 	state: (typeof RUN_STATES)[number];
 	wait: Noted | null;
 	reason: Noted | null;
 	/** Postgres's own five-character code, when it gave one. */
 	error_code: string;
+	/** The roles, extensions or tables that the reason is about. */
+	reason_names: string[];
+	/** When the backup was made that a test or a restore reads; null for a backup. */
+	source_at: string | null;
+	/** The outcome of a restore was lost, and Deploybot is finding out which data the database holds. */
+	checking: boolean;
+	services: HeldService[];
 	created_at: string;
 	finished_at: string | null;
+	/** The file's size; of a restore, that of the safety copy it made first (0 for none). */
 	bytes: number;
-	/** The file is still in the storage. */
+	/** The file is still in the storage and can be restored. */
 	stored: boolean;
 	tables: number;
 	rows: number;
 	skipped_counts: number;
-	/** What the database holds and this backup does not: other schemas (at most a few names) and large objects. */
+	/**
+	 * What the database holds and this backup does not: other schemas (at most a few names) and large objects. Of a
+	 * restore, the schemas that did not exist before it: restoring its safety copy removes them.
+	 */
 	other_schemas: string[];
 	other_schema_total: number;
 	large_objects: number;
@@ -62,6 +83,8 @@ export type Database = DatabaseSettings & {
 	next_run_at: string | null;
 	last_run: DatabaseRun | null;
 	last_good: DatabaseRun | null;
+	last_test: DatabaseRun | null;
+	last_restore: DatabaseRun | null;
 	missing: Noted[];
 };
 
@@ -124,16 +147,29 @@ export function parseSettings(value: unknown): DatabaseSettings | null {
 	const day = schedule.day === undefined ? '' : oneOf(WEEKDAYS, schedule.day);
 	const hourly_days = count(keep.hourly_days);
 	const daily_days = count(keep.daily_days);
-	if (!host_id || !UUID.test(host_id) || !url_ref || !URL_REF.test(url_ref) || !network || !networks || !schemas || schemas.length === 0) return null;
+	const test = oneOf(TEST_KINDS, rec.test);
+	if (!test || !host_id || !UUID.test(host_id) || !url_ref || !URL_REF.test(url_ref) || !network || !networks || !schemas || schemas.length === 0) return null;
 	if (!every || at == null || day == null || !hourly_days || !daily_days) return null;
 	if ((every === 'daily' || every === 'weekly') !== TIME.test(at) || (every === 'weekly') !== (day !== '')) return null;
-	return { host_id, url_ref, network, networks, schemas, schedule: { every, at, day }, keep: { hourly_days, daily_days } };
+	return { host_id, url_ref, network, networks, schemas, schedule: { every, at, day }, keep: { hourly_days, daily_days }, test };
+}
+
+function heldOf(value: unknown): HeldService | null {
+	const rec = record(value);
+	const name = rec && boundedText(rec, 'name', 200);
+	const host_name = rec && boundedText(rec, 'host_name', 200);
+	const state = rec && oneOf(HELD_STATES, rec.state);
+	return name && host_name != null && state ? { name, host_name, state } : null;
 }
 
 export function parseRun(value: unknown): DatabaseRun | null {
 	const rec = record(value);
 	if (!rec) return null;
 	const id = boundedText(rec, 'id', 36);
+	const kind = oneOf(RUN_KINDS, rec.kind);
+	const reason_names = texts(rec.reason_names, 200);
+	const source_at = time(rec.source_at);
+	const services = Array.isArray(rec.services) ? rec.services.map(heldOf) : [null];
 	const trigger = oneOf(['schedule', 'manual'], rec.trigger);
 	const state = oneOf(RUN_STATES, rec.state);
 	const created_at = time(rec.created_at);
@@ -148,12 +184,13 @@ export function parseRun(value: unknown): DatabaseRun | null {
 	].map(count);
 	const other_schemas = texts(rec.other_schemas, 63);
 	const log_tail = texts(rec.log_tail, 4096);
+	if (!kind || !reason_names || source_at === undefined || typeof rec.checking !== 'boolean' || !services.every((item) => item != null)) return null;
 	if (!id || !UUID.test(id) || !trigger || !state || !created_at || finished_at === undefined || !other_schemas || !log_tail) return null;
 	if (bytes == null || tables == null || rows == null || skipped_counts == null || other_schema_total == null || large_objects == null) return null;
 	const error_code = rec.error_code === undefined ? '' : boundedText(rec, 'error_code', 5);
 	if (error_code == null || typeof rec.stored !== 'boolean') return null;
 	return {
-		id, trigger, state, wait: notedOf(rec.wait), reason: notedOf(rec.reason), error_code, created_at, finished_at,
+		id, kind, reason_names, source_at, checking: rec.checking, services, trigger, state, wait: notedOf(rec.wait), reason: notedOf(rec.reason), error_code, created_at, finished_at,
 		bytes, stored: rec.stored, tables, rows, skipped_counts, other_schemas, other_schema_total, large_objects, log_tail
 	};
 }
@@ -165,12 +202,11 @@ export function parseDatabase(value: unknown): Database | null {
 	const name = boundedText(rec, 'name', 24);
 	const host_name = boundedText(rec, 'host_name', 200);
 	const next_run_at = time(rec.next_run_at);
-	const last_run = rec.last_run === null ? null : parseRun(rec.last_run);
-	const last_good = rec.last_good === null ? null : parseRun(rec.last_good);
+	const [last_run, last_good, last_test, last_restore] = [rec.last_run, rec.last_good, rec.last_test, rec.last_restore].map((run) => (run === null ? null : (parseRun(run) ?? undefined)));
 	const missing = parseNotes(rec.missing);
 	if (!name || !DATABASE_NAME.test(name) || host_name == null || next_run_at === undefined || !missing) return null;
-	if ((last_run == null) !== (rec.last_run === null) || (last_good == null) !== (rec.last_good === null)) return null;
-	return { ...settings, name, host_name, next_run_at, last_run, last_good, missing };
+	if (last_run === undefined || last_good === undefined || last_test === undefined || last_restore === undefined) return null;
+	return { ...settings, name, host_name, next_run_at, last_run, last_good, last_test, last_restore, missing };
 }
 
 /** `GET …/databases` and `GET …/runs`: null for a malformed answer; a malformed row counts in `omitted`. */
@@ -215,14 +251,32 @@ export function scheduleText(schedule: Schedule): string {
 	return scheduleKindText(schedule.every);
 }
 
+function countTexts(run: Pick<DatabaseRun, 'tables' | 'rows'>): { tables: string; rows: string } {
+	const shown = new Intl.NumberFormat(i18n.locale).format(run.rows);
+	return { tables: t('db_tables', { count: run.tables }), rows: t('db_rows', { count: run.rows, shown }) };
+}
+
 /** What a good backup holds: "48.2 MB, 41 tables, 128,734 rows". */
 export function sizeText(run: Pick<DatabaseRun, 'bytes' | 'tables' | 'rows'>): string {
-	const shown = new Intl.NumberFormat(i18n.locale).format(run.rows);
-	return t('db_size_line', { size: formatDecimalBytes(run.bytes), tables: t('db_tables', { count: run.tables }), rows: t('db_rows', { count: run.rows, shown }) });
+	return t('db_size_line', { size: formatDecimalBytes(run.bytes), ...countTexts(run) });
+}
+
+/** What a good test or restore compared: "41 tables, 128,734 rows". */
+export function comparedText(run: Pick<DatabaseRun, 'tables' | 'rows'>): string {
+	return t('db_compared', countTexts(run));
+}
+
+/** What can be restored from this run, for a restore its safety copy: "48.2 MB, …" or "Safety copy, 48.2 MB". */
+export function backupText(run: DatabaseRun): string {
+	return run.kind === 'restore' ? t('db_safety_copy', { size: formatDecimalBytes(run.bytes) }) : sizeText(run);
 }
 
 export function keepText(keep: Keep): string {
 	return t('db_keep_text', { hourly: t('db_days', { count: keep.hourly_days }), daily: t('db_days', { count: keep.daily_days }) });
+}
+
+export function testText(test: DatabaseSettings['test']): string {
+	return test === 'weekly' ? t('db_weekly') : t('db_off');
 }
 
 export function networkText(settings: Pick<DatabaseSettings, 'network' | 'networks'>): string {
@@ -240,8 +294,14 @@ export function runGoing(run: DatabaseRun | null): boolean {
 	return run?.state === 'queued' || run?.state === 'running';
 }
 
-/** What a good backup leaves out, one sentence each; empty when it holds everything. */
+/** Something of this database is queued or running: the next has to wait. */
+export function databaseBusy(database: Database): boolean {
+	return [database.last_run, database.last_test, database.last_restore].some(runGoing);
+}
+
+/** What a good backup leaves out, one sentence each; empty when it holds everything. A restore's schemas mean something else. */
 export function leftOut(run: DatabaseRun): string[] {
+	if (run.kind !== 'backup') return [];
 	const out: string[] = [];
 	if (run.other_schema_total > 0) {
 		const names = run.other_schemas.join(t('common_list_separator'));

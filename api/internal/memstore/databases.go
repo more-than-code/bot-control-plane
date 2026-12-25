@@ -210,15 +210,22 @@ func (m *Mem) RemoveDatabase(_ context.Context, projectID uuid.UUID, name string
 	v.UpdatedAt, v.UpdatedBy, v.NextRunAt = at, by, nil
 	m.databases.rows[v.ID] = databaseRec{Database: v, removed: true}
 	for id, r := range m.databases.runs {
-		if r.DatabaseID == v.ID && r.State == store.RunQueued {
-			delete(m.databases.runs, id)
+		if r.DatabaseID != v.ID || r.State != store.RunQueued {
+			continue
 		}
+		if r.Step != store.StepSettle {
+			delete(m.databases.runs, id)
+			continue
+		}
+		r.State, r.Wait, r.FinishedAt, r.Reason = store.RunFailed, "", &at, "unknown"
+		m.databases.runs[id] = r
 	}
 	return nil
 }
 
 func cloneRun(r store.DatabaseRun) store.DatabaseRun {
 	r.OtherSchemas, r.LogTail = append([]string{}, r.OtherSchemas...), append([]string{}, r.LogTail...)
+	r.Names, r.Held = append([]string{}, r.Names...), append([]store.HeldService{}, r.Held...)
 	return r
 }
 
@@ -246,6 +253,10 @@ func runActive(r store.DatabaseRun) bool {
 func (m *Mem) QueueRun(_ context.Context, run store.DatabaseRun) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.queueRunLocked(run)
+}
+
+func (m *Mem) queueRunLocked(run store.DatabaseRun) error {
 	rec, ok := m.databasesLocked().rows[run.DatabaseID]
 	if !ok || m.databaseLocked(rec).Gone {
 		return store.ErrNotFound
@@ -253,17 +264,33 @@ func (m *Mem) QueueRun(_ context.Context, run store.DatabaseRun) error {
 	if len(m.runsLocked(func(r store.DatabaseRun) bool { return r.DatabaseID == run.DatabaseID && runActive(r) })) > 0 {
 		return store.ErrConflict
 	}
-	m.databases.runs[run.ID] = store.DatabaseRun{
+	for _, h := range run.Held {
+		if len(m.holdingLocked(h.EntryID)) > 0 {
+			return store.ErrServiceHeld
+		}
+	}
+	m.databases.runs[run.ID] = cloneRun(store.DatabaseRun{
 		ID: run.ID, DatabaseID: run.DatabaseID, Kind: run.Kind, Trigger: run.Trigger, State: store.RunQueued, HostID: run.HostID,
 		CreatedAt: run.CreatedAt, RequestedBy: run.RequestedBy, Via: run.Via,
-	}
+		SourceRunID: run.SourceRunID, SourceAt: run.SourceAt, Held: run.Held, Holding: run.Holding,
+	})
 	return nil
 }
 
-func (m *Mem) ListRuns(_ context.Context, databaseID uuid.UUID, limit int) ([]store.DatabaseRun, error) {
+func (m *Mem) GetRun(_ context.Context, id uuid.UUID) (store.DatabaseRun, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := m.runsLocked(func(r store.DatabaseRun) bool { return r.DatabaseID == databaseID })
+	r, ok := m.databasesLocked().runs[id]
+	if !ok {
+		return store.DatabaseRun{}, store.ErrNotFound
+	}
+	return cloneRun(r), nil
+}
+
+func (m *Mem) ListRuns(_ context.Context, databaseID uuid.UUID, kind string, limit int) ([]store.DatabaseRun, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.runsLocked(func(r store.DatabaseRun) bool { return r.DatabaseID == databaseID && (kind == "" || r.Kind == kind) })
 	slices.Reverse(out)
 	return out[:min(limit, len(out))], nil
 }
@@ -323,7 +350,7 @@ func (m *Mem) SetRunWait(_ context.Context, id uuid.UUID, wait string) error {
 
 func (m *Mem) StartRun(_ context.Context, id, hostID uuid.UUID, in store.RunStart) error {
 	return m.changeRun(id, inState(store.RunQueued), func(r *store.DatabaseRun) {
-		r.State, r.Wait, r.HostID, r.RunStart, r.Stored, r.Cleanup = store.RunRunning, "", hostID, in, true, true
+		r.State, r.Wait, r.HostID, r.RunStart, r.Stored, r.Cleanup = store.RunRunning, "", hostID, in, r.Kind != store.RunTest, true
 	})
 }
 
@@ -331,6 +358,45 @@ func (m *Mem) RequeueRun(_ context.Context, id uuid.UUID, wait string) error {
 	return m.changeRun(id, inState(store.RunRunning), func(r *store.DatabaseRun) {
 		r.State, r.Wait, r.RunStart, r.Stored, r.Cleanup = store.RunQueued, wait, store.RunStart{}, false, false
 	})
+}
+
+func (m *Mem) UnsettleRun(_ context.Context, id uuid.UUID, reason, wait string) error {
+	ok := func(r store.DatabaseRun) bool { return r.State == store.RunRunning && r.Kind == store.RunRestore }
+	return m.changeRun(id, ok, func(r *store.DatabaseRun) {
+		r.State, r.Step, r.Wait, r.TaskID, r.DeadlineAt = store.RunQueued, store.StepSettle, wait, nil, nil
+		if r.Reason == "" {
+			r.Reason = reason
+		}
+	})
+}
+
+func (m *Mem) SetRunHeld(_ context.Context, id uuid.UUID, held []store.HeldService, holding bool) error {
+	return m.changeRun(id, anyRun, func(r *store.DatabaseRun) { r.Held, r.Holding = slices.Clone(held), holding })
+}
+
+func (m *Mem) ListHoldingRuns(context.Context) ([]store.DatabaseRun, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.runsLocked(func(r store.DatabaseRun) bool { return r.Holding && r.FinishedAt != nil })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].FinishedAt.Before(*out[j].FinishedAt) })
+	return out, nil
+}
+
+// holdingLocked is the runs that hold a catalog entry.
+func (m *Mem) holdingLocked(entryID uuid.UUID) []store.DatabaseRun {
+	return m.runsLocked(func(r store.DatabaseRun) bool {
+		return r.Holding && slices.ContainsFunc(r.Held, func(h store.HeldService) bool { return h.EntryID == entryID })
+	})
+}
+
+func (m *Mem) EntryHeld(_ context.Context, entryID uuid.UUID) (store.DatabaseRun, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	got := m.holdingLocked(entryID)
+	if len(got) == 0 {
+		return store.DatabaseRun{}, store.ErrNotFound
+	}
+	return got[0], nil
 }
 
 func (m *Mem) FinishRun(_ context.Context, id uuid.UUID, in store.RunFinish, at time.Time) error {
@@ -360,6 +426,17 @@ func (m *Mem) ListRunCleanups(context.Context) ([]store.DatabaseRun, error) {
 	return out, nil
 }
 
+// deleteRunLocked also does what the source_run_id foreign key does.
+func (m *Mem) deleteRunLocked(id uuid.UUID) {
+	delete(m.databases.runs, id)
+	for other, r := range m.databases.runs {
+		if r.SourceRunID != nil && *r.SourceRunID == id {
+			r.SourceRunID = nil
+			m.databases.runs[other] = r
+		}
+	}
+}
+
 func (m *Mem) PruneDatabases(_ context.Context, before time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -368,8 +445,8 @@ func (m *Mem) PruneDatabases(_ context.Context, before time.Time) error {
 		if r.FinishedAt == nil || !r.FinishedAt.Before(before) {
 			continue
 		}
-		if !r.Stored && !r.Cleanup {
-			delete(st.runs, id)
+		if !r.Stored && !r.Cleanup && !r.Holding {
+			m.deleteRunLocked(id)
 			continue
 		}
 		r.LogTail = nil
@@ -377,12 +454,14 @@ func (m *Mem) PruneDatabases(_ context.Context, before time.Time) error {
 	}
 	for id, rec := range st.rows {
 		mine := func(r store.DatabaseRun) bool { return r.DatabaseID == id }
-		needed := func(r store.DatabaseRun) bool { return mine(r) && (r.Stored || r.Cleanup || r.FinishedAt == nil) }
+		needed := func(r store.DatabaseRun) bool {
+			return mine(r) && (r.Stored || r.Cleanup || r.Holding || r.FinishedAt == nil)
+		}
 		if !m.databaseLocked(rec).Gone || len(m.runsLocked(needed)) > 0 {
 			continue
 		}
 		for _, r := range m.runsLocked(mine) {
-			delete(st.runs, r.ID)
+			m.deleteRunLocked(r.ID)
 		}
 		delete(st.rows, id)
 	}
@@ -406,7 +485,7 @@ func (m *Mem) CreateDatabaseRequest(_ context.Context, hash []byte, in store.Dat
 	rows := m.databasesLocked().requests
 	pruneRequestsLocked(rows, in.CreatedAt)
 	open, replaced := openRequestsLocked(rows, in.UserID, in.CreatedAt, func(r store.DatabaseRequest) bool {
-		return r.ProjectID == in.ProjectID && r.Name == in.Name
+		return r.ProjectID == in.ProjectID && r.Kind == in.Kind && r.Name == in.Name
 	})
 	if open >= store.MaxOpenRequests {
 		return store.ErrTooManyDatabaseRequests
@@ -439,7 +518,7 @@ func (m *Mem) ApproveDatabaseRequest(_ context.Context, hash []byte, userID uuid
 	if err := m.answerableLocked(r.RequestMeta, ok, userID, in.UpdatedAt); err != nil {
 		return store.Database{}, false, err
 	}
-	if r.ProjectID != in.ProjectID || r.Name != in.Name {
+	if r.Kind != store.DatabaseRequestSetup || r.ProjectID != in.ProjectID || r.Name != in.Name {
 		return store.Database{}, false, store.ErrInvalid
 	}
 	out, created, err := m.putDatabaseLocked(in)
@@ -449,6 +528,25 @@ func (m *Mem) ApproveDatabaseRequest(_ context.Context, hash []byte, userID uuid
 	r.State, r.DoneAt = store.RequestApproved, &in.UpdatedAt
 	rows[key] = r
 	return out, created, nil
+}
+
+func (m *Mem) ApproveRestoreRequest(_ context.Context, hash []byte, userID uuid.UUID, run store.DatabaseRun) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rows, key := m.databasesLocked().requests, hashKey(hash)
+	r, ok := rows[key]
+	if err := m.answerableLocked(r.RequestMeta, ok, userID, run.CreatedAt); err != nil {
+		return err
+	}
+	if r.Kind != store.DatabaseRequestRestore || run.Kind != store.RunRestore || run.SourceRunID == nil || *run.SourceRunID != r.Restore.RunID {
+		return store.ErrInvalid
+	}
+	if err := m.queueRunLocked(run); err != nil {
+		return err
+	}
+	r.State, r.DoneAt = store.RequestApproved, &run.CreatedAt
+	rows[key] = r
+	return nil
 }
 
 func (m *Mem) DeclineDatabaseRequest(_ context.Context, hash []byte, userID uuid.UUID, at time.Time) error {

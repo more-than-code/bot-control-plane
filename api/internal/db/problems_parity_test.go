@@ -41,6 +41,7 @@ func dropProblemsSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 		return
 	}
 	for _, m := range []struct{ down, up string }{
+		{"0056_database_restores.down.sql", restoreMigration},
 		{"0055_database_backups.down.sql", backupMigration},
 		{"0039_problem_metrics_retention.down.sql", retentionProblemMigration},
 		{"0033_host_alerts.down.sql", hostAlertsMigration},
@@ -63,7 +64,7 @@ func dropProblemsSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 
 // assertNewestProblemsSchema fails when the live problems kind check is not
 // the one the newest migration defines (it must allow agent_upgrade, 0032,
-// host_resource, 0033, metrics_retention, 0039, and backup_stale, 0055).
+// host_resource, 0033, metrics_retention, 0039, backup_stale, 0055, and restore_test, 0056).
 func assertNewestProblemsSchema(t *testing.T, ctx context.Context, d *DB) {
 	t.Helper()
 	var def string
@@ -72,7 +73,7 @@ func assertNewestProblemsSchema(t *testing.T, ctx context.Context, d *DB) {
 		return
 	}
 	if !strings.Contains(def, "'host_file'") || !strings.Contains(def, "'agent_upgrade'") || !strings.Contains(def, "'host_resource'") ||
-		!strings.Contains(def, "'metrics_retention'") || !strings.Contains(def, "'backup_stale'") {
+		!strings.Contains(def, "'metrics_retention'") || !strings.Contains(def, "'backup_stale'") || !strings.Contains(def, "'restore_test'") {
 		t.Errorf("problems_kind_chk is not the newest definition: %s", def)
 	}
 }

@@ -298,7 +298,7 @@ FROM (
     SELECT 'connect', id_hash, project_id, '', 'ghcr.io', created_at, expires_at
     FROM app.registry_connect_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
     UNION ALL
-    SELECT 'database', id_hash, project_id, '', name, created_at, expires_at
+    SELECT CASE kind WHEN 'restore' THEN 'restore' ELSE 'database' END, id_hash, project_id, '', name, created_at, expires_at
     FROM app.database_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
     UNION ALL
     SELECT 'copy', c.id_hash, c.to_project_id, '', f.name || '.' || c.from_set, c.created_at, c.expires_at

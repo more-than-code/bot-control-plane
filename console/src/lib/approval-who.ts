@@ -82,6 +82,11 @@ export function databaseWho(me: Me, request: { project_id: string; project_name:
 	return forProject(me, request, t(request.host_name ? 'who_database' : 'who_database_nohost', values));
 }
 
+/** The database a restore replaces (api-v1 v1.92). */
+export function restoreWho(me: Me, request: { project_id: string; project_name: string; name: string }): Who {
+	return forProject(me, request, t('who_restore', { name: request.name, project: request.project_name }));
+}
+
 export function fileWho(me: Me, request: { project_id: string; project_name: string }): Who {
 	return forProject(me, request, t('who_file', { project: request.project_name }));
 }

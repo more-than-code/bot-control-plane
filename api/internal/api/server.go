@@ -349,6 +349,8 @@ func contractRoutes() []route {
 		{"DELETE /v1/projects/{id}/databases/{name}", false, (*Server).handleDatabaseDelete, delegatedDeny},
 		{"GET /v1/projects/{id}/databases/{name}/runs", false, (*Server).handleDatabaseRuns, delegatedAllow},
 		{"POST /v1/projects/{id}/databases/{name}/backup", false, (*Server).handleDatabaseBackup, delegatedAllow},
+		// api-v1 v1.92: a restore test changes no data. A restore is a database request.
+		{"POST /v1/projects/{id}/databases/{name}/test", false, (*Server).handleDatabaseTest, delegatedAllow},
 		{"POST /v1/projects/{id}/database-requests", false, (*Server).handleDatabaseRequestCreate, delegatedAllow},
 		{"GET /v1/database-requests/{request_id}", false, (*Server).handleDatabaseRequestGet, delegatedAllow},
 		{"GET /v1/database-requests/{request_id}/page", false, (*Server).handleDatabaseRequestPage, delegatedDenyRead},
