@@ -99,7 +99,7 @@ func TestImage(t *testing.T) {
 		w.env[EnvDatabaseURL], w.env[EnvSchemas], w.env[EnvTimeoutSec] = url(major), string(names), "600"
 		w.env[EnvMarks] = MarksTake
 		backup := run(t, "96m")
-		w.env = map[string]string{EnvMode: ModeCheck, EnvDatabaseURL: url(major), EnvSchemas: string(names), EnvTimeoutSec: "600", EnvMarks: backup.Marks}
+		w.env = map[string]string{EnvMode: ModeCheck, EnvDatabaseURL: url(major), EnvSchemas: string(names), EnvTimeoutSec: "600", EnvMarks: backup.Marks, EnvRecipients: w.env[EnvRecipients]}
 		run(t, "96m")
 		w.reading(ModeTest, "d", backup, w.project)
 		run(t, "160m")
