@@ -514,14 +514,15 @@ func presentDatabaseRequest(payload json.RawMessage) *mcp.CallToolResult {
 		Name      string            `json:"name"`
 		Settings  *databaseSettings `json:"settings,omitempty"`
 		Restore   *databaseRestore  `json:"restore,omitempty"`
+		Move      *databaseMove     `json:"move,omitempty"`
 		CreatedAt string            `json:"created_at"`
 		ExpiresAt string            `json:"expires_at"`
 		DoneAt    *string           `json:"done_at"`
 	}
 	if json.Unmarshal(payload, &body) != nil || !copyStates[body.State] || !uuidPattern.MatchString(body.ProjectID) ||
-		!databaseNamePattern.MatchString(body.Name) || (body.Kind != "setup" && body.Kind != "restore") ||
-		(body.Kind == "setup") != (body.Settings != nil) || (body.Kind == "restore") != (body.Restore != nil) ||
-		body.Settings != nil && !body.Settings.clean() || body.Restore != nil && !body.Restore.clean() {
+		!databaseNamePattern.MatchString(body.Name) || (body.Kind != "setup" && body.Kind != "restore" && body.Kind != "move") ||
+		(body.Kind == "setup") != (body.Settings != nil) || (body.Kind == "restore") != (body.Restore != nil) || (body.Kind == "move") != (body.Move != nil) ||
+		body.Settings != nil && !body.Settings.clean() || body.Restore != nil && !body.Restore.clean() || body.Move != nil && !body.Move.clean() {
 		return toolError("error", errStatusShape.Error())
 	}
 	body.RequestID, body.CreatedAt, body.ExpiresAt = publicString(body.RequestID), publicString(body.CreatedAt), publicString(body.ExpiresAt)
@@ -534,13 +535,18 @@ func presentDatabaseRequest(payload json.RawMessage) *mcp.CallToolResult {
 		return toolError("error", "internal error")
 	}
 	what, tool := "back up", "request_database_setup"
-	if body.Restore != nil {
+	switch {
+	case body.Restore != nil:
 		what, tool = "restore", "request_restore"
+	case body.Move != nil:
+		what, tool = "move "+summaryField(body.Move.From)+" ("+body.Move.Mode+") to", "request_database_move"
 	}
 	text := fmt.Sprintf("Request to %s database %s: %s.", what, body.Name, body.State)
 	switch {
 	case body.State == "approved" && body.Restore != nil:
 		text += body.Restore.text()
+	case body.State == "approved" && body.Move != nil:
+		text += body.Move.text()
 	case body.State == "approved":
 		text += " The settings are saved; list_databases shows the first backup, and run_database_backup starts one now."
 	case body.State == "declined":
