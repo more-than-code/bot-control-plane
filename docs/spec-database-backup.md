@@ -58,7 +58,7 @@ One row per database, on the project's new **Databases** page.
 
 The URL's user needs to read every table in those schemas; for a restore it must own everything in them. Deploybot creates no database and no user: that is DD `d4zg`, and a move needs the target database to exist already.
 
-**Limits of this version:** Postgres 17 and 18; one encrypted backup file up to 5 GB (the S3 limit for a single upload); no volumes or other files; no point-in-time recovery. A schema holding a TimescaleDB hypertable is refused with a clear message.
+**Limits of this version:** Postgres 17 and 18; one encrypted backup file up to 5 GB (the S3 limit for a single upload); no volumes or other files; no point-in-time recovery. A schema holding a TimescaleDB hypertable is refused with a clear message. Postgres large objects belong to no schema and are left out; a run reports how many the database holds, and the page shows it as "not backed up".
 
 **Changing settings never strands or thins out old copies.** Shortening `keep` needs a passkey. After `url_ref` or `schemas` changes, or while the newest restore test has failed, nothing old is deleted until a test passes (or for 30 days when tests are off).
 

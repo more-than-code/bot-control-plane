@@ -61,7 +61,7 @@ The release workflow (`.github/workflows/release.yml`) builds the server image f
 
 `ghcr.io/more-than-code/deploybot-backup` (`build/docker/backup.Dockerfile`) is a separate image with a workflow of its own, `.github/workflows/backup-image.yml`. It holds one Go program (`cmd/deploybot-backup`, package `backup`) and the Postgres 17 and 18 programs from the official Debian images, pinned by digest, and runs as `postgres`, not root. What it does: `docs/spec-database-backup.md`.
 
-The workflow runs when a change to the image's files is merged into `dev`. It builds the image, checks it with `scripts/check-backup-image.sh` (a real backup of a Postgres 17 and 18 within 96 MB), pushes it for `linux/amd64` and `linux/arm64` under the commit's hash and prints the digest. Nothing uses that image until its digest is committed to the server code, so that is a second pull request. A new Postgres minor version means new base digests in the Dockerfile, then the same two steps.
+The workflow runs when a change to the image's files is merged into `dev`. It builds the image, checks it with `scripts/check-backup-image.sh` (a real backup of a Postgres 17 and 18 within 96 MB), pushes it for `linux/amd64` and `linux/arm64` under the commit's hash and prints the digest. Nothing uses that image until its digest is committed to the server code, so that is a second pull request. A new Postgres minor version means new base digests in the Dockerfile, then the same two steps. An update of `age` or `pgx` in `go.mod` does not start the workflow: run it by hand after such a merge.
 
 The first push creates the package as private. Joe makes it public once in its GitHub settings, because hosts pull it without a login.
 

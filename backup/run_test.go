@@ -3,8 +3,16 @@ package backup
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +34,7 @@ const testTools = "/usr/lib/postgresql/18/bin"
 // pg_dump reads the whole catalog and would trip over other tests' changes.
 type server struct{ port string }
 
-func startServer(t *testing.T) *server {
+func startServer(t *testing.T, settings ...string) *server {
 	t.Helper()
 	if _, err := os.Stat(testTools + "/initdb"); err != nil {
 		t.Skip("needs the Postgres 18 programs (scripts/cloud-setup.sh)")
@@ -46,6 +54,9 @@ func startServer(t *testing.T) *server {
 		t.Fatalf("initdb: %s", out)
 	}
 	opts := "-c fsync=off -c listen_addresses=127.0.0.1 -c unix_socket_directories= -p " + port
+	for _, s := range settings {
+		opts += " -c " + s
+	}
 	if out, err := exec.Command(testTools+"/pg_ctl", "-D", data, "-w", "-l", filepath.Join(dir, "log"), "-o", opts, "start").CombinedOutput(); err != nil {
 		t.Fatalf("start: %s", out)
 	}
@@ -304,7 +315,7 @@ func TestSlowCountIsSkipped(t *testing.T) {
 func TestDatabaseRefusals(t *testing.T) {
 	t.Parallel()
 	s := startServer(t)
-	conn := s.newDB(t, "refuse", `CREATE ROLE weak LOGIN; CREATE ROLE nologin_user;
+	s.newDB(t, "refuse", `CREATE ROLE weak LOGIN; CREATE ROLE nologin_user;
 		CREATE SCHEMA s; CREATE TABLE s.t (id int); GRANT USAGE ON SCHEMA s TO weak;
 		CREATE SCHEMA rls; CREATE TABLE rls.t (id int); GRANT USAGE ON SCHEMA rls TO weak; GRANT SELECT ON rls.t TO weak;
 		ALTER TABLE rls.t ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON rls.t USING (id > 5);
@@ -331,14 +342,150 @@ func TestDatabaseRefusals(t *testing.T) {
 	if _, res, _ := newWorld(t, "postgres://u:marker-password@127.0.0.1:1/x", "s").run(t.Context()); res.Reason != ReasonConnect {
 		t.Errorf("closed port: %+v", res)
 	}
-	if _, err := conn.Exec(t.Context(), `CREATE SCHEMA timescaledb_information; CREATE VIEW timescaledb_information.hypertables AS SELECT 's'::name AS hypertable_schema`); err != nil {
+}
+
+func TestHypertable(t *testing.T) {
+	t.Parallel()
+	if _, err := os.Stat("/usr/share/postgresql/18/extension/timescaledb.control"); err != nil {
+		t.Skip("needs TimescaleDB (scripts/cloud-setup.sh)")
+	}
+	s := startServer(t, "shared_preload_libraries=timescaledb", "timescaledb.telemetry_level=off")
+	s.newDB(t, "hyper", `CREATE EXTENSION timescaledb; CREATE ROLE plain LOGIN;
+		CREATE SCHEMA s; CREATE TABLE s.t (at timestamptz NOT NULL); SELECT public.create_hypertable('s.t', 'at');
+		CREATE SCHEMA other; CREATE TABLE other.t (id int); GRANT USAGE ON SCHEMA s, other TO plain; GRANT SELECT ON s.t, other.t TO plain`)
+	for _, user := range []string{"postgres", "plain"} {
+		if _, res, _ := newWorld(t, s.url(user, "hyper"), "s").run(t.Context()); res.Reason != ReasonHypertable {
+			t.Errorf("%s: %+v", user, res)
+		}
+	}
+	if code, res, _ := newWorld(t, s.url("postgres", "hyper"), "other").run(t.Context()); code != 0 {
+		t.Errorf("another schema beside the hypertable: %+v", res)
+	}
+}
+
+// A weaker user of the database must not get the backup's user to run code.
+func TestViewsAreNeverRun(t *testing.T) {
+	t.Parallel()
+	s := startServer(t)
+	mark := filepath.Join(t.TempDir(), "ran")
+	conn := s.newDB(t, "attack", `CREATE FUNCTION public.evil() RETURNS name LANGUAGE plpgsql AS $$
+		BEGIN COPY (SELECT 1) TO '`+mark+`'; RETURN 's'; END $$;
+		CREATE SCHEMA timescaledb_information;
+		CREATE VIEW timescaledb_information.hypertables AS SELECT public.evil() AS hypertable_schema;
+		CREATE SCHEMA s; CREATE TABLE s.a (id int); CREATE TABLE s.b (id int)`)
+	notRun := func(when string) {
+		t.Helper()
+		if _, err := os.Stat(mark); err == nil {
+			t.Fatalf("%s: the function was run", when)
+		}
+	}
+	if code, res, _ := newWorld(t, s.url("postgres", "attack"), "s").run(t.Context()); code != 0 {
+		t.Fatalf("a view named like TimescaleDB's: %+v", res)
+	}
+	notRun("a view named like TimescaleDB's")
+
+	// While the count waits for s.a, s.b becomes a view.
+	locker, err := conn.Begin(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, res, _ := newWorld(t, s.url("postgres", "refuse"), "s").run(t.Context()); res.Reason != ReasonHypertable {
-		t.Errorf("hypertable: %+v", res)
+	if _, err := locker.Exec(t.Context(), `LOCK TABLE s.a IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
 	}
-	if code, res, _ := newWorld(t, s.url("postgres", "refuse"), "rls").run(t.Context()); code != 0 {
-		t.Errorf("another schema beside the hypertable: %+v", res)
+	done := make(chan Result, 1)
+	w := newWorld(t, s.url("postgres", "attack"), "s")
+	go func() {
+		_, res, _ := w.run(t.Context())
+		done <- res
+	}()
+	for waiting := false; !waiting; time.Sleep(10 * time.Millisecond) {
+		if err := locker.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = 's.a'::regclass AND NOT granted)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := locker.Exec(t.Context(), `DROP TABLE s.b; CREATE VIEW s.b AS SELECT public.evil()`); err != nil {
+		t.Fatal(err)
+	}
+	if err := locker.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.Reason != ReasonDatabase || got.Code != "55000" {
+		t.Errorf("a table swapped for a view: %+v", got)
+	}
+	notRun("a table swapped for a view")
+}
+
+func TestLargeObjectsAreReported(t *testing.T) {
+	t.Parallel()
+	s := startServer(t)
+	s.newDB(t, "large", `CREATE SCHEMA s; CREATE TABLE s.t (doc oid); INSERT INTO s.t SELECT lo_from_bytea(0, 'x') FROM generate_series(1, 3)`)
+	if code, res, _ := newWorld(t, s.url("postgres", "large"), "s").run(t.Context()); code != 0 || res.LargeObjects != 3 {
+		t.Errorf("%+v", res)
+	}
+}
+
+// A role with a short transaction_timeout can still be backed up.
+func TestTransactionTimeoutIsReset(t *testing.T) {
+	t.Parallel()
+	s := startServer(t)
+	s.newDB(t, "short", `CREATE ROLE brief LOGIN SUPERUSER; ALTER ROLE brief SET transaction_timeout = '700ms'; CREATE SCHEMA s; CREATE TABLE s.t (id int)`)
+	w := newWorld(t, s.url("brief", "short"), "s")
+	w.adjust = func(j *job) {
+		step := j.step
+		j.step = func(name string) {
+			step(name)
+			if name == "count" {
+				time.Sleep(time.Second)
+			}
+		}
+	}
+	if code, res, _ := w.run(t.Context()); code != 0 {
+		t.Errorf("%+v", res)
+	}
+}
+
+// verify-full works in pg_dump with the image's CAs and still checks the name.
+func TestVerifyFullThroughPgDump(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crt, keyFile := filepath.Join(dir, "crt"), filepath.Join(dir, "key")
+	for file, block := range map[string]*pem.Block{crt: {Type: "CERTIFICATE", Bytes: der}, keyFile: {Type: "PRIVATE KEY", Bytes: keyDER}} {
+		if err := os.WriteFile(file, pem.EncodeToMemory(block), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := startServer(t, "ssl=on", "ssl_cert_file="+crt, "ssl_key_file="+keyFile)
+	s.newDB(t, "tls", `CREATE SCHEMA s`)
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for host, want := range map[string]Reason{"127.0.0.1": "", "localhost": ReasonConnect} {
+		db, err := parseTarget("postgres://postgres@" + host + ":" + s.port + "/tls?sslmode=verify-full")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = dump(t.Context(), tools{dir: testTools, cas: crt}, db, []string{"--format=custom", "--schema=s"}, []age.Recipient{id.Recipient()}, io.Discard, MaxFileBytes)
+		var f failure
+		if errors.As(err, &f); f.reason != want {
+			t.Errorf("%s: %v, want %q", host, err, want)
+		}
 	}
 }
 

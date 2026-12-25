@@ -93,6 +93,9 @@ type Result struct {
 	// first OtherNames of OtherTotal.
 	Other      []string `json:"other,omitempty"`
 	OtherTotal int      `json:"other_total,omitempty"`
+	// LargeObjects is how many large objects the database holds. None is in
+	// the backup.
+	LargeObjects int `json:"large_objects,omitempty"`
 }
 
 const (
@@ -136,7 +139,7 @@ func ParseResult(lines []string) (Result, error) {
 }
 
 func (r Result) valid() bool {
-	if r.V != resultVersion || r.Tables < 0 || r.Rows < 0 || r.Skipped < 0 || r.OtherTotal < len(r.Other) || len(r.Other) > otherNames {
+	if r.V != resultVersion || r.Tables < 0 || r.Rows < 0 || r.Skipped < 0 || r.LargeObjects < 0 || r.OtherTotal < len(r.Other) || len(r.Other) > otherNames {
 		return false
 	}
 	if !r.OK {

@@ -17,7 +17,12 @@ import (
 )
 
 // tools are the Postgres programs of one major version.
-type tools struct{ dir string }
+type tools struct {
+	dir string
+	cas string // the CA file PGSSLROOTCERT=system reads
+}
+
+const systemCAs = "/etc/ssl/certs/ca-certificates.crt"
 
 func (t tools) dumpArgs(snapshotID string, schemas []string) []string {
 	args := []string{"--format=custom", "--no-owner", "--no-password", "--lock-wait-timeout=60s", "--strict-names", "--snapshot=" + snapshotID}
@@ -68,7 +73,7 @@ func dump(ctx context.Context, t tools, db target, args []string, to []age.Recip
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	base := []string{"PATH=/usr/bin:/bin", "LC_ALL=C", "HOME=/nonexistent", "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"}
+	base := []string{"PATH=/usr/bin:/bin", "LC_ALL=C", "HOME=/nonexistent", "SSL_CERT_FILE=" + t.cas}
 	var dumpSays, checkSays tail
 	pgDump := exec.CommandContext(ctx, t.dir+"/pg_dump", args...)
 	pgDump.Env = append(base[:len(base):len(base)], db.env...)

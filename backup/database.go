@@ -37,7 +37,6 @@ var fileSettings = []string{"sslcert", "sslkey", "sslcrl", "sslcrldir", "passfil
 // Prisma's schema or pgbouncer) are dropped.
 var passedSettings = map[string]string{
 	"sslmode":         "PGSSLMODE",
-	"sslrootcert":     "PGSSLROOTCERT",
 	"connect_timeout": "PGCONNECT_TIMEOUT",
 	"options":         "PGOPTIONS",
 }
@@ -64,8 +63,18 @@ func parseTarget(raw string) (target, error) {
 			return target{}, bad
 		}
 	}
-	if root := in.Get("sslrootcert"); root != "" && root != "system" {
+	// The programs trust the image's CAs only when told to, and libpq allows
+	// that only with verify-full. pgx uses them by itself.
+	mode, root := in.Get("sslmode"), in.Get("sslrootcert")
+	if mode == "" && root == "system" {
+		mode = "verify-full"
+		in.Set("sslmode", mode)
+	}
+	if mode == "verify-ca" || root != "" && (root != "system" || mode != "verify-full") {
 		return target{}, bad
+	}
+	if mode == "verify-full" {
+		env = append(env, "PGSSLROOTCERT=system")
 	}
 	for name, envName := range passedSettings {
 		if v := in.Get(name); v != "" {
@@ -165,6 +174,19 @@ func (s *snapshot) server(ctx context.Context) (int, error) {
 	return n, nil
 }
 
+// harden sets what only the supported versions have; the caller has checked
+// the version. Without the first setting, the owner of a table could swap it
+// for a view between listing and counting, and the count would run the view's
+// functions as the backup's user. pg_dump protects itself the same way.
+func (s *snapshot) harden(ctx context.Context) error {
+	_, err := s.tx.Exec(ctx, `SELECT set_config('restrict_nonsystem_relation_kind', 'view, foreign-table', false),
+		set_config('transaction_timeout', '0', false)`)
+	if err != nil {
+		return dbFailure(err)
+	}
+	return nil
+}
+
 // checkSchemas refuses a missing schema and one that holds a hypertable.
 func (s *snapshot) checkSchemas(ctx context.Context, schemas []string) error {
 	var have int
@@ -174,15 +196,16 @@ func (s *snapshot) checkSchemas(ctx context.Context, schemas []string) error {
 	if have != len(schemas) {
 		return failure{reason: ReasonSchemaMissing}
 	}
-	var timescale bool
-	if err := s.tx.QueryRow(ctx, `SELECT to_regclass('timescaledb_information.hypertables') IS NOT NULL`).Scan(&timescale); err != nil {
+	// The extension, not a schema of that name: anyone may create one. Its
+	// own table, not its view: harden refuses every view.
+	var timescale, hyper bool
+	if err := s.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'timescaledb')`).Scan(&timescale); err != nil {
 		return dbFailure(err)
 	}
 	if !timescale {
 		return nil
 	}
-	var hyper bool
-	if err := s.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM timescaledb_information.hypertables WHERE hypertable_schema = ANY($1))`, schemas).Scan(&hyper); err != nil {
+	if err := s.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM _timescaledb_catalog.hypertable WHERE schema_name = ANY($1))`, schemas).Scan(&hyper); err != nil {
 		return dbFailure(err)
 	}
 	if hyper {
@@ -247,6 +270,16 @@ func (s *snapshot) otherSchemas(ctx context.Context, schemas []string) ([]string
 	names, err := s.names(ctx, `SELECT DISTINCT n.nspname `+ownTables+`
   AND n.nspname <> ALL($1) AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\_%' ORDER BY 1`, schemas)
 	return names, err
+}
+
+// largeObjects counts the database's large objects. They belong to no schema,
+// so a dump of schemas leaves them out.
+func (s *snapshot) largeObjects(ctx context.Context) (int, error) {
+	var n int
+	if err := s.tx.QueryRow(ctx, `SELECT count(*) FROM pg_largeobject_metadata`).Scan(&n); err != nil {
+		return 0, dbFailure(err)
+	}
+	return n, nil
 }
 
 // extensions lists what is installed and what these schemas depend on.

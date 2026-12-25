@@ -2,6 +2,7 @@ package backup
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,7 @@ func TestParseJobRefuses(t *testing.T) {
 		"system schema":      {EnvSchemas, `["pg_catalog"]`, ReasonConfig},
 		"same schema twice":  {EnvSchemas, `["a","a"]`, ReasonConfig},
 		"one key":            {EnvRecipients, oneKey, ReasonConfig},
+		"the same key twice": {EnvRecipients, "[" + oneKey[1:len(oneKey)-1] + "," + oneKey[1:], ReasonConfig},
 		"not a key":          {EnvRecipients, `["age1x","age1y"]`, ReasonConfig},
 		"plain http":         {EnvDumpLink, "http://s3/x?sig=1", ReasonConfig},
 		"unsigned":           {EnvDumpLink, "https://s3/x", ReasonConfig},
@@ -56,6 +58,29 @@ func TestParseTargetKeepsWhatLibpqNeeds(t *testing.T) {
 	}
 	if strings.Contains(db.url, "pgbouncer") || strings.Contains(db.url, "schema") {
 		t.Fatal("another tool's setting is passed on")
+	}
+}
+
+func TestParseTargetTLS(t *testing.T) {
+	for query, want := range map[string]string{
+		"sslmode=verify-full":                    "PGSSLMODE=verify-full PGSSLROOTCERT=system",
+		"sslmode=verify-full&sslrootcert=system": "PGSSLMODE=verify-full PGSSLROOTCERT=system",
+		"sslrootcert=system":                     "PGSSLMODE=verify-full PGSSLROOTCERT=system",
+		"sslmode=verify-ca":                      "",
+		"sslmode=require&sslrootcert=system":     "",
+		"sslmode=verify-full&sslrootcert=/ca":    "",
+	} {
+		db, err := parseTarget("postgres://u:p@h/d?" + query)
+		var got []string
+		for _, kv := range db.env {
+			if strings.HasPrefix(kv, "PGSSL") {
+				got = append(got, kv)
+			}
+		}
+		slices.Sort(got)
+		if strings.Join(got, " ") != want || (err == nil) != (want != "") {
+			t.Errorf("%s: %q, %v", query, got, err)
+		}
 	}
 }
 

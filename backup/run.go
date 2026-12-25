@@ -89,9 +89,9 @@ func parseJob(getenv func(string) string) (job, error) {
 	if json.Unmarshal([]byte(getenv(EnvRecipients)), &keys) != nil || len(keys) < 2 {
 		return job{}, bad // the project's key and the recovery key
 	}
-	for _, k := range keys {
+	for i, k := range keys {
 		r, err := age.ParseX25519Recipient(k)
-		if err != nil {
+		if err != nil || slices.Contains(keys[:i], k) {
 			return job{}, bad
 		}
 		j.recipients = append(j.recipients, r)
@@ -144,6 +144,9 @@ func (j job) backup(ctx context.Context) (Result, error) {
 	if !slices.Contains(majors, server/10000) {
 		return Result{}, failure{reason: ReasonVersion, code: strconv.Itoa(server / 10000)}
 	}
+	if err := snap.harden(ctx); err != nil {
+		return Result{}, err
+	}
 	if err := snap.checkSchemas(ctx, j.schemas); err != nil {
 		return Result{}, err
 	}
@@ -163,6 +166,10 @@ func (j job) backup(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	large, err := snap.largeObjects(ctx)
+	if err != nil {
+		return Result{}, err
+	}
 
 	j.step("dump")
 	file, err := workFile()
@@ -170,7 +177,7 @@ func (j job) backup(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	defer file.Close()
-	t := tools{dir: j.toolsDir(server / 10000)}
+	t := tools{dir: j.toolsDir(server / 10000), cas: systemCAs}
 	if m.Dump, err = dump(ctx, t, j.db, t.dumpArgs(snap.id, j.schemas), j.recipients, file, j.maxBytes); err != nil {
 		return Result{}, err
 	}
@@ -192,7 +199,7 @@ func (j job) backup(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 
-	res := Result{Dump: &m.Dump, Manifest: &manifest, Server: server, Tables: len(m.Tables), OtherTotal: len(other), Other: other[:min(len(other), otherNames)]}
+	res := Result{Dump: &m.Dump, Manifest: &manifest, Server: server, Tables: len(m.Tables), LargeObjects: large, OtherTotal: len(other), Other: other[:min(len(other), otherNames)]}
 	for _, t := range m.Tables {
 		if t.Rows == nil {
 			res.Skipped++
