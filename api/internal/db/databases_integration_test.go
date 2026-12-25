@@ -18,11 +18,12 @@ import (
 )
 
 // Database backups (api-v1 v1.91, migration 0055), their tests and restores
-// (api-v1 v1.92, migration 0056).
+// (api-v1 v1.92, migration 0056), and moves (api-v1 v1.93, migration 0057).
 
 const (
 	backupMigration  = "0055_database_backups.sql"
 	restoreMigration = "0056_database_restores.sql"
+	moveMigration    = "0057_database_moves.sql"
 )
 
 var testRecipient = "age1" + strings.Repeat("q", 58)
@@ -50,7 +51,16 @@ OR (table_name = 'database_runs' AND column_name IN ('step', 'source_run_id', 's
 	return n
 }
 
-// TestDatabaseBackupsMigration runs 0055 and 0056 up, down, and up again on a
+func moveTables(t *testing.T, d *DB, ctx context.Context) int {
+	t.Helper()
+	var n int
+	if err := d.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app' AND table_name = 'database_moves'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestDatabaseBackupsMigration runs 0055 to 0057 up, down, and up again on a
 // test database.
 func TestDatabaseBackupsMigration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -64,16 +74,18 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 			t.Errorf("restore migrate: %v", err)
 		}
 	}
-	restore := func(ctx context.Context) { forget(ctx, backupMigration, restoreMigration) }
+	restore := func(ctx context.Context) { forget(ctx, backupMigration, restoreMigration, moveMigration) }
 	t.Cleanup(func() {
-		// Put 0055 and 0056 back when a failed run left them rolled back.
+		// Put 0055 to 0057 back when a failed run left them rolled back.
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		switch {
 		case backupTables(t, d, ctx) == 0:
 			restore(ctx)
 		case restoreColumns(t, d, ctx) == 0:
-			forget(ctx, restoreMigration)
+			forget(ctx, restoreMigration, moveMigration)
+		case moveTables(t, d, ctx) == 0:
+			forget(ctx, moveMigration)
 		}
 	})
 	assertUp := func() {
@@ -92,6 +104,10 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 		if n := restoreColumns(t, d, ctx); n != 7 {
 			t.Fatalf("%d columns of 0056", n)
 		}
+		if n := moveTables(t, d, ctx); n != 1 {
+			t.Fatal("no table of 0057")
+		}
+		assertTablePrivs(t, d, ctx, "database_moves", true, true, false, true, []string{"source_marks", "target_marks", "state", "reason", "finished_at"})
 		var rows int
 		if err := d.pool.QueryRow(ctx, `SELECT count(*) FROM app.instance`).Scan(&rows); err != nil || rows != 1 {
 			t.Fatalf("instance rows %d %v", rows, err)
@@ -99,7 +115,7 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 	}
 	assertUp()
 
-	for _, name := range []string{backupMigration, restoreMigration} {
+	for _, name := range []string{backupMigration, restoreMigration, moveMigration} {
 		body, err := migrations.FS.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -132,18 +148,37 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	// 0056 alone, with rows that 0055 does not know, then both.
+	// 0057 alone, with rows that 0056 does not know, then 0056 and 0057 with
+	// rows that 0055 does not know, then all.
 	w := newBackupWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
 	db, source := w.tested()
+	target, _, err := d.PutDatabase(ctx, w.database("target", w.at))
+	w.must(err)
+	hash, move, backup := w.move(db, target, store.MoveFinal, w.at)
+	w.must(d.ApproveMoveRequest(ctx, hash, w.user, move, backup))
+	w.must(d.FinishRun(ctx, backup.ID, store.RunFinish{Reason: "waited"}, w.at))
+	w.must(d.QueueRun(ctx, w.checkRun(move, w.at)))
+	down("0057_database_moves.down.sql")
+	if moveTables(t, d, ctx) != 0 {
+		t.Fatal("0057 after down")
+	}
+	forget(ctx, moveMigration)
+	assertUp()
+	w.must(d.PruneDatabases(ctx, w.at))
+	if runs, err := d.ListRuns(ctx, db, store.RunCheck, 10); err != nil || len(runs) != 0 {
+		t.Fatalf("checks after down %v %v", runs, err)
+	}
+	down("0057_database_moves.down.sql")
 	down("0056_database_restores.down.sql")
 	if n := restoreColumns(t, d, ctx); n != 0 {
 		t.Fatalf("%d columns after down", n)
 	}
-	forget(ctx, restoreMigration)
+	forget(ctx, restoreMigration, moveMigration)
 	assertUp()
-	if runs, err := d.ListRuns(ctx, db, "", 10); err != nil || !slices.Equal(runIDs(runs), []uuid.UUID{source}) {
+	if runs, err := d.ListRuns(ctx, db, "", 10); err != nil || !slices.Contains(runIDs(runs), source) || slices.ContainsFunc(runs, func(r store.DatabaseRun) bool { return r.Kind != store.RunBackup }) {
 		t.Fatalf("runs after down %v %v", runs, err)
 	}
+	down("0057_database_moves.down.sql")
 	down("0056_database_restores.down.sql")
 	down("0055_database_backups.down.sql")
 	if n := backupTables(t, d, ctx); n != 0 {
@@ -231,6 +266,166 @@ func (w backupWorld) tested() (db, source uuid.UUID) {
 	w.start(test.ID, s.ID, w.at)
 	w.must(w.st.FinishRun(w.ctx, test.ID, store.RunFinish{}, w.at.Add(time.Second)))
 	return v.ID, source
+}
+
+// move is a request to move database from into target, and what approving it starts.
+func (w backupWorld) move(from uuid.UUID, target store.Database, mode string, at time.Time) (hash []byte, move store.DatabaseMove, backup store.DatabaseRun) {
+	w.t.Helper()
+	_, hash, _ = secret.NewToken()
+	w.must(w.st.CreateDatabaseRequest(w.ctx, hash, store.DatabaseRequest{
+		RequestMeta: store.RequestMeta{UserID: w.user, ProjectID: target.ProjectID, CreatedAt: at, ExpiresAt: at.Add(store.DatabaseRequestTTL)},
+		Kind:        store.DatabaseRequestMove, Name: target.Name, Move: &store.DatabaseMoveAsk{SourceID: from, Mode: mode, Services: []string{"web"}}}))
+	move = store.DatabaseMove{ID: uuid.New(), SourceID: from, TargetID: target.ID, Mode: mode, BackupRunID: uuid.New(), RestoreRunID: uuid.New(), CheckRunID: uuid.New(),
+		CreatedAt: at, RequestedBy: &w.user, Via: "session"}
+	backup = store.DatabaseRun{ID: move.BackupRunID, DatabaseID: from, Kind: store.RunBackup, Trigger: store.RunByPerson, HostID: w.host, CreatedAt: at, RequestedBy: &w.user, Via: "session",
+		Held: []store.HeldService{{EntryID: uuid.New(), Name: "web", HostID: w.host, HostName: "h"}}, Holding: true}
+	return hash, move, backup
+}
+
+func (w backupWorld) checkRun(move store.DatabaseMove, at time.Time) store.DatabaseRun {
+	return store.DatabaseRun{ID: move.CheckRunID, DatabaseID: move.SourceID, Kind: store.RunCheck, Trigger: store.RunByPerson, HostID: w.host, CreatedAt: at,
+		RequestedBy: &w.user, Via: "session", SourceRunID: &move.BackupRunID, SourceAt: &at}
+}
+
+// moveScenario is the life of moves between two databases.
+func moveScenario(w backupWorld) {
+	t, st, ctx, at := w.t, w.st, w.ctx, w.at
+	is := func(what string, err, want error) {
+		t.Helper()
+		if !errors.Is(err, want) {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	db, _ := w.tested()
+	target, _, err := st.PutDatabase(ctx, w.database("target", at))
+	w.must(err)
+	marks := func(want string) {
+		t.Helper()
+		if got, err := st.MoveMarks(ctx, db, target.ID); err != nil || got != want {
+			t.Fatalf("marks %q %v, want %q", got, err, want)
+		}
+	}
+	marks("")
+
+	at = at.Add(time.Minute)
+	hash, move, backup := w.move(db, target, store.MoveRehearsal, at)
+	req, err := st.GetDatabaseRequest(ctx, hash)
+	if err != nil || req.Kind != store.DatabaseRequestMove || req.Move == nil || req.Move.SourceID != db || req.Move.Mode != store.MoveRehearsal || !slices.Equal(req.Move.Services, []string{"web"}) {
+		t.Fatalf("request %+v %v", req, err)
+	}
+	if open, err := st.ListOpenRequests(ctx, w.user, at, 60); err != nil || len(open) != 1 || open[0].Type != store.RequestTypeMove || open[0].Subject != "target" {
+		t.Fatalf("open %+v %v", open, err)
+	}
+	final := move
+	final.Mode = store.MoveFinal
+	is("another mode", st.ApproveMoveRequest(ctx, hash, w.user, final, backup), store.ErrInvalid)
+	is("another person", st.ApproveMoveRequest(ctx, hash, uuid.New(), move, backup), store.ErrNotFound)
+	elsewhere := move
+	elsewhere.TargetID = uuid.New()
+	is("no such target", st.ApproveMoveRequest(ctx, hash, w.user, elsewhere, backup), store.ErrNotFound)
+	third, _, err := st.PutDatabase(ctx, w.database("third", at))
+	w.must(err)
+	elsewhere.TargetID = third.ID
+	is("another target", st.ApproveMoveRequest(ctx, hash, w.user, elsewhere, backup), store.ErrInvalid)
+	busy, err := w.queue(target.ID, store.RunByPerson, at)
+	w.must(err)
+	is("a run of the target", st.ApproveMoveRequest(ctx, hash, w.user, move, backup), store.ErrConflict)
+	w.must(st.FinishRun(ctx, busy, store.RunFinish{Reason: "login"}, at))
+	_, err = st.GetMove(ctx, move.ID)
+	is("a refused move", err, store.ErrNotFound)
+
+	w.must(st.ApproveMoveRequest(ctx, hash, w.user, move, backup))
+	if err := st.ApproveMoveRequest(ctx, hash, w.user, move, backup); err == nil {
+		t.Fatal("approved twice")
+	}
+	got, err := st.GetMove(ctx, move.ID)
+	if err != nil || got.State != store.RunRunning || got.SourceID != db || got.TargetID != target.ID || got.Mode != store.MoveRehearsal || got.RequestedBy == nil || got.FinishedAt != nil || !got.Has(backup.ID) || got.Has(uuid.New()) {
+		t.Fatalf("move %+v %v", got, err)
+	}
+	for _, id := range []uuid.UUID{move.BackupRunID, move.RestoreRunID, move.CheckRunID} {
+		if got, err := st.MoveOfRun(ctx, id); err != nil || got.ID != move.ID {
+			t.Fatalf("move of run %+v %v", got, err)
+		}
+	}
+	_, err = st.MoveOfRun(ctx, busy)
+	is("move of another run", err, store.ErrNotFound)
+	running := func() bool {
+		t.Helper()
+		list, err := st.ListRunningMoves(ctx)
+		w.must(err)
+		return slices.ContainsFunc(list, func(v store.DatabaseMove) bool { return v.ID == move.ID })
+	}
+	if !running() {
+		t.Fatal("not listed")
+	}
+
+	// Nothing else touches either database until the move ends.
+	_, err = w.queue(target.ID, store.RunBySchedule, at)
+	is("a run of the target meanwhile", err, store.ErrConflict)
+	hash2, move2, backup2 := w.move(third.ID, target, store.MoveFinal, at.Add(time.Second))
+	is("a move beside it", st.ApproveMoveRequest(ctx, hash2, w.user, move2, backup2), store.ErrConflict)
+	w.must(st.SetMoveMarks(ctx, move.BackupRunID, "s1"))
+	is("marks of another run", st.SetMoveMarks(ctx, busy, "x"), store.ErrNotFound)
+	w.must(st.FinishRun(ctx, backup.ID, store.RunFinish{Bytes: 1, ManifestBytes: 1}, at))
+	_, err = w.queue(db, store.RunBySchedule, at)
+	is("a run of the source between two of the move", err, store.ErrConflict)
+	restore := store.DatabaseRun{ID: move.RestoreRunID, DatabaseID: target.ID, Kind: store.RunRestore, Trigger: store.RunByPerson, HostID: w.host, CreatedAt: at, RequestedBy: &w.user, Via: "session",
+		SourceRunID: &backup.ID, SourceAt: &at}
+	w.must(st.QueueRun(ctx, restore))
+	w.must(st.SetMoveMarks(ctx, move.RestoreRunID, "t1"))
+	marks("t1")
+	w.must(st.FinishRun(ctx, restore.ID, store.RunFinish{}, at))
+	if got, _ := st.GetMove(ctx, move.ID); got.SourceMarks != "s1" || got.TargetMarks != "t1" {
+		t.Fatalf("marks %+v", got)
+	}
+	w.must(st.FinishMove(ctx, move.ID, "", at))
+	is("end twice", st.FinishMove(ctx, move.ID, "changed", at), store.ErrNotFound)
+	is("marks of an ended move", st.SetMoveMarks(ctx, move.RestoreRunID, "t2"), store.ErrNotFound)
+	if got, _ := st.GetMove(ctx, move.ID); got.State != store.RunSucceeded || got.Reason != "" || got.FinishedAt == nil || running() {
+		t.Fatalf("ended %+v", got)
+	}
+	marks("t1")
+	w.must(st.SetRunHeld(ctx, backup.ID, backup.Held, false))
+
+	// A failed move without marks keeps the ones before it. A good final one
+	// closes the pair.
+	for i, reason := range []string{"in_use", ""} {
+		now := at.Add(time.Duration(i+1) * time.Minute)
+		hash, move, backup := w.move(db, target, store.MoveFinal, now)
+		backup.Held[0].EntryID = uuid.New()
+		w.must(st.ApproveMoveRequest(ctx, hash, w.user, move, backup))
+		cur, err := st.GetBackupStorage(ctx, w.org)
+		w.must(err)
+		w.must(st.FinishRun(ctx, backup.ID, store.RunFinish{Reason: reason}, now))
+		check := w.checkRun(move, now)
+		w.must(st.QueueRun(ctx, check))
+		w.start(check.ID, cur.ID, now)
+		if run, err := st.GetRun(ctx, check.ID); err != nil || run.Stored || !run.Cleanup || run.Kind != store.RunCheck {
+			t.Fatalf("check %+v %v", run, err)
+		}
+		w.must(st.FinishRun(ctx, check.ID, store.RunFinish{}, now))
+		w.must(st.RunCleaned(ctx, check.ID))
+		w.must(st.FinishMove(ctx, move.ID, reason, now))
+		if reason != "" {
+			marks("t1")
+			w.must(st.SetRunHeld(ctx, backup.ID, backup.Held, false))
+			continue
+		}
+		marks("")
+		// It is kept while its backup run holds a service, also when its
+		// target is gone.
+		w.must(st.RemoveDatabase(ctx, w.project, "target", w.user, now))
+		w.must(st.PruneDatabases(ctx, now.Add(time.Hour)))
+		if got, err := st.MoveOfRun(ctx, backup.ID); err != nil || got.State != store.RunSucceeded {
+			t.Fatalf("pruned while it holds a service %v", err)
+		}
+		w.must(st.SetRunHeld(ctx, backup.ID, backup.Held, false))
+		w.must(st.PruneDatabases(ctx, now.Add(time.Hour)))
+		_, err = st.GetMove(ctx, move.ID)
+		is("pruned move", err, store.ErrNotFound)
+		_, err = st.DatabaseByID(ctx, target.ID)
+		is("pruned target", err, store.ErrNotFound)
+	}
 }
 
 // restoreScenario is the life of a restore from its request on.
@@ -628,6 +823,10 @@ func TestParityRestores(t *testing.T) {
 	runParity(t, func(p parity) { restoreScenario(newBackupWorld(p)) })
 }
 
+func TestMovesParity(t *testing.T) {
+	runParity(t, func(p parity) { moveScenario(newBackupWorld(p)) })
+}
+
 // TestParityDatabasesOfDeletedProject: the project's databases are gone, and
 // a file keeps the row.
 func TestParityDatabasesOfDeletedProject(t *testing.T) {
@@ -671,7 +870,7 @@ func TestDatabasesAsAPIRole(t *testing.T) {
 	if err := api.pool.QueryRow(ctx, `SELECT current_user`).Scan(&role); err != nil || role != "deploybot_api" {
 		t.Fatalf("api login is %s %v", role, err)
 	}
-	for _, scenario := range []func(backupWorld){backupScenario, restoreScenario} {
+	for _, scenario := range []func(backupWorld){backupScenario, restoreScenario, moveScenario} {
 		w := newBackupWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
 		w.st = api
 		scenario(w)

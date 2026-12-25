@@ -1,5 +1,5 @@
 /**
- * Databases, their backups, restore tests and restores (api-v1 v1.92, docs/spec-database-backup.md): the shapes the Databases tab, the request
+ * Databases, their backups, restore tests, restores and moves (api-v1 v1.93, docs/spec-database-backup.md): the shapes the Databases tab, the request
  * page and the organization's Backup storage read, checked here. No connection URL, storage secret or private key is
  * ever part of them. Anything unexpected fails closed (null).
  */
@@ -35,10 +35,10 @@ export type Noted = { code: string; msg: string };
 
 export const RUN_STATES = ['queued', 'running', 'succeeded', 'failed'] as const;
 
-export const RUN_KINDS = ['backup', 'test', 'restore'] as const;
-const HELD_STATES = ['waiting', 'stopped', 'started', 'not_started', 'idle'] as const;
+export const RUN_KINDS = ['backup', 'test', 'restore', 'check'] as const;
+const HELD_STATES = ['waiting', 'stopped', 'started', 'not_started', 'left', 'idle'] as const;
 
-/** A service that a restore stops, and where it is now. */
+/** A service that a restore or a move stops, and where it is now; `left` is stopped for good after a move. */
 export type HeldService = { name: string; host_name: string; state: (typeof HELD_STATES)[number] };
 
 export type DatabaseRun = {
@@ -114,12 +114,12 @@ function texts(value: unknown, max: number): string[] | null {
 }
 
 /** An ISO time, null for null, and undefined for anything else. */
-function time(value: unknown): string | null | undefined {
+export function time(value: unknown): string | null | undefined {
 	if (value === null) return null;
 	return typeof value === 'string' && value.length <= 64 && !Number.isNaN(Date.parse(value)) ? value : undefined;
 }
 
-function notedOf(value: unknown): Noted | null {
+export function notedOf(value: unknown): Noted | null {
 	const rec = record(value);
 	const code = rec && boundedText(rec, 'code', 40);
 	const msg = rec && boundedText(rec, 'msg', 300);

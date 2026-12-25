@@ -46,7 +46,7 @@ const (
 	msgDatabaseTest     = "test must be weekly or off"
 	msgKeepStepUp       = "confirm with your passkey to keep backups for a shorter time"
 	msgRemoveStepUp     = "confirm with your passkey to remove a database from backups"
-	msgBackupGoing      = "a backup, test or restore of this database is already waiting or running"
+	msgBackupGoing      = "a backup, test, restore or move of this database is already waiting or running"
 	msgNothingToTest    = "this database has no stored backup yet"
 )
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
 	import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 	import FlaskConical from '@lucide/svelte/icons/flask-conical';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -24,8 +25,9 @@
 	import { actionUrlFrom } from '$lib/url';
 	import DatabaseForm from './DatabaseForm.svelte';
 	import DatabaseHistoryDialog from './DatabaseHistoryDialog.svelte';
+	import DatabaseMoveForm from './DatabaseMoveForm.svelte';
 
-	/** The Databases tab (api-v1 v1.92): what Deploybot backs up in this project, and how the last backup, restore test and restore went. */
+	/** The Databases tab (api-v1 v1.93): what Deploybot backs up in this project, and how the last backup, restore test and restore went. */
 	let {
 		databases,
 		omitted = 0,
@@ -131,6 +133,7 @@
 		{@const good = database.last_good}
 		{@const cardFailure = failure?.databaseName === database.name ? failure.message : null}
 		{@const busy = databaseBusy(database)}
+		{@const others = databases.map((item) => item.name).filter((name) => name !== database.name)}
 		{@const undo = database.last_restore?.stored ? database.last_restore : null}
 		{@const gaps = good ? leftOut(good) : []}
 		<Card.Root data-database={database.name}>
@@ -261,6 +264,27 @@
 								/>
 							{/snippet}
 						</FormDialog>
+						{#if others.length > 0}
+							<FormDialog
+								id="move-database-{database.name}"
+								label={t('move_open')}
+								icon={ArrowRightLeft}
+								title={t('move_open_title', { name: database.name })}
+								description={t('move_open_about')}
+								failed={failure?.databaseMove === database.name}
+							>
+								{#snippet children(settle, cancel)}
+									<DatabaseMoveForm
+										name={database.name}
+										{others}
+										action={actionUrlFrom(page.url, 'moveDatabase')}
+										message={failure?.databaseMove === database.name ? failure.message : null}
+										onSettled={settle}
+										{cancel}
+									/>
+								{/snippet}
+							</FormDialog>
+						{/if}
 						<FormDialog
 							id="remove-database-{database.name}"
 							label={t('db_remove')}

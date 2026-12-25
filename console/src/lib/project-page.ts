@@ -67,7 +67,7 @@ import {
 	saveRegistry,
 	viewProjectFile
 } from '$lib/actions/image-actions';
-import { backupDatabase, databaseRuns, removeDatabase, restoreDatabase, saveDatabase, testDatabase } from '$lib/actions/database-actions';
+import { backupDatabase, databaseRuns, moveDatabase, removeDatabase, restoreDatabase, saveDatabase, testDatabase } from '$lib/actions/database-actions';
 import { parseDatabase, parseItems, type Database } from '$lib/database-shape';
 import { formText } from '$lib/form';
 import { catalogRoutes, catalogRoutesConfirm, catalogRoutesSave } from '$lib/actions/edge-actions';
@@ -600,6 +600,7 @@ export const actions: Record<string, Action> = {
 	backupDatabase,
 	testDatabase,
 	restoreDatabase,
+	moveDatabase,
 	databaseRuns,
 	catalogCreate,
 	catalogUpdate,
