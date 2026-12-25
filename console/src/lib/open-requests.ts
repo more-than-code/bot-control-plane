@@ -1,12 +1,12 @@
 /**
  * The signed-in user's open requests (api-v1 v1.33 item 8, spec-agent-usability-1 F2): value, file, connect,
- * setup (v1.76), copy (v1.90) and database (v1.91) requests an agent asked for and that still wait. The API sends a handle (the stored SHA-256 of the id), never
+ * setup (v1.76), copy (v1.90) database (v1.91) and restore (v1.92) requests an agent asked for and that still wait. The API sends a handle (the stored SHA-256 of the id), never
  * the id, and no reason, value or URL. Each row links to its fill page by `h-<handle>`.
  */
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestHandle, UUID } from '$lib/request-shape';
 
-export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'copy', 'database'] as const;
+export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'copy', 'database', 'restore'] as const;
 export type OpenRequestType = (typeof OPEN_REQUEST_TYPES)[number];
 
 export type OpenRequest = {
@@ -15,7 +15,7 @@ export type OpenRequest = {
 	/** Null for a setup request whose project is not created yet. */
 	project_id: string | null;
 	project_name: string;
-	/** `set.KEY`, the file name, `ghcr.io`, a setup request's host name (empty without a host), a copy's `<source project>.<source set>`, or a database's name. Plain text. */
+	/** `set.KEY`, the file name, `ghcr.io`, a setup request's host name (empty without a host), a copy's `<source project>.<source set>`, or the name of a database. Plain text. */
 	subject: string;
 	expires_at: string;
 	created_at: string;
@@ -30,7 +30,8 @@ const TYPE_LABELS: Record<OpenRequestType, TextKey> = {
 	connect: 'github_connect',
 	setup: 'req_type_setup',
 	copy: 'req_type_copy',
-	database: 'dbreq_type'
+	database: 'dbreq_type',
+	restore: 'restore_title'
 };
 
 export function openRequestTypeLabel(type: OpenRequestType): string {
@@ -39,7 +40,7 @@ export function openRequestTypeLabel(type: OpenRequestType): string {
 
 /** The fill page of a request, by its handle. */
 export function openRequestHref(request: Pick<OpenRequest, 'type' | 'handle'>): string {
-	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', copy: '/copy', database: '/database' }[request.type];
+	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', copy: '/copy', database: '/database', restore: '/restore' }[request.type];
 	return `${base}/h-${request.handle}`;
 }
 

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import DatabaseBackup from '@lucide/svelte/icons/database-backup';
+	import FlaskConical from '@lucide/svelte/icons/flask-conical';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { page } from '$app/state';
@@ -10,20 +12,20 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { EnvSet, Host } from '$lib/api-types';
+	import DatabaseRunState from '$lib/components/DatabaseRunState.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyRemoveForm from '$lib/components/PasskeyRemoveForm.svelte';
-	import { keepText, leftOut, networkText, runGoing, scheduleText, sizeText, type Database, type Noted } from '$lib/database-shape';
+	import { comparedText, databaseBusy, keepText, leftOut, networkText, scheduleText, sizeText, testText, type Database, type Noted } from '$lib/database-shape';
 	import { enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
 	import type { ProjectActionData } from '$lib/project-action';
-	import { toastBackupStarted, toastDatabaseSaved } from '$lib/success-toast';
+	import { toastBackupStarted, toastDatabaseSaved, toastTestStarted } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
 	import DatabaseForm from './DatabaseForm.svelte';
 	import DatabaseHistoryDialog from './DatabaseHistoryDialog.svelte';
-	import DatabaseRunState from './DatabaseRunState.svelte';
 
-	/** The Databases tab (api-v1 v1.91): what Deploybot backs up in this project, and how the last backup went. */
+	/** The Databases tab (api-v1 v1.92): what Deploybot backs up in this project, and how the last backup, restore test and restore went. */
 	let {
 		databases,
 		omitted = 0,
@@ -73,14 +75,14 @@
 
 	let starting = $state<string | null>(null);
 	const start =
-		(name: string): SubmitFunction =>
+		(name: string, started: ((name: string) => void) | null): SubmitFunction =>
 		({ cancel }) => {
 			if (starting != null) return cancel();
 			starting = name;
 			return async ({ result, update }) => {
 				await update();
 				starting = null;
-				if (result.type === 'redirect') toastBackupStarted(name);
+				if (result.type === 'redirect') started?.(name);
 			};
 		};
 </script>
@@ -128,6 +130,8 @@
 	{#each databases as database (database.name)}
 		{@const good = database.last_good}
 		{@const cardFailure = failure?.databaseName === database.name ? failure.message : null}
+		{@const busy = databaseBusy(database)}
+		{@const undo = database.last_restore?.stored ? database.last_restore : null}
 		{@const gaps = good ? leftOut(good) : []}
 		<Card.Root data-database={database.name}>
 			<Card.Header>
@@ -163,6 +167,33 @@
 							<DatabaseRunState run={database.last_run} />
 						</dd>
 					{/if}
+					{#if database.last_restore}
+						<dt class="text-muted-foreground">{t('db_last_restore')}</dt>
+						<dd class="grid min-w-0 justify-items-start gap-1">
+							<LocalTime iso={database.last_restore.created_at} />
+							{#if database.last_restore.source_at}<span class="text-muted-foreground">{t('db_from_backup')} <LocalTime iso={database.last_restore.source_at} /></span>{/if}
+							<DatabaseRunState run={database.last_restore} />
+							{#if undo?.state === 'succeeded' && canAdmin}
+								<form method="POST" action={actionUrlFrom(page.url, 'restoreDatabase')} class="grid justify-items-start gap-1" use:enhance={start(database.name, null)}>
+									<Input type="hidden" name="name" value={database.name} />
+									<Input type="hidden" name="run" value={undo.id} />
+									<Button type="submit" variant="outline" size="sm" disabled={starting != null || busy}>{t('db_undo')}</Button>
+									<span class="text-muted-foreground">{t('db_undo_about')}</span>
+								</form>
+							{/if}
+						</dd>
+					{/if}
+					<dt class="text-muted-foreground">{t('db_last_test')}</dt>
+					<dd class="grid min-w-0 gap-1">
+						{#if database.last_test}
+							<LocalTime iso={database.last_test.created_at} />
+							<DatabaseRunState run={database.last_test} />
+							{#if database.last_test.state === 'succeeded'}<span class="text-muted-foreground">{comparedText(database.last_test)}</span>{/if}
+						{:else}
+							{t('db_never')}
+						{/if}
+						<span class="text-muted-foreground">{testText(database.test)}</span>
+					</dd>
 					<dt class="text-muted-foreground">{t('db_next')}</dt>
 					<dd>{#if database.next_run_at}<LocalTime iso={database.next_run_at} />{:else}{t('db_next_none')}{/if}</dd>
 					<dt class="text-muted-foreground">{t('db_schedule')}</dt>
@@ -180,15 +211,31 @@
 				</dl>
 				<div class="flex flex-wrap items-center gap-2">
 					{#if canAdmin}
-						<form method="POST" action={actionUrlFrom(page.url, 'backupDatabase')} use:enhance={start(database.name)}>
+						<form method="POST" action={actionUrlFrom(page.url, 'backupDatabase')} use:enhance={start(database.name, toastBackupStarted)}>
 							<Input type="hidden" name="name" value={database.name} />
-							<Button type="submit" variant="outline" aria-label={t('db_backup_name', { name: database.name })} disabled={starting != null || runGoing(database.last_run)}>
+							<Button type="submit" variant="outline" aria-label={t('db_backup_name', { name: database.name })} disabled={starting != null || busy}>
 								<DatabaseBackup class="size-4" />
 								{t('db_backup_now')}
 							</Button>
 						</form>
 					{/if}
-					<DatabaseHistoryDialog name={database.name} action={actionUrlFrom(page.url, 'databaseRuns')} />
+					{#if canAdmin && good?.stored}
+						<form method="POST" action={actionUrlFrom(page.url, 'testDatabase')} use:enhance={start(database.name, toastTestStarted)}>
+							<Input type="hidden" name="name" value={database.name} />
+							<Button type="submit" variant="outline" aria-label={t('db_test_name', { name: database.name })} disabled={starting != null || busy}>
+								<FlaskConical class="size-4" />
+								{t('db_test_now')}
+							</Button>
+						</form>
+						<form method="POST" action={actionUrlFrom(page.url, 'restoreDatabase')} use:enhance={start(database.name, null)}>
+							<Input type="hidden" name="name" value={database.name} />
+							<Button type="submit" variant="outline" aria-label={t('db_restore_name', { name: database.name })} disabled={starting != null || busy}>
+								<RotateCcw class="size-4" />
+								{t('db_restore')}
+							</Button>
+						</form>
+					{/if}
+					<DatabaseHistoryDialog name={database.name} action={actionUrlFrom(page.url, 'databaseRuns')} restoreAction={canAdmin ? actionUrlFrom(page.url, 'restoreDatabase') : null} />
 					{#if canAdmin}
 						<FormDialog
 							id="edit-database-{database.name}"

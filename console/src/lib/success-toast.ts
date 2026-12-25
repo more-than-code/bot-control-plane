@@ -20,6 +20,11 @@ export function toastBackupStarted(name: string): void {
 	toast.success(t('db_toast_started', { name }));
 }
 
+/** "Restore test of {name} started." after Test restore. */
+export function toastTestStarted(name: string): void {
+	toast.success(t('db_toast_testing', { name }));
+}
+
 /** After the organization's backup storage passed its check and was saved. */
 export function toastStorageSaved(): void {
 	toast.success(t('bstore_saved'));

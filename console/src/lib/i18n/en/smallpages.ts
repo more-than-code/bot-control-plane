@@ -6,8 +6,8 @@ export default {
 	github_connecting_title: 'Connecting GitHub',
 	github_connecting: 'Connecting GitHub…',
 
-	req_about: 'Values, files, GitHub connections, project setups, copies of env values and database backups an AI agent asked you for. Each link works for 15 minutes; a setup, copy or backup link for 24 hours.',
-	req_empty: 'No open requests. When an AI agent asks you for a value, a file, a GitHub connection, a project setup, a copy of env values or database backups, it shows here until you answer it or it expires.',
+	req_about: 'Values, files, GitHub connections, project setups, copies of env values, database backups and restores an AI agent asked you for. Each link works for 15 minutes; a setup, copy, backup or restore link for 24 hours.',
+	req_empty: 'No open requests. When an AI agent asks you for a value, a file, a GitHub connection, a project setup, a copy of env values, or database backups or a restore, it shows here until you answer it or it expires.',
 	req_none: 'No open requests.',
 	req_subject: 'Subject',
 	req_type_value: 'Env value',

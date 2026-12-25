@@ -3,7 +3,7 @@
  * other settings for one; the person who asked reviews them here. The page data names the secret with the connection
  * URL and never holds its value. Anything unexpected in it fails closed (null).
  */
-import { keepText, networkText, oneOf, parseNotes, parseSettings, record, scheduleText, DATABASE_NAME, type DatabaseSettings, type Noted } from './database-shape';
+import { keepText, networkText, oneOf, parseNotes, parseSettings, record, scheduleText, testText, DATABASE_NAME, type DatabaseSettings, type Noted } from './database-shape';
 import { t, type TextKey } from './i18n';
 import { boundedText, UUID } from './request-shape';
 
@@ -88,7 +88,8 @@ export function settingRows(request: DatabaseRequest): SettingRow[] {
 		['schemas', t('db_schemas'), list(settings.schemas)],
 		['network', t('db_network'), networkText(settings)],
 		['schedule', t('db_schedule'), scheduleText(settings.schedule)],
-		['keep', t('db_keep'), keepText(settings.keep)]
+		['keep', t('db_keep'), keepText(settings.keep)],
+		['test', t('db_test'), testText(settings.test)]
 	];
 	const now = request.current ? rows(request.current, request.current_host_name) : null;
 	return rows(request.settings, request.host_name).map(([key, label, value], index) => {

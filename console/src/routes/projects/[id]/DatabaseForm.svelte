@@ -75,7 +75,8 @@
 		at: saved?.schedule.at || '03:00',
 		day: (saved?.schedule.day || 'sunday') as Weekday,
 		hourly: saved?.keep.hourly_days ?? 2,
-		daily: saved?.keep.daily_days ?? 31
+		daily: saved?.keep.daily_days ?? 31,
+		test: (saved?.test ?? 'weekly') === 'weekly'
 	});
 
 	const hostChoices = $derived([
@@ -238,6 +239,14 @@
 			<Label for="{uid}-daily">{t('db_keep_daily')}</Label>
 			<Input id="{uid}-daily" name="daily_days" type="number" inputmode="numeric" min={1} max={KEEP_DAILY_MAX} bind:value={draft.daily} required />
 		</div>
+	</div>
+	<div class="grid gap-1.5">
+		<Input type="hidden" name="test" value={draft.test ? 'weekly' : 'off'} />
+		<Label class="flex min-h-11 items-center gap-2 font-normal sm:min-h-0">
+			<Checkbox bind:checked={draft.test} aria-describedby="{uid}-test-help" />
+			{t('db_test_weekly')}
+		</Label>
+		<p id="{uid}-test-help" class="text-muted-foreground text-sm">{t('db_test_help')}</p>
 	</div>
 	{#if guarded}
 		<PasskeyNote {step} {busy} asks={t('db_shorter')} needs={t('db_shorter_passkey')} />

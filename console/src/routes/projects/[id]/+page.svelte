@@ -22,7 +22,7 @@
 	import { replaceState } from '$app/navigation';
 	import type { Host } from '$lib/api-types';
 	import { apiCall } from '$lib/api';
-	import { parseDatabase, parseItems, runGoing, type Database } from '$lib/database-shape';
+	import { databaseBusy, parseDatabase, parseItems, type Database } from '$lib/database-shape';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import DatabasesSection from './DatabasesSection.svelte';
 	import MembersSection from './MembersSection.svelte';
@@ -70,7 +70,7 @@
 	// The Databases tab does the same, and more often while a backup runs.
 	let databasesRead = $state.raw<{ base: Database[]; items: Database[]; omitted: number } | null>(null);
 	const databases = $derived(databasesRead && databasesRead.base === data.databases ? databasesRead.items : (data.databases ?? []));
-	const backupGoing = $derived(databases.some((database) => runGoing(database.last_run)));
+	const backupGoing = $derived(databases.some(databaseBusy));
 	const databasesOpen = $derived(scope === 'databases' && data.project != null);
 	$effect(() => {
 		if (!browser || !databasesOpen || !data.project) return;
