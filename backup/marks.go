@@ -17,23 +17,50 @@ import (
 const flushCounts = `SELECT pg_stat_force_next_flush()`
 
 // marks changes with every row that is written, also by a transaction that
-// was rolled back, and with every object that is made, altered or dropped.
-// A TRUNCATE alters the table. Reading, VACUUM and ANALYZE change nothing. Lost
-// counts, as after a crash of the server, look like a write.
+// was rolled back, with every step of a sequence, and with every object that
+// fingerprint sees made, altered or dropped. A TRUNCATE alters the table.
+// Reading, VACUUM and ANALYZE change nothing. Counts that a crash of the server
+// or a pg_stat_reset() set back look like a write, because both change the
+// time of the last reset.
 func (s *snapshot) marks(ctx context.Context, schemas []string) (string, error) {
+	if err := s.counted(ctx); err != nil {
+		return "", err
+	}
 	objects, err := s.fingerprint(ctx, schemas)
 	if err != nil {
 		return "", err
 	}
 	var sum string
 	err = s.tx.QueryRow(ctx, `
-SELECT encode(sha256(convert_to($2 || coalesce(string_agg(format('%s:%s:%s:%s', c.oid,
-  pg_stat_get_tuples_inserted(c.oid), pg_stat_get_tuples_updated(c.oid), pg_stat_get_tuples_deleted(c.oid)), ',' ORDER BY c.oid), ''), 'UTF8')), 'hex')
-FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ANY($1) AND c.relkind IN ('r', 'm')`, schemas, objects).Scan(&sum)
+SELECT encode(sha256(convert_to(concat_ws('/', $2::text,
+  (SELECT 'server ' || extract(epoch FROM stats_reset) FROM pg_stat_bgwriter),
+  (SELECT 'database ' || extract(epoch FROM stats_reset) FROM pg_stat_database WHERE datname = current_database()),
+  string_agg(format('%s:%s:%s:%s:%s', c.oid, pg_stat_get_tuples_inserted(c.oid), pg_stat_get_tuples_updated(c.oid), pg_stat_get_tuples_deleted(c.oid),
+    CASE WHEN c.relkind = 'S' THEN pg_sequence_last_value(c.oid) END), ',' ORDER BY c.oid)), 'UTF8')), 'hex')
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ANY($1) AND c.relkind IN ('r', 'm', 'S')`, schemas, objects).Scan(&sum)
 	if err != nil {
 		return "", dbFailure(err)
 	}
 	return sum, nil
+}
+
+// counted refuses a database where Postgres does not count writes, for
+// everybody or for some user. A superuser who turned it off in their own
+// session cannot be seen.
+func (s *snapshot) counted(ctx context.Context) error {
+	var on bool
+	err := s.tx.QueryRow(ctx, `
+SELECT current_setting('track_counts')::bool AND NOT EXISTS (
+  SELECT 1 FROM pg_db_role_setting r, unnest(r.setconfig) c
+  WHERE (r.setdatabase = 0 OR r.setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database()))
+    AND CASE WHEN c LIKE 'track\_counts=%' THEN NOT split_part(c, '=', 2)::bool END)`).Scan(&on)
+	if err != nil {
+		return dbFailure(err)
+	}
+	if !on {
+		return failure{reason: ReasonUncounted}
+	}
+	return nil
 }
 
 // withMarks calls fn with a session that only reads the catalog.
@@ -99,18 +126,16 @@ func marksAfter(ctx context.Context, t target, schemas []string) string {
 }
 
 // unusedTarget refuses schemas that hold anything, unless they are as marks
-// says: then nobody touched them since a restore loaded them.
+// says: then nobody touched them since a restore loaded them. An extension and
+// default privileges are settings of a schema, not something in it.
 func (s *snapshot) unusedTarget(ctx context.Context, schemas []string, marks string) error {
 	var empty bool
 	err := s.tx.QueryRow(ctx, `
-WITH ns AS (SELECT oid FROM pg_namespace WHERE nspname = ANY($1)),
-obj AS (
-  SELECT 'pg_class'::regclass AS classid, c.oid AS objid FROM pg_class c JOIN ns ON ns.oid = c.relnamespace
-  UNION ALL SELECT 'pg_proc'::regclass, p.oid FROM pg_proc p JOIN ns ON ns.oid = p.pronamespace
-  UNION ALL SELECT 'pg_type'::regclass, t.oid FROM pg_type t JOIN ns ON ns.oid = t.typnamespace
-)
-SELECT NOT EXISTS (SELECT 1 FROM obj WHERE NOT EXISTS (
-  SELECT 1 FROM pg_depend d WHERE d.classid = obj.classid AND d.objid = obj.objid AND d.deptype IN ('e', 'i')))`, schemas).Scan(&empty)
+SELECT NOT EXISTS (
+  SELECT 1 FROM pg_depend o JOIN pg_namespace n ON n.oid = o.refobjid
+  WHERE o.refclassid = 'pg_namespace'::regclass AND n.nspname = ANY($1)
+    AND o.classid NOT IN ('pg_extension'::regclass, 'pg_default_acl'::regclass)
+    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = o.classid AND d.objid = o.objid AND d.deptype = 'e'))`, schemas).Scan(&empty)
 	if err != nil {
 		return dbFailure(err)
 	}

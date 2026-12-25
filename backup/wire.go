@@ -120,6 +120,10 @@ const (
 
 	// A restore into a new database that is not empty, nor as EnvMarks says.
 	ReasonNotEmpty Reason = "not_empty"
+	// The database does not count writes, so a late one would not be noticed.
+	ReasonUncounted Reason = "uncounted"
+	// Prepared transactions wait to be committed; their owners are named.
+	ReasonPrepared Reason = "prepared"
 )
 
 var reasons = map[Reason]bool{
@@ -130,6 +134,7 @@ var reasons = map[Reason]bool{
 	ReasonDownload: true, ReasonDownloadRefused: true, ReasonChecksum: true, ReasonKey: true, ReasonServer: true,
 	ReasonExtension: true, ReasonLoad: true, ReasonRows: true, ReasonDeploybot: true, ReasonOlder: true, ReasonInUse: true,
 	ReasonOwner: true, ReasonRole: true, ReasonDependents: true, ReasonChanged: true, ReasonUnknown: true, ReasonNotEmpty: true,
+	ReasonUncounted: true, ReasonPrepared: true,
 }
 
 // File is one uploaded object as the program wrote it.
