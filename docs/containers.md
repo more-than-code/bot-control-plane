@@ -1,10 +1,10 @@
 # Container images
 
-api-v1 v1.50 items 5 and 9 (umbrella spec `docs/spec-deploybot-on-containers.md` §3.1). One server image, built from a release tag and deployed only by digest (the image for database backups is separate: "Backup image" below). The console is built into the server binary (`docs/spec-console-embedded.md`); the Node console image `deploybot-console` is no longer built:
+api-v1 v1.50 items 5 and 9 (umbrella spec `docs/spec-deploybot-on-containers.md` §3.1). One server image, built from a release tag and deployed only by digest (the images for database backups and for the public demo's sample app are separate: "Backup image" and "Demo app image" below). The console is built into the server binary (`docs/spec-console-embedded.md`); the Node console image `deploybot-console` is no longer built:
 
 | Image | Dockerfile | Contents |
 |-------|------------|----------|
-| `ghcr.io/more-than-code/deploybot-server` | `build/docker/server.Dockerfile` | `deploybot-server` (static, `CGO_ENABLED=0 -trimpath -ldflags "-s -w"`, the release flags) on `gcr.io/distroless/static-debian12:nonroot`, with the console's static build embedded (a Node build stage runs `pnpm build` and the Go stage copies it into `api/internal/consoleui/dist`, as `scripts/build-console-embed.sh` does for the bundle). Entrypoint `deploybot-server`, default command `api`; also `api --migrate`, `mcp`, `health <url>`. **No baked HEALTHCHECK**: each entry sets its own (below). |
+| `ghcr.io/more-than-code/deploybot-server` | `build/docker/server.Dockerfile` | `deploybot-server` (static, `CGO_ENABLED=0 -trimpath -ldflags "-s -w"`, the release flags) on `gcr.io/distroless/static-debian12:nonroot`, with the static builds of the console and of the public demo's page embedded (a Node build stage runs `pnpm build` in `console/` and `demo/web/`, and the Go stage copies them into `api/internal/consoleui/dist` and `demo/webui/dist`, as `scripts/build-console-embed.sh` does for the bundle). Entrypoint `deploybot-server`, default command `api`; also `api --migrate`, `mcp`, `demo`, `health <url>`. **No baked HEALTHCHECK**: each entry sets its own (below). |
 
 The base images (Node for the console stage, Go for the build stage, distroless for the result) are pinned by the digest of their multi-arch index, in an `ARG` at the top of the Dockerfile. pnpm comes through corepack, pinned by version and the npm registry's sha512 (`PNPM_SPEC`). Change a pin on purpose, in its own commit, and note it in the release.
 
@@ -17,6 +17,7 @@ Each entry sets its own Docker healthcheck on its own port, so another process l
 - **mcp** (`command` `["mcp"]`, port 8191, `BOT_MCP_LISTEN=127.0.0.1:8191`):
   `"healthcheck": {"test": ["/usr/local/bin/deploybot-server", "health", "http://127.0.0.1:8191/health"]}`
 - **migrate** (`kind` job, `command` `["api", "--migrate"]`): no healthcheck.
+- **demo**: the public demo, on a bridge network instead (`demo/README.md`, `demo/entries/demo.json`).
 - **console**: until the cutover (`docs/spec-console-embedded.md` §9 PR 9) the existing entry keeps running the last released `deploybot-console` image by digest; that image is also the way back after the cutover (§8, §12 A9). New releases build no console image.
 
 `ports[].host` in host mode is only the loopback port the agent's own health wait probes (agent-protocol v1.21 item 3).
@@ -66,6 +67,14 @@ The workflow runs when a change to the image's files is merged into `dev`. It bu
 The package is public, so hosts pull it without a login.
 
 Check a local build (needs Go) with `docker build -f build/docker/backup.Dockerfile -t backup:local . && scripts/check-backup-image.sh backup:local`.
+
+## Demo app image
+
+`ghcr.io/more-than-code/deploybot-demo-app` (`build/docker/demo-app.Dockerfile`) is the only thing a visitor of the public demo can deploy (`docs/spec-public-demo.md`, D1). It holds one static Go program and nothing else, runs as user 65532 and comes in three versions: `v1`, `v2` and `broken`, whose health check always fails.
+
+Its workflow, `.github/workflows/demo-image.yml`, runs when a change to the image's files is merged into `dev`. It builds the three versions, checks each with `scripts/check-demo-image.sh`, pushes them for `linux/amd64` and `linux/arm64` as `v1`, `v2` and `broken` and under the commit's hash, and prints the three digests. They go into the demo's settings `DEMO_IMAGE_V1`, `DEMO_IMAGE_V2` and `DEMO_IMAGE_BROKEN`: nothing runs a tag. After its first push the package has to be made public once, so that the demo server pulls it without a login.
+
+Check a local build with `docker build -f build/docker/demo-app.Dockerfile --build-arg VERSION=v1 -t demo:v1 . && scripts/check-demo-image.sh demo:v1 v1`.
 
 ## Smoke checks
 

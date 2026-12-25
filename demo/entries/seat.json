@@ -1,0 +1,13 @@
+{
+  "kind": "service",
+  "image": "ghcr.io/more-than-code/deploybot-demo-app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "ports": [{ "host": 18101, "container": 8080 }],
+  "memory_mb": 64,
+  "healthcheck": {
+    "test": ["/deploybot-demo-app", "health"],
+    "interval_sec": 5,
+    "timeout_sec": 2,
+    "retries": 2,
+    "start_period_sec": 0
+  }
+}

@@ -575,7 +575,8 @@ func (p *pool) start(token, name string, v version) (retry time.Duration, err er
 type panel struct {
 	Address   string     `json:"address"`
 	EndsAt    time.Time  `json:"ends_at"`
-	Container string     `json:"container"` // running, exited, missing …; "" before the first read
+	Seconds   int        `json:"seconds_left"` // for a page whose clock is wrong
+	Container string     `json:"container"`    // running, exited, missing …; "" before the first read
 	Version   version    `json:"version,omitempty"`
 	Previous  version    `json:"previous,omitempty"`
 	Health    string     `json:"health,omitempty"` // up, down or checking, while it runs
@@ -592,7 +593,7 @@ func (p *pool) panel(token string) *panel {
 		return nil
 	}
 	out := &panel{
-		Address: fmt.Sprintf("https://s%02d.%s", s.n, p.cfg.SeatDomain), EndsAt: s.ends.UTC(),
+		Address: fmt.Sprintf("https://s%02d.%s", s.n, p.cfg.SeatDomain), EndsAt: s.ends.UTC(), Seconds: int(time.Until(s.ends).Seconds()),
 		Container: s.container, Version: s.current, Previous: s.previous, Lines: append([]string{}, s.lines...),
 	}
 	if s.container == "running" {

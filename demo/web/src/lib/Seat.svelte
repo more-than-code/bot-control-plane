@@ -1,0 +1,123 @@
+<script lang="ts">
+	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { Button } from '@more-than-code/product-kit-web/button';
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import {
+		act, actionText, appStatus, clock, isBusy, isDeployed, isUp, nextStep, refusalText, VERSION_NAMES,
+		type ActionName, type Seat, type Version
+	} from '$lib/demo';
+
+	/** The visitor's own seat: what to try next, the buttons, and the live panel. */
+	let { seat, secondsLeft, sawRecovery, onchange, onend }: {
+		seat: Seat;
+		secondsLeft: number;
+		sawRecovery: boolean;
+		onchange: () => Promise<void>;
+		onend: () => Promise<void>;
+	} = $props();
+
+	let sending = $state(false);
+	let problem = $state('');
+	let log = $state<HTMLElement>();
+
+	const status = $derived(appStatus(seat));
+	const last = $derived(actionText(seat));
+	const step = $derived(nextStep(seat, sawRecovery));
+	const locked = $derived(sending || isBusy(seat));
+
+	async function press(action: ActionName, version?: Version) {
+		sending = true;
+		problem = '';
+		try {
+			await act(action, version);
+		} catch (error) {
+			problem = refusalText(error);
+		}
+		await onchange();
+		sending = false;
+	}
+
+	const suggested = (action: ActionName, version?: Version) => !locked && step.suggest?.action === action && step.suggest.version === version;
+
+	// Keep the newest line in view.
+	$effect(() => {
+		void seat.lines;
+		if (log) log.scrollTop = log.scrollHeight;
+	});
+</script>
+
+{#snippet button(label: string, action: ActionName, version?: Version, off = false)}
+	<Button variant={suggested(action, version) ? 'default' : 'outline'} disabled={locked || off} onclick={() => press(action, version)}>{label}</Button>
+{/snippet}
+
+<PageHeader title="Your demo">
+	{#snippet actions()}
+		<span class="text-muted-foreground text-sm tabular-nums" role="timer">{clock(secondsLeft)} left</span>
+		<Button variant="outline" onclick={onend}>End demo</Button>
+	{/snippet}
+</PageHeader>
+
+<div class="grid items-start gap-4 lg:grid-cols-2">
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>Try this next</Card.Title>
+			<Card.Description>{locked && last ? 'Watch the panel while Deploybot works.' : step.text}</Card.Description>
+		</Card.Header>
+		<Card.Content class="space-y-5">
+			<div class="space-y-2">
+				<h3 class="text-sm font-medium">Deploy</h3>
+				<div class="flex flex-wrap gap-2">
+					{@render button('Version 1', 'deploy', 'v1')}
+					{@render button('Version 2', 'deploy', 'v2')}
+					{@render button('Broken version', 'deploy', 'broken')}
+				</div>
+			</div>
+			<div class="space-y-2">
+				<h3 class="text-sm font-medium">Manage</h3>
+				<div class="flex flex-wrap gap-2">
+					{@render button('Restart', 'restart', undefined, !isDeployed(seat))}
+					{@render button(seat.previous ? `Roll back to ${VERSION_NAMES[seat.previous].toLowerCase()}` : 'Roll back', 'rollback', undefined, !seat.previous)}
+					{@render button('Stop', 'stop', undefined, seat.container !== 'running')}
+					{@render button('Remove', 'remove', undefined, !isDeployed(seat))}
+				</div>
+			</div>
+			<div aria-live="polite">
+				{#if problem}<Notice tone="error" text={problem} />{:else if last}<Notice tone={last.tone} text={last.text} />{/if}
+			</div>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>On the server</Card.Title>
+			<Card.Description>Live, read by Deploybot every few seconds.</Card.Description>
+		</Card.Header>
+		<Card.Content class="space-y-4">
+			<dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 text-sm">
+				<dt class="text-muted-foreground">App</dt>
+				<dd class="flex flex-wrap items-center gap-2">
+					<Badge variant="secondary" tone={status.tone}>{status.text}</Badge>
+					{#if isDeployed(seat) && seat.version}<span>{VERSION_NAMES[seat.version]}</span>{/if}
+				</dd>
+				<dt class="text-muted-foreground">Address</dt>
+				<dd class="min-w-0">
+					{#if isUp(seat)}
+						<a class="text-primary inline-flex min-w-0 items-center gap-1.5 break-all underline-offset-4 hover:underline max-sm:min-h-11" href={seat.address} target="_blank" rel="noopener noreferrer">
+							{seat.address.replace('https://', '')}<ExternalLink class="size-4 shrink-0" aria-hidden="true" /><span class="sr-only">(opens a new tab)</span>
+						</a>
+					{:else}
+						<span class="text-muted-foreground break-all">{seat.address.replace('https://', '')}</span>
+					{/if}
+				</dd>
+			</dl>
+			<div class="space-y-2">
+				<h3 class="text-sm font-medium" id="log-title">Log</h3>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<pre bind:this={log} class="bg-muted h-52 overflow-auto rounded-lg p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap" tabindex="0" role="region" aria-labelledby="log-title">{seat.lines.length ? seat.lines.join('\n') : 'The app has written nothing yet.'}</pre>
+			</div>
+		</Card.Content>
+	</Card.Root>
+</div>

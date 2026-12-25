@@ -6,6 +6,7 @@
 **/node_modules
 **/.svelte-kit
 console/build
+demo/web/build
 site
 bin
 deploybot-server
