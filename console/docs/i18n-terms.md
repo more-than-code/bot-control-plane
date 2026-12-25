@@ -117,6 +117,15 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | leftover | 遗留 | 遺留 |
 | security scan | 安全扫描 | 安全掃描 |
 | console session | 控制台会话 | 主控台工作階段 |
+| database | 数据库 | 資料庫 |
+| backup | 备份 | 備份 |
+| restore (a backup) | 恢复 | 復原 |
+| recovery key | 恢复密钥 | 復原金鑰 |
+| backup storage | 备份存储 | 備份儲存空間 |
+| bucket (S3) | 存储桶 | 儲存貯體 |
+| schema (of a database) | 模式 | 結構描述 |
+| table, row (of a database) | 表、行 | 資料表、列 |
+| schedule | 计划 | 排程 |
 
 | State | Simplified | Traditional |
 |---|---|---|

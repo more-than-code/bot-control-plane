@@ -5,6 +5,7 @@
  */
 import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
 import Cpu from '@lucide/svelte/icons/cpu';
+import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import DatabaseZap from '@lucide/svelte/icons/database-zap';
 import FileWarning from '@lucide/svelte/icons/file-warning';
 import KeyRound from '@lucide/svelte/icons/key-round';
@@ -23,7 +24,10 @@ const PROBLEM_ICONS = {
 	host_file: FileWarning,
 	agent_upgrade: CircleArrowUp,
 	host_resource: Cpu,
-	metrics_retention: DatabaseZap
+	metrics_retention: DatabaseZap,
+	backup_stale: DatabaseBackup,
+	backup_failed: DatabaseBackup,
+	backup_storage: DatabaseBackup
 };
 
 /** A row's icon: a problem by what broke, a passkey notice, a host update, else a release. */

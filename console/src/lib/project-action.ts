@@ -1,3 +1,4 @@
+import type { DatabaseFailure } from '$lib/actions/database-actions';
 import type {
 	CatalogGrant,
 	CatalogPreview,
@@ -17,7 +18,7 @@ import type { ImageDraft, KnownSet } from '$lib/image-spec';
 import type { ImageDigestResult, ImageTagsResult } from '$lib/image-tags';
 import type { HostPolicySnippet, ImageAccessResult, Readiness } from '$lib/settings-auto';
 
-export type ProjectScope = 'hosts' | 'catalog' | 'members' | 'settings';
+export type ProjectScope = 'hosts' | 'catalog' | 'databases' | 'members' | 'settings';
 
 /** The dialog form an action result belongs to. Its message shows in that dialog, not on the page. */
 export type ActionField = 'addMember';
@@ -115,7 +116,7 @@ export type DeployLogState = {
 	missing?: boolean;
 };
 
-export type ProjectActionData = {
+export type ProjectActionData = Partial<DatabaseFailure> & {
 	scope: ProjectScope;
 	/** Set by addMember. */
 	field?: ActionField;

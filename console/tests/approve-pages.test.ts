@@ -6,6 +6,7 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
 import CopyPage from '../src/routes/copy/[id]/+page.svelte';
+import DatabasePage from '../src/routes/database/[id]/+page.svelte';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
 import FillFilePage from '../src/routes/fill-file/[id]/+page.svelte';
@@ -20,7 +21,7 @@ import { switchAccount, switchLocation } from '../src/lib/switch-account.ts';
 import { envelope, installFetch, SHELL } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
-const BARE = ['/connect/[id]', '/copy/[id]', '/device', '/enroll', '/fill-file/[id]', '/fill/[id]', '/oauth/consent', '/setup/[id]'];
+const BARE = ['/connect/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/fill-file/[id]', '/fill/[id]', '/oauth/consent', '/setup/[id]'];
 const savedFetch = globalThis.fetch;
 
 function text(html: string): string {
@@ -41,7 +42,7 @@ const me = (over: Partial<Me> = {}): Me => ({
 const inProject = { project_id: 'p1', project_name: 'Lab' };
 
 describe('which routes stand alone', () => {
-	test('exactly the eight approve pages, of every route folder there is', () => {
+	test('exactly the nine approve pages, of every route folder there is', () => {
 		const routes = (readdirSync(new URL('../src/routes/', import.meta.url), { recursive: true }) as string[])
 			.filter((file) => file.endsWith('+page.svelte'))
 			.map((file) => `/${file.slice(0, -'+page.svelte'.length)}`.replace(/\/$/, '') || '/');

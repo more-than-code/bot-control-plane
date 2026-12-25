@@ -3,6 +3,7 @@ import auth from './en/auth';
 import catalog from './en/catalog';
 import checks from './en/checks';
 import common from './en/common';
+import databases from './en/databases';
 import deploy from './en/deploy';
 import editor from './en/editor';
 import enroll from './en/enroll';
@@ -19,4 +20,4 @@ import shell from './en/shell';
 import toasts from './en/toasts';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
-export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };

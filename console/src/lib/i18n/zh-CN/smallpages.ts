@@ -8,8 +8,8 @@ export default {
 	github_connecting_title: '正在连接 GitHub',
 	github_connecting: '正在连接 GitHub…',
 
-	req_about: 'AI agent 向你请求的值、文件、GitHub 连接、项目设置，以及在项目之间复制环境变量值。每个链接的有效期为 15 分钟；项目设置和复制链接为 24 小时。',
-	req_empty: '没有待处理的请求。当 AI agent 向你请求值、文件、GitHub 连接、项目设置或复制环境变量值时，请求会显示在这里，直到你处理或它过期。',
+	req_about: 'AI agent 向你请求的值、文件、GitHub 连接、项目设置、在项目之间复制环境变量值，以及数据库备份。每个链接的有效期为 15 分钟；项目设置、复制和备份链接为 24 小时。',
+	req_empty: '没有待处理的请求。当 AI agent 向你请求值、文件、GitHub 连接、项目设置、复制环境变量值或数据库备份时，请求会显示在这里，直到你处理或它过期。',
 	req_none: '没有待处理的请求。',
 	req_subject: '内容',
 	req_type_value: '环境变量值',

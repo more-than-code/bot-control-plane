@@ -1,0 +1,89 @@
+/**
+ * The database request page (api-v1 v1.91, docs/spec-database-backup.md). An agent proposed backups for a database, or
+ * other settings for one; the person who asked reviews them here. The page data names the secret with the connection
+ * URL and never holds its value. Anything unexpected in it fails closed (null).
+ */
+import { keepText, networkText, oneOf, parseNotes, parseSettings, record, scheduleText, DATABASE_NAME, type DatabaseSettings, type Noted } from './database-shape';
+import { t, type TextKey } from './i18n';
+import { boundedText, UUID } from './request-shape';
+
+const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
+export type DatabaseRequestState = (typeof STATES)[number];
+
+export type DatabaseRequest = {
+	state: DatabaseRequestState;
+	project_id: string;
+	project_name: string;
+	org_name: string;
+	/** '' when the host is gone or the project may not see it. */
+	host_name: string;
+	name: string;
+	settings: DatabaseSettings;
+	/** The settings now; null for a new database. */
+	current: DatabaseSettings | null;
+	/** What a backup would still need after approval. */
+	missing: Noted[];
+	needs_passkey: boolean;
+	/** The agent's note. Plain text only: render it as text, never as HTML or a link. */
+	reason: string;
+	expires_at: string;
+};
+
+export type DatabaseRequestView = 'form' | 'approved' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+
+/** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
+export const DATABASE_REQUEST_TEXT = {
+	approved: 'dbreq_used',
+	declined: 'dbreq_was_declined',
+	expired: 'setup_expired',
+	missing: 'dbreq_missing_request',
+	invalid: 'req_invalid'
+} as const satisfies Record<string, TextKey>;
+
+/** `GET /v1/database-requests/{id}/page`, checked; null when it does not fit the contract. */
+export function parseDatabaseRequest(payload: unknown): DatabaseRequest | null {
+	const rec = record(payload);
+	if (!rec || rec.kind !== 'setup' || typeof rec.needs_passkey !== 'boolean') return null;
+	const state = oneOf(STATES, rec.state);
+	const project_id = boundedText(rec, 'project_id', 36);
+	const project_name = boundedText(rec, 'project_name', 200);
+	const org_name = boundedText(rec, 'org_name', 200);
+	const host_name = boundedText(rec, 'host_name', 200);
+	const name = boundedText(rec, 'name', 24);
+	const reason = boundedText(rec, 'reason', 200);
+	const expires_at = boundedText(rec, 'expires_at', 64);
+	const settings = parseSettings(rec.settings);
+	const current = rec.current === null ? null : parseSettings(rec.current);
+	const missing = parseNotes(rec.missing);
+	if (!state || !project_id || !UUID.test(project_id) || !project_name || !org_name || host_name == null || !name || !DATABASE_NAME.test(name)) return null;
+	if (reason == null || !expires_at || Number.isNaN(Date.parse(expires_at)) || !settings || !missing) return null;
+	if (rec.current !== null && !current) return null;
+	return { state, project_id, project_name, org_name, host_name, name, settings, current, missing, needs_passkey: rec.needs_passkey, reason, expires_at };
+}
+
+export function databaseRequestView(state: DatabaseRequestState): DatabaseRequestView {
+	return state === 'pending' ? 'form' : state;
+}
+
+export function databaseRequestTitle(request: DatabaseRequest): string {
+	return t(request.current ? 'dbreq_title_change' : 'dbreq_title_new', { name: request.name, project: request.project_name });
+}
+
+/** A row of the page: what it will be, and what it is now when that differs. */
+export type SettingRow = { key: string; label: string; value: string; was: string | null };
+
+export function settingRows(request: DatabaseRequest): SettingRow[] {
+	const list = (items: readonly string[]) => items.join(t('common_list_separator'));
+	const rows = (settings: DatabaseSettings): Array<[string, string, string]> => [
+		['url', t('db_url'), settings.url_ref],
+		['schemas', t('db_schemas'), list(settings.schemas)],
+		['network', t('db_network'), networkText(settings)],
+		['schedule', t('db_schedule'), scheduleText(settings.schedule)],
+		['keep', t('db_keep'), keepText(settings.keep)]
+	];
+	const now = request.current ? rows(request.current) : null;
+	return rows(request.settings).map(([key, label, value], index) => {
+		const was = now?.[index][2] ?? null;
+		return { key, label, value, was: was === value ? null : was };
+	});
+}

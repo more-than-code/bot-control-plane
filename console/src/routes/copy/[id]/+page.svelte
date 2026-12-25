@@ -14,11 +14,11 @@
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import { failureMessage } from '$lib/api';
 	import { copyWho } from '$lib/approval-who';
-	import { blockedText, COPY_TEXT, copyTitle, passkeyNeed, type PasskeyNeed } from '$lib/copy-request';
+	import { blockedText, COPY_TEXT, copyTitle } from '$lib/copy-request';
 	import { t } from '$lib/i18n';
-	import { loadPasskeys, passkeyUnsupported, prepareAdd, prepareCheck, preparedFresh, runAdd, runCheck, type Prepared } from '$lib/passkey';
+	import { passkeyUnsupported } from '$lib/passkey';
+	import { PasskeyStep } from '$lib/passkey-step.svelte';
 
 	let { data, form } = $props();
 
@@ -33,79 +33,18 @@
 	let unticked = $state<Record<string, boolean>>({});
 	const posted = $derived((request?.keys ?? []).filter((key) => key.can_copy && !unticked[key.to]).map((key) => key.to));
 
-	/**
-	 * The passkey check before Approve, as Show value does it. A ceremony is prepared before the tap, so the tap starts
-	 * the browser prompt at once (Safari needs that). The API checks it again: `need` only picks what the page offers.
-	 */
-	let need = $state<PasskeyNeed | null>(null);
-	let checkedUntil = 0;
-	let check: Prepared<PublicKeyCredentialRequestOptions> | null = null;
-	let add: Prepared<PublicKeyCredentialCreationOptions> | null = null;
-	let passkeyError = $state('');
-	let waiting = $state(false);
+	// The passkey check before Approve, as Show value does it.
+	const step = new PasskeyStep();
+	const need = $derived(step.need);
 	let sending = $state(false);
-	const busy = $derived(waiting || sending);
+	const busy = $derived(step.waiting || sending);
 
-	/** Prepares the next ceremony. A failure waits for the tap, which prepares again and says what went wrong. */
-	async function prepare(next: PasskeyNeed) {
-		need = next;
-		try {
-			if (next === 'check') check = await prepareCheck();
-			if (next === 'add') add = await prepareAdd('');
-		} catch {
-			// See above.
-		}
-	}
-
-	function passed() {
-		// The API keeps a check for 5 minutes; ask again a little earlier.
-		checkedUntil = Date.now() + 4 * 60_000;
-		need = 'none';
-	}
-
-	onMount(async () => {
-		if (!open) return;
-		try {
-			const status = await loadPasskeys();
-			if (status.checked_until != null) checkedUntil = Date.parse(status.checked_until);
-			await prepare(passkeyNeed(status, passkeyUnsupported() == null));
-		} catch (err) {
-			passkeyError = failureMessage(err);
-			await prepare('check');
-		}
+	onMount(() => {
+		if (open) void step.start();
 	});
 
-	/** Runs one ceremony from a tap: true when the API accepted it. Its prompt starts before any other await when it is ready. */
-	async function ceremony(kind: 'check' | 'add'): Promise<boolean> {
-		passkeyError = '';
-		waiting = true;
-		try {
-			let result;
-			if (kind === 'check') {
-				const ready = check && preparedFresh(check) ? check : await prepareCheck();
-				check = null;
-				result = await runCheck(ready);
-			} else {
-				const ready = add && preparedFresh(add) ? add : await prepareAdd('');
-				add = null;
-				result = await runAdd(ready);
-			}
-			if (result.ok) {
-				passed();
-				return true;
-			}
-			passkeyError = result.message;
-		} catch (err) {
-			passkeyError = failureMessage(err);
-		} finally {
-			waiting = false;
-		}
-		void prepare(kind);
-		return false;
-	}
-
 	async function addPasskey() {
-		if (!busy && (await ceremony('add'))) {
+		if (!busy && (await step.add())) {
 			await tick();
 			document.getElementById('copy-approve')?.focus();
 		}
@@ -118,15 +57,14 @@
 			sending = false;
 			await applyAction(result);
 			const answer = result.type === 'failure' ? result.data : null;
-			if (answer?.stepUp) void prepare('check');
+			if (answer?.stepUp) step.again();
 			if (result.type === 'success' || answer?.stale) await invalidateAll();
 			await tick();
 			document.getElementById('copy-result')?.focus();
 		};
 
 	const approve: SubmitFunction = async ({ cancel }) => {
-		if (busy || (need !== 'none' && need !== 'check')) return cancel();
-		if ((need === 'check' || Date.now() >= checkedUntil) && !(await ceremony('check'))) return cancel();
+		if (busy || !(await step.pass())) return cancel();
 		sending = true;
 		return settle();
 	};
@@ -143,10 +81,10 @@
 </svelte:head>
 
 {#snippet ceremonyState()}
-	{#if passkeyError}
-		<Notice tone="error"><MessageText text={passkeyError} /></Notice>
+	{#if step.error}
+		<Notice tone="error"><MessageText text={step.error} /></Notice>
 	{/if}
-	{#if waiting}
+	{#if step.waiting}
 		<p class="text-muted-foreground text-sm" role="status">{t('envset_show_waiting')}</p>
 	{/if}
 {/snippet}
@@ -234,7 +172,7 @@
 					{#each posted as name (name)}
 						<Input type="hidden" name="key" value={name} />
 					{/each}
-					<Button id="copy-approve" type="submit" disabled={busy || posted.length === 0 || (need !== 'none' && need !== 'check')}>{t('device_approve')}</Button>
+					<Button id="copy-approve" type="submit" disabled={busy || posted.length === 0 || !step.ready}>{t('device_approve')}</Button>
 				</form>
 				<form method="POST" action="?/decline" use:enhance={decline}>
 					<Button type="submit" variant="outline" disabled={busy}>{t('req_decline')}</Button>

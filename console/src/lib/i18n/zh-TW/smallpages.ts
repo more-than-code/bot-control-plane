@@ -8,8 +8,8 @@ export default {
 	github_connecting_title: '正在連結 GitHub',
 	github_connecting: '正在連結 GitHub…',
 
-	req_about: 'AI agent 向你請求的值、檔案、GitHub 連結、專案設定，以及在專案之間複製環境變數值。每個連結的有效期為 15 分鐘；專案設定和複製連結為 24 小時。',
-	req_empty: '沒有待處理的請求。當 AI agent 向你請求值、檔案、GitHub 連結、專案設定或複製環境變數值時，請求會顯示在這裡，直到你處理或它過期。',
+	req_about: 'AI agent 向你請求的值、檔案、GitHub 連結、專案設定、在專案之間複製環境變數值，以及資料庫備份。每個連結的有效期為 15 分鐘；專案設定、複製和備份連結為 24 小時。',
+	req_empty: '沒有待處理的請求。當 AI agent 向你請求值、檔案、GitHub 連結、專案設定、複製環境變數值或資料庫備份時，請求會顯示在這裡，直到你處理或它過期。',
 	req_none: '沒有待處理的請求。',
 	req_subject: '內容',
 	req_type_value: '環境變數值',

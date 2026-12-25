@@ -76,6 +76,12 @@ export function copyWho(me: Me, request: { to: { project_id: string; project_nam
 	return forProject(me, request.to, t('who_copy', { project: request.to.project_name, set: request.to.set }));
 }
 
+/** The database an agent proposed backups for (api-v1 v1.91): which host reads it and where the copies go. */
+export function databaseWho(me: Me, request: { project_id: string; project_name: string; org_name: string; host_name: string; name: string }): Who {
+	const values = { name: request.name, project: request.project_name, host: request.host_name, organization: request.org_name };
+	return forProject(me, request, t(request.host_name ? 'who_database' : 'who_database_nohost', values));
+}
+
 export function fileWho(me: Me, request: { project_id: string; project_name: string }): Who {
 	return forProject(me, request, t('who_file', { project: request.project_name }));
 }
