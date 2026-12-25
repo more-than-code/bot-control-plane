@@ -186,7 +186,7 @@ export default {
 	move_to: 'To',
 	move_old_database: 'the old database',
 	move_warning_rehearsal: 'Services keep running, and {from} stays the one in use. The rehearsal shows that the move works and how long it takes.',
-	move_warning_final: 'The services you tick stop now. After a good move they stay stopped until you point them at {name} and start them. After a failed one they start again, and {from} stays in use.',
+	move_warning_final: 'The services you tick stop when you approve. After a good move they stay stopped until you point them at {name} and start them. After a failed one they start again, and {from} stays in use.',
 	move_empty: '{name} must be empty in these schemas. If it is not, nothing is loaded.',
 	move_reload: '{name} holds the copy from an earlier rehearsal, which is replaced. If somebody changed it since, nothing is loaded.',
 	move_services: 'Stop these services',
