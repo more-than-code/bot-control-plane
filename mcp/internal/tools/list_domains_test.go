@@ -37,7 +37,13 @@ func listDomainsSession(t *testing.T, origin string, status int, body string, pa
 		_, _ = io.WriteString(w, `{"code":"ok","msg":"ok","payload":`+body+`}`)
 	}))
 	t.Cleanup(fake.Close)
-	api, err := apiclient.New(fake.URL, false)
+	return toolSession(t, fake.URL, origin)
+}
+
+// toolSession connects a client to every tool, over the API at apiURL.
+func toolSession(t *testing.T, apiURL, origin string) *mcp.ClientSession {
+	t.Helper()
+	api, err := apiclient.New(apiURL, false)
 	if err != nil {
 		t.Fatal(err)
 	}
