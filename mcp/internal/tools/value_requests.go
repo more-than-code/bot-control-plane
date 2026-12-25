@@ -77,6 +77,7 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 			"The result always has the link as text, alone on its first line, and the call returns at once; show it to the person. " + severalLinks + " " +
 			"Needs owner or admin on the project. Name an env set with set, or an entry with entry for one of its private secrets (secret_env KEY: {\"fill\": true}). " +
 			"The key may be new to the set, a placeholder without a value, or a secret that already has a value: the person then replaces it (a rotation). A plain key with a value is refused; change it with update_env_set. " +
+			"When the value already exists in another project of the organization, call request_env_copy instead, so the person approves a copy and pastes nothing. " +
 			"Asking again for the same key replaces your earlier link, which then stops working. " +
 			"Check the outcome with get_env_value_request. Does not contact any host.",
 		Annotations: requestAnnotations(),

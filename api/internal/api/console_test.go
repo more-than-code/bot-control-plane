@@ -527,6 +527,22 @@ func TestConsoleCSRFSetupRequest(t *testing.T) {
 	}
 }
 
+// A copy request's Approve and Decline are cookie writes under the CSRF rule
+// (api-v1 v1.90 rule 7).
+func TestConsoleCSRFCopyRequest(t *testing.T) {
+	k := newConsoleKit(t, true)
+	_, tok := k.session(store.KindConsole)
+	for _, action := range []string{"approve", "decline"} {
+		target := "/v1/copy-requests/" + strings.Repeat("A", 43) + "/" + action
+		if rec := k.do("POST", target, `{"keys":["A"]}`, withHeader("Origin", testConsoleOrigin), withCookie(sessionCookie, tok)); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s without the header: %d %s", action, rec.Code, rec.Body.String())
+		}
+		if rec := k.do("POST", target, `{"keys":["A"]}`, csrfOK(), withCookie(sessionCookie, tok)); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s with the header: %d %s", action, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 // The enrol approval and denial are cookie writes like any other: without
 // the CSRF header and a console Origin they are refused before the handler
 // (DD q0qn).

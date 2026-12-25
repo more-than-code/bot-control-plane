@@ -145,6 +145,11 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/value-requests/{request_id}/fill",
 		"POST /v1/value-requests/{request_id}/fill",
 		"POST /v1/value-requests/{request_id}/decline",
+		"POST /v1/projects/{id}/env-sets/{set}/copy-requests",
+		"GET /v1/copy-requests/{request_id}",
+		"GET /v1/copy-requests/{request_id}/page",
+		"POST /v1/copy-requests/{request_id}/approve",
+		"POST /v1/copy-requests/{request_id}/decline",
 		"GET /v1/projects/{id}/registries",
 		"PUT /v1/projects/{id}/registries/{host}",
 		"DELETE /v1/projects/{id}/registries/{host}",
@@ -361,8 +366,9 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 			found = true
 		}
 		// loadOwnSetup (setup_requests.go) checks that the requester is still
-		// owner or admin of the request's org (api-v1 v1.76).
-		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "loadOwnSetup" {
+		// owner or admin of the request's org (api-v1 v1.76). loadOwnCopy
+		// (copy_requests.go) checks the requester's rights on both projects.
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnCopy") {
 			found = true
 		}
 		return true
