@@ -25,6 +25,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -101,6 +102,7 @@ type bkFixture struct {
 	sc      scene
 	owner   store.User
 	tok     string // console, with a passkey check
+	phone   *passkeytest.Authenticator
 	mcp     string
 	viewer  string
 	logs    *bytes.Buffer
@@ -151,7 +153,8 @@ func newBKFixture(t *testing.T) *bkFixture {
 		t.Fatal(status, env)
 	}
 	f.agent(w)
-	addPasskey(t, w, f.tok, passkeytest.New(testConsoleOrigin), "Phone")
+	f.phone = passkeytest.New(testConsoleOrigin)
+	addPasskey(t, w, f.tok, f.phone, "Phone")
 	return f
 }
 
@@ -839,6 +842,19 @@ func TestDatabaseSettings(t *testing.T) {
 			_ = f.mem.FinishRun(context.Background(), active[0].ID, store.RunFinish{Reason: "login"}, f.at)
 		}
 	}
+	// Removing lets every copy go in time, so it asks for a passkey too.
+	if status, env := f.call(unchecked, http.MethodDelete, f.path("/shop"), ""); status != http.StatusForbidden || env.Code != "step_up_required" {
+		t.Fatal(status, env)
+	}
+	if row := latestAudit(t, f.world, f.sc.project.ID, audit.ActionDatabaseRemove); row.Decision != audit.DecisionDenied || row.ErrorCode == nil || *row.ErrorCode != "step_up_required" {
+		t.Fatalf("%+v", row)
+	}
+	if status, _ := f.call(f.tok, http.MethodGet, f.path("/shop"), ""); status != http.StatusOK {
+		t.Fatal("a refused removal removed the database")
+	}
+	if status, env := f.call(unchecked, http.MethodDelete, f.path("/none"), ""); status != http.StatusNotFound {
+		t.Fatal(status, env)
+	}
 	status, env = f.call(f.tok, http.MethodDelete, f.path("/shop"), "")
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	if status, _ := f.call(f.tok, http.MethodGet, f.path("/shop"), ""); status != http.StatusNotFound {
@@ -1013,8 +1029,11 @@ func TestOldBackupsAreDeleted(t *testing.T) {
 	if n := f.storage.count(); n != 6 {
 		t.Fatalf("%d files, want 3 backups of 2", n)
 	}
-	if _, env := f.call(f.tok, http.MethodDelete, f.path("/shop"), ""); env.Code != "ok" && env.Code != "step_up_required" {
-		t.Fatal(env)
+	if status, env := passkeyCheck(t, f.world, f.tok, f.phone); env.Code != "ok" {
+		t.Fatal(status, env)
+	}
+	if status, env := f.call(f.tok, http.MethodDelete, f.path("/shop"), ""); env.Code != "ok" {
+		t.Fatal(status, env)
 	}
 	f.later(3 * 24 * time.Hour)
 	f.sweep()

@@ -42,6 +42,7 @@ const (
 	msgDatabaseSchedule = "schedule must be {every: off or hourly}, {every: daily, at: HH:MM} or {every: weekly, at: HH:MM, day: monday to sunday}, in UTC"
 	msgDatabaseKeep     = "keep.hourly_days must be 1 to 7 and keep.daily_days 1 to 90"
 	msgKeepStepUp       = "confirm with your passkey to keep backups for a shorter time"
+	msgRemoveStepUp     = "confirm with your passkey to remove a database from backups"
 	msgBackupGoing      = "a backup of this database is already waiting or running"
 )
 
@@ -496,12 +497,21 @@ func (s *Server) handleDatabaseDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := r.PathValue("name")
-	if err := s.Store.RemoveDatabase(r.Context(), id, name, p.User.ID, s.now()); err != nil {
+	db, ok := s.loadDatabase(w, r, id)
+	if !ok {
+		return
+	}
+	// A removed database keeps no newest copies: they all go in time, so this
+	// asks for the same check as keeping them for less.
+	row := store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionDatabaseRemove, Detail: map[string]any{"name": db.Name}}
+	if !s.passkeyChecked(w, r, p, row, msgRemoveStepUp) {
+		return
+	}
+	if err := s.Store.RemoveDatabase(r.Context(), id, db.Name, p.User.ID, s.now()); err != nil {
 		s.writeErr(w, err, false)
 		return
 	}
-	s.auditOK(r.Context(), p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionDatabaseRemove, Detail: map[string]any{"name": name}})
+	s.auditOK(r.Context(), p, row)
 	writeOK(w, http.StatusOK, map[string]any{"removed": true})
 }
 
