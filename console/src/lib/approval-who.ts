@@ -71,6 +71,11 @@ export function valueWho(me: Me, request: { project_id: string; project_name: st
 	return forProject(me, request, request.entry ? t('who_value_entry', { entry: request.entry, project }) : t('who_value_set', { project, set: request.set }));
 }
 
+/** The project that receives the values (api-v1 v1.90): its owners and admins can use and show them from then on. */
+export function copyWho(me: Me, request: { to: { project_id: string; project_name: string; set: string } }): Who {
+	return forProject(me, request.to, t('who_copy', { project: request.to.project_name, set: request.to.set }));
+}
+
 export function fileWho(me: Me, request: { project_id: string; project_name: string }): Who {
 	return forProject(me, request, t('who_file', { project: request.project_name }));
 }
