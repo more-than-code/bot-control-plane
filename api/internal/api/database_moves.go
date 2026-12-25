@@ -69,10 +69,17 @@ func (s *Server) storeMarks(ctx context.Context, run store.DatabaseRun, marks st
 }
 
 // onlyOfMove reports whether run failed in a way that says nothing about the
-// database's ordinary backups: only a move stops services and refuses
-// sessions.
+// database's ordinary backups: only a move stops services, refuses sessions
+// and needs the write counts.
 func onlyOfMove(run store.DatabaseRun) bool {
-	return run.Kind == store.RunBackup && (run.Reason == reasonRunServiceStop || run.Reason == string(backup.ReasonInUse))
+	if run.Kind != store.RunBackup {
+		return false
+	}
+	switch run.Reason {
+	case reasonRunServiceStop, string(backup.ReasonInUse), string(backup.ReasonPrepared), string(backup.ReasonUncounted):
+		return true
+	}
+	return false
 }
 
 // advanceMoves adds the next run of each running move, or ends the move.

@@ -287,7 +287,7 @@ func TestMoveFailures(t *testing.T) {
 // the bell about the ordinary backups.
 func TestMoveBackupIsNoProblem(t *testing.T) {
 	run := store.DatabaseRun{Kind: store.RunBackup}
-	for reason, want := range map[string]bool{"in_use": true, reasonRunServiceStop: true, "login": false, "": false} {
+	for reason, want := range map[string]bool{"in_use": true, "prepared": true, "uncounted": true, reasonRunServiceStop: true, "login": false, "": false} {
 		if run.Reason = reason; onlyOfMove(run) != want {
 			t.Error(reason)
 		}
