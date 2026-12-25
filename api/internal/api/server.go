@@ -24,6 +24,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/safefetch"
 )
@@ -158,6 +159,9 @@ type Server struct {
 	Objects       *objstore.Client
 	objectOptions safefetch.Options
 	objectsOnce   sync.Once
+	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
+	Mail            mail.Sender
+	problemEmailRun problemEmailRun
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
@@ -213,6 +217,7 @@ func contractRoutes() []route {
 		{"GET /v1/me/notifications", false, (*Server).handleNotifications, delegatedDenyRead},
 		{"POST /v1/me/notifications/read", false, (*Server).handleNotificationsRead, delegatedDeny},
 		// api-v1 v1.81: passkeys, the passkey check and sign out everywhere, console only.
+		{"PUT /v1/me/problem-emails", false, (*Server).handleProblemEmailsPut, delegatedDeny},
 		{"GET /v1/me/passkeys", false, (*Server).handlePasskeyList, delegatedDenyRead},
 		{"POST /v1/me/passkeys/register/begin", false, (*Server).handlePasskeyRegisterBegin, delegatedDeny},
 		{"POST /v1/me/passkeys/register/finish", false, (*Server).handlePasskeyRegisterFinish, delegatedDeny},

@@ -48,6 +48,9 @@ describe('org parsing', () => {
 		const base = { user: USER, projects: [], orgs: [] };
 		assert.equal(parseMe({ ...base, agent_server_url: 'wss://api.example/agent/v1/ws' })?.agentServerUrl, 'wss://api.example/agent/v1/ws');
 		assert.equal(parseMe(base)?.agentServerUrl, null);
+		// api-v1 v1.95: a malformed switch is no switch, not a lost session.
+		assert.deepEqual(parseMe({ ...base, problem_emails: { available: true, on: false } })?.problemEmails, { available: true, on: false });
+		for (const bad of [undefined, null, { available: true }, { available: 1, on: true }]) assert.equal(parseMe({ ...base, problem_emails: bad })?.problemEmails, null);
 		for (const bad of ["wss://x/'; rm -rf /", 'https://api.example', 'wss://x/$(id)', 42]) {
 			assert.equal(parseMe({ ...base, agent_server_url: bad })?.agentServerUrl, null, String(bad));
 		}

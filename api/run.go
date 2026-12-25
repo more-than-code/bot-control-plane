@@ -126,7 +126,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if !cfg.AgentReleaseCheckOff {
 		releases = api.NewAgentReleases(agentrelease.New().Check, hookSecret)
 	}
-	mailer, err := accountMail(cfg)
+	sender, err := mailSender(cfg)
+	if err != nil {
+		return err
+	}
+	mailer, err := accountMail(cfg, sender)
 	if err != nil {
 		return err
 	}
@@ -171,6 +175,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		AgentReleases:      releases,
 		EdgeTLSIssuer:      cfg.EdgeTLSIssuer,
 		ProblemsOff:        cfg.ProblemsOff,
+		Mail:               sender,
 		ServerHostID:       cfg.ServerHost,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,
@@ -179,6 +184,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
+	}
+	if sender != nil && !cfg.ProblemsOff {
+		log.Info("host problem emails ready", "email_sign_in", mailer != nil)
 	}
 	if gh != nil {
 		srv.GitHub = gh
@@ -292,21 +300,29 @@ func githubClient(cfg config.Config) (*github.Client, error) {
 	return github.New(github.Config{ClientID: cfg.GitHubClientID, ClientSecret: secret, Now: func() time.Time { return time.Now().UTC() }}), nil
 }
 
-// accountMail is what email sign-in sends with (api-v1 v1.84), or nil when it
-// is not configured.
-func accountMail(cfg config.Config) (*account.Mail, error) {
-	if !cfg.EmailConfigured() {
+// mailSender sends the server's mail, or is nil when it has no mail settings.
+func mailSender(cfg config.Config) (mail.Sender, error) {
+	if !cfg.MailConfigured() {
 		return nil, nil
 	}
 	key, err := config.LoadResendAPIKey(cfg.ResendAPIKey, cfg.ResendAPIKeyFile)
 	if err != nil {
 		return nil, err
 	}
-	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
+	sender, err := mail.NewResend(mail.Config{APIKey: key, From: cfg.MailFrom, ReplyTo: cfg.MailReplyTo})
 	if err != nil {
 		return nil, err
 	}
-	sender, err := mail.NewResend(mail.Config{APIKey: key, From: cfg.MailFrom, ReplyTo: cfg.MailReplyTo})
+	return sender, nil
+}
+
+// accountMail is what email sign-in sends with (api-v1 v1.84), or nil when it
+// is not configured.
+func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
+	if !cfg.EmailConfigured() {
+		return nil, nil
+	}
+	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
 	if err != nil {
 		return nil, err
 	}

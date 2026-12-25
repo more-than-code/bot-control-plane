@@ -378,17 +378,34 @@ func TestRecordReleaseServed(t *testing.T) {
 // api-v1 v1.84: a bad mail setting stops the start before the database, and
 // its error names no value.
 func TestAccountMail(t *testing.T) {
-	if m, err := accountMail(config.Config{}); err != nil || m != nil {
+	if s, err := mailSender(config.Config{}); err != nil || s != nil {
+		t.Fatalf("no sender: %v %v", s, err)
+	}
+	if m, err := accountMail(config.Config{}, nil); err != nil || m != nil {
 		t.Fatalf("off: %v %v", m, err)
 	}
 	good := config.Config{ResendAPIKey: "re_test_not_a_key", AccountSalt: "0123456789abcdef", MailFrom: "Deploybot <no-reply@example.com>",
 		ConsoleOrigin: "https://console.example.com", MailHourlyCap: 7}
-	if m, err := accountMail(good); err != nil || m.Origin != good.ConsoleOrigin || m.HourlyCap != 7 || m.Sender == nil || string(m.Salt) != good.AccountSalt {
+	sender, err := mailSender(good)
+	if err != nil || sender == nil {
+		t.Fatalf("sender: %v", err)
+	}
+	if m, err := accountMail(good, sender); err != nil || m.Origin != good.ConsoleOrigin || m.HourlyCap != 7 || m.Sender == nil || string(m.Salt) != good.AccountSalt {
 		t.Fatalf("on: %+v %v", m, err)
 	}
 	bad := good
 	bad.AccountSalt = "short"
-	if _, err := accountMail(bad); err == nil || strings.Contains(err.Error(), "re_test") {
+	if _, err := accountMail(bad, sender); err == nil || strings.Contains(err.Error(), "re_test") {
 		t.Fatalf("short salt: %v", err)
+	}
+	// api-v1 v1.95: the key and the sender alone send host problem emails and
+	// leave email sign-in off.
+	hostsOnly := good
+	hostsOnly.AccountSalt = ""
+	if s, err := mailSender(hostsOnly); err != nil || s == nil {
+		t.Fatalf("host emails only: %v", err)
+	}
+	if m, err := accountMail(hostsOnly, sender); err != nil || m != nil {
+		t.Fatalf("host emails turned sign-in on: %v %v", m, err)
 	}
 }

@@ -4,6 +4,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { watchKeyboard } from '@more-than-code/product-kit-web';
 	import AppWindow from '@lucide/svelte/icons/app-window';
+	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -58,6 +59,8 @@
 
 	const accountLinks: AccountLink[] = $derived([
 		{ href: '/account/passkeys', label: t('shell_passkeys'), icon: KeyRound },
+		// Hidden where the server sends no emails; the page then says so.
+		...(data.problemEmails?.available ? [{ href: '/account/emails', label: t('shell_emails'), icon: Mail }] : []),
 		{ href: '/account/apps', label: t('shell_connected_apps'), icon: AppWindow },
 		{ href: '/requests', label: t('shell_open_requests'), icon: Inbox },
 		...(data.whatsNew

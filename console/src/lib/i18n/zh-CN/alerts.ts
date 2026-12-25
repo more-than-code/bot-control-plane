@@ -2,7 +2,7 @@ import type en from '../en/alerts';
 
 export default {
 	alert_title: '告警',
-	alert_help: '当此主机的内存或磁盘不足，或持续繁忙时，组织的所有者和管理员会收到通知。字段留空则使用默认值。',
+	alert_help: '当此主机的内存或磁盘不足，或持续繁忙时，组织的所有者和管理员会收到通知。字段留空则使用默认值。如果不想收到有关此主机的任何邮件（包括离线邮件），请关闭告警。',
 	alert_memory: '可用内存低于',
 	alert_disk: '磁盘使用达到或超过',
 	alert_cpu: 'CPU 使用达到或超过',

@@ -19,6 +19,8 @@
 - The final move stops the services you tick, copies the data and checks that nobody wrote to the old database meanwhile. After a good move those services stay stopped until you point them at the new database and deploy them (Start would use the old one); after a failed one they start again. Nothing deletes the old database. MCP: `request_database_move`. Migration 0057: migrate, then the API.
 - An agent can add a domain and check its DNS record. You only approve which project may use the name, with one link. MCP: `add_domain` and `verify_domain`.
 - The foot of every console page shows support@deploybot.dev, except pages where you approve something.
+- Deploybot can email you when a host goes offline, or runs low on memory or disk space: one email per problem, to the organization's owners and admins. Turn it off for yourself under Email notifications in the account menu, or for one host by turning its alerts off.
+- These emails need a Resend key and a sender address on the server (`BOT_API_RESEND_API_KEY`, `BOT_API_MAIL_FROM`). Email sign-in stays off unless `BOT_API_ACCOUNT_SALT` is set too. Migration 0058: migrate, then the API.
 
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.

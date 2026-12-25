@@ -545,6 +545,7 @@ type Store interface {
 	EdgeStore
 	NotificationStore
 	ProblemStore
+	ProblemEmailStore
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore

@@ -1,5 +1,6 @@
 export default {
 	shell_passkeys: 'Passkeys',
+	shell_emails: 'Email notifications',
 	shell_connected_apps: 'Connected apps',
 	shell_open_requests: 'Open requests',
 	shell_whats_new: "What's new",

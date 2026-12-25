@@ -27,13 +27,24 @@ func TestEmailSettings(t *testing.T) {
 	if cfg, err := load(map[string]string{"BOT_API_MAIL_HOURLY_CAP": "50"}); err != nil || cfg.MailHourlyCap != 50 {
 		t.Fatalf("cap %d %v", cfg.MailHourlyCap, err)
 	}
+	// api-v1 v1.95: the key and the sender alone turn on only the emails about
+	// host problems; people still need Google to sign in.
+	google := map[string]string{"BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_CONSOLE_EMBED": "off", "BOT_API_GOOGLE_CLIENT_ID": "id",
+		"BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/callback"}
+	if cfg, err := load(google); err != nil || cfg.EmailConfigured() || !cfg.MailConfigured() {
+		t.Fatalf("host emails only: %v", err)
+	}
+	google["BOT_API_CONSOLE_ORIGIN"] = ""
+	if _, err := load(google); err == nil || !strings.Contains(err.Error(), "BOT_API_CONSOLE_ORIGIN") {
+		t.Fatalf("host emails without a console address: %v", err)
+	}
 	none := map[string]string{"BOT_API_RESEND_API_KEY": "", "BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_MAIL_FROM": ""}
 	for name, c := range map[string]struct {
 		changes map[string]string
 		names   string
 	}{
 		"no key":           {map[string]string{"BOT_API_RESEND_API_KEY": ""}, "BOT_API_RESEND_API_KEY"},
-		"no salt":          {map[string]string{"BOT_API_ACCOUNT_SALT_FILE": ""}, "BOT_API_ACCOUNT_SALT"},
+		"no salt":          {map[string]string{"BOT_API_ACCOUNT_SALT_FILE": ""}, "BOT_API_GOOGLE_CLIENT_ID"},
 		"no from":          {map[string]string{"BOT_API_MAIL_FROM": ""}, "BOT_API_MAIL_FROM"},
 		"half Google":      {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id"}, "BOT_API_GOOGLE_CLIENT_SECRET"},
 		"no redirect":      {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s"}, "BOT_API_OAUTH_REDIRECT_URIS"},
