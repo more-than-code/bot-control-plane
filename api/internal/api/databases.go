@@ -1,0 +1,553 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"filippo.io/age"
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/schedule"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/backup"
+)
+
+// The databases of a project and their backups (api-v1 v1.91, spec
+// docs/spec-database-backup.md). database_runs.go does the runs. No answer,
+// audit row or log line here holds a connection URL, a key or a link.
+
+const (
+	// manualRunsPerHour is how many backups people and agents may ask for.
+	manualRunsPerHour = 6
+	defaultRunList    = 20
+	defaultKeepHourly = 2
+	defaultKeepDaily  = 31
+
+	msgDatabaseName     = "name must be 1 to 24 lowercase letters, digits and dashes, and not end in -, -prev or -old"
+	msgDatabaseURLRef   = "url_ref must name a secret as <set>.<KEY>"
+	msgDatabaseNoSecret = "no secret %s in this project; save the database URL there first"
+	msgDatabaseHost     = "the project needs deploy access to this host"
+	msgDatabaseNetwork  = "network must be host or project"
+	msgDatabaseNetworks = "networks must list shared networks, and only with network project"
+	msgDatabaseSchemas  = "schemas must list 1 to 16 different schema names"
+	msgDatabaseSchedule = "schedule must be {every: off or hourly}, {every: daily, at: HH:MM} or {every: weekly, at: HH:MM, day: monday to sunday}, in UTC"
+	msgDatabaseKeep     = "keep.hourly_days must be 1 to 7 and keep.daily_days 1 to 90"
+	msgKeepStepUp       = "confirm with your passkey to keep backups for a shorter time"
+	msgRemoveStepUp     = "confirm with your passkey to remove a database from backups"
+	msgBackupGoing      = "a backup of this database is already waiting or running"
+)
+
+var weekdays = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
+
+type scheduleBody struct {
+	Every string `json:"every"`
+	At    string `json:"at,omitempty"`
+	Day   string `json:"day,omitempty"`
+}
+
+type keepBody struct {
+	HourlyDays int `json:"hourly_days"`
+	DailyDays  int `json:"daily_days"`
+}
+
+// databaseBody is a database's settings as people and agents write and read
+// them. schedule and keep may be left out: hourly, 2 days and 31 days.
+type databaseBody struct {
+	HostID   uuid.UUID     `json:"host_id"`
+	URLRef   string        `json:"url_ref"`
+	Network  string        `json:"network"`
+	Networks []string      `json:"networks"`
+	Schemas  []string      `json:"schemas"`
+	Schedule *scheduleBody `json:"schedule"`
+	Keep     *keepBody     `json:"keep"`
+}
+
+func viewSettings(d store.DatabaseSettings) databaseBody {
+	sched := scheduleBody{Every: d.Schedule.Every}
+	if sched.Every == schedule.Daily || sched.Every == schedule.Weekly {
+		sched.At = fmt.Sprintf("%02d:%02d", d.Schedule.At/60, d.Schedule.At%60)
+	}
+	if sched.Every == schedule.Weekly {
+		sched.Day = weekdays[d.Schedule.Day]
+	}
+	return databaseBody{HostID: d.HostID, URLRef: d.URLSet + "." + d.URLKey, Network: d.Network, Networks: nonNilStrings(d.Networks),
+		Schemas: nonNilStrings(d.Schemas), Schedule: &sched, Keep: &keepBody{d.KeepHourlyDays, d.KeepDailyDays}}
+}
+
+func (b scheduleBody) rule() (schedule.Rule, bool) {
+	rule := schedule.Rule{Every: b.Every}
+	timed := b.Every == schedule.Daily || b.Every == schedule.Weekly
+	if timed != (b.At != "") || (b.Every == schedule.Weekly) != (b.Day != "") {
+		return rule, false
+	}
+	if timed {
+		at, err := time.Parse("15:04", b.At)
+		if err != nil || len(b.At) != 5 {
+			return rule, false
+		}
+		rule.At = at.Hour()*60 + at.Minute()
+	}
+	if b.Day != "" {
+		if rule.Day = slices.Index(weekdays, b.Day); rule.Day < 0 {
+			return rule, false
+		}
+	}
+	return rule, rule.Valid()
+}
+
+// settings checks what needs no lookup. msg is "" for good settings.
+func (b databaseBody) settings(name string) (out store.DatabaseSettings, msg string) {
+	if !store.ValidDatabaseName(name) {
+		return out, msgDatabaseName
+	}
+	set, key, ok := strings.Cut(b.URLRef, ".")
+	if !ok || !catalog.ValidName(set) || catalog.ValidateEnvKey(key) != nil {
+		return out, msgDatabaseURLRef
+	}
+	if b.Network != store.DatabaseNetworkHost && b.Network != store.DatabaseNetworkProject {
+		return out, msgDatabaseNetwork
+	}
+	if !backup.ValidSchemas(b.Schemas) {
+		return out, msgDatabaseSchemas
+	}
+	rule := schedule.Rule{Every: schedule.Hourly}
+	if b.Schedule != nil {
+		if rule, ok = b.Schedule.rule(); !ok {
+			return out, msgDatabaseSchedule
+		}
+	}
+	keep := keepBody{defaultKeepHourly, defaultKeepDaily}
+	if b.Keep != nil {
+		keep = *b.Keep
+	}
+	if keep.HourlyDays < 1 || keep.HourlyDays > store.KeepHourlyDaysMax || keep.DailyDays < 1 || keep.DailyDays > store.KeepDailyDaysMax {
+		return out, msgDatabaseKeep
+	}
+	out = store.DatabaseSettings{HostID: b.HostID, URLSet: set, URLKey: key, Network: b.Network, Networks: b.Networks, Schemas: b.Schemas,
+		Schedule: rule, KeepHourlyDays: keep.HourlyDays, KeepDailyDays: keep.DailyDays}
+	// The rule of a catalog entry's networks.
+	if _, err := backupSpec(name, out, backupMinLimit); err != nil {
+		return out, msgDatabaseNetworks
+	}
+	return out, ""
+}
+
+// databaseSettings checks b against the project as it is now. ok is false
+// after it answered.
+func (s *Server) databaseSettings(w http.ResponseWriter, ctx context.Context, projectID uuid.UUID, name string, b databaseBody) (store.DatabaseSettings, bool) {
+	out, msg := b.settings(name)
+	if msg == "" {
+		var err error
+		if msg, err = s.settingsProblem(ctx, projectID, out); err != nil {
+			s.writeErr(w, err, false)
+			return out, false
+		}
+	}
+	if msg != "" {
+		writeCode(w, "bad_request", msg)
+		return out, false
+	}
+	return out, true
+}
+
+// settingsProblem is what the project lacks for settings, or "". A secret
+// that has no value yet will do: a person may fill it later.
+func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d store.DatabaseSettings) (string, error) {
+	level, err := s.Store.HostProjectAccess(ctx, projectID, d.HostID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if level != "deploy" {
+		return msgDatabaseHost, nil
+	}
+	mats, err := s.Store.ListEnvMaterial(ctx, projectID, d.URLSet)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == d.URLKey && m.IsSecret }) {
+		return fmt.Sprintf(msgDatabaseNoSecret, d.URLSet+"."+d.URLKey), nil
+	}
+	return "", nil
+}
+
+// newDatabase is the row a write of settings hands to the store, with a key
+// of its own in case the name is new.
+func (s *Server) newDatabase(p principal, projectID uuid.UUID, name string, settings store.DatabaseSettings) (store.Database, error) {
+	if s.Secrets == nil {
+		return store.Database{}, errSecretsKey
+	}
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		return store.Database{}, err
+	}
+	now := s.now()
+	db := store.Database{ID: uuid.New(), ProjectID: projectID, Name: name, DatabaseSettings: settings, Recipient: key.Recipient().String(),
+		KeyVersion: seal.KeyVersion, CreatedAt: now, CreatedBy: p.User.ID, UpdatedAt: now, UpdatedBy: p.User.ID}
+	db.Nonce, db.Ciphertext, err = s.Secrets.Seal(seal.DatabaseKeyAAD(projectID.String(), db.ID.String()), []byte(key.String()))
+	return db, err
+}
+
+// keepsLess reports whether next keeps backups for a shorter time than old.
+func keepsLess(old, next store.DatabaseSettings) bool {
+	return next.KeepHourlyDays < old.KeepHourlyDays || next.KeepDailyDays < old.KeepDailyDays
+}
+
+// noted is a reason or wait code with its sentence.
+type noted struct {
+	Code string `json:"code"`
+	Msg  string `json:"msg"`
+}
+
+func note(code string, texts map[string]string) *noted {
+	if code == "" {
+		return nil
+	}
+	return &noted{code, texts[code]}
+}
+
+type databaseRunView struct {
+	ID         uuid.UUID  `json:"id"`
+	Trigger    string     `json:"trigger"`
+	Via        string     `json:"via"`
+	State      string     `json:"state"`
+	Wait       *noted     `json:"wait"`
+	Reason     *noted     `json:"reason"`
+	ErrorCode  string     `json:"error_code,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	StartedAt  *time.Time `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+	// Bytes is the encrypted file's size. Stored: the file is still there.
+	Bytes         int64 `json:"bytes"`
+	Stored        bool  `json:"stored"`
+	ServerVersion int   `json:"server_version"`
+	Tables        int   `json:"tables"`
+	Rows          int64 `json:"rows"`
+	// SkippedCounts is how many tables were too large to count in time.
+	SkippedCounts int `json:"skipped_counts"`
+	// What the database holds and this backup does not.
+	OtherSchemas     []string `json:"other_schemas"`
+	OtherSchemaTotal int      `json:"other_schema_total"`
+	LargeObjects     int      `json:"large_objects"`
+	LogTail          []string `json:"log_tail"`
+}
+
+func viewRun(run store.DatabaseRun) *databaseRunView {
+	return &databaseRunView{
+		ID: run.ID, Trigger: run.Trigger, Via: run.Via, State: run.State, Wait: note(run.Wait, runWaits), Reason: note(run.Reason, runReasons), ErrorCode: run.Code,
+		CreatedAt: run.CreatedAt.UTC(), StartedAt: utcPtr(run.StartedAt), FinishedAt: utcPtr(run.FinishedAt),
+		Bytes: run.Bytes, Stored: run.State == store.RunSucceeded && run.Stored, ServerVersion: run.ServerVersion, Tables: run.Tables, Rows: run.Rows, SkippedCounts: run.Skipped,
+		OtherSchemas: nonNilStrings(run.OtherSchemas), OtherSchemaTotal: run.OtherTotal, LargeObjects: run.LargeObjects, LogTail: nonNilStrings(run.LogTail),
+	}
+}
+
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+type databaseView struct {
+	Name string `json:"name"`
+	databaseBody
+	HostName  string     `json:"host_name"`
+	NextRunAt *time.Time `json:"next_run_at"`
+	// LastRun is the newest run, LastGood the newest good one.
+	LastRun  *databaseRunView `json:"last_run"`
+	LastGood *databaseRunView `json:"last_good"`
+	// Missing is what a backup needs and does not have.
+	Missing   []noted   `json:"missing"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (s *Server) viewDatabase(ctx context.Context, db store.Database) (databaseView, error) {
+	v := databaseView{Name: db.Name, databaseBody: viewSettings(db.DatabaseSettings), NextRunAt: utcPtr(db.NextRunAt), CreatedAt: db.CreatedAt.UTC(), UpdatedAt: db.UpdatedAt.UTC()}
+	runs, err := s.Store.ListRuns(ctx, db.ID, runsRead)
+	if err != nil {
+		return v, err
+	}
+	for i, run := range runs {
+		if i == 0 {
+			v.LastRun = viewRun(run)
+		}
+		if run.State == store.RunSucceeded {
+			v.LastGood = viewRun(run)
+			break
+		}
+	}
+	v.HostName, v.Missing, err = s.databaseMissing(ctx, db.OrgID, db.ProjectID, db.ProjectSlug, db.DatabaseSettings)
+	return v, err
+}
+
+// databaseMissing is the host's name, for a project that may see it, and what
+// a backup with these settings needs and does not have.
+func (s *Server) databaseMissing(ctx context.Context, orgID, projectID uuid.UUID, slug string, d store.DatabaseSettings) (hostName string, missing []noted, err error) {
+	missing = []noted{}
+	switch _, err := s.Store.GetBackupStorage(ctx, orgID); {
+	case errors.Is(err, store.ErrNotFound):
+		missing = append(missing, *note(waitStorage, runWaits))
+	case err != nil:
+		return "", nil, err
+	}
+	host, err := s.Store.GetHost(ctx, d.HostID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", append(missing, *note(reasonRunHostGone, runReasons)), nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	blocks, err := s.runBlocks(ctx, projectID, slug, host, d)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, code := range blocks {
+		missing = append(missing, *note(code, runReasons))
+	}
+	if !slices.Contains(blocks, reasonRunAccess) && !slices.Contains(blocks, reasonRunHostGone) {
+		hostName = host.Name
+	}
+	mats, err := s.Store.ListEnvMaterial(ctx, projectID, d.URLSet)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", nil, err
+	}
+	if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == d.URLKey && !m.NeedsValue }) {
+		missing = append(missing, *note(reasonRunSecret, runReasons))
+	}
+	return hostName, missing, nil
+}
+
+// databaseCaller is a caller who holds capability on the route's project. A
+// refused write is audited as action.
+func (s *Server) databaseCaller(w http.ResponseWriter, r *http.Request, capability, action string) (principal, uuid.UUID, bool) {
+	p, id, ok := s.catalogProject(w, r)
+	if !ok {
+		return p, id, false
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, id, capability); err != nil {
+		s.deny(w, r, p, idPtr(id), nil, nil, action, err)
+		return p, id, false
+	}
+	return p, id, true
+}
+
+func (s *Server) loadDatabase(w http.ResponseWriter, r *http.Request, projectID uuid.UUID) (store.Database, bool) {
+	db, err := s.Store.GetDatabase(r.Context(), projectID, r.PathValue("name"))
+	if err != nil {
+		s.writeErr(w, err, false)
+		return db, false
+	}
+	return db, true
+}
+
+// handleDatabaseList is GET /v1/projects/{id}/databases.
+func (s *Server) handleDatabaseList(w http.ResponseWriter, r *http.Request) {
+	_, id, ok := s.databaseCaller(w, r, authz.CapRead, "")
+	if !ok {
+		return
+	}
+	dbs, err := s.Store.ListDatabases(r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	items := make([]databaseView, 0, len(dbs))
+	for _, db := range dbs {
+		v, err := s.viewDatabase(r.Context(), db)
+		if err != nil {
+			s.writeErr(w, err, false)
+			return
+		}
+		items = append(items, v)
+	}
+	writeOK(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// handleDatabaseGet is GET /v1/projects/{id}/databases/{name}.
+func (s *Server) handleDatabaseGet(w http.ResponseWriter, r *http.Request) {
+	_, id, ok := s.databaseCaller(w, r, authz.CapRead, "")
+	if !ok {
+		return
+	}
+	if db, ok := s.loadDatabase(w, r, id); ok {
+		s.writeDatabase(w, r, http.StatusOK, db)
+	}
+}
+
+func (s *Server) writeDatabase(w http.ResponseWriter, r *http.Request, status int, db store.Database) {
+	v, err := s.viewDatabase(r.Context(), db)
+	if err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	writeOK(w, status, v)
+}
+
+// handleDatabaseRuns is GET /v1/projects/{id}/databases/{name}/runs?limit=:
+// the newest runs, at most 100.
+func (s *Server) handleDatabaseRuns(w http.ResponseWriter, r *http.Request) {
+	_, id, ok := s.databaseCaller(w, r, authz.CapRead, "")
+	if !ok {
+		return
+	}
+	limit := defaultRunList
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > runsRead {
+			writeCode(w, "bad_request", "limit must be 1 to 100")
+			return
+		}
+		limit = n
+	}
+	db, ok := s.loadDatabase(w, r, id)
+	if !ok {
+		return
+	}
+	runs, err := s.Store.ListRuns(r.Context(), db.ID, limit)
+	if err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	items := make([]*databaseRunView, len(runs))
+	for i, run := range runs {
+		items[i] = viewRun(run)
+	}
+	writeOK(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// handleDatabasePut is PUT /v1/projects/{id}/databases/{name}: add a database
+// or replace its settings. The route refuses delegated sessions, which
+// propose the same through a database request.
+func (s *Server) handleDatabasePut(w http.ResponseWriter, r *http.Request) {
+	p, id, ok := s.databaseCaller(w, r, authz.CapMembers, audit.ActionDatabasePut)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	var body databaseBody
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	settings, ok := s.databaseSettings(w, r.Context(), id, name, body)
+	if !ok || !s.keepAllowed(w, r, p, id, name, settings) {
+		return
+	}
+	in, err := s.newDatabase(p, id, name, settings)
+	if err != nil {
+		s.secretWriteErr(w, err)
+		return
+	}
+	db, created, err := s.Store.PutDatabase(r.Context(), in)
+	if err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	s.databaseSaved(r.Context(), p, db, created, "")
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	s.writeDatabase(w, r, status, db)
+}
+
+// keepAllowed asks for a passkey check when settings would delete backups of
+// an existing database sooner.
+func (s *Server) keepAllowed(w http.ResponseWriter, r *http.Request, p principal, projectID uuid.UUID, name string, settings store.DatabaseSettings) bool {
+	old, err := s.Store.GetDatabase(r.Context(), projectID, name)
+	if errors.Is(err, store.ErrNotFound) {
+		return true
+	}
+	if err != nil {
+		s.writeErr(w, err, false)
+		return false
+	}
+	if !keepsLess(old.DatabaseSettings, settings) {
+		return true
+	}
+	return s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(projectID), Action: audit.ActionDatabasePut, Detail: map[string]any{"name": name, "keep": "shorter"}}, msgKeepStepUp)
+}
+
+// databaseSaved audits a saved database and lets the sweep see it. request
+// is the audit reference of the request that was approved, if any.
+func (s *Server) databaseSaved(ctx context.Context, p principal, db store.Database, created bool, request string) {
+	v := viewSettings(db.DatabaseSettings)
+	detail := map[string]any{"name": db.Name, "created": created, "url_ref": v.URLRef, "network": v.Network, "networks": v.Networks, "schemas": v.Schemas,
+		"schedule": v.Schedule, "keep": v.Keep}
+	if request != "" {
+		detail["request"] = request
+	}
+	s.auditOK(ctx, p, store.AuditRow{ProjectID: idPtr(db.ProjectID), HostID: idPtr(db.HostID), Action: audit.ActionDatabasePut, Detail: detail})
+	s.wakeDatabases()
+}
+
+// handleDatabaseDelete is DELETE /v1/projects/{id}/databases/{name}. The
+// stored copies go as each reaches its age.
+func (s *Server) handleDatabaseDelete(w http.ResponseWriter, r *http.Request) {
+	p, id, ok := s.databaseCaller(w, r, authz.CapMembers, audit.ActionDatabaseRemove)
+	if !ok {
+		return
+	}
+	db, ok := s.loadDatabase(w, r, id)
+	if !ok {
+		return
+	}
+	// A removed database keeps no newest copies: they all go in time, so this
+	// asks for the same check as keeping them for less.
+	row := store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionDatabaseRemove, Detail: map[string]any{"name": db.Name}}
+	if !s.passkeyChecked(w, r, p, row, msgRemoveStepUp) {
+		return
+	}
+	if err := s.Store.RemoveDatabase(r.Context(), id, db.Name, p.User.ID, s.now()); err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	s.auditOK(r.Context(), p, row)
+	writeOK(w, http.StatusOK, map[string]any{"removed": true})
+}
+
+// handleDatabaseBackup is POST /v1/projects/{id}/databases/{name}/backup, for
+// the console and for agents: it reads the database and changes nothing.
+func (s *Server) handleDatabaseBackup(w http.ResponseWriter, r *http.Request) {
+	p, id, ok := s.databaseCaller(w, r, authz.CapMembers, audit.ActionDatabaseBackup)
+	if !ok {
+		return
+	}
+	db, ok := s.loadDatabase(w, r, id)
+	if !ok {
+		return
+	}
+	now := s.now()
+	n, err := s.Store.CountManualRuns(r.Context(), db.ID, now.Add(-time.Hour))
+	if err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	if n >= manualRunsPerHour {
+		writeRetryLimited(w, 10*time.Minute)
+		return
+	}
+	run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, Kind: store.RunBackup, Trigger: store.RunByPerson, State: store.RunQueued, HostID: db.HostID,
+		CreatedAt: now, RequestedBy: idPtr(p.User.ID), Via: viaKind(p.Session.Kind)}
+	switch err := s.Store.QueueRun(r.Context(), run); {
+	case errors.Is(err, store.ErrConflict):
+		writeCode(w, "conflict", msgBackupGoing)
+		return
+	case err != nil:
+		s.writeErr(w, err, false)
+		return
+	}
+	s.auditOK(r.Context(), p, store.AuditRow{ProjectID: idPtr(id), HostID: idPtr(db.HostID), Action: audit.ActionDatabaseBackup,
+		Detail: map[string]any{"name": db.Name, "run": run.ID.String(), "via": run.Via}})
+	s.wakeDatabases()
+	writeOK(w, http.StatusAccepted, viewRun(run))
+}

@@ -7,6 +7,7 @@
 - Deleting images is off until the host's root adds `image_cleanup = true` to runner.toml, and needs the next bot-agent release (agent-protocol v1.38). Upgrade the agent before adding the line.
 - An agent can ask to copy named secrets from one of your projects to another: you open one link, confirm with your passkey and approve. The values are never shown or pasted. MCP: `request_env_copy` and `get_env_copy_request`.
 - A copy stays inside one organization, only adds keys, and does not follow later changes of the original. Migration 0054: migrate, then the API.
+- Entry names that start with `deploybot-backup-` are reserved for database backups. Migration 0055: migrate, then the API.
 
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.

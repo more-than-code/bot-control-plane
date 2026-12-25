@@ -51,11 +51,16 @@ const (
 	reservedEntrySlug   = "deploybot"
 	reservedEntryName   = "edge"
 	msgReservedProject  = "the project name edge is reserved for the Deploybot edge; choose another name"
+	msgReservedBackup   = "entry names that start with " + store.BackupEntryPrefix + " are reserved for database backups; choose another name"
 	msgReservedEntry    = "the entry name edge is reserved in a project named deploybot (the Deploybot edge uses it); choose another name"
 )
 
 // reservedEntry reports whether name is the reserved entry of the project.
+// Backup runs own every name with their prefix, in every project.
 func (s *Server) reservedEntry(ctx context.Context, projectID uuid.UUID, name string) (bool, error) {
+	if strings.HasPrefix(name, store.BackupEntryPrefix) {
+		return true, nil
+	}
 	if name != reservedEntryName {
 		return false, nil
 	}
@@ -64,6 +69,13 @@ func (s *Server) reservedEntry(ctx context.Context, projectID uuid.UUID, name st
 		return false, err
 	}
 	return project.Slug == reservedEntrySlug, nil
+}
+
+func reservedEntryMsg(name string) string {
+	if name == reservedEntryName {
+		return msgReservedEntry
+	}
+	return msgReservedBackup
 }
 
 // edgeContainer is the edge's container name (agent-protocol v1.15 item 3).

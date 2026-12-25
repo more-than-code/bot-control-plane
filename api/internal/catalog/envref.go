@@ -85,6 +85,16 @@ func ResolveEnvRefs(env map[string]string, secret map[string]bool) (Resolved, er
 	return out, nil
 }
 
+// ResolveEnvRef is ResolveEnvRefs for the value of one key. An unknown key is
+// "".
+func ResolveEnvRef(key string, env map[string]string, secret map[string]bool) (string, error) {
+	val, _, err := resolveValue(key, env[key], env, secret[key])
+	if err == nil && len(val) > maxEnvValue {
+		err = &RefError{Msg: "env " + key + " is longer than 4096 bytes after references", Key: key}
+	}
+	return val, err
+}
+
 func resolveValue(key, val string, env map[string]string, keySecret bool) (string, []string, error) {
 	if !strings.Contains(val, "${") {
 		return val, nil, nil

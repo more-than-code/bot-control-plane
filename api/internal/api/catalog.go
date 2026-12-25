@@ -187,7 +187,7 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	} else if reserved {
-		writeCode(w, "bad_request", msgReservedEntry)
+		writeCode(w, "bad_request", reservedEntryMsg(body.Name))
 		return
 	}
 	if body.Kind == "image" {

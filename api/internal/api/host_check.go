@@ -384,7 +384,7 @@ func (c *hostCheckBuilder) dockerImages(images []agentws.DockerUsageImage) {
 // usage's ten largest.
 func (c *hostCheckBuilder) stoppedContainers(containers []agentws.DockerUsageContainer) {
 	for _, ct := range containers {
-		if ct.Name == "" || ct.Name == edgeContainer || c.listed[ct.Name] || containerRunState(ct.State) != "stopped" {
+		if ct.Name == "" || ct.Name == edgeContainer || strings.Contains(ct.Name, "-"+store.BackupEntryPrefix) || c.listed[ct.Name] || containerRunState(ct.State) != "stopped" {
 			continue
 		}
 		stopped := "stopped"

@@ -389,3 +389,28 @@ func TestContainerNames(t *testing.T) {
 		t.Errorf("live %+v %q", got, note)
 	}
 }
+
+// TestHostCheckLeavesOutBackups: a backup run's container and the image that
+// backups use come and go; nobody should clean them up by hand.
+func TestHostCheckLeavesOutBackups(t *testing.T) {
+	fx := newAccessFixture(t)
+	yes := true
+	container := fx.sc.project.Slug + "-" + store.BackupEntryPrefix + "shop"
+	images := []any{unusedImage(imageID("a"), true, backupImage), unusedImage(imageID("b"), true, "ghcr.io/more-than-code/deploybot-backup@sha256:"+strings.Repeat("0", 64))}
+	usage := checkDockerReply([]any{}, []any{dockerContainer(container, "exited")})
+	tasks := dockerAgent(t, fx, "0.2.26", func(task map[string]any) map[string]any {
+		if task["kind"] == "docker_usage" {
+			return usage(task)
+		}
+		return map[string]any{"type": "task_result", "state": "succeeded", "payload": map[string]any{"outcome": "ok", "images": images, "more": false}}
+	})
+	allowCleanup(t, fx, &yes)
+	r := runCheck(t, fx)
+	// Only an older backup image, which nothing uses any more, is listed.
+	if len(r.Items) != 1 || r.Items[0].Image == nil || r.Items[0].Image.ID != imageID("b") {
+		t.Fatalf("items %+v", r.Items)
+	}
+	for range 2 {
+		<-tasks
+	}
+}

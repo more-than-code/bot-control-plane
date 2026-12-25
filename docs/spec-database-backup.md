@@ -105,7 +105,7 @@ The recovery key is for the day Deploybot's own database is gone, and the projec
 
 File names: `<organization id>/<project id>/<database>/<UTC time>-<run id>.dump.age`.
 
-**Deleting old copies** is done by the API from its own records, only after a good backup. It never deletes the newest three good ones of a database that is still set up. Copies taken by hand, before a restore or for a move are kept 30 days. Removing a database or its project stops the backups, and a separate sweep deletes its copies as each reaches its age limit, all of them in the end.
+**Deleting old copies** is done by the API from its own records, only after a good backup. It never deletes the newest three good ones of a database that is still set up. Copies taken by hand, before a restore or for a move are kept 30 days. Removing a database (with a passkey check) or its project stops the backups, and a separate sweep deletes its copies as each reaches its age limit, all of them in the end.
 
 **Each run records which storage and which keys it used, and those are kept, sealed, until its file is deleted.** So replacing the storage or the recovery key affects new files only, and a project that moves to another organization keeps its old copies in the old storage and pauses its backups until the new organization has storage.
 
@@ -171,7 +171,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | 1 | `GET`, `PUT`, `DELETE /v1/orgs/{id}/backup-storage` (never returns the secret) | org owner or admin; `PUT` and `DELETE` need a passkey check | read only |
 | 1 | `POST /v1/orgs/{id}/backup-storage/recovery-key` (makes a key, returns it once) | same, passkey | refused |
 | 1 | `GET /v1/projects/{id}/databases`, `GET …/{name}`, `GET …/{name}/runs` | any member | allowed |
-| 1 | `PUT`, `DELETE /v1/projects/{id}/databases/{name}` | admin | refused; through a request below |
+| 1 | `PUT`, `DELETE /v1/projects/{id}/databases/{name}` | admin; `DELETE`, and a `PUT` that shortens `keep`, need a passkey check | refused; through a request below |
 | 1 | `POST …/{name}/backup` | admin | allowed: it changes no data; at most 6 an hour |
 | 1 | `POST /v1/projects/{id}/database-requests`; `GET /v1/database-requests/{id}` | admin | allowed: a proposal and its state |
 | 1 | `GET …/{id}/page`; `POST …/{id}/approve`, `…/decline` | the requester, still admin | refused |
@@ -204,7 +204,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
 | Secrets left on the host | A container's settings hold the URL until the container is removed, as for every deployed service today. These are removed after each run. |
 | Someone restores Deploybot's own database elsewhere to read every organization's data | A database that holds Deploybot's `app.instance` table is refused as the source or target of any restore or move. |
-| A stolen session thins out the backups | Shortening `keep` and changing the storage need a passkey. |
+| A stolen session thins out the backups | Shortening `keep`, removing a database and changing the storage need a passkey. |
 | The endpoint is used to reach inside the network | https and public addresses only, checked at connect. A home NAS needs its own decision later. |
 
 A project admin can already deploy a container that reads the project's database, so a backup widens no one's reach.
@@ -263,7 +263,7 @@ Each step is a release of its own and useful alone.
 
 ## Decisions for Joe
 
-**Decided (Joe, 2026-12-25, decision card "Approve as written"): D1 to D5 as recommended below.**
+**Decided (Joe, 2026-12-25, decision card "Approve as written"): D1 to D5 as recommended below.** Added the same day, after the review of PR 234 (Joe, 2026-12-25, decision card "Yes, ask for the passkey"): removing a database from backups needs the passkey check that shortening `keep` needs.
 
 - **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
 - **D2. Where will you keep the recovery key?** Recommended: **a password manager, plus one printed copy**. It is the only way in if Deploybot's database is lost.

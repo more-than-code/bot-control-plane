@@ -55,6 +55,18 @@ func RegistryRefreshAAD(projectID, host string) string {
 	return "registry-refresh|" + projectID + "|" + host
 }
 
+// BackupStorageAAD binds a ciphertext to the key of one backup storage row
+// (api-v1 v1.91).
+func BackupStorageAAD(orgID, storageID string) string {
+	return "backup-storage|" + orgID + "|" + storageID
+}
+
+// DatabaseKeyAAD binds a ciphertext to the backup key of one database
+// (api-v1 v1.91).
+func DatabaseKeyAAD(projectID, databaseID string) string {
+	return "database-key|" + projectID + "|" + databaseID
+}
+
 // FileAAD binds a ciphertext to one project file.
 func FileAAD(projectID, name string) string {
 	return projectID + "|file|" + name

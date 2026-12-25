@@ -93,6 +93,13 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/setup-requests/{request_id}/decline",
 	"POST /v1/copy-requests/{request_id}/approve",
 	"POST /v1/copy-requests/{request_id}/decline",
+	"PUT /v1/orgs/{id}/backup-storage",
+	"DELETE /v1/orgs/{id}/backup-storage",
+	"POST /v1/orgs/{id}/backup-storage/recovery-key",
+	"PUT /v1/projects/{id}/databases/{name}",
+	"DELETE /v1/projects/{id}/databases/{name}",
+	"POST /v1/database-requests/{request_id}/approve",
+	"POST /v1/database-requests/{request_id}/decline",
 }
 
 var delegatedAllowPatterns = []string{
@@ -107,6 +114,8 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/confirmations/{confirmation_id}",
 	"POST /v1/hosts/{id}/agent-upgrade",
 	"GET /v1/orgs/{id}/domains",
+	"POST /v1/projects/{id}/databases/{name}/backup",
+	"POST /v1/projects/{id}/database-requests",
 }
 
 func TestDelegatedWriteRoutesDenied(t *testing.T) {
@@ -192,6 +201,15 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		}
 		b, _ := json.Marshal(items)
 		return string(b)
+	}
+	backupSnap := func(t *testing.T) string {
+		t.Helper()
+		dbs, err := w.mem.ListDatabases(ctx, sc.project.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, stErr := w.mem.GetBackupStorage(ctx, sc.project.OrgID)
+		return fmt.Sprintf("%v %v", dbs, stErr)
 	}
 	orgSnap := func(t *testing.T) string {
 		t.Helper()
@@ -412,6 +430,13 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			`{"keys":["A"]}`, func(t *testing.T) string { return envSnap(t, w, sc.project.ID, "svc") }},
 		{"POST /v1/copy-requests/{request_id}/decline", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/decline",
 			"", func(t *testing.T) string { return envSnap(t, w, sc.project.ID, "svc") }},
+		{"PUT /v1/orgs/{id}/backup-storage", http.MethodPut, org + "/backup-storage", `{}`, backupSnap},
+		{"DELETE /v1/orgs/{id}/backup-storage", http.MethodDelete, org + "/backup-storage", "", backupSnap},
+		{"POST /v1/orgs/{id}/backup-storage/recovery-key", http.MethodPost, org + "/backup-storage/recovery-key", "", backupSnap},
+		{"PUT /v1/projects/{id}/databases/{name}", http.MethodPut, "/v1/projects/" + project + "/databases/app", `{}`, backupSnap},
+		{"DELETE /v1/projects/{id}/databases/{name}", http.MethodDelete, "/v1/projects/" + project + "/databases/app", "", backupSnap},
+		{"POST /v1/database-requests/{request_id}/approve", http.MethodPost, "/v1/database-requests/" + strings.Repeat("A", 43) + "/approve", "", backupSnap},
+		{"POST /v1/database-requests/{request_id}/decline", http.MethodPost, "/v1/database-requests/" + strings.Repeat("A", 43) + "/decline", "", backupSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

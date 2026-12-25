@@ -251,7 +251,7 @@ func (s *Server) handleServiceRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	hostID, err := uuid.Parse(r.PathValue("host_id"))
 	name := r.PathValue("entry")
-	if err != nil || !catalog.ValidName(name) {
+	if err != nil || !catalog.ValidName(name) || strings.HasPrefix(name, store.BackupEntryPrefix) {
 		writeCode(w, "not_found", "not found")
 		return
 	}

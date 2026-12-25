@@ -19,11 +19,13 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
+	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/httpx"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/safefetch"
 )
 
 var errBadCursor = errors.New("bad cursor")
@@ -145,6 +147,15 @@ type Server struct {
 	passkeyState  passkeyState
 	passkeyLimits lazyLimiter
 	revealLimits  lazyLimiter
+	// Objects talks to the backup storages (api-v1 v1.91); made on first use
+	// from objectOptions, which only tests set.
+	Objects       *objstore.Client
+	objectOptions safefetch.Options
+	objectsOnce   sync.Once
+	// databaseRuns is the backup sweep's state in this process.
+	databaseRuns databaseRuns
+	// storageTries counts storage checks per user.
+	storageTries lazyLimiter
 	// revealMu makes a take of several reveal units one step (takeReveals).
 	revealMu sync.Mutex
 }
@@ -326,6 +337,23 @@ func contractRoutes() []route {
 		{"GET /v1/copy-requests/{request_id}/page", false, (*Server).handleCopyRequestPage, delegatedDenyRead},
 		{"POST /v1/copy-requests/{request_id}/approve", false, (*Server).handleCopyRequestApprove, delegatedDeny},
 		{"POST /v1/copy-requests/{request_id}/decline", false, (*Server).handleCopyRequestDecline, delegatedDeny},
+		// api-v1 v1.91 database backups: storage, settings and approvals are
+		// the person's; an agent reads, proposes, and may ask for a backup.
+		{"GET /v1/orgs/{id}/backup-storage", false, (*Server).handleBackupStorageGet, delegatedAllow},
+		{"PUT /v1/orgs/{id}/backup-storage", false, (*Server).handleBackupStoragePut, delegatedDeny},
+		{"DELETE /v1/orgs/{id}/backup-storage", false, (*Server).handleBackupStorageDelete, delegatedDeny},
+		{"POST /v1/orgs/{id}/backup-storage/recovery-key", false, (*Server).handleRecoveryKey, delegatedDeny},
+		{"GET /v1/projects/{id}/databases", false, (*Server).handleDatabaseList, delegatedAllow},
+		{"GET /v1/projects/{id}/databases/{name}", false, (*Server).handleDatabaseGet, delegatedAllow},
+		{"PUT /v1/projects/{id}/databases/{name}", false, (*Server).handleDatabasePut, delegatedDeny},
+		{"DELETE /v1/projects/{id}/databases/{name}", false, (*Server).handleDatabaseDelete, delegatedDeny},
+		{"GET /v1/projects/{id}/databases/{name}/runs", false, (*Server).handleDatabaseRuns, delegatedAllow},
+		{"POST /v1/projects/{id}/databases/{name}/backup", false, (*Server).handleDatabaseBackup, delegatedAllow},
+		{"POST /v1/projects/{id}/database-requests", false, (*Server).handleDatabaseRequestCreate, delegatedAllow},
+		{"GET /v1/database-requests/{request_id}", false, (*Server).handleDatabaseRequestGet, delegatedAllow},
+		{"GET /v1/database-requests/{request_id}/page", false, (*Server).handleDatabaseRequestPage, delegatedDenyRead},
+		{"POST /v1/database-requests/{request_id}/approve", false, (*Server).handleDatabaseRequestApprove, delegatedDeny},
+		{"POST /v1/database-requests/{request_id}/decline", false, (*Server).handleDatabaseRequestDecline, delegatedDeny},
 		{"GET /v1/projects/{id}/registries", false, (*Server).handleRegistryList, delegatedAllow},
 		{"PUT /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryPut, delegatedHandler},
 		{"DELETE /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryDelete, delegatedHandler},
