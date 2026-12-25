@@ -5,7 +5,6 @@ export default {
 	shell_connected_apps: '已连接的应用',
 	shell_open_requests: '待处理的请求',
 	shell_whats_new: '更新内容',
-	shell_legal: '法律信息',
 	shell_privacy: '隐私',
 	shell_terms: '条款',
 	shell_desktop_notifications: '桌面通知',

@@ -11,7 +11,7 @@ import { render } from 'svelte/server';
 import RootLayout from '../src/routes/+layout.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import SignupPage from '../src/routes/signup/+page.svelte';
-import { SITE_URL } from '../src/lib/site-url.ts';
+import { SITE_URL, SUPPORT_EMAIL } from '../src/lib/site-url.ts';
 import { load as layoutLoad } from '../src/routes/+layout.ts';
 import { load as rootLoad } from '../src/routes/+page.ts';
 import { envelope, installFetch, meEnvelope, runLayoutLoad } from './harness.ts';
@@ -115,14 +115,17 @@ describe('app shell without the public site', () => {
 		for (const file of files) assert.equal(/\b(api2|console2)\.deploybot\.dev/.test(readFileSync(file, 'utf8')), false, file);
 	});
 
-	test('the signed-in footer and the sign-in page link to the legal pages on deploybot.dev', () => {
+	test('the footer links to the legal pages on deploybot.dev and shows the contact email; sign-in links to the legal pages', () => {
 		assert.equal(SITE_URL, 'https://deploybot.dev');
 		const legal = ['https://deploybot.dev/privacy', 'https://deploybot.dev/terms'];
 		const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
 		setPageUrl('http://console.example/projects');
 		setRouteId('/projects');
 		const app = render(RootLayout, { props: { children, data: LAYOUT } }).body;
-		assert.deepEqual(hrefs(app.slice(app.indexOf('</main>'))), legal);
+		const foot = app.slice(app.indexOf('</main>'));
+		assert.equal(SUPPORT_EMAIL, 'support@deploybot.dev');
+		assert.deepEqual(hrefs(foot), [...legal, 'mailto:support@deploybot.dev']);
+		assert.ok(text(foot).includes('support@deploybot.dev'), 'the address is readable, not only a link target');
 		const data = { ...LAYOUT, next: '/projects', methods: { google: true, email: true } };
 		for (const page of [SigninPage, SignupPage]) {
 			const html = render(page, { props: { data } }).body;
