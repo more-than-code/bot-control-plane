@@ -128,8 +128,9 @@ type Database struct {
 	NextRunAt  *time.Time
 	// ScheduledSince is when the schedule was last switched on.
 	ScheduledSince *time.Time
-	// SourceChangedAt is the last change of the secret, host, or schemas: for
-	// a while after it nothing old is deleted.
+	// SourceChangedAt is the last change of the secret, host, networks or
+	// schemas: for a while after it nothing old is deleted. A network counts
+	// because the same host name can be another database there.
 	SourceChangedAt *time.Time
 	CreatedAt       time.Time
 	CreatedBy       uuid.UUID
@@ -151,7 +152,8 @@ func (in Database) Merged(old *Database) Database {
 		out = *old
 		out.DatabaseSettings = in.DatabaseSettings
 		out.UpdatedAt, out.UpdatedBy = in.UpdatedAt, in.UpdatedBy
-		if old.URLSet != in.URLSet || old.URLKey != in.URLKey || old.HostID != in.HostID || !slices.Equal(old.Schemas, in.Schemas) {
+		if old.URLSet != in.URLSet || old.URLKey != in.URLKey || old.HostID != in.HostID ||
+			old.Network != in.Network || !slices.Equal(old.Networks, in.Networks) || !slices.Equal(old.Schemas, in.Schemas) {
 			out.SourceChangedAt = &at
 		}
 		if old.Schedule == in.Schedule {
