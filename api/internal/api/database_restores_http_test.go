@@ -738,6 +738,130 @@ func TestRestoreTests(t *testing.T) {
 	}
 }
 
+// TestNoRestoreTestRuns: a host that never has room for the weekly test opens a
+// notice after two weeks, and only a test that ran, or no more tests, ends it.
+func TestNoRestoreTestRuns(t *testing.T) {
+	ctx := context.Background()
+	const weekly = `,"test":"weekly","schedule":{"every":"daily","at":"03:00"}`
+	setup := func(t *testing.T) (*rsFixture, store.Database) {
+		f := newRSFixture(t)
+		f.put(weekly)
+		db, err := f.mem.GetDatabase(ctx, f.sc.project.ID, "shop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f, db
+	}
+	test := func(f *rsFixture, db store.Database, reason string) {
+		f.t.Helper()
+		run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, Kind: store.RunTest, Trigger: store.RunBySchedule, HostID: db.HostID, CreatedAt: f.at, Via: "schedule", SourceAt: &f.at}
+		if err := errors.Join(f.mem.QueueRun(ctx, run), f.mem.FinishRun(ctx, run.ID, store.RunFinish{Reason: reason}, f.at)); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	// noRoom is days of tests that could not start, one every two hours.
+	noRoom := func(f *rsFixture, db store.Database, days int) {
+		f.t.Helper()
+		for range days * 12 {
+			f.advance(2 * time.Hour)
+			test(f, db, reasonRunWaited)
+		}
+	}
+	// notice is the open notice, or nil. Notices of a failed test are not it.
+	notice := func(f *rsFixture) *store.Problem {
+		f.t.Helper()
+		f.srv.sweepBackupProblems(ctx, f.at)
+		rows, err := f.mem.ListProblems(ctx, store.ProblemFilter{All: true, Kind: store.ProblemRestoreTest})
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		var out *store.Problem
+		for _, p := range rows {
+			if p.ResolvedAt == nil && strings.HasPrefix(p.Title, "No restore test of shop") {
+				if out != nil {
+					f.t.Fatal("two notices")
+				}
+				out = &p
+			}
+		}
+		return out
+	}
+
+	t.Run("never tested", func(t *testing.T) {
+		f, db := setup(t)
+		noRoom(f, db, 13)
+		if p := notice(f); p != nil {
+			t.Fatalf("too early: %+v", p)
+		}
+		noRoom(f, db, 2)
+		p := notice(f)
+		if p == nil || p.Level != store.ProblemNeedsAction || p.Title != "No restore test of shop has run for 15 d" ||
+			!strings.Contains(p.Detail, runReasons[reasonRunWaited]) || !strings.Contains(p.Detail, "210 MB") {
+			t.Fatalf("%+v", p)
+		}
+		f.advance(time.Minute)
+		f.put(weekly + `,"keep":{"hourly_days":3,"daily_days":31}`)
+		if notice(f) == nil {
+			t.Fatal("saving the settings proves nothing")
+		}
+		f.later(2 * time.Hour)
+		for range 3 {
+			f.sweep()
+		}
+		if p := notice(f); p != nil {
+			t.Fatalf("a test ran: %+v", p)
+		}
+	})
+	t.Run("tested before", func(t *testing.T) {
+		f, db := setup(t)
+		noRoom(f, db, 10)
+		test(f, db, "")
+		noRoom(f, db, 13)
+		if p := notice(f); p != nil {
+			t.Fatalf("too early: %+v", p)
+		}
+		noRoom(f, db, 2)
+		if notice(f) == nil {
+			t.Fatal("no notice")
+		}
+		f.advance(time.Minute)
+		f.put(`,"test":"off","schedule":{"every":"daily","at":"03:00"}`)
+		if p := notice(f); p != nil {
+			t.Fatalf("tests are off: %+v", p)
+		}
+		f.advance(time.Hour)
+		f.put(weekly)
+		noRoom(f, db, 13)
+		if p := notice(f); p != nil {
+			t.Fatalf("tests were off meanwhile: %+v", p)
+		}
+	})
+	t.Run("failed before", func(t *testing.T) {
+		f, db := setup(t)
+		f.advance(time.Hour)
+		test(f, db, string(backup.ReasonRows))
+		noRoom(f, db, 15)
+		if last, err := f.srv.lastTest(ctx, db.ID); err != nil || testOutcome(last) != testFailed {
+			t.Fatal("the failed test is forgotten: ", last, err)
+		}
+		if notice(f) == nil || !f.srv.problemOpen(ctx, store.ProblemRestoreTest, db.ID.String()) {
+			t.Fatal("both notices are due")
+		}
+		f.advance(time.Hour)
+		test(f, db, string(backup.ReasonRows))
+		if notice(f) != nil || !f.srv.problemOpen(ctx, store.ProblemRestoreTest, db.ID.String()) {
+			t.Fatal("a test ran and failed")
+		}
+	})
+	t.Run("host offline", func(t *testing.T) {
+		f, _ := setup(t)
+		f.advance(20 * 24 * time.Hour)
+		if p := notice(f); p != nil {
+			t.Fatalf("no test was tried; the late backup has its own notice: %+v", p)
+		}
+	})
+}
+
 func TestTestDue(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	at := func(days float64) *time.Time { v := now.Add(-time.Duration(days * 24 * float64(time.Hour))); return &v }

@@ -29,7 +29,8 @@ const (
 	// ProblemBackupStale is a database without a recent good backup,
 	// ProblemBackupFailed one whose last two runs failed, and
 	// ProblemBackupStorage a storage that refuses its key (api-v1 v1.91).
-	// ProblemRestoreTest is a database whose newest restore test failed (v1.92).
+	// ProblemRestoreTest is a database whose newest restore test failed, or
+	// whose weekly test has not run for two weeks (v1.92).
 	ProblemBackupStale   = "backup_stale"
 	ProblemRestoreTest   = "restore_test"
 	ProblemBackupFailed  = "backup_failed"

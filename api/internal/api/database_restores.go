@@ -31,6 +31,8 @@ const (
 	testRetry = 24 * time.Hour
 	// testAgain is how long after a test that never ran the next one waits.
 	testAgain = time.Hour
+	// testLate is how long no test may have run before the bell says so.
+	testLate = 2 * testEvery
 	// heldStopTime is the time a restore's deadline allows for its services
 	// to stop.
 	heldStopTime = 3 * time.Minute
@@ -129,26 +131,79 @@ func testOutcome(run *store.DatabaseRun) string {
 	return testFailed
 }
 
-// neverRan reports whether an ended run did not get to its work, because of
-// its host and not of what it was to do.
-func neverRan(run store.DatabaseRun) bool {
-	return run.Reason == reasonRunWaited || run.Reason == reasonRunHostBusy || run.Reason == reasonRunHostOffline
-}
+// neverRanReasons are the ends of a run that did not get to its work, because
+// of its host and not of what it was to do.
+var neverRanReasons = []string{reasonRunWaited, reasonRunHostBusy, reasonRunHostOffline}
+
+func neverRan(run store.DatabaseRun) bool { return slices.Contains(neverRanReasons, run.Reason) }
 
 // lastTest is a database's last ended test, or nil. One that never ran says
 // nothing about the backup and does not count.
 func (s *Server) lastTest(ctx context.Context, databaseID uuid.UUID) (*store.DatabaseRun, error) {
-	runs, err := s.Store.ListRuns(ctx, databaseID, store.RunTest, runsRead)
+	run, err := s.Store.LastEndedTest(ctx, databaseID, neverRanReasons)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	for _, run := range runs {
-		if run.FinishedAt != nil && !neverRan(run) {
-			return &run, nil
+	return &run, nil
+}
+
+// sweepLateTest opens a notice when the weekly test is on and none has run
+// for testLate, and resolves it once a test ran or the tests are off. last is
+// the database's last test that ran, or nil. The notice has a subject of its
+// own, because an earlier test that failed keeps its notice meanwhile.
+func (s *Server) sweepLateTest(ctx context.Context, db store.Database, last *store.DatabaseRun, now time.Time) error {
+	subject := lateTestSubject(db)
+	resolve := func(title, detail string) {
+		if s.problemOpen(ctx, store.ProblemRestoreTest, subject) {
+			s.resolveProblem(ctx, store.ProblemRestoreTest, subject, title, detail)
 		}
 	}
-	return nil, nil
+	if db.Test == store.TestOff {
+		resolve("", "No longer checked: the weekly restore test is off.")
+		return nil
+	}
+	if last != nil && now.Sub(*last.FinishedAt) <= testLate {
+		resolve("A restore test of "+db.Name+" ran", "The Databases tab shows how it went.")
+		return nil
+	}
+	// The tests may have been off until the settings were last saved.
+	since := db.UpdatedAt
+	if last != nil && last.FinishedAt.After(since) {
+		since = *last.FinishedAt
+	}
+	if now.Sub(since) <= testLate {
+		return nil
+	}
+	// Only tests that were tried count: without a backup or with the host
+	// offline there is none, and backup_stale says so. While the next try
+	// waits, the one before it gives the reason.
+	runs, err := s.Store.ListRuns(ctx, db.ID, store.RunTest, 2)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if run.FinishedAt == nil {
+			continue
+		}
+		if !neverRan(run) {
+			return nil
+		}
+		detail := "Nothing proves that its newest backups work. The last try: " + runReasons[run.Reason] + "."
+		if run.Reason == reasonRunWaited {
+			detail += fmt.Sprintf(" A test needs %d MB of free memory on the host and no other backup work there.", restoreMemoryMB+backupMemoryLeft>>20)
+		}
+		project, host := db.ProjectID, db.HostID
+		s.openProblem(ctx, store.ProblemOpen{Kind: store.ProblemRestoreTest, Subject: subject, OrgID: db.OrgID, ProjectID: &project, HostID: &host,
+			Level: store.ProblemNeedsAction, Title: "No restore test of " + db.Name + " has run for " + spanText(now.Sub(since)), Detail: detail})
+		return nil
+	}
+	return nil
 }
+
+func lateTestSubject(db store.Database) string { return db.ID.String() + ":late" }
 
 // newestBackup is a database's newest usable backup, or nil.
 func (s *Server) newestBackup(ctx context.Context, databaseID uuid.UUID) (*store.DatabaseRun, error) {

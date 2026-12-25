@@ -1266,7 +1266,7 @@ func (s *Server) sweepBackupProblems(ctx context.Context, now time.Time) {
 	watched := map[string]bool{}
 	for _, db := range dbs {
 		subject := db.ID.String()
-		watched[subject] = true
+		watched[subject], watched[lateTestSubject(db)] = true, true
 		runs, err := s.Store.ListRuns(ctx, db.ID, store.RunBackup, runsRead)
 		if err != nil {
 			s.logger().Error("problem sweep failed", "kind", store.ProblemBackupStale)
@@ -1305,6 +1305,9 @@ func (s *Server) sweepBackupProblems(ctx context.Context, now time.Time) {
 		if err != nil {
 			s.logger().Error("problem sweep failed", "kind", store.ProblemRestoreTest)
 			continue
+		}
+		if err := s.sweepLateTest(ctx, db, test, now); err != nil {
+			s.logger().Error("problem sweep failed", "kind", store.ProblemRestoreTest)
 		}
 		switch testOutcome(test) {
 		case testFailed:

@@ -398,6 +398,9 @@ type DatabaseStore interface {
 	GetRun(ctx context.Context, id uuid.UUID) (DatabaseRun, error)
 	// ListRuns is a database's newest runs of kind, "" for any, newest first.
 	ListRuns(ctx context.Context, databaseID uuid.UUID, kind string, limit int) ([]DatabaseRun, error)
+	// LastEndedTest is a database's newest restore test that ended, for a
+	// reason other than those in except, or ErrNotFound.
+	LastEndedTest(ctx context.Context, databaseID uuid.UUID, except []string) (DatabaseRun, error)
 	// ListActiveRuns is every waiting and running run, oldest first.
 	ListActiveRuns(ctx context.Context) ([]DatabaseRun, error)
 	// ListStoredRuns is a database's finished runs whose file may be in the
