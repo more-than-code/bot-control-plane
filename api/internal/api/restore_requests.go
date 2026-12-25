@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/backup"
 )
 
 // Restore requests (api-v1 v1.92): database requests of kind restore. A
@@ -30,7 +32,7 @@ const (
 	msgRestoreStepUp   = "confirm with your passkey to replace a database with a backup"
 	msgRestoreHost     = "the database's host is offline"
 	msgRestoreStorage  = "the organization has no backup storage, so the database could not be backed up first"
-	msgRestoreHeld     = "another restore has already stopped the service "
+	msgRestoreHeld     = "another restore or move has already stopped the service "
 )
 
 // restoreRunID is the run that approving a request starts. It is made from the
@@ -39,9 +41,31 @@ func restoreRunID(requestHash []byte) uuid.UUID {
 	return uuid.NewSHA1(uuid.Nil, append([]byte("restore:"), requestHash...))
 }
 
+// mayCopy reports whether caller may copy db into a database of project
+// target. Reading another project's database is at least as much as reading
+// its secrets, so that needs the same right.
+func mayCopy(ctx context.Context, caller uuid.UUID, db store.Database, target store.Project) (bool, error) {
+	if db.OrgID != target.OrgID {
+		return false, nil
+	}
+	if db.ProjectID == target.ID {
+		return true, nil
+	}
+	for _, capability := range []string{authz.CapMembers, authz.CapSecretReveal} {
+		err := authz.Authorize(ctx, caller, db.ProjectID, capability)
+		var denied *authz.Denied
+		if errors.As(err, &denied) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // restoreFrom is the backup runID, if caller may restore it into a database
-// of project target. Reading another project's backup is at least as much as
-// reading its secrets, so that needs the same right. msg says what is wrong.
+// of project target. msg says what is wrong.
 func (s *Server) restoreFrom(ctx context.Context, caller uuid.UUID, target store.Project, runID uuid.UUID) (run store.DatabaseRun, db store.Database, msg string, err error) {
 	run, err = s.Store.GetRun(ctx, runID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -53,20 +77,10 @@ func (s *Server) restoreFrom(ctx context.Context, caller uuid.UUID, target store
 	if db, err = s.Store.DatabaseByID(ctx, run.DatabaseID); err != nil {
 		return run, db, "", err
 	}
-	if db.OrgID != target.OrgID {
+	if ok, err := mayCopy(ctx, caller, db, target); err != nil {
+		return run, db, "", err
+	} else if !ok {
 		return run, db, msgRestoreRun, nil
-	}
-	if db.ProjectID != target.ID {
-		for _, capability := range []string{authz.CapMembers, authz.CapSecretReveal} {
-			err := authz.Authorize(ctx, caller, db.ProjectID, capability)
-			var denied *authz.Denied
-			if errors.As(err, &denied) {
-				return run, db, msgRestoreRun, nil
-			}
-			if err != nil {
-				return run, db, "", err
-			}
-		}
 	}
 	if !usable(run) {
 		return run, db, msgRestoreGone, nil
@@ -379,6 +393,27 @@ func (s *Server) approveRestore(w http.ResponseWriter, r *http.Request, own owne
 	writeOK(w, http.StatusOK, view)
 }
 
+// isOwnDatabase reports whether db is the database of this Deploybot. The
+// program refuses that one too, but only after the services were stopped, and
+// the API that would start them again can be one of them. A host has many
+// names for one Postgres, so on the server's own host the database's name
+// decides alone. Elsewhere only a full host name says the same everywhere.
+func (s *Server) isOwnDatabase(ctx context.Context, db store.Database) (bool, error) {
+	value, reason, err := s.databaseURL(ctx, db)
+	if err != nil || reason != "" { // the run itself says what is wrong with the secret
+		return false, err
+	}
+	u, err := url.Parse(value)
+	if err != nil || s.OwnDatabase.Name == "" || strings.TrimPrefix(u.Path, "/") != s.OwnDatabase.Name {
+		return false, nil
+	}
+	if db.HostID == s.ServerHostID {
+		return true, nil
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == strings.ToLower(s.OwnDatabase.Host) && (s.ServerHostID == uuid.Nil || strings.Contains(host, ".") && !strings.HasPrefix(host, "127.")), nil
+}
+
 // restoreBlocked is what would keep a restore into db from starting now, or
 // "". The person is there to put it right, and a queue is not.
 func (s *Server) restoreBlocked(ctx context.Context, db store.Database, held []store.HeldService) (string, error) {
@@ -398,6 +433,9 @@ func (s *Server) restoreBlocked(ctx context.Context, db store.Database, held []s
 	}
 	if s.hostStatus(host) != "online" {
 		return msgRestoreHost, nil
+	}
+	if own, err := s.isOwnDatabase(ctx, db); err != nil || own {
+		return runReasons[string(backup.ReasonDeploybot)], err
 	}
 	for _, h := range held {
 		_, err := s.Store.EntryHeld(ctx, h.EntryID)

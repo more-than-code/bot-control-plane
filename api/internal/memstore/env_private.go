@@ -262,8 +262,11 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 	}
 	for key, r := range m.databasesLocked().requests {
 		kind := store.RequestTypeDatabase
-		if r.Kind == store.DatabaseRequestRestore {
+		switch r.Kind {
+		case store.DatabaseRequestRestore:
 			kind = store.RequestTypeRestore
+		case store.DatabaseRequestMove:
+			kind = store.RequestTypeMove
 		}
 		add(kind, key, r.RequestMeta, r.Name)
 	}

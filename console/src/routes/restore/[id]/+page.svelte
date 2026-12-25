@@ -4,7 +4,6 @@
 	import { onMount, tick } from 'svelte';
 	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
-	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
@@ -16,6 +15,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
+	import StopServices from '$lib/components/StopServices.svelte';
 	import { backupText, runGoing } from '$lib/database-shape';
 	import { formatAgo } from '$lib/format';
 	import { applyAction, enhance } from '$lib/forms';
@@ -43,9 +43,6 @@
 	});
 	const ready = $derived(request != null && canRestore(request));
 
-	// Starts with what the request suggests and what takes the connection URL. A change stays when the page loads again.
-	let changed = $state<Record<string, boolean>>({});
-	const ticked = $derived((request?.services ?? []).filter((service) => changed[service.name] ?? (service.uses || service.suggested)).map((service) => service.name));
 	let typed = $state('');
 	const named = $derived(request != null && typed.trim() === request.name);
 
@@ -171,20 +168,7 @@
 
 		<form id="restore-form" method="POST" action="?/approve" class="mt-6 grid gap-4" use:enhance={approve}>
 			{#if ready}
-				<div class="grid gap-1" role="group" aria-labelledby="restore-services" aria-describedby="restore-services-help">
-					<h2 id="restore-services" class="text-sm font-medium">{t('restore_services')}</h2>
-					<p id="restore-services-help" class="text-muted-foreground text-sm">{t(request.services.length > 0 ? 'restore_services_help' : 'restore_services_none')}</p>
-					{#each request.services as service (service.name)}
-						<Label class="flex min-h-11 min-w-0 items-center gap-2 font-normal">
-							<Checkbox checked={ticked.includes(service.name)} disabled={busy} onCheckedChange={(on) => (changed[service.name] = on === true)} />
-							<span class="min-w-0 wrap-anywhere">
-								<span class="font-mono">{service.name}</span>
-								<span class="text-muted-foreground"> · {service.hosts.join(t('common_list_separator'))}{service.uses ? ` · ${t('restore_uses')}` : ''}</span>
-							</span>
-						</Label>
-					{/each}
-					{#each ticked as name (name)}<Input type="hidden" name="service" value={name} />{/each}
-				</div>
+				<StopServices services={request.services} title={t('restore_services')} help={t('restore_services_help')} disabled={busy} />
 				<div class="grid gap-1.5 sm:max-w-sm">
 					<Label for="restore-name">{t('restore_type_name', { name: request.name })}</Label>
 					<Input id="restore-name" name="name" bind:value={typed} required maxlength={24} autocomplete="off" autocapitalize="none" spellcheck="false" />

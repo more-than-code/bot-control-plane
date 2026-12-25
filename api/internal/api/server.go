@@ -86,6 +86,9 @@ type Server struct {
 	// serves this Deploybot. The owners and admins of its org get the
 	// metrics_retention problem. uuid.Nil turns that check off.
 	ServerHostID uuid.UUID
+	// OwnDatabase is where this API keeps its own data. A move or restore of
+	// it is refused before any service is stopped.
+	OwnDatabase struct{ Host, Name string }
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):

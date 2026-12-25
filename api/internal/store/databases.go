@@ -29,7 +29,8 @@ const (
 	KeepDailyDaysMax  = 90
 )
 
-// Run kinds (test and restore since v1.92, migration 0056).
+// Run kinds (test and restore since v1.92, migration 0056; check since
+// v1.93, migration 0057).
 const (
 	RunBackup = "backup"
 	// RunTest restores a backup into a Postgres of the run's own.
@@ -37,6 +38,9 @@ const (
 	// RunRestore replaces schemas of the database with a backup. Its own
 	// file is the safety backup of what it replaced.
 	RunRestore = "restore"
+	// RunCheck looks whether anybody wrote to a database since the backup of
+	// its final move began. It stores nothing.
+	RunCheck = "check"
 )
 
 // StepSettle is a restore whose outcome was lost: its next task only finds
@@ -211,6 +215,8 @@ const (
 	HeldNotStarted = "not_started"
 	// HeldIdle: it was not running.
 	HeldIdle = "idle"
+	// HeldLeft: it stays stopped, because its database moved.
+	HeldLeft = "left"
 )
 
 // HeldService is one container of a catalog entry that a restore stops.
@@ -257,14 +263,20 @@ type RunFinish struct {
 // RequestTypeDatabase is a database request in the open-requests list.
 const RequestTypeDatabase = "database"
 
-// RequestTypeRestore is a request to restore a backup, in the same list.
-const RequestTypeRestore = "restore"
+// RequestTypeRestore and RequestTypeMove are the requests to restore a backup
+// and to move a database, in the same list.
+const (
+	RequestTypeRestore = "restore"
+	RequestTypeMove    = "move"
+)
 
 const (
 	// DatabaseRequestSetup asks to add a database or change its settings.
 	DatabaseRequestSetup = "setup"
 	// DatabaseRequestRestore asks to restore a backup into a database.
 	DatabaseRequestRestore = "restore"
+	// DatabaseRequestMove asks to copy another database into a database.
+	DatabaseRequestMove = "move"
 )
 
 // DatabaseRequestTTL is how long a database request can be approved.
@@ -275,22 +287,68 @@ const DatabaseRequestTTL = 24 * time.Hour
 var ErrTooManyDatabaseRequests = errors.New("too many open database requests; answer or wait for the ones you have")
 
 // ErrServiceHeld is a run that would stop a service which another run holds.
-var ErrServiceHeld = errors.New("another restore has already stopped one of these services")
+var ErrServiceHeld = errors.New("another restore or move has already stopped one of these services")
 
 // DatabaseRequest is a proposal about the database Name: Settings to add or
-// change it, Restore to restore a backup into it.
+// change it, Restore to restore a backup into it, Move to move another
+// database into it.
 type DatabaseRequest struct {
 	RequestMeta
 	Kind     string
 	Name     string
 	Settings DatabaseSettings
 	Restore  *DatabaseRestore
+	Move     *DatabaseMoveAsk
 }
 
 // DatabaseRestore names the backup, and the services suggested to be stopped.
 type DatabaseRestore struct {
 	RunID    uuid.UUID `json:"run_id"`
 	Services []string  `json:"services"`
+}
+
+// DatabaseMoveAsk names the database to move, how, and the services suggested
+// to be stopped, which are of that database's project.
+type DatabaseMoveAsk struct {
+	SourceID uuid.UUID `json:"source_id"`
+	Mode     string    `json:"mode"`
+	Services []string  `json:"services"`
+}
+
+// Modes of a move.
+const (
+	// MoveRehearsal copies while the services keep running.
+	MoveRehearsal = "rehearsal"
+	// MoveFinal stops them first, and they stay stopped after a good move.
+	MoveFinal = "final"
+)
+
+// DatabaseMove copies the database SourceID into TargetID (migration 0057):
+// a backup of the source, a restore into the target and, when it is final, a
+// check of the source, each a run of its own. The backup run holds the
+// services until the move ends. State is a run's, without RunQueued. Marks are
+// backup.Result.Marks.
+type DatabaseMove struct {
+	ID           uuid.UUID
+	SourceID     uuid.UUID
+	TargetID     uuid.UUID
+	Mode         string
+	BackupRunID  uuid.UUID
+	RestoreRunID uuid.UUID
+	CheckRunID   uuid.UUID
+	SourceMarks  string
+	TargetMarks  string
+	CreatedAt    time.Time
+	RequestedBy  *uuid.UUID
+	Via          string
+	State        string
+	Reason       string
+	FinishedAt   *time.Time
+}
+
+// Has reports whether run is one of the move's own.
+func (m DatabaseMove) Has(run uuid.UUID) bool {
+	return run == m.BackupRunID || run == m.RestoreRunID || run == m.CheckRunID
 }
 
 // DatabaseStore keeps the backup storage of organizations, the databases of
@@ -330,8 +388,9 @@ type DatabaseStore interface {
 	SetNextRun(ctx context.Context, id uuid.UUID, next time.Time) error
 
 	// QueueRun adds a waiting run. A database that has a waiting or running
-	// one is ErrConflict, a removed one ErrNotFound. A service in run.Held
-	// that another run holds is ErrServiceHeld.
+	// one, or is in a running move that run is not part of, is ErrConflict, a
+	// removed one ErrNotFound. A service in run.Held that another run holds is
+	// ErrServiceHeld.
 	QueueRun(ctx context.Context, run DatabaseRun) error
 	// GetRun is one run, or ErrNotFound.
 	GetRun(ctx context.Context, id uuid.UUID) (DatabaseRun, error)
@@ -349,8 +408,8 @@ type DatabaseStore interface {
 	// SetRunWait says why a waiting run has not started.
 	SetRunWait(ctx context.Context, id uuid.UUID, wait string) error
 	// StartRun turns a waiting run into a running one on hostID; from now on
-	// it may have a container and, unless it is a test, files. A run that is
-	// not waiting is ErrNotFound.
+	// it may have a container and, unless it is a test or a check, files. A
+	// run that is not waiting is ErrNotFound.
 	StartRun(ctx context.Context, id, hostID uuid.UUID, in RunStart) error
 	// RequeueRun turns a running run back into a waiting one: its task never
 	// reached the host, so there is no container and no file.
@@ -375,8 +434,10 @@ type DatabaseStore interface {
 	ListRunCleanups(ctx context.Context) ([]DatabaseRun, error)
 	// PruneDatabases deletes what nothing needs any more: runs that ended
 	// before before and have neither file nor container and hold no service,
-	// then gone databases whose runs have none of these, then retired storages without a run. The log
-	// tail of an older run that keeps its file is cleared.
+	// moves that ended before before, then gone databases whose runs have none
+	// of these and whose moves have ended and hold nothing, then retired
+	// storages without a run. The log tail of an older run that keeps its file
+	// is cleared.
 	PruneDatabases(ctx context.Context, before time.Time) error
 
 	// CreateDatabaseRequest stores a pending request, as CreateValueRequest
@@ -389,5 +450,26 @@ type DatabaseStore interface {
 	// ApproveRestoreRequest marks a pending restore request of userID approved
 	// and queues run as QueueRun does, both or neither.
 	ApproveRestoreRequest(ctx context.Context, hash []byte, userID uuid.UUID, run DatabaseRun) error
+	// ApproveMoveRequest marks a pending move request of userID approved,
+	// starts move and queues its backup run, all or nothing. A waiting or
+	// running run or move of either database is ErrConflict.
+	ApproveMoveRequest(ctx context.Context, hash []byte, userID uuid.UUID, move DatabaseMove, backup DatabaseRun) error
 	DeclineDatabaseRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error
+
+	// GetMove is one move, or ErrNotFound.
+	GetMove(ctx context.Context, id uuid.UUID) (DatabaseMove, error)
+	// MoveOfRun is the move that a run is part of, or ErrNotFound.
+	MoveOfRun(ctx context.Context, runID uuid.UUID) (DatabaseMove, error)
+	// ListRunningMoves is every running move, oldest first.
+	ListRunningMoves(ctx context.Context) ([]DatabaseMove, error)
+	// MoveMarks is what the target was like after the last move from source
+	// loaded it, or "": it was never loaded, or a good final move made it the
+	// live database.
+	MoveMarks(ctx context.Context, sourceID, targetID uuid.UUID) (string, error)
+	// SetMoveMarks stores the marks that the backup or the restore of a
+	// running move reported. Any other run is ErrNotFound.
+	SetMoveMarks(ctx context.Context, runID uuid.UUID, marks string) error
+	// FinishMove ends a running move: good when reason is "". An ended one is
+	// ErrNotFound.
+	FinishMove(ctx context.Context, id uuid.UUID, reason string, at time.Time) error
 }
