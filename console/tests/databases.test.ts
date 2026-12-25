@@ -689,7 +689,7 @@ describe('the move page', () => {
 		const check = run({ id: OTHER_HOST, kind: 'check' });
 		assert.match(shown({ state: 'succeeded', finished_at: AT, backup: held('left'), check }), /The data is in shop-new, .* Left stopped after the move: web on us1\. .* Check that nobody wrote to shop Passed .* Ended/);
 		assert.match(shown({ state: 'succeeded' }, 'rehearsal'), /The rehearsal worked: shop-new holds a copy/);
-		assert.match(shown({ state: 'failed', reason: { code: 'late_write', msg: 'somebody wrote' }, check }), /The move failed\. shop was not changed and stays in use\. somebody wrote/);
+		assert.match(shown({ state: 'failed', reason: { code: 'late_write', msg: 'somebody wrote' }, check: { ...check, state: 'failed', reason: { code: 'changed', msg: 'data changed' } } }), /The move failed\. shop was not changed and stays in use\. somebody wrote .* Failed data changed/);
 		const failed = shown({ state: 'failed', reason: { code: 'in_use', msg: 'others are connected' }, restore: run({ id: HOST, kind: 'restore', state: 'failed', reason: { code: 'in_use', msg: 'others are connected' } }) });
 		assert.equal(failed.match(/others are connected/g)?.length, 1);
 		assert.match(text(html({ state: 'approved' }, { from: '', move: null })), /already used/);

@@ -1,4 +1,4 @@
-# Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 and 0056)
+# Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 to 0057)
 
 Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Approved by Joe on 2026-12-25** (decision card in the project thread: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
 
@@ -86,7 +86,7 @@ Limits per run: 96 MB of memory for a backup, 160 MB for a restore or test. A ba
 
 **Schedule.** A one-minute sweep in the API starts what is due, spread by a fixed offset per database so hourly runs do not start together. If the API or host was down, one catch-up run follows; missed hours are not replayed. A run is skipped while the database's previous one is still going.
 
-**One project cannot block another.** Each database has its own queue. A host with under 2 GB of memory, such as us1, does one run at a time; others do two backups at once. A restore, move or test always runs alone. The agent has four task slots, so at least two stay free for deploys. A hung backup of a small database is ended after 5 minutes, so on us1 it delays the others by that much and no more.
+**One project cannot block another.** Each database has its own queue. A host with under 2 GB of memory, such as us1, does one run at a time; others do two backups at once. A restore or test always runs alone, also as a part of a move; the copy a move begins with is an ordinary backup. The agent has four task slots, so at least two stay free for deploys. A hung backup of a small database is ended after 5 minutes, so on us1 it delays the others by that much and no more.
 
 The schedule code is one package with no knowledge of backups, so scheduled jobs (DD `w5ha`) can use it. That item stays separate.
 
@@ -189,8 +189,9 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 
 ## Database
 
-- **0055** (step 1): `app.backup_storage` (one current per organization, older ones kept while files use them; sealed secret, recovery public key), `app.project_databases` (settings, sealed project key, next run), `app.database_runs` (kind `backup`, `test`, `restore` or `move`; trigger; state and step; size, SHA-256, object name, counts, reason, log tail, task id; one running per database by unique index), `app.database_requests` (as `app.env_copy_requests`), and `app.instance` (one row that marks Deploybot's own database). `app.problems` accepts the kinds `backup_stale`, `backup_failed` and `backup_storage`; this changes an older table, so the down file and the test helpers that forget migrations follow.
+- **0055** (step 1): `app.backup_storage` (one current per organization, older ones kept while files use them; sealed secret, recovery public key), `app.project_databases` (settings, sealed project key, next run), `app.database_runs` (kind `backup`, `test` or `restore`; trigger; state and step; size, SHA-256, object name, counts, reason, log tail, task id; one running per database by unique index), `app.database_requests` (as `app.env_copy_requests`), and `app.instance` (one row that marks Deploybot's own database). `app.problems` accepts the kinds `backup_stale`, `backup_failed` and `backup_storage`; this changes an older table, so the down file and the test helpers that forget migrations follow.
 - **0056** (step 2): the restore columns on `app.database_runs` (held services, safety backup), the test result, and problem kind `restore_test`.
+- **0057** (step 3; added after rev 2, see the pull request): `app.database_moves` (the two databases, mode, state, reason and its three runs, and what the target held after a load), run kind `check` (the last look at the old database) and request kind `move`.
 - Explicit `deploybot_api` grants, a test as that role, memstore parity, and the down files. A run's log tail is kept 90 days; the rows of existing backups stay as long as the file does.
 
 ## Security
@@ -233,7 +234,7 @@ Each step is a release of its own and useful alone.
 
 1. **Backups** (v1.91, 0055): storage, databases, schedule, encryption, alerts, page, tools, and the image with its workflow, which is its own reviewed pull request.
 2. **Restore and tests** (v1.92, 0056).
-3. **Move** (v1.93).
+3. **Move** (v1.93, 0057).
 
 **Switching products over**, each on Joe's yes: Skill Forge, then Defect Drainer, then Deploybot, then Tutored Ops. A product's own backup containers stop only after the shared service has a week of good backups and a passed restore test (step 2). us1's `runner.toml` may need the new image allowed once, as root; the page says so if it does.
 

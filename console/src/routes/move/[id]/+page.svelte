@@ -49,8 +49,8 @@
 				].flatMap(({ label, run }) => (run ? [{ label, run }] : []))
 			: []
 	);
-	// A failed run gives its own reason; a move can also fail between them.
-	const why = $derived(move?.state === 'failed' && !steps.some((step) => step.run.state === 'failed') ? move.reason : null);
+	// A failed run gives its own reason; the move's is said too when it is another one.
+	const why = $derived(move?.state === 'failed' && !steps.some(({ run }) => run.state === 'failed' && run.reason?.code === move.reason?.code) ? move.reason : null);
 
 	let typed = $state('');
 	const named = $derived(request != null && typed.trim() === request.name);
