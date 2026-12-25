@@ -59,7 +59,8 @@ const (
 	ModeRestore = "restore"
 	// ModeSettle says which data the database holds after a restore whose
 	// outcome was lost. EnvFromManifestLink is that restore's safety manifest.
-	// If the storage has no such file, the restore changed nothing.
+	// If the storage has no such file, the restore changed nothing. It fails
+	// with ReasonUnknown when it reached another database than the restore did.
 	ModeSettle = "settle"
 	// ModeCheck says whether the schemas are as EnvMarks says and nobody is
 	// connected to the database. It changes nothing.

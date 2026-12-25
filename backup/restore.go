@@ -148,7 +148,7 @@ func (j job) restore(ctx context.Context) (Result, error) {
 		return Result{}, failure{reason: ReasonStopped}
 	}
 	j.step("commit")
-	if err := j.commit(ctx, db, old); err != nil {
+	if err := j.commit(ctx, db, safety); err != nil {
 		return Result{}, err
 	}
 	res := Result{Server: server, Manifest: &files.Manifest}
@@ -206,7 +206,7 @@ func (j job) safetyBackup(ctx context.Context, db *snapshot, server int, present
 // would only hide the outcome.
 const commitWait = 2 * time.Minute
 
-func (j job) commit(ctx context.Context, db *snapshot, old map[string]uint32) error {
+func (j job) commit(ctx context.Context, db *snapshot, safety Manifest) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitWait)
 	defer cancel()
 	err := db.tx.Commit(ctx)
@@ -220,7 +220,7 @@ func (j job) commit(ctx context.Context, db *snapshot, old map[string]uint32) er
 	}
 	// The connection broke, so the commit may or may not have happened.
 	for {
-		restored, err := restoredSince(ctx, j.db, old)
+		restored, err := restoredSince(ctx, j.db, safety)
 		if err == nil && restored {
 			return nil
 		}
@@ -258,7 +258,7 @@ func (j job) settle(ctx context.Context) (Result, error) {
 		return Result{}, failure{reason: ReasonConfig}
 	}
 	j.step("check")
-	restored, err := restoredSince(ctx, j.db, m.Replaces)
+	restored, err := restoredSince(ctx, j.db, m)
 	if err != nil {
 		return Result{}, err
 	}
@@ -271,13 +271,22 @@ func (j job) settle(ctx context.Context) (Result, error) {
 }
 
 // restoredSince reports whether the schemas were replaced since they had the
-// ids in old. It waits for a restore that is still ending on the server.
-func restoredSince(ctx context.Context, t target, old map[string]uint32) (bool, error) {
+// ids in the safety manifest m. It waits for a restore that is still ending on
+// the server. Another database than the one m is of cannot tell.
+func restoredSince(ctx context.Context, t target, m Manifest) (bool, error) {
 	db, err := openTarget(ctx, t)
 	if err != nil {
 		return false, err
 	}
 	defer db.close()
+	id, err := db.identity(ctx)
+	if err != nil {
+		return false, err
+	}
+	if id != "" && m.Database != "" && id != m.Database {
+		return false, failure{reason: ReasonUnknown}
+	}
+	old := m.Replaces
 	names := make([]string, 0, len(old))
 	for s := range old {
 		names = append(names, s)

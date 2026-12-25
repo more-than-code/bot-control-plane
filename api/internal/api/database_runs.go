@@ -23,7 +23,8 @@ import (
 )
 
 // The runs of databases (api-v1 v1.91, docs/spec-database-backup.md, "How a
-// backup runs"); database_restores.go has what only tests and restores need. A
+// backup runs"); database_restores.go has what only tests and restores need, and
+// database_moves.go puts the runs of a move together. A
 // run is an ordinary image_deploy job task that the API builds; there is no
 // catalog entry behind it. The sweep is stateless apart from databaseRuns:
 // every state a restart must survive is in app.database_runs.
@@ -87,6 +88,10 @@ const (
 	reasonRunHostOffline  = "host_offline"
 	reasonRunServiceStop  = "service_not_stopped"
 	reasonRunNotRestored  = "not_restored"
+
+	// Of a move, not of one of its runs.
+	reasonMoveLateWrite = "late_write"
+	reasonMoveGone      = "database_gone"
 )
 
 // runReasons is one sentence per reason, for the API, MCP and the bell. None
@@ -114,6 +119,8 @@ var runReasons = map[string]string{
 	reasonRunHostOffline:  "the host was offline",
 	reasonRunServiceStop:  "a service could not be stopped",
 	reasonRunNotRestored:  "the connection was lost before the end, and nothing was replaced",
+	reasonMoveLateWrite:   "somebody wrote to the old database after the last copy began, so the copy may lack it",
+	reasonMoveGone:        "one of the two databases was removed",
 
 	string(backup.ReasonConfig):          "it was started with wrong settings; this is a Deploybot error",
 	string(backup.ReasonURL):             "the secret does not hold a postgres:// URL that can be used",
@@ -261,14 +268,14 @@ func (s *Server) RunDatabaseSweep(ctx context.Context) {
 }
 
 // SweepDatabases is one sweep: queue what is due, settle runs whose result
-// never came, start what can start, remove leftover containers, and once an
+// never came, go on with moves, start what can start, remove leftover containers, and once an
 // hour delete the copies of removed databases and old rows. It never waits
 // for a host.
 func (s *Server) SweepDatabases(ctx context.Context) {
 	if s.Secrets == nil || s.Hub == nil {
 		return
 	}
-	for _, step := range []func(context.Context) error{s.queueDue, s.queueTests, s.settleOverdue, s.startQueued, s.sweepHeld, s.sweepRunContainers, s.databaseHousekeeping} {
+	for _, step := range []func(context.Context) error{s.queueDue, s.queueTests, s.settleOverdue, s.advanceMoves, s.startQueued, s.sweepHeld, s.sweepRunContainers, s.databaseHousekeeping} {
 		if err := step(ctx); err != nil {
 			s.logger().Error("database sweep failed", "sqlstate", dbErrCode(err))
 		}
@@ -362,7 +369,7 @@ func (s *Server) startQueued(ctx context.Context) error {
 // hostLoad is what runs on a host now.
 type hostLoad struct {
 	runs  int
-	alone bool // a test or a restore, which shares the host with no other run
+	alone bool // any run but a backup, which shares the host with no other run
 }
 
 func (l hostLoad) with(run store.DatabaseRun) hostLoad {
@@ -373,12 +380,16 @@ func (l hostLoad) with(run store.DatabaseRun) hostLoad {
 // that sends it, or says why it waits, or why it can never start. The caller
 // holds the database's slot.
 func (s *Server) tryStart(ctx context.Context, db store.Database, run store.DatabaseRun, load map[uuid.UUID]hostLoad) (wait, reason string, work func() bool, err error) {
+	move, err := s.moveOf(ctx, run)
+	if err != nil {
+		return "", "", nil, err
+	}
 	switch {
 	case run.Step == store.StepSettle:
 		if wait, work, err := s.beforeSettle(ctx, db, run); err != nil || wait != "" || work != nil {
 			return wait, "", work, err
 		}
-	case run.Kind != store.RunBackup && s.now().Sub(run.CreatedAt) > runWaitLimit:
+	case (run.Kind != store.RunBackup || move != nil) && s.now().Sub(run.CreatedAt) > runWaitLimit:
 		return "", reasonRunWaited, nil, nil
 	}
 	from, reason, err := s.runSource(ctx, run)
@@ -425,6 +436,9 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 			return "", reason, nil, err
 		}
 	}
+	if in.marks, err = s.moveMarks(ctx, move, run); err != nil {
+		return "", "", nil, err
+	}
 	if in.bucket, err = s.openStorage(storage); err != nil {
 		return "", "", nil, err
 	}
@@ -435,7 +449,7 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 	in.key = strings.Join([]string{db.OrgID.String(), db.ProjectID.String(), db.Name, now.UTC().Format("20060102T150405Z") + "-" + run.ID.String()}, "/")
 	started := now
 	switch {
-	case run.Kind == store.RunTest:
+	case run.Kind == store.RunTest || run.Kind == store.RunCheck:
 		in.key = "" // it stores nothing
 	case run.Step == store.StepSettle:
 		in.key, started = run.ObjectKey, *run.StartedAt
@@ -525,9 +539,9 @@ func (s *Server) hostRoom(ctx context.Context, hostID uuid.UUID, run store.Datab
 
 // runLimit is the program's time limit: three times the last good run, or
 // the most for a first run, for one a person asked for, and for a test or a
-// restore.
+// restore. A settle or check run only looks.
 func (s *Server) runLimit(ctx context.Context, run store.DatabaseRun) (time.Duration, error) {
-	if run.Step == store.StepSettle {
+	if run.Step == store.StepSettle || run.Kind == store.RunCheck {
 		return backupMinLimit, nil
 	}
 	if run.Trigger != store.RunBySchedule || run.Kind != store.RunBackup {
@@ -604,7 +618,7 @@ type backupTaskFrame struct {
 }
 
 func runMemoryMB(run store.DatabaseRun) int {
-	if run.Kind == store.RunBackup || run.Step == store.StepSettle {
+	if run.Kind == store.RunBackup || run.Kind == store.RunCheck || run.Step == store.StepSettle {
 		return backupMemoryMB
 	}
 	return restoreMemoryMB
@@ -645,7 +659,9 @@ type runInput struct {
 	key         string
 	from        *runSource
 	databaseURL string
-	limit       time.Duration
+	// marks is backup.EnvMarks of a move's run.
+	marks string
+	limit time.Duration
 }
 
 // runEnv is the environment of the program, and which of it is secret.
@@ -671,6 +687,17 @@ func (s *Server) runEnv(in runInput, now time.Time, life time.Duration) (env map
 		env[backup.EnvMode] = backup.ModeSettle
 		hide(backup.EnvIdentity, key)
 		link(backup.EnvFromManifestLink, http.MethodGet, in.bucket, manifestKey(in.key))
+		return env, secret, nil
+	}
+	if in.marks != "" {
+		env[backup.EnvMarks] = in.marks
+	}
+	schemas, err := json.Marshal(in.db.Schemas)
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.run.Kind == store.RunCheck {
+		env[backup.EnvMode], env[backup.EnvSchemas] = backup.ModeCheck, string(schemas)
 		return env, secret, nil
 	}
 	if in.from != nil {
@@ -703,10 +730,6 @@ func (s *Server) runEnv(in runInput, now time.Time, life time.Duration) (env map
 		link(backup.EnvReadDumpLink, http.MethodGet, in.bucket, dumpKey(in.key))
 		link(backup.EnvReadManifestLink, http.MethodGet, in.bucket, manifestKey(in.key))
 		return env, secret, nil
-	}
-	schemas, err := json.Marshal(in.db.Schemas)
-	if err != nil {
-		return nil, nil, err
 	}
 	env[backup.EnvMode], env[backup.EnvSchemas] = backup.ModeBackup, string(schemas)
 	return env, secret, nil
@@ -794,8 +817,8 @@ func refusedRunReason(cause string) string {
 }
 
 // notSent settles a run whose task the host did not take: it waits again when
-// wait says for what, else it ends. A restore does not wait, because its
-// services are stopped by now. One that must be settled always waits.
+// wait says for what, else it ends. A restore does not wait, nor a run that
+// holds services, because they are stopped by now. One that must be settled always waits.
 func (s *Server) notSent(ctx context.Context, db store.Database, run store.DatabaseRun, wait, reason string) bool {
 	switch {
 	case run.Step == store.StepSettle:
@@ -804,7 +827,7 @@ func (s *Server) notSent(ctx context.Context, db store.Database, run store.Datab
 		}
 		s.unsettle(ctx, run, run.Reason, wait)
 		return false
-	case wait != "" && run.Kind != store.RunRestore:
+	case wait != "" && run.Kind != store.RunRestore && len(run.Held) == 0:
 		s.logStoreErr("run requeue not stored", run, s.Store.RequeueRun(ctx, run.ID, wait))
 		return false
 	}
@@ -836,6 +859,8 @@ func (s *Server) endRun(ctx context.Context, db store.Database, run store.Databa
 	fin, res := runFinish(run, got, known)
 	good := fin.Reason == ""
 	switch {
+	case run.Step == store.StepSettle && res != nil && res.Reason == backup.ReasonUnknown:
+		// Nobody can tell from there, now or later.
 	case run.Step == store.StepSettle && !good:
 		return s.unsettle(ctx, run, run.Reason, waitCheck)
 	case run.Step == store.StepSettle && !*res.Restored:
@@ -845,6 +870,9 @@ func (s *Server) endRun(ctx context.Context, db store.Database, run store.Databa
 	case run.Kind == store.RunBackup && good:
 		fin.Reason = s.checkBackupFiles(ctx, run, fin)
 	}
+	if fin.Reason == "" && res.Marks != "" && !s.storeMarks(ctx, run, res.Marks) {
+		return false // settleOverdue reads the result again
+	}
 	if !s.finishRun(ctx, db, run, fin) {
 		return false
 	}
@@ -853,7 +881,7 @@ func (s *Server) endRun(ctx context.Context, db store.Database, run store.Databa
 	s.cleanRun(ctx, db, run)
 	switch fin.Reason {
 	case "":
-		if run.Kind != store.RunTest {
+		if run.Kind == store.RunBackup || run.Kind == store.RunRestore {
 			s.resolveProblem(ctx, store.ProblemBackupStorage, db.OrgID.String(), storageResolvedTitle, "A backup was stored.")
 		}
 		s.deleteOldBackups(ctx, db)
@@ -895,6 +923,8 @@ func runMode(run store.DatabaseRun) string {
 		return backup.ModeRestore
 	case run.Kind == store.RunTest:
 		return backup.ModeTest
+	case run.Kind == store.RunCheck:
+		return backup.ModeCheck
 	}
 	return ""
 }
@@ -1247,7 +1277,7 @@ func (s *Server) sweepBackupProblems(ctx context.Context, now time.Time) {
 		since, last := *db.ScheduledSince, "never"
 		var ended []store.DatabaseRun
 		for _, run := range runs {
-			if run.FinishedAt == nil {
+			if run.FinishedAt == nil || onlyOfMove(run) {
 				continue
 			}
 			ended = append(ended, run)

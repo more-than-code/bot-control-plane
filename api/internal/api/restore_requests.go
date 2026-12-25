@@ -30,7 +30,7 @@ const (
 	msgRestoreStepUp   = "confirm with your passkey to replace a database with a backup"
 	msgRestoreHost     = "the database's host is offline"
 	msgRestoreStorage  = "the organization has no backup storage, so the database could not be backed up first"
-	msgRestoreHeld     = "another restore has already stopped the service "
+	msgRestoreHeld     = "another restore or move has already stopped the service "
 )
 
 // restoreRunID is the run that approving a request starts. It is made from the
@@ -39,9 +39,31 @@ func restoreRunID(requestHash []byte) uuid.UUID {
 	return uuid.NewSHA1(uuid.Nil, append([]byte("restore:"), requestHash...))
 }
 
+// mayCopy reports whether caller may copy db into a database of project
+// target. Reading another project's database is at least as much as reading
+// its secrets, so that needs the same right.
+func mayCopy(ctx context.Context, caller uuid.UUID, db store.Database, target store.Project) (bool, error) {
+	if db.OrgID != target.OrgID {
+		return false, nil
+	}
+	if db.ProjectID == target.ID {
+		return true, nil
+	}
+	for _, capability := range []string{authz.CapMembers, authz.CapSecretReveal} {
+		err := authz.Authorize(ctx, caller, db.ProjectID, capability)
+		var denied *authz.Denied
+		if errors.As(err, &denied) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // restoreFrom is the backup runID, if caller may restore it into a database
-// of project target. Reading another project's backup is at least as much as
-// reading its secrets, so that needs the same right. msg says what is wrong.
+// of project target. msg says what is wrong.
 func (s *Server) restoreFrom(ctx context.Context, caller uuid.UUID, target store.Project, runID uuid.UUID) (run store.DatabaseRun, db store.Database, msg string, err error) {
 	run, err = s.Store.GetRun(ctx, runID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -53,20 +75,10 @@ func (s *Server) restoreFrom(ctx context.Context, caller uuid.UUID, target store
 	if db, err = s.Store.DatabaseByID(ctx, run.DatabaseID); err != nil {
 		return run, db, "", err
 	}
-	if db.OrgID != target.OrgID {
+	if ok, err := mayCopy(ctx, caller, db, target); err != nil {
+		return run, db, "", err
+	} else if !ok {
 		return run, db, msgRestoreRun, nil
-	}
-	if db.ProjectID != target.ID {
-		for _, capability := range []string{authz.CapMembers, authz.CapSecretReveal} {
-			err := authz.Authorize(ctx, caller, db.ProjectID, capability)
-			var denied *authz.Denied
-			if errors.As(err, &denied) {
-				return run, db, msgRestoreRun, nil
-			}
-			if err != nil {
-				return run, db, "", err
-			}
-		}
 	}
 	if !usable(run) {
 		return run, db, msgRestoreGone, nil

@@ -281,6 +281,16 @@ FOR UPDATE OF d`, run.DatabaseID.String()))
 	if err != nil {
 		return err
 	}
+	// Starting a move locks both of its databases, so none can start unseen.
+	var moving bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM app.database_moves WHERE state = 'running' AND $1::uuid IN (source_id, target_id)
+    AND $2::uuid NOT IN (backup_run_id, restore_run_id, check_run_id))`, run.DatabaseID.String(), run.ID.String()).Scan(&moving); err != nil {
+		return mapErr(err)
+	}
+	if moving {
+		return store.ErrConflict
+	}
 	if len(run.Held) > 0 {
 		if err := requireNotHeld(ctx, tx, db.ProjectID, run.Held); err != nil {
 			return err
@@ -359,7 +369,7 @@ func (d *DB) SetRunWait(ctx context.Context, id uuid.UUID, wait string) error {
 func (d *DB) StartRun(ctx context.Context, id, hostID uuid.UUID, in store.RunStart) error {
 	return d.oneRow(ctx, `
 UPDATE app.database_runs SET state = 'running', wait = '', host_id = $2::uuid, storage_id = $3::uuid, object_key = $4, task_id = $5::uuid,
-    started_at = $6, limit_sec = $7, deadline_at = $8, stored = kind <> 'test', cleanup = true
+    started_at = $6, limit_sec = $7, deadline_at = $8, stored = kind NOT IN ('test', 'check'), cleanup = true
 WHERE id = $1::uuid AND state = 'queued'`,
 		id.String(), hostID.String(), optID(in.StorageID), in.ObjectKey, optID(in.TaskID), in.StartedAt, in.LimitSec, in.DeadlineAt)
 }
@@ -426,6 +436,7 @@ WHERE r.cleanup AND r.finished_at IS NOT NULL ORDER BY r.finished_at, r.id`)
 func (d *DB) PruneDatabases(ctx context.Context, before time.Time) error {
 	for _, sql := range []string{
 		`DELETE FROM app.database_runs WHERE finished_at < $1 AND NOT stored AND NOT cleanup AND NOT holding`,
+		`DELETE FROM app.database_moves m WHERE m.finished_at < $1 AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.id = m.backup_run_id AND r.holding)`,
 		`UPDATE app.database_runs SET log_tail = '{}' WHERE finished_at < $1 AND log_tail <> '{}'`,
 	} {
 		if err := exec(ctx, d.pool, sql, before); err != nil {
@@ -434,7 +445,9 @@ func (d *DB) PruneDatabases(ctx context.Context, before time.Time) error {
 	}
 	for _, sql := range []string{
 		`DELETE FROM app.project_databases d USING app.projects p WHERE p.id = d.project_id AND NOT (` + liveDatabase + `)
-    AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.database_id = d.id AND (r.stored OR r.cleanup OR r.holding OR r.finished_at IS NULL))`,
+    AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.database_id = d.id AND (r.stored OR r.cleanup OR r.holding OR r.finished_at IS NULL))
+    AND NOT EXISTS (SELECT 1 FROM app.database_moves m LEFT JOIN app.database_runs r ON r.id = m.backup_run_id
+        WHERE d.id IN (m.source_id, m.target_id) AND (m.state = 'running' OR r.holding))`,
 		`DELETE FROM app.backup_storage s WHERE s.retired_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.storage_id = s.id)`,
 	} {
@@ -459,9 +472,13 @@ func scanDatabaseRequest(row pgx.Row) (store.DatabaseRequest, error) {
 		return store.DatabaseRequest{}, mapErr(err)
 	}
 	into := any(&v.Settings)
-	if v.Kind == store.DatabaseRequestRestore {
+	switch v.Kind {
+	case store.DatabaseRequestRestore:
 		v.Restore = &store.DatabaseRestore{}
 		into = v.Restore
+	case store.DatabaseRequestMove:
+		v.Move = &store.DatabaseMoveAsk{}
+		into = v.Move
 	}
 	if err := json.Unmarshal(settings, into); err != nil {
 		return store.DatabaseRequest{}, store.ErrInvalid
@@ -477,8 +494,11 @@ func (d *DB) CreateDatabaseRequest(ctx context.Context, hash []byte, in store.Da
 		return store.ErrInvalid
 	}
 	body := any(in.Settings)
-	if in.Kind == store.DatabaseRequestRestore {
+	switch in.Kind {
+	case store.DatabaseRequestRestore:
 		body = in.Restore
+	case store.DatabaseRequestMove:
+		body = in.Move
 	}
 	settings, err := json.Marshal(body)
 	if err != nil {
