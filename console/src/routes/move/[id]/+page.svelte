@@ -124,20 +124,6 @@
 		{/if}
 	</div>
 
-	{#if request && move && !open}
-		<div class="mt-4 grid justify-items-start gap-3 text-sm" aria-live="polite">
-			<ol class="grid gap-3">
-				{#each steps as { label, run } (run.id)}
-					<li class="grid gap-1"><span class="font-medium wrap-anywhere">{label}</span><DatabaseRunState {run} /></li>
-				{/each}
-			</ol>
-			<p class="text-muted-foreground">
-				{t('move_began')} <LocalTime iso={move.created_at} />{#if move.finished_at}<br />{t('move_ended')} <LocalTime iso={move.finished_at} />{/if}
-			</p>
-			<a class="inline-flex min-h-11 items-center underline underline-offset-3 wrap-anywhere" href="/projects/{request.project_id}?tab=databases">{t('dbreq_open', { project: request.project_name })}</a>
-		</div>
-	{/if}
-
 	{#if open && request}
 		<dl class="mt-4 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
 			{#each sides as [side, other], index (index)}
@@ -202,6 +188,20 @@
 			</div>
 		</form>
 		<form id="move-decline" method="POST" action="?/decline" class="hidden" use:enhance={decline}></form>
+	{/if}
+
+	{#if request && move && !open}
+		<div class="mt-4 grid justify-items-start gap-3 text-sm" aria-live="polite">
+			<ol class="grid gap-3">
+				{#each steps as { label, run } (run.id)}
+					<li class="grid gap-1"><span class="font-medium wrap-anywhere">{label}</span><DatabaseRunState {run} /></li>
+				{/each}
+			</ol>
+			<p class="text-muted-foreground">
+				{t('move_began')} <LocalTime iso={move.created_at} />{#if move.finished_at}<br />{t('move_ended')} <LocalTime iso={move.finished_at} />{/if}
+			</p>
+			<a class="inline-flex min-h-11 items-center underline underline-offset-3 wrap-anywhere" href="/projects/{request.project_id}?tab=databases">{t('dbreq_open', { project: request.project_name })}</a>
+		</div>
 	{/if}
 	<ApproveLinks user={data.user} />
 </PageBody>
