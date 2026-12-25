@@ -31,7 +31,7 @@
     },
     {
       "name": "api",
-      "paths": ["*.go", "api/*.go", "api/internal/**", "api/migrations/**", "api/docs/examples/**"],
+      "paths": ["*.go", "backup/**", "api/*.go", "api/internal/**", "api/migrations/**", "api/docs/examples/**"],
       "except": ["api/internal/api/problems.go", "**/.gitignore"],
       "skip": ["console"]
     },

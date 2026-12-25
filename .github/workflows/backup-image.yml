@@ -1,0 +1,71 @@
+# The deploybot-backup image (docs/spec-database-backup.md): build, check, publish.
+#
+# Runs when a change to the image's own files is merged into dev, and on demand
+# from dev or main. It is not a gate and not a release: the pushed image does
+# nothing until its digest is committed to the server code
+# (docs/containers.md, "Backup image"). So a server release always names an
+# image that exists already. It pushes by commit, never moves a tag that a
+# host uses, and creates no git tag.
+name: backup-image
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - backup/**
+      - cmd/deploybot-backup/**
+      - build/docker/backup.Dockerfile
+      - scripts/check-backup-image.sh
+      - .github/workflows/backup-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-image
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/more-than-code/deploybot-backup
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    # A public repo: GitHub-hosted runners only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The arm64 image is cleaned and checked by its own programs.
+      - name: Run arm64 programs
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-user-static binfmt-support
+      - name: Build and check
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --load -t check:local -f build/docker/backup.Dockerfile .
+          scripts/check-backup-image.sh check:local
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # Both platforms; the amd64 layers are the checked ones, from the builder's cache.
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --push -t "$IMAGE:$GITHUB_SHA" --metadata-file "$RUNNER_TEMP/meta.json" \
+            -f build/docker/backup.Dockerfile .
+          docker logout ghcr.io
+          echo "\`$IMAGE@$(jq -re '."containerimage.digest"' "$RUNNER_TEMP/meta.json")\`" >> "$GITHUB_STEP_SUMMARY"

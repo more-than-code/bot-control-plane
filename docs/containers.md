@@ -1,6 +1,6 @@
 # Container images
 
-api-v1 v1.50 items 5 and 9 (umbrella spec `docs/spec-deploybot-on-containers.md` §3.1). One image, built from a release tag and deployed only by digest. The console is built into the server binary (`docs/spec-console-embedded.md`); the Node console image `deploybot-console` is no longer built:
+api-v1 v1.50 items 5 and 9 (umbrella spec `docs/spec-deploybot-on-containers.md` §3.1). One server image, built from a release tag and deployed only by digest (the image for database backups is separate: "Backup image" below). The console is built into the server binary (`docs/spec-console-embedded.md`); the Node console image `deploybot-console` is no longer built:
 
 | Image | Dockerfile | Contents |
 |-------|------------|----------|
@@ -56,6 +56,16 @@ Targets: `linux/amd64` for us1; `linux/arm64` builds the same way for the Pis.
 ## Publish and deploy
 
 The release workflow (`.github/workflows/release.yml`) builds the server image for `linux/amd64` and `linux/arm64` twice from the release commit and compares them. Before pushing it checks them as the manual build did (`docs/spec-release-image-checks.md`): `scripts/check-images.sh` fails unless the image runs as a user other than root and the server binary in each platform's image is byte for byte the release binary (which embeds the console); then the smoke checks below run on the amd64 server image. It pushes it by tag, checks the pushed digest is the one it built, and writes the digest into the release notes. A manual push (the build above, then `podman push --digestfile`) is only a fallback, on Joe's yes. Catalog entries reference `ghcr.io/more-than-code/deploybot-server@sha256:…`, never a tag. The images are public, so hosts need no registry login.
+
+## Backup image
+
+`ghcr.io/more-than-code/deploybot-backup` (`build/docker/backup.Dockerfile`) is a separate image with a workflow of its own, `.github/workflows/backup-image.yml`. It holds one Go program (`cmd/deploybot-backup`, package `backup`) and the Postgres 17 and 18 programs from the official Debian images, pinned by digest, and runs as `postgres`, not root. What it does: `docs/spec-database-backup.md`.
+
+The workflow runs when a change to the image's files is merged into `dev`. It builds the image, checks it with `scripts/check-backup-image.sh` (a real backup of a Postgres 17 and 18 within 96 MB), pushes it for `linux/amd64` and `linux/arm64` under the commit's hash and prints the digest. Nothing uses that image until its digest is committed to the server code, so that is a second pull request. A new Postgres minor version means new base digests in the Dockerfile, then the same two steps. An update of `age` or `pgx` in `go.mod` does not start the workflow: run it by hand after such a merge.
+
+The first push creates the package as private. Joe makes it public once in its GitHub settings, because hosts pull it without a login.
+
+Check a local build with `docker build -f build/docker/backup.Dockerfile -t backup:local . && scripts/check-backup-image.sh backup:local`.
 
 ## Smoke checks
 
