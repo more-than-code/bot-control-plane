@@ -282,6 +282,15 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "add_domain" || tool.Name == "verify_domain":
+			if readOnly || open != (tool.Name == "verify_domain") {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve that", "propose_setup", "owner or admin of the organization", "txt_value"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
 		case tool.Name == "upgrade_agent":
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
@@ -483,7 +492,7 @@ func TestTools(t *testing.T) {
 		"propose_setup", "get_setup_request", "request_env_copy", "get_env_copy_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
-		"set_routes", "list_routes", "list_domains", "list_problems", "upgrade_agent",
+		"set_routes", "list_routes", "list_domains", "add_domain", "verify_domain", "list_problems", "upgrade_agent",
 		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
 		"list_databases", "run_database_backup", "request_database_setup", "get_database_request",
 		"list_database_backups", "run_restore_test", "request_restore", "request_database_move",
@@ -501,8 +510,8 @@ func TestTools(t *testing.T) {
 	// plus remove_entry (v1.79), plus check_host (v1.87),
 	// plus request_env_copy and get_env_copy_request (v1.90),
 	// plus the four database tools (v1.91) three for restores (v1.92)
-	// and request_database_move (v1.93).
-	if len(seen) != 65 {
+	// and request_database_move (v1.93), plus add_domain and verify_domain (v1.94).
+	if len(seen) != 67 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

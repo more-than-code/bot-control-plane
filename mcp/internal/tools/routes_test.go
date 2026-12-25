@@ -105,7 +105,8 @@ func TestAssignLinkSentence(t *testing.T) {
 	}
 	text := assignLinkSentence(api, payload(nil), lnProject)
 	want := "https://console.example/orgs/" + lnOrg + "?domains.assign=" + domainID + "&domains.pattern=marketingos&domains.project=" + lnProject + "&tab=settings"
-	for _, part := range []string{"marketingos.example.com is under domain example.com", "console only", "Open: " + want} {
+	for _, part := range []string{"marketingos.example.com is under verified domain example.com",
+		"propose_setup with org_id " + lnOrg + ", project_id " + lnProject + ", domain_id " + domainID + " and domain_pattern marketingos", "Open: " + want} {
 		if !strings.Contains(text, part) {
 			t.Fatalf("sentence %q misses %q", text, part)
 		}
@@ -147,7 +148,7 @@ func TestAssignDomainFix(t *testing.T) {
 	if link != "https://console.example/orgs/"+lnOrg+"?domains.assign="+domainID+"&domains.pattern=app&domains.project="+lnProject+"&tab=settings" {
 		t.Fatalf("link %q", link)
 	}
-	if step := nextStep(fix, lnProject, "serve", ""); !strings.Contains(step, "app.example.com") || !strings.Contains(step, "console only") {
+	if step := nextStep(fix, lnProject, "serve", ""); !strings.Contains(step, "app.example.com") || !strings.Contains(step, "domain_id "+domainID+" and domain_pattern app") {
 		t.Fatalf("next step %q", step)
 	}
 	bad := projectFix(map[string]any{"action": "assign_domain", "org_id": lnOrg, "domain_id": domainID, "pattern": "**", "name": "not a name"})
@@ -229,8 +230,9 @@ func TestListRoutesDomainsLink(t *testing.T) {
 }
 
 // DD dcae: set_routes refused for a hostname under no verified domain ends
-// with the person's link: the Add domain form with the name filled in, or
-// the Domains page when the domain is added but not verified.
+// with the next tool (DD bwyg) and the person's link: the Add domain form
+// with the name filled in, or the Domains page when the domain is added but
+// not verified.
 func TestSetRoutesDomainStep(t *testing.T) {
 	const (
 		host   = "ops-mcp.example.com"
@@ -247,12 +249,12 @@ func TestSetRoutesDomainStep(t *testing.T) {
 		want                          []string
 		not                           string
 	}{
-		"no domain":         {"https://console.example", noDom, orgRow, `[]`, []string{noDom, "list_domains", "Open: " + add}, ""},
+		"no domain":         {"https://console.example", noDom, orgRow, `[]`, []string{noDom, "Call add_domain with org_id " + lnOrg, "verify_domain", "Open: " + add}, ""},
 		"other domain":      {"https://console.example", noDom, orgRow, "[" + domain("other.com", "pending") + "," + domain("mcp.example.com", "pending") + "]", []string{"Open: " + add}, "not verified"},
-		"pending":           {"https://console.example", noDom, orgRow, "[" + domain(host, "pending") + "]", []string{"Domain " + host + " is added but not verified", "click Verify", "Open: " + page}, "domains.add"},
-		"lapsed parent":     {"https://console.example", noDom, orgRow, "[" + domain("example.com", "lapsed") + "]", []string{"Domain example.com is added but not verified", "Open: " + page}, "domains.add"},
+		"pending":           {"https://console.example", noDom, orgRow, "[" + domain(host, "pending") + "]", []string{"Domain " + host + " (org_id " + lnOrg + ", domain_id " + ldPending + ") is added but not verified", "call verify_domain", "click Verify", "Open: " + page}, "domains.add"},
+		"lapsed parent":     {"https://console.example", noDom, orgRow, "[" + domain("example.com", "lapsed") + "]", []string{"Domain example.com (org_id " + lnOrg + ", domain_id " + ldPending + ") is added but not verified", "Open: " + page}, "domains.add"},
 		"not an org admin":  {"https://console.example", noDom, orgRow, "", []string{"org owner or admin", "Open: " + add}, ""},
-		"lapsed, assigned":  {"https://console.example", "domain example.com has lapsed; verify it again before adding routes under it", orgRow, `[]`, []string{"click Verify", "Open: " + page}, "domains.add"},
+		"lapsed, assigned":  {"https://console.example", "domain example.com has lapsed; verify it again before adding routes under it", orgRow, `[]`, []string{"list_domains with org_id " + lnOrg, "call verify_domain", "click Verify", "Open: " + page}, "domains.add"},
 		"no console origin": {"", noDom, orgRow, `[]`, []string{noDom, "org owner or admin"}, "Open:"},
 		"bad org id":        {"https://console.example", noDom, `{"org_id":"../x"}`, `[]`, []string{noDom}, "Open:"},
 		"other refusal":     {"https://console.example", "port 80 is below 1024", orgRow, `[]`, []string{"port 80 is below 1024"}, "Open:"},

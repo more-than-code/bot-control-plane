@@ -15,7 +15,8 @@ import (
 
 // list_domains (api-v1 v1.82, DD 3zrs): an org's domains with their state
 // and the DNS TXT record to add, so an agent never reads the console for
-// it. Adding, verifying, assigning and deleting stay console only.
+// it. add_domain and verify_domain (add_domain.go) are the agent's steps;
+// assigning takes the person's approval and deleting stays console only.
 
 const listDomainsSchema = `{
   "type": "object",
@@ -56,8 +57,8 @@ func registerListDomains(server *mcp.Server, api *apiclient.Client) {
 		Name:  "list_domains",
 		Title: "List domains",
 		Description: "List an organization's domains (org owners and admins only): id, name, status (pending: its TXT record is not found yet; verified; lapsed: the daily check stopped finding it), txt_name and txt_value (the exact DNS TXT record that proves the org controls the domain), verified_at, last_check_at, the assignments (project and pattern, with the name written out) and next, the step for each domain. " +
-			"For a pending or lapsed domain, add the TXT record at the domain's DNS provider (with a DNS tool you have, or ask the person), then the person clicks Verify on the Domains page (console_url). A verified domain with no assignment can be assigned with propose_setup (domain_id and domain_pattern), which the person approves; set_routes then takes hostnames under it. " +
-			"Adding, verifying, assigning and deleting a domain are console only. " + linkRule + " Changes nothing. Reads stored API data. Does not contact any host or DNS server.",
+			"For a pending or lapsed domain, add the TXT record at the domain's DNS provider (with a DNS tool you have, or ask the person), then call verify_domain. add_domain adds a new one. A verified domain is assigned to a project with propose_setup (domain_id and domain_pattern), which the person approves; set_routes then takes hostnames under it. " +
+			"console_url is the organization's Domains page, for a person who wants to do a step by hand and for deleting a domain, which is console only. Changes nothing. Reads stored API data. Does not contact any host or DNS server.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listDomainsSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -70,21 +71,9 @@ func registerListDomains(server *mcp.Server, api *apiclient.Client) {
 		if err := requireUUID("org_id", in.OrgID); err != nil {
 			return badRequest(err)
 		}
-		payload, fail := get(ctx, api, idPath("v1", "orgs", in.OrgID, "domains"), nil)
+		items, fail := readDomains(ctx, api, in.OrgID)
 		if fail != nil {
 			return fail
-		}
-		var body struct {
-			Items []map[string]any `json:"items"`
-		}
-		if err := json.Unmarshal(payload, &body); err != nil {
-			return toolError("error", "domains response was not usable")
-		}
-		items := make([]domainItem, 0, len(body.Items))
-		for _, row := range body.Items {
-			if d, ok := projectDomain(row); ok {
-				items = append(items, d)
-			}
 		}
 		link := orgDomainsURL(api, in.OrgID)
 		out, err := json.Marshal(struct {
@@ -96,6 +85,27 @@ func registerListDomains(server *mcp.Server, api *apiclient.Client) {
 		}
 		return present(out, summarizeDomains(items, link))
 	})
+}
+
+// readDomains reads the org's domains, each rebuilt from checked fields.
+func readDomains(ctx context.Context, api *apiclient.Client, orgID string) ([]domainItem, *mcp.CallToolResult) {
+	payload, fail := get(ctx, api, idPath("v1", "orgs", orgID, "domains"), nil)
+	if fail != nil {
+		return nil, fail
+	}
+	var body struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(payload, &body); err != nil {
+		return nil, toolError("error", "domains response was not usable")
+	}
+	items := make([]domainItem, 0, len(body.Items))
+	for _, row := range body.Items {
+		if d, ok := projectDomain(row); ok {
+			items = append(items, d)
+		}
+	}
+	return items, nil
 }
 
 // projectDomain rebuilds one API item from checked fields. An item whose
@@ -151,23 +161,19 @@ func domainNext(d domainItem) string {
 	record := fmt.Sprintf("add the DNS TXT record %s with value %s at the domain's DNS provider", d.TXTName, d.TXTValue)
 	switch {
 	case d.Status == "pending":
-		return "A" + record[1:] + ", then ask an org owner or admin to click Verify on the Domains page (console_url)."
+		return "A" + record[1:] + ", then call verify_domain with domain_id " + d.ID + "."
 	case d.Status == "lapsed":
-		return "The last check did not find the TXT record, so new routes under it are refused: " + record + " again, then ask an org owner or admin to click Verify on the Domains page (console_url)."
+		return "The last check did not find the TXT record, so new routes under it are refused: " + record + " again, then call verify_domain with domain_id " + d.ID + "."
 	case len(d.Assignments) == 0:
-		return fmt.Sprintf("Verified but not assigned to any project: call propose_setup with domain_id %s and domain_pattern (@, *, or a name below %s) for the person to approve, or ask an org owner or admin to assign it on the Domains page (console_url).", d.ID, d.Name)
+		return fmt.Sprintf("Verified but not assigned to any project: call propose_setup with domain_id %s and domain_pattern (@, *, or a name below %s) for the person to approve.", d.ID, d.Name)
 	default:
-		return "Verified and assigned: set_routes takes hostnames under it in the assigned projects."
+		return "Verified and assigned: set_routes takes hostnames under it in the assigned projects. Another project or name takes a propose_setup with domain_id " + d.ID + "."
 	}
 }
 
 func summarizeDomains(items []domainItem, link string) string {
 	if len(items) == 0 {
-		text := "0 domains. An org owner or admin adds a domain on the Domains page (console_url); adding one is console only."
-		if link != "" {
-			text += " " + linkRule
-		}
-		return text
+		return withLink("0 domains. Add one with add_domain, or an org owner or admin adds it on the Domains page.", link)
 	}
 	parts := make([]string, 0, len(items))
 	steps := make([]string, 0, len(items))
@@ -176,8 +182,5 @@ func summarizeDomains(items []domainItem, link string) string {
 		steps = append(steps, d.Name+": "+d.Next)
 	}
 	text := withPreview(fmt.Sprintf("%d domains", len(items)), parts) + "\n" + strings.Join(steps, "\n")
-	if link != "" {
-		text += "\n" + linkRule
-	}
-	return text
+	return withLink(text+"\nA person can also do these steps on the Domains page.", link)
 }

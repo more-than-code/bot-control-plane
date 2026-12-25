@@ -17,11 +17,14 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
-// Org domains (api-v1 v1.35 item 1): org owner or admin. The writes are
-// console only (delegatedDeny); the list is open to delegated sessions
-// since v1.82, so an agent can read the TXT record to add (DD 3zrs).
+// Org domains (api-v1 v1.35 item 1): org owner or admin. Assigning and
+// deleting are console only (delegatedDeny). A delegated session may read
+// the list (v1.82) and, since v1.94, add and verify a domain: neither lets a
+// project use a name, which takes an assignment the person approves
+// (docs/spec-mcp-add-verify-domain.md).
 
 // TXTResolver looks up DNS TXT records. net.Resolver satisfies it.
 type TXTResolver interface {
@@ -36,13 +39,21 @@ const (
 	dnsTimeout       = 10 * time.Second
 	// domainCheckBatch is how many domains one re-check pass looks at.
 	domainCheckBatch = 200
+	// maxPendingDomains is how many pending domains an org may have before a
+	// delegated add is refused. The console is not limited.
+	maxPendingDomains = 20
 )
+
+// domainAgentRule limits the domain adds and verifies of delegated sessions
+// per user: a verify makes the server look up a DNS record.
+var domainAgentRule = ratelimit.Rule{Kind: "domain-agent", Window: time.Minute, Limit: 10}
 
 const (
 	msgDomainTaken  = "this domain is verified by another organization"
 	msgDomainAdded  = "this domain is already added"
 	msgDomainName   = "invalid domain name: a lowercase domain such as example.com (IDNA A-labels), not an IP address"
 	msgAssignShape  = "assignments name projects of this organization, each once per pattern; a pattern is @ (the name itself), * (one label below it), a name below it such as app or api.dev, or *. and such a name (one label below that name), at most 253 characters written out"
+	msgDomainFull   = "the organization already has 20 domains waiting for their TXT record; verify them, or remove some on the Domains page, first"
 	msgAssignTooBig = "at most 64 assignments per domain"
 )
 
@@ -160,13 +171,42 @@ func (s *Server) handleDomainList(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// domainAgentAllowed takes one of a delegated caller's domain calls. It
+// writes the refusal itself. Any other session is not limited.
+func (s *Server) domainAgentAllowed(w http.ResponseWriter, r *http.Request, p principal) bool {
+	if p.Session.Kind != store.KindDelegated {
+		return true
+	}
+	ok, wait := s.domainLimits.allow(r.Context(), s.now, domainAgentRule, p.User.ID.String())
+	if !ok {
+		writeRetryLimited(w, wait)
+	}
+	return ok
+}
+
+// pendingDomainsFull reports whether the org has maxPendingDomains pending
+// domains. Two adds at once can pass it by one, which is harmless.
+func (s *Server) pendingDomainsFull(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	domains, err := s.Store.ListOrgDomains(ctx, orgID)
+	if err != nil {
+		return false, err
+	}
+	pending := 0
+	for _, d := range domains {
+		if d.Status == store.DomainPending {
+			pending++
+		}
+	}
+	return pending >= maxPendingDomains, nil
+}
+
 func (s *Server) handleDomainCreate(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
 		return
 	}
 	orgID, _, ok := s.orgGate(w, r, p, orgNeedAdmin, audit.ActionDomainAdd)
-	if !ok {
+	if !ok || !s.domainAgentAllowed(w, r, p) {
 		return
 	}
 	var body struct {
@@ -178,6 +218,17 @@ func (s *Server) handleDomainCreate(w http.ResponseWriter, r *http.Request) {
 	if !validHostname(body.Name) {
 		writeCode(w, "bad_request", msgDomainName)
 		return
+	}
+	if p.Session.Kind == store.KindDelegated {
+		full, err := s.pendingDomainsFull(r.Context(), orgID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if full {
+			writeCode(w, "conflict", msgDomainFull)
+			return
+		}
 	}
 	token, _, err := secret.NewToken()
 	if err != nil {
@@ -206,7 +257,7 @@ func (s *Server) handleDomainVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	orgID, _, ok := s.orgGate(w, r, p, orgNeedAdmin, audit.ActionDomainVerify)
-	if !ok {
+	if !ok || !s.domainAgentAllowed(w, r, p) {
 		return
 	}
 	d, ok := s.orgDomain(w, r, orgID)
@@ -224,7 +275,10 @@ func (s *Server) handleDomainVerify(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.TouchDomainCheck(r.Context(), orgID, d.ID, s.now()); err != nil {
 			s.logger().Error("domain check time not stored")
 		}
-		writeCode(w, "conflict", fmt.Sprintf("TXT record not found yet: add %s = %s", txtPrefix+d.Name, txtValuePrefix+d.Token))
+		txtName, txtValue := txtPrefix+d.Name, txtValuePrefix+d.Token
+		// The payload (v1.94) tells this refusal from a name another org holds.
+		write(w, statusFor("conflict"), "conflict", fmt.Sprintf("TXT record not found yet: add %s = %s", txtName, txtValue),
+			map[string]any{"txt_found": false, "txt_name": txtName, "txt_value": txtValue})
 		return
 	}
 	verified, err := s.Store.MarkDomainVerified(r.Context(), orgID, d.ID, s.now())
