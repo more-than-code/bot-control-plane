@@ -173,7 +173,7 @@ func TestMoveRehearsalThenFinal(t *testing.T) {
 	if did := f.took(); did != "" {
 		t.Fatal(did)
 	}
-	// The person starts it with its new URL.
+	// The person may use it again, for the new database or the old one.
 	if env := f.web("run"); env.Code != "ok" {
 		t.Fatal(env)
 	}
@@ -391,5 +391,50 @@ func TestMoveFromAnotherProject(t *testing.T) {
 	source, target := page["source"].(map[string]any), page["target"].(map[string]any)
 	if source["project_slug"] != f.sc.project.Slug || target["project_slug"] != "same" || page["service_choices"].([]any)[0].(map[string]any)["suggested"] != true {
 		t.Fatal(page)
+	}
+}
+
+// TestDeploybotsOwnDatabase: neither a move nor a restore of the API's own
+// database begins, so it never stops itself.
+func TestDeploybotsOwnDatabase(t *testing.T) {
+	f := newMVFixture(t)
+	f.backUp()
+	f.sweep()
+	f.took()
+	move := f.asked("final")
+	_, env := f.request(f.mcp, "")
+	restore := objectPayload(t, env)["request_id"].(string)
+	approve := func(id, name string) envelope {
+		f.check()
+		_, env := f.call(f.tok, http.MethodPost, rsPath(id, "/approve"), `{"name":"`+name+`","services":["web"]}`)
+		return env
+	}
+	db, err := f.mem.GetDatabase(t.Context(), f.sc.project.ID, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	is := func(server uuid.UUID, host, name string) bool {
+		f.srv.ServerHostID, f.srv.OwnDatabase.Host, f.srv.OwnDatabase.Name = server, host, name
+		own, err := f.srv.isOwnDatabase(t.Context(), db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return own
+	}
+	// Its URL is postgres://…@127.0.0.1:5432/shop.
+	if is(db.HostID, "postgres", "deploybot") || is(uuid.New(), "127.0.0.1", "shop") || is(uuid.Nil, "db", "shop") || is(uuid.Nil, "", "") {
+		t.Fatal("another database")
+	}
+	if !is(uuid.Nil, "127.0.0.1", "shop") || !is(db.HostID, "postgres", "shop") {
+		t.Fatal("its own database")
+	}
+	for id, name := range map[string]string{move: "new", restore: "shop"} {
+		if env := approve(id, name); env.Code != "conflict" || !strings.Contains(env.Msg, "Deploybot's own database") {
+			t.Fatal(name, env)
+		}
+	}
+	f.sweeps(2)
+	if did := f.took(); did != "" {
+		t.Fatal(did)
 	}
 }

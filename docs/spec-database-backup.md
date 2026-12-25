@@ -149,7 +149,7 @@ The restore page with another database as the target, in two modes. Both need th
 
 If the two databases belong to different projects, the approver needs the right to show secrets (v1.81) in the source project and must be an owner or admin of the target. Reading a whole database is at least as much as reading one of its secrets. Both projects get the audit rows.
 
-After a good final run the old services stay stopped and the old database is untouched. The page lists what is left: point the service's secret at the new database, deploy, and switch on the new database's schedule. **Going back** is starting the old services, as long as nothing new was written. Deploybot does not switch the service itself, because each product names its settings differently.
+After a good final run the old services stay stopped and the old database is untouched. The page lists what is left: point the service's secret at the new database, deploy, and switch on the new database's schedule. Starting instead of deploying would bring the old container back with the old address. **Going back** is starting the old services, as long as nothing new was written. Deploybot does not switch the service itself, because each product names its settings differently.
 
 ## Alerts
 
@@ -206,7 +206,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | Deploybot is breached | It holds the database URLs already (it deploys with them). This adds the storage key and the project keys, both sealed. |
 | Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
 | Secrets left on the host | A container's settings hold the URL until the container is removed, as for every deployed service today. These are removed after each run. |
-| Someone restores Deploybot's own database elsewhere to read every organization's data | A database that holds Deploybot's `app.instance` table is refused as the source or target of any restore or move. |
+| Someone restores Deploybot's own database elsewhere to read every organization's data | A database that holds Deploybot's `app.instance` table is refused as the source or target of any restore or move. The API also refuses the database it runs on by its address, before any service is stopped: otherwise it could stop itself. |
 | A stolen session thins out the backups | Shortening `keep`, removing a database and changing the storage need a passkey. |
 | The endpoint is used to reach inside the network | https and public addresses only, checked at connect. A home NAS needs its own decision later. |
 

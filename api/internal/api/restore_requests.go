@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/backup"
 )
 
 // Restore requests (api-v1 v1.92): database requests of kind restore. A
@@ -391,6 +393,27 @@ func (s *Server) approveRestore(w http.ResponseWriter, r *http.Request, own owne
 	writeOK(w, http.StatusOK, view)
 }
 
+// isOwnDatabase reports whether db is the database of this Deploybot. The
+// program refuses that one too, but only after the services were stopped, and
+// the API that would start them again can be one of them. A host has many
+// names for one Postgres, so on the server's own host the database's name
+// decides alone. Elsewhere only a full host name says the same everywhere.
+func (s *Server) isOwnDatabase(ctx context.Context, db store.Database) (bool, error) {
+	value, reason, err := s.databaseURL(ctx, db)
+	if err != nil || reason != "" { // the run itself says what is wrong with the secret
+		return false, err
+	}
+	u, err := url.Parse(value)
+	if err != nil || s.OwnDatabase.Name == "" || strings.TrimPrefix(u.Path, "/") != s.OwnDatabase.Name {
+		return false, nil
+	}
+	if db.HostID == s.ServerHostID {
+		return true, nil
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == strings.ToLower(s.OwnDatabase.Host) && (s.ServerHostID == uuid.Nil || strings.Contains(host, ".") && !strings.HasPrefix(host, "127.")), nil
+}
+
 // restoreBlocked is what would keep a restore into db from starting now, or
 // "". The person is there to put it right, and a queue is not.
 func (s *Server) restoreBlocked(ctx context.Context, db store.Database, held []store.HeldService) (string, error) {
@@ -410,6 +433,9 @@ func (s *Server) restoreBlocked(ctx context.Context, db store.Database, held []s
 	}
 	if s.hostStatus(host) != "online" {
 		return msgRestoreHost, nil
+	}
+	if own, err := s.isOwnDatabase(ctx, db); err != nil || own {
+		return runReasons[string(backup.ReasonDeploybot)], err
 	}
 	for _, h := range held {
 		_, err := s.Store.EntryHeld(ctx, h.EntryID)

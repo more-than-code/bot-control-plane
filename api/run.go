@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	changelog "github.com/more-than-code/bot-control-plane"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
@@ -175,6 +176,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
+	}
+	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
+		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
 	}
 	if gh != nil {
 		srv.GitHub = gh

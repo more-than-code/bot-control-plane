@@ -37,7 +37,7 @@ func registerMoves(server *mcp.Server, api *apiclient.Client) {
 		Title: "Request a database move",
 		Description: databaseRule + " Propose to copy one database into another, on another host or a newer Postgres, and ask the signed-in person to approve it with one link, valid for 24 hours. " +
 			"Start with mode rehearsal: it copies while the services keep running and shows how long that takes. " +
-			"Mode final stops the chosen services, copies once more and checks that nobody wrote to the old database meanwhile. After a good final move those services stay stopped: point them at the new database with update_env_set or request_env_value, then start them with run_entry. After a failed one they start again and the old database stays in use. " +
+			"Mode final stops the chosen services, copies once more and checks that nobody wrote to the old database meanwhile. After a good final move those services stay stopped: point them at the new database with update_env_set or request_env_value, then deploy them with deploy_entry. Do not use run_entry for that: it starts the old container, which still uses the old database. Also switch on the new database's backup schedule. After a failed one they start again and the old database stays in use. " +
 			"The new database must be empty in those schemas, or unchanged since a rehearsal from the same old database loaded it. Nothing deletes the old one. " +
 			"Read list_databases first; request_database_setup adds the new database. The person must be owner or admin of its project, and for an old database in another project also needs the right to show that project's secrets. " +
 			"The result has the link alone on its first line, then request_id and expires_at; post the link to the person. " + severalLinks + " " +
@@ -179,7 +179,7 @@ func (m databaseMove) text() string {
 	case m.Mode == "rehearsal":
 		return " The rehearsal worked: the new database holds a copy, and the old one is still in use. Do not write to the new one before the final move, which replaces that copy."
 	default:
-		out = " The data moved, and nobody wrote to the old database meanwhile. Point the services at the new database, then start them with run_entry; the ones that were stopped stay stopped until then."
+		out = " The data moved, and nobody wrote to the old database meanwhile. Point the services at the new database, then deploy them with deploy_entry; the ones that were stopped stay stopped until then. Do not use run_entry: it starts the old container, which still uses the old database. If the new database has no backup schedule yet, set one with request_database_setup."
 	}
 	if v.Backup != nil {
 		for _, s := range v.Backup.Services {

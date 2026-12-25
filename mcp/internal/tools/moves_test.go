@@ -56,7 +56,7 @@ func TestGetMoveRequest(t *testing.T) {
 		"expired":   {mvRequest("final", "expired", "null"), []string{"Ask again with request_database_move"}},
 		"running":   {mvRequest("final", "approved", mvState("running", "restore", "null", held("stopped")+waiting)), []string{"loading the new database", "waiting, the host is offline", "about a minute"}},
 		"rehearsed": {mvRequest("rehearsal", "approved", mvState("succeeded", "restore", "null", "")), []string{"The rehearsal worked", "still in use"}},
-		"moved":     {mvRequest("final", "approved", mvState("succeeded", "check", "null", held("left"))), []string{"The data moved", "run_entry", "stay stopped"}},
+		"moved":     {mvRequest("final", "approved", mvState("succeeded", "check", "null", held("left"))), []string{"The data moved", "deploy them with deploy_entry", "Do not use run_entry", "backup schedule", "stay stopped"}},
 		"failed": {mvRequest("final", "approved", mvState("failed", "check", `{"code":"late_write","msg":"somebody wrote to it"}`, held("not_started"))),
 			[]string{"The move failed: somebody wrote to it", "stays the one in use", "jobs on us1 could not be started again"}},
 	} {

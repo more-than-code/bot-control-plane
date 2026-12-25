@@ -1,7 +1,9 @@
 -- Hand-run rollback for 0057_database_moves.sql. --migrate does not apply this file.
 -- Roll the API back to a build without 0057 first, and only when no move is
 -- running (SELECT 1 FROM app.database_moves WHERE state = 'running'): an older
--- API would start the services of a running move again at once.
+-- API would start the services of a running move again at once. Run this file
+-- soon after that: the older console cannot show the history of a database
+-- that still has a run of kind check.
 --
 -- The rows of moves and of their checks are deleted. The copies that moves
 -- made stay as ordinary backups. A database that a rehearsal loaded has to be
