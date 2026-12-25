@@ -129,6 +129,9 @@ func (s *Server) handleDatabaseRequestPage(w http.ResponseWriter, r *http.Reques
 		Reason      string `json:"reason"`
 		// Current is the settings now, null for a new database.
 		Current *databaseBody `json:"current"`
+		// CurrentHostName is empty for a new database, and by HostName's rule:
+		// the host is gone or the project may not use it any more.
+		CurrentHostName string `json:"current_host_name"`
 		// Missing is what a backup would still need after approval.
 		Missing      []noted `json:"missing"`
 		NeedsPasskey bool    `json:"needs_passkey"`
@@ -141,6 +144,10 @@ func (s *Server) handleDatabaseRequestPage(w http.ResponseWriter, r *http.Reques
 	if err == nil {
 		current := viewSettings(old.DatabaseSettings)
 		page.Current, page.NeedsPasskey = &current, keepsLess(old.DatabaseSettings, req.Settings)
+		if page.CurrentHostName, _, err = s.databaseMissing(ctx, project.OrgID, project.ID, project.Slug, old.DatabaseSettings); err != nil {
+			s.writeErr(w, err, false)
+			return
+		}
 	}
 	if page.HostName, page.Missing, err = s.databaseMissing(ctx, project.OrgID, project.ID, project.Slug, req.Settings); err != nil {
 		s.writeErr(w, err, false)

@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -85,7 +86,7 @@ export async function load(url, context, nextLoad) {
 		const source = readFileSync(filename, 'utf8');
 		const compiled = url.endsWith('.svelte')
 			? compile(source, { filename, generate: 'server', css: 'external' })
-			: compileModule(source, { filename, generate: 'server' });
+			: compileModule(url.endsWith('.ts') ? stripTypeScriptTypes(source) : source, { filename, generate: 'server' });
 		return { format: 'module', source: compiled.js.code, shortCircuit: true };
 	}
 	return nextLoad(url, context);

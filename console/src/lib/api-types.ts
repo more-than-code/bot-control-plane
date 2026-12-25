@@ -785,8 +785,8 @@ export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_
 /** A problem's level (api-v1 v1.41 item 1). */
 export type ProblemLevel = 'needs_action' | 'heads_up';
 
-/** A problem's kind (api-v1 v1.41 item 1; `host_file` since v1.44 item 8; `agent_upgrade` since v1.48 item 6; `host_resource` since v1.49 item 1; `metrics_retention` since v1.58). */
-export type ProblemKind = 'host_offline' | 'registry_login' | 'deploy' | 'host_file' | 'agent_upgrade' | 'host_resource' | 'metrics_retention';
+/** A problem's kind (api-v1 v1.41 item 1; `host_file` since v1.44 item 8; `agent_upgrade` since v1.48 item 6; `host_resource` since v1.49 item 1; `metrics_retention` since v1.58; `backup_stale`, `backup_failed` and `backup_storage` since v1.91). */
+export type ProblemKind = 'host_offline' | 'registry_login' | 'deploy' | 'host_file' | 'agent_upgrade' | 'host_resource' | 'metrics_retention' | 'backup_stale' | 'backup_failed' | 'backup_storage';
 
 export type Notification = {
 	key: string;

@@ -16,6 +16,7 @@
 	import type { OrgActionData, OrgScope } from '$lib/org-view';
 	import { roleName } from '$lib/roles';
 	import { actionUrlFrom } from '$lib/url';
+	import BackupStorageCard from './BackupStorageCard.svelte';
 	import OrgDomainsSection from './OrgDomainsSection.svelte';
 	import OrgHostsSection from './OrgHostsSection.svelte';
 	import OrgMembersSection from './OrgMembersSection.svelte';
@@ -139,6 +140,15 @@
 			rowMessage={fieldMessage('domain')}
 			rowMessageId={action?.domainId ?? null}
 			verifiedId={action?.field === 'domainVerified' ? (action.domainId ?? null) : null}
+		/>
+		<BackupStorageCard
+			storage={data.storage}
+			message={data.storageMessage}
+			saveMessage={fieldMessage('saveStorage')}
+			removeMessage={fieldMessage('removeStorage')}
+			stepUp={action?.stepUp === true}
+			orgId={data.org.id}
+			orgName={data.org.name}
 		/>
 		<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} handleError={action?.field === 'handle' ? action.handleError : null} />
 	{/if}

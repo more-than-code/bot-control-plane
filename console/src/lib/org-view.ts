@@ -27,7 +27,9 @@ export function cleanOrgMemberRole(value: string): 'admin' | 'member' | null {
 export type OrgActionData = {
 	scope?: OrgScope;
 	message?: string | null;
-	field?: 'addMember' | 'createProject' | 'addDomain' | 'domain' | 'domainVerified' | 'assignments' | 'renameHost' | 'handle';
+	field?: 'addMember' | 'createProject' | 'addDomain' | 'domain' | 'domainVerified' | 'assignments' | 'renameHost' | 'handle' | 'saveStorage' | 'removeStorage';
+	/** A storage refusal that asks for the passkey check (api-v1 v1.91). */
+	stepUp?: boolean;
 	/** The refusal of a `handle` form (api-v1 v1.85), worded by the kit's name field. */
 	handleError?: HandleRefusal | null;
 	/** The host a `renameHost` message belongs to (api-v1 v1.38): its Rename dialog opens again with it. */

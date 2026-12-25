@@ -21,7 +21,10 @@
 	import { refusedTabNote } from '$lib/tab-refused';
 	import { replaceState } from '$app/navigation';
 	import type { Host } from '$lib/api-types';
+	import { apiCall } from '$lib/api';
+	import { parseDatabase, parseItems, runGoing, type Database } from '$lib/database-shape';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
+	import DatabasesSection from './DatabasesSection.svelte';
 	import MembersSection from './MembersSection.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -64,6 +67,25 @@
 		});
 	});
 
+	// The Databases tab does the same, and more often while a backup runs.
+	let databasesRead = $state.raw<{ base: Database[]; items: Database[]; omitted: number } | null>(null);
+	const databases = $derived(databasesRead && databasesRead.base === data.databases ? databasesRead.items : (data.databases ?? []));
+	const backupGoing = $derived(databases.some((database) => runGoing(database.last_run)));
+	const databasesOpen = $derived(scope === 'databases' && data.project != null);
+	$effect(() => {
+		if (!browser || !databasesOpen || !data.project) return;
+		const path = `/v1/projects/${data.project.id}/databases`;
+		return startHostsRefresh({
+			doc: document,
+			ms: backupGoing ? 10_000 : undefined,
+			refresh: async () => {
+				const base = data.databases ?? [];
+				const next = parseItems(await apiCall(fetch, path), parseDatabase);
+				if (next && base === data.databases) databasesRead = { base, ...next };
+			}
+		});
+	});
+
 	// A dialog form's message (addMember) shows in its dialog, not on the page.
 	const sectionMessage = $derived(action?.scope === scope && !action.field ? (action.message ?? null) : null);
 	const accessFailure = $derived(accessFailureOf(form));
@@ -87,6 +109,7 @@
 					{ key: 'hosts', label: t('host_list'), href: `/projects/${data.project.id}?tab=hosts` },
 					// No hover preload: the load reads container status from the hosts.
 					{ key: 'catalog', label: t('catalog_title'), href: `/projects/${data.project.id}?tab=catalog`, preload: 'off' as const },
+					{ key: 'databases', label: t('db_title'), href: `/projects/${data.project.id}?tab=databases` },
 					{ key: 'members', label: t('perm_members'), href: `/projects/${data.project.id}?tab=members` },
 					...(data.canAdmin
 						? [{ key: 'settings', label: t('project_settings'), href: `/projects/${data.project.id}?tab=settings` }]
@@ -202,6 +225,18 @@
 			onHealthSaved={toastHealthSaved}
 		/>
 		{/key}
+	{:else if scope === 'databases'}
+		<DatabasesSection
+			{databases}
+			omitted={databasesRead?.items === databases ? databasesRead.omitted : (data.databasesOmitted ?? 0)}
+			message={data.databasesMessage ?? null}
+			failure={action?.scope === 'databases' ? action : null}
+			canAdmin={data.canAdmin}
+			canOrgAdmin={data.canOrgAdmin}
+			hosts={data.hosts ?? []}
+			envSets={data.envSets ?? []}
+			project={data.project}
+		/>
 	{:else if scope === 'members'}
 		<MembersSection
 			members={data.members}

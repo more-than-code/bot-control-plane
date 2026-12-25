@@ -6,7 +6,7 @@ import { orgActions } from './actions/org';
 import { projectActions } from './actions/project';
 import { projectsActions } from './actions/projects';
 import { signoutActions } from './actions/session';
-import { connectActions, consentActions, copyActions, deviceActions, enrollActions, fillActions, fillFileActions, inviteActions, setupActions } from './actions/request-pages';
+import { connectActions, consentActions, copyActions, databaseActions, deviceActions, enrollActions, fillActions, fillFileActions, inviteActions, setupActions } from './actions/request-pages';
 
 /**
  * Form actions that run in the browser (spec-console-embedded §4.4). Each entry is a route, as SvelteKit writes it
@@ -28,6 +28,7 @@ const ROUTES: Array<[route: string, actions: Record<string, ClientAction>]> = [
 	['/fill-file/[id]', fillFileActions],
 	['/setup/[id]', setupActions],
 	['/copy/[id]', copyActions],
+	['/database/[id]', databaseActions],
 	['/signout', signoutActions]
 ];
 

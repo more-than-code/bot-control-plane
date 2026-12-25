@@ -1,8 +1,9 @@
-import { fail, isHttpError, isRedirect, type Action, type RequestEvent } from '@sveltejs/kit';
+import { fail, type Action, type RequestEvent } from '@sveltejs/kit';
 import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
 import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
+import { requestRefusal } from '$lib/request-refusal';
 import { COPY_TEXT, copyView, isCopyRequestId, parseCopyRequest, type CopyRequest, type CopyView } from '$lib/copy-request';
 
 /** In English: a load must not call `t()`, and the page translates it where it shows. */
@@ -37,18 +38,6 @@ export const load = async (event: RequestEvent) => {
 	return present(event, await loadRequest(event, event.params.id ?? ''));
 };
 
-/**
- * A refused Approve or Decline. `stale` says the request or a key changed meanwhile (`conflict`, `not_found`): the page
- * loads again and shows what is true now. `stepUp` asks for the passkey check again.
- */
-function failure(err: unknown) {
-	if (isRedirect(err) || isHttpError(err)) throw err;
-	const code = err instanceof ApiError ? err.code : '';
-	if (code === 'not_found') return fail(404, { message: t(COPY_TEXT.missing), stale: true, stepUp: false });
-	const status = err instanceof ApiError && err.status >= 400 && err.status <= 599 ? err.status : 503;
-	return fail(status, { message: loadFailure(err).message, stale: code === 'conflict', stepUp: code === 'step_up_required' });
-}
-
 const invalid = () => fail(400, { message: t(COPY_TEXT.invalid), stale: true, stepUp: false });
 
 export const actions: Record<string, Action> = {
@@ -63,7 +52,7 @@ export const actions: Record<string, Action> = {
 			// The API copies every ticked key or none.
 			return { copied: keys.length };
 		} catch (err) {
-			return failure(err);
+			return requestRefusal(err, COPY_TEXT.missing);
 		}
 	},
 
@@ -76,7 +65,7 @@ export const actions: Record<string, Action> = {
 			await apiFetch(event, `${requestPath(id)}/decline`, { method: 'POST', body: '{}' });
 			return { declined: true as const };
 		} catch (err) {
-			return failure(err);
+			return requestRefusal(err, COPY_TEXT.missing);
 		}
 	}
 };

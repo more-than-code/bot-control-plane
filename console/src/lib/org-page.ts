@@ -7,8 +7,9 @@ import { cleanOrgMemberRole, orgTabOf, type OrgScope } from '$lib/org-view';
 import { removeAccessAction, revokeCredentialAction, setAccessAction } from '$lib/actions/access-actions';
 import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, verifyDomain } from '$lib/actions/edge-actions';
 import { parseDomainList } from '$lib/edge-shape';
-import { actionFailure, apiFetch, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
+import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
 import { failureStatus } from '$lib/api';
+import { parseBackupStorage, type BackupStorage } from '$lib/database-shape';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
@@ -36,8 +37,26 @@ const empty = {
 	projects: emptyList<Project>(),
 	hosts: emptyList<Host>(),
 	members: emptyList<OrgMember>(),
-	domains: emptyList<OrgDomain>()
+	domains: emptyList<OrgDomain>(),
+	storage: null as BackupStorage | null,
+	storageMessage: null as string | null
 };
+
+/** The backup storage (api-v1 v1.91), for Settings. A failure stays in its card. */
+async function loadStorage(event: RequestEvent, orgId: string): Promise<{ storage: BackupStorage | null; storageMessage: string | null }> {
+	try {
+		const storage = parseBackupStorage(await apiFetch(event, `/v1/orgs/${orgId}/backup-storage`));
+		return storage === undefined ? { storage: null, storageMessage: 'The API returned an unexpected response.' } : { storage, storageMessage: null };
+	} catch (err) {
+		return { storage: null, storageMessage: loadFailure(err).message };
+	}
+}
+
+/** A refused storage write: its message in its dialog, and whether the API wants the passkey check first. */
+function storageRefused(event: RequestEvent, err: unknown, field: 'saveStorage' | 'removeStorage') {
+	const failure = actionFailure(event, err, 'settings', field);
+	return fail(failure.status, { ...failure.data, stepUp: err instanceof ApiError && err.code === 'step_up_required' });
+}
 
 /** The org's domains (api-v1 v1.35 item 1), for Settings. A failure stays in the Domains card. */
 async function loadDomains(event: RequestEvent, orgId: string): Promise<ListLoad<OrgDomain>> {
@@ -70,13 +89,14 @@ export const load = async (event: RequestEvent) => {
 	const canAdmin = orgRoleAtLeast(role, 'admin');
 	const canOwner = role === 'owner';
 	const tab = orgTabOf(event.url.searchParams.get('tab'), canAdmin);
-	const [projects, hosts, members, domains] = await Promise.all([
+	const [projects, hosts, members, domains, backup] = await Promise.all([
 		tab === 'projects' || tab === 'hosts' || tab === 'settings' ? loadList(event, `/v1/orgs/${id}/projects`, parseProject) : emptyList<Project>(),
 		tab === 'hosts' ? loadList(event, `/v1/orgs/${id}/hosts`, parseHost) : emptyList<Host>(),
 		tab === 'members' ? loadList(event, `/v1/orgs/${id}/members`, parseOrgMember) : emptyList<OrgMember>(),
-		tab === 'settings' && canAdmin ? loadDomains(event, id) : emptyList<OrgDomain>()
+		tab === 'settings' && canAdmin ? loadDomains(event, id) : emptyList<OrgDomain>(),
+		tab === 'settings' && canAdmin ? loadStorage(event, id) : { storage: null, storageMessage: null }
 	]);
-	return present(event, { org, message: null, tab, canAdmin, canOwner, userId, projects, hosts, members, domains });
+	return present(event, { org, message: null, tab, canAdmin, canOwner, userId, projects, hosts, members, domains, ...backup });
 };
 
 export const actions: Record<string, Action> = {
@@ -119,6 +139,34 @@ export const actions: Record<string, Action> = {
 	setDomainAssignments,
 	deleteDomain,
 	confirmDomainDelete,
+
+	/** PUT /v1/orgs/{id}/backup-storage (api-v1 v1.91): the API tries the bucket first. The secret is never sent back. */
+	saveBackupStorage: async (event: RequestEvent) => {
+		requireUser(event);
+		const id = orgIdOf(event.params);
+		const form = await event.request.formData();
+		const text = (name: string) => formText(form, name).trim();
+		const body: Record<string, string> = { endpoint: text('endpoint'), region: text('region'), bucket: text('bucket'), key_id: text('key_id') };
+		// Left out, the API keeps what it has.
+		for (const name of ['secret', 'recovery_key']) if (text(name) !== '') body[name] = text(name);
+		try {
+			await apiFetch(event, `/v1/orgs/${id}/backup-storage`, { method: 'PUT', body: JSON.stringify(body) });
+		} catch (err) {
+			return storageRefused(event, err, 'saveStorage');
+		}
+		redirect(303, backTo(event.url));
+	},
+
+	removeBackupStorage: async (event: RequestEvent) => {
+		requireUser(event);
+		const id = orgIdOf(event.params);
+		try {
+			await apiFetch(event, `/v1/orgs/${id}/backup-storage`, { method: 'DELETE' });
+		} catch (err) {
+			return storageRefused(event, err, 'removeStorage');
+		}
+		redirect(303, backTo(event.url));
+	},
 
 	createProject: async (event: RequestEvent) => {
 		requireUser(event);

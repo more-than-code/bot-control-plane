@@ -4,7 +4,6 @@
  * and states only: no value ever reaches the browser. Anything unexpected in it fails closed (null).
  */
 import { t, type TextKey } from '$lib/i18n';
-import type { PasskeyStatus } from '$lib/passkey';
 import { boundedText, isRequestId, UUID } from '$lib/request-shape';
 
 /** The API takes at most 16 keys in one request. */
@@ -108,13 +107,4 @@ export function blockedText(key: CopyKey, request: CopyRequest): string | null {
 	if (key.why === 'source_missing') return t('envcopy_source_missing', { project: request.from.project_name });
 	if (key.why === 'target_has_value') return t('envcopy_target_has_value', { key: key.to, project: request.to.project_name });
 	return null;
-}
-
-/** The passkey step before Approve: none, a check, a first passkey, or a browser that cannot do either. */
-export type PasskeyNeed = 'none' | 'check' | 'add' | 'unsupported';
-
-export function passkeyNeed(status: Pick<PasskeyStatus, 'passkeys' | 'checked_until'>, supported: boolean, now: number = Date.now()): PasskeyNeed {
-	if (status.checked_until != null && Date.parse(status.checked_until) > now) return 'none';
-	if (!supported) return 'unsupported';
-	return status.passkeys.length > 0 ? 'check' : 'add';
 }
