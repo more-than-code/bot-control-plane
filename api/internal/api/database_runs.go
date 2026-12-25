@@ -149,7 +149,7 @@ var runReasons = map[string]string{
 	string(backup.ReasonRole):            "database users that the backup's grants name do not exist there",
 	string(backup.ReasonDependents):      "something outside the schemas depends on them, or would be deleted with them although no backup holds it",
 	string(backup.ReasonChanged):         "somebody changed the schemas during the restore",
-	string(backup.ReasonUnknown):         "the connection was lost at the last moment, so the outcome is not known yet",
+	string(backup.ReasonUnknown):         "the connection was lost at the last moment, so it is not known whether the data was replaced",
 }
 
 // runSlot names a database's container on its host. A database set up again
@@ -875,6 +875,9 @@ func (s *Server) finishRun(ctx context.Context, db store.Database, run store.Dat
 		return err
 	})
 	s.logStoreErr("run result not stored", run, err)
+	if err == nil {
+		s.databaseRuns.settled(run.ID)
+	}
 	if ended && run.Kind == store.RunRestore {
 		s.auditRestored(ctx, db, run, fin)
 	}

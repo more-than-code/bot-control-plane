@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -355,7 +356,7 @@ func TestRestoreFromAnotherProject(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
 	id := objectPayload(t, env)["request_id"].(string)
 	_, env = f.call(f.tok, http.MethodGet, rsPath(id, "/page"), "")
-	if page := objectPayload(t, env); page["from_project"] != f.sc.project.Name || page["project_name"] != "same" || page["backup"] == nil {
+	if page := objectPayload(t, env); page["from_project"] != f.sc.project.Name || page["from_project_id"] != f.sc.project.ID.String() || page["from_slug"] != f.sc.project.Slug || page["project_name"] != "same" || page["backup"] == nil {
 		t.Fatal(page)
 	}
 	if _, env := ask(f.viewer, same); env.Code != "bad_request" || env.Msg != msgRestoreRun {
@@ -380,6 +381,15 @@ func TestRestoreFailures(t *testing.T) {
 		t.Fatal(did)
 	}
 	f.set(func() { f.stuck = false })
+
+	// One whose container is gone does not.
+	f.set(func() { f.states["web"] = "missing" })
+	id = f.approved(`["web"]`)
+	f.sweep()
+	if run := f.restore(id); run["state"] != "succeeded" || heldState(run, "web") != "idle" || f.took() != "restore" {
+		t.Fatal(run)
+	}
+	f.set(func() { f.states["web"] = "running" })
 
 	// The program says why it changed nothing.
 	f.onRun(func(mode string, task map[string]any) map[string]any {
@@ -519,6 +529,111 @@ func TestRestoreOutcomeIsSettled(t *testing.T) {
 			t.Fatal(did)
 		}
 	})
+}
+
+// TestRestoreOutcomeIsLost: once the database may be another one, or is gone,
+// a check could only mislead.
+func TestRestoreOutcomeIsLost(t *testing.T) {
+	ctx := context.Background()
+	for name, change := range map[string]func(f *rsFixture){
+		"host": func(f *rsFixture) {
+			db, err := f.mem.GetDatabase(ctx, f.sc.project.ID, "shop")
+			if err != nil {
+				f.t.Fatal(err)
+			}
+			db.URLKey, db.UpdatedAt = "OTHER_URL", f.at
+			if _, _, err := f.mem.PutDatabase(ctx, db); err != nil {
+				f.t.Fatal(err)
+			}
+		},
+		"secret": func(f *rsFixture) {
+			yes := true
+			if status, env, _ := putKey(f.t, f.world, f.tok, f.sc.project.ID.String(), "db", "URL", "postgres://app:${PASSWORD}@127.0.0.1:5433/shop", &yes); env.Code != "ok" {
+				f.t.Fatal(status, env)
+			}
+		},
+		"project": func(f *rsFixture) {
+			if err := f.mem.DeleteProject(ctx, f.sc.project.ID, f.at); err != nil {
+				f.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRSFixture(t)
+			f.onRun(func(mode string, task map[string]any) map[string]any {
+				if mode == backup.ModeRestore {
+					f.safety(task)
+					return bkReply(task, 1, `result {"v":1,"ok":false,"mode":"restore","reason":"unknown"}`)
+				}
+				return nil
+			})
+			id := f.approved(`["web"]`)
+			f.sweep()
+			run := f.restore(id)
+			if run["checking"] != true {
+				t.Fatal(run)
+			}
+			f.later(time.Second)
+			change(f)
+			for range 4 {
+				f.sweep()
+			}
+			got, err := f.mem.GetRun(ctx, uuid.MustParse(run["id"].(string)))
+			if err != nil || got.State != store.RunFailed || got.Reason != string(backup.ReasonUnknown) || got.Holding || got.Cleanup {
+				t.Fatal(got, err)
+			}
+			if did := f.took(); did != "stop web, restore, start web" {
+				t.Fatal(did)
+			}
+			if len(f.srv.databaseRuns.settle) != 0 {
+				t.Fatal("still remembered")
+			}
+		})
+	}
+}
+
+// TestTestThatNeverRan: a host that cannot take a test says nothing about the
+// backup.
+func TestTestThatNeverRan(t *testing.T) {
+	f := newRSFixture(t)
+	ctx := context.Background()
+	f.put(`,"test":"weekly","schedule":{"every":"daily","at":"03:00"}`)
+	db, err := f.mem.GetDatabase(ctx, f.sc.project.ID, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := func() []store.DatabaseRun {
+		runs, err := f.mem.ListRuns(ctx, db.ID, store.RunTest, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return runs
+	}
+	f.advance(10 * time.Minute) // the host is offline
+	f.sweep()
+	if got := tests(); len(got) != 0 {
+		t.Fatal(got)
+	}
+	run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, Kind: store.RunTest, Trigger: store.RunBySchedule, HostID: db.HostID, CreatedAt: f.at, Via: "schedule", SourceAt: &f.at}
+	if err := errors.Join(f.mem.QueueRun(ctx, run), f.mem.FinishRun(ctx, run.ID, store.RunFinish{Reason: reasonRunWaited}, f.at)); err != nil {
+		t.Fatal(err)
+	}
+	f.later(time.Minute)
+	f.srv.sweepBackupProblems(ctx, f.at)
+	if last, err := f.srv.lastTest(ctx, db.ID); err != nil || last != nil || f.srv.problemOpen(ctx, store.ProblemRestoreTest, db.ID.String()) {
+		t.Fatal(last, err)
+	}
+	f.sweep()
+	if got := tests(); len(got) != 1 {
+		t.Fatal("asked again at once")
+	}
+	f.later(time.Hour)
+	for range 3 {
+		f.sweep()
+	}
+	if got := tests(); len(got) != 2 || got[0].State != store.RunSucceeded {
+		t.Fatal(got)
+	}
 }
 
 func TestRestoreTests(t *testing.T) {

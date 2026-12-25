@@ -22,6 +22,9 @@ export type RestoreRequest = {
 	target: DatabaseSettings | null;
 	/** Null when it is no longer stored, or the caller may no longer restore it. */
 	backup: DatabaseRun | null;
+	/** The project of the backup, '' without one. Names are not unique, so the page compares ids and shows the slug. */
+	from_project_id: string;
+	from_slug: string;
 	from_project: string;
 	from_database: string;
 	services: RestoreService[];
@@ -72,6 +75,8 @@ export function parseRestoreRequest(payload: unknown): RestoreRequest | null {
 	const host_name = boundedText(rec, 'host_name', 200);
 	const name = boundedText(rec, 'name', 24);
 	const from_project = boundedText(rec, 'from_project', 200);
+	const from_project_id = rec.from_project_id === null ? '' : boundedText(rec, 'from_project_id', 36);
+	const from_slug = boundedText(rec, 'from_slug', 200);
 	const from_database = boundedText(rec, 'from_database', 24);
 	const reason = boundedText(rec, 'reason', 200);
 	const expires_at = boundedText(rec, 'expires_at', 64);
@@ -82,8 +87,20 @@ export function parseRestoreRequest(payload: unknown): RestoreRequest | null {
 	const missing = parseNotes(rec.missing);
 	if (!state || !project_id || !UUID.test(project_id) || !project_name || !org_name || host_name == null || !name || !DATABASE_NAME.test(name)) return null;
 	if (from_project == null || from_database == null || reason == null || !expires_at || Number.isNaN(Date.parse(expires_at)) || !services || !missing) return null;
+	if (from_project_id == null || from_slug == null || (backup ? !UUID.test(from_project_id) : from_project_id !== '')) return null;
 	if ((rec.target !== null && !target) || (rec.backup !== null && !backup) || (restore.run !== null && !run)) return null;
-	return { state, project_id, project_name, org_name, name, host_name, target, backup, from_project, from_database, services, missing, reason, run, expires_at };
+	return { state, project_id, project_name, org_name, name, host_name, target, backup, from_project_id, from_slug, from_project, from_database, services, missing, reason, run, expires_at };
+}
+
+/** The backup is of the database that it replaces. */
+export function fromItself(request: RestoreRequest): boolean {
+	return request.from_project_id === request.project_id && request.from_database === request.name;
+}
+
+/** The backup's project, with its slug when the target's project has the same name. */
+export function fromProject(request: RestoreRequest): string {
+	const { from_project: name, from_slug: slug } = request;
+	return request.from_project_id !== request.project_id && name === request.project_name ? `${name} (${slug})` : name;
 }
 
 /** Everything the restore needs is there; the name and the passkey are the person's part. */

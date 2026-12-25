@@ -29,6 +29,8 @@ const (
 	// How long after a test the next one is due.
 	testEvery = 7 * 24 * time.Hour
 	testRetry = 24 * time.Hour
+	// testAgain is how long after a test that never ran the next one waits.
+	testAgain = time.Hour
 	// heldStopTime is the time a restore's deadline allows for its services
 	// to stop.
 	heldStopTime = 3 * time.Minute
@@ -126,14 +128,21 @@ func testOutcome(run *store.DatabaseRun) string {
 	return testFailed
 }
 
-// lastTest is a database's last ended test, or nil.
+// neverRan reports whether an ended run did not get to its work, because of
+// its host and not of what it was to do.
+func neverRan(run store.DatabaseRun) bool {
+	return run.Reason == reasonRunWaited || run.Reason == reasonRunHostBusy || run.Reason == reasonRunHostOffline
+}
+
+// lastTest is a database's last ended test, or nil. One that never ran says
+// nothing about the backup and does not count.
 func (s *Server) lastTest(ctx context.Context, databaseID uuid.UUID) (*store.DatabaseRun, error) {
-	runs, err := s.Store.ListRuns(ctx, databaseID, store.RunTest, 2) // at most one of them is active
+	runs, err := s.Store.ListRuns(ctx, databaseID, store.RunTest, runsRead)
 	if err != nil {
 		return nil, err
 	}
 	for _, run := range runs {
-		if run.FinishedAt != nil {
+		if run.FinishedAt != nil && !neverRan(run) {
 			return &run, nil
 		}
 	}
@@ -194,6 +203,11 @@ func (s *Server) queueTests(ctx context.Context) error {
 		if newest == nil || !testDue(db, last, *newest, now) {
 			continue
 		}
+		if ready, err := s.testReady(ctx, db, now); err != nil {
+			return err
+		} else if !ready {
+			continue
+		}
 		run := store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, Kind: store.RunTest, Trigger: store.RunBySchedule, HostID: db.HostID, CreatedAt: now, Via: "schedule",
 			SourceRunID: &newest.ID, SourceAt: &newest.CreatedAt}
 		if err := s.Store.QueueRun(ctx, run); err != nil && !errors.Is(err, store.ErrConflict) && !errors.Is(err, store.ErrNotFound) {
@@ -201,6 +215,20 @@ func (s *Server) queueTests(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// testReady reports whether a test that is due may be queued. While it waits,
+// no backup of the database can run.
+func (s *Server) testReady(ctx context.Context, db store.Database, now time.Time) (bool, error) {
+	host, err := s.Store.GetHost(ctx, db.HostID)
+	if err != nil || s.hostStatus(host) != "online" {
+		return false, err
+	}
+	runs, err := s.Store.ListRuns(ctx, db.ID, store.RunTest, 1)
+	if err != nil || len(runs) == 0 || runs[0].FinishedAt == nil {
+		return true, err
+	}
+	return !neverRan(runs[0]) || now.Sub(*runs[0].FinishedAt) >= testAgain, nil
 }
 
 // settleState is what this process knows about a restore in StepSettle.
@@ -225,6 +253,12 @@ func (d *databaseRuns) setSettling(id uuid.UUID, st settleState) {
 	d.settle[id] = st
 }
 
+func (d *databaseRuns) settled(id uuid.UUID) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.settle, id)
+}
+
 // unsettle makes a restore whose outcome is not known wait for a check of the
 // database. Its services stay stopped. reason is how the outcome was lost.
 func (s *Server) unsettle(ctx context.Context, run store.DatabaseRun, reason, wait string) bool {
@@ -246,7 +280,14 @@ func (s *Server) unsettle(ctx context.Context, run store.DatabaseRun, reason, wa
 // container that may still restore has to be gone, and if the restore never
 // stored its safety manifest it changed nothing, whatever the host says.
 func (s *Server) beforeSettle(ctx context.Context, db store.Database, run store.DatabaseRun) (wait string, work func() bool, err error) {
+	lost, err := s.settleLost(ctx, db, run)
+	if err != nil {
+		return "", nil, err
+	}
 	ctx = context.WithoutCancel(ctx)
+	if lost {
+		return "", func() bool { return s.endSettle(ctx, db, run, string(backup.ReasonUnknown)) }, nil
+	}
 	if run.Cleanup {
 		host, err := s.Store.GetHost(ctx, run.HostID)
 		if err != nil {
@@ -265,6 +306,29 @@ func (s *Server) beforeSettle(ctx context.Context, db store.Database, run store.
 		return run.Wait, nil, nil
 	}
 	return "", nil, nil
+}
+
+// settleLost reports whether nobody can find out any more what became of a
+// restore: its database is gone, or its connection changed since, so that a
+// check might look at another database.
+func (s *Server) settleLost(ctx context.Context, db store.Database, run store.DatabaseRun) (bool, error) {
+	if db.Gone || (db.SourceChangedAt != nil && !db.SourceChangedAt.Before(*run.StartedAt)) {
+		return true, nil
+	}
+	set, err := s.Store.GetEnvSet(ctx, db.ProjectID, db.URLSet)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	return err == nil && !set.UpdatedAt.Before(*run.StartedAt), err
+}
+
+// endSettle ends a restore in StepSettle as failed without another check.
+func (s *Server) endSettle(ctx context.Context, db store.Database, run store.DatabaseRun, reason string) bool {
+	if !s.finishRun(ctx, db, run, store.RunFinish{Reason: reason}) {
+		return false
+	}
+	s.releaseHeld(ctx, db, run)
+	return true
 }
 
 // notRestored is why a settled restore replaced nothing. Its outcome is known
@@ -289,11 +353,7 @@ func (s *Server) restoreBegun(ctx context.Context, db store.Database, run store.
 	}
 	_, err = s.storedSize(ctx, bucket, manifestKey(run.ObjectKey))
 	if errors.Is(err, objstore.ErrNotFound) {
-		if !s.finishRun(ctx, db, run, store.RunFinish{Reason: notRestored(run)}) {
-			return false
-		}
-		s.releaseHeld(ctx, db, run)
-		return true
+		return s.endSettle(ctx, db, run, notRestored(run))
 	}
 	s.databaseRuns.setSettling(run.ID, settleState{begun: true})
 	return true

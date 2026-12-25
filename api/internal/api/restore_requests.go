@@ -249,9 +249,12 @@ func (s *Server) restorePage(w http.ResponseWriter, ctx context.Context, own own
 		Target *databaseBody `json:"target"`
 		// Backup is null when it is no longer stored or the caller may no
 		// longer restore it.
-		Backup       *databaseRunView `json:"backup"`
-		FromProject  string           `json:"from_project"`
-		FromDatabase string           `json:"from_database"`
+		Backup      *databaseRunView `json:"backup"`
+		FromProject string           `json:"from_project"`
+		// FromID and FromSlug tell two projects with one name apart.
+		FromID       *uuid.UUID `json:"from_project_id"`
+		FromSlug     string     `json:"from_slug"`
+		FromDatabase string     `json:"from_database"`
 		// Services is every container that the restore can stop.
 		Services []restoreService `json:"service_choices"`
 		// Missing is what the restore needs and does not have.
@@ -270,6 +273,7 @@ func (s *Server) restorePage(w http.ResponseWriter, ctx context.Context, own own
 			return
 		}
 		page.Backup, page.FromProject, page.FromDatabase = viewRun(run), source.Name, from.Name
+		page.FromID, page.FromSlug = &source.ID, source.Slug
 	}
 	db, err := s.Store.GetDatabase(ctx, req.ProjectID, req.Name)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -349,8 +353,12 @@ func (s *Server) approveRestore(w http.ResponseWriter, r *http.Request, own owne
 		return
 	}
 	err = s.Store.ApproveRestoreRequest(ctx, own.hash, p.User.ID, run)
-	if errors.Is(err, store.ErrConflict) {
+	switch {
+	case errors.Is(err, store.ErrConflict):
 		writeCode(w, "conflict", msgBackupGoing)
+		return
+	case errors.Is(err, store.ErrServiceHeld):
+		writeCode(w, "conflict", err.Error())
 		return
 	}
 	if !s.requestWriteErr(w, err, "") {

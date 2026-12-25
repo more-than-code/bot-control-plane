@@ -308,6 +308,18 @@ func restoreScenario(w backupWorld) {
 	}
 	_, err = st.EntryHeld(ctx, uuid.New())
 	missing("another entry", err)
+	second, _, err := st.PutDatabase(ctx, w.database("second", at))
+	w.must(err)
+	both := restore()
+	both.DatabaseID = second.ID
+	if err := st.QueueRun(ctx, both); !errors.Is(err, store.ErrServiceHeld) {
+		t.Fatalf("a service held twice %v", err)
+	}
+	both.Held = []store.HeldService{{EntryID: uuid.New(), Name: "other", HostID: w.host, HostName: "h"}}
+	w.must(st.QueueRun(ctx, both))
+	w.must(st.FinishRun(ctx, both.ID, store.RunFinish{Reason: "waited"}, at))
+	w.must(st.SetRunHeld(ctx, both.ID, both.Held, false))
+	w.must(st.RemoveDatabase(ctx, w.project, "second", w.user, at))
 
 	cur, err := st.GetBackupStorage(ctx, w.org)
 	w.must(err)
