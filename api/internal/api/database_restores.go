@@ -166,7 +166,7 @@ func (s *Server) newestBackup(ctx context.Context, databaseID uuid.UUID) (*store
 
 // testDue reports whether newest should be tested now: a week after the last
 // test, a day after one that failed, and at once for the first backup and
-// for the first one after the secret, host or schemas changed.
+// for the first one after the secret, host, networks or schemas changed.
 func testDue(db store.Database, last *store.DatabaseRun, newest store.DatabaseRun, now time.Time) bool {
 	if last == nil {
 		return true
