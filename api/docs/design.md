@@ -28,7 +28,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | Var | Purpose |
 |---|---|
 | `BOT_API_LISTEN` | e.g. `127.0.0.1:8090` |
-| `DATABASE_URL` | Postgres `deploybot` as `deploybot_api` |
+| `DATABASE_URL` | Postgres `deploybot` as `deploybot_api`. The pool has Product Kit's limits (`server/pgdb`): 4 connections, idle ones closed after 30 seconds, replaced after 5 minutes, jit off. Change one here (`pool_max_conns`, `pool_max_conn_idle_time`, `pool_max_conn_lifetime`, `jit`), not in code. The API logs a warning at start when the pool may open more than its role or the server allows. |
 | `BOT_API_MIGRATE_DATABASE_URL` | optional; the migration login (owner). Migrations run only with `--migrate`. |
 | `BOT_API_ORG_MAPPING_FILE` | read only with `--migrate`, and required while migration 0015 is pending: the reviewed org mapping JSON, or `none` for one org per project owner (see D38). |
 | `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` | OAuth client |
