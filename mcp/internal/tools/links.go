@@ -101,6 +101,14 @@ func hostPolicyURL(api *apiclient.Client, hostID string, edgeOn bool, image, pro
 	return api.ConsoleURL("/hosts/" + hostID + "?" + strings.Join(q, "&"))
 }
 
+// databasesURL is the project's Databases tab (api-v1 v1.91).
+func databasesURL(api *apiclient.Client, projectID string) string {
+	if !uuidPattern.MatchString(projectID) {
+		return ""
+	}
+	return api.ConsoleURL("/projects/" + projectID + "?tab=databases")
+}
+
 func orgDomainsURL(api *apiclient.Client, orgID string) string {
 	if !uuidPattern.MatchString(orgID) {
 		return ""

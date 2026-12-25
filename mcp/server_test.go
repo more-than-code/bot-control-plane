@@ -344,6 +344,32 @@ func TestTools(t *testing.T) {
 			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "Names only") {
 				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
 			}
+		case tool.Name == "list_databases":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "never its value") || !strings.Contains(tool.Description, "large_objects") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
+		case tool.Name == "run_database_backup":
+			if readOnly || !open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"changes nothing in the database", "list_databases", "6 an hour", "owner or admin"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "request_database_setup":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve it", "request_env_value", "request_env_copy", "24 hours", "get_database_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "get_database_request":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
 		case live[tool.Name]:
 			if tool.Name == "confirm" {
 				if readOnly {
@@ -428,6 +454,7 @@ func TestTools(t *testing.T) {
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
 		"set_routes", "list_routes", "list_domains", "list_problems", "upgrade_agent",
 		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
+		"list_databases", "run_database_backup", "request_database_setup", "get_database_request",
 	} {
 		if !seen[name] {
 			t.Errorf("missing tool %s", name)
@@ -440,8 +467,9 @@ func TestTools(t *testing.T) {
 	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66),
 	// plus propose_setup and get_setup_request (v1.76), plus list_domains (v1.82),
 	// plus remove_entry (v1.79), plus check_host (v1.87),
-	// plus request_env_copy and get_env_copy_request (v1.90).
-	if len(seen) != 57 {
+	// plus request_env_copy and get_env_copy_request (v1.90),
+	// plus the four database tools (v1.91).
+	if len(seen) != 61 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 
