@@ -126,6 +126,9 @@ type Mem struct {
 	retentionErr  error
 	// problems is id → problem (api-v1 v1.41); see problems.go.
 	problems map[uuid.UUID]store.Problem
+	// problemEmailsOff and problemEmails are api-v1 v1.95; see problem_emails.go.
+	problemEmailsOff map[uuid.UUID]bool
+	problemEmails    map[problemEmailKey]store.ProblemEmail
 	// listenerDays is app.host_listener_activity.
 	listenerDays map[listenerKey]store.ListenerDay
 	// hostFiles is host config file versions, applies and status (api-v1
@@ -190,6 +193,8 @@ func New() *Mem {
 		hostUpdateNotices:         map[uuid.UUID]map[string]time.Time{},
 		releaseServed:             map[string]time.Time{},
 		problems:                  map[uuid.UUID]store.Problem{},
+		problemEmailsOff:          map[uuid.UUID]bool{},
+		problemEmails:             map[problemEmailKey]store.ProblemEmail{},
 		listenerDays:              map[listenerKey]store.ListenerDay{},
 		alertSettings:             map[uuid.UUID]store.HostAlertSettings{},
 		passkeys:                  map[uuid.UUID]store.Passkey{},

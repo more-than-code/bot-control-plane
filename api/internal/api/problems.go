@@ -155,7 +155,8 @@ func (s *Server) RunProblems(ctx context.Context) {
 // SweepProblems is one sweep: nothing in the first 5 minutes after start;
 // then host_offline, the deploy, host file and host resource checks every call, and once an hour (in
 // its own goroutine, never two at once) the registry check and the prune
-// of resolved problems older than 30 days.
+// of resolved problems older than 30 days. Last, the emails about host
+// problems (startProblemEmails).
 func (s *Server) SweepProblems(ctx context.Context) {
 	if !s.problemsOn() {
 		return
@@ -184,6 +185,7 @@ func (s *Server) SweepProblems(ctx context.Context) {
 	s.sweepHostFiles(ctx, now)
 	s.sweepHostResources(ctx, now)
 	s.sweepBackupProblems(ctx, now)
+	s.startProblemEmails(ctx, now)
 }
 
 // hourlyProblems is the hourly work, within problemsHourlyDeadline.
@@ -200,6 +202,9 @@ func (s *Server) hourlyProblems(ctx context.Context, now time.Time) {
 	s.sweepMetricsRetention(ctx, now)
 	if _, err := s.Store.PruneProblems(ctx, now.Add(-store.ProblemRetention)); err != nil {
 		s.logger().Error("problem prune failed")
+	}
+	if err := s.Store.PruneProblemEmails(ctx, now.Add(-store.ProblemEmailKeep)); err != nil {
+		s.logger().Error("problem email prune failed")
 	}
 	if err := s.Store.PruneListenerDays(ctx, now.Add(-store.ListenerActivityKeep)); err != nil {
 		s.logger().Error("listener activity prune failed")

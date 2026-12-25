@@ -1,6 +1,6 @@
 # Email host problems to the people who run the host (api-v1 v1.95, migration 0058)
 
-Rev 1, 2026-12-25. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261225-host-problems-are-never-sent-by-email-onp3` (requirement, P3). Tier 3: a new kind of email, a migration, one new route and a new console page. bot-control-plane only; no agent-protocol change and no bot-agent PR.
+Rev 1, 2026-12-25. **Approved by Joe on 2026-12-25** (decision card in the project thread, "Approve as written"). Defect Drainer `DEF-20261225-host-problems-are-never-sent-by-email-onp3` (requirement, P3). Tier 3: a new kind of email, a migration, one new route and a new console page. bot-control-plane only; no agent-protocol change and no bot-agent PR.
 
 Direction from Joe, 2026-12-25 (project chat): "go ahead", answering "I recommend yes, limited at first to a host going offline or running low on disk or memory. If you agree, I'll write a short design for you to approve first."
 
