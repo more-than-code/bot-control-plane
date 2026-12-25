@@ -1,6 +1,6 @@
 # A public demo anyone can try (no api-v1 change, no migration)
 
-Rev 1, 2026-12-25. **Not approved yet: waits for Joe.** Defect Drainer `DEF-20261225-public-try-the-demo-deploy-on-a-demo-vm-0fy2` (requirement, P2). Tier 3: a new user-visible flow that strangers reach from the internet. Design notes with the reasoning: <https://claude.ai/artifact/8rNV8ktrEdE73aRf5CXJfk>.
+Rev 1, 2026-12-25. **Approved by Joe on 2026-12-25** (decision card in the project thread, "Approve as written"). Defect Drainer `DEF-20261225-public-try-the-demo-deploy-on-a-demo-vm-0fy2` (requirement, P2). Tier 3: a new user-visible flow that strangers reach from the internet. Design notes with the reasoning: <https://claude.ai/artifact/8rNV8ktrEdE73aRf5CXJfk>.
 
 Direction from Joe, 2026-12-25 (project chat and the thread's decision card):
 
