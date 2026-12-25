@@ -41,6 +41,7 @@ func dropProblemsSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 		return
 	}
 	for _, m := range []struct{ down, up string }{
+		{"0057_database_moves.down.sql", moveMigration},
 		{"0056_database_restores.down.sql", restoreMigration},
 		{"0055_database_backups.down.sql", backupMigration},
 		{"0039_problem_metrics_retention.down.sql", retentionProblemMigration},

@@ -30,6 +30,7 @@ type databaseState struct {
 	rows     map[uuid.UUID]databaseRec
 	runs     map[uuid.UUID]store.DatabaseRun
 	requests map[string]store.DatabaseRequest
+	moves    map[uuid.UUID]store.DatabaseMove
 }
 
 func (m *Mem) databasesLocked() *databaseState {
@@ -37,6 +38,7 @@ func (m *Mem) databasesLocked() *databaseState {
 		m.databases = &databaseState{
 			storages: map[uuid.UUID]storageRec{}, rows: map[uuid.UUID]databaseRec{},
 			runs: map[uuid.UUID]store.DatabaseRun{}, requests: map[string]store.DatabaseRequest{},
+			moves: map[uuid.UUID]store.DatabaseMove{},
 		}
 	}
 	return m.databases
@@ -264,6 +266,9 @@ func (m *Mem) queueRunLocked(run store.DatabaseRun) error {
 	if len(m.runsLocked(func(r store.DatabaseRun) bool { return r.DatabaseID == run.DatabaseID && runActive(r) })) > 0 {
 		return store.ErrConflict
 	}
+	if len(m.movesLocked(func(v store.DatabaseMove) bool { return moveBusy(v, run.DatabaseID) && !v.Has(run.ID) })) > 0 {
+		return store.ErrConflict
+	}
 	for _, h := range run.Held {
 		if len(m.holdingLocked(h.EntryID)) > 0 {
 			return store.ErrServiceHeld
@@ -350,7 +355,7 @@ func (m *Mem) SetRunWait(_ context.Context, id uuid.UUID, wait string) error {
 
 func (m *Mem) StartRun(_ context.Context, id, hostID uuid.UUID, in store.RunStart) error {
 	return m.changeRun(id, inState(store.RunQueued), func(r *store.DatabaseRun) {
-		r.State, r.Wait, r.HostID, r.RunStart, r.Stored, r.Cleanup = store.RunRunning, "", hostID, in, r.Kind != store.RunTest, true
+		r.State, r.Wait, r.HostID, r.RunStart, r.Stored, r.Cleanup = store.RunRunning, "", hostID, in, r.Kind != store.RunTest && r.Kind != store.RunCheck, true
 	})
 }
 
@@ -452,13 +457,24 @@ func (m *Mem) PruneDatabases(_ context.Context, before time.Time) error {
 		r.LogTail = nil
 		st.runs[id] = r
 	}
+	holds := func(v store.DatabaseMove) bool { return st.runs[v.BackupRunID].Holding }
+	for id, v := range st.moves {
+		if v.FinishedAt != nil && v.FinishedAt.Before(before) && !holds(v) {
+			delete(st.moves, id)
+		}
+	}
 	for id, rec := range st.rows {
+		moves := func(v store.DatabaseMove) bool { return id == v.SourceID || id == v.TargetID }
 		mine := func(r store.DatabaseRun) bool { return r.DatabaseID == id }
 		needed := func(r store.DatabaseRun) bool {
 			return mine(r) && (r.Stored || r.Cleanup || r.Holding || r.FinishedAt == nil)
 		}
-		if !m.databaseLocked(rec).Gone || len(m.runsLocked(needed)) > 0 {
+		if !m.databaseLocked(rec).Gone || len(m.runsLocked(needed)) > 0 ||
+			len(m.movesLocked(func(v store.DatabaseMove) bool { return moves(v) && (v.State == store.RunRunning || holds(v)) })) > 0 {
 			continue
+		}
+		for _, v := range m.movesLocked(moves) {
+			delete(st.moves, v.ID)
 		}
 		for _, r := range m.runsLocked(mine) {
 			m.deleteRunLocked(r.ID)

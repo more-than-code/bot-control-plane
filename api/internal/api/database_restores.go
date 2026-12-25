@@ -40,7 +40,8 @@ const (
 	// settlePause is the time between two checks of a restore's outcome.
 	settlePause = 5 * time.Minute
 
-	msgHeld = "%s is stopped while the database %s is restored; it starts again when the restore ends"
+	msgHeld     = "%s is stopped while the database %s is restored; it starts again when the restore ends"
+	msgHeldMove = "%s is stopped while the database %s is moved; it starts again only if the move fails"
 )
 
 // runSource is the backup that a test or a restore reads.
@@ -58,10 +59,10 @@ func usable(run store.DatabaseRun) bool {
 	return run.State == store.RunSucceeded && run.Stored && run.Bytes > 0
 }
 
-// runSource opens what run reads. It is nil for a backup and for a restore
-// that is only settled. reason says why the source cannot be read.
+// runSource opens what run reads. It is nil for a backup, for a check and
+// for a restore that is only settled. reason says why the source cannot be read.
 func (s *Server) runSource(ctx context.Context, run store.DatabaseRun) (src *runSource, reason string, err error) {
-	if run.Kind == store.RunBackup || run.Step == store.StepSettle {
+	if run.Kind == store.RunBackup || run.Kind == store.RunCheck || run.Step == store.StepSettle {
 		return nil, "", nil
 	}
 	if run.SourceRunID == nil {
@@ -372,7 +373,8 @@ func (s *Server) auditRestored(ctx context.Context, db store.Database, run store
 
 // Held services.
 
-// heldReason is why action cannot start entry now, or "": a restore holds it.
+// heldReason is why action cannot start entry now, or "": a restore or a
+// move holds it.
 func (s *Server) heldReason(ctx context.Context, entry store.CatalogEntry, action string) (string, error) {
 	switch action {
 	case "run", "restart", "deploy", "rollback":
@@ -389,6 +391,9 @@ func (s *Server) heldReason(ctx context.Context, entry store.CatalogEntry, actio
 	db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
 	if err != nil {
 		return "", err
+	}
+	if run.Kind == store.RunBackup {
+		return fmt.Sprintf(msgHeldMove, entry.Name, db.Name), nil
 	}
 	return fmt.Sprintf(msgHeld, entry.Name, db.Name), nil
 }
@@ -422,7 +427,7 @@ func containerUp(state string) bool {
 	return state == "running" || state == "restarting" || state == "paused"
 }
 
-// stopHeld stops the services of a restore that run now. It stores which
+// stopHeld stops the services of a run that run now. It stores which
 // ones before it stops any, so that they are started again whatever happens.
 // It returns the name of one that did not stop, or "".
 func (s *Server) stopHeld(ctx context.Context, db store.Database, run *store.DatabaseRun) string {
@@ -465,13 +470,29 @@ func (s *Server) stopHeld(ctx context.Context, db store.Database, run *store.Dat
 }
 
 // releaseHeld starts the services again that an ended restore stopped, and
-// then lets go of all of them. What an offline host holds waits for it.
+// then lets go of all of them. What an offline host holds waits for it. The
+// services of a move wait for its end, and stay stopped after a good one.
 func (s *Server) releaseHeld(ctx context.Context, db store.Database, run store.DatabaseRun) {
 	run, err := s.Store.GetRun(ctx, run.ID)
 	if err != nil || !run.Holding || run.FinishedAt == nil {
 		return
 	}
-	giveUp := s.now().Sub(*run.FinishedAt) > heldStartFor
+	ended := *run.FinishedAt
+	switch move, err := s.moveOf(ctx, run); {
+	case err != nil, move != nil && move.State == store.RunRunning:
+		return
+	case move != nil && move.State == store.RunSucceeded:
+		for i := range run.Held {
+			if run.Held[i].State == store.HeldStopped {
+				run.Held[i].State = store.HeldLeft
+			}
+		}
+		s.logStoreErr("held services not stored", run, s.Store.SetRunHeld(ctx, run.ID, run.Held, false))
+		return
+	case move != nil:
+		ended = *move.FinishedAt
+	}
+	giveUp := s.now().Sub(ended) > heldStartFor
 	eachHeld(run.Held, func(h *store.HeldService) {
 		if h.State != store.HeldStopped {
 			return
@@ -493,7 +514,7 @@ func (s *Server) releaseHeld(ctx context.Context, db store.Database, run store.D
 	s.logStoreErr("held services not stored", run, s.Store.SetRunHeld(ctx, run.ID, run.Held, holding))
 }
 
-// sweepHeld goes on with releaseHeld for restores whose services did not all
+// sweepHeld goes on with releaseHeld for restores and moves whose services did not all
 // start again.
 func (s *Server) sweepHeld(ctx context.Context) error {
 	runs, err := s.Store.ListHoldingRuns(ctx)

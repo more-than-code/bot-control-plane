@@ -3,11 +3,11 @@
  * tab, or an agent proposed it; the person confirms it here. Anything unexpected in the page data fails closed (null).
  */
 import { oneOf, parseNotes, parseRun, parseSettings, record, DATABASE_NAME, type DatabaseRun, type DatabaseSettings, type Noted } from './database-shape';
-import { databaseRequestView, type DatabaseRequestState, type DatabaseRequestView } from './database-request';
+import type { DatabaseRequestState, DatabaseRequestView } from './database-request';
 import type { TextKey } from './i18n';
 import { boundedText, UUID } from './request-shape';
 
-/** A service the restore can stop, on every host that runs it. */
+/** A service the restore or move can stop, on every host that runs it. */
 export type RestoreService = { name: string; hosts: string[]; uses: boolean; suggested: boolean };
 
 export type RestoreRequest = {
@@ -45,10 +45,8 @@ export const RESTORE_REQUEST_TEXT = {
 	invalid: 'req_invalid'
 } as const satisfies Record<Exclude<DatabaseRequestView, 'form' | 'error'>, TextKey>;
 
-export const restoreRequestView = databaseRequestView;
-
 /** One row per service: the API stops it on every host, so its hosts are one choice. */
-function parseServices(value: unknown): RestoreService[] | null {
+export function parseServices(value: unknown): RestoreService[] | null {
 	if (!Array.isArray(value)) return null;
 	const byName = new Map<string, RestoreService>();
 	for (const item of value) {

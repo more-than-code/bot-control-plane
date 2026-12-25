@@ -2,18 +2,19 @@ import { error, fail, isHttpError, isRedirect, redirect, type RequestEvent } fro
 import { DATABASE_NAME, KEEP_DAILY_MAX, KEEP_HOURLY_MAX, oneOf, parseItems, parseRun, record, SCHEDULE_KINDS, SCHEMAS_MAX, TIME, URL_REF, WEEKDAYS, type DatabaseRun } from '$lib/database-shape';
 import { formText } from '$lib/form';
 import { t } from '$lib/i18n';
+import { MOVE_MODES } from '$lib/move-request';
 import { present } from '$lib/redact';
 import { ApiError, apiFetch, loadFailure, requireUser } from '$lib/request-api';
 import { isRequestId } from '$lib/request-shape';
 import { isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
 
-/** The Databases tab's actions (api-v1 v1.92). They name the secret with the connection URL and never see its value. */
+/** The Databases tab's actions (api-v1 v1.93). They name the secret with the connection URL and never see its value. */
 
 const RUNS_SHOWN = 50;
 
-/** A failure of the add or edit dialog (`databaseForm` is the database's name, '' when it is new), of the remove dialog, or of a card. */
-export type DatabaseFailure = { databaseForm: string | null; databaseRemove: string | null; databaseName: string | null; stepUp: boolean };
+/** A failure of the add or edit dialog (`databaseForm` is the database's name, '' when it is new), of the remove or move dialog, or of a card. */
+export type DatabaseFailure = { databaseForm: string | null; databaseRemove: string | null; databaseMove: string | null; databaseName: string | null; stepUp: boolean };
 
 function databasePath(event: RequestEvent, name: string): string {
 	const id = event.params.id;
@@ -22,7 +23,7 @@ function databasePath(event: RequestEvent, name: string): string {
 }
 
 function refused(event: RequestEvent, status: number, message: string, where: Partial<DatabaseFailure>) {
-	const failure: DatabaseFailure = { databaseForm: null, databaseRemove: null, databaseName: null, stepUp: false, ...where };
+	const failure: DatabaseFailure = { databaseForm: null, databaseRemove: null, databaseMove: null, databaseName: null, stepUp: false, ...where };
 	return fail(status, present(event, { scope: 'databases' as const, message, ...failure }));
 }
 
@@ -116,24 +117,40 @@ export const backupDatabase = (event: RequestEvent) => onDatabase(event, 'POST',
 /** POST …/databases/{name}/test: restore the newest backup into a Postgres of its own and compare. */
 export const testDatabase = (event: RequestEvent) => onDatabase(event, 'POST', '/test');
 
-/** Makes a restore request and opens its page, where the person confirms it. Without `run` it is the newest backup. */
+/** Makes a restore or move request and opens the page where the person confirms it. */
+async function openRequest(event: RequestEvent, page: '/restore' | '/move', body: object, where: Partial<DatabaseFailure>) {
+	const id = event.params.id;
+	if (!id || !isUuid(id)) error(404, 'Not found');
+	let request: unknown;
+	try {
+		const made = await apiFetch(event, `/v1/projects/${id}/database-requests`, { method: 'POST', body: JSON.stringify(body) });
+		request = record(made)?.request_id;
+	} catch (err) {
+		return apiRefused(event, err, where);
+	}
+	if (typeof request !== 'string' || !isRequestId(request)) return refused(event, 502, t('api_unexpected'), where);
+	redirect(303, `${page}/${request}`);
+}
+
+/** Without `run` it is the newest backup. */
 export async function restoreDatabase(event: RequestEvent) {
 	requireUser(event);
 	const form = await event.request.formData();
 	const name = formText(form, 'name');
 	const run_id = formText(form, 'run');
 	if (!DATABASE_NAME.test(name) || (run_id !== '' && !isUuid(run_id))) return refused(event, 400, t('db_invalid'), {});
-	const id = event.params.id;
-	if (!id || !isUuid(id)) error(404, 'Not found');
-	let request: unknown;
-	try {
-		const made = await apiFetch(event, `/v1/projects/${id}/database-requests`, { method: 'POST', body: JSON.stringify({ kind: 'restore', name, run_id }) });
-		request = record(made)?.request_id;
-	} catch (err) {
-		return apiRefused(event, err, { databaseName: name });
-	}
-	if (typeof request !== 'string' || !isRequestId(request)) return refused(event, 502, t('api_unexpected'), { databaseName: name });
-	redirect(303, `/restore/${request}`);
+	return openRequest(event, '/restore', { kind: 'restore', name, run_id }, { databaseName: name });
+}
+
+/** Moves `from` into `name`, another database of the same project. */
+export async function moveDatabase(event: RequestEvent) {
+	requireUser(event);
+	const form = await event.request.formData();
+	const from = formText(form, 'from');
+	const name = formText(form, 'name');
+	const mode = oneOf(MOVE_MODES, formText(form, 'mode'));
+	if (!DATABASE_NAME.test(from) || !DATABASE_NAME.test(name) || !mode) return refused(event, 400, t('db_invalid'), {});
+	return openRequest(event, '/move', { kind: 'move', name, from, mode }, { databaseMove: from });
 }
 
 /** The newest runs, for the history dialog, which reads the answer itself. */

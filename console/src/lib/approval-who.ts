@@ -87,6 +87,12 @@ export function restoreWho(me: Me, request: { project_id: string; project_name: 
 	return forProject(me, request, t('who_restore', { name: request.name, project: request.project_name }));
 }
 
+/** The two databases of a move (api-v1 v1.93); the project is the new one's. */
+export function moveWho(me: Me, request: { project_id: string; project_name: string; name: string; from: string; mode: string }): Who {
+	const values = { from: request.from || t('move_old_database'), name: request.name, project: request.project_name };
+	return forProject(me, request, t(request.mode === 'final' ? 'who_move_final' : 'who_move_rehearsal', values));
+}
+
 export function fileWho(me: Me, request: { project_id: string; project_name: string }): Who {
 	return forProject(me, request, t('who_file', { project: request.project_name }));
 }

@@ -135,8 +135,12 @@ const (
 	ActionDatabaseTest          = "database.test"
 	// ActionDatabaseRestore is an approved restore, ActionDatabaseRestored
 	// its outcome.
-	ActionDatabaseRestore   = "database.restore"
-	ActionDatabaseRestored  = "database.restored"
+	ActionDatabaseRestore  = "database.restore"
+	ActionDatabaseRestored = "database.restored"
+	// ActionDatabaseMove is an approved move, ActionDatabaseMoved its outcome.
+	// Both projects get both.
+	ActionDatabaseMove      = "database.move"
+	ActionDatabaseMoved     = "database.moved"
 	ActionDatabaseRequested = "database.requested"
 	ActionDatabaseDeclined  = "database.request_declined"
 	ActionRegistryPut       = "registry.put"

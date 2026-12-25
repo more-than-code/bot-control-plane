@@ -1,4 +1,4 @@
-# Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 and 0056)
+# Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 to 0057)
 
 Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Approved by Joe on 2026-12-25** (decision card in the project thread: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
 
@@ -86,7 +86,7 @@ Limits per run: 96 MB of memory for a backup, 160 MB for a restore or test. A ba
 
 **Schedule.** A one-minute sweep in the API starts what is due, spread by a fixed offset per database so hourly runs do not start together. If the API or host was down, one catch-up run follows; missed hours are not replayed. A run is skipped while the database's previous one is still going.
 
-**One project cannot block another.** Each database has its own queue. A host with under 2 GB of memory, such as us1, does one run at a time; others do two backups at once. A restore, move or test always runs alone. The agent has four task slots, so at least two stay free for deploys. A hung backup of a small database is ended after 5 minutes, so on us1 it delays the others by that much and no more.
+**One project cannot block another.** Each database has its own queue. A host with under 2 GB of memory, such as us1, does one run at a time; others do two backups at once. A restore or test always runs alone, also as a part of a move; the copy a move begins with is an ordinary backup. The agent has four task slots, so at least two stay free for deploys. A hung backup of a small database is ended after 5 minutes, so on us1 it delays the others by that much and no more.
 
 The schedule code is one package with no knowledge of backups, so scheduled jobs (DD `w5ha`) can use it. That item stays separate.
 
@@ -143,13 +143,13 @@ The restore page with another database as the target, in two modes. Both need th
 - **Rehearsal:** services keep running. Take a fresh backup, restore it into the target, compare, and show how long it took. Repeat as often as wanted.
 - **Final:** stop and hold the ticked services, check that no session is left on the old database, take the last backup, restore, compare. Then look at the old database once more: if anything was written to it since the backup began (Postgres counts every insert, update and delete), the move counts as failed. After a failure the old services start again.
 
-**How writes are noticed:** before the last copy, the run reads Postgres's own count of written rows per table the position of each sequence, and the version of what the schemas hold (tables with their columns, defaults, constraints, indexes, triggers and policies, functions, types and the rest; not comments, column grants or default privileges). The last look compares them. TRUNCATE counts too; reading, VACUUM and ANALYZE do not. A write that lands between the first reading and the copy also fails the move, although the copy holds it. So does a server crash or a statistics reset that loses the counts, and anybody who is still connected at the last look. The run refuses a database with an open prepared transaction, and one where counting writes is switched off (`track_counts`). It cannot see a superuser who switches that off in their own session only. The same comparison tells whether the target is as a rehearsal left it.
+**How writes are noticed:** before the last copy, the run reads Postgres's own count of written rows per table, the position of each sequence, and the version of what the schemas hold (tables with their columns, defaults, constraints, indexes, triggers and policies, functions, types and the rest; not comments, column grants or default privileges). The last look compares them. TRUNCATE counts too; reading, VACUUM and ANALYZE do not. A write that lands between the first reading and the copy also fails the move, although the copy holds it. So does a server crash or a statistics reset that loses the counts, and anybody who is still connected at the last look. The run refuses a database with an open prepared transaction, and one where counting writes is switched off (`track_counts`). It cannot see a superuser who switches that off in their own session only. The same comparison tells whether the target is as a rehearsal left it.
 
 **The target is never overwritten by surprise.** It must be empty in those schemas, or unchanged since this move's own rehearsal loaded it. If it holds anything, it gets a safety backup first. After a good final run that pair of databases is closed: moving the same way again needs a new empty target, because by then the new database is the live one.
 
 If the two databases belong to different projects, the approver needs the right to show secrets (v1.81) in the source project and must be an owner or admin of the target. Reading a whole database is at least as much as reading one of its secrets. Both projects get the audit rows.
 
-After a good final run the old services stay stopped and the old database is untouched. The page lists what is left: point the service's secret at the new database, deploy, and switch on the new database's schedule. **Going back** is starting the old services, as long as nothing new was written. Deploybot does not switch the service itself, because each product names its settings differently.
+After a good final run the old services stay stopped and the old database is untouched. The page lists what is left: point the service's secret at the new database, deploy, and switch on the new database's schedule. Starting instead of deploying would bring the old container back with the old address. **Going back** is starting the old services, as long as nothing new was written. Deploybot does not switch the service itself, because each product names its settings differently.
 
 ## Alerts
 
@@ -189,8 +189,9 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 
 ## Database
 
-- **0055** (step 1): `app.backup_storage` (one current per organization, older ones kept while files use them; sealed secret, recovery public key), `app.project_databases` (settings, sealed project key, next run), `app.database_runs` (kind `backup`, `test`, `restore` or `move`; trigger; state and step; size, SHA-256, object name, counts, reason, log tail, task id; one running per database by unique index), `app.database_requests` (as `app.env_copy_requests`), and `app.instance` (one row that marks Deploybot's own database). `app.problems` accepts the kinds `backup_stale`, `backup_failed` and `backup_storage`; this changes an older table, so the down file and the test helpers that forget migrations follow.
+- **0055** (step 1): `app.backup_storage` (one current per organization, older ones kept while files use them; sealed secret, recovery public key), `app.project_databases` (settings, sealed project key, next run), `app.database_runs` (kind `backup`, `test` or `restore`; trigger; state and step; size, SHA-256, object name, counts, reason, log tail, task id; one running per database by unique index), `app.database_requests` (as `app.env_copy_requests`), and `app.instance` (one row that marks Deploybot's own database). `app.problems` accepts the kinds `backup_stale`, `backup_failed` and `backup_storage`; this changes an older table, so the down file and the test helpers that forget migrations follow.
 - **0056** (step 2): the restore columns on `app.database_runs` (held services, safety backup), the test result, and problem kind `restore_test`.
+- **0057** (step 3; added after rev 2, see the pull request): `app.database_moves` (the two databases, mode, state, reason and its three runs, and what the target held after a load), run kind `check` (the last look at the old database) and request kind `move`.
 - Explicit `deploybot_api` grants, a test as that role, memstore parity, and the down files. A run's log tail is kept 90 days; the rows of existing backups stay as long as the file does.
 
 ## Security
@@ -205,7 +206,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | Deploybot is breached | It holds the database URLs already (it deploys with them). This adds the storage key and the project keys, both sealed. |
 | Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
 | Secrets left on the host | A container's settings hold the URL until the container is removed, as for every deployed service today. These are removed after each run. |
-| Someone restores Deploybot's own database elsewhere to read every organization's data | A database that holds Deploybot's `app.instance` table is refused as the source or target of any restore or move. |
+| Someone restores Deploybot's own database elsewhere to read every organization's data | A database that holds Deploybot's `app.instance` table is refused as the source or target of any restore or move. The API also refuses the database it runs on by its address, before any service is stopped: otherwise it could stop itself. |
 | A stolen session thins out the backups | Shortening `keep`, removing a database and changing the storage need a passkey. |
 | The endpoint is used to reach inside the network | https and public addresses only, checked at connect. A home NAS needs its own decision later. |
 
@@ -233,7 +234,7 @@ Each step is a release of its own and useful alone.
 
 1. **Backups** (v1.91, 0055): storage, databases, schedule, encryption, alerts, page, tools, and the image with its workflow, which is its own reviewed pull request.
 2. **Restore and tests** (v1.92, 0056).
-3. **Move** (v1.93).
+3. **Move** (v1.93, 0057).
 
 **Switching products over**, each on Joe's yes: Skill Forge, then Defect Drainer, then Deploybot, then Tutored Ops. A product's own backup containers stop only after the shared service has a week of good backups and a passed restore test (step 2). us1's `runner.toml` may need the new image allowed once, as root; the page says so if it does.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,7 +15,7 @@ import (
 )
 
 // Database requests (api-v1 v1.91; kind restore, v1.92, is in
-// restore_requests.go): an agent proposes to add a database or change its
+// restore_requests.go and kind move, v1.93, in move_requests.go): an agent proposes to add a database or change its
 // settings, and the person who asked approves on the console page
 // /database/<id>. Approve checks everything again; nothing stored is trusted
 // because it was stored.
@@ -26,9 +27,11 @@ type databaseRequestView struct {
 	State     string    `json:"state"`
 	ProjectID uuid.UUID `json:"project_id"`
 	Name      string    `json:"name"`
-	// Settings is what a setup proposes, Restore what a restore does.
+	// Settings is what a setup proposes, Restore what a restore does and Move
+	// what a move does.
 	Settings  *databaseBody       `json:"settings,omitempty"`
 	Restore   *restoreRequestView `json:"restore,omitempty"`
+	Move      *moveView           `json:"move,omitempty"`
 	CreatedAt time.Time           `json:"created_at"`
 	ExpiresAt time.Time           `json:"expires_at"`
 	DoneAt    *time.Time          `json:"done_at"`
@@ -38,9 +41,13 @@ func (s *Server) viewDatabaseRequest(ctx context.Context, own ownedRequest[store
 	req := own.req
 	v := databaseRequestView{RequestID: own.id, Kind: req.Kind, State: state, ProjectID: req.ProjectID, Name: req.Name,
 		CreatedAt: req.CreatedAt.UTC(), ExpiresAt: req.ExpiresAt.UTC(), DoneAt: utcPtr(done)}
-	if req.Kind == store.DatabaseRequestRestore {
-		var err error
+	var err error
+	switch req.Kind {
+	case store.DatabaseRequestRestore:
 		v.Restore, err = s.viewRestoreRequest(ctx, own.hash, req)
+		return v, err
+	case store.DatabaseRequestMove:
+		v.Move, err = s.viewMove(ctx, own.hash, req)
 		return v, err
 	}
 	settings := viewSettings(req.Settings)
@@ -70,16 +77,18 @@ func (s *Server) handleDatabaseRequestCreate(w http.ResponseWriter, r *http.Requ
 		Name string `json:"name"`
 		databaseBody
 		// RunID and Services are a restore's: the backup, the newest one
-		// when empty, and the services suggested to be stopped.
+		// when empty, and the services suggested to be stopped. A final move
+		// names services too.
 		RunID    string   `json:"run_id"`
 		Services []string `json:"services"`
-		Reason   string   `json:"reason"`
+		moveAsk
+		Reason string `json:"reason"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.Kind != store.DatabaseRequestSetup && body.Kind != store.DatabaseRequestRestore {
-		writeCode(w, "bad_request", "kind must be setup or restore")
+	if !slices.Contains([]string{store.DatabaseRequestSetup, store.DatabaseRequestRestore, store.DatabaseRequestMove}, body.Kind) {
+		writeCode(w, "bad_request", "kind must be setup, restore or move")
 		return
 	}
 	if !reasonOK(body.Reason) {
@@ -88,14 +97,23 @@ func (s *Server) handleDatabaseRequestCreate(w http.ResponseWriter, r *http.Requ
 	}
 	req := store.DatabaseRequest{Kind: body.Kind, Name: body.Name}
 	page := "/database/"
-	if body.Kind == store.DatabaseRequestRestore {
-		if body.URLRef != "" || body.HostID != uuid.Nil || len(body.Schemas) > 0 {
+	settings := body.URLRef != "" || body.HostID != uuid.Nil || len(body.Schemas) > 0
+	switch body.Kind {
+	case store.DatabaseRequestMove:
+		if settings || body.RunID != "" {
+			writeCode(w, "bad_request", msgMoveSettings)
+			return
+		}
+		page = "/move/"
+		req.Move, ok = s.createMoveRequest(w, r.Context(), p, id, body.Name, body.moveAsk, body.Services)
+	case store.DatabaseRequestRestore:
+		if settings {
 			writeCode(w, "bad_request", msgRestoreSettings)
 			return
 		}
 		page = "/restore/"
 		req.Restore, ok = s.createRestoreRequest(w, r.Context(), p, id, body.Name, body.RunID, body.Services)
-	} else {
+	default:
 		req.Settings, ok = s.databaseSettings(w, r.Context(), id, body.Name, body.databaseBody)
 	}
 	if !ok {
@@ -148,8 +166,12 @@ func (s *Server) handleDatabaseRequestPage(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	ctx, req := r.Context(), own.req
-	if req.Kind == store.DatabaseRequestRestore {
+	switch req.Kind {
+	case store.DatabaseRequestRestore:
 		s.restorePage(w, ctx, own)
+		return
+	case store.DatabaseRequestMove:
+		s.movePage(w, ctx, own)
 		return
 	}
 	view, err := s.viewDatabaseRequest(ctx, own, req.StateAt(s.now()), req.DoneAt)
@@ -209,8 +231,12 @@ func (s *Server) handleDatabaseRequestApprove(w http.ResponseWriter, r *http.Req
 	if !ok || !s.requestOpen(w, own.req.RequestMeta) {
 		return
 	}
-	if own.req.Kind == store.DatabaseRequestRestore {
+	switch own.req.Kind {
+	case store.DatabaseRequestRestore:
 		s.approveRestore(w, r, own)
+		return
+	case store.DatabaseRequestMove:
+		s.approveMove(w, r, own)
 		return
 	}
 	p, req := own.p, own.req
