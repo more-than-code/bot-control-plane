@@ -3,7 +3,6 @@ export default {
 	shell_connected_apps: 'Connected apps',
 	shell_open_requests: 'Open requests',
 	shell_whats_new: "What's new",
-	shell_legal: 'Legal',
 	shell_privacy: 'Privacy',
 	shell_terms: 'Terms',
 	shell_desktop_notifications: 'Desktop notifications',

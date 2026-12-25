@@ -18,6 +18,7 @@
 - You can move a database to another host or a newer Postgres: add the new, empty database, then choose Move on the Databases tab or approve a move an agent asks for. Rehearse it as often as you like while everything keeps running.
 - The final move stops the services you tick, copies the data and checks that nobody wrote to the old database meanwhile. After a good move those services stay stopped until you point them at the new database and deploy them (Start would use the old one); after a failed one they start again. Nothing deletes the old database. MCP: `request_database_move`. Migration 0057: migrate, then the API.
 - An agent can add a domain and check its DNS record. You only approve which project may use the name, with one link. MCP: `add_domain` and `verify_domain`.
+- The foot of every console page shows support@deploybot.dev, except pages where you approve something.
 
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.
