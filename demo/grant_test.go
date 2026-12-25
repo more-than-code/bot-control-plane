@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -174,15 +176,18 @@ func TestSignIn(t *testing.T) {
 
 func TestOnlyTheDemoAccountIsAccepted(t *testing.T) {
 	all := newFakeDeploybot(t).slugs
-	for name, slugs := range map[string][]string{
-		"one project more": append([]string{"tutored"}, all...),
-		"one seat short":   all[1:],
-		"another project":  append([]string{"tutored"}, all[1:]...),
-		"a person's own":   {"tutored"},
+	slugs := func(s ...string) func(*fakeDeploybot) { return func(f *fakeDeploybot) { f.slugs = s } }
+	for name, change := range map[string]func(*fakeDeploybot){
+		"one project more":                 slugs(append([]string{"tutored"}, all...)...),
+		"one seat short":                   slugs(all[1:]...),
+		"another project":                  slugs(append([]string{"tutored"}, all[1:]...)...),
+		"a person's own":                   slugs("tutored"),
+		"an admin of the organization":     func(f *fakeDeploybot) { f.via, f.orgs = "org", []string{"org-demo"} },
+		"in the organization and projects": func(f *fakeDeploybot) { f.orgs = []string{"org-personal", "org-demo"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeDeploybot(t)
-			f.slugs = slugs
+			change(f)
 			cfg := hosted(t, f)
 			signedIn(t, f, cfg)
 			g, err := openGrant(cfg, quiet)
@@ -214,5 +219,29 @@ func TestTokenFileFolderMustBeWritable(t *testing.T) {
 	cfg.TokenFile = filepath.Join(t.TempDir(), "missing", "token.json")
 	if _, err := openGrant(cfg, quiet); err == nil {
 		t.Fatal("a folder that is not there was accepted")
+	}
+}
+
+func TestTheTokenDoesNotFollowARedirect(t *testing.T) {
+	asked := make(chan struct{}, 1)
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked <- struct{}{} }))
+	defer other.Close()
+	mcpServer := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer mcpServer.Close()
+	f := newFakeDeploybot(t)
+	cfg := hosted(t, f)
+	signedIn(t, f, cfg)
+	cfg.MCPResource = mcpServer.URL + "/mcp"
+	g, err := openGrant(cfg, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := newDeploybot(cfg, g).checkAccount(t.Context()); err == nil {
+		t.Fatal("a redirect was taken for an answer")
+	}
+	select {
+	case <-asked:
+		t.Fatal("the request went on to the other host")
+	default:
 	}
 }

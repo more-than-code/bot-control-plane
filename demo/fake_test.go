@@ -204,13 +204,15 @@ type fakeDeploybot struct {
 	issued   int
 	revoked  bool
 	slugs    []string // what list_projects returns
+	via      string   // how the account reaches them
+	orgs     []string // the organizations it belongs to
 	plans    map[string]func() confirmed
 	tools    []string // every tool called
 	onRotate func(newRefresh string)
 }
 
 func newFakeDeploybot(t *testing.T) *fakeDeploybot {
-	f := &fakeDeploybot{t: t, plans: map[string]func() confirmed{}}
+	f := &fakeDeploybot{t: t, via: "member", orgs: []string{"org-personal"}, plans: map[string]func() confirmed{}}
 	for n := 1; n <= seatCount; n++ {
 		f.slugs = append(f.slugs, seatSlug(n))
 	}
@@ -311,11 +313,17 @@ func (f *fakeDeploybot) tool(ctx context.Context, req *mcp.CallToolRequest) (*mc
 	}
 	switch name {
 	case "list_projects":
+		f.mu.Lock()
+		defer f.mu.Unlock()
 		projects := []map[string]string{}
 		for _, s := range f.slugs {
-			projects = append(projects, map[string]string{"slug": s, "id": seatID(s)})
+			projects = append(projects, map[string]string{"slug": s, "id": seatID(s), "org_id": "org-demo", "role": "admin", "via": f.via})
 		}
-		return answer(map[string]any{"projects": projects})
+		orgs := []map[string]string{}
+		for _, id := range f.orgs {
+			orgs = append(orgs, map[string]string{"id": id, "role": "owner"})
+		}
+		return answer(map[string]any{"projects": projects, "orgs": orgs})
 	case "confirm":
 		f.mu.Lock()
 		run := f.plans[in.Plan+in.Key]

@@ -48,7 +48,11 @@ type deploybot struct {
 
 func newDeploybot(cfg config, g *grant) *deploybot {
 	d := &deploybot{cfg: cfg, grant: g}
-	d.http = &http.Client{Transport: bearer{g, http.DefaultTransport}}
+	d.http = &http.Client{
+		Transport: bearer{g, http.DefaultTransport},
+		// bearer signs every request, so a redirect would hand the token to its target.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	return d
 }
 
@@ -134,9 +138,10 @@ func (d *deploybot) callError(tool string, err error) error {
 	return fmt.Errorf("%s: the MCP server could not be reached", tool)
 }
 
-// checkAccount learns the seat projects' ids and makes sure that the account
-// holds those projects and no other: with any other account a visitor's button
-// would act with that account's rights.
+// checkAccount learns the seat projects' ids and makes sure that the account is
+// an admin of those projects and nothing more there: with any other account a
+// visitor's button would act with that account's rights. The personal
+// organization that a first sign-in creates does not count; setup removes it.
 func (d *deploybot) checkAccount(ctx context.Context) error {
 	d.mu.Lock()
 	known := d.projects != nil
@@ -148,13 +153,27 @@ func (d *deploybot) checkAccount(ctx context.Context) error {
 		Projects []struct {
 			ID   string `json:"id"`
 			Slug string `json:"slug"`
+			Org  string `json:"org_id"`
+			Role string `json:"role"`
+			Via  string `json:"via"`
 		} `json:"projects"`
+		Orgs []struct {
+			ID string `json:"id"`
+		} `json:"orgs"`
 	}
 	if err := d.call(ctx, "list_projects", map[string]any{}, &me); err != nil {
 		return err
 	}
 	ids := map[string]string{}
 	for _, p := range me.Projects {
+		if p.Role != "admin" || p.Via != "member" {
+			return errAccount
+		}
+		for _, o := range me.Orgs {
+			if o.ID == p.Org {
+				return errAccount
+			}
+		}
 		ids[p.Slug] = p.ID
 	}
 	if len(me.Projects) != seatCount {

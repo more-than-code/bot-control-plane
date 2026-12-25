@@ -52,6 +52,7 @@ type grant struct {
 
 	mu      sync.Mutex
 	saved   savedGrant
+	signIns int  // how many sign-ins this process has kept or started with
 	onDisk  bool // saved is what the file holds
 	access  string
 	expires time.Time
@@ -80,7 +81,7 @@ func openGrant(cfg config, log *slog.Logger) (*grant, error) {
 	if err != nil || json.Unmarshal(raw, &g.saved) != nil || g.saved.ClientID == "" || g.saved.RefreshToken == "" {
 		return nil, errors.New("DEMO_TOKEN_FILE cannot be read")
 	}
-	g.onDisk = true
+	g.onDisk, g.signIns = true, 1
 	return g, nil
 }
 
@@ -100,6 +101,17 @@ func (g *grant) signedIn() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.saved.RefreshToken != ""
+}
+
+// signIn numbers the sign-in whose grant is held, so that a new account is
+// told apart from the one that was checked. It is 0 when there is no grant.
+func (g *grant) signIn() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.saved.RefreshToken == "" {
+		return 0
+	}
+	return g.signIns
 }
 
 // token returns an access token that is good for a while yet.
@@ -258,6 +270,7 @@ func (g *grant) finish(ctx context.Context, code, verifier string) error {
 	if err != nil {
 		return errors.New("the sign-in code was refused")
 	}
+	g.signIns++
 	return g.keep(g.clientID, tok)
 }
 

@@ -92,22 +92,21 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 // watchAccount opens the pool while the demo account is signed in and is the
 // right one, and shuts it when the grant is gone.
 func watchAccount(ctx context.Context, g *grant, bot *deploybot, p *pool, joined <-chan struct{}, log *slog.Logger) {
-	ready := false
+	ready := 0 // the sign-in that passed the check
 	for {
-		switch {
-		case !g.signedIn():
-			if ready {
-				p.setReady(false)
-				bot.forgetAccount()
-				ready = false
-			}
-		case !ready:
+		now := g.signIn()
+		if ready != 0 && now != ready {
+			p.setReady(false)
+			bot.forgetAccount()
+			ready = 0
+		}
+		if now != 0 && ready == 0 {
 			check, cancel := context.WithTimeout(ctx, readTimeout)
 			err := bot.checkAccount(check)
 			cancel()
 			switch {
 			case err == nil:
-				ready = true
+				ready = now
 				p.setReady(true)
 				log.Info("the demo account is signed in; resetting every seat")
 			case errors.Is(err, errAccount):

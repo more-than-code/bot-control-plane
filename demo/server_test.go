@@ -71,12 +71,13 @@ func newApp(t *testing.T, times timing, change func(*config)) *app {
 	}
 	bot := newDeploybot(cfg, g)
 	a.pool = newPool(cfg, bot, times, log)
+	joined := make(chan struct{}, 1)
 	srv, err := newServer(cfg, a.pool, g, func(_ context.Context, token string) (bool, error) {
 		if a.human == errNotHuman {
 			return false, nil
 		}
 		return token == "pass", a.human
-	}, func() {}, log)
+	}, func() { joined <- struct{}{} }, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func newApp(t *testing.T, times timing, change func(*config)) *app {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); a.pool.run(ctx) }()
-	go watchAccount(ctx, g, bot, a.pool, nil, log)
+	go watchAccount(ctx, g, bot, a.pool, joined, log)
 	t.Cleanup(func() { cancel(); <-done })
 	return a
 }
@@ -409,6 +410,39 @@ func TestRevokedGrantClosesTheDemo(t *testing.T) {
 	if r.status != 303 || !strings.HasPrefix(r.header.Get("Location"), a.f.URL+"/oauth/authorize?") {
 		t.Fatalf("connect after the revocation: %d", r.status)
 	}
+}
+
+// Whoever finds the demo without a grant may sign in before the account loop
+// has noticed the loss; that account must be checked like any other.
+func TestAnotherAccountRightAfterTheGrantIsLost(t *testing.T) {
+	a := newApp(t, fastTiming, nil)
+	a.ready()
+	a.f.mu.Lock()
+	a.f.access, a.f.refresh = "", ""
+	a.f.slugs = []string{"someone-elses"}
+	a.f.mu.Unlock()
+	me := &visitor{a: a, address: "198.51.100.1"}
+	want(t, me.join(), 200, "")
+	a.until("the loss", func() bool { return strings.Contains(a.logs.String(), "was revoked") })
+
+	r := me.do("GET", "/demo/connect", "", nil)
+	to, err := url.Parse(r.header.Get("Location"))
+	if r.status != 303 || err != nil {
+		t.Fatalf("connect: %d %v", r.status, err)
+	}
+	value, _, _ := strings.Cut(strings.TrimPrefix(r.header.Get("Set-Cookie"), connectCookie+"="), ";")
+	r = me.do("GET", "/demo/callback?code=good-code&state="+to.Query().Get("state"), "", func(r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: connectCookie, Value: value})
+	})
+	if r.status != 200 {
+		t.Fatalf("callback: %d", r.status)
+	}
+	a.until("the other account to be signed out", func() bool {
+		a.f.mu.Lock()
+		defer a.f.mu.Unlock()
+		return a.f.revoked
+	})
+	want(t, (&visitor{a: a, address: "198.51.100.2"}).join(), 503, "closed")
 }
 
 func TestConnectNeedsItsOwnBrowser(t *testing.T) {
