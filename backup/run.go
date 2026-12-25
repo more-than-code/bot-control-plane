@@ -224,7 +224,8 @@ func (j job) backup(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Dump: &c.m.Dump, Manifest: &sealed.File, Server: server, LargeObjects: large, OtherTotal: len(other), Other: other[:min(len(other), otherNames)]}
+	res := Result{Dump: &c.m.Dump, Manifest: &sealed.File, Server: server, LargeObjects: large}
+	res.other(other)
 	res.count(c.m.Tables)
 	return res, nil
 }

@@ -144,6 +144,7 @@ func (j job) restore(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	res := Result{Server: server, Manifest: &files.Manifest}
+	res.other(added(old))
 	if len(present) > 0 {
 		res.Dump = &safety.Dump
 	}
@@ -251,6 +252,7 @@ func (j job) settle(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	res := Result{Restored: &restored, Manifest: &doc.File, Server: m.Server}
+	res.other(added(m.Replaces))
 	if len(m.Schemas) > 0 {
 		res.Dump = &m.Dump
 	}
@@ -323,8 +325,18 @@ func holdsDeploybot(tables []Table) bool {
 // that restore added.
 func (m Manifest) replaced(database string) []string {
 	out := slices.Clone(m.Schemas)
-	for s, id := range m.Replaces {
-		if id == 0 && database != "" && m.Database == database && !slices.Contains(out, s) {
+	if database != "" && m.Database == database {
+		out = append(out, added(m.Replaces)...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// added is the schemas in ids that did not exist.
+func added(ids map[string]uint32) []string {
+	var out []string
+	for s, id := range ids {
+		if id == 0 {
 			out = append(out, s)
 		}
 	}

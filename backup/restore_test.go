@@ -216,6 +216,9 @@ func TestUndoRemovesWhatARestoreAdded(t *testing.T) {
 		return res
 	}
 	undo := step("d", backup, restored)
+	if undo.OtherTotal != 1 || undo.Other[0] != lab {
+		t.Fatalf("the added schema: %v", undo.Other)
+	}
 	redo := step("after_d", undo, was)
 	step("after_after_d", redo, restored)
 

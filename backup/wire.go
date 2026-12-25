@@ -148,7 +148,8 @@ type Result struct {
 	Rows    int64 `json:"rows,omitempty"`
 	Skipped int   `json:"skipped,omitempty"` // tables whose count passed 60 seconds
 	// Other names schemas that hold tables and are not in this backup: the
-	// first OtherNames of OtherTotal.
+	// first of OtherTotal. Of a restore and a settle run it names the
+	// schemas that did not exist before, which an undo removes.
 	Other      []string `json:"other,omitempty"`
 	OtherTotal int      `json:"other_total,omitempty"`
 	// LargeObjects is how many large objects the database holds. None is in
@@ -162,6 +163,10 @@ const (
 	otherNames    = 10
 	maxLine       = 2000
 )
+
+func (r *Result) other(schemas []string) {
+	r.Other, r.OtherTotal = schemas[:min(len(schemas), otherNames)], len(schemas)
+}
 
 // line is the result as the program prints it.
 func (r Result) line() string {
