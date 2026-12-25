@@ -8,6 +8,7 @@ import { actions as enroll } from '../enroll-page';
 import { actions as fillFile } from '../fill-file-page';
 import { actions as fill } from '../fill-page';
 import { actions as invite } from '../invite-page';
+import { actions as move } from '../move-request-page';
 import { actions as restore } from '../restore-request-page';
 import { actions as setup } from '../setup-page';
 
@@ -23,3 +24,4 @@ export const setupActions = fromEventActions(setup);
 export const copyActions = fromEventActions(copy);
 export const databaseActions = fromEventActions(database);
 export const restoreActions = fromEventActions(restore);
+export const moveActions = fromEventActions(move);

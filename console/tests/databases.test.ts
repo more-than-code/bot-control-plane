@@ -5,7 +5,7 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { after, afterEach, describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import { databaseWho } from '../src/lib/approval-who.ts';
-import { databaseRequestTitle, parseDatabaseRequest, settingRows } from '../src/lib/database-request.ts';
+import { databaseRequestTitle, databaseRequestView, parseDatabaseRequest, settingRows } from '../src/lib/database-request.ts';
 import { actions as requestActions, load as requestLoad } from '../src/lib/database-request-page.ts';
 import {
 	keepsLess,
@@ -22,9 +22,12 @@ import { i18n } from '../src/lib/i18n.ts';
 import { problemKindOf } from '../src/lib/notifications.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import { actions as orgActions, load as orgLoad } from '../src/lib/org-page.ts';
-import { parseRestoreRequest, restoreRequestView } from '../src/lib/restore-request.ts';
+import { parseMoveRequest } from '../src/lib/move-request.ts';
+import { actions as moveActions, load as moveLoad } from '../src/lib/move-request-page.ts';
+import { parseRestoreRequest } from '../src/lib/restore-request.ts';
 import { actions as restoreActions, load as restoreLoad } from '../src/lib/restore-request-page.ts';
 import { actions as projectActions, load as projectLoad } from '../src/lib/project-page.ts';
+import MovePage from '../src/routes/move/[id]/+page.svelte';
 import RestorePage from '../src/routes/restore/[id]/+page.svelte';
 import RequestPage from '../src/routes/database/[id]/+page.svelte';
 import BackupStorageCard from '../src/routes/orgs/[id]/BackupStorageCard.svelte';
@@ -267,7 +270,7 @@ describe('the Databases tab', () => {
 		installFetch(() => envelope(null, 403, 'step_up_required', 'Check your passkey'));
 		const guarded = await projectActions.saveDatabase(event(form));
 		assert.ok(isActionFailure(guarded));
-		assert.deepEqual({ ...(guarded.data as unknown as object) }, { scope: 'databases', message: 'Check your passkey', databaseForm: 'shop', databaseRemove: null, databaseName: null, stepUp: true });
+		assert.deepEqual({ ...(guarded.data as unknown as object) }, { scope: 'databases', message: 'Check your passkey', databaseForm: 'shop', databaseRemove: null, databaseMove: null, databaseName: null, stepUp: true });
 	});
 
 	test('back up now and remove name the database; a refusal shows on its card or in the remove dialog', async () => {
@@ -284,7 +287,7 @@ describe('the Databases tab', () => {
 		installFetch(() => envelope(null, 403, 'step_up_required', 'Check your passkey'));
 		const kept = await projectActions.removeDatabase(event({ name: 'shop' }));
 		assert.ok(isActionFailure(kept));
-		assert.deepEqual({ ...(kept.data as unknown as object) }, { scope: 'databases', message: 'Check your passkey', databaseForm: null, databaseRemove: 'shop', databaseName: null, stepUp: true });
+		assert.deepEqual({ ...(kept.data as unknown as object) }, { scope: 'databases', message: 'Check your passkey', databaseForm: null, databaseRemove: 'shop', databaseMove: null, databaseName: null, stepUp: true });
 	});
 
 	test('a restore: what it read, which services stayed off, and its safety copy; everything waits while one runs', () => {
@@ -316,6 +319,26 @@ describe('the Databases tab', () => {
 		installFetch(() => envelope({ request_id: '../x' }));
 		assert.ok(isActionFailure(await projectActions.restoreDatabase(event({ name: 'shop' }))));
 		assert.ok(isActionFailure(await projectActions.restoreDatabase(event({ name: 'shop', run: 'x' }))));
+	});
+
+	test('a move: the dialog needs another database, and opens the page where it is confirmed', async () => {
+		assert.equal(text(section({}, [database()])).includes('Move'), false);
+		assert.match(section({}, [database(), database({ name: 'shop-new' })]), /Move<\/button>|Move\s*<!--/);
+		const calls = installFetch(() => envelope({ request_id: ID, url: `https://evil.test/move/${ID}`, expires_at: AT }));
+		await assert.rejects(async () => projectActions.moveDatabase(event({ from: 'shop', name: 'shop-new', mode: 'final' })), (err: unknown) => isRedirect(err) && err.location === `/move/${ID}`);
+		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { kind: 'move', name: 'shop-new', from: 'shop', mode: 'final' });
+		installFetch(() => assert.fail('nothing is sent'));
+		assert.ok(isActionFailure(await projectActions.moveDatabase(event({ from: 'shop', name: 'shop-new', mode: 'both' }))));
+		installFetch(() => envelope(null, 400, 'bad_request', 'other schemas'));
+		const refused = await projectActions.moveDatabase(event({ from: 'shop', name: 'shop-new', mode: 'rehearsal' }));
+		assert.ok(isActionFailure(refused));
+		assert.equal((refused.data as unknown as { databaseMove: string }).databaseMove, 'shop');
+	});
+
+	test('the backup of a move says what it holds, and what it left stopped', () => {
+		const held = (state: string) => text(section({}, [database({ last_run: run({ id: HOST, services: [{ name: 'web', host_name: 'us1', state }] }) })]));
+		assert.match(held('stopped'), /Good Stopped until the move ends: web on us1/);
+		assert.match(held('left'), /Good Left stopped after the move: web on us1\. Point them at the new database/);
 	});
 
 	test('the history reads the newest runs', async () => {
@@ -508,7 +531,7 @@ describe('the restore page', () => {
 		setPageUrl(`http://console.example/restore/${ID}`);
 		const request = parseRestoreRequest(page(over));
 		assert.ok(request);
-		return render(RestorePage as never, { props: { data: { ...SHELL, message: null, view: restoreRequestView(request.state), request }, form } as never }).body;
+		return render(RestorePage as never, { props: { data: { ...SHELL, message: null, view: databaseRequestView(request.state), request }, form } as never }).body;
 	};
 
 	test('signed out goes to sign-in and back; a malformed id is never sent', async () => {
@@ -592,6 +615,94 @@ describe('the restore page', () => {
 	});
 });
 
+describe('the move page', () => {
+	const side = (name: string, over: Record<string, unknown> = {}) => ({ database: name, project_id: PROJECT.id, project_name: 'Lab', project_slug: 'lab', host_name: 'us1', settings: SETTINGS, missing: [], ...over });
+	const page = (over: Record<string, unknown> = {}, move: Record<string, unknown> = {}) => ({
+		request_id: ID, kind: 'move', state: 'pending', project_id: PROJECT.id, name: 'shop-new', move: { mode: 'final', from: 'shop', from_project_id: PROJECT.id, services: [], move: null, ...move }, created_at: AT, expires_at: '2026-12-26T10:00:00Z', done_at: null,
+		project_name: 'Lab', org_name: 'Home Lab', reason: '', source: side('shop'), target: side('shop-new', { host_name: 'us2' }), problem: '', reload: false,
+		service_choices: [{ name: 'web', host_name: 'us1', uses: true, suggested: false }], needs_passkey: true, ...over
+	});
+	const state = (over: Record<string, unknown> = {}) => ({ state: 'running', step: 'backup', reason: null, created_at: AT, finished_at: null, backup: run(), restore: null, check: null, ...over });
+	const event = (input: { id?: string; form?: Record<string, string | string[]>; user?: false } = {}) => {
+		const id = input.id ?? ID;
+		const user = input.user === false ? null : USER;
+		return fakeEvent({ url: `http://console.example/move/${id}`, session: user ? TOKEN : undefined, user, params: { id }, form: input.form }).event as never;
+	};
+	const html = (over: Record<string, unknown> = {}, move: Record<string, unknown> = {}, form: unknown = null) => {
+		setPageUrl(`http://console.example/move/${ID}`);
+		const request = parseMoveRequest(page(over, move));
+		assert.ok(request);
+		return render(MovePage as never, { props: { data: { ...SHELL, message: null, view: databaseRequestView(request.state), request }, form } as never }).body;
+	};
+
+	test('signed out goes to sign-in; it fails closed on anything unexpected', async () => {
+		await assert.rejects(async () => moveLoad(event({ user: false })), (err: unknown) => isRedirect(err) && err.location.startsWith('/signin?next='));
+		for (const over of [{ kind: 'restore' }, { state: 'x' }, { source: {} }, { target: { ...side('X Y') } }, { move: null }, { reload: null }, { problem: null }, { service_choices: null }, { needs_passkey: false }]) {
+			assert.equal(parseMoveRequest(page(over)), null, JSON.stringify(over));
+		}
+		for (const over of [{ mode: 'x' }, { from: 'A B' }, { move: {} }, { move: state({ backup: {} }) }]) assert.equal(parseMoveRequest(page({}, over)), null, JSON.stringify(over));
+	});
+
+	test('a final move names both databases, what stops, and waits for the name and the passkey', () => {
+		const body = html({ reason: '<a href="https://evil.test">x</a>' });
+		const said = text(body);
+		assert.match(said, /^Move shop to shop-new This copies the data of one database into another\. Only you can approve it\./);
+		assert.match(said, /Who it affects Database shop-new in Lab takes the data of shop\./);
+		assert.match(said, /From shop · Lab · us1 · app-secrets\.DATABASE_URL To shop-new · Lab · us2 · app-secrets\.DATABASE_URL Schemas public/);
+		assert.match(said, /they stay stopped until you point them at shop-new .* shop-new must be empty in these schemas/);
+		assert.match(said, /Stop these services Tick every service that writes to shop\..* web · us1 · uses the env set/);
+		assert.deepEqual([...body.matchAll(/<input[^>]*value="([^"]*)"[^>]*name="service"/g)].map((m) => m[1]), ['web']);
+		assert.match(body, /<button(?=[^>]*id="move-approve")(?=[^>]*\sdisabled(=|\s|>))/);
+		assert.equal(body.includes('<a href="https://evil.test"'), false);
+	});
+
+	test('a rehearsal offers no services; the slug tells projects of one name apart', () => {
+		const said = text(html({ reload: true, service_choices: [], source: side('shop', { project_id: HOST, project_slug: 'lab-2' }) }, { mode: 'rehearsal' }));
+		assert.match(said, /^Rehearse the move of shop to shop-new .* From shop · Lab \(lab-2\) .* Services keep running, .* holds the copy from an earlier rehearsal, .* Start the rehearsal/);
+		assert.equal(said.includes('Stop these services'), false);
+	});
+
+	test('what is missing keeps the button away, and Decline stays', () => {
+		for (const [over, sentence] of [
+			[{ target: null }, /shop-new is no longer in the list/],
+			[{ source: null, problem: 'from must name another database' }, /The old database is no longer in the list/],
+			[{ problem: 'the two databases must have the same schemas' }, /must have the same schemas/],
+			[{ target: side('shop-new', { missing: [{ code: 'secret_missing', msg: 'no secret' }] }) }, /cannot start until this is fixed\..* shop-new : no secret/]
+		] as const) {
+			const body = html(over);
+			assert.match(text(body), sentence);
+			assert.equal(body.includes('move-approve'), false);
+			assert.match(text(body), /Decline/);
+		}
+	});
+
+	test('approve sends the typed name and the ticked services', async () => {
+		const calls = installFetch(() => envelope(page({ state: 'approved' })));
+		assert.deepEqual(await moveActions.approve(event({ form: { name: 'shop-new', service: ['web'] } })), { approved: true });
+		assert.deepEqual([calls[0].url.pathname, JSON.parse(calls[0].body ?? '')], [`/v1/database-requests/${ID}/approve`, { name: 'shop-new', services: ['web'] }]);
+	});
+
+	test('once approved it shows each step and how the move ended', () => {
+		const shown = (over: Record<string, unknown>, mode = 'final') => text(html({ state: 'approved' }, { mode, move: state(over) }));
+		const held = (value: string) => run({ services: [{ name: 'web', host_name: 'us1', state: value }] });
+		assert.match(shown({ backup: held('stopped'), restore: run({ id: HOST, kind: 'restore', state: 'running' }) }), /This page shows how the move goes.* Copy shop Good Stopped until the move ends: web on us1 Load it into shop-new Running Started .* Open Databases in Lab/);
+		const check = run({ id: OTHER_HOST, kind: 'check' });
+		assert.match(shown({ state: 'succeeded', finished_at: AT, backup: held('left'), check }), /The data is in shop-new, .* Left stopped after the move: web on us1\. .* Check that nobody wrote to shop Passed .* Ended/);
+		assert.match(shown({ state: 'succeeded' }, 'rehearsal'), /The rehearsal worked: shop-new holds a copy/);
+		assert.match(shown({ state: 'failed', reason: { code: 'late_write', msg: 'somebody wrote' }, check }), /The move failed\. shop was not changed and stays in use\. somebody wrote/);
+		const failed = shown({ state: 'failed', reason: { code: 'in_use', msg: 'others are connected' }, restore: run({ id: HOST, kind: 'restore', state: 'failed', reason: { code: 'in_use', msg: 'others are connected' } }) });
+		assert.equal(failed.match(/others are connected/g)?.length, 1);
+		assert.match(text(html({ state: 'approved' }, { from: '', move: null })), /already used/);
+	});
+
+	test('in both Chinese scripts', async () => {
+		await i18n.setLocale('zh-CN');
+		assert.match(text(html()), /将 shop 迁移到 shop-new .*停止这些服务.*输入新数据库的名称 shop-new 以确认/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(html()), /將 shop 遷移到 shop-new .*停止這些服務.*輸入新資料庫的名稱 shop-new 以確認/);
+	});
+});
+
 test('the Requests page lists a database request and links to it by its handle', () => {
 	const handle = 'ab'.repeat(32);
 	const parsed = parseOpenRequests({ items: [{ type: 'database', handle, project_id: PROJECT.id, project_name: 'Lab', subject: 'shop', expires_at: AT, created_at: AT }] });
@@ -600,6 +711,8 @@ test('the Requests page lists a database request and links to it by its handle',
 	assert.equal(openRequestTypeLabel('database'), 'Back up a database');
 	assert.equal(openRequestHref({ type: 'restore', handle }), `/restore/h-${handle}`);
 	assert.equal(openRequestTypeLabel('restore'), 'Restore a database');
+	assert.equal(openRequestHref({ type: 'move', handle }), `/move/h-${handle}`);
+	assert.equal(openRequestTypeLabel('move'), 'Move a database');
 });
 
 test('the bell tells a backup problem from a host or project one', () => {

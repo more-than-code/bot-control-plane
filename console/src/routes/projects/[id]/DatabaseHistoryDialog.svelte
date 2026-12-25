@@ -61,12 +61,12 @@
 		}
 	}
 
-	const KIND = { backup: 'db_kind_backup', test: 'db_kind_test', restore: 'db_kind_restore' } as const satisfies Record<DatabaseRun['kind'], TextKey>;
+	const KIND = { backup: 'db_kind_backup', test: 'db_kind_test', restore: 'db_kind_restore', check: 'move_kind_check' } as const satisfies Record<DatabaseRun['kind'], TextKey>;
 
 	const columns = $derived<Column<DatabaseRun>[]>([
 		{ key: 'when', label: t('db_when'), value: (run) => run.created_at, class: 'whitespace-normal sm:min-w-48' },
 		{ key: 'result', label: t('db_result'), value: (run) => run.state, class: 'whitespace-normal wrap-anywhere sm:min-w-36' },
-		{ key: 'size', label: t('db_size'), value: (run) => (run.state === 'succeeded' && run.kind !== 'test' ? run.bytes : null), class: 'whitespace-normal wrap-anywhere' }
+		{ key: 'size', label: t('db_size'), value: (run) => (run.state === 'succeeded' && run.kind !== 'test' && run.kind !== 'check' ? run.bytes : null), class: 'whitespace-normal wrap-anywhere' }
 	]);
 </script>
 

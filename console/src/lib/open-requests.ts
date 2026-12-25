@@ -1,12 +1,12 @@
 /**
  * The signed-in user's open requests (api-v1 v1.33 item 8, spec-agent-usability-1 F2): value, file, connect,
- * setup (v1.76), copy (v1.90) database (v1.91) and restore (v1.92) requests an agent asked for and that still wait. The API sends a handle (the stored SHA-256 of the id), never
- * the id, and no reason, value or URL. Each row links to its fill page by `h-<handle>`.
+ * setup (v1.76), copy (v1.90) database (v1.91), restore (v1.92) and move (v1.93) requests that still wait. The API sends a handle (the stored
+ * SHA-256 of the id), never the id, and no reason, value or URL. Each row links to its fill page by `h-<handle>`.
  */
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestHandle, UUID } from '$lib/request-shape';
 
-export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'copy', 'database', 'restore'] as const;
+export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'copy', 'database', 'restore', 'move'] as const;
 export type OpenRequestType = (typeof OPEN_REQUEST_TYPES)[number];
 
 export type OpenRequest = {
@@ -31,7 +31,8 @@ const TYPE_LABELS: Record<OpenRequestType, TextKey> = {
 	setup: 'req_type_setup',
 	copy: 'req_type_copy',
 	database: 'dbreq_type',
-	restore: 'restore_title'
+	restore: 'restore_title',
+	move: 'move_title'
 };
 
 export function openRequestTypeLabel(type: OpenRequestType): string {
@@ -40,7 +41,7 @@ export function openRequestTypeLabel(type: OpenRequestType): string {
 
 /** The fill page of a request, by its handle. */
 export function openRequestHref(request: Pick<OpenRequest, 'type' | 'handle'>): string {
-	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', copy: '/copy', database: '/database', restore: '/restore' }[request.type];
+	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', copy: '/copy', database: '/database', restore: '/restore', move: '/move' }[request.type];
 	return `${base}/h-${request.handle}`;
 }
 
