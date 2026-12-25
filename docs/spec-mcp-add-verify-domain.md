@@ -69,14 +69,14 @@ A client that relied on the refusal has nothing to do. Contract text for `docs/c
 
 ## MCP
 
-**`add_domain`** `{org_id, name}`. Mutating, not destructive, idempotent.
+**`add_domain`** `{org_id, name}`. Marked as a change (every tool is either read-only or a change), idempotent.
 
 - `name` is a lowercase domain name of at least two labels (the API's rule).
 - Calls `POST …/domains`. Returns the domain as `list_domains` shows it: `id`, `name`, `status`, `txt_name`, `txt_value`, `next`.
 - When the organization already has that name, it reads the list and returns the existing domain with `"already": true`, so a retry is safe. The TXT value never changes.
 - The description says: call `list_domains` first. A name under a domain that is already verified needs no add, only `propose_setup`. It also says who may use it, that nothing is reachable yet, and that `verify_domain` comes after the TXT record.
 
-**`verify_domain`** `{org_id, domain_id}`. Mutating, not destructive, idempotent, open world (it reads public DNS).
+**`verify_domain`** `{org_id, domain_id}`. Marked as a change, idempotent, open world (it reads public DNS).
 
 - Calls `POST …/verify` once and returns the domain with `"verified": true` or `false`.
 - "Not there yet" is a normal answer, not a tool error: `verified: false`, the exact record, and "DNS changes can take a few minutes; try again in a minute or two". A DNS failure (`unavailable`) and a name another organization holds (`conflict`) stay errors.
@@ -85,12 +85,13 @@ A client that relied on the refusal has nothing to do. Contract text for `docs/c
 
 **Wording changes**, so that the agent finds the one-tap path:
 
+- The server instructions list "assigning domains" as the person's step, no longer "domains".
 - `list_domains`: the description, each `next` and the empty-list text name `add_domain`, `verify_domain` and `propose_setup`. Only assigning by hand and deleting are called console steps.
 - `set_routes`, refusing a name under a verified domain that is not assigned: the sentence gives the ready `propose_setup` arguments (`org_id`, `project_id`, `domain_id`, `domain_pattern`) first. The Assign link stays as the second way.
 - `set_routes` and `check_readiness`, for a name under no verified domain: name `add_domain` first. The Domains page link stays, for a person who prefers it or an agent whose user is not an owner or admin.
 - `check_readiness` fix `assign_domain`: the same `propose_setup` arguments.
 
-The links for `dcae` are being fixed in another thread and touch the same sentences. The code for this spec starts after that PR is in `dev`.
+The links for `dcae` are being fixed in another thread and touch the same sentences. Whichever PR reaches `dev` second merges the other's wording.
 
 ## Rules and docs to change in the code PR
 

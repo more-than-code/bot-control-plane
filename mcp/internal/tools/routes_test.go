@@ -105,7 +105,8 @@ func TestAssignLinkSentence(t *testing.T) {
 	}
 	text := assignLinkSentence(api, payload(nil), lnProject)
 	want := "https://console.example/orgs/" + lnOrg + "?domains.assign=" + domainID + "&domains.pattern=marketingos&domains.project=" + lnProject + "&tab=settings"
-	for _, part := range []string{"marketingos.example.com is under domain example.com", "console only", "Open: " + want} {
+	for _, part := range []string{"marketingos.example.com is under verified domain example.com",
+		"propose_setup with org_id " + lnOrg + ", project_id " + lnProject + ", domain_id " + domainID + " and domain_pattern marketingos", "Open: " + want} {
 		if !strings.Contains(text, part) {
 			t.Fatalf("sentence %q misses %q", text, part)
 		}
@@ -147,7 +148,7 @@ func TestAssignDomainFix(t *testing.T) {
 	if link != "https://console.example/orgs/"+lnOrg+"?domains.assign="+domainID+"&domains.pattern=app&domains.project="+lnProject+"&tab=settings" {
 		t.Fatalf("link %q", link)
 	}
-	if step := nextStep(fix, lnProject, "serve", ""); !strings.Contains(step, "app.example.com") || !strings.Contains(step, "console only") {
+	if step := nextStep(fix, lnProject, "serve", ""); !strings.Contains(step, "app.example.com") || !strings.Contains(step, "domain_id "+domainID+" and domain_pattern app") {
 		t.Fatalf("next step %q", step)
 	}
 	bad := projectFix(map[string]any{"action": "assign_domain", "org_id": lnOrg, "domain_id": domainID, "pattern": "**", "name": "not a name"})

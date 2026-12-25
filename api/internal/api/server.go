@@ -122,6 +122,9 @@ type Server struct {
 	// handleLimits counts the unique org names asked for per user
 	// (handle.CheckRule, api-v1 v1.85).
 	handleLimits lazyLimiter
+	// domainLimits counts the domain adds and verifies of delegated sessions
+	// per user (domainAgentRule, api-v1 v1.94).
+	domainLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
@@ -259,11 +262,12 @@ func contractRoutes() []route {
 		// api-v1 v1.51: a host's console-managed policy, console only.
 		{"GET /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyGet, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyApply, delegatedDeny},
-		// api-v1 v1.35 item 1: org domains. Writes are console only; the
-		// list is readable by delegated sessions since v1.82 (DD 3zrs).
+		// api-v1 v1.35 item 1: org domains. Assigning and deleting are console
+		// only; delegated sessions list since v1.82 (DD 3zrs), and add and
+		// verify since v1.94 (DD bwyg).
 		{"GET /v1/orgs/{id}/domains", false, (*Server).handleDomainList, delegatedAllow},
-		{"POST /v1/orgs/{id}/domains", false, (*Server).handleDomainCreate, delegatedDeny},
-		{"POST /v1/orgs/{id}/domains/{domain_id}/verify", false, (*Server).handleDomainVerify, delegatedDeny},
+		{"POST /v1/orgs/{id}/domains", false, (*Server).handleDomainCreate, delegatedAllow},
+		{"POST /v1/orgs/{id}/domains/{domain_id}/verify", false, (*Server).handleDomainVerify, delegatedAllow},
 		{"PUT /v1/orgs/{id}/domains/{domain_id}/assignments", false, (*Server).handleDomainAssign, delegatedDeny},
 		{"DELETE /v1/orgs/{id}/domains/{domain_id}", false, (*Server).handleDomainDelete, delegatedDeny},
 		{"POST /v1/projects", false, (*Server).handleProjectCreate, delegatedDeny},

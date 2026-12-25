@@ -17,7 +17,7 @@ A new route, a schema change or a migration is Tier 3 in this Project: write `do
 ## Route
 
 - Register it in `contractRoutes()` in `api/internal/api/server.go` and choose its `delegated` policy on purpose (an MCP session is `api_delegated`):
-  - `delegatedDeny` (the zero value) refuses a write from MCP. Use it for privileged steps: secrets and files, host policy and access, org and membership writes, logins, domains, alert settings.
+  - `delegatedDeny` (the zero value) refuses a write from MCP. Use it for privileged steps: secrets and files, host policy and access, org and membership writes, logins, assigning and deleting domains, alert settings.
   - `delegatedAllow` for a write MCP may do directly, which is rare. A deploy-style change from MCP goes through a plan and `POST /v1/confirmations/{id}` instead.
   - `delegatedHandler` when the handler decides (it calls `refuseDelegated`, which audits the denial).
   - Every read route says `delegatedAllow` or `delegatedDenyRead`. `TestDelegatedRouteGuard` fails otherwise.

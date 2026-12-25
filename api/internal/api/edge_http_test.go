@@ -205,14 +205,14 @@ func TestDomainsFlow(t *testing.T) {
 		t.Fatalf("items %#v", items)
 	}
 	// Delegated sessions read the list (api-v1 v1.82, DD 3zrs) with the same
-	// role rule and body, but never write domains.
+	// role rule and body, but never assign or delete a domain.
 	del := tokenKind(t, w, c.owner.ID, store.KindDelegated)
 	status, env = w.do(del, http.MethodGet, c.org+"/domains", "")
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	if items := listItems(t, env); len(items) != 1 || items[0]["txt_value"] != d["txt_value"] || items[0]["status"] != "verified" {
 		t.Fatalf("delegated list %#v", items)
 	}
-	status, env = w.do(del, http.MethodPost, c.org+"/domains/"+id+"/verify", "")
+	status, env = w.do(del, http.MethodPut, c.org+"/domains/"+id+"/assignments", `{"assignments":[]}`)
 	mustHTTP(t, status, env, http.StatusForbidden, "forbidden", "forbidden")
 	otherDel := tokenKind(t, w, other.ID, store.KindDelegated)
 	status, env = w.do(otherDel, http.MethodGet, c.org+"/domains", "")

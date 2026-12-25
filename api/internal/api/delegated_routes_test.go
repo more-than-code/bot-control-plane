@@ -68,8 +68,6 @@ var delegatedDenyPatterns = []string{
 	"DELETE /v1/projects/{id}/image-versions/{version_id}",
 	"POST /v1/auth/github/callback",
 	"POST /v1/registry-connect-requests/{request_id}/decline",
-	"POST /v1/orgs/{id}/domains",
-	"POST /v1/orgs/{id}/domains/{domain_id}/verify",
 	"PUT /v1/orgs/{id}/domains/{domain_id}/assignments",
 	"DELETE /v1/orgs/{id}/domains/{domain_id}",
 	"PUT /v1/hosts/{id}/edge",
@@ -114,6 +112,8 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/confirmations/{confirmation_id}",
 	"POST /v1/hosts/{id}/agent-upgrade",
 	"GET /v1/orgs/{id}/domains",
+	"POST /v1/orgs/{id}/domains",
+	"POST /v1/orgs/{id}/domains/{domain_id}/verify",
 	"POST /v1/projects/{id}/databases/{name}/backup",
 	"POST /v1/projects/{id}/databases/{name}/test",
 	"POST /v1/projects/{id}/database-requests",
@@ -374,8 +374,6 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			"", func(t *testing.T) string {
 				return envSnap(t, w, sc.project.ID, "svc")
 			}},
-		{"POST /v1/orgs/{id}/domains", http.MethodPost, org + "/domains", `{"name":"new.example.com"}`, domainSnap},
-		{"POST /v1/orgs/{id}/domains/{domain_id}/verify", http.MethodPost, org + "/domains/" + domain.ID.String() + "/verify", "", domainSnap},
 		{"PUT /v1/orgs/{id}/domains/{domain_id}/assignments", http.MethodPut, org + "/domains/" + domain.ID.String() + "/assignments",
 			`{"assignments":[{"project_id":"` + project + `","pattern":"@"}]}`, domainSnap},
 		{"DELETE /v1/orgs/{id}/domains/{domain_id}", http.MethodDelete, org + "/domains/" + domain.ID.String(), `{"idempotency_key":"del-1"}`, domainSnap},

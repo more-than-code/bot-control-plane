@@ -116,9 +116,9 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		Title: "Check deploy readiness",
 		Description: noSecretRule + " Check whether a catalog entry is ready to deploy, before deploy_entry, or whether an image spec would be, before create_catalog_entry: pass exactly one of entry (a stored entry) or spec (the ImageSpec create_catalog_entry takes; nothing is stored, and env sets, keys and files it names may still be missing). Checks: env sets exist, env keys have values, ${KEY} references resolve, managed files exist, " +
 			"the image registry is reachable with the stored login, and, with host_id, deploy access, the host being online, containers, the host's project allowlist and image policy and shared networks, and for an entry with routes (set_routes), the routes check: a verified domain, a published port and the edge on the entry's host (an org admin turns the edge on in the console). " +
-			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser), upgrade_agent with upgrade_agent; " +
-			"you can start connect_github with connect_registry, and the person approves on github.com. " +
-			"Fixes for the person (add_registry_login, grant_deploy_access, allow_project, host_policy_snippet, allow_edge, turn_on_edge, verify_domain, assign_domain): the fix carries console_url, the console page for that step, already pointed at the change; post it for the person. " +
+			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser), upgrade_agent with upgrade_agent, verify_domain with add_domain and verify_domain; " +
+			"you can start connect_github with connect_registry, and the person approves on github.com, and assign_domain with propose_setup, which the person approves. " +
+			"Fixes for the person (add_registry_login, grant_deploy_access, allow_project, host_policy_snippet, allow_edge, turn_on_edge): the fix carries console_url, the console page for that step, already pointed at the change; post it for the person. " +
 			"Never edit a host's runner.toml or enter a secret yourself. A host fix's managed says whether the host's Policy tab can make the change (true) or only its root in runner.toml (false: for host_policy_snippet, call host_policy_snippet and show the person the snippet); each row's next step names the one that works. " +
 			"Several missing setup steps (deploy access, host policy, a domain name) can go into one propose_setup, so the person approves them on one page. " + linkRule + " Advisory only: deploy keeps its own refusals. " +
 			"Needs owner or admin, or the entry's deploy permission on a host the project deploys to. Reads stored API data and may ask the image registry (cached). Does not contact any host.",
@@ -586,7 +586,11 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 		if str("name") != "" {
 			name = str("name")
 		}
-		return askPerson(admin, "assign "+name+" to this project (assigning a domain is console only)", "the organization's Domains, Assign", link)
+		byHand := askPerson(admin, "assign "+name+" to this project", "the organization's Domains, Assign", link)
+		if !uuidPattern.MatchString(str("org_id")) || !uuidPattern.MatchString(str("domain_id")) || str("pattern") == "" {
+			return byHand
+		}
+		return proposeDomainStep(str("org_id"), projectID, str("domain_id"), str("pattern")) + " Or " + byHand
 	case "host_policy_snippet":
 		snippet := fmt.Sprintf("call host_policy_snippet with project_id %s, entry %s and host_id %s, and show the person the snippet; the host's root applies it (Deploybot never edits runner.toml). Then run check_readiness again.", projectID, entry, str("host_id"))
 		switch fix["managed"] {
@@ -622,11 +626,11 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 	case "turn_on_edge":
 		return askPerson(admin, "turn the edge on", "the host's Edge section", link)
 	case "verify_domain":
-		step := askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
-		if uuidPattern.MatchString(str("org_id")) {
-			step += fmt.Sprintf(" list_domains with org_id %s shows each domain's state and the DNS TXT record to add.", str("org_id"))
+		byHand := askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
+		if !uuidPattern.MatchString(str("org_id")) {
+			return byHand
 		}
-		return step
+		return fmt.Sprintf("call list_domains with org_id %s for each domain's state and next step (add_domain for a new one, verify_domain once its DNS TXT record is there, then propose_setup for the person to approve). Or ", str("org_id")) + byHand
 	case "github_org_access":
 		return orgGrantStep(str("owner"), str("url"))
 	default:
