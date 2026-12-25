@@ -271,6 +271,10 @@ func TestRestoreIntoAnotherDatabase(t *testing.T) {
 	if code, res, out := w.run(t.Context()); code != 0 || !*res.Restored || res.Dump != nil || res.Manifest == nil {
 		t.Fatalf("settle: %s", out)
 	}
+	w.env[EnvDatabaseURL] = url
+	if code, res, out := w.run(t.Context()); code == 0 || res.Reason != ReasonUnknown {
+		t.Fatalf("settle in another database: %s", out)
+	}
 	own := newWorld(t, s.url("My-other", "other"), "public")
 	backup = own.taken()
 	own.reading(ModeRestore, "d", backup, own.project)

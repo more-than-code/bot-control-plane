@@ -33,6 +33,20 @@ const (
 	// Where a restore reads its safety backup back from after uploading it.
 	EnvReadDumpLink     = "BACKUP_READ_DUMP_LINK"     // secret: one-file download link
 	EnvReadManifestLink = "BACKUP_READ_MANIFEST_LINK" // secret: one-file download link
+
+	// Moving a database to another one. EnvMarks holds the Result.Marks of an
+	// earlier run, or what EnvMode says about it.
+	EnvMarks = "BACKUP_MARKS"
+)
+
+// Values of EnvMarks that are not marks.
+const (
+	// MarksTake makes a backup refuse a database that somebody is connected
+	// to, and report its marks from before the copy.
+	MarksTake = "take"
+	// MarksEmpty makes a restore refuse a database whose schemas hold
+	// anything.
+	MarksEmpty = "empty"
 )
 
 // The modes. The settings each needs are in parseJob.
@@ -45,8 +59,12 @@ const (
 	ModeRestore = "restore"
 	// ModeSettle says which data the database holds after a restore whose
 	// outcome was lost. EnvFromManifestLink is that restore's safety manifest.
-	// If the storage has no such file, the restore changed nothing.
+	// If the storage has no such file, the restore changed nothing. It fails
+	// with ReasonUnknown when it reached another database than the restore did.
 	ModeSettle = "settle"
+	// ModeCheck says whether the schemas are as EnvMarks says and nobody is
+	// connected to the database. It changes nothing.
+	ModeCheck = "check"
 )
 
 // Limits both sides check.
@@ -99,6 +117,9 @@ const (
 	ReasonDependents      Reason = "dependents"       // something outside the schemas depends on them
 	ReasonChanged         Reason = "changed"          // the schemas were changed during the run
 	ReasonUnknown         Reason = "unknown"          // the connection was lost at the commit: settle it
+
+	// A restore into a new database that is not empty, nor as EnvMarks says.
+	ReasonNotEmpty Reason = "not_empty"
 )
 
 var reasons = map[Reason]bool{
@@ -108,7 +129,7 @@ var reasons = map[Reason]bool{
 	ReasonDisk: true, ReasonUpload: true, ReasonUploadRefused: true, ReasonTimeout: true, ReasonStopped: true,
 	ReasonDownload: true, ReasonDownloadRefused: true, ReasonChecksum: true, ReasonKey: true, ReasonServer: true,
 	ReasonExtension: true, ReasonLoad: true, ReasonRows: true, ReasonDeploybot: true, ReasonOlder: true, ReasonInUse: true,
-	ReasonOwner: true, ReasonRole: true, ReasonDependents: true, ReasonChanged: true, ReasonUnknown: true,
+	ReasonOwner: true, ReasonRole: true, ReasonDependents: true, ReasonChanged: true, ReasonUnknown: true, ReasonNotEmpty: true,
 }
 
 // File is one uploaded object as the program wrote it.
@@ -142,6 +163,10 @@ type Result struct {
 	// Restored is a settle run's answer: whether the database holds the
 	// restored data.
 	Restored *bool `json:"restored,omitempty"`
+	// Marks change with every write to the backed-up schemas. A backup
+	// reports them when EnvMarks asks for it, and a restore into a new
+	// database when it could still read them after the commit.
+	Marks string `json:"marks,omitempty"`
 	// Server is server_version_num.
 	Server  int   `json:"server,omitempty"`
 	Tables  int   `json:"tables,omitempty"`
@@ -213,6 +238,9 @@ func (r Result) valid() bool {
 	if r.V != resultVersion || r.Tables < 0 || r.Rows < 0 || r.Skipped < 0 || r.LargeObjects < 0 || r.OtherTotal < len(r.Other) || len(r.Other) > otherNames || len(r.Names) > otherNames {
 		return false
 	}
+	if r.Marks != "" && !validSum(r.Marks) {
+		return false
+	}
 	if !r.OK {
 		return reasons[r.Reason] && validCode(r.Code)
 	}
@@ -222,7 +250,7 @@ func (r Result) valid() bool {
 	switch r.Mode {
 	case "":
 		return r.Dump.valid() && r.Manifest.valid()
-	case ModeTest:
+	case ModeTest, ModeCheck:
 		return r.Dump == nil && r.Manifest == nil
 	case ModeRestore, ModeSettle:
 		return (r.Dump == nil || r.Dump.valid()) && r.Manifest.valid()
@@ -231,11 +259,14 @@ func (r Result) valid() bool {
 }
 
 func (f *File) valid() bool {
-	if f == nil || f.Bytes <= 0 || f.Bytes > MaxFileBytes || len(f.SHA256) != 64 {
+	if f == nil || f.Bytes <= 0 || f.Bytes > MaxFileBytes {
 		return false
 	}
-	return strings.Trim(f.SHA256, "0123456789abcdef") == ""
+	return validSum(f.SHA256)
 }
+
+// validSum accepts a SHA-256 in lower-case hex.
+func validSum(s string) bool { return len(s) == 64 && strings.Trim(s, "0123456789abcdef") == "" }
 
 // validCode accepts a SQLSTATE, an HTTP status or nothing.
 func validCode(s string) bool {
