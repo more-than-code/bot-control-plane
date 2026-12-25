@@ -541,6 +541,7 @@ type Store interface {
 	ConnectRequestStore
 	SetupRequestStore
 	CopyRequestStore
+	DatabaseStore
 	EdgeStore
 	NotificationStore
 	ProblemStore

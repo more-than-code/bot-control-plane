@@ -26,6 +26,12 @@ const (
 	// ProblemMetricsRetention is a TimescaleDB retention job of the metrics
 	// hypertables that fails or does not run (api-v1 v1.58).
 	ProblemMetricsRetention = "metrics_retention"
+	// ProblemBackupStale is a database without a recent good backup,
+	// ProblemBackupFailed one whose last two runs failed, and
+	// ProblemBackupStorage a storage that refuses its key (api-v1 v1.91).
+	ProblemBackupStale   = "backup_stale"
+	ProblemBackupFailed  = "backup_failed"
+	ProblemBackupStorage = "backup_storage"
 )
 
 // Problem levels.
@@ -106,7 +112,8 @@ type RegistryLogin struct {
 // title of 1 to 300 and a detail of at most 300.
 func ValidProblemOpen(in ProblemOpen) bool {
 	switch in.Kind {
-	case ProblemHostOffline, ProblemRegistryLogin, ProblemDeploy, ProblemHostFile, ProblemAgentUpgrade, ProblemHostResource, ProblemMetricsRetention:
+	case ProblemHostOffline, ProblemRegistryLogin, ProblemDeploy, ProblemHostFile, ProblemAgentUpgrade, ProblemHostResource, ProblemMetricsRetention,
+		ProblemBackupStale, ProblemBackupFailed, ProblemBackupStorage:
 	default:
 		return false
 	}

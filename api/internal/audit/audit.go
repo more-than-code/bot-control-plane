@@ -124,8 +124,18 @@ const (
 	// ActionEnvSetCopyRefused is a refused approval, on the source project:
 	// detail request and reason passkey, role or rate.
 	ActionEnvSetCopyRefused = "env_set.copy_refused"
-	ActionRegistryPut       = "registry.put"
-	ActionRegistryDelete    = "registry.delete"
+	// Database backups (api-v1 v1.91). Detail holds names only: never a URL,
+	// a key, a link or a reason a person wrote.
+	ActionBackupStorageSet      = "backup_storage.set"
+	ActionBackupStorageRemove   = "backup_storage.remove"
+	ActionBackupRecoveryKeyMade = "backup_storage.recovery_key_made"
+	ActionDatabasePut           = "database.put"
+	ActionDatabaseRemove        = "database.remove"
+	ActionDatabaseBackup        = "database.backup"
+	ActionDatabaseRequested     = "database.requested"
+	ActionDatabaseDeclined      = "database.request_declined"
+	ActionRegistryPut           = "registry.put"
+	ActionRegistryDelete        = "registry.delete"
 	// Connect GitHub (api-v1 v1.29). Detail never holds the token.
 	ActionRegistryGitHubConnected    = "registry.github_connected"
 	ActionRegistryGitHubDisconnected = "registry.github_disconnected"

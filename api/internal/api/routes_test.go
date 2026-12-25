@@ -150,6 +150,21 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/copy-requests/{request_id}/page",
 		"POST /v1/copy-requests/{request_id}/approve",
 		"POST /v1/copy-requests/{request_id}/decline",
+		"GET /v1/orgs/{id}/backup-storage",
+		"PUT /v1/orgs/{id}/backup-storage",
+		"DELETE /v1/orgs/{id}/backup-storage",
+		"POST /v1/orgs/{id}/backup-storage/recovery-key",
+		"GET /v1/projects/{id}/databases",
+		"GET /v1/projects/{id}/databases/{name}",
+		"PUT /v1/projects/{id}/databases/{name}",
+		"DELETE /v1/projects/{id}/databases/{name}",
+		"GET /v1/projects/{id}/databases/{name}/runs",
+		"POST /v1/projects/{id}/databases/{name}/backup",
+		"POST /v1/projects/{id}/database-requests",
+		"GET /v1/database-requests/{request_id}",
+		"GET /v1/database-requests/{request_id}/page",
+		"POST /v1/database-requests/{request_id}/approve",
+		"POST /v1/database-requests/{request_id}/decline",
 		"GET /v1/projects/{id}/registries",
 		"PUT /v1/projects/{id}/registries/{host}",
 		"DELETE /v1/projects/{id}/registries/{host}",
@@ -369,6 +384,12 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// owner or admin of the request's org (api-v1 v1.76). loadOwnCopy
 		// (copy_requests.go) checks the requester's rights on both projects.
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnCopy") {
+			found = true
+		}
+		// databaseCaller and storageWriter (databases.go, backup_storage.go)
+		// check the caller's role in the project or the organization, and
+		// loadOwnDatabaseRequest the requester's role in the project.
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "databaseCaller" || sel.Sel.Name == "storageWriter" || sel.Sel.Name == "loadOwnDatabaseRequest") {
 			found = true
 		}
 		return true

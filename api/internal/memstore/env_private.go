@@ -260,6 +260,9 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 			add(store.RequestTypeCopy, key, r.RequestMeta, m.projects[r.FromProjectID].Name+"."+r.FromSet)
 		}
 	}
+	for key, r := range m.databasesLocked().requests {
+		add(store.RequestTypeDatabase, key, r.RequestMeta, r.Name)
+	}
 	for key, r := range m.setupRequests {
 		if !m.setupAliveLocked(r) || r.UserID != userID || r.StateAt(at) != store.RequestPending {
 			continue

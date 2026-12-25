@@ -585,16 +585,21 @@ func (h *Hub) discoveredReport(raw json.RawMessage) ([]store.Discovered, bool, b
 		return []store.Discovered{}, true, true
 	}
 	out := make([]store.Discovered, 0, len(items))
-	dropped := false
+	dropped, hidden := false, false
 	for _, item := range items {
 		d, ok := h.oneService(item)
 		if !ok {
 			dropped = true
 			continue
 		}
+		// A backup run's container comes and goes: it is not a service.
+		if d.Owner != nil && strings.HasPrefix(d.Owner.Entry, store.BackupEntryPrefix) {
+			hidden = true
+			continue
+		}
 		out = append(out, d)
 	}
-	if len(out) == 0 {
+	if len(out) == 0 && (dropped || !hidden) {
 		return nil, false, false
 	}
 	return out, !dropped, true

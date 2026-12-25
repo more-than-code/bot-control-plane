@@ -225,6 +225,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	// api-v1 v1.50: in-flight deploy rows past their deadline become timeout.
 	go srv.RunImageOpSweep(ctx)
+	go srv.RunDatabaseSweep(ctx)
 	go srv.RunDomainChecks(ctx)
 	startBackground(ctx, cfg, log, func() { hub.SetDeployHook(srv.DeployHook) }, srv.RunProblems, srv.RunGitHubRefresh)
 	if cfg.ServerHost == uuid.Nil && !cfg.ProblemsOff {

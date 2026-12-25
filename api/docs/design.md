@@ -445,3 +445,15 @@ Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change
 - **Who.** The org owner, checked in the route and again in the store under the org's row lock. Admins edit only the free-text `name`.
 - **Nothing keys on it.** Routes, audit, hosts and projects use the org id, and `deploybot_api` may not update `org_id` or delete a row: a verified organization taking a name is a later step (Product Kit DD ksap). Tests hold both.
 - **Limit.** The kit's 10 names an hour per person, in memory (one API process), over create and change together.
+
+## Database backups (api-v1 v1.91)
+
+Spec `../../docs/spec-database-backup.md`, DD qdd3. Code: `api/databases.go` (settings and routes), `backup_storage.go`, `database_requests.go`, `database_runs.go` (the runs), `database_keep.go` (which copies go), `internal/objstore` (signed S3 links, size, delete; public https addresses only, checked at connect), `internal/schedule` (when a rule is next due; knows nothing of backups), and the program in the container, `backup/`.
+
+- **A run is a job task without a catalog entry.** `backupTask` builds an `image_deploy` task with entry `deploybot-backup-<database>`. `backupImage` is a digest that `.github/workflows/backup-image.yml` printed; `TestBackupImageIsReal` refuses a placeholder. The names with that prefix are refused for entries (`reservedEntry`), and the containers are left out of Services (`agentws` `discoveredReport`), the host check, and the leftover remove route; the current image is left out of the image clean-up.
+- **The sweep** (`SweepDatabases`, each minute and when woken) queues what is due, settles runs past their deadline, repeats container removals and starts what fits. It never waits for a host: that work is in the background, one piece at a time per database (`forDatabase`). A host with under 2 GB of memory, or none reported, takes one run at a time, others two; a run waits when less than 96 MB plus 50 MB is available.
+- **A restart loses nothing.** `StartRun` stores the task id before the frame goes out. `LateResultHook` hands a result nobody waits for to `lateRun`, which answers `agentws.ErrAckLater` and acks once the end is stored. When no result comes by `deadline_at`, `containerEnd` reads the exit code and the last lines from the container before it is removed. Output that cannot be redacted against the run's own secrets is not stored; the program's result line holds no text from the database.
+- **A run is good only when the storage has both files** at the sizes the program reported (`checkBackupFiles`).
+- **Deleting** follows a good run, or once an hour for removed databases. `oldBackups` keeps the newest three of a live database whatever their age, and everything for 30 days after its secret, host or schemas changed. A run keeps the storage it wrote to (`storage_id`), so a replaced storage stays, sealed, until its last file is gone.
+- **Sealed:** the storage secret (`seal.BackupStorageAAD`) and each database's private key (`seal.DatabaseKeyAAD`), which nothing opens in this version.
+- **`app.instance`** marks Deploybot's own database, so that a later restore can refuse it.

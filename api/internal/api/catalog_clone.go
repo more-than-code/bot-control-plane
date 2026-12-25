@@ -80,7 +80,7 @@ func (s *Server) handleCatalogClone(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	} else if reserved {
-		writeCode(w, "bad_request", msgReservedEntry)
+		writeCode(w, "bad_request", reservedEntryMsg(body.Name))
 		return
 	}
 	planBody := clonePlanBody(source.Name)

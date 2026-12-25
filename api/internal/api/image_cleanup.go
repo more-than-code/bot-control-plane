@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
@@ -183,7 +184,10 @@ func cleanupState(host store.Host) string {
 func (s *Server) unusedImages(ctx context.Context, host store.Host) (agentws.UnusedImageList, error) {
 	ctx, cancel := context.WithTimeout(ctx, imageListWait)
 	defer cancel()
-	return s.Hub.UnusedImages(ctx, host)
+	list, err := s.Hub.UnusedImages(ctx, host)
+	// Between two runs no container uses the backup image: it is not litter.
+	list.Images = slices.DeleteFunc(list.Images, func(im agentws.UnusedImage) bool { return slices.Contains(im.Refs, backupImage) })
+	return list, err
 }
 
 // auditImages pairs each id asked with its names and its result. Nil results
