@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.Version}} · Deploybot demo app</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 1.5rem; font: 1.0625rem/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #fff; }
+body.one { background: #1d3a8a; }
+body.two { background: #0b5d45; }
+body.broken { background: #7f1d1d; }
+main { max-width: 34rem; }
+.tag { display: inline-block; padding: .25rem .75rem; border: 1px solid currentColor; border-radius: 999px; font-size: .9375rem; }
+h1 { margin: 1.25rem 0 .75rem; font-size: clamp(2rem, 7vw, 3.25rem); line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+small { display: block; margin-top: 2rem; font-size: .9375rem; }
+</style>
+</head>
+<body class="{{.Class}}">
+<main>
+<span class="tag">{{.Version}}</span>
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
+<small>A sample app of the Deploybot demo. It is removed when the demo ends.</small>
+</main>
+</body>
+</html>

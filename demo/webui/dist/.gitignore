@@ -1,0 +1,5 @@
+# The demo page build is copied here by the release build; only the
+# placeholder page is kept in git (scripts/build-console-embed.sh).
+/*
+!/.gitignore
+!/index.html
