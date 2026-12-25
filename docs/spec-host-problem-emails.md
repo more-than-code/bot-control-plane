@@ -35,7 +35,7 @@ When several problems are due together, one email lists them all ("3 host proble
 
 ## What it cannot do
 
-**It cannot report the outage of the machine Deploybot runs on.** If us1 or its network is down, nothing is sent. That needs a check from outside, which is not part of this item.
+**It cannot report the outage of the machine Deploybot runs on.** If us1 or its network is down, nothing is sent. That needs a check from outside, which is not part of this item. After such an outage, a host that has not reconnected yet when the first sweep runs can still give one false email.
 
 ## Sending
 

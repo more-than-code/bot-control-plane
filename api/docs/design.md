@@ -439,6 +439,16 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
 
+## Emails about host problems (api-v1 v1.95)
+
+Spec `../../docs/spec-host-problem-emails.md`; migration 0058. Code: `internal/api/problem_emails.go` (who, when, the switch) and `problem_email_text.go` (the text).
+
+- **When.** `SweepProblems` ends with `startProblemEmails`: a goroutine, never two at once, so a slow provider delays no detector. It mails open `host_offline` problems and `host_resource` ones for memory and disk that are at least 2 minutes old, on always-on hosts whose alerts are on.
+- **Who.** `ListProblemRecipients`: owners and admins with the switch on, a proven address and no disabled account; then `account.AddressCurrent`, the rule of the sign-in mails. The switch is `app.users.problem_emails`, read in `GET /v1/me` and set by `PUT /v1/me/problem-emails` (console sessions only, not audited, like the bell's read marks).
+- **Once.** `app.problem_emails` keeps, per person and problem subject, the newest problem tried, so a restart repeats nothing. `dueProblems` holds the rules: once per problem, three tries, 6 hours before the same subject is mailed again, 10 minutes between two emails to one person. The row is written after the provider answers.
+- **Limits** are in memory (one API process), apart from the sign-in mails' cap. Over one, nothing is recorded and the next sweep tries again.
+- **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`).
+
 ## Unique organization names (api-v1 v1.85)
 
 Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change in 30 days, a name never passes on) are product-kit's `server/handle`, frozen here; GitHub is not asked (`SkipGitHub`).

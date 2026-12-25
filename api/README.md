@@ -381,7 +381,7 @@ api-v1 v1.65 (spec `../docs/spec-console-embedded.md` rev 1 with §12 amendments
 
 ## Email sign-in
 
-api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). Off until all of these are set; only some of them stops the API at start. It also needs `BOT_API_CONSOLE_EMBED=on`.
+api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the key, the salt and the sender are set; it also needs `BOT_API_CONSOLE_EMBED=on`. The key and the sender without the salt turn on only the emails about host problems (below). Any other part of the three stops the API at start.
 
 | Setting | Value |
 |---|---|
@@ -394,6 +394,12 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). Off until a
 With email on, the Google settings are optional; `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` and `BOT_API_OAUTH_REDIRECT_URIS` go together.
 
 Browser routes, console host only, with the CSRF rule above and `not_found` while email is off: `GET /auth/methods` (`{"google","email"}`, always answers), `POST /auth/register` (`{"email","name"}`), `/auth/verify/inspect` (`{"token"}`), `/auth/verify` (`{"token","password"}`, sets `bot_session`), `/auth/verify/resend` (`{"email"}`), `/auth/signin/password` (`{"email","password","next"?}`, sets `bot_session`), `/auth/forgot` (`{"email"}`), `/auth/reset/inspect` (`{"token"}`) and `/auth/reset` (`{"token","password"}`). Answers and codes are in the spec.
+
+## Emails about host problems
+
+api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`.
+
+An API older than v1.95 refuses to start with the key and the sender but no salt: remove both before rolling back to one.
 
 `migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
 

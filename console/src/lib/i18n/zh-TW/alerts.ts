@@ -2,7 +2,7 @@ import type en from '../en/alerts';
 
 export default {
 	alert_title: '警示',
-	alert_help: '當此主機的記憶體或磁碟不足，或持續忙碌時，組織的擁有者和管理員會收到通知。欄位留空則使用預設值。',
+	alert_help: '當此主機的記憶體或磁碟不足，或持續忙碌時，組織的擁有者和管理員會收到通知。欄位留空則使用預設值。如果不想收到有關此主機的任何電子郵件（包括離線郵件），請關閉警示。',
 	alert_memory: '可用記憶體低於',
 	alert_disk: '磁碟使用達到或超過',
 	alert_cpu: 'CPU 使用達到或超過',

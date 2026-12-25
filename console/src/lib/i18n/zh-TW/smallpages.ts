@@ -209,5 +209,12 @@ export default {
 	pkpage_event_check: '通行金鑰驗證',
 	pkpage_event_check_failed: '通行金鑰驗證失敗',
 	pkpage_event_removal: '已請求移除所有通行金鑰',
-	pkpage_event_removal_cancelled: '已取消移除所有通行金鑰'
+	pkpage_event_removal_cancelled: '已取消移除所有通行金鑰',
+
+	mailpage_address: '寄送到 {email}。',
+	mailpage_hosts: '主機問題',
+	mailpage_hosts_help: '當你以組織擁有者或管理員身分管理的主機離線、記憶體不足或磁碟空間不足時，寄送一封電子郵件。如需排除某台主機，請在該主機的頁面關閉警示。',
+	mailpage_on: '主機問題電子郵件已開啟。',
+	mailpage_off: '主機問題電子郵件已關閉。',
+	mailpage_unavailable: '此伺服器不寄送主機問題電子郵件。'
 } satisfies Partial<Record<keyof typeof en, string>>;

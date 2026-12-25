@@ -2,6 +2,7 @@ import type en from '../en/shell';
 
 export default {
 	shell_passkeys: '通行密钥',
+	shell_emails: '邮件通知',
 	shell_connected_apps: '已连接的应用',
 	shell_open_requests: '待处理的请求',
 	shell_whats_new: '更新内容',

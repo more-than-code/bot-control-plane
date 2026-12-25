@@ -209,5 +209,12 @@ export default {
 	pkpage_event_check: 'Passkey check',
 	pkpage_event_check_failed: 'Passkey check failed',
 	pkpage_event_removal: 'Asked to remove all passkeys',
-	pkpage_event_removal_cancelled: 'Cancelled removing all passkeys'
+	pkpage_event_removal_cancelled: 'Cancelled removing all passkeys',
+
+	mailpage_address: 'Sent to {email}.',
+	mailpage_hosts: 'Host problems',
+	mailpage_hosts_help: 'One email when a host you run as an organization owner or admin goes offline, or is low on memory or disk space. To leave out one host, turn off alerts on its page.',
+	mailpage_on: 'Emails about host problems are on.',
+	mailpage_off: 'Emails about host problems are off.',
+	mailpage_unavailable: 'This server does not send emails about host problems.'
 };

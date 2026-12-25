@@ -209,5 +209,12 @@ export default {
 	pkpage_event_check: '通行密钥验证',
 	pkpage_event_check_failed: '通行密钥验证失败',
 	pkpage_event_removal: '已请求移除所有通行密钥',
-	pkpage_event_removal_cancelled: '已取消移除所有通行密钥'
+	pkpage_event_removal_cancelled: '已取消移除所有通行密钥',
+
+	mailpage_address: '发送到 {email}。',
+	mailpage_hosts: '主机问题',
+	mailpage_hosts_help: '当你作为组织所有者或管理员管理的主机离线、内存不足或磁盘空间不足时，发送一封邮件。如需排除某台主机，请在该主机的页面关闭告警。',
+	mailpage_on: '主机问题邮件已开启。',
+	mailpage_off: '主机问题邮件已关闭。',
+	mailpage_unavailable: '此服务器不发送主机问题邮件。'
 } satisfies Partial<Record<keyof typeof en, string>>;

@@ -1,6 +1,6 @@
 export default {
 	alert_title: 'Alerts',
-	alert_help: 'Org owners and admins get a notice when this host runs low on memory or disk, or stays busy. Leave a field empty to use the default.',
+	alert_help: 'Org owners and admins get a notice when this host runs low on memory or disk, or stays busy. Leave a field empty to use the default. To get no emails about this host, not even when it goes offline, turn alerts off.',
 	alert_memory: 'Memory available below',
 	alert_disk: 'Disk used at or above',
 	alert_cpu: 'CPU busy at or above',
