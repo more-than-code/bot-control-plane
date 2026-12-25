@@ -1,6 +1,6 @@
 # Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 and 0056)
 
-Rev 1, 2026-12-25. **Draft, waiting for Joe's approval. No code until then.** Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image in the release, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Draft, waiting for Joe's approval. No code until then.** Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Joe, 2026-12-25: "When the shared the db backup, restore, migration services will be done?" and "for the migration. I don't know if it is needed. If so, then cover all three."
 
@@ -56,9 +56,11 @@ One row per database, on the project's new **Databases** page.
 | `keep` | hourly copies for 1 to 7 days (default 2), one a day for 1 to 90 days (default 31) |
 | `test` | `weekly` (default) or `off` |
 
-The URL's user needs to read every table in those schemas; for a restore it must own them. Deploybot creates no database and no user: that is DD `d4zg`, and a move needs the target database to exist already.
+The URL's user needs to read every table in those schemas; for a restore it must own everything in them. Deploybot creates no database and no user: that is DD `d4zg`, and a move needs the target database to exist already.
 
 **Limits of this version:** Postgres 17 and 18; one encrypted backup file up to 5 GB (the S3 limit for a single upload); no volumes or other files; no point-in-time recovery. A schema holding a TimescaleDB hypertable is refused with a clear message.
+
+**Changing settings never strands or thins out old copies.** Shortening `keep` needs a passkey. After `url_ref` or `schemas` changes, or while the newest restore test has failed, nothing old is deleted until a test passes (or for 30 days when tests are off).
 
 ## How a backup runs
 
@@ -72,18 +74,19 @@ records it, deletes old copies   ───────────────�
 removes the container            ─▶
 ```
 
-1. **The run is an ordinary job task** (`image_deploy`, `kind: "job"`), which every current agent already runs, so no host needs an agent upgrade. The API builds the spec; it is not a catalog entry and nobody can edit it. The container is named `<project>-deploybot-backup-<database>`, and entry names starting `deploybot-backup-` become reserved.
-2. **Image:** `ghcr.io/more-than-code/deploybot-backup`, built by the release workflow, used by digest, non-root. It holds one small Go program and the Postgres 17 and 18 tools. The program uses the tools of the server's own major version, because a dump from newer tools may not load into an older server.
+1. **The run is an ordinary job task** (`image_deploy`, `kind: "job"`), which every current agent already runs, so no host needs an agent upgrade. The API builds the spec; it is not a catalog entry and nobody can edit it. The container is named `<project>-deploybot-backup-<database>`. Names starting `deploybot-backup-` become reserved: new entries cannot use them, and Services, the host's Check tab, image clean-up and the routes that remove, read logs of or show a container leave these containers out or refuse them. Without that, each run would show up as a stray container that someone could remove.
+2. **Image:** `ghcr.io/more-than-code/deploybot-backup`, used by digest, non-root. It holds one small Go program and the Postgres 17 and 18 programs, server included (the restore test needs it), taken from the official `postgres` images by digest. It has a small workflow of its own; its digest is then committed to the server code, so a server release always names an image that exists. The package is made public once, by Joe, because hosts pull it without a login. The program uses the tools of the server's own major version, because a dump from newer tools may not load into an older server.
 3. **Consistent copy:** the program opens one read-only snapshot, counts the rows of each table in it and hands the same snapshot to `pg_dump -Fc --no-owner`. A count that passes 60 seconds is skipped and marked so. `--lock-wait-timeout=60s` makes a backup fail rather than queue behind a schema change.
-4. **Check while streaming:** the dump passes through `pg_restore` to nowhere, which reads the whole archive, and through encryption. **Only the encrypted file touches the disk.** Extensions, roles used in grants and policies, versions and row counts go into a small encrypted manifest beside it.
-5. **Upload, then verify:** the program reports size and SHA-256 in one result line. The API asks the storage for the object's size itself, so a run counts as good only if the file is really there.
-6. **Clean up:** the API removes the container after every outcome, so no stopped container holds a database URL. A sweep repeats a removal that failed.
+4. **Check while streaming:** the dump passes through `pg_restore` to nowhere, which reads the whole archive, and through encryption. **Only the encrypted file touches the disk.** The extensions these schemas depend on, the roles named in grants and policies, versions and row counts go into a small encrypted manifest beside it, with an upload link of its own.
+5. **Upload, then verify:** the program reports the sizes and SHA-256 of both files in a short result (at most 40 lines, so it fits the 50 the agent returns). The API asks the storage for the object's size itself, so a run counts as good only if the file is really there.
+6. **Clean up:** the API removes the container after every outcome, so no stopped container holds a database URL. A sweep repeats a removal that failed, also after a host comes back, and never removes a container whose run is still going.
+7. **Nothing is lost when Deploybot restarts:** the run's task id is stored before the task is sent, a late result settles that run, and the agent is told to forget the result only once it is stored. If no result comes, the API reads the container's exit code and last lines before removing it. The program also ends itself at the time limit.
 
-Limits per run: 96 MB of memory for a backup, 192 MB for a restore or test, 30 minutes.
+Limits per run: 96 MB of memory for a backup, 160 MB for a restore or test. A backup may take three times its last good run, at least 5 and at most 30 minutes; a restore or test 30 minutes. A run waits, and says so, when the host would be left with under 50 MB of memory.
 
 **Schedule.** A one-minute sweep in the API starts what is due, spread by a fixed offset per database so hourly runs do not start together. If the API or host was down, one catch-up run follows; missed hours are not replayed. A run is skipped while the database's previous one is still going.
 
-**One project cannot block another.** Each database has its own queue. At most two backups run on a host at once, and a restore, move or test runs alone there. The agent has four task slots, so two always stay free for deploys, and a hung backup ends at its time limit.
+**One project cannot block another.** Each database has its own queue. A host with under 2 GB of memory, such as us1, does one run at a time; others do two backups at once. A restore, move or test always runs alone. The agent has four task slots, so at least two stay free for deploys. A hung backup of a small database is ended after 5 minutes, so on us1 it delays the others by that much and no more.
 
 The schedule code is one package with no knowledge of backups, so scheduled jobs (DD `w5ha`) can use it. That item stays separate.
 
@@ -102,43 +105,49 @@ The recovery key is for the day Deploybot's own database is gone, and the projec
 
 File names: `<organization id>/<project id>/<database>/<UTC time>-<run id>.dump.age`.
 
-**Deleting old copies** is done by the API from its own records, only after a good backup. It never deletes the newest three good ones. Copies taken by hand, before a restore or for a move are kept 30 days. Removing a database from the page stops its backups and lets its copies age out.
+**Deleting old copies** is done by the API from its own records, only after a good backup. It never deletes the newest three good ones of a database that is still set up. Copies taken by hand, before a restore or for a move are kept 30 days. Removing a database or its project stops the backups, and a separate sweep deletes its copies as each reaches its age limit, all of them in the end.
+
+**Each run records which storage and which keys it used, and those are kept, sealed, until its file is deleted.** So replacing the storage or the recovery key affects new files only, and a project that moves to another organization keeps its old copies in the old storage and pauses its backups until the new organization has storage.
 
 ## Proving that a backup works
 
-A test run downloads the newest backup, checks its SHA-256, starts a temporary Postgres inside its own container with no network listener, creates the needed extensions and empty roles, restores with stop-on-error, and compares every table's row count with the manifest. It never touches the real database. An extension the image lacks makes the test "not possible", and the page says so; it does not count as passed.
+A test run downloads the newest backup, checks its SHA-256, starts a temporary Postgres inside its own container with no network listener, creates the needed extensions and empty roles, restores with stop-on-error, and compares every table's row count with the manifest. It never touches the real database. For those seconds the data is unencrypted on the host's disk, inside a container that is then removed; it is the same host that holds the database. An extension the image lacks makes the test "not possible", and the page says so; it does not count as passed.
 
 Defect Drainer's hand-built version of this test ran on us1 within a 160 MB limit in 7 seconds.
 
 ## Restoring
 
-`target` is the same database, or another one of the organization's.
+`target` is the same database, or another one on a project's Databases page in the same organization.
 
 1. An agent calls `request_restore`, or the person taps Restore on a backup. Both lead to one page, `/restore/<id>`, valid for 24 hours, open only to the person who asked.
 2. The page names the backup and its age, the database to be replaced, the services that will stop, and that everything written since the backup will be lost.
 3. The person types the database's name, confirms with a **passkey** and taps Restore.
-4. Deploybot stops the ticked services, then checks, and stops with nothing changed if any check fails:
-   - no other session is connected to the database;
-   - the user owns the schemas, and nothing outside them depends on them;
-   - every role named in a grant or policy exists;
-   - every needed extension can be created by this user;
+4. Deploybot stops the ticked services and **holds them**: until the restore ends, starting, deploying or restarting them is refused with a message that says why.
+5. One container does the rest. It downloads the whole backup, checks its SHA-256 and that it decrypts, then checks the target. Any failure stops here with nothing changed:
+   - no other session is connected;
+   - the user may create schemas in the database, and owns every object in the schemas to be replaced;
+   - nothing outside those schemas depends on them;
+   - every role named in a grant or policy exists, and every needed extension can be created by this user;
    - the target's Postgres is not older than the source's.
-5. **Safety backup** of the current data, uploaded and verified. If it fails, the restore does not start.
-6. Replace the schemas and load the backup **in one transaction**. An error leaves the old data as it was.
-7. Compare row counts, then start the stopped services again. If the counts differ the services stay stopped and the page offers the safety backup.
+6. In **one transaction** it locks the tables against writes, takes a **safety backup** of exactly the schemas about to be replaced, uploads it and reads it back, then replaces those schemas, loads the backup and compares the row counts. It commits only when the whole file was loaded and the counts match. Anything else leaves the old data as it was.
+7. The held services start again. The page keeps a link to restore the safety backup.
 
-If Deploybot itself restarts halfway, it reads the stored step and the run's result and carries on. It never repeats step 6 without a known result: it reports "outcome unknown" and leaves the services stopped.
+The write lock means that no row can slip in between the safety backup and the replacement, even from a program nobody ticked.
+
+If the host is lost at the moment of the commit, the result is unknown. The run then says so, and the services stay stopped until a check of the database has shown which data it holds. Deploybot never repeats step 6 by itself.
 
 ## Moving
 
-The restore page with another database as the target, in two modes:
+The restore page with another database as the target, in two modes. Both need the passkey.
 
-- **Rehearsal:** services keep running. Take a fresh backup, restore it into the target, compare against the backup's own counts, and show how long it took. Repeat as often as wanted.
-- **Final:** stop the ticked services, check that no session is left on the old database, take the last backup, restore, compare. If anything fails, the old services start again.
+- **Rehearsal:** services keep running. Take a fresh backup, restore it into the target, compare, and show how long it took. Repeat as often as wanted.
+- **Final:** stop and hold the ticked services, check that no session is left on the old database, take the last backup, restore, compare. Then look at the old database once more: if anything was written to it since the backup began (Postgres counts every insert, update and delete), the move counts as failed. After a failure the old services start again.
 
-The target must have no tables in those schemas, or hold only what an earlier rehearsal of this move put there. The approver must be an owner or admin of both projects if they differ.
+**The target is never overwritten by surprise.** It must be empty in those schemas, or unchanged since this move's own rehearsal loaded it. If it holds anything, it gets a safety backup first. After a good final run that pair of databases is closed: moving the same way again needs a new empty target, because by then the new database is the live one.
 
-After a good final run the old services stay stopped and the old database is untouched. The page lists what is left: point the service's secret at the new database, deploy, and move the backup setting over (one tap). **Going back** is starting the old services, as long as nothing new was written. Deploybot does not switch the service itself, because each product names its settings differently.
+If the two databases belong to different projects, the approver needs the right to show secrets (v1.81) in the source project and must be an owner or admin of the target. Reading a whole database is at least as much as reading one of its secrets. Both projects get the audit rows.
+
+After a good final run the old services stay stopped and the old database is untouched. The page lists what is left: point the service's secret at the new database, deploy, and switch on the new database's schedule. **Going back** is starting the old services, as long as nothing new was written. Deploybot does not switch the service itself, because each product names its settings differently.
 
 ## Alerts
 
@@ -163,12 +172,12 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | 1 | `POST /v1/orgs/{id}/backup-storage/recovery-key` (makes a key, returns it once) | same, passkey | refused |
 | 1 | `GET /v1/projects/{id}/databases`, `GET …/{name}`, `GET …/{name}/runs` | any member | allowed |
 | 1 | `PUT`, `DELETE /v1/projects/{id}/databases/{name}` | admin | refused; through a request below |
-| 1 | `POST …/{name}/backup` | admin | a plan the person confirms, like a deploy |
+| 1 | `POST …/{name}/backup` | admin | allowed: it changes no data; at most 6 an hour |
 | 1 | `POST /v1/projects/{id}/database-requests`; `GET /v1/database-requests/{id}` | admin | allowed: a proposal and its state |
 | 1 | `GET …/{id}/page`; `POST …/{id}/approve`, `…/decline` | the requester, still admin | refused |
-| 2 | `POST …/{name}/test` | admin | a plan the person confirms |
-| 2 | database requests of kind `restore`; approve needs a passkey check | admin of source and target | proposal only |
-| 3 | kind `move`, with `mode` `rehearsal` or `final`; `final` needs a passkey check | same | proposal only |
+| 2 | `POST …/{name}/test` | admin | allowed, same limit |
+| 2 | database requests of kind `restore`; approve needs a passkey check | admin of source and target (another project's source: as in "Moving") | proposal only |
+| 3 | kind `move`, with `mode` `rehearsal` or `final`; approve needs a passkey check | same | proposal only |
 
 **MCP tools:** `list_databases` (settings, last runs, tests), `run_database_backup`, `request_database_setup` in step 1; `run_restore_test`, `request_restore` in step 2; `request_database_move` in step 3; `get_database_request` for all three. None returns a URL, key or signed link.
 
@@ -178,8 +187,8 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 
 ## Database
 
-- **0055** (step 1): `app.backup_storage` (one per organization, sealed secret, recovery public key), `app.project_databases` (settings, sealed project key, next run), `app.database_runs` (kind `backup`, `test`, `restore` or `move`; trigger; state and step; size, SHA-256, object name, counts, reason, log tail, task id; one running per database by unique index), `app.database_requests` (as `app.env_copy_requests`).
-- **0056** (step 2): the restore columns on `app.database_runs` (stopped services, safety backup) and the test result.
+- **0055** (step 1): `app.backup_storage` (one current per organization, older ones kept while files use them; sealed secret, recovery public key), `app.project_databases` (settings, sealed project key, next run), `app.database_runs` (kind `backup`, `test`, `restore` or `move`; trigger; state and step; size, SHA-256, object name, counts, reason, log tail, task id; one running per database by unique index), `app.database_requests` (as `app.env_copy_requests`), and `app.instance` (one row that marks Deploybot's own database). `app.problems` accepts the kinds `backup_stale`, `backup_failed` and `backup_storage`; this changes an older table, so the down file and the test helpers that forget migrations follow.
+- **0056** (step 2): the restore columns on `app.database_runs` (held services, safety backup), the test result, and problem kind `restore_test`.
 - Explicit `deploybot_api` grants, a test as that role, memstore parity, and the down files. A run's log tail is kept 90 days; the rows of existing backups stay as long as the file does.
 
 ## Security
@@ -192,13 +201,17 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | The storage key leaks from the API | It can delete files. See D1: a bucket that keeps deleted files for 30 days and a key that cannot remove those. |
 | A file is swapped in storage | The SHA-256 kept in Deploybot's database is checked before any restore or test. |
 | Deploybot is breached | It holds the database URLs already (it deploys with them). This adds the storage key and the project keys, both sealed. |
-| Secrets in logs | URL, links and private key travel as secret task values, which the agent redacts. The program prints only its own lines and the first line of a Postgres error, without the detail that can quote row data. |
+| Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
+| Secrets left on the host | A container's settings hold the URL until the container is removed, as for every deployed service today. These are removed after each run. |
+| Someone restores Deploybot's own database elsewhere to read every organization's data | A database that holds Deploybot's `app.instance` table is refused as the source or target of any restore or move. |
+| A stolen session thins out the backups | Shortening `keep` and changing the storage need a passkey. |
 | The endpoint is used to reach inside the network | https and public addresses only, checked at connect. A home NAS needs its own decision later. |
 
 A project admin can already deploy a container that reads the project's database, so a backup widens no one's reach.
 
 ## Tried while writing this (Postgres 18, scratch server)
 
+- With the write lock held, another user's insert was refused while the safety dump ran. A load cut off halfway changed nothing, although `psql` still exited 0, so the program must judge by its own commit and never by that exit code.
 - A dump streams through `pg_restore` for a full read without a temporary file, and `pg_dump` accepts a snapshot opened by another session.
 - **Dropping and reloading the `public` schema removes its extensions, and a schema-level dump does not contain them.** So the restore creates them again inside the same transaction. Skill Forge's own backup covers `public`, so its restore would meet this.
 - A failed replace left all rows in place. After a good one the app user's grants were back.
@@ -216,28 +229,28 @@ Supabase documents that its S3 endpoint accepts signed links ([S3 compatibility]
 
 Each step is a release of its own and useful alone.
 
-1. **Backups** (v1.91, 0055): storage, databases, schedule, encryption, alerts, page, tools, and the image. The image needs a change to `.github/workflows/release.yml`, in its own reviewed pull request.
+1. **Backups** (v1.91, 0055): storage, databases, schedule, encryption, alerts, page, tools, and the image with its workflow, which is its own reviewed pull request.
 2. **Restore and tests** (v1.92, 0056).
 3. **Move** (v1.93).
 
-**Switching products over**, each on Joe's yes: Skill Forge, then Defect Drainer, then Deploybot, then Tutored Ops. A product's own backup containers stop only after the shared service has a week of good backups and a passed restore test (step 2). us1's `runner.toml` needs the new image allowed once, as root.
+**Switching products over**, each on Joe's yes: Skill Forge, then Defect Drainer, then Deploybot, then Tutored Ops. A product's own backup containers stop only after the shared service has a week of good backups and a passed restore test (step 2). us1's `runner.toml` may need the new image allowed once, as root; the page says so if it does.
 
-**Deploybot's own database** gets backups of its `app` schema and restore tests. It needs a read-only database user, made once by Ops. Restoring it cannot go through Deploybot, because the service would be replacing the database it runs on; that is the by-hand page `docs/database-recovery.md`. Metrics history is not backed up, as today. The old daily dump on us1 stays until one by-hand restore has been rehearsed.
+**Deploybot's own database** gets backups of its `app` schema and restore tests. It needs a read-only database user, made once by Ops. Restoring it never goes through Deploybot, to any target: the service would be replacing the database it runs on, and a copy elsewhere would expose every organization. That is the by-hand page `docs/database-recovery.md`. Metrics history is not backed up, as today. The old daily dump on us1 stays until one by-hand restore has been rehearsed.
 
 **Rollback:** set schedules to off, or roll the API back and run the down migrations. Files already stored stay readable with the recovery key. Products keep their own containers until the switch, so there is always one working backup.
 
 ## Acceptance
 
 1. An hourly database gets 24 good runs in a day on us1, each run's container is gone afterwards, and nothing of the service runs between them.
-2. During a backup, us1 keeps at least 100 MB of memory available and every product stays healthy.
-3. With one project's database unreachable and another's backup hung, a third project's backups stay on time and a deploy on that host still starts.
-4. Captured logs, API answers, audit rows and host files contain no URL, key, link or plaintext dump (a marker value is searched for).
+2. us1 keeps at least 100 MB of memory available during a backup and 50 MB during a restore test, and every product stays healthy.
+3. With one project's database unreachable and another's backup hung, a third project's backup on us1 starts within 10 minutes of its time, and a deploy there still starts.
+4. Captured logs, API answers, audit rows and host files contain no URL, key, link or row data once a run is over (a marker value is searched for).
 5. A signed link for one file cannot read, list or replace another.
 6. A stored file opens on a clean machine with only the recovery key and restores with equal row counts.
 7. Stopping the schedule raises "No recent backup" in time; the next success clears it.
 8. A restore interrupted at each step ends with either the old or the new data, never a mix, and says which. An API restart at each step does the same.
 9. A schema with extensions, row-level security, grants and a dependent view elsewhere is restored, or refused with the reason.
-10. A move from Postgres 17 to 18 between two hosts ends with equal counts; a failure at each step brings the old services back.
+10. A move from Postgres 17 to 18 between two hosts ends with equal counts; a failure at each step brings the old services back; a deploy of a held service is refused; a write to the old database during the final copy fails the move; a second final move into the live database is refused.
 11. Migrations run up, down and up; new store code runs as `deploybot_api`; the pages work at phone width in three languages.
 
 ## Alternatives considered
@@ -252,6 +265,6 @@ Each step is a release of its own and useful alone.
 
 - **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
 - **D2. Where will you keep the recovery key?** Recommended: **a password manager, plus one printed copy**. It is the only way in if Deploybot's database is lost.
-- **D3. Restoring over live data:** recommended: **only a project owner or admin, with a passkey and the typed name**, never an agent alone.
+- **D3. Restoring over live data:** recommended: **only a project owner or admin, with a passkey and the typed name**, never an agent alone. Moves need the passkey too.
 - **D4. Default schedule:** recommended: **hourly, keeping 2 days of hourly and 31 days of daily copies**, which is what Defect Drainer does today.
 - **D5. Move:** recommended: **include it as step 3**. Dropping it leaves steps 1 and 2 as they are.
