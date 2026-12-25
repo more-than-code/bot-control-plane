@@ -1,6 +1,6 @@
 # Agents add and verify a domain; the person approves who may use it (api-v1 v1.94)
 
-Rev 1, 2026-12-25. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261225-let-agents-verify-and-assign-a-domain-th-bwyg` (requirement, P2; related `dcae`, `3zrs`, `7dkk`). Tier 3: it opens two api-v1 routes to agent (delegated) sessions and changes who does a step that was the person's. bot-control-plane only: no migration, no console change, no agent-protocol change, no bot-agent PR.
+Rev 1, 2026-12-25. **Approved by Joe on 2026-12-25** (decision card in the project thread, "Only which project gets the name": "The agent adds and verifies the domain itself; you open one link and tap Approve to assign it. Approves the spec as written."), so D1 to D4 as recommended. Defect Drainer `DEF-20261225-let-agents-verify-and-assign-a-domain-th-bwyg` (requirement, P2; related `dcae`, `3zrs`, `7dkk`). Tier 3: it opens two api-v1 routes to agent (delegated) sessions and changes who does a step that was the person's. bot-control-plane only: no migration, no console change, no agent-protocol change, no bot-agent PR.
 
 ## Problem
 
@@ -134,7 +134,7 @@ The links for `dcae` are being fixed in another thread and touch the same senten
 
 One server release, no migration, any order with the agents. Rollback: the earlier server refuses both routes again. Domains added or verified in between stay valid, since they are ordinary rows.
 
-## Decisions for Joe
+## Decisions for Joe (all decided 2026-12-25, as recommended)
 
 - **D1. What does the person approve?** Recommended: only the assignment; the agent adds and verifies by itself. Otherwise A (all three on the page) or B (nothing, the agent confirms).
 - **D2. Who may?** Recommended: owners and admins of the organization, as in the console.
