@@ -160,6 +160,7 @@ In the bell, as v1.41 problems, resolved by the next success:
 | No recent backup | newest good one older than 3 hours (hourly), 36 hours (daily) or 9 days (weekly). `needs_action`. Covers failed, missed and never-run backups, and an offline host. |
 | Backup failed | two failures in a row, with the reason. `heads_up`. |
 | Restore test failed | at once. `needs_action`. |
+| No restore test has run | the weekly test is on, and for two weeks every try ended before it began, for example because the host had too little free memory. `needs_action`, of the same kind as a failed test. Ends when a test runs, whatever its result, or when tests are switched off. |
 | Storage refused | the storage key or bucket is rejected. `needs_action`, one per organization. |
 
 These come from Deploybot itself, so they are silent while Deploybot is down.
