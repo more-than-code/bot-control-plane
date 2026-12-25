@@ -24,7 +24,9 @@ files=$(docker export "$name" | tar -tv | awk '$1 ~ /^-/ && $3 > 0 { print $NF }
 
 docker start "$name" >/dev/null
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-	docker logs "$name" 2>&1 | grep -q 'Listening on port 8080' && break
+	# Read whole, not through a pipe that closes early: that would fail under pipefail.
+	logs=$(docker logs "$name" 2>&1)
+	[[ "$logs" == *'Listening on port 8080'* ]] && break
 	sleep 0.5
 done
 code=0
@@ -32,7 +34,7 @@ docker exec "$name" /deploybot-demo-app health || code=$?
 want=0
 [ "$version" != broken ] || want=1
 [ "$code" = "$want" ] || fail "health exits $code, want $want"
-first=$(docker logs "$name" 2>&1 | head -n 1)
+first=${logs%%$'\n'*}
 case "$version" in
 v1) text="Version 1 is starting" ;;
 v2) text="Version 2 is starting" ;;

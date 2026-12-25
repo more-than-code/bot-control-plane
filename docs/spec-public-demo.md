@@ -117,6 +117,14 @@ No api-v1, oauth-v1 or agent-protocol change, and no migration. The demo app is 
 
 The server binary gains a third mode, `deploybot-server demo`. `api` and `mcp` are unchanged, and a server that never starts the mode runs none of this code.
 
+## Differences in the build of step 1
+
+- Health comes from `list_services`, not `service_health_history`: that tool needs a service id that only `list_services` returns. `list_projects` replaces `list_catalog`; it checks that the signed-in account holds exactly the 12 seat projects.
+- Three changes and four reads run at once, so one of the agent's four places stays free for status reads while others deploy.
+- The sample app's images are published by a workflow of their own, `demo-image.yml`, on a merge into `dev`, not by the release workflow. Only that workflow may push to the repository. A new image runs nowhere until its digest is put into the demo's settings.
+- The limit of 120 requests a minute counts the `/demo/` routes, not the page's own files.
+- More error codes than listed above (`demo/README.md`, "Routes").
+
 ## Alternatives considered
 
 - **A second Deploybot server for the demo.** More isolation, but another server to release, back up and watch. The demo account's reach is already that of any customer's member.
