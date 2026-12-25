@@ -17,8 +17,9 @@ import (
 
 // TestImage runs the built image named by BACKUP_IMAGE the way a host does:
 // with its own Postgres programs and within the memory a run gets. It backs
-// up a Postgres 17 and 18, checks that nobody wrote since, tests each backup, restores it over changed data,
-// and restores the one of 17 into 18. scripts/check-backup-image.sh starts it.
+// up a Postgres 17 and 18, checks that nobody wrote since, tests each backup,
+// restores it over changed data, and restores the one of 17 into 18.
+// scripts/check-backup-image.sh starts it.
 func TestImage(t *testing.T) {
 	image := os.Getenv("BACKUP_IMAGE")
 	if image == "" {

@@ -102,21 +102,22 @@ func TestMove(t *testing.T) {
 func TestLateWritesAreNoticed(t *testing.T) {
 	t.Parallel()
 	m, _, do := newMove(t)
-	for name, sql := range map[string]string{
-		"insert":           `INSERT INTO public.people (name) VALUES ('late')`,
-		"update":           `UPDATE "Lab ""x""".visits SET kind = 'b' WHERE id = 1`,
-		"delete":           `DELETE FROM "Lab ""x""".parted`,
-		"truncate":         `TRUNCATE "Lab ""x""".parted`,
-		"new table":        `CREATE TABLE public.late (id int)`,
-		"replace function": `CREATE OR REPLACE FUNCTION public.shout(t text) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT t'`,
+	// In this order: a DELETE after the TRUNCATE would write nothing.
+	for _, late := range []struct{ name, sql string }{
+		{"insert", `INSERT INTO public.people (name) VALUES ('late')`},
+		{"update", `UPDATE "Lab ""x""".visits SET kind = 'b' WHERE id = 1`},
+		{"delete", `DELETE FROM "Lab ""x""".parted`},
+		{"truncate", `TRUNCATE "Lab ""x""".parted`},
+		{"new table", `CREATE TABLE public.late (id int)`},
+		{"replace function", `CREATE OR REPLACE FUNCTION public.shout(t text) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT t'`},
 	} {
 		code, res := m.copy(MarksTake)
 		if code != 0 {
-			t.Fatalf("%s: %+v", name, res)
+			t.Fatalf("%s: %+v", late.name, res)
 		}
-		do(sql)
+		do(late.sql)
 		if code, res := m.look(res.Marks); code == 0 || res.Reason != ReasonChanged {
-			t.Errorf("%s: %+v", name, res)
+			t.Errorf("%s: %+v", late.name, res)
 		}
 	}
 	// Written between the marks and the copy: the copy has it, and the move
