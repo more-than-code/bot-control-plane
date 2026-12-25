@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -44,7 +45,7 @@ func (m *move) look(marks string) (int, Result) {
 
 func newMove(t *testing.T) (m *move, s *server, do func(string)) {
 	t.Helper()
-	s = startServer(t)
+	s = startServer(t, "max_prepared_transactions=2")
 	url, do := s.clinic(t, "clinic")
 	s.sql(t, "postgres", "postgres", `CREATE DATABASE fresh OWNER clinic`)
 	w := newWorld(t, url, "public", lab)
@@ -109,6 +110,12 @@ func TestLateWritesAreNoticed(t *testing.T) {
 		{"delete", `DELETE FROM "Lab ""x""".parted`},
 		{"truncate", `TRUNCATE "Lab ""x""".parted`},
 		{"new table", `CREATE TABLE public.late (id int)`},
+		{"sequence", `SELECT nextval(pg_get_serial_sequence('public.people', 'id'))`},
+		{"trigger", `CREATE TRIGGER late BEFORE UPDATE ON public.people FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()`},
+		{"second trigger", `CREATE TRIGGER later BEFORE UPDATE ON public.people FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()`},
+		{"default", `ALTER TABLE public.people ALTER name SET DEFAULT 'a'`},
+		{"changed default", `ALTER TABLE public.people ALTER name SET DEFAULT 'b'`},
+		{"enum value", `ALTER TYPE "Lab ""x""".kind ADD VALUE 'late'`},
 		{"replace function", `CREATE OR REPLACE FUNCTION public.shout(t text) RETURNS text LANGUAGE sql IMMUTABLE AS 'SELECT t'`},
 	} {
 		code, res := m.copy(MarksTake)
@@ -143,6 +150,60 @@ func TestLateWritesAreNoticed(t *testing.T) {
 	}
 }
 
+// When the write counts cannot be trusted, the move does not go on.
+func TestMoveNeedsTheCounts(t *testing.T) {
+	t.Parallel()
+	m, s, do := newMove(t)
+	write := func() { do(`UPDATE public.people SET name = name`) } // only the counts show it
+
+	// Set back to 0 before the marks and again after the write.
+	for name, forget := range map[string]func(){
+		"crash": func() { s.crash(t) },
+		"reset": func() { s.sql(t, "postgres", "clinic", `SELECT pg_stat_reset()`) },
+	} {
+		forget()
+		code, res := m.copy(MarksTake)
+		if code != 0 {
+			t.Fatalf("%s: %+v", name, res)
+		}
+		write()
+		forget()
+		if code, late := m.look(res.Marks); code == 0 || late.Reason != ReasonChanged {
+			t.Errorf("%s: %+v", name, late)
+		}
+	}
+
+	_, good := m.copy(MarksTake)
+	for _, off := range []string{"DATABASE clinic SET track_counts = off", "ROLE clinic SET track_counts = 'false'", "ROLE clinic IN DATABASE clinic SET track_counts = 0"} {
+		s.sql(t, "postgres", "postgres", "ALTER "+off)
+		if code, res := m.look(good.Marks); code == 0 || res.Reason != ReasonUncounted {
+			t.Errorf("%s: %+v", off, res)
+		}
+		if code, res := m.copy(MarksTake); code == 0 || res.Reason != ReasonUncounted {
+			t.Errorf("%s: %+v", off, res)
+		}
+		s.sql(t, "postgres", "postgres", "ALTER "+strings.Split(off, " SET ")[0]+" RESET track_counts")
+	}
+	if code, res := m.look(good.Marks); code != 0 {
+		t.Fatalf("%+v", res)
+	}
+
+	// It has no session, and its rows appear when it is committed.
+	do(`BEGIN; UPDATE public.people SET name = name; PREPARE TRANSACTION 'late'`)
+	for name, run := range map[string]func() (int, Result){
+		"copy": func() (int, Result) { return m.copy(MarksTake) },
+		"look": func() (int, Result) { return m.look(good.Marks) },
+	} {
+		if code, res := run(); code == 0 || res.Reason != ReasonPrepared || len(res.Names) != 1 || res.Names[0] != "clinic" {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+	do(`COMMIT PREPARED 'late'`)
+	if code, res := m.look(good.Marks); code == 0 || res.Reason != ReasonChanged {
+		t.Fatalf("%+v", res)
+	}
+}
+
 // A new database that somebody used is not overwritten.
 func TestMoveKeepsWhatTheTargetHolds(t *testing.T) {
 	t.Parallel()
@@ -161,10 +222,24 @@ func TestMoveKeepsWhatTheTargetHolds(t *testing.T) {
 	if now := s.asIs(t, "fresh"); now != was {
 		t.Fatal(firstDifference(was, now))
 	}
-	for _, sql := range []string{`CREATE TYPE public.mood AS ENUM ('ok')`, `CREATE FUNCTION public.one() RETURNS int LANGUAGE sql AS 'SELECT 1'`, `CREATE SEQUENCE public.n`} {
+	for _, sql := range []string{`CREATE TYPE public.mood AS ENUM ('ok')`, `CREATE FUNCTION public.one() RETURNS int LANGUAGE sql AS 'SELECT 1'`, `CREATE SEQUENCE public.n`,
+		`CREATE COLLATION public.c FROM "C"`, `CREATE TEXT SEARCH CONFIGURATION public.words (COPY = simple)`, `CREATE OPERATOR public.=== (LEFTARG = int, RIGHTARG = int, FUNCTION = int4eq)`} {
 		s.sql(t, "clinic", "fresh", `DROP SCHEMA public CASCADE; DROP SCHEMA IF EXISTS "Lab ""x""" CASCADE; CREATE SCHEMA public;`+sql)
 		if code, res := m.load(MarksEmpty); code == 0 || res.Reason != ReasonNotEmpty {
 			t.Fatalf("%s: %+v", sql, res)
 		}
+	}
+	// Default privileges are nothing of theirs either.
+	s.sql(t, "clinic", "fresh", `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO PUBLIC`)
+	code, loaded = m.load(MarksEmpty)
+	if code != 0 {
+		t.Fatalf("%+v", loaded)
+	}
+	// Used by somebody who came and left during the safety backup.
+	m.onStep("verify", func() {
+		s.sql(t, "clinic", "fresh", `SELECT nextval(pg_get_serial_sequence('public.people', 'id'))`)
+	})
+	if code, res := m.load(loaded.Marks); code == 0 || res.Reason != ReasonNotEmpty {
+		t.Fatalf("%+v", res)
 	}
 }
