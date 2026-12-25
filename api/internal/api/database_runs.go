@@ -31,7 +31,7 @@ import (
 
 // backupImage is the deploybot-backup image every run uses, always by
 // digest. .github/workflows/backup-image.yml builds it and prints the digest.
-const backupImage = "ghcr.io/more-than-code/deploybot-backup@sha256:4fd0f6299afd11e84b6eccab704acee3dd9c44100f0dfb0800b94c5711f8f649"
+const backupImage = "ghcr.io/more-than-code/deploybot-backup@sha256:20f75efc9d97aa5bc0c3b55861fa9a1bff09fda78081bde6ce39f1c8a61a3010"
 
 const (
 	backupSweepEvery  = time.Minute
