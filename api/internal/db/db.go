@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/pgdb"
 )
 
 // DB is a pgx pool bound to store.Store.
@@ -23,14 +25,13 @@ type DB struct {
 
 var _ store.Store = (*DB)(nil)
 
-// Open connects and pings. It does not run migrations.
+// Open connects and pings. It does not run migrations. The pool has the kit's
+// limits, which pool_* settings in databaseURL override. A pool that may open
+// more connections than its role or the server allows logs one warning.
 func Open(ctx context.Context, databaseURL string) (*DB, error) {
-	cfg, err := pgxpool.ParseConfig(databaseURL)
+	cfg, err := pgdb.PoolConfig(databaseURL, pgdb.PoolOptions{})
 	if err != nil {
 		return nil, errors.New("database config rejected")
-	}
-	if cfg.ConnConfig.RuntimeParams == nil {
-		cfg.ConnConfig.RuntimeParams = map[string]string{}
 	}
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -40,6 +41,11 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, errors.New("database connection failed")
+	}
+	if warning, err := pgdb.Check(ctx, pool); err != nil {
+		slog.Default().Warn("database connection limits not checked", "err", scrub(err))
+	} else if warning != "" {
+		slog.Default().Warn(warning)
 	}
 	return &DB{pool: pool}, nil
 }
