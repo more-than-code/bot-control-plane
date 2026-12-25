@@ -24,6 +24,11 @@ type tools struct {
 
 const systemCAs = "/etc/ssl/certs/ca-certificates.crt"
 
+// env is all the programs get besides a database's settings.
+func (t tools) env() []string {
+	return []string{"PATH=/usr/bin:/bin", "LC_ALL=C", "HOME=/nonexistent", "SSL_CERT_FILE=" + t.cas}
+}
+
 func (t tools) dumpArgs(snapshotID string, schemas []string) []string {
 	args := []string{"--format=custom", "--no-owner", "--no-password", "--lock-wait-timeout=60s", "--strict-names", "--snapshot=" + snapshotID}
 	for _, s := range schemas {
@@ -73,7 +78,7 @@ func dump(ctx context.Context, t tools, db target, args []string, to []age.Recip
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	base := []string{"PATH=/usr/bin:/bin", "LC_ALL=C", "HOME=/nonexistent", "SSL_CERT_FILE=" + t.cas}
+	base := t.env()
 	var dumpSays, checkSays tail
 	pgDump := exec.CommandContext(ctx, t.dir+"/pg_dump", args...)
 	pgDump.Env = append(base[:len(base):len(base)], db.env...)
@@ -185,20 +190,21 @@ func (t *tail) Write(p []byte) (int, error) {
 func (t *tail) String() string { return string(t.b) }
 
 // seal encrypts a small document in memory.
-func seal(doc []byte, to []age.Recipient) ([]byte, File, error) {
+func seal(doc []byte, to []age.Recipient) (sealedDoc, error) {
+	bad := failure{reason: ReasonConfig}
 	var buf bytes.Buffer
 	out := newSealedFile(&buf, MaxFileBytes)
 	enc, err := age.Encrypt(out, to...)
 	if err != nil {
-		return nil, File{}, failure{reason: ReasonConfig}
+		return sealedDoc{}, bad
 	}
 	if _, err := enc.Write(doc); err != nil {
-		return nil, File{}, failure{reason: ReasonConfig}
+		return sealedDoc{}, bad
 	}
 	if err := enc.Close(); err != nil {
-		return nil, File{}, failure{reason: ReasonConfig}
+		return sealedDoc{}, bad
 	}
-	return buf.Bytes(), out.file(), nil
+	return sealedDoc{File: out.file(), body: buf.Bytes()}, nil
 }
 
 // workFile opens a private temporary file that has no name, so nothing is
