@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -140,6 +141,61 @@ func assignLinkSentence(api *apiclient.Client, payload json.RawMessage, projectI
 	return withLink(text, domainAssignURL(api, in.OrgID, in.DomainID, projectID, in.Pattern))
 }
 
+// domainStepSentence is the person's next step when set_routes is refused
+// because no verified domain of the org covers a hostname (DD dcae): add the
+// domain, or verify the one already added. "" for any other refusal, and
+// when the project's org cannot be read. Links are built from checked ids.
+func domainStepSentence(ctx context.Context, api *apiclient.Client, projectID string, routes []routeArg, msg string) string {
+	i := slices.IndexFunc(routes, func(r routeArg) bool {
+		return msg == r.Hostname+" is not under a verified domain assigned to this project"
+	})
+	lapsed := lapsedDomainMsg.MatchString(msg)
+	if i < 0 && !lapsed {
+		return ""
+	}
+	orgID := projectOrgID(ctx, api, projectID)
+	if orgID == "" {
+		return ""
+	}
+	if lapsed {
+		return withLink(". "+verifyDomainStep, orgDomainsURL(api, orgID))
+	}
+	hostname := routes[i].Hostname
+	if name := unverifiedDomainFor(ctx, api, orgID, hostname); name != "" {
+		return withLink(fmt.Sprintf(". Domain %s is added but not verified. %s", name, verifyDomainStep), orgDomainsURL(api, orgID))
+	}
+	return withLink(". Ask an org owner or admin to add the domain (adding one is console only): the link opens the form with the name filled in. Then list_domains gives the DNS TXT record to add.", domainAddURL(api, orgID, hostname))
+}
+
+// lapsedDomainMsg is the API's refusal of a new route under a lapsed domain.
+var lapsedDomainMsg = regexp.MustCompile(`^domain [a-z0-9.-]{1,253} has lapsed; verify it again before adding routes under it$`)
+
+const verifyDomainStep = "list_domains gives the DNS TXT record to add; then ask an org owner or admin to click Verify on the Domains page (console only)."
+
+// unverifiedDomainFor is the most specific pending or lapsed domain of the
+// org that hostname is under, or "" when there is none or the caller may not
+// read the org's domains (org owners and admins only).
+func unverifiedDomainFor(ctx context.Context, api *apiclient.Client, orgID, hostname string) string {
+	payload, fail := get(ctx, api, idPath("v1", "orgs", orgID, "domains"), nil)
+	if fail != nil {
+		return ""
+	}
+	var body struct {
+		Items []map[string]any `json:"items"`
+	}
+	if json.Unmarshal(payload, &body) != nil {
+		return ""
+	}
+	best := ""
+	for _, row := range body.Items {
+		d, ok := projectDomain(row)
+		if ok && d.Status != "verified" && len(d.Name) > len(best) && (hostname == d.Name || strings.HasSuffix(hostname, "."+d.Name)) {
+			best = d.Name
+		}
+	}
+	return best
+}
+
 // patternFullName writes an assignment pattern out, as the API does.
 func patternFullName(domain, pattern string) string {
 	if pattern == "@" {
@@ -185,7 +241,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 		Name:  "set_routes",
 		Title: "Set an entry's routes",
 		Description: "Replace a catalog entry's public routes (hostname and optional path to a port), served over HTTPS with automatic certificates by the Deploybot edge on the host where the entry runs. Nothing changes until confirm after the user agrees; the plan names every address that goes live or stops, one per line. " +
-			"Each hostname must be under a domain an org admin verified and assigned to the project in the console (domains and turning the edge on are console only). A hostname that is under a verified domain of the org but not assigned yet is refused with a console link an org owner or admin opens to assign that one name; show them the link, and never try to assign a domain yourself. For an image entry the port is a container port the entry publishes in ports (127.0.0.1 is enough). " +
+			"Each hostname must be under a domain an org admin verified and assigned to the project in the console (domains and turning the edge on are console only). A hostname that is under a verified domain of the org but not assigned yet is refused with a console link an org owner or admin opens to assign that one name; one under no verified domain is refused with a link that opens the Add domain form with the name filled in, or the Domains page when the domain is added but not verified. Show them the link, and never try to add or assign a domain yourself. For an image entry the port is a container port the entry publishes in ports (127.0.0.1 is enough). " +
 			"A hostname and path already routed elsewhere is refused. A route stays pending until the entry runs on a host whose edge is on; check_readiness reports what is missing. Routes never change the entry's spec or restart it. " +
 			"Needs project owner or admin. Does not contact any host; after confirm the API updates the host's edge.",
 		Annotations: mutatingAnnotations(false),
@@ -221,6 +277,9 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 			if apiErr != nil && apiErr.Code == "bad_request" {
 				if link := assignLinkSentence(api, apiErr.Payload, in.ProjectID); link != "" {
 					return toolError(apiErr.Code, redactText(apiErr.Msg)+link)
+				}
+				if step := domainStepSentence(ctx, api, in.ProjectID, in.Routes, apiErr.Msg); step != "" {
+					return toolError(apiErr.Code, redactText(apiErr.Msg)+step)
 				}
 			}
 			return fail
@@ -277,6 +336,11 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 // the project or its org cannot be read. Before a project's first route,
 // no other result links there (DD 3g3q).
 func projectDomainsURL(ctx context.Context, api *apiclient.Client, projectID string) string {
+	return orgDomainsURL(api, projectOrgID(ctx, api, projectID))
+}
+
+// projectOrgID is the id of the project's org, or "" when it cannot be read.
+func projectOrgID(ctx context.Context, api *apiclient.Client, projectID string) string {
 	payload, fail := get(ctx, api, idPath("v1", "projects", projectID), nil)
 	if fail != nil {
 		return ""
@@ -284,10 +348,10 @@ func projectDomainsURL(ctx context.Context, api *apiclient.Client, projectID str
 	var p struct {
 		OrgID string `json:"org_id"`
 	}
-	if json.Unmarshal(payload, &p) != nil {
+	if json.Unmarshal(payload, &p) != nil || !uuidPattern.MatchString(p.OrgID) {
 		return ""
 	}
-	return orgDomainsURL(api, p.OrgID)
+	return p.OrgID
 }
 
 // withConsoleURL adds console_url to a JSON object payload; any other

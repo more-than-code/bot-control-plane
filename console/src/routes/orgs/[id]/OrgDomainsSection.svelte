@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { applyAction, enhance } from '$lib/forms';
-	import { invalidateAll, replaceState } from '$app/navigation';
+	import { afterNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import Globe from '@lucide/svelte/icons/globe';
@@ -14,7 +14,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { OrgDomain, Project } from '$lib/api-types';
-	import { assignLinkProblem, assignmentText, domainStatusBadge, withoutAssignLink, type DomainPlan } from '$lib/edge-routes';
+	import { addLinkTarget, assignLinkProblem, assignmentText, domainStatusBadge, withoutAddLink, withoutAssignLink, type DomainPlan } from '$lib/edge-routes';
 	import { toastDomainVerified } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
@@ -61,6 +61,26 @@
 		// A macrotask, so the router has started when this runs during hydration.
 		const timer = setTimeout(() => replaceState(withoutAssignLink(new URL(location.href)), page.state));
 		return () => clearTimeout(timer);
+	});
+
+	// An Add domain link opens the form once with its name. A domain that is here already is scrolled to instead, also
+	// right after the form added it: `page.url`, which the action returns to, still has the link.
+	let addOpen = $state(false);
+	let addName = $state('');
+	let addLinkFollowed = false;
+	afterNavigate(() => {
+		if (message || !page.url.searchParams.has('domains.add')) return;
+		const target = addLinkTarget(page.url.searchParams, domains);
+		if (target && !target.existingId && !addLinkFollowed) {
+			addName = target.name;
+			addOpen = true;
+		}
+		addLinkFollowed = true;
+		// A macrotask: the router queues its own scroll to #domains just before this callback.
+		setTimeout(() => {
+			replaceState(withoutAddLink(new URL(location.href)), page.state);
+			if (target?.existingId) document.getElementById(`domain-${target.existingId}`)?.scrollIntoView({ block: 'center' });
+		});
 	});
 
 	/** `delete:<id>` while that post runs. */
@@ -176,7 +196,7 @@
 			{t('dom_about')}
 		</Card.Description>
 		<Card.Action>
-			<FormDialog id="add-domain" label={t('dom_add')} title={t('dom_add_title')} description={t('dom_add_about')} failed={addMessage != null}>
+			<FormDialog bind:open={addOpen} onCloseComplete={() => (addName = '')} id="add-domain" label={t('dom_add')} title={t('dom_add_title')} description={t('dom_add_about')} failed={addMessage != null}>
 				{#snippet children(settle, cancel)}
 					<form
 						method="POST"
@@ -193,7 +213,7 @@
 						{/if}
 						<Label class="grid gap-1.5" for="add-domain-name">
 							{t('dom_domain')}
-							<Input id="add-domain-name" name="name" required maxlength={253} autocomplete="off" spellcheck="false" placeholder="example.com" />
+							<Input id="add-domain-name" name="name" value={addName} required maxlength={253} autocomplete="off" spellcheck="false" placeholder="example.com" />
 						</Label>
 						<div class="flex flex-wrap gap-2">
 							<Button type="submit">{t('dom_add')}</Button>

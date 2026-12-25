@@ -116,6 +116,18 @@ func orgDomainsURL(api *apiclient.Client, orgID string) string {
 	return api.ConsoleURL("/orgs/" + orgID + "?tab=settings#domains")
 }
 
+// domainAddURL opens the org's Domains with the Add domain form holding this
+// hostname. The person can change it and taps Add; the link adds nothing.
+func domainAddURL(api *apiclient.Client, orgID, hostname string) string {
+	if !uuidPattern.MatchString(orgID) || len(hostname) > 253 || !routeHostPattern.MatchString(hostname) {
+		return ""
+	}
+	q := url.Values{}
+	q.Set("tab", "settings")
+	q.Set("domains.add", hostname)
+	return api.ConsoleURL("/orgs/" + orgID + "?" + q.Encode() + "#domains")
+}
+
 // domainAssignURL opens the org's Domains with that domain's Assign dialog
 // holding one more row: this project and pattern (api-v1 v1.52). The
 // person reviews it and taps Save; the link never assigns anything.

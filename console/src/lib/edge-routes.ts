@@ -295,6 +295,23 @@ export function assignLinkProblem(params: URLSearchParams, domains: ReadonlyArra
 	return { text: 'assign_link_bad_name', values: { name: domain.name, pattern } };
 }
 
+/**
+ * What an Add domain link (`domains.add`) asks for: the name to fill in, and the id of the domain when the org has it
+ * already (nothing to add: show that one). Null when there is no link or its name is not a domain name.
+ */
+export function addLinkTarget(params: URLSearchParams, domains: ReadonlyArray<{ id: string; name: string }>): { name: string; existingId: string | null } | null {
+	const name = cleanDomainName(params.get('domains.add') ?? '');
+	if (!name) return null;
+	return { name, existingId: domains.find((domain) => domain.name === name)?.id ?? null };
+}
+
+/** The same URL without the Add domain link key, so the link opens the form once. */
+export function withoutAddLink(url: URL): URL {
+	const next = new URL(url);
+	next.searchParams.delete('domains.add');
+	return next;
+}
+
 /** The same URL without the Assign link keys, so the link opens the dialog once. */
 export function withoutAssignLink(url: URL): URL {
 	const next = new URL(url);

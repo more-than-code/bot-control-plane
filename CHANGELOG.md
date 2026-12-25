@@ -14,6 +14,7 @@
 - Once a week Deploybot proves that a database's newest backup can be restored: it loads the backup into a temporary Postgres on the host, compares the row counts and never touches the real database. The bell tells you when that fails. MCP: `run_restore_test`.
 - You can restore a backup from the Databases tab, or approve a restore an agent asks for. You tick the services to stop, type the database's name and confirm with your passkey. Deploybot first makes a safety copy, replaces everything or nothing, and starts the services again. The safety copy undoes it. MCP: `list_database_backups` and `request_restore`.
 - Restoring Deploybot's own database stays a job by hand: `docs/database-recovery.md`. Migration 0056: migrate, then the API.
+- When an agent wants a public address on a domain you have not added yet, it gives you one link that opens the Add domain form with the name filled in. Once added, the same link takes you to that domain to verify it. MCP: `set_routes`.
 
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.
