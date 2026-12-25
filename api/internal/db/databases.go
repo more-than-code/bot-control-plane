@@ -275,16 +275,44 @@ func queueRunTx(ctx context.Context, tx pgx.Tx, run store.DatabaseRun) error {
 		return err
 	}
 	// The row lock keeps a removal out until the run is in.
-	if _, err := scanDatabase(tx.QueryRow(ctx, databaseSelect+`
+	db, err := scanDatabase(tx.QueryRow(ctx, databaseSelect+`
 WHERE d.id = $1::uuid AND `+liveDatabase+`
-FOR UPDATE OF d`, run.DatabaseID.String())); err != nil {
+FOR UPDATE OF d`, run.DatabaseID.String()))
+	if err != nil {
 		return err
+	}
+	if len(run.Held) > 0 {
+		if err := requireNotHeld(ctx, tx, db.ProjectID, run.Held); err != nil {
+			return err
+		}
 	}
 	return mapErr(exec(ctx, tx, `
 INSERT INTO app.database_runs (id, database_id, kind, trigger, state, host_id, created_at, requested_by, via, source_run_id, source_at, held, holding)
 VALUES ($1::uuid, $2::uuid, $3, $4, 'queued', $5::uuid, $6, $7::uuid, $8, $9::uuid, $10, $11, $12)`,
 		run.ID.String(), run.DatabaseID.String(), run.Kind, run.Trigger, run.HostID.String(), run.CreatedAt, optID(run.RequestedBy), run.Via,
 		optID(run.SourceRunID), run.SourceAt, held, run.Holding))
+}
+
+// requireNotHeld refuses services that another run holds. The lock lets one
+// transaction of the project at a time see and take them.
+func requireNotHeld(ctx context.Context, tx pgx.Tx, projectID uuid.UUID, held []store.HeldService) error {
+	if err := exec(ctx, tx, `SELECT pg_advisory_xact_lock(hashtextextended('database_held:' || $1::text, 0))`, projectID.String()); err != nil {
+		return mapErr(err)
+	}
+	ids := make([]string, len(held))
+	for i, h := range held {
+		ids[i] = h.EntryID.String()
+	}
+	var taken bool
+	err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM app.database_runs r, jsonb_array_elements(r.held) h WHERE r.holding AND h->>'entry_id' = ANY($1::text[]))`, ids).Scan(&taken)
+	if err != nil {
+		return mapErr(err)
+	}
+	if taken {
+		return store.ErrServiceHeld
+	}
+	return nil
 }
 
 func heldJSON(held []store.HeldService) ([]byte, error) {

@@ -264,6 +264,11 @@ func (m *Mem) queueRunLocked(run store.DatabaseRun) error {
 	if len(m.runsLocked(func(r store.DatabaseRun) bool { return r.DatabaseID == run.DatabaseID && runActive(r) })) > 0 {
 		return store.ErrConflict
 	}
+	for _, h := range run.Held {
+		if len(m.holdingLocked(h.EntryID)) > 0 {
+			return store.ErrServiceHeld
+		}
+	}
 	m.databases.runs[run.ID] = cloneRun(store.DatabaseRun{
 		ID: run.ID, DatabaseID: run.DatabaseID, Kind: run.Kind, Trigger: run.Trigger, State: store.RunQueued, HostID: run.HostID,
 		CreatedAt: run.CreatedAt, RequestedBy: run.RequestedBy, Via: run.Via,
@@ -377,12 +382,17 @@ func (m *Mem) ListHoldingRuns(context.Context) ([]store.DatabaseRun, error) {
 	return out, nil
 }
 
+// holdingLocked is the runs that hold a catalog entry.
+func (m *Mem) holdingLocked(entryID uuid.UUID) []store.DatabaseRun {
+	return m.runsLocked(func(r store.DatabaseRun) bool {
+		return r.Holding && slices.ContainsFunc(r.Held, func(h store.HeldService) bool { return h.EntryID == entryID })
+	})
+}
+
 func (m *Mem) EntryHeld(_ context.Context, entryID uuid.UUID) (store.DatabaseRun, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	got := m.runsLocked(func(r store.DatabaseRun) bool {
-		return r.Holding && slices.ContainsFunc(r.Held, func(h store.HeldService) bool { return h.EntryID == entryID })
-	})
+	got := m.holdingLocked(entryID)
 	if len(got) == 0 {
 		return store.DatabaseRun{}, store.ErrNotFound
 	}

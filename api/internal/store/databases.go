@@ -274,6 +274,9 @@ const DatabaseRequestTTL = 24 * time.Hour
 // MaxOpenRequests open database requests.
 var ErrTooManyDatabaseRequests = errors.New("too many open database requests; answer or wait for the ones you have")
 
+// ErrServiceHeld is a run that would stop a service which another run holds.
+var ErrServiceHeld = errors.New("another restore has already stopped one of these services")
+
 // DatabaseRequest is a proposal about the database Name: Settings to add or
 // change it, Restore to restore a backup into it.
 type DatabaseRequest struct {
@@ -327,7 +330,8 @@ type DatabaseStore interface {
 	SetNextRun(ctx context.Context, id uuid.UUID, next time.Time) error
 
 	// QueueRun adds a waiting run. A database that has a waiting or running
-	// one is ErrConflict, a removed one ErrNotFound.
+	// one is ErrConflict, a removed one ErrNotFound. A service in run.Held
+	// that another run holds is ErrServiceHeld.
 	QueueRun(ctx context.Context, run DatabaseRun) error
 	// GetRun is one run, or ErrNotFound.
 	GetRun(ctx context.Context, id uuid.UUID) (DatabaseRun, error)

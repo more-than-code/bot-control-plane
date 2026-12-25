@@ -17,10 +17,11 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { backupText, runGoing } from '$lib/database-shape';
+	import { formatAgo } from '$lib/format';
 	import { applyAction, enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
-	import { canRestore, RESTORE_REQUEST_TEXT } from '$lib/restore-request';
+	import { canRestore, fromItself, fromProject, RESTORE_REQUEST_TEXT } from '$lib/restore-request';
 
 	let { data, form } = $props();
 
@@ -34,7 +35,7 @@
 	// A safety copy put back in its own database also removes the schemas that its restore had added.
 	const removes = $derived.by(() => {
 		const backup = request?.backup;
-		if (!request || backup?.kind !== 'restore' || request.from_project !== request.project_name || request.from_database !== request.name) return '';
+		if (!request || backup?.kind !== 'restore' || !fromItself(request)) return '';
 		const names = backup.other_schemas.join(t('common_list_separator'));
 		const more = backup.other_schema_total - backup.other_schemas.length;
 		if (more > 0) return t('restore_removes_more', { names, count: more });
@@ -125,10 +126,10 @@
 			{#if request.backup}
 				<dt class="text-muted-foreground">{t('restore_backup')}</dt>
 				<dd class="wrap-anywhere">
-					<LocalTime iso={request.backup.created_at} />
+					<LocalTime iso={request.backup.created_at} /> <span class="font-medium">· {formatAgo(request.backup.created_at)}</span>
 					<span class="text-muted-foreground block">{backupText(request.backup)}</span>
-					{#if request.from_project !== request.project_name || request.from_database !== request.name}
-						<span class="block font-medium">{t('restore_from', { name: request.from_database, project: request.from_project })}</span>
+					{#if !fromItself(request)}
+						<span class="block font-medium">{t('restore_from', { name: request.from_database, project: fromProject(request) })}</span>
 					{/if}
 				</dd>
 			{/if}

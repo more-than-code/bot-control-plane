@@ -491,7 +491,7 @@ describe('the database request page', () => {
 describe('the restore page', () => {
 	const page = (over: Record<string, unknown> = {}) => ({
 		request_id: ID, kind: 'restore', state: 'pending', project_id: PROJECT.id, name: 'shop', restore: { run_id: RUN, services: ['web'], run: null }, created_at: AT, expires_at: '2026-12-26T10:00:00Z', done_at: null,
-		project_name: 'Lab', org_name: 'Home Lab', host_name: 'us1', reason: '', target: SETTINGS, backup: run(), from_project: 'Lab', from_database: 'shop',
+		project_name: 'Lab', org_name: 'Home Lab', host_name: 'us1', reason: '', target: SETTINGS, backup: run(), from_project_id: PROJECT.id, from_slug: 'lab', from_project: 'Lab', from_database: 'shop',
 		service_choices: [
 			{ name: 'web', host_name: 'us1', uses: true, suggested: true },
 			{ name: 'web', host_name: 'pi4', uses: true, suggested: true },
@@ -518,7 +518,7 @@ describe('the restore page', () => {
 	});
 
 	test('it fails closed on anything unexpected', () => {
-		for (const over of [{ kind: 'setup' }, { state: 'x' }, { target: {} }, { backup: {} }, { restore: null }, { restore: { run: {} } }, { service_choices: [{ name: 'web' }] }, { needs_passkey: false }, { missing: null }]) {
+		for (const over of [{ kind: 'setup' }, { state: 'x' }, { target: {} }, { backup: {} }, { restore: null }, { restore: { run: {} } }, { service_choices: [{ name: 'web' }] }, { needs_passkey: false }, { missing: null }, { from_project_id: null }, { from_slug: undefined }]) {
 			assert.equal(parseRestoreRequest(page(over)), null, JSON.stringify(over));
 		}
 	});
@@ -528,6 +528,7 @@ describe('the restore page', () => {
 		const said = text(body);
 		assert.match(said, /^Restore shop in Lab This replaces the data in a database with a backup\. Only you can approve it\./);
 		assert.match(said, /Who it affects Database shop in Lab\. Its data is replaced/);
+		assert.match(said, /· \d+ (min|h|d) ago|· just now/);
 		assert.match(said, /3 tables, 42 rows Replaces shop · us1 · app-secrets\.DATABASE_URL/);
 		assert.match(said, /shop loses everything written to it after this backup was made:/);
 		assert.match(said, /web · us1, pi4 · uses the env set with the connection URL cache · us1 Type shop to confirm/);
@@ -538,17 +539,20 @@ describe('the restore page', () => {
 	});
 
 	test('a backup of another database says so; an undo names the schemas it removes, only in its own database', () => {
-		assert.match(text(html({ from_project: 'Other', from_database: 'old' })), /From old in Other/);
+		const other = '0a1b2c3d-0000-4000-8000-00000000000f';
+		assert.match(text(html({ from_project_id: other, from_slug: 'other', from_project: 'Other', from_database: 'old' })), /From old in Other/);
+		assert.match(text(html({ from_project_id: other, from_slug: 'lab-2' })), /From shop in Lab \(lab-2\)/);
 		const safety = run({ kind: 'restore', other_schemas: ['audit'], other_schema_total: 1 });
 		assert.match(text(html({ backup: safety })), /Safety copy, 5 kB .* Also removes these schemas with all their tables, .*: audit/);
 		assert.equal(text(html({ backup: safety, from_database: 'old' })).includes('Also removes'), false);
+		assert.equal(text(html({ backup: safety, from_project_id: other, from_slug: 'lab-2' })).includes('Also removes'), false);
 		assert.match(text(html({ backup: { ...safety, other_schema_total: 12 } })), /that restore: audit and 11 more/);
 	});
 
 	test('what is missing keeps Restore away, and Decline stays', () => {
 		for (const [over, sentence] of [
 			[{ target: null, service_choices: [] }, /shop is no longer in the list/],
-			[{ backup: null, from_project: '', from_database: '' }, /no longer stored/],
+			[{ backup: null, from_project_id: null, from_slug: '', from_project: '', from_database: '' }, /no longer stored/],
 			[{ missing: [{ code: 'storage', msg: 'the organization has no backup storage' }] }, /cannot start until this is fixed\..* the organization has no backup storage/]
 		] as const) {
 			const body = html(over);

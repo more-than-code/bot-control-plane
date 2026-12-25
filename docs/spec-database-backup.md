@@ -134,7 +134,7 @@ Defect Drainer's hand-built version of this test ran on us1 within a 160 MB limi
 
 The write lock means that no row can slip in between the safety backup and the replacement, even from a program nobody ticked.
 
-If the host is lost at the moment of the commit, the result is unknown. The run then says so, and the services stay stopped until a check of the database has shown which data it holds. Deploybot never repeats step 6 by itself. The check compares the schemas' object ids with the ones in the safety backup's manifest, which is stored before anything is replaced; a commit changes every one of them, and if that manifest is not there, nothing was replaced.
+If the host is lost at the moment of the commit, the result is unknown. The run then says so, and the services stay stopped until a check of the database has shown which data it holds. Deploybot never repeats step 6 by itself. The check compares the schemas' object ids with the ones in the safety backup's manifest, which is stored before anything is replaced; a commit changes every one of them, and if that manifest is not there, nothing was replaced. If the database, its host or its secret is changed or removed before that check, the run ends as "not known" instead, because the check might look at another database. Its safety backup is kept 30 days like any other.
 
 ## Moving
 
