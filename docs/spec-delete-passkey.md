@@ -50,7 +50,9 @@ It reuses `PasskeyStep` and `PasskeyNote`. `ConfirmAction` gets one optional pro
 
 ## What this does not stop
 
-A stolen session of a person who has **no** passkey can add a first one and then pass the check. That limit is not new: it applies to every passkey step since v1.81, and the bell tells the person when a passkey is added. Having a passkey on the account closes it.
+A stolen session of a person who has **no** passkey can add a first one and then pass the check. That limit is not new: it applies to every passkey step since v1.81, and the bell tells the person when a passkey is added. Having a passkey on the account closes this one.
+
+A stolen session can also add a member and hand over ownership of the project or organization, which asks for no passkey; the new owner then deletes with their own. Found in the review of PR 252 and filed as DD `DEF-20261226-handing-over-ownership-gets-around-the-p-58iv`, which waits for Joe.
 
 Revoking a host still needs no passkey. It stops backups on that host, but the stored copies stay.
 
