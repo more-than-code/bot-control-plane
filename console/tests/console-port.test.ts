@@ -82,10 +82,23 @@ describe('ported loads', () => {
 		installFetch(() => envelope({ items: [PROJECT], next_cursor: null }));
 		const data = pageData(await runPageLoad(projectsLoad, { url: 'http://console.example/projects', orgs: [ORG] }));
 		assert.equal(data.projects[0]?.id, PROJECT.id);
-		assert.deepEqual(data.orgs, [{ id: ORG.id, name: ORG.name }]);
+		assert.deepEqual(data.projectOrgs, [{ id: ORG.id, name: ORG.name }]);
 		assert.equal(data.orgNames[ORG.id], ORG.name);
 		assert.equal(data.askOrgAdmin, false);
 		assert.equal(data.message, null);
+	});
+
+	test('New project on /projects reaches the API: page data keeps the orgs with their roles (DD 5gvg)', async () => {
+		const calls = installFetch((call) => envelope(call.method === 'POST' ? PROJECT : { items: [], next_cursor: null }));
+		const data = pageData(await runPageLoad(projectsLoad, { url: 'http://console.example/projects', orgs: [ORG] }));
+		// As in the browser: page.data is the layout's data with the page's on top.
+		const run = findClientAction(new URL('http://console.example/projects?/create'), { orgs: [ORG], ...data });
+		assert.ok(run);
+		const form = new FormData();
+		form.set('org_id', ORG.id);
+		form.set('name', 'Lab');
+		assert.deepEqual(await run(form), { type: 'redirect', status: 303, location: `/projects/${PROJECT.id}` });
+		assert.equal(calls.at(-1)?.url.pathname, `/v1/orgs/${ORG.id}/projects`);
 	});
 });
 

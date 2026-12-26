@@ -40,6 +40,7 @@ type Server struct {
 	Hub           *agentws.Hub
 	Audit         audit.Writer
 	AgentWSURL    string
+	MCPURL        string // the address MCP clients connect to; empty without an MCP server
 	ConsoleOrigin string
 	TrustedProxy  string
 	Log           *slog.Logger

@@ -22,6 +22,8 @@ export type ShellData = {
 	whatsNew: { version: string | null } | null;
 	/** The enrol server URL from `/v1/me` (api-v1 v1.71), checked by `acceptedServerUrl`; null when absent. */
 	agentServerUrl?: string | null;
+	/** The MCP address from `/v1/me` (api-v1 v1.108), checked by `acceptedMcpUrl`; null when the server has none. */
+	mcpUrl?: string | null;
 	/** The switch for emails about host problems (api-v1 v1.95). */
 	problemEmails?: ProblemEmails | null;
 	/** The language of the emails to this person (api-v1 v1.106); null while none is saved. */
@@ -45,7 +47,7 @@ export function isPublicPage(pathname: string): boolean {
 export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {
 	await startLanguage();
 	const timeZone = parseTimeZone(readCookie(TIME_ZONE_COOKIE)) ?? systemTimeZone();
-	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null, problemEmails: null };
+	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null, mcpUrl: null, problemEmails: null };
 	const path = untrack(() => url.pathname);
 	const pageUrl = untrack(() => new URL(url.href));
 	let me: ReturnType<typeof parseMe>;
@@ -77,5 +79,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		created_at: project.created_at
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner };
 };
