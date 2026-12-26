@@ -30,6 +30,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/auth/google/callback",
 		"POST /v1/auth/signout",
 		"GET /v1/me",
+		"GET /v1/users",
 		"GET /v1/oauth/requests/{id}",
 		"POST /v1/oauth/requests/{id}/approve",
 		"POST /v1/oauth/requests/{id}/deny",
