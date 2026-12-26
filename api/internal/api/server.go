@@ -425,6 +425,12 @@ func contractRoutes() []route {
 		{"GET /v1/removal-requests/{request_id}/page", false, (*Server).handleRemovalRequestPage, delegatedDenyRead},
 		{"POST /v1/removal-requests/{request_id}/approve", false, (*Server).handleRemovalRequestApprove, delegatedDeny},
 		{"POST /v1/removal-requests/{request_id}/decline", false, (*Server).handleRemovalRequestDecline, delegatedDeny},
+		// api-v1 v1.104: agents ask to approve the machines they prepared.
+		{"POST /v1/orgs/{id}/host-approval-requests", false, (*Server).handleHostApprovalCreate, delegatedHandler},
+		{"GET /v1/host-approval-requests/{request_id}", false, (*Server).handleHostApprovalGet, delegatedAllow},
+		{"GET /v1/host-approval-requests/{request_id}/page", false, (*Server).handleHostApprovalPage, delegatedDenyRead},
+		{"POST /v1/host-approval-requests/{request_id}/approve", false, (*Server).handleHostApprovalApprove, delegatedDeny},
+		{"POST /v1/host-approval-requests/{request_id}/decline", false, (*Server).handleHostApprovalDecline, delegatedDeny},
 		// api-v1 v1.29 image access, readiness and the host-policy snippet: console or delegated.
 		{"GET /v1/projects/{id}/image-access", false, (*Server).handleImageAccess, delegatedAllow},
 		{"GET /v1/projects/{id}/catalog/{name}/readiness", false, (*Server).handleReadiness, delegatedAllow},

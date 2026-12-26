@@ -108,12 +108,14 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/projects/{id}/file-requests":                    whyProposal,
 	"POST /v1/orgs/{id}/setup-requests":                       whyProposal,
 	"POST /v1/orgs/{id}/removal-requests":                     whyProposal,
+	"POST /v1/orgs/{id}/host-approval-requests":               whyProposal,
 	"POST /v1/value-requests/{request_id}/decline":            whyDecline,
 	"POST /v1/copy-requests/{request_id}/decline":             whyDecline,
 	"POST /v1/database-requests/{request_id}/decline":         whyDecline,
 	"POST /v1/registry-connect-requests/{request_id}/decline": whyDecline,
 	"POST /v1/setup-requests/{request_id}/decline":            whyDecline,
 	"POST /v1/removal-requests/{request_id}/decline":          whyDecline,
+	"POST /v1/host-approval-requests/{request_id}/decline":    whyDecline,
 	"POST /v1/file-requests/{request_id}/decline":             whyDecline,
 	"POST /v1/copy-requests/{request_id}/approve":             whyOwnCheck,
 	"PUT /v1/orgs/{id}/backup-storage":                        whyOwnCheck,
@@ -164,6 +166,7 @@ type guardWorld struct {
 	value, file, database       string
 	setup, removal              string
 	enroll, github              string
+	approval                    string
 	read                        int // emails already returned by sent
 }
 
@@ -250,6 +253,16 @@ func newGuardWorld(t *testing.T) *guardWorld {
 	g.enroll = "BCDF-GHJK"
 	_, _, err = w.mem.OpenEnrollRequest(ctx, store.EnrollRequest{ID: uuid.New(), Hash: hash, UserCode: g.enroll, Hostname: "pi0",
 		OS: "linux", Arch: "arm64", AgentVersion: "0.2.22", RemoteAddr: "192.0.2.1", CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)})
+	must(err)
+	_, hash, _ = secret.NewToken()
+	waiting, _, err := w.mem.OpenEnrollRequest(ctx, store.EnrollRequest{ID: uuid.New(), Hash: hash, UserCode: "CDFG-HJKL", Hostname: "pi1",
+		OS: "linux", Arch: "arm64", AgentVersion: "0.2.22", RemoteAddr: "192.0.2.2", CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)})
+	must(err)
+	g.approval, hash, _ = secret.NewToken()
+	_, err = w.mem.CreateHostApproval(ctx, hash, store.HostApprovalRequest{
+		RequestMeta: store.RequestMeta{UserID: g.owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
+		OrgID:       org, Items: []store.HostApprovalItem{{Code: waiting.UserCode, EnrollID: waiting.ID, State: store.HostApprovalWaiting}},
+	})
 	must(err)
 	g.github, _, err = w.srv.GitHubStates.Put(g.owner.ID, pid, w.now)
 	must(err)
@@ -340,7 +353,7 @@ func (g *guardWorld) fill(s string) string {
 		"{other}", g.other.ID.String(), "{svc}", g.sc.svc.ID.String(), "{join}", g.sc.join.ID.String(),
 		"{admin}", g.admin.ID.String(), "{viewer}", g.viewer.ID.String(), "{spare}", g.sc.spare.ID.String(), "{domain}", g.domain.String(),
 		"{invite}", g.invite.String(), "{inviteToken}", g.inviteToken, "{value}", g.value, "{file}", g.file, "{database}", g.database,
-		"{setup}", g.setup, "{removal}", g.removal, "{enroll}", g.enroll, "{github}", g.github,
+		"{setup}", g.setup, "{removal}", g.removal, "{enroll}", g.enroll, "{github}", g.github, "{approval}", g.approval,
 	).Replace(s)
 }
 
@@ -419,6 +432,8 @@ var guardCases = []guardCase{
 	{pattern: "POST /v1/setup-requests/{request_id}/approve", path: "/v1/setup-requests/{setup}/approve", body: `{"steps":["host_access"]}`, open: 200},
 	{pattern: "POST /v1/enroll-requests/{user_code}/approve", path: "/v1/enroll-requests/{enroll}/approve",
 		body: `{"org_id":"{org}","grant":{"project_id":"{project}","level":"deploy"}}`, open: 200},
+	{pattern: "POST /v1/host-approval-requests/{request_id}/approve", path: "/v1/host-approval-requests/{approval}/approve",
+		body: `{"codes":["CDFG-HJKL"],"grant":{"project_id":"{project}","level":"deploy"}}`, open: 200},
 	// The organization around it.
 	{pattern: "POST /v1/orgs/{id}/members", path: "{O}/members", body: `{"email":"e@ex.com","role":"member"}`, open: 201},
 	{pattern: "PATCH /v1/orgs/{id}/members/{user_id}", path: "{O}/members/{admin}", body: `{"role":"admin"}`, open: 200},

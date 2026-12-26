@@ -95,6 +95,8 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/setup-requests/{request_id}/decline",
 	"POST /v1/removal-requests/{request_id}/approve",
 	"POST /v1/removal-requests/{request_id}/decline",
+	"POST /v1/host-approval-requests/{request_id}/approve",
+	"POST /v1/host-approval-requests/{request_id}/decline",
 	"POST /v1/copy-requests/{request_id}/approve",
 	"POST /v1/copy-requests/{request_id}/decline",
 	"PUT /v1/orgs/{id}/backup-storage",
@@ -217,6 +219,27 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return fmt.Sprintf("%s %s %v %v", r.State, r.Items[0].State, h.RevokedAt, h.ArchivedAt)
+	}
+	// api-v1 v1.104: a pending host approval request for the machine above.
+	approvalID, approvalHash, _ := secret.NewToken()
+	waiting, err := w.mem.EnrollRequestByCode(ctx, enrollCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.mem.CreateHostApproval(ctx, approvalHash, store.HostApprovalRequest{
+		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now},
+		OrgID:       sc.project.OrgID,
+		Items:       []store.HostApprovalItem{{Code: enrollCode, EnrollID: waiting.ID, State: store.HostApprovalWaiting}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	approvalSnap := func(t *testing.T) string {
+		t.Helper()
+		r, err := w.mem.GetHostApproval(ctx, approvalHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.State + " " + enrollSnap(t)
 	}
 	passkeySnap := func(t *testing.T) string {
 		t.Helper()
@@ -479,6 +502,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/removal-requests/{request_id}/approve", http.MethodPost, "/v1/removal-requests/" + removalID + "/approve",
 			`{"items":["` + host + `"]}`, removalSnap},
 		{"POST /v1/removal-requests/{request_id}/decline", http.MethodPost, "/v1/removal-requests/" + removalID + "/decline", "", removalSnap},
+		{"POST /v1/host-approval-requests/{request_id}/approve", http.MethodPost, "/v1/host-approval-requests/" + approvalID + "/approve",
+			`{"codes":["` + enrollCode + `"]}`, approvalSnap},
+		{"POST /v1/host-approval-requests/{request_id}/decline", http.MethodPost, "/v1/host-approval-requests/" + approvalID + "/decline", "", approvalSnap},
 		{"POST /v1/copy-requests/{request_id}/approve", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/approve",
 			`{"keys":["A"]}`, func(t *testing.T) string { return envSnap(t, w, sc.project.ID, "svc") }},
 		{"POST /v1/copy-requests/{request_id}/decline", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/decline",

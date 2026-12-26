@@ -541,6 +541,7 @@ type Store interface {
 	SetupRequestStore
 	RemovalRequestStore
 	ProtectionStore
+	HostApprovalStore
 	CopyRequestStore
 	DatabaseStore
 	EdgeStore

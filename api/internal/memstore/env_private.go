@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -310,6 +311,26 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		out = append(out, store.OpenRequest{
 			Type: store.RequestTypeRemoval, Hash: hash, ProjectName: org.Name,
 			Subject: strings.Join(names, ", "), CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt,
+		})
+	}
+	for key, r := range m.hostApprovals {
+		org, live := m.liveOrgLocked(r.OrgID)
+		if !live || r.UserID != userID || r.StateAt(at) != store.RequestPending {
+			continue
+		}
+		hash, err := hex.DecodeString(key)
+		if err != nil {
+			continue
+		}
+		waiting := 0
+		for _, item := range r.Items {
+			if item.State == store.HostApprovalWaiting {
+				waiting++
+			}
+		}
+		out = append(out, store.OpenRequest{
+			Type: store.RequestTypeHostApproval, Hash: hash, ProjectName: org.Name,
+			Subject: strconv.Itoa(waiting), CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {

@@ -6,7 +6,8 @@
 - An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes. MCP: `request_unlock`.
 - Adding or removing a passkey now asks for a passkey you already have, each time, and so does changing a sign-in method. You get an email about it.
 - If you can change a protected project and lost every passkey, replacing them takes 7 days instead of one. The owner's way around on the server's host: `api/README.md`, "Protected projects".
-- Migration 0063: migrate, then the API. An older API does not know the protection, so rolling back removes it.
+- Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
+- Migrations 0063 and 0064: migrate, then the API. An older API does not know the protection, so rolling back removes it.
 
 ## v0.2.63 — 2026-12-27
 - Sign in with GitHub, or add it to your account. The new page Sign-in methods in the account menu adds or removes a way in and changes your password. The bell tells you. Deploybot asks GitHub only for your email address.
