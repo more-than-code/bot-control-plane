@@ -2,6 +2,8 @@
 
 ## Unreleased
 - The top of the console no longer names an organization you didn't pick. The Projects page now says All organizations. Pick one there to see only its projects and create in it.
+- New project on the Projects page works again. It always answered "Choose an organization".
+- New to Deploybot? Until you have a project, the Projects page shows the first steps, how to connect your AI agent, and tips on joining a team, emails and passkeys. Connected apps now shows how to connect an agent too.
 - A setup link now shows at a glance what approving does, how serious it is and what it makes possible. Its title follows your ticks. Many like steps are one line.
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
 - A project can be marked Protected: from then on nobody changes it, its hosts or who is in its organization without a passkey. An owner turns it on in its Settings.

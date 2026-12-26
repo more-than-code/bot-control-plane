@@ -179,6 +179,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		Hub:           hub,
 		Audit:         aud,
 		AgentWSURL:    cfg.AgentWSURL,
+		MCPURL:        cfg.MCPResource,
 		ConsoleOrigin: cfg.ConsoleOrigin,
 		TrustedProxy:  cfg.TrustedProxy,
 		Log:           log,
