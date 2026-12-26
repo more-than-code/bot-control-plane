@@ -237,12 +237,14 @@ For Joe's own server: way 2 today needs his laptop or the Ops session, which the
 
 A page in the site's Docs (repository deploybot-site), "Security layers and getting back in", for anyone who runs Deploybot, with nothing about Joe's own server:
 
-1. **The layers and how they fit together**, one table: the sign-in (Google, GitHub, email); the passkey steps; a protected project; the agent's unlock; the host's own policy file, which only root on the host changes; and the server itself. For each: what it stops, and what gets past it. The point of the page is that each layer covers the one before it: a stolen sign-in stops at the passkey, a stolen session stops at the protected project, a misled agent stops at the unlock, and the host is the last word.
+1. **Defense in depth: the layers and how they fit together.** The page uses that term (Joe, 2026-12-26: "keep that wording … defense in depth design in the document") and says it in plain words first: several locks behind each other, so that when one fails the next still stands, and each lock has a known way back in for its owner. Then one table: the sign-in (Google, GitHub, email); the passkey steps; a protected project; the agent's unlock; the host's own policy file, which only root on the host changes; and the server itself. For each: what it stops, and what gets past it. The point of the page is that each layer covers the one before it: a stolen sign-in stops at the passkey, a stolen session stops at the protected project, a misled agent stops at the unlock, and the host is the last word.
 2. **Turning protection on**, with the checklist: a second passkey, who else can change the project, what gets revoked.
 3. **Getting back in**: the three ways above, step by step, with the command, how the warning looks and how to cancel.
 4. **Protecting the ways around**: the three points above.
 
-It is written in the site's languages. It goes live only when protected projects are released, and with Joe's yes to publish, because every claim on the site must match the latest release. It is its own pull request into the site's `main`, paired with the code pull requests here. `api/README.md` keeps the short operator version and links to it.
+**The landing page** (Joe, same message: "somehow to promulgate to the landing page") gets one short line on the benefit, in a visitor's words and without the mechanism, that links to the Docs page. A draft: "Built with defense in depth: a stolen login or a misled AI agent can't change what runs your product." The line is added to a section that exists; if it needs a new section or a new place in the ranking of deploybot-site `docs/site.md`, that is Joe's yes, as that file says. The wording is settled in the site pull request against the claims ledger, by the site's own rules.
+
+Both are written in the site's languages. They go live only when protected projects are released, after a preview and with Joe's yes to publish, because every claim on the site must match the latest release. It is its own pull request into the site's `main`, paired with the code pull requests here. `api/README.md` keeps the short operator version and links to it.
 
 ## What this does not stop
 
@@ -279,7 +281,7 @@ It is written in the site's languages. It goes live only when protected projects
 
 ## Build, release and rollback
 
-Three pull requests: the API, store, migration, the `unprotect` mode and MCP tools; then the console; and the Docs page in deploybot-site, published at the release. Both come after the Server settings page's API (v1.102), which brings the single-use prompt. The switch is off for every project until someone turns it on, so the release needs no order and changes nothing by itself. After it, Joe turns it on for the Deploybot project; the release after that is the first to use an unlock.
+Three pull requests: the API, store, migration, the `unprotect` mode and MCP tools; then the console; and the Docs page and the landing page line in deploybot-site, published at the release. Both come after the Server settings page's API (v1.102), which brings the single-use prompt. The switch is off for every project until someone turns it on, so the release needs no order and changes nothing by itself. After it, Joe turns it on for the Deploybot project; the release after that is the first to use an unlock.
 
 Rolling the server back to an earlier version removes the check: the older API does not know the flag. The down file drops the column and the table. Rolling back is itself a change to the protected project, so it needs the passkey or an unlock.
 
