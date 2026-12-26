@@ -7,6 +7,7 @@
 - An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes. MCP: `request_unlock`.
 - Adding or removing a passkey now asks for a passkey you already have, each time, and so does changing a sign-in method. You get an email about it.
 - If you can change a protected project and lost every passkey, replacing them takes 7 days instead of one. The owner's way around on the server's host: `api/README.md`, "Protected projects".
+- Making someone the owner or an admin of a project or organization now asks for your passkey first, also when you invite them with a link. Adding a viewer or a member asks nothing. An admin invite link you made earlier still works until it expires or you revoke it.
 - Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 - Removing a passkey, cancelling the removal of all of them and Sign out everywhere no longer show an error after they worked.
