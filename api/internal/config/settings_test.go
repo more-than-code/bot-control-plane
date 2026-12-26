@@ -144,3 +144,41 @@ func TestSettingsStates(t *testing.T) {
 		}
 	}
 }
+
+// A user name and password written into an address never reach the page.
+func TestSettingsHideAddressUser(t *testing.T) {
+	for in, want := range map[string]string{
+		"wss://user:qzx@a.example/ws":                  "wss://***@a.example/ws",
+		"https://qzx@a.example":                        "https://***@a.example",
+		"https://user:q@z/x?q#z x@a.example:8443/path": "https://***@a.example:8443/path",
+		"user:qzx@a.example:80":                        "***@a.example:80",
+		"https://a.example:8443/x?y=1":                 "https://a.example:8443/x?y=1",
+		"[::1]:8090":                                   "[::1]:8090",
+	} {
+		if got := hideUser(in); got != want {
+			t.Errorf("hideUser(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	// Every shown text setting, so a new one is covered too.
+	const address = "https://user:qzx@a.example"
+	cfg := emptyConfig(t)
+	v := reflect.ValueOf(&cfg).Elem()
+	for _, name := range shownFields {
+		switch f := v.FieldByName(name).Addr().Interface().(type) {
+		case *string:
+			*f = address
+		case *[]string:
+			*f = []string{"https://b.example", "https://user:qzx,qzx@a.example"}
+		}
+	}
+	cfg.MailFrom, cfg.MailReplyTo = "Deploybot <no-reply@example.com>", "help@example.com"
+	for _, s := range cfg.Settings() {
+		if strings.Contains(s.Value, "qzx") {
+			t.Errorf("%s shows %q", s.Name, s.Value)
+		}
+		if s.Name == "BOT_API_MAIL_FROM" && s.Value != cfg.MailFrom || s.Name == "BOT_API_MAIL_REPLY_TO" && s.Value != cfg.MailReplyTo {
+			t.Errorf("%s shows %q", s.Name, s.Value)
+		}
+	}
+}
