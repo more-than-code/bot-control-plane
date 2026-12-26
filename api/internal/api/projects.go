@@ -63,6 +63,9 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, p princip
 		writeCode(w, "bad_request", msgReservedProject)
 		return
 	}
+	if !s.agentCreateAllowed(w, r, p, projectAgentRule) {
+		return
+	}
 	project, err := s.Store.CreateProject(r.Context(), orgID, p.User.ID, name, store.Slug(name), s.now())
 	if err != nil {
 		s.fail(w, err)
