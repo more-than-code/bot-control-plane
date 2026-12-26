@@ -3,19 +3,22 @@
 	import { tick } from 'svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
-	import { t } from '$lib/i18n';
+	import { t, textParts } from '$lib/i18n';
 	import { outcomeText } from '$lib/deploy-log';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import {
+		actingSteps,
+		approveLabel,
 		domainFact,
 		groupSentence,
 		isOpenStep,
@@ -24,6 +27,7 @@
 		projectsToBe,
 		rowFacts,
 		rowSentence,
+		settledSteps,
 		SETUP_TEXT,
 		setupTitle,
 		stepFacts,
@@ -35,6 +39,9 @@
 		wideWarning,
 		type SetupStep
 	} from '$lib/setup-request';
+	import { setupEffects, setupImpact } from '$lib/approval-effects';
+	import { setupAfter } from '$lib/setup-after';
+	import { setupStory, type SetupStatus } from '$lib/setup-story';
 	import { setupWho } from '$lib/approval-who';
 
 	let { data, form } = $props();
@@ -60,7 +67,21 @@
 
 	// A step that needs a project waits for it: with no project yet and its Create unticked, it cannot run.
 	const waits = (step: SetupStep) => request != null && waitsForProject(step, request, ticked);
-	const posted = $derived((request?.steps ?? []).filter((step) => (ticked[step.id] === true && !waits(step)) || needsRoot(step)).map((step) => step.id));
+	// The title, the level, the rows and the button all follow these steps (docs/spec-approval-effects.md, A1).
+	const acting = $derived(request ? actingSteps(request, ticked) : []);
+	const posted = $derived((request?.steps ?? []).filter((step) => acting.includes(step) || needsRoot(step)).map((step) => step.id));
+	const title = $derived(request ? setupTitle(open ? acting : settledSteps(request), request) : t('setup_title'));
+	const impact = $derived(open && request ? setupImpact(request, ticked) : null);
+	const effects = $derived(impact && request ? setupEffects(request, ticked) : null);
+	const after = $derived(open && request && data.after ? setupAfter(request, ticked, data.after, data.projects) : null);
+	// It stays after the answer, in its new state. An answer the API refused says nothing about where the request stands.
+	const status = $derived<SetupStatus | null>(
+		declined ? 'declined' : open ? 'pending' : data.view === 'approved' || data.view === 'declined' || data.view === 'expired' ? data.view : null
+	);
+	const story = $derived(status && request ? setupStory(request, ticked, status, data.after) : null);
+	// One change that only touches Deploybot is all in the title and the rows. Lines for a host are always listed.
+	const listed = $derived(!open || (request != null && (request.steps.length > 1 || acting.length === 0 || request.steps[0].step === 'host_policy')));
+	const boxes = $derived((request?.steps ?? []).filter((step) => isOpenStep(step) && !needsRoot(step)).length > 1);
 	const existing = $derived((request?.projects ?? []).filter((project) => project.project_id != null));
 
 	/** The steps a group's own checkbox ticks: the open ones that can run now. */
@@ -102,15 +123,20 @@
 </script>
 
 <svelte:head>
-	<title>{t('setup_title')} · Deploybot</title>
+	<title>{title} · Deploybot</title>
 </svelte:head>
+
+{#snippet tag(step: SetupStep)}
+	<Badge variant="outline" class="ms-1 align-middle font-normal">{t(step.step === 'host_policy' ? 'setup_tag_host' : 'setup_tag_deploybot')}</Badge>
+{/snippet}
 
 {#snippet stepRow(step: SetupStep, sentence: string, facts: string[])}
 	{@const result = stepResult(step)}
 	{@const root = needsRoot(step)}
 	<!-- A row under a group's heading is lighter than the heading. -->
-	{@const weight = several && step.step !== 'host_policy' ? 'font-normal' : 'font-medium'}
-	{#if open && isOpenStep(step) && !root}
+	{@const inGroup = several && step.step !== 'host_policy'}
+	{@const weight = inGroup ? 'font-normal' : 'font-medium'}
+	{#if open && boxes && isOpenStep(step) && !root}
 		<!-- The whole label row is the tap target: at least 44 px tall on a phone. -->
 		<Label class="flex min-h-11 items-center gap-2 {weight}">
 			<Checkbox
@@ -122,10 +148,10 @@
 					changed = { ...changed, [step.id]: value === true };
 				}}
 			/>
-			<span class="min-w-0 leading-snug wrap-anywhere">{sentence}</span>
+			<span class="min-w-0 leading-snug wrap-anywhere">{sentence}{#if !inGroup}{@render tag(step)}{/if}</span>
 		</Label>
 	{:else}
-		<p class="{weight} wrap-anywhere">{sentence}</p>
+		<p class="{weight} wrap-anywhere">{sentence}{#if !inGroup}{@render tag(step)}{/if}</p>
 	{/if}
 	<div id={`setup-step-${step.id}-facts`} class="text-muted-foreground grid gap-1 break-words">
 		{#each facts as fact, index (index)}
@@ -160,8 +186,15 @@
 {/snippet}
 
 <PageBody>
-	<PageHeader title={request ? setupTitle(request) : t('setup_title')} subtitle={t('setup_about')} />
-	{#if open && request}<ApprovalWho who={setupWho(data, request)} />{/if}
+	<PageHeader {title} subtitle={t('setup_about')} />
+	{#if open && request}
+		<div class="grid gap-4">
+			{#if impact}<ApprovalLevel {impact} />{/if}
+			<ApprovalWho who={setupWho(data, request)} />
+			{#if impact}<ApprovalTouches {impact} />{/if}
+			{#if story}<ApprovalStory {story} status="pending" />{/if}
+		</div>
+	{/if}
 	<div id="setup-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -184,32 +217,25 @@
 		{/if}
 	</div>
 
+	{#if story && status && !open}<ApprovalStory class="mt-4" {story} {status} />{/if}
+
 	{#if request && showSteps}
-		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-			{#if !open}
-				<!-- While it waits, the three lines name it. -->
+		{#if !open}
+			<!-- While it waits, the three lines and the title name them. -->
+			<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
 				<dt class="text-muted-foreground">{t('common_organization')}</dt>
 				<dd class="break-words">{request.org_name}</dd>
-			{/if}
-			{#if request.host}
-				<dt class="text-muted-foreground">{t('catalog_host')}</dt>
-				<dd class="break-words">{request.host.name} · {outcomeText(request.host.status)}</dd>
-			{/if}
-			{#if open}
-				<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-				<dd><LocalTime iso={request.expires_at} /></dd>
-			{/if}
-		</dl>
-		{#if request.reason !== ''}
-			<section class="mt-4" aria-labelledby="setup-reason-label">
-				<h2 id="setup-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-				<!-- Plain text: Svelte escapes it, and it is never a link. -->
-				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-			</section>
+				{#if request.host}
+					<dt class="text-muted-foreground">{t('catalog_host')}</dt>
+					<dd class="break-words">{request.host.name} · {outcomeText(request.host.status)}</dd>
+				{/if}
+			</dl>
 		{/if}
+		{#if effects}<ApprovalEffects class="mt-6" title={t('appr_does')} {effects} />{/if}
 
-		{#if several}
-			<div class="mt-6 grid gap-6">
+		{#if listed}<h2 class="mt-6 text-sm font-medium">{t('setup_steps')}</h2>{/if}
+		{#if listed && several}
+			<div class="mt-3 grid gap-6">
 				{#each stepGroups(request.steps) as group (group.step)}
 					{@const steps = choosable(group.steps)}
 					{@const on = steps.filter((step) => ticked[step.id] === true).length}
@@ -223,10 +249,10 @@
 								{#if open && steps.length > 1}
 									<Label class="flex min-h-11 items-center gap-2 font-medium">
 										<Checkbox checked={on === steps.length} indeterminate={on > 0 && on < steps.length} onCheckedChange={(value) => tickAll(group.steps, value === true)} />
-										<span class="min-w-0 leading-snug wrap-anywhere">{groupSentence(group, request)}</span>
+										<span class="min-w-0 leading-snug wrap-anywhere">{groupSentence(group, request)}{@render tag(group.steps[0])}</span>
 									</Label>
 								{:else}
-									{groupSentence(group, request)}
+									{groupSentence(group, request)}{@render tag(group.steps[0])}
 								{/if}
 							</h2>
 							{#if group.step === 'domain'}
@@ -241,24 +267,51 @@
 					</section>
 				{/each}
 			</div>
-		{:else}
-			<ol class="mt-6 grid gap-4" aria-label={t('setup_steps')}>
+		{:else if listed}
+			<ol class="mt-3 grid gap-4" aria-label={t('setup_steps')}>
 				{#each request.steps as step (step.id)}
 					<li class="grid min-w-0 gap-1 border-b pb-4 text-sm">{@render stepRow(step, stepSentence(step, request), stepFacts(step, request))}</li>
 				{/each}
 			</ol>
 		{/if}
+
+		{#if after}
+			<section class="mt-6 text-sm" aria-labelledby="setup-after">
+				<h2 id="setup-after" class="font-medium wrap-anywhere">{after.title}</h2>
+				<dl class="mt-1 divide-y">
+					{#each after.rows as row (row.key)}
+						<div class="py-2 wrap-anywhere" data-after={row.key}>
+							<dt class="inline font-semibold">{row.label}</dt>
+							<dd class="inline">
+								{row.text ?? ''}
+								{#if row.code}
+									<ul class="my-1 grid gap-0.5 font-mono text-xs">
+										{#each row.code as line (line)}<li>{line}</li>{/each}
+									</ul>
+									{row.then ?? ''}
+								{/if}
+							</dd>
+						</div>
+					{/each}
+				</dl>
+				<p class="text-muted-foreground mt-1 text-xs">{t('appr_after_source')}</p>
+			</section>
+		{/if}
+		<ApprovalClaim class="mt-6" text={request.reason} />
 	{/if}
 
-	{#if open}
+	{#if open && request}
 		<div class="mt-6 grid gap-4">
-			<p class="text-muted-foreground text-sm">{t(SETUP_TEXT.safety)}</p>
+			<p class="text-muted-foreground text-sm">
+				{#each textParts('appr_link_until') as part, index (index)}{#if part.name}<LocalTime iso={request.expires_at} />{:else}{part.text}{/if}{/each}
+				{#if boxes}{t('appr_untick')}{/if}
+			</p>
 			<div class="flex flex-wrap gap-2">
 				<form method="POST" action="?/approve" use:enhance>
 					{#each posted as name (name)}
 						<Input type="hidden" name="step" value={name} />
 					{/each}
-					<Button type="submit" disabled={posted.length === 0}>{t('device_approve')}</Button>
+					<Button type="submit" disabled={posted.length === 0}>{posted.length === 0 ? t('device_approve') : approveLabel(acting)}</Button>
 				</form>
 				<form method="POST" action="?/decline" use:enhance>
 					<Button type="submit" variant="outline">{t('req_decline')}</Button>

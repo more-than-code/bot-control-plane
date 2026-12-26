@@ -1,4 +1,5 @@
 import alerts from './zh-CN/alerts';
+import approval from './zh-CN/approval';
 import auth from './zh-CN/auth';
 import catalog from './zh-CN/catalog';
 import checks from './zh-CN/checks';
@@ -20,4 +21,4 @@ import shell from './zh-CN/shell';
 import toasts from './zh-CN/toasts';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
-export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...approval, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };

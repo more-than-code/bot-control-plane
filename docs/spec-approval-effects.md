@@ -244,6 +244,19 @@ Notes for the build, from the review:
 - Browser: the phone measuring script and screenshots, phone and computer, light and dark, three languages.
 - Gates: those the path map selects (`console` for `console/`; `CHANGELOG.md` and the manifest are in group `all`, so every check runs).
 
+## As built
+
+**Setup page (PR 1, Product Kit web v0.68.0).** Where it differs from the text above:
+
+- The kit's shared words are used: "Written by the agent. Nobody has checked it.", "No reason was given.", "What the agent says, not checked".
+- "2 additions to the policy file" instead of lines, because an addition goes into a list that is one line of `runner.toml`.
+- A policy step says "Restarts bot-agent" under "Installs or starts", while the strip keeps Programs struck out, as the approved table has it. No program of a project starts or stops.
+- Lines only the host's root can add count for the level and the strip, and the reason says that Approve does not write them.
+- Step 3 of the story says "The project can deploy here" only when the host's policy was read and allows the project; otherwise it says what is missing.
+- "Created through an agent" needs a field the console cannot read, so only the time since the project was made shows (first day only).
+
+The other pages follow in PR 2, each line checked against the code first.
+
 ## Rollback
 
 Revert the pull request or run the previous server image. No stored data, API or agent change is involved.
