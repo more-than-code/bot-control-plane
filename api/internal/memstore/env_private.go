@@ -287,6 +287,8 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		}
 		if r.HostID != nil {
 			subject = m.hosts[*r.HostID].Name
+		} else {
+			subject = r.HostNames()
 		}
 		out = append(out, store.OpenRequest{
 			Type: store.RequestTypeSetup, Hash: hash, ProjectID: projectID, ProjectName: name,
