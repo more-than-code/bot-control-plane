@@ -50,7 +50,7 @@ const proposeSetupSchema = `{
     "edge": {"type": "boolean", "description": "Allow the edge in the host's policy (edge = true). Does not turn the edge on."},
     "domain_id": {"type": "string", "format": "uuid", "description": "A verified domain of the org to assign a name on. Needs domain_pattern, here or on entries of projects."},
     "domain_pattern": {"type": "string", "maxLength": 253, "description": "The name relative to the domain: @ (the domain itself), * (one label below it), a name such as ops, or *.dev. Not with projects: each has its own."},
-    "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the page, as plain text. At most 200 characters, no line breaks."}
+    "reason": {"type": "string", "maxLength": 200, "description": "What you will run and when it goes away, such as: Runs one nginx container to test the install; the machine is deleted today. Shown to the person as your words, not checked, as plain text. At most 200 characters, no line breaks."}
   }
 }`
 
@@ -75,7 +75,7 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 			"The result has the link alone on its first line, then request_id, expires_at and steps (each step's id, project and state: proposed, or already when it is already true). " +
 			"When every step is already true no request is made and there is no link. Show the link to the person. " +
 			"Needs owner or admin of the org. Asking again for the same projects and host replaces your earlier link. " +
-			"The reason is shown to the person as plain text. Check the outcome with get_setup_request. Does not contact any host.",
+			"In reason, say what you will run after the approval and when it goes away: the page shows it to the person as your words. Check the outcome with get_setup_request. Does not contact any host.",
 		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(proposeSetupSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
