@@ -1,6 +1,6 @@
 # Approval pages say what an approval changes, writes and installs
 
-Rev 3, 2026-12-26 (amendment A1 on the title, below; before it, rev 1 plus the review's two corrections, F1 on names and F2 on what Low means; the approved design is unchanged). **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
+Rev 3, 2026-12-26 (amendments A1 on the title and A2 on the story strip, below; A2 waits for Joe; before them, rev 1 plus the review's two corrections, F1 on names and F2 on what Low means; the approved design is unchanged). **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
 
 Preview at phone width: today's page, the proposed page for a one-step and a four-step request, and the shared visual language with a glance test (the words hidden):
 
@@ -113,6 +113,29 @@ After the approval Joe used today's page again and named the gap exactly: "The t
 4. **Purpose has one place:** "What the agent says it is for". Nothing else on the page speaks of what the approval is meant to achieve.
 
 The preview's titles are updated. Acceptance, added: the title and the button change when a step is unticked and always match the ticked rows; no title starts with "Set up"; every project and host name in a title follows its kind word.
+
+## Amendment A2: the whole story as a small flow (2026-12-26, waits for Joe's approval)
+
+Joe, after A1: "Sometimes we also need a diagram, a flow diagram. When you tick this box, the permission is in place. And then the test would be running. This is the whole story." And: "When I give this access, the workflow will be unblocked, so it will run." Where it lives: "Baked into the Product Kit first, as the shell."
+
+A strip of at most four steps under "What it touches" (see the preview). Each state has a shape and a word, never colour alone:
+
+| Step | Word | Shows | Source | Look |
+|---|---|---|---|---|
+| 1 | Done | Who asked and when | The request | A tick |
+| 2 | Waits for you | What Approve does, in two or three words, following the ticks ("1 permission", "4 changes") | The ticked steps | The filled one, in the page's primary colour |
+| 3 | After you approve | What the approval makes possible ("The project can deploy here") | The fixed table, as "After that" | A lock, dimmed |
+| 4 | The agent says, not checked | The agent's note, cut short, in quotation marks | `reason`: a claim | A lock, dimmed, **dashed outline, italic, set apart** |
+
+- **The approval is the blocking step.** Everything after step 2 carries a lock, and one line under the strip says that nothing after it happens until Approve.
+- **What Deploybot knows.** Everything Deploybot itself does on Approve (records, the policy file, a domain) is inside step 2. After an access approval Deploybot starts nothing: a deploy happens only when the agent or a person asks for one. So step 3 says what becomes possible, a fact, and step 4 is the agent's claim about what it will do, and says so.
+- **Only the order.** The strip adds no fact: steps 1 to 3 repeat, in a few words, facts the page states below ("What Approve does", "After that"), and step 4 is the note. The detail stays in those sections.
+- **Only where it helps.** It shows when the approval makes something possible later (step 3 exists) or the agent gave a note. A value, a file, a host removal or a restore, where Approve is the whole story, shows no strip. With no note there is no step 4.
+- **After the answer the strip stays, with its state changed.** Approved: steps 2 and 3 are ticked ("You approved", "Now possible"); step 4 stays dashed, with "Deploybot starts nothing by itself". Declined or expired: step 2 shows a cross ("Declined", "Nothing changed") and step 3 "Not possible"; step 4 is gone.
+- **Phone.** Wide pages show one row; at 390 px the steps run downwards, one per line, with the state word above each caption.
+- **Product Kit first** (Joe): the kit piece `ApprovalStory`, optional, placed in `ApprovalCard` and `ConsentCard` after the touches. It takes a short list of steps (state, word, caption) from the product; Deploybot builds that list from the stored request. Kit item d26j.
+
+Acceptance, added: step 2 follows the ticks; the claim step is dashed and never looks like steps 1 to 3, also in greyscale; a request with no later effect and no note shows no strip; the strip shows the right state after approve, decline and expiry; no sideways scroll at 390 px.
 
 ## Facts and claims
 
