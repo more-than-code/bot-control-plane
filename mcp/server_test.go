@@ -291,6 +291,15 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "create_org" || tool.Name == "create_project":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"empty", "calling again is safe", "Only the person renames or deletes it", "Next: "} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
 		case tool.Name == "upgrade_agent":
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
@@ -480,7 +489,7 @@ func TestTools(t *testing.T) {
 		}
 	}
 	for _, name := range []string{
-		"list_orgs", "list_projects", "list_hosts", "list_services", "query_metrics",
+		"list_orgs", "list_projects", "create_org", "create_project", "list_hosts", "list_services", "query_metrics",
 		"list_processes", "service_health_history", "get_health_checks", "host_snapshot", "probe_service",
 		"list_catalog", "run_entry", "stop_entry", "restart_entry",
 		"deploy_entry", "rollback_entry", "remove_entry", "set_health_checks",
@@ -510,8 +519,9 @@ func TestTools(t *testing.T) {
 	// plus remove_entry (v1.79), plus check_host (v1.87),
 	// plus request_env_copy and get_env_copy_request (v1.90),
 	// plus the four database tools (v1.91) three for restores (v1.92)
-	// and request_database_move (v1.93), plus add_domain and verify_domain (v1.94).
-	if len(seen) != 67 {
+	// and request_database_move (v1.93), plus add_domain and verify_domain (v1.94),
+	// plus create_org and create_project (v1.99).
+	if len(seen) != 69 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

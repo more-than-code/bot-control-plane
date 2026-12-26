@@ -46,6 +46,7 @@ Hosted service: console at https://console.deploybot.dev, MCP server at https://
 - Change, with plan and confirm: `deploy_entry`, `rollback_entry`, `run_entry`, `stop_entry`, `restart_entry`, `set_health_checks`, `create_catalog_entry`, `update_catalog_entry`, `delete_catalog_entry`, `create_env_set`, `update_env_set`, `delete_env_set`, `set_routes`.
 - Ask the user, who answers on a one-time console page: `request_env_value`, `get_env_value_request`, `request_file`, `get_file_request`, `connect_registry` (connect GitHub for private ghcr.io images), `get_registry_connect_request`, `propose_setup`, `get_setup_request`, `request_env_copy` (copy a secret another project already holds, with one approval and no pasting), `get_env_copy_request`, `request_database_setup` (scheduled, encrypted backups of a Postgres database), `get_database_request`.
 - Database backups: `list_databases`, `run_database_backup`.
+- Create an empty organization or project: `create_org`, `create_project`. Only the user renames or deletes one.
 - Domains: `list_domains`, `add_domain`, `verify_domain`.
 - `confirm`: carries out a plan after the user agrees.
 
