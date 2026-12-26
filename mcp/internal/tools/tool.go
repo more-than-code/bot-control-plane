@@ -75,11 +75,16 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerFileRequests(server, api)
 	registerConnectRequests(server, api)
 	registerSetupRequests(server, api)
+	registerCopyRequests(server, api)
+	registerDatabases(server, api)
+	registerRestores(server, api)
+	registerMoves(server, api)
 	registerReadiness(server, api)
 	registerSharedNetworkSnippet(server, api)
 	registerWhatsNew(server)
 	registerRoutes(server, api)
 	registerListDomains(server, api)
+	registerDomainSteps(server, api)
 }
 
 func addTool(server *mcp.Server, tool *mcp.Tool, h func(context.Context, json.RawMessage) *mcp.CallToolResult) {
@@ -131,9 +136,11 @@ func mutatingAnnotations(openWorld bool) *mcp.ToolAnnotations {
 }
 
 // requestAnnotations marks a tool that makes a one-time link for the person
-// (request_env_value, request_file, connect_registry, propose_setup). It is
-// destructive because asking again replaces the earlier link, and not
-// idempotent because each call makes a new one. It contacts no host.
+// (request_env_value, request_file, connect_registry, propose_setup,
+// request_env_copy, request_database_setup, request_restore,
+// request_database_move). It is destructive because asking again replaces the
+// earlier link, and not idempotent because each call makes a new one. It
+// contacts no host.
 func requestAnnotations() *mcp.ToolAnnotations {
 	destructive, open := true, false
 	return &mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &open}

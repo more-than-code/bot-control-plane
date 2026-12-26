@@ -60,6 +60,7 @@ import SetupPage from '../src/routes/setup/[id]/+page.svelte';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
 import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
 import InvitePage from '../src/routes/invite/[token]/+page.svelte';
+import EmailsPage from '../src/routes/account/emails/+page.svelte';
 import PasskeysPage from '../src/routes/account/passkeys/+page.svelte';
 import ProjectsPage from '../src/routes/projects/+page.svelte';
 import { fillBody } from '../src/lib/fill-request.ts';
@@ -584,6 +585,18 @@ describe('the small pages, in both Chinese scripts', () => {
 		await i18n.setLocale('zh-TW');
 		assert.match(show(RequestsPage, { requests: [], message: null }), /沒有待處理的請求。當 AI agent 向你請求值/);
 		assert.deepEqual(fillBody('value', '', ''), { ok: false, message: '請輸入值，或選擇「產生」。' });
+	});
+
+	test('email notifications: the switch, and a server that sends none', async () => {
+		setPageUrl('http://console.example/account/emails');
+		const emails = (available: boolean, on: boolean) => show(EmailsPage, { user: { email: 'a@example.com' }, problemEmails: { available, on } });
+		assert.match(emails(true, true), /Email notifications.*Sent to a@example\.com\..*Host problems.*goes offline/);
+		assert.match(emails(false, true), /This server does not send emails about host problems\./);
+		assert.doesNotMatch(emails(false, true), /Sent to/);
+		await i18n.setLocale('zh-CN');
+		assert.match(emails(true, false), /邮件通知.*发送到 a@example\.com。.*主机问题.*离线、内存不足或磁盘空间不足/);
+		await i18n.setLocale('zh-TW');
+		assert.match(emails(true, false), /電子郵件通知.*寄送到 a@example\.com。.*主機問題.*關閉警示/);
 	});
 
 	test('consent, an invite, projects and passkeys', async () => {

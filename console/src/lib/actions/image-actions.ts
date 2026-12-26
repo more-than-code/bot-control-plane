@@ -921,7 +921,7 @@ export async function loadProjectSettings(event: RequestEvent, id: string): Prom
 	};
 }
 
-async function readEnvSets(event: RequestEvent, id: string) {
+export async function readEnvSets(event: RequestEvent, id: string) {
 	try {
 		const list = parseEnvSetList(await apiFetch(event, `/v1/projects/${id}/env-sets`));
 		if (!list) return { items: [], message: UNEXPECTED };

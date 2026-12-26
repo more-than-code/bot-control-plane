@@ -129,6 +129,9 @@ jobs:
       - name: Console
         working-directory: console
         run: pnpm install --frozen-lockfile && pnpm check && pnpm test
+      - name: Demo page
+        working-directory: demo/web
+        run: pnpm install --frozen-lockfile && pnpm check && pnpm test
 
   build:
     needs: meta
@@ -154,7 +157,7 @@ jobs:
           tag="v$VERSION"
           scripts/release-bundle.sh "$tag" "$RUNNER_TEMP/a"
           go clean -cache
-          rm -rf console/build console/.svelte-kit
+          rm -rf console/build console/.svelte-kit demo/web/build demo/web/.svelte-kit
           scripts/release-bundle.sh "$tag" "$RUNNER_TEMP/b"
           (cd "$RUNNER_TEMP/a" && for f in *; do cmp "$f" "../b/$f"; done)
           mkdir -p dist && cp "$RUNNER_TEMP/a/"* dist/

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack, type Component } from 'svelte';
+	import { tick, untrack, type Component, type Snippet } from 'svelte';
 	import ConfirmForm from '$lib/components/ConfirmForm.svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { confirmSettle, focusFallbackAfterClose } from '$lib/dialog-open';
@@ -34,7 +34,8 @@
 		triggerLabel = null,
 		destructive,
 		onSubmitting,
-		pendingLabel = null
+		pendingLabel = null,
+		details: more
 	}: {
 		id: string;
 		action: string;
@@ -73,6 +74,8 @@
 		onSubmitting?: (active: boolean) => void;
 		/** The confirm button's text while the post runs. */
 		pendingLabel?: string | null;
+		/** More under the message, such as the list of what will be deleted. */
+		details?: Snippet;
 	} = $props();
 
 	let open = $state(false);
@@ -164,6 +167,7 @@
 	{onCloseAutoFocus}
 >
 	{#snippet details()}
+		{@render more?.()}
 		<ConfirmForm {id} {action} {hidden} {typeToConfirm} bind:typed bind:form bind:submitting onSettled={settle} {onSubmitting} />
 	{/snippet}
 </Confirm>

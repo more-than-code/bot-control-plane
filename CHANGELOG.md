@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.62 — 2026-12-26
+- A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.
+- An agent can ask to back up, restore or move a database, or to copy named secrets between two projects: you approve with one link and your passkey. MCP: `request_database_setup`, `request_restore`, `request_env_copy`.
+- An agent can add a domain and check its DNS record. You only approve which project may use the name, with one link. MCP: `add_domain` and `verify_domain`.
+- A restore stops the services you tick, makes a safety copy first and replaces everything or nothing. After a final move, services stay stopped until you point them at the new database and deploy them. MCP: `request_database_move`, `run_restore_test`.
+- A host's Check tab says which ports had connections, from where, and which had none in up to 30 days of watching. It needs bot-agent v0.2.26 and 14 days of watching. No caller's address leaves the host. MCP: `check_host`.
+- On that tab, organization owners and admins can delete images no container uses. It is off until the host's root adds `image_cleanup = true` to runner.toml; upgrade to bot-agent v0.2.26 before adding the line.
+- Deploybot can email owners and admins when a host goes offline or runs low on memory or disk. It is off until the server has `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM`. Turn it off for yourself under Email notifications in the account menu.
+- Migrations 0053 to 0058: migrate, then the API. Set `BOT_API_SERVER_HOST` before using restores or moves. Deploybot's own database is restored by hand: `docs/database-recovery.md`. Works with bot-agent v0.2.24 to v0.2.26, in either order.
+
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.
 - Removing a container also removes the previous copy kept for rollback, and `remove_entry` clears one a deleted entry left behind (pass the entry's name). Needs bot-agent v0.2.25 on that host.

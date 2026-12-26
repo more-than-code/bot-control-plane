@@ -4,7 +4,7 @@ import type { HostPage, MetricChart, ProcessSort, ServiceLink, UnnamedPort } fro
 import { hostQuery, MEM_API_SERIES, METRIC_SPECS, withAvailablePercent } from '$lib/host-view';
 import { loadAlertSettings, loadHostDisks, saveAlerts } from '$lib/actions/host-alerts';
 import { checkDockerUsage } from '$lib/actions/disk-usage';
-import { checkHost } from '$lib/actions/host-check';
+import { checkHost, cleanImages, removeCopy } from '$lib/actions/host-check';
 import { rangeWindow, type RangeKey } from '$lib/ranges';
 import { hostServicesHref, processServiceHref, serviceLabel } from '$lib/service-label';
 import { removeAccessAction, setAccessAction } from '$lib/actions/access-actions';
@@ -498,6 +498,8 @@ export const actions: Record<string, Action> = {
 	saveAlerts,
 	dockerUsage: checkDockerUsage,
 	check: checkHost,
+	cleanImages,
+	removeCopy,
 	saveFile: saveHostFile,
 	saveSecretFile: saveSecretHostFile,
 	applyFile: applyHostFile,

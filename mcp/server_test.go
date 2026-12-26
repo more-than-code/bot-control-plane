@@ -282,6 +282,15 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "add_domain" || tool.Name == "verify_domain":
+			if readOnly || open != (tool.Name == "verify_domain") {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve that", "propose_setup", "owner or admin of the organization", "txt_value"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
 		case tool.Name == "upgrade_agent":
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
@@ -329,6 +338,76 @@ func TestTools(t *testing.T) {
 			}
 		case tool.Name == "get_setup_request":
 			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "needs_root") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
+		case tool.Name == "request_env_copy":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"copies nothing on its own and never returns a value", "same organization", "owner or admin member of the source project", "passkey", "new or a placeholder", "does not follow later changes", "request_env_value plus reveal_url", "get_env_copy_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "get_env_copy_request":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "Names only") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
+		case tool.Name == "list_databases":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "never its value") || !strings.Contains(tool.Description, "large_objects") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
+		case tool.Name == "run_database_backup":
+			if readOnly || !open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"changes nothing in the database", "list_databases", "6 an hour", "owner or admin"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "list_database_backups":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") || !strings.Contains(tool.Description, "request_restore") {
+				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
+			}
+		case tool.Name == "run_restore_test":
+			if readOnly || !open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"changes nothing in the database", "last_test", "6 an hour", "owner or admin"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "request_restore":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve it", "is lost", "passkey", "list_database_backups", "24 hours", "get_database_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "request_database_move":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve it", "rehearsal", "stay stopped", "must be empty", "request_database_setup", "24 hours", "get_database_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "request_database_setup":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve it", "request_env_value", "request_env_copy", "24 hours", "get_database_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "get_database_request":
+			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") {
 				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
 			}
 		case live[tool.Name]:
@@ -389,6 +468,9 @@ func TestTools(t *testing.T) {
 				}
 			}
 		}
+		if (tool.Name == "list_env_sets" || tool.Name == "request_env_value") && !strings.Contains(tool.Description, "call request_env_copy instead") {
+			t.Errorf("%s description %q does not point to request_env_copy", tool.Name, tool.Description)
+		}
 		if tool.Name == "list_catalog" {
 			for _, phrase := range []string{"env values", "volume short names"} {
 				if !strings.Contains(tool.Description, phrase) {
@@ -407,11 +489,13 @@ func TestTools(t *testing.T) {
 		"confirm", "entry_logs", "entry_status", "create_env_set", "list_env_sets",
 		"request_env_value", "get_env_value_request", "request_file", "get_file_request",
 		"connect_registry", "get_registry_connect_request",
-		"propose_setup", "get_setup_request",
+		"propose_setup", "get_setup_request", "request_env_copy", "get_env_copy_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
-		"set_routes", "list_routes", "list_domains", "list_problems", "upgrade_agent",
+		"set_routes", "list_routes", "list_domains", "add_domain", "verify_domain", "list_problems", "upgrade_agent",
 		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
+		"list_databases", "run_database_backup", "request_database_setup", "get_database_request",
+		"list_database_backups", "run_restore_test", "request_restore", "request_database_move",
 	} {
 		if !seen[name] {
 			t.Errorf("missing tool %s", name)
@@ -423,8 +507,11 @@ func TestTools(t *testing.T) {
 	// plus upgrade_agent (v1.48), plus get_alert_settings and set_alert_settings (v1.49),
 	// plus host_disk_usage (v1.59), plus clone_catalog_entry (v1.66),
 	// plus propose_setup and get_setup_request (v1.76), plus list_domains (v1.82),
-	// plus remove_entry (v1.79), plus check_host (v1.87).
-	if len(seen) != 55 {
+	// plus remove_entry (v1.79), plus check_host (v1.87),
+	// plus request_env_copy and get_env_copy_request (v1.90),
+	// plus the four database tools (v1.91) three for restores (v1.92)
+	// and request_database_move (v1.93), plus add_domain and verify_domain (v1.94).
+	if len(seen) != 67 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

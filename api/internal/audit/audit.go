@@ -115,8 +115,36 @@ const (
 	// with detail via "value_request".
 	ActionEnvSetValueRequested       = "env_set.value_requested"
 	ActionEnvSetValueRequestDeclined = "env_set.value_request_declined"
-	ActionRegistryPut                = "registry.put"
-	ActionRegistryDelete             = "registry.delete"
+	// Copy requests (api-v1 v1.90). Detail names projects by slug, sets and
+	// keys, never a value or the reason. The target's own row of a copied key
+	// is env_set.key_put with detail via "copy_request".
+	ActionEnvSetCopyRequested = "env_set.copy_requested"
+	ActionEnvSetKeyCopyOut    = "env_set.key_copy_out"
+	ActionEnvSetCopyDeclined  = "env_set.copy_declined"
+	// ActionEnvSetCopyRefused is a refused approval, on the source project:
+	// detail request and reason passkey, role or rate.
+	ActionEnvSetCopyRefused = "env_set.copy_refused"
+	// Database backups (api-v1 v1.91). Detail holds names only: never a URL,
+	// a key, a link or a reason a person wrote.
+	ActionBackupStorageSet      = "backup_storage.set"
+	ActionBackupStorageRemove   = "backup_storage.remove"
+	ActionBackupRecoveryKeyMade = "backup_storage.recovery_key_made"
+	ActionDatabasePut           = "database.put"
+	ActionDatabaseRemove        = "database.remove"
+	ActionDatabaseBackup        = "database.backup"
+	ActionDatabaseTest          = "database.test"
+	// ActionDatabaseRestore is an approved restore, ActionDatabaseRestored
+	// its outcome.
+	ActionDatabaseRestore  = "database.restore"
+	ActionDatabaseRestored = "database.restored"
+	// ActionDatabaseMove is an approved move, ActionDatabaseMoved its outcome.
+	// Both projects get both.
+	ActionDatabaseMove      = "database.move"
+	ActionDatabaseMoved     = "database.moved"
+	ActionDatabaseRequested = "database.requested"
+	ActionDatabaseDeclined  = "database.request_declined"
+	ActionRegistryPut       = "registry.put"
+	ActionRegistryDelete    = "registry.delete"
 	// Connect GitHub (api-v1 v1.29). Detail never holds the token.
 	ActionRegistryGitHubConnected    = "registry.github_connected"
 	ActionRegistryGitHubDisconnected = "registry.github_disconnected"
@@ -143,6 +171,9 @@ const (
 	// The host check (api-v1 v1.87). Detail: host and, when a report was
 	// made, items and worth_a_look (counts); error_code is the refusal code.
 	ActionHostCheck = "host.check"
+	// Images deleted from a host (api-v1 v1.89). Detail: host and images, each
+	// with its id, names and result; error_code is the refusal or failure code.
+	ActionHostImageCleanup = "host.image_cleanup"
 	// Console host policy (api-v1 v1.51). Detail: host, the change
 	// (edge_from, edge_to, images_added, images_removed, projects_added,
 	// projects_removed), the refusal reason on a denied start; host and

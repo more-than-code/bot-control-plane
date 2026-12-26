@@ -101,11 +101,31 @@ func hostPolicyURL(api *apiclient.Client, hostID string, edgeOn bool, image, pro
 	return api.ConsoleURL("/hosts/" + hostID + "?" + strings.Join(q, "&"))
 }
 
+// databasesURL is the project's Databases tab (api-v1 v1.91).
+func databasesURL(api *apiclient.Client, projectID string) string {
+	if !uuidPattern.MatchString(projectID) {
+		return ""
+	}
+	return api.ConsoleURL("/projects/" + projectID + "?tab=databases")
+}
+
 func orgDomainsURL(api *apiclient.Client, orgID string) string {
 	if !uuidPattern.MatchString(orgID) {
 		return ""
 	}
 	return api.ConsoleURL("/orgs/" + orgID + "?tab=settings#domains")
+}
+
+// domainAddURL opens the org's Domains with the Add domain form holding this
+// hostname. The person can change it and taps Add; the link adds nothing.
+func domainAddURL(api *apiclient.Client, orgID, hostname string) string {
+	if !uuidPattern.MatchString(orgID) || len(hostname) > 253 || !routeHostPattern.MatchString(hostname) {
+		return ""
+	}
+	q := url.Values{}
+	q.Set("tab", "settings")
+	q.Set("domains.add", hostname)
+	return api.ConsoleURL("/orgs/" + orgID + "?" + q.Encode() + "#domains")
 }
 
 // domainAssignURL opens the org's Domains with that domain's Assign dialog

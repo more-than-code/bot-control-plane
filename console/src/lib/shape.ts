@@ -198,11 +198,19 @@ export function parseOrgMember(value: unknown): OrgMember | null {
 	return { user_id, email, name, role: value.role, added_at };
 }
 
+/** The switch for emails about host problems (api-v1 v1.95); `available` is whether this server sends them. */
+export type ProblemEmails = { available: boolean; on: boolean };
+
+export function parseProblemEmails(value: unknown): ProblemEmails | null {
+	if (!isRecord(value) || typeof value.available !== 'boolean' || typeof value.on !== 'boolean') return null;
+	return { available: value.available, on: value.on };
+}
+
 /**
  * The session. A project or org that does not parse (an unknown role, a bad id) is left out: one bad
  * item must not sign the user out of everything. A missing `orgs` (an API before v1.24) is no orgs.
  */
-export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null } | null {
+export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null; problemEmails: ProblemEmails | null } | null {
 	if (!isRecord(payload)) return null;
 	const user = parseUser(payload.user);
 	if (!user || !Array.isArray(payload.projects)) return null;
@@ -212,7 +220,7 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	const orgs = rawOrgs.map(parseOrg).filter((org): org is Org => org != null);
 	// api-v1 v1.71: the enrol server URL. Missing (an older API) or not safe in a shell command is null.
 	const agentServerUrl = typeof payload.agent_server_url === 'string' ? acceptedServerUrl(payload.agent_server_url) : null;
-	return { user, projects, orgs, agentServerUrl };
+	return { user, projects, orgs, agentServerUrl, problemEmails: parseProblemEmails(payload.problem_emails) };
 }
 
 export function parseMember(value: unknown): Member | null {

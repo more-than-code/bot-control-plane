@@ -57,6 +57,7 @@ func getProblems(t *testing.T, w *world, token, path string) []problemWire {
 func sweepNow(ctx context.Context, s *Server) {
 	s.SweepProblems(ctx)
 	s.sweep.hourly.Wait()
+	s.problemEmailRun.runs.Wait()
 }
 
 // problemClock makes the server clock cur and returns a setter.

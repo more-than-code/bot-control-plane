@@ -18,6 +18,41 @@ import (
 
 const deployTaskMigration = "0034_deploy_task.sql"
 
+// TestParityHostImageOpRunning: an operation counts on its own host only, and
+// until its deadline or its end (api-v1 v1.89).
+func TestParityHostImageOpRunning(t *testing.T) {
+	runParity(t, func(p parity) {
+		owner := p.user("hr")
+		org := p.org(owner.ID)
+		pr := p.project(org, owner.ID, "hr-"+p.tag)
+		host := p.enroll(org, nil, owner.ID, "hr")
+		other := p.enroll(org, nil, owner.ID, "hro")
+		entry, err := p.st.CreateCatalogEntry(p.ctx, pr.ID, store.CatalogWrite{Name: "web", Kind: "image", ImageRaw: json.RawMessage(`{"kind":"service","image":"nginx"}`),
+			SpecHash: strings.Repeat("a", 64), CommandDisplay: "nginx", Actor: owner.ID, At: p.at})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		want := func(h uuid.UUID, at time.Time, running bool) {
+			p.t.Helper()
+			if got, err := p.st.HostImageOpRunning(p.ctx, h, at); err != nil || got != running {
+				p.t.Fatalf("running %v %v, want %v", got, err, running)
+			}
+		}
+		want(host.ID, p.at, false)
+		row, err := p.st.BeginImageOp(p.ctx, entry.ID, host.ID, entry.SpecHash, owner.ID, "mcp", p.at, p.at.Add(time.Hour))
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		want(host.ID, p.at, true)
+		want(host.ID, p.at.Add(time.Hour), false)
+		want(other.ID, p.at, false)
+		if _, err := p.st.FinishImageDeploy(p.ctx, row.ID, "failed", nil, nil, p.at); err != nil {
+			p.t.Fatal(err)
+		}
+		want(host.ID, p.at, false)
+	})
+}
+
 // TestParityDeployTask: the task id on a deploy row, the lookup by host and
 // task, and the late settle of in-flight and timeout rows (api-v1 v1.50
 // item 3), on memstore and Postgres alike.

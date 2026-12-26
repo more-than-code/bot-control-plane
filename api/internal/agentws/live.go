@@ -369,8 +369,12 @@ func (h *Hub) AckResult(hostID, taskID uuid.UUID) {
 // no waiter took is late here either way. A row that does not
 // exist or is already settled is not an error. A non-nil error means the
 // store failed: the result is not acked, so the agent resends it after its
-// next hello.
+// next hello. ErrAckLater is not a failure: the hook acks with AckResult.
 type LateHook func(ctx context.Context, hostID, taskID uuid.UUID, res LiveResult, err error) error
+
+// ErrAckLater is a LateHook that stores the result off the read loop and acks
+// it itself.
+var ErrAckLater = errors.New("the result is acked once it is stored")
 
 // SetLateHook sets the function that settles late deploy results. It runs
 // on the read loop.
@@ -393,6 +397,9 @@ func (h *Hub) lateResult(ac *agentConn, id uuid.UUID, out taskOut) bool {
 	}
 	res, callErr := finishTask(id, out)
 	if err := fn(ac.parent, ac.hostID, id, res, callErr); err != nil {
+		if errors.Is(err, ErrAckLater) {
+			return false
+		}
 		ac.log.Error("late task result not stored", "task_id", id.String())
 		return false
 	}

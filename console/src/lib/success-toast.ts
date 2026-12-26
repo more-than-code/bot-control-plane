@@ -10,6 +10,26 @@ export function toastImageSaved(name: string): void {
 	toast.success(t('toast_saved', { name }));
 }
 
+/** "Saved {name}." after a database's settings are saved (api-v1 v1.91). */
+export function toastDatabaseSaved(name: string): void {
+	toast.success(t('db_toast_saved', { name }));
+}
+
+/** "Backup of {name} started." after Back up now. */
+export function toastBackupStarted(name: string): void {
+	toast.success(t('db_toast_started', { name }));
+}
+
+/** "Restore test of {name} started." after Test restore. */
+export function toastTestStarted(name: string): void {
+	toast.success(t('db_toast_testing', { name }));
+}
+
+/** After the organization's backup storage passed its check and was saved. */
+export function toastStorageSaved(): void {
+	toast.success(t('bstore_saved'));
+}
+
 /** "Saved health checks." after a health-check save. */
 export function toastHealthSaved(): void {
 	toast.success(t('toast_saved_health'));

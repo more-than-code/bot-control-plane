@@ -1,8 +1,8 @@
 # Deploybot server image: ghcr.io/more-than-code/deploybot-server
 # (api-v1 v1.50 item 5, spec docs/spec-deploybot-on-containers.md section 3.1).
 # One static binary on distroless nonroot, with the console built in
-# (docs/spec-console-embedded.md §4.5). Modes: api, api --migrate, mcp,
-# health <url>. Build from the repository root; see docs/containers.md.
+# (docs/spec-console-embedded.md §4.5) and the public demo's page
+# (docs/spec-public-demo.md). Modes: api, api --migrate, mcp, demo, health <url>. Build from the repository root; see docs/containers.md.
 #
 # Base images are pinned by digest (multi-arch index). Refresh the lines
 # together, on purpose, and record the change in the release notes.
@@ -28,6 +28,12 @@ RUN pnpm install --frozen-lockfile
 COPY CHANGELOG.md /src/CHANGELOG.md
 COPY console/ ./
 RUN pnpm run build && test -f build/200.html
+# The public demo's page, with the same pins.
+WORKDIR /src/demo/web
+COPY demo/web/package.json demo/web/pnpm-lock.yaml demo/web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY demo/web/ ./
+RUN pnpm run build && test -f build/200.html
 
 # The Go build stage runs on the builder's platform and cross-compiles.
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
@@ -38,10 +44,11 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-# The console goes into the embed folder (scripts/build-console-embed.sh does
+# Both pages go into their embed folders (scripts/build-console-embed.sh does
 # the same for the release bundle); a local build there is replaced.
-RUN find api/internal/consoleui/dist -mindepth 1 -maxdepth 1 ! -name .gitignore ! -name index.html -exec rm -rf {} +
+RUN find api/internal/consoleui/dist demo/webui/dist -mindepth 1 -maxdepth 1 ! -name .gitignore ! -name index.html -exec rm -rf {} +
 COPY --from=console /src/console/build/ api/internal/consoleui/dist/
+COPY --from=console /src/demo/web/build/ demo/webui/dist/
 # The same flags as the release binaries (tasks/ops/release-runbook.md): the
 # output depends only on the source and the toolchain.
 RUN GOOS="${TARGETOS}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" \

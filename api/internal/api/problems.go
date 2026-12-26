@@ -155,7 +155,8 @@ func (s *Server) RunProblems(ctx context.Context) {
 // SweepProblems is one sweep: nothing in the first 5 minutes after start;
 // then host_offline, the deploy, host file and host resource checks every call, and once an hour (in
 // its own goroutine, never two at once) the registry check and the prune
-// of resolved problems older than 30 days.
+// of resolved problems older than 30 days. Last, the emails about host
+// problems (startProblemEmails).
 func (s *Server) SweepProblems(ctx context.Context) {
 	if !s.problemsOn() {
 		return
@@ -183,6 +184,8 @@ func (s *Server) SweepProblems(ctx context.Context) {
 	s.sweepDeploys(ctx)
 	s.sweepHostFiles(ctx, now)
 	s.sweepHostResources(ctx, now)
+	s.sweepBackupProblems(ctx, now)
+	s.startProblemEmails(ctx, now)
 }
 
 // hourlyProblems is the hourly work, within problemsHourlyDeadline.
@@ -199,6 +202,12 @@ func (s *Server) hourlyProblems(ctx context.Context, now time.Time) {
 	s.sweepMetricsRetention(ctx, now)
 	if _, err := s.Store.PruneProblems(ctx, now.Add(-store.ProblemRetention)); err != nil {
 		s.logger().Error("problem prune failed")
+	}
+	if err := s.Store.PruneProblemEmails(ctx, now.Add(-store.ProblemEmailKeep)); err != nil {
+		s.logger().Error("problem email prune failed")
+	}
+	if err := s.Store.PruneListenerDays(ctx, now.Add(-store.ListenerActivityKeep)); err != nil {
+		s.logger().Error("listener activity prune failed")
 	}
 	s.pruneRetired(ctx, nil)
 }
@@ -643,12 +652,12 @@ func (r *problemReader) list(ctx context.Context, since *time.Time) ([]store.Pro
 	return out, nil
 }
 
-// sees: host_offline, host_file, host_resource and metrics_retention for org owners and admins; registry_login for project
-// owners and admins (org owners and admins are project admins); deploy for
+// sees: host_offline, host_file, host_resource, metrics_retention and backup_storage for org owners and admins; registry_login,
+// backup_stale, backup_failed and restore_test for project owners and admins (org owners and admins are project admins); deploy for
 // those plus anyone holding the entry's deploy action.
 func (r *problemReader) sees(ctx context.Context, p store.Problem) (bool, error) {
 	if p.Kind == store.ProblemHostOffline || p.Kind == store.ProblemHostFile || p.Kind == store.ProblemAgentUpgrade || p.Kind == store.ProblemHostResource ||
-		p.Kind == store.ProblemMetricsRetention {
+		p.Kind == store.ProblemMetricsRetention || p.Kind == store.ProblemBackupStorage {
 		return r.adminOrgs[p.OrgID], nil
 	}
 	if p.ProjectID == nil {
@@ -684,6 +693,10 @@ func (r *problemReader) href(ctx context.Context, p store.Problem) string {
 	case p.Kind == store.ProblemMetricsRetention:
 		// The org Settings anchor explains it; the fragment tells the console the kind.
 		return "/orgs/" + p.OrgID.String() + "?tab=settings#metrics-retention"
+	case p.Kind == store.ProblemBackupStorage:
+		return "/orgs/" + p.OrgID.String() + "?tab=settings#backup-storage"
+	case (p.Kind == store.ProblemBackupStale || p.Kind == store.ProblemBackupFailed || p.Kind == store.ProblemRestoreTest) && p.ProjectID != nil:
+		return "/projects/" + p.ProjectID.String() + "?tab=databases"
 	case p.Kind == store.ProblemHostFile && p.HostID != nil:
 		_, name, _ := strings.Cut(p.Subject, ":")
 		return hostFileHref(*p.HostID, name)

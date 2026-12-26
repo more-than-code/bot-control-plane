@@ -11,7 +11,8 @@ The server side of [Deploybot](https://deploybot.dev): the API, the MCP gateway 
 | `api/` | The API: Google and email sign-in and sessions, organizations and projects with their members, join tokens, host credentials and host access, the agent WebSocket, metrics ingest into Postgres, the catalog, audit, and the OAuth server for MCP clients. The only part that writes the database or decides permissions. [README](api/README.md), [design](api/docs/design.md). |
 | `mcp/` | The stateless MCP gateway (Streamable HTTP at `/mcp`), acting as the signed-in user, and the `deploybot login` and `deploybot logout` CLI logic (`mcp/cli`). [README](mcp/README.md), [design](mcp/docs/design.md). |
 | `console/` | The SvelteKit web console (adapter-node), a BFF that reads and writes only through the API; it also serves the public site pages. [README](console/README.md), [design](console/docs/design.md). |
-| `cmd/deploybot-server/` | The server binary: `deploybot-server api [--migrate]` or `deploybot-server mcp`, plus `deploybot-server health <url>` (a loopback HTTP check for the container healthcheck). Called as `bot-api-server` or `bot-mcp-server` (for example through a symlink), it runs that mode. |
+| `cmd/deploybot-server/` | The server binary: `deploybot-server api [--migrate]`, `deploybot-server mcp` or `deploybot-server demo`, plus `deploybot-server health <url>` (a loopback HTTP check for the container healthcheck). Called as `bot-api-server` or `bot-mcp-server` (for example through a symlink), it runs that mode. |
+| `demo/` | The public demo: `deploybot-server demo`, its page and the sample app visitors deploy. [README](demo/README.md), [spec](docs/spec-public-demo.md). |
 | `cmd/deploybot/` | The user CLI: `deploybot login`, `deploybot logout`. |
 | `docs/contracts/` | The frozen contracts: `api-v1.md`, `oauth-v1.md`, `agent-protocol-v1.md`. |
 
@@ -74,4 +75,4 @@ GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](LICEN
 
 The Deploybot name and logo are not licensed under the code licence; forks must use a different name. Outside pull requests are not merged yet; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Commercial licences are available for organisations that cannot use AGPL-3.0. Contact licensing@deploybot.dev.
+Commercial licences are available for organisations that cannot use AGPL-3.0. Contact support@deploybot.dev.

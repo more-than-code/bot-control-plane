@@ -37,7 +37,13 @@ func listDomainsSession(t *testing.T, origin string, status int, body string, pa
 		_, _ = io.WriteString(w, `{"code":"ok","msg":"ok","payload":`+body+`}`)
 	}))
 	t.Cleanup(fake.Close)
-	api, err := apiclient.New(fake.URL, false)
+	return toolSession(t, fake.URL, origin)
+}
+
+// toolSession connects a client to every tool, over the API at apiURL.
+func toolSession(t *testing.T, apiURL, origin string) *mcp.ClientSession {
+	t.Helper()
+	api, err := apiclient.New(apiURL, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,14 +119,15 @@ func TestListDomains(t *testing.T) {
 	pending := byID[ldPending]
 	if pending["txt_name"] != "_deploybot.tutored.app" || pending["verified_at"] != nil ||
 		!strings.Contains(pending["next"].(string), "_deploybot.tutored.app with value "+ldToken) ||
-		!strings.Contains(pending["next"].(string), "Verify") {
+		!strings.Contains(pending["next"].(string), "verify_domain with domain_id "+ldPending) {
 		t.Fatalf("pending %#v", pending)
 	}
 	if next := byID[ldVerified]["next"].(string); !strings.Contains(next, "propose_setup with domain_id "+ldVerified) {
 		t.Fatalf("unassigned next %q", next)
 	}
 	lapsed := byID[ldLapsed]
-	if lapsed["verified_at"] != nil || !strings.Contains(lapsed["next"].(string), "did not find the TXT record") {
+	if lapsed["verified_at"] != nil || !strings.Contains(lapsed["next"].(string), "did not find the TXT record") ||
+		!strings.Contains(lapsed["next"].(string), "verify_domain with domain_id "+ldLapsed) {
 		t.Fatalf("lapsed %#v", lapsed)
 	}
 	assigned := byID[ldAssigned]
@@ -134,7 +141,7 @@ func TestListDomains(t *testing.T) {
 	if !strings.Contains(assigned["next"].(string), "set_routes") {
 		t.Fatalf("assigned next %q", assigned["next"])
 	}
-	for _, want := range []string{"4 domains", "tutored.app (pending)", "_deploybot.tutored.app with value " + ldToken, linkRule} {
+	for _, want := range []string{"4 domains", "tutored.app (pending)", "_deploybot.tutored.app with value " + ldToken, "Domains page. Open: " + domains} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("summary %q missing %q", text, want)
 		}
@@ -150,7 +157,7 @@ func TestListDomainsEmptyAndNoOrigin(t *testing.T) {
 	var paths []string
 	cs := listDomainsSession(t, "", http.StatusOK, `{"items":[]}`, &paths)
 	res, text, got := callVR(t, cs, "list_domains", map[string]any{"org_id": lnOrg})
-	if res.IsError || !strings.Contains(text, "0 domains") || strings.Contains(text, linkRule) {
+	if res.IsError || !strings.Contains(text, "0 domains") || !strings.Contains(text, "add_domain") || strings.Contains(text, "Open:") {
 		t.Fatalf("empty: %q", text)
 	}
 	if _, ok := got["console_url"]; ok {
@@ -182,7 +189,7 @@ func TestListDomainsRefusals(t *testing.T) {
 // at list_domains for the TXT record.
 func TestVerifyDomainNamesListDomains(t *testing.T) {
 	step := nextStep(map[string]any{"action": "verify_domain", "org_id": lnOrg}, lnProject, "web", "")
-	if !strings.Contains(step, "list_domains with org_id "+lnOrg) {
+	if !strings.Contains(step, "list_domains with org_id "+lnOrg) || !strings.Contains(step, "add_domain") || !strings.Contains(step, "propose_setup") {
 		t.Fatalf("step %q", step)
 	}
 	if step := nextStep(map[string]any{"action": "verify_domain", "org_id": "bad"}, lnProject, "web", ""); strings.Contains(step, "list_domains") {

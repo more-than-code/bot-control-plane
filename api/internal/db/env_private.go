@@ -283,7 +283,7 @@ WHERE project_id = $1::uuid AND set_name = $2 AND key = $3
 }
 
 // ListOpenRequests implements store.Store.ListOpenRequests with one query
-// over the four request tables. A setup request may have no project yet:
+// over the five request tables. A setup request may have no project yet:
 // it then carries the name the project will get.
 func (d *DB) ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Time, max int) ([]store.OpenRequest, error) {
 	rows, err := d.pool.Query(ctx, `
@@ -297,6 +297,14 @@ FROM (
     UNION ALL
     SELECT 'connect', id_hash, project_id, '', 'ghcr.io', created_at, expires_at
     FROM app.registry_connect_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
+    UNION ALL
+    SELECT CASE kind WHEN 'setup' THEN 'database' ELSE kind END, id_hash, project_id, '', name, created_at, expires_at
+    FROM app.database_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
+    UNION ALL
+    SELECT 'copy', c.id_hash, c.to_project_id, '', f.name || '.' || c.from_set, c.created_at, c.expires_at
+    FROM app.env_copy_requests c
+    JOIN app.projects f ON f.id = c.from_project_id AND f.deleted_at IS NULL
+    WHERE c.user_id = $1::uuid AND c.state = 'pending' AND c.expires_at > $2
     UNION ALL
     SELECT 'setup', s.id_hash, s.project_id, s.project_name, coalesce(h.name, ''), s.created_at, s.expires_at
     FROM app.setup_requests s

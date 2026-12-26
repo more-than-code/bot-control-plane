@@ -5,7 +5,7 @@ import { latestVersion } from '$lib/changelog-entries';
 import { readCookie } from '$lib/cookies';
 import { startLanguage } from '$lib/i18n';
 import { signinLocation } from '$lib/safe-next';
-import { parseMe } from '$lib/shape';
+import { parseMe, type ProblemEmails } from '$lib/shape';
 import type { Org, Project } from '$lib/api-types';
 import { parseTimeZone, systemTimeZone, TIME_ZONE_COOKIE } from '$lib/time-zone';
 import type { LayoutLoad } from './$types';
@@ -22,6 +22,8 @@ export type ShellData = {
 	whatsNew: { version: string | null } | null;
 	/** The enrol server URL from `/v1/me` (api-v1 v1.71), checked by `acceptedServerUrl`; null when absent. */
 	agentServerUrl?: string | null;
+	/** The switch for emails about host problems (api-v1 v1.95). */
+	problemEmails?: ProblemEmails | null;
 };
 
 /** Pages that show without a session: sign-in and the email account pages. */
@@ -39,7 +41,7 @@ export function isPublicPage(pathname: string): boolean {
 export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {
 	await startLanguage();
 	const timeZone = parseTimeZone(readCookie(TIME_ZONE_COOKIE)) ?? systemTimeZone();
-	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null };
+	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null, problemEmails: null };
 	const path = untrack(() => url.pathname);
 	const pageUrl = untrack(() => new URL(url.href));
 	let me: ReturnType<typeof parseMe>;
@@ -68,5 +70,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		via: project.via
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, problemEmails: me.problemEmails };
 };

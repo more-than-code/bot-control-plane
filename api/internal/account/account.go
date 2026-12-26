@@ -347,12 +347,18 @@ func (s *Service) mailable(ctx context.Context, email string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return AddressCurrent(idents, email), nil
+}
+
+// AddressCurrent reports whether mail for an account may go to email: its
+// Google identity, if any, still has that address.
+func AddressCurrent(idents []store.Identity, email string) bool {
 	for _, i := range idents {
 		if i.Provider == "google" && !strings.EqualFold(i.Email, email) {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
 // underCap takes one mail of the server's hour. Over it nothing is sent and

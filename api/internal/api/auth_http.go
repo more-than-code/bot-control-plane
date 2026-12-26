@@ -130,6 +130,11 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	for _, idn := range idents {
 		view = append(view, map[string]string{"provider": idn.Provider, "email": idn.Email})
 	}
+	emailsOn, err := s.Store.ProblemEmailsOn(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	// Each project carries its org's name, also when the caller is not in
 	// that org (api-v1 v1.37 item 4).
 	type meProject struct {
@@ -147,6 +152,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"orgs":       nonNilSlice(orgs),
 		// The enrol server URL, as install_command uses it (api-v1 v1.71).
 		"agent_server_url": s.AgentWSURL,
+		// The switch for emails about host problems (api-v1 v1.95).
+		"problem_emails": problemEmailsView{Available: s.problemEmailsAvailable(), On: emailsOn},
 	})
 }
 

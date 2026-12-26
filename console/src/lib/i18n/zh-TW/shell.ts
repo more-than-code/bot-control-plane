@@ -2,10 +2,10 @@ import type en from '../en/shell';
 
 export default {
 	shell_passkeys: '通行金鑰',
+	shell_emails: '電子郵件通知',
 	shell_connected_apps: '已連結的應用程式',
 	shell_open_requests: '待處理的請求',
 	shell_whats_new: '更新內容',
-	shell_legal: '法律資訊',
 	shell_privacy: '隱私權',
 	shell_terms: '條款',
 	shell_desktop_notifications: '桌面通知',

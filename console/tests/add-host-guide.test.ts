@@ -128,8 +128,8 @@ test('the Hosts tab shows the Add a host card to an org admin only, with no toke
 	assert.match(viewer.replace(/<!--[\s\S]*?-->/g, ''), /No hosts yet\. Ask an org admin to add a host\./);
 
 	const server = readFileSync(new URL('../src/lib/project-page.ts', import.meta.url), 'utf8');
-	// Settings also reads the hosts, for its Networks card (spec-agent-usability-1 H2).
-	assert.match(server, /tab === 'hosts' \|\| tab === 'catalog' \|\| \(tab === 'settings' && canAdmin\)\n/);
+	// Settings also reads the hosts, for its Networks card (spec-agent-usability-1 H2), and Databases for its form.
+	assert.match(server, /tab === 'hosts' \|\| tab === 'catalog' \|\| \(\(tab === 'settings' \|\| tab === 'databases'\) && canAdmin\)\n/);
 	assert.equal(server.includes('join-tokens'), false);
 });
 

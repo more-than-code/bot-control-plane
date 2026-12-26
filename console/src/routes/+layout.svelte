@@ -4,10 +4,12 @@
 	import { onMount, untrack } from 'svelte';
 	import { watchKeyboard } from '@more-than-code/product-kit-web';
 	import AppWindow from '@lucide/svelte/icons/app-window';
+	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { AccountMenu, type AccountLink } from '@more-than-code/product-kit-web/account-menu';
+	import { AppFooter } from '@more-than-code/product-kit-web/app-footer';
 	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
 	import { Toaster } from '@more-than-code/product-kit-web/sonner';
 	import { createTheme, ThemeSwitch } from '@more-than-code/product-kit-web/theme';
@@ -21,7 +23,7 @@
 	import { browserTimeZone, provideTimeZone, rememberTimeZone } from '$lib/time-zone';
 	import { cn } from '$lib/utils';
 	import { forgetTab } from '$lib/switch-account';
-	import { SITE_URL } from '$lib/site-url';
+	import { SITE_URL, SUPPORT_EMAIL } from '$lib/site-url';
 	import '../app.css';
 
 	let { children, data } = $props();
@@ -57,6 +59,8 @@
 
 	const accountLinks: AccountLink[] = $derived([
 		{ href: '/account/passkeys', label: t('shell_passkeys'), icon: KeyRound },
+		// Hidden where the server sends no emails; the page then says so.
+		...(data.problemEmails?.available ? [{ href: '/account/emails', label: t('shell_emails'), icon: Mail }] : []),
 		{ href: '/account/apps', label: t('shell_connected_apps'), icon: AppWindow },
 		{ href: '/requests', label: t('shell_open_requests'), icon: Inbox },
 		...(data.whatsNew
@@ -64,9 +68,6 @@
 			: [])
 	]);
 
-	// Same link style as the sign-in line.
-	const footerLink =
-		'rounded-sm underline underline-offset-4 max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 	// The host page names its org in its own data; the header's Org ▾ follows it there.
 	const pageOrgId = $derived(
 		page.route.id === '/hosts/[id]' ? ((page.data as { org?: { id?: string } | null }).org?.id ?? null) : null
@@ -100,10 +101,13 @@
 		{/if}
 	{/snippet}
 	{#snippet footer()}
-		<nav class="flex flex-wrap gap-x-4 gap-y-1" aria-label={t('shell_legal')}>
-			<a class={footerLink} href="{SITE_URL}/privacy">{t('shell_privacy')}</a>
-			<a class={footerLink} href="{SITE_URL}/terms">{t('shell_terms')}</a>
-		</nav>
+		<AppFooter
+			email={SUPPORT_EMAIL}
+			links={[
+				{ href: `${SITE_URL}/privacy`, label: t('shell_privacy') },
+				{ href: `${SITE_URL}/terms`, label: t('shell_terms') }
+			]}
+		/>
 	{/snippet}
 	{@render children()}
 </AppShell>

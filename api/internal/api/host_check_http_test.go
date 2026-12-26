@@ -78,6 +78,8 @@ type checkReport struct {
 	SampledAt *time.Time      `json:"sampled_at"`
 	Items     []hostCheckItem `json:"items"`
 	Docker    map[string]any  `json:"docker"`
+
+	ImageCleanup hostCheckCleanup `json:"image_cleanup"`
 }
 
 func runCheck(t *testing.T, fx *accessFixture) checkReport {
@@ -178,9 +180,9 @@ func TestHostCheckContainers(t *testing.T) {
 		{slug + "-console-prev", checkOutside, "stopped", noteNotInCatalog, "console", false, true},
 		{slug + "-old", checkOutside, "", noteNotInCatalog, "old", false, true},
 		// The name fits, but the container has no Deploybot labels.
-		{slug + "-db-prev", checkOutside, "stopped", noteOutsideStopped, "", false, true},
-		{"redis", checkOutside, "running", "", "", false, false},
-		{"hidden", checkOutside, "", "", "", false, false},
+		{slug + "-db-prev", checkOutside, "stopped", noteOutsideStopped + "," + noteNotDeploybots, "", false, true},
+		{"redis", checkOutside, "running", noteNotDeploybots, "", false, false},
+		{"hidden", checkOutside, "", noteNotDeploybots, "", false, false},
 		{slug + "-api-prev", checkDocker, "stopped", noteKeptRollback, "api", true, false},
 		{slug + "-migrate", checkDocker, "stopped", noteJob, "migrate", true, false},
 		// Known from Docker's list only, where a name proves nothing.
@@ -385,5 +387,30 @@ func TestContainerNames(t *testing.T) {
 	}
 	if got, note := names.live("shop-web-db-prev"); got != nil || note != "" {
 		t.Errorf("live %+v %q", got, note)
+	}
+}
+
+// TestHostCheckLeavesOutBackups: a backup run's container and the image that
+// backups use come and go; nobody should clean them up by hand.
+func TestHostCheckLeavesOutBackups(t *testing.T) {
+	fx := newAccessFixture(t)
+	yes := true
+	container := fx.sc.project.Slug + "-" + store.BackupEntryPrefix + "shop"
+	images := []any{unusedImage(imageID("a"), true, backupImage), unusedImage(imageID("b"), true, "ghcr.io/more-than-code/deploybot-backup@sha256:"+strings.Repeat("0", 64))}
+	usage := checkDockerReply([]any{}, []any{dockerContainer(container, "exited")})
+	tasks := dockerAgent(t, fx, "0.2.26", func(task map[string]any) map[string]any {
+		if task["kind"] == "docker_usage" {
+			return usage(task)
+		}
+		return map[string]any{"type": "task_result", "state": "succeeded", "payload": map[string]any{"outcome": "ok", "images": images, "more": false}}
+	})
+	allowCleanup(t, fx, &yes)
+	r := runCheck(t, fx)
+	// Only an older backup image, which nothing uses any more, is listed.
+	if len(r.Items) != 1 || r.Items[0].Image == nil || r.Items[0].Image.ID != imageID("b") {
+		t.Fatalf("items %+v", r.Items)
+	}
+	for range 2 {
+		<-tasks
 	}
 }

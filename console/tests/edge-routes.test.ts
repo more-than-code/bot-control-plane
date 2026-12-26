@@ -6,6 +6,7 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import type { HostEdge, ImageEntry, OrgDomain, ProgramEntry } from '../src/lib/api-types.ts';
 import {
+	addLinkTarget,
 	assignLinkProblem,
 	assignLinkRow,
 	assignmentText,
@@ -20,6 +21,7 @@ import {
 	routesFromDrafts,
 	routesFromField,
 	routeUrl,
+	withoutAddLink,
 	withoutAssignLink
 } from '../src/lib/edge-routes.ts';
 import { t } from '../src/lib/i18n.ts';
@@ -593,4 +595,16 @@ test('a stale Assign link says why it staged nothing; an outside tap keeps the r
 	const section = readFileSync(new URL('../src/routes/orgs/[id]/OrgDomainsSection.svelte', import.meta.url), 'utf8');
 	assert.match(section, /replaceState\(withoutAssignLink\(new URL\(location\.href\)\), page\.state\)/);
 	assert.match(section, /data-assign-link-problem/);
+});
+
+test('an Add domain link fills the form in, or points at the domain already here (DD dcae)', () => {
+	const domains = [{ id: 'd1', name: 'ops.example.com' }];
+	const target = (query: string) => addLinkTarget(new URLSearchParams(query), domains);
+	assert.equal(target('tab=settings'), null);
+	assert.equal(target('domains.add=localhost'), null);
+	assert.equal(target('domains.add=%3Cscript%3E'), null);
+	assert.deepEqual(target('domains.add=App.Example.com.'), { name: 'app.example.com', existingId: null });
+	assert.deepEqual(target('domains.add=ops.example.com'), { name: 'ops.example.com', existingId: 'd1' });
+	const url = new URL('http://console.example/orgs/o1?tab=settings&domains.add=app.example.com#domains');
+	assert.equal(withoutAddLink(url).href, 'http://console.example/orgs/o1?tab=settings#domains');
 });

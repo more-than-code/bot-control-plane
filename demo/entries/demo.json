@@ -1,0 +1,15 @@
+{
+  "kind": "service",
+  "image": "ghcr.io/more-than-code/deploybot-server@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "command": ["demo"],
+  "env": {
+    "DEMO_LISTEN": "0.0.0.0:8092",
+    "DEMO_TOKEN_FILE": "/home/nonroot/grant.json"
+  },
+  "ports": [{ "host": 8092, "container": 8092 }],
+  "volumes": [{ "name": "deploybot-demo", "target": "/home/nonroot" }],
+  "memory_mb": 256,
+  "healthcheck": {
+    "test": ["/usr/local/bin/deploybot-server", "health", "http://127.0.0.1:8092/health"]
+  }
+}

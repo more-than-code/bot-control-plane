@@ -540,17 +540,20 @@ type Store interface {
 	FileRequestStore
 	ConnectRequestStore
 	SetupRequestStore
+	CopyRequestStore
+	DatabaseStore
 	EdgeStore
 	NotificationStore
 	ProblemStore
+	ProblemEmailStore
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore
 	PasskeyStore
 	AccountStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
-	// connect and setup requests at at, newest first, at most max (api-v1
-	// v1.33 item 8, v1.76), in projects that are not deleted (a setup
+	// connect, setup and copy requests at at, newest first, at most max
+	// (api-v1 v1.33 item 8, v1.76, v1.90), in projects that are not deleted (a setup
 	// request: in an org that is not deleted).
 	ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Time, max int) ([]OpenRequest, error)
 
@@ -736,6 +739,14 @@ type Store interface {
 	// DeleteOldBatches removes ingest batch ids received before the cutoff.
 	DeleteOldBatches(ctx context.Context, before time.Time) error
 
+	// AddListenerLooks adds one look to each port's UTC day of at, at most one
+	// element per port (api-v1 v1.88).
+	AddListenerLooks(ctx context.Context, hostID uuid.UUID, looks []ListenerLook, at time.Time) error
+	// ListListenerDays returns the host's kept days, by port, oldest first.
+	ListListenerDays(ctx context.Context, hostID uuid.UUID) ([]ListenerDay, error)
+	// PruneListenerDays deletes the days before before's UTC day.
+	PruneListenerDays(ctx context.Context, before time.Time) error
+
 	InsertAudit(ctx context.Context, row AuditRow) error
 	ListAudit(ctx context.Context, projectID uuid.UUID, limit int, cursor *Cursor) ([]AuditEntry, *Cursor, error)
 	// ListOrgAudit returns the rows whose org_id is orgID, newest first.
@@ -913,6 +924,9 @@ type Store interface {
 	// RunningImageOp returns the in-flight row for (entry, host), whatever
 	// its deadline, or ErrNotFound when there is none (api-v1 v1.42 item 1).
 	RunningImageOp(ctx context.Context, entryID, hostID uuid.UUID) (ImageDeploy, error)
+	// HostImageOpRunning reports whether any entry has an image operation in
+	// flight on the host, its deadline still after at.
+	HostImageOpRunning(ctx context.Context, hostID uuid.UUID, at time.Time) (bool, error)
 	// RollbackDigests returns up to three newest distinct succeeded or unchanged digests.
 	RollbackDigests(ctx context.Context, entryID, hostID uuid.UUID) ([]string, error)
 	// ImageDigestHolds lists the digests the given image entries hold

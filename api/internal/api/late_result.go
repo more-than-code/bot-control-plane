@@ -33,6 +33,9 @@ func (s *Server) LateResultHook(ctx context.Context, hostID, taskID uuid.UUID, r
 	defer cancel()
 	task, err := s.Store.ImageDeployByTask(ctx, hostID, taskID)
 	if errors.Is(err, store.ErrNotFound) {
+		if found, err := s.lateRun(ctx, hostID, taskID, res, callErr); found || err != nil {
+			return err
+		}
 		s.logger().Info("task result for an unknown task dropped", "task_id", taskID.String())
 		return nil
 	}

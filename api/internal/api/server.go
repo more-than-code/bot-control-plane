@@ -19,11 +19,14 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
+	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/safefetch"
 )
 
 var errBadCursor = errors.New("bad cursor")
@@ -84,6 +87,9 @@ type Server struct {
 	// serves this Deploybot. The owners and admins of its org get the
 	// metrics_retention problem. uuid.Nil turns that check off.
 	ServerHostID uuid.UUID
+	// OwnDatabase is where this API keeps its own data. A move or restore of
+	// it is refused before any service is stopped.
+	OwnDatabase struct{ Host, Name string }
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):
@@ -109,11 +115,17 @@ type Server struct {
 	// hostCheckRuns holds the host ids with a host check in flight (api-v1
 	// v1.87: one per host at a time).
 	hostCheckRuns sync.Map
+	// imageCleanupRuns holds the host ids with an image cleanup in flight
+	// (api-v1 v1.89: one per host at a time).
+	imageCleanupRuns sync.Map
 	// registryLimits counts registry lookups per user (registry.LookupRule).
 	registryLimits lazyLimiter
 	// handleLimits counts the unique org names asked for per user
 	// (handle.CheckRule, api-v1 v1.85).
 	handleLimits lazyLimiter
+	// domainLimits counts the domain adds and verifies of delegated sessions
+	// per user (domainAgentRule, api-v1 v1.94).
+	domainLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
@@ -142,6 +154,20 @@ type Server struct {
 	passkeyState  passkeyState
 	passkeyLimits lazyLimiter
 	revealLimits  lazyLimiter
+	// Objects talks to the backup storages (api-v1 v1.91); made on first use
+	// from objectOptions, which only tests set.
+	Objects       *objstore.Client
+	objectOptions safefetch.Options
+	objectsOnce   sync.Once
+	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
+	Mail            mail.Sender
+	problemEmailRun problemEmailRun
+	// databaseRuns is the backup sweep's state in this process.
+	databaseRuns databaseRuns
+	// storageTries counts storage checks per user.
+	storageTries lazyLimiter
+	// revealMu makes a take of several reveal units one step (takeReveals).
+	revealMu sync.Mutex
 }
 
 // delegatedPolicy says what an api_delegated session may do on a route.
@@ -191,6 +217,7 @@ func contractRoutes() []route {
 		{"GET /v1/me/notifications", false, (*Server).handleNotifications, delegatedDenyRead},
 		{"POST /v1/me/notifications/read", false, (*Server).handleNotificationsRead, delegatedDeny},
 		// api-v1 v1.81: passkeys, the passkey check and sign out everywhere, console only.
+		{"PUT /v1/me/problem-emails", false, (*Server).handleProblemEmailsPut, delegatedDeny},
 		{"GET /v1/me/passkeys", false, (*Server).handlePasskeyList, delegatedDenyRead},
 		{"POST /v1/me/passkeys/register/begin", false, (*Server).handlePasskeyRegisterBegin, delegatedDeny},
 		{"POST /v1/me/passkeys/register/finish", false, (*Server).handlePasskeyRegisterFinish, delegatedDeny},
@@ -240,11 +267,12 @@ func contractRoutes() []route {
 		// api-v1 v1.51: a host's console-managed policy, console only.
 		{"GET /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyGet, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/hosts/{host_id}/policy", false, (*Server).handleHostPolicyApply, delegatedDeny},
-		// api-v1 v1.35 item 1: org domains. Writes are console only; the
-		// list is readable by delegated sessions since v1.82 (DD 3zrs).
+		// api-v1 v1.35 item 1: org domains. Assigning and deleting are console
+		// only; delegated sessions list since v1.82 (DD 3zrs), and add and
+		// verify since v1.94 (DD bwyg).
 		{"GET /v1/orgs/{id}/domains", false, (*Server).handleDomainList, delegatedAllow},
-		{"POST /v1/orgs/{id}/domains", false, (*Server).handleDomainCreate, delegatedDeny},
-		{"POST /v1/orgs/{id}/domains/{domain_id}/verify", false, (*Server).handleDomainVerify, delegatedDeny},
+		{"POST /v1/orgs/{id}/domains", false, (*Server).handleDomainCreate, delegatedAllow},
+		{"POST /v1/orgs/{id}/domains/{domain_id}/verify", false, (*Server).handleDomainVerify, delegatedAllow},
 		{"PUT /v1/orgs/{id}/domains/{domain_id}/assignments", false, (*Server).handleDomainAssign, delegatedDeny},
 		{"DELETE /v1/orgs/{id}/domains/{domain_id}", false, (*Server).handleDomainDelete, delegatedDeny},
 		{"POST /v1/projects", false, (*Server).handleProjectCreate, delegatedDeny},
@@ -313,6 +341,33 @@ func contractRoutes() []route {
 		{"GET /v1/value-requests/{request_id}/fill", false, (*Server).handleValueRequestFillPage, delegatedDenyRead},
 		{"POST /v1/value-requests/{request_id}/fill", false, (*Server).handleValueRequestFill, delegatedDeny},
 		{"POST /v1/value-requests/{request_id}/decline", false, (*Server).handleValueRequestDecline, delegatedDeny},
+		// api-v1 v1.90 copy requests: create decides in its handler (it only
+		// stores names); the read is for the agent too; the page, approve and
+		// decline are console only.
+		{"POST /v1/projects/{id}/env-sets/{set}/copy-requests", false, (*Server).handleCopyRequestCreate, delegatedHandler},
+		{"GET /v1/copy-requests/{request_id}", false, (*Server).handleCopyRequestGet, delegatedAllow},
+		{"GET /v1/copy-requests/{request_id}/page", false, (*Server).handleCopyRequestPage, delegatedDenyRead},
+		{"POST /v1/copy-requests/{request_id}/approve", false, (*Server).handleCopyRequestApprove, delegatedDeny},
+		{"POST /v1/copy-requests/{request_id}/decline", false, (*Server).handleCopyRequestDecline, delegatedDeny},
+		// api-v1 v1.91 database backups: storage, settings and approvals are
+		// the person's; an agent reads, proposes, and may ask for a backup.
+		{"GET /v1/orgs/{id}/backup-storage", false, (*Server).handleBackupStorageGet, delegatedAllow},
+		{"PUT /v1/orgs/{id}/backup-storage", false, (*Server).handleBackupStoragePut, delegatedDeny},
+		{"DELETE /v1/orgs/{id}/backup-storage", false, (*Server).handleBackupStorageDelete, delegatedDeny},
+		{"POST /v1/orgs/{id}/backup-storage/recovery-key", false, (*Server).handleRecoveryKey, delegatedDeny},
+		{"GET /v1/projects/{id}/databases", false, (*Server).handleDatabaseList, delegatedAllow},
+		{"GET /v1/projects/{id}/databases/{name}", false, (*Server).handleDatabaseGet, delegatedAllow},
+		{"PUT /v1/projects/{id}/databases/{name}", false, (*Server).handleDatabasePut, delegatedDeny},
+		{"DELETE /v1/projects/{id}/databases/{name}", false, (*Server).handleDatabaseDelete, delegatedDeny},
+		{"GET /v1/projects/{id}/databases/{name}/runs", false, (*Server).handleDatabaseRuns, delegatedAllow},
+		{"POST /v1/projects/{id}/databases/{name}/backup", false, (*Server).handleDatabaseBackup, delegatedAllow},
+		// api-v1 v1.92: a restore test changes no data. A restore is a database request.
+		{"POST /v1/projects/{id}/databases/{name}/test", false, (*Server).handleDatabaseTest, delegatedAllow},
+		{"POST /v1/projects/{id}/database-requests", false, (*Server).handleDatabaseRequestCreate, delegatedAllow},
+		{"GET /v1/database-requests/{request_id}", false, (*Server).handleDatabaseRequestGet, delegatedAllow},
+		{"GET /v1/database-requests/{request_id}/page", false, (*Server).handleDatabaseRequestPage, delegatedDenyRead},
+		{"POST /v1/database-requests/{request_id}/approve", false, (*Server).handleDatabaseRequestApprove, delegatedDeny},
+		{"POST /v1/database-requests/{request_id}/decline", false, (*Server).handleDatabaseRequestDecline, delegatedDeny},
 		{"GET /v1/projects/{id}/registries", false, (*Server).handleRegistryList, delegatedAllow},
 		{"PUT /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryPut, delegatedHandler},
 		{"DELETE /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryDelete, delegatedHandler},
@@ -394,6 +449,8 @@ func contractRoutes() []route {
 		{"POST /v1/hosts/{id}/docker-usage", false, (*Server).handleDockerUsage, delegatedAllow},
 		// api-v1 v1.87: the report-only host check, org owners and admins.
 		{"POST /v1/hosts/{id}/check", false, (*Server).handleHostCheck, delegatedAllow},
+		// api-v1 v1.89: deleting images is the person's step, in the console.
+		{"POST /v1/hosts/{id}/cleanup/images", false, (*Server).handleImageCleanup, delegatedDeny},
 		{"POST /v1/services/{id}/probe", false, (*Server).handleProbe, delegatedAllow},
 		{"POST /v1/confirmations/{confirmation_id}", false, (*Server).handleConfirmation, delegatedAllow},
 		{"GET /v1/projects/{id}/audit", false, (*Server).handleAudit, delegatedAllow},
@@ -522,6 +579,17 @@ type lazyLimiter struct {
 	l    *ratelimit.Limiter
 }
 
+func (z *lazyLimiter) limiter(now func() time.Time) *ratelimit.Limiter {
+	z.once.Do(func() {
+		l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
+		if err != nil {
+			panic(err) // only for a nil store
+		}
+		z.l = l
+	})
+	return z.l
+}
+
 // registryAllow takes one registry lookup for key. When refused, wait is the
 // time left in the window, at least a second. A limiter error refuses too.
 func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait time.Duration) {
@@ -530,14 +598,7 @@ func (s *Server) registryAllow(ctx context.Context, key string) (ok bool, wait t
 
 // allow takes one slot of rule for key, as registryAllow describes.
 func (z *lazyLimiter) allow(ctx context.Context, now func() time.Time, rule ratelimit.Rule, key string) (ok bool, wait time.Duration) {
-	z.once.Do(func() {
-		l, err := ratelimit.New(ratelimit.NewMemStore(0), now)
-		if err != nil {
-			panic(err) // only for a nil store
-		}
-		z.l = l
-	})
-	ok, wait, err := z.l.Allow(ctx, rule, key)
+	ok, wait, err := z.limiter(now).Allow(ctx, rule, key)
 	if err != nil {
 		return false, time.Second
 	}
@@ -807,15 +868,18 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 	// api-v1 v1.44: host files are listed by their own route, never on a
 	// Host; v1.48: nor is programs.agent_upgrade; v1.50: nor is
 	// programs.host_network; v1.63: nor is programs.image_healthcheck_policy;
-	// v1.86: nor is programs.remove_prev.
+	// v1.86: nor is programs.remove_prev; v1.88: nor is
+	// programs.listener_activity; v1.89: nor is programs.image_cleanup.
 	// Every Host answer goes through here (hostViews, hostRead).
-	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ImagePatterns != nil) {
+	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ListenerActivity || h.Programs.ImageCleanup != nil || h.Programs.ImagePatterns != nil) {
 		cp := *h.Programs
 		cp.HostFiles = nil
 		cp.AgentUpgrade = false
 		cp.HostNetwork = false
 		cp.ImageHealthcheckPolicy = false
 		cp.RemovePrev = false
+		cp.ListenerActivity = false
+		cp.ImageCleanup = nil
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil
 		h.Programs = &cp

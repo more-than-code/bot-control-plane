@@ -84,3 +84,16 @@ func TestContainerNameDropped(t *testing.T) {
 		t.Fatalf("assignment %#v", names["assigned"])
 	}
 }
+
+// TestBackupContainersAreNoServices: a backup run's container is left out of
+// a report, which still counts as a complete one.
+func TestBackupContainersAreNoServices(t *testing.T) {
+	h := New(memstore.New(), audit.Writer{}, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Now)
+	const run = `{"name":"deploybot-backup-shop","kind":"container","container_name":"shop-deploybot-backup-shop","owner":{"kind":"image","project":"shop","entry":"deploybot-backup-shop"}}`
+	for raw, want := range map[string]int{"[" + run + "]": 0, "[" + run + `,{"name":"web","kind":"container","container_name":"web"}]`: 1} {
+		items, complete, report := h.discoveredReport(json.RawMessage(raw))
+		if len(items) != want || !complete || !report {
+			t.Errorf("%s: %+v complete %v report %v", raw, items, complete, report)
+		}
+	}
+}

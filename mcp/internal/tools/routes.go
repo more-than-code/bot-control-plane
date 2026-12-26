@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -16,7 +17,8 @@ import (
 
 // set_routes and list_routes (api-v1 v1.35 item 6). Routes are an entry's
 // public addresses (hostname and path to a port) served by the host's
-// Deploybot edge. Domains and the edge switch are console only.
+// Deploybot edge. Assigning a domain takes the person's approval;
+// the edge switch is console only.
 
 const maxRoutes = 16
 
@@ -113,10 +115,10 @@ func confirmationRoutes(status int, payload json.RawMessage) *mcp.CallToolResult
 var assignLinkPattern = regexp.MustCompile(`^@$|^(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
 // assignLinkSentence reads the payload of an unassigned-hostname refusal
-// (api-v1 v1.52) and returns the sentence that tells the agent who assigns
-// that one name, with console_url's link when BOT_MCP_CONSOLE_ORIGIN is
-// set. Assigning a domain is console only, so the agent never does it: it
-// posts the link. The link is built here from checked ids, never taken from
+// (api-v1 v1.52) and returns the sentence that gives the agent the
+// propose_setup call for that one name, and the Assign dialog's link as the
+// second way when BOT_MCP_CONSOLE_ORIGIN is set. The agent never assigns a
+// domain itself. Both are built here from checked ids, never copied from
 // the payload.
 func assignLinkSentence(api *apiclient.Client, payload json.RawMessage, projectID string) string {
 	var in struct {
@@ -136,8 +138,64 @@ func assignLinkSentence(api *apiclient.Client, payload json.RawMessage, projectI
 		!uuidPattern.MatchString(in.DomainID) || !uuidPattern.MatchString(in.OrgID) {
 		return ""
 	}
-	text := fmt.Sprintf(" %s is under domain %s, which an org owner or admin can assign to this project (assigning a domain is console only): ask the person to assign %s, then set the routes again.", in.Hostname, in.Domain, in.Name)
+	text := fmt.Sprintf(" %s is under verified domain %s. %s Then set the routes again. An org owner or admin can also assign %s in the console.",
+		in.Hostname, in.Domain, proposeDomainStep(in.OrgID, projectID, in.DomainID, in.Pattern), in.Name)
 	return withLink(text, domainAssignURL(api, in.OrgID, in.DomainID, projectID, in.Pattern))
+}
+
+// proposeDomainStep is the propose_setup call that asks the person to assign
+// one name. The ids and the pattern are checked by the caller.
+func proposeDomainStep(orgID, projectID, domainID, pattern string) string {
+	return fmt.Sprintf("Call propose_setup with org_id %s, project_id %s, domain_id %s and domain_pattern %s, and post its link: the person approves it with one tap.", orgID, projectID, domainID, pattern)
+}
+
+// domainStepSentence is the next step when set_routes is refused because no
+// verified domain of the org covers a hostname: add_domain, or verify_domain
+// for the one already added (DD bwyg), and the console link for a person to
+// do it by hand (DD dcae). "" for any other refusal, and when the project's
+// org cannot be read. Links are built from checked ids.
+func domainStepSentence(ctx context.Context, api *apiclient.Client, projectID string, routes []routeArg, msg string) string {
+	i := slices.IndexFunc(routes, func(r routeArg) bool {
+		return msg == r.Hostname+" is not under a verified domain assigned to this project"
+	})
+	lapsed := lapsedDomainMsg.MatchString(msg)
+	if i < 0 && !lapsed {
+		return ""
+	}
+	orgID := projectOrgID(ctx, api, projectID)
+	if orgID == "" {
+		return ""
+	}
+	if lapsed {
+		return withLink(fmt.Sprintf(". Call list_domains with org_id %s for its TXT record and domain_id. %s", orgID, verifyDomainStep), orgDomainsURL(api, orgID))
+	}
+	hostname := routes[i].Hostname
+	if d, ok := unverifiedDomainFor(ctx, api, orgID, hostname); ok {
+		return withLink(fmt.Sprintf(". Domain %s (org_id %s, domain_id %s) is added but not verified; list_domains gives its TXT record. %s", d.Name, orgID, d.ID, verifyDomainStep), orgDomainsURL(api, orgID))
+	}
+	return withLink(fmt.Sprintf(". Call add_domain with org_id %s and the domain, then add its DNS TXT record and call verify_domain. An org owner or admin can also add it in the console: the link opens the form with the name filled in.", orgID), domainAddURL(api, orgID, hostname))
+}
+
+// lapsedDomainMsg is the API's refusal of a new route under a lapsed domain.
+var lapsedDomainMsg = regexp.MustCompile(`^domain [a-z0-9.-]{1,253} has lapsed; verify it again before adding routes under it$`)
+
+const verifyDomainStep = "With the TXT record in its DNS, call verify_domain. An org owner or admin can also click Verify on the Domains page."
+
+// unverifiedDomainFor is the most specific pending or lapsed domain of the
+// org that hostname is under, or false when there is none or the caller may not
+// read the org's domains (org owners and admins only).
+func unverifiedDomainFor(ctx context.Context, api *apiclient.Client, orgID, hostname string) (domainItem, bool) {
+	items, fail := readDomains(ctx, api, orgID)
+	if fail != nil {
+		return domainItem{}, false
+	}
+	var best domainItem
+	for _, d := range items {
+		if d.Status != "verified" && len(d.Name) > len(best.Name) && (hostname == d.Name || strings.HasSuffix(hostname, "."+d.Name)) {
+			best = d
+		}
+	}
+	return best, best.Name != ""
 }
 
 // patternFullName writes an assignment pattern out, as the API does.
@@ -185,7 +243,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 		Name:  "set_routes",
 		Title: "Set an entry's routes",
 		Description: "Replace a catalog entry's public routes (hostname and optional path to a port), served over HTTPS with automatic certificates by the Deploybot edge on the host where the entry runs. Nothing changes until confirm after the user agrees; the plan names every address that goes live or stops, one per line. " +
-			"Each hostname must be under a domain an org admin verified and assigned to the project in the console (domains and turning the edge on are console only). A hostname that is under a verified domain of the org but not assigned yet is refused with a console link an org owner or admin opens to assign that one name; show them the link, and never try to assign a domain yourself. For an image entry the port is a container port the entry publishes in ports (127.0.0.1 is enough). " +
+			"Each hostname must be under a verified domain of the org that is assigned to the project. For a new domain call add_domain and verify_domain; assigning takes the person's approval through propose_setup, and turning the edge on is console only. A hostname under a verified domain that is not assigned yet is refused with the propose_setup call to make; one under no verified domain is refused with the next step (add_domain or verify_domain) and a console link for a person to do it by hand. Never try to assign a domain yourself. For an image entry the port is a container port the entry publishes in ports (127.0.0.1 is enough). " +
 			"A hostname and path already routed elsewhere is refused. A route stays pending until the entry runs on a host whose edge is on; check_readiness reports what is missing. Routes never change the entry's spec or restart it. " +
 			"Needs project owner or admin. Does not contact any host; after confirm the API updates the host's edge.",
 		Annotations: mutatingAnnotations(false),
@@ -222,6 +280,9 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 				if link := assignLinkSentence(api, apiErr.Payload, in.ProjectID); link != "" {
 					return toolError(apiErr.Code, redactText(apiErr.Msg)+link)
 				}
+				if step := domainStepSentence(ctx, api, in.ProjectID, in.Routes, apiErr.Msg); step != "" {
+					return toolError(apiErr.Code, redactText(apiErr.Msg)+step)
+				}
 			}
 			return fail
 		}
@@ -231,7 +292,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "list_routes",
 		Title:       "List routes",
-		Description: "List a project's routes, or one entry's: hostname, path_prefix, port, options, the host and the state (live, pending until the entry runs on a host whose edge is on and the config is applied, or error). With no routes yet, console_url is the org's Domains page, where an org owner or admin adds, verifies and assigns the project's first domain. Reads stored API data. Does not contact any host.",
+		Description: "List a project's routes, or one entry's: hostname, path_prefix, port, options, the host and the state (live, pending until the entry runs on a host whose edge is on and the config is applied, or error). With no routes yet, console_url is the org's Domains page, where a person can add, verify and assign the project's first domain by hand; add_domain, verify_domain and propose_setup do the same from here, with one approval. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listRoutesSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -266,7 +327,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 		if len(body.Items) == 0 {
 			if link := projectDomainsURL(ctx, api, in.ProjectID); link != "" {
 				payload = withConsoleURL(payload, link)
-				summary += ". A route's hostname must be under a domain an org owner or admin verified and assigned to this project; for a first domain, console_url opens the org's Domains page, where they add, verify and assign it, and list_domains shows each domain's state and the DNS TXT record to add. " + linkRule
+				summary += ". A route's hostname must be under a verified domain assigned to this project. list_domains shows the org's domains and each one's next step; for a new one call add_domain, then verify_domain, then propose_setup for the person to approve. An org owner or admin can also do it by hand on the org's Domains page (console_url)."
 			}
 		}
 		return present(payload, summary)
@@ -277,6 +338,11 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 // the project or its org cannot be read. Before a project's first route,
 // no other result links there (DD 3g3q).
 func projectDomainsURL(ctx context.Context, api *apiclient.Client, projectID string) string {
+	return orgDomainsURL(api, projectOrgID(ctx, api, projectID))
+}
+
+// projectOrgID is the id of the project's org, or "" when it cannot be read.
+func projectOrgID(ctx context.Context, api *apiclient.Client, projectID string) string {
 	payload, fail := get(ctx, api, idPath("v1", "projects", projectID), nil)
 	if fail != nil {
 		return ""
@@ -284,10 +350,10 @@ func projectDomainsURL(ctx context.Context, api *apiclient.Client, projectID str
 	var p struct {
 		OrgID string `json:"org_id"`
 	}
-	if json.Unmarshal(payload, &p) != nil {
+	if json.Unmarshal(payload, &p) != nil || !uuidPattern.MatchString(p.OrgID) {
 		return ""
 	}
-	return orgDomainsURL(api, p.OrgID)
+	return p.OrgID
 }
 
 // withConsoleURL adds console_url to a JSON object payload; any other

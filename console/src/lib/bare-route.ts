@@ -3,7 +3,7 @@
  * logo around it. As the route folders spell them, so the layout asks with `page.route.id` and the kit guard with the
  * same words. A new approve page joins this list and shows the kit's `ApprovalWho`.
  */
-const BARE_ROUTES = new Set(['/setup/[id]', '/fill/[id]', '/fill-file/[id]', '/connect/[id]', '/device', '/enroll', '/oauth/consent']);
+const BARE_ROUTES = new Set(['/setup/[id]', '/fill/[id]', '/fill-file/[id]', '/copy/[id]', '/database/[id]', '/restore/[id]', '/move/[id]', '/connect/[id]', '/device', '/enroll', '/oauth/consent']);
 
 export function isBareRoute(route: string | null): boolean {
 	return route !== null && BARE_ROUTES.has(route);

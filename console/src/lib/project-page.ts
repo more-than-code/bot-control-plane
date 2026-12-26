@@ -53,6 +53,7 @@ import {
 	deleteProjectFile,
 	deleteRegistry,
 	loadProjectSettings,
+	readEnvSets,
 	putEnvKey,
 	revealEnvKey,
 	revealPrivateKey,
@@ -66,6 +67,8 @@ import {
 	saveRegistry,
 	viewProjectFile
 } from '$lib/actions/image-actions';
+import { backupDatabase, databaseRuns, moveDatabase, removeDatabase, restoreDatabase, saveDatabase, testDatabase } from '$lib/actions/database-actions';
+import { parseDatabase, parseItems, type Database } from '$lib/database-shape';
 import { formText } from '$lib/form';
 import { catalogRoutes, catalogRoutesConfirm, catalogRoutesSave } from '$lib/actions/edge-actions';
 import { catalogPrivateKeys, catalogReadiness, connectGitHub, githubRefused, hostPolicySnippet, imageAccess, networkSnippet } from '$lib/actions/settings-auto';
@@ -106,10 +109,20 @@ function invalid(event: RequestEvent, scope: ProjectScope, message: string, fiel
 function tabOf(value: string | null, canAdmin: boolean): ProjectScope {
 	if (value === 'settings') return canAdmin ? 'settings' : 'hosts';
 	if (value === 'members') return 'members';
+	if (value === 'databases') return 'databases';
 	// `services` is the old Services tab, now part of Catalog & services.
 	if (value === 'catalog' || value === 'services') return 'catalog';
 	// Anything else lands on Hosts, including an old `?tab=tokens` link.
 	return 'hosts';
+}
+
+async function loadDatabases(event: RequestEvent, id: string): Promise<{ items: Database[]; omitted: number; message: string | null }> {
+	try {
+		const list = parseItems(await apiFetch(event, `/v1/projects/${id}/databases`), parseDatabase);
+		return list ? { ...list, message: null } : { items: [], omitted: 0, message: 'The API returned an unexpected response.' };
+	} catch (err) {
+		return { items: [], omitted: 0, message: loadFailure(err).message };
+	}
 }
 
 type CopiesLoad = {
@@ -322,7 +335,7 @@ export const load = async (event: RequestEvent) => {
 	// the row actions need both.
 	// Settings reads the hosts for its Networks card (spec-agent-usability-1 H2).
 	const hostsLoad =
-		tab === 'hosts' || tab === 'catalog' || (tab === 'settings' && canAdmin)
+		tab === 'hosts' || tab === 'catalog' || ((tab === 'settings' || tab === 'databases') && canAdmin)
 			? loadList(event, `/v1/projects/${id}/hosts`, parseHost)
 			: Promise.resolve(emptyList<Host>());
 	// Settings reads the catalog too: each card's "Used by" note and the refused-login badge (api-v1 v1.29).
@@ -335,13 +348,16 @@ export const load = async (event: RequestEvent) => {
 						: noCopies
 				)
 			: Promise.resolve(noCopies);
-	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings] = await Promise.all([
+	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets] = await Promise.all([
 		hostsLoad,
 		tab === 'members' || tab === 'catalog' ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
 		tab === 'members' && canAdmin ? loadList(event, `/v1/projects/${id}/invites`, parseInvite) : emptyList<Invite>(),
 		copiesLoad,
 		catalogRead,
-		tab === 'settings' && canAdmin ? loadProjectSettings(event, id) : null
+		tab === 'settings' && canAdmin ? loadProjectSettings(event, id) : null,
+		tab === 'databases' ? loadDatabases(event, id) : null,
+		// The form's choice of which secret holds the connection URL.
+		tab === 'databases' && canAdmin ? readEnvSets(event, id) : null
 	]);
 
 	const hosts = hostList.items;
@@ -360,8 +376,8 @@ export const load = async (event: RequestEvent) => {
 	const catalogOmitted = catalogLoad?.catalogOmitted ?? 0;
 	const catalogTruncated = catalogLoad?.catalogTruncated ?? false;
 	const catalogMessage = catalogLoad?.catalogMessage ?? null;
-	const envSets = settings?.envSets ?? [];
-	const envSetsMessage = settings?.envSetsMessage ?? null;
+	const envSets = settings?.envSets ?? secretSets?.items ?? [];
+	const envSetsMessage = settings?.envSetsMessage ?? secretSets?.message ?? null;
 	const files = settings?.files ?? [];
 	const filesMessage = settings?.filesMessage ?? null;
 	const registries = settings?.registries ?? [];
@@ -397,6 +413,9 @@ export const load = async (event: RequestEvent) => {
 			catalogOmitted,
 			catalogTruncated,
 			catalogMessage,
+			databases: databaseList?.items ?? [],
+			databasesOmitted: databaseList?.omitted ?? 0,
+			databasesMessage: databaseList?.message ?? null,
 			envSets,
 			envSetsMessage,
 			files,
@@ -576,6 +595,13 @@ async function renameService(event: RequestEvent, serviceId: string, form: FormD
 }
 
 export const actions: Record<string, Action> = {
+	saveDatabase,
+	removeDatabase,
+	backupDatabase,
+	testDatabase,
+	restoreDatabase,
+	moveDatabase,
+	databaseRuns,
 	catalogCreate,
 	catalogUpdate,
 	catalogDelete,

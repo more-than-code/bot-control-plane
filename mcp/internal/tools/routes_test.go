@@ -105,7 +105,8 @@ func TestAssignLinkSentence(t *testing.T) {
 	}
 	text := assignLinkSentence(api, payload(nil), lnProject)
 	want := "https://console.example/orgs/" + lnOrg + "?domains.assign=" + domainID + "&domains.pattern=marketingos&domains.project=" + lnProject + "&tab=settings"
-	for _, part := range []string{"marketingos.example.com is under domain example.com", "console only", "Open: " + want} {
+	for _, part := range []string{"marketingos.example.com is under verified domain example.com",
+		"propose_setup with org_id " + lnOrg + ", project_id " + lnProject + ", domain_id " + domainID + " and domain_pattern marketingos", "Open: " + want} {
 		if !strings.Contains(text, part) {
 			t.Fatalf("sentence %q misses %q", text, part)
 		}
@@ -147,7 +148,7 @@ func TestAssignDomainFix(t *testing.T) {
 	if link != "https://console.example/orgs/"+lnOrg+"?domains.assign="+domainID+"&domains.pattern=app&domains.project="+lnProject+"&tab=settings" {
 		t.Fatalf("link %q", link)
 	}
-	if step := nextStep(fix, lnProject, "serve", ""); !strings.Contains(step, "app.example.com") || !strings.Contains(step, "console only") {
+	if step := nextStep(fix, lnProject, "serve", ""); !strings.Contains(step, "app.example.com") || !strings.Contains(step, "domain_id "+domainID+" and domain_pattern app") {
 		t.Fatalf("next step %q", step)
 	}
 	bad := projectFix(map[string]any{"action": "assign_domain", "org_id": lnOrg, "domain_id": domainID, "pattern": "**", "name": "not a name"})
@@ -225,5 +226,77 @@ func TestListRoutesDomainsLink(t *testing.T) {
 	text, got = list(t, `[]`, "")
 	if _, ok := got["console_url"]; ok || !strings.Contains(text, "0 routes") {
 		t.Fatalf("project unreadable: %q %v", text, got["console_url"])
+	}
+}
+
+// DD dcae: set_routes refused for a hostname under no verified domain ends
+// with the next tool (DD bwyg) and the person's link: the Add domain form
+// with the name filled in, or the Domains page when the domain is added but
+// not verified.
+func TestSetRoutesDomainStep(t *testing.T) {
+	const (
+		host   = "ops-mcp.example.com"
+		noDom  = host + " is not under a verified domain assigned to this project"
+		page   = "https://console.example/orgs/" + lnOrg + "?tab=settings#domains"
+		add    = "https://console.example/orgs/" + lnOrg + "?domains.add=" + host + "&tab=settings#domains"
+		orgRow = `{"id":"` + lnProject + `","org_id":"` + lnOrg + `"}`
+	)
+	domain := func(name, status string) string {
+		return domainJSON(ldPending, name, status, "_deploybot."+name, ldToken, "null", "[]")
+	}
+	for name, tc := range map[string]struct {
+		origin, msg, project, domains string
+		want                          []string
+		not                           string
+	}{
+		"no domain":         {"https://console.example", noDom, orgRow, `[]`, []string{noDom, "Call add_domain with org_id " + lnOrg, "verify_domain", "Open: " + add}, ""},
+		"other domain":      {"https://console.example", noDom, orgRow, "[" + domain("other.com", "pending") + "," + domain("mcp.example.com", "pending") + "]", []string{"Open: " + add}, "not verified"},
+		"pending":           {"https://console.example", noDom, orgRow, "[" + domain(host, "pending") + "]", []string{"Domain " + host + " (org_id " + lnOrg + ", domain_id " + ldPending + ") is added but not verified", "call verify_domain", "click Verify", "Open: " + page}, "domains.add"},
+		"lapsed parent":     {"https://console.example", noDom, orgRow, "[" + domain("example.com", "lapsed") + "]", []string{"Domain example.com (org_id " + lnOrg + ", domain_id " + ldPending + ") is added but not verified", "Open: " + page}, "domains.add"},
+		"not an org admin":  {"https://console.example", noDom, orgRow, "", []string{"org owner or admin", "Open: " + add}, ""},
+		"lapsed, assigned":  {"https://console.example", "domain example.com has lapsed; verify it again before adding routes under it", orgRow, `[]`, []string{"list_domains with org_id " + lnOrg, "call verify_domain", "click Verify", "Open: " + page}, "domains.add"},
+		"no console origin": {"", noDom, orgRow, `[]`, []string{noDom, "org owner or admin"}, "Open:"},
+		"bad org id":        {"https://console.example", noDom, `{"org_id":"../x"}`, `[]`, []string{noDom}, "Open:"},
+		"other refusal":     {"https://console.example", "port 80 is below 1024", orgRow, `[]`, []string{"port 80 is below 1024"}, "Open:"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				ok := func(payload string) { _, _ = io.WriteString(w, `{"code":"ok","msg":"ok","payload":`+payload+`}`) }
+				switch r.Method + " " + r.URL.Path {
+				case "PUT /v1/projects/" + lnProject + "/catalog/mcp/routes":
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = io.WriteString(w, `{"code":"bad_request","msg":"`+tc.msg+`"}`)
+				case "GET /v1/projects/" + lnProject:
+					ok(tc.project)
+				case "GET /v1/orgs/" + lnOrg + "/domains":
+					if tc.domains == "" {
+						w.WriteHeader(http.StatusForbidden)
+						_, _ = io.WriteString(w, `{"code":"forbidden","msg":"forbidden"}`)
+						return
+					}
+					ok(`{"items":` + tc.domains + `}`)
+				default:
+					t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+				}
+			}))
+			t.Cleanup(fake.Close)
+			cs := toolSession(t, fake.URL, tc.origin)
+			res, text, _ := callVR(t, cs, "set_routes", map[string]any{
+				"project_id": lnProject, "entry": "mcp", "idempotency_key": "k1",
+				"routes": []any{map[string]any{"hostname": host, "port": 8080}},
+			})
+			if !res.IsError {
+				t.Fatalf("not refused: %s", text)
+			}
+			for _, part := range tc.want {
+				if !strings.Contains(text, part) {
+					t.Fatalf("%q misses %q", text, part)
+				}
+			}
+			if tc.not != "" && strings.Contains(text, tc.not) {
+				t.Fatalf("%q has %q", text, tc.not)
+			}
+		})
 	}
 }

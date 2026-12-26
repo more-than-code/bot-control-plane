@@ -2,6 +2,7 @@
 	import Boxes from '@lucide/svelte/icons/boxes';
 	import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
 	import Cpu from '@lucide/svelte/icons/cpu';
+	import Database from '@lucide/svelte/icons/database';
 	import FileCog from '@lucide/svelte/icons/file-cog';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
 	import Library from '@lucide/svelte/icons/library';
@@ -38,6 +39,7 @@
 		projects: FolderKanban,
 		hosts: Server,
 		catalog: Library,
+		databases: Database,
 		processes: Cpu,
 		services: Boxes,
 		check: ClipboardCheck,

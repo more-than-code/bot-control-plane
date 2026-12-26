@@ -287,8 +287,14 @@ func (h *Hub) dispatch(ac *agentConn, f frame) error {
 		return h.onPing(ac)
 	case "services":
 		h.upsertServices(ac, f.Services, true)
-		// A deploy, stop or removal changes which routes a host serves.
-		h.notifyEdge(ac.hostID, false)
+		h.listenerActivity(ac, f.ListenerActivity)
+		// A deploy, stop or removal changes which routes a host serves. An
+		// agent from v1.37 on reports every minute: an unchanged set still
+		// asks only every 5 minutes, so a failing edge is not tried more.
+		if now := h.now(); !bytes.Equal(ac.services, f.Services) || now.Sub(ac.edgeAt) >= edgeAskEvery {
+			ac.services, ac.edgeAt = f.Services, now
+			h.notifyEdge(ac.hostID, false)
+		}
 		return nil
 	case "metrics":
 		return h.onMetrics(ac, f)
@@ -579,16 +585,21 @@ func (h *Hub) discoveredReport(raw json.RawMessage) ([]store.Discovered, bool, b
 		return []store.Discovered{}, true, true
 	}
 	out := make([]store.Discovered, 0, len(items))
-	dropped := false
+	dropped, hidden := false, false
 	for _, item := range items {
 		d, ok := h.oneService(item)
 		if !ok {
 			dropped = true
 			continue
 		}
+		// A backup run's container comes and goes: it is not a service.
+		if d.Owner != nil && strings.HasPrefix(d.Owner.Entry, store.BackupEntryPrefix) {
+			hidden = true
+			continue
+		}
 		out = append(out, d)
 	}
-	if len(out) == 0 {
+	if len(out) == 0 && (dropped || !hidden) {
 		return nil, false, false
 	}
 	return out, !dropped, true

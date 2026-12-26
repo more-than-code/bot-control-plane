@@ -64,7 +64,9 @@ if has go; then
 fi
 
 if has console; then
-	echo "== console: pnpm install --frozen-lockfile && pnpm check && pnpm test"
-	(cd console && pnpm install --frozen-lockfile && pnpm check && pnpm test)
+	for web in console demo/web; do
+		echo "== $web: pnpm install --frozen-lockfile && pnpm check && pnpm test"
+		(cd "$web" && pnpm install --frozen-lockfile && pnpm check && pnpm test)
+	done
 fi
 echo "gates passed: ${checks[*]}"

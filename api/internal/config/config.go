@@ -200,10 +200,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	require("BOT_API_LISTEN", cfg.Listen)
 	require("DATABASE_URL", cfg.DatabaseURL)
 	// api-v1 v1.84: at least one sign-in method, and none half set.
-	if cfg.EmailConfigured() {
+	if cfg.MailConfigured() {
 		require("BOT_API_RESEND_API_KEY or BOT_API_RESEND_API_KEY_FILE", cfg.ResendAPIKey+cfg.ResendAPIKeyFile)
 		require("BOT_API_MAIL_FROM", cfg.MailFrom)
-		require("BOT_API_ACCOUNT_SALT or BOT_API_ACCOUNT_SALT_FILE", cfg.AccountSalt+cfg.AccountSaltFile)
 	}
 	google := !cfg.EmailConfigured() || cfg.GoogleClientID != "" || cfg.GoogleClientSecret != ""
 	if google {
@@ -259,7 +258,13 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		}
 	}
 	if cfg.EmailConfigured() && !cfg.ConsoleEmbed {
-		return Config{}, fmt.Errorf("email sign-in (BOT_API_MAIL_FROM) needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
+		return Config{}, fmt.Errorf("email sign-in (BOT_API_ACCOUNT_SALT) needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
+	}
+	// api-v1 v1.95: the links in mails open the console.
+	if cfg.MailConfigured() {
+		if err := checkConsoleOrigin(cfg.ConsoleOrigin); err != nil {
+			return Config{}, err
+		}
 	}
 	for _, a := range []struct{ name, value string }{{"BOT_API_MAIL_FROM", cfg.MailFrom}, {"BOT_API_MAIL_REPLY_TO", cfg.MailReplyTo}} {
 		if a.value == "" {
@@ -279,10 +284,17 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	return cfg, nil
 }
 
-// EmailConfigured reports whether any setting that turns email sign-in on is
-// set; FromEnv refuses only some of them.
+// EmailConfigured reports whether email sign-in is on: the account salt is
+// set. FromEnv then requires the mail settings too.
 func (c Config) EmailConfigured() bool {
-	return c.ResendAPIKey != "" || c.ResendAPIKeyFile != "" || c.MailFrom != "" || c.AccountSalt != "" || c.AccountSaltFile != ""
+	return c.AccountSalt != "" || c.AccountSaltFile != ""
+}
+
+// MailConfigured reports whether the server sends mail (api-v1 v1.95): the
+// key and the sender are set, or FromEnv refuses. Without the account salt
+// that is only the emails about host problems.
+func (c Config) MailConfigured() bool {
+	return c.ResendAPIKey != "" || c.ResendAPIKeyFile != "" || c.MailFrom != "" || c.EmailConfigured()
 }
 
 // GitHubConfigured reports whether both Connect GitHub settings are set.
@@ -304,7 +316,7 @@ func (c Config) RedirectAllowed(uri string) bool {
 // user when the embedded console is on: its host picks the console requests
 // and it is the Origin the CSRF rule expects.
 func checkConsoleOrigin(origin string) error {
-	const msg = "BOT_API_CONSOLE_EMBED=on needs BOT_API_CONSOLE_ORIGIN set to an origin such as https://console.example.com"
+	const msg = "BOT_API_CONSOLE_EMBED=on and BOT_API_MAIL_FROM need BOT_API_CONSOLE_ORIGIN set to an origin such as https://console.example.com"
 	u, err := url.Parse(strings.TrimRight(origin, "/"))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {

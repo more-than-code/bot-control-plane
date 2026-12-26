@@ -27,7 +27,7 @@ type openRequestView struct {
 }
 
 // handleMyRequests lists the caller's pending, unexpired value, file,
-// connect and setup requests, newest first. Console session only: the route refuses
+// connect, setup, copy and database requests, newest first. Console session only: the route refuses
 // api_delegated before this runs, and requireConsole refuses any other kind.
 func (s *Server) handleMyRequests(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)

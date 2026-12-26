@@ -109,6 +109,10 @@ type Mem struct {
 	connectRequests map[string]store.ConnectRequest
 	// setupRequests is keyed by hashKey(id hash); see setup_requests.go.
 	setupRequests map[string]store.SetupRequest
+	// copyRequests is keyed by hashKey(id hash); see copy_requests.go.
+	copyRequests map[string]store.CopyRequest
+	// databases is made on first use; see databases.go.
+	databases *databaseState
 	// edge is domains, routes and host edges (api-v1 v1.35); see edge.go.
 	edge *edgeData
 	// notificationReads is user id → key → read_at (api-v1 v1.37 item 3).
@@ -122,6 +126,11 @@ type Mem struct {
 	retentionErr  error
 	// problems is id → problem (api-v1 v1.41); see problems.go.
 	problems map[uuid.UUID]store.Problem
+	// problemEmailsOff and problemEmails are api-v1 v1.95; see problem_emails.go.
+	problemEmailsOff map[uuid.UUID]bool
+	problemEmails    map[problemEmailKey]store.ProblemEmail
+	// listenerDays is app.host_listener_activity.
+	listenerDays map[listenerKey]store.ListenerDay
 	// hostFiles is host config file versions, applies and status (api-v1
 	// v1.44); see host_files.go.
 	hostFiles hostFileData
@@ -184,6 +193,9 @@ func New() *Mem {
 		hostUpdateNotices:         map[uuid.UUID]map[string]time.Time{},
 		releaseServed:             map[string]time.Time{},
 		problems:                  map[uuid.UUID]store.Problem{},
+		problemEmailsOff:          map[uuid.UUID]bool{},
+		problemEmails:             map[problemEmailKey]store.ProblemEmail{},
+		listenerDays:              map[listenerKey]store.ListenerDay{},
 		alertSettings:             map[uuid.UUID]store.HostAlertSettings{},
 		passkeys:                  map[uuid.UUID]store.Passkey{},
 		passkeyRemovals:           map[uuid.UUID]store.PasskeyRemoval{},

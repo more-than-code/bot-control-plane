@@ -360,6 +360,19 @@ func (s *Server) programHost(w http.ResponseWriter, r *http.Request, p principal
 		s.fail(w, err)
 		return store.Host{}, false
 	}
+	msg, err := s.heldReason(r.Context(), entry, action)
+	if err != nil {
+		s.fail(w, err)
+		return store.Host{}, false
+	}
+	if msg != "" {
+		if image {
+			s.imageDeny(w, r, p, projectID, hostID, host.Name, entry.Name, action, "conflict", msg)
+		} else {
+			s.programDeny(w, r, p, projectID, hostID, entry.Name, action, "conflict", msg)
+		}
+		return store.Host{}, false
+	}
 	return host, true
 }
 
