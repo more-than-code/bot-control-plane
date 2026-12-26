@@ -82,11 +82,11 @@ describe('host specs', () => {
 		assert.deepEqual(odd, { ...SPECS, cpus: null, kernel: null, memory_bytes: null });
 	});
 
-	test('the Overview tab shows the card, the sizes in the chart titles, and one line for an older agent', () => {
+	test('the Overview tab shows the card, the sizes in the chart titles, and one line for an older agent that is not revoked', () => {
 		setPageUrl(`http://console.example/hosts/${HOST_ID}`);
 		const mem: MetricChart = { m: 'mem', message: null, step: 60, series: [], total: 805306368 };
-		const body = (specs: HostSpecs | null) =>
-			render(OverviewTab, { props: { host: host(specs), range: '1h', metrics: [mem], snapshot: null, disks: DISKS } }).body;
+		const body = (specs: HostSpecs | null, revoked_at: string | null = null) =>
+			render(OverviewTab, { props: { host: { ...host(specs), revoked_at }, range: '1h', metrics: [mem], snapshot: null, disks: DISKS } }).body;
 		const now = body(SPECS);
 		assert.match(now, /Memory, 1\.9 GB/);
 		assert.match(now, /Disk \/, 42 GB/);
@@ -94,5 +94,6 @@ describe('host specs', () => {
 		const old = body(null);
 		assert.match(old, /Memory, 768 MB/);
 		assert.equal(old.match(/Update the agent to see/g)?.length, 1);
+		assert.doesNotMatch(body(null, '2026-12-26T00:00:00Z'), /Update the agent to see/);
 	});
 });

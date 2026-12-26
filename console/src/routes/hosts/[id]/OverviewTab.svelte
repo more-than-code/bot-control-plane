@@ -183,7 +183,7 @@
 				<div class="min-w-0"><dt class="text-muted-foreground text-sm">{row.label}</dt><dd class="break-words">{row.value}</dd></div>
 			{/each}
 		</dl>
-		{#if !host.specs}
+		{#if !host.specs && !host.revoked_at}
 			<p class="text-muted-foreground mt-3 text-sm">{t('hspec_update_agent')}</p>
 		{/if}
 	</Card.Content>
