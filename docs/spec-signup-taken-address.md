@@ -1,6 +1,6 @@
 # Sign-up: tell the owner of an address that has an account, and limit robots
 
-Rev 3, 2026-12-26 (rev 2 adds the limits; rev 3 counts "send again" in the limit per network address; rev 4 adds the captcha, api-v1 v1.107). **Approved by Joe on 2026-12-26**: rev 3 by decision card ("Approve as written"), the captcha the same day in the project chat ("Ask product to implement it", on the option "Only when sign-ups are busy"). Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. api-v1 v1.107 for the captcha only (additive), no migration. The rest changes no body or answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`; the captcha is `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`).
+Rev 3, 2026-12-26 (rev 2 adds the limits; rev 3 counts "send again" in the limit per network address; rev 4 adds the captcha, api-v1 v1.107; rev 5 gives every kind of email its own daily share). **Approved by Joe on 2026-12-26**: rev 3 by decision card ("Approve as written"), the captcha the same day in the project chat ("Ask product to implement it", on the option "Only when sign-ups are busy"). Rev 5 follows his words of the same day: "everything that involving sending mails should be should be limited" and "Sending email like for password reset, forgot password, etc. should also be limited". It keeps the numbers of the card (40 sign-up emails a day, 40 left for host problems) and splits the rest. Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. api-v1 v1.107 for the captcha only (additive), no migration. The rest changes no body or answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`; the captcha is `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`).
 
 Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused." On limits, the same day: "A robot cannot use it to burden the server. Or run out of the send the email", "this kind of defense should be baked into product kit", "and opt override by consumer projects".
 
@@ -41,7 +41,7 @@ The email to an address that has an account:
 | D4 | The password line | Only when the account has no password. "Forgot your password?" already sets a first one. |
 | D5 | How often | At most 3 a day to one address, for sign-up and "send again" together. |
 | D6 | Limits against robots | Product Kit's, on by default, and each product can set its own numbers. |
-| D7 | Deploybot's daily total | 60 account emails a day, of which sign-ups may use 40. That leaves 40 of Resend's 100 for host problem emails. On a paid plan the number can go up without a release. |
+| D7 | Deploybot's daily total | 100 emails of every kind, Resend's free allowance, in fixed shares: 40 sign-up, 10 password reset, 10 sign-in notices, 40 host problems (section "Every email Deploybot sends"). No kind can use another's share. On a paid plan one setting raises them all. |
 | D8 | When the day's sign-ups are used up | The page says "Too many sign-ups right now. Try again later." to everyone, whatever the address. Google and GitHub sign-in still work. |
 | D9 | Captcha | Cloudflare Turnstile, only when sign-ups are busy: after 20 sign-up emails in a day, each further sign-up and "send again" must pass it. Most people never see it. |
 
@@ -66,7 +66,8 @@ The email never holds the name typed at sign-up, since a stranger could have typ
 **Deploybot**, after adopting that release and after PR 282:
 
 - `api/internal/account`: `Register` and `Resend` send the new kind of email in the way they send the others, after the answer. `mail.go` gains the text above.
-- One new setting, `BOT_API_MAIL_DAILY_CAP` (default 60), handed to the kit's limits. `BOT_API_MAIL_HOURLY_CAP` stays, and the lower of the two holds. The Server settings page shows it.
+- `api/internal/api/problem_emails.go` and the sign-in notices take their share like the account emails do.
+- One new setting, `BOT_API_MAIL_DAILY_CAP` (default 100), the emails of every kind in a day; the shares and the captcha's threshold keep their proportions when it changes. The hourly limits stay, and whichever is reached first holds. The Server settings page shows it.
 - The kit's sentences in Traditional Chinese, in `console/src/lib/i18n/zh-TW/kit.ts`.
 - `CHANGELOG.md`, `api/docs/design.md`, and the lines of `docs/spec-email-sign-in.md` that say a taken address gets no email.
 
@@ -85,10 +86,23 @@ The new numbers are proposals to Product Kit; its release settles them.
 |---|---|---|
 | Email address | 3 sign-up, 3 resend and 3 reset emails an hour | Also 5 sign-up and resend emails a day, 3 "already has an account" emails a day, and 6 resets a day counted apart, so a stranger's sign-ups cannot use up a person's resets |
 | Network address | 10 sign-ups and 10 "send again" requests a minute | Also 10 an hour and 30 a day, sign-ups and "send again" counted together, so one address cannot use up the day's 40 |
-| Whole server | 300 account emails an hour | Also 60 a day, at most 40 of them for sign-ups |
+| Whole server | 300 account emails and 60 host problem emails an hour | Also a daily share for each kind, below |
 | New accounts | No total | None is written once the day's 40 sign-ups are used up |
 
 A limit on one address stays silent, since an answer would say something about that address. The counters stay in memory, as today, because the API is one process, so a restart starts the day again.
+
+### Every email Deploybot sends
+
+These are all of them, read in the code on 2026-12-26. Everything leaves through one sender, and a new kind of email must name its share.
+
+| Email | Limits today | Daily share | When the share is used up |
+|---|---|---|---|
+| Sign-up: confirm, "send again", "already has an account" | 3 an hour per address and kind | 40 | The page says "Too many sign-ups right now. Try again later." |
+| Password reset | 3 an hour per address, 3 an hour per network address | 10 | The page answers "Too many password resets right now. Try again later." to everyone, whatever the address |
+| Notice that a sign-in method was added or removed | Only the 300 an hour for account emails | 10, and 3 a day per person | No email; the bell still shows it |
+| Host problems | 20 a day per person, 60 an hour | 40 | The problem waits for the next day's share if it is still open; the bell shows it at once |
+
+Each share that runs out is logged once a day. The shares are fixed on purpose: lending unused emails to another kind would let a robot take them before a real reset or alert needs them.
 
 What this does not stop: robots that also pass the captcha can still use up the day's 40 sign-ups. Email sign-up then waits until the next day (UTC), while resets, host problem emails and the other ways to sign in go on.
 
@@ -135,7 +149,9 @@ Deploy the older API. Nothing is stored.
 6. The email holds one language, the page's, and neither a token nor the typed name.
 7. A new address, and one that was never confirmed, still get the confirm link.
 8. When the day's sign-ups are used up, a new and a taken address get the same refusal, no account is written, and a reset email and a host problem email still go out.
-9. `BOT_API_MAIL_DAILY_CAP` changes the total; without it, 60 holds.
+9. `BOT_API_MAIL_DAILY_CAP` changes the total and the shares in proportion; without it, 100 holds.
 10. With the keys set, the 20th sign-up of a day needs no check and the 21st is refused with `captcha_required`, the same for a new and a taken address; a valid token passes, a missing, forged or used one does not.
 11. Without the keys nothing asks for a check. With only one of them the server refuses to start.
 12. The page loads nothing from Cloudflare until the check is needed.
+13. Each kind of email stops at its own share while the other three still go out. A test fails when code sends an email without naming a share.
+14. A reset past its share gets the same refusal for an address with and without an account. A host problem past its share is mailed the next day if it is still open.
