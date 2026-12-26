@@ -1,8 +1,8 @@
 # A Server settings page for the person who runs the server (api-v1 v1.102)
 
-Rev 1, 2026-12-26. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-console-owner-only-page-showing-which-se-lbnc` (requirement, P3). Tier 3: one new route and a new console page. bot-control-plane only; no migration, no agent-protocol change, no MCP tool and no bot-agent PR.
+Rev 2, 2026-12-26 (adds the passkey check, D10, and the comparison with a phone app, D11). **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-console-owner-only-page-showing-which-se-lbnc` (requirement, P3). Tier 3: one new route and a new console page. bot-control-plane only; no migration, no agent-protocol change, no MCP tool and no bot-agent PR.
 
-Direction from Joe, 2026-12-26 (project chat, by voice): "So we have no way to review these node secrets from the web console", then "Yes" to an owner-only page that shows which settings are in place and never their values, with everyone else locked out.
+Direction from Joe, 2026-12-26 (project chat, by voice): "So we have no way to review these node secrets from the web console", then "Yes" to an owner-only page that shows which settings are in place and never their values, with everyone else locked out. Later the same day: "it's passkey and it's not in console. So no one can see it … because they don't have my phone access."
 
 ## Problem
 
@@ -28,7 +28,7 @@ Each row shows the setting's variable name (the name the owner types in the file
 
 Above the list, one line per feature that depends on several settings says whether it is on: Google sign-in, email sign-in, GitHub sign-in, mail, Connect GitHub, stored secrets.
 
-The page is view only: no button changes anything. One sentence says the settings come from the server's own file and take effect when the server restarts.
+Opening the page asks for the owner's passkey every time, even when signed in (D10). The page is view only: no button changes anything. One sentence says the settings come from the server's own file and take effect when the server restarts.
 
 Everyone else never learns the page exists, exactly as with the Users page: the menu item is missing, `/server-settings` shows the console's "not found" page, and the route answers 404.
 
@@ -45,12 +45,32 @@ Everyone else never learns the page exists, exactly as with the Users page: the 
 | D7 | The MCP server's own settings | Left out. It is another process, and the API cannot see its environment. Its one secret, the client secret, is on this page from the API's side. |
 | D8 | Row labels | The variable name, not a translated label: it is the name the owner needs in the file, and it saves about forty texts in three languages. Group headings, states and the feature lines are translated. |
 | D9 | Privacy Policy | No change: the page shows no person's data. |
+| D10 | A passkey check to open the page | Yes. The route needs a current passkey check on this console session, the same check that guards showing a saved secret again (api-v1 v1.81): Face ID, fingerprint or screen lock on a device that holds the owner's passkey, good for 5 minutes. A stolen session cookie, an unattended signed-in browser or an agent holding the session cannot open the page. An owner with no passkey is sent to add one first. |
+| D11 | Console page, or only in a phone app | The console page with the passkey check, now. Compared below. If the phone app is built, the page can move there and leave the console; that is a later decision. **Joe's call.** |
+
+## Console page with a passkey, or only in the phone app
+
+| | Console page behind the passkey (recommended) | Only in the phone app |
+|---|---|---|
+| Who can open it | The owner's account, in a console session, after a passkey check on a device that holds the passkey | The owner's account, in the app, after the same passkey check |
+| Stolen console session or unattended browser | Refused: no passkey | Refused: no page |
+| Exists today | The passkey check is live since v1.81; this is one route and one page | The app is not built and not decided (thread "Design server commands from phone") |
+| What the server needs | One owner-only route | The same owner-only route, called by the app |
+
+Both end at the same lock: the owner's account plus the owner's passkey. The app would still read the list from the API, so the route exists either way; leaving the page out of the console removes a menu item, not the door. What the app could add later is a key that never leaves one phone (a device key in the phone's secure chip), which is part of the app's own design.
+
+What the passkey really protects, said plainly:
+
+- **The settings file stays on the server.** Anyone with root on that host reads the real values, with or without this page. The page only shows whether each one is in place.
+- **A passkey is usually not tied to one phone.** A passkey kept in iCloud Keychain or Google Password Manager syncs to the owner's other devices on the same Apple or Google account. So "only my phone" really means "only devices signed in to my Apple or Google account, and unlocked". A passkey on a hardware security key does not sync.
+- **Losing the only passkey does not lock the settings away for good**, because the values were never here; but opening this page again needs a new passkey, added by the rules of v1.81 (a real re-login, or the 24-hour hold).
+- **Someone who controls both the owner's sign-in account and one of those devices** passes the check. v1.81 says the same of secret reveal.
 
 ## API (api-v1 v1.102)
 
 | Route | Change |
 |---|---|
-| `GET /v1/server-settings` | New. For the owner: `200`. For anyone else: `404 not_found`, the same answer as an address that does not exist, checked before anything is read. Console sessions only. |
+| `GET /v1/server-settings` | New. For the owner: `200`. For anyone else: `404 not_found`, the same answer as an address that does not exist, checked before anything is read. Console sessions only. For the owner without a current passkey check: `403 step_up_required`, as on showing a secret again; the console then runs the check and asks again. |
 
 ```json
 {
@@ -69,7 +89,7 @@ Everyone else never learns the page exists, exactly as with the Users page: the 
 - `source` is `value` or `file`, on a set secret only. `value` and `default` never appear on a secret.
 - The answer is what the running process read at its start, not a fresh read of the environment or of any file: it shows what the server is using. A changed file shows after the restart that makes it take effect.
 - No query parameters. `Cache-Control: no-store`, as on every `/v1` answer.
-- Nothing from the answer is logged.
+- Nothing from the answer is logged. Each successful read is audited as `server_settings.read` (who and when, no content), and the owner's passkey checks already show in their Passkeys section.
 
 Additive: no existing route or field changes.
 
@@ -78,6 +98,7 @@ Additive: no existing route or field changes.
 - One table in `api/internal/config` lists each setting: variable name, group, secret or not, and how to read its state from `Config`. The handler only walks that table.
 - **A new setting cannot leak by being forgotten.** A test walks every field of `config.Config` and fails unless the field is in the table. A second test fills every secret field with a marker string and fails if the marker, any part of it, or a file path appears anywhere in the answer.
 - The owner check is the kit's `owner.Lookup`, as in `GET /v1/users`, before anything else. The handler calls `authz.Authorize` with `CapSession`.
+- The passkey check is the existing one (`api/internal/passkey`, `step_up_required`): after the owner check, so nobody else learns the route exists from a different answer. No new passkey code.
 - The route joins `contractRoutes` as `delegatedDenyRead` and the lists in `delegated_routes_test.go`.
 - No store method, no table, no grant.
 
@@ -85,6 +106,7 @@ Additive: no existing route or field changes.
 
 - New route `/server-settings`: the kit's page header, one kit data table per group, kit badges for the states. No new kit piece is needed, so there is no Product Kit work item and no kit upgrade.
 - The account menu shows "Server settings" only when `/v1/me` says `owner`.
+- On `step_up_required` the page shows the console's existing passkey prompt, then loads. With no passkey yet it links to the Passkeys section. Leaving the page and coming back within 5 minutes does not ask again; after that it does.
 - A 404 shows the console's "not found" page. Signed out, the page goes through sign-in and back.
 - Texts in English, Simplified and Traditional Chinese: the title, the menu item, six group headings, the states (Set, Not set, Default, as a value, from a file), six feature lines and the sentence about the file.
 - Checked at phone width (390 px) in light and dark, with long values (a list of redirect addresses) wrapping inside the row.
@@ -113,5 +135,6 @@ To roll back, deploy the older server; nothing is stored.
 6. A setting that is not a secret shows its value, Not set, or Default with the default, as D2 decides.
 7. Adding a field to `config.Config` without a table entry fails the test.
 8. Each feature line matches what the server does: with the account salt unset, email sign-in reads off.
-9. The page has no control that changes anything, and the API has no route that writes a setting.
-10. The page reads well at 390 px in English, Simplified and Traditional Chinese, in light and dark.
+9. The owner in a console session without a passkey check in the last 5 minutes gets `step_up_required` and the passkey prompt; after the check the page loads. Another person still gets 404, with or without a passkey check of their own. Each read leaves one audit row with no setting in it.
+10. The page has no control that changes anything, and the API has no route that writes a setting.
+11. The page reads well at 390 px in English, Simplified and Traditional Chinese, in light and dark.
