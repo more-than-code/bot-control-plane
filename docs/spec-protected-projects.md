@@ -1,6 +1,6 @@
 # Protected projects: a passkey before any change (api-v1 v1.103, migration 0063)
 
-Rev 1, 2026-12-26. **Waiting for Joe's approval; no code yet.** Defect Drainer `DEF-20261226-protected-projects-a-passkey-before-any-n5ok` (requirement, P2). Tier 3: new api-v1 routes and refusals, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card "Approve, ask on changes only": Q1 A, with Q2 and Q3 as recommended). The build waits for the security review of this spec; no code yet. Defect Drainer `DEF-20261226-protected-projects-a-passkey-before-any-n5ok` (requirement, P2). Tier 3: new api-v1 routes and refusals, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Direction from Joe, 2026-12-26 (project chat, by voice, with a screenshot of the Deploybot project's Catalog & services tab): "some attackers can just click on the edit MCP, edit that service … this also should be guarded … how about we just put that security layer on this Deploybot project, instead of just some single entry, single pages. Like that settings." Then, asked whether the project should move out of the More Than Code organization: "we don't move it … we just make it marked as protected", and "protected means it [is an] actual security layer. Imposed on it."
 
@@ -33,7 +33,7 @@ The Deploybot project is the first one marked, by Joe, in its Settings, after th
 
 ## Decisions for Joe
 
-**Q1. Is the passkey asked when the project is opened, or when something is changed?**
+**Q1. Is the passkey asked when the project is opened, or when something is changed?** **Only on a change** (Joe, 2026-12-26).
 
 | | A. Only on a change (recommended) | B. Also when it is opened |
 |---|---|---|
