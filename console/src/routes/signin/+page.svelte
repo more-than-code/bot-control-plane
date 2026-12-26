@@ -4,7 +4,7 @@
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { SignInCard } from '@more-than-code/product-kit-web/sign-in';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
-	import { googleLocation, resendVerification, signIn, withNext } from '$lib/account';
+	import { providerLocation, resendVerification, signIn, withNext } from '$lib/account';
 	import AccountFooter from '$lib/components/AccountFooter.svelte';
 	import { t } from '$lib/i18n';
 
@@ -18,7 +18,9 @@
 {#if data.methods}
 	<SignInCard
 		methods={data.methods}
-		ongoogle={async () => location.assign(await googleLocation(data.next))}
+		refusal={data.refusal}
+		ongithub={async () => location.assign(await providerLocation('github', data.next))}
+		ongoogle={async () => location.assign(await providerLocation('google', data.next))}
 		onsubmit={async (values) => location.assign(await signIn(values, data.next))}
 		onresend={resendVerification}
 		signUpHref={withNext('/signup', data.next)}

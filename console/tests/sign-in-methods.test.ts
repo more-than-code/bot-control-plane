@@ -1,0 +1,99 @@
+// The Sign-in methods page and its bell notices (docs/spec-github-sign-in.md, api-v1 v1.97). The card is the kit's and
+// tested there; here is what the console passes it.
+import assert from 'node:assert/strict';
+import { after, describe, test } from 'node:test';
+import { isRedirect } from '@sveltejs/kit';
+import { AccountRefusal } from '@more-than-code/product-kit-web/sign-in';
+import { render } from 'svelte/server';
+import { addSignInMethod, removeSignInMethod, sessionEnded } from '../src/lib/account.ts';
+import { bellIcon, bellRows } from '../src/lib/bell-rows.ts';
+import { i18n } from '../src/lib/i18n.ts';
+import { parseNotification } from '../src/lib/notification-shape.ts';
+import SignInMethodsPage from '../src/routes/account/sign-in/+page.svelte';
+import { load } from '../src/routes/account/sign-in/+page.ts';
+import { envelope, installFetch, runPageLoad } from './harness.ts';
+
+const savedFetch = globalThis.fetch;
+const METHODS = { password: true, fresh: false, identities: [{ provider: 'google', label: 'ann@elsewhere.example' }] };
+const runLoad = (path: string, signedIn = true) =>
+	Promise.resolve().then(() => runPageLoad(load as never, { url: `http://console.example${path}`, ...(signedIn ? {} : { user: null }) }));
+const html = (data: object) => render(SignInMethodsPage as never, { props: { data: { user: { email: 'ann@example.com' }, ...data } } as never }).body;
+
+describe('sign-in methods', { concurrency: false }, () => {
+	after(() => {
+		globalThis.fetch = savedFetch;
+	});
+
+	test('the load reads the methods and what the server offers, and passes on why an add was refused', async () => {
+		installFetch((call) => envelope(call.url.pathname === '/auth/methods' ? { github: true, google: true, email: true } : METHODS));
+		assert.deepEqual(await runLoad('/account/sign-in?error=identity_taken'), {
+			methods: METHODS,
+			offered: { github: true, google: true, email: true },
+			refusal: 'identity_taken',
+			message: null
+		});
+		await assert.rejects(runLoad('/account/sign-in', false), (err) => isRedirect(err) && err.location === '/signin?next=%2Faccount%2Fsign-in');
+		installFetch(() => envelope(null, 503, 'unavailable', 'down'));
+		assert.deepEqual(await runLoad('/account/sign-in'), { methods: null, offered: null, refusal: undefined, message: 'down' });
+	});
+
+	test('adding goes on to an https address only, and both writes carry the password only when there is one', async () => {
+		const calls = installFetch(() => envelope({ url: 'https://github.com/login/oauth/authorize?x=1' }));
+		assert.equal(await addSignInMethod('github', ''), 'https://github.com/login/oauth/authorize?x=1');
+		await addSignInMethod('github', 'correct horse');
+		await removeSignInMethod('google', 'correct horse');
+		assert.deepEqual(
+			calls.map((call) => [call.method, call.url.pathname, JSON.parse(call.body ?? ''), call.headers.get('x-deploybot-console')]),
+			[
+				['POST', '/v1/me/sign-in-methods/github', {}, '1'],
+				['POST', '/v1/me/sign-in-methods/github', { password: 'correct horse' }, '1'],
+				['DELETE', '/v1/me/sign-in-methods/google', { password: 'correct horse' }, '1']
+			]
+		);
+		installFetch(() => envelope({ url: 'javascript:alert(1)' }));
+		await assert.rejects(addSignInMethod('github', ''));
+	});
+
+	test('a wrong password is not an ended session; any other 401 is', async () => {
+		installFetch(() => envelope(null, 401, 'wrong_password', 'wrong password'));
+		await assert.rejects(removeSignInMethod('google', 'x'), (err) => err instanceof AccountRefusal && err.code === 'wrong_password' && !sessionEnded(err));
+		installFetch(() => envelope(null, 401, 'unauthorized', 'unauthorized'));
+		await assert.rejects(removeSignInMethod('google', 'x'), sessionEnded);
+		assert.equal(sessionEnded(new AccountRefusal('proof_needed', 403)), false);
+	});
+
+	test('the page shows what is on, and links the password to the reset page only when email is on', () => {
+		const all = html({ methods: METHODS, offered: { github: true, google: true, email: true } });
+		assert.match(all, /Sign-in methods/);
+		assert.match(all, /href="\/forgot"/);
+		assert.match(all, /ann@elsewhere\.example/);
+		assert.match(all, /data-provider="github"/);
+
+		// Google was turned off later: it still shows, to remove it. GitHub is not offered.
+		const off = html({ methods: METHODS, offered: { github: false, google: false, email: false }, refusal: 'wrong_account' });
+		assert.match(off, /data-provider="google"/);
+		assert.doesNotMatch(off, /data-provider="github"|\/forgot/);
+		assert.match(off, /started from another account/);
+
+		assert.match(html({ methods: null, message: 'The API is unavailable.' }), /The API is unavailable\./);
+	});
+
+	test('the bell words its notices in the reader\'s language', async () => {
+		const item = parseNotification({
+			key: 'account:1', kind: 'sign_in_method_added', title: 'Google account ann@example.com can now sign in to your account', detail: 'If …',
+			href: '/account/sign-in', at: '2026-12-26T00:00:00Z', read: false, provider: 'google', label: 'ann@example.com'
+		});
+		assert.ok(item);
+		assert.equal(bellRows([item])[0].title, item.title);
+		assert.ok(bellIcon(item));
+		const removed = { ...item, kind: 'sign_in_method_removed' as const };
+		try {
+			await i18n.setLocale('zh-CN');
+			assert.equal(bellRows([item])[0].title, 'Google 账户 ann@example.com 现在可以登录你的账户');
+			assert.equal(bellRows([removed])[0].title, 'Google 账户 ann@example.com 已无法登录你的账户');
+			assert.equal(bellRows([{ ...item, label: undefined }])[0].title, item.title);
+		} finally {
+			await i18n.setLocale('en');
+		}
+	});
+});

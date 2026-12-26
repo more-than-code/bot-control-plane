@@ -78,6 +78,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | account | 账户 | 帳號 |
 | console | 控制台 | 主控台 |
 | sign in, sign out | 登录、退出登录 | 登入、登出 |
+| sign-in method | 登录方式 | 登入方式 |
+| add, remove (a sign-in method) | 添加、移除 | 新增、移除 |
 | email (address) | 邮箱 | 電子郵件 |
 | password | 密码 | 密碼 |
 | user (someone with an account) | 用户 | 使用者 |
