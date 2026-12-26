@@ -1,8 +1,8 @@
 # Sign-in methods and GitHub sign-in (api-v1 v1.97, migration 0060)
 
-Rev 1, 2026-12-26. **Waiting for Joe's approval.** Defect Drainer `DEF-20261225-adopt-product-kit-s-shared-sign-in-metho-vcmt` (requirement, P3). Tier 3: sign-in, a migration, new routes and a new console page. bot-control-plane only; no agent-protocol change, no bot-agent PR, no MCP tool.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card in the project thread, "Approve as written"). Defect Drainer `DEF-20261225-adopt-product-kit-s-shared-sign-in-metho-vcmt` (requirement, P3). Tier 3: sign-in, a migration, new routes and a new console page. bot-control-plane only; no agent-protocol change, no bot-agent PR, no MCP tool.
 
-Direction from Joe, 2026-12-26 (project chat): "Yes to both", answering "Shall I start the specs for the Users page and GitHub sign-in?". This spec is that start; no code before he approves it.
+Direction from Joe, 2026-12-26 (project chat): "Yes to both", answering "Shall I start the specs for the Users page and GitHub sign-in?". This spec is that start.
 
 ## Problem
 
