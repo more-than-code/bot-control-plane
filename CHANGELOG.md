@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.2.63 — 2026-12-27
-- Sign in with GitHub, or add it to your account. The new page Sign-in methods in the account menu shows the ways in to your account: add or remove one, or change your password. The bell says when one changes. Deploybot asks GitHub only for your email address.
+- Sign in with GitHub, or add it to your account. The new page Sign-in methods in the account menu adds or removes a way in and changes your password. The bell tells you. Deploybot asks GitHub only for your email address.
 - An agent can create an organization and projects for you, empty until you approve access. One setup link can now cover up to 16 projects on a host. MCP: `create_org`, `create_project`, and `propose_setup` with `projects`.
 - An agent can ask to remove hosts that are gone for good: you get one link that lists them, and remove them with one tap. MCP: `request_removal`.
 - An address that already has an account is joined only when Google runs that mailbox, such as Gmail. With GitHub or any other mailbox, sign in your usual way first, then add it. When a sign-in is refused, the page says why.
