@@ -21,7 +21,6 @@ import (
 // delegatedDenyPatterns is the explicit v1.12.1 deny list. A mutating
 // route left at the zero value fails the guard unless it is named here.
 var delegatedDenyPatterns = []string{
-	"POST /v1/orgs",
 	"PATCH /v1/orgs/{id}",
 	"PUT /v1/orgs/{id}/handle",
 	"DELETE /v1/orgs/{id}",
@@ -29,7 +28,6 @@ var delegatedDenyPatterns = []string{
 	"PATCH /v1/orgs/{id}/members/{user_id}",
 	"DELETE /v1/orgs/{id}/members/{user_id}",
 	"POST /v1/orgs/{id}/transfer-ownership",
-	"POST /v1/orgs/{id}/projects",
 	"POST /v1/orgs/{id}/join-tokens",
 	"DELETE /v1/orgs/{id}/join-tokens/{token_id}",
 	"POST /v1/projects",
@@ -227,7 +225,6 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		body    string
 		read    func(t *testing.T) string
 	}{
-		{"POST /v1/orgs", http.MethodPost, "/v1/orgs", `{"name":"Nope"}`, orgSnap},
 		{"PATCH /v1/orgs/{id}", http.MethodPatch, org, `{"name":"Renamed"}`, orgSnap},
 		{"PUT /v1/orgs/{id}/handle", http.MethodPut, org + "/handle", `{"handle":"nope"}`, orgSnap},
 		{"DELETE /v1/orgs/{id}", http.MethodDelete, org, "", orgSnap},
@@ -235,7 +232,6 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"PATCH /v1/orgs/{id}/members/{user_id}", http.MethodPatch, org + "/members/" + spare.ID.String(), `{"role":"admin"}`, orgSnap},
 		{"DELETE /v1/orgs/{id}/members/{user_id}", http.MethodDelete, org + "/members/" + spare.ID.String(), "", orgSnap},
 		{"POST /v1/orgs/{id}/transfer-ownership", http.MethodPost, org + "/transfer-ownership", `{"user_id":"` + spare.ID.String() + `"}`, orgSnap},
-		{"POST /v1/orgs/{id}/projects", http.MethodPost, org + "/projects", `{"name":"Nope"}`, orgSnap},
 		{"POST /v1/orgs/{id}/join-tokens", http.MethodPost, org + "/join-tokens", `{}`, orgSnap},
 		{"DELETE /v1/orgs/{id}/join-tokens/{token_id}", http.MethodDelete, org + "/join-tokens/" + sc.join.ID.String(), "", orgSnap},
 		{"POST /v1/projects", http.MethodPost, "/v1/projects", `{"name":"Nope"}`, func(t *testing.T) string {

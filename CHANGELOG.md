@@ -3,6 +3,7 @@
 ## Unreleased
 - Signing in with Google no longer joins an existing account by address unless Google runs that mailbox, such as Gmail. Otherwise sign in your usual way first, then add Google.
 - When a way to sign in is added to or removed from your account, the bell says so, and an email too when the server sends email.
+- An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. MCP: `create_org`, `create_project`.
 - Migration 0060 (names of sign-in methods): migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` are gone: sign in on the console.
 
 ## v0.2.62 — 2026-12-26

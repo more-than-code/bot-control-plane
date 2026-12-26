@@ -29,7 +29,7 @@ const proposeSetupSchema = `{
   "properties": {
     "org_id": {"type": "string", "format": "uuid", "description": "The org the project is or will be in (list_orgs)."},
     "project_id": {"type": "string", "format": "uuid", "description": "An existing project of the org. Give this or project_name."},
-    "project_name": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Name of a new project to create in the org. Give this or project_id."},
+    "project_name": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Name of a new project to create in the org when the person approves; create_project makes one directly. Give this or project_id."},
     "host_id": {"type": "string", "format": "uuid", "description": "A host of the org (list_hosts with org_id). Needed by access, images, allow_project and edge."},
     "access": {"type": "string", "enum": ["deploy", "metrics"], "description": "Give the project this access to the host. Never lowers access it already has."},
     "images": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 255}, "description": "Image patterns to add to the host's policy allowlist, such as ghcr.io/acme/api. Prefer a whole repository; * stands for one whole path part."},

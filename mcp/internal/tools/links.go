@@ -109,6 +109,13 @@ func databasesURL(api *apiclient.Client, projectID string) string {
 	return api.ConsoleURL("/projects/" + projectID + "?tab=databases")
 }
 
+func orgURL(api *apiclient.Client, orgID string) string {
+	if !uuidPattern.MatchString(orgID) {
+		return ""
+	}
+	return api.ConsoleURL("/orgs/" + orgID)
+}
+
 func orgDomainsURL(api *apiclient.Client, orgID string) string {
 	if !uuidPattern.MatchString(orgID) {
 		return ""
