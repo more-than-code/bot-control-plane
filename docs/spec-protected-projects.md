@@ -1,6 +1,6 @@
 # Protected projects: a passkey before any change (api-v1 v1.103, migration 0063)
 
-Rev 2, 2026-12-26. Rev 1 was **approved by Joe on 2026-12-26** (decision card "Approve, ask on changes only": Q1 A, with Q2 and Q3 as recommended). Rev 2 answers the security review of rev 1 (comment on PR 274): it keeps what Joe approved and closes the ways around it that the review found; removing a passkey joined D13 after the review of rev 2. One new question waits for Joe, **Q4**. No code yet. Defect Drainer `DEF-20261226-protected-projects-a-passkey-before-any-n5ok` (requirement, P2). Tier 3: new api-v1 routes and refusals, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 3, 2026-12-26. Rev 1 was **approved by Joe on 2026-12-26** (decision card "Approve, ask on changes only": Q1 A, with Q2 and Q3 as recommended). Rev 2 answers the security review of rev 1 (comment on PR 274): it keeps what Joe approved and closes the ways around it that the review found; removing a passkey joined D13 after the review of rev 2. Rev 3, on Joe's word, names the three ways back in, the command for the host, and a public Docs page. One new question waits for Joe, **Q4**. No code yet. Defect Drainer `DEF-20261226-protected-projects-a-passkey-before-any-n5ok` (requirement, P2). Tier 3: new api-v1 routes and refusals, a migration, a new mode of the server binary, two MCP tools and a new user-visible flow. bot-control-plane, plus one Docs page in deploybot-site; bot-agent and the agent protocol do not change.
 
 Direction from Joe, 2026-12-26 (project chat, by voice, with a screenshot of the Deploybot project's Catalog & services tab): "some attackers can just click on the edit MCP, edit that service … this also should be guarded … how about we just put that security layer on this Deploybot project, instead of just some single entry, single pages. Like that settings." Then, asked whether the project should move out of the More Than Code organization: "we don't move it … we just make it marked as protected", and "protected means it [is an] actual security layer. Imposed on it."
 
@@ -194,14 +194,55 @@ No new kit piece is expected. If one is missing, it is filed in the Product Kit 
 
 ## Getting back in
 
+Joe, 2026-12-26 (by voice), after hearing the passkey path: "there's a second path, to use SSH key into that server", then a third through the hosting provider, and "we have also to document these paths … this is a user-facing document as well, users will know how the security layers complement each other."
+
+For a person who has lost every passkey there are three ways back, in this order:
+
+| # | Way | What it needs | How long |
+|---|---|---|---|
+| 1 | **Replace the passkeys in the console.** Account menu, Passkeys, "I lost my passkeys". The request waits (Q4), then the person adds a new passkey. | Only the sign-in | Q4's wait |
+| 2 | **A shell on the server's host** (SSH), then the command below. | The SSH key or password for that host, and root or the right to run Docker there | Minutes |
+| 3 | **The hosting provider's console.** Most providers can open a root console on the machine or reset its root password from their own website. Then the same command. | The provider account | Minutes |
+
+**How the person is warned about way 1, and stops it.** When the request is made, the bell shows it in every session, pinned, until it ends, and an email goes to the person and to the other owners of each protected project they can change (D11). The notice says when it takes effect and has a **Cancel** button; cancelling works from any console session and needs no passkey, because it only keeps the lock. The thief can ask again, and each request starts the full wait anew and sends the notices again.
+
+**The command for ways 2 and 3.** A new mode of the server binary, run where the API's own settings are, which on a Deploybot host is inside the API's container:
+
+```
+docker exec deploybot-api deploybot-server unprotect <organization-name>/<project-slug>
+```
+
+It turns protection off for that one project, ends an open unlock, writes the audit row `project.unprotect` with `via` `host`, and tells the project's owners by bell and email. It prints one line, `protection is off for <organization-name>/<project-slug>`, and exits 0; an unknown project is exit 1 with `no such project`. It takes no other argument and does nothing else: it gives nobody a session and changes no passkey. Afterwards the person signs in as usual, changes what they need, adds a passkey when they can, and turns protection on again. It replaces the hand-written SQL statement of rev 1 and 2, so the way around is also audited.
+
+Ways 2 and 3 get past the lock on purpose, and so does anyone else who holds them. That is why the guide says:
+
+- **Add a second passkey before turning protection on**, on another device or a hardware key, so that way 1's wait is never needed.
+- **Keep the SSH key away from the phone that holds the passkey**, and protected by its own passphrase.
+- **Turn on two-step sign-in for the hosting provider account**, and know who else can sign in to it.
+
+Other failures:
+
 | What went wrong | Way back |
 |---|---|
 | The phone is lost, the passkey is synced (iCloud Keychain, Google Password Manager) | Any other device on that account |
-| Every passkey is lost | The v1.81 path with Q4's wait: ask to remove all passkeys, wait, add a new one. Until then nobody can change the protected project through Deploybot, neither Joe nor an agent. A second passkey on a second device or a hardware key, added before the switch is turned on, avoids this. |
-| A change cannot wait a day, or passkeys stop working (the console origin setting is lost) | A shell on the server's host, as root: one statement, written in `api/README.md` next to the owner step, sets `protected` to false. It is the only way around, and whoever has root there owns the server anyway. `api/README.md` also says what to do when Joe cannot sign in at all. Today the host means Joe's laptop or the Ops session, which the computerless plan retires; the phone path is that plan's break-glass relay, which is not built. A change made this way leaves no audit row, so the API records at its next start that it found the flag changed. |
+| Passkeys stop working (the console origin setting is lost) | Way 2 or 3 |
 | A deploy leaves the new API unhealthy | The agent on the host puts the previous container back by itself when the new one does not become healthy (the default, `on_deploy_failure` `rollback`); that needs neither the API nor a passkey (D9). The build checks that `api` and `mcp` keep that default and have a health check. |
-| The API runs but the console is broken, so no page can approve anything | The release's unlock is still open: the agent rolls back over MCP. This is why the unlock lasts 30 minutes and is not a list of steps (Q2). After it ends: the host shell. |
+| The API runs but the console is broken, so no page can approve anything | The release's unlock is still open: the agent rolls back over MCP. This is why the unlock lasts 30 minutes and is not a list of steps (Q2). After it ends: way 2 or 3. |
 | The API does not start at all | As today, with or without protection: start the previous container on the host (Ops handoff). |
+| The person cannot sign in at all | Outside this spec; `api/README.md` says what the host can do. |
+
+For Joe's own server: way 2 today needs his laptop or the Ops session, which the computerless plan retires; the phone path is that plan's break-glass relay, which is not built. Whether way 3 works for his provider, and how, is checked with Joe and written in the project's own Ops notes, never in a public repository.
+
+## The public Docs page
+
+A page in the site's Docs (repository deploybot-site), "Security layers and getting back in", for anyone who runs Deploybot, with nothing about Joe's own server:
+
+1. **The layers and how they fit together**, one table: the sign-in (Google, GitHub, email); the passkey steps; a protected project; the agent's unlock; the host's own policy file, which only root on the host changes; and the server itself. For each: what it stops, and what gets past it. The point of the page is that each layer covers the one before it: a stolen sign-in stops at the passkey, a stolen session stops at the protected project, a misled agent stops at the unlock, and the host is the last word.
+2. **Turning protection on**, with the checklist: a second passkey, who else can change the project, what gets revoked.
+3. **Getting back in**: the three ways above, step by step, with the command, how the warning looks and how to cancel.
+4. **Protecting the ways around**: the three points above.
+
+It is written in the site's languages. It goes live only when protected projects are released, and with Joe's yes to publish, because every claim on the site must match the latest release. It is its own pull request into the site's `main`, paired with the code pull requests here. `api/README.md` keeps the short operator version and links to it.
 
 ## What this does not stop
 
@@ -231,14 +272,15 @@ No new kit piece is expected. If one is missing, it is filed in the Product Kit 
 - For each guarded area: without a check nothing changes and the denied audit row is written; with a check it works; a check older than 5 minutes or from another session does not count; a person without the role gets today's answer.
 - Agents: refused without an unlock; work inside one; another agent connection of the same person is refused; another project is refused; the unlock ends at its time, on Lock now, and when the connection is removed; it holds across an API restart (store test against the database).
 - Turning protection on and off: role, passkey, console only; refused over MCP.
+- `deploybot-server unprotect`: turns one project's protection off, ends its unlock, writes the audit row and the notices; unknown project and wrong arguments exit 1 and change nothing.
 - D8: each approve page asks when its target is protected. D9: automatic actions run unasked.
 - Console: each state of the Settings section, the prompt on an action, the unlock page (pending, approved, expired, declined, wrong person), Lock now; three languages; phone size.
 - Gates: the ones the path map selects (`go`, `db`, `console`), and the migration up, down, up.
 
 ## Build, release and rollback
 
-Two pull requests: the API, store, migration and MCP tools; then the console. Both come after the Server settings page's API (v1.102), which brings the single-use prompt. The switch is off for every project until someone turns it on, so the release needs no order and changes nothing by itself. After it, Joe turns it on for the Deploybot project; the release after that is the first to use an unlock.
+Three pull requests: the API, store, migration, the `unprotect` mode and MCP tools; then the console; and the Docs page in deploybot-site, published at the release. Both come after the Server settings page's API (v1.102), which brings the single-use prompt. The switch is off for every project until someone turns it on, so the release needs no order and changes nothing by itself. After it, Joe turns it on for the Deploybot project; the release after that is the first to use an unlock.
 
 Rolling the server back to an earlier version removes the check: the older API does not know the flag. The down file drops the column and the table. Rolling back is itself a change to the protected project, so it needs the passkey or an unlock.
 
-The code change also updates `docs/contract-status.md`, `CHANGELOG.md`, both design docs, `api/README.md` (the way around), `AGENTS.md` (releases ask for an unlock) and `console/docs/i18n-terms.md`.
+The code change also updates `docs/contract-status.md`, `CHANGELOG.md`, both design docs, `api/README.md` (the ways back in, short), `AGENTS.md` (releases ask for an unlock) and `console/docs/i18n-terms.md`.
