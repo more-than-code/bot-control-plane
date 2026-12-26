@@ -39,6 +39,7 @@ export default {
 	oset_delete: 'Delete organization',
 	oset_delete_about: "Deleting the organization revokes every host's credential and deletes its projects.",
 	oset_delete_confirm: "Delete {name}? This revokes every host's credential and deletes every project in it.",
+	oset_delete_passkey: 'Deleting an organization needs a passkey on this device (Face ID, fingerprint or screen lock).',
 	oset_owner_only: 'Only the owner can delete this organization.',
 	oset_type_exactly: 'Type the organization name exactly to delete it.',
 

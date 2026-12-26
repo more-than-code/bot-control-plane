@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { tick, untrack, type Component, type Snippet } from 'svelte';
 	import ConfirmForm from '$lib/components/ConfirmForm.svelte';
+	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { confirmSettle, focusFallbackAfterClose } from '$lib/dialog-open';
 	import { confirmSubmitDisabled } from '$lib/confirm';
 	import { t } from '$lib/i18n';
+	import { PasskeyStep } from '$lib/passkey-step.svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Confirm } from '@more-than-code/product-kit-web/confirm';
 
@@ -35,6 +37,7 @@
 		destructive,
 		onSubmitting,
 		pendingLabel = null,
+		passkeyNeeds = null,
 		details: more
 	}: {
 		id: string;
@@ -74,6 +77,8 @@
 		onSubmitting?: (active: boolean) => void;
 		/** The confirm button's text while the post runs. */
 		pendingLabel?: string | null;
+		/** Set when the API asks for a passkey check first. Said to someone without a passkey. */
+		passkeyNeeds?: string | null;
 		/** More under the message, such as the list of what will be deleted. */
 		details?: Snippet;
 	} = $props();
@@ -97,6 +102,22 @@
 	let typed = $state('');
 	let form = $state<HTMLFormElement | null>(null);
 	let submitting = $state(false);
+	// A new one each time it opens, so a check that ran out or was refused is asked for again.
+	let step = $state.raw<PasskeyStep | null>(null);
+	$effect(() => {
+		if (!open || passkeyNeeds == null) return;
+		const next = new PasskeyStep();
+		step = next;
+		void next.start();
+	});
+	const passkeyBlocks = $derived(passkeyNeeds != null && (step == null || step.waiting || !step.ready));
+
+	/** From the tap. A dialog closed while the browser prompt was open posts nothing. */
+	async function passkeyGuard(): Promise<boolean> {
+		const current = step;
+		if (current == null || passkeyBlocks) return false;
+		return (await current.pass()) && open && step === current;
+	}
 	// Set when a failure closes the dialog: its close focus goes to the notice instead of the trigger.
 	let focusNoticeOnClose = false;
 
@@ -161,13 +182,16 @@
 	confirmLabel={submitting && pendingLabel ? pendingLabel : confirmLabel}
 	cancelLabel={t('common_cancel')}
 	{destructive}
-	confirmDisabled={submitting || confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null)}
+	confirmDisabled={submitting || passkeyBlocks || confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null)}
 	holdOutside
 	onconfirm={() => form?.requestSubmit()}
 	{onCloseAutoFocus}
 >
 	{#snippet details()}
 		{@render more?.()}
-		<ConfirmForm {id} {action} {hidden} {typeToConfirm} bind:typed bind:form bind:submitting onSettled={settle} {onSubmitting} />
+		<ConfirmForm {id} {action} {hidden} {typeToConfirm} bind:typed bind:form bind:submitting guard={passkeyNeeds == null ? null : passkeyGuard} onSettled={settle} {onSubmitting} />
+		{#if passkeyNeeds != null && step}
+			<PasskeyNote {step} busy={submitting} asks={t('bstore_asks_passkey')} needs={passkeyNeeds} />
+		{/if}
 	{/snippet}
 </Confirm>
