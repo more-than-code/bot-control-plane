@@ -24,9 +24,9 @@ func passCheck(t *testing.T, w *world, tok string) {
 func TestDeleteNeedsPasskey(t *testing.T) {
 	for _, c := range []struct {
 		name, msg string
-		path              func(store.Project) string
-		exists            func(*world, store.Project) error
-		denied            func(*testing.T, *world, store.Project) store.AuditEntry
+		path      func(store.Project) string
+		exists    func(*world, store.Project) error
+		denied    func(*testing.T, *world, store.Project) store.AuditEntry
 	}{
 		{"project", msgProjectDeleteStepUp,
 			func(p store.Project) string { return "/v1/projects/" + p.ID.String() },
