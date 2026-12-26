@@ -4,9 +4,7 @@ package api
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -20,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
+	"github.com/more-than-code/bot-control-plane/api/internal/auth/googletest"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/consoleui"
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
@@ -45,17 +44,18 @@ type consoleKit struct {
 func newConsoleKit(t *testing.T, embed bool) *consoleKit {
 	t.Helper()
 	mem := memstore.New()
-	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	clk := func() time.Time { return now }
+	k := &consoleKit{t: t, mem: mem, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	clk := func() time.Time { return k.now }
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg := config.Config{
 		GoogleClientID:     "dummy-google-client-id",
 		GoogleClientSecret: "dummy-google-client-secret",
 		GoogleIssuer:       "https://accounts.google.com",
 		OAuthRedirectURIs:  []string{testConsoleOrigin + "/auth/google/callback"},
+		ConsoleOrigin:      testConsoleOrigin,
 		AgentWSURL:         "ws://127.0.0.1/agent/v1/ws",
 	}
-	srv := &Server{
+	k.srv = &Server{
 		Store:         mem,
 		Auth:          auth.New(mem, cfg, clk),
 		Audit:         audit.Writer{Store: mem, Log: log, Now: clk},
@@ -72,12 +72,13 @@ func newConsoleKit(t *testing.T, embed bool) *consoleKit {
 		Log: log,
 		Now: clk,
 	}
-	return &consoleKit{t: t, mem: mem, srv: srv, h: srv.Handler(), now: now}
+	k.h = k.srv.Handler()
+	return k
 }
 
 func (k *consoleKit) session(kind string) (store.User, string) {
 	k.t.Helper()
-	u, err := testuser.Google(context.Background(), k.mem, store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), k.mem, testuser.Person{
 		Subject: uuid.NewString(), Email: uuid.NewString() + "@example.test", Name: "Test", At: k.now,
 	})
 	if err != nil {
@@ -227,116 +228,120 @@ func TestConsoleCSRF(t *testing.T) {
 	}
 }
 
+// withGoogle puts a fake Google behind the kit's sign-in.
+func (k *consoleKit) withGoogle() *googletest.Google {
+	k.t.Helper()
+	clk := func() time.Time { return k.now }
+	g := googletest.New(k.t, clk)
+	accounts := k.srv.Auth.Accounts()
+	k.srv.Auth = auth.New(k.mem, config.Config{
+		GoogleClientID: googletest.ClientID, GoogleClientSecret: "dummy-google-client-secret", GoogleIssuer: g.URL,
+		ConsoleOrigin: testConsoleOrigin, OAuthRedirectURIs: []string{testConsoleOrigin + "/auth/google/callback"},
+	}, clk)
+	k.srv.Auth.SetHTTPClient(g.Client())
+	k.srv.Auth.SetAccounts(accounts)
+	k.h = k.srv.Handler()
+	return g
+}
+
+// toGoogle starts a sign-in and returns Google's URL and the state cookie.
+func (k *consoleKit) toGoogle(body string) (string, reqOpt) {
+	k.t.Helper()
+	rec := k.do("POST", "/auth/signin", body, csrfOK())
+	var env struct {
+		Payload map[string]string `json:"payload"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || rec.Code != 200 || len(env.Payload) != 1 || env.Payload["authorize_url"] == "" {
+		k.t.Fatalf("signin: %d %s", rec.Code, rec.Body)
+	}
+	return env.Payload["authorize_url"], stateCookie(k.t, rec)
+}
+
+func stateCookie(t *testing.T, rec *httptest.ResponseRecorder) reqOpt {
+	t.Helper()
+	c := cookieFrom(rec, googleCookie)
+	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 600 {
+		t.Fatalf("state cookie %+v", c)
+	}
+	return withCookie(c.Name, c.Value)
+}
+
+const (
+	googleCookie = "__Host-bot_google"
+	callbackPath = "/auth/google/callback?"
+)
+
 func TestConsoleSignIn(t *testing.T) {
 	k := newConsoleKit(t, true)
-	var gotRedirect string
-	k.srv.googleStartTest = func(redirect string) (auth.GoogleStart, error) {
-		gotRedirect = redirect
-		return auth.GoogleStart{AuthorizeURL: "https://accounts.google.com/o/oauth2/auth?state=s", State: "state-0123456789abcdef"}, nil
-	}
-	if rec := k.do("POST", "/auth/signin", `{"next":"/hosts"}`); rec.Code != http.StatusForbidden {
+	g := k.withGoogle()
+	if rec := k.do("POST", "/auth/signin", `{"next":"/hosts"}`); rec.Code != http.StatusForbidden || cookieFrom(rec, googleCookie) != nil {
 		t.Fatalf("no CSRF header: %d", rec.Code)
-	}
-	if gotRedirect != "" {
-		t.Fatal("start ran without the CSRF header")
 	}
 	// An anonymous refusal writes no audit row (review of #59).
 	if n := countAction(k.mem.AllAudits(), audit.ActionConsoleCSRFDenied); n != 0 {
 		t.Fatalf("anonymous refusal audited: %d", n)
 	}
-	rec := k.do("POST", "/auth/signin", `{"next":"/hosts?x=1"}`, csrfOK())
-	if rec.Code != http.StatusOK {
-		t.Fatalf("signin: %d %s", rec.Code, rec.Body.String())
+	// An unsafe next becomes /projects, and an empty body is fine.
+	for body, want := range map[string]string{
+		`{"next":"/hosts?x=1"}`:                 "/hosts?x=1",
+		`{"next":"//evil.example"}`:             defaultNext,
+		`{"next":"/hosts","provider":"google"}`: "/hosts",
+		"":                                      defaultNext,
+	} {
+		to, cookie := k.toGoogle(body)
+		rec := k.do("GET", callbackPath+g.Approve(to, googletest.Person{Subject: "g-1", Email: "ann@example.test"}), "", cookie)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+			t.Fatalf("%s: %d %q", body, rec.Code, rec.Header().Get("Location"))
+		}
 	}
-	if gotRedirect != testConsoleOrigin+"/auth/google/callback" {
-		t.Fatalf("redirect_uri %q", gotRedirect)
+	if rec := k.do("POST", "/auth/signin", `{"provider":"gitlab"}`, csrfOK()); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown provider: %d", rec.Code)
 	}
-	var env struct {
-		Payload struct {
-			AuthorizeURL string `json:"authorize_url"`
-			State        string `json:"state"`
-		} `json:"payload"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Payload.AuthorizeURL == "" || env.Payload.State != "" {
-		t.Fatalf("body %s", rec.Body.String())
-	}
-	c := cookieFrom(rec, oauthCookie)
-	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != oauthMaxAge {
-		t.Fatalf("bot_oauth cookie %+v", c)
-	}
-	state, next, ok := parseOAuthCookie(c.Value)
-	if !ok || state != "state-0123456789abcdef" || next != "/hosts?x=1" {
-		t.Fatalf("cookie value: %q %q %v", state, next, ok)
-	}
-	// An unsafe next is stored as /projects; an empty body is fine.
-	rec = k.do("POST", "/auth/signin", `{"next":"//evil.example"}`, csrfOK())
-	if _, next, _ := parseOAuthCookie(cookieFrom(rec, oauthCookie).Value); next != defaultNext {
-		t.Fatalf("unsafe next kept: %q", next)
-	}
-	if rec := k.do("POST", "/auth/signin", "", csrfOK()); rec.Code != http.StatusOK {
-		t.Fatalf("empty body: %d %s", rec.Code, rec.Body.String())
+	if rec := k.do("POST", "/auth/signin", `{"provider":"github"}`, csrfOK()); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a provider that is off: %d", rec.Code)
 	}
 	// A start failure is a fixed message.
-	k.srv.googleStartTest = func(string) (auth.GoogleStart, error) { return auth.GoogleStart{}, auth.ErrRedirect }
-	if rec := k.do("POST", "/auth/signin", "", csrfOK()); rec.Code != http.StatusServiceUnavailable || cookieFrom(rec, oauthCookie) != nil {
+	g.Close()
+	k.srv.Auth = auth.New(k.mem, config.Config{}, k.srv.Now)
+	if rec := k.do("POST", "/auth/signin", "", csrfOK()); rec.Code != http.StatusServiceUnavailable || cookieFrom(rec, googleCookie) != nil {
 		t.Fatalf("start failure: %d", rec.Code)
 	}
 }
 
-func oauthValue(state, next string) string {
-	return state + "." + base64.RawURLEncoding.EncodeToString([]byte(next))
-}
-
 func TestConsoleGoogleCallback(t *testing.T) {
 	k := newConsoleKit(t, true)
-	user, _ := k.session(store.KindConsole)
-	const state = "state-0123456789abcdef"
-	calls := 0
-	k.srv.googleFinishTest = func(code, st, redirect string) (auth.SessionIssue, error) {
-		calls++
-		if code != "the-code" || st != state || redirect != testConsoleOrigin+"/auth/google/callback" {
-			t.Fatalf("finish args %q %q %q", code, st, redirect)
-		}
-		return auth.SessionIssue{Token: "plain-session-token-0123456789", User: user}, nil
-	}
-	bad := map[string]string{
-		"no cookie":    "",
-		"wrong state":  oauthValue("other-state-0123456", "/hosts"),
-		"broken value": "no-dot-here",
-	}
-	for name, cookie := range bad {
-		opts := []reqOpt{}
-		if cookie != "" {
-			opts = append(opts, withCookie(oauthCookie, cookie))
-		}
-		rec := k.do("GET", "/auth/google/callback?state="+state+"&code=the-code", "", opts...)
-		if rec.Code != http.StatusBadRequest || cookieFrom(rec, sessionCookie) != nil {
-			t.Fatalf("%s: %d", name, rec.Code)
-		}
-		if strings.Contains(rec.Body.String(), "the-code") {
-			t.Fatalf("%s: page echoes the code", name)
+	g := k.withGoogle()
+	ann := googletest.Person{Subject: "g-1", Email: "ann@example.test"}
+	refused := func(name string, rec *httptest.ResponseRecorder, status int) {
+		t.Helper()
+		if rec.Code != status || cookieFrom(rec, sessionCookie) != nil {
+			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body)
 		}
 	}
-	for _, q := range []string{"?state=" + state + "&code=the-code&error=access_denied", "?state=" + state, "?code=the-code"} {
-		rec := k.do("GET", "/auth/google/callback"+q, "", withCookie(oauthCookie, oauthValue(state, "/hosts")))
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s: %d", q, rec.Code)
-		}
-	}
-	if calls != 0 {
-		t.Fatalf("finish ran %d times on bad input", calls)
+	to, cookie := k.toGoogle(`{"next":"/hosts?tab=a"}`)
+	_, other := k.toGoogle("")
+	query := g.Approve(to, ann)
+	refused("no cookie", k.do("GET", callbackPath+query, ""), 400)
+	refused("wrong state", k.do("GET", callbackPath+query, "", other), 400)
+	refused("broken value", k.do("GET", callbackPath+query, "", withCookie(googleCookie, "x")), 400)
+	refused("declined", k.do("GET", callbackPath+"error=access_denied&"+query, "", cookie), 400)
+	if n := len(k.mem.AllAudits()); n != 0 {
+		t.Fatalf("%d audit rows before anyone signed in", n)
 	}
 
-	rec := k.do("GET", "/auth/google/callback?state="+state+"&code=the-code", "", withCookie(oauthCookie, oauthValue(state, "/hosts?tab=a")))
+	rec := k.do("GET", callbackPath+query, "", cookie)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/hosts?tab=a" {
 		t.Fatalf("success: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	sc := cookieFrom(rec, sessionCookie)
-	if sc == nil || sc.Value != "plain-session-token-0123456789" || !sc.HttpOnly || !sc.Secure || sc.SameSite != http.SameSiteLaxMode || sc.MaxAge != sessionMaxAge || sc.Path != "/" {
+	if sc == nil || sc.Value == "" || !sc.HttpOnly || !sc.Secure || sc.SameSite != http.SameSiteLaxMode || sc.MaxAge != sessionMaxAge || sc.Path != "/" {
 		t.Fatalf("session cookie %+v", sc)
 	}
-	if oc := cookieFrom(rec, oauthCookie); oc == nil || oc.MaxAge >= 0 {
-		t.Fatalf("bot_oauth not cleared: %+v", oc)
+	if rec := k.do("GET", "/v1/me", "", withCookie(sessionCookie, sc.Value)); rec.Code != 200 {
+		t.Fatalf("me %d", rec.Code)
+	}
+	if oc := cookieFrom(rec, googleCookie); oc == nil || oc.MaxAge >= 0 {
+		t.Fatalf("state cookie not cleared: %+v", oc)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("callback is cacheable")
@@ -344,20 +349,13 @@ func TestConsoleGoogleCallback(t *testing.T) {
 	if n := countAction(k.mem.AllAudits(), audit.ActionSignIn); n != 1 {
 		t.Fatalf("sign_in audits: %d", n)
 	}
+	refused("the same code again", k.do("GET", callbackPath+query, "", cookie), 503)
 
-	k.srv.googleFinishTest = func(string, string, string) (auth.SessionIssue, error) {
-		return auth.SessionIssue{}, auth.ErrUnverified
-	}
-	rec = k.do("GET", "/auth/google/callback?state="+state+"&code=the-code", "", withCookie(oauthCookie, oauthValue(state, "/hosts")))
-	if rec.Code != http.StatusForbidden || cookieFrom(rec, sessionCookie) != nil {
-		t.Fatalf("unverified: %d", rec.Code)
-	}
-	k.srv.googleFinishTest = func(string, string, string) (auth.SessionIssue, error) {
-		return auth.SessionIssue{}, errors.New("boom")
-	}
-	rec = k.do("GET", "/auth/google/callback?state="+state+"&code=the-code", "", withCookie(oauthCookie, oauthValue(state, "/hosts")))
-	if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "boom") {
-		t.Fatalf("exchange failure: %d %s", rec.Code, rec.Body.String())
+	to, cookie = k.toGoogle("")
+	rec = k.do("GET", callbackPath+g.Approve(to, googletest.Person{Subject: "g-2", Email: "bob@example.test", Unverified: true}), "", cookie)
+	refused("unverified", rec, 303)
+	if to := rec.Header().Get("Location"); to != "/signin?error=identity_unverified" {
+		t.Fatalf("unverified goes to %q", to)
 	}
 }
 

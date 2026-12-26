@@ -271,7 +271,7 @@ func presenceHub(t *testing.T) (*memstore.Mem, string, time.Time) {
 func enrollAgent(t *testing.T, st *memstore.Mem, url string, at time.Time) (uuid.UUID, string, string) {
 	t.Helper()
 	ctx := context.Background()
-	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, testuser.Person{
 		Subject: uuid.New().String(), Email: uuid.New().String() + "@ex.com", Name: "A", At: at,
 	})
 	if err != nil {

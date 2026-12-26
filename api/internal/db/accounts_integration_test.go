@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +63,9 @@ func (s taggedAccounts) UserByIdentity(ctx context.Context, provider, subject st
 func (s taggedAccounts) CreateUser(ctx context.Context, n account.NewUser) (string, bool, error) {
 	n.Email = s.in(n.Email)
 	if n.Identity != nil {
-		n.Identity = &account.Identity{Provider: n.Identity.Provider, Subject: s.in(n.Identity.Subject)}
+		id := *n.Identity
+		id.Subject = s.in(id.Subject)
+		n.Identity = &id
 	}
 	return s.Store.CreateUser(ctx, n)
 }
@@ -92,8 +95,26 @@ func (s taggedAccounts) ResetPassword(ctx context.Context, userID, email, hash s
 	return s.Store.ResetPassword(ctx, userID, s.in(email), hash)
 }
 
-func (s taggedAccounts) LinkIdentity(ctx context.Context, userID, provider, subject string) (account.IdentityLink, error) {
-	return s.Store.LinkIdentity(ctx, userID, provider, s.in(subject))
+// LinkIdentity stands a real provider in for the ones the contract makes up:
+// its race on one identity uses "p0" to "p19", so that no round conflicts with
+// an earlier one, and user_identities_provider_chk refuses those. The account
+// gives up its last round's identity instead, and the race stays real.
+func (s taggedAccounts) LinkIdentity(ctx context.Context, j account.Join) (account.IdentityLink, error) {
+	if j.Provider != "google" && j.Provider != "github" {
+		j.Provider = "google"
+		if res, err := s.Store.UnlinkIdentity(ctx, j.UserID, j.Provider, ""); err != nil || res == account.IdentityLast {
+			return account.IdentityConflict, errors.Join(err, errors.New("the last round's identity stays"))
+		}
+	}
+	j.Subject = s.in(j.Subject)
+	if j.Email != "" {
+		j.Email = s.in(j.Email)
+	}
+	return s.Store.LinkIdentity(ctx, j)
+}
+
+func (s taggedAccounts) LabelIdentity(ctx context.Context, provider, subject, label string) error {
+	return s.Store.LabelIdentity(ctx, provider, s.in(subject), label)
 }
 
 // contractSessions is the two calls the contract makes on a session store.
@@ -195,7 +216,9 @@ func TestParityAccounts(t *testing.T) {
 var accountScenarios = map[string]func(parity){
 	"proof":  proofScenario,
 	"reset":  resetScenario,
+	"unlink": unlinkScenario,
 	"google": googleScenario,
+	"added":  addedIdentityScenario,
 	"sweep":  sweepScenario,
 	"audit":  accountAuditScenario,
 }
@@ -242,8 +265,8 @@ func proofScenario(p parity) {
 			_, err := acc.ResetPassword(p.ctx, id.String(), email, "mine")
 			return err
 		},
-		"google": func(id uuid.UUID, _ string) error {
-			_, err := acc.LinkIdentity(p.ctx, id.String(), "google", "proof-"+p.tag)
+		"google": func(id uuid.UUID, email string) error {
+			_, err := acc.LinkIdentity(p.ctx, account.Join{UserID: id.String(), Provider: "google", Subject: "proof-" + p.tag, Email: email})
 			return err
 		},
 	} {
@@ -286,9 +309,45 @@ func proofScenario(p parity) {
 	}
 }
 
-// resetScenario: a reset ends everything the old sign-in opened (D5) for this
-// user only, and leaves passkeys.
+// resetScenario: a reset ends everything the old sign-in opened (D5).
 func resetScenario(p parity) {
+	signInsEndScenario(p, 0, func(acc account.Store, id uuid.UUID, email, _ string) {
+		// A link for an address the account no longer has changes nothing.
+		if ok, err := acc.ResetPassword(p.ctx, id.String(), p.email("old"), "new"); err != nil || ok {
+			p.t.Fatalf("stale address %v %v", ok, err)
+		}
+	}, func(acc account.Store, id uuid.UUID, email, _ string) {
+		if ok, err := acc.ResetPassword(p.ctx, id.String(), email, "new"); err != nil || !ok {
+			p.t.Fatalf("reset %v %v", ok, err)
+		}
+	})
+}
+
+// unlinkScenario: removing a sign-in method ends everything but the session
+// that asked, MCP and CLI access included (api-v1 v1.97).
+func unlinkScenario(p parity) {
+	unlink := func(want account.IdentityUnlink) func(account.Store, uuid.UUID, string, string) {
+		return func(acc account.Store, id uuid.UUID, _, keep string) {
+			p.t.Helper()
+			if got, err := acc.UnlinkIdentity(p.ctx, id.String(), "google", keep); err != nil || got != want {
+				p.t.Fatalf("unlink %v %v, want %v", got, err, want)
+			}
+		}
+	}
+	signInsEndScenario(p, 1, unlink(account.IdentityMissing), func(acc account.Store, id uuid.UUID, email, keep string) {
+		join := account.Join{UserID: id.String(), Provider: "google", Subject: "unlink-" + p.tag, AllowProven: true}
+		if res, err := acc.LinkIdentity(p.ctx, join); err != nil || res != account.IdentityLinked {
+			p.t.Fatalf("link %v %v", res, err)
+		}
+		unlink(account.IdentityUnlinked)(acc, id, email, keep)
+	})
+}
+
+// signInsEndScenario opens a session, an MCP grant and device codes for two
+// users, runs nothing (which must end none of them) and then end on the first,
+// and checks that all of theirs are gone but kept sessions, that the other
+// user's stay, and that passkeys stay.
+func signInsEndScenario(p parity, kept int, nothing, end func(acc account.Store, id uuid.UUID, email, session string)) {
 	t := p.t
 	acc := p.st.Accounts(store.AccountHooks{Now: func() time.Time { return p.at }})
 	client := "client-" + p.tag
@@ -301,7 +360,7 @@ func resetScenario(p parity) {
 	type opened struct {
 		id                               uuid.UUID
 		code, device, spent, sess, inner []byte
-		request                          string
+		request, session                 string
 	}
 	open := func(name string) opened {
 		o := opened{id: p.signUp(acc, name, true)}
@@ -335,7 +394,12 @@ func resetScenario(p parity) {
 		if _, err := p.st.ConsumeDevice(p.ctx, o.spent, p.at); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.st.CreateSession(p.ctx, o.id, o.sess, store.KindConsole, p.at.Add(time.Hour), p.at); err != nil {
+		sess, err := p.st.CreateSession(p.ctx, o.id, o.sess, store.KindConsole, p.at.Add(time.Hour), p.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.session = sess.ID.String()
+		if _, err := p.st.CreateSession(p.ctx, o.id, o.inner, store.KindConsole, p.at.Add(time.Hour), p.at); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := p.st.CreatePasskey(p.ctx, store.Passkey{UserID: o.id, CredentialID: hash(), PublicKey: []byte("k"), Name: "Phone", CreatedAt: p.at}); err != nil {
@@ -345,11 +409,8 @@ func resetScenario(p parity) {
 	}
 	mine, theirs := open("mine"), open("theirs")
 
-	// A link for an address the account no longer has changes nothing.
-	if ok, err := acc.ResetPassword(p.ctx, mine.id.String(), p.email("old"), "new"); err != nil || ok {
-		t.Fatalf("stale address %v %v", ok, err)
-	}
-	live := func(o opened) (grants, codes, requests, devices, sessions int) {
+	nothing(acc, mine.id, p.email("mine"), mine.session)
+	live := func(o opened) (grants, codes, requests, devices, others, session int) {
 		t.Helper()
 		g, err := p.st.ListUserGrants(p.ctx, o.id)
 		if err != nil {
@@ -367,22 +428,21 @@ func resetScenario(p parity) {
 		_, codeErr := p.st.PeekOAuthCode(p.ctx, o.code)
 		_, reqErr := p.st.GetOAuthRequest(p.ctx, o.request)
 		_, devErr := p.st.DeviceByHash(p.ctx, o.device)
+		_, _, otherErr := p.st.GetSession(p.ctx, o.inner, p.at)
 		_, _, sessErr := p.st.GetSession(p.ctx, o.sess, p.at)
-		return len(g), n(codeErr), n(reqErr), n(devErr), n(sessErr)
+		return len(g), n(codeErr), n(reqErr), n(devErr), n(otherErr), n(sessErr)
 	}
-	want := func(o opened, all int) {
+	want := func(o opened, all, session int) {
 		t.Helper()
-		g, c, r, d, s := live(o)
-		if g != all || c != all || r != all || d != all || s != all {
-			t.Fatalf("want %d of each: grants %d codes %d requests %d devices %d sessions %d", all, g, c, r, d, s)
+		g, c, r, d, other, s := live(o)
+		if g != all || c != all || r != all || d != all || other != all || s != session {
+			t.Fatalf("want %d of each and session %d: grants %d codes %d requests %d devices %d other sessions %d session %d", all, session, g, c, r, d, other, s)
 		}
 	}
-	want(mine, 1)
-	if ok, err := acc.ResetPassword(p.ctx, mine.id.String(), p.email("mine"), "new"); err != nil || !ok {
-		t.Fatalf("reset %v %v", ok, err)
-	}
-	want(mine, 0)
-	want(theirs, 1)
+	want(mine, 1, 1)
+	end(acc, mine.id, p.email("mine"), mine.session)
+	want(mine, 0, kept)
+	want(theirs, 1, 1)
 	if keys, err := p.st.ListPasskeys(p.ctx, mine.id); err != nil || len(keys) != 1 {
 		t.Fatalf("passkeys %d %v", len(keys), err)
 	}
@@ -397,7 +457,7 @@ func googleScenario(p parity) {
 	t := p.t
 	u := p.user("gs")
 	later := p.at.Add(time.Hour)
-	got, err := p.st.RecordGoogleSignIn(p.ctx, u.ID, store.GoogleSignIn{Subject: "gs-" + p.tag, Email: "New-" + p.tag + "@Example.com", Name: "New name", At: later})
+	got, err := p.st.RecordSignIn(p.ctx, u.ID, account.Identity{Provider: "google", Subject: "gs-" + p.tag, Email: "New-" + p.tag + "@Example.com", Name: "New name", EmailVerified: true}, later)
 	if err != nil || got.Email != p.email("gs") || got.Name != "New name" {
 		t.Fatalf("recorded %+v %v", got, err)
 	}
@@ -406,11 +466,52 @@ func googleScenario(p parity) {
 		t.Fatalf("identities %+v %v", ids, err)
 	}
 	// An empty name keeps the old one.
-	if got, err = p.st.RecordGoogleSignIn(p.ctx, u.ID, store.GoogleSignIn{Subject: "gs-" + p.tag, Email: p.email("gs"), At: later}); err != nil || got.Name != "New name" {
+	if got, err = p.st.RecordSignIn(p.ctx, u.ID, account.Identity{Provider: "google", Subject: "gs-" + p.tag, Email: p.email("gs"), EmailVerified: true}, later); err != nil || got.Name != "New name" {
 		t.Fatalf("empty name %+v %v", got, err)
 	}
-	if _, err := p.st.RecordGoogleSignIn(p.ctx, u.ID, store.GoogleSignIn{Subject: "someone-else", Email: p.email("gs"), At: later}); !errors.Is(err, store.ErrNotFound) {
+	if _, err := p.st.RecordSignIn(p.ctx, u.ID, account.Identity{Provider: "google", Subject: "someone-else", Email: p.email("gs"), EmailVerified: true}, later); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("another subject %v", err)
+	}
+}
+
+// addedIdentityScenario: an identity a person added holds no address, also
+// after signing in with it, while one that joined by address holds it.
+func addedIdentityScenario(p parity) {
+	t := p.t
+	acc := p.st.Accounts(store.AccountHooks{Now: func() time.Time { return p.at }})
+	id := p.signUp(acc, "added", true)
+	for _, j := range []account.Join{
+		{Provider: "github", Subject: "gh-" + p.tag, Label: "octocat"},
+		{Provider: "google", Subject: "go-" + p.tag, Label: p.email("added"), Email: p.email("added")},
+	} {
+		j.UserID, j.AllowProven = id.String(), true
+		if res, err := acc.LinkIdentity(p.ctx, j); err != nil || res != account.IdentityLinked {
+			t.Fatalf("link %s: %v %v", j.Provider, res, err)
+		}
+	}
+	later := p.at.Add(time.Hour)
+	for _, who := range []account.Identity{
+		{Provider: "github", Subject: "gh-" + p.tag, Email: p.email("elsewhere"), EmailVerified: true},
+		{Provider: "google", Subject: "go-" + p.tag, Email: p.email("moved"), EmailVerified: true},
+		// A provider that withholds the address leaves the last one.
+		{Provider: "google", Subject: "go-" + p.tag},
+	} {
+		if u, err := p.st.RecordSignIn(p.ctx, id, who, later); err != nil || u.Email != p.email("added") {
+			t.Fatalf("record %+v: %+v %v", who, u, err)
+		}
+	}
+	rows, err := p.st.ListIdentities(p.ctx, id)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("identities %+v %v", rows, err)
+	}
+	for _, r := range rows {
+		want := store.Identity{Label: "octocat"}
+		if r.Provider == "google" {
+			want = store.Identity{Label: p.email("added"), Email: p.email("moved"), EmailVerified: true}
+		}
+		if r.Label != want.Label || r.Email != want.Email || r.EmailVerified != want.EmailVerified || !r.LastLoginAt.Equal(later) {
+			t.Fatalf("%s: %+v", r.Provider, r)
+		}
 	}
 }
 
@@ -513,7 +614,7 @@ func TestAccountsMigration(t *testing.T) {
 	unproven, byEmail := p.signUp(acc, "unproven", false), p.signUp(acc, "byemail", true)
 	google := func(name, now string) uuid.UUID {
 		u := p.user(name)
-		if _, err := d.RecordGoogleSignIn(ctx, u.ID, store.GoogleSignIn{Subject: name + "-" + p.tag, Email: p.email(now), At: p.at.Add(time.Hour)}); err != nil {
+		if _, err := d.RecordSignIn(ctx, u.ID, account.Identity{Provider: "google", Subject: name + "-" + p.tag, Email: p.email(now), EmailVerified: true}, p.at.Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 		return u.ID
@@ -578,7 +679,7 @@ VALUES ($1::uuid, $2::uuid, 'google', $3, $4, true, now(), now())`, uuid.NewStri
 		email string
 		want  error
 	}{{"elsewhere", store.ErrNotFound}, {"older", nil}} {
-		if _, err := d.RecordGoogleSignIn(ctx, older, store.GoogleSignIn{Subject: "older-" + p.tag, Email: p.email(step.email), At: p.at}); err != nil {
+		if _, err := d.RecordSignIn(ctx, older, account.Identity{Provider: "google", Subject: "older-" + p.tag, Email: p.email(step.email), EmailVerified: true}, p.at); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := d.UserByEmail(ctx, p.email("older")); !errors.Is(err, step.want) {
@@ -600,4 +701,109 @@ SELECT to_regclass('app.account_links')::text, to_regclass('app.audit_log_accoun
 	if applied != (links != nil) || applied != (audit != nil) || applied != (sweep != nil) || applied != (columns == 2) {
 		t.Fatalf("0051 applied %v: %v %v %v %d", applied, links, audit, sweep, columns)
 	}
+}
+
+const identityLabelMigration = "0060_identity_label.sql"
+
+func TestIdentityLabelMigrationFiles(t *testing.T) {
+	const downName = "0060_identity_label.down.sql"
+	if !numberedSQL(identityLabelMigration) || numberedSQL(downName) {
+		t.Fatal("0060 numbering")
+	}
+	up, err := migrations.FS.ReadFile(identityLabelMigration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stmts := splitSQL(string(up)); len(stmts) != 3 {
+		t.Fatalf("0060 splits into %d statements, want 3", len(stmts))
+	}
+	down, err := migrations.FS.ReadFile(downName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(down), "DELETE FROM app.schema_migrations WHERE name = '"+identityLabelMigration+"'") {
+		t.Fatal("the down script does not name its applied row")
+	}
+}
+
+// TestIdentityLabelMigration runs 0060 up, down and up again over real rows.
+func TestIdentityLabelMigration(t *testing.T) {
+	url := os.Getenv("DEPLOYBOT_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("DEPLOYBOT_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	d, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer d.Close()
+	if !onTestDatabase(ctx, d) {
+		t.Fatal("refusing a database that is not deploybot_test or deploybot_test_*")
+	}
+	t.Cleanup(func() { _ = Migrate(context.Background(), url) })
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	applied := func(want int) {
+		t.Helper()
+		var n int
+		if err := d.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
+WHERE table_schema = 'app' AND table_name = 'user_identities' AND column_name = 'label'`).Scan(&n); err != nil || n != want {
+			t.Fatalf("label columns %d, want %d: %v", n, want, err)
+		}
+	}
+	applied(1)
+	p := parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: newTag()}
+	u := p.user("label")
+	acc := d.Accounts(store.AccountHooks{})
+	if _, err := acc.LinkIdentity(ctx, account.Join{UserID: u.ID.String(), Provider: "github", Subject: "gh-" + p.tag, Label: "octocat", AllowProven: true}); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
+		t.Fatal(err)
+	}
+	down, err := migrations.FS.ReadFile("0060_identity_label.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(down)).ReadAll(); err != nil {
+		t.Fatalf("0060 down: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+identityLabelMigration+`'`); err != nil {
+		t.Fatal(err)
+	}
+	applied(0)
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate again: %v", err)
+	}
+	applied(1)
+	// Google rows get their address as the label; a GitHub login comes back
+	// at the next sign-in.
+	labels := func(want ...account.LinkedIdentity) {
+		t.Helper()
+		if got, err := acc.Identities(ctx, u.ID.String()); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("identities %+v %v, want %+v", got, err, want)
+		}
+	}
+	google := account.LinkedIdentity{Provider: "google", Label: p.email("label")}
+	labels(google, account.LinkedIdentity{Provider: "github"})
+	if err := acc.LabelIdentity(ctx, "github", "gh-"+p.tag, "octocat"); err != nil {
+		t.Fatal(err)
+	}
+	labels(google, account.LinkedIdentity{Provider: "github", Label: "octocat"})
+	// A row an older API adds has no label and shows its address.
+	if _, err := d.pool.Exec(ctx, `UPDATE app.user_identities SET label = NULL WHERE user_id = $1::uuid AND provider = 'google'`, u.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	labels(google, account.LinkedIdentity{Provider: "github", Label: "octocat"})
+	assertTablePrivs(t, d, ctx, "user_identities", true, true, true, true, []string{
+		"created_at", "email", "email_verified", "id", "label", "last_login_at", "provider", "provider_subject", "user_id",
+	})
 }

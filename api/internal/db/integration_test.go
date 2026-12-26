@@ -183,7 +183,7 @@ TRUNCATE TABLE
 	}
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, testuser.Person{
 		Subject: "google-subject",
 		Email:   "Owner@Example.com",
 		Name:    "Owner",

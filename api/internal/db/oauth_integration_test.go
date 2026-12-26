@@ -50,7 +50,7 @@ func seedLegacyMCPSession(t *testing.T, d *DB, ctx context.Context) (uuid.UUID, 
 		}
 	}
 	at := time.Now().UTC()
-	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, testuser.Person{
 		Subject: "legacy-mcp-cutover",
 		Email:   "legacy-mcp-cutover@example.com",
 		Name:    "Legacy",
@@ -84,7 +84,7 @@ func assertLegacyMCPExpired(t *testing.T, d *DB, ctx context.Context, id uuid.UU
 func replayMCPCutover(t *testing.T, d *DB, ctx context.Context) {
 	t.Helper()
 	at := time.Now().UTC()
-	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, testuser.Person{
 		Subject: "replay-mcp-cutover",
 		Email:   "replay-mcp-cutover@example.com",
 		Name:    "Replay",
@@ -242,7 +242,7 @@ func oauthHTTPIntegration(t *testing.T, d *DB, ctx context.Context) {
 		Log:   log,
 		Now:   clock,
 	}).Handler()
-	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, testuser.Person{
 		Subject: "oauth-http", Email: "oauth-http@example.com", Name: "OAuth", At: now,
 	})
 	if err != nil {

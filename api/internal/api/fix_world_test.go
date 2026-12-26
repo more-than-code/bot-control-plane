@@ -81,7 +81,7 @@ func newWorldLog(t *testing.T, log *slog.Logger) *world {
 
 func (w *world) user(email, name string) store.User {
 	w.t.Helper()
-	u, err := testuser.Google(context.Background(), w.mem, store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), w.mem, testuser.Person{
 		Subject: email, Email: email, Name: name, At: w.now,
 	})
 	if err != nil {

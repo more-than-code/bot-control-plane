@@ -2,10 +2,7 @@ package auth_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -82,46 +79,5 @@ func TestPurgeExpiredDevices(t *testing.T) {
 	}
 	if _, err := mem.DeviceByUserCode(ctx, "BCDF-GHJK"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("row after purge: %v", err)
-	}
-}
-
-func TestOAuthStateCapAndSweep(t *testing.T) {
-	ctx := context.Background()
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/.well-known/openid-configuration" {
-			http.NotFound(w, r)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"issuer":                                srv.URL,
-			"authorization_endpoint":                srv.URL + "/auth",
-			"token_endpoint":                        srv.URL + "/token",
-			"jwks_uri":                              srv.URL + "/keys",
-			"response_types_supported":              []string{"code"},
-			"subject_types_supported":               []string{"public"},
-			"id_token_signing_alg_values_supported": []string{"RS256"},
-		})
-	}))
-	defer srv.Close()
-	clk := &manualClock{t: time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)}
-	svc := auth.New(memstore.New(), config.Config{
-		GoogleClientID:     "dummy-google-client-id",
-		GoogleClientSecret: "dummy-google-client-secret",
-		GoogleIssuer:       srv.URL,
-		OAuthRedirectURIs:  []string{"https://console.example/cb"},
-	}, clk.Now)
-	svc.SetHTTPClient(srv.Client())
-	for i := 0; i < 10000; i++ {
-		if _, err := svc.StartGoogle(ctx, "https://console.example/cb"); err != nil {
-			t.Fatalf("start %d: %v", i, err)
-		}
-	}
-	if _, err := svc.StartGoogle(ctx, "https://console.example/cb"); !errors.Is(err, auth.ErrUnavailable) {
-		t.Fatalf("over cap: %v", err)
-	}
-	clk.Advance(10 * time.Minute)
-	if _, err := svc.StartGoogle(ctx, "https://console.example/cb"); err != nil {
-		t.Fatalf("start after sweep: %v", err)
 	}
 }

@@ -162,7 +162,7 @@ func TestValueRequestGenerateMigration(t *testing.T) {
 func memVRProject(t *testing.T, mem *memstore.Mem, at time.Time) (uuid.UUID, uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
-	owner, err := testuser.Google(ctx, mem, store.GoogleSignIn{Subject: "vrgen-mem", Email: "vrgen-mem@example.com", Name: "vrgen-mem", At: at})
+	owner, err := testuser.Google(ctx, mem, testuser.Person{Subject: "vrgen-mem", Email: "vrgen-mem@example.com", Name: "vrgen-mem", At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

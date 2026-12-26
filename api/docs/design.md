@@ -11,8 +11,8 @@ Paths are relative to `api/`; the binary is `cmd/deploybot-server` at the reposi
 run.go                     Run(ctx, args): config, DB pool, migrations on start (flag), HTTP server
 internal/config/           env config (below)
 internal/db/               pgx pool, migrations (embedded SQL), queries
-internal/auth/             Google OIDC + PKCE (prompt=select_account), sessions, device flow, MCP OAuth tokens
-internal/account/          email sign-up, sign-in and reset, and the Google link: wires the kit's server/account (v1.84)
+internal/auth/             the kit's Google handshake (server/signin/google), sessions, device flow, MCP OAuth tokens
+internal/account/          email sign-up, sign-in and reset, and the ways to sign in: wires the kit's server/account (v1.84, v1.97)
 internal/authz/            authorize(user, project, capability), plus host relation (D34)
 internal/api/              REST handlers, envelope, error mapping
 internal/agentws/          /agent/v1/ws: enroll, hello, heartbeat, ingest, tasks, hub of live connections
@@ -31,7 +31,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `DATABASE_URL` | Postgres `deploybot` as `deploybot_api`. The pool has Product Kit's limits (`server/pgdb`): 4 connections, idle ones closed after 30 seconds, replaced after 5 minutes, jit off. Change one here (`pool_max_conns`, `pool_max_conn_idle_time`, `pool_max_conn_lifetime`, `pool_health_check_period`, `jit`), not in code. The API logs a warning at start when the pool may open more than its role or the server allows. |
 | `BOT_API_MIGRATE_DATABASE_URL` | optional; the migration login (owner). Migrations run only with `--migrate`, on one plain connection: leave `pool_*` settings out of this URL, Postgres refuses them. |
 | `BOT_API_ORG_MAPPING_FILE` | read only with `--migrate`, and required while migration 0015 is pending: the reviewed org mapping JSON, or `none` for one org per project owner (see D38). |
-| `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` | OAuth client |
+| `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` | OAuth client of Google sign-in. It also needs `BOT_API_CONSOLE_ORIGIN`, and that origin's `/auth/google/callback` in the next setting |
 | `BOT_API_OAUTH_REDIRECT_URIS` | comma-separated allowlist (console callbacks) |
 | `BOT_API_DEVICE_VERIFICATION_URI` | console `/device` URL |
 | `BOT_API_AGENT_WS_URL` | the public `wss://…/agent/v1/ws` shown in `install_command` |
@@ -416,7 +416,7 @@ Spec `../../docs/spec-console-embedded.md` rev 1 (approved 2026-12-01) with §12
 The request safety pieces are the kit's and are frozen here (DD bnhs, phase 4 step 3):
 
 - **Caller address:** `config.CallerAddr` is `clientip.Resolver{Trusted: BOT_API_TRUSTED_PROXY as one /32 or /128}`: the TCP peer, or behind that proxy the nearest `X-Forwarded-For` hop that is not the proxy (a hop equal to the proxy is skipped, as the proxy itself; a hop that is not an address ends the walk). `Server.clientIP` and the agent socket's enrol address both use it.
-- **Rate limits:** the per-address auth limits (`internal/auth`: device code, device token, Google start, OAuth register, authorize and token, invites per user and per address) and the per-user registry lookups (`registry.LookupRule`, `Server.registryAllow`) count in the kit's `ratelimit` over in-memory `MemStore`s, one per rule (each capped at the kit's 100,000 buckets; a full store gives up a bucket under its limit for a new caller, so a flood of fresh addresses refuses no one and does not free a caller held at its limit): fixed clock windows (a minute starts on the minute), so up to twice a limit can pass across a window's edge. A limiter error refuses.
+- **Rate limits:** the per-address auth limits (`internal/auth`: device code, device token, provider sign-in start, OAuth register, authorize and token, invites per user and per address) and the per-user registry lookups (`registry.LookupRule`, `Server.registryAllow`) count in the kit's `ratelimit` over in-memory `MemStore`s, one per rule (each capped at the kit's 100,000 buckets; a full store gives up a bucket under its limit for a new caller, so a flood of fresh addresses refuses no one and does not free a caller held at its limit): fixed clock windows (a minute starts on the minute), so up to twice a limit can pass across a window's edge. A limiter error refuses.
 - **Console writes:** `consoleWriteAllowed` is `writecheck.Policy{Header: "X-Deploybot-Console", Origins: {console origin}, SameOriginOnly: true}`; the audit row and the 403 answer stay Deploybot's (`refuseCSRF`).
 - **Console headers:** `httpx.Headers{Referrer: "same-origin"}` on every console-host answer.
 - **Request log:** each `/v1` and browser route is wrapped by `httpx.AccessLog` (server/v0.12.0; DD owz8), which writes one Info line per request, `msg=request method=… route="<the matched pattern>" status=… ms=…` (never the path, query, headers or body; a method net/http does not name is logged as `other`, server/v0.14.1), and the route reads its status from the kit's `httpx.Recorder`. Up to v0.2.56 the key was `pattern`. The panic answer (500 with Deploybot's `error` envelope, an Error line `msg=panic route=…`) stays Deploybot's; the agent socket and MCP keep their own lines.
@@ -437,10 +437,21 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 
 - **Store.** `store.AccountStore.Accounts(hooks)` is the kit's `account.Store` on Postgres and memstore; both run the kit's `accounttest.Run`, Postgres also as `deploybot_api`. Beyond the kit: the step that makes an account proven creates its personal org in the same transaction, then runs the `Verified` hook (the `account.verified` audit row); `ResetPassword` also deletes OAuth grants, codes and requests and approved device codes not redeemed yet. Passkeys stay.
 - **Users.** `app.users.email_verified` false is a sign-up nobody confirmed. `UserByEmail`, which member add uses, does not find it. The minute sweep deletes it after 7 days when it has no identity, with old rows of `app.account_links`.
-- **Google.** `auth.FinishGoogle` calls `account.Service.Google`, which links by address or creates, then `RecordGoogleSignIn` stores what Google said. `users.email` never follows Google. When the Google identity's address differs from it, that account gets no mail.
+- **Google.** See the next section. `users.email` never follows Google. When the address of a Google identity that signed in differs from it, that account gets no mail.
 - **Routes.** `internal/api/account_http.go`, on the console host only, under the console write check. The answer never says whether an address has an account; the lookup and the mail for forgot and resend run after it (`Service.later`).
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
+
+## Sign-in methods (api-v1 v1.97)
+
+Spec `../../docs/spec-github-sign-in.md` (approved by Joe 2026-12-26; DD vcmt). The handshake (`server/signin/google`), who may join which account, the proof and the last-method rule are product-kit's `server/account`, frozen here.
+
+- **Handshake.** `auth.StartProvider` and `auth.FinishProvider` wrap the kit's; the state is in a signed cookie, not in memory. The signing key is random at each start, so a restart ends the sign-ins under way (they start again). The handshake's `Data` is empty for a sign-in and `account.AddData(user id)` for adding a method; the callback acts on it only when the console session on that browser is the same user.
+- **Signing in.** `account.Service.SignInWithIdentity` finds, joins or creates the account, then `RecordSignIn` stores what the provider said. A provider's address joins a confirmed account only when the provider runs that mailbox.
+- **Adding.** `AddIdentity` stores the identity with an empty `email` and the address or login in `label`: it says nothing about the account's own mailbox, so it neither stops the account's mail nor joins by address later.
+- **Removing.** `UnlinkIdentity` counts the ways in and deletes under the user's row lock, and ends the same things a reset does (`endSignIns`) except the session that asked. A deadlock is tried again.
+- **Telling the owner.** The audit rows `account.identity_linked` (detail `provider`, `label`, `how`, `notice`) and `account.identity_removed` are the bell items `sign_in_method_added` and `sign_in_method_removed`, which carry `provider` and `label` so the console can word them in the reader's language; the mail names the provider and never the label. A join to an account nobody had confirmed has no one to tell (`notice` false).
+- **Tests.** `internal/auth/googletest` is a fake Google (discovery, keys, PKCE, signed ID tokens).
 
 ## Emails about host problems (api-v1 v1.95)
 
