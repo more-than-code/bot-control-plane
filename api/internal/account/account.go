@@ -45,6 +45,9 @@ const (
 // robot at the sign-up form stops neither a reset nor an alert.
 type Shares struct {
 	SignUps, Resets, Changes, Protection, HostProblems int
+	// ProtectionAlarms is not a share: it is the most alarms about protected
+	// projects and passkeys that go out past Protection, on top of the total.
+	ProtectionAlarms int
 }
 
 // SharesOf splits the emails of a day; 0 is DefaultDailyMails.
@@ -53,7 +56,7 @@ func SharesOf(daily int) Shares {
 		daily = DefaultDailyMails
 	}
 	tenth := daily / 10
-	return Shares{SignUps: 4 * tenth, Resets: tenth, Changes: tenth, Protection: tenth, HostProblems: 3 * tenth}
+	return Shares{SignUps: 4 * tenth, Resets: tenth, Changes: tenth, Protection: tenth, HostProblems: 3 * tenth, ProtectionAlarms: 2 * tenth}
 }
 
 // noLimit is for a rule of the kit that has nothing to protect here.

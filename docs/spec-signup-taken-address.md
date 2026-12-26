@@ -2,6 +2,8 @@
 
 Rev 7, 2026-12-26: protected projects (api-v1 v1.103) added a new kind of email after rev 6 was approved. It gets 10 a day, taken from host problems, which now have 30. The coordinator session chose this split, not Joe; he is told and can change it. Nothing else in rev 6 changed.
 
+Rev 8, 2026-12-26, after the security review of the code (PR 292): alarms about protected projects and passkeys may go out past their share (section "Every email Deploybot sends"). This bends D7, where no email leaves outside its share. It is the coordinator session's choice, not Joe's; he is told and can change it.
+
 Rev 6, 2026-12-26, **approved by Joe** the same day by decision card: "Approve as written" on "Approve the finished email limits and captcha design, after its security review?" (daily shares 40, 10, 10 and 40; 10 sign-ups and 3 resets a day per network address; the captcha after 20 sign-ups or 5 resets). An earlier card approved rev 3, the email to a taken address and the 40 sign-ups a day. Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. api-v1 v1.107 for the captcha only (additive), no migration. The rest changes no body; a used-up limit answers `rate_limited`, as limits do today. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`; the captcha is `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`).
 
 Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused." On limits, the same day: "A robot cannot use it to burden the server. Or run out of the send the email", "this kind of defense should be baked into product kit", "and opt override by consumer projects".
@@ -108,10 +110,12 @@ These are all of them, read in the code on 2026-12-26. Everything leaves through
 | Sign-up: confirm, "send again", "already has an account" | 3 an hour per address and kind | 40 | The page says "Too many sign-ups right now. Try again later." |
 | Password reset | 3 an hour per address, 3 an hour per network address | 10; the captcha after 5 | The page answers "Too many password resets right now. Try again later." to everyone, whatever the address |
 | Notice that a sign-in method was added or removed | Only the 300 an hour for account emails | 10, and 3 a day per person | A method cannot be added until the next day: "Too many changes right now. Try again tomorrow." A removal goes through without an email; the bell shows it |
-| Protected projects and passkeys (api-v1 v1.103) | 20 a day per person, 60 an hour | 10 | The change stands without an email; the bell shows what it shows today |
+| Protected projects and passkeys (api-v1 v1.103) | 20 a day per person, 60 an hour | 10; alarms also past it, below | The change stands without an email; the bell shows what it shows today |
 | Host problems | 20 a day per person, 60 an hour | 30 | The problem waits for the next day's share if it is still open; the bell shows it at once |
 
 **The notice is an alarm.** Someone with a stolen session could use up the notices first and then add their own way in unseen. So the notice's place in the share is taken before the method is added, and without one it is not added. A removal is never refused, because a person who throws an intruder out must not have to wait. A Google sign-in that joins an account by itself is not refused either: Google runs that mailbox, so whoever signs in already has it. It is mailed while the share lasts, and the bell always shows it.
+
+**Alarms about protected projects.** One account can protect a project of its own and use up the 10 with emails to itself. That must not silence the warning someone else depends on: that all their passkeys will be removed, that a member asked for that, or that protection was turned off. So the first 2 of these a day to each person go out also when the share, the hour or the person's own limit is used up. They go only to an account's own current address. A total of their own holds many accounts back: 20 a day for the whole server (`BOT_API_MAIL_DAILY_CAP` / 5). So emails about protected projects stop at 30 a day, and all emails together at 120. The 20 come on top of the 100: on Resend's free plan the last of them are refused if every other share is used up on the same day. Silencing the alarms takes about 11 accounts, not one: 1 for the share and 10 for the 20. The bell still shows a pending removal, pinned, until it takes effect.
 
 Each share that runs out is logged once a day. The shares are fixed on purpose: lending unused emails to another kind would let a robot take them before a real reset or alert needs them.
 
@@ -120,7 +124,7 @@ What this does not stop:
 - **Several network addresses that pass the captcha** can still use up the day's 40 sign-ups or 10 resets. That form then waits until the next day (UTC); a person who has only a password and forgot it is locked out until then. The other emails and Google and GitHub sign-in go on. The cure is a higher `BOT_API_MAIL_DAILY_CAP`.
 - **On a busy day, people who cannot load Turnstile** cannot sign up by email or reset a password until the next day. That can happen from mainland China. It takes two or more network addresses to make a day busy.
 - **A few accounts that keep changing their sign-in methods** can use up the day's 10 notices. Nobody can then add a method until the next day, and a removal is seen only in the bell. Signing in is not affected.
-- **People who let hosts of their own fail** can use up the 30 host problem emails: two of them, at 20 a day each. One person with a protected project of their own can use up its 10 the same way. Other organizations' problem emails then wait a day; the bell still shows them at once.
+- **People who let hosts of their own fail** can use up the 30 host problem emails: two of them, at 20 a day each. One person with a protected project of their own can use up its 10 the same way; the alarms still go out. Other organizations' problem emails then wait a day; the bell still shows them at once.
 
 ## Captcha
 

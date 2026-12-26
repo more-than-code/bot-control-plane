@@ -29,6 +29,9 @@ const (
 var (
 	protectionMailServerRule = ratelimit.Rule{Kind: "protection-email", Window: time.Hour, Limit: 60}
 	protectionMailPersonRule = ratelimit.Rule{Kind: "protection-email-to", Window: 24 * time.Hour, Limit: 20}
+	// protectionAlarmPersonRule is the alarms a day to one person that may go
+	// out past the other limits.
+	protectionAlarmPersonRule = ratelimit.Rule{Kind: "protection-alarm-to", Window: 24 * time.Hour, Limit: 2}
 )
 
 // protectionMails is the emails in flight and their limits.
@@ -36,24 +39,86 @@ type protectionMails struct {
 	runs   sync.WaitGroup // tests wait on it
 	limits lazyLimiter
 
-	mu sync.Mutex
-	// limitedDay is the day their share was last logged as used up.
-	limitedDay time.Time
-}
-
-// full reports whether day's used-up share was not logged yet.
-func (m *protectionMails) full(day time.Time) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	first := !day.Equal(m.limitedDay)
-	m.limitedDay = day
-	return first
+	mu sync.Mutex // guards taking a place and logged
+	// logged is the start of the window each rule was last logged as used up.
+	logged map[string]time.Time
 }
 
 // protectionMailDayRule is their share of the day's emails
 // (docs/spec-signup-taken-address.md).
 func (s *Server) protectionMailDayRule() ratelimit.Rule {
 	return ratelimit.Rule{Kind: "protection-email-day", Window: 24 * time.Hour, Limit: s.mailShares().Protection}
+}
+
+// protectionAlarmDayRule bounds, for the whole server, the alarms past the
+// other limits, so that many accounts together cannot use up the day's emails.
+func (s *Server) protectionAlarmDayRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "protection-alarm-day", Window: 24 * time.Hour, Limit: s.mailShares().ProtectionAlarms}
+}
+
+// protectionAlarm reports whether the email warns of a step that takes a lock
+// away: a thief must not be able to silence it by using up the share first.
+func protectionAlarm(k account.ProtectionMailKind) bool {
+	switch k {
+	case account.MailPasskeyRemoval, account.MailMemberPasskeyRemoval, account.MailProtectionOff, account.MailProtectionOffHost:
+		return true
+	}
+	return false
+}
+
+// takeProtectionMail takes the place of one email to a person in the person's
+// day, the server's hour and the day's share, all or none. Without room, the
+// person's first alarms of the day still go out, up to the alarms' own total.
+func (s *Server) takeProtectionMail(ctx context.Context, kind account.ProtectionMailKind, to uuid.UUID) bool {
+	m := &s.protectionMails
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	limits, person := m.limits.limiter(s.now), to.String()
+	firstAlarm := false
+	if protectionAlarm(kind) {
+		ok, _, err := limits.Allow(ctx, protectionAlarmPersonRule, person)
+		firstAlarm = err == nil && ok
+	}
+	places := []struct {
+		rule ratelimit.Rule
+		key  string
+	}{{protectionMailPersonRule, person}, {protectionMailServerRule, "all"}, {s.protectionMailDayRule(), "all"}}
+	room := true
+	for _, p := range places {
+		if full, _, err := limits.Blocked(ctx, p.rule, p.key); err != nil || full {
+			s.protectionMailFull(p.rule)
+			room = false
+			break
+		}
+	}
+	if !room {
+		if !firstAlarm {
+			return false
+		}
+		rule := s.protectionAlarmDayRule()
+		if ok, _, err := limits.Allow(ctx, rule, "all"); err != nil || !ok {
+			s.protectionMailFull(rule)
+			return false
+		}
+	}
+	for _, p := range places {
+		_, _, _ = limits.Allow(ctx, p.rule, p.key) // an alarm past a full one still counts in the others
+	}
+	return true
+}
+
+// protectionMailFull logs once in each window that rule is used up. The
+// caller holds the lock.
+func (s *Server) protectionMailFull(rule ratelimit.Rule) {
+	m, window := &s.protectionMails, s.now().Truncate(rule.Window)
+	if window.Equal(m.logged[rule.Kind]) {
+		return
+	}
+	if m.logged == nil {
+		m.logged = map[string]time.Time{}
+	}
+	m.logged[rule.Kind] = window
+	s.logger().Warn("protection emails stopped (BOT_API_MAIL_DAILY_CAP sets the day's)", "limit", rule.Kind, "share", rule.Limit)
 }
 
 // recipient is a person an email goes to.
@@ -88,20 +153,8 @@ func (s *Server) sendProtectionMail(ctx context.Context, msg account.ProtectionM
 		if r.email == "" || !account.AddressCurrent(idents, r.email) {
 			continue
 		}
-		if ok, _ := s.limitAllow(ctx, &s.protectionMails.limits, protectionMailPersonRule, r.id.String()); !ok {
-			s.logger().Warn("protection email over the person's daily limit")
+		if !s.takeProtectionMail(ctx, msg.Kind, r.id) {
 			continue
-		}
-		if ok, _ := s.limitAllow(ctx, &s.protectionMails.limits, protectionMailServerRule, "all"); !ok {
-			s.logger().Warn("protection email over the server's hourly limit")
-			return
-		}
-		dayRule := s.protectionMailDayRule()
-		if ok, _ := s.limitAllow(ctx, &s.protectionMails.limits, dayRule, "all"); !ok {
-			if s.protectionMails.full(s.now().Truncate(24 * time.Hour)) {
-				s.logger().Warn("protection emails stopped for today (BOT_API_MAIL_DAILY_CAP)", "share", dayRule.Limit)
-			}
-			return
 		}
 		language, err := s.Store.UserLanguage(ctx, r.id)
 		if err != nil {

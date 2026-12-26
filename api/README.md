@@ -402,7 +402,7 @@ The day's emails are split into fixed shares (spec `../docs/spec-signup-taken-ad
 - Sign-ups and resets count requests, before the address is looked up. Past the share every address gets `429 rate_limited`.
 - One network address gets 10 sign-ups ("send again" included) and 3 resets a day. One mail address gets at most 5 sign-up and 6 reset mails a day; past that the answer stays the same.
 - A sign-in method is added only while there is room for its notice, 3 changes a day per person; otherwise the browser returns with `?error=rate_limited`. A removal always works, and past the share only the bell tells.
-- Past their share, only the bell tells about protected projects.
+- Past their share, only the bell tells about protected projects. The first 2 alarms a day to a person (passkeys will be removed, protection turned off) still go out, at most 20 % of the cap a day on top of it.
 - The counters are in memory: a restart starts the day again.
 
 Someone who signs up with an address that already has an account gets the same answer as everyone, and the address gets an email that says how it signs in, at most 3 a day.

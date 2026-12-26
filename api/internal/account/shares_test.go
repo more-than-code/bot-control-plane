@@ -140,7 +140,7 @@ func (f *fixture) addresses() map[string]string {
 // mail go on.
 func TestDayTotalsSayNothingAboutAnAddress(t *testing.T) {
 	shares := account.SharesOf(0)
-	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, Protection: 10, HostProblems: 30}) {
+	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, Protection: 10, HostProblems: 30, ProtectionAlarms: 20}) {
 		t.Fatalf("shares %+v", shares)
 	}
 	for _, kind := range []string{"new", "taken", "disabled", "past its own limit"} {
@@ -370,7 +370,7 @@ func TestAddingWithoutMail(t *testing.T) {
 }
 
 func TestSharesGrowTogether(t *testing.T) {
-	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, Protection: 100, HostProblems: 300}) {
+	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, Protection: 100, HostProblems: 300, ProtectionAlarms: 200}) {
 		t.Fatalf("shares %+v", s)
 	}
 }
