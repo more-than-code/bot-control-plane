@@ -1,10 +1,16 @@
 import { redirect } from '@sveltejs/kit';
 import { csrfFetch } from '@more-than-code/product-kit-web';
-import { postAccount } from '@more-than-code/product-kit-web/sign-in';
-import { apiCall, CSRF_HEADER } from './api';
+import { AccountRefusal, postAccount } from '@more-than-code/product-kit-web/sign-in';
+import type { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-methods';
+import type { ComponentProps } from 'svelte';
+import { ApiError, apiCall, CSRF_HEADER } from './api';
 import { safeNext } from './safe-next';
 import { isRecord } from './shape';
 import { isHttpsUrl } from './validate';
+
+type AccountMethods = ComponentProps<typeof SignInMethodsCard>['methods'];
+
+const SIGN_IN_METHODS_PATH = '/v1/me/sign-in-methods';
 
 /**
  * The calls of the signed-out account pages (`/signin`, `/signup`, `/verify`, `/forgot`, `/reset`), whose cards are
@@ -15,30 +21,44 @@ function post<T>(path: string, body: object): Promise<T> {
 	return postAccount<T>(path, body, csrfFetch(CSRF_HEADER));
 }
 
-export type Methods = { google: boolean; email: boolean };
+export type Provider = 'github' | 'google';
+export type Methods = Record<Provider | 'email', boolean>;
 
 /** `GET /auth/methods`: what the server has on, or null when it does not answer. */
-async function readMethods(fetchFn: typeof fetch): Promise<Methods | null> {
+export async function readMethods(fetchFn: typeof fetch): Promise<Methods | null> {
 	try {
 		const payload = await apiCall(fetchFn, '/auth/methods');
-		return isRecord(payload) ? { google: payload.google === true, email: payload.email === true } : null;
+		return isRecord(payload) ? { github: payload.github === true, google: payload.google === true, email: payload.email === true } : null;
 	} catch {
 		return null;
 	}
 }
 
+/** Why a provider's sign-in was refused: the callback comes back with `?error=<code>`, and the kit's cards word it. */
+export function refusalOf(url: URL): string | undefined {
+	return url.searchParams.get('error') ?? undefined;
+}
+
 type AccountLoad = { parent: () => Promise<{ user: unknown }>; url: URL; fetch: typeof fetch };
 
 /** The load of `/signin`, `/signup` and `/forgot`. Already signed in: go where the sign-in would have led. */
-export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<{ next: string; methods: Methods | null }> {
+export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
 	const next = safeNext(url.searchParams.get('next'));
 	if ((await parent()).user) redirect(303, next);
-	return { next, methods: await readMethods(fetch) };
+	return { next, methods: await readMethods(fetch), refusal: refusalOf(url) };
 }
 
-/** The same for a page that is for email accounts only: with those off it goes to sign-in. */
-export async function loadEmailPage(event: AccountLoad): Promise<{ next: string }> {
-	const { next, methods } = await loadAccountPage(event);
+/** The load of `/signup`, which is for email accounts: with those off it goes to sign-in. */
+export async function loadSignUpPage(event: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
+	const data = await loadAccountPage(event);
+	if (data.methods && !data.methods.email) redirect(303, withNext('/signin', data.next));
+	return data;
+}
+
+/** The load of `/forgot`. Someone signed in may ask too: Sign-in methods links here to set or change the password. */
+export async function loadForgotPage({ url, fetch }: AccountLoad): Promise<{ next: string }> {
+	const next = safeNext(url.searchParams.get('next'));
+	const methods = await readMethods(fetch);
 	if (methods && !methods.email) redirect(303, withNext('/signin', next));
 	return { next };
 }
@@ -48,11 +68,51 @@ export function withNext(path: '/signin' | '/signup' | '/forgot', next: string):
 	return next === safeNext(null) ? path : `${path}?next=${encodeURIComponent(next)}`;
 }
 
-/** Starts Google sign-in. The API sets `bot_oauth`; the address to go on to, which must be https. */
-export async function googleLocation(next: string): Promise<string> {
-	const answer = await post<unknown>('/auth/signin', { next: safeNext(next) });
-	if (!isRecord(answer) || !isHttpsUrl(answer.authorize_url)) throw new Error('no authorize URL');
-	return new URL(answer.authorize_url).href;
+/** The provider's address the API answered with, which must be https. */
+function httpsLocation(value: unknown): string {
+	if (!isHttpsUrl(value)) throw new Error('no authorize URL');
+	return new URL(value).href;
+}
+
+/** Starts signing in with a provider. The API sets its state cookie; answers the address to go on to. */
+export async function providerLocation(provider: Provider, next: string): Promise<string> {
+	const answer = await post<unknown>('/auth/signin', { next: safeNext(next), provider });
+	return httpsLocation(isRecord(answer) ? answer.authorize_url : null);
+}
+
+/** The ways to sign in to the caller's account (api-v1 v1.97), as the kit's `SignInMethodsCard` takes them. */
+export async function loadSignInMethods(fetchFn: typeof fetch): Promise<AccountMethods> {
+	const answer = await apiCall(fetchFn, SIGN_IN_METHODS_PATH);
+	const identities = isRecord(answer) && Array.isArray(answer.identities) ? answer.identities : null;
+	if (!isRecord(answer) || !identities) throw new ApiError(502, 'error', 'The API returned an unexpected response.');
+	return {
+		password: answer.password === true,
+		fresh: answer.fresh === true,
+		identities: identities.flatMap((item) =>
+			isRecord(item) && typeof item.provider === 'string' ? [{ provider: item.provider, label: typeof item.label === 'string' ? item.label : '' }] : []
+		)
+	};
+}
+
+const methodPath = (provider: string) => `${SIGN_IN_METHODS_PATH}/${encodeURIComponent(provider)}`;
+/** Without a password the API takes a sign-in of the last ten minutes as the proof. */
+const proof = (password: string) => (password ? { password } : {});
+
+/** Starts adding a provider to the account; answers the address to go on to. */
+export async function addSignInMethod(provider: string, password: string): Promise<string> {
+	const answer = await post<unknown>(methodPath(provider), proof(password));
+	return httpsLocation(isRecord(answer) ? answer.url : null);
+}
+
+/** Removes a provider from the account. Every other session ends. */
+export async function removeSignInMethod(provider: string, password: string): Promise<void> {
+	const send = csrfFetch(CSRF_HEADER);
+	await postAccount(methodPath(provider), proof(password), (url, init) => send(url, { ...init, method: 'DELETE' }));
+}
+
+/** On the Sign-in methods page a 401 other than a wrong password is an ended session. */
+export function sessionEnded(err: unknown): boolean {
+	return err instanceof AccountRefusal && err.status === 401 && err.code !== 'wrong_password';
 }
 
 function answeredNext(answer: unknown): string {

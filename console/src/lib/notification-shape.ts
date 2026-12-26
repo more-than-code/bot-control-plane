@@ -41,6 +41,12 @@ export function parseNotification(value: unknown): Notification | null {
 		// api-v1 v1.81: a pending removal is never read; the API says so too.
 		return { key, kind: value.kind, title, detail, href, at, read: value.kind === 'passkey_removal_pending' ? false : value.read };
 	}
+	if (value.kind === 'sign_in_method_added' || value.kind === 'sign_in_method_removed') {
+		// api-v1 v1.97: the console words the row from these two; without them it shows the API's English.
+		const provider = line(value.provider, 40) || undefined;
+		const label = line(value.label, 320) || undefined;
+		return { key, kind: value.kind, title, detail, href, at, read: value.read, provider, label };
+	}
 	if (value.kind !== 'problem') return null;
 	// api-v1 v1.41: a problem carries its level and state; a resolved one is never unread.
 	if (value.level !== 'needs_action' && value.level !== 'heads_up') return null;

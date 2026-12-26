@@ -13,12 +13,15 @@ import (
 	"errors"
 	"io"
 	"math/big"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,38 +45,100 @@ func startServer(t *testing.T, settings ...string) *server {
 	if os.Geteuid() == 0 {
 		t.Skip("Postgres does not start as root")
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	l.Close()
 	dir := t.TempDir()
 	data := filepath.Join(dir, "data")
 	if out, err := exec.Command(testTools+"/initdb", "-D", data, "-U", "postgres", "-A", "trust", "-N", "-E", "UTF8", "--locale=C.UTF-8").CombinedOutput(); err != nil {
 		t.Fatalf("initdb: %s", out)
 	}
+	port := freePort(t)
 	opts := "-c fsync=off -c listen_addresses=127.0.0.1 -c unix_socket_directories= -p " + port
 	for _, s := range settings {
 		opts += " -c " + s
 	}
-	if out, err := exec.Command(testTools+"/pg_ctl", "-D", data, "-w", "-l", filepath.Join(dir, "log"), "-o", opts, "start").CombinedOutput(); err != nil {
-		t.Fatalf("start: %s", out)
-	}
+	s := &server{port: port, data: data, opts: opts}
+	s.pgCtl(t, "start")
 	t.Cleanup(func() { _ = exec.Command(testTools+"/pg_ctl", "-D", data, "-m", "immediate", "stop").Run() })
-	return &server{port: port, data: data, opts: opts}
+	return s
+}
+
+// freePort picks a port below those that the system hands out for ":0" and
+// for outgoing connections: any program could be given one of those before
+// Postgres listens on it.
+func freePort(t *testing.T) string {
+	t.Helper()
+	for range 100 {
+		port := strconv.Itoa(20000 + mathrand.IntN(12000))
+		if l, err := net.Listen("tcp", "127.0.0.1:"+port); err == nil {
+			l.Close()
+			return port
+		}
+	}
+	t.Fatal("no free port")
+	return ""
+}
+
+// pgCtl starts or restarts the server and shows its log when that fails.
+func (s *server) pgCtl(t *testing.T, args ...string) {
+	t.Helper()
+	log := s.data + ".log"
+	args = append([]string{"-D", s.data, "-w", "-l", log, "-o", s.opts}, args...)
+	if out, err := exec.Command(testTools+"/pg_ctl", args...).CombinedOutput(); err != nil {
+		says, _ := os.ReadFile(log)
+		t.Fatalf("pg_ctl: %s\n%s", out, says)
+	}
 }
 
 // crash stops the server like a power cut and starts it again.
 func (s *server) crash(t *testing.T) {
 	t.Helper()
-	if out, err := exec.Command(testTools+"/pg_ctl", "-D", s.data, "-w", "-m", "immediate", "-l", s.data+".log", "-o", s.opts, "restart").CombinedOutput(); err != nil {
-		t.Fatalf("restart: %s", out)
-	}
+	s.pgCtl(t, "-m", "immediate", "restart")
 }
 
 func (s *server) url(user, db string) string {
 	return "postgres://" + user + ":marker-password@127.0.0.1:" + s.port + "/" + db + "?sslmode=disable"
+}
+
+// hold connects on purpose: a run finds this session.
+func (s *server) hold(t *testing.T, user, db string) *pgx.Conn {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), s.url(user, db)+"&application_name=held")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close(context.Background()) })
+	return conn
+}
+
+// leave closes a connection and waits until the server has ended its session.
+func (s *server) leave(t *testing.T, conn *pgx.Conn) {
+	t.Helper()
+	pid := conn.PgConn().PID()
+	conn.Close(context.Background())
+	s.gone(t, `pid = $1`, pid)
+}
+
+// gone waits until no session matches. Postgres lists a session for some
+// milliseconds after its client has left, longer on a busy machine, and a run
+// that looks in that time rightly refuses the database as in use.
+func (s *server) gone(t *testing.T, which string, arg any) {
+	t.Helper()
+	admin, err := pgx.Connect(t.Context(), s.url("postgres", "postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(context.Background())
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(time.Millisecond) {
+		var n int
+		if err := admin.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE `+which, arg).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d sessions did not end (%s, %v)", n, which, arg)
+		}
+	}
 }
 
 // newDB makes an empty database and runs sql in it as the superuser.
@@ -87,11 +152,7 @@ func (s *server) newDB(t *testing.T, name, sql string) *pgx.Conn {
 	if _, err := admin.Exec(t.Context(), `CREATE DATABASE `+name); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := pgx.Connect(t.Context(), s.url("postgres", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close(context.Background()) })
+	conn := s.hold(t, "postgres", name)
 	if _, err := conn.Exec(t.Context(), sql); err != nil {
 		t.Fatal(err)
 	}
@@ -178,8 +239,23 @@ func newWorld(t *testing.T, dbURL string, schemas ...string) *world {
 	return w
 }
 
+// alone waits until everybody has left the database, except who is there on
+// purpose. The run before this one may be among them.
+func (w *world) alone() {
+	w.t.Helper()
+	u, err := url.Parse(w.env[EnvDatabaseURL])
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	s := &server{port: u.Port()}
+	s.gone(w.t, `application_name <> 'held' AND backend_type = 'client backend' AND datname = $1`, strings.TrimPrefix(u.Path, "/"))
+}
+
 func (w *world) run(ctx context.Context) (int, Result, string) {
 	w.t.Helper()
+	if w.env[EnvMarks] != "" || w.env[EnvMode] == ModeRestore {
+		w.alone()
+	}
 	var out bytes.Buffer
 	code := run(ctx, func(k string) string { return w.env[k] }, &out, func(j *job) {
 		j.toolsDir = func(int) string { return testTools }

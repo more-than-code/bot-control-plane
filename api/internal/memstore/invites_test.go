@@ -197,7 +197,7 @@ func inviteUser(t *testing.T, m *Mem, at time.Time, n int) store.User {
 	if n >= 0 {
 		email = "user" + strconv.Itoa(n) + "@example.com"
 	}
-	u, err := testuser.Google(context.Background(), m, store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), m, testuser.Person{
 		Subject: email, Email: email, Name: email, At: at,
 	})
 	if err != nil {

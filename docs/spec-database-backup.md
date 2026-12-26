@@ -208,7 +208,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
 | Secrets left on the host | A container's settings hold the URL until the container is removed, as for every deployed service today. These are removed after each run. |
 | Someone restores Deploybot's own database elsewhere to read every organization's data | A database that holds Deploybot's `app.instance` table is refused as the source or target of any restore or move. The API also refuses the database it runs on by its address, before any service is stopped: otherwise it could stop itself. |
-| A stolen session thins out the backups | Shortening `keep`, removing a database and changing the storage need a passkey. |
+| A stolen session thins out the backups | Shortening `keep`, removing a database and changing the storage need a passkey. So does deleting the project or its organization since api-v1 v1.96 (`docs/spec-delete-passkey.md`). |
 | The endpoint is used to reach inside the network | https and public addresses only, checked at connect. A home NAS needs its own decision later. |
 
 A project admin can already deploy a container that reads the project's database, so a backup widens no one's reach.

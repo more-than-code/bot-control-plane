@@ -98,7 +98,7 @@ const enrollURI = "https://console.example.test/enroll"
 // via approval; a second collect is refused (agent-protocol v1.30).
 func TestEnrollRequestFlow(t *testing.T) {
 	w := newEnrollWorld(t, EnrollConfig{VerificationURI: enrollURI})
-	user, err := testuser.Google(w.ctx, w.st, store.GoogleSignIn{Subject: "enr", Email: "enr@x.test", Name: "E", At: w.now})
+	user, err := testuser.Google(w.ctx, w.st, testuser.Person{Subject: "enr", Email: "enr@x.test", Name: "E", At: w.now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestEnrollRequestFlow(t *testing.T) {
 // per-address limit (a known secret still answers past the limit).
 func TestEnrollRequestRefusals(t *testing.T) {
 	w := newEnrollWorld(t, EnrollConfig{VerificationURI: enrollURI})
-	user, err := testuser.Google(w.ctx, w.st, store.GoogleSignIn{Subject: "enr2", Email: "enr2@x.test", Name: "E", At: w.now})
+	user, err := testuser.Google(w.ctx, w.st, testuser.Person{Subject: "enr2", Email: "enr2@x.test", Name: "E", At: w.now})
 	if err != nil {
 		t.Fatal(err)
 	}

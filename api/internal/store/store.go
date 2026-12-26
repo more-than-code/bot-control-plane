@@ -89,19 +89,15 @@ type Identity struct {
 	UserID          uuid.UUID `json:"-"`
 	Provider        string    `json:"provider"`
 	ProviderSubject string    `json:"-"`
-	Email           string    `json:"email"`
-	EmailVerified   bool      `json:"-"`
-	CreatedAt       time.Time `json:"-"`
-	LastLoginAt     time.Time `json:"-"`
-}
-
-// GoogleSignIn is what Google said about a person at one sign-in.
-type GoogleSignIn struct {
-	Subject   string
-	Email     string
-	Name      string
-	AvatarURL string
-	At        time.Time
+	// Label names it to the person: the Google address or the GitHub login.
+	Label string `json:"label"`
+	// Email is the address by which it belongs to the account, as the provider
+	// last gave it. It is empty for one the person added on the Sign-in methods
+	// page (api-v1 v1.97), which says nothing about the account's mailbox.
+	Email         string    `json:"email"`
+	EmailVerified bool      `json:"-"`
+	CreatedAt     time.Time `json:"-"`
+	LastLoginAt   time.Time `json:"-"`
 }
 
 type Session struct {
@@ -540,6 +536,7 @@ type Store interface {
 	FileRequestStore
 	ConnectRequestStore
 	SetupRequestStore
+	RemovalRequestStore
 	CopyRequestStore
 	DatabaseStore
 	EdgeStore
@@ -551,6 +548,7 @@ type Store interface {
 	HostAlertStore
 	PasskeyStore
 	AccountStore
+	UserListStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect, setup and copy requests at at, newest first, at most max
 	// (api-v1 v1.33 item 8, v1.76, v1.90), in projects that are not deleted (a setup

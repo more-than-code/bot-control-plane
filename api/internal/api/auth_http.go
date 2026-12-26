@@ -15,74 +15,9 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
-func (s *Server) handleGoogleStart(w http.ResponseWriter, r *http.Request) {
-	if err := s.Auth.AllowGoogleIP(s.clientIP(r)); err != nil {
-		writeCode(w, "unavailable", "unavailable")
-		return
-	}
-	redirect := r.URL.Query().Get("redirect_uri")
-	out, err := s.Auth.StartGoogle(r.Context(), redirect)
-	if err != nil {
-		if errors.Is(err, auth.ErrRedirect) {
-			writeCode(w, "bad_request", "redirect_uri is not allowed")
-			return
-		}
-		if errors.Is(err, auth.ErrUnavailable) {
-			writeCode(w, "unavailable", "unavailable")
-			return
-		}
-		s.logErr(err)
-		writeCode(w, "error", "internal error")
-		return
-	}
-	writeOK(w, http.StatusOK, map[string]string{
-		"authorize_url": out.AuthorizeURL,
-		"state":         out.State,
-	})
-}
-
-func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Code     string `json:"code"`
-		State    string `json:"state"`
-		Redirect string `json:"redirect_uri"`
-	}
-	if !decodeJSON(w, r, &body) {
-		return
-	}
-	if body.Code == "" || body.State == "" || body.Redirect == "" {
-		writeCode(w, "bad_request", "invalid json")
-		return
-	}
-	out, err := s.Auth.FinishGoogle(r.Context(), body.Code, body.State, body.Redirect)
-	if err != nil {
-		switch {
-		case errors.Is(err, auth.ErrUnverified):
-			writeCode(w, "forbidden", "email is not verified")
-		case errors.Is(err, auth.ErrRedirect), errors.Is(err, store.ErrState):
-			writeCode(w, "bad_request", "invalid state")
-		case errors.Is(err, store.ErrConflict):
-			writeCode(w, "conflict", "conflict")
-		case errors.Is(err, store.ErrUnauthorized):
-			writeCode(w, "unauthorized", "unauthorized")
-		default:
-			s.logErr(err)
-			writeCode(w, "error", "internal error")
-		}
-		return
-	}
-	s.Audit.Record(r.Context(), store.AuditRow{
-		ActorUserID: idPtr(out.User.ID),
-		Via:         audit.ViaConsole,
-		Action:      audit.ActionSignIn,
-		Decision:    audit.DecisionAllowed,
-		Detail:      map[string]any{"provider": "google"},
-	})
-	writeOK(w, http.StatusOK, map[string]any{
-		"token":      out.Token,
-		"expires_at": out.ExpiresAt.UTC(),
-		"user":       out.User,
-	})
+// handleGoogleGone answers the two routes that returned a session token.
+func (s *Server) handleGoogleGone(w http.ResponseWriter, _ *http.Request) {
+	writeCode(w, "gone", "sign in on the console instead")
 }
 
 func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
@@ -128,9 +63,14 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	view := make([]map[string]string, 0, len(idents))
 	for _, idn := range idents {
-		view = append(view, map[string]string{"provider": idn.Provider, "email": idn.Email})
+		view = append(view, map[string]string{"provider": idn.Provider, "email": idn.Email, "label": idn.Label})
 	}
 	emailsOn, err := s.Store.ProblemEmailsOn(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	isOwner, err := s.serverOwner().Is(r.Context(), p.User.ID.String())
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -145,7 +85,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	for _, pr := range projects {
 		projectView = append(projectView, meProject{Project: pr, OrgName: pr.OrgName})
 	}
-	writeOK(w, http.StatusOK, map[string]any{
+	me := map[string]any{
 		"user":       p.User,
 		"identities": view,
 		"projects":   projectView,
@@ -154,7 +94,12 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"agent_server_url": s.AgentWSURL,
 		// The switch for emails about host problems (api-v1 v1.95).
 		"problem_emails": problemEmailsView{Available: s.problemEmailsAvailable(), On: emailsOn},
-	})
+	}
+	if isOwner {
+		// Only for the account that owns this server (api-v1 v1.98).
+		me["owner"] = true
+	}
+	writeOK(w, http.StatusOK, me)
 }
 
 // clientIP is the caller's address: the TCP peer, or behind TrustedProxy the

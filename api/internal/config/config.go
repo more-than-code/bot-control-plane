@@ -47,6 +47,12 @@ type Config struct {
 	// App (api-v1 v1.29 item 1). Without both, Connect GitHub is unavailable.
 	GitHubClientID         string
 	GitHubClientSecretFile string
+	// GitHubSignInID, GitHubSignInSecret and GitHubSignInSecretFile are the
+	// OAuth app of GitHub sign-in (BOT_API_GITHUB_SIGNIN_CLIENT_ID, ..._SECRET
+	// and ..._SECRET_FILE; api-v1 v1.97), another one than Connect GitHub's.
+	GitHubSignInID         string
+	GitHubSignInSecret     string
+	GitHubSignInSecretFile string
 	// LatestAgentVersion is BOT_API_LATEST_AGENT_VERSION: the newest
 	// bot-agent release (X.Y.Z), or empty for no update hint (api-v1 v1.34).
 	LatestAgentVersion string
@@ -131,6 +137,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		RegistryAllowPrivate:          strings.TrimSpace(getenv("BOT_API_REGISTRY_ALLOW_PRIVATE")) == "1",
 		GitHubClientID:                strings.TrimSpace(getenv("BOT_API_GITHUB_CLIENT_ID")),
 		GitHubClientSecretFile:        strings.TrimSpace(getenv("BOT_API_GITHUB_CLIENT_SECRET_FILE")),
+		GitHubSignInID:                strings.TrimSpace(getenv("BOT_API_GITHUB_SIGNIN_CLIENT_ID")),
+		GitHubSignInSecret:            strings.TrimSpace(getenv("BOT_API_GITHUB_SIGNIN_CLIENT_SECRET")),
+		GitHubSignInSecretFile:        strings.TrimSpace(getenv("BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE")),
 		LatestAgentVersion:            strings.TrimSpace(getenv("BOT_API_LATEST_AGENT_VERSION")),
 		EdgeTLSIssuer:                 strings.TrimSpace(getenv("BOT_API_EDGE_TLS_ISSUER")),
 		SecretsKey:                    strings.TrimSpace(getenv("BOT_SECRETS_KEY")),
@@ -150,6 +159,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		{"BOT_SECRETS_KEY", cfg.SecretsKey, cfg.SecretsKeyFile},
 		{"BOT_API_MCP_CLIENT_SECRET", cfg.MCPClientSecret, cfg.MCPClientSecretFile},
 		{"BOT_API_GITHUB_CLIENT_SECRET", cfg.GitHubClientSecret, cfg.GitHubClientSecretFile},
+		{"BOT_API_GITHUB_SIGNIN_CLIENT_SECRET", cfg.GitHubSignInSecret, cfg.GitHubSignInSecretFile},
 		{"BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", cfg.AgentReleaseWebhookSecret, cfg.AgentReleaseWebhookSecretFile},
 		{"BOT_API_RESEND_API_KEY", cfg.ResendAPIKey, cfg.ResendAPIKeyFile},
 		{"BOT_API_ACCOUNT_SALT", cfg.AccountSalt, cfg.AccountSaltFile},
@@ -300,6 +310,12 @@ func (c Config) MailConfigured() bool {
 // GitHubConfigured reports whether both Connect GitHub settings are set.
 func (c Config) GitHubConfigured() bool {
 	return c.GitHubClientID != "" && (c.GitHubClientSecretFile != "" || c.GitHubClientSecret != "")
+}
+
+// GitHubSignInConfigured reports whether both settings of GitHub sign-in are
+// set.
+func (c Config) GitHubSignInConfigured() bool {
+	return c.GitHubSignInID != "" && (c.GitHubSignInSecret != "" || c.GitHubSignInSecretFile != "")
 }
 
 // RedirectAllowed reports whether uri is on the OAuth allowlist.

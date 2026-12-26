@@ -3,9 +3,11 @@
 package memstore
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
-	"sort"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -109,6 +111,8 @@ type Mem struct {
 	connectRequests map[string]store.ConnectRequest
 	// setupRequests is keyed by hashKey(id hash); see setup_requests.go.
 	setupRequests map[string]store.SetupRequest
+	// removalRequests is keyed by hashKey(id hash); see removal_requests.go.
+	removalRequests map[string]store.RemovalRequest
 	// copyRequests is keyed by hashKey(id hash); see copy_requests.go.
 	copyRequests map[string]store.CopyRequest
 	// databases is made on first use; see databases.go.
@@ -129,6 +133,8 @@ type Mem struct {
 	// problemEmailsOff and problemEmails are api-v1 v1.95; see problem_emails.go.
 	problemEmailsOff map[uuid.UUID]bool
 	problemEmails    map[problemEmailKey]store.ProblemEmail
+	// serverOwner is the row with users.is_owner; see users_list.go.
+	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.
 	listenerDays map[listenerKey]store.ListenerDay
 	// hostFiles is host config file versions, applies and status (api-v1
@@ -300,7 +306,9 @@ func (m *Mem) ListIdentities(_ context.Context, userID uuid.UUID) ([]store.Ident
 			out = append(out, ident)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	slices.SortFunc(out, func(a, b store.Identity) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID.String(), b.ID.String()))
+	})
 	if out == nil {
 		out = []store.Identity{}
 	}

@@ -72,7 +72,7 @@ SELECT (to_regclass('app.problem_emails') IS NOT NULL)::int
 			[]string{"kind", "problem_id", "sent_at", "subject", "tried_at", "tries", "user_id"})
 	}
 	assertUp()
-	u, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: uuid.NewString(), Email: uuid.NewString() + "@example.com", Name: "x", At: time.Now()})
+	u, err := testuser.Google(ctx, d, testuser.Person{Subject: uuid.NewString(), Email: uuid.NewString() + "@example.com", Name: "x", At: time.Now()})
 	if err != nil {
 		t.Fatal(err)
 	}

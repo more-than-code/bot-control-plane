@@ -399,13 +399,13 @@ func TestAccountMail(t *testing.T) {
 		t.Fatalf("short salt: %v", err)
 	}
 	// api-v1 v1.95: the key and the sender alone send host problem emails and
-	// leave email sign-in off.
+	// leave email sign-in off; without a salt only the notices go out (v1.97).
 	hostsOnly := good
 	hostsOnly.AccountSalt = ""
 	if s, err := mailSender(hostsOnly); err != nil || s == nil {
 		t.Fatalf("host emails only: %v", err)
 	}
-	if m, err := accountMail(hostsOnly, sender); err != nil || m != nil {
-		t.Fatalf("host emails turned sign-in on: %v %v", m, err)
+	if m, err := accountMail(hostsOnly, sender); err != nil || m == nil || m.Salt != nil || m.Sender == nil {
+		t.Fatalf("notices without email sign-in: %+v %v", m, err)
 	}
 }

@@ -24,6 +24,8 @@ export type ShellData = {
 	agentServerUrl?: string | null;
 	/** The switch for emails about host problems (api-v1 v1.95). */
 	problemEmails?: ProblemEmails | null;
+	/** This account owns the server, so its account menu has Users (api-v1 v1.98). */
+	owner?: boolean;
 };
 
 /** Pages that show without a session: sign-in and the email account pages. */
@@ -70,5 +72,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		via: project.via
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, problemEmails: me.problemEmails };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, problemEmails: me.problemEmails, owner: me.owner };
 };

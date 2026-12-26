@@ -1,8 +1,9 @@
 // Package account is Deploybot's wiring of the kit's server/account: email
-// sign-up and sign-in, password reset, and the link between a Google sign-in
-// and an account (api-v1 v1.84, docs/spec-email-sign-in.md). The rules are
-// the kit's. This package adds who may be mailed, the server-wide mail cap,
-// the mail text and the audit rows. It opens no session: package auth does.
+// sign-up and sign-in, password reset, sign-in with a provider, and the ways
+// to sign in to an account (api-v1 v1.84 and v1.97, docs/spec-email-sign-in.md
+// and docs/spec-github-sign-in.md). The rules are the kit's. This package adds
+// who may be mailed, the server-wide mail cap, the mail text and the audit
+// rows. It opens no session: package auth does.
 package account
 
 import (
@@ -36,19 +37,20 @@ const (
 	mailTimeout = 30 * time.Second
 )
 
-// Mail turns email sign-in on.
+// Mail is how the server sends email. With a Salt it turns email sign-in on;
+// without one only the notices about sign-in methods are sent.
 type Mail struct {
 	Sender mail.Sender
 	// Origin is the console origin the mailed links open.
 	Origin string
-	// Salt keys the limiter's HMAC of addresses, at least 16 bytes.
+	// Salt keys the limiter's HMAC of addresses, at least 16 bytes, or none.
 	Salt []byte
 	// HourlyCap is the most account mails an hour; 0 is DefaultMailCap.
 	HourlyCap int
 }
 
-// Options are New's inputs. A nil Mail leaves email sign-in off; the Google
-// link still works.
+// Options are New's inputs. A nil Mail leaves email sign-in off; signing in
+// with a provider still works.
 type Options struct {
 	Store store.Store
 	Audit audit.Writer
@@ -95,7 +97,9 @@ func New(o Options) (*Service, error) {
 		if s.mail.Sender == nil || s.mail.Origin == "" {
 			return nil, errors.New("account: mail needs a sender and the console origin")
 		}
-		salt = s.mail.Salt
+		if len(s.mail.Salt) > 0 {
+			salt = s.mail.Salt
+		}
 		limit := s.mail.HourlyCap
 		if limit == 0 {
 			limit = DefaultMailCap
@@ -116,9 +120,9 @@ func New(o Options) (*Service, error) {
 }
 
 // EmailOn reports whether email sign-in is configured.
-func (s *Service) EmailOn() bool { return s.mail != nil }
+func (s *Service) EmailOn() bool { return s.mail != nil && len(s.mail.Salt) > 0 }
 
-// verified audits an account that a link, a reset or Google just proved.
+// verified audits an account that a link, a reset or a provider just proved.
 func (s *Service) verified(ctx context.Context, userID uuid.UUID) {
 	s.record(ctx, userID, audit.ActionAccountVerified, nil)
 }
@@ -143,46 +147,6 @@ func (s *Service) user(ctx context.Context, id string, refusal error) (store.Use
 	}
 	if u.DisabledAt != nil {
 		return store.User{}, refusal
-	}
-	return u, nil
-}
-
-// Google finds, links or creates the account of a Google sign-in whose
-// address Google vouches for. An address whose account belongs to another
-// Google identity is store.ErrConflict, a disabled user store.ErrUnauthorized.
-func (s *Service) Google(ctx context.Context, in store.GoogleSignIn) (store.User, error) {
-	out, err := s.kit.SignInWithIdentity(ctx, kit.Identity{
-		Provider: "google", Subject: in.Subject, Email: in.Email, EmailVerified: true,
-		Name: in.Name, Picture: in.AvatarURL,
-	}, true)
-	if errors.Is(err, kit.ErrIdentityConflict) {
-		return store.User{}, store.ErrConflict
-	}
-	if err != nil {
-		return store.User{}, err
-	}
-	id, err := uuid.Parse(out.UserID)
-	if err != nil {
-		return store.User{}, err
-	}
-	if out.Linked {
-		// An unproven account lost its password in the link, so what is
-		// there now is the person's own.
-		linked, err := s.users.UserByID(ctx, out.UserID)
-		if err != nil {
-			return store.User{}, err
-		}
-		s.record(ctx, id, audit.ActionAccountIdentityLinked, map[string]any{
-			"provider": "google", "email": strings.ToLower(in.Email),
-			"had_password": linked != nil && linked.PasswordHash != "",
-		})
-	}
-	u, err := s.st.RecordGoogleSignIn(ctx, id, in)
-	if err != nil {
-		return store.User{}, err
-	}
-	if u.DisabledAt != nil {
-		return store.User{}, store.ErrUnauthorized
 	}
 	return u, nil
 }
@@ -293,12 +257,25 @@ func (s *Service) laterErr(ctx context.Context) func(kit.Later, error) error {
 // the answer and its timing do not depend on either. Its log lines name no
 // address.
 func (s *Service) later(ctx context.Context, l kit.Later) {
+	s.send(ctx, func(ctx context.Context) (*mail.Message, error) {
+		m, err := l(ctx)
+		if m == nil || err != nil {
+			return nil, err
+		}
+		msg := message(s.mail.Origin, *m)
+		return &msg, nil
+	})
+}
+
+// send makes a mail and sends it, apart from the request, if its account may
+// be mailed and the server is under its cap.
+func (s *Service) send(ctx context.Context, build func(context.Context) (*mail.Message, error)) {
 	s.pending.Add(1)
 	go func() {
 		defer s.pending.Done()
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mailTimeout)
 		defer cancel()
-		m, err := l(ctx)
+		m, err := build(ctx)
 		if err != nil {
 			s.log.Error("account mail not sent", "step", "link")
 			return
@@ -314,7 +291,7 @@ func (s *Service) later(ctx context.Context, l kit.Later) {
 		if !ok || !s.underCap(ctx) {
 			return
 		}
-		if err := s.mail.Sender.Send(ctx, message(s.mail.Origin, *m)); err != nil {
+		if err := s.mail.Sender.Send(ctx, *m); err != nil {
 			status := 0
 			var refused *mail.StatusError
 			if errors.As(err, &refused) {
@@ -325,7 +302,7 @@ func (s *Service) later(ctx context.Context, l kit.Later) {
 	}()
 }
 
-// mailable reports whether the account at email may get a link: it is not
+// mailable reports whether the account at email may get a mail: it is not
 // disabled, and its Google identity, if any, still has that address. After
 // Google reports another one the old mailbox may be someone else's.
 func (s *Service) mailable(ctx context.Context, email string) (bool, error) {
@@ -351,10 +328,11 @@ func (s *Service) mailable(ctx context.Context, email string) (bool, error) {
 }
 
 // AddressCurrent reports whether mail for an account may go to email: its
-// Google identity, if any, still has that address.
+// Google identity, if any, still has that address. One the person added on
+// the Sign-in methods page holds no address and says nothing about it.
 func AddressCurrent(idents []store.Identity, email string) bool {
 	for _, i := range idents {
-		if i.Provider == "google" && !strings.EqualFold(i.Email, email) {
+		if i.Provider == "google" && i.Email != "" && !strings.EqualFold(i.Email, email) {
 			return false
 		}
 	}

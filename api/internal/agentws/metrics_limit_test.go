@@ -49,7 +49,7 @@ func TestMetricsFrameRateLimit(t *testing.T) {
 		srv.Close()
 	})
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
-	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, testuser.Person{
 		Subject: "sub", Email: "a@b.c", Name: "A", At: clk.Now(),
 	})
 	if err != nil {

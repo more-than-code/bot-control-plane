@@ -15,7 +15,6 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
-	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
 )
 
@@ -25,7 +24,7 @@ func TestLogsOmitSecrets(t *testing.T) {
 	slog.SetDefault(log)
 	st := memstore.New()
 	now := time.Now().UTC()
-	user, err := testuser.Google(t.Context(), st, store.GoogleSignIn{Subject: "sub", Email: "a@example.com", Name: "A", At: now})
+	user, err := testuser.Google(t.Context(), st, testuser.Person{Subject: "sub", Email: "a@example.com", Name: "A", At: now})
 	if err != nil {
 		t.Fatal(err)
 	}

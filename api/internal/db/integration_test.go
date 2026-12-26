@@ -133,6 +133,7 @@ TRUNCATE TABLE
     app.host_listener_activity,
     app.enroll_requests,
     app.setup_requests,
+    app.removal_requests,
     app.env_copy_requests,
     app.database_requests,
     app.database_moves,
@@ -183,7 +184,7 @@ TRUNCATE TABLE
 	}
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	user, err := testuser.Google(ctx, d, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, d, testuser.Person{
 		Subject: "google-subject",
 		Email:   "Owner@Example.com",
 		Name:    "Owner",

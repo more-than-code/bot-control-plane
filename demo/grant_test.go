@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -243,5 +244,40 @@ func TestTheTokenDoesNotFollowARedirect(t *testing.T) {
 	case <-asked:
 		t.Fatal("the request went on to the other host")
 	default:
+	}
+}
+
+// Stopping during a renewal waits until the new refresh token is on disk: the
+// old one is spent, so without the new one the demo account is signed out.
+func TestStoppingKeepsTheNewRefreshToken(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	for name, listen := range map[string]string{"stopped": "127.0.0.1:0", "the port is taken": busy.Addr().String()} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeDeploybot(t)
+			cfg := hosted(t, f)
+			cfg.Listen = listen
+			signedIn(t, f, cfg)
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			f.onRotate = func(string) {
+				stop()
+				time.Sleep(200 * time.Millisecond)
+			}
+			err := serve(ctx, cfg, quiet)
+			if (err != nil) != (listen != "127.0.0.1:0") {
+				t.Fatalf("serve: %v", err)
+			}
+			time.Sleep(50 * time.Millisecond) // a renewal that nobody waited for has begun by now
+			f.mu.Lock()
+			want := f.refresh
+			f.mu.Unlock()
+			if got := onFile(t, cfg).RefreshToken; got != want {
+				t.Fatalf("the file holds %q, the server expects %q", got, want)
+			}
+		})
 	}
 }

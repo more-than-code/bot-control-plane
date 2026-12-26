@@ -359,7 +359,7 @@ func TestHostListCursorByName(t *testing.T) {
 
 func mustUser(t *testing.T, mem *Mem, email string, at time.Time) store.User {
 	t.Helper()
-	u, err := testuser.Google(context.Background(), mem, store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), mem, testuser.Person{
 		Subject: email, Email: email, Name: email, At: at,
 	})
 	if err != nil {

@@ -76,7 +76,7 @@ describe('bottom sheet (§3.1)', () => {
 
 	test("the account sheet is the kit's AccountMenu: the links, desktop notifications as its extra row, theme, sign out", () => {
 		const layout = read('src/routes/+layout.svelte');
-		const order = ["href: '/account/passkeys'", "href: '/account/emails'", "href: '/account/apps'", "href: '/requests'", "href: '/whats-new'", '<AccountMenu', '<DesktopNotifySwitch {where} />'].map((text) =>
+		const order = ["href: '/account/passkeys'", "href: '/account/emails'", "href: '/account/apps'", "href: '/requests'", "...(data.owner ? [{ href: '/users'", "href: '/whats-new'", '<AccountMenu', '<DesktopNotifySwitch {where} />'].map((text) =>
 			layout.indexOf(text)
 		);
 		assert.ok(order.every((index) => index > 0), JSON.stringify(order));

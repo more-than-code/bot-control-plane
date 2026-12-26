@@ -49,6 +49,8 @@ type Hub struct {
 	log  *slog.Logger
 	now  func() time.Time
 	seen *ingest.Seen
+	// started is when this hub was made: before that no connection is known.
+	started time.Time
 
 	mu      sync.Mutex
 	conns   map[uuid.UUID]*agentConn
@@ -148,6 +150,7 @@ func New(st store.Store, aud audit.Writer, log *slog.Logger, now func() time.Tim
 		waiters:    map[uuid.UUID]waiter{},
 		autoWarned: map[string]*warnCount{},
 	}
+	h.started = h.now()
 	h.seen = ingest.NewSeen(h.now)
 	return h
 }
@@ -184,6 +187,9 @@ func (h *Hub) Status(host store.Host, now time.Time) string {
 	}
 	return "offline"
 }
+
+// Started is when this process began to know connections.
+func (h *Hub) Started() time.Time { return h.started }
 
 // PushConfig sends config_update to a connected host. A missing socket is a no-op.
 func (h *Hub) PushConfig(ctx context.Context, hostID uuid.UUID) {

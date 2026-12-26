@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -60,12 +61,13 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	if !g.signedIn() {
 		log.Warn("the demo account is not signed in; open /demo/connect on the demo's address")
 	}
-	seats := make(chan struct{})
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	working := make(chan struct{})
 	go func() {
-		defer close(seats)
-		p.run(ctx)
+		defer close(working)
+		work(ctx, g, bot, p, joined, log)
 	}()
-	go watchAccount(ctx, g, bot, p, joined, log)
 
 	web := &http.Server{
 		Addr: cfg.Listen, Handler: srv.handler(),
@@ -81,12 +83,24 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		_ = web.Shutdown(end)
 	}()
 	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open)
-	if err := web.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	err = web.ListenAndServe()
+	stop()
+	<-stopped
+	<-working
+	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	<-stopped
-	<-seats
 	return nil
+}
+
+// work runs the seats and watches the account until ctx ends. It returns only
+// when both have stopped: a token renewal that is under way has spent the old
+// refresh token, and the grant is lost if the new one is not saved.
+func work(ctx context.Context, g *grant, bot *deploybot, p *pool, joined <-chan struct{}, log *slog.Logger) {
+	var wg sync.WaitGroup
+	wg.Go(func() { p.run(ctx) })
+	wg.Go(func() { watchAccount(ctx, g, bot, p, joined, log) })
+	wg.Wait()
 }
 
 // watchAccount opens the pool while the demo account is signed in and is the

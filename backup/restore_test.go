@@ -118,7 +118,7 @@ func (s *server) sql(t *testing.T, user, db, sql string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(context.Background())
+	defer s.leave(t, conn)
 	if _, err := conn.Exec(t.Context(), sql); err != nil {
 		t.Fatalf("%v in %.200s", err, sql)
 	}
@@ -232,6 +232,26 @@ func TestUndoRemovesWhatARestoreAdded(t *testing.T) {
 	}
 }
 
+// The server may end the session of the restore's own pg_dump late. That is
+// not somebody else who is connected.
+func TestRestoreIsNotStoppedByItsOwnDump(t *testing.T) {
+	t.Parallel()
+	s := startServer(t)
+	url, do := s.clinic(t, "clinic")
+	w := newWorld(t, url, "public", lab)
+	backup := w.taken()
+	was := s.asIs(t, "clinic")
+	do(spoil)
+	w.reading(ModeRestore, "d", backup, w.project)
+	w.env[EnvDatabaseURL] = strings.Replace(url, ":"+s.port+"/", ":"+slowGoodbye(t, s.port)+"/", 1)
+	if code, res, out := w.run(t.Context()); code != 0 || res.Dump == nil {
+		t.Fatalf("restore: %s", out)
+	}
+	if now := s.asIs(t, "clinic"); now != was {
+		t.Fatalf("not what it was: %s", firstDifference(was, now))
+	}
+}
+
 func TestRefusedCommit(t *testing.T) {
 	for _, c := range []struct {
 		err  error
@@ -306,21 +326,13 @@ func TestRestoreChangesNothingWhenItFails(t *testing.T) {
 		names  string
 	}{
 		{name: "someone is connected", want: ReasonInUse, names: "clinic", during: func(w *world, db string) {
-			conn, err := pgx.Connect(t.Context(), s.url("clinic", db))
-			if err != nil {
-				t.Fatal(err)
-			}
-			w.t.Cleanup(func() { conn.Close(context.Background()) })
+			s.hold(t, "clinic", db)
+		}},
+		{name: "a superuser is connected", want: ReasonInUse, names: "postgres", during: func(w *world, db string) {
+			s.hold(t, "postgres", db)
 		}},
 		{name: "someone connects during the safety backup", want: ReasonInUse, names: "clinic", during: func(w *world, db string) {
-			w.onStep("verify", func() {
-				conn, err := pgx.Connect(t.Context(), s.url("clinic", db))
-				if err != nil {
-					t.Error(err)
-					return
-				}
-				w.t.Cleanup(func() { conn.Close(context.Background()) })
-			})
+			w.onStep("verify", func() { s.hold(t, "clinic", db) })
 		}},
 		{name: "a function is added meanwhile", want: ReasonChanged, during: func(w *world, db string) {
 			w.onStep("verify", func() {

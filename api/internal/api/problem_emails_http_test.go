@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/mail/mailtest"
 )
@@ -137,7 +138,7 @@ func TestProblemEmailWho(t *testing.T) {
 		}, 2},
 		// The Google account moved to another address: the old one is not theirs.
 		"address changed at Google": {func(t *testing.T, s *mailScene) {
-			if _, err := s.w.mem.RecordGoogleSignIn(ctx, s.owner.ID, store.GoogleSignIn{Subject: "owner@ex.com", Email: "new@ex.com", Name: "Owner", At: s.at}); err != nil {
+			if _, err := s.w.mem.RecordSignIn(ctx, s.owner.ID, kit.Identity{Provider: "google", Subject: "owner@ex.com", Email: "new@ex.com", EmailVerified: true, Name: "Owner"}, s.at); err != nil {
 				t.Fatal(err)
 			}
 		}, 0},

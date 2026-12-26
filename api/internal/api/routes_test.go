@@ -30,6 +30,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/auth/google/callback",
 		"POST /v1/auth/signout",
 		"GET /v1/me",
+		"GET /v1/users",
 		"GET /v1/oauth/requests/{id}",
 		"POST /v1/oauth/requests/{id}/approve",
 		"POST /v1/oauth/requests/{id}/deny",
@@ -46,6 +47,9 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/me/passkey-check/begin",
 		"POST /v1/me/passkey-check/finish",
 		"POST /v1/me/sessions/signout-all",
+		"GET /v1/me/sign-in-methods",
+		"POST /v1/me/sign-in-methods/{provider}",
+		"DELETE /v1/me/sign-in-methods/{provider}",
 		"GET /v1/me/grants",
 		"DELETE /v1/me/grants/{id}",
 		"POST /v1/auth/device/code",
@@ -181,6 +185,11 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/setup-requests/{request_id}/page",
 		"POST /v1/setup-requests/{request_id}/approve",
 		"POST /v1/setup-requests/{request_id}/decline",
+		"POST /v1/orgs/{id}/removal-requests",
+		"GET /v1/removal-requests/{request_id}",
+		"GET /v1/removal-requests/{request_id}/page",
+		"POST /v1/removal-requests/{request_id}/approve",
+		"POST /v1/removal-requests/{request_id}/decline",
 		"GET /v1/projects/{id}/image-access",
 		"GET /v1/projects/{id}/catalog/{name}/readiness",
 		"POST /v1/projects/{id}/catalog/readiness",
@@ -251,10 +260,11 @@ func TestRouteTable(t *testing.T) {
 		path = strings.ReplaceAll(path, "{user_id}", id)
 		path = strings.ReplaceAll(path, "{token_id}", id)
 		path = strings.ReplaceAll(path, "{invite_id}", id)
+		path = strings.ReplaceAll(path, "{provider}", "google")
 		path = strings.ReplaceAll(path, "{user_code}", "ABCD-EFGH")
 		var body []byte
 		switch pattern {
-		case "POST /v1/auth/google/callback", "POST /v1/auth/device/code", "POST /v1/auth/device/token":
+		case "POST /v1/auth/device/code", "POST /v1/auth/device/token":
 			body = []byte(`{}`)
 		}
 		rec := httptest.NewRecorder()
@@ -279,7 +289,11 @@ func TestRouteTable(t *testing.T) {
 			if strings.Contains(rec.Body.String(), `"code"`) {
 				t.Fatalf("health has an envelope: %s", rec.Body.String())
 			}
-		case "GET /v1/auth/google/start", "POST /v1/auth/google/callback", "POST /v1/auth/device/code", "POST /v1/auth/device/token",
+		case "GET /v1/auth/google/start", "POST /v1/auth/google/callback":
+			if rec.Code != http.StatusGone {
+				t.Fatalf("%s: %d, want 410", pattern, rec.Code)
+			}
+		case "POST /v1/auth/device/code", "POST /v1/auth/device/token",
 			"GET /.well-known/oauth-authorization-server", "POST /oauth/register", "GET /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke":
 			if rec.Code == http.StatusUnauthorized {
 				t.Fatalf("%s should be public, got 401", pattern)
@@ -300,8 +314,7 @@ func TestRouteTable(t *testing.T) {
 func TestHandlersCallAuthorize(t *testing.T) {
 	public := map[string]bool{
 		"handleHealth":         true,
-		"handleGoogleStart":    true,
-		"handleGoogleCallback": true,
+		"handleGoogleGone":     true,
 		"handleDeviceCode":     true,
 		"handleDeviceToken":    true,
 		"handleNotFound":       true,
@@ -317,6 +330,7 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		"handleConsoleFile":           true,
 		"handleConsoleSignIn":         true,
 		"handleConsoleGoogleCallback": true,
+		"handleConsoleGitHubCallback": true,
 		"handleConsoleSignOut":        true,
 		"handleAuthMethods":           true,
 		"handleAccountRegister":       true,
@@ -385,7 +399,9 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// loadOwnSetup (setup_requests.go) checks that the requester is still
 		// owner or admin of the request's org (api-v1 v1.76). loadOwnCopy
 		// (copy_requests.go) checks the requester's rights on both projects.
-		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnCopy") {
+		// loadOwnRemoval (removal_requests.go) is loadOwnSetup for a removal
+		// request (v1.101).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnCopy") {
 			found = true
 		}
 		// databaseCaller and storageWriter (databases.go, backup_storage.go)

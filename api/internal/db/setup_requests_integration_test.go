@@ -19,8 +19,14 @@ import (
 
 const setupMigration = "0046_setup_requests.sql"
 
+// setupProjectsMigration adds projects (v1.100). The 0046 down drops the
+// table with it, so taking 0046 down forgets both.
+const setupProjectsMigration = "0061_setup_request_projects.sql"
+
+const forgetSetupSQL = `DELETE FROM app.schema_migrations WHERE name IN ('` + setupMigration + `', '` + setupProjectsMigration + `')`
+
 // setupUpdateCols are the columns deploybot_api may update.
-var setupUpdateCols = []string{"done_at", "expires_at", "project_id", "state", "steps"}
+var setupUpdateCols = []string{"done_at", "expires_at", "project_id", "projects", "state", "steps"}
 
 func TestSetupRequestsMigrationText(t *testing.T) {
 	if !numberedSQL(setupMigration) || numberedSQL("0046_setup_requests.down.sql") {
@@ -125,7 +131,7 @@ func TestSetupRequestsMigration(t *testing.T) {
 		}
 	}
 	assertSetupTable(t, d, ctx, false)
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+setupMigration+`'`); err != nil {
+	if _, err := conn.Exec(ctx, forgetSetupSQL); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, url); err != nil {
@@ -162,7 +168,7 @@ func restoreSetupRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.setup_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+setupMigration+`'`); err != nil {
+	if _, err := d.pool.Exec(ctx, forgetSetupSQL); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)
@@ -172,7 +178,7 @@ func restoreSetupRequests(url string) {
 func setupRow(user, org uuid.UUID, slug string, host *uuid.UUID, at time.Time) store.SetupRequest {
 	return store.SetupRequest{
 		RequestMeta: store.RequestMeta{UserID: user, Reason: "why", CreatedAt: at, ExpiresAt: at.Add(store.SetupRequestTTL)},
-		OrgID:       org, ProjectName: slug, ProjectSlug: slug, HostID: host,
+		OrgID:       org, Projects: []store.SetupProject{{Name: slug, Slug: slug}}, HostID: host,
 		Steps: []store.SetupStep{
 			{Step: store.StepCreateProject, State: store.StepProposed},
 			{Step: store.StepHostPolicy, State: store.StepProposed, Project: true, Images: []string{"ghcr.io/o/n"}},
@@ -203,7 +209,7 @@ func TestParitySetupRequests(t *testing.T) {
 		slug := "srn-" + p.tag
 		h := mustCreate(slug, &host.ID)
 		got, err := p.st.GetSetupRequest(p.ctx, h)
-		if err != nil || got.UserID != owner.ID || got.OrgID != org || got.ProjectID != uuid.Nil || got.ProjectSlug != slug ||
+		if err != nil || got.UserID != owner.ID || got.OrgID != org || len(got.Projects) != 1 || got.Projects[0] != (store.SetupProject{Name: slug, Slug: slug}) ||
 			got.HostID == nil || *got.HostID != host.ID || got.State != store.RequestPending || len(got.Steps) != 2 ||
 			got.Steps[1].Images[0] != "ghcr.io/o/n" || !got.Steps[1].Project || !got.ExpiresAt.Equal(p.at.Add(store.SetupRequestTTL)) {
 			t.Fatalf("get %#v %v", got, err)
@@ -241,25 +247,26 @@ func TestParitySetupRequests(t *testing.T) {
 
 		// Save: another user is not_found; a partial run stays pending; approved is final.
 		proj := p.project(org, owner.ID, "srp")
+		made := []store.SetupProject{{ID: proj.ID, Name: slug, Slug: slug}}
 		steps := []store.SetupStep{{Step: store.StepCreateProject, State: store.StepDone}, {Step: store.StepHostPolicy, State: store.StepFailed, ErrorCode: "host_offline", Message: "offline"}}
-		if err := p.st.SaveSetupRequest(p.ctx, h2, other.ID, proj.ID, steps, false, p.at); !errors.Is(err, store.ErrNotFound) {
+		if err := p.st.SaveSetupRequest(p.ctx, h2, other.ID, made, steps, false, p.at); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("other save %v", err)
 		}
-		if err := p.st.SaveSetupRequest(p.ctx, h2, owner.ID, proj.ID, steps, false, p.at); err != nil {
+		if err := p.st.SaveSetupRequest(p.ctx, h2, owner.ID, made, steps, false, p.at); err != nil {
 			t.Fatal(err)
 		}
 		r, _ := p.st.GetSetupRequest(p.ctx, h2)
-		if r.State != store.RequestPending || r.ProjectID != proj.ID || r.Steps[1].ErrorCode != "host_offline" || r.DoneAt != nil {
+		if r.State != store.RequestPending || len(r.Projects) != 1 || r.Projects[0].ID != proj.ID || r.Steps[1].ErrorCode != "host_offline" || r.DoneAt != nil {
 			t.Fatalf("partial %#v", r)
 		}
 		steps[1] = store.SetupStep{Step: store.StepHostPolicy, State: store.StepDone}
-		if err := p.st.SaveSetupRequest(p.ctx, h2, owner.ID, proj.ID, steps, true, p.at.Add(time.Minute)); err != nil {
+		if err := p.st.SaveSetupRequest(p.ctx, h2, owner.ID, made, steps, true, p.at.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 		if r, _ := p.st.GetSetupRequest(p.ctx, h2); r.State != store.RequestApproved || r.DoneAt == nil || !r.DoneAt.Equal(p.at.Add(time.Minute)) {
 			t.Fatalf("approved %#v", r)
 		}
-		if err := p.st.SaveSetupRequest(p.ctx, h2, owner.ID, proj.ID, steps, true, p.at); !errors.Is(err, store.ErrRequestUsed) {
+		if err := p.st.SaveSetupRequest(p.ctx, h2, owner.ID, made, steps, true, p.at); !errors.Is(err, store.ErrRequestUsed) {
 			t.Fatalf("save approved %v", err)
 		}
 		if err := p.st.DeclineSetupRequest(p.ctx, h2, owner.ID, p.at); !errors.Is(err, store.ErrRequestUsed) {
@@ -296,6 +303,162 @@ func TestParitySetupRequests(t *testing.T) {
 			t.Fatalf("not pruned %v", err)
 		}
 	})
+}
+
+// TestParitySetupRequestsSeveral: one request for several projects
+// (api-v1 v1.100) keeps each project, is replaced by the same set of
+// projects in any order, lists their names, and outlives a deleted project.
+func TestParitySetupRequestsSeveral(t *testing.T) {
+	runParity(t, func(p parity) {
+		t := p.t
+		owner := p.user("srs")
+		org := p.org(owner.ID)
+		slugA, slugB := "srs-a-"+p.tag, "srs-b-"+p.tag
+		create := func(slugs ...string) []byte {
+			t.Helper()
+			row := setupRow(owner.ID, org, "x", nil, p.at)
+			row.Projects = nil
+			row.Steps = nil
+			for i, slug := range slugs {
+				row.Projects = append(row.Projects, store.SetupProject{Key: slug, Name: "Name " + slug, Slug: slug})
+				row.Steps = append(row.Steps, store.SetupStep{Step: store.StepCreateProject, State: store.StepProposed, ProjectNo: i + 1})
+			}
+			_, hash, _ := secret.NewToken()
+			if err := p.st.CreateSetupRequest(p.ctx, hash, row); err != nil {
+				t.Fatal(err)
+			}
+			return hash
+		}
+		first := create(slugA, slugB)
+		alone := create(slugA)
+		second := create(slugB, slugA)
+		if r, _ := p.st.GetSetupRequest(p.ctx, first); r.StateAt(p.at) != store.RequestExpired {
+			t.Fatal("the same set of projects did not replace")
+		}
+		if r, _ := p.st.GetSetupRequest(p.ctx, alone); r.StateAt(p.at) != store.RequestPending {
+			t.Fatal("another set was replaced")
+		}
+		got, err := p.st.GetSetupRequest(p.ctx, second)
+		if err != nil || len(got.Projects) != 2 || got.Projects[0] != (store.SetupProject{Key: slugB, Name: "Name " + slugB, Slug: slugB}) ||
+			got.StepID(got.Steps[1]) != store.StepCreateProject+":"+slugA {
+			t.Fatalf("get %#v %v", got, err)
+		}
+		list, err := p.st.ListOpenRequests(p.ctx, owner.ID, p.at, 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, r := range list {
+			if r.ProjectName == "Name "+slugB+", Name "+slugA && r.ProjectID == uuid.Nil {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("open list %+v", list)
+		}
+		proj := p.project(org, owner.ID, "srsp")
+		// Created, its slug can be numbered; the subject and the ids stay.
+		got.Projects[0].ID, got.Projects[0].Slug = proj.ID, proj.Slug
+		if err := p.st.SaveSetupRequest(p.ctx, second, owner.ID, got.Projects, got.Steps, false, p.at); err != nil {
+			t.Fatal(err)
+		}
+		r, err := p.st.GetSetupRequest(p.ctx, second)
+		if err != nil || r.Projects[0].ID != proj.ID || r.Projects[1].ID != uuid.Nil || r.Projects[0].Slug != proj.Slug ||
+			r.StepID(r.Steps[0]) != store.StepCreateProject+":"+slugB {
+			t.Fatalf("saved %#v %v", r, err)
+		}
+		create(slugA, slugB)
+		if r, _ := p.st.GetSetupRequest(p.ctx, second); r.StateAt(p.at) != store.RequestExpired {
+			t.Fatal("the same set of projects did not replace once one was created")
+		}
+		if err := p.st.DeleteProject(p.ctx, proj.ID, p.at); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.st.GetSetupRequest(p.ctx, second); err != nil {
+			t.Fatalf("gone with one of its projects: %v", err)
+		}
+	})
+}
+
+// TestSetupProjectsMigration runs 0061 down and up again: the down removes
+// only requests for several projects.
+func TestSetupProjectsMigration(t *testing.T) {
+	url := os.Getenv("DEPLOYBOT_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	d, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer d.Close()
+	if !onTestDatabase(ctx, d) {
+		t.Fatal("refusing a database that is not deploybot_test or deploybot_test_*")
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		_ = Migrate(ctx, url)
+	})
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	up, err := migrations.FS.ReadFile(setupProjectsMigration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The column and the grant.
+	if stmts := splitSQL(string(up)); len(stmts) != 2 {
+		t.Fatalf("0061 splits into %d statements, want 2", len(stmts))
+	}
+	at := time.Now().UTC().Truncate(time.Second)
+	tag := uuid.NewString()[:8]
+	owner := catalogUser(t, d, ctx, "sr-0061-"+tag, at)
+	home := catalogProject(t, d, ctx, owner.ID, "SR61", "sr61"+tag, at)
+	_, one, _ := secret.NewToken()
+	_, several, _ := secret.NewToken()
+	if err := d.CreateSetupRequest(ctx, one, setupRow(owner.ID, home.OrgID, "sr61a"+tag, nil, at)); err != nil {
+		t.Fatal(err)
+	}
+	row := setupRow(owner.ID, home.OrgID, "sr61b"+tag, nil, at)
+	row.Projects = append(row.Projects, store.SetupProject{Name: "C", Slug: "sr61c" + tag})
+	if err := d.CreateSetupRequest(ctx, several, row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.pool.Exec(ctx, `UPDATE app.setup_requests SET projects = '{}' WHERE id_hash = $1`, one); !checkViolation(err) {
+		t.Fatalf("projects not an array: %v", err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
+		t.Fatal(err)
+	}
+	down, err := migrations.FS.ReadFile("0061_setup_request_projects.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(down)).ReadAll(); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	var left int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM app.setup_requests WHERE id_hash = $1 OR id_hash = $2`, one, several).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("%d of the two requests left after down, want 1: %v", left, err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+setupProjectsMigration+`'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if got, err := d.GetSetupRequest(ctx, one); err != nil || len(got.Projects) != 1 || got.Projects[0].Slug != "sr61a"+tag {
+		t.Fatalf("one project after up %#v %v", got, err)
+	}
+	assertTablePrivs(t, d, ctx, "setup_requests", true, true, false, true, setupUpdateCols)
 }
 
 // TestSetupRequestsAsAPIRole runs create, replace, save, decline and prune
@@ -354,8 +517,19 @@ func TestSetupRequestsAsAPIRole(t *testing.T) {
 		t.Fatalf("first not replaced: %s", got.StateAt(at))
 	}
 	steps := []store.SetupStep{{Step: store.StepCreateProject, State: store.StepDone}}
-	if err := api.SaveSetupRequest(ctx, second, owner.ID, home.ID, steps, true, at); err != nil {
+	if err := api.SaveSetupRequest(ctx, second, owner.ID, []store.SetupProject{{ID: home.ID, Name: home.Name, Slug: home.Slug}}, steps, true, at); err != nil {
 		t.Fatalf("save as deploybot_api: %v", err)
+	}
+	// Several projects: insert and update of the projects column (0061).
+	_, several, _ := secret.NewToken()
+	row := setupRow(owner.ID, home.OrgID, "srapi-a"+tag, nil, at)
+	row.Projects = append(row.Projects, store.SetupProject{Name: "B", Slug: "srapi-b" + tag})
+	if err := api.CreateSetupRequest(ctx, several, row); err != nil {
+		t.Fatalf("create several as deploybot_api: %v", err)
+	}
+	row.Projects[0].ID = home.ID
+	if err := api.SaveSetupRequest(ctx, several, owner.ID, row.Projects, steps, true, at); err != nil {
+		t.Fatalf("save several as deploybot_api: %v", err)
 	}
 	third := create(at.Add(time.Second))
 	if err := api.DeclineSetupRequest(ctx, third, owner.ID, at.Add(time.Second)); err != nil {
@@ -367,7 +541,7 @@ func TestSetupRequestsAsAPIRole(t *testing.T) {
 }
 
 // dropSetupSchema runs the 0046 down script on conn (already
-// deploybot_owner) and forgets 0046, so Migrate applies it again. Tests that
+// deploybot_owner) and forgets 0046 and 0061, so Migrate applies them again. Tests that
 // take an older migration down, whose tables 0046 references, call it first.
 func dropSetupSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
@@ -378,7 +552,7 @@ func dropSetupSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if _, err := conn.PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
 		t.Fatalf("0046 down: %v", err)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+setupMigration+`'`); err != nil {
+	if _, err := conn.Exec(ctx, forgetSetupSQL); err != nil {
 		t.Fatal(err)
 	}
 }

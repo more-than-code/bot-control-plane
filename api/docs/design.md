@@ -11,8 +11,8 @@ Paths are relative to `api/`; the binary is `cmd/deploybot-server` at the reposi
 run.go                     Run(ctx, args): config, DB pool, migrations on start (flag), HTTP server
 internal/config/           env config (below)
 internal/db/               pgx pool, migrations (embedded SQL), queries
-internal/auth/             Google OIDC + PKCE (prompt=select_account), sessions, device flow, MCP OAuth tokens
-internal/account/          email sign-up, sign-in and reset, and the Google link: wires the kit's server/account (v1.84)
+internal/auth/             the kit's Google handshake (server/signin/google), sessions, device flow, MCP OAuth tokens
+internal/account/          email sign-up, sign-in and reset, and the ways to sign in: wires the kit's server/account (v1.84, v1.97)
 internal/authz/            authorize(user, project, capability), plus host relation (D34)
 internal/api/              REST handlers, envelope, error mapping
 internal/agentws/          /agent/v1/ws: enroll, hello, heartbeat, ingest, tasks, hub of live connections
@@ -31,7 +31,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `DATABASE_URL` | Postgres `deploybot` as `deploybot_api`. The pool has Product Kit's limits (`server/pgdb`): 4 connections, idle ones closed after 30 seconds, replaced after 5 minutes, jit off. Change one here (`pool_max_conns`, `pool_max_conn_idle_time`, `pool_max_conn_lifetime`, `pool_health_check_period`, `jit`), not in code. The API logs a warning at start when the pool may open more than its role or the server allows. |
 | `BOT_API_MIGRATE_DATABASE_URL` | optional; the migration login (owner). Migrations run only with `--migrate`, on one plain connection: leave `pool_*` settings out of this URL, Postgres refuses them. |
 | `BOT_API_ORG_MAPPING_FILE` | read only with `--migrate`, and required while migration 0015 is pending: the reviewed org mapping JSON, or `none` for one org per project owner (see D38). |
-| `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` | OAuth client |
+| `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` | OAuth client of Google sign-in. It also needs `BOT_API_CONSOLE_ORIGIN`, and that origin's `/auth/google/callback` in the next setting |
 | `BOT_API_OAUTH_REDIRECT_URIS` | comma-separated allowlist (console callbacks) |
 | `BOT_API_DEVICE_VERIFICATION_URI` | console `/device` URL |
 | `BOT_API_AGENT_WS_URL` | the public `wss://…/agent/v1/ws` shown in `install_command` |
@@ -41,6 +41,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `BOT_API_MCP_CLIENT_SECRET_FILE` | mode `0600` file; first line is the plaintext `bot-mcp-server` secret, at least 32 characters |
 | `BOT_SECRETS_KEY_FILE` | optional; mode `0600` regular file, not a symlink, opened with `O_NOFOLLOW`; first line is standard base64 of exactly 32 bytes (AES-256-GCM, `key_version` 1). Unset: secret writes and deploys that need the key return `unavailable`. Set but invalid: the process refuses to start. The key and the file contents are never logged |
 | `BOT_API_GITHUB_CLIENT_ID`, `BOT_API_GITHUB_CLIENT_SECRET_FILE` | optional; the Connect GitHub OAuth App (api-v1 v1.29). The file is read by the same `readSecretFile` as the secrets key (regular, not a symlink, mode `0600`, first line); a set file that fails those checks refuses startup. Without both, or without `BOT_API_CONSOLE_ORIGIN` (the callback is `<origin>/auth/github/callback`), start and callback answer `unavailable` `GitHub is not configured` and startup logs one warning when only some are set. |
+| `BOT_API_GITHUB_SIGNIN_CLIENT_ID`, `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE` | optional; the OAuth App of GitHub sign-in (api-v1 v1.97), not Connect GitHub's. The file has the same checks. Without both, or without `BOT_API_CONSOLE_ORIGIN` (the callback is `<origin>/auth/github/signin/callback`), GitHub sign-in is off |
 | `BOT_API_GITHUB_REFRESH` | optional; empty or `on` refreshes expiring Connect GitHub tokens (api-v1 v1.43), `off` refreshes none (stored material is kept). Any other value refuses startup with `BOT_API_GITHUB_REFRESH must be empty, on or off`. |
 | `BOT_API_CONSOLE_EMBED` | optional; empty or `off`, or `on`: the API serves the embedded console on the `BOT_API_CONSOLE_ORIGIN` host, with `bot_session` cookie sessions and the CSRF rule on `/v1` there (api-v1 v1.65, "Console served by the API" below). `on` needs a plain http(s) origin. |
 | `BOT_API_REGISTRY_ALLOW_PRIVATE` | dev only; `1` lifts the address and port checks on registry tag and digest lookups so a LAN registry can be used. HTTPS, the redirect limit, and the same-host rules still apply. Never set on us1. Startup logs a warning when it is on |
@@ -296,6 +297,8 @@ ORDER BY o.slug, a.detail->>'from', a.host_id;
 
 Every member keeps the same projects and roles, and every former `owner` or share entry appears as an access row of the same project (owner as `deploy`).
 
+Delegated sessions (api-v1 v1.99, `docs/spec-mcp-create-org-project.md`): `POST /v1/orgs` and `POST /v1/orgs/{id}/projects` are `delegatedHandler` with the same checks as the console, because an empty organization or project grants nothing. Only for those sessions, `agentCreateAllowed` (`orgs.go`) allows 5 organizations in 24 hours and 30 projects in an hour per user, counted in the API's memory just before the write. Every other org write, and `POST /v1/projects`, stays `delegatedDeny`.
+
 ## Domains, per-host edge and routes (api-v1 v1.35)
 
 Spec `docs/spec-domains-edge-routes.md` rev 2 (D1–D9). Store: `store.EdgeStore` (`internal/store/edge.go`) with Postgres (`internal/db/edge.go`) and memstore twins and parity tests (`internal/db/edge_parity_test.go`). Tables (migration 0023): `org_domains`, `domain_assignments`, `routes` (unique `hostname, path_prefix`; `entry_id` cascades), `host_edges`, `edge_confirmations` (kinds `routes` and `domain_delete`, last link of the `POST /v1/confirmations` chain after env set plans; `domain_id` has no foreign key so a used delete plan still reads as used), plus `orgs.acme_email`. An org delete removes its domains, and a project delete stops its routes (entries cascade).
@@ -414,7 +417,7 @@ Spec `../../docs/spec-console-embedded.md` rev 1 (approved 2026-12-01) with §12
 The request safety pieces are the kit's and are frozen here (DD bnhs, phase 4 step 3):
 
 - **Caller address:** `config.CallerAddr` is `clientip.Resolver{Trusted: BOT_API_TRUSTED_PROXY as one /32 or /128}`: the TCP peer, or behind that proxy the nearest `X-Forwarded-For` hop that is not the proxy (a hop equal to the proxy is skipped, as the proxy itself; a hop that is not an address ends the walk). `Server.clientIP` and the agent socket's enrol address both use it.
-- **Rate limits:** the per-address auth limits (`internal/auth`: device code, device token, Google start, OAuth register, authorize and token, invites per user and per address) and the per-user registry lookups (`registry.LookupRule`, `Server.registryAllow`) count in the kit's `ratelimit` over in-memory `MemStore`s, one per rule (each capped at the kit's 100,000 buckets; a full store gives up a bucket under its limit for a new caller, so a flood of fresh addresses refuses no one and does not free a caller held at its limit): fixed clock windows (a minute starts on the minute), so up to twice a limit can pass across a window's edge. A limiter error refuses.
+- **Rate limits:** the per-address auth limits (`internal/auth`: device code, device token, provider sign-in start, OAuth register, authorize and token, invites per user and per address) and the per-user registry lookups (`registry.LookupRule`, `Server.registryAllow`) count in the kit's `ratelimit` over in-memory `MemStore`s, one per rule (each capped at the kit's 100,000 buckets; a full store gives up a bucket under its limit for a new caller, so a flood of fresh addresses refuses no one and does not free a caller held at its limit): fixed clock windows (a minute starts on the minute), so up to twice a limit can pass across a window's edge. A limiter error refuses.
 - **Console writes:** `consoleWriteAllowed` is `writecheck.Policy{Header: "X-Deploybot-Console", Origins: {console origin}, SameOriginOnly: true}`; the audit row and the 403 answer stay Deploybot's (`refuseCSRF`).
 - **Console headers:** `httpx.Headers{Referrer: "same-origin"}` on every console-host answer.
 - **Request log:** each `/v1` and browser route is wrapped by `httpx.AccessLog` (server/v0.12.0; DD owz8), which writes one Info line per request, `msg=request method=… route="<the matched pattern>" status=… ms=…` (never the path, query, headers or body; a method net/http does not name is logged as `other`, server/v0.14.1), and the route reads its status from the kit's `httpx.Recorder`. Up to v0.2.56 the key was `pattern`. The panic answer (500 with Deploybot's `error` envelope, an Error line `msg=panic route=…`) stays Deploybot's; the agent socket and MCP keep their own lines.
@@ -427,6 +430,7 @@ Spec `../../docs/spec-secret-reveal.md` rev 3 (approved by Joe 2026-12-17; DD 2j
 - **Checks and ceremonies live in memory**, keyed by console session id, bounded and swept each minute; a ceremony is single use and lasts 5 minutes. Sign-out, Sign out everywhere and a session's end drop them. This assumes one API process.
 - **Fallback mode:** Google does not report `auth_time` for our client, so the first passkey needs only a console session, a further one or a removal needs a check, and someone with no passkey left asks to remove them all: `app.passkey_removals` holds the request for 24 hours, applied lazily on the passkey reads and by the minute sweep (`SweepPasskeys`), with a pinned bell item in every session and Cancel needing no check.
 - **Audit and bell:** `passkey.*` rows carry no project or org (index `audit_log_passkey_actor_idx`), so only the person sees them, in the Passkeys section and for 7 days in the bell.
+- **Deletes (api-v1 v1.96, spec `../../docs/spec-delete-passkey.md`, DD 7r1l).** `DELETE /v1/projects/{id}` and `DELETE /v1/orgs/{id}` call `passkeyChecked` after the role check, because they end the database backups that removing one database guards. A test that deletes one gives its session a check with `passCheck`.
 
 ## Email sign-in (api-v1 v1.84)
 
@@ -434,10 +438,21 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 
 - **Store.** `store.AccountStore.Accounts(hooks)` is the kit's `account.Store` on Postgres and memstore; both run the kit's `accounttest.Run`, Postgres also as `deploybot_api`. Beyond the kit: the step that makes an account proven creates its personal org in the same transaction, then runs the `Verified` hook (the `account.verified` audit row); `ResetPassword` also deletes OAuth grants, codes and requests and approved device codes not redeemed yet. Passkeys stay.
 - **Users.** `app.users.email_verified` false is a sign-up nobody confirmed. `UserByEmail`, which member add uses, does not find it. The minute sweep deletes it after 7 days when it has no identity, with old rows of `app.account_links`.
-- **Google.** `auth.FinishGoogle` calls `account.Service.Google`, which links by address or creates, then `RecordGoogleSignIn` stores what Google said. `users.email` never follows Google. When the Google identity's address differs from it, that account gets no mail.
+- **Google.** See the next section. `users.email` never follows Google. When the address of a Google identity that signed in differs from it, that account gets no mail.
 - **Routes.** `internal/api/account_http.go`, on the console host only, under the console write check. The answer never says whether an address has an account; the lookup and the mail for forgot and resend run after it (`Service.later`).
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
+
+## Sign-in methods (api-v1 v1.97)
+
+Spec `../../docs/spec-github-sign-in.md` (approved by Joe 2026-12-26; DD vcmt). The handshakes (`server/signin/google` and `server/signin/github`), who may join which account, the proof and the last-method rule are product-kit's `server/account`, frozen here.
+
+- **Handshake.** `auth.StartProvider` and `auth.FinishProvider` wrap the kit's; the state is in a signed cookie, not in memory. The signing key is random at each start, so a restart ends the sign-ins under way (they start again). The handshake's `Data` is empty for a sign-in and `account.AddData(user id)` for adding a method; the callback acts on it only when the console session on that browser is the same user.
+- **Signing in.** `account.Service.SignInWithIdentity` finds, joins or creates the account, then `RecordSignIn` stores what the provider said. A provider's address joins a confirmed account only when the provider runs that mailbox. GitHub's login never replaces the name of an account, except one nobody had confirmed.
+- **Adding.** `AddIdentity` stores the identity with an empty `email` and the address or login in `label`: it says nothing about the account's own mailbox, so it neither stops the account's mail nor joins by address later.
+- **Removing.** `UnlinkIdentity` counts the ways in and deletes under the user's row lock, and ends the same things a reset does (`endSignIns`) except the session that asked. A deadlock is tried again.
+- **Telling the owner.** The audit rows `account.identity_linked` (detail `provider`, `label`, `how`, `notice`) and `account.identity_removed` are the bell items `sign_in_method_added` and `sign_in_method_removed`, which carry `provider` and `label` so the console can word them in the reader's language; the mail names the provider and never the label. A join to an account nobody had confirmed has no one to tell (`notice` false).
+- **Tests.** `internal/auth/googletest` is a fake Google (discovery, keys, PKCE, signed ID tokens); the fake GitHub is the kit's `githubtest`.
 
 ## Emails about host problems (api-v1 v1.95)
 
@@ -449,6 +464,15 @@ Spec `../../docs/spec-host-problem-emails.md`; migration 0058. Code: `internal/a
 - **Limits** are in memory (one API process), apart from the sign-in mails' cap. Over one, nothing is recorded and the next sweep tries again.
 - **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`).
 
+## The Users page and the server's owner (api-v1 v1.98)
+
+Spec `../../docs/spec-users-page.md`; migration 0059. Code: `internal/api/users.go`, `users_list.go` in both stores. The rule is product-kit's `server/owner`, frozen here.
+
+- **Owner.** One row with `app.users.is_owner`, set only by hand in SQL (`api/README.md`). No code writes it (`TestNothingWritesTheOwner`); a unique index refuses a second and a check refuses a disabled one. It is not an organization role.
+- **Reads.** `Server.serverOwner` is the kit's `Lookup`, read from the database on every call. `GET /v1/users` checks it first and answers anyone else as an unknown address; agent sessions are refused. `GET /v1/me` has `owner: true` for the owner only. The log says how many rows were listed, never whose.
+- **The owner's account cannot be lost.** The sweep of unconfirmed sign-ups skips it, and another person's email change cannot delete it. A route that blocks or deletes an account must call `s.serverOwner().CheckNotOwner` first (409 `account_owns_product`).
+- **Last used** is the newest `last_seen_at` of the account's valid sessions of every kind, null when there is none.
+
 ## Unique organization names (api-v1 v1.85)
 
 Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change in 30 days, a name never passes on) are product-kit's `server/handle`, frozen here; GitHub is not asked (`SkipGitHub`).
@@ -457,6 +481,15 @@ Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change
 - **Who.** The org owner, checked in the route and again in the store under the org's row lock. Admins edit only the free-text `name`.
 - **Nothing keys on it.** Routes, audit, hosts and projects use the org id, and `deploybot_api` may not update `org_id` or delete a row: a verified organization taking a name is a later step (Product Kit DD ksap). Tests hold both.
 - **Limit.** The kit's 10 names an hour per person, in memory (one API process), over create and change together.
+
+## Removal requests (api-v1 v1.101)
+
+Spec `../../docs/spec-removal-requests.md`, DD lp43. Code: `api/removal_requests.go`, the store's `removal_requests.go` files, table `app.removal_requests` (migration 0062).
+
+- **Nothing new is allowed to a delegated session.** It may create and read a request. The page, approve and decline are for the console session of the person who asked, who must still be an org owner or admin.
+- **One rule for "still there"** (`removalBlocked`), checked at create, on the page and again at approve: online, connected less than `hostSettle` (2 minutes) ago, or a database with backups. The hub's connections live in memory, so after an API start every host reads offline; the two minutes count from the later of `last_seen_at` and `Hub.Started()`. A revoked host cannot connect and skips that part.
+- **Removing** is `RemoveHost`: the statements of revoke and archive in one transaction, under the host's row lock, with the database check inside it. It writes the usual `host.revoke` and `host.archive` audit rows, marked `via: removal_request`.
+- **One answer per request.** Approve ends the request whatever each host's outcome; `removalRuns` refuses a second answer while one runs.
 
 ## Database backups (api-v1 v1.91, tests and restores v1.92, moves v1.93)
 

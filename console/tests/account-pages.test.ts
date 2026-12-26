@@ -8,7 +8,7 @@ import { AccountRefusal } from '@more-than-code/product-kit-web/sign-in';
 import { render } from 'svelte/server';
 import {
 	forgotPassword,
-	googleLocation,
+	providerLocation,
 	inspectReset,
 	inspectVerification,
 	register,
@@ -52,7 +52,7 @@ describe('email account pages', { concurrency: false }, () => {
 		await resetPassword({ token: LINK, password: PASSWORD });
 		assert.equal(await verify({ token: LINK, password: PASSWORD }), '/hosts/h1');
 		assert.equal(await signIn({ email: 'ann@example.com', password: PASSWORD }, '/hosts/h1'), '/hosts/h1');
-		assert.equal(await googleLocation('/hosts/h1'), 'https://accounts.google.com/x');
+		assert.equal(await providerLocation('google', '/hosts/h1'), 'https://accounts.google.com/x');
 		assert.deepEqual(
 			calls.map((call) => [call.url.pathname + call.url.search, JSON.parse(call.body ?? '')]),
 			[
@@ -64,7 +64,7 @@ describe('email account pages', { concurrency: false }, () => {
 				['/auth/reset', { token: LINK, password: PASSWORD }],
 				['/auth/verify', { token: LINK, password: PASSWORD }],
 				['/auth/signin/password', { email: 'ann@example.com', password: PASSWORD, next: '/hosts/h1' }],
-				['/auth/signin', { next: '/hosts/h1' }]
+				['/auth/signin', { next: '/hosts/h1', provider: 'google' }]
 			]
 		);
 		for (const call of calls) {
@@ -90,19 +90,21 @@ describe('email account pages', { concurrency: false }, () => {
 		}
 		for (const url of ['http://accounts.google.com/x', 'javascript:alert(1)', null]) {
 			installFetch(() => envelope({ authorize_url: url }));
-			await assert.rejects(googleLocation('/projects'));
+			await assert.rejects(providerLocation('google', '/projects'));
 		}
 		const calls = installFetch(() => envelope({ authorize_url: 'https://accounts.google.com/x' }));
-		await googleLocation('//evil.example');
-		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { next: '/projects' });
+		await providerLocation('google', '//evil.example');
+		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { next: '/projects', provider: 'google' });
 	});
 
 	test('the loads read what the server has on, skip a signed-in visitor and send email pages to sign-in when email is off', async () => {
-		installFetch(() => envelope({ google: true, email: true }));
-		assert.deepEqual(await runLoad(signinLoad, '/signin?next=%2Fhosts%2Fh1'), { next: '/hosts/h1', methods: { google: true, email: true } });
-		assert.deepEqual(await runLoad(signupLoad, '/signup?next=//evil.example'), { next: '/projects' });
+		installFetch(() => envelope({ github: true, google: true, email: true }));
+		const all = { github: true, google: true, email: true };
+		assert.deepEqual(await runLoad(signinLoad, '/signin?next=%2Fhosts%2Fh1&error=sign_in_first'), { next: '/hosts/h1', methods: all, refusal: 'sign_in_first' });
+		assert.deepEqual(await runLoad(signupLoad, '/signup?next=//evil.example'), { next: '/projects', methods: all, refusal: undefined });
 		await assert.rejects(runLoad(signupLoad, '/signup?next=%2Fhosts%2Fh1', true), redirectsTo('/hosts/h1'));
-		await assert.rejects(runLoad(forgotLoad, '/forgot', true), redirectsTo('/projects'));
+		// Sign-in methods links here to set or change the password.
+		assert.deepEqual(await runLoad(forgotLoad, '/forgot', true), { next: '/projects' });
 
 		installFetch(() => envelope({ google: true, email: false }));
 		await assert.rejects(runLoad(signupLoad, '/signup?next=%2Fhosts%2Fh1'), redirectsTo('/signin?next=%2Fhosts%2Fh1'));
@@ -111,7 +113,7 @@ describe('email account pages', { concurrency: false }, () => {
 		installFetch(() => {
 			throw new Error('down');
 		});
-		assert.deepEqual(await runLoad(signinLoad, '/signin'), { next: '/projects', methods: null });
+		assert.deepEqual(await runLoad(signinLoad, '/signin'), { next: '/projects', methods: null, refusal: undefined });
 		assert.deepEqual(await runLoad(forgotLoad, '/forgot'), { next: '/projects' });
 	});
 
@@ -130,7 +132,11 @@ describe('email account pages', { concurrency: false }, () => {
 		assert.doesNotMatch(email, /Google/);
 		assert.match(email, /href="\/signup"/);
 
-		const down = html(SigninPage, { next: '/projects', methods: null });
+		const github = html(SigninPage, { next: '/projects', methods: { github: true, google: true, email: true }, refusal: 'sign_in_first' });
+		assert.match(github, /Continue with GitHub/);
+		assert.match(github, /This email address already has an account\./);
+
+		const down = html(SigninPage, { next: '/projects', methods: null, refusal: undefined });
 		assert.match(down, /Sign-in is temporarily unavailable\./);
 		assert.match(down, /Try again/);
 	});
@@ -139,7 +145,11 @@ describe('email account pages', { concurrency: false }, () => {
 		const signup = html(SignupPage, { next: '/projects' });
 		assert.match(signup, /autocomplete="name"/);
 		assert.match(signup, /type="email"/);
-		assert.doesNotMatch(signup, /type="password"/);
+		assert.doesNotMatch(signup, /type="password"|Continue with/);
+		const providers = html(SignupPage, { next: '/projects', methods: { github: true, google: true, email: true }, refusal: 'identity_unverified' });
+		assert.match(providers, /Continue with GitHub/);
+		assert.match(providers, /Continue with Google/);
+		assert.match(providers, /has not confirmed your email address/);
 		const forgot = html(ForgotPage, { next: '/projects' });
 		assert.match(forgot, /type="email"/);
 		assert.doesNotMatch(forgot, /type="password"/);

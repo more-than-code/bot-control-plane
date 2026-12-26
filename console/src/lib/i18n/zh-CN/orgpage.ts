@@ -41,6 +41,7 @@ export default {
 	oset_delete: '删除组织',
 	oset_delete_about: '删除组织会撤销每台主机的凭证，并删除组织的项目。',
 	oset_delete_confirm: '要删除 {name} 吗？这会撤销每台主机的凭证，并删除其中的每个项目。',
+	oset_delete_passkey: '删除组织需要此设备上的通行密钥（面容 ID、指纹或屏幕锁）。',
 	oset_owner_only: '只有所有者可以删除这个组织。',
 	oset_type_exactly: '要删除组织，请准确输入组织名称。',
 

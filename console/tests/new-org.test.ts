@@ -139,7 +139,7 @@ describe('NewOrganization dialog', () => {
 		const header = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		assert.match(header, /<NewOrganization[\s\S]*action="\/projects\?\/createOrg"[\s\S]*showTrigger=\{false\}[\s\S]*ownResult/);
 		const page = readFileSync(new URL('../src/routes/projects/+page.svelte', import.meta.url), 'utf8');
-		assert.match(page, /<NewOrganization action=\{actionUrlFrom\(page\.url, 'createOrg'\)\} ownResult \/>/);
+		assert.match(page, /<NewOrganization action=\{actionUrlFrom\(page\.url, 'createOrg'\)\} ownResult draft=\{orgDraft\} \/>/);
 		// Outside the askOrgAdmin branch: every signed-in user sees it.
 		assert.ok(page.indexOf('<NewOrganization') > page.indexOf('{/if}'));
 	});

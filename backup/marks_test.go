@@ -1,12 +1,12 @@
 package backup
 
 import (
-	"context"
+	"io"
 	"maps"
+	"net"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
+	"time"
 )
 
 // move sets the world up like an API that moves the clinic to a new database.
@@ -58,11 +58,7 @@ func TestMove(t *testing.T) {
 	was := s.asIs(t, "clinic")
 
 	// Two rehearsals while the services run, then the last copy.
-	live, err := pgx.Connect(t.Context(), m.from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer live.Close(context.Background())
+	live := s.hold(t, "clinic", "clinic")
 	if code, res := m.copy(""); code != 0 || res.Marks != "" {
 		t.Fatalf("%+v", res)
 	}
@@ -80,7 +76,7 @@ func TestMove(t *testing.T) {
 	if code, res := m.copy(MarksTake); code == 0 || res.Reason != ReasonInUse {
 		t.Fatalf("somebody is connected: %+v", res)
 	}
-	live.Close(t.Context())
+	s.leave(t, live)
 	code, last := m.copy(MarksTake)
 	if code != 0 || last.Marks == "" {
 		t.Fatalf("%+v", last)
@@ -102,7 +98,7 @@ func TestMove(t *testing.T) {
 // Whatever is written to the old database after the last copy is noticed.
 func TestLateWritesAreNoticed(t *testing.T) {
 	t.Parallel()
-	m, _, do := newMove(t)
+	m, s, do := newMove(t)
 	// In this order: a DELETE after the TRUNCATE would write nothing.
 	for _, late := range []struct{ name, sql string }{
 		{"insert", `INSERT INTO public.people (name) VALUES ('late')`},
@@ -140,14 +136,70 @@ func TestLateWritesAreNoticed(t *testing.T) {
 	}
 	// Somebody who is connected may have written what is not counted yet.
 	_, res = m.copy(MarksTake)
-	conn, err := pgx.Connect(t.Context(), m.from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(context.Background())
+	s.hold(t, "clinic", "clinic")
 	if code, late := m.look(res.Marks); code == 0 || late.Reason != ReasonInUse {
 		t.Fatalf("%+v", late)
 	}
+}
+
+// A session that Postgres is still ending counts as connected, so the tests
+// wait for the sessions they ended themselves. Without that wait a test fails
+// now and then on a busy machine.
+func TestEndedSessionsAreWaitedFor(t *testing.T) {
+	t.Parallel()
+	m, s, _ := newMove(t)
+	code, res := m.copy(MarksTake)
+	if code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	slow := &server{port: slowGoodbye(t, s.port)}
+	m.from = slow.url("clinic", "clinic")
+	slow.sql(t, "clinic", "clinic", `SELECT 1`)
+	for _, after := range []string{"a statement", "a run"} {
+		if code, res := m.look(res.Marks); code != 0 {
+			t.Errorf("after %s: %+v", after, res)
+		}
+	}
+}
+
+// slowGoodbye passes connections on to a server, which hears of the end of
+// each one late.
+func slowGoodbye(t *testing.T, to string) (port string) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			in, err := l.Accept()
+			if err != nil {
+				return
+			}
+			out, err := net.Dial("tcp", "127.0.0.1:"+to)
+			if err != nil {
+				in.Close()
+				continue
+			}
+			go func() { _, _ = io.Copy(in, out); in.Close() }()
+			go func() {
+				defer out.Close()
+				b := make([]byte, 32<<10)
+				for {
+					n, err := in.Read(b)
+					if err != nil || string(b[:n]) == "X\x00\x00\x00\x04" { // Terminate
+						time.Sleep(300 * time.Millisecond)
+						return
+					}
+					if _, err := out.Write(b[:n]); err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	_, port, _ = net.SplitHostPort(l.Addr().String())
+	return port
 }
 
 // When the write counts cannot be trusted, the move does not go on.

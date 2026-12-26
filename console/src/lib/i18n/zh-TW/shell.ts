@@ -1,10 +1,13 @@
 import type en from '../en/shell';
 
 export default {
+	shell_sign_in_methods: '登入方式',
 	shell_passkeys: '通行金鑰',
 	shell_emails: '電子郵件通知',
 	shell_connected_apps: '已連結的應用程式',
 	shell_open_requests: '待處理的請求',
+	shell_users: '使用者',
+	shell_users_about: '在這台伺服器上有帳號的所有人。只有你能看到此頁面。',
 	shell_whats_new: '更新內容',
 	shell_privacy: '隱私權',
 	shell_terms: '條款',
@@ -42,6 +45,7 @@ export default {
 	shell_new_org: '新增組織',
 	shell_new_org_help: '你將成為它的擁有者。可以在它的頁面上加入專案、成員和主機。',
 	shell_org_failed: '無法建立組織。',
+	shell_org_filled: '這些內容由連結填寫。請檢查兩個名稱，然後按「建立」。',
 	shell_enter_org_name: '請輸入組織名稱（1–80 個字元）。',
 
 	bell_label: '通知',
@@ -50,5 +54,9 @@ export default {
 	bell_load_failed: '無法載入通知。',
 	bell_mark_failed: '無法標示為已讀。',
 	bell_all_changes: '查看所有更新',
-	bell_released: '發布於 {date}'
+	bell_released: '發布於 {date}',
+	bell_method_added: '{method} 帳號 {name} 現在可以登入你的帳號',
+	bell_method_added_help: '如果不是你本人操作，請移除它；如果設有密碼，請重設密碼，並在所有裝置上登出。',
+	bell_method_removed: '{method} 帳號 {name} 已無法登入你的帳號',
+	bell_method_removed_help: '你的其他工作階段已登出。如果不是你本人操作，請重新新增它；如果設有密碼，請重設密碼，並在所有裝置上登出。'
 } satisfies Partial<Record<keyof typeof en, string>>;

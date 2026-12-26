@@ -126,11 +126,17 @@ type Server struct {
 	// domainLimits counts the domain adds and verifies of delegated sessions
 	// per user (domainAgentRule, api-v1 v1.94).
 	domainLimits lazyLimiter
+	// createLimits counts the organizations and projects delegated sessions
+	// create per user (orgAgentRule, projectAgentRule, api-v1 v1.99).
+	createLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
 	// setupRuns is the setup request approvals in flight (api-v1 v1.76).
 	setupRuns setupRuns
+	// removalRuns is the removal request approvals and declines in flight
+	// (api-v1 v1.101).
+	removalRuns setupRuns
 	// hostPolicyWaitTest, when non-zero, replaces the 70 s policy task
 	// wait. Tests only.
 	hostPolicyWaitTest time.Duration
@@ -140,10 +146,6 @@ type Server struct {
 	ConsoleEmbed bool
 	// ConsoleFiles is the embedded console build (consoleui.Files()).
 	ConsoleFiles fs.FS
-	// googleStartTest and googleFinishTest replace the Google calls of the
-	// console browser routes. Tests only.
-	googleStartTest  func(redirect string) (auth.GoogleStart, error)
-	googleFinishTest func(code, state, redirect string) (auth.SessionIssue, error)
 	// EnrollApproval turns on the enrol request routes (api-v1 v1.70);
 	// off, they answer not_found.
 	EnrollApproval bool
@@ -204,10 +206,13 @@ func contractRoutes() []route {
 		{"GET /oauth/authorize", true, (*Server).handleOAuthAuthorize, delegatedAllow},
 		{"POST /oauth/token", true, (*Server).handleOAuthToken, delegatedAllow},
 		{"POST /oauth/revoke", true, (*Server).handleOAuthRevoke, delegatedAllow},
-		{"GET /v1/auth/google/start", true, (*Server).handleGoogleStart, delegatedAllow},
-		{"POST /v1/auth/google/callback", true, (*Server).handleGoogleCallback, delegatedAllow},
+		// Gone since api-v1 v1.97: the console signs in on its own origin.
+		{"GET /v1/auth/google/start", true, (*Server).handleGoogleGone, delegatedAllow},
+		{"POST /v1/auth/google/callback", true, (*Server).handleGoogleGone, delegatedAllow},
 		{"POST /v1/auth/signout", false, (*Server).handleSignOut, delegatedAllow},
 		{"GET /v1/me", false, (*Server).handleMe, delegatedAllow},
+		// api-v1 v1.98: everyone with an account, for the server's owner, console only.
+		{"GET /v1/users", false, (*Server).handleUserList, delegatedDenyRead},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},
@@ -227,6 +232,10 @@ func contractRoutes() []route {
 		{"POST /v1/me/passkey-check/begin", false, (*Server).handlePasskeyCheckBegin, delegatedDeny},
 		{"POST /v1/me/passkey-check/finish", false, (*Server).handlePasskeyCheckFinish, delegatedDeny},
 		{"POST /v1/me/sessions/signout-all", false, (*Server).handleSignOutAll, delegatedDeny},
+		// api-v1 v1.97: the ways to sign in to the caller's account, console only.
+		{"GET /v1/me/sign-in-methods", false, (*Server).handleSignInMethods, delegatedDenyRead},
+		{"POST /v1/me/sign-in-methods/{provider}", false, (*Server).handleSignInMethodAdd, delegatedDeny},
+		{"DELETE /v1/me/sign-in-methods/{provider}", false, (*Server).handleSignInMethodRemove, delegatedDeny},
 		{"GET /v1/me/grants", false, (*Server).handleGrantList, delegatedAllow},
 		{"DELETE /v1/me/grants/{id}", false, (*Server).handleGrantDelete, delegatedHandler},
 		{"POST /v1/auth/device/code", true, (*Server).handleDeviceCode, delegatedAllow},
@@ -238,7 +247,7 @@ func contractRoutes() []route {
 		{"GET /v1/enroll-requests/{user_code}", false, (*Server).handleEnrollGet, delegatedDenyRead},
 		{"POST /v1/enroll-requests/{user_code}/approve", false, (*Server).handleEnrollApprove, delegatedDeny},
 		{"POST /v1/enroll-requests/{user_code}/deny", false, (*Server).handleEnrollDeny, delegatedDeny},
-		{"POST /v1/orgs", false, (*Server).handleOrgCreate, delegatedDeny},
+		{"POST /v1/orgs", false, (*Server).handleOrgCreate, delegatedHandler},
 		{"GET /v1/orgs/{id}", false, (*Server).handleOrgGet, delegatedAllow},
 		{"PATCH /v1/orgs/{id}", false, (*Server).handleOrgPatch, delegatedDeny},
 		// api-v1 v1.85: the unique name, org owner only.
@@ -250,7 +259,7 @@ func contractRoutes() []route {
 		{"DELETE /v1/orgs/{id}/members/{user_id}", false, (*Server).handleOrgMemberDelete, delegatedDeny},
 		{"POST /v1/orgs/{id}/transfer-ownership", false, (*Server).handleOrgTransfer, delegatedDeny},
 		{"GET /v1/orgs/{id}/projects", false, (*Server).handleOrgProjects, delegatedAllow},
-		{"POST /v1/orgs/{id}/projects", false, (*Server).handleOrgProjectCreate, delegatedDeny},
+		{"POST /v1/orgs/{id}/projects", false, (*Server).handleOrgProjectCreate, delegatedHandler},
 		{"GET /v1/orgs/{id}/hosts", false, (*Server).handleOrgHosts, delegatedAllow},
 		{"POST /v1/orgs/{id}/join-tokens", false, (*Server).handleOrgJoinCreate, delegatedDeny},
 		{"GET /v1/orgs/{id}/join-tokens", false, (*Server).handleOrgJoinList, delegatedDenyRead},
@@ -387,6 +396,12 @@ func contractRoutes() []route {
 		{"GET /v1/setup-requests/{request_id}/page", false, (*Server).handleSetupRequestPage, delegatedDenyRead},
 		{"POST /v1/setup-requests/{request_id}/approve", false, (*Server).handleSetupRequestApprove, delegatedDeny},
 		{"POST /v1/setup-requests/{request_id}/decline", false, (*Server).handleSetupRequestDecline, delegatedDeny},
+		// api-v1 v1.101: agents ask to remove dead hosts.
+		{"POST /v1/orgs/{id}/removal-requests", false, (*Server).handleRemovalRequestCreate, delegatedHandler},
+		{"GET /v1/removal-requests/{request_id}", false, (*Server).handleRemovalRequestGet, delegatedAllow},
+		{"GET /v1/removal-requests/{request_id}/page", false, (*Server).handleRemovalRequestPage, delegatedDenyRead},
+		{"POST /v1/removal-requests/{request_id}/approve", false, (*Server).handleRemovalRequestApprove, delegatedDeny},
+		{"POST /v1/removal-requests/{request_id}/decline", false, (*Server).handleRemovalRequestDecline, delegatedDeny},
 		// api-v1 v1.29 image access, readiness and the host-policy snippet: console or delegated.
 		{"GET /v1/projects/{id}/image-access", false, (*Server).handleImageAccess, delegatedAllow},
 		{"GET /v1/projects/{id}/catalog/{name}/readiness", false, (*Server).handleReadiness, delegatedAllow},

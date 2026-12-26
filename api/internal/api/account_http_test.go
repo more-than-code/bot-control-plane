@@ -11,11 +11,15 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
+	"github.com/more-than-code/bot-control-plane/api/internal/auth/googletest"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/mail/mailtest"
@@ -176,7 +180,9 @@ func TestAccountResetSignsOutEverywhere(t *testing.T) {
 	k.want(k.post("/auth/reset", m{"token": tok, "password": "another good one"}), 401, "invalid_token")
 
 	// The bell tells the owner, and a Google link to the account too.
-	if _, err := k.srv.Auth.Accounts().Google(context.Background(), store.GoogleSignIn{Subject: "g-1", Email: "ann@example.com", At: k.now}); err != nil {
+	if _, err := k.srv.Auth.Accounts().SignInWithIdentity(context.Background(), kit.Identity{
+		Provider: "google", Subject: "g-1", Email: "ann@example.com", EmailVerified: true, HostsMailbox: true, Label: "ann@example.com",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	rec := k.do("GET", "/v1/me/notifications", "", withCookie(sessionCookie, cookie))
@@ -190,7 +196,7 @@ func TestAccountResetSignsOutEverywhere(t *testing.T) {
 	for _, it := range got.Payload.Items {
 		kinds[it.Kind] = it.Title
 	}
-	if kinds["password_reset"] == "" || !strings.Contains(kinds["google_linked"], "ann@example.com") {
+	if kinds["password_reset"] == "" || !strings.Contains(kinds["sign_in_method_added"], "ann@example.com") {
 		t.Fatalf("bell %v", kinds)
 	}
 }
@@ -304,14 +310,14 @@ func TestAuthMethodsAndEmailOff(t *testing.T) {
 		return string(env.Payload)
 	}
 	off := newConsoleKit(t, true)
-	if got := methods(off); got != `{"email":false,"google":true}` {
+	if got := methods(off); got != `{"email":false,"github":false,"google":true}` {
 		t.Fatalf("google only: %s", got)
 	}
 	if rec := off.do("POST", "/auth/register", `{"email":"a@example.com"}`, csrfOK()); rec.Code != 404 {
 		t.Fatalf("register while off: %d", rec.Code)
 	}
 	on := newAccountKit(t)
-	if got := methods(on.consoleKit); got != `{"email":true,"google":true}` {
+	if got := methods(on.consoleKit); got != `{"email":true,"github":false,"google":true}` {
 		t.Fatalf("both: %s", got)
 	}
 	// Email only: Google sign-in says so instead of failing half way.
@@ -319,7 +325,7 @@ func TestAuthMethodsAndEmailOff(t *testing.T) {
 	on.srv.Auth = auth.New(on.mem, config.Config{}, on.srv.Now)
 	on.srv.Auth.SetAccounts(svc)
 	on.h = on.srv.Handler()
-	if got := methods(on.consoleKit); got != `{"email":true,"google":false}` {
+	if got := methods(on.consoleKit); got != `{"email":true,"github":false,"google":false}` {
 		t.Fatalf("email only: %s", got)
 	}
 	if rec := on.do("POST", "/auth/signin", "", csrfOK()); rec.Code != 503 {
@@ -327,14 +333,27 @@ func TestAuthMethodsAndEmailOff(t *testing.T) {
 	}
 }
 
+// disabledStore is a store where every user is disabled.
+type disabledStore struct{ *memstore.Mem }
+
+func (s disabledStore) RecordSignIn(ctx context.Context, id uuid.UUID, in kit.Identity, at time.Time) (store.User, error) {
+	u, err := s.Mem.RecordSignIn(ctx, id, in, at)
+	u.DisabledAt = &at
+	return u, err
+}
+
 // A disabled user is told so after Google, and gets no session.
 func TestGoogleCallbackDisabledUser(t *testing.T) {
 	k := newConsoleKit(t, true)
-	k.srv.googleFinishTest = func(string, string, string) (auth.SessionIssue, error) {
-		return auth.SessionIssue{}, store.ErrUnauthorized
+	g := k.withGoogle()
+	ann := googletest.Person{Subject: "g-1", Email: "ann@example.test"}
+	svc, err := account.New(account.Options{Store: disabledStore{k.mem}, Audit: k.srv.Audit, Now: k.srv.Now})
+	if err != nil {
+		t.Fatal(err)
 	}
-	const state = "state-0123456789abcdef"
-	rec := k.do("GET", "/auth/google/callback?state="+state+"&code=c", "", withCookie(oauthCookie, oauthValue(state, "/hosts")))
+	k.srv.Auth.SetAccounts(svc)
+	to, cookie := k.toGoogle("")
+	rec := k.do("GET", callbackPath+g.Approve(to, ann), "", cookie)
 	if rec.Code != 403 || cookieFrom(rec, sessionCookie) != nil || !strings.Contains(rec.Body.String(), "cannot sign in") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

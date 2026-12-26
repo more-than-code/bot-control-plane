@@ -120,7 +120,7 @@ func (f *oauthFX) do(method, path, body, contentType, bearer string) *httptest.R
 
 func (f *oauthFX) user(t *testing.T, email string) store.User {
 	t.Helper()
-	u, err := testuser.Google(context.Background(), f.mem, store.GoogleSignIn{
+	u, err := testuser.Google(context.Background(), f.mem, testuser.Person{
 		Subject: email, Email: email, Name: email, At: f.clk.Now(),
 	})
 	if err != nil {

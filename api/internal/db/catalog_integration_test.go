@@ -328,7 +328,7 @@ WHERE grantee = 'deploybot_api' AND table_schema = 'app' AND table_name = $1 AND
 
 func catalogUser(t *testing.T, d *DB, ctx context.Context, subject string, at time.Time) store.User {
 	t.Helper()
-	user, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: subject, Email: subject + "@example.com", Name: subject, At: at})
+	user, err := testuser.Google(ctx, d, testuser.Person{Subject: subject, Email: subject + "@example.com", Name: subject, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

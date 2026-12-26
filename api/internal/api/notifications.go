@@ -39,6 +39,10 @@ type notification struct {
 	// CHANGELOG date at 00:00 UTC, false when it is when this server first
 	// served the release.
 	DateOnly *bool `json:"date_only,omitempty"`
+	// Provider and Label are on sign-in method items only (api-v1 v1.97), so
+	// the console can word them in the reader's language.
+	Provider string `json:"provider,omitempty"`
+	Label    string `json:"label,omitempty"`
 }
 
 // releaseEntries is the server's own CHANGELOG.md, newest first, unless a

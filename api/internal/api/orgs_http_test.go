@@ -158,6 +158,7 @@ func TestOrgJoinTokenGrant(t *testing.T) {
 // TestProjectDeleteKeepsHosts is v1.24 item 7 over HTTP.
 func TestProjectDeleteKeepsHosts(t *testing.T) {
 	fx := newAccessFixture(t)
+	passCheck(t, fx.w, fx.tok[actOwnerOwner])
 	code, env := fx.do(actOwnerOwner, http.MethodDelete, "/v1/projects/"+fx.deploy.ID.String(), "")
 	assertHTTP(t, code, env, http.StatusOK)
 	h, err := fx.w.mem.GetHost(context.Background(), fx.sc.host.ID)
@@ -196,12 +197,11 @@ func TestDelegatedOrgRoutes(t *testing.T) {
 		{http.MethodGet, org + "/audit", ""},
 		{http.MethodGet, fx.hostPath("/access"), ""},
 		{http.MethodGet, "/v1/projects/" + fx.home.ID.String() + "/join-tokens", ""},
-		{http.MethodPost, "/v1/orgs", `{"name":"X"}`},
 		{http.MethodPatch, org, `{"name":"X"}`},
 		{http.MethodDelete, org, ""},
 		{http.MethodPost, org + "/members", `{"email":"outsider@ex.com","role":"member"}`},
 		{http.MethodPost, org + "/transfer-ownership", `{}`},
-		{http.MethodPost, org + "/projects", `{"name":"X"}`},
+		{http.MethodPost, "/v1/projects", `{"name":"X"}`},
 		{http.MethodPost, org + "/join-tokens", `{}`},
 		{http.MethodPut, fx.hostPath("/access/" + fx.metrics.ID.String()), `{"level":"deploy"}`},
 		{http.MethodDelete, fx.hostPath("/access/" + fx.metrics.ID.String()), ""},

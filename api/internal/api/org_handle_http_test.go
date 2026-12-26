@@ -217,6 +217,7 @@ func TestOrgCreateWithHandle(t *testing.T) {
 	}
 
 	// A deleted org keeps its names.
+	passCheck(t, fx.w, fx.tok[actOwnerOwner])
 	status, env = fx.do(actOwnerOwner, http.MethodDelete, "/v1/orgs/"+made["id"].(string), "")
 	assertHTTP(t, status, env, http.StatusOK)
 	status, env = create(actNone, `{"name":"Contoso","handle":"contoso"}`)

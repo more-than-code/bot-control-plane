@@ -17,17 +17,14 @@ const (
 // approved setup request.
 const ViaSetupRequest = "setup_request"
 
-type setupRequestKey struct{}
+// requestMark is the approved request whose step a context runs.
+type requestMark struct{ via, ref string }
+
+type requestMarkKey struct{}
 
 // WithSetupRequest marks ctx as running a step of the setup request ref:
 // Record adds "via": "setup_request" and "setup_request": ref to the detail
 // of every row written with it.
 func WithSetupRequest(ctx context.Context, ref string) context.Context {
-	return context.WithValue(ctx, setupRequestKey{}, ref)
-}
-
-// setupRequestRef is the reference WithSetupRequest put on ctx, or "".
-func setupRequestRef(ctx context.Context) string {
-	ref, _ := ctx.Value(setupRequestKey{}).(string)
-	return ref
+	return context.WithValue(ctx, requestMarkKey{}, requestMark{ViaSetupRequest, ref})
 }
