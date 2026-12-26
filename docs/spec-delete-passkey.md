@@ -1,6 +1,6 @@
 # A passkey check before deleting a project (api-v1 v1.96)
 
-Rev 1, 2026-12-26. DD `DEF-20261225-deleting-a-project-ends-its-database-bac-7r1l`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no new MCP tool. **Waiting for Joe's approval.**
+Rev 2, 2026-12-26. DD `DEF-20261225-deleting-a-project-ends-its-database-bac-7r1l`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no new MCP tool. **Approved by Joe on 2026-12-26** (decision card "Approve, include organizations").
 
 Direction from Joe, 2026-12-26 ("Yes to both", to "Should deleting a project ask for a passkey? I suggest yes, because it also ends the project's database backups"): deleting a project asks for a passkey.
 
@@ -10,9 +10,9 @@ Removing one database from backups needs a passkey check (`docs/spec-database-ba
 
 Deleting an organization is the same gap one level up: `DELETE /v1/orgs/{id}` deletes every project in it, and asks for no passkey either.
 
-## Decision for Joe
+## Decision by Joe
 
-**Q1. Does deleting an organization ask for the passkey too?** Recommended: **yes**. Otherwise the check on projects can be skipped by deleting the organization that holds them. It is the same small change in the same places. If no, items 2 and 5 below are left out and the gap stays open.
+**Q1. Does deleting an organization ask for the passkey too?** **Yes** (Joe, 2026-12-26). Otherwise the check on projects could be skipped by deleting the organization that holds them.
 
 ## Decisions
 
@@ -42,8 +42,9 @@ The only known caller is the console, which ships in the same binary. A tab left
 
 4. **Delete project** (project Settings): the dialog keeps the typed name. It says "This asks for your passkey first.", as the other dialogs do; tapping Delete project opens the passkey prompt, then deletes. Someone without a passkey sees why one is needed and an Add passkey button in the dialog, as when removing a database. Cancelling the prompt deletes nothing and leaves the dialog open with the name still typed.
 5. **Delete organization** (organization Settings): the same (Q1).
-6. The project dialog also says what the check protects: "Its database backups stop, and each stored copy is deleted when it reaches its age."
-7. New text comes in English, Simplified and Traditional Chinese.
+6. When the API refuses, the project dialog closes and the reason shows on the page, as for an organization today; opening it again asks for the passkey.
+7. The project dialog also says what the check protects: "Its database backups stop, and each stored copy is deleted when it reaches its age."
+8. New text comes in English, Simplified and Traditional Chinese.
 
 It reuses `PasskeyStep` and `PasskeyNote`. `ConfirmAction` gets one optional property for the check, so its other uses stay as they are.
 

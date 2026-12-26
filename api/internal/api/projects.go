@@ -200,6 +200,12 @@ func (s *Server) handleProjectPatch(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, project)
 }
 
+// Refusals of a delete without a passkey check (api-v1 v1.96).
+const (
+	msgProjectDeleteStepUp = "confirm with your passkey to delete a project"
+	msgOrgDeleteStepUp     = "confirm with your passkey to delete an organization"
+)
+
 func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
@@ -218,12 +224,18 @@ func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// api-v1 v1.96: this ends the project's database backups, so it asks for
+	// the same check as removing one database.
+	row := store.AuditRow{OrgID: idPtr(project.OrgID), ProjectID: idPtr(id), Action: audit.ActionProjectDelete}
+	if !s.passkeyChecked(w, r, p, row, msgProjectDeleteStepUp) {
+		return
+	}
 	// api-v1 v1.24 item 7: hosts stay in the org; nothing is revoked or stopped.
 	if err := s.Store.DeleteProject(r.Context(), id, s.now()); err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.auditOK(r.Context(), p, store.AuditRow{OrgID: idPtr(project.OrgID), ProjectID: idPtr(id), Action: audit.ActionProjectDelete})
+	s.auditOK(r.Context(), p, row)
 	// api-v1 v1.35: the project's routes stop on the org's edges.
 	s.kickOrgEdges(r.Context(), project.OrgID)
 	writeOK(w, http.StatusOK, nil)

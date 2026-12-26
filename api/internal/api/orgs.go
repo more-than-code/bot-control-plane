@@ -217,6 +217,11 @@ func (s *Server) handleOrgDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// api-v1 v1.96: every project goes with it, so it asks as a project does.
+	row := store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgDelete}
+	if !s.passkeyChecked(w, r, p, row, msgOrgDeleteStepUp) {
+		return
+	}
 	hosts, err := s.Store.DeleteOrg(r.Context(), orgID, s.now())
 	if err != nil {
 		s.fail(w, err)
@@ -227,7 +232,7 @@ func (s *Server) handleOrgDelete(w http.ResponseWriter, r *http.Request) {
 			s.Hub.CloseHost(hostID)
 		}
 	}
-	s.auditOK(r.Context(), p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgDelete})
+	s.auditOK(r.Context(), p, row)
 	for _, hostID := range hosts {
 		s.auditOK(r.Context(), p, store.AuditRow{OrgID: idPtr(orgID), HostID: idPtr(hostID), Action: audit.ActionHostRevoke})
 	}

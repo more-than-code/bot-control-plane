@@ -158,6 +158,7 @@ func TestOrgJoinTokenGrant(t *testing.T) {
 // TestProjectDeleteKeepsHosts is v1.24 item 7 over HTTP.
 func TestProjectDeleteKeepsHosts(t *testing.T) {
 	fx := newAccessFixture(t)
+	passCheck(t, fx.w, fx.tok[actOwnerOwner])
 	code, env := fx.do(actOwnerOwner, http.MethodDelete, "/v1/projects/"+fx.deploy.ID.String(), "")
 	assertHTTP(t, code, env, http.StatusOK)
 	h, err := fx.w.mem.GetHost(context.Background(), fx.sc.host.ID)

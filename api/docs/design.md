@@ -427,6 +427,7 @@ Spec `../../docs/spec-secret-reveal.md` rev 3 (approved by Joe 2026-12-17; DD 2j
 - **Checks and ceremonies live in memory**, keyed by console session id, bounded and swept each minute; a ceremony is single use and lasts 5 minutes. Sign-out, Sign out everywhere and a session's end drop them. This assumes one API process.
 - **Fallback mode:** Google does not report `auth_time` for our client, so the first passkey needs only a console session, a further one or a removal needs a check, and someone with no passkey left asks to remove them all: `app.passkey_removals` holds the request for 24 hours, applied lazily on the passkey reads and by the minute sweep (`SweepPasskeys`), with a pinned bell item in every session and Cancel needing no check.
 - **Audit and bell:** `passkey.*` rows carry no project or org (index `audit_log_passkey_actor_idx`), so only the person sees them, in the Passkeys section and for 7 days in the bell.
+- **Deletes (api-v1 v1.96, spec `../../docs/spec-delete-passkey.md`, DD 7r1l).** `DELETE /v1/projects/{id}` and `DELETE /v1/orgs/{id}` call `passkeyChecked` after the role check, because they end the database backups that removing one database guards. A test that deletes one gives its session a check with `passCheck`.
 
 ## Email sign-in (api-v1 v1.84)
 

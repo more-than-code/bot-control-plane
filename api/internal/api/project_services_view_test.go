@@ -378,7 +378,9 @@ func TestProjectDeleteMarksHostRowsGone(t *testing.T) {
 	}, kept, true, true); err != nil {
 		t.Fatal(err)
 	}
-	code, env := w.do(w.token(owner.ID), http.MethodDelete, "/v1/projects/"+project.ID.String(), "")
+	tok := w.token(owner.ID)
+	passCheck(t, w, tok)
+	code, env := w.do(tok, http.MethodDelete, "/v1/projects/"+project.ID.String(), "")
 	if code != http.StatusOK || env.Code != "ok" {
 		t.Fatalf("delete %d %s %s", code, env.Code, env.Msg)
 	}
