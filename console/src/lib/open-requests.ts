@@ -1,21 +1,22 @@
 /**
  * The signed-in user's open requests (api-v1 v1.33 item 8, spec-agent-usability-1 F2): value, file, connect,
- * setup (v1.76), copy (v1.90) database (v1.91), restore (v1.92) and move (v1.93) requests that still wait. The API sends a handle (the stored
+ * setup (v1.76), removal (v1.101), copy (v1.90), database (v1.91), restore (v1.92) and move (v1.93) requests that still wait. The API sends a handle (the stored
  * SHA-256 of the id), never the id, and no reason, value or URL. Each row links to its fill page by `h-<handle>`.
  */
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestHandle, UUID } from '$lib/request-shape';
 
-export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'copy', 'database', 'restore', 'move'] as const;
+export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'removal', 'copy', 'database', 'restore', 'move'] as const;
 export type OpenRequestType = (typeof OPEN_REQUEST_TYPES)[number];
 
 export type OpenRequest = {
 	type: OpenRequestType;
 	handle: string;
-	/** Null for a setup request whose project is not created yet. */
+	/** Null for a removal, and for a setup request whose project is not created yet. */
 	project_id: string | null;
+	/** A removal's is its organization's name. */
 	project_name: string;
-	/** `set.KEY`, the file name, `ghcr.io`, a setup request's host name (empty without a host), a copy's `<source project>.<source set>`, or the name of a database. Plain text. */
+	/** `set.KEY`, the file name, `ghcr.io`, a setup request's host name (empty without a host), a removal's host names, a copy's `<source project>.<source set>`, or the name of a database. Plain text. */
 	subject: string;
 	expires_at: string;
 	created_at: string;
@@ -29,6 +30,7 @@ const TYPE_LABELS: Record<OpenRequestType, TextKey> = {
 	file: 'req_type_file',
 	connect: 'github_connect',
 	setup: 'req_type_setup',
+	removal: 'remove_title',
 	copy: 'req_type_copy',
 	database: 'dbreq_type',
 	restore: 'restore_title',
@@ -41,7 +43,7 @@ export function openRequestTypeLabel(type: OpenRequestType): string {
 
 /** The fill page of a request, by its handle. */
 export function openRequestHref(request: Pick<OpenRequest, 'type' | 'handle'>): string {
-	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', copy: '/copy', database: '/database', restore: '/restore', move: '/move' }[request.type];
+	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', removal: '/remove', copy: '/copy', database: '/database', restore: '/restore', move: '/move' }[request.type];
 	return `${base}/h-${request.handle}`;
 }
 
@@ -52,12 +54,13 @@ function parseItem(value: unknown): OpenRequest | null {
 	if (typeof type !== 'string' || !(OPEN_REQUEST_TYPES as readonly string[]).includes(type)) return null;
 	const handle = record.handle;
 	if (!isRequestHandle(handle)) return null;
-	// Only a setup request may have no project yet.
-	const noProject = record.project_id == null && type === 'setup';
+	// A removal has no project, and a setup request may have none yet.
+	const noProject = record.project_id == null && (type === 'setup' || type === 'removal');
 	const project_id = noProject ? null : boundedText(record, 'project_id', 36);
 	// A setup request for several projects (api-v1 v1.100) lists up to 16 names here.
 	const project_name = boundedText(record, 'project_name', type === 'setup' ? 1400 : 200);
-	const subject = boundedText(record, 'subject', 200);
+	// A removal names up to 20 hosts.
+	const subject = boundedText(record, 'subject', type === 'removal' ? 2000 : 200);
 	const expires_at = boundedText(record, 'expires_at', 64);
 	const created_at = boundedText(record, 'created_at', 64);
 	if (!noProject && (!project_id || !UUID.test(project_id))) return null;
