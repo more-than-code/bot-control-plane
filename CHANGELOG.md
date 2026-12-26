@@ -1,21 +1,14 @@
 # Changelog
 
-## Unreleased
-- Sign in with GitHub, or add it to your account under Sign-in methods. Deploybot asks GitHub only for your email address. If that address already has an account, sign in your usual way first, then add GitHub.
-- The account menu has a new page, Sign-in methods: see the ways to sign in to your account, add or remove one, and set or change your password. A change asks for your password, unless you signed in less than 10 minutes ago.
-- When signing in with Google is refused, the sign-in page now says why and what to do.
-- Signing in with Google joins an account you already have only when Google runs that mailbox, such as Gmail. Otherwise sign in your usual way first, then add Google.
-- When a way to sign in is added to or removed from your account, the bell says so, and an email if the server sends any.
-- The person who runs the server gets a Users page in the account menu: everyone who has an account, with name, email, when they joined and when they last used it. Nobody else sees it, and it changes nothing. It appears once you set the owner with one SQL statement: `api/README.md`, "The Users page".
-- Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
-- An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. Over its 5-a-day organization limit, it gives you the form filled in. MCP: `create_org`, `create_project`.
-- One setup link can cover up to 16 projects on a host: you see every step, untick what you don't want and approve once. MCP: `propose_setup` with `projects`.
+## v0.2.63 — 2026-12-27
+- Sign in with GitHub, or add it to your account. The new page Sign-in methods in the account menu adds or removes a way in and changes your password. The bell tells you. Deploybot asks GitHub only for your email address.
+- An agent can create an organization and projects for you, empty until you approve access. One setup link can now cover up to 16 projects on a host. MCP: `create_org`, `create_project`, and `propose_setup` with `projects`.
 - An agent can ask to remove hosts that are gone for good: you get one link that lists them, and remove them with one tap. MCP: `request_removal`.
+- An address that already has an account is joined only when Google runs that mailbox, such as Gmail. With GitHub or any other mailbox, sign in your usual way first, then add it. When a sign-in is refused, the page says why.
+- Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
+- The person who runs the server gets a Users page: everyone who has an account, and when they last used it. Nobody else sees it. It appears once you set the owner with one SQL statement: `api/README.md`, "The Users page".
 - A database restore or move no longer stops with "other sessions are connected" when the only other session was its own safety backup.
-- Migration 0059 (the server's owner): migrate, then the API.
-- Migration 0060 (names of sign-in methods): migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. GitHub sign-in is off until the server has `BOT_API_GITHUB_SIGNIN_CLIENT_ID` and `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET`. `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` are gone: sign in on the console.
-- Migration 0061: migrate, then the API.
-- Migration 0062 (removal requests): migrate, then the API.
+- Migrations 0059 to 0062: migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. GitHub sign-in stays off until its settings are there: `api/README.md`, "Sign-in methods". Rolling back: run the 0061 down file straight after the API.
 
 ## v0.2.62 — 2026-12-26
 - A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.
