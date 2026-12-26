@@ -2,11 +2,14 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 	<url><loc>https://deploybot.dev/</loc></url>
 	<url><loc>https://deploybot.dev/docs</loc></url>
+	<url><loc>https://deploybot.dev/docs/security</loc></url>
 	<url><loc>https://deploybot.dev/guides/defect-drainer-worker</loc></url>
 	<url><loc>https://deploybot.dev/privacy</loc></url>
 	<url><loc>https://deploybot.dev/terms</loc></url>
 	<url><loc>https://deploybot.dev/zh-cn</loc></url>
 	<url><loc>https://deploybot.dev/zh-cn/install</loc></url>
+	<url><loc>https://deploybot.dev/zh-cn/security</loc></url>
 	<url><loc>https://deploybot.dev/zh-tw</loc></url>
 	<url><loc>https://deploybot.dev/zh-tw/install</loc></url>
+	<url><loc>https://deploybot.dev/zh-tw/security</loc></url>
 </urlset>

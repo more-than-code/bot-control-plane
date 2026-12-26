@@ -14,6 +14,7 @@ import hostpage from './en/hostpage';
 import hosts from './en/hosts';
 import orgpage from './en/orgpage';
 import project from './en/project';
+import protection from './en/protection';
 import readiness from './en/readiness';
 import rules from './en/rules';
 import smallpages from './en/smallpages';
@@ -21,4 +22,4 @@ import shell from './en/shell';
 import toasts from './en/toasts';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
-export default { ...common, ...smallpages, ...shell, ...approval, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...approval, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };
