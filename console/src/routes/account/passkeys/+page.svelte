@@ -18,18 +18,18 @@
 		PASSKEY_MAX,
 		PASSKEY_NAME_MAX,
 		apiStep,
-		checkCurrent,
 		eventText,
 		passkeyName,
 		passkeyUnsupported,
 		prepareAdd,
-		prepareCheck,
+		preparePrompt,
 		preparedFresh,
 		runAdd,
-		runCheck,
 		type Passkey,
-		type Prepared
+		type Prepared,
+		type PromptAction
 	} from '$lib/passkey';
+	import { confirmStep } from '$lib/passkey-gate';
 	import { t, textParts } from '$lib/i18n';
 	import { tableUrl } from '$lib/table-url';
 
@@ -38,44 +38,31 @@
 	const status = $derived(data.status);
 	const unsupported = $derived(passkeyUnsupported());
 
-	// The check lasts 5 minutes; the page reads the clock again every 15 seconds.
-	let now = $state(Date.now());
-	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 15_000);
-		return () => clearInterval(timer);
-	});
-	const checked = $derived(status != null && checkCurrent(status, now));
 	const count = $derived(status?.passkeys.length ?? 0);
-	const needsCheck = $derived(count > 0 && !checked);
-	const canAdd = $derived(status != null && unsupported == null && count < PASSKEY_MAX && (status.can_add === 'now' || checked));
+	const canAdd = $derived(status != null && unsupported == null && count < PASSKEY_MAX);
 
 	let busy = $state(false);
 	let error = $state('');
 	let note = $state('');
 	let name = $state('');
 
-	// One prepared ceremony at a time (the API keeps one per session): a check while one is needed, else an add.
-	let preparedCheck: Prepared<PublicKeyCredentialRequestOptions> | null = null;
-	let preparedAdd: (Prepared<PublicKeyCredentialCreationOptions> & { name: string }) | null = null;
+	// The prompt that adds a passkey, prepared before the tap. A further passkey first needs an answer from one there is,
+	// so it takes two taps: `confirmed` is between them.
+	let prepared: (Prepared<PublicKeyCredentialCreationOptions> & { name: string }) | null = null;
+	let confirmed = $state(false);
 
 	async function prepare() {
-		if (unsupported != null || status == null || busy) return;
+		if (!canAdd || count > 0 || busy) return;
+		const want = passkeyName(name);
+		if (preparedFresh(prepared) && prepared?.name === want) return;
 		try {
-			if (needsCheck) {
-				preparedAdd = null;
-				if (!preparedFresh(preparedCheck)) preparedCheck = await prepareCheck();
-			} else if (canAdd) {
-				preparedCheck = null;
-				const want = passkeyName(name);
-				if (!preparedFresh(preparedAdd) || preparedAdd?.name !== want) preparedAdd = { ...(await prepareAdd(want)), name: want };
-			}
+			prepared = { ...(await prepareAdd(want)), name: want };
 		} catch {
 			// The tap prepares again and shows what went wrong.
 		}
 	}
 
 	$effect(() => {
-		void needsCheck;
 		void canAdd;
 		void prepare();
 	});
@@ -85,17 +72,20 @@
 		await invalidate('app:passkeys');
 	}
 
-	async function onCheck() {
-		error = '';
-		let ready = preparedFresh(preparedCheck) ? preparedCheck : null;
-		preparedCheck = null;
+	/** A step on a passkey asks for one each time. */
+	function ask(title: string, message: string, confirmLabel: string, action: PromptAction, target = '', destructive = false) {
+		return confirmStep({ title, message, confirmLabel, destructive, prepare: () => preparePrompt(action, target) });
+	}
+
+	/** The first tap for a further passkey: one there is confirms, and the next tap makes the new one. */
+	async function confirmAdd(want: string) {
+		const credential = await ask(t('pkpage_add_title', { name: want }), t('pkpage_add_about'), t('passkey_confirm'), 'add_passkey');
+		if (!credential) return;
 		busy = true;
 		try {
-			if (!ready) ready = await prepareCheck();
-			const result = await runCheck(ready);
-			if (result.ok) return await reload(t('pkpage_confirmed'));
-			if (result.code === undefined) preparedCheck = ready;
-			error = result.message;
+			prepared = { ...(await prepareAdd(want, credential)), name: want };
+			confirmed = true;
+			note = t('pkpage_add_next');
 		} catch (err) {
 			error = failureMessage(err);
 		} finally {
@@ -106,18 +96,26 @@
 	async function onAdd(event: SubmitEvent) {
 		event.preventDefault();
 		error = '';
+		note = '';
 		const want = passkeyName(name);
-		let ready = preparedFresh(preparedAdd) && preparedAdd?.name === want ? preparedAdd : null;
-		preparedAdd = null;
+		let ready = preparedFresh(prepared) && prepared?.name === want ? prepared : null;
+		if (count > 0 && !(confirmed && ready)) {
+			confirmed = false;
+			return confirmAdd(want);
+		}
+		prepared = null;
 		busy = true;
 		try {
 			if (!ready) ready = { ...(await prepareAdd(want)), name: want };
 			const result = await runAdd(ready);
 			if (result.ok) {
 				name = '';
+				confirmed = false;
 				return await reload(t('pkpage_added_note', { name: want }));
 			}
-			if (result.code === undefined) preparedAdd = ready;
+			// The person closed the browser's prompt: the same one works for the next tap.
+			if (result.code === undefined) prepared = ready;
+			else confirmed = false;
 			error = result.message;
 		} catch (err) {
 			error = failureMessage(err);
@@ -126,8 +124,6 @@
 		}
 	}
 
-	// The passkey the Remove dialog asks about, or null.
-	let removing = $state<Passkey | null>(null);
 	let removeAll = $state(false);
 	let signOutAll = $state(false);
 
@@ -141,10 +137,15 @@
 		else error = result.message;
 	}
 
-	function removeOne() {
-		const target = removing;
-		if (!target) return;
-		void step(() => apiCall(fetch, `${PASSKEYS_PATH}/${encodeURIComponent(target.id)}`, { method: 'DELETE' }), t('pkpage_removed_note', { name: target.name }), () => (removing = null));
+	async function removeOne(target: Passkey) {
+		error = '';
+		const credential = await ask(t('pkpage_remove_title', { name: target.name }), t('pkpage_remove_about'), t('common_remove'), 'remove_passkey', target.id, true);
+		if (!credential) return;
+		await step(
+			() => apiCall(fetch, `${PASSKEYS_PATH}/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { credential } }),
+			t('pkpage_removed_note', { name: target.name }),
+			() => {}
+		);
 	}
 
 	function requestRemoval() {
@@ -212,18 +213,11 @@
 				<Card.Description>
 					{#if count === 0}
 						{t('pkpage_none')}
-					{:else if checked && status.checked_until}
-						{#each textParts('pkpage_confirmed_until') as part, index (index)}{#if part.name}<LocalTime iso={status.checked_until} />{:else}{part.text}{/if}{/each}
 					{:else}
 						{t('pkpage_needs_check')}
 					{/if}
 				</Card.Description>
 				<Card.Action class="grid gap-3 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-stretch">
-					{#if needsCheck}
-						<div>
-							<Button type="button" disabled={busy || unsupported != null} onclick={onCheck}>{t('passkey_confirm')}</Button>
-						</div>
-					{/if}
 					<form class="grid gap-2" onsubmit={onAdd}>
 						<Label for="passkey-name">{t('pkpage_name')}</Label>
 						<div class="flex flex-wrap items-center gap-2">
@@ -233,10 +227,11 @@
 								maxlength={PASSKEY_NAME_MAX}
 								placeholder={t('pkpage_default_name')}
 								autocomplete="off"
+								readonly={confirmed}
 								bind:value={name}
 								onchange={() => void prepare()}
 							/>
-							<Button type="submit" disabled={busy || !canAdd}>{t('passkey_add')}</Button>
+							<Button type="submit" disabled={busy || !canAdd}>{t(confirmed ? 'pkpage_add_now' : 'passkey_add')}</Button>
 						</div>
 						{#if count >= PASSKEY_MAX}
 							<p class="text-muted-foreground text-sm">{t('pkpage_max', { max: PASSKEY_MAX })}</p>
@@ -267,8 +262,7 @@
 									label={t('hsvc_remove_name', { name: row.name })}
 									icon={Trash2}
 									disabled={busy}
-									blockedReason={checked ? undefined : t('pkpage_confirm_first')}
-									onclick={() => (removing = row)}
+									onclick={() => void removeOne(row)}
 								/>
 							{/if}
 						{/snippet}
@@ -314,19 +308,6 @@
 		</Card.Root>
 	{/if}
 </div>
-
-<AlertDialog.Root open={removing != null} onOpenChange={(open) => !open && (removing = null)}>
-	<AlertDialog.Content>
-		<AlertDialog.Header>
-			<AlertDialog.Title class="break-words">{t('pkpage_remove_title', { name: removing?.name ?? '' })}</AlertDialog.Title>
-			<AlertDialog.Description>{t('pkpage_remove_about')}</AlertDialog.Description>
-		</AlertDialog.Header>
-		<AlertDialog.Footer>
-			<AlertDialog.Cancel type="button" disabled={busy}>{t('common_cancel')}</AlertDialog.Cancel>
-			<Button type="button" variant="destructive" disabled={busy} onclick={removeOne}>{t('common_remove')}</Button>
-		</AlertDialog.Footer>
-	</AlertDialog.Content>
-</AlertDialog.Root>
 
 <AlertDialog.Root bind:open={removeAll}>
 	<AlertDialog.Content>

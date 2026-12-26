@@ -8,9 +8,9 @@
 	import { ApiError, failureMessage } from '$lib/api';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
-	import { passkeyUnsupported, type Prepared } from '$lib/passkey';
+	import { challengeFresh, passkeyUnsupported, type Prepared } from '$lib/passkey';
 	import { signinLocation } from '$lib/safe-next';
-	import { challengeFresh, prepareSettings, readSettings, type ServerSettings } from '$lib/owner-settings';
+	import { prepareSettings, readSettings, type ServerSettings } from '$lib/owner-settings';
 	import SettingsList from './SettingsList.svelte';
 
 	// The list lives here only, never in storage or the URL, and goes when the page is left.

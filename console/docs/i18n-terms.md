@@ -165,6 +165,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | Start | 启动 | 啟動 |
 | Stop | 停止 | 停止 |
 | Restart | 重启 | 重新啟動 |
+| Protected, protection | 受保护、保护 | 受保護、保護 |
+| Lock, unlock (a project) | 锁定、解锁 | 鎖定、解鎖 |
+| Turn on, turn off | 开启、关闭 | 開啟、關閉 |
 
 ## Not translated
 

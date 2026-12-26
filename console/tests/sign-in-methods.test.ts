@@ -15,6 +15,11 @@ import { envelope, installFetch, runPageLoad } from './harness.ts';
 
 const savedFetch = globalThis.fetch;
 const METHODS = { password: true, fresh: false, identities: [{ provider: 'google', label: 'ann@elsewhere.example' }] };
+const ANSWERS: Record<string, object> = {
+	'/auth/methods': { github: true, google: true, email: true },
+	'/v1/me/passkeys': { passkeys: [], events: [], checked_until: null, can_add: 'now', removal: null },
+	'/v1/me/sign-in-methods': METHODS
+};
 const runLoad = (path: string, signedIn = true) =>
 	Promise.resolve().then(() => runPageLoad(load as never, { url: `http://console.example${path}`, ...(signedIn ? {} : { user: null }) }));
 const html = (data: object) => render(SignInMethodsPage as never, { props: { data: { user: { email: 'ann@example.com' }, ...data } } as never }).body;
@@ -25,16 +30,17 @@ describe('sign-in methods', { concurrency: false }, () => {
 	});
 
 	test('the load reads the methods and what the server offers, and passes on why an add was refused', async () => {
-		installFetch((call) => envelope(call.url.pathname === '/auth/methods' ? { github: true, google: true, email: true } : METHODS));
+		installFetch((call) => envelope(ANSWERS[call.url.pathname]));
 		assert.deepEqual(await runLoad('/account/sign-in?error=identity_taken'), {
 			methods: METHODS,
 			offered: { github: true, google: true, email: true },
+			passkey: false,
 			refusal: 'identity_taken',
 			message: null
 		});
 		await assert.rejects(runLoad('/account/sign-in', false), (err) => isRedirect(err) && err.location === '/signin?next=%2Faccount%2Fsign-in');
 		installFetch(() => envelope(null, 503, 'unavailable', 'down'));
-		assert.deepEqual(await runLoad('/account/sign-in'), { methods: null, offered: null, refusal: undefined, message: 'down' });
+		assert.deepEqual(await runLoad('/account/sign-in'), { methods: null, offered: null, passkey: false, refusal: undefined, message: 'down' });
 	});
 
 	test('adding goes on to an https address only, and both writes carry the password only when there is one', async () => {
@@ -52,6 +58,13 @@ describe('sign-in methods', { concurrency: false }, () => {
 		);
 		installFetch(() => envelope({ url: 'javascript:alert(1)' }));
 		await assert.rejects(addSignInMethod('github', ''));
+	});
+
+	test('with a passkey its answer goes with the call instead of a password', async () => {
+		const calls = installFetch(() => envelope({ url: 'https://github.com/login/oauth/authorize?x=1' }));
+		await addSignInMethod('github', '', { id: 'AQID' });
+		await removeSignInMethod('google', '', { id: 'AQID' });
+		assert.deepEqual(calls.map((call) => [call.method, call.body]), [['POST', '{"credential":{"id":"AQID"}}'], ['DELETE', '{"credential":{"id":"AQID"}}']]);
 	});
 
 	test('a wrong password is not an ended session; any other 401 is', async () => {
