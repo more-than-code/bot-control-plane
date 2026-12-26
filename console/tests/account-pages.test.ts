@@ -160,8 +160,8 @@ describe('email account pages', { concurrency: false }, () => {
 		assert.match(signup, /type="email"/);
 		assert.doesNotMatch(signup, /type="password"|Continue with/);
 		const providers = html(SignupPage, { next: '/projects', methods: { github: true, google: true, email: true }, refusal: 'identity_unverified' });
-		assert.match(providers, /Continue with GitHub/);
-		assert.match(providers, /Continue with Google/);
+		// The kit's one order in every product: Google, GitHub, then email.
+		assert.match(providers, /Continue with Google[\s\S]*Continue with GitHub[\s\S]*type="email"/);
 		assert.match(providers, /has not confirmed your email address/);
 		const forgot = html(ForgotPage, { next: '/projects' });
 		assert.match(forgot, /type="email"/);

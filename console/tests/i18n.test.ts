@@ -557,18 +557,18 @@ describe('the small pages, in both Chinese scripts', () => {
 	const show = (page: unknown, data: object, form: unknown = null) => text(render(page as never, { props: { data: { ...SHELL, ...data }, form } as never }).body);
 
 	test('a setup request: whole sentences for each access level, and the page', async () => {
-		const given = (level: string | null) => stepSentence(step({ level }), request as never);
+		const given = (level: string) => stepSentence(step({ level }), request as never);
 		const now = (current_level: string | null) => stepFacts(step({ current_level }), request as never)[0];
-		assert.deepEqual([given('deploy'), given('metrics'), given(null)], ['Give it Deploy access to pi3', 'Give it Metrics access to pi3', 'Give it no access to pi3']);
-		assert.deepEqual([now('deploy'), now('metrics'), now(null)], ['Now: Deploy access', 'Now: Metrics access', 'Now: no access']);
+		assert.deepEqual([given('deploy'), given('metrics')], ['Let project “web” deploy to host “pi3”', 'Let project “web” see host “pi3”']);
+		assert.deepEqual([now('deploy'), now('metrics'), now(null)], ['Now: Deploy access.', 'Now: Metrics access.', 'Now: no access.']);
 		setPageUrl('http://console.example/setup/x');
 		const page = () => show(SetupPage, { view: 'form', request, message: null });
 		await i18n.setLocale('zh-CN');
-		assert.deepEqual([given('deploy'), given(null), now('metrics')], ['授予它对 pi3 的部署权限', '不授予它对 pi3 的访问权限', '当前：监控权限']);
+		assert.deepEqual([given('deploy'), given('metrics'), now('metrics')], ['让项目“web”部署到主机“pi3”', '让项目“web”查看主机“pi3”', '当前：监控权限。']);
 		assert.equal(stepResult(step({ state: 'failed', message: 'host offline' })), '失败：host offline');
-		assert.match(page(), /在 pi3 上设置 web .*AI agent 提出了这些步骤.*pi3 · 在线.*在 Acme 中创建项目 web.*现在无法运行：the host is offline。.*ghcr\.io\/acme\/\* 含有通配符.*批准 .*拒绝/);
+		assert.match(page(), /在组织“Acme”中创建项目“web” .*AI agent 提出了这个请求.*低 · 新项目 .*批准后会做什么 .*一个空项目.*现在无法运行：the host is offline。.*ghcr\.io\/acme\/\* 含有通配符.*创建项目 .*拒绝/);
 		await i18n.setLocale('zh-TW');
-		assert.match(page(), /在 pi3 上設定 web .*pi3 · 線上.*在 Acme 中建立專案 web.*核准 .*拒絕/);
+		assert.match(page(), /在組織「Acme」中建立專案「web」 .*低 · 新專案 .*核准後會做什麼 .*建立專案 .*拒絕/);
 		assert.match(wideWarning('ghcr.io/x'), /^ghcr\.io\/x 沒有指明擁有者/);
 
 		// Several projects in one request (api-v1 v1.100).
@@ -583,9 +583,9 @@ describe('the small pages, in both Chinese scripts', () => {
 			]
 		};
 		const group = () => show(SetupPage, { view: 'form', request: several, message: null });
-		assert.match(group(), /在 pi3 上設定 2 個專案 .*在 Acme 中建立專案（2 個） .*WEB（web） .*授予對 pi3 的部署權限（2 個） .*指派 acme\.dev 下的名稱（2 個） .*api\.acme\.dev，指派給 API（api） .*在 pi3 上允許以下全部內容，只變更一次 .*專案 web .*專案 api/);
+		assert.match(group(), /2 個專案在主機「pi3」上的 7 項變更 .*在組織「Acme」中建立 2 個專案 .*專案「WEB」（web） .*讓 2 個專案部署到主機「pi3」 .*指派 acme\.dev 下的 2 個名稱 .*api\.acme\.dev，指派給專案「API」（api） .*變更主機「pi3」的政策 .*專案 web .*專案 api .*核准 7 項變更/);
 		await i18n.setLocale('zh-CN');
-		assert.match(group(), /在 pi3 上设置 2 个项目 .*在 Acme 中创建项目（2 个） .*授予对 pi3 的部署权限（2 个） .*分配 acme\.dev 下的名称（2 个） .*api\.acme\.dev，分配给 API（api） .*在 pi3 上允许以下全部内容，只更改一次/);
+		assert.match(group(), /2 个项目在主机“pi3”上的 7 项更改 .*在组织“Acme”中创建 2 个项目 .*让 2 个项目部署到主机“pi3” .*分配 acme\.dev 下的 2 个名称 .*api\.acme\.dev，分配给项目“API”（api） .*更改主机“pi3”的策略/);
 	});
 
 	test('open requests, a value to fill and its refusals', async () => {
