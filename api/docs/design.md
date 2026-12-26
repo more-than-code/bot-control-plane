@@ -447,7 +447,7 @@ Spec `../../docs/spec-github-sign-in.md` (approved by Joe 2026-12-26; DD vcmt). 
 - **Signing in.** `account.Service.SignInWithIdentity` finds, joins or creates the account, then `RecordSignIn` stores what the provider said. A provider's address joins a confirmed account only when the provider runs that mailbox.
 - **Adding.** `AddIdentity` stores the identity with an empty `email` and the address or login in `label`: it says nothing about the account's own mailbox, so it neither stops the account's mail nor joins by address later.
 - **Removing.** `UnlinkIdentity` counts the ways in and deletes under the user's row lock, and ends the same things a reset does (`endSignIns`) except the session that asked. A deadlock is tried again.
-- **Telling the owner.** The audit rows `account.identity_linked` (detail `provider`, `label`, `how`, `notice`) and `account.identity_removed` are the bell items `sign_in_method_added` and `sign_in_method_removed`; the mail names the provider and never the label. A join to an account nobody had confirmed has no one to tell (`notice` false).
+- **Telling the owner.** The audit rows `account.identity_linked` (detail `provider`, `label`, `how`, `notice`) and `account.identity_removed` are the bell items `sign_in_method_added` and `sign_in_method_removed`, which carry `provider` and `label` so the console can word them in the reader's language; the mail names the provider and never the label. A join to an account nobody had confirmed has no one to tell (`notice` false).
 - **Tests.** `internal/auth/googletest` is a fake Google (discovery, keys, PKCE, signed ID tokens).
 
 ## Emails about host problems (api-v1 v1.95)

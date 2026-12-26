@@ -262,11 +262,14 @@ func (s *Server) accountNotices(ctx context.Context, userID uuid.UUID) ([]notifi
 				continue
 			}
 			n.Kind, n.Href = "sign_in_method_added", signInMethodsPage
+			n.Provider, n.Label = d.Provider, d.Label
 			n.Title = d.named() + " can now sign in to your account"
 			n.Detail = "If this was not you, remove it, reset your password if you have one, and sign out everywhere."
 		case audit.ActionAccountIdentityRemoved:
+			d := identityNotice(row.Detail)
 			n.Kind, n.Href = "sign_in_method_removed", signInMethodsPage
-			n.Title = identityNotice(row.Detail).named() + " can no longer sign in to your account"
+			n.Provider, n.Label = d.Provider, d.Label
+			n.Title = d.named() + " can no longer sign in to your account"
 			n.Detail = "Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere."
 		default:
 			continue

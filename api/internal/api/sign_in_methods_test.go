@@ -189,7 +189,7 @@ func (k *methodsKit) bell(session, kind, title string) {
 		k.t.Fatal(err)
 	}
 	for _, it := range got.Payload.Items {
-		if it.Kind == kind && strings.HasPrefix(it.Title, title) && it.Href == "/account/sign-in" {
+		if it.Kind == kind && strings.HasPrefix(it.Title, title) && title == "Google account "+it.Label && it.Provider == "google" && it.Href == "/account/sign-in" {
 			return
 		}
 	}
