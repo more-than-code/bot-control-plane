@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
@@ -167,7 +168,9 @@ type Server struct {
 	objectOptions safefetch.Options
 	objectsOnce   sync.Once
 	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
-	Mail            mail.Sender
+	Mail mail.Sender
+	// MailShares is the emails of a day by kind; zero is the default's.
+	MailShares      account.Shares
 	problemEmailRun problemEmailRun
 	// protectionMails is the emails about protected projects and passkeys
 	// (api-v1 v1.103).

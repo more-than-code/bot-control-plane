@@ -188,7 +188,14 @@ func TestAnswersHideAccounts(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if n := f.sent(); n != before {
+	// Only the owner is told, once for each of the first two requests.
+	f.svc.Wait()
+	for _, m := range f.mail.Sent()[before:] {
+		if m.To != "ann@example.com" || strings.Contains(m.Text, "dbl_") {
+			t.Fatalf("mail %q to %q", m.Subject, m.To)
+		}
+	}
+	if n := f.sent(); n != before+2 {
 		t.Fatalf("%d mails", n-before)
 	}
 	if u, err := f.st.UserByEmail(f.ctx, "ann@example.com"); err != nil || u.Name != "Ann" {

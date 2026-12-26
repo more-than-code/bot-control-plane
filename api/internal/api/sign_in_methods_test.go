@@ -16,6 +16,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/auth/googletest"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	kit "github.com/more-than-code/product-kit/server/account"
 )
 
 const methodsPath = "/v1/me/sign-in-methods"
@@ -226,4 +227,11 @@ func (k *methodsKit) mcpSession(session string) string {
 		k.t.Fatalf("the MCP session does not work: %d", code)
 	}
 	return plain
+}
+
+// Past the day's notices the browser comes back with a code the page words.
+func TestAddMethodRateLimited(t *testing.T) {
+	if got := identityRefusal(&kit.RateLimited{Everyone: true}); got != "rate_limited" {
+		t.Fatalf("code %q", got)
+	}
 }

@@ -192,6 +192,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		EdgeTLSIssuer:      cfg.EdgeTLSIssuer,
 		ProblemsOff:        cfg.ProblemsOff,
 		Mail:               sender,
+		MailShares:         account.SharesOf(cfg.MailDailyCap),
 		ServerHostID:       cfg.ServerHost,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,
@@ -341,13 +342,13 @@ func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
 		return nil, nil
 	}
 	if !cfg.EmailConfigured() {
-		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, HourlyCap: cfg.MailHourlyCap}, nil
+		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap}, nil
 	}
 	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
 	if err != nil {
 		return nil, err
 	}
-	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap}, nil
+	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap}, nil
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {

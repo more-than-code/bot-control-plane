@@ -96,12 +96,14 @@ func (s *Service) RemoveIdentity(ctx context.Context, userID uuid.UUID, provider
 		return false, err
 	}
 	s.record(ctx, userID, audit.ActionAccountIdentityRemoved, map[string]any{"provider": provider, "label": label})
-	s.notify(ctx, userID, noticeTo, noticeRemoved, provider)
+	if s.noticeShare(ctx, userID) {
+		s.notify(ctx, userID, noticeTo, noticeRemoved, provider)
+	}
 	return true, nil
 }
 
 // identityAdded audits a new way in, which the bell shows when "notice" is
-// true, and mails noticeTo unless it is empty.
+// true, and mails noticeTo unless it is empty or the day's notices are used up.
 func (s *Service) identityAdded(ctx context.Context, userID uuid.UUID, id kit.Identity, how, noticeTo string) {
 	label := id.Label
 	if label == "" {
@@ -110,18 +112,20 @@ func (s *Service) identityAdded(ctx context.Context, userID uuid.UUID, id kit.Id
 	s.record(ctx, userID, audit.ActionAccountIdentityLinked, map[string]any{
 		"provider": id.Provider, "label": label, "how": how, "notice": noticeTo != "",
 	})
-	if noticeTo != "" {
+	// The kit took an added method's place in the share before it stored it.
+	if noticeTo != "" && (how == addedByMethods || s.noticeShare(ctx, userID)) {
 		s.notify(ctx, userID, noticeTo, noticeAdded, id.Provider)
 	}
 }
 
 // notify mails the account's owner about a change to the ways in, when the
-// server sends email, in the account's language.
+// server sends email, in the account's language. A flood of other account
+// mails must not silence it, so the hour's cap does not hold it back.
 func (s *Service) notify(ctx context.Context, userID uuid.UUID, to string, n notice, provider string) {
 	if s.mail == nil {
 		return
 	}
-	s.send(ctx, func(ctx context.Context) (*mail.Message, error) {
+	s.send(ctx, false, func(ctx context.Context) (*mail.Message, error) {
 		language, err := s.st.UserLanguage(ctx, userID)
 		if err != nil {
 			// The warning matters more than its language: English.
