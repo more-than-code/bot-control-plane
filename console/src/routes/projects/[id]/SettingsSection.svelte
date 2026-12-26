@@ -19,6 +19,7 @@
 	import RegistryForm from './RegistryForm.svelte';
 	import GitHubConnect from './GitHubConnect.svelte';
 	import NetworksCard from './NetworksCard.svelte';
+	import ProtectionCard from './ProtectionCard.svelte';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import {
 		envSetUsers,
@@ -33,7 +34,7 @@
 		type GitHubRefused
 	} from '$lib/settings-auto';
 	import { ENV_SET_STATUS_ID } from './env-set-panel';
-	import type { CatalogEntry, EnvSet, Host, Project, ProjectFile, Registry } from '$lib/api-types';
+	import type { CatalogEntry, Changer, EnvSet, Host, Project, ProjectFile, Registry } from '$lib/api-types';
 	import { formatBytes } from '$lib/format';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -45,6 +46,9 @@
 		project,
 		canOwner,
 		canAdmin = false,
+		canProtect = false,
+		userId = null,
+		changers = null,
 		message,
 		settingsField = null,
 		envSets = [],
@@ -66,6 +70,10 @@
 		project: Project;
 		canOwner: boolean;
 		canAdmin?: boolean;
+		/** May turn protection on or off: the project's owner or its organization's (api-v1 v1.103). */
+		canProtect?: boolean;
+		userId?: string | null;
+		changers?: Changer[] | null;
 		message: string | null;
 		settingsField?: 'dotenv' | 'token' | 'file' | 'merge' | null;
 		envSets?: EnvSet[];
@@ -160,6 +168,7 @@
 {#if registriesMessage}
 	<Notice tone="error"><MessageText text={registriesMessage} /></Notice>
 {/if}
+{#if canAdmin}<ProtectionCard {project} {canProtect} {userId} {changers} />{/if}
 {#if canOwner}
 	<Card.Root class="mb-4">
 		<Card.Header>

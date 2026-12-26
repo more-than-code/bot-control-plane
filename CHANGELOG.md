@@ -1,14 +1,16 @@
 # Changelog
 
 ## Unreleased
+- A setup link now shows at a glance what approving does, how serious it is and what it makes possible. Its title follows your ticks. Many like steps are one line.
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
 - A project can be marked Protected: from then on nobody changes it, its hosts or who is in its organization without a passkey. An owner turns it on in its Settings.
 - An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes. MCP: `request_unlock`.
 - Adding or removing a passkey now asks for a passkey you already have, each time, and so does changing a sign-in method. You get an email about it.
 - If you can change a protected project and lost every passkey, replacing them takes 7 days instead of one. The owner's way around on the server's host: `api/README.md`, "Protected projects".
+- On a host's Policy tab, the edge's status now updates by itself after you turn it on or off. Before, it could stay on Pending until you reloaded the page.
 - Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
-- On a host's Policy tab, the edge's status now updates by itself after you turn it on or off. Before, it could stay on Pending until you reloaded the page.
+- Removing a passkey, cancelling the removal of all of them and Sign out everywhere no longer show an error after they worked.
 - The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order.
 - Migrations 0063, 0064 and 0066: migrate, then the API. An older API does not know the protection, so rolling back removes it.
 

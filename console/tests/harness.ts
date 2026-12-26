@@ -40,7 +40,7 @@ export const ORG: Org = {
 export const SHELL = {
 	user: { id: USER.id, name: USER.name, email: USER.email, avatarUrl: null },
 	orgs: [{ id: ORG.id, name: ORG.name, role: ORG.role }],
-	projects: [{ id: PROJECT.id, name: PROJECT.name, org_id: PROJECT.org_id, org_name: ORG.name, role: PROJECT.role, via: PROJECT.via }]
+	projects: [{ id: PROJECT.id, name: PROJECT.name, org_id: PROJECT.org_id, org_name: ORG.name, role: PROJECT.role, via: PROJECT.via, created_at: PROJECT.created_at }]
 };
 
 export type CookieOp = {

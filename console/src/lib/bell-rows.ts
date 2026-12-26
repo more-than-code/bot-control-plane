@@ -11,11 +11,13 @@ import FileWarning from '@lucide/svelte/icons/file-warning';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LogIn from '@lucide/svelte/icons/log-in';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import ServerCog from '@lucide/svelte/icons/server-cog';
 import ServerOff from '@lucide/svelte/icons/server-off';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import type { BellRow } from '@more-than-code/product-kit-web/notifications-bell';
 import type { Notification } from './api-types';
+import { formatWhen } from './format';
 import { t } from './i18n';
 import { needsAction, problemKindOf, rowTime, rowTitle } from './notifications';
 
@@ -36,15 +38,34 @@ const PROBLEM_ICONS = {
 export function bellIcon(item: Notification) {
 	const problem = problemKindOf(item);
 	if (problem) return PROBLEM_ICONS[problem];
-	if (item.kind.startsWith('passkey_')) return KeyRound;
+	if (item.kind.startsWith('passkey_') || item.kind.startsWith('member_passkey_')) return KeyRound;
+	if (item.kind.startsWith('project_')) return ShieldCheck;
 	if (item.kind.startsWith('sign_in_method_')) return LogIn;
 	return item.kind === 'host_update' ? ServerCog : Sparkles;
 }
 
 const PROVIDER_NAMES: Record<string, string> = { github: 'GitHub', google: 'Google' };
 
-/** What a row says. A sign-in method notice is worded here, in the reader's language; the rest is the API's text. */
-function rowText(item: Notification): Pick<BellRow, 'title' | 'detail'> {
+/** A notice about a protected project (api-v1 v1.103), or null when it lacks a part and the API's English shows. */
+function protectionText(item: Notification, timeZone?: string): Pick<BellRow, 'title' | 'detail'> | null {
+	const { project, person } = item;
+	const time = item.until ? formatWhen(item.until, timeZone) : null;
+	if (!project) return null;
+	if (item.kind === 'project_unprotected_host') return { title: t('bell_unprotected', { project }), detail: t('bell_unprotected_host_help') };
+	if (!person) return null;
+	if (item.kind === 'project_protected') return { title: t('bell_protected', { project }), detail: t('bell_protected_help', { person }) };
+	if (item.kind === 'project_unprotected') return { title: t('bell_unprotected', { project }), detail: t('bell_unprotected_help', { person }) };
+	if (item.kind === 'member_passkey_added') return { title: t('bell_member_added', { person }), detail: t('bell_member_added_help', { project }) };
+	if (!time) return null;
+	if (item.kind === 'project_unlocked') return { title: t('bell_unlocked', { project, time }), detail: t('bell_unlocked_help', { person }) };
+	if (item.kind === 'member_passkey_removal') return { title: t('bell_member_removal', { person }), detail: t('bell_member_removal_help', { project, time }) };
+	return null;
+}
+
+/** What a row says. Sign-in method and protected project notices are worded here, in the reader's language; the rest is the API's text. */
+function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' | 'detail'> {
+	const own = protectionText(item, timeZone);
+	if (own) return own;
 	if ((item.kind === 'sign_in_method_added' || item.kind === 'sign_in_method_removed') && item.provider && item.label) {
 		const values = { method: PROVIDER_NAMES[item.provider] ?? item.provider, name: item.label };
 		return item.kind === 'sign_in_method_added'
@@ -61,7 +82,7 @@ function rowText(item: Notification): Pick<BellRow, 'title' | 'detail'> {
 export function bellRows(items: Notification[], timeZone?: string, now: number = Date.now()): BellRow[] {
 	return items.map((item) => ({
 		key: item.key,
-		...rowText(item),
+		...rowText(item, timeZone),
 		href: item.href,
 		unread: !item.read,
 		urgent: needsAction(item),
