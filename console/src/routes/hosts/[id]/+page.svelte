@@ -169,6 +169,7 @@
 		{/if}
 		{#if data.canManageAccess}
 			<HostEdgeSection
+				hostId={data.host.id}
 				hostName={data.host.name}
 				edge={data.edge ?? null}
 				loadMessage={data.edgeMessage ?? null}
