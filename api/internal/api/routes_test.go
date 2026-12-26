@@ -40,6 +40,7 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/me/notifications",
 		"POST /v1/me/notifications/read",
 		"PUT /v1/me/problem-emails",
+		"PUT /v1/me/language",
 		"GET /v1/me/passkeys",
 		"POST /v1/me/passkeys/register/begin",
 		"POST /v1/me/passkeys/register/finish",

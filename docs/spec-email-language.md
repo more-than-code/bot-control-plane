@@ -1,6 +1,6 @@
 # Write each email in the reader's own language (api-v1 v1.106, migration 0066)
 
-Rev 1, 2026-12-26. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-emails-say-everything-twice-in-english-a-ieoo` (requirement, P3). Tier 3: a migration, one new route, one optional field on three routes, and the text people see. bot-control-plane only; no agent-protocol change, no MCP change, nothing needed from Product Kit.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (voice, in the project chat, after the design was put to him with "Approve as written" recommended: "So go as suggested"). Defect Drainer `DEF-20261226-emails-say-everything-twice-in-english-a-ieoo` (requirement, P3). Tier 3: a migration, one new route, one optional field on three routes, and the text people see. bot-control-plane only; no agent-protocol change, no MCP change, nothing needed from Product Kit.
 
 Asked by Joe, 2026-12-26, about the email "8 host problems / 8 个主机问题": "it's bilingual. Why? Why should we keep this bilingual?" On where the language comes from, he named two ways the same day: set on the email page, "or it's automatically get it got from the user, like the application language is selected", "since now we can select or can switch language from web console". This spec takes the second (D1, D5).
 
@@ -53,7 +53,7 @@ Additive: no field or route is removed or changes meaning. The answers of the th
 
 ## Console
 
-The root layout saves the language as D1 says, without waiting for it and without an error on screen if it fails; the next visit tries again. The register, resend and forgot calls in `$lib/account` send the current language. No new page or text.
+The root layout saves the language as D1 says, without waiting for it and without an error on screen if it fails; a first save that failed is tried again when the console next loads the account. Only a change made while signed in counts as a choice (D1): a language picked on the sign-in page is saved when the account has none yet. The register, resend and forgot calls in `$lib/account` send the current language. No new page or text.
 
 ## Risk
 

@@ -426,6 +426,8 @@ A Google account joins an account that already exists only when Google runs that
 
 api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`.
 
+Every email is in one language, the person's (api-v1 v1.106, migration 0066): `app.users.language`, which the console saves, or English while it is null. A sign-up or reset mail takes the language of the page that asked.
+
 An API older than v1.95 refuses to start with the key and the sender but no salt: remove both before rolling back to one.
 
 ## The Users page
