@@ -1,6 +1,6 @@
 # Approval pages say what an approval changes, writes and installs
 
-Rev 3, 2026-12-26 (amendments A1 on the title and A2 on the story strip, below; A2 waits for Joe; before them, rev 1 plus the review's two corrections, F1 on names and F2 on what Low means; the approved design is unchanged). **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
+Rev 3, 2026-12-26 (amendments A1 on the title and A2 on the story strip, below, both approved by Joe; before them, rev 1 plus the review's two corrections, F1 on names and F2 on what Low means; the approved design is unchanged). **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
 
 Preview at phone width: today's page, the proposed page for a one-step and a four-step request, and the shared visual language with a glance test (the words hidden):
 
@@ -114,7 +114,7 @@ After the approval Joe used today's page again and named the gap exactly: "The t
 
 The preview's titles are updated. Acceptance, added: the title and the button change when a step is unticked and always match the ticked rows; no title starts with "Set up"; every project and host name in a title follows its kind word.
 
-## Amendment A2: the whole story as a small flow (2026-12-26, waits for Joe's approval)
+## Amendment A2: the whole story as a small flow (2026-12-26; Joe approved it as previewed, 21:48Z, under the heading "The whole story")
 
 Joe, after A1: "Sometimes we also need a diagram, a flow diagram. When you tick this box, the permission is in place. And then the test would be running. This is the whole story." And: "When I give this access, the workflow will be unblocked, so it will run." Where it lives: "Baked into the Product Kit first, as the shell."
 
