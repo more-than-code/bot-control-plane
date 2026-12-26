@@ -279,15 +279,16 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		if err != nil {
 			continue
 		}
-		name, subject := r.ProjectName, ""
-		if r.ProjectID != uuid.Nil {
-			name = m.projects[r.ProjectID].Name
+		name, subject, projectID := r.ProjectNames(), "", uuid.Nil
+		if len(r.Projects) == 1 && r.Projects[0].ID != uuid.Nil {
+			projectID = r.Projects[0].ID
+			name = m.projects[projectID].Name
 		}
 		if r.HostID != nil {
 			subject = m.hosts[*r.HostID].Name
 		}
 		out = append(out, store.OpenRequest{
-			Type: store.RequestTypeSetup, Hash: hash, ProjectID: r.ProjectID, ProjectName: name,
+			Type: store.RequestTypeSetup, Hash: hash, ProjectID: projectID, ProjectName: name,
 			Subject: subject, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt,
 		})
 	}

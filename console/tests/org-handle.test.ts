@@ -4,8 +4,9 @@ import { after, beforeEach, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { ApiError } from '../src/lib/api-envelope.ts';
-import { handleRefusal, suggestHandle } from '../src/lib/org-handle.ts';
+import { handleRefusal, newOrgLink, suggestHandle, withoutNewOrgLink } from '../src/lib/org-handle.ts';
 import { actions } from '../src/lib/org-page.ts';
+import { safeNext, signinLocation } from '../src/lib/safe-next.ts';
 import { parseOrg } from '../src/lib/shape.ts';
 import OrgPage from '../src/routes/orgs/[id]/+page.svelte';
 import OrgSettingsSection from '../src/routes/orgs/[id]/OrgSettingsSection.svelte';
@@ -117,4 +118,22 @@ describe('organization page', () => {
 		assert.ok(page(NAMED).includes('home-lab · Organization · your role owner'));
 		assert.ok(page(ORG).includes('>Organization · your role owner'));
 	});
+});
+
+// MCP `create_org` over its limit hands the person the form filled in (docs/spec-mcp-create-org-project.md).
+test('a link fills in New organization, and never with a name the form refuses', () => {
+	const read = (query: string) => newOrgLink(new URLSearchParams(query));
+	const link = (name: string) => `org.new=${Buffer.from(name).toString('base64url')}`;
+	assert.equal(link('Acme & Tools'), 'org.new=QWNtZSAmIFRvb2xz', 'the same as newOrgURL in mcp/internal/tools');
+	assert.deepEqual(read(`${link('Acme & Tools')}&org.handle=acme`), { name: 'Acme & Tools', handle: 'acme' });
+	assert.deepEqual(read(link('Acme Tools')), { name: 'Acme Tools', handle: 'acme-tools' });
+	assert.deepEqual(read(`${link('Acme')}&org.handle=A--b`), { name: 'Acme', handle: 'acme' });
+	for (const query of ['', 'org.handle=acme', 'org.new=*', 'org.new=_w', link(' '), link('a\nb'), link('x'.repeat(81))]) assert.equal(read(query), null, query);
+	// Signing in on the way keeps the whole name.
+	for (const name of ['Acme & Tools #1', '100% 组织?+/', '組'.repeat(80)]) {
+		const signin = signinLocation(new URL(`http://console.example/projects?org.handle=acme&${link(name)}`));
+		const next = safeNext(new URL(signin, 'http://console.example').searchParams.get('next'));
+		assert.deepEqual(newOrgLink(new URL(next, 'http://console.example').searchParams), { name, handle: 'acme' });
+	}
+	assert.equal(withoutNewOrgLink(new URL('http://console.example/projects?org.new=A&org.handle=a&projects.page=2')).href, 'http://console.example/projects?projects.page=2');
 });

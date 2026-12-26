@@ -232,8 +232,8 @@ func getRemovalRequest(ctx context.Context, api *apiclient.Client, raw json.RawM
 	var b strings.Builder
 	fmt.Fprintf(&b, "Removal request: %s. Hosts: %s.", body.State, removalList(items))
 	for _, it := range items {
-		if it["state"] == "refused" {
-			fmt.Fprintf(&b, " Not removed: %v.", it["message"])
+		if message, ok := it["message"].(string); ok && it["state"] == "refused" {
+			fmt.Fprintf(&b, " Not removed: %s.", clampField(message, 200))
 		}
 	}
 	switch body.State {

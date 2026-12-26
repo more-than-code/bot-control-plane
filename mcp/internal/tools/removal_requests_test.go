@@ -131,3 +131,14 @@ func TestGetRemovalRequest(t *testing.T) {
 		t.Fatal("a bad request_id reached the API")
 	}
 }
+
+func TestGetRemovalRequestWithoutMessage(t *testing.T) {
+	cs, _ := vrSession(t, nil, func(r *http.Request) (int, string) {
+		status, body := rrReply(r)
+		return status, strings.Replace(body, `"message":"deploybot-suse is online; remove it on its own page"`, `"message":null`, 1)
+	})
+	res, text, _ := callVR(t, cs, "get_removal_request", map[string]any{"request_id": srID})
+	if res.IsError || !strings.Contains(text, "deploybot-suse refused") || strings.Contains(text, "Not removed") {
+		t.Fatalf("text %s", text)
+	}
+}

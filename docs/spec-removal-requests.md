@@ -70,7 +70,7 @@ Item states:
 
 Request state: `pending`, `approved`, `declined`; `expired` is computed from `expires_at`. One Approve ends the request: every item gets a final state and the request becomes `approved`, even when some items were refused. There is no second try on the same link, because a refusal here means the host is not dead after all; the agent can ask again.
 
-Hosts are handled one by one, each in its own transaction: the host row is locked `FOR UPDATE`, then the database check, the revoke and `archived_at` happen in that transaction, so a database added at that moment cannot slip through. One refused host does not hold back the others. Approve and Decline hold one in-process run guard per request, as setup requests do, so two taps cannot run together.
+Hosts are handled one by one, each in its own transaction: the host row is locked `FOR UPDATE`, then the database check, the revoke and `archived_at` happen in that transaction, so a database whose insert came first is seen. (One whose insert waits for this lock is still added to the removed host, as with the host page's own Revoke.) One refused host does not hold back the others. Approve and Decline hold one in-process run guard per request, as setup requests do, so two taps cannot run together.
 
 ## API (v1.101)
 

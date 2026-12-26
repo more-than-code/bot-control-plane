@@ -97,9 +97,10 @@ describe('the three lines', () => {
 	});
 
 	test('each page says who it is for, who it affects and as what', () => {
-		const setup = { org_id: 'o1', org_name: 'Acme', project_name: 'Lab', host: { name: 'pi4' } };
+		const setup = { org_id: 'o1', org_name: 'Acme', projects: [{ name: 'Lab' }], host: { name: 'pi4' } };
 		assert.deepEqual(setupWho(me(), setup), { scope: 'organization', owner: 'Acme', affects: 'Everyone in Lab, on pi4.', role: 'Owner of Acme', account: 'ada@example.com' });
 		assert.equal(setupWho(me(), { ...setup, host: null }).affects, 'Everyone in Lab.');
+		assert.equal(setupWho(me(), { ...setup, projects: [{ name: 'A' }, { name: 'B' }] }).affects, 'Everyone in these 2 projects, on pi4.');
 		assert.equal(setupWho(me({ orgs: [] }), setup).role, 'Owner or admin of Acme');
 
 		assert.deepEqual(valueWho(me(), { ...inProject, set: 'app', entry: null }), {
@@ -132,7 +133,7 @@ describe('the three lines', () => {
 describe('the pages', () => {
 	const AT = '2026-12-24T18:00:00Z';
 	const project = { project_id: SHELL.projects[0]?.id, project_name: 'Lab', reason: '', expires_at: AT, state: 'pending' };
-	const setup = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', project_id: null, project_name: 'web', project_slug: 'web', host: null, reason: '', expires_at: AT, steps: [] };
+	const setup = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', projects: [{ project_id: null, name: 'web', slug: 'web' }], host: null, reason: '', expires_at: AT, steps: [] };
 	const copy = { state: 'pending', from: { project_id: 'p2', project_name: 'Forge', set: 'a' }, to: { project_id: SHELL.projects[0]?.id, project_name: 'Lab', set: 'b' }, org_name: 'Home Lab', reason: '', expires_at: AT, keys: [{ from: 'K', to: 'K', state: 'proposed', can_copy: true, why: null }] };
 	const host = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT, hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
 	const device = { client_name: 'Claude', user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT };

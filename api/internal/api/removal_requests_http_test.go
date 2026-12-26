@@ -201,6 +201,7 @@ func TestRemovalRequestConnectedHost(t *testing.T) {
 	c.ask(t, c.agentTok, revoked)
 	c.at = c.w.now.Add(hostSettle)
 	path := c.ask(t, c.agentTok, h)
+	online := c.ask(t, c.agentTok, c.sc.host)
 	// A ping counts for as long.
 	c.at = c.w.now.Add(time.Hour)
 	if err := c.w.mem.TouchHost(context.Background(), h.ID, c.at.Add(time.Second-hostSettle), "", "", ""); err != nil {
@@ -215,6 +216,14 @@ func TestRemovalRequestConnectedHost(t *testing.T) {
 	c.at = c.w.now.Add(30 * time.Second)
 	c.connect(t, allowPrograms(false))
 	refused(c.sc.host, "is online; remove it on its own page")
+	// It came online after the ask: Approve refuses it too.
+	got := objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, online+"/approve", tickBody(c.sc.host), http.StatusOK, "ok"))
+	if s := itemStates(t, got); s != "pi4=refused:online" {
+		t.Fatalf("approve %s", s)
+	}
+	if h := c.stored(t, c.sc.host.ID); h.RevokedAt != nil || h.ArchivedAt != nil {
+		t.Fatalf("an online host was removed %+v", h)
+	}
 }
 
 func removalPageNow(t *testing.T, c *removalCast, path string, i int) map[string]any {

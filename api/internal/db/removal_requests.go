@@ -162,8 +162,10 @@ WHERE d.host_id = ANY($1::uuid[]) AND `+liveDatabase, ids)
 }
 
 // RemoveHost locks the host's row before it looks for databases: a database
-// added at the same moment holds the row through its foreign key, so this
-// waits for it and then sees it.
+// whose insert came first holds the row through its foreign key, so this
+// waits for it and then sees it. When this holds the lock first, the insert
+// waits and then succeeds on the removed host: the database routes check
+// revoked_at before they write. The host's own revoke route has the same gap.
 func (d *DB) RemoveHost(ctx context.Context, hostID uuid.UUID, at time.Time) (bool, bool, error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
