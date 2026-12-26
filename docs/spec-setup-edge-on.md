@@ -1,6 +1,6 @@
 # A setup link can turn on a host's edge (api-v1 v1.111, no migration)
 
-Rev 1, 2026-12-26. **Not approved yet: waits for Joe.** Defect Drainer `DEF-20261226-approval-link-for-turning-on-a-host-s-ed-cffj` (requirement). Tier 3: an api-v1 change, an MCP tool's arguments and a user-visible flow. bot-control-plane only; bot-agent, the agent protocol and `runner.toml` do not change. Builds on `docs/spec-setup-requests.md` (v1.76), `docs/spec-mcp-create-org-project.md` (v1.100), `docs/spec-setup-several-hosts.md` (v1.105) and the approved page design `docs/spec-approval-effects.md`.
+Rev 1, 2026-12-26. **Approved by Joe, 2026-12-26 23:03Z ("Approve as written" on the decision card), so D1 to D5 stand as recommended.** The build is a separate thread. Defect Drainer `DEF-20261226-approval-link-for-turning-on-a-host-s-ed-cffj` (requirement). Tier 3: an api-v1 change, an MCP tool's arguments and a user-visible flow. bot-control-plane only; bot-agent, the agent protocol and `runner.toml` do not change. Builds on `docs/spec-setup-requests.md` (v1.76), `docs/spec-mcp-create-org-project.md` (v1.100), `docs/spec-setup-several-hosts.md` (v1.105) and the approved page design `docs/spec-approval-effects.md`.
 
 Direction from Joe, 2026-12-26, after one setup link gave 12 demo projects their access and web addresses and he was then sent a link to a switch on the host's page: "can you just give me the link approval instead of I navigate between tabs?" and "for now I turn on it, but next you will have that kind of approval link approval screen for me."
 
@@ -131,3 +131,5 @@ One default-model thread, one pull request (API, MCP, page), after the approval 
 - **D3. `edge_on` also asks for the policy line.** Recommended: yes, so an agent cannot ask for a step that can never run.
 - **D4. The link's result shows the edge's state** (on and serving, waiting, or failed with the reason) to the agent that asked. Recommended: yes.
 - **D5. Level Medium**, touching Host files and Programs, with the list of addresses that go live. Recommended: as written.
+
+Decided (Joe, 2026-12-26 23:03Z): "Approve as written". D1 to D5 as recommended, with one tap also when the link adds the policy line.
