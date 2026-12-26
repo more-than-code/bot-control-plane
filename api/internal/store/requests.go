@@ -89,10 +89,10 @@ const (
 // connect request, the host name ("" when none) for a setup request,
 // "<source project name>.<source set>" for a copy request, the database
 // name for a database request and the host names, joined with ", ", for a
-// removal request.
+// removal request and the number of machines for a host approval request.
 // ProjectID is uuid.Nil for a setup request whose project is not created
-// yet; ProjectName is then the name it will get. A removal request has no
-// project: ProjectID is uuid.Nil and ProjectName the organization's name.
+// yet; ProjectName is then the name it will get. A removal or host
+// approval request has no project: ProjectID is uuid.Nil and ProjectName the organization's name.
 type OpenRequest struct {
 	Type        string
 	Hash        []byte
