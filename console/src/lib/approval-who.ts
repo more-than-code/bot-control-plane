@@ -71,6 +71,17 @@ export function setupWho(me: Me, request: { org_id: string; org_name: string; pr
 	};
 }
 
+/** The hosts an agent asked to remove (api-v1 v1.101). */
+export function removalWho(me: Me, request: { org_id: string; org_name: string }): Who {
+	return {
+		scope: 'organization',
+		owner: request.org_name,
+		affects: t('who_removal'),
+		role: orgRole(me, request.org_id, request.org_name) ?? t('who_role_either', { name: request.org_name }),
+		account: accountName(me.user)
+	};
+}
+
 export function valueWho(me: Me, request: { project_id: string; project_name: string; set: string; entry: string | null }): Who {
 	const project = request.project_name;
 	return forProject(me, request, request.entry ? t('who_value_entry', { entry: request.entry, project }) : t('who_value_set', { project, set: request.set }));
