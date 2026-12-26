@@ -118,7 +118,7 @@ func (s *server) sql(t *testing.T, user, db, sql string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(context.Background())
+	defer s.leave(t, conn)
 	if _, err := conn.Exec(t.Context(), sql); err != nil {
 		t.Fatalf("%v in %.200s", err, sql)
 	}
@@ -306,21 +306,10 @@ func TestRestoreChangesNothingWhenItFails(t *testing.T) {
 		names  string
 	}{
 		{name: "someone is connected", want: ReasonInUse, names: "clinic", during: func(w *world, db string) {
-			conn, err := pgx.Connect(t.Context(), s.url("clinic", db))
-			if err != nil {
-				t.Fatal(err)
-			}
-			w.t.Cleanup(func() { conn.Close(context.Background()) })
+			s.hold(t, "clinic", db)
 		}},
 		{name: "someone connects during the safety backup", want: ReasonInUse, names: "clinic", during: func(w *world, db string) {
-			w.onStep("verify", func() {
-				conn, err := pgx.Connect(t.Context(), s.url("clinic", db))
-				if err != nil {
-					t.Error(err)
-					return
-				}
-				w.t.Cleanup(func() { conn.Close(context.Background()) })
-			})
+			w.onStep("verify", func() { s.hold(t, "clinic", db) })
 		}},
 		{name: "a function is added meanwhile", want: ReasonChanged, during: func(w *world, db string) {
 			w.onStep("verify", func() {
