@@ -545,6 +545,22 @@ func TestConsoleCSRFRemovalRequest(t *testing.T) {
 	}
 }
 
+// So do a host approval request's (api-v1 v1.104).
+func TestConsoleCSRFHostApproval(t *testing.T) {
+	k := newConsoleKit(t, true)
+	k.srv.EnrollApproval = true
+	_, tok := k.session(store.KindConsole)
+	for _, action := range []string{"approve", "decline"} {
+		target := "/v1/host-approval-requests/" + strings.Repeat("A", 43) + "/" + action
+		if rec := k.do("POST", target, `{"codes":["BCDF-GHJK"]}`, withHeader("Origin", testConsoleOrigin), withCookie(sessionCookie, tok)); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s without the header: %d %s", action, rec.Code, rec.Body.String())
+		}
+		if rec := k.do("POST", target, `{"codes":["BCDF-GHJK"]}`, csrfOK(), withCookie(sessionCookie, tok)); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s with the header: %d %s", action, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 // A copy request's Approve and Decline are cookie writes under the CSRF rule
 // (api-v1 v1.90 rule 7).
 func TestConsoleCSRFCopyRequest(t *testing.T) {
