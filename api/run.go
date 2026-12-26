@@ -376,6 +376,9 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			if err := authn.PurgeOAuthClients(ctx); err != nil {
 				slog.Error("oauth client purge failed")
 			}
+			if err := pool.DeleteOldHostApprovals(ctx, now().Add(-24*time.Hour)); err != nil {
+				slog.Error("host approval request purge failed")
+			}
 			if err := pool.DeleteOldEnrollRequests(ctx, now().Add(-24*time.Hour)); err != nil {
 				slog.Error("enrol request purge failed")
 			}

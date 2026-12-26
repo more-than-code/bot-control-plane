@@ -2,6 +2,7 @@
 
 ## Unreleased
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
+- Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 - On the sign-in and sign-up pages, Google now comes first, then GitHub, then email, and the GitHub button has its logo. The page Sign-in methods has the same order, with an icon on each row.
 
 ## v0.2.63 — 2026-12-27
