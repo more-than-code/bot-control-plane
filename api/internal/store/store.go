@@ -544,6 +544,7 @@ type Store interface {
 	NotificationStore
 	ProblemStore
 	ProblemEmailStore
+	LanguageStore
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore

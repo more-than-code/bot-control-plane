@@ -26,6 +26,8 @@ export type ShellData = {
 	mcpUrl?: string | null;
 	/** The switch for emails about host problems (api-v1 v1.95). */
 	problemEmails?: ProblemEmails | null;
+	/** The language of the emails to this person (api-v1 v1.106); null while none is saved. */
+	language?: string | null;
 	/** This account owns the server, so its account menu has Users and Server settings (api-v1 v1.98, v1.102). */
 	owner?: boolean;
 };
@@ -74,5 +76,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		via: project.via
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, owner: me.owner };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner };
 };

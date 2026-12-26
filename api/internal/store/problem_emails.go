@@ -18,6 +18,8 @@ type ProblemRecipient struct {
 	OrgID  uuid.UUID
 	UserID uuid.UUID
 	Email  string
+	// Language is the person's saved one, "" when none is.
+	Language string
 }
 
 // ProblemEmail is the newest problem on (Kind, Subject) that an email to

@@ -96,7 +96,7 @@ func (s *Service) RemoveIdentity(ctx context.Context, userID uuid.UUID, provider
 		return false, err
 	}
 	s.record(ctx, userID, audit.ActionAccountIdentityRemoved, map[string]any{"provider": provider, "label": label})
-	s.notify(ctx, noticeTo, noticeRemoved, provider)
+	s.notify(ctx, userID, noticeTo, noticeRemoved, provider)
 	return true, nil
 }
 
@@ -111,18 +111,23 @@ func (s *Service) identityAdded(ctx context.Context, userID uuid.UUID, id kit.Id
 		"provider": id.Provider, "label": label, "how": how, "notice": noticeTo != "",
 	})
 	if noticeTo != "" {
-		s.notify(ctx, noticeTo, noticeAdded, id.Provider)
+		s.notify(ctx, userID, noticeTo, noticeAdded, id.Provider)
 	}
 }
 
 // notify mails the account's owner about a change to the ways in, when the
-// server sends email.
-func (s *Service) notify(ctx context.Context, to string, n notice, provider string) {
+// server sends email, in the account's language.
+func (s *Service) notify(ctx context.Context, userID uuid.UUID, to string, n notice, provider string) {
 	if s.mail == nil {
 		return
 	}
-	s.send(ctx, func(context.Context) (*mail.Message, error) {
-		msg := noticeMessage(s.mail.Origin, to, n, provider)
+	s.send(ctx, func(ctx context.Context) (*mail.Message, error) {
+		language, err := s.st.UserLanguage(ctx, userID)
+		if err != nil {
+			// The warning matters more than its language: English.
+			s.log.Error("account mail language not read")
+		}
+		msg := noticeMessage(s.mail.Origin, language, to, n, provider)
 		return &msg, nil
 	})
 }

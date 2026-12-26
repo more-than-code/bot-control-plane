@@ -70,6 +70,11 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	language, err := s.Store.UserLanguage(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	isOwner, err := s.serverOwner().Is(r.Context(), p.User.ID.String())
 	if err != nil {
 		s.fail(w, err)
@@ -96,6 +101,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"mcp_url": s.MCPURL,
 		// The switch for emails about host problems (api-v1 v1.95).
 		"problem_emails": problemEmailsView{Available: s.problemEmailsAvailable(), On: emailsOn},
+		// The language of the emails to this person (api-v1 v1.106).
+		"language": languageView(language),
 	}
 	if isOwner {
 		// Only for the account that owns this server (api-v1 v1.98).
