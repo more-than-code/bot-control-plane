@@ -67,7 +67,7 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if len(user.Passkeys) == 0 {
-		writeCode(w, "conflict", "add a passkey first")
+		writeCode(w, "conflict", msgPasskeyFirst)
 		return
 	}
 	opts, err := svc.BeginSettings(p.Session.ID, user)

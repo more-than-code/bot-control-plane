@@ -108,13 +108,23 @@ func (m *Mem) RequestPasskeyRemoval(_ context.Context, userID uuid.UUID, at time
 		return store.PasskeyRemoval{}, false, store.ErrNotFound
 	}
 	if r, ok := m.passkeyRemovals[userID]; ok {
-		return r, false, nil
+		return m.heldRemovalLocked(r), false, nil
 	}
 	// Postgres keeps microseconds; so does the memstore, for parity.
 	at = at.Truncate(time.Microsecond)
 	r := store.PasskeyRemoval{UserID: userID, RequestedAt: at, EffectiveAt: at.Add(store.PasskeyRemovalHold)}
+	r = m.heldRemovalLocked(r)
 	m.passkeyRemovals[userID] = r
 	return r, true, nil
+}
+
+// heldRemovalLocked is r with the wait of a person who can change a
+// protected project, judged now.
+func (m *Mem) heldRemovalLocked(r store.PasskeyRemoval) store.PasskeyRemoval {
+	if until := r.RequestedAt.Add(store.ProtectedRemovalHold); until.After(r.EffectiveAt) && len(m.changeableProtectedLocked(r.UserID)) > 0 {
+		r.EffectiveAt = until
+	}
+	return r
 }
 
 func (m *Mem) GetPasskeyRemoval(_ context.Context, userID uuid.UUID) (store.PasskeyRemoval, error) {
@@ -124,7 +134,7 @@ func (m *Mem) GetPasskeyRemoval(_ context.Context, userID uuid.UUID) (store.Pass
 	if !ok {
 		return store.PasskeyRemoval{}, store.ErrNotFound
 	}
-	return r, nil
+	return m.heldRemovalLocked(r), nil
 }
 
 func (m *Mem) CancelPasskeyRemoval(_ context.Context, userID uuid.UUID) error {
@@ -145,7 +155,7 @@ func (m *Mem) ApplyPasskeyRemovals(_ context.Context, at time.Time, userID *uuid
 		if userID != nil && id != *userID {
 			continue
 		}
-		if !r.EffectiveAt.After(at) {
+		if !m.heldRemovalLocked(r).EffectiveAt.After(at) {
 			due = append(due, id)
 		}
 	}

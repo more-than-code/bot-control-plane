@@ -72,6 +72,10 @@ func (s *Server) catalogAct(w http.ResponseWriter, r *http.Request, p principal,
 	if !actionInputOK(w, action, key, lines, entry.Kind) {
 		return
 	}
+	// Logs and status are reads.
+	if (action == "run" || action == "stop" || action == "restart") && !s.projectChangeAllowed(w, r, p, programAuditAction(entry.Kind, action), projectID) {
+		return
+	}
 	host, ok := s.programHost(w, r, p, projectID, hostID, entry, action, entry.Kind == "image")
 	if !ok {
 		return
@@ -212,6 +216,9 @@ func (s *Server) handleConfirmation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.programDeny(w, r, p, c.ProjectID, c.HostID, entry.Name, c.Action, "forbidden", "forbidden")
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, programAuditAction(entry.Kind, c.Action), c.ProjectID) {
 		return
 	}
 	if entry.Kind == "image" {

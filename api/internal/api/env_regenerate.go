@@ -46,6 +46,9 @@ func (s *Server) handleEnvKeyRegenerate(w http.ResponseWriter, r *http.Request) 
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeyRegenerate, id) {
+		return
+	}
 	if !requireConsole(w, p) {
 		return
 	}
@@ -69,6 +72,9 @@ func (s *Server) handlePrivateKeyRegenerate(w http.ResponseWriter, r *http.Reque
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.writeAuth(w, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeyRegenerate, id) {
 		return
 	}
 	if !requireConsole(w, p) {

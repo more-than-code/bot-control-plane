@@ -62,11 +62,14 @@ type PasskeyStore interface {
 	TouchPasskey(ctx context.Context, id uuid.UUID, signCount int64, backedUp bool, at time.Time) error
 
 	// RequestPasskeyRemoval starts the removal of all the user's passkeys,
-	// effective PasskeyRemovalHold after at. A pending removal is returned
+	// effective PasskeyRemovalHold after at, or ProtectedRemovalHold for a
+	// person who can change a protected project. A pending removal is returned
 	// as it is: a second call does not move the time. created is true only
 	// when this call made the request (the caller audits on it).
 	RequestPasskeyRemoval(ctx context.Context, userID uuid.UUID, at time.Time) (rm PasskeyRemoval, created bool, err error)
-	// GetPasskeyRemoval is the user's pending removal, or ErrNotFound.
+	// GetPasskeyRemoval is the user's pending removal, or ErrNotFound. Its
+	// EffectiveAt is ProtectedRemovalHold after the request once they can
+	// change a protected project, also when that came after the request.
 	GetPasskeyRemoval(ctx context.Context, userID uuid.UUID) (PasskeyRemoval, error)
 	// CancelPasskeyRemoval deletes the user's pending removal; none is ErrNotFound.
 	CancelPasskeyRemoval(ctx context.Context, userID uuid.UUID) error

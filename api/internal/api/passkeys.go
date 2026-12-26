@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey"
@@ -212,10 +213,10 @@ func (s *Server) passkeyEvents(ctx context.Context, userID uuid.UUID) ([]passkey
 	return out, nil
 }
 
-// canAdd is what adding a passkey needs now (D9, fallback mode): nothing
-// for the first one, else a current check.
-func canAdd(keys []store.Passkey, checked bool) string {
-	if len(keys) == 0 || checked {
+// canAdd is what adding a passkey needs: nothing for the first one, else the
+// prompt for that step (api-v1 v1.103; a current check no longer counts).
+func canAdd(keys []store.Passkey) string {
+	if len(keys) == 0 {
 		return "now"
 	}
 	return "check"
@@ -261,7 +262,7 @@ func (s *Server) handlePasskeyList(w http.ResponseWriter, r *http.Request) {
 		"passkeys":      views,
 		"events":        events,
 		"checked_until": checked,
-		"can_add":       canAdd(keys, !until.IsZero()),
+		"can_add":       canAdd(keys),
 		"removal":       removal,
 	})
 }
@@ -304,6 +305,8 @@ func (s *Server) handlePasskeyRegisterBegin(w http.ResponseWriter, r *http.Reque
 	}
 	var body struct {
 		Name string `json:"name"`
+		// Credential answers the add_passkey prompt: for a further passkey.
+		Credential json.RawMessage `json:"credential"`
 	}
 	if r.ContentLength != 0 && !decodeJSON(w, r, &body) {
 		return
@@ -325,11 +328,14 @@ func (s *Server) handlePasskeyRegisterBegin(w http.ResponseWriter, r *http.Reque
 		writeCode(w, "conflict", "you have 10 passkeys; remove one first")
 		return
 	}
-	if canAdd(keys, !svc.CheckedUntil(p.Session.ID, p.User.ID).IsZero()) != "now" {
-		writeCode(w, "step_up_required", "confirm with a passkey you already have to add another")
-		return
+	proved := false
+	if canAdd(keys) != "now" {
+		if !s.finishPrompt(w, r, p, purposePasskeyAdd, body.Credential, msgAddStepUp) {
+			return
+		}
+		proved = true
 	}
-	opts, err := svc.BeginRegistration(p.Session.ID, passkeyUser(p.User, keys), name)
+	opts, err := svc.BeginRegistration(p.Session.ID, passkeyUser(p.User, keys), name, proved)
 	if err != nil {
 		s.passkeyBeginErr(w, err)
 		return
@@ -371,7 +377,7 @@ func failReason(err error) string {
 
 // handlePasskeyRegisterFinish is POST /v1/me/passkeys/register/finish (item 3).
 // The add rule is checked again: a passkey added meanwhile from another
-// session makes this one need a check too.
+// session makes this one need the prompt too.
 func (s *Server) handlePasskeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	p, svc, ok := s.passkeyCaller(w, r)
 	if !ok {
@@ -390,12 +396,11 @@ func (s *Server) handlePasskeyRegisterFinish(w http.ResponseWriter, r *http.Requ
 		s.fail(w, err)
 		return
 	}
-	if canAdd(keys, !svc.CheckedUntil(p.Session.ID, p.User.ID).IsZero()) != "now" {
-		svc.Forget(p.Session.ID)
-		writeCode(w, "step_up_required", "confirm with a passkey you already have to add another")
+	pk, err := svc.FinishRegistration(p.Session.ID, passkeyUser(p.User, keys), raw)
+	if errors.Is(err, passkey.ErrNotProved) {
+		writeCode(w, "step_up_required", msgAddStepUp)
 		return
 	}
-	pk, err := svc.FinishRegistration(p.Session.ID, passkeyUser(p.User, keys), raw)
 	if err != nil {
 		writeCode(w, "forbidden", "the passkey could not be added")
 		return
@@ -415,13 +420,18 @@ func (s *Server) handlePasskeyRegisterFinish(w http.ResponseWriter, r *http.Requ
 		Action: audit.ActionPasskeyAdd,
 		Detail: map[string]any{"passkey": saved.ID.String(), "name": saved.Name},
 	})
+	s.passkeyAdded(context.WithoutCancel(r.Context()), p, len(keys) == 0)
 	writeOK(w, http.StatusCreated, map[string]any{"id": saved.ID, "name": saved.Name, "created_at": saved.CreatedAt.UTC()})
 }
 
-// handlePasskeyDelete is DELETE /v1/me/passkeys/{id} (item 4): a current
-// check is needed (fallback mode: without one, use the 24-hour removal).
+// msgAddStepUp refuses a further passkey without its prompt.
+const msgAddStepUp = "confirm with a passkey you already have to add another"
+
+// handlePasskeyDelete is DELETE /v1/me/passkeys/{id} (item 4): the prompt for
+// removing this passkey is needed (api-v1 v1.103; fallback mode: without a
+// passkey, use the held removal).
 func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
-	p, svc, ok := s.passkeyCaller(w, r)
+	p, _, ok := s.passkeyCaller(w, r)
 	if !ok {
 		return
 	}
@@ -433,12 +443,17 @@ func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var body struct {
+		Credential json.RawMessage `json:"credential"`
+	}
+	if !decodeOptionalJSON(w, r, &body) {
+		return
+	}
 	if _, err := s.applyPasskeyRemovals(r.Context(), &p.User.ID); err != nil {
 		s.fail(w, err)
 		return
 	}
-	if svc.CheckedUntil(p.Session.ID, p.User.ID).IsZero() {
-		writeCode(w, "step_up_required", "confirm with your passkey to remove one")
+	if !s.finishPrompt(w, r, p, purposePasskeyDrop+id.String(), body.Credential, "confirm with your passkey to remove one") {
 		return
 	}
 	pk, err := s.Store.DeletePasskey(r.Context(), p.User.ID, id)
@@ -451,6 +466,7 @@ func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 		Action: audit.ActionPasskeyRemove,
 		Detail: map[string]any{"passkey": pk.ID.String(), "name": pk.Name},
 	})
+	s.mailAccount(ctx, p.User, account.ProtectionMail{Kind: account.MailPasskeyRemoved})
 	// A pending removal of all passkeys ends with the last one, so it never
 	// removes a passkey added after it (review of PR 167, low 1).
 	if left, err := s.Store.ListPasskeys(ctx, p.User.ID); err == nil && len(left) == 0 {
@@ -462,7 +478,8 @@ func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // handlePasskeyRemovalRequest is POST /v1/me/passkeys/removal (item 4,
-// fallback mode): every passkey of the caller goes after 24 hours. A
+// fallback mode): every passkey of the caller goes after 24 hours, or after 7
+// days for someone who can change a protected project (api-v1 v1.103). A
 // second call does not move the time.
 func (s *Server) handlePasskeyRemovalRequest(w http.ResponseWriter, r *http.Request) {
 	p, _, ok := s.passkeyCaller(w, r)
@@ -493,6 +510,7 @@ func (s *Server) handlePasskeyRemovalRequest(w http.ResponseWriter, r *http.Requ
 			Action: audit.ActionPasskeyRemovalRequested,
 			Detail: map[string]any{"effective_at": rm.EffectiveAt.UTC().Format(time.RFC3339)},
 		})
+		s.passkeyRemovalAsked(context.WithoutCancel(r.Context()), p, rm.EffectiveAt)
 	}
 	writeOK(w, http.StatusAccepted, map[string]any{"requested_at": rm.RequestedAt.UTC(), "effective_at": rm.EffectiveAt.UTC()})
 }
@@ -539,7 +557,7 @@ func (s *Server) handlePasskeyCheckBegin(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if len(keys) == 0 {
-		writeCode(w, "conflict", "add a passkey first")
+		writeCode(w, "conflict", msgPasskeyFirst)
 		return
 	}
 	opts, err := svc.BeginCheck(p.Session.ID, passkeyUser(p.User, keys))
@@ -627,6 +645,7 @@ func (s *Server) handleSignOutAll(w http.ResponseWriter, r *http.Request) {
 		svc.Forget(ids...)
 		svc.Forget(p.Session.ID)
 	}
+	s.endUserUnlocks(context.WithoutCancel(r.Context()), p, "signout_all")
 	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{
 		Action: audit.ActionSessionSignOutAll,
 		Detail: map[string]any{"sessions": len(ids)},

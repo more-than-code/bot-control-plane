@@ -132,6 +132,9 @@ func (s *Server) handleEnvSetPut(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetReplace, id) {
+		return
+	}
 	if s.refuseDelegated(w, r, p, idPtr(id), nil, audit.ActionEnvSetReplace) || !requireConsole(w, p) {
 		return
 	}
@@ -257,6 +260,9 @@ func (s *Server) handleEnvSetDelete(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetDelete, id) {
+		return
+	}
 	name, ok := envSetName(w, r)
 	if !ok {
 		return
@@ -305,6 +311,9 @@ func (s *Server) handleEnvKeyPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.writeAuth(w, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeyPut, id) {
 		return
 	}
 	if s.refuseDelegated(w, r, p, idPtr(id), nil, audit.ActionEnvSetKeyPut) || !requireConsole(w, p) {
@@ -434,6 +443,9 @@ func (s *Server) handleEnvKeyReveal(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.writeAuth(w, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeyReveal, id) {
 		return
 	}
 	if !requireConsole(w, p) {
@@ -572,6 +584,9 @@ func (s *Server) handlePrivateKeyReveal(w http.ResponseWriter, r *http.Request) 
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeyReveal, id) {
+		return
+	}
 	if !requireConsole(w, p) {
 		return
 	}
@@ -594,6 +609,9 @@ func (s *Server) handleEnvKeyDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.writeAuth(w, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeyDelete, id) {
 		return
 	}
 	if s.refuseDelegated(w, r, p, idPtr(id), nil, audit.ActionEnvSetKeyDelete) || !requireConsole(w, p) {
@@ -628,6 +646,9 @@ func (s *Server) handleEnvKeysSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.writeAuth(w, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeySecret, id) {
 		return
 	}
 	if s.refuseDelegated(w, r, p, idPtr(id), nil, audit.ActionEnvSetKeySecret) || !requireConsole(w, p) {
@@ -756,6 +777,9 @@ func (s *Server) handleRegistryPut(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionRegistryPut, id) {
+		return
+	}
 	if !requireConsole(w, p) {
 		return
 	}
@@ -815,6 +839,9 @@ func (s *Server) handleRegistryDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.writeAuth(w, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionRegistryDelete, id) {
 		return
 	}
 	if !requireConsole(w, p) {

@@ -111,6 +111,8 @@ func summarizeProjects(payload json.RawMessage) string {
 			Role  string `json:"role"`
 			OrgID string `json:"org_id"`
 			Via   string `json:"via"`
+			// Protected is api-v1 v1.103.
+			Protected bool `json:"protected"`
 		} `json:"projects"`
 	}
 	if err := json.Unmarshal(payload, &body); err != nil {
@@ -129,6 +131,9 @@ func summarizeProjects(payload json.RawMessage) string {
 		line := summaryField(p.Name) + " (" + role + ")"
 		if name, ok := orgNames[p.OrgID]; ok && p.OrgID != "" {
 			line += " in " + summaryField(name)
+		}
+		if p.Protected {
+			line += ", protected"
 		}
 		parts = append(parts, line)
 	}

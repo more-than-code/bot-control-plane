@@ -1,0 +1,245 @@
+package account
+
+import (
+	"strings"
+	"time"
+
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/mail"
+)
+
+// ProtectionMailKind is what an email about protected projects or passkeys
+// says (api-v1 v1.103, docs/spec-protected-projects.md D10, D11 and D13).
+type ProtectionMailKind int
+
+const (
+	// To the owners of a protected project.
+	MailProtectionOn ProtectionMailKind = iota + 1
+	MailProtectionOff
+	MailProtectionOffHost
+	MailUnlocked
+	MailMemberPasskeyAdded
+	MailMemberPasskeyRemoval
+	// To the person whose passkeys they are.
+	MailPasskeyAdded
+	MailPasskeyRemoved
+	MailPasskeyRemoval
+)
+
+// ProtectionMail is one such email. The name an agent's connection gave
+// itself and its reason are never in it: anyone can register any name.
+type ProtectionMail struct {
+	Kind ProtectionMailKind
+	// Project is the project's name and Path the console page the link opens.
+	Project, Path string
+	// Person is the email address of the person it is about.
+	Person string
+	// At is when an unlock ends or a removal takes effect.
+	At time.Time
+}
+
+// oneLine keeps a name typed by a person on one line of a mail.
+func oneLine(v string) string { return strings.Join(strings.Fields(v), " ") }
+
+// protectionTexts hold {project}, {person} and {at} where those go.
+var protectionTexts = map[ProtectionMailKind]map[string]mailText{
+	MailProtectionOn: {
+		store.LanguageEnglish: {
+			subject: "{project} is now protected",
+			body:    "{person} turned on protection for the project {project}. Every change to it now needs a passkey.",
+			button:  "Open the project",
+			ignore:  "If you did not expect this, open the project, check who can change it, and sign out everywhere if it was your account.",
+		},
+		store.LanguageSimplified: {
+			subject: "{project} 已受保护",
+			body:    "{person} 为项目 {project} 开启了保护。现在，对它的每次更改都需要通行密钥。",
+			button:  "打开项目",
+			ignore:  "如果这不在你的预期之内，请打开项目，检查谁可以更改它；如果是你的账号所为，请在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "{project} 已受保護",
+			body:    "{person} 為專案 {project} 開啟了保護。現在，對它的每次變更都需要通行金鑰。",
+			button:  "打開專案",
+			ignore:  "如果這不在你的預期之內，請打開專案，檢查誰可以變更它；如果是你的帳號所為，請在所有裝置上登出。",
+		},
+	},
+	MailProtectionOff: {
+		store.LanguageEnglish: {
+			subject: "{project} is no longer protected",
+			body:    "{person} turned off protection for the project {project}. Changes to it no longer need a passkey.",
+			button:  "Open the project",
+			ignore:  "If you did not expect this, open the project, check who can change it, and sign out everywhere if it was your account.",
+		},
+		store.LanguageSimplified: {
+			subject: "{project} 不再受保护",
+			body:    "{person} 为项目 {project} 关闭了保护。对它的更改不再需要通行密钥。",
+			button:  "打开项目",
+			ignore:  "如果这不在你的预期之内，请打开项目，检查谁可以更改它；如果是你的账号所为，请在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "{project} 不再受保護",
+			body:    "{person} 為專案 {project} 關閉了保護。對它的變更不再需要通行金鑰。",
+			button:  "打開專案",
+			ignore:  "如果這不在你的預期之內，請打開專案，檢查誰可以變更它；如果是你的帳號所為，請在所有裝置上登出。",
+		},
+	},
+	MailProtectionOffHost: {
+		store.LanguageEnglish: {
+			subject: "{project} is no longer protected",
+			body:    "Protection for the project {project} was turned off with a command on the server itself. Changes to it no longer need a passkey.",
+			button:  "Open the project",
+			ignore:  "If nobody you know did this, someone else can reach the server: check who has access to it, then turn protection on again.",
+		},
+		store.LanguageSimplified: {
+			subject: "{project} 不再受保护",
+			body:    "有人在服务器上用命令关闭了项目 {project} 的保护。对它的更改不再需要通行密钥。",
+			button:  "打开项目",
+			ignore:  "如果这不是你认识的人所为，说明有其他人可以访问服务器：请检查谁有访问权限，然后重新开启保护。",
+		},
+		store.LanguageTraditional: {
+			subject: "{project} 不再受保護",
+			body:    "有人在伺服器上用指令關閉了專案 {project} 的保護。對它的變更不再需要通行金鑰。",
+			button:  "打開專案",
+			ignore:  "如果這不是你認識的人所為，表示有其他人可以存取伺服器：請檢查誰有存取權限，然後重新開啟保護。",
+		},
+	},
+	MailUnlocked: {
+		store.LanguageEnglish: {
+			subject: "{project} is unlocked for an agent",
+			body:    "{person} let an agent change the project {project} until {at}.",
+			button:  "Open the project",
+			ignore:  "If you did not expect this, open the project and choose Lock now.",
+		},
+		store.LanguageSimplified: {
+			subject: "{project} 已为 AI agent 解锁",
+			body:    "{person} 允许一个 AI agent 更改项目 {project}，截止 {at}。",
+			button:  "打开项目",
+			ignore:  "如果这不在你的预期之内，请打开项目并选择“立即锁定”。",
+		},
+		store.LanguageTraditional: {
+			subject: "{project} 已為 AI agent 解鎖",
+			body:    "{person} 允許一個 AI agent 變更專案 {project}，截止 {at}。",
+			button:  "打開專案",
+			ignore:  "如果這不在你的預期之內，請打開專案並選擇「立即鎖定」。",
+		},
+	},
+	MailMemberPasskeyAdded: {
+		store.LanguageEnglish: {
+			subject: "{person} added a first passkey",
+			body:    "{person} can change {project}, which is protected, and has just added a first passkey. They can now confirm changes to it.",
+			button:  "Open the project",
+			ignore:  "If you are not sure it was them, ask them, or remove them from the project.",
+		},
+		store.LanguageSimplified: {
+			subject: "{person} 添加了第一个通行密钥",
+			body:    "{person} 可以更改受保护的 {project}，并刚刚添加了第一个通行密钥，现在可以确认对它的更改。",
+			button:  "打开项目",
+			ignore:  "如果你不确定是否为本人操作，请向对方确认，或将其从项目中移除。",
+		},
+		store.LanguageTraditional: {
+			subject: "{person} 新增了第一個通行金鑰",
+			body:    "{person} 可以變更受保護的 {project}，並剛剛新增了第一個通行金鑰，現在可以確認對它的變更。",
+			button:  "打開專案",
+			ignore:  "如果你不確定是否為本人操作，請向對方確認，或將其從專案中移除。",
+		},
+	},
+	MailMemberPasskeyRemoval: {
+		store.LanguageEnglish: {
+			subject: "{person} asked to remove all their passkeys",
+			body:    "{person} can change {project}, which is protected, and asked to remove all their passkeys. This happens on {at}. After that, whoever is signed in as them can add a new one.",
+			button:  "Open the project",
+			ignore:  "Ask them if this was them. If it was not, they can cancel it in the console, or you can remove them from the project.",
+		},
+		store.LanguageSimplified: {
+			subject: "{person} 请求移除所有通行密钥",
+			body:    "{person} 可以更改受保护的 {project}，并请求移除其所有通行密钥，将于 {at} 生效。之后，以该账号登录的任何人都可以添加新的通行密钥。",
+			button:  "打开项目",
+			ignore:  "请向对方确认是否为本人操作。如果不是，对方可以在控制台中取消，你也可以将其从项目中移除。",
+		},
+		store.LanguageTraditional: {
+			subject: "{person} 請求移除所有通行金鑰",
+			body:    "{person} 可以變更受保護的 {project}，並請求移除其所有通行金鑰，將於 {at} 生效。之後，以該帳號登入的任何人都可以新增新的通行金鑰。",
+			button:  "打開專案",
+			ignore:  "請向對方確認是否為本人操作。如果不是，對方可以在主控台中取消，你也可以將其從專案中移除。",
+		},
+	},
+	MailPasskeyAdded: {
+		store.LanguageEnglish: {
+			subject: "A passkey was added to your Deploybot account",
+			body:    "A passkey was added to your Deploybot account.",
+			button:  "See your passkeys",
+			ignore:  "If this was you, there is nothing to do. If it was not, remove it on that page and sign out everywhere.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 账号添加了通行密钥",
+			body:    "你的 Deploybot 账号添加了一个通行密钥。",
+			button:  "查看通行密钥",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请在该页面移除它，并在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 帳號新增了通行金鑰",
+			body:    "你的 Deploybot 帳號新增了一個通行金鑰。",
+			button:  "檢視通行金鑰",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面移除它，並在所有裝置上登出。",
+		},
+	},
+	MailPasskeyRemoved: {
+		store.LanguageEnglish: {
+			subject: "A passkey was removed from your Deploybot account",
+			body:    "A passkey was removed from your Deploybot account.",
+			button:  "See your passkeys",
+			ignore:  "If this was you, there is nothing to do. If it was not, sign out everywhere on that page.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 账号移除了通行密钥",
+			body:    "你的 Deploybot 账号移除了一个通行密钥。",
+			button:  "查看通行密钥",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请在该页面选择在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 帳號移除了通行金鑰",
+			body:    "你的 Deploybot 帳號移除了一個通行金鑰。",
+			button:  "檢視通行金鑰",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面選擇在所有裝置上登出。",
+		},
+	},
+	MailPasskeyRemoval: {
+		store.LanguageEnglish: {
+			subject: "All your Deploybot passkeys will be removed",
+			body:    "Someone signed in to your Deploybot account asked to remove all your passkeys. This happens on {at}.",
+			button:  "See your passkeys",
+			ignore:  "If this was you, there is nothing to do. If it was not, cancel it on that page and sign out everywhere.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的所有 Deploybot 通行密钥将被移除",
+			body:    "有人登录你的 Deploybot 账号并请求移除你的所有通行密钥，将于 {at} 生效。",
+			button:  "查看通行密钥",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请在该页面取消，并在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的所有 Deploybot 通行金鑰將被移除",
+			body:    "有人登入你的 Deploybot 帳號並請求移除你的所有通行金鑰，將於 {at} 生效。",
+			button:  "檢視通行金鑰",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面取消，並在所有裝置上登出。",
+		},
+	},
+}
+
+// Message is the email to one person, in language.
+func (m ProtectionMail) Message(origin, language, to string) mail.Message {
+	language = store.EmailLanguage(language)
+	layout := "2006-01-02 15:04 UTC"
+	if language == store.LanguageEnglish {
+		layout = "2 Jan 2006 at 15:04 UTC"
+	}
+	path := m.Path
+	switch m.Kind {
+	case MailPasskeyAdded, MailPasskeyRemoved, MailPasskeyRemoval:
+		path = "/account/passkeys"
+	}
+	// One pass, so a name that holds a placeholder stays a name.
+	fill := strings.NewReplacer("{project}", oneLine(m.Project), "{person}", oneLine(m.Person), "{at}", m.At.UTC().Format(layout))
+	t := protectionTexts[m.Kind][language]
+	t.subject, t.body = fill.Replace(t.subject), fill.Replace(t.body)
+	return t.message(language, to, strings.TrimRight(origin, "/")+path)
+}
