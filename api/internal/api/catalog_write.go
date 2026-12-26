@@ -335,6 +335,9 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 		s.deny(w, r, p, idPtr(c.ProjectID), nil, nil, auditAction, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, auditAction, c.ProjectID) {
+		return
+	}
 	in := store.CatalogWrite{Name: c.EntryName, Actor: p.User.ID, At: now}
 	var clone cloneBuild
 	var cloneSource string

@@ -29,7 +29,7 @@ func newService(t *testing.T) (*Service, *clock) {
 // register adds a passkey through the service and returns it with an id.
 func register(t *testing.T, s *Service, sess uuid.UUID, u *User, a *passkeytest.Authenticator) store.Passkey {
 	t.Helper()
-	opts, err := s.BeginRegistration(sess, *u, "Phone")
+	opts, err := s.BeginRegistration(sess, *u, "Phone", len(u.Passkeys) > 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestCheckRefusals(t *testing.T) {
 		t.Fatalf("expired: %v", err)
 	}
 	// A registration ceremony does not finish a check.
-	reg, _ := s.BeginRegistration(sess, u, "x")
+	reg, _ := s.BeginRegistration(sess, u, "x", len(u.Passkeys) > 0)
 	if _, _, err := s.FinishCheck(sess, u, a.Assert(reg)); reason(err) != ReasonNoCeremony {
 		t.Fatalf("kind: %v", err)
 	}
@@ -194,13 +194,13 @@ func TestRegisterRefusals(t *testing.T) {
 	sess := uuid.New()
 	u := User{ID: uuid.New()}
 	a := passkeytest.New(origin)
-	opts, _ := s.BeginRegistration(sess, u, "x")
+	opts, _ := s.BeginRegistration(sess, u, "x", len(u.Passkeys) > 0)
 	a.UV = false
 	if _, err := s.FinishRegistration(sess, u, a.Register(opts)); reason(err) != ReasonInvalid {
 		t.Fatalf("no uv: %v", err)
 	}
 	a.UV = true
-	opts, _ = s.BeginRegistration(sess, u, "x")
+	opts, _ = s.BeginRegistration(sess, u, "x", len(u.Passkeys) > 0)
 	a.Origin = "https://evil.example.test"
 	if _, err := s.FinishRegistration(sess, u, a.Register(opts)); reason(err) != ReasonInvalid {
 		t.Fatalf("origin: %v", err)

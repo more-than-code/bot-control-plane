@@ -168,6 +168,9 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionCatalogCreate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionCatalogCreate, id) {
+		return
+	}
 	raw, ok := readLimited(w, r)
 	if !ok {
 		return
@@ -303,6 +306,9 @@ func (s *Server) handleCatalogPut(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionCatalogUpdate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionCatalogUpdate, id) {
+		return
+	}
 	name := r.PathValue("name")
 	if !catalog.ValidName(name) {
 		writeCode(w, "not_found", "not found")
@@ -379,6 +385,9 @@ func (s *Server) handleCatalogDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionCatalogDelete, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionCatalogDelete, id) {
 		return
 	}
 	name := r.PathValue("name")
@@ -467,6 +476,9 @@ func (s *Server) handleCatalogPermPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionCatalogPermissions, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionCatalogPermissions, id) {
 		return
 	}
 	if s.refuseDelegated(w, r, p, idPtr(id), nil, audit.ActionCatalogPermissions) {
@@ -691,7 +703,7 @@ func (s *Server) writeField(w http.ResponseWriter, err error) {
 func (s *Server) writeAuth(w http.ResponseWriter, err error) {
 	var denied *authz.Denied
 	if errors.As(err, &denied) {
-		writeCode(w, denied.Code, phrase(denied.Code))
+		writeCode(w, denied.Code, denied.Msg)
 		return
 	}
 	s.fail(w, err)

@@ -5,6 +5,10 @@
 //	deploybot-server mcp
 //	deploybot-server demo
 //	deploybot-server health <url>
+//	deploybot-server unprotect <organization-name>/<project-slug>
+//
+// unprotect turns off one project's protection for an owner who lost every
+// passkey (docs/spec-protected-projects.md, "Ways back in").
 //
 // Called as bot-api-server or bot-mcp-server (for example through a
 // symlink), it runs that server with all its arguments.
@@ -26,6 +30,7 @@ const usage = `usage: deploybot-server api [--migrate]
        deploybot-server mcp
        deploybot-server demo
        deploybot-server health http://127.0.0.1:<port>/<path>
+       deploybot-server unprotect <organization-name>/<project-slug>
 `
 
 func main() {
@@ -39,6 +44,8 @@ func main() {
 		code = demo.Run(context.Background(), args)
 	case "health":
 		code = health(args, os.Stderr)
+	case "unprotect":
+		code = api.Unprotect(context.Background(), args)
 	}
 	os.Exit(code)
 }
@@ -59,7 +66,7 @@ func dispatch(argv []string, stderr io.Writer) (mode string, args []string, code
 		return "", nil, 2
 	}
 	switch argv[1] {
-	case "api", "mcp", "demo", "health":
+	case "api", "mcp", "demo", "health", "unprotect":
 		return argv[1], argv[2:], 0
 	case "-h", "--help":
 		fmt.Fprint(stderr, usage)

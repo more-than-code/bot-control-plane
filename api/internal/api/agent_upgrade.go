@@ -102,6 +102,9 @@ func (s *Server) handleAgentUpgrade(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.gateHost(w, r, p, host, authz.CapHostAdmin, nil, nil, audit.ActionHostAgentUpgrade); !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostAgentUpgrade) {
+		return
+	}
 	var body struct {
 		Version *string `json:"version"`
 	}

@@ -71,6 +71,9 @@ func (s *Server) handleFilePut(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionFilePut, id) {
+		return
+	}
 	name, ok := fileName(w, r)
 	if !ok {
 		return
@@ -144,6 +147,9 @@ func (s *Server) fileWrite(projectID uuid.UUID, name, content string, secret boo
 func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 	p, id, ok := s.fileProject(w, r)
 	if !ok {
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionFileDelete, id) {
 		return
 	}
 	name, ok := fileName(w, r)

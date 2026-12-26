@@ -49,7 +49,7 @@ func message(origin string, m kit.Mail) mail.Message {
 func (t mailText) message(to, link string) mail.Message {
 	href := html.EscapeString(link)
 	part := func(lang, body, button, ignore string) string {
-		return `<div lang="` + lang + `"><p>` + body + `</p><p><a href="` + href + `">` + button + `</a></p><p>` + ignore + `</p></div>`
+		return `<div lang="` + lang + `"><p>` + html.EscapeString(body) + `</p><p><a href="` + href + `">` + button + `</a></p><p>` + html.EscapeString(ignore) + `</p></div>`
 	}
 	return mail.Message{
 		To:      to,
