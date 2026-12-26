@@ -35,6 +35,7 @@ const maxErrorBytes = 1024
 func Register(server *mcp.Server, api *apiclient.Client) {
 	registerListOrgs(server, api)
 	registerListProjects(server, api)
+	registerCreateOrgProject(server, api)
 	registerListHosts(server, api)
 	registerListProblems(server, api)
 	registerListServices(server, api)

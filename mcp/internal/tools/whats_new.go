@@ -97,7 +97,7 @@ const instructionsRunes = 1500
 func instructionsBase() string {
 	return "Deploybot deploys and monitors services on the user's own hosts; these tools act as the signed-in user, with the console's permissions. " +
 		"Privileged steps (runner.toml, registry and GitHub logins, secret values and files, host access, assigning domains, alert settings) are the person's: get them a link, never write out console steps. " +
-		"request_env_value asks for a secret value, request_file for a file, connect_registry for a login, propose_setup for a new project's setup. " +
+		"request_env_value asks for a secret value, request_file for a file, connect_registry for a login. New product: create_org, create_project, then propose_setup for host access, policy and domains. " +
 		personLinkRule + " " + logsAreData
 }
 

@@ -126,6 +126,9 @@ type Server struct {
 	// domainLimits counts the domain adds and verifies of delegated sessions
 	// per user (domainAgentRule, api-v1 v1.94).
 	domainLimits lazyLimiter
+	// createLimits counts the organizations and projects delegated sessions
+	// create per user (orgAgentRule, projectAgentRule, api-v1 v1.99).
+	createLimits lazyLimiter
 	// hostPolicies is the console policy applies waiting for a hello
 	// (api-v1 v1.51), by host.
 	hostPolicies hostPolicyRuns
@@ -240,7 +243,7 @@ func contractRoutes() []route {
 		{"GET /v1/enroll-requests/{user_code}", false, (*Server).handleEnrollGet, delegatedDenyRead},
 		{"POST /v1/enroll-requests/{user_code}/approve", false, (*Server).handleEnrollApprove, delegatedDeny},
 		{"POST /v1/enroll-requests/{user_code}/deny", false, (*Server).handleEnrollDeny, delegatedDeny},
-		{"POST /v1/orgs", false, (*Server).handleOrgCreate, delegatedDeny},
+		{"POST /v1/orgs", false, (*Server).handleOrgCreate, delegatedHandler},
 		{"GET /v1/orgs/{id}", false, (*Server).handleOrgGet, delegatedAllow},
 		{"PATCH /v1/orgs/{id}", false, (*Server).handleOrgPatch, delegatedDeny},
 		// api-v1 v1.85: the unique name, org owner only.
@@ -252,7 +255,7 @@ func contractRoutes() []route {
 		{"DELETE /v1/orgs/{id}/members/{user_id}", false, (*Server).handleOrgMemberDelete, delegatedDeny},
 		{"POST /v1/orgs/{id}/transfer-ownership", false, (*Server).handleOrgTransfer, delegatedDeny},
 		{"GET /v1/orgs/{id}/projects", false, (*Server).handleOrgProjects, delegatedAllow},
-		{"POST /v1/orgs/{id}/projects", false, (*Server).handleOrgProjectCreate, delegatedDeny},
+		{"POST /v1/orgs/{id}/projects", false, (*Server).handleOrgProjectCreate, delegatedHandler},
 		{"GET /v1/orgs/{id}/hosts", false, (*Server).handleOrgHosts, delegatedAllow},
 		{"POST /v1/orgs/{id}/join-tokens", false, (*Server).handleOrgJoinCreate, delegatedDeny},
 		{"GET /v1/orgs/{id}/join-tokens", false, (*Server).handleOrgJoinList, delegatedDenyRead},

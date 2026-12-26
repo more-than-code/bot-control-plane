@@ -35,19 +35,19 @@ What stays the person's, in the console only: renaming or deleting an organizati
 | POST | `/v1/orgs` | `delegatedDeny` | `delegatedHandler`: a delegated session may create an organization, within the limit below |
 | POST | `/v1/orgs/{id}/projects` | `delegatedDeny` | `delegatedHandler`: a delegated session may create a project, when the person is owner or admin of the organization, within the limit below |
 
-Bodies, answers, validation and refusals do not change: `{"name","handle"?}` for an organization (the unique name goes through the same `handle` check and its own limit, v1.85), `{"name"}` for a project (reserved slug and a slug the organization already has are refused as today). The person becomes the organization's owner, or the project's owner, exactly as when they press the button in the console.
+Bodies, answers, validation and refusals do not change: `{"name","handle"?}` for an organization (the unique name goes through the same `handle` check and its own limit, v1.85), `{"name"}` for a project (a reserved slug is refused and a slug the organization already has gets a number, `demo-s01-2`, as today; rev 1 said it was refused). The person becomes the organization's owner, or the project's owner, exactly as when they press the button in the console.
 
 New for a delegated session only (a console session is not limited, as today):
 
 - **Limits per person**, counted by the kit's `ratelimit` like `domainAgentRule`: 5 organizations in 24 hours, 30 projects in an hour. Over the limit the answer is `rate_limited` with `Retry-After`.
-- **Audit**: `org.create` and `project.create` rows carry `"via": "delegated"` (`viaKind`), so the organization's audit list shows that an agent made it.
+- **Audit**: `org.create` and `project.create` rows carry `via` `mcp` (`viaKind`, as every delegated write does; corrected in the Part 1 build, rev 1 said `delegated`), so the organization's audit list shows that an agent made it.
 
 `POST /v1/projects` (the older route that picks the person's only organization) stays `delegatedDeny`; the tool always names the organization.
 
 ### MCP
 
 - **`create_org`** `{name, handle?}` → `POST /v1/orgs`. Result: the organization's id, name and unique name, and `console_url`, its page. Before creating, the tool reads the person's organizations (`/v1/me`): when they already own one with the same unique name, or with the same name when no unique name is given, it returns that one with `already: true`, so a retry does not make a second one. Description: creates an empty organization owned by the signed-in person; ask the person for the name; hosts, members and deleting are the person's in the console.
-- **`create_project`** `{org_id, name}` → `POST /v1/orgs/{id}/projects`. Result: the project's id, name, slug, `org_id`. On `conflict` it reads the organization's projects and returns the one with that slug with `already: true`. Description: creates an empty project; needs organization owner or admin; next step `propose_setup` for host access, the host's allowlist and a domain.
+- **`create_project`** `{org_id, name}` → `POST /v1/orgs/{id}/projects`. Result: the project's id, name, slug, `org_id`. It reads the organization's projects first and returns the one with that slug with `already: true`, because the API would number the slug of a repeat instead of refusing it (corrected in the Part 1 build; rev 1 said "on `conflict`"). Description: creates an empty project; needs organization owner or admin; next step `propose_setup` for host access, the host's allowlist and a domain.
 - Both are marked `destructiveHint` (`mutatingAnnotations`), like the other tools that change data. Neither uses a plan and `confirm`: there is nothing to review that the call itself does not say.
 - `propose_setup` keeps `project_name` (create inside the request); its description names `create_project` as the direct way.
 - Server instructions gain one sentence: "To start a new product, call create_org, create_project for each project, then propose_setup once for host access, host policy and domains."

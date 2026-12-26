@@ -5,12 +5,14 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/handle"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
 // Org route levels (api-v1 v1.24 item 3).
@@ -54,6 +56,27 @@ func (s *Server) orgGate(w http.ResponseWriter, r *http.Request, p principal, ne
 	return orgID, role, true
 }
 
+// orgAgentRule and projectAgentRule limit what delegated sessions create per
+// user (api-v1 v1.99, docs/spec-mcp-create-org-project.md).
+var (
+	orgAgentRule     = ratelimit.Rule{Kind: "org-agent", Window: 24 * time.Hour, Limit: 5}
+	projectAgentRule = ratelimit.Rule{Kind: "project-agent", Window: time.Hour, Limit: 30}
+)
+
+// agentCreateAllowed takes one of a delegated caller's creates. Call it last
+// before the write, so a refused body costs nothing. It writes the refusal
+// itself. Any other session is not limited.
+func (s *Server) agentCreateAllowed(w http.ResponseWriter, r *http.Request, p principal, rule ratelimit.Rule) bool {
+	if p.Session.Kind != store.KindDelegated {
+		return true
+	}
+	ok, wait := s.createLimits.allow(r.Context(), s.now, rule, p.User.ID.String())
+	if !ok {
+		writeRetryLimited(w, wait)
+	}
+	return ok
+}
+
 func (s *Server) handleOrgCreate(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
@@ -88,6 +111,9 @@ func (s *Server) handleOrgCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		detail["handle"] = uniqueName
+	}
+	if !s.agentCreateAllowed(w, r, p, orgAgentRule) {
+		return
 	}
 	org, err := s.Store.CreateOrg(r.Context(), p.User.ID, name, store.OrgSlug(name), uniqueName, s.now())
 	if err != nil {
