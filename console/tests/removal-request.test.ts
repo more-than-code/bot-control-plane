@@ -125,7 +125,7 @@ describe('the removal page', () => {
 		assert.match(said, /pi4 Online again\. Remove it on its own page\. /);
 		assert.match(said, /old-vps Already removed /);
 		assert.match(said, /deploybot-suse offline · never seen .*No project uses it Last reported: a, b, c, d, e and 25 more/);
-		assert.match(said, /Deploybot forgets these hosts: .* This cannot be undone here\. Remove 2 hosts Decline/);
+		assert.match(said, /^.* High · Host removal Cannot be undone here .* 2 hosts are removed Their agents can no longer connect.* Remove 2 hosts Decline/);
 		assert.equal(body.includes('<a href="https://evil.test"'), false);
 		// The sleeping host, the online one and the removed one start unticked.
 		assert.deepEqual(posted(body), [HOSTS[0], HOSTS[4]]);

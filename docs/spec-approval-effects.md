@@ -257,7 +257,16 @@ Notes for the build, from the review:
 - More than 3 like steps are one line with their count, which opens to the list ("Let 12 projects deploy to host …", "Show all 12"), asked for after Joe opened a real link for 12 projects (2026-12-26). The rows fold only when all are alike: one with another level or domain, one that cannot run, or a name another project already has keeps the whole list open, and the warning about a wide image pattern is never folded. The policy lines, the per-project facts under "After that" and the links after Approve fold the same way. This replaces "nothing is folded away" of the first page for several projects.
 - With steps of two kinds the story counts each: "12 permissions, 12 domain names". The level's reason counts the projects: "Gives 12 projects power on a machine".
 
-The other pages follow in PR 2, each line checked against the code first.
+**The other pages (PR 2).** `/fill`, `/fill-file`, `/connect`, `/copy`, `/database`, `/restore`, `/move`, `/remove`, `/enroll`, `/enroll/[id]`, `/device` and `/oauth/consent`:
+
+- Their level and touches are one fixed table, `ACTS` in `$lib/approval-pages`, with the levels of the table above. The rows are built there too.
+- The story strip shows where an approval makes something possible later: connect, copy, database and `/enroll/[id]`. It stays after the answer, in its new state. On the other pages nothing follows, or the act runs at once.
+- A restore or a move that cannot start says so first, above the level, and has no approve button.
+- The button names the act: "Copy 3 values", "Turn on backups", "Change the backups", "Allow sign-in". Where it already did (Save, Continue to GitHub, Remove 2 hosts) it is unchanged.
+- Sentences that the rows now say were removed: the safety copy line, the warning about stopped services on a final move, and the paragraph on a device sign-in that waits.
+- A host approval says "The agent's credential" under "Writes on the host", while the strip keeps Host files struck out, as the approved table has it: the agent, already installed, saves its own sign-in.
+- A move rehearsal lights Programs as well as Data and stays Medium. The approved table names Data only, but the rehearsal runs its backup and restore in containers on the host, as a database backup does, and that row lights Programs. This is the build's choice, not Joe's.
+- The unlock page of protected projects (api-v1 v1.103) is not in the approved table. It is Medium and touches Access: like Deploy access, it gives an agent power over the project, for 30 minutes, and changes nothing by itself. This is the build's choice, not Joe's. The page gets the pieces once it is in `dev`.
 
 ## Rollback
 

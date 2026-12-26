@@ -188,7 +188,6 @@ export default {
 	move_to: '到',
 	move_old_database: '旧数据库',
 	move_warning_rehearsal: '服务继续运行，仍使用 {from}。演练可以确认迁移能否成功以及需要多长时间。',
-	move_warning_final: '你批准后，勾选的服务会停止。迁移成功后，它们会保持停止，直到你将它们指向 {name} 并部署。如果迁移失败，它们会重新启动，并继续使用 {from}。',
 	move_empty: '{name} 的这些模式必须为空。如果不为空，不会加载任何数据。',
 	move_reload: '{name} 中有之前演练的副本，它会被替换。如果之后有人更改过它，不会加载任何数据。',
 	move_services: '停止这些服务',

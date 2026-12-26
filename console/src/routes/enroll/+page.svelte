@@ -3,12 +3,13 @@
 	import { invalidate } from '$app/navigation';
 	import { decidedEnrollText } from '$lib/enroll-page';
 	import { enhance } from '$lib/forms';
+	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t, textParts } from '$lib/i18n';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalEffects } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { actionUrl } from '$lib/url';
@@ -17,6 +18,7 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
+	import { actImpact, hostEffects } from '$lib/approval-pages';
 	import { enrollWho } from '$lib/approval-who';
 
 	let { data, form } = $props();
@@ -30,7 +32,9 @@
 	const chosenOrg = $derived(orgId || (adminOrgs.length === 1 ? adminOrgs[0].id : ''));
 	const orgProjects = $derived(data.projects.filter((project) => project.org_id === chosenOrg));
 
-	const who = $derived(enrollWho(data, chosenOrg, orgProjects.find((project) => project.id === projectId)?.name ?? null));
+	const project = $derived(orgProjects.find((item) => item.id === projectId) ?? null);
+	const who = $derived(enrollWho(data, chosenOrg, project?.name ?? null));
+	const effects = $derived(hostEffects(1, adminOrgs.find((org) => org.id === chosenOrg)?.name ?? null, project && { name: project.name, level }));
 
 	// After approval the agent collects its credential on its next check (every 5 s): reload until it has.
 	$effect(() => {
@@ -51,7 +55,7 @@
 
 <PageBody>
 	<PageHeader title={t('enroll_title')} />
-	{#if data.request?.status === 'pending' && adminOrgs.length > 0}<ApprovalWho {who} class="mb-4" />{/if}
+	{#if data.request?.status === 'pending' && adminOrgs.length > 0}<div class="mb-4"><ApprovalGlance impact={actImpact('host')} {who} /></div>{/if}
 	{#if message}
 		<Notice tone="error"><MessageText text={message} /></Notice>
 	{/if}
@@ -125,6 +129,7 @@
 						</Select.Root>
 					</Label>
 				{/if}
+				<ApprovalEffects class="my-2" title={t('appr_does')} {effects} />
 				<div>
 					<Button type="submit" disabled={!chosenOrg}>{t('enroll_approve')}</Button>
 				</div>

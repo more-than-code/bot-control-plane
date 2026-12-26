@@ -2,14 +2,16 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { onMount, tick } from 'svelte';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { actImpact, restoreEffects } from '$lib/approval-pages';
 	import { restoreWho } from '$lib/approval-who';
+	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import DatabaseRunState from '$lib/components/DatabaseRunState.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -94,9 +96,29 @@
 	<title>{t('restore_title')} · Deploybot</title>
 </svelte:head>
 
+{#snippet problems(request: NonNullable<typeof data.request>)}
+	{#if !request.target}
+		<div class="mt-4"><Notice tone="error">{t('restore_no_target', { name: request.name })}</Notice></div>
+	{:else if !request.backup}
+		<div class="mt-4"><Notice tone="error">{t('restore_gone')}</Notice></div>
+	{:else if request.missing.length > 0}
+		<section class="mt-4" aria-labelledby="restore-missing">
+			<Notice tone="error">
+				<h2 id="restore-missing" class="font-medium">{t('restore_missing')}</h2>
+				<ul class="mt-1 grid list-disc gap-1 pl-5">
+					{#each request.missing as item (item.code)}<li class="break-words"><MessageText text={item.msg} /></li>{/each}
+				</ul>
+			</Notice>
+		</section>
+	{/if}
+{/snippet}
+
 <PageBody>
 	<PageHeader title={request ? t('restore_title_name', { name: request.name, project: request.project_name }) : t('restore_title')} subtitle={t('restore_about')} />
-	{#if open && request}<ApprovalWho who={restoreWho(data, request)} />{/if}
+	{#if open && request}
+		{#if !ready}<div class="mb-4" data-problems>{@render problems(request)}</div>{/if}
+		<ApprovalGlance impact={actImpact('restore')} who={restoreWho(data, request)} />
+	{/if}
 	<div id="restore-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -119,7 +141,11 @@
 	{/if}
 
 	{#if open && request}
-		<dl class="mt-4 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
+		{#if ready && request.backup}
+			<ApprovalEffects class="mt-6" title={t('appr_does')} effects={restoreEffects(request.name)} />
+			<div class="mt-4"><Notice tone="warning">{t('restore_warning', { name: request.name })} <LocalTime iso={request.backup.created_at} /></Notice></div>
+		{/if}
+		<dl class="mt-6 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
 			{#if request.backup}
 				<dt class="text-muted-foreground">{t('restore_backup')}</dt>
 				<dd class="wrap-anywhere">
@@ -140,31 +166,8 @@
 			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 			<dd><LocalTime iso={request.expires_at} /></dd>
 		</dl>
-		{#if request.reason !== ''}
-			<section class="mt-4" aria-labelledby="restore-reason-label">
-				<h2 id="restore-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-				<!-- Plain text: Svelte escapes it, and it is never a link. -->
-				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-			</section>
-		{/if}
+		<ApprovalClaim class="mt-6" text={request.reason} />
 
-		{#if !request.target}
-			<div class="mt-4"><Notice tone="error">{t('restore_no_target', { name: request.name })}</Notice></div>
-		{:else if !request.backup}
-			<div class="mt-4"><Notice tone="error">{t('restore_gone')}</Notice></div>
-		{:else if request.missing.length > 0}
-			<section class="mt-4 text-sm" aria-labelledby="restore-missing">
-				<h2 id="restore-missing" class="font-medium">{t('restore_missing')}</h2>
-				<ul class="mt-1 grid list-disc gap-1 pl-5">
-					{#each request.missing as item (item.code)}<li class="break-words"><MessageText text={item.msg} /></li>{/each}
-				</ul>
-			</section>
-		{:else}
-			<div class="mt-4 grid gap-2">
-				<Notice tone="warning">{t('restore_warning', { name: request.name })} <LocalTime iso={request.backup.created_at} /></Notice>
-				<p class="text-muted-foreground text-sm">{t('restore_safety')}</p>
-			</div>
-		{/if}
 
 		<form id="restore-form" method="POST" action="?/approve" class="mt-6 grid gap-4" use:enhance={approve}>
 			{#if ready}

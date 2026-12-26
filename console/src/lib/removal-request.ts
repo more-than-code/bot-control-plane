@@ -65,8 +65,7 @@ export const REMOVAL_TEXT = {
 	declinedNow: 'remove_declined_now',
 	expired: 'setup_expired',
 	missing: 'setup_missing',
-	invalid: 'req_invalid',
-	safety: 'remove_safety'
+	invalid: 'req_invalid'
 } as const satisfies Record<string, TextKey>;
 
 /** Removal requests use the shared request id rule (an id, or a handle from the Requests page). */

@@ -3,18 +3,20 @@
 	import { tick, untrack } from 'svelte';
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import ValueSourceFields from '$lib/components/ValueSourceFields.svelte';
+	import { actImpact, valueEffects } from '$lib/approval-pages';
 	import { valueWho } from '$lib/approval-who';
 	import type { GenerateKind } from '$lib/env-generate';
 	import { FILL_TEXT, fillSubject, lineBreakCheck, type FillSource } from '$lib/fill-request';
@@ -102,7 +104,7 @@
 		title={replacing && request ? t('fill_title_replace', { key: request.key }) : t('fill_title')}
 		subtitle={t(replacing ? 'fill_about_replace' : 'fill_about')}
 	/>
-	{#if showForm && request}<ApprovalWho who={valueWho(data, request)} />{/if}
+	{#if showForm && request}<ApprovalGlance impact={actImpact('value')} who={valueWho(data, request)} />{/if}
 	<div id="fill-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -126,13 +128,8 @@
 			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 			<dd><LocalTime iso={request.expires_at} /></dd>
 		</dl>
-		{#if request.reason !== ''}
-			<section class="mt-4" aria-labelledby="fill-reason-label">
-				<h2 id="fill-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-				<!-- Plain text: Svelte escapes it, and it is never a link. -->
-				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-			</section>
-		{/if}
+		{#if showForm}<ApprovalEffects class="mt-6" title={t('appr_does_save')} effects={valueEffects(request)} />{/if}
+		<ApprovalClaim class="mt-6" text={request.reason} />
 	{/if}
 
 	{#if showForm && request}

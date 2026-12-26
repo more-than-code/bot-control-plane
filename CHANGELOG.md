@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- A setup link now shows at a glance what approving does, how serious it is and what it makes possible. Its title follows your ticks. Many like steps are one line.
+- Every approval page now shows at a glance what approving does, how serious it is and what it touches. A setup link's title follows your ticks. Many like steps are one line.
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
 - A project can be marked Protected: from then on nobody changes it, its hosts or who is in its organization without a passkey. An owner turns it on in its Settings.
 - An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes. MCP: `request_unlock`.

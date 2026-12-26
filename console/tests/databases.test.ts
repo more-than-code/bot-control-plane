@@ -505,9 +505,9 @@ describe('the database request page', () => {
 
 	test('in both Chinese scripts', async () => {
 		await i18n.setLocale('zh-CN');
-		assert.match(text(open()), /备份 Lab 中的 shop .*计划 每小时 保留 全部备份保留 2 天.*批准 .*拒绝/);
+		assert.match(text(open()), /备份 Lab 中的 shop .*计划 每小时 保留 全部备份保留 2 天.*开启备份 .*拒绝/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(open()), /備份 Lab 中的 shop .*排程 每小時 保留 全部備份保留 2 天.*核准 .*拒絕/);
+		assert.match(text(open()), /備份 Lab 中的 shop .*排程 每小時 保留 全部備份保留 2 天.*開啟備份 .*拒絕/);
 	});
 });
 
@@ -649,7 +649,7 @@ describe('the move page', () => {
 		assert.match(said, /^Move shop to shop-new This copies the data of one database into another\. Only you can approve it\./);
 		assert.match(said, /Who it affects Database shop-new in Lab takes the data of shop\./);
 		assert.match(said, /From shop · Lab · us1 · app-secrets\.DATABASE_URL To shop-new · Lab · us2 · app-secrets\.DATABASE_URL Schemas public/);
-		assert.match(said, /they stay stopped until you point them at shop-new .* shop-new must be empty in these schemas/);
+		assert.match(said, /they stay stopped until you deploy them with shop-new\..* shop-new must be empty in these schemas/);
 		assert.match(said, /Stop these services Tick every service that writes to shop\..* web · us1 · uses the env set/);
 		assert.deepEqual([...body.matchAll(/<input[^>]*value="([^"]*)"[^>]*name="service"/g)].map((m) => m[1]), ['web']);
 		assert.match(body, /<button(?=[^>]*id="move-approve")(?=[^>]*\sdisabled(=|\s|>))/);
@@ -658,7 +658,7 @@ describe('the move page', () => {
 
 	test('a rehearsal offers no services; the slug tells projects of one name apart', () => {
 		const said = text(html({ reload: true, service_choices: [], source: side('shop', { project_id: HOST, project_slug: 'lab-2' }) }, { mode: 'rehearsal' }));
-		assert.match(said, /^Rehearse the move of shop to shop-new .* From shop · Lab \(lab-2\) .* Services keep running, .* holds the copy from an earlier rehearsal, .* Start the rehearsal/);
+		assert.match(said, /^Rehearse the move of shop to shop-new .* Services keep running, .* holds the copy from an earlier rehearsal, .* From shop · Lab \(lab-2\) .* Start the rehearsal/);
 		assert.equal(said.includes('Stop these services'), false);
 	});
 

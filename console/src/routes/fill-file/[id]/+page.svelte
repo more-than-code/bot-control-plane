@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { tick } from 'svelte';
+	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Textarea } from '@more-than-code/product-kit-web/textarea';
@@ -25,6 +26,7 @@
 		submitOnce,
 		type PickState
 	} from '$lib/file-request';
+	import { actImpact, fileEffects } from '$lib/approval-pages';
 	import { fileWho } from '$lib/approval-who';
 
 	let { data, form } = $props();
@@ -103,7 +105,7 @@
 
 <PageBody>
 	<PageHeader title={t('filereq_title')} subtitle={t('filereq_about')} />
-	{#if canDecline && request}<ApprovalWho who={fileWho(data, request)} />{/if}
+	{#if canDecline && request}<ApprovalGlance impact={actImpact('file')} who={fileWho(data, request)} />{/if}
 	<div id="fill-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<div id="fill-error">
@@ -129,13 +131,8 @@
 			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 			<dd><LocalTime iso={request.expires_at} /></dd>
 		</dl>
-		{#if request.reason !== ''}
-			<section class="mt-4" aria-labelledby="fill-reason-label">
-				<h2 id="fill-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-				<!-- Plain text: Svelte escapes it, and it is never a link. -->
-				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-			</section>
-		{/if}
+		{#if showForm}<ApprovalEffects class="mt-6" title={t('appr_does_save')} effects={fileEffects(request.name, secretFile)} />{/if}
+		<ApprovalClaim class="mt-6" text={request.reason} />
 	{/if}
 
 	{#if showForm && request}

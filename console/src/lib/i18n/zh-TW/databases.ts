@@ -188,7 +188,6 @@ export default {
 	move_to: '到',
 	move_old_database: '舊資料庫',
 	move_warning_rehearsal: '服務繼續執行，仍使用 {from}。演練可以確認遷移能否成功以及需要多長時間。',
-	move_warning_final: '你核准後，勾選的服務會停止。遷移成功後，它們會保持停止，直到你將它們指向 {name} 並部署。如果遷移失敗，它們會重新啟動，並繼續使用 {from}。',
 	move_empty: '{name} 的這些結構描述必須為空。如果不為空，不會載入任何資料。',
 	move_reload: '{name} 中有先前演練的複本，它會被取代。如果之後有人變更過它，不會載入任何資料。',
 	move_services: '停止這些服務',

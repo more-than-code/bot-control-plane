@@ -1,0 +1,171 @@
+import type { ApprovalEffect, ApprovalSeverity, Story } from '@more-than-code/product-kit-web/approval';
+import type { ConnectRequest } from './connect-request';
+import type { CopyRequest } from './copy-request';
+import { scheduleText } from './database-shape';
+import type { DatabaseRequest } from './database-request';
+import type { Impact, Touch } from './approval-effects';
+import { t, type TextKey } from './i18n';
+import type { SetupStatus } from './setup-story';
+
+/**
+ * What an approval changes, writes and starts (docs/spec-approval-effects.md) on every approve page but the setup page,
+ * which has steps of its own ($lib/approval-effects). The level and what it touches come from the fixed table below,
+ * never from whoever asked.
+ */
+
+export type Act = 'value' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app';
+
+const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
+	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
+	file: { severity: 'medium', touches: ['secrets'], kind: 'req_type_file', why: 'appr_file_why' },
+	github: { severity: 'medium', touches: ['secrets'], kind: 'appr_github_kind', why: 'appr_github_why' },
+	copy: { severity: 'medium', touches: ['secrets'], kind: 'appr_copy_kind', why: 'appr_copy_why' },
+	database: { severity: 'medium', touches: ['programs', 'data'], kind: 'dbreq_title', why: 'appr_db_why' },
+	restore: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_restore_kind', why: 'appr_restore_why' },
+	rehearsal: { severity: 'medium', touches: ['programs', 'data'], kind: 'appr_rehearsal_kind', why: 'appr_rehearsal_why' },
+	move: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_move_kind', why: 'appr_move_why' },
+	removal: { severity: 'high', touches: ['access'], kind: 'appr_removal_kind', why: 'appr_removal_why' },
+	host: { severity: 'medium', touches: ['access'], kind: 'appr_host_kind', why: 'appr_host_why' },
+	app: { severity: 'medium', touches: ['access'], kind: 'appr_app_kind', why: 'appr_app_why' }
+};
+
+export function actImpact(act: Act): Impact {
+	const { severity, touches, kind, why } = ACTS[act];
+	const on = (touch: Touch) => touches.includes(touch);
+	return {
+		severity,
+		kind: t(kind),
+		reason: t(why),
+		touches: { access: on('access'), host_files: on('host_files'), programs: on('programs'), secrets: on('secrets'), data: on('data') }
+	};
+}
+
+/** One row: what happens, or null for "Nothing", and a sentence more. */
+type Row = [headline: string | null, detail: string, mark?: ApprovalEffect['mark']];
+
+/** The same four rows on every page, in one order. */
+function rows(changes: Row, writes: Row, starts: Row, lasts: Row): ApprovalEffect[] {
+	const row = (key: string, label: TextKey, [headline, detail, mark]: Row): ApprovalEffect => ({ key, label: t(label), headline, detail, mark });
+	return [
+		row('changes', 'appr_row_changes', changes),
+		row('writes', 'appr_row_writes', writes),
+		row('starts', 'appr_row_starts', starts),
+		row('lasts', 'appr_row_lasts', [lasts[0], lasts[1], 'time'])
+	];
+}
+
+const deploysNothing = (): Row => [null, t('appr_deploys_nothing')];
+
+export function valueEffects(request: { key: string; replace: boolean }): ApprovalEffect[] {
+	return rows(
+		request.replace
+			? [t('appr_value_replaced'), t('appr_value_replaced_detail', { key: request.key }), 1]
+			: [t('appr_value_new'), t('appr_value_new_detail', { key: request.key }), 1],
+		[null, t('appr_next_deploy')],
+		deploysNothing(),
+		[t('appr_until_replaced'), t('appr_project_admin')]
+	);
+}
+
+export function fileEffects(name: string, secret: boolean): ApprovalEffect[] {
+	return rows(
+		[t('appr_file_new'), t(secret ? 'appr_file_secret_detail' : 'appr_file_plain_detail', { name }), 1],
+		[null, t('appr_file_deploy')],
+		deploysNothing(),
+		[t('appr_until_replaced'), t('appr_project_admin')]
+	);
+}
+
+export function githubEffects(request: ConnectRequest): ApprovalEffect[] {
+	return rows(
+		[t(request.current_login ? 'appr_github_replaced' : 'appr_github_new'), t('appr_github_detail', { project: request.project_name }), 1],
+		[null, t('appr_github_deploy')],
+		deploysNothing(),
+		[t('appr_github_until'), t('appr_github_undo')]
+	);
+}
+
+/** `count` is the ticked keys. */
+export function copyEffects(request: CopyRequest, count: number): ApprovalEffect[] {
+	const { from, to } = request;
+	return rows(
+		count > 0
+			? [t('appr_copy_new', { count }), t('appr_copy_detail', { set: to.set, project: to.project_name, from: from.set, source: from.project_name }), count]
+			: [null, t('appr_none_ticked')],
+		[null, t('appr_next_deploy')],
+		deploysNothing(),
+		[t('appr_until_replaced'), t('appr_copy_lasts')]
+	);
+}
+
+export function databaseEffects(request: DatabaseRequest): ApprovalEffect[] {
+	const { settings, name, host_name } = request;
+	const host = host_name || t('net_the_host');
+	const scheduled = settings.schedule.every !== 'off';
+	return rows(
+		[t(request.current ? 'appr_db_changed' : 'appr_db_new'), t(request.needs_passkey ? 'appr_db_shorter' : 'appr_db_detail', { name }), 1],
+		[null, t('appr_db_writes')],
+		scheduled
+			? [t('appr_db_runs', { schedule: scheduleText(settings.schedule) }), t(settings.test === 'weekly' ? 'appr_db_runs_test' : 'appr_db_runs_detail', { host })]
+			: [null, t('appr_db_off')],
+		[t('appr_db_until'), t('appr_db_undo')]
+	);
+}
+
+export function restoreEffects(name: string): ApprovalEffect[] {
+	return rows(
+		[t('appr_restore_run'), t('appr_restore_run_detail'), 1],
+		[t('appr_restore_writes', { name }), t('restore_safety')],
+		[t('appr_restore_starts'), t('appr_restore_starts_detail')],
+		[t('appr_for_good'), t('appr_restore_undo')]
+	);
+}
+
+export function moveEffects(final: boolean, names: { from: string; name: string }): ApprovalEffect[] {
+	return rows(
+		[t(final ? 'appr_move_run' : 'appr_rehearsal_run'), t('appr_restore_run_detail'), 1],
+		[t('appr_move_writes', names), t('appr_move_source', names)],
+		final ? [t('appr_move_starts'), t('appr_move_starts_detail', names)] : [t('appr_rehearsal_starts'), t('appr_rehearsal_starts_detail')],
+		final ? [t('appr_move_lasts'), t('appr_move_undo', names)] : [t('appr_rehearsal_lasts'), t('appr_rehearsal_undo', names)]
+	);
+}
+
+/** `count` is the ticked hosts. */
+export function removalEffects(count: number): ApprovalEffect[] {
+	return rows(
+		count > 0 ? [t('appr_removal_new', { count }), t('appr_removal_detail'), count] : [null, t('appr_none_ticked')],
+		[null, t('appr_removal_writes')],
+		[null, t('appr_removal_starts')],
+		[t('appr_for_good'), t('appr_removal_undo')]
+	);
+}
+
+/** `count` is the ticked machines; `project` is the access picked on the page, `organization` null until one is picked. */
+export function hostEffects(count: number, organization: string | null, project: { name: string; level: string } | null): ApprovalEffect[] {
+	const access = project ? t(project.level === 'metrics' ? 'appr_host_metrics' : 'appr_host_deploy', { project: project.name }) : t('appr_host_no_project');
+	return rows(
+		count > 0 ? [organization ? t('appr_host_new', { count, organization }) : t('appr_host_new_unpicked', { count }), access, count] : [null, t('appr_none_ticked')],
+		[t('appr_host_writes'), t('appr_host_writes_detail')],
+		[null, t('appr_host_starts')],
+		[t('appr_host_until'), t('appr_host_undo')]
+	);
+}
+
+/** `about` is the consent page's sentence, which counts the projects. */
+export function appEffects(app: string, about = t('appr_app_detail')): ApprovalEffect[] {
+	return rows([t('appr_app_new', { app }), about, 1], [null, t('appr_app_writes')], [null, t('appr_app_starts')], [t('appr_app_until'), t('appr_app_undo')]);
+}
+
+/**
+ * "The whole story" (A2) of a page whose approval makes something possible later: who asked, the approval, what follows
+ * and the agent's note. `act` is the approval in two or three words, `next` what it makes possible.
+ */
+export function requestStory(status: SetupStatus, act: string, next: string | null, reason: string): Story {
+	return {
+		asked: t('appr_story_asked_ever'),
+		act: status === 'pending' ? act : status === 'approved' ? t('appr_story_approved', { act }) : t('appr_story_unchanged'),
+		next,
+		claim: reason.trim() || null,
+		claimHint: t('appr_story_claim_hint')
+	};
+}
