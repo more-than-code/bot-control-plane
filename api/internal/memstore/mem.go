@@ -113,6 +113,8 @@ type Mem struct {
 	setupRequests map[string]store.SetupRequest
 	// removalRequests is keyed by hashKey(id hash); see removal_requests.go.
 	removalRequests map[string]store.RemovalRequest
+	// hostApprovals is keyed by hashKey(id hash); see host_approvals.go.
+	hostApprovals map[string]store.HostApprovalRequest
 	// copyRequests is keyed by hashKey(id hash); see copy_requests.go.
 	copyRequests map[string]store.CopyRequest
 	// databases is made on first use; see databases.go.

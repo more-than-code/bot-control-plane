@@ -193,6 +193,11 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/removal-requests/{request_id}/page",
 		"POST /v1/removal-requests/{request_id}/approve",
 		"POST /v1/removal-requests/{request_id}/decline",
+		"POST /v1/orgs/{id}/host-approval-requests",
+		"GET /v1/host-approval-requests/{request_id}",
+		"GET /v1/host-approval-requests/{request_id}/page",
+		"POST /v1/host-approval-requests/{request_id}/approve",
+		"POST /v1/host-approval-requests/{request_id}/decline",
 		"GET /v1/projects/{id}/image-access",
 		"GET /v1/projects/{id}/catalog/{name}/readiness",
 		"POST /v1/projects/{id}/catalog/readiness",
@@ -403,8 +408,9 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// owner or admin of the request's org (api-v1 v1.76). loadOwnCopy
 		// (copy_requests.go) checks the requester's rights on both projects.
 		// loadOwnRemoval (removal_requests.go) is loadOwnSetup for a removal
-		// request (v1.101).
-		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnCopy") {
+		// request (v1.101), and loadOwnHostApproval (host_approvals.go) for a
+		// host approval request (v1.104).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnHostApproval" || sel.Sel.Name == "loadOwnCopy") {
 			found = true
 		}
 		// databaseCaller and storageWriter (databases.go, backup_storage.go)

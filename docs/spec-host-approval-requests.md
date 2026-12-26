@@ -198,6 +198,17 @@ One server release with migration 0064 (migrate, then API; the console ships in 
 
 Build: two pull requests into `dev`, in default-model threads: the API, store, migration and MCP tools, then the page; plus the docs-only bot-agent pull request.
 
+## As built
+
+Choices made while building, none of which changes D1 to D6:
+
+- Approve is one database transaction with the request's row locked, which takes the place of the in-process run guard. A machine that can no longer be approved is refused inside it and does not hold back the others.
+- The table has two more columns, `client_name` and `client_host`: the connection that asked, which the page names (the note of the security review on PR 277). Empty when the request was made from the console. The page payload has them as `asked_by {"name","host"}` or null.
+- The page payload per item: `machine` (the v1.70 facts plus `new_name`, `name_taken`, `unlike` (`network`, `earlier`, `later`, `apart` or null) and `unlike_minutes`), `can_run`, `reason_code` and `reason`; at the top `org_name`, `projects` and `asked_by`. `machine` is null once the enrol request expired, was denied or went to another organization, as v1.70 shows no facts then.
+- A create that names codes nobody waits with names all of them in one answer, one miss each.
+- A machine that was approved but did not come back for its credential in time reads as `refused` with `expired`.
+- `already` items carry no `host_id` or `name`.
+
 ## Tests
 
 - API: route entries in `delegated_routes_test.go` (create and read allowed to delegated; page, approve and decline refused); authz (not an org admin, a project of another org, someone else's request, requester demoted before approving); shapes (no code, 21 codes, a code twice, a level without a project); an unknown, expired, denied or elsewhere-approved code refuses the request by name and counts as a miss; a code approved into this organization is `already`; one miss counted per unknown code; expiry moved to 60 minutes after the machine first asked, never shortened, and not moved again by a second request or another account's request; a second create while one is pending is refused and Decline frees the slot; an item is approved by its stored enrol request id; granting access sends a new host no registry login, env value or file; Approve approves the ticked machines with the page's grant, skips the others, refuses one that expired and still approves the rest; the machines then enrol through the real hub with the grant and the hostname rule; a second Approve changes nothing; Decline leaves the machines pending; the create and read answers hold no hostname or address; audit rows; CSRF on approve; `BOT_API_ENROLL_APPROVAL=off`.

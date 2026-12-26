@@ -134,6 +134,7 @@ TRUNCATE TABLE
     app.enroll_requests,
     app.setup_requests,
     app.removal_requests,
+    app.host_approval_requests,
     app.env_copy_requests,
     app.database_requests,
     app.database_moves,

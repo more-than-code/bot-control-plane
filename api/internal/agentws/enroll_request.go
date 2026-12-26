@@ -1,6 +1,7 @@
 package agentws
 
 import (
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -220,7 +221,14 @@ func (h *Hub) collectEnrollRequest(ac *agentConn, f frame, hash []byte, now time
 	if r.DecidedBy != nil {
 		detail["approved_by"] = r.DecidedBy.String()
 	}
-	h.aud.Record(ac.parent, store.AuditRow{
+	ctx := ac.parent
+	if reqHash, err := h.st.HostApprovalOf(ctx, r.ID); err == nil {
+		// Approved with others in one request (api-v1 v1.104).
+		ctx = audit.WithHostApproval(ctx, hex.EncodeToString(reqHash[:4]))
+	} else if !errors.Is(err, store.ErrNotFound) {
+		h.log.Error("host approval lookup failed")
+	}
+	h.aud.Record(ctx, store.AuditRow{
 		Via:       audit.ViaAgent,
 		OrgID:     &orgID,
 		ProjectID: host.GrantProjectID,

@@ -537,6 +537,7 @@ type Store interface {
 	ConnectRequestStore
 	SetupRequestStore
 	RemovalRequestStore
+	HostApprovalStore
 	CopyRequestStore
 	DatabaseStore
 	EdgeStore

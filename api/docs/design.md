@@ -501,6 +501,18 @@ Spec `../../docs/spec-removal-requests.md`, DD lp43. Code: `api/removal_requests
 - **Removing** is `RemoveHost`: the statements of revoke and archive in one transaction, under the host's row lock, with the database check inside it. It writes the usual `host.revoke` and `host.archive` audit rows, marked `via: removal_request`.
 - **One answer per request.** Approve ends the request whatever each host's outcome; `removalRuns` refuses a second answer while one runs.
 
+## Host approval requests (api-v1 v1.104)
+
+Spec `../../docs/spec-host-approval-requests.md`, DD 09dq. Code: `api/host_approvals.go`, the store's `host_approvals.go` files, table `app.host_approval_requests` (migration 0064).
+
+- **A delegated session proposes and reads states.** What a machine said about itself and its address are on the console-only page route, as for a single enrol code.
+- **Approve is one transaction** with the request's row locked: every ticked machine is checked and written by the statements of the single approve (`checkEnrollGrant`, `writeEnrollApproval`), one that can no longer be approved is recorded as refused, and the request ends. A second Approve waits for the lock and finds the request used, so there is no run guard in memory. Enrol rows are locked in id order.
+- **An item is its enrol request's id**, not its code, so it can never come to mean another machine.
+- **The wait** is `created_at` plus 60 minutes (`store.HostApprovalWait`), set with `greatest`, so listing a machine again, also from another account, moves nothing.
+- **One slot per person and org, not replaced.** The page names the connection that holds it (`client_name`, `client_host` from the session's OAuth grant), so the person can tell a request they did not expect.
+- **Unlike the others** (`markUnlike`): outside an address group (IPv4 /24, IPv6 /64) that at least two others share, or asked more than 30 minutes from every other. The page starts such a machine unticked.
+- **Audit:** the usual `host.enroll_request.approve` and `host.enroll` rows carry `via: host_approval_request` and the request's ref; the hub finds it with `HostApprovalOf`.
+
 ## Database backups (api-v1 v1.91, tests and restores v1.92, moves v1.93)
 
 Spec `../../docs/spec-database-backup.md`, DD qdd3. Code: `api/databases.go` (settings and routes), `backup_storage.go`, `database_requests.go`, `restore_requests.go` (requests of kind restore), `move_requests.go` (of kind move), `database_moves.go` (what a move does next), `database_runs.go` (the runs), `database_restores.go` (what only tests and restores need), `database_keep.go` (which copies go), `internal/objstore` (signed S3 links, size, delete; public https addresses only, checked at connect), `internal/schedule` (when a rule is next due; knows nothing of backups), and the program in the container, `backup/`.
