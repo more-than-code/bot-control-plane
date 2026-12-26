@@ -1,7 +1,9 @@
 package account
 
 import (
+	"fmt"
 	"html"
+	"slices"
 	"strings"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -13,6 +15,8 @@ import (
 // holds the name typed at sign-up: a stranger could have typed it.
 type mailText struct {
 	subject, body, button, ignore string
+	// tip is a line of its own before ignore; "" for none.
+	tip string
 }
 
 // linkMail is a mail with a link: the page it opens, and its text by language.
@@ -64,21 +68,111 @@ var linkMails = map[kit.MailKind]linkMail{
 	}},
 }
 
-// message is the mail for a link. The token is in the URL's fragment, which
-// a browser sends to no server and in no referrer.
-func message(origin, language string, m kit.Mail) mail.Message {
+// message is the mail for what a flow of the kit returned. A link's token is
+// in the URL's fragment, which a browser sends to no server and in no referrer.
+func message(origin, language string, m kit.Mail) (*mail.Message, error) {
 	language = store.EmailLanguage(language)
-	l := linkMails[m.Kind]
-	return l.text[language].message(language, m.To, strings.TrimRight(origin, "/")+l.path+"#"+m.Token)
+	origin = strings.TrimRight(origin, "/")
+	if m.Kind == kit.MailAlreadyRegistered && m.Ways != nil {
+		msg := takenText(language, *m.Ways).message(language, m.To, origin+"/signin")
+		return &msg, nil
+	}
+	l, ok := linkMails[m.Kind]
+	if !ok {
+		return nil, fmt.Errorf("account: no text for the mail kind %q", m.Kind)
+	}
+	msg := l.text[language].message(language, m.To, origin+l.path+"#"+m.Token)
+	return &msg, nil
+}
+
+// takenTexts tell the owner of an address that has an account that someone
+// signed up with it (docs/spec-signup-taken-address.md). {ways} is how they
+// sign in.
+var takenTexts = map[string]mailText{
+	store.LanguageEnglish: {
+		subject: "You already have a Deploybot account",
+		body:    "Someone, probably you, tried to sign up for Deploybot with this address. It already has an account, and you sign in to it with {ways}.",
+		button:  "Sign in",
+		tip:     `To use a password as well, choose "Forgot your password?" on the sign-in page.`,
+		ignore:  "If this was not you, there is nothing to do. Nothing on your account has changed.",
+	},
+	store.LanguageSimplified: {
+		subject: "你已有 Deploybot 账户",
+		body:    "有人（可能是你本人）用此邮箱注册 Deploybot。该邮箱已有账户，登录方式是{ways}。",
+		button:  "登录",
+		tip:     "如果也想用密码登录，请在登录页面选择“忘记密码？”。",
+		ignore:  "如果不是你本人的操作，无需处理。你的账户没有任何变化。",
+	},
+	store.LanguageTraditional: {
+		subject: "你已有 Deploybot 帳號",
+		body:    "有人（可能是你本人）用這個電子郵件地址註冊 Deploybot。這個地址已有帳號，登入方式是{ways}。",
+		button:  "登入",
+		tip:     "如果也想用密碼登入，請在登入頁面選擇「忘記密碼？」。",
+		ignore:  "如果不是你本人的操作，無需處理。你的帳號沒有任何變動。",
+	},
+}
+
+func takenText(language string, w kit.Ways) mailText {
+	t := takenTexts[language]
+	t.body = strings.ReplaceAll(t.body, "{ways}", waysText(language, w))
+	if w.Password {
+		t.tip = ""
+	}
+	return t
+}
+
+// providerRank puts Google first, as every sign-in page does.
+func providerRank(provider string) int {
+	if provider == "google" {
+		return 0
+	}
+	return 1
+}
+
+// waysText lists the ways in as they stand in the sentence: "Google, GitHub or
+// your password". An account always has one: the last cannot be removed.
+func waysText(language string, w kit.Ways) string {
+	comma, or, password := ", ", " or ", "your password"
+	switch language {
+	case store.LanguageSimplified:
+		comma, or, password = "、", " 或", "密码"
+	case store.LanguageTraditional:
+		comma, or, password = "、", " 或", "密碼"
+	}
+	providers := slices.Clone(w.Providers)
+	slices.SortStableFunc(providers, func(a, b string) int { return providerRank(a) - providerRank(b) })
+	var ways []string
+	for _, p := range providers {
+		name := ProviderName(p)
+		if language != store.LanguageEnglish {
+			name = " " + name // Chinese text sets a space before a Latin word
+		}
+		ways = append(ways, name)
+	}
+	if w.Password {
+		ways = append(ways, password)
+	}
+	if len(ways) < 2 {
+		return strings.Join(ways, "")
+	}
+	last := len(ways) - 1
+	for i := 1; i < last; i++ {
+		ways[i] = strings.TrimSpace(ways[i])
+	}
+	return strings.Join(ways[:last], comma) + or + ways[last]
 }
 
 func (t mailText) message(language, to, link string) mail.Message {
+	last := []string{t.ignore}
+	if t.tip != "" {
+		last = []string{t.tip, t.ignore}
+	}
 	return mail.Message{
 		To:      to,
 		Subject: t.subject,
-		Text:    strings.Join([]string{t.body, link, t.ignore}, "\n\n") + "\n",
+		Text:    strings.Join(append([]string{t.body, link}, last...), "\n\n") + "\n",
 		HTML: `<!doctype html><html lang="` + language + `"><body><p>` + t.body + `</p><p><a href="` + html.EscapeString(link) + `">` +
-			t.button + `</a></p><p>` + t.ignore + `</p></body></html>`,
+			t.button + `</a></p><p>` + strings.Join(last, "</p><p>") + `</p></body></html>`,
 	}
 }
 

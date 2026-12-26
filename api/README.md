@@ -395,6 +395,16 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the
 | `BOT_API_MAIL_FROM` | The sender, on a domain verified at Resend: `Name <name@example.com>`. |
 | `BOT_API_MAIL_REPLY_TO` | Optional. |
 | `BOT_API_MAIL_HOURLY_CAP` | Optional, 1 to 100000: the most account mails an hour for the whole server. Default 300. |
+| `BOT_API_MAIL_DAILY_CAP` | Optional, 100 to 100000: the most emails of every kind in a UTC day. Default 100, Resend's free allowance. Set it to what your mail plan sends. |
+
+The day's emails are split into fixed shares (spec `../docs/spec-signup-taken-address.md`), and no kind uses another's: 40 % sign-up, 10 % password reset, 10 % notices about sign-in methods, 40 % host problems. A share that runs out is logged once a day.
+
+- Sign-ups and resets count requests, before the address is looked up. Past the share every address gets `429 rate_limited`.
+- One network address gets 10 sign-ups ("send again" included) and 3 resets a day. One mail address gets at most 5 sign-up and 6 reset mails a day; past that the answer stays the same.
+- A sign-in method is added only while there is room for its notice, 3 changes a day per person; otherwise the browser returns with `?error=rate_limited`. A removal always works, and past the share only the bell tells.
+- The counters are in memory: a restart starts the day again.
+
+Someone who signs up with an address that already has an account gets the same answer as everyone, and the address gets an email that says how it signs in, at most 3 a day.
 
 With email on, the Google settings are optional; `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` and `BOT_API_OAUTH_REDIRECT_URIS` go together.
 
@@ -405,7 +415,7 @@ Browser routes, console host only, with the CSRF rule above and `not_found` whil
 api-v1 v1.97 (spec `../docs/spec-github-sign-in.md`; migration 0060). Console sessions only; an MCP session is refused.
 
 - `GET /v1/me/sign-in-methods`: `{"identities":[{"provider","label"}],"password","fresh"}`.
-- `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {"url"}`, where to send the browser. It returns to `/account/sign-in`, with `?error=<code>` when refused (`wrong_account`, `identity_taken`, `identity_conflict`, `email_unverified`).
+- `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {"url"}`, where to send the browser. It returns to `/account/sign-in`, with `?error=<code>` when refused (`wrong_account`, `identity_taken`, `identity_conflict`, `email_unverified`, `rate_limited`).
 - `DELETE /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {}`. It ends every other session of the person, MCP and CLI access included; passkeys stay.
 
 A change needs a session opened in the last 10 minutes (`fresh`) or the password, else `403 proof_needed`; a wrong password is `401 wrong_password`, which is not an ended session. The only way in cannot be removed: `409 last_method`. Each change is audited, shown in the bell for 7 days and mailed to the account's address when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set, with or without the salt.
@@ -426,7 +436,7 @@ A Google account joins an account that already exists only when Google runs that
 
 ## Emails about host problems
 
-api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`.
+api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 40 % of `BOT_API_MAIL_DAILY_CAP` in a day; past that a problem still open is mailed the next day.
 
 Every email is in one language, the person's (api-v1 v1.106, migration 0066): `app.users.language`, which the console saves, or English while it is null. A sign-up or reset mail takes the language of the page that asked.
 

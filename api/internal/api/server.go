@@ -166,8 +166,10 @@ type Server struct {
 	objectOptions safefetch.Options
 	objectsOnce   sync.Once
 	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
-	Mail            mail.Sender
-	problemEmailRun problemEmailRun
+	Mail mail.Sender
+	// ProblemEmailsDay is their share of the emails of a day; 0 is the default's.
+	ProblemEmailsDay int
+	problemEmailRun  problemEmailRun
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.

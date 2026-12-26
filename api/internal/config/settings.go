@@ -107,6 +107,13 @@ var settingEntries = []settingEntry{
 		}
 		return strconv.Itoa(c.MailHourlyCap)
 	}},
+	// The default is account.DefaultDailyMails (TestSettingsMailCapDefault).
+	{name: "BOT_API_MAIL_DAILY_CAP", group: groupMail, def: "100", plain: func(c Config) string {
+		if c.MailDailyCap == 0 {
+			return ""
+		}
+		return strconv.Itoa(c.MailDailyCap)
+	}},
 
 	{name: "BOT_SECRETS_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SecretsKey != "", c.SecretsKeyFile != "" }},
 	{name: "BOT_API_GITHUB_CLIENT_ID", group: groupSecrets, plain: func(c Config) string { return c.GitHubClientID }},

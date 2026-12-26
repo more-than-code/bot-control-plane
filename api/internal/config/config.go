@@ -108,6 +108,8 @@ type Config struct {
 	MailReplyTo      string
 	// MailHourlyCap is BOT_API_MAIL_HOURLY_CAP, 0 when unset (the default).
 	MailHourlyCap int
+	// MailDailyCap is BOT_API_MAIL_DAILY_CAP, 0 when unset (the default).
+	MailDailyCap int
 }
 
 const defaultIssuer = "https://accounts.google.com"
@@ -290,6 +292,13 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 			return Config{}, fmt.Errorf("BOT_API_MAIL_HOURLY_CAP must be from 1 to 100000")
 		}
 		cfg.MailHourlyCap = n
+	}
+	if v := strings.TrimSpace(getenv("BOT_API_MAIL_DAILY_CAP")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 100 || n > 100000 {
+			return Config{}, fmt.Errorf("BOT_API_MAIL_DAILY_CAP must be from 100 to 100000")
+		}
+		cfg.MailDailyCap = n
 	}
 	return cfg, nil
 }

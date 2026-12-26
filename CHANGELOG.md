@@ -3,6 +3,8 @@
 ## Unreleased
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
 - Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
+- Signing up with an address that already has an account? Deploybot now emails that address how it signs in, such as with Google. The page still says the same to everyone, so nobody can find out who has an account.
+- A robot can no longer use up the server's emails: each kind (sign-up, password reset, sign-in notices, host problems) has its own daily limit. Together they are 100 a day, or what `BOT_API_MAIL_DAILY_CAP` says; set it if your mail plan sends more.
 - Migration 0066 (the email language): migrate, then the API.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 

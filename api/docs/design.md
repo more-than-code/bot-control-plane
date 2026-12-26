@@ -441,6 +441,8 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 - **Google.** See the next section. `users.email` never follows Google. When the address of a Google identity that signed in differs from it, that account gets no mail.
 - **Routes.** `internal/api/account_http.go`, on the console host only, under the console write check. The answer never says whether an address has an account; the lookup and the mail for forgot and resend run after it (`Service.later`).
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
+- **The day's emails** (spec `../../docs/spec-signup-taken-address.md`, DD 8kdx). `account.SharesOf` splits `BOT_API_MAIL_DAILY_CAP` by kind. Sign-ups, resets and added methods are the kit's totals (`account.Limits`), counted before the lookup. Notices of a removal or a join at sign-in take from the same counters as added methods (`noticeShare`), because the kit counts those per person only. Host problems have a rule of their own in `problem_emails.go`. A new kind of email needs a share: `TestEveryEmailHasAShare` fails without one. The hour's cap does not hold back a notice about a sign-in method.
+- **Taken addresses.** `Register` is the kit's `RegisterLater`: the lookup, the account and the mail all come after the answer. With `TellOwner` a taken address gets `MailAlreadyRegistered`, unless the account is disabled or its Google address moved.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
 
 ## Sign-in methods (api-v1 v1.97)

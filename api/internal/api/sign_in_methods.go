@@ -26,6 +26,10 @@ func knownProvider(provider string) bool {
 // identityRefusal is the code of a refusal the console has a sentence for,
 // or "" for any other error.
 func identityRefusal(err error) string {
+	var limited *kit.RateLimited
+	if errors.As(err, &limited) {
+		return "rate_limited"
+	}
 	for _, r := range []kit.Refusal{kit.ErrSignInFirst, kit.ErrIdentityUnverified, kit.ErrIdentityConflict,
 		kit.ErrIdentityTaken, kit.ErrWrongAccount, kit.ErrEmailUnverified} {
 		if errors.Is(err, r) {
