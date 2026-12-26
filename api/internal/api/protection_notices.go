@@ -77,7 +77,12 @@ func (s *Server) sendProtectionMail(ctx context.Context, msg account.ProtectionM
 			s.logger().Warn("protection email over the server's hourly limit")
 			return
 		}
-		if err := s.Mail.Send(ctx, msg.Message(s.ConsoleOrigin, r.email)); err != nil {
+		language, err := s.Store.UserLanguage(ctx, r.id)
+		if err != nil {
+			// English rather than no email about a security change.
+			s.logger().Warn("language of a protection email not read")
+		}
+		if err := s.Mail.Send(ctx, msg.Message(s.ConsoleOrigin, language, r.email)); err != nil {
 			status := 0
 			var refused *mail.StatusError
 			if errors.As(err, &refused) {

@@ -59,6 +59,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/server-settings/challenge":                      "keeps its own fresh prompt (D12)",
 	"POST /v1/server-settings/read":                           "keeps its own fresh prompt (D12)",
 	"POST /v1/me/notifications/read":                          whyAccount,
+	"PUT /v1/me/language":                                     whyAccount,
 	"PUT /v1/me/problem-emails":                               whyAccount,
 	"POST /v1/me/passkeys/register/begin":                     whyPrompt,
 	"POST /v1/me/passkeys/register/finish":                    whyPrompt,

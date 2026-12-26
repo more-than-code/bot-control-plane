@@ -10,7 +10,7 @@ Deploybot already notices these problems, but it only shows them in the console 
 
 ## What the person gets
 
-One email when a problem starts, in English and then Simplified Chinese, like the sign-in emails:
+One email when a problem starts, in English and then Simplified Chinese, like the sign-in emails (since api-v1 v1.106 in the person's own language only, `docs/spec-email-language.md`):
 
 > **Subject:** us2 is offline
 >

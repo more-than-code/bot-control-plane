@@ -64,8 +64,7 @@ func (g *guardWorld) sent(box *mailtest.Recorder) []string {
 	var out []string
 	all := box.Sent()
 	for _, m := range all[g.read:] {
-		subject, _, _ := strings.Cut(m.Subject, " / ")
-		out = append(out, m.To+": "+subject)
+		out = append(out, m.To+": "+m.Subject)
 	}
 	g.read = len(all)
 	slices.Sort(out)
@@ -184,6 +183,10 @@ func TestProtectionSwitch(t *testing.T) {
 	g.unlock(t, g.sc.project.ID, g.owner.ID, grant)
 	g.want(t, agent, "PUT", path, `{"protected":false}`, http.StatusForbidden, "forbidden")
 
+	// The email is in the reader's own language (api-v1 v1.106).
+	if err := g.mem.SetUserLanguage(ctx, g.owner.ID, store.LanguageTraditional); err != nil {
+		t.Fatal(err)
+	}
 	credential := g.answer(t, owner, g.owner.ID, path+"/challenge", `{"protected":false}`)
 	// An answer to turn it off is used by its own session only.
 	g.want(t, g.token(g.owner.ID), "PUT", path, `{"protected":false,"credential":`+credential+`}`, http.StatusForbidden, "forbidden")
@@ -195,7 +198,10 @@ func TestProtectionSwitch(t *testing.T) {
 		t.Fatal("the unlock outlived the switch")
 	}
 	g.want(t, owner, "PUT", path, `{"protected":false}`, http.StatusConflict, "conflict")
-	sameList(t, "mail", g.sent(box), "owner@ex.com: Proj is no longer protected")
+	sameList(t, "mail", g.sent(box), "owner@ex.com: Proj 不再受保護")
+	if err := g.mem.SetUserLanguage(ctx, g.owner.ID, store.LanguageEnglish); err != nil {
+		t.Fatal(err)
+	}
 	sameList(t, "bell", g.bell(t, g.owner.ID), "project_unprotected", "member_passkey_added")
 
 	// On: what it will revoke, then the revoke, and waiting plans are void.

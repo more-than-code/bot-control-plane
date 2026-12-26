@@ -72,6 +72,7 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/hosts/{id}/cleanup/images",
 	"POST /v1/me/notifications/read",
 	"PUT /v1/me/problem-emails",
+	"PUT /v1/me/language",
 	"POST /v1/server-settings/challenge",
 	"POST /v1/server-settings/read",
 	"POST /v1/me/passkeys/register/begin",
@@ -463,6 +464,13 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 				t.Fatal(err)
 			}
 			return fmt.Sprint(on)
+		}},
+		{"PUT /v1/me/language", http.MethodPut, "/v1/me/language", `{"language":"zh-CN"}`, func(t *testing.T) string {
+			language, err := w.mem.UserLanguage(ctx, owner.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return language
 		}},
 		{"POST /v1/server-settings/challenge", http.MethodPost, "/v1/server-settings/challenge", "", passkeySnap},
 		{"POST /v1/server-settings/read", http.MethodPost, "/v1/server-settings/read", `{"credential":{}}`, passkeySnap},

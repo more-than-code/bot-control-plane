@@ -51,7 +51,7 @@ func (m *Mem) ListProblemRecipients(_ context.Context, orgIDs []uuid.UUID) ([]st
 		if u.DisabledAt != nil || !m.secrets[u.ID].verified || m.problemEmailsOff[u.ID] {
 			continue
 		}
-		out = append(out, store.ProblemRecipient{OrgID: om.OrgID, UserID: u.ID, Email: u.Email})
+		out = append(out, store.ProblemRecipient{OrgID: om.OrgID, UserID: u.ID, Email: u.Email, Language: m.languages[u.ID]})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].UserID != out[j].UserID {

@@ -235,6 +235,7 @@ func contractRoutes() []route {
 		{"POST /v1/me/notifications/read", false, (*Server).handleNotificationsRead, delegatedDeny},
 		// api-v1 v1.81: passkeys, the passkey check and sign out everywhere, console only.
 		{"PUT /v1/me/problem-emails", false, (*Server).handleProblemEmailsPut, delegatedDeny},
+		{"PUT /v1/me/language", false, (*Server).handleLanguagePut, delegatedDeny},
 		{"GET /v1/me/passkeys", false, (*Server).handlePasskeyList, delegatedDenyRead},
 		{"POST /v1/me/passkeys/register/begin", false, (*Server).handlePasskeyRegisterBegin, delegatedDeny},
 		{"POST /v1/me/passkeys/register/finish", false, (*Server).handlePasskeyRegisterFinish, delegatedDeny},
