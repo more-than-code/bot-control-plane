@@ -2,7 +2,7 @@
 
 Rev 1, 2026-12-26. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-emails-say-everything-twice-in-english-a-ieoo` (requirement, P3). Tier 3: a migration, one new route, one optional field on three routes, and the text people see. bot-control-plane only; no agent-protocol change, no MCP change, nothing needed from Product Kit.
 
-Asked by Joe, 2026-12-26, about the email "8 host problems / 8 个主机问题": "it's bilingual. Why? Why should we keep this bilingual?"
+Asked by Joe, 2026-12-26, about the email "8 host problems / 8 个主机问题": "it's bilingual. Why? Why should we keep this bilingual?" On where the language comes from, he named two ways the same day: set on the email page, "or it's automatically get it got from the user, like the application language is selected", "since now we can select or can switch language from web console". This spec takes the second (D1, D5).
 
 ## Problem
 
@@ -26,7 +26,7 @@ or
 |---|---|---|
 | D1 | How the server learns the language | The console tells it. The first signed-in page saves the console's current language on the account when none is saved yet, and choosing a language in the menu saves the new one. Nobody has to set anything. |
 | D2 | Two browsers in two languages | The last language chosen in the menu wins. Merely opening the console in another browser changes nothing, so a borrowed computer does not switch someone's emails. |
-| D3 | Language not known yet | English. That is everyone who has not opened the console since this release; the next visit fixes it. |
+| D3 | Language not known yet | English. That is everyone who has not opened the console since this release; the next visit fixes it. An owner who never picked a language in the menu gets the one the console shows them, which follows their browser. |
 | D4 | Confirm and reset emails | They use the language of the page the person is on, sent with the request, because a new account has nothing saved. The email's page already follows the browser. |
 | D5 | A setting on the Email notifications page | No. The language menu is that setting. |
 
