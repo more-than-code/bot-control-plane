@@ -43,6 +43,9 @@ func (s *Server) handleAccessPut(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.gateHost(w, r, p, host, authz.CapHostAdmin, nil, nil, audit.ActionHostAccessGrant); !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostAccessGrant, target) {
+		return
+	}
 	var body struct {
 		Level *string `json:"level"`
 	}
@@ -102,6 +105,9 @@ func (s *Server) handleAccessDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.AuthorizeAccessRemove(rel, projectRole); err != nil {
 		s.denyHost(w, r, p, host, idPtr(target), nil, audit.ActionHostAccessRevoke, err)
+		return
+	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostAccessRevoke, target) {
 		return
 	}
 	reassign, ok := reassignOrg(w, r)

@@ -23,6 +23,7 @@ A new route, a schema change or a migration is Tier 3 in this Project: write `do
   - Every read route says `delegatedAllow` or `delegatedDenyRead`. `TestDelegatedRouteGuard` fails otherwise.
 - Add the pattern to `delegatedDenyPatterns` or `delegatedAllowPatterns` in `api/internal/api/delegated_routes_test.go` with a test case.
 - Authorize in the handler with `authz` (project capability or org role). Check that the caller can see the object before checking the role: someone who cannot see it gets `not_found`, someone who can see it but lacks the role gets `forbidden`.
+- A route that changes something calls the guard of protected projects after the role check (`api/internal/api/protected.go`) and gets a case in `guardCases`, or a line with the reason in `unguardedRoutes` (`protected_routes_test.go`).
 - Write an audit row (`api/internal/audit`, an `Action...` constant) for every write and every refusal of a privileged write.
 - Validate input at the boundary: closed key sets, bounds and UUIDs. Errors use `writeCode` and never leak SQL, paths or stack traces.
 

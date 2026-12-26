@@ -420,6 +420,9 @@ func (s *Server) handleEntryRoutesPut(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(projectID), nil, nil, audit.ActionRoutesUpdate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionRoutesUpdate, projectID) {
+		return
+	}
 	entry, ok := s.routeEntry(w, r, projectID)
 	if !ok {
 		return
@@ -613,6 +616,9 @@ func (s *Server) confirmRoutes(w http.ResponseWriter, r *http.Request, p princip
 		s.deny(w, r, p, idPtr(projectID), nil, nil, audit.ActionRoutesUpdate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionRoutesUpdate, projectID) {
+		return
+	}
 	var plan routesPlanBody
 	if err := json.Unmarshal(c.Body, &plan); err != nil {
 		s.fail(w, errors.New("routes plan body"))
@@ -738,6 +744,14 @@ func (s *Server) confirmDomainDelete(w http.ResponseWriter, r *http.Request, p p
 	}
 	if body.Routes == nil {
 		body.Routes = []string{}
+	}
+	d, err := s.Store.GetOrgDomain(r.Context(), orgID, *c.DomainID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, err)
+		return
+	}
+	if !s.orgProjectsChangeAllowed(w, r, p, orgID, audit.ActionDomainDelete, assignedProjects(d)...) {
+		return
 	}
 	removed, err := s.Store.DeleteOrgDomain(r.Context(), orgID, *c.DomainID, body.Routes, hash, p.User.ID, s.now())
 	if errors.Is(err, store.ErrNotFound) {

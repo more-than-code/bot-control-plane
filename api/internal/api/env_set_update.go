@@ -162,6 +162,9 @@ func (s *Server) handleEnvSetPatch(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetUpdate, id) {
+		return
+	}
 	if p.Session.Kind != store.KindDelegated && !requireConsole(w, p) {
 		return
 	}

@@ -428,7 +428,7 @@ Spec `../../docs/spec-secret-reveal.md` rev 3 (approved by Joe 2026-12-17; DD 2j
 
 - **Passkeys** are WebAuthn credentials (`github.com/go-webauthn/webauthn`) in `app.passkeys` (migration 0049), at most 10 per user, user verification required, attestation none, relying party = the host of `BOT_API_CONSOLE_ORIGIN` (without it the routes answer `unavailable`). Code: `internal/passkey` (ceremonies and checks), `internal/api/passkeys.go` (routes, bell items), `internal/passkey/passkeytest` (a software authenticator for tests).
 - **Checks and ceremonies live in memory**, keyed by console session id, bounded and swept each minute; a ceremony is single use and lasts 5 minutes. Sign-out, Sign out everywhere and a session's end drop them. This assumes one API process.
-- **Fallback mode:** Google does not report `auth_time` for our client, so the first passkey needs only a console session, a further one or a removal needs a check, and someone with no passkey left asks to remove them all: `app.passkey_removals` holds the request for 24 hours, applied lazily on the passkey reads and by the minute sweep (`SweepPasskeys`), with a pinned bell item in every session and Cancel needing no check.
+- **Fallback mode:** Google does not report `auth_time` for our client, so the first passkey needs only a console session, a further one or a removal needs its own prompt (v1.103; the check was enough before), and someone with no passkey left asks to remove them all: `app.passkey_removals` holds the request for 24 hours, or 7 days for a person who can change a protected project (v1.103), applied lazily on the passkey reads and by the minute sweep (`SweepPasskeys`), with a pinned bell item in every session and Cancel needing no check.
 - **Audit and bell:** `passkey.*` rows carry no project or org (index `audit_log_passkey_actor_idx`), so only the person sees them, in the Passkeys section and for 7 days in the bell.
 - **Deletes (api-v1 v1.96, spec `../../docs/spec-delete-passkey.md`, DD 7r1l).** `DELETE /v1/projects/{id}` and `DELETE /v1/orgs/{id}` call `passkeyChecked` after the role check, because they end the database backups that removing one database guards. A test that deletes one gives its session a check with `passCheck`.
 
@@ -441,7 +441,7 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 - **Google.** See the next section. `users.email` never follows Google. When the address of a Google identity that signed in differs from it, that account gets no mail.
 - **Routes.** `internal/api/account_http.go`, on the console host only, under the console write check. The answer never says whether an address has an account; the lookup and the mail for forgot and resend run after it (`Service.later`).
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
-- **The day's emails** (spec `../../docs/spec-signup-taken-address.md`, DD 8kdx). `account.SharesOf` splits `BOT_API_MAIL_DAILY_CAP` by kind. Sign-ups, resets and added methods are the kit's totals (`account.Limits`), counted before the lookup. Notices of a removal or a join at sign-in take from the same counters as added methods (`noticeShare`), because the kit counts those per person only. Host problems have a rule of their own in `problem_emails.go`. A new kind of email needs a share: `TestEveryEmailHasAShare` fails without one. The hour's cap does not hold back a notice about a sign-in method.
+- **The day's emails** (spec `../../docs/spec-signup-taken-address.md`, DD 8kdx). `account.SharesOf` splits `BOT_API_MAIL_DAILY_CAP` by kind. Sign-ups, resets and added methods are the kit's totals (`account.Limits`), counted before the lookup. Notices of a removal or a join at sign-in take from the same counters as added methods (`noticeShare`), because the kit counts those per person only. Host problems and protected projects have rules of their own in `problem_emails.go` and `protection_notices.go`. A new kind of email needs a share: `TestEveryEmailHasAShare` fails without one. The hour's cap does not hold back a notice about a sign-in method.
 - **Taken addresses.** `Register` is the kit's `RegisterLater`: the lookup, the account and the mail all come after the answer. With `TellOwner` a taken address gets `MailAlreadyRegistered`, unless the account is disabled or its Google address moved.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
 
@@ -484,6 +484,20 @@ Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/co
 - **A snapshot.** `run` calls `cfg.Settings()` straight after `FromEnv`, because later steps read a secret's file into its value field. A setting equal to its default shows as the default: `Config` does not keep which it was.
 - **Features** say what this process runs (`ProviderOn`, `EmailOn`, `Mail`, `GitHub`, `Secrets`), not what the settings suggest.
 - **The check** is a ceremony of its own kind: single use, 2 minutes, bound to the session. It never reads or sets the session's 5-minute check. The session holds one ceremony at a time, so a passkey prompt begun in another tab ends this one, and the page asks again.
+
+
+## Protected projects (api-v1 v1.103)
+
+Spec `../../docs/spec-protected-projects.md` rev 3 (approved by Joe 2026-12-26; DD n5ok). Migration 0063.
+
+- **The guard** is `internal/api/protected.go`. It runs after the role check, where a change is carried out, so someone without the role never learns that a project is protected. A console session needs the 5-minute check, a delegated one an open unlock of its own grant for that project. Use the helper that fits the route: `projectChangeAllowed`, `hostChangeAllowed` (the host and the projects the change names), `orgChangeAllowed`, `orgProjectsChangeAllowed`, `serviceChangeAllowed`, `setupChangeAllowed`.
+- **A new route that is not a GET** gets a guard call and a case in `guardCases`, or a line with the reason in `unguardedRoutes` (`protected_routes_test.go`): `TestEveryChangingRouteIsGuardedOrNamed` fails otherwise. `TestGuardedRoutes` sends each case without a check, compares the whole store before and after, then sends it again with one.
+- **Planned changes.** `POST /v1/confirmations/{id}` asks again, for the session that confirms. Turning protection on also voids the confirmations that wait.
+- **What Deploybot does itself** (restart, rollback after a failed deploy, scheduled backups, sweeps) has no signed-in person and never reaches the guard.
+- **Prompts** (`internal/api/passkey_prompts.go`, `passkey.Service.BeginPrompt` and `FinishPrompt`) are single use, 2 minutes, and bound to the session and a purpose that names the action and its target. The 5-minute check neither replaces nor follows from one.
+- **Unlocks** are rows in `app.unlock_requests`, so they outlive a restart of the API. The request id is stored as a hash and reached by its link only. A partial unique index keeps one open unlock per project. A row of a change made under one carries the unlock's short reference (`audit.SetUnlock`).
+- **Notices** (`internal/api/protection_notices.go`): bell items come from the audit rows, emails go out in the background, with a limit per person. A failed email never stops the change.
+- **`deploybot-server unprotect`** (`api/unprotect.go`) opens the database with the API's own settings and calls `UnprotectFromHost`. Its audit row has `via` `system`, because the log's `via` is a closed set in the database, and `"via": "host"` in its detail. No route leads to it.
 
 ## Unique organization names (api-v1 v1.85)
 

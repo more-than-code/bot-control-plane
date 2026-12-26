@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
@@ -167,9 +168,14 @@ type Server struct {
 	objectsOnce   sync.Once
 	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
 	Mail mail.Sender
-	// ProblemEmailsDay is their share of the emails of a day; 0 is the default's.
-	ProblemEmailsDay int
-	problemEmailRun  problemEmailRun
+	// MailShares is the emails of a day by kind; zero is the default's.
+	MailShares      account.Shares
+	problemEmailRun problemEmailRun
+	// protectionMails is the emails about protected projects and passkeys
+	// (api-v1 v1.103).
+	protectionMails protectionMails
+	// unlockLimits counts the unlock requests per person (unlockRequestRule).
+	unlockLimits lazyLimiter
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
@@ -239,6 +245,7 @@ func contractRoutes() []route {
 		{"POST /v1/me/passkeys/removal", false, (*Server).handlePasskeyRemovalRequest, delegatedDeny},
 		{"DELETE /v1/me/passkeys/removal", false, (*Server).handlePasskeyRemovalCancel, delegatedDeny},
 		{"DELETE /v1/me/passkeys/{id}", false, (*Server).handlePasskeyDelete, delegatedDeny},
+		{"POST /v1/me/passkey-prompt", false, (*Server).handlePasskeyPrompt, delegatedDeny},
 		{"POST /v1/me/passkey-check/begin", false, (*Server).handlePasskeyCheckBegin, delegatedDeny},
 		{"POST /v1/me/passkey-check/finish", false, (*Server).handlePasskeyCheckFinish, delegatedDeny},
 		{"POST /v1/me/sessions/signout-all", false, (*Server).handleSignOutAll, delegatedDeny},
@@ -300,6 +307,16 @@ func contractRoutes() []route {
 		{"PATCH /v1/projects/{id}", false, (*Server).handleProjectPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}", false, (*Server).handleProjectDelete, delegatedDeny},
 		{"GET /v1/projects/{id}/members", false, (*Server).handleMemberList, delegatedAllow},
+		// Protected projects (api-v1 v1.103): agents ask, the person unlocks.
+		{"POST /v1/projects/{id}/protection/challenge", false, (*Server).handleProtectionChallenge, delegatedDeny},
+		{"PUT /v1/projects/{id}/protection", false, (*Server).handleProtectionPut, delegatedDeny},
+		{"POST /v1/projects/{id}/unlock-requests", false, (*Server).handleUnlockRequestCreate, delegatedHandler},
+		{"DELETE /v1/projects/{id}/unlock", false, (*Server).handleUnlockEnd, delegatedDeny},
+		{"GET /v1/unlock-requests/{request_id}", false, (*Server).handleUnlockRequestGet, delegatedAllow},
+		{"GET /v1/unlock-requests/{request_id}/page", false, (*Server).handleUnlockRequestPage, delegatedDenyRead},
+		{"POST /v1/unlock-requests/{request_id}/challenge", false, (*Server).handleUnlockRequestChallenge, delegatedDeny},
+		{"POST /v1/unlock-requests/{request_id}/approve", false, (*Server).handleUnlockRequestApprove, delegatedDeny},
+		{"POST /v1/unlock-requests/{request_id}/decline", false, (*Server).handleUnlockRequestDecline, delegatedDeny},
 		{"POST /v1/projects/{id}/members", false, (*Server).handleMemberAdd, delegatedDeny},
 		{"PATCH /v1/projects/{id}/members/{user_id}", false, (*Server).handleMemberPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}/members/{user_id}", false, (*Server).handleMemberDelete, delegatedDeny},
@@ -554,7 +571,7 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 			}
 			ctx := authz.WithLookup(r.Context(), s.lookup)
 			ctx = authz.WithHostLookup(ctx, s.hostLookup)
-			ctx = withPrincipal(ctx, principal{User: user, Session: sess})
+			ctx = audit.WithUnlockNote(withPrincipal(ctx, principal{User: user, Session: sess}))
 			r = r.WithContext(ctx)
 		}
 		rt.fn(s, sw, r)
@@ -784,7 +801,7 @@ func (s *Server) denyRow(w http.ResponseWriter, r *http.Request, p principal, or
 				Detail:      detail,
 			})
 		}
-		writeCode(w, denied.Code, phrase(denied.Code))
+		writeCode(w, denied.Code, denied.Msg)
 		return
 	}
 	s.logErr(err)

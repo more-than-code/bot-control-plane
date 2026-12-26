@@ -77,7 +77,7 @@ func statusFor(code string) int {
 		return http.StatusUnauthorized
 	case "rate_limited":
 		return http.StatusTooManyRequests
-	case "forbidden", "step_up_required", "email_unverified", "proof_needed":
+	case "forbidden", "step_up_required", "project_protected", "email_unverified", "proof_needed":
 		return http.StatusForbidden
 	case "not_found":
 		return http.StatusNotFound

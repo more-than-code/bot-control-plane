@@ -191,7 +191,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		EdgeTLSIssuer:      cfg.EdgeTLSIssuer,
 		ProblemsOff:        cfg.ProblemsOff,
 		Mail:               sender,
-		ProblemEmailsDay:   account.SharesOf(cfg.MailDailyCap).HostProblems,
+		MailShares:         account.SharesOf(cfg.MailDailyCap),
 		ServerHostID:       cfg.ServerHost,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,

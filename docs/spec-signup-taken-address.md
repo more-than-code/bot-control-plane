@@ -1,5 +1,7 @@
 # Sign-up: tell the owner of an address that has an account, and limit robots
 
+Rev 7, 2026-12-26: protected projects (api-v1 v1.103) added a new kind of email after rev 6 was approved. It gets 10 a day, taken from host problems, which now have 30. The coordinator session chose this split, not Joe; he is told and can change it. Nothing else in rev 6 changed.
+
 Rev 6, 2026-12-26, **approved by Joe** the same day by decision card: "Approve as written" on "Approve the finished email limits and captcha design, after its security review?" (daily shares 40, 10, 10 and 40; 10 sign-ups and 3 resets a day per network address; the captcha after 20 sign-ups or 5 resets). An earlier card approved rev 3, the email to a taken address and the 40 sign-ups a day. Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. api-v1 v1.107 for the captcha only (additive), no migration. The rest changes no body; a used-up limit answers `rate_limited`, as limits do today. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`; the captcha is `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`).
 
 Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused." On limits, the same day: "A robot cannot use it to burden the server. Or run out of the send the email", "this kind of defense should be baked into product kit", "and opt override by consumer projects".
@@ -41,7 +43,7 @@ The email to an address that has an account:
 | D4 | The password line | Only when the account has no password. "Forgot your password?" already sets a first one. |
 | D5 | How often | At most 3 a day to one address, for sign-up and "send again" together. |
 | D6 | Limits against robots | Product Kit's, on by default, and each product can set its own numbers. |
-| D7 | Deploybot's daily total | 100 emails of every kind, Resend's free allowance, in fixed shares: 40 sign-up, 10 password reset, 10 sign-in notices, 40 host problems (section "Every email Deploybot sends"). No kind can use another's share. On a paid plan one setting raises them all. |
+| D7 | Deploybot's daily total | 100 emails of every kind, Resend's free allowance, in fixed shares: 40 sign-up, 10 password reset, 10 sign-in notices, 10 protected projects and passkeys, 30 host problems (section "Every email Deploybot sends"). No kind can use another's share. On a paid plan one setting raises them all. |
 | D8 | When the day's sign-ups are used up | The page says "Too many sign-ups right now. Try again later." to everyone, whatever the address. Google and GitHub sign-in still work. |
 | D9 | Captcha | Cloudflare Turnstile, only when sign-ups are busy: after 20 sign-up requests in a day, each further sign-up and "send again" must pass it. The password reset form does the same after 5 resets. Most people never see it. |
 
@@ -106,7 +108,8 @@ These are all of them, read in the code on 2026-12-26. Everything leaves through
 | Sign-up: confirm, "send again", "already has an account" | 3 an hour per address and kind | 40 | The page says "Too many sign-ups right now. Try again later." |
 | Password reset | 3 an hour per address, 3 an hour per network address | 10; the captcha after 5 | The page answers "Too many password resets right now. Try again later." to everyone, whatever the address |
 | Notice that a sign-in method was added or removed | Only the 300 an hour for account emails | 10, and 3 a day per person | A method cannot be added until the next day: "Too many changes right now. Try again tomorrow." A removal goes through without an email; the bell shows it |
-| Host problems | 20 a day per person, 60 an hour | 40 | The problem waits for the next day's share if it is still open; the bell shows it at once |
+| Protected projects and passkeys (api-v1 v1.103) | 20 a day per person, 60 an hour | 10 | The change stands without an email; the bell shows what it shows today |
+| Host problems | 20 a day per person, 60 an hour | 30 | The problem waits for the next day's share if it is still open; the bell shows it at once |
 
 **The notice is an alarm.** Someone with a stolen session could use up the notices first and then add their own way in unseen. So the notice's place in the share is taken before the method is added, and without one it is not added. A removal is never refused, because a person who throws an intruder out must not have to wait. A Google sign-in that joins an account by itself is not refused either: Google runs that mailbox, so whoever signs in already has it. It is mailed while the share lasts, and the bell always shows it.
 
@@ -117,7 +120,7 @@ What this does not stop:
 - **Several network addresses that pass the captcha** can still use up the day's 40 sign-ups or 10 resets. That form then waits until the next day (UTC); a person who has only a password and forgot it is locked out until then. The other emails and Google and GitHub sign-in go on. The cure is a higher `BOT_API_MAIL_DAILY_CAP`.
 - **On a busy day, people who cannot load Turnstile** cannot sign up by email or reset a password until the next day. That can happen from mainland China. It takes two or more network addresses to make a day busy.
 - **A few accounts that keep changing their sign-in methods** can use up the day's 10 notices. Nobody can then add a method until the next day, and a removal is seen only in the bell. Signing in is not affected.
-- **People who let hosts of their own fail** can use up the 40 host problem emails: two of them, at 20 a day each. Other organizations' problem emails then wait a day; the bell still shows them at once.
+- **People who let hosts of their own fail** can use up the 30 host problem emails: two of them, at 20 a day each. One person with a protected project of their own can use up its 10 the same way. Other organizations' problem emails then wait a day; the bell still shows them at once.
 
 ## Captcha
 
@@ -166,7 +169,7 @@ Deploy the older API. Nothing is stored.
 10. With the keys set, the 20th sign-up request of a day needs no check and the 21st is refused with `captcha_required`, the same for a new and a taken address; a valid token passes, a missing, forged or used one, one for another host name and one for another form do not. The 6th reset request behaves the same.
 11. Without the keys nothing asks for a check. With only one of them the server refuses to start.
 12. The page loads nothing from Cloudflare until the check is needed.
-13. Each kind of email stops at its own share while the other three still go out. A test fails when code sends an email without naming a share.
+13. Each kind of email stops at its own share while the others still go out. A test fails when code sends an email without naming a share.
 14. A reset past its share gets the same refusal for an address with and without an account, and a request for either moves the count by one. A host problem past its share is mailed the next day if it is still open.
 15. The 11th sign-up request and the 4th reset request in a day from one network address are refused, before any call to Cloudflare.
 16. With the notices used up, or a person's own 3, adding a sign-in method is refused and nothing changes; removing one works and the bell shows it.

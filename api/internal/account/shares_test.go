@@ -140,7 +140,7 @@ func (f *fixture) addresses() map[string]string {
 // mail go on.
 func TestDayTotalsSayNothingAboutAnAddress(t *testing.T) {
 	shares := account.SharesOf(0)
-	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, HostProblems: 40}) {
+	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, Protection: 10, HostProblems: 30}) {
 		t.Fatalf("shares %+v", shares)
 	}
 	for _, kind := range []string{"new", "taken", "disabled", "past its own limit"} {
@@ -370,7 +370,7 @@ func TestAddingWithoutMail(t *testing.T) {
 }
 
 func TestSharesGrowTogether(t *testing.T) {
-	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, HostProblems: 400}) {
+	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, Protection: 100, HostProblems: 300}) {
 		t.Fatalf("shares %+v", s)
 	}
 }
@@ -379,10 +379,11 @@ func TestSharesGrowTogether(t *testing.T) {
 // here: give it a share in account.Shares first, then list it.
 func TestEveryEmailHasAShare(t *testing.T) {
 	want := []string{
-		"internal/account/account.go: s.mail.Sender.Send(ctx, *m)", // what s.send built
-		"internal/account/account.go: s.send(ctx, true, ",          // the kit's flows: SignUps, Resets
-		"internal/account/methods.go: s.send(ctx, false, ",         // Changes
-		"internal/api/problem_emails.go: s.Mail.Send(ctx, msg)",    // HostProblems
+		"internal/account/account.go: s.mail.Sender.Send(ctx, *m)",                                             // what s.send built
+		"internal/account/account.go: s.send(ctx, true, ",                                                      // the kit's flows: SignUps, Resets
+		"internal/account/methods.go: s.send(ctx, false, ",                                                     // Changes
+		"internal/api/problem_emails.go: s.Mail.Send(ctx, msg)",                                                // HostProblems
+		"internal/api/protection_notices.go: s.Mail.Send(ctx, msg.Message(s.ConsoleOrigin, language, r.email)", // Protection
 	}
 	call := regexp.MustCompile(`\S*(?:[mM]ail|[sS]ender)\w*\.Send\([^)]*\)|s\.send\(ctx, (?:true|false), `)
 	var got []string

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/mail"
@@ -224,7 +225,7 @@ func TestDueProblems(t *testing.T) {
 func TestProblemEmailLimits(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
-	srv.ProblemEmailsDay = 1000
+	srv.MailShares = account.SharesOf(10000)
 	one := uuid.New()
 	for i := range problemEmailPersonRule.Limit {
 		if !srv.takeProblemEmail(ctx, one) {
@@ -259,7 +260,7 @@ func TestProblemEmailDayShare(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
 	s.after(time.Hour)
-	for i := range 40 {
+	for i := range 30 {
 		if !srv.takeProblemEmail(ctx, uuid.New()) {
 			t.Fatalf("email %d of the day refused", i+1)
 		}

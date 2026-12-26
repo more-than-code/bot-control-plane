@@ -269,11 +269,15 @@ func (s *Server) mailPerson(ctx context.Context, to store.ProblemRecipient, due 
 // problemEmailDayRule is the share of the day's emails host problems have
 // (docs/spec-signup-taken-address.md).
 func (s *Server) problemEmailDayRule() ratelimit.Rule {
-	share := s.ProblemEmailsDay
-	if share == 0 {
-		share = account.SharesOf(0).HostProblems
+	return ratelimit.Rule{Kind: "problem-email-day", Window: 24 * time.Hour, Limit: s.mailShares().HostProblems}
+}
+
+// mailShares is the emails of a day by kind.
+func (s *Server) mailShares() account.Shares {
+	if s.MailShares == (account.Shares{}) {
+		return account.SharesOf(0)
 	}
-	return ratelimit.Rule{Kind: "problem-email-day", Window: 24 * time.Hour, Limit: share}
+	return s.MailShares
 }
 
 // takeProblemEmail takes one email of the server's hour, of its day and of the

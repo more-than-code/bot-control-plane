@@ -44,7 +44,7 @@ const (
 // (docs/spec-signup-taken-address.md). No kind can use another's share, so a
 // robot at the sign-up form stops neither a reset nor an alert.
 type Shares struct {
-	SignUps, Resets, Changes, HostProblems int
+	SignUps, Resets, Changes, Protection, HostProblems int
 }
 
 // SharesOf splits the emails of a day; 0 is DefaultDailyMails.
@@ -53,7 +53,7 @@ func SharesOf(daily int) Shares {
 		daily = DefaultDailyMails
 	}
 	tenth := daily / 10
-	return Shares{SignUps: 4 * tenth, Resets: tenth, Changes: tenth, HostProblems: 4 * tenth}
+	return Shares{SignUps: 4 * tenth, Resets: tenth, Changes: tenth, Protection: tenth, HostProblems: 3 * tenth}
 }
 
 // noLimit is for a rule of the kit that has nothing to protect here.

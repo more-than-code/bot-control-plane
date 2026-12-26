@@ -124,6 +124,9 @@ type Project struct {
 	// when the caller reaches the project only as an org owner or admin
 	// (Role is then "admin"). Empty when the row was not loaded for a caller.
 	Via string `json:"via,omitempty"`
+	// Protected is api-v1 v1.103: a change to the project needs a passkey
+	// check, or for an agent an unlock.
+	Protected bool `json:"protected"`
 	// OrgName is the name of the project's org, set by the reach lists
 	// (ListProjects, ListAllProjects, ListOrgProjects). Only GET /v1/me
 	// sends it (api-v1 v1.37 item 4), so it is not marshalled here.
@@ -537,6 +540,7 @@ type Store interface {
 	ConnectRequestStore
 	SetupRequestStore
 	RemovalRequestStore
+	ProtectionStore
 	HostApprovalStore
 	CopyRequestStore
 	DatabaseStore

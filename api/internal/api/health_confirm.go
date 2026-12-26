@@ -148,6 +148,9 @@ func (s *Server) healthConfirmTarget(w http.ResponseWriter, r *http.Request, p p
 	if _, ok := s.gateHost(w, r, p, host, authz.CapServiceWrite, svc.ProjectID, idPtr(svc.ID), audit.ActionHealthChecks); !ok {
 		return store.Service{}, store.Host{}, false
 	}
+	if !s.serviceChangeAllowed(w, r, p, host, svc, audit.ActionHealthChecks) {
+		return store.Service{}, store.Host{}, false
+	}
 	return svc, host, true
 }
 

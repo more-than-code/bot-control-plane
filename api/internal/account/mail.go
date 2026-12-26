@@ -167,12 +167,16 @@ func (t mailText) message(language, to, link string) mail.Message {
 	if t.tip != "" {
 		last = []string{t.tip, t.ignore}
 	}
+	htmlLast := ""
+	for _, line := range last {
+		htmlLast += "<p>" + html.EscapeString(line) + "</p>"
+	}
 	return mail.Message{
 		To:      to,
 		Subject: t.subject,
 		Text:    strings.Join(append([]string{t.body, link}, last...), "\n\n") + "\n",
-		HTML: `<!doctype html><html lang="` + language + `"><body><p>` + t.body + `</p><p><a href="` + html.EscapeString(link) + `">` +
-			t.button + `</a></p><p>` + strings.Join(last, "</p><p>") + `</p></body></html>`,
+		HTML: `<!doctype html><html lang="` + language + `"><body><p>` + html.EscapeString(t.body) + `</p><p><a href="` + html.EscapeString(link) + `">` +
+			t.button + `</a></p>` + htmlLast + `</body></html>`,
 	}
 }
 

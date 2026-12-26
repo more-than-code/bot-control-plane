@@ -21,6 +21,8 @@ func TestDispatch(t *testing.T) {
 		{name: "mcp", argv: []string{"deploybot-server", "mcp"}, mode: "mcp", args: []string{}},
 		{name: "demo", argv: []string{"deploybot-server", "demo"}, mode: "demo", args: []string{}},
 		{name: "health", argv: []string{"deploybot-server", "health", "http://127.0.0.1:8090/healthz"}, mode: "health", args: []string{"http://127.0.0.1:8090/healthz"}},
+		{name: "unprotect", argv: []string{"deploybot-server", "unprotect", "acme/shop"}, mode: "unprotect", args: []string{"acme/shop"}},
+		{name: "argv0 unprotect is the API's", argv: []string{"bot-api-server", "unprotect", "acme/shop"}, mode: "api", args: []string{"unprotect", "acme/shop"}},
 		{name: "argv0 api", argv: []string{"/opt/deploybot/bin/bot-api-server", "--migrate"}, mode: "api", args: []string{"--migrate"}},
 		{name: "argv0 api no args", argv: []string{"bot-api-server"}, mode: "api", args: []string{}},
 		{name: "argv0 mcp", argv: []string{"./bot-mcp-server"}, mode: "mcp", args: []string{}},
