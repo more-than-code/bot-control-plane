@@ -283,9 +283,10 @@ WHERE project_id = $1::uuid AND set_name = $2 AND key = $3
 }
 
 // ListOpenRequests implements store.Store.ListOpenRequests with one query
-// over the five request tables. A setup request may have no project yet:
+// over the request tables. A setup request may have no project yet:
 // it then carries the name the project will get. One for several projects
-// has no project id and carries their names.
+// has no project id and carries their names. A removal request has the name
+// of its organization there.
 func (d *DB) ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Time, max int) ([]store.OpenRequest, error) {
 	rows, err := d.pool.Query(ctx, `
 SELECT r.kind, r.id_hash, r.project_id::text, coalesce(p.name, r.project_name), r.subject, r.created_at, r.expires_at
@@ -312,9 +313,18 @@ FROM (
     JOIN app.orgs o ON o.id = s.org_id AND o.deleted_at IS NULL
     LEFT JOIN app.hosts h ON h.id = s.host_id
     WHERE s.user_id = $1::uuid AND s.state = 'pending' AND s.expires_at > $2
+    UNION ALL
+    SELECT 'removal', q.id_hash, NULL, o.name,
+           (SELECT string_agg(i.item->>'name', ', ' ORDER BY i.n)
+            FROM jsonb_array_elements(q.items) WITH ORDINALITY AS i(item, n)
+            WHERE i.item->>'state' = 'proposed'),
+           q.created_at, q.expires_at
+    FROM app.removal_requests q
+    JOIN app.orgs o ON o.id = q.org_id AND o.deleted_at IS NULL
+    WHERE q.user_id = $1::uuid AND q.state = 'pending' AND q.expires_at > $2
 ) r
 LEFT JOIN app.projects p ON p.id = r.project_id
-WHERE (r.kind = 'setup' AND r.project_id IS NULL) OR (p.id IS NOT NULL AND p.deleted_at IS NULL)
+WHERE (r.kind IN ('setup', 'removal') AND r.project_id IS NULL) OR (p.id IS NOT NULL AND p.deleted_at IS NULL)
 ORDER BY r.created_at DESC, r.id_hash
 LIMIT $3
 `, userID.String(), at, max)

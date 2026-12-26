@@ -309,17 +309,21 @@ func (m *Mem) ArchiveHost(_ context.Context, hostID uuid.UUID, at time.Time) (ti
 func (m *Mem) RevokeHost(_ context.Context, hostID uuid.UUID, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	h, ok := m.hosts[hostID]
-	if !ok {
+	if _, ok := m.hosts[hostID]; !ok {
 		return store.ErrNotFound
 	}
-	if h.RevokedAt == nil {
+	m.revokeHostLocked(hostID, at)
+	return nil
+}
+
+// revokeHostLocked revokes a host that exists.
+func (m *Mem) revokeHostLocked(hostID uuid.UUID, at time.Time) {
+	if h := m.hosts[hostID]; h.RevokedAt == nil {
 		h.RevokedAt = &at
 		m.hosts[hostID] = h
 	}
 	m.revokeCredsLocked(hostID, at)
 	m.markHostServicesGoneLocked(hostID)
-	return nil
 }
 
 func (m *Mem) TouchHost(_ context.Context, hostID uuid.UUID, at time.Time, version, osName, arch string) error {

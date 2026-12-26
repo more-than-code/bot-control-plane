@@ -7,10 +7,12 @@
 - Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
 - An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. Over its 5-a-day organization limit, it gives you the form filled in. MCP: `create_org`, `create_project`.
 - One setup link can cover up to 16 projects on a host: you see every step, untick what you don't want and approve once. MCP: `propose_setup` with `projects`.
+- An agent can ask to remove hosts that are gone for good: you get one link that lists them, and remove them with one tap. MCP: `request_removal`.
 - A database restore or move no longer stops with "other sessions are connected" when the only other session was its own safety backup.
 - Migration 0059 (the server's owner): migrate, then the API.
 - Migration 0060 (names of sign-in methods): migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` are gone: sign in on the console.
 - Migration 0061: migrate, then the API.
+- Migration 0062 (removal requests): migrate, then the API.
 
 ## v0.2.62 — 2026-12-26
 - A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -289,6 +290,26 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		out = append(out, store.OpenRequest{
 			Type: store.RequestTypeSetup, Hash: hash, ProjectID: projectID, ProjectName: name,
 			Subject: subject, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt,
+		})
+	}
+	for key, r := range m.removalRequests {
+		org, live := m.liveOrgLocked(r.OrgID)
+		if !live || r.UserID != userID || r.StateAt(at) != store.RequestPending {
+			continue
+		}
+		hash, err := hex.DecodeString(key)
+		if err != nil {
+			continue
+		}
+		names := []string{}
+		for _, item := range r.Items {
+			if item.State == store.RemovalProposed {
+				names = append(names, item.Name)
+			}
+		}
+		out = append(out, store.OpenRequest{
+			Type: store.RequestTypeRemoval, Hash: hash, ProjectName: org.Name,
+			Subject: strings.Join(names, ", "), CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {

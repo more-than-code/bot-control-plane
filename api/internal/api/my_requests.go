@@ -15,7 +15,8 @@ const maxOpenRequestList = 60
 // openRequestView is one item of GET /v1/me/requests (api-v1 v1.33 item 8).
 // handle is the stored SHA-256 of the id, never the id; there is no reason,
 // value or URL. project_id is null for a setup request whose project is
-// not created yet (api-v1 v1.76).
+// not created yet (api-v1 v1.76) and for a removal request (v1.101), whose
+// project_name is the organization's name.
 type openRequestView struct {
 	Type        string     `json:"type"`
 	Handle      string     `json:"handle"`
@@ -27,7 +28,7 @@ type openRequestView struct {
 }
 
 // handleMyRequests lists the caller's pending, unexpired value, file,
-// connect, setup, copy and database requests, newest first. Console session only: the route refuses
+// connect, setup, removal, copy and database requests, newest first. Console session only: the route refuses
 // api_delegated before this runs, and requireConsole refuses any other kind.
 func (s *Server) handleMyRequests(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
