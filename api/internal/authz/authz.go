@@ -56,9 +56,12 @@ func WithLookup(ctx context.Context, lookup Lookup) context.Context {
 }
 
 // Denied is an authorization failure. Code is "forbidden", "not_found", or
-// "unauthorized".
+// "unauthorized"; the protected-project guard adds "step_up_required",
+// "project_protected" and "unavailable" with the Msg to answer ("" is the
+// code's own phrase).
 type Denied struct {
 	Code string
+	Msg  string
 }
 
 func (d *Denied) Error() string { return d.Code }

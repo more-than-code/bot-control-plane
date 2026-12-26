@@ -408,7 +408,7 @@ api-v1 v1.97 (spec `../docs/spec-github-sign-in.md`; migration 0060). Console se
 - `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {"url"}`, where to send the browser. It returns to `/account/sign-in`, with `?error=<code>` when refused (`wrong_account`, `identity_taken`, `identity_conflict`, `email_unverified`).
 - `DELETE /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {}`. It ends every other session of the person, MCP and CLI access included; passkeys stay.
 
-A change needs a session opened in the last 10 minutes (`fresh`) or the password, else `403 proof_needed`; a wrong password is `401 wrong_password`, which is not an ended session. The only way in cannot be removed: `409 last_method`. Each change is audited, shown in the bell for 7 days and mailed to the account's address when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set, with or without the salt.
+An account that has a passkey also needs the answer to its own passkey prompt, as `credential` ("Protected projects"), else `403 step_up_required`. A change needs a session opened in the last 10 minutes (`fresh`) or the password, else `403 proof_needed`; a wrong password is `401 wrong_password`, which is not an ended session. The only way in cannot be removed: `409 last_method`. Each change is audited, shown in the bell for 7 days and mailed to the account's address when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set, with or without the salt.
 
 A Google account joins an account that already exists only when Google runs that mailbox (Gmail, Google Workspace) or nobody had confirmed the account. Otherwise the person signs in first and adds Google here.
 
@@ -427,6 +427,8 @@ A Google account joins an account that already exists only when Google runs that
 ## Emails about host problems
 
 api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`.
+
+Every email is in one language, the person's (api-v1 v1.106, migration 0066): `app.users.language`, which the console saves, or English while it is null. A sign-up or reset mail takes the language of the page that asked.
 
 An API older than v1.95 refuses to start with the key and the sender but no salt: remove both before rolling back to one.
 
@@ -453,6 +455,29 @@ api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For t
 `BOT_API_ORG_MAPPING_FILE` is not listed: only `--migrate` reads it. The MCP server's own settings are not either: it is another process. A new setting needs an entry in `internal/config/settings.go`, or its test fails.
 
 `migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
+
+## Protected projects
+
+api-v1 v1.103 (spec `../docs/spec-protected-projects.md`; migration 0063). A project's owner or its organization's owner marks it protected. Then every change to it, to a host it may deploy to and to its organization's members needs a passkey: in the console a check of the last 5 minutes (`403 step_up_required`), for an agent an unlock the person approved (`403 project_protected`). Reading, and what Deploybot does on its own (restarts, rollbacks of a failed deploy, scheduled backups), stays as it is. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.
+
+- `POST /v1/projects/{id}/protection/challenge` (`{"protected"}`) answers `{"options"}`, a passkey prompt for this one switch, and for turning it on `revokes`: how many open `invites`, `join_tokens` and `confirmations` it ends. `PUT /v1/projects/{id}/protection` (`{"protected","credential"}`) makes the switch and answers the project, with `revoked`. Console only.
+- `POST /v1/projects/{id}/unlock-requests` (`{"reason"}`, agents only) answers `{"request_id","url","code","expires_at"}`. The person whose connection it is opens the link within an hour, compares the code and approves with their passkey: `GET /v1/unlock-requests/{request_id}` then says `approved` and `until`, 30 minutes later. `DELETE /v1/projects/{id}/unlock` ends it early and needs no passkey.
+- `POST /v1/me/passkey-prompt` (`{"action","target"}`) answers the prompt for one step on the person's own account, whatever they are a member of: `add_passkey` (when they have one), `remove_passkey` (the passkey's id), `add_sign_in_method` and `remove_sign_in_method` (the provider). The route that does the step takes the answer as `credential`.
+- Each switch, unlock, passkey and sign-in method change is audited, shown in the bell and mailed when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set.
+
+**Getting back in** after losing every passkey, in this order:
+
+1. In the console, the account menu, Passkeys: ask to remove them all. For a person who can change a protected project this takes 7 days, and the project's other owners are told; for everyone else, 24 hours. Any session can cancel it.
+2. A shell on the server's host, then the command below.
+3. The hosting provider's own console for that machine, then the same command.
+
+```bash
+docker exec deploybot-api deploybot-server unprotect <organization-name>/<project-slug>
+```
+
+It turns protection off for that one project, audits it, tells the owners and prints `protection is off for …`. It works while the API is unhealthy, as long as the container runs and reaches the database; when it does not run, start the command from the same image with the same env file. It gives nobody a session and changes no passkey. Everyone who can use Docker on that host can run it, so whoever is in the host's `docker` group is part of the lock. No HTTP route does the same.
+
+`0063_protected_projects.down.sql` (hand-run) forgets every protection and unlock. An older API ignores the column, so rolling back removes the protection.
 
 ## License
 

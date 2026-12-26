@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { watchKeyboard } from '@more-than-code/product-kit-web';
+	import { apiCall } from '$lib/api';
+	import { languageKeeper } from '$lib/account-language';
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
@@ -53,6 +55,10 @@
 
 	// A dialog anchored to the bottom of a phone screen stays above the on-screen keyboard.
 	onMount(() => watchKeyboard());
+
+	// The emails to this person come in the console's language (docs/spec-email-language.md).
+	const keepLanguage = languageKeeper((language) => apiCall(fetch, '/v1/me/language', { method: 'PUT', body: { language } }));
+	$effect(() => keepLanguage(data.user != null, data.language ?? null, i18n.locale));
 
 	/** Sign out from the account menu: the same client action as the `/signout` form, then sign-in. */
 	async function signOut() {

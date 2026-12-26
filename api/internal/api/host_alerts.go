@@ -83,6 +83,9 @@ func (s *Server) handleAlertSettingsPut(w http.ResponseWriter, r *http.Request) 
 	if _, ok := s.gateHost(w, r, p, host, authz.CapHostAdmin, nil, nil, audit.ActionHostAlertSettings); !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostAlertSettings) {
+		return
+	}
 	var body struct {
 		AlertsEnabled          *bool `json:"alerts_enabled"`
 		MemMinAvailablePercent *int  `json:"mem_min_available_percent"`

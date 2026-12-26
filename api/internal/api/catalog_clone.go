@@ -55,6 +55,9 @@ func (s *Server) handleCatalogClone(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionCatalogCreate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionCatalogCreate, id) {
+		return
+	}
 	var body struct {
 		Name string `json:"name"`
 		Key  string `json:"idempotency_key"`

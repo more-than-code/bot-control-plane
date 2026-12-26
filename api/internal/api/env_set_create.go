@@ -50,6 +50,9 @@ func (s *Server) handleEnvSetCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetCreate, id) {
+		return
+	}
 	delegated := p.Session.Kind == store.KindDelegated
 	if !delegated && !requireConsole(w, p) {
 		return
@@ -396,6 +399,9 @@ func (s *Server) confirmEnvSetCreate(w http.ResponseWriter, r *http.Request, p p
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, c.ProjectID, authz.CapMembers); err != nil {
 		s.deny(w, r, p, idPtr(c.ProjectID), nil, nil, denyAction, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, denyAction, c.ProjectID) {
 		return
 	}
 	if isChange {

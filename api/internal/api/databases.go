@@ -504,6 +504,9 @@ func (s *Server) handleDatabasePut(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionDatabasePut, id) {
+		return
+	}
 	name := r.PathValue("name")
 	var body databaseBody
 	if !decodeJSON(w, r, &body) {
@@ -566,6 +569,9 @@ func (s *Server) databaseSaved(ctx context.Context, p principal, db store.Databa
 func (s *Server) handleDatabaseDelete(w http.ResponseWriter, r *http.Request) {
 	p, id, ok := s.databaseCaller(w, r, authz.CapMembers, audit.ActionDatabaseRemove)
 	if !ok {
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionDatabaseRemove, id) {
 		return
 	}
 	db, ok := s.loadDatabase(w, r, id)

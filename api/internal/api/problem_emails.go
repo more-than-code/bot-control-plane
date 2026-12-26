@@ -103,14 +103,14 @@ func (s *Server) mailProblems(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	emails := map[uuid.UUID]string{}
+	person := map[uuid.UUID]store.ProblemRecipient{}
 	theirs := map[uuid.UUID][]hostProblem{}
 	var ids []uuid.UUID // in ListProblemRecipients' order
 	for _, r := range people {
-		if _, ok := emails[r.UserID]; !ok {
+		if _, ok := person[r.UserID]; !ok {
 			ids = append(ids, r.UserID)
 		}
-		emails[r.UserID] = r.Email
+		person[r.UserID] = r
 		theirs[r.UserID] = append(theirs[r.UserID], byOrg[r.OrgID]...)
 	}
 	rows, err := s.Store.ListProblemEmails(ctx, ids)
@@ -128,7 +128,7 @@ func (s *Server) mailProblems(ctx context.Context, now time.Time) error {
 			continue
 		}
 		// One person's failure must not keep the others from their email.
-		if err := s.mailPerson(ctx, id, emails[id], due, records, details); err != nil {
+		if err := s.mailPerson(ctx, person[id], due, records, details); err != nil {
 			s.logger().Error("host problem email not recorded or prepared")
 		}
 	}
@@ -235,16 +235,16 @@ func dueProblems(userID uuid.UUID, open []hostProblem, past []store.ProblemEmail
 
 // mailPerson sends one email about due and records the try. Its log lines
 // name no address and none of the text.
-func (s *Server) mailPerson(ctx context.Context, userID uuid.UUID, to string, due []hostProblem, records []store.ProblemEmail, details *problemNumbers) error {
-	idents, err := s.Store.ListIdentities(ctx, userID)
+func (s *Server) mailPerson(ctx context.Context, to store.ProblemRecipient, due []hostProblem, records []store.ProblemEmail, details *problemNumbers) error {
+	idents, err := s.Store.ListIdentities(ctx, to.UserID)
 	if err != nil {
 		return err
 	}
-	if !account.AddressCurrent(idents, to) || !s.takeProblemEmail(ctx, userID) {
+	if !account.AddressCurrent(idents, to.Email) || !s.takeProblemEmail(ctx, to.UserID) {
 		return nil
 	}
-	msg := problemMessage(s.ConsoleOrigin, details.lines(ctx, due))
-	msg.To = to
+	msg := problemMessage(s.ConsoleOrigin, to.Language, details.lines(ctx, to.Language, due))
+	msg.To = to.Email
 	if err := s.Mail.Send(ctx, msg); err != nil {
 		status := 0
 		var refused *mail.StatusError
@@ -337,7 +337,8 @@ func (n *problemNumbers) reading(ctx context.Context, p hostProblem, all []hostP
 	return got, ok
 }
 
-func (n *problemNumbers) lines(ctx context.Context, due []hostProblem) []problemLine {
+func (n *problemNumbers) lines(ctx context.Context, language string, due []hostProblem) []problemLine {
+	words := problemTexts[store.EmailLanguage(language)]
 	out := make([]problemLine, 0, len(due))
 	for _, p := range due {
 		if p.measurement == "" {
@@ -345,14 +346,14 @@ func (n *problemNumbers) lines(ctx context.Context, due []hostProblem) []problem
 			if p.lastSeen != nil {
 				quiet = n.now.Sub(*p.lastSeen)
 			}
-			out = append(out, offlineLine(p.hostID, p.host, quiet))
+			out = append(out, words.offlineLine(p.hostID, p.host, quiet))
 			continue
 		}
 		r, ok := n.reading(ctx, p, due)
 		if p.measurement == store.ResourceMem {
-			out = append(out, memoryLine(p.hostID, p.host, r.percent, ok))
+			out = append(out, words.memoryLine(p.hostID, p.host, r.percent, ok))
 		} else {
-			out = append(out, diskLine(p.hostID, p.host, r.path, r.percent, ok))
+			out = append(out, words.diskLine(p.hostID, p.host, r.path, r.percent, ok))
 		}
 	}
 	return out

@@ -210,6 +210,9 @@ func (s *Server) handleEnrollApprove(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if body.Grant != nil && !s.orgProjectsChangeAllowed(w, r, p, body.OrgID, audit.ActionEnrollApprove, body.Grant.ProjectID) {
+		return
+	}
 	now := s.now()
 	done, err := s.Store.ApproveEnrollRequest(r.Context(), req.UserCode, store.EnrollApproval{
 		OrgID: body.OrgID, Name: body.Name, Grant: body.Grant, By: p.User.ID,

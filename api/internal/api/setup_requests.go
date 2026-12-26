@@ -906,6 +906,9 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 		}
 		ticked[id] = true
 	}
+	if !s.setupChangeAllowed(w, r, own.p, own.req, ticked) {
+		return
+	}
 	if !s.setupRuns.begin(own.hash) {
 		writeCode(w, "conflict", msgSetupRunning)
 		return

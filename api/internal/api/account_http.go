@@ -123,6 +123,7 @@ func (s *Server) handleAccountRegister(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Email string `json:"email"`
 		Name  string `json:"name"`
+		accountLanguage
 	}
 	svc, ok := s.accountRequest(w, r, &body)
 	if !ok {
@@ -132,11 +133,18 @@ func (s *Server) handleAccountRegister(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid name")
 		return
 	}
-	s.answerAccount(w, svc.Register(r.Context(), body.Email, body.Name, s.clientIP(r)))
+	s.answerAccount(w, svc.Register(r.Context(), body.Email, body.Name, s.clientIP(r), body.Language))
+}
+
+// accountLanguage is the language of the page that asks for a mail (api-v1
+// v1.106). Any other value only means English: it never refuses the request.
+type accountLanguage struct {
+	Language string `json:"language"`
 }
 
 type accountEmailBody struct {
 	Email string `json:"email"`
+	accountLanguage
 }
 
 type accountTokenBody struct {
@@ -181,7 +189,7 @@ func (s *Server) handleAccountResend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.answerAccount(w, svc.Resend(r.Context(), body.Email, s.clientIP(r)))
+	s.answerAccount(w, svc.Resend(r.Context(), body.Email, s.clientIP(r), body.Language))
 }
 
 // handleAccountSignIn is POST /auth/signin/password.
@@ -210,7 +218,7 @@ func (s *Server) handleAccountForgot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.answerAccount(w, svc.Forgot(r.Context(), body.Email, s.clientIP(r)))
+	s.answerAccount(w, svc.Forgot(r.Context(), body.Email, s.clientIP(r), body.Language))
 }
 
 // handleAccountResetInspect is POST /auth/reset/inspect.

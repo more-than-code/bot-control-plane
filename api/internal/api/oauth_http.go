@@ -284,6 +284,10 @@ func (s *Server) handleGrantDelete(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "not_found", "not found")
 		return
 	}
+	if err := s.endGrantUnlock(r.Context(), p, id); err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := s.Auth.DeleteGrant(r.Context(), p.User.ID, id); err != nil {
 		s.fail(w, err)
 		return

@@ -441,6 +441,15 @@ func (s *Server) handleRemovalRequestApprove(w http.ResponseWriter, r *http.Requ
 		writeCode(w, "bad_request", msgRemovalTicked)
 		return
 	}
+	for _, it := range own.req.Items {
+		if !ticked[it.ID] || it.State != store.RemovalProposed {
+			continue
+		}
+		if err := s.guardHost(r.Context(), own.p, it.ID); err != nil {
+			s.denyRow(w, r, own.p, idPtr(own.req.OrgID), nil, idPtr(it.ID), nil, audit.ActionRemovalRequestApprove, nil, err)
+			return
+		}
+	}
 	if !s.removalRuns.begin(own.hash) {
 		writeCode(w, "conflict", msgRemovalRunning)
 		return

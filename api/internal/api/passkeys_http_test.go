@@ -100,6 +100,30 @@ func addPasskey(t *testing.T, w *world, tok string, a *passkeytest.Authenticator
 	return id
 }
 
+// promptAnswer asks for the prompt of one step on the caller's account and
+// answers it with a (api-v1 v1.103).
+func promptAnswer(t *testing.T, w *world, tok string, a *passkeytest.Authenticator, action, target string) string {
+	t.Helper()
+	status, env, raw := pkCall(t, w, tok, http.MethodPost, "/v1/me/passkey-prompt", `{"action":"`+action+`","target":"`+target+`"}`)
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	return string(a.Assert(optionsOf(t, raw)))
+}
+
+// addFurther registers a on tok's session, which already has the passkey of has.
+func addFurther(t *testing.T, w *world, tok string, has, a *passkeytest.Authenticator, name string) string {
+	t.Helper()
+	status, env, raw := pkCall(t, w, tok, http.MethodPost, "/v1/me/passkeys/register/begin",
+		`{"name":"`+name+`","credential":`+promptAnswer(t, w, tok, has, "add_passkey", "")+`}`)
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	status, env, raw = pkCall(t, w, tok, http.MethodPost, "/v1/me/passkeys/register/finish", credentialJSON(a.Register(optionsOf(t, raw))))
+	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+	id, _ := objectPayload(t, env)["id"].(string)
+	if id == "" {
+		t.Fatalf("no id: %s", raw)
+	}
+	return id
+}
+
 // passkeyCheck runs a check with a on tok's session.
 func passkeyCheck(t *testing.T, w *world, tok string, a *passkeytest.Authenticator) (int, envelope) {
 	t.Helper()
@@ -284,35 +308,46 @@ func TestPasskeyAddRemoveRules(t *testing.T) {
 	if got := passkeyList(t, w, other)["can_add"]; got != "check" {
 		t.Fatalf("can_add %v", got)
 	}
-	// A finish from a session with no check is refused while a passkey exists.
+	// The five-minute check does not count: tok has one from its own add.
+	status, env, _ = pkCall(t, w, tok, http.MethodPost, "/v1/me/passkeys/register/begin", `{"name":"Laptop"}`)
+	mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", "confirm with a passkey you already have to add another")
+	// A finish with no begin behind it is refused.
 	third := w.token(owner.ID)
 	status, env, _ = pkCall(t, w, other, http.MethodPost, "/v1/me/passkeys/register/finish", credentialJSON(passkeytest.New(testConsoleOrigin).Register([]byte(`{"challenge":"AAAAAAAAAAAAAAAAAAAAAA","user":{"id":"AA"}}`))))
-	mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", "confirm with a passkey you already have to add another")
+	mustHTTP(t, status, env, http.StatusForbidden, "forbidden", "the passkey could not be added")
 
 	// A bad name.
 	status, env, _ = pkCall(t, w, tok, http.MethodPost, "/v1/me/passkeys/register/begin", `{"name":"`+strings.Repeat("n", 41)+`"}`)
 	mustHTTP(t, status, env, http.StatusBadRequest, "bad_request", "name must be 1 to 40 characters")
 
-	// With a check, more are added, up to 10.
-	status, env = passkeyCheck(t, w, other, phone)
-	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	// With the prompt answered, more are added, up to 10.
 	for i := 0; i < 9; i++ {
-		addPasskey(t, w, other, passkeytest.New(testConsoleOrigin), "Key")
-		pw.advance(20 * time.Second) // stay under 10 begins a minute, within the check
+		addFurther(t, w, other, phone, passkeytest.New(testConsoleOrigin), "Key")
+		pw.advance(20 * time.Second) // stay under 10 begins a minute
 	}
 	status, env, _ = pkCall(t, w, other, http.MethodPost, "/v1/me/passkeys/register/begin", `{}`)
 	mustHTTP(t, status, env, http.StatusConflict, "conflict", "you have 10 passkeys; remove one first")
 
-	// Remove needs a check; another user's passkey is not found, even with a check.
+	// Remove needs its own prompt; another user's passkey is not found, even with it.
 	status, env, _ = pkCall(t, w, third, http.MethodDelete, "/v1/me/passkeys/"+id, "")
 	mustHTTP(t, status, env, http.StatusForbidden, "step_up_required", "confirm with your passkey to remove one")
 	strangerTok := w.token(stranger.ID)
-	addPasskey(t, w, strangerTok, passkeytest.New(testConsoleOrigin), "Theirs")
-	status, env, _ = pkCall(t, w, strangerTok, http.MethodDelete, "/v1/me/passkeys/"+id, "")
+	theirs := passkeytest.New(testConsoleOrigin)
+	addPasskey(t, w, strangerTok, theirs, "Theirs")
+	drop := func(tok string, a *passkeytest.Authenticator, prompted, id string) (int, envelope) {
+		t.Helper()
+		status, env, _ := pkCall(t, w, tok, http.MethodDelete, "/v1/me/passkeys/"+id, credentialJSON([]byte(promptAnswer(t, w, tok, a, "remove_passkey", prompted))))
+		return status, env
+	}
+	status, env = drop(strangerTok, theirs, id, id)
 	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
-	status, env, _ = pkCall(t, w, other, http.MethodDelete, "/v1/me/passkeys/"+uuid.NewString(), "")
+	missing := uuid.NewString()
+	status, env = drop(other, phone, missing, missing)
 	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
-	status, _, _ = pkCall(t, w, other, http.MethodDelete, "/v1/me/passkeys/"+id, "")
+	// The answer is for one passkey: it does not remove another.
+	status, env = drop(other, phone, missing, id)
+	mustHTTP(t, status, env, http.StatusForbidden, "forbidden", "the passkey check failed")
+	status, _ = drop(other, phone, id, id)
 	if status != http.StatusNoContent {
 		t.Fatalf("delete %d", status)
 	}
@@ -321,14 +356,14 @@ func TestPasskeyAddRemoveRules(t *testing.T) {
 	status, env = passkeyCheck(t, w, third, phone)
 	mustHTTP(t, status, env, http.StatusForbidden, "forbidden", "the passkey check failed")
 
-	// Events: adds, the remove and the failed check, never a good check.
+	// Events: adds, the remove and the two failed checks, never a good check.
 	list = passkeyList(t, w, tok)
 	var actions []string
 	for _, e := range list["events"].([]any) {
 		actions = append(actions, e.(map[string]any)["action"].(string))
 	}
 	got := strings.Join(actions, ",")
-	if !strings.HasPrefix(got, "passkey.check,passkey.remove,passkey.add") || strings.Count(got, "passkey.add") != 10 {
+	if !strings.HasPrefix(got, "passkey.check,passkey.remove,passkey.check,passkey.add") || strings.Count(got, "passkey.add") != 10 {
 		t.Fatalf("events %s", got)
 	}
 	// The bell: one notice per add and the remove, read from audit rows, so
@@ -459,7 +494,7 @@ func TestPasskeyRemovalEndsWithLastPasskey(t *testing.T) {
 	status, env, _ := pkCall(t, w, tok, http.MethodPost, "/v1/me/passkeys/removal", "")
 	mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
 	id := passkeyList(t, w, tok)["passkeys"].([]any)[0].(map[string]any)["id"].(string)
-	status, _, _ = pkCall(t, w, tok, http.MethodDelete, "/v1/me/passkeys/"+id, "")
+	status, _, _ = pkCall(t, w, tok, http.MethodDelete, "/v1/me/passkeys/"+id, credentialJSON([]byte(promptAnswer(t, w, tok, phone, "remove_passkey", id))))
 	if status != http.StatusNoContent {
 		t.Fatalf("delete %d", status)
 	}

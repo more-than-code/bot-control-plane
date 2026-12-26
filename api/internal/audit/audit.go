@@ -257,6 +257,14 @@ func (w Writer) Record(ctx context.Context, row store.AuditRow) {
 		detail[mark.via] = mark.ref
 		row.Detail = detail
 	}
+	if ref := unlockRef(ctx); ref != "" {
+		detail := make(map[string]any, len(row.Detail)+1)
+		for k, v := range row.Detail {
+			detail[k] = v
+		}
+		detail["unlock"] = ref
+		row.Detail = detail
+	}
 	if err := w.Store.InsertAudit(ctx, row); err != nil {
 		log := w.Log
 		if log == nil {
