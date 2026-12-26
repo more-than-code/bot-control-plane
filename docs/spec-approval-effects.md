@@ -1,6 +1,6 @@
 # Approval pages say what an approval changes, writes and installs
 
-Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
+Rev 2, 2026-12-26 (rev 1 plus the review's two corrections, F1 on names and F2 on what Low means; the approved design is unchanged). **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
 
 Preview at phone width: today's page, the proposed page for a one-step and a four-step request, and the shared visual language with a glance test (the words hidden):
 
@@ -38,7 +38,7 @@ So the answer is a small visual language, the same on every approval page of eve
 
 | Level | Shape | Colour | Means |
 |---|---|---|---|
-| Low | Circle with a tick | Green | Only records change. Nothing can run or be read because of it. Undo any time. |
+| Low | Circle with a tick | Green | Only records change. It changes nothing on a machine and lets nobody run anything there. Undo any time. |
 | Medium | Diamond with an exclamation mark | Amber | Gives someone power on a machine or over a secret, or writes on a machine. |
 | High | Octagon with a cross | Red | Stops a service, replaces or deletes data, or cannot be undone. |
 
@@ -63,6 +63,8 @@ So the answer is a small visual language, the same on every approval page of eve
 | Host removal | Access | High |
 | New host | Access | Medium |
 | App sign-in (device, consent) | Access | Medium |
+
+Metrics access stays Low, as approved, although it lets the project's members and their agents read the host's charts and its process list with command lines, which can hold secrets. Low does not mean "nothing can be read" (the review asked for this wording, 2026-12-26; making it Medium would change the approved table and go back to Joe). Its rows say what can be read.
 
 The ARM64 request is Medium, not Low: Deploy access lets a project run containers on a machine, and the page should say that honestly while showing that the approval itself installs nothing.
 
@@ -109,7 +111,13 @@ Nothing changes in what a request does, who may open it, how long the link lasts
 | "After that" | Read by the page with the person's own console session: the host's policy (`GET /v1/orgs/{id}/hosts/{host_id}/policy`), the project's catalog and members | Fact, at that moment |
 | "What the agent says it is for" | `reason`, plain text, at most 200 characters, never a link | Claim |
 
-The agent cannot write into any part of the page but the last. What will really run after the approval is not something the server can promise, so the page does not promise it: it shows what the catalog holds now and what the host allows, and says members can add more.
+**Names.** The agent writes no sentence on the page but the last section. It can choose names, though: a project's name (`create_project`, or a setup step that creates one), catalog entry names and images, env set, key, file and database names. The title and the button are built from them, so a project named "Read-only check" would give "Let Read-only check deploy to us1". So:
+
+- A name is always shown as a name, in one fixed style (the kit's piece for it, or quotation marks), never as running words of a sentence, and is cut at a fixed length with the full name one tap away.
+- Control and direction-changing characters in a name or in the note are refused by the parser or shown escaped.
+- "After that" says when the project was created if that was in the last day ("created 6 minutes ago"), and "through an agent" where the page's data says so. If that needs a field the console cannot read today, the build says so and files it; the time alone is shown meanwhile.
+
+What will really run after the approval is not something the server can promise, so the page does not promise it: it shows what the catalog holds now and what the host allows, and says members can add more.
 
 `propose_setup`'s description gains one sentence asking agents to say in `reason` what they will run and when it goes away ("Runs one nginx container to test the install; the machine is deleted today"). It stays a claim.
 
@@ -157,6 +165,13 @@ After approval, in another thread:
 2. **PR 1, setup page:** adopt the kit release; level, touches, title, rows, tags, "After that", claim section, button label; `propose_setup` description; texts in three languages; `console/docs/design.md`; a `CHANGELOG.md` bullet.
 3. **PR 2, the other pages:** level, touches, rows and claim section, from the tables above.
 
+Notes for the build, from the review:
+
+- A test ties the level and touches table to the API's list of step kinds, so a new kind cannot ship without both.
+- When a step is unticked, the banner and the strip follow the ticked steps, and never show less than what is ticked.
+- A policy step that turns the edge on: check what that starts on the host and say it under "Installs or starts".
+- A domain step: check whether a name can come from another project, and say so under "Changes in Deploybot" if it can.
+
 `$lib/approval-effects.ts` holds the level and touches table and one function per page that returns the rows from the request, with unit tests, as `$lib/approval-who.ts` does for the three lines.
 
 ## Contracts
@@ -168,6 +183,7 @@ After approval, in another thread:
 ## Security
 
 - The agent's text stays plain text, never a link, and now stands apart from the facts and after them.
+- Names are chosen by whoever made the thing, which may be the agent. They are shown only as names, cut at a length, with control and direction-changing characters refused or escaped ("Facts and claims").
 - The page fails visibly: a fact that cannot be read says so. Approve is not disabled by that, because the four rows come from the request itself and are always there.
 - No new data leaves the API: the extra reads are ones this person can already make in the console.
 - The level and the touches come from a fixed table over the stored steps. Nothing the agent sends can lower a level or strike out an icon.
@@ -182,8 +198,10 @@ After approval, in another thread:
 5. The agent's note appears only in the claim section. With no note the section says so.
 6. Approve, Decline and every other button send what they send today.
 7. The kit guard passes with no exception.
-8. The glance test: with every word hidden, the level's shape and colour and the lit icons still tell a restore from a permission. In greyscale the three shapes still differ.
-9. At 390 px wide: no sideways scroll, controls at least 44 px high, long names wrap.
+8. A project whose name is a misleading phrase ("Read-only check") still reads as a name in the title, the button and every row. A name with a direction-changing character shows escaped or the page fails closed.
+9. A Metrics access request is Low and its rows say that members can read the host's charts and its process list with command lines.
+10. The glance test: with every word hidden, the level's shape and colour and the lit icons still tell a restore from a permission. In greyscale the three shapes still differ.
+11. At 390 px wide: no sideways scroll, controls at least 44 px high, long names wrap.
 
 ## Tests and gates
 
