@@ -41,6 +41,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `BOT_API_MCP_CLIENT_SECRET_FILE` | mode `0600` file; first line is the plaintext `bot-mcp-server` secret, at least 32 characters |
 | `BOT_SECRETS_KEY_FILE` | optional; mode `0600` regular file, not a symlink, opened with `O_NOFOLLOW`; first line is standard base64 of exactly 32 bytes (AES-256-GCM, `key_version` 1). Unset: secret writes and deploys that need the key return `unavailable`. Set but invalid: the process refuses to start. The key and the file contents are never logged |
 | `BOT_API_GITHUB_CLIENT_ID`, `BOT_API_GITHUB_CLIENT_SECRET_FILE` | optional; the Connect GitHub OAuth App (api-v1 v1.29). The file is read by the same `readSecretFile` as the secrets key (regular, not a symlink, mode `0600`, first line); a set file that fails those checks refuses startup. Without both, or without `BOT_API_CONSOLE_ORIGIN` (the callback is `<origin>/auth/github/callback`), start and callback answer `unavailable` `GitHub is not configured` and startup logs one warning when only some are set. |
+| `BOT_API_GITHUB_SIGNIN_CLIENT_ID`, `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE` | optional; the OAuth App of GitHub sign-in (api-v1 v1.97), not Connect GitHub's. The file has the same checks. Without both, or without `BOT_API_CONSOLE_ORIGIN` (the callback is `<origin>/auth/github/signin/callback`), GitHub sign-in is off |
 | `BOT_API_GITHUB_REFRESH` | optional; empty or `on` refreshes expiring Connect GitHub tokens (api-v1 v1.43), `off` refreshes none (stored material is kept). Any other value refuses startup with `BOT_API_GITHUB_REFRESH must be empty, on or off`. |
 | `BOT_API_CONSOLE_EMBED` | optional; empty or `off`, or `on`: the API serves the embedded console on the `BOT_API_CONSOLE_ORIGIN` host, with `bot_session` cookie sessions and the CSRF rule on `/v1` there (api-v1 v1.65, "Console served by the API" below). `on` needs a plain http(s) origin. |
 | `BOT_API_REGISTRY_ALLOW_PRIVATE` | dev only; `1` lifts the address and port checks on registry tag and digest lookups so a LAN registry can be used. HTTPS, the redirect limit, and the same-host rules still apply. Never set on us1. Startup logs a warning when it is on |
@@ -444,14 +445,14 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 
 ## Sign-in methods (api-v1 v1.97)
 
-Spec `../../docs/spec-github-sign-in.md` (approved by Joe 2026-12-26; DD vcmt). The handshake (`server/signin/google`), who may join which account, the proof and the last-method rule are product-kit's `server/account`, frozen here.
+Spec `../../docs/spec-github-sign-in.md` (approved by Joe 2026-12-26; DD vcmt). The handshakes (`server/signin/google` and `server/signin/github`), who may join which account, the proof and the last-method rule are product-kit's `server/account`, frozen here.
 
 - **Handshake.** `auth.StartProvider` and `auth.FinishProvider` wrap the kit's; the state is in a signed cookie, not in memory. The signing key is random at each start, so a restart ends the sign-ins under way (they start again). The handshake's `Data` is empty for a sign-in and `account.AddData(user id)` for adding a method; the callback acts on it only when the console session on that browser is the same user.
-- **Signing in.** `account.Service.SignInWithIdentity` finds, joins or creates the account, then `RecordSignIn` stores what the provider said. A provider's address joins a confirmed account only when the provider runs that mailbox.
+- **Signing in.** `account.Service.SignInWithIdentity` finds, joins or creates the account, then `RecordSignIn` stores what the provider said. A provider's address joins a confirmed account only when the provider runs that mailbox. GitHub's login never replaces the name of an account, except one nobody had confirmed.
 - **Adding.** `AddIdentity` stores the identity with an empty `email` and the address or login in `label`: it says nothing about the account's own mailbox, so it neither stops the account's mail nor joins by address later.
 - **Removing.** `UnlinkIdentity` counts the ways in and deletes under the user's row lock, and ends the same things a reset does (`endSignIns`) except the session that asked. A deadlock is tried again.
 - **Telling the owner.** The audit rows `account.identity_linked` (detail `provider`, `label`, `how`, `notice`) and `account.identity_removed` are the bell items `sign_in_method_added` and `sign_in_method_removed`, which carry `provider` and `label` so the console can word them in the reader's language; the mail names the provider and never the label. A join to an account nobody had confirmed has no one to tell (`notice` false).
-- **Tests.** `internal/auth/googletest` is a fake Google (discovery, keys, PKCE, signed ID tokens).
+- **Tests.** `internal/auth/googletest` is a fake Google (discovery, keys, PKCE, signed ID tokens); the fake GitHub is the kit's `githubtest`.
 
 ## Emails about host problems (api-v1 v1.95)
 

@@ -259,7 +259,12 @@ func (k *consoleKit) toGoogle(body string) (string, reqOpt) {
 
 func stateCookie(t *testing.T, rec *httptest.ResponseRecorder) reqOpt {
 	t.Helper()
-	c := cookieFrom(rec, googleCookie)
+	return stateCookieOf(t, rec, googleCookie)
+}
+
+func stateCookieOf(t *testing.T, rec *httptest.ResponseRecorder, name string) reqOpt {
+	t.Helper()
+	c := cookieFrom(rec, name)
 	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 600 {
 		t.Fatalf("state cookie %+v", c)
 	}

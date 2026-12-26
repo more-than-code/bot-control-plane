@@ -134,6 +134,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if err != nil {
 		return err
 	}
+	if cfg.GitHubSignInConfigured() {
+		// auth reads the secret from cfg, whichever form it came in.
+		if cfg.GitHubSignInSecret, err = config.LoadGitHubSignInSecret(cfg.GitHubSignInSecret, cfg.GitHubSignInSecretFile); err != nil {
+			return err
+		}
+	}
 	pool, err := d.open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -153,6 +159,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		if accounts.EmailOn() {
 			log.Info("email sign-in ready", "google", authn.ProviderOn("google"))
 		}
+	}
+	if authn.ProviderOn("github") {
+		log.Info("github sign-in ready")
+	} else if cfg.GitHubSignInID != "" || cfg.GitHubSignInSecret != "" || cfg.GitHubSignInSecretFile != "" {
+		log.Warn("github sign-in is off (it needs BOT_API_GITHUB_SIGNIN_CLIENT_ID, BOT_API_CONSOLE_ORIGIN and BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE/BOT_API_GITHUB_SIGNIN_CLIENT_SECRET)")
 	}
 	if mcpSecret != "" {
 		if err := authn.SetMCPClientSecret(ctx, mcpSecret); err != nil {

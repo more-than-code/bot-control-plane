@@ -330,6 +330,7 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		"handleConsoleFile":           true,
 		"handleConsoleSignIn":         true,
 		"handleConsoleGoogleCallback": true,
+		"handleConsoleGitHubCallback": true,
 		"handleConsoleSignOut":        true,
 		"handleAuthMethods":           true,
 		"handleAccountRegister":       true,

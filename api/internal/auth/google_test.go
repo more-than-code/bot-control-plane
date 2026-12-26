@@ -1,8 +1,10 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -126,6 +128,18 @@ func TestGoogleOff(t *testing.T) {
 			t.Errorf("%s: %v on=%v", name, err, svc.ProviderOn("google"))
 		}
 	}
+	// A set-up that is only half there says so in the log.
+	var logged bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	cfg := googleConfig(g)
+	cfg.ConsoleOrigin = ""
+	auth.New(memstore.New(), cfg, nil)
+	if !strings.Contains(logged.String(), "BOT_API_CONSOLE_ORIGIN") {
+		t.Fatalf("log %q", logged.String())
+	}
+
 	svc := auth.New(memstore.New(), googleConfig(g), nil)
 	if !svc.ProviderOn("google") || svc.ProviderOn("github") {
 		t.Fatal("google must be on and github off")

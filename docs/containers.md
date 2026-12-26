@@ -24,7 +24,7 @@ Each entry sets its own Docker healthcheck on its own port, so another process l
 
 ## Secrets
 
-Configuration comes from the environment at run time: the same variables as the units. The secrets (`BOT_SECRETS_KEY`, `BOT_API_MCP_CLIENT_SECRET`, `BOT_API_GITHUB_CLIENT_SECRET`, `BOT_MCP_CLIENT_SECRET`) can be env values or `*_FILE` paths to mounted 0600 files, never both (`api/README.md`, Deploybot on containers).
+Configuration comes from the environment at run time: the same variables as the units. The secrets (`BOT_SECRETS_KEY`, `BOT_API_MCP_CLIENT_SECRET`, `BOT_API_GITHUB_CLIENT_SECRET`, `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET`, `BOT_MCP_CLIENT_SECRET`) can be env values or `*_FILE` paths to mounted 0600 files, never both (`api/README.md`, Deploybot on containers).
 
 - Env values are visible to root on the host (`docker inspect`, `/proc/<pid>/environ`). Put them only in the host-owned env file (`runner.toml` `host_env_files`, root 0600, agent-protocol v1.21 item 4).
 - Never put them in a catalog entry's `env` or in an env set: that would send them through Deploybot itself.

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -121,6 +122,7 @@ func (s *Server) withConsole(api http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/signin", s.handleConsoleSignIn)
 	mux.HandleFunc("GET "+auth.GoogleCallbackPath, s.handleConsoleGoogleCallback)
+	mux.HandleFunc("GET "+auth.GitHubCallbackPath, s.handleConsoleGitHubCallback)
 	mux.HandleFunc("POST /auth/signout", s.handleConsoleSignOut)
 	mux.HandleFunc("GET /auth/methods", s.handleAuthMethods)
 	mux.HandleFunc("POST /auth/register", s.handleAccountRegister)
@@ -220,6 +222,16 @@ func (s *Server) handleConsoleGoogleCallback(w http.ResponseWriter, r *http.Requ
 	s.finishProvider(w, r, "google")
 }
 
+// handleConsoleGitHubCallback is where GitHub returns the browser to after a
+// sign-in; it is not there while GitHub sign-in is off.
+func (s *Server) handleConsoleGitHubCallback(w http.ResponseWriter, r *http.Request) {
+	if !s.Auth.ProviderOn("github") {
+		http.NotFound(w, r)
+		return
+	}
+	s.finishProvider(w, r, "github")
+}
+
 // finishProvider finishes a handshake: it adds the identity to the signed-in
 // account when that is what it was started for, and otherwise signs in, with
 // the session in the HttpOnly bot_session cookie. The token never reaches
@@ -227,13 +239,19 @@ func (s *Server) handleConsoleGoogleCallback(w http.ResponseWriter, r *http.Requ
 func (s *Server) finishProvider(w http.ResponseWriter, r *http.Request, provider string) {
 	w.Header().Set("Cache-Control", "no-store")
 	out, err := s.Auth.FinishProvider(r.Context(), w, r, provider)
-	if errors.Is(err, store.ErrState) {
-		consolePage(w, http.StatusBadRequest, "Sign-in could not be completed. Start again from the sign-in page.")
-		return
-	}
 	if err != nil {
-		s.logErr(err)
-		consolePage(w, http.StatusServiceUnavailable, "Sign-in could not be completed.")
+		status := http.StatusBadRequest
+		if !errors.Is(err, store.ErrState) {
+			s.logErr(err)
+			status = http.StatusServiceUnavailable
+		}
+		// The kit does not say what a failed handshake was started for. A person
+		// who is signed in was adding a method.
+		if s.browserUser(r) != uuid.Nil {
+			methodsFailedPage(w, status)
+			return
+		}
+		consolePage(w, status, "Sign-in could not be completed. Start again from the sign-in page.")
 		return
 	}
 	if kit.IsAdd(out.Data) {
@@ -294,14 +312,25 @@ func (s *Server) clearCookie(w http.ResponseWriter, name string) {
 	})
 }
 
-// consolePage is a plain error page for the browser routes. msg is fixed text.
+// consolePage is a plain error page for the browser routes, with a link to the
+// sign-in page. msg is fixed text.
 func consolePage(w http.ResponseWriter, status int, msg string) {
+	linkPage(w, status, msg, "/signin", "Sign in")
+}
+
+// methodsFailedPage is consolePage for a method that could not be added.
+func methodsFailedPage(w http.ResponseWriter, status int) {
+	linkPage(w, status, "This way to sign in was not added. You can try again.", signInMethodsPage, "Sign-in methods")
+}
+
+// linkPage writes the page; msg, to and label are fixed text.
+func linkPage(w http.ResponseWriter, status int, msg, to, label string) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", "default-src 'none'; "+consoleCSP)
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Sign-in · Deploybot</title><p>` +
-		html.EscapeString(msg) + `</p><p><a href="/signin">Sign in</a></p></html>`))
+		html.EscapeString(msg) + `</p><p><a href="` + to + `">` + label + `</a></p></html>`))
 }
 
 var inviteToken = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)

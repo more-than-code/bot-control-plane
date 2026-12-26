@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Sign in with GitHub, or add it to your account under Sign-in methods. Deploybot asks GitHub only for your email address. If that address already has an account, sign in your usual way first, then add GitHub.
 - The account menu has a new page, Sign-in methods: see the ways to sign in to your account, add or remove one, and set or change your password. A change asks for your password, unless you signed in less than 10 minutes ago.
 - When signing in with Google is refused, the sign-in page now says why and what to do.
 - Signing in with Google joins an account you already have only when Google runs that mailbox, such as Gmail. Otherwise sign in your usual way first, then add Google.
@@ -12,7 +13,7 @@
 - An agent can ask to remove hosts that are gone for good: you get one link that lists them, and remove them with one tap. MCP: `request_removal`.
 - A database restore or move no longer stops with "other sessions are connected" when the only other session was its own safety backup.
 - Migration 0059 (the server's owner): migrate, then the API.
-- Migration 0060 (names of sign-in methods): migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` are gone: sign in on the console.
+- Migration 0060 (names of sign-in methods): migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. GitHub sign-in is off until the server has `BOT_API_GITHUB_SIGNIN_CLIENT_ID` and `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET`. `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` are gone: sign in on the console.
 - Migration 0061: migrate, then the API.
 - Migration 0062 (removal requests): migrate, then the API.
 
