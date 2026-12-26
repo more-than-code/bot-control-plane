@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. MCP: `create_org`, `create_project`.
+- An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. Over an agent's limit of 5 organizations a day, it gives you a link to the form, filled in. MCP: `create_org`, `create_project`.
 - One setup link can cover up to 16 projects on a host: you see every step, untick what you don't want and approve once. The host's policy changes once for all of them. MCP: `propose_setup` with `projects`.
 - Migration 0061: migrate, then the API.
 

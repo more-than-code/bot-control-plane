@@ -40,6 +40,7 @@ export default {
 	shell_new_org: 'New organization',
 	shell_new_org_help: 'You will be its owner. Add projects, members and hosts from its page.',
 	shell_org_failed: 'The organization could not be created.',
+	shell_org_filled: 'A link filled this in. Check both names, then tap Create.',
 	shell_enter_org_name: 'Enter an organization name (1–80 characters).',
 
 	bell_label: 'Notifications',

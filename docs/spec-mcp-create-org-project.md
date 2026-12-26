@@ -110,6 +110,15 @@ New for a delegated session only (a console session is not limited, as today):
 
 The setup request's own answers hold (spec-setup-requests.md): the agent only proposes, every value is on the page, Approve is the person's console session. One new point: a longer page is easier to approve without reading. So the page states the count in the heading and in each group, shows every project name and every policy line in full without folding, and keeps the wildcard warning on image patterns. 16 is the cap.
 
+## Addition: a filled-in form when the agent is over its limit
+
+Approved by Joe on 2026-12-26 (decision card in the build thread, "Yes, pre-filled link"), after their note that where an agent is limited it should hand over a screen to approve with the organization filled in, not the legwork. It is built with part 2 and changes no API route and no table.
+
+- `create_org` answered `rate_limited` returns the link `/projects?org.new=<name>&org.handle=<unique name>`, the name in base64url so that signing in on the way cannot cut it. The console opens New organization with both names filled in and says that a link did it; the person can change them and taps Create, as their own console session. The link creates nothing.
+- The agent then calls `create_org` again with the same arguments and gets the new organization with `already: true`.
+- `create_project` answered `rate_limited` names `propose_setup`, which already creates projects with one Approve.
+- Not an owner or admin of the organization: no link, because that person could not approve it either.
+
 ## Contract diff
 
 - **Before:** `POST /v1/orgs` and `POST /v1/orgs/{id}/projects` refuse delegated sessions. A setup request names one project; steps are named by kind. MCP has no tool that creates an organization, and creates a project only through an approved setup request.
