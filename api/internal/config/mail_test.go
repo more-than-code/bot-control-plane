@@ -27,6 +27,9 @@ func TestEmailSettings(t *testing.T) {
 	if cfg, err := load(map[string]string{"BOT_API_MAIL_HOURLY_CAP": "50"}); err != nil || cfg.MailHourlyCap != 50 {
 		t.Fatalf("cap %d %v", cfg.MailHourlyCap, err)
 	}
+	if cfg, err := load(map[string]string{"BOT_API_MAIL_DAILY_CAP": "1000"}); err != nil || cfg.MailDailyCap != 1000 {
+		t.Fatalf("daily cap %d %v", cfg.MailDailyCap, err)
+	}
 	// api-v1 v1.95: the key and the sender alone turn on only the emails about
 	// host problems; people still need Google to sign in.
 	google := map[string]string{"BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_CONSOLE_EMBED": "off", "BOT_API_GOOGLE_CLIENT_ID": "id",
@@ -43,19 +46,20 @@ func TestEmailSettings(t *testing.T) {
 		changes map[string]string
 		names   string
 	}{
-		"no key":           {map[string]string{"BOT_API_RESEND_API_KEY": ""}, "BOT_API_RESEND_API_KEY"},
-		"no salt":          {map[string]string{"BOT_API_ACCOUNT_SALT_FILE": ""}, "BOT_API_GOOGLE_CLIENT_ID"},
-		"no from":          {map[string]string{"BOT_API_MAIL_FROM": ""}, "BOT_API_MAIL_FROM"},
-		"half Google":      {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id"}, "BOT_API_GOOGLE_CLIENT_SECRET"},
-		"no redirect":      {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s"}, "BOT_API_OAUTH_REDIRECT_URIS"},
-		"no method at all": {none, "BOT_API_GOOGLE_CLIENT_ID"},
-		"console apart":    {map[string]string{"BOT_API_CONSOLE_EMBED": "off"}, "BOT_API_CONSOLE_EMBED=on"},
-		"key twice":        {map[string]string{"BOT_API_RESEND_API_KEY_FILE": "/etc/key"}, "are both set"},
-		"bad sender":       {map[string]string{"BOT_API_MAIL_FROM": "Deploybot"}, "BOT_API_MAIL_FROM"},
-		"bad reply-to":     {map[string]string{"BOT_API_MAIL_REPLY_TO": "a@example.com, b@example.com"}, "BOT_API_MAIL_REPLY_TO"},
-		"cap 0":            {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},
-		"cap too high":     {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "100001"}, "BOT_API_MAIL_HOURLY_CAP"},
-		"cap not a number": {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "many"}, "BOT_API_MAIL_HOURLY_CAP"},
+		"no key":            {map[string]string{"BOT_API_RESEND_API_KEY": ""}, "BOT_API_RESEND_API_KEY"},
+		"no salt":           {map[string]string{"BOT_API_ACCOUNT_SALT_FILE": ""}, "BOT_API_GOOGLE_CLIENT_ID"},
+		"no from":           {map[string]string{"BOT_API_MAIL_FROM": ""}, "BOT_API_MAIL_FROM"},
+		"half Google":       {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id"}, "BOT_API_GOOGLE_CLIENT_SECRET"},
+		"no redirect":       {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s"}, "BOT_API_OAUTH_REDIRECT_URIS"},
+		"no method at all":  {none, "BOT_API_GOOGLE_CLIENT_ID"},
+		"console apart":     {map[string]string{"BOT_API_CONSOLE_EMBED": "off"}, "BOT_API_CONSOLE_EMBED=on"},
+		"key twice":         {map[string]string{"BOT_API_RESEND_API_KEY_FILE": "/etc/key"}, "are both set"},
+		"bad sender":        {map[string]string{"BOT_API_MAIL_FROM": "Deploybot"}, "BOT_API_MAIL_FROM"},
+		"bad reply-to":      {map[string]string{"BOT_API_MAIL_REPLY_TO": "a@example.com, b@example.com"}, "BOT_API_MAIL_REPLY_TO"},
+		"cap 0":             {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},
+		"cap too high":      {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "100001"}, "BOT_API_MAIL_HOURLY_CAP"},
+		"daily cap too low": {map[string]string{"BOT_API_MAIL_DAILY_CAP": "99"}, "BOT_API_MAIL_DAILY_CAP must be from 100"},
+		"cap not a number":  {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "many"}, "BOT_API_MAIL_HOURLY_CAP"},
 	} {
 		_, err := load(c.changes)
 		if err == nil || !strings.Contains(err.Error(), c.names) || strings.Contains(err.Error(), "s3cret") {

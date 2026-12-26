@@ -19,7 +19,7 @@ import (
 var shownFields = []string{
 	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "ProblemsOff", "ServerHost",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
-	"MailFrom", "MailReplyTo", "MailHourlyCap",
+	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",
 	"MCPResource", "AgentWSURL", "LatestAgentVersion", "AgentReleaseCheckOff", "EnrollApprovalOff", "EnrollRequestTTL", "EdgeTLSIssuer",
 }
