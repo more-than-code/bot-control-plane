@@ -57,11 +57,6 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 	};
 }
 
-/** The challenge lasts 2 minutes on the API; use it for a minute and a half. */
-export function challengeFresh(prepared: Prepared<unknown> | null, now: number = Date.now()): boolean {
-	return prepared != null && now - prepared.at < 90_000;
-}
-
 export function prepareSettings(): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
 	return prepareAssertion('/v1/server-settings/challenge');
 }

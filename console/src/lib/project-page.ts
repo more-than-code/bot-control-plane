@@ -1,5 +1,5 @@
 import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
-import type { CatalogEntry, EnvSet, Host, Invite, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
+import type { CatalogEntry, Changer, EnvSet, Host, Invite, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
 import { catalogForCaller } from '$lib/catalog';
 import { COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies } from '$lib/catalog-copies';
 import {
@@ -76,7 +76,7 @@ import { githubNoteCode, type GitHubNoteCode, type GitHubRefused } from '$lib/se
 import { catalogImageVersionDelete, catalogImageVersions } from '$lib/actions/image-versions';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
-import { isOrgAdmin, roleAtLeast, uiRole } from '$lib/roles';
+import { isOrgAdmin, orgRoleOf, roleAtLeast, uiRole } from '$lib/roles';
 import { removeAccessAction, revokeCredentialAction } from '$lib/actions/access-actions';
 import {
 	isRecord,
@@ -85,6 +85,7 @@ import {
 	parseHealthChecks,
 	parseHost,
 	parseInvite,
+	parseChangers,
 	parseMember,
 	parseProbe,
 	parseProject,
@@ -177,6 +178,16 @@ type CopyRowsRead = {
  * This project's Deploybot services with their health checks (api-v1 v1.18), following `next_cursor` for
  * at most `COPIES_MAX_PAGES` pages of `COPIES_PAGE_LIMIT`.
  */
+/** Who can change the project, for Settings, Protection. Null on a failure, which that card says. */
+async function readChangers(event: RequestEvent, projectId: string): Promise<Changer[] | null> {
+	try {
+		return parseChangers(await apiFetch(event, `/v1/projects/${projectId}/members?limit=200`));
+	} catch (err) {
+		if (isRedirect(err)) throw err;
+		return null;
+	}
+}
+
 async function readCopyRows(event: RequestEvent, projectId: string): Promise<CopyRowsRead> {
 	const rows: ProjectServiceRow[] = [];
 	// Cursor pages can repeat a row (offset paging while services change): keep the first.
@@ -272,6 +283,8 @@ const empty = {
 	tab: 'hosts' as ProjectScope,
 	canAdmin: false,
 	canOwner: false,
+	canProtect: false,
+	changers: null as Changer[] | null,
 	hosts: [],
 	hostsOmitted: 0,
 	hostsTruncated: false,
@@ -329,6 +342,7 @@ export const load = async (event: RequestEvent) => {
 	// Hosts belong to the org: only its owners and admins add hosts or revoke credentials.
 	const orgId = project.org_id;
 	const canOrgAdmin = isOrgAdmin(event.locals.orgs, orgId);
+	const canProtect = canOwner || orgRoleOf(event.locals.orgs, orgId) === 'owner';
 
 	// Each tab loads only what it shows, and independent calls run together.
 	// The copies on the Catalog & services tab wait for the host list and the catalog, because grouping and
@@ -348,7 +362,7 @@ export const load = async (event: RequestEvent) => {
 						: noCopies
 				)
 			: Promise.resolve(noCopies);
-	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets] = await Promise.all([
+	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers] = await Promise.all([
 		hostsLoad,
 		tab === 'members' || tab === 'catalog' ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
 		tab === 'members' && canAdmin ? loadList(event, `/v1/projects/${id}/invites`, parseInvite) : emptyList<Invite>(),
@@ -357,7 +371,9 @@ export const load = async (event: RequestEvent) => {
 		tab === 'settings' && canAdmin ? loadProjectSettings(event, id) : null,
 		tab === 'databases' ? loadDatabases(event, id) : null,
 		// The form's choice of which secret holds the connection URL.
-		tab === 'databases' && canAdmin ? readEnvSets(event, id) : null
+		tab === 'databases' && canAdmin ? readEnvSets(event, id) : null,
+		// Settings, Protection: a failure stays in its card.
+		tab === 'settings' && canProtect ? readChangers(event, id) : null
 	]);
 
 	const hosts = hostList.items;
@@ -396,6 +412,8 @@ export const load = async (event: RequestEvent) => {
 			tab,
 			canAdmin,
 			canOwner,
+			canProtect,
+			changers,
 			canOrgAdmin,
 			hosts,
 			hostsOmitted,
