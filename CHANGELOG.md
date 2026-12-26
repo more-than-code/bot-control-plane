@@ -7,6 +7,7 @@
 - Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
 - An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. MCP: `create_org`, `create_project`.
 - An agent can ask to remove hosts that are gone for good: you get one link that lists them, and remove them with one tap. MCP: `request_removal`.
+- A database restore or move no longer stops with "other sessions are connected" when the only other session was its own safety backup.
 - Migration 0059 (the server's owner): migrate, then the API.
 - Migration 0060 (names of sign-in methods): migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` are gone: sign in on the console.
 - Migration 0062 (removal requests): migrate, then the API.
