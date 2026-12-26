@@ -18,6 +18,7 @@ import type {
 	HealthCheck,
 	HealthHistoryPoint,
 	Host,
+	HostSpecs,
 	HostPrograms,
 	HostStatus,
 	ImageDeploy,
@@ -264,6 +265,22 @@ export function parseMember(value: unknown): Member | null {
 
 const HOST_STATUS = new Set<HostStatus>(['online', 'offline', 'asleep', 'revoked']);
 
+/** api-v1 v1.110. An odd field is null and never fails the host. */
+function parseHostSpecs(value: unknown): HostSpecs | null {
+	if (!isRecord(value)) return null;
+	const line = (field: unknown) => text(field, 256) || null;
+	const count = (field: unknown) => (typeof field === 'number' && Number.isSafeInteger(field) && field > 0 ? field : null);
+	return {
+		machine: line(value.machine),
+		cpu_model: line(value.cpu_model),
+		cpus: count(value.cpus),
+		cpu_mhz: count(value.cpu_mhz),
+		memory_bytes: count(value.memory_bytes),
+		os_name: line(value.os_name),
+		kernel: line(value.kernel)
+	};
+}
+
 export function parseHost(value: unknown): Host | null {
 	if (!isRecord(value)) return null;
 	const id = text(value.id, 36);
@@ -314,7 +331,8 @@ export function parseHost(value: unknown): Host | null {
 		latest_agent_version,
 		update_available,
 		agent_upgrade_allowed,
-		agent_upgrade
+		agent_upgrade,
+		specs: parseHostSpecs(value.specs)
 	};
 }
 

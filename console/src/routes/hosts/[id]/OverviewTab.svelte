@@ -15,8 +15,9 @@
 	import type { AgentUpgrade, Host, HostDisk, SnapshotView } from '$lib/api-types';
 	import type { DockerUsage } from '$lib/disk-usage';
 	import { upgradeLine } from '$lib/agent-upgrade';
-	import { formatBytes, formatCapacity, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
+	import { formatBytes, formatCapacity, formatDecimalBytes, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
 	import { alignSeries, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
+	import { hostSpecRows } from '$lib/host-specs';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { RANGES, type RangeKey } from '$lib/ranges';
@@ -60,6 +61,16 @@
 		temp: (value) => formatTemp(value)
 	};
 
+	const memorySize = $derived(host.specs?.memory_bytes ?? metrics.find((item) => item.m === 'mem')?.total ?? null);
+	const specRows = $derived(hostSpecRows(host, memorySize, disks));
+
+	/** The size a percentage chart is measured against, for its title. */
+	function chartSize(m: MetricChart['m']): string | null {
+		if (m === 'mem') return memorySize == null ? null : formatBytes(memorySize);
+		const total = m === 'disk' ? disks.find((disk) => disk.path === diskPath)?.total : null;
+		return total ? formatDecimalBytes(total) : null;
+	}
+
 	const charts = $derived(
 		METRIC_SPECS.map((spec) => {
 			const chart = metrics.find((item) => item.m === spec.m) ?? null;
@@ -72,7 +83,9 @@
 					values: index >= 0 ? (aligned.columns[index] ?? []) : aligned.times.map(() => null)
 				};
 			});
-			const title = spec.m === 'disk' && disks.length > 1 ? `${t(spec.title)} ${diskPath}` : t(spec.title);
+			const name = spec.m === 'disk' && disks.length > 1 ? `${t(spec.title)} ${diskPath}` : t(spec.title);
+			const size = chartSize(spec.m);
+			const title = size ? t('hspec_chart_title', { name, size }) : name;
 			return { spec, title, chart, times: aligned.times, drawn };
 		})
 	);
@@ -109,7 +122,6 @@
 	<div><dt class="text-muted-foreground text-sm">{t('host_last_seen')}</dt><dd><LocalTime iso={host.last_seen_at} /></dd></div>
 	<!-- The bell's agent_upgrade problem links here (/hosts/{id}#agent-upgrade, DD 9cca); the sticky phone header must not cover it. -->
 	<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">{t('hpage_agent')}</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
-	<div><dt class="text-muted-foreground text-sm">{t('hpage_system')}</dt><dd>{host.os}/{host.arch}</dd></div>
 	<div><dt class="text-muted-foreground text-sm">{t('hpage_always_on')}</dt><dd>{host.always_on ? t('hpage_yes') : t('hpage_no')}</dd></div>
 	{#if policyLine}
 		<div><dt class="text-muted-foreground text-sm">{t('hpage_host_policy')}</dt><dd class="break-words">{policyLine}</dd></div>
@@ -160,6 +172,22 @@
 		</div>
 	{/if}
 </dl>
+
+<Card.Root class="mb-4" data-host-specs>
+	<Card.Header>
+		<Card.Title>{t('hspec_title')}</Card.Title>
+	</Card.Header>
+	<Card.Content>
+		<dl class="grid gap-3 sm:grid-cols-2">
+			{#each specRows as row (row.key)}
+				<div class="min-w-0"><dt class="text-muted-foreground text-sm">{row.label}</dt><dd class="break-words">{row.value}</dd></div>
+			{/each}
+		</dl>
+		{#if !host.specs}
+			<p class="text-muted-foreground mt-3 text-sm">{t('hspec_update_agent')}</p>
+		{/if}
+	</Card.Content>
+</Card.Root>
 
 <nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
 	{#each rangeKeys as key (key)}
