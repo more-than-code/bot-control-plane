@@ -443,7 +443,7 @@ func (s *snapshot) noSessions(ctx context.Context) error {
 	if s.dumper != "" {
 		own = append(own, s.dumper)
 	}
-	// The name of another user's session is NULL here, and that one counts.
+	// Only this run's random name is left out; a session without a name counts.
 	users, err := s.names(ctx, `
 SELECT DISTINCT a.usename FROM pg_stat_activity a JOIN pg_database d ON d.oid = a.datid
 WHERE d.datname = current_database() AND a.pid <> pg_backend_pid() AND a.usename IS NOT NULL AND coalesce(a.application_name, '') <> ALL($1::text[]) ORDER BY 1`, own)
