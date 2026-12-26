@@ -1,6 +1,6 @@
 # One setup link for several hosts (api-v1 v1.105, migration 0065)
 
-Rev 2, 2026-12-26. **Waiting for Joe's approval; no code before it.** Rev 2 answers the security review of rev 1 (comment on PR 279): each host row says what already uses the host, a host unlike the others starts unticked, the passkey prompt names what caused it, and the title and button follow the approved approval design. Defect Drainer `DEF-20261226-one-setup-link-for-several-hosts-that-ha-14kr` (requirement). Tier 3: an api-v1 change, a migration on an older table, an MCP tool's arguments and a user-visible page. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 2, 2026-12-26. **Approved by Joe, 2026-12-26 21:45Z ("Approve as written" on the decision card, rev 2), so D1 to D3 stand as recommended.** The build is a separate thread. Rev 2 answers the security review of rev 1 (comment on PR 279): each host row says what already uses the host, a host unlike the others starts unticked, the passkey prompt names what caused it, and the title and button follow the approved approval design. Defect Drainer `DEF-20261226-one-setup-link-for-several-hosts-that-ha-14kr` (requirement). Tier 3: an api-v1 change, a migration on an older table, an MCP tool's arguments and a user-visible page. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Direction from Joe, 2026-12-26, with four setup links open in four tabs: "can you give me the link? The one link for all of them. Not one by one for the tabs."
 
