@@ -132,6 +132,12 @@ export function withAvailablePercent(series: ReadonlyArray<{ name: string; point
 	return out;
 }
 
+/** The newest `total` of the memory series: the host's memory size, or null with no reading in the range. */
+export function memoryTotal(series: ReadonlyArray<{ name: string; points: MetricPoint[] }>): number | null {
+	const points = series.find((item) => item.name === 'total')?.points ?? [];
+	return points.findLast((point) => point.value != null && point.value > 0)?.value ?? null;
+}
+
 /** The disk mount of `?disk=`: a non-empty path of at most 1024 characters without control characters, else `/`. */
 export function parseDiskPath(value: string | null): string {
 	if (value == null || value === '' || value.length > 1024 || /[\u0000-\u001F\u007F]/.test(value)) return '/';
@@ -143,6 +149,8 @@ export type MetricChart = {
 	message: string | null;
 	step: number | null;
 	series: Array<{ name: string; points: MetricPoint[] }>;
+	/** Memory only: the size in the newest reading of the range, in bytes. */
+	total?: number | null;
 };
 
 /**
