@@ -91,6 +91,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | leave (a host, an organization) | 退出 | 離開 |
 | file | 文件 | 檔案 |
 | settings | 设置 | 設定 |
+| server | 服务器 | 伺服器 |
 | config file | 配置文件 | 設定檔 |
 | apply (a policy, a config file) | 应用 | 套用 |
 | staged (change) | 暂存 | 暫存 |

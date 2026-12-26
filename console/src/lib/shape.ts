@@ -120,7 +120,7 @@ function optionalPath(value: unknown): string | null | undefined {
 }
 
 /** Keep the text. A tab becomes a space and every other control character U+FFFD. Over the cap, end with an ellipsis inside the cap. */
-function displayText(value: string, max: number): string {
+export function displayText(value: string, max: number): string {
 	const cleaned = value.replaceAll('\t', ' ').replace(CONTROL_ALL, '\uFFFD');
 	if (cleaned.length <= max) return cleaned;
 	if (max <= 1) return '\u2026'.slice(0, max);

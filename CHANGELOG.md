@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
+
 ## v0.2.63 — 2026-12-27
 - Sign in with GitHub, or add it to your account. The new page Sign-in methods in the account menu adds or removes a way in and changes your password. The bell tells you. Deploybot asks GitHub only for your email address.
 - An agent can create an organization and projects for you, empty until you approve access. One setup link can now cover up to 16 projects on a host. MCP: `create_org`, `create_project`, and `propose_setup` with `projects`.

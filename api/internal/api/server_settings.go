@@ -1,0 +1,110 @@
+package api
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/passkey"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+)
+
+// The Server settings page (api-v1 v1.102, docs/spec-server-settings-page.md):
+// what this server read at its start, for the account that owns it, behind one
+// passkey check per read. The 5-minute check of v1.81 plays no part here.
+
+type settingsFeature struct {
+	ID string `json:"id"`
+	On bool   `json:"on"`
+}
+
+// settingsFeatures says what this process runs, not what the settings suggest.
+func (s *Server) settingsFeatures() []settingsFeature {
+	accounts := s.Auth.Accounts()
+	return []settingsFeature{
+		{"google_sign_in", s.Auth.ProviderOn("google")},
+		{"email_sign_in", accounts != nil && accounts.EmailOn()},
+		{"github_sign_in", s.Auth.ProviderOn("github")},
+		{"mail", s.Mail != nil},
+		{"connect_github", s.GitHub != nil},
+		{"stored_secrets", s.Secrets != nil},
+	}
+}
+
+// settingsPasskeys is the passkey service and the owner's passkeys. It writes
+// the refusal itself; the caller has checked the owner.
+func (s *Server) settingsPasskeys(w http.ResponseWriter, r *http.Request, p principal) (*passkey.Service, passkey.User, bool) {
+	svc := s.passkeys()
+	if svc == nil {
+		writeCode(w, "unavailable", errPasskeysOrigin)
+		return nil, passkey.User{}, false
+	}
+	keys, err := s.userPasskeys(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return nil, passkey.User{}, false
+	}
+	return svc, passkeyUser(p.User, keys), true
+}
+
+// handleServerSettingsChallenge is POST /v1/server-settings/challenge.
+func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	if !s.requireServerOwner(w, r, p) || !s.passkeyBeginAllowed(w, r, p) {
+		return
+	}
+	svc, user, ok := s.settingsPasskeys(w, r, p)
+	if !ok {
+		return
+	}
+	if len(user.Passkeys) == 0 {
+		writeCode(w, "conflict", "add a passkey first")
+		return
+	}
+	opts, err := svc.BeginSettings(p.Session.ID, user)
+	if err != nil {
+		s.passkeyBeginErr(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]any{"options": opts})
+}
+
+// handleServerSettingsRead is POST /v1/server-settings/read.
+func (s *Server) handleServerSettingsRead(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	if !s.requireServerOwner(w, r, p) {
+		return
+	}
+	raw, ok := credentialBody(w, r)
+	if !ok {
+		return
+	}
+	svc, user, ok := s.settingsPasskeys(w, r, p)
+	if !ok {
+		return
+	}
+	used, err := svc.FinishSettings(p.Session.ID, user, raw)
+	if err != nil {
+		s.refusePasskeyCheck(w, r, p, err)
+		return
+	}
+	s.touchPasskey(r.Context(), used)
+	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionServerSettingsRead})
+	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "settings": s.Settings})
+}

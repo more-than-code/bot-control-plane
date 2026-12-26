@@ -93,6 +93,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if migrateOnly {
 		return d.migrate(ctx, cfg.MigrateDatabaseURL, cfg.OrgMappingFile)
 	}
+	// Taken before the steps below read secret files into cfg.
+	settings := cfg.Settings()
 	var mcpSecret string
 	if cfg.MCPResource != "" {
 		mcpSecret, err = config.LoadMCPClientSecret(cfg.MCPClientSecret, cfg.MCPClientSecretFile)
@@ -194,6 +196,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
+		Settings:           settings,
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database

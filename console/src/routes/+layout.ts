@@ -24,7 +24,7 @@ export type ShellData = {
 	agentServerUrl?: string | null;
 	/** The switch for emails about host problems (api-v1 v1.95). */
 	problemEmails?: ProblemEmails | null;
-	/** This account owns the server, so its account menu has Users (api-v1 v1.98). */
+	/** This account owns the server, so its account menu has Users and Server settings (api-v1 v1.98, v1.102). */
 	owner?: boolean;
 };
 

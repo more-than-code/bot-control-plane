@@ -72,6 +72,8 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/hosts/{id}/cleanup/images",
 	"POST /v1/me/notifications/read",
 	"PUT /v1/me/problem-emails",
+	"POST /v1/server-settings/challenge",
+	"POST /v1/server-settings/read",
 	"POST /v1/me/passkeys/register/begin",
 	"POST /v1/me/passkeys/register/finish",
 	"POST /v1/me/passkeys/removal",
@@ -424,6 +426,8 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return fmt.Sprint(on)
 		}},
+		{"POST /v1/server-settings/challenge", http.MethodPost, "/v1/server-settings/challenge", "", passkeySnap},
+		{"POST /v1/server-settings/read", http.MethodPost, "/v1/server-settings/read", `{"credential":{}}`, passkeySnap},
 		{"POST /v1/me/passkeys/register/begin", http.MethodPost, "/v1/me/passkeys/register/begin", `{"name":"x"}`, passkeySnap},
 		{"POST /v1/me/passkeys/register/finish", http.MethodPost, "/v1/me/passkeys/register/finish", `{"credential":{}}`, passkeySnap},
 		{"POST /v1/me/passkeys/removal", http.MethodPost, "/v1/me/passkeys/removal", "", passkeySnap},

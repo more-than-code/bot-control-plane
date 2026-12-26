@@ -18,6 +18,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
 	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
@@ -90,6 +91,9 @@ type Server struct {
 	// OwnDatabase is where this API keeps its own data. A move or restore of
 	// it is refused before any service is stopped.
 	OwnDatabase struct{ Host, Name string }
+	// Settings is what this process read at its start, for the Server
+	// settings page (api-v1 v1.102): no secret value and no file path.
+	Settings []config.Setting
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):
@@ -213,6 +217,9 @@ func contractRoutes() []route {
 		{"GET /v1/me", false, (*Server).handleMe, delegatedAllow},
 		// api-v1 v1.98: everyone with an account, for the server's owner, console only.
 		{"GET /v1/users", false, (*Server).handleUserList, delegatedDenyRead},
+		// api-v1 v1.102: the server's own settings, for the same owner behind a fresh passkey check.
+		{"POST /v1/server-settings/challenge", false, (*Server).handleServerSettingsChallenge, delegatedDeny},
+		{"POST /v1/server-settings/read", false, (*Server).handleServerSettingsRead, delegatedDeny},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},

@@ -24,6 +24,20 @@ func (s *Server) serverOwner() owner.Lookup {
 	}
 }
 
+// requireServerOwner answers anyone but the owner as an address that does not
+// exist, then refuses a session that is not the console's.
+func (s *Server) requireServerOwner(w http.ResponseWriter, r *http.Request, p principal) bool {
+	if err := s.serverOwner().Check(r.Context(), p.User.ID.String()); err != nil {
+		if _, _, refused := owner.Status(err); refused {
+			s.handleNotFound(w, r)
+			return false
+		}
+		s.fail(w, err)
+		return false
+	}
+	return requireConsole(w, p)
+}
+
 type listedUser struct {
 	ID         uuid.UUID  `json:"id"`
 	Name       string     `json:"name"`
@@ -47,15 +61,7 @@ func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, nil, nil, nil, "", err)
 		return
 	}
-	if err := s.serverOwner().Check(r.Context(), p.User.ID.String()); err != nil {
-		if _, _, refused := owner.Status(err); refused {
-			s.handleNotFound(w, r)
-			return
-		}
-		s.fail(w, err)
-		return
-	}
-	if !requireConsole(w, p) {
+	if !s.requireServerOwner(w, r, p) {
 		return
 	}
 	users, total, err := s.Store.ListUsers(r.Context(), s.now(), owner.ListMax)

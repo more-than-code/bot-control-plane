@@ -473,6 +473,15 @@ Spec `../../docs/spec-users-page.md`; migration 0059. Code: `internal/api/users.
 - **The owner's account cannot be lost.** The sweep of unconfirmed sign-ups skips it, and another person's email change cannot delete it. A route that blocks or deletes an account must call `s.serverOwner().CheckNotOwner` first (409 `account_owns_product`).
 - **Last used** is the newest `last_seen_at` of the account's valid sessions of every kind, null when there is none.
 
+## The Server settings page (api-v1 v1.102)
+
+Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/config/settings.go`, `internal/api/server_settings.go`, `BeginSettings` and `FinishSettings` in `internal/passkey`.
+
+- **One table.** `settingEntries` lists every setting. A secret's entry can only answer whether the value or the file form is set, so no code path carries a secret to the page. `TestEverySettingIsListed` fails on a `Config` field with no entry, and counts a field as a secret until its test list says otherwise; `TestSettingsHoldNoSecret` looks for a marker in the answer.
+- **A snapshot.** `run` calls `cfg.Settings()` straight after `FromEnv`, because later steps read a secret's file into its value field. A setting equal to its default shows as the default: `Config` does not keep which it was.
+- **Features** say what this process runs (`ProviderOn`, `EmailOn`, `Mail`, `GitHub`, `Secrets`), not what the settings suggest.
+- **The check** is a ceremony of its own kind: single use, 2 minutes, bound to the session. It never reads or sets the session's 5-minute check. The session holds one ceremony at a time, so a passkey prompt begun in another tab ends this one, and the page asks again.
+
 ## Unique organization names (api-v1 v1.85)
 
 Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change in 30 days, a name never passes on) are product-kit's `server/handle`, frozen here; GitHub is not asked (`SkipGitHub`).
