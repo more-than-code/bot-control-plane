@@ -1,6 +1,6 @@
 # Agents ask to remove dead hosts; the person approves on one page (api-v1 v1.101, migration 0062)
 
-Rev 1, 2026-12-26. Waits for Joe's approval. Defect Drainer `DEF-20261226-mcp-let-agents-ask-to-remove-dead-hosts-lp43` (requirement). Tier 3: new api-v1 routes, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261226-mcp-let-agents-ask-to-remove-dead-hosts-lp43` (requirement). Tier 3: new api-v1 routes, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Direction from Joe, 2026-12-26, after the coordinator said it could not remove seven dead test hosts: the limit itself is right, "it's about deletion, about rights. So you give me a link [to an approve] screen, then I can just click on a button instead of I do the housekeeping myself."
 
