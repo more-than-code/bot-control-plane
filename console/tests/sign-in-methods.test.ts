@@ -80,7 +80,8 @@ describe('sign-in methods', { concurrency: false }, () => {
 		assert.match(all, /Sign-in methods/);
 		assert.match(all, /href="\/forgot"/);
 		assert.match(all, /ann@elsewhere\.example/);
-		assert.match(all, /data-provider="github"/);
+		// The kit's one order in every product: Google before GitHub.
+		assert.deepEqual([...all.matchAll(/data-provider="(\w+)"/g)].map((row) => row[1]), ['google', 'github']);
 
 		// Google was turned off later: it still shows, to remove it. GitHub is not offered.
 		const off = html({ methods: METHODS, offered: { github: false, google: false, email: false }, refusal: 'wrong_account' });

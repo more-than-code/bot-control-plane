@@ -4,7 +4,7 @@
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-methods';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
-	import { addSignInMethod, removeSignInMethod, sessionEnded, type Provider } from '$lib/account';
+	import { addSignInMethod, removeSignInMethod, sessionEnded } from '$lib/account';
 	import { t } from '$lib/i18n';
 	import { preparePrompt } from '$lib/passkey';
 	import { confirmStep } from '$lib/passkey-gate';
@@ -13,7 +13,6 @@
 
 	let { data } = $props();
 
-	const PROVIDERS: Provider[] = ['github', 'google'];
 	const reload = () => invalidate('app:sign-in-methods');
 
 	/** Counts the questions the person closed: the card has no text for that, so it starts afresh instead. */
@@ -67,7 +66,7 @@
 		<SignInMethodsCard
 			class="max-w-prose"
 			methods={data.passkey ? { ...data.methods, fresh: true } : data.methods}
-			providers={PROVIDERS.filter((provider) => data.offered?.[provider])}
+			providers={(['google', 'github'] as const).filter((provider) => data.offered?.[provider])}
 			email={data.user?.email}
 			passwordHref={data.offered?.email ? '/forgot' : undefined}
 			refusal={data.refusal}

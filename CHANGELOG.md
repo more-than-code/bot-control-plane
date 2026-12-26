@@ -9,6 +9,7 @@
 - Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 - Removing a passkey, cancelling the removal of all of them and Sign out everywhere no longer show an error after they worked.
+- The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order.
 - Migrations 0063, 0064 and 0066: migrate, then the API. An older API does not know the protection, so rolling back removes it.
 
 ## v0.2.63 — 2026-12-27
