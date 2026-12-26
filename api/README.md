@@ -1,6 +1,6 @@
 # API (`api/`)
 
-The API part of [bot-control-plane](../README.md) (formerly the bot-api-server repo), started as `deploybot-server api` (or as `bot-api-server`). Go service for Deploybot: Google OAuth sign-in and sessions, projects and members, join tokens and host credentials, the bot-agent WebSocket, metrics ingest into Postgres `deploybot`, live probes, and the REST API used by the console (`../console`) and the MCP gateway (`../mcp`).
+The API part of [bot-control-plane](../README.md) (formerly the bot-api-server repo), started as `deploybot-server api` (or as `bot-api-server`). Go service for Deploybot: Google and email sign-in and sessions, projects and members, join tokens and host credentials, the bot-agent WebSocket, metrics ingest into Postgres `deploybot`, live probes, and the REST API used by the console (`../console`) and the MCP gateway (`../mcp`).
 
 - Design: `docs/design.md`
 - Contracts (frozen, do not edit here): `../docs/contracts/api-v1.md`, `../docs/contracts/oauth-v1.md`, and `../docs/contracts/agent-protocol-v1.md`.
@@ -376,8 +376,8 @@ api-v1 v1.65 (spec `../docs/spec-console-embedded.md` rev 1 with §12 amendments
 - **Cookie sessions.** On the console host, a `/v1` request with no `Authorization` header uses the `bot_session` cookie as the bearer. The header always wins. The cookie's session must be kind `console`; any other kind is `401`. Other hosts never read the cookie.
 - **CSRF.** A cookie-authenticated `POST`, `PUT`, `PATCH` or `DELETE` needs `X-Deploybot-Console: 1`, an `Origin` equal to the console origin (case-insensitive, trailing slash removed) and no `Sec-Fetch-Site` other than `same-origin` (absent is allowed). Otherwise `403 forbidden` before the handler, audited `console.csrf_denied` (`via` `console`, detail `route`, the actor) when the request had a session; an anonymous refusal on `/auth/signin` or `/auth/signout` is not audited, so it cannot fill the log. The API sends no CORS headers, so a cross-site `fetch` with the custom header fails its preflight. Bearer requests are unchanged.
 - **Browser routes** (console host only):
-  - `POST /auth/signin` (`{"next"?}`; CSRF rule as above): the Google start with `redirect_uri` `<console origin>/auth/google/callback` (it must be in `BOT_API_OAUTH_REDIRECT_URIS`), the per-IP start limit, then cookie `bot_oauth` (`<state>.<base64url(next)>`, HttpOnly, Lax, 10 minutes, Secure on an https origin) and `200 {"authorize_url"}`. Failures are `503` with a fixed message.
-  - `GET /auth/google/callback`: deletes `bot_oauth`; refuses an `error` parameter, a missing or bad cookie, a state that differs from the cookie's (constant time) or a code that is not 1–2048 printable ASCII with a plain 400 page, before calling Google. Then the code exchange as `POST /v1/auth/google/callback`, the `sign_in` audit row, cookie `bot_session` (HttpOnly, Lax, `Path=/`, 7 days, Secure on https) and `303` to `next`. An unverified email is a 403 page, any other failure a 400 or 503 page; pages never echo input. `no-store`.
+  - `POST /auth/signin` (`{"next"?,"provider"?}`, `google` when left out; CSRF rule as above): the per-IP start limit, then Product Kit's Google handshake (`server/signin/google`) with `redirect_uri` `<console origin>/auth/google/callback` (it must be in `BOT_API_OAUTH_REDIRECT_URIS`, else Google sign-in is off and the start log says so), its signed state cookie `__Host-bot_google` (HttpOnly, Lax, Secure, 10 minutes, so the console origin must be https or localhost) and `200 {"authorize_url"}`. Failures are `503` with a fixed message.
+  - `GET /auth/google/callback`: clears the state cookie; a missing, expired or foreign state, or a person who declined, is a plain 400 page. Then it signs in: the `sign_in` audit row, cookie `bot_session` (HttpOnly, Lax, `Path=/`, 7 days, Secure on https) and `303` to `next`. A refusal the console has a sentence for is `303` to `/signin?error=<code>` (`sign_in_first`, `identity_unverified`, `identity_conflict`, `email_unverified`), a disabled user a 403 page, any other failure a 503 page; pages never echo input. `no-store`. A handshake that adds a sign-in method (below) ends at `/account/sign-in` instead and opens no session.
   - `POST /auth/signout` (CSRF rule): ends the cookie's session when it is a live `console` session, always clears the cookie, answers `200`.
   - `next` follows the console's `safeNext`: a same-origin path and query only, dot segments resolved, never `/signin`, `/signout` or `/auth/…`, `/invite/<43-character token>` only bare; anything else is `/projects`.
 
@@ -395,7 +395,23 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the
 
 With email on, the Google settings are optional; `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` and `BOT_API_OAUTH_REDIRECT_URIS` go together.
 
-Browser routes, console host only, with the CSRF rule above and `not_found` while email is off: `GET /auth/methods` (`{"google","email"}`, always answers), `POST /auth/register` (`{"email","name"}`), `/auth/verify/inspect` (`{"token"}`), `/auth/verify` (`{"token","password"}`, sets `bot_session`), `/auth/verify/resend` (`{"email"}`), `/auth/signin/password` (`{"email","password","next"?}`, sets `bot_session`), `/auth/forgot` (`{"email"}`), `/auth/reset/inspect` (`{"token"}`) and `/auth/reset` (`{"token","password"}`). Answers and codes are in the spec.
+Browser routes, console host only, with the CSRF rule above and `not_found` while email is off: `GET /auth/methods` (`{"google","github","email"}`, always answers; `github` is false until GitHub sign-in is built), `POST /auth/register` (`{"email","name"}`), `/auth/verify/inspect` (`{"token"}`), `/auth/verify` (`{"token","password"}`, sets `bot_session`), `/auth/verify/resend` (`{"email"}`), `/auth/signin/password` (`{"email","password","next"?}`, sets `bot_session`), `/auth/forgot` (`{"email"}`), `/auth/reset/inspect` (`{"token"}`) and `/auth/reset` (`{"token","password"}`). Answers and codes are in the spec.
+
+## Sign-in methods
+
+api-v1 v1.97 (spec `../docs/spec-github-sign-in.md`; migration 0060). Console sessions only; an MCP session is refused.
+
+- `GET /v1/me/sign-in-methods`: `{"identities":[{"provider","label"}],"password","fresh"}`.
+- `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {"url"}`, where to send the browser. It returns to `/account/sign-in`, with `?error=<code>` when refused (`wrong_account`, `identity_taken`, `identity_conflict`, `email_unverified`).
+- `DELETE /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {}`. It ends every other session of the person, MCP and CLI access included; passkeys stay.
+
+A change needs a session opened in the last 10 minutes (`fresh`) or the password, else `403 proof_needed`; a wrong password is `401 wrong_password`, which is not an ended session. The only way in cannot be removed: `409 last_method`. Each change is audited, shown in the bell for 7 days and mailed to the account's address when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set, with or without the salt.
+
+A Google account joins an account that already exists only when Google runs that mailbox (Gmail, Google Workspace) or nobody had confirmed the account. Otherwise the person signs in first and adds Google here.
+
+`GET /v1/auth/google/start` and `POST /v1/auth/google/callback` answer `410 gone`.
+
+`migrations/0060_identity_label.sql` adds `label` to `app.user_identities`, the name the person sees, filled from `email` for the rows there, and lets `deploybot_api` delete rows. Migrate, then start the API: an older API keeps working on the new schema. `0060_identity_label.down.sql` (hand-run) drops the column.
 
 ## Emails about host problems
 

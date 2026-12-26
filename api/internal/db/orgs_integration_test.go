@@ -52,7 +52,7 @@ func projectIn(t *testing.T, d *DB, ctx context.Context, orgID, owner uuid.UUID,
 
 func dbUser(t *testing.T, d *DB, ctx context.Context, tag string, at time.Time) store.User {
 	t.Helper()
-	u, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: "sub-" + tag, Email: tag + "@example.com", Name: "U " + tag, At: at})
+	u, err := testuser.Google(ctx, d, testuser.Person{Subject: "sub-" + tag, Email: tag + "@example.com", Name: "U " + tag, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

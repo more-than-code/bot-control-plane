@@ -1,36 +1,43 @@
-// Package auth implements Google OIDC sign-in, console sessions, the device flow,
-// and the MCP OAuth authorization server.
+// Package auth implements sign-in with a provider (the kit's handshake),
+// console sessions, the device flow, and the MCP OAuth authorization server.
 // Plaintext session tokens, device codes, authorization codes, and OAuth state stay out of the store.
 package auth
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/ratelimit"
-	"golang.org/x/oauth2"
+	"github.com/more-than-code/product-kit/server/signin/google"
 )
 
 const (
-	oauthStateTTL     = 10 * time.Minute
-	oauthSweepEvery   = time.Minute
-	oauthStateCap     = 10000
+	sweepEvery        = time.Minute
 	consoleSessionTTL = 7 * 24 * time.Hour
 	mcpSessionTTL     = 30 * 24 * time.Hour
 	sessionConsole    = "console"
 	sessionMCP        = "mcp"
 	pollCap           = 10000
+
+	// googleCookie holds a Google sign-in under way, signed by the kit. The
+	// prefix keeps another host of the domain from setting it.
+	googleCookie = "__Host-bot_google"
+	// GoogleCallbackPath is the console page Google returns to.
+	GoogleCallbackPath = "/auth/google/callback"
 )
 
 // The per-address and per-user limits, counted in fixed clock windows by the
@@ -41,19 +48,18 @@ const (
 var (
 	deviceIPRule       = ratelimit.Rule{Kind: "device-code-ip", Window: time.Minute, Limit: 10}
 	tokenIPRule        = ratelimit.Rule{Kind: "device-token-ip", Window: time.Minute, Limit: 30}
-	googleIPRule       = ratelimit.Rule{Kind: "google-ip", Window: time.Minute, Limit: 20}
+	providerIPRule     = ratelimit.Rule{Kind: "provider-ip", Window: time.Minute, Limit: 20}
 	oauthRegisterRule  = ratelimit.Rule{Kind: "oauth-register-ip", Window: time.Hour, Limit: 10}
 	oauthAuthorizeRule = ratelimit.Rule{Kind: "oauth-authorize-ip", Window: time.Minute, Limit: 60}
 	oauthTokenRule     = ratelimit.Rule{Kind: "oauth-token-ip", Window: time.Minute, Limit: 60}
 	inviteUserRule     = ratelimit.Rule{Kind: "invite-user", Window: time.Minute, Limit: 30}
 	inviteIPRule       = ratelimit.Rule{Kind: "invite-ip", Window: time.Minute, Limit: 60}
 
-	limitRules = []ratelimit.Rule{deviceIPRule, tokenIPRule, googleIPRule, oauthRegisterRule,
+	limitRules = []ratelimit.Rule{deviceIPRule, tokenIPRule, providerIPRule, oauthRegisterRule,
 		oauthAuthorizeRule, oauthTokenRule, inviteUserRule, inviteIPRule}
 )
 
 var (
-	ErrUnverified   = errors.New("unverified email")
 	ErrPending      = errors.New("authorization_pending")
 	ErrSlowDown     = errors.New("slow_down")
 	ErrIPLimited    = errors.New("slow_down") // distinct from ErrSlowDown so HTTP can use 429
@@ -64,15 +70,14 @@ var (
 	ErrRateLimited  = errors.New("rate_limited")
 )
 
-// Service is the Google and device-flow authenticator.
+// Service is the provider and device-flow authenticator.
 type Service struct {
 	st        store.Store
 	cfg       config.Config
 	clock     func() time.Time
 	mu        sync.Mutex
-	client    *http.Client
-	prov      *oidc.Provider
-	states    map[string]oauthState
+	google    *google.Handshake // nil while Google sign-in is off
+	stateKey  []byte            // signs the handshake cookies
 	polls     map[string]pollRec
 	limits    map[string]*ratelimit.Limiter // by rule Kind
 	mcpSecret []byte
@@ -80,16 +85,11 @@ type Service struct {
 	accounts  *account.Service
 }
 
-type oauthState struct {
-	verifier    string
-	redirectURI string
-	expires     time.Time
-}
-
-// GoogleStart is the authorization redirect and the single-use state.
-type GoogleStart struct {
-	AuthorizeURL string
-	State        string
+// Handshake is a finished sign-in at a provider.
+type Handshake struct {
+	Identity kit.Identity
+	// Next and Data are what StartProvider was given.
+	Next, Data string
 }
 
 // SessionIssue is a new console session. Token is the plaintext bearer, returned once.
@@ -103,12 +103,15 @@ type SessionIssue struct {
 // New returns a service. A nil clock uses time.Now().UTC.
 func New(st store.Store, cfg config.Config, now func() time.Time) *Service {
 	s := &Service{
-		st:     st,
-		cfg:    cfg,
-		clock:  now,
-		states: map[string]oauthState{},
-		polls:  map[string]pollRec{},
+		st:    st,
+		cfg:   cfg,
+		clock: now,
+		polls: map[string]pollRec{},
+		// A new key at each start: a restart ends the sign-ins under way.
+		stateKey: make([]byte, 32),
 	}
+	_, _ = rand.Read(s.stateKey)
+	s.google = s.newGoogle(nil)
 	s.limits = newLimiters(s.now, 0)
 	if st != nil {
 		accounts, err := account.New(account.Options{Store: st, Audit: audit.Writer{Store: st, Now: s.now}, Now: s.now})
@@ -124,18 +127,40 @@ func New(st store.Store, cfg config.Config, now func() time.Time) *Service {
 // one that has. Call it before serving.
 func (s *Service) SetAccounts(a *account.Service) { s.accounts = a }
 
-// Accounts is the account service: email sign-in and the Google link.
+// Accounts is the account service: email sign-in and the ways to sign in.
 func (s *Service) Accounts() *account.Service { return s.accounts }
 
-// GoogleOn reports whether Google sign-in is configured (api-v1 v1.84).
-func (s *Service) GoogleOn() bool { return s.cfg.GoogleClientID != "" }
-
-// SetHTTPClient sets the client used for discovery and token exchange.
-func (s *Service) SetHTTPClient(c *http.Client) {
-	s.mu.Lock()
-	s.client = c
-	s.mu.Unlock()
+// newGoogle is the kit's Google handshake, or nil when Google sign-in is not
+// configured. client nil is the kit's own.
+func (s *Service) newGoogle(client *http.Client) *google.Handshake {
+	if s.cfg.GoogleClientID == "" || s.cfg.ConsoleOrigin == "" {
+		return nil
+	}
+	callback := strings.TrimRight(s.cfg.ConsoleOrigin, "/") + GoogleCallbackPath
+	if !s.cfg.RedirectAllowed(callback) {
+		slog.Error("Google sign-in is off: the console callback is not in BOT_API_OAUTH_REDIRECT_URIS")
+		return nil
+	}
+	h, err := google.New(google.Config{
+		ClientID: s.cfg.GoogleClientID, ClientSecret: s.cfg.GoogleClientSecret,
+		RedirectURL: callback, Key: s.stateKey, Cookie: googleCookie,
+		Issuer: s.cfg.GoogleIssuer, HTTPClient: client, Now: s.now,
+	})
+	if err != nil {
+		slog.Error("Google sign-in is off", "error", err)
+		return nil
+	}
+	return h
 }
+
+// ProviderOn reports whether people can sign in with provider.
+func (s *Service) ProviderOn(provider string) bool {
+	return provider == google.Provider && s.google != nil
+}
+
+// SetHTTPClient sets the client that talks to the providers. Tests only,
+// before serving.
+func (s *Service) SetHTTPClient(c *http.Client) { s.google = s.newGoogle(c) }
 
 func (s *Service) now() time.Time {
 	if s.clock != nil {
@@ -144,106 +169,39 @@ func (s *Service) now() time.Time {
 	return time.Now().UTC()
 }
 
-func (s *Service) withClient(ctx context.Context) context.Context {
-	s.mu.Lock()
-	c := s.client
-	s.mu.Unlock()
-	if c == nil {
-		return ctx
+// StartProvider begins a handshake with provider: it sets the state cookie on
+// w and returns the address at the provider to send the browser to. next is
+// where the browser goes afterwards and data a note the callback gets back. A
+// provider that is off or cannot be reached is ErrUnavailable.
+func (s *Service) StartProvider(ctx context.Context, w http.ResponseWriter, provider, next, data string) (string, error) {
+	if !s.ProviderOn(provider) {
+		return "", ErrUnavailable
 	}
-	ctx = oidc.ClientContext(ctx, c)
-	return context.WithValue(ctx, oauth2.HTTPClient, c)
+	to, err := s.google.Start(ctx, w, google.StartOptions{Next: next, Data: data})
+	if errors.Is(err, google.ErrUnavailable) {
+		return "", ErrUnavailable
+	}
+	return to, err
 }
 
-func (s *Service) provider(ctx context.Context) (*oidc.Provider, error) {
-	s.mu.Lock()
-	p := s.prov
-	s.mu.Unlock()
-	if p != nil {
-		return p, nil
+// FinishProvider finishes a handshake on the provider's redirect back and
+// clears its state cookie. A missing, expired or foreign state, and a person
+// who declined, are store.ErrState.
+func (s *Service) FinishProvider(ctx context.Context, w http.ResponseWriter, r *http.Request, provider string) (Handshake, error) {
+	if !s.ProviderOn(provider) {
+		return Handshake{}, ErrUnavailable
 	}
-	p, err := oidc.NewProvider(s.withClient(ctx), s.cfg.GoogleIssuer)
-	if err != nil {
-		return nil, err
+	out, err := s.google.Callback(ctx, w, r)
+	switch {
+	case errors.Is(err, google.ErrState), errors.Is(err, google.ErrDenied):
+		return Handshake{}, fmt.Errorf("%w: %w", store.ErrState, err)
+	case err != nil:
+		return Handshake{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.prov != nil {
-		return s.prov, nil
-	}
-	s.prov = p
-	return p, nil
+	return Handshake{Identity: out.Identity, Next: out.Next, Data: out.Data}, nil
 }
 
-func (s *Service) oauthConf(p *oidc.Provider, redirectURI string) *oauth2.Config {
-	return &oauth2.Config{
-		ClientID:     s.cfg.GoogleClientID,
-		ClientSecret: s.cfg.GoogleClientSecret,
-		Endpoint:     p.Endpoint(),
-		RedirectURL:  redirectURI,
-		Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
-	}
-}
-
-// StartGoogle begins an authorization-code flow when redirectURI is allowlisted.
-// The in-memory state map is capped at 10 000 entries. A full map returns ErrUnavailable.
-func (s *Service) StartGoogle(ctx context.Context, redirectURI string) (GoogleStart, error) {
-	if !s.GoogleOn() {
-		return GoogleStart{}, ErrUnavailable
-	}
-	if !s.cfg.RedirectAllowed(redirectURI) {
-		return GoogleStart{}, ErrRedirect
-	}
-	now := s.now()
-	if err := s.reserveState(now); err != nil {
-		return GoogleStart{}, err
-	}
-	p, err := s.provider(ctx)
-	if err != nil {
-		return GoogleStart{}, err
-	}
-	plain, _, err := secret.NewToken()
-	if err != nil {
-		return GoogleStart{}, err
-	}
-	verifier := oauth2.GenerateVerifier()
-	if err := s.putState(plain, verifier, redirectURI); err != nil {
-		return GoogleStart{}, err
-	}
-	// prompt=select_account: Google shows its account chooser on every sign-in
-	// instead of silently reusing the account the browser is signed in to.
-	u := s.oauthConf(p, redirectURI).AuthCodeURL(plain, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", "select_account"))
-	return GoogleStart{AuthorizeURL: u, State: plain}, nil
-}
-
-// reserveState sweeps expired entries and rejects a start when the map is full.
-func (s *Service) reserveState(now time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sweepLocked(now)
-	if len(s.states) >= oauthStateCap {
-		return ErrUnavailable
-	}
-	return nil
-}
-
-func (s *Service) putState(plain, verifier, redirectURI string) error {
-	now := s.now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sweepLocked(now)
-	if len(s.states) >= oauthStateCap {
-		return ErrUnavailable
-	}
-	s.states[plain] = oauthState{
-		verifier:    verifier,
-		redirectURI: redirectURI,
-		expires:     now.Add(oauthStateTTL),
-	}
-	return nil
-}
-
-// Sweep drops expired OAuth state and idle device-poll records. The rate
+// Sweep drops idle device-poll records. The rate
 // limiter drops its own old windows.
 // It runs at most once a minute.
 func (s *Service) Sweep(now time.Time) {
@@ -253,15 +211,10 @@ func (s *Service) Sweep(now time.Time) {
 }
 
 func (s *Service) sweepLocked(now time.Time) {
-	if !s.lastSweep.IsZero() && now.Sub(s.lastSweep) < oauthSweepEvery {
+	if !s.lastSweep.IsZero() && now.Sub(s.lastSweep) < sweepEvery {
 		return
 	}
 	s.lastSweep = now
-	for key, st := range s.states {
-		if !now.Before(st.expires) {
-			delete(s.states, key)
-		}
-	}
 	for key, rec := range s.polls {
 		expired := !rec.expires.IsZero() && !now.Before(rec.expires)
 		idle := rec.seen && !rec.last.IsZero() && now.Sub(rec.last) > 24*time.Hour
@@ -281,9 +234,9 @@ func (s *Service) AllowDeviceTokenIP(ip string) error {
 	return s.allow(tokenIPRule, ip, ErrIPLimited)
 }
 
-// AllowGoogleIP counts one authorization start for ip. More than 20 in a minute returns ErrUnavailable.
-func (s *Service) AllowGoogleIP(ip string) error {
-	return s.allow(googleIPRule, ip, ErrUnavailable)
+// AllowProviderIP counts one sign-in start at a provider for ip. More than 20 in a minute returns ErrUnavailable.
+func (s *Service) AllowProviderIP(ip string) error {
+	return s.allow(providerIPRule, ip, ErrUnavailable)
 }
 
 // AllowOAuthRegister counts one dynamic registration for ip. More than 10 in an hour returns ErrRateLimited.
@@ -357,58 +310,6 @@ func (s *Service) allow(rule ratelimit.Rule, key string, over error) error {
 	return nil
 }
 
-// FinishGoogle exchanges the code, checks the ID token, and issues a console session.
-func (s *Service) FinishGoogle(ctx context.Context, code, state, redirectURI string) (SessionIssue, error) {
-	verifier, err := s.takeState(state, redirectURI)
-	if err != nil {
-		return SessionIssue{}, err
-	}
-	p, err := s.provider(ctx)
-	if err != nil {
-		return SessionIssue{}, err
-	}
-	tok, err := s.oauthConf(p, redirectURI).Exchange(s.withClient(ctx), code, oauth2.VerifierOption(verifier))
-	if err != nil {
-		return SessionIssue{}, err
-	}
-	raw, _ := tok.Extra("id_token").(string)
-	if raw == "" {
-		return SessionIssue{}, errors.New("id_token missing")
-	}
-	idt, err := p.Verifier(&oidc.Config{
-		ClientID: s.cfg.GoogleClientID,
-		Now:      s.now,
-	}).Verify(ctx, raw)
-	if err != nil {
-		return SessionIssue{}, err
-	}
-	var claims struct {
-		Sub           string `json:"sub"`
-		Email         string `json:"email"`
-		EmailVerified bool   `json:"email_verified"`
-		Name          string `json:"name"`
-		Picture       string `json:"picture"`
-	}
-	if err := idt.Claims(&claims); err != nil {
-		return SessionIssue{}, err
-	}
-	email := strings.ToLower(claims.Email)
-	if email == "" || !claims.EmailVerified {
-		return SessionIssue{}, ErrUnverified
-	}
-	user, err := s.accounts.Google(ctx, store.GoogleSignIn{
-		Subject:   claims.Sub,
-		Email:     email,
-		Name:      claims.Name,
-		AvatarURL: claims.Picture,
-		At:        s.now(),
-	})
-	if err != nil {
-		return SessionIssue{}, err
-	}
-	return s.OpenConsoleSession(ctx, user)
-}
-
 // OpenConsoleSession issues a console session for a user a sign-in just
 // proved. A disabled user is store.ErrUnauthorized.
 func (s *Service) OpenConsoleSession(ctx context.Context, user store.User) (SessionIssue, error) {
@@ -431,22 +332,6 @@ func (s *Service) OpenConsoleSession(ctx context.Context, user store.User) (Sess
 		User:      user,
 		Session:   sess,
 	}, nil
-}
-
-// takeState deletes the state. Missing, expired, used, or a redirect mismatch is store.ErrState.
-func (s *Service) takeState(state, redirectURI string) (string, error) {
-	now := s.now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, ok := s.states[state]
-	if !ok {
-		return "", store.ErrState
-	}
-	delete(s.states, state)
-	if !now.Before(st.expires) || st.redirectURI != redirectURI {
-		return "", store.ErrState
-	}
-	return st.verifier, nil
 }
 
 // Authenticate resolves a session token. It does not touch last_seen.

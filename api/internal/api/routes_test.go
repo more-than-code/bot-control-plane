@@ -47,6 +47,9 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/me/passkey-check/begin",
 		"POST /v1/me/passkey-check/finish",
 		"POST /v1/me/sessions/signout-all",
+		"GET /v1/me/sign-in-methods",
+		"POST /v1/me/sign-in-methods/{provider}",
+		"DELETE /v1/me/sign-in-methods/{provider}",
 		"GET /v1/me/grants",
 		"DELETE /v1/me/grants/{id}",
 		"POST /v1/auth/device/code",
@@ -257,10 +260,11 @@ func TestRouteTable(t *testing.T) {
 		path = strings.ReplaceAll(path, "{user_id}", id)
 		path = strings.ReplaceAll(path, "{token_id}", id)
 		path = strings.ReplaceAll(path, "{invite_id}", id)
+		path = strings.ReplaceAll(path, "{provider}", "google")
 		path = strings.ReplaceAll(path, "{user_code}", "ABCD-EFGH")
 		var body []byte
 		switch pattern {
-		case "POST /v1/auth/google/callback", "POST /v1/auth/device/code", "POST /v1/auth/device/token":
+		case "POST /v1/auth/device/code", "POST /v1/auth/device/token":
 			body = []byte(`{}`)
 		}
 		rec := httptest.NewRecorder()
@@ -285,7 +289,11 @@ func TestRouteTable(t *testing.T) {
 			if strings.Contains(rec.Body.String(), `"code"`) {
 				t.Fatalf("health has an envelope: %s", rec.Body.String())
 			}
-		case "GET /v1/auth/google/start", "POST /v1/auth/google/callback", "POST /v1/auth/device/code", "POST /v1/auth/device/token",
+		case "GET /v1/auth/google/start", "POST /v1/auth/google/callback":
+			if rec.Code != http.StatusGone {
+				t.Fatalf("%s: %d, want 410", pattern, rec.Code)
+			}
+		case "POST /v1/auth/device/code", "POST /v1/auth/device/token",
 			"GET /.well-known/oauth-authorization-server", "POST /oauth/register", "GET /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke":
 			if rec.Code == http.StatusUnauthorized {
 				t.Fatalf("%s should be public, got 401", pattern)
@@ -306,8 +314,7 @@ func TestRouteTable(t *testing.T) {
 func TestHandlersCallAuthorize(t *testing.T) {
 	public := map[string]bool{
 		"handleHealth":         true,
-		"handleGoogleStart":    true,
-		"handleGoogleCallback": true,
+		"handleGoogleGone":     true,
 		"handleDeviceCode":     true,
 		"handleDeviceToken":    true,
 		"handleNotFound":       true,
