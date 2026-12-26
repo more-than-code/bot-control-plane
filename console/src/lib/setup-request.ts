@@ -1,12 +1,13 @@
 /**
  * The setup page (api-v1 v1.76, docs/spec-setup-requests.md). An agent proposed the steps that put a project on a
  * host; the person who asked reviews every step here, can untick any, and approves them with one tap. Every sentence
- * on the page is written here from the stored values, never by the agent; the agent's note is plain text. Anything
+ * on the page is written here from the stored values, never by the agent; the agent's note is plain text. The title, the
+ * rows and the button come from the same ticked steps, so they cannot say different things. Names pass `visibleName`. Anything
  * unexpected in the page data fails closed (null). Since api-v1 v1.100 one request can cover up to 16 projects: the
  * page then groups the steps by kind, and each step has an `id` and the key of its project.
  */
 import { t, type TextKey } from '$lib/i18n';
-import { boundedText, isRequestId, UUID } from '$lib/request-shape';
+import { boundedText, isRequestId, UUID, visibleName } from '$lib/request-shape';
 
 export const SETUP_STEPS = ['create_project', 'host_access', 'domain', 'host_policy'] as const;
 export type SetupStepName = (typeof SETUP_STEPS)[number];
@@ -69,6 +70,8 @@ export type SetupRequest = {
 	host: SetupHost | null;
 	/** The agent's note. Plain text only: render it as text, never as HTML or a link. */
 	reason: string;
+	/** Null: the answer did not say, or it is not a time. */
+	created_at: string | null;
 	expires_at: string;
 	steps: SetupStep[];
 };
@@ -84,7 +87,6 @@ export const SETUP_TEXT = {
 	expired: 'setup_expired',
 	missing: 'setup_missing',
 	invalid: 'req_invalid',
-	safety: 'setup_safety',
 	retry: 'setup_retry',
 	noProject: 'setup_no_project',
 	noProjectSeveral: 'setup_no_project_several',
@@ -166,12 +168,14 @@ function stepOf(value: unknown): SetupStep | null {
 		const project_name = r ? boundedText(r, 'project_name', 200) : null;
 		const rowPattern = r ? boundedText(r, 'pattern', 253) : null;
 		if (project_name == null || rowPattern == null) return null;
-		rows.push({ project_name, pattern: rowPattern });
+		rows.push({ project_name: visibleName(project_name), pattern: rowPattern });
 	}
 	for (const v of [error_code, message, key, level, pattern, project, snippet, reason, current_level, domain, name]) {
 		if (v === undefined) return null;
 	}
 	if (!images || !several || !wide || adds === undefined) return null;
+	// A level this page has no words for must not be approved here.
+	if (step === 'host_access' && level !== 'deploy' && level !== 'metrics') return null;
 	return {
 		id,
 		step: step as SetupStepName,
@@ -206,7 +210,7 @@ function hostOf(value: unknown): SetupHost | null | undefined {
 	const status = boundedText(rec, 'status', 32);
 	const agent_version = boundedText(rec, 'agent_version', 64);
 	if (!id || !UUID.test(id) || name == null || !status || agent_version == null) return undefined;
-	return { id, name, status, agent_version };
+	return { id, name: visibleName(name), status, agent_version };
 }
 
 /** The projects: the list, or the one project the request names itself. */
@@ -223,7 +227,7 @@ function projectsOf(rec: Record<string, unknown>): SetupProject[] | null {
 		const key = item.key == null ? slug : boundedText(item, 'key', 80);
 		if (!key || out.some((other) => other.key === key)) return null;
 		if (project_id === undefined || (project_id !== null && !UUID.test(project_id)) || !name || !slug) return null;
-		out.push({ key, project_id, name, slug });
+		out.push({ key, project_id, name: visibleName(name), slug });
 	}
 	return out;
 }
@@ -238,6 +242,8 @@ export function parseSetupRequest(payload: unknown): SetupRequest | null {
 	const projects = projectsOf(rec);
 	const reason = boundedText(rec, 'reason', 1000);
 	const expires_at = boundedText(rec, 'expires_at', 64);
+	const asked = boundedText(rec, 'created_at', 64);
+	const created_at = asked && !Number.isNaN(Date.parse(asked)) ? asked : null;
 	const host = hostOf(rec.host);
 	if (!state || !(STATES as readonly string[]).includes(state)) return null;
 	if (!org_id || !UUID.test(org_id) || org_name == null || !projects) return null;
@@ -250,7 +256,7 @@ export function parseSetupRequest(payload: unknown): SetupRequest | null {
 		if (step.project != null && !projects.some((project) => project.key === step.project)) return null;
 		steps.push(step);
 	}
-	return { state: state as SetupState, org_id, org_name, projects, host, reason, expires_at, steps };
+	return { state: state as SetupState, org_id, org_name: visibleName(org_name), projects, host, reason, created_at, expires_at, steps };
 }
 
 /** The view for a loaded request. */
@@ -302,85 +308,158 @@ export function stepGroups(steps: SetupStep[]): SetupGroup[] {
 	return SETUP_STEPS.map((name) => ({ step: name, steps: steps.filter((step) => step.step === name) })).filter((group) => group.steps.length > 0);
 }
 
-/** A whole sentence for each access level, so each language can word it its own way. */
-function byLevel<K extends TextKey>(level: string | null, keys: { deploy: K; metrics: K; none: K }): K {
-	return level === 'deploy' ? keys.deploy : level === 'metrics' ? keys.metrics : keys.none;
+/** The steps Approve runs: open, ticked, able to run, and not waiting for a project. */
+export function actingSteps(request: Pick<SetupRequest, 'projects' | 'steps'>, ticked: Record<string, boolean>): SetupStep[] {
+	return request.steps.filter(
+		(step) => isOpenStep(step) && step.can_run && ticked[step.id] === true && !needsRoot(step) && !waitsForProject(step, request, ticked)
+	);
 }
 
-/** The page heading: "Set up Tutored Ops on bot-ops-vm", or "Set up 12 projects on demo-vm". */
-export function setupTitle(request: Pick<SetupRequest, 'projects' | 'host'>): string {
-	const n = request.projects.length;
-	if (n > 1) return request.host ? t('setup_title_several_host', { n, host: request.host.name }) : t('setup_title_several', { n });
-	const project = request.projects[0].name;
-	return request.host ? t('setup_title_host', { project, host: request.host.name }) : t('setup_title_project', { project });
+/** The steps a request that is over is titled by: the ones that ran, or all of them. */
+export function settledSteps(request: Pick<SetupRequest, 'state' | 'steps'>): SetupStep[] {
+	const ran = request.steps.filter((step) => step.state === 'done');
+	return request.state === 'approved' && ran.length > 0 ? ran : request.steps;
 }
 
-/** One plain sentence per step of a request for one project, written from the stored values. */
-export function stepSentence(step: SetupStep, request: Pick<SetupRequest, 'projects' | 'org_name' | 'host'>): string {
-	const host = request.host?.name ?? t('net_the_host');
-	switch (step.step) {
+type Named = Pick<SetupRequest, 'projects' | 'org_name' | 'host'>;
+
+/** The projects some steps are for, each once. A policy step for several projects stands for the ones it lists. */
+function projectsOfSteps(steps: SetupStep[], request: Named): SetupProject[] {
+	return request.projects.filter((project) =>
+		steps.some((step) => {
+			const own = stepProject(step, request);
+			return own ? own === project : step.projects.includes(project.slug);
+		})
+	);
+}
+
+/** The page heading: the one step's sentence, or a count: "4 changes for project “Tutored Ops” on host “bot-ops-vm”". */
+export function setupTitle(steps: SetupStep[], request: Named & Pick<SetupRequest, 'steps'>): string {
+	if (steps.length === 1) return stepSentence(steps[0], request);
+	if (steps.length === 0) {
+		return request.steps.some(needsRoot) ? t('setup_root_only', { host: request.host?.name ?? t('net_the_host') }) : t('setup_nothing');
+	}
+	const n = steps.length;
+	const projects = projectsOfSteps(steps, request);
+	const host = request.host?.name;
+	if (projects.length === 1) {
+		const project = projects[0].name;
+		return host ? t('setup_changes_host', { n, project, host }) : t('setup_changes', { n, project });
+	}
+	return host ? t('setup_changes_several_host', { n, projects: projects.length, host }) : t('setup_changes_several', { n, projects: projects.length });
+}
+
+/** The Approve button, for the same steps as the title. With only lines for the host's root, it lets the agent see them. */
+export function approveLabel(steps: SetupStep[]): string {
+	if (steps.length > 1) return t('setup_do_several', { n: steps.length });
+	if (steps.length === 0) return t('setup_do_root');
+	switch (steps[0].step) {
 		case 'create_project':
-			return t('setup_create', { project: request.projects[0].name, org: request.org_name });
+			return t('setup_do_create');
 		case 'host_access':
-			return t(byLevel(step.level, { deploy: 'setup_give_deploy', metrics: 'setup_give_metrics', none: 'setup_give_none' }), { host });
+			return t(steps[0].level === 'metrics' ? 'setup_do_metrics' : 'setup_do_deploy');
 		case 'domain':
-			return t('setup_assign', { name: step.name ?? step.pattern ?? '' });
+			return t('setup_do_assign');
 		case 'host_policy':
-			return t('setup_allow', { host });
+			return t('setup_do_policy');
 	}
 }
 
-/** The heading of a group, with its count: "Give Deploy access to demo-vm (12)". The policy is one step for all. */
-export function groupSentence(group: SetupGroup, request: Pick<SetupRequest, 'org_name' | 'host'>): string {
+/** One plain sentence per step, written from the stored values. A project or host name follows its kind word. */
+export function stepSentence(step: SetupStep, request: Named): string {
+	const host = request.host?.name ?? t('net_the_host');
+	const project = stepProject(step, request)?.name ?? step.project ?? '';
+	switch (step.step) {
+		case 'create_project':
+			return t('setup_create', { project, org: request.org_name });
+		case 'host_access':
+			return t(step.level === 'metrics' ? 'setup_let_metrics' : 'setup_let_deploy', { project, host });
+		case 'domain':
+			return t('setup_assign', { name: step.name ?? step.pattern ?? '', project });
+		case 'host_policy':
+			return t('setup_policy', { host });
+	}
+}
+
+/** The heading of a group, with its count: "Let 12 projects deploy to host “demo-vm”". The policy is one step for all. */
+export function groupSentence(group: SetupGroup, request: Named): string {
 	const host = request.host?.name ?? t('net_the_host');
 	const n = group.steps.length;
 	const first = group.steps[0];
+	if (n === 1) return stepSentence(first, request);
 	switch (group.step) {
 		case 'create_project':
 			return t('setup_group_create', { org: request.org_name, n });
 		case 'host_access':
-			return t(byLevel(first.level, { deploy: 'setup_group_deploy', metrics: 'setup_group_metrics', none: 'setup_group_none' }), { host, n });
+			return t(first.level === 'metrics' ? 'setup_group_metrics' : 'setup_group_deploy', { host, n });
 		case 'domain':
 			return first.domain ? t('setup_group_domain', { domain: first.domain, n }) : t('setup_group_domain_unknown', { n });
 		case 'host_policy':
-			return t('setup_group_policy', { host });
+			return t('setup_policy', { host });
 	}
 }
 
 /** A row of a group: the project, and for a domain step the full name it gets. */
 export function rowSentence(step: SetupStep, request: Pick<SetupRequest, 'projects'>): string {
-	const project = stepProject(step, request);
-	const label = project ? t('setup_row_project', { project: project.name, slug: project.slug }) : (step.project ?? '');
-	return step.step === 'domain' ? t('setup_row_domain', { name: step.name ?? step.pattern ?? '', project: label }) : label;
+	const found = stepProject(step, request);
+	const project = found?.name ?? step.project ?? '';
+	const slug = found?.slug ?? step.project ?? '';
+	return step.step === 'domain' ? t('setup_row_domain', { name: step.name ?? step.pattern ?? '', project, slug }) : t('setup_row_project', { project, slug });
 }
 
 /** The facts under a step's sentence: what it changes and what is there now. */
 export function stepFacts(step: SetupStep, request: Pick<SetupRequest, 'projects'>): string[] {
 	switch (step.step) {
 		case 'create_project':
-			return [t('setup_slug', { slug: request.projects[0].slug })];
+			return [t('setup_slug', { slug: stepProject(step, request)?.slug ?? '' })];
 		case 'host_access':
 			return [nowLevel(step)];
 		case 'domain':
-			return [domainFact(step)];
+			return domainFacts(step);
 		case 'host_policy':
 			return policyFacts(step, step.projects);
 	}
 }
 
-/** The facts of a row in a group: only access it already has, since the group says the rest once. */
+/** The most like rows a page shows open: more are one line with their count, which opens to the list. */
+export const ROWS_SHOWN = 3;
+
+/** Whether a group's rows fold: many, and all alike. One that differs, or cannot run, keeps the whole list open. */
+export function foldsRows(steps: SetupStep[]): boolean {
+	const [first] = steps;
+	return (
+		steps.length > ROWS_SHOWN &&
+		steps.every(
+			(step) =>
+				step.level === first.level && step.domain === first.domain && step.can_run === first.can_run && step.reason === first.reason && stepResult(step) === stepResult(first) && rowFacts(step).length === 0
+		)
+	);
+}
+
+/** The facts of a row in a group: only what differs, since the group says the rest once. */
 export function rowFacts(step: SetupStep): string[] {
+	if (step.step === 'domain') return sharedName(step);
 	return step.step === 'host_access' && step.current_level != null ? [nowLevel(step)] : [];
 }
 
-function nowLevel(step: SetupStep): string {
-	return t(byLevel(step.current_level, { deploy: 'setup_now_deploy', metrics: 'setup_now_metrics', none: 'setup_now_none' }));
+/** The access the project has on the host before Approve. */
+export function nowLevel(step: SetupStep): string {
+	return t(step.current_level === 'deploy' ? 'setup_now_deploy' : step.current_level === 'metrics' ? 'setup_now_metrics' : 'setup_now_none');
 }
 
 /** What happens to the names already on the domain: nothing. */
 export function domainFact(step: SetupStep): string {
 	const others = step.rows.length;
 	return others === 0 ? t('setup_domain_empty') : t('setup_domain_others', { n: others });
+}
+
+/** Other projects that hold the same name: two projects can share one (docs/spec-approval-effects.md, "Notes for the build"). */
+function sharedName(step: SetupStep): string[] {
+	return step.rows.filter((row) => row.pattern === step.pattern).map((row) => t('appr_domain_shared', { project: row.project_name }));
+}
+
+export function domainFacts(step: SetupStep): string[] {
+	return [...sharedName(step), domainFact(step)];
 }
 
 /** Every line a policy step adds besides the images. `projects` are the slugs to show. */
