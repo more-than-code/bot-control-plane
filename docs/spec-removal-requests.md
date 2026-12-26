@@ -1,6 +1,6 @@
 # Agents ask to remove dead hosts; the person approves on one page (api-v1 v1.101, migration 0062)
 
-Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261226-mcp-let-agents-ask-to-remove-dead-hosts-lp43` (requirement). Tier 3: new api-v1 routes, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 2, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card: "Approve as written", so D1 to D5 as recommended). Rev 2 answers the security read of rev 1 and changes no decision: "connected" stays true for two minutes after an API restart, `expires_at` joins the column grants, and the locking is written down. Defect Drainer `DEF-20261226-mcp-let-agents-ask-to-remove-dead-hosts-lp43` (requirement). Tier 3: new api-v1 routes, a migration, two MCP tools and a new user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Direction from Joe, 2026-12-26, after the coordinator said it could not remove seven dead test hosts: the limit itself is right, "it's about deletion, about rights. So you give me a link [to an approve] screen, then I can just click on a button instead of I do the housekeeping myself."
 
@@ -51,7 +51,7 @@ A request belongs to one organization and the person whose session made it.
 A host can be proposed only when all of these hold. The same checks run again at Approve:
 
 1. It belongs to this organization and is not already removed (`archived_at` is null).
-2. **No agent is connected for it now** (status `offline`, `asleep` or `revoked`), D1. An online host is refused: `conflict`, "<host> is online; remove it on its own page".
+2. **No agent is connected for it now** (status `offline`, `asleep` or `revoked`), D1. An online host is refused: `conflict`, "<host> is online; remove it on its own page". The API knows connections only in its own memory, so right after it restarts every host reads as not connected until its agent dials in again. To keep that gap closed, a host that is not revoked also counts as connected while less than 2 minutes have passed since the later of its `last_seen_at` and the API's start: `conflict`, "<host> was connected a moment ago; try again in two minutes". This is not a minimum time offline (D1); it only makes "connected right now" true after a restart.
 3. **No database with backups lives on it** (`app.project_databases.host_id`). Such a host is refused: `conflict`, "<host> has database backups; remove it on its own page". Revoking it would stop those backups, and that deserves the person's own look, not a tick in a list.
 
 Refusing the whole request on one bad host, with the host named, keeps the agent's picture honest: it asks again without that host.
@@ -70,7 +70,7 @@ Item states:
 
 Request state: `pending`, `approved`, `declined`; `expired` is computed from `expires_at`. One Approve ends the request: every item gets a final state and the request becomes `approved`, even when some items were refused. There is no second try on the same link, because a refusal here means the host is not dead after all; the agent can ask again.
 
-Hosts are handled one by one, each in its own transaction. One refused host does not hold back the others.
+Hosts are handled one by one, each in its own transaction: the host row is locked `FOR UPDATE`, then the database check, the revoke and `archived_at` happen in that transaction, so a database added at that moment cannot slip through. One refused host does not hold back the others. Approve and Decline hold one in-process run guard per request, as setup requests do, so two taps cannot run together.
 
 ## API (v1.101)
 
@@ -104,7 +104,7 @@ The check that a host is offline and the revoke are not one atomic step with the
 
 `app.removal_requests`: `id_hash bytea primary key` (32 bytes), `user_id uuid` (cascade), `org_id uuid` (cascade), `reason text` (at most 200), `state text` (`pending`, `approved`, `declined`), `items jsonb` (kind, id, name and each result), `created_at`, `expires_at`, `done_at` (set exactly when the row leaves `pending`). Indexes: the per-user open count `(user_id, expires_at) where state = 'pending'`, and the cleanup `(expires_at)`.
 
-Explicit `deploybot_api` grants (SELECT, INSERT, DELETE, and UPDATE on `state`, `items`, `done_at` only), a `TestRemovalRequestsAsAPIRole` test that runs the store code as that role, memstore parity, the integration truncate list and the 0015 rollback helper, and a down file that drops the table. No older table changes.
+Explicit `deploybot_api` grants (SELECT, INSERT, DELETE, and UPDATE on `state`, `items`, `done_at` and `expires_at` only; replacing an earlier pending request sets its `expires_at`, as in 0046), a `TestRemovalRequestsAsAPIRole` test that runs the store code as that role, memstore parity, the integration truncate list and the 0015 rollback helper, and a down file that drops the table. No older table changes.
 
 ## Console
 
@@ -189,7 +189,7 @@ Build: two pull requests into `dev`, in default-model threads: the API, store, m
 
 ## Tests
 
-- API: route entries in `delegated_routes_test.go` (create and read allowed to delegated; page, approve and decline refused); authz (not an org admin, another org's host, someone else's request, requester demoted before approving); shapes (no host, 21 hosts, a host twice, an unknown kind); an online host and a host with a database are refused by name; already removed hosts become `already`; replacing an earlier request; Approve removes the ticked hosts, skips the others, refuses one that came back online and still removes the rest; a revoked host is only removed; a second Approve changes nothing; audit rows for the request and for each host; expiry; CSRF on approve.
+- API: route entries in `delegated_routes_test.go` (create and read allowed to delegated; page, approve and decline refused); authz (not an org admin, another org's host, someone else's request, requester demoted before approving); shapes (no host, 21 hosts, a host twice, an unknown kind); an online host, a host seen less than 2 minutes ago, any unrevoked host in the 2 minutes after the API starts, and a host with a database are refused by name; already removed hosts become `already`; replacing an earlier request; Approve removes the ticked hosts, skips the others, refuses one that came back online and still removes the rest; a revoked host is only removed; a second Approve changes nothing; audit rows for the request and for each host; expiry; CSRF on approve.
 - Store: both stores (parity), `TestRemovalRequestsAsAPIRole`, migration up, down, up.
 - MCP: args validation, the API path called, the link first, result shape, description checks.
 - Console: the page's states at phone width (pending, a sleeping host, a host that cannot be removed, the results, expired), in the three languages, `pnpm check`, `pnpm test`, and the phone measuring script.
