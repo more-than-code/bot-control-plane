@@ -608,7 +608,7 @@ func inviteCount(t *testing.T, d *DB, ctx context.Context, projectID uuid.UUID) 
 
 func inviteUser(t *testing.T, d *DB, ctx context.Context, subject string, at time.Time) store.User {
 	t.Helper()
-	u, err := testuser.Google(ctx, d, store.GoogleSignIn{
+	u, err := testuser.Google(ctx, d, testuser.Person{
 		Subject: subject,
 		Email:   subject + "@example.com",
 		Name:    subject,

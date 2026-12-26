@@ -42,7 +42,7 @@ func TestDeviceFlow(t *testing.T) {
 		MCPResource:           "http://mcp.example",
 	}, clk.Now)
 
-	user, err := testuser.Google(ctx, mem, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, mem, testuser.Person{
 		Subject: "device-user",
 		Email:   "dev@example.com",
 		Name:    "Dev",

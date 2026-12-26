@@ -48,6 +48,12 @@ func phrase(code string) string {
 		return "invalid credentials"
 	case "email_unverified":
 		return "email not confirmed"
+	case "proof_needed":
+		return "sign in again or give the password"
+	case "wrong_password":
+		return "wrong password"
+	case "last_method":
+		return "the only way to sign in"
 	case "rate_limited":
 		return "rate limited"
 	case "not_implemented":
@@ -67,17 +73,17 @@ func statusFor(code string) int {
 		return http.StatusOK
 	case "bad_request", "authorization_pending", "slow_down", "expired_token", "access_denied", "weak_password", "invalid_input":
 		return http.StatusBadRequest
-	case "unauthorized", "invalid_token", "invalid_credentials":
+	case "unauthorized", "invalid_token", "invalid_credentials", "wrong_password":
 		return http.StatusUnauthorized
 	case "rate_limited":
 		return http.StatusTooManyRequests
-	case "forbidden", "step_up_required", "email_unverified":
+	case "forbidden", "step_up_required", "email_unverified", "proof_needed":
 		return http.StatusForbidden
 	case "not_found":
 		return http.StatusNotFound
 	case "gone":
 		return http.StatusGone
-	case "conflict", "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon":
+	case "conflict", "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method":
 		return http.StatusConflict
 	case "unavailable", "host_offline":
 		return http.StatusServiceUnavailable

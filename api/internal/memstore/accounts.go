@@ -96,7 +96,7 @@ func (a accountStore) CreateUser(_ context.Context, n account.NewUser) (string, 
 	m.byEmail[u.Email] = u.ID
 	m.secrets[u.ID] = accountSecret{passwordHash: n.PasswordHash, verified: n.Verified}
 	if n.Identity != nil {
-		m.addIdentityLocked(u.ID, n.Identity.Provider, n.Identity.Subject, n.Email, at)
+		m.addIdentityLocked(u.ID, n.Identity.Provider, n.Identity.Subject, n.Identity.Label, n.Email, at)
 	}
 	if n.Verified {
 		if err := m.ensureOrgLocked(u.ID, at); err != nil {
@@ -106,10 +106,10 @@ func (a accountStore) CreateUser(_ context.Context, n account.NewUser) (string, 
 	return u.ID.String(), true, nil
 }
 
-func (m *Mem) addIdentityLocked(userID uuid.UUID, provider, subject, email string, at time.Time) {
+func (m *Mem) addIdentityLocked(userID uuid.UUID, provider, subject, label, email string, at time.Time) {
 	ident := store.Identity{
 		ID: uuid.New(), UserID: userID, Provider: provider, ProviderSubject: subject,
-		Email: email, EmailVerified: true, CreatedAt: at, LastLoginAt: at,
+		Label: label, Email: email, EmailVerified: email != "", CreatedAt: at, LastLoginAt: at,
 	}
 	m.idents[ident.ID] = ident
 	m.bySubject[subjectKey(provider, subject)] = ident.ID
@@ -210,8 +210,8 @@ func (m *Mem) deleteSessionsLocked(userID uuid.UUID, keep string) int {
 }
 
 // step runs fn under the lock on an existing user. When fn returns true and
-// the account was unproven, the step has just proven it: the personal org is
-// created and the hook runs after the lock is released.
+// has set sec.verified on an unproven account, the step has just proven it:
+// the personal org is created and the hook runs after the lock is released.
 func (a accountStore) step(ctx context.Context, userID string, fn func(u *store.User, sec *accountSecret) bool) (bool, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
@@ -231,7 +231,7 @@ func (a accountStore) step(ctx context.Context, userID string, fn func(u *store.
 		}
 		delete(a.m.byEmail, oldEmail)
 		a.m.users[id], a.m.secrets[id], a.m.byEmail[u.Email] = u, sec, id
-		if was {
+		if was || !sec.verified {
 			return false, true, nil
 		}
 		return true, true, a.m.ensureOrgLocked(id, a.h.Now())
@@ -305,34 +305,39 @@ func (a accountStore) ResetPassword(ctx context.Context, userID, email, password
 			return false
 		}
 		*sec = accountSecret{passwordHash: passwordHash, verified: true}
-		m := a.m
-		for id, g := range m.oauthGrants {
-			if g.UserID == u.ID {
-				delete(m.oauthGrants, id)
-			}
-		}
-		for id, c := range m.oauthCodes {
-			if c.UserID == u.ID {
-				delete(m.codeByHash, hashKey(c.hash))
-				delete(m.oauthCodes, id)
-			}
-		}
-		for id, r := range m.oauthRequests {
-			if r.UserID != nil && *r.UserID == u.ID {
-				delete(m.oauthRequests, id)
-			}
-		}
-		for id, d := range m.devices {
-			if d.ApprovedBy != nil && *d.ApprovedBy == u.ID && d.ConsumedAt == nil {
-				delete(m.deviceByHash, hashKey(d.Hash))
-				delete(m.deviceByCode, d.UserCode)
-				delete(m.devices, id)
-			}
-		}
-		m.deleteSessionsLocked(u.ID, "")
-		m.voidLinksLocked(userID)
+		a.m.endSignInsLocked(u.ID, "")
+		a.m.voidLinksLocked(userID)
 		return true
 	})
+}
+
+// endSignInsLocked deletes everything the user's sign-ins opened, MCP and CLI
+// included, but the session keep.
+func (m *Mem) endSignInsLocked(userID uuid.UUID, keep string) {
+	for id, g := range m.oauthGrants {
+		if g.UserID == userID {
+			delete(m.oauthGrants, id)
+		}
+	}
+	for id, c := range m.oauthCodes {
+		if c.UserID == userID {
+			delete(m.codeByHash, hashKey(c.hash))
+			delete(m.oauthCodes, id)
+		}
+	}
+	for id, r := range m.oauthRequests {
+		if r.UserID != nil && *r.UserID == userID {
+			delete(m.oauthRequests, id)
+		}
+	}
+	for id, d := range m.devices {
+		if d.ApprovedBy != nil && *d.ApprovedBy == userID && d.ConsumedAt == nil {
+			delete(m.deviceByHash, hashKey(d.Hash))
+			delete(m.deviceByCode, d.UserCode)
+			delete(m.devices, id)
+		}
+	}
+	m.deleteSessionsLocked(userID, keep)
 }
 
 func (a accountStore) ChangePassword(_ context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (int, error) {
@@ -355,66 +360,128 @@ func (a accountStore) ChangePassword(_ context.Context, userID, passwordHash, ke
 	return a.m.deleteSessionsLocked(id, keepSessionID), nil
 }
 
-func (a accountStore) LinkIdentity(ctx context.Context, userID, provider, subject string) (account.IdentityLink, error) {
-	conflict := false
-	ok, err := a.step(ctx, userID, func(u *store.User, sec *accountSecret) bool {
+func (a accountStore) LinkIdentity(ctx context.Context, j account.Join) (account.IdentityLink, error) {
+	out := account.IdentityMoved
+	_, err := a.step(ctx, j.UserID, func(u *store.User, sec *accountSecret) bool {
 		m := a.m
-		if id, known := m.bySubject[subjectKey(provider, subject)]; known {
-			if conflict = m.idents[id].UserID != u.ID; conflict {
+		if j.Email != "" && u.Email != j.Email {
+			return false
+		}
+		if id, known := m.bySubject[subjectKey(j.Provider, j.Subject)]; known {
+			ident := m.idents[id]
+			if ident.UserID != u.ID {
+				out = account.IdentityTaken
 				return false
 			}
-		} else {
-			for _, ident := range m.idents {
-				if ident.UserID == u.ID && ident.Provider == provider {
-					conflict = true
-					return false
-				}
-			}
-			m.addIdentityLocked(u.ID, provider, subject, u.Email, a.h.Now())
+			ident.Label = j.Label
+			m.idents[id] = ident
+			out = account.IdentityLinked
+			return true
 		}
-		if !sec.verified {
+		for _, ident := range m.idents {
+			if ident.UserID == u.ID && ident.Provider == j.Provider {
+				out = account.IdentityConflict
+				return false
+			}
+		}
+		if sec.verified && !j.AllowProven {
+			out = account.IdentityProven
+			return false
+		}
+		m.addIdentityLocked(u.ID, j.Provider, j.Subject, j.Label, j.Email, a.h.Now())
+		out = account.IdentityLinked
+		if !sec.verified && j.Email != "" {
 			*sec = accountSecret{verified: true}
-			m.voidLinksLocked(userID)
+			m.voidLinksLocked(j.UserID)
 			m.deleteSessionsLocked(u.ID, "")
 		}
 		return true
 	})
-	switch {
-	case err != nil:
-		return account.IdentityConflict, err
-	case conflict:
-		return account.IdentityConflict, nil
-	case !ok:
-		return account.IdentityConflict, store.ErrNotFound
-	}
-	return account.IdentityLinked, nil
+	return out, err
 }
 
-// RecordGoogleSignIn implements store.AccountStore.
-func (m *Mem) RecordGoogleSignIn(_ context.Context, userID uuid.UUID, in store.GoogleSignIn) (store.User, error) {
+func (a accountStore) Identities(ctx context.Context, userID string) ([]account.LinkedIdentity, error) {
+	id, err := uuid.Parse(userID)
+	if err != nil {
+		return nil, store.ErrInvalid
+	}
+	rows, err := a.m.ListIdentities(ctx, id)
+	return store.LinkedIdentities(rows), err
+}
+
+func (a accountStore) UnlinkIdentity(ctx context.Context, userID, provider, keepSessionID string) (account.IdentityUnlink, error) {
+	out := account.IdentityMissing
+	_, err := a.step(ctx, userID, func(u *store.User, sec *accountSecret) bool {
+		m := a.m
+		var gone []store.Identity
+		left := sec.passwordHash != ""
+		for _, ident := range m.idents {
+			switch {
+			case ident.UserID != u.ID:
+			case ident.Provider == provider:
+				gone = append(gone, ident)
+			default:
+				left = true
+			}
+		}
+		if len(gone) == 0 {
+			return false
+		}
+		if !left {
+			out = account.IdentityLast
+			return false
+		}
+		for _, ident := range gone {
+			delete(m.idents, ident.ID)
+			delete(m.bySubject, subjectKey(ident.Provider, ident.ProviderSubject))
+		}
+		m.endSignInsLocked(u.ID, keepSessionID)
+		out = account.IdentityUnlinked
+		return true
+	})
+	return out, err
+}
+
+func (a accountStore) LabelIdentity(_ context.Context, provider, subject, label string) error {
+	a.m.mu.Lock()
+	defer a.m.mu.Unlock()
+	if id, ok := a.m.bySubject[subjectKey(provider, subject)]; ok {
+		ident := a.m.idents[id]
+		ident.Label = label
+		a.m.idents[id] = ident
+	}
+	return nil
+}
+
+// RecordSignIn implements store.AccountStore.
+func (m *Mem) RecordSignIn(_ context.Context, userID uuid.UUID, in account.Identity, at time.Time) (store.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	id, ok := m.bySubject[subjectKey("google", in.Subject)]
+	id, ok := m.bySubject[subjectKey(in.Provider, in.Subject)]
 	if !ok || m.idents[id].UserID != userID {
 		return store.User{}, store.ErrNotFound
 	}
 	ident := m.idents[id]
-	ident.Email, ident.EmailVerified, ident.LastLoginAt = strings.ToLower(in.Email), true, in.At
+	email := strings.ToLower(in.Email)
+	if ident.Email != "" && email != "" {
+		ident.Email, ident.EmailVerified = email, in.EmailVerified
+	}
+	ident.LastLoginAt = at
 	m.idents[id] = ident
 	user := m.users[userID]
 	if in.Name != "" {
 		user.Name = in.Name
 	}
-	if in.AvatarURL != "" {
-		user.AvatarURL = in.AvatarURL
+	if in.Picture != "" {
+		user.AvatarURL = in.Picture
 	}
 	m.users[userID] = user
-	if sec := m.secrets[userID]; user.Email == ident.Email {
+	if sec := m.secrets[userID]; in.EmailVerified && user.Email == email {
 		sec.verified = true
 		m.secrets[userID] = sec
 	}
 	// D-8 for users from before orgs who own no project (review B16).
-	return user, m.ensureOrgLocked(userID, in.At)
+	return user, m.ensureOrgLocked(userID, at)
 }
 
 // SweepAccounts implements store.AccountStore.

@@ -605,7 +605,7 @@ func livePageNames(page store.ServicePage) []string {
 
 func mustSvcUser(t *testing.T, d *DB, ctx context.Context, email string, at time.Time) store.User {
 	t.Helper()
-	user, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: email, Email: email + "@example.com", Name: email, At: at})
+	user, err := testuser.Google(ctx, d, testuser.Person{Subject: email, Email: email + "@example.com", Name: email, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

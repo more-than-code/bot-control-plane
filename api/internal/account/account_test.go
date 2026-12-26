@@ -46,8 +46,8 @@ func (l lockable) GetUser(ctx context.Context, id uuid.UUID) (store.User, error)
 	return l.mark(l.Mem.GetUser(ctx, id))
 }
 
-func (l lockable) RecordGoogleSignIn(ctx context.Context, id uuid.UUID, in store.GoogleSignIn) (store.User, error) {
-	return l.mark(l.Mem.RecordGoogleSignIn(ctx, id, in))
+func (l lockable) RecordSignIn(ctx context.Context, id uuid.UUID, in kit.Identity, at time.Time) (store.User, error) {
+	return l.mark(l.Mem.RecordSignIn(ctx, id, in, at))
 }
 
 type fixture struct {
@@ -123,8 +123,16 @@ func (f *fixture) actions() []string {
 	return out
 }
 
-func google(subject, email string) store.GoogleSignIn {
-	return store.GoogleSignIn{Subject: subject, Email: email, Name: "Ann G"}
+// google is a Google account whose mailbox Google does not run.
+func google(subject, email string) kit.Identity {
+	return kit.Identity{Provider: "google", Subject: subject, Email: email, EmailVerified: true, Label: email, Name: "Ann G"}
+}
+
+// gmail is one whose mailbox it does.
+func gmail(subject, email string) kit.Identity {
+	id := google(subject, email)
+	id.HostsMailbox = true
+	return id
 }
 
 func TestSignUpThenSignIn(t *testing.T) {
@@ -194,7 +202,7 @@ func TestStrangerSignUpThenGoogle(t *testing.T) {
 	f := newFixture(t, 0)
 	f.must(f.svc.Register(f.ctx, "ann@example.com", "Mallory", ip))
 	tok := f.token("verify")
-	u, err := f.svc.Google(f.ctx, google("g-1", "Ann@example.com"))
+	u, err := f.svc.SignInWithIdentity(f.ctx, google("g-1", "Ann@example.com"))
 	if err != nil || u.Email != "ann@example.com" || u.Name != "Ann G" {
 		t.Fatalf("google %+v %v", u, err)
 	}
@@ -205,8 +213,10 @@ func TestStrangerSignUpThenGoogle(t *testing.T) {
 	if strings.Join(got, " ") != audit.ActionAccountVerified+" "+audit.ActionAccountIdentityLinked {
 		t.Fatalf("audits %v", got)
 	}
-	if d := f.linkedDetail(); d["had_password"] != false {
-		t.Fatalf("detail %v", d)
+	// Nobody had confirmed the account, so there is no one to tell: the only
+	// mail is the stranger's link.
+	if d := f.linkedDetail(); d["notice"] != false || f.sent() != 1 {
+		t.Fatalf("detail %v, %d mails", d, f.sent())
 	}
 }
 
@@ -223,11 +233,19 @@ func (f *fixture) linkedDetail() map[string]any {
 	return nil
 }
 
-func TestGoogleLinksToEmailAccount(t *testing.T) {
+// Google joins a confirmed account only when it runs the mailbox (acceptance 2).
+func TestGoogleJoinsEmailAccount(t *testing.T) {
 	f := newFixture(t, 0)
 	u := f.signUp("ann@example.com")
+	before := f.sent()
+	if _, err := f.svc.SignInWithIdentity(f.ctx, google("g-0", "ann@example.com")); !errors.Is(err, kit.ErrSignInFirst) {
+		t.Fatalf("another mailbox: %v", err)
+	}
+	if ids, err := f.st.ListIdentities(f.ctx, u.ID); err != nil || len(ids) != 0 || f.sent() != before {
+		t.Fatalf("the refusal stored %+v %v or sent a mail", ids, err)
+	}
 	for range 2 { // the second is an ordinary sign-in
-		if got, err := f.svc.Google(f.ctx, google("g-1", "ann@example.com")); err != nil || got.ID != u.ID {
+		if got, err := f.svc.SignInWithIdentity(f.ctx, gmail("g-1", "ann@example.com")); err != nil || got.ID != u.ID {
 			t.Fatalf("google %+v %v", got, err)
 		}
 	}
@@ -237,22 +255,132 @@ func TestGoogleLinksToEmailAccount(t *testing.T) {
 			n++
 		}
 	}
-	if d := f.linkedDetail(); n != 1 || d["had_password"] != true || d["provider"] != "google" {
+	if d := f.linkedDetail(); n != 1 || d["notice"] != true || d["how"] != "sign_in" || d["provider"] != "google" || d["label"] != "ann@example.com" {
 		t.Fatalf("%d links, detail %v", n, d)
 	}
+	if n := f.sent(); n != before+1 {
+		t.Fatalf("%d notices", n-before)
+	}
+	f.notice("Google can now sign in")
 	if _, err := f.svc.SignIn(f.ctx, "ann@example.com", goodPass, ip); err != nil {
 		t.Fatalf("the password stopped working: %v", err)
 	}
 	// Another Google account at the address is refused.
-	if _, err := f.svc.Google(f.ctx, google("g-2", "ann@example.com")); !errors.Is(err, store.ErrConflict) {
+	if _, err := f.svc.SignInWithIdentity(f.ctx, gmail("g-2", "ann@example.com")); !errors.Is(err, kit.ErrIdentityConflict) {
 		t.Fatalf("second subject %v", err)
+	}
+}
+
+// notice checks the newest mail: its subject, both languages, no token.
+func (f *fixture) notice(subject string) {
+	f.t.Helper()
+	f.svc.Wait()
+	m, _ := f.mail.Last()
+	if m.To != "ann@example.com" || !strings.Contains(m.Subject, subject) || !strings.Contains(m.HTML, `lang="zh-Hans"`) ||
+		strings.Count(m.Text, origin+"/account/sign-in\n") != 2 || !strings.Contains(m.Text, "If it was not") {
+		f.t.Fatalf("mail to %q: %q\n%s", m.To, m.Subject, m.Text)
+	}
+	if strings.Contains(m.Text, "dbl_") {
+		f.t.Fatal("the notice holds a link token")
+	}
+}
+
+func TestAddAndRemoveIdentity(t *testing.T) {
+	f := newFixture(t, 0)
+	u := f.signUp("ann@example.com")
+	add := func(who uuid.UUID, id kit.Identity) error {
+		return f.svc.AddIdentity(f.ctx, who, kit.AddData(u.ID.String()), id)
+	}
+	other := google("g-1", "elsewhere@example.net")
+	if err := add(uuid.Nil, other); !errors.Is(err, kit.ErrWrongAccount) {
+		t.Fatalf("signed out: %v", err)
+	}
+	if err := add(f.signUp("bob@example.com").ID, other); !errors.Is(err, kit.ErrWrongAccount) {
+		t.Fatalf("another account: %v", err)
+	}
+	before := f.sent()
+	f.must(add(u.ID, other))
+	f.notice("Google can now sign in")
+	f.must(add(u.ID, other)) // again changes nothing and tells no one
+	if d := f.linkedDetail(); d["how"] != "methods" || d["label"] != "elsewhere@example.net" || f.sent() != before+1 {
+		t.Fatalf("detail %v, %d mails", d, f.sent()-before)
+	}
+	in, err := f.svc.SignInWithIdentity(f.ctx, other)
+	if err != nil || in.ID != u.ID || in.Email != "ann@example.com" {
+		t.Fatalf("sign in with it: %+v %v", in, err)
+	}
+	// It says nothing about the account's mailbox: a reset still arrives.
+	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip))
+	f.token("reset")
+
+	// The proof: a session of ten minutes at most, or the password.
+	keep := uuid.New()
+	old, fresh := f.now.Add(-kit.ProofTTL-time.Second), f.now.Add(-kit.ProofTTL)
+	m, err := f.svc.Methods(f.ctx, u.ID, old)
+	if err != nil || !m.Password || m.Fresh || len(m.Identities) != 1 || m.Identities[0] != (kit.LinkedIdentity{Provider: "google", Label: "elsewhere@example.net"}) {
+		t.Fatalf("methods %+v %v", m, err)
+	}
+	for want, p := range map[error]kit.Proof{
+		kit.ErrProofNeeded:   {SignedInAt: old},
+		kit.ErrWrongPassword: {SignedInAt: old, Password: "not the password"},
+	} {
+		if _, err := f.svc.RemoveIdentity(f.ctx, u.ID, "google", keep, p); !errors.Is(err, want) {
+			t.Fatalf("got %v, want %v", err, want)
+		}
+	}
+	before = f.sent()
+	if ok, err := f.svc.RemoveIdentity(f.ctx, u.ID, "google", keep, kit.Proof{SignedInAt: old, Password: goodPass}); err != nil || !ok {
+		t.Fatalf("remove %v %v", ok, err)
+	}
+	f.notice("Google can no longer sign in")
+	if ok, err := f.svc.RemoveIdentity(f.ctx, u.ID, "google", keep, kit.Proof{SignedInAt: fresh}); err != nil || ok {
+		t.Fatalf("remove again %v %v", ok, err)
+	}
+	n := 0
+	for _, r := range f.st.AllAudits() {
+		if r.Action == audit.ActionAccountIdentityRemoved {
+			n++
+			if !strings.Contains(string(r.Detail), "elsewhere@example.net") {
+				t.Fatalf("detail %s", r.Detail)
+			}
+		}
+	}
+	if n != 1 || f.sent() != before+1 {
+		t.Fatalf("%d removals audited, %d mails", n, f.sent()-before)
+	}
+}
+
+func (f *fixture) signUpOther2() uuid.UUID { return f.signUp("bob@example.com").ID }
+
+// Without the account salt email sign-in is off, and the notices still go out.
+func TestNoticesWithoutEmailSignIn(t *testing.T) {
+	st, rec := memstore.New(), &mailtest.Recorder{}
+	svc, err := account.New(account.Options{Store: st, Audit: audit.Writer{Store: st}, Mail: &account.Mail{Sender: rec, Origin: origin}})
+	if err != nil || svc.EmailOn() {
+		t.Fatalf("on %v", err)
+	}
+	ctx := context.Background()
+	u, err := svc.SignInWithIdentity(ctx, gmail("g-1", "ann@example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := kit.Proof{SignedInAt: time.Now()}
+	if _, err := svc.RemoveIdentity(ctx, u.ID, "google", uuid.New(), fresh); !errors.Is(err, kit.ErrLastMethod) {
+		t.Fatalf("the only way in: %v", err)
+	}
+	if err := svc.AddIdentity(ctx, u.ID, kit.AddData(u.ID.String()), kit.Identity{Provider: "github", Subject: "1", Label: "octocat"}); err != nil {
+		t.Fatal(err)
+	}
+	svc.Wait()
+	if m, ok := rec.Last(); !ok || m.To != "ann@example.com" || !strings.Contains(m.Subject, "GitHub") || strings.Contains(m.Text, "octocat") {
+		t.Fatalf("mail %+v", m)
 	}
 }
 
 func TestReset(t *testing.T) {
 	f := newFixture(t, 0)
 	// Someone who only ever used Google sets a first password this way (D2).
-	u, err := f.svc.Google(f.ctx, google("g-1", "ann@example.com"))
+	u, err := f.svc.SignInWithIdentity(f.ctx, google("g-1", "ann@example.com"))
 	f.must(err)
 	if len(f.actions()) != 0 {
 		t.Fatalf("a new Google account audited %v", f.actions())
@@ -281,9 +409,9 @@ func TestReset(t *testing.T) {
 // else's: it gets no link.
 func TestNoMailToAnAddressGoogleLeft(t *testing.T) {
 	f := newFixture(t, 0)
-	u, err := f.svc.Google(f.ctx, google("g-1", "old@example.com"))
+	u, err := f.svc.SignInWithIdentity(f.ctx, google("g-1", "old@example.com"))
 	f.must(err)
-	moved, err := f.svc.Google(f.ctx, google("g-1", "new@example.com"))
+	moved, err := f.svc.SignInWithIdentity(f.ctx, google("g-1", "new@example.com"))
 	if err != nil || moved.ID != u.ID || moved.Email != "old@example.com" {
 		t.Fatalf("moved %+v %v", moved, err)
 	}
@@ -302,7 +430,7 @@ func TestDisabledUser(t *testing.T) {
 	if _, err := f.svc.SignIn(f.ctx, "ann@example.com", goodPass, ip); !errors.Is(err, kit.ErrInvalidCredentials) {
 		t.Fatalf("sign in %v", err)
 	}
-	if _, err := f.svc.Google(f.ctx, google("g-1", "ann@example.com")); !errors.Is(err, store.ErrUnauthorized) {
+	if _, err := f.svc.SignInWithIdentity(f.ctx, gmail("g-1", "ann@example.com")); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatalf("google %v", err)
 	}
 	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip))
@@ -403,14 +531,14 @@ func TestSweepAfterSevenDays(t *testing.T) {
 	}
 }
 
-// Without mail settings the Google link still works.
+// Without mail settings signing in with a provider still works.
 func TestEmailOff(t *testing.T) {
 	st := memstore.New()
 	svc, err := account.New(account.Options{Store: st, Audit: audit.Writer{Store: st}})
 	if err != nil || svc.EmailOn() {
 		t.Fatalf("on %v", err)
 	}
-	if u, err := svc.Google(context.Background(), google("g-1", "ann@example.com")); err != nil || u.Email != "ann@example.com" {
+	if u, err := svc.SignInWithIdentity(context.Background(), google("g-1", "ann@example.com")); err != nil || u.Email != "ann@example.com" {
 		t.Fatalf("google %+v %v", u, err)
 	}
 	if _, err := account.New(account.Options{Store: st, Mail: &account.Mail{Sender: &mailtest.Recorder{}, Origin: origin, Salt: []byte("short")}}); err == nil {

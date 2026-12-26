@@ -140,10 +140,6 @@ type Server struct {
 	ConsoleEmbed bool
 	// ConsoleFiles is the embedded console build (consoleui.Files()).
 	ConsoleFiles fs.FS
-	// googleStartTest and googleFinishTest replace the Google calls of the
-	// console browser routes. Tests only.
-	googleStartTest  func(redirect string) (auth.GoogleStart, error)
-	googleFinishTest func(code, state, redirect string) (auth.SessionIssue, error)
 	// EnrollApproval turns on the enrol request routes (api-v1 v1.70);
 	// off, they answer not_found.
 	EnrollApproval bool
@@ -204,8 +200,9 @@ func contractRoutes() []route {
 		{"GET /oauth/authorize", true, (*Server).handleOAuthAuthorize, delegatedAllow},
 		{"POST /oauth/token", true, (*Server).handleOAuthToken, delegatedAllow},
 		{"POST /oauth/revoke", true, (*Server).handleOAuthRevoke, delegatedAllow},
-		{"GET /v1/auth/google/start", true, (*Server).handleGoogleStart, delegatedAllow},
-		{"POST /v1/auth/google/callback", true, (*Server).handleGoogleCallback, delegatedAllow},
+		// Gone since api-v1 v1.97: the console signs in on its own origin.
+		{"GET /v1/auth/google/start", true, (*Server).handleGoogleGone, delegatedAllow},
+		{"POST /v1/auth/google/callback", true, (*Server).handleGoogleGone, delegatedAllow},
 		{"POST /v1/auth/signout", false, (*Server).handleSignOut, delegatedAllow},
 		{"GET /v1/me", false, (*Server).handleMe, delegatedAllow},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
@@ -227,6 +224,10 @@ func contractRoutes() []route {
 		{"POST /v1/me/passkey-check/begin", false, (*Server).handlePasskeyCheckBegin, delegatedDeny},
 		{"POST /v1/me/passkey-check/finish", false, (*Server).handlePasskeyCheckFinish, delegatedDeny},
 		{"POST /v1/me/sessions/signout-all", false, (*Server).handleSignOutAll, delegatedDeny},
+		// api-v1 v1.97: the ways to sign in to the caller's account, console only.
+		{"GET /v1/me/sign-in-methods", false, (*Server).handleSignInMethods, delegatedDenyRead},
+		{"POST /v1/me/sign-in-methods/{provider}", false, (*Server).handleSignInMethodAdd, delegatedDeny},
+		{"DELETE /v1/me/sign-in-methods/{provider}", false, (*Server).handleSignInMethodRemove, delegatedDeny},
 		{"GET /v1/me/grants", false, (*Server).handleGrantList, delegatedAllow},
 		{"DELETE /v1/me/grants/{id}", false, (*Server).handleGrantDelete, delegatedHandler},
 		{"POST /v1/auth/device/code", true, (*Server).handleDeviceCode, delegatedAllow},

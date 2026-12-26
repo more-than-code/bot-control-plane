@@ -98,6 +98,8 @@ const (
 	ActionAccountVerified       = "account.verified"
 	ActionAccountPasswordReset  = "account.password_reset"
 	ActionAccountIdentityLinked = "account.identity_linked"
+	// ActionAccountIdentityRemoved is a sign-in method taken off (api-v1 v1.97).
+	ActionAccountIdentityRemoved = "account.identity_removed"
 	// ActionSessionSignOutAll is Sign out everywhere (api-v1 v1.81).
 	ActionSessionSignOutAll = "session.signout_all"
 	// ActionEnvSetKeyRegenerate replaces a secret value with a generated

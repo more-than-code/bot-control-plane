@@ -24,7 +24,11 @@ const accountNoticeWindow = 7 * 24 * time.Hour
 
 // handleAuthMethods is GET /auth/methods: what the sign-in page offers.
 func (s *Server) handleAuthMethods(w http.ResponseWriter, _ *http.Request) {
-	writeOK(w, http.StatusOK, map[string]bool{"google": s.Auth.GoogleOn(), "email": s.Auth.Accounts().EmailOn()})
+	writeOK(w, http.StatusOK, map[string]bool{
+		"google": s.Auth.ProviderOn("google"),
+		"github": s.Auth.ProviderOn("github"),
+		"email":  s.Auth.Accounts().EmailOn(),
+	})
 }
 
 // accountRequest is the common start of the email routes: the console write
@@ -238,7 +242,7 @@ func (s *Server) handleAccountReset(w http.ResponseWriter, r *http.Request) {
 }
 
 // accountNotices are the bell items of the last 7 days: a password reset, and
-// a Google account linked to an account that had a password.
+// a way to sign in that was added or removed (api-v1 v1.97).
 func (s *Server) accountNotices(ctx context.Context, userID uuid.UUID) ([]notification, error) {
 	rows, err := s.Store.ListAccountAudit(ctx, userID, s.now().Add(-accountNoticeWindow), 200)
 	if err != nil {
@@ -253,20 +257,48 @@ func (s *Server) accountNotices(ctx context.Context, userID uuid.UUID) ([]notifi
 			n.Title = "Password was reset"
 			n.Detail = "You were signed out everywhere. If this was not you, reset it again and check who can read your email."
 		case audit.ActionAccountIdentityLinked:
-			var d struct {
-				Email       string `json:"email"`
-				HadPassword bool   `json:"had_password"`
-			}
-			if json.Unmarshal(row.Detail, &d) != nil || !d.HadPassword {
+			d := identityNotice(row.Detail)
+			if !d.Notice {
 				continue
 			}
-			n.Kind = "google_linked"
-			n.Title = "Google account " + d.Email + " can now sign in to your account"
-			n.Detail = "If this was not you, reset your password and sign out everywhere."
+			n.Kind, n.Href = "sign_in_method_added", signInMethodsPage
+			n.Title = d.named() + " can now sign in to your account"
+			n.Detail = "If this was not you, remove it, reset your password if you have one, and sign out everywhere."
+		case audit.ActionAccountIdentityRemoved:
+			n.Kind, n.Href = "sign_in_method_removed", signInMethodsPage
+			n.Title = identityNotice(row.Detail).named() + " can no longer sign in to your account"
+			n.Detail = "Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere."
 		default:
 			continue
 		}
 		out = append(out, n)
 	}
 	return out, nil
+}
+
+// identityDetail is what a bell item reads of an audit row about an identity.
+type identityDetail struct {
+	Provider string `json:"provider"`
+	Label    string `json:"label"`
+	Notice   bool   `json:"notice"`
+	// Email and HadPassword are in rows from before api-v1 v1.97.
+	Email       string `json:"email"`
+	HadPassword bool   `json:"had_password"`
+}
+
+func identityNotice(detail json.RawMessage) identityDetail {
+	var d identityDetail
+	if json.Unmarshal(detail, &d) != nil {
+		return identityDetail{}
+	}
+	if d.Label == "" {
+		d.Label = d.Email
+	}
+	d.Notice = d.Notice || d.HadPassword
+	return d
+}
+
+// named is "Google account ann@example.com".
+func (d identityDetail) named() string {
+	return strings.TrimSpace(account.ProviderName(d.Provider) + " account " + d.Label)
 }

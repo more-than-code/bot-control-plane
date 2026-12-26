@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Signing in with Google no longer joins an existing account by address unless Google runs that mailbox, such as Gmail. Otherwise sign in your usual way first, then add Google.
+- When a way to sign in is added to or removed from your account, the bell says so, and an email too when the server sends email.
+- Migration 0060 (names of sign-in methods): migrate, then the API. Google sign-in needs `BOT_API_CONSOLE_ORIGIN` on https. `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` are gone: sign in on the console.
+
 ## v0.2.62 — 2026-12-26
 - A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.
 - An agent can ask to back up, restore or move a database, or to copy named secrets between two projects: you approve with one link and your passkey. MCP: `request_database_setup`, `request_restore`, `request_env_copy`.

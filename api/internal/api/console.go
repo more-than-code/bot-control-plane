@@ -6,8 +6,6 @@ package api
 // bot_session cookie as the credential. Other hosts are unchanged.
 
 import (
-	"crypto/subtle"
-	"encoding/base64"
 	"errors"
 	"html"
 	"net/http"
@@ -18,6 +16,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/httpx"
 	"github.com/more-than-code/product-kit/server/webui"
 	"github.com/more-than-code/product-kit/server/writecheck"
@@ -25,9 +24,7 @@ import (
 
 const (
 	sessionCookie = "bot_session"
-	oauthCookie   = "bot_oauth"
 	sessionMaxAge = 604800
-	oauthMaxAge   = 600
 	// ConsoleCSRFHeader must be "1" on every cookie-authenticated write and
 	// on the /auth routes. A custom header makes a cross-site fetch preflight,
 	// and the API answers no CORS.
@@ -123,7 +120,7 @@ func (s *Server) refuseCSRF(w http.ResponseWriter, r *http.Request, actor *store
 func (s *Server) withConsole(api http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/signin", s.handleConsoleSignIn)
-	mux.HandleFunc("GET /auth/google/callback", s.handleConsoleGoogleCallback)
+	mux.HandleFunc("GET "+auth.GoogleCallbackPath, s.handleConsoleGoogleCallback)
 	mux.HandleFunc("POST /auth/signout", s.handleConsoleSignOut)
 	mux.HandleFunc("GET /auth/methods", s.handleAuthMethods)
 	mux.HandleFunc("POST /auth/register", s.handleAccountRegister)
@@ -178,130 +175,91 @@ func (s *Server) handleConsoleFile(w http.ResponseWriter, r *http.Request) {
 	webui.Handler(s.ConsoleFiles, consoleFileOptions).ServeHTTP(w, r)
 }
 
-// consoleRedirectURI is the Google redirect for the console's own callback.
-func (s *Server) consoleRedirectURI() string {
-	return strings.TrimRight(s.ConsoleOrigin, "/") + "/auth/google/callback"
-}
-
-func (s *Server) startGoogle(r *http.Request, redirect string) (auth.GoogleStart, error) {
-	if s.googleStartTest != nil {
-		return s.googleStartTest(redirect)
-	}
-	return s.Auth.StartGoogle(r.Context(), redirect)
-}
-
-func (s *Server) finishGoogle(r *http.Request, code, state, redirect string) (auth.SessionIssue, error) {
-	if s.googleFinishTest != nil {
-		return s.googleFinishTest(code, state, redirect)
-	}
-	return s.Auth.FinishGoogle(r.Context(), code, state, redirect)
-}
-
-// handleConsoleSignIn starts Google sign-in for the console: it binds the
-// state and next to this browser in bot_oauth and answers authorize_url.
+// handleConsoleSignIn starts a sign-in at a provider for the console: it binds
+// the handshake and next to this browser in a signed cookie and answers
+// authorize_url.
 func (s *Server) handleConsoleSignIn(w http.ResponseWriter, r *http.Request) {
 	if !s.consoleWriteAllowed(r) {
 		s.refuseCSRF(w, r, nil, "POST /auth/signin")
 		return
 	}
 	var body struct {
-		Next string `json:"next"`
+		Next     string `json:"next"`
+		Provider string `json:"provider"`
 	}
 	if r.ContentLength != 0 && !decodeJSON(w, r, &body) {
 		return
 	}
-	if err := s.Auth.AllowGoogleIP(s.clientIP(r)); err != nil {
+	if body.Provider == "" {
+		body.Provider = "google"
+	}
+	if !knownProvider(body.Provider) {
+		writeCode(w, "bad_request", "unknown provider")
+		return
+	}
+	if err := s.Auth.AllowProviderIP(s.clientIP(r)); err != nil {
 		writeCode(w, "unavailable", "Sign-in is temporarily unavailable.")
 		return
 	}
-	out, err := s.startGoogle(r, s.consoleRedirectURI())
+	to, err := s.Auth.StartProvider(r.Context(), w, body.Provider, safeNext(body.Next), "")
 	if err != nil {
-		if errors.Is(err, auth.ErrRedirect) {
-			s.logger().Error("console sign-in: the console callback is not in BOT_API_OAUTH_REDIRECT_URIS")
-		} else if !errors.Is(err, auth.ErrUnavailable) {
-			s.logErr(err)
-		}
-		writeCode(w, "unavailable", "Sign-in could not start.")
+		s.failStart(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     oauthCookie,
-		Value:    out.State + "." + base64.RawURLEncoding.EncodeToString([]byte(safeNext(body.Next))),
-		Path:     "/",
-		MaxAge:   oauthMaxAge,
-		HttpOnly: true,
-		Secure:   s.consoleSecure(),
-		SameSite: http.SameSiteLaxMode,
-	})
 	w.Header().Set("Cache-Control", "no-store")
-	writeOK(w, http.StatusOK, map[string]string{"authorize_url": out.AuthorizeURL})
+	writeOK(w, http.StatusOK, map[string]string{"authorize_url": to})
 }
 
-// validOAuthCode is printable ASCII, 1 to 2048 bytes (the console's rule).
-func validOAuthCode(v string) bool {
-	return len(v) >= 1 && len(v) <= 2048 && validPrintable(v)
+func (s *Server) failStart(w http.ResponseWriter, err error) {
+	s.logErr(err)
+	writeCode(w, "unavailable", "Sign-in could not start.")
 }
 
-func validPrintable(v string) bool {
-	for i := 0; i < len(v); i++ {
-		if v[i] < 0x21 || v[i] > 0x7e {
-			return false
-		}
-	}
-	return true
-}
-
-// parseOAuthCookie splits bot_oauth into state and next. Bad input is ok=false.
-func parseOAuthCookie(v string) (state, next string, ok bool) {
-	if v == "" || len(v) > 3000 {
-		return "", "", false
-	}
-	st, enc, found := strings.Cut(v, ".")
-	if !found || st == "" || len(st) > 512 {
-		return "", "", false
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(enc)
-	if err != nil {
-		return "", "", false
-	}
-	return st, safeNext(string(raw)), true
-}
-
-// handleConsoleGoogleCallback finishes sign-in: Google returns here, the
-// state must match this browser's bot_oauth, and the session goes into the
-// HttpOnly bot_session cookie. The token never reaches JavaScript.
+// handleConsoleGoogleCallback is where Google returns the browser to.
 func (s *Server) handleConsoleGoogleCallback(w http.ResponseWriter, r *http.Request) {
+	s.finishProvider(w, r, "google")
+}
+
+// finishProvider finishes a handshake: it adds the identity to the signed-in
+// account when that is what it was started for, and otherwise signs in, with
+// the session in the HttpOnly bot_session cookie. The token never reaches
+// JavaScript.
+func (s *Server) finishProvider(w http.ResponseWriter, r *http.Request, provider string) {
 	w.Header().Set("Cache-Control", "no-store")
-	var stored, next string
-	ok := false
-	if c, err := r.Cookie(oauthCookie); err == nil {
-		stored, next, ok = parseOAuthCookie(c.Value)
-	}
-	s.clearCookie(w, oauthCookie)
-	q := r.URL.Query()
-	state, code := q.Get("state"), q.Get("code")
-	if q.Get("error") != "" || !ok || state == "" ||
-		subtle.ConstantTimeCompare([]byte(stored), []byte(state)) != 1 || !validOAuthCode(code) {
+	out, err := s.Auth.FinishProvider(r.Context(), w, r, provider)
+	if errors.Is(err, store.ErrState) {
 		consolePage(w, http.StatusBadRequest, "Sign-in could not be completed. Start again from the sign-in page.")
 		return
 	}
-	out, err := s.finishGoogle(r, code, state, s.consoleRedirectURI())
 	if err != nil {
-		switch {
-		case errors.Is(err, auth.ErrUnverified):
-			consolePage(w, http.StatusForbidden, "This Google account's email is not verified.")
-		case errors.Is(err, store.ErrUnauthorized):
-			consolePage(w, http.StatusForbidden, "This account cannot sign in.")
-		case errors.Is(err, auth.ErrRedirect), errors.Is(err, store.ErrState):
-			consolePage(w, http.StatusBadRequest, "Sign-in could not be completed. Start again from the sign-in page.")
-		default:
-			s.logErr(err)
-			consolePage(w, http.StatusServiceUnavailable, "Sign-in could not be completed.")
-		}
+		s.logErr(err)
+		consolePage(w, http.StatusServiceUnavailable, "Sign-in could not be completed.")
 		return
 	}
-	s.signedIn(w, r, out.User.ID, out.Token, "google")
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	if kit.IsAdd(out.Data) {
+		s.finishAdd(w, r, out)
+		return
+	}
+	user, err := s.Auth.Accounts().SignInWithIdentity(r.Context(), out.Identity)
+	if errors.Is(err, store.ErrUnauthorized) {
+		consolePage(w, http.StatusForbidden, "This account cannot sign in.")
+		return
+	}
+	if code := identityRefusal(err); code != "" {
+		http.Redirect(w, r, "/signin?error="+code, http.StatusSeeOther)
+		return
+	}
+	var issued auth.SessionIssue
+	if err == nil {
+		issued, err = s.Auth.OpenConsoleSession(r.Context(), user)
+	}
+	if err != nil {
+		s.logErr(err)
+		consolePage(w, http.StatusServiceUnavailable, "Sign-in could not be completed.")
+		return
+	}
+	s.signedIn(w, r, user.ID, issued.Token, provider)
+	http.Redirect(w, r, safeNext(out.Next), http.StatusSeeOther)
 }
 
 // handleConsoleSignOut ends the cookie's session, when it still has one, and
