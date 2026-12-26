@@ -1,6 +1,6 @@
 # A passkey check before handing over ownership (api-v1 v1.109)
 
-Rev 1, 2026-12-26. DD `DEF-20261226-handing-over-ownership-gets-around-the-p-58iv`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no MCP change. **Waits for Joe's approval and his answer to Q1.** No code yet.
+Rev 2, 2026-12-26. DD `DEF-20261226-handing-over-ownership-gets-around-the-p-58iv`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no MCP change. **Approved by Joe on 2026-12-26** (decision card "Approve, admins too": Q1 A). No code yet.
 
 Direction from Joe, 2026-12-26 (decision card "Should Deploybot ask for the passkey before someone hands ownership of a project or organization to another person?"): "Yes, ask for the passkey", described there as "Making someone an owner needs the passkey first."
 
@@ -16,9 +16,9 @@ Found in the review of PR 252, which showed it with a test.
 
 **What protected projects already cover.** PR 285 (v1.103) asks for the passkey before any member change on a project marked Protected, and before adding a member, changing a role or handing over an organization that holds one. Removing an organization member asks nothing there. Every other project and organization keeps the gap. This spec closes it for all of them, whether or not anything is marked Protected.
 
-## Decision for Joe
+## Decision by Joe
 
-**Q1. Does giving someone the admin role ask for the passkey too?** The card settled only owners.
+**Q1. Does giving someone the admin role ask for the passkey too?** **Yes** (Joe, 2026-12-26). The first card settled only owners.
 
 An admin can't delete a project, but can do other things that ask for a passkey, with a passkey of their own: remove a database from backups, restore over a database, and (as an admin of the project itself) show its saved secrets. An organization admin can also change where backups are stored. So the same three steps work with "admin" in place of "owner".
 
@@ -34,6 +34,7 @@ A is recommended: it closes the same way around for the other passkey steps, at 
 | # | Decision | Source |
 |---|---|---|
 | D1 | Both handovers ask, for every project and organization. | Joe's card |
+| D1a | Giving the admin role asks too, by adding, by a role change or by an invite link, in projects and organizations. | Q1 |
 | D2 | The check is the one that exists: 5 minutes, in that browser session. Deleting uses the same one, so a stricter check here would protect nothing more. | v1.81, v1.96 |
 | D3 | An owner without a passkey adds one first, as for deleting. | v1.96; "needs the passkey first" |
 | D4 | The person who receives the role is not asked. The check is about who gives it. | this spec |
@@ -46,7 +47,7 @@ A is recommended: it closes the same way around for the other passkey steps, at 
 |---|---|---|
 | `POST /v1/projects/{id}/transfer-ownership` | always | "confirm with your passkey to hand over a project" |
 | `POST /v1/orgs/{id}/transfer-ownership` | always | "confirm with your passkey to hand over an organization" |
-| Only with Q1 A: `POST /v1/projects/{id}/members`, `PATCH /v1/projects/{id}/members/{user_id}`, `POST /v1/projects/{id}/invites`, `POST /v1/orgs/{id}/members`, `PATCH /v1/orgs/{id}/members/{user_id}` | when the body's `role` is `admin` | "confirm with your passkey to make someone an admin" |
+| `POST /v1/projects/{id}/members`, `PATCH /v1/projects/{id}/members/{user_id}`, `POST /v1/projects/{id}/invites`, `POST /v1/orgs/{id}/members`, `PATCH /v1/orgs/{id}/members/{user_id}` | when the body's `role` is `admin` | "confirm with your passkey to make someone an admin" |
 
 | | Before | After |
 |---|---|---|
@@ -62,7 +63,7 @@ The only known caller is the console, which ships in the same binary. A tab left
 1. **Transfer ownership of an organization**: the dialog that exists says "This asks for your passkey first."; tapping Transfer ownership opens the passkey prompt, then hands it over.
 2. **Transfer ownership of a project**: today one tap does it with no question. It gets the same dialog as the organization: "Make {name} the owner? You become an admin." and the passkey line. In both, nobody is chosen until the person picks someone.
 3. Someone without a passkey sees why one is needed and an Add passkey button in the dialog. Cancelling the prompt changes nothing.
-4. Only with Q1 A: Add member, Invite link and Change role ask in the same way when the role is Admin, and stay as they are for the other roles.
+4. Add member, Invite link and Change role ask in the same way when the role is Admin, and stay as they are for the other roles.
 5. New text comes in English, Simplified and Traditional Chinese. Tried on a phone-sized screen.
 
 It reuses `ConfirmAction` with its passkey option, `PasskeyStep` and `PasskeyNote`.
@@ -84,7 +85,7 @@ It reuses `ConfirmAction` with its passkey option, `PasskeyStep` and `PasskeyNot
 
 - API, for each route in the table: without a check it answers `step_up_required`, changes nothing and writes the denied audit row; with a check it works; a check older than 5 minutes or from another session does not count; a person without the role gets today's answer; an MCP session stays `forbidden`; a bad request does not ask.
 - The three steps of the defect, as one test for a project and one for an organization, fail at the handover. Written first, to fail on today's code.
-- With Q1 A: `admin` asks in all five routes, the other roles do not, and accepting an admin invite does not.
+- `admin` asks in all five routes, the other roles do not, and accepting an admin invite does not.
 - A protected project answers with v1.103's message, and one check passes both.
 - Console: the dialog with a passkey, without one, and in a browser that cannot use one; a cancelled prompt; a refusal from the API.
 - Gates: the ones the path map selects (`go`, `db`, `console`).
