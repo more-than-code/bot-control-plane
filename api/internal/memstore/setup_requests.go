@@ -2,6 +2,7 @@ package memstore
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,8 +19,9 @@ func (m *Mem) CreateSetupRequest(_ context.Context, hash []byte, in store.SetupR
 		return store.ErrNotFound
 	}
 	pruneRequestsLocked(m.setupRequests, in.CreatedAt)
+	subject := in.SubjectSlugs()
 	open, replaced := openRequestsLocked(m.setupRequests, in.UserID, in.CreatedAt, func(r store.SetupRequest) bool {
-		return r.OrgID == in.OrgID && r.ProjectSlug == in.ProjectSlug && sameHostID(r.HostID, in.HostID)
+		return r.OrgID == in.OrgID && r.SubjectSlugs() == subject && sameHostID(r.HostID, in.HostID)
 	})
 	if open >= store.MaxOpenRequests {
 		return store.ErrTooManySetupRequests
@@ -37,6 +39,7 @@ func (m *Mem) CreateSetupRequest(_ context.Context, hash []byte, in store.SetupR
 	}
 	in.State = store.RequestPending
 	in.DoneAt = nil
+	in.Projects = slices.Clone(in.Projects)
 	in.Steps = cloneSteps(in.Steps)
 	m.setupRequests[hashKey(hash)] = in
 	return nil
@@ -49,11 +52,12 @@ func (m *Mem) GetSetupRequest(_ context.Context, hash []byte) (store.SetupReques
 	if !ok || !m.setupAliveLocked(r) {
 		return store.SetupRequest{}, store.ErrNotFound
 	}
+	r.Projects = slices.Clone(r.Projects)
 	r.Steps = cloneSteps(r.Steps)
 	return r, nil
 }
 
-func (m *Mem) SaveSetupRequest(_ context.Context, hash []byte, userID uuid.UUID, projectID uuid.UUID, steps []store.SetupStep, approved bool, at time.Time) error {
+func (m *Mem) SaveSetupRequest(_ context.Context, hash []byte, userID uuid.UUID, projects []store.SetupProject, steps []store.SetupStep, approved bool, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.setupRequests[hashKey(hash)]
@@ -63,7 +67,7 @@ func (m *Mem) SaveSetupRequest(_ context.Context, hash []byte, userID uuid.UUID,
 	if r.State != store.RequestPending {
 		return store.ErrRequestUsed
 	}
-	r.ProjectID = projectID
+	r.Projects = slices.Clone(projects)
 	r.Steps = cloneSteps(steps)
 	if approved {
 		done := at
@@ -91,13 +95,13 @@ func (m *Mem) DeclineSetupRequest(_ context.Context, hash []byte, userID uuid.UU
 	return nil
 }
 
-// setupAliveLocked is false for a request of a deleted org, or of a deleted
-// project once one is set.
+// setupAliveLocked is false for a request of a deleted org, or for one
+// project that is deleted.
 func (m *Mem) setupAliveLocked(r store.SetupRequest) bool {
 	if _, ok := m.liveOrgLocked(r.OrgID); !ok {
 		return false
 	}
-	return r.ProjectID == uuid.Nil || m.projectAliveLocked(r.ProjectID)
+	return len(r.Projects) != 1 || r.Projects[0].ID == uuid.Nil || m.projectAliveLocked(r.Projects[0].ID)
 }
 
 func sameHostID(a, b *uuid.UUID) bool {

@@ -39,7 +39,7 @@ Bodies, answers, validation and refusals do not change: `{"name","handle"?}` for
 
 New for a delegated session only (a console session is not limited, as today):
 
-- **Limits per person**, counted by the kit's `ratelimit` like `domainAgentRule`: 5 organizations in 24 hours, 30 projects in an hour. Over the limit the answer is `rate_limited` with `Retry-After`.
+- **Limits per person**, counted by the kit's `ratelimit` like `domainAgentRule`: 5 organizations in 24 hours, 30 projects in an hour. Over the limit the answer is `rate_limited` with `Retry-After`. The windows are fixed (a UTC day, a clock hour) and counted in the API's memory, so twice the number fits around a window's edge and a restart starts the count again (noted in the review of PR 257).
 - **Audit**: `org.create` and `project.create` rows carry `via` `mcp` (`viaKind`, as every delegated write does; corrected in the Part 1 build, rev 1 said `delegated`), so the organization's audit list shows that an agent made it.
 
 `POST /v1/projects` (the older route that picks the person's only organization) stays `delegatedDeny`; the tool always names the organization.

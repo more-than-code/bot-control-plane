@@ -55,12 +55,17 @@ function forProject(me: Me, request: { project_id: string; project_name: string 
 	};
 }
 
-export function setupWho(me: Me, request: { org_id: string; org_name: string; project_name: string; host: { name: string } | null }): Who {
-	const project = request.project_name;
+export function setupWho(me: Me, request: { org_id: string; org_name: string; projects: Array<{ name: string }>; host: { name: string } | null }): Who {
+	const n = request.projects.length;
+	const project = request.projects[0].name;
+	const affects =
+		n > 1
+			? request.host ? t('who_setup_several_host', { n, host: request.host.name }) : t('who_setup_several', { n })
+			: request.host ? t('who_setup_host', { project, host: request.host.name }) : t('who_setup', { project });
 	return {
 		scope: 'organization',
 		owner: request.org_name,
-		affects: request.host ? t('who_setup_host', { project, host: request.host.name }) : t('who_setup', { project }),
+		affects,
 		role: orgRole(me, request.org_id, request.org_name) ?? t('who_role_either', { name: request.org_name }),
 		account: accountName(me.user)
 	};

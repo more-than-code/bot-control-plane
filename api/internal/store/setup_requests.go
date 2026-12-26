@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,12 +13,15 @@ import (
 // Setup requests (api-v1 v1.76, spec docs/spec-setup-requests.md): an agent
 // proposes the steps that put a project on a host (create the project, host
 // access, a domain assignment, host policy), and the person who asked
-// approves them on one console page. Every step only adds. The request
-// embeds RequestMeta; ProjectID is uuid.Nil until the project exists.
+// approves them on one console page. Every step only adds. Since api-v1
+// v1.100 one request can cover several projects.
 
 // SetupRequestTTL is how long a setup request can be approved (D2). The
 // other request types keep RequestTTL.
 const SetupRequestTTL = 24 * time.Hour
+
+// MaxSetupProjects is the most projects one setup request covers.
+const MaxSetupProjects = 16
 
 // RequestApproved is the done state of a setup request.
 const RequestApproved = "approved"
@@ -54,6 +59,10 @@ var ErrTooManySetupRequests = errors.New("too many open setup requests; finish o
 type SetupStep struct {
 	Step  string `json:"step"`
 	State string `json:"state"`
+	// ProjectNo is the project the step is for, counted from 1, in a request
+	// for several projects. It is 0 on a step for all of them (host_policy)
+	// and on every step of a request for one project.
+	ProjectNo int `json:"project_no,omitempty"`
 	// Level is the host_access level.
 	Level string `json:"level,omitempty"`
 	// Project, Images and Edge are what host_policy adds: the project's
@@ -71,35 +80,83 @@ type SetupStep struct {
 	Snippet string `json:"snippet,omitempty"`
 }
 
-// SetupRequest is one stored setup request. ProjectSlug is the slug of the
-// named project, or the slug a project to create would get; with OrgID and
-// HostID it is the subject (one open request per user and subject).
+// SetupProject is one project of a setup request. ID is uuid.Nil until the
+// project exists; Slug is then the slug it would get.
+type SetupProject struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Slug string    `json:"slug"`
+}
+
+// SetupRequest is one stored setup request. It holds at least one project,
+// and RequestMeta.ProjectID is not used. The slugs of Projects with OrgID
+// and HostID are the subject (one open request per user and subject).
 type SetupRequest struct {
 	RequestMeta
-	OrgID       uuid.UUID
-	ProjectName string
-	ProjectSlug string
-	HostID      *uuid.UUID
-	Steps       []SetupStep
+	OrgID    uuid.UUID
+	Projects []SetupProject
+	HostID   *uuid.UUID
+	Steps    []SetupStep
+}
+
+// StepProject is the project st is for, or nil for a step that is for all
+// projects of a request for several.
+func (r *SetupRequest) StepProject(st SetupStep) *SetupProject {
+	if len(r.Projects) == 1 {
+		return &r.Projects[0]
+	}
+	if st.ProjectNo < 1 || st.ProjectNo > len(r.Projects) {
+		return nil
+	}
+	return &r.Projects[st.ProjectNo-1]
+}
+
+// StepID names a step within its request: the step's name, followed by the
+// project's slug on a per-project step of a request for several.
+func (r *SetupRequest) StepID(st SetupStep) string {
+	if p := r.StepProject(st); p != nil && len(r.Projects) > 1 {
+		return st.Step + ":" + p.Slug
+	}
+	return st.Step
+}
+
+// SubjectSlugs is the project part of the subject: every slug, sorted.
+func (r *SetupRequest) SubjectSlugs() string {
+	slugs := make([]string, len(r.Projects))
+	for i, p := range r.Projects {
+		slugs[i] = p.Slug
+	}
+	slices.Sort(slugs)
+	return strings.Join(slugs, ",")
+}
+
+// ProjectNames is every project's name, for lists that show the request.
+func (r *SetupRequest) ProjectNames() string {
+	names := make([]string, len(r.Projects))
+	for i, p := range r.Projects {
+		names[i] = p.Name
+	}
+	return strings.Join(names, ", ")
 }
 
 // SetupRequestStore is the persistence of setup requests. A request of a
-// deleted org, or of a deleted project once one is set, is missing.
+// deleted org is missing, and so is a request for one project once that
+// project is deleted.
 type SetupRequestStore interface {
 	// CreateSetupRequest stores a pending request. A pending, unexpired
-	// request of in.UserID for the same org, project slug and host expires
+	// request of in.UserID for the same org, project slugs and host expires
 	// at in.CreatedAt. in.UserID must have fewer than MaxOpenRequests other
 	// open setup requests (ErrTooManySetupRequests). Rows RequestKeep past
 	// their expiry are removed.
 	CreateSetupRequest(ctx context.Context, hash []byte, in SetupRequest) error
 	// GetSetupRequest returns one request. An unknown hash is ErrNotFound.
 	GetSetupRequest(ctx context.Context, hash []byte) (SetupRequest, error)
-	// SaveSetupRequest writes the steps and project of a pending request of
+	// SaveSetupRequest writes the steps and projects of a pending request of
 	// userID after an approval run, and moves it to RequestApproved with
 	// done_at when approved is true. Expiry is not checked: an approval
 	// that started in time is recorded. Another user's request is
 	// ErrNotFound; one no longer pending is ErrRequestUsed.
-	SaveSetupRequest(ctx context.Context, hash []byte, userID uuid.UUID, projectID uuid.UUID, steps []SetupStep, approved bool, at time.Time) error
+	SaveSetupRequest(ctx context.Context, hash []byte, userID uuid.UUID, projects []SetupProject, steps []SetupStep, approved bool, at time.Time) error
 	// DeclineSetupRequest marks a pending, unexpired request of userID
 	// declined, as DeclineConnectRequest does.
 	DeclineSetupRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error

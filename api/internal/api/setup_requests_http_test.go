@@ -366,8 +366,8 @@ func TestSetupRequestDeclineReplaceExpire(t *testing.T) {
 
 func TestSetupRequestPolicyAddOnly(t *testing.T) {
 	cur := hostpolicy.Policy{Edge: true, Images: []string{"ghcr.io/acme/*"}, Projects: []string{"proj"}}
-	next := policyNext(cur, store.SetupStep{Step: store.StepHostPolicy, Project: true, Images: []string{"ghcr.io/acme/*", "ghcr.io/o/n"}}, "new")
-	change := policyAdd(cur, store.SetupStep{Step: store.StepHostPolicy, Project: true, Images: []string{"ghcr.io/o/n"}}, "new")
+	next := policyNext(cur, store.SetupStep{Step: store.StepHostPolicy, Project: true, Images: []string{"ghcr.io/acme/*", "ghcr.io/o/n"}}, []string{"new"})
+	change := policyAdd(cur, store.SetupStep{Step: store.StepHostPolicy, Project: true, Images: []string{"ghcr.io/o/n"}}, []string{"new"})
 	if !next.Edge || strings.Join(next.Images, ",") != "ghcr.io/acme/*,ghcr.io/o/n" || strings.Join(next.Projects, ",") != "proj,new" {
 		t.Fatalf("next %+v", next)
 	}
@@ -405,12 +405,12 @@ type failSaveStore struct {
 	calls, failFrom int
 }
 
-func (f *failSaveStore) SaveSetupRequest(ctx context.Context, hash []byte, userID uuid.UUID, projectID uuid.UUID, steps []store.SetupStep, approved bool, at time.Time) error {
+func (f *failSaveStore) SaveSetupRequest(ctx context.Context, hash []byte, userID uuid.UUID, projects []store.SetupProject, steps []store.SetupStep, approved bool, at time.Time) error {
 	f.calls++
 	if f.calls >= f.failFrom {
 		return errors.New("save failed")
 	}
-	return f.Store.SaveSetupRequest(ctx, hash, userID, projectID, steps, approved, at)
+	return f.Store.SaveSetupRequest(ctx, hash, userID, projects, steps, approved, at)
 }
 
 // DD tb70: each step's result is kept as it runs, so a save that fails
@@ -438,5 +438,182 @@ func TestSetupRequestKeepsStepResults(t *testing.T) {
 	}
 	if rows := auditsOf(c.hfCast, audit.ActionProjectCreate); len(rows) != 1 {
 		t.Fatalf("project created %d times", len(rows))
+	}
+}
+
+// several proposes four steps for each of the named projects (api-v1
+// v1.100): the policy step is one for all.
+func (c *setupCast) several(names ...string) string {
+	projects := []map[string]any{}
+	for _, name := range names {
+		projects = append(projects, map[string]any{"name": name, "domain": map[string]any{"pattern": store.Slug(name)}})
+	}
+	b, _ := json.Marshal(map[string]any{
+		"projects": projects, "host_id": c.sc.host.ID.String(), "access": "deploy",
+		"policy": map[string]any{"project": true, "images": []string{"ghcr.io/acme/demo"}, "edge": true},
+		"domain": map[string]any{"domain_id": c.domain.ID.String()},
+	})
+	return string(b)
+}
+
+func stepIDs(t *testing.T, payload map[string]any) []string {
+	t.Helper()
+	var ids []string
+	for _, s := range payload["steps"].([]any) {
+		ids = append(ids, s.(map[string]any)["id"].(string))
+	}
+	return ids
+}
+
+func TestSetupRequestSeveralProjects(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase, "ghcr.io/acme/*"))
+	id, created := c.create(t, c.agentTok, c.several("Demo S01", "Demo S02"))
+	ids := stepIDs(t, created)
+	want := "create_project:demo-s01 create_project:demo-s02 host_access:demo-s01 host_access:demo-s02 domain:demo-s01 domain:demo-s02 host_policy"
+	if strings.Join(ids, " ") != want {
+		t.Fatalf("ids %v", ids)
+	}
+	page := objectPayload(t, c.call(t, c.ownerTok, http.MethodGet, "/v1/setup-requests/"+id+"/page", "", http.StatusOK, "ok"))
+	if page["project_id"] != nil || page["project_name"] != "" || page["project_slug"] != "" || len(page["projects"].([]any)) != 2 {
+		t.Fatalf("page %v", page)
+	}
+	policy := page["steps"].([]any)[6].(map[string]any)
+	adds, _ := json.Marshal(policy["now"].(map[string]any)["adds"])
+	if policy["project"] != nil || string(adds) != `{"edge":true,"images":["ghcr.io/acme/demo"],"projects":["demo-s01","demo-s02"]}` {
+		t.Fatalf("policy %v adds %s", policy, adds)
+	}
+	if first := page["steps"].([]any)[0].(map[string]any); first["project"] != "demo-s01" || first["step"] != "create_project" {
+		t.Fatalf("first %v", first)
+	}
+	// A bare step name is not an id here.
+	c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody("host_access"), http.StatusBadRequest, "bad_request")
+
+	got := objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(ids...), http.StatusOK, "ok"))
+	if s := stepStates(t, got); strings.Count(s, "=done") != 7 || got["state"] != "approved" {
+		t.Fatalf("approve %s", s)
+	}
+	for i, slug := range []string{"demo-s01", "demo-s02"} {
+		pid := uuid.MustParse(got["projects"].([]any)[i].(map[string]any)["project_id"].(string))
+		if level, _ := c.w.srv.currentAccess(context.Background(), c.sc.host.ID, pid); level != "deploy" {
+			t.Fatalf("%s access %q", slug, level)
+		}
+		d, _ := c.w.mem.GetOrgDomain(context.Background(), c.sc.project.OrgID, c.domain.ID)
+		if !hasAssignment(d, pid, slug) {
+			t.Fatalf("%s domain rows %+v", slug, d.Assignments)
+		}
+	}
+	// One policy change for both.
+	specs := c.taskSpecs()
+	if len(specs) != 1 {
+		t.Fatalf("%d policy tasks, want 1", len(specs))
+	}
+	if b, _ := json.Marshal(specs[0]); !strings.Contains(string(b), `"projects":["proj","demo-s01","demo-s02"]`) {
+		t.Fatalf("policy spec %s", b)
+	}
+	if rows := auditsOf(c.hfCast, audit.ActionSetupRequestApprove); len(rows) != 1 || rows[0].ProjectID != nil || !strings.Contains(string(rows[0].Detail), "host_access:demo-s02") {
+		t.Fatalf("approve audit %+v", rows)
+	}
+}
+
+func TestSetupRequestSeveralUntick(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase))
+	id, created := c.create(t, c.agentTok, c.several("Demo S01", "Demo S02"))
+	// Leaving one project out leaves out its access, its name and its policy line.
+	var ticked []string
+	for _, step := range stepIDs(t, created) {
+		if step != "create_project:demo-s01" {
+			ticked = append(ticked, step)
+		}
+	}
+	got := objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(ticked...), http.StatusOK, "ok"))
+	if s := stepStates(t, got); s != "create_project=skipped create_project=done host_access=skipped host_access=done domain=skipped domain=done host_policy=done" {
+		t.Fatalf("approve %s", s)
+	}
+	if b, _ := json.Marshal(c.taskSpecs()[0]); !strings.Contains(string(b), `"projects":["proj","demo-s02"]`) {
+		t.Fatalf("policy spec %s", b)
+	}
+}
+
+func TestSetupRequestSeveralFailThenRetry(t *testing.T) {
+	c := newSetupCast(t, nil)
+	id, created := c.create(t, c.agentTok, c.several("Demo S01", "Demo S02"))
+	ids := stepIDs(t, created)
+	got := objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(ids...), http.StatusOK, "ok"))
+	if s := stepStates(t, got); strings.Count(s, "=done") != 6 || !strings.HasSuffix(s, "host_policy=failed") || got["state"] != "pending" {
+		t.Fatalf("first %s", s)
+	}
+	c.connect(t, managedPrograms(policyBase))
+	got = objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(ids...), http.StatusOK, "ok"))
+	if s := stepStates(t, got); strings.Count(s, "=done") != 7 || got["state"] != "approved" {
+		t.Fatalf("retry %s", s)
+	}
+	if rows := auditsOf(c.hfCast, audit.ActionProjectCreate); len(rows) != 2 {
+		t.Fatalf("created %d projects", len(rows))
+	}
+}
+
+func TestSetupRequestSeveralRefusals(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase))
+	host, dom := c.sc.host.ID.String(), c.domain.ID.String()
+	other, err := c.w.mem.CreateProject(context.Background(), c.w.mem.PersonalOrg(c.sc.extra.ID), c.sc.extra.ID, "Foreign", "foreign", c.w.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	many := func(n int) string {
+		names := make([]string, n)
+		for i := range names {
+			names[i] = `{"name":"Demo ` + string(rune('a'+i)) + `"}`
+		}
+		return `[` + strings.Join(names, ",") + `]`
+	}
+	cases := []struct {
+		name, body string
+		want       int
+		code       string
+	}{
+		{"project and projects", `{"project":{"name":"A"},"projects":[{"name":"B"}]}`, 400, "bad_request"},
+		{"none", `{"projects":[]}`, 400, "bad_request"},
+		{"17", `{"projects":` + many(17) + `}`, 400, "bad_request"},
+		{"a slug twice", `{"projects":[{"name":"Demo A"},{"name":"demo a"}]}`, 400, "bad_request"},
+		{"id and name", `{"projects":[{"name":"A"},{"name":"B","id":"` + c.sc.project.ID.String() + `"}]}`, 400, "bad_request"},
+		{"another org's project", `{"projects":[{"name":"A"},{"id":"` + other.ID.String() + `"}]}`, 404, "not_found"},
+		{"taken slug", `{"projects":[{"name":"A"},{"name":"Proj"}]}`, 409, "conflict"},
+		{"shared pattern", `{"projects":[{"name":"A"},{"name":"B"}],"domain":{"domain_id":"` + dom + `","pattern":"x"}}`, 400, "bad_request"},
+		{"no pattern", `{"projects":[{"name":"A"},{"name":"B"}],"domain":{"domain_id":"` + dom + `"}}`, 400, "bad_request"},
+		{"pattern without domain", `{"projects":[{"name":"A","domain":{"pattern":"a"}},{"name":"B"}]}`, 400, "bad_request"},
+		{"pattern in project", `{"project":{"name":"A","domain":{"pattern":"a"}},"domain":{"domain_id":"` + dom + `","pattern":"a"}}`, 400, "bad_request"},
+		{"bad pattern", `{"projects":[{"name":"A","domain":{"pattern":"a b"}},{"name":"B"}],"domain":{"domain_id":"` + dom + `"}}`, 400, "bad_request"},
+		{"no pattern in project", `{"project":{"name":"A"},"domain":{"domain_id":"` + dom + `"}}`, 400, "bad_request"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c.call(t, c.agentTok, http.MethodPost, c.org+"/setup-requests", tc.body, tc.want, tc.code)
+		})
+	}
+	// 16 fit; on a host that already allows 20 projects they do not.
+	c.create(t, c.agentTok, `{"projects":`+many(16)+`,"host_id":"`+host+`","policy":{"project":true}}`)
+	programs := managedPrograms(policyBase)
+	slugs := []string{}
+	for i := range 20 {
+		slugs = append(slugs, "old-"+string(rune('a'+i)))
+	}
+	programs["projects"] = slugs
+	full := newSetupCast(t, programs)
+	env := full.call(t, full.agentTok, http.MethodPost, full.org+"/setup-requests", `{"projects":`+many(16)+`,"host_id":"`+full.sc.host.ID.String()+`","policy":{"project":true}}`, http.StatusBadRequest, "bad_request")
+	if !strings.Contains(env.Msg, "at most 32 projects") {
+		t.Fatalf("msg %q", env.Msg)
+	}
+}
+
+// One entry in projects reads as a request for one project.
+func TestSetupRequestListOfOne(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase))
+	id, created := c.create(t, c.agentTok, c.several("Tutored Ops"))
+	if ids := stepIDs(t, created); strings.Join(ids, " ") != strings.Join(allSetupSteps, " ") {
+		t.Fatalf("ids %v", ids)
+	}
+	got := objectPayload(t, c.call(t, c.agentTok, http.MethodGet, "/v1/setup-requests/"+id, "", http.StatusOK, "ok"))
+	if got["project_name"] != "Tutored Ops" {
+		t.Fatalf("read %v", got)
 	}
 }

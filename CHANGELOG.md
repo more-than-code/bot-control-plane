@@ -2,6 +2,8 @@
 
 ## Unreleased
 - An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. MCP: `create_org`, `create_project`.
+- One setup link can cover up to 16 projects on a host: you see every step, untick what you don't want and approve once. The host's policy changes once for all of them. MCP: `propose_setup` with `projects`.
+- Migration 0061: migrate, then the API.
 
 ## v0.2.62 — 2026-12-26
 - A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.

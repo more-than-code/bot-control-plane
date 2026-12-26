@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,7 +18,10 @@ import (
 // approves them on one console page. These tools never perform a step: the
 // API refuses delegated sessions on the routes that do.
 
-const maxSetupImages = 8
+const (
+	maxSetupImages   = 8
+	maxSetupProjects = 16
+)
 
 // setupRule starts both tool descriptions.
 const setupRule = "This tool changes nothing on its own: only the person can approve the steps, in the console."
@@ -28,15 +32,24 @@ const proposeSetupSchema = `{
   "required": ["org_id"],
   "properties": {
     "org_id": {"type": "string", "format": "uuid", "description": "The org the project is or will be in (list_orgs)."},
-    "project_id": {"type": "string", "format": "uuid", "description": "An existing project of the org. Give this or project_name."},
-    "project_name": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Name of a new project to create in the org when the person approves; create_project makes one directly. Give this or project_id."},
+    "project_id": {"type": "string", "format": "uuid", "description": "An existing project of the org. Give this, project_name or projects."},
+    "project_name": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Name of a new project to create in the org when the person approves; create_project makes one directly. Give this, project_id or projects."},
+    "projects": {"type": "array", "minItems": 1, "maxItems": 16, "description": "Several projects in one link, instead of project_id or project_name. Everything else you give is for all of them.", "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {"type": "string", "format": "uuid", "description": "An existing project of the org. Give this or project_name."},
+        "project_name": {"type": "string", "minLength": 1, "maxLength": 80, "description": "Name of a new project to create when the person approves. Give this or project_id."},
+        "domain_pattern": {"type": "string", "maxLength": 253, "description": "This project's name on domain_id, as in domain_pattern."}
+      }
+    }},
     "host_id": {"type": "string", "format": "uuid", "description": "A host of the org (list_hosts with org_id). Needed by access, images, allow_project and edge."},
-    "access": {"type": "string", "enum": ["deploy", "metrics"], "description": "Give the project this access to the host. Never lowers access it already has."},
+    "access": {"type": "string", "enum": ["deploy", "metrics"], "description": "Give the project, or each of projects, this access to the host. Never lowers access it already has."},
     "images": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 255}, "description": "Image patterns to add to the host's policy allowlist, such as ghcr.io/acme/api. Prefer a whole repository; * stands for one whole path part."},
-    "allow_project": {"type": "boolean", "description": "Add the project's slug to the host's policy allowlist."},
+    "allow_project": {"type": "boolean", "description": "Add the project's slug, or the slug of each of projects, to the host's policy allowlist."},
     "edge": {"type": "boolean", "description": "Allow the edge in the host's policy (edge = true). Does not turn the edge on."},
-    "domain_id": {"type": "string", "format": "uuid", "description": "A verified domain of the org to assign a name on. Needs domain_pattern."},
-    "domain_pattern": {"type": "string", "maxLength": 253, "description": "The name relative to the domain: @ (the domain itself), * (one label below it), a name such as ops, or *.dev."},
+    "domain_id": {"type": "string", "format": "uuid", "description": "A verified domain of the org to assign a name on. Needs domain_pattern, here or on entries of projects."},
+    "domain_pattern": {"type": "string", "maxLength": 253, "description": "The name relative to the domain: @ (the domain itself), * (one label below it), a name such as ops, or *.dev. Not with projects: each has its own."},
     "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the page, as plain text. At most 200 characters, no line breaks."}
   }
 }`
@@ -57,10 +70,11 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 		Description: setupRule + " Propose, in one link, the steps that put a project on a host: create the project in the org (project_name), " +
 			"give it access to the host (access), add it and its image patterns to the host's policy allowlist (allow_project, images, edge), " +
 			"and assign it a name on a verified domain of the org (domain_id, domain_pattern). Every step only adds; none removes anything. " +
+			"For several projects on one host give projects (up to 16) instead of project_id or project_name: one link, one Approve, and one change to the host's policy for all of them. " +
 			"Deploybot makes a link valid for 24 hours that only the person who asked can open; they see every step with its exact values, can untick any, and tap Approve once. " +
-			"The result has the link alone on its first line, then request_id, expires_at and steps (each step's state: proposed, or already when it is already true). " +
+			"The result has the link alone on its first line, then request_id, expires_at and steps (each step's id, project and state: proposed, or already when it is already true). " +
 			"When every step is already true no request is made and there is no link. Show the link to the person. " +
-			"Needs owner or admin of the org. Asking again for the same project and host replaces your earlier link. " +
+			"Needs owner or admin of the org. Asking again for the same projects and host replaces your earlier link. " +
 			"The reason is shown to the person as plain text. Check the outcome with get_setup_request. Does not contact any host.",
 		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(proposeSetupSchema),
@@ -71,7 +85,7 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_setup_request",
 		Title: "Get a setup request",
-		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined or expired), project_id once the project exists, " +
+		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined or expired), projects (project_id once each one exists, name, slug), project_id for a request with one, " +
 			"and each step's state: proposed, already, done, skipped (the person unticked it), failed (with error_code and message; the person can tap Approve again), " +
 			"or needs_root (the host's root must add the lines in detail.snippet to runner.toml; nothing was done). " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
@@ -99,31 +113,58 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 	})
 }
 
+// setupProjectArgs is one entry of projects.
+type setupProjectArgs struct {
+	ProjectID     *string `json:"project_id"`
+	ProjectName   *string `json:"project_name"`
+	DomainPattern *string `json:"domain_pattern"`
+}
+
+func (p setupProjectArgs) validate() error {
+	if (p.ProjectID == nil) == (p.ProjectName == nil) {
+		return errors.New("give exactly one of project_id or project_name for each project")
+	}
+	if p.ProjectID != nil {
+		return requireUUID("project_id", *p.ProjectID)
+	}
+	return nil
+}
+
+// body is the project in the API create body.
+func (p setupProjectArgs) body() map[string]any {
+	out := map[string]any{}
+	if p.ProjectID != nil {
+		out["id"] = *p.ProjectID
+	} else {
+		out["name"] = *p.ProjectName
+	}
+	if p.DomainPattern != nil {
+		out["domain"] = map[string]any{"pattern": *p.DomainPattern}
+	}
+	return out
+}
+
 type proposeSetupArgs struct {
-	OrgID         string   `json:"org_id"`
-	ProjectID     *string  `json:"project_id"`
-	ProjectName   *string  `json:"project_name"`
-	HostID        *string  `json:"host_id"`
-	Access        *string  `json:"access"`
-	Images        []string `json:"images"`
-	AllowProject  bool     `json:"allow_project"`
-	Edge          bool     `json:"edge"`
-	DomainID      *string  `json:"domain_id"`
-	DomainPattern *string  `json:"domain_pattern"`
-	Reason        *string  `json:"reason"`
+	OrgID         string             `json:"org_id"`
+	ProjectID     *string            `json:"project_id"`
+	ProjectName   *string            `json:"project_name"`
+	Projects      []setupProjectArgs `json:"projects"`
+	HostID        *string            `json:"host_id"`
+	Access        *string            `json:"access"`
+	Images        []string           `json:"images"`
+	AllowProject  bool               `json:"allow_project"`
+	Edge          bool               `json:"edge"`
+	DomainID      *string            `json:"domain_id"`
+	DomainPattern *string            `json:"domain_pattern"`
+	Reason        *string            `json:"reason"`
 }
 
 func (a proposeSetupArgs) validate() error {
 	if err := requireUUID("org_id", a.OrgID); err != nil {
 		return err
 	}
-	if (a.ProjectID == nil) == (a.ProjectName == nil) {
-		return errors.New("give exactly one of project_id or project_name")
-	}
-	if a.ProjectID != nil {
-		if err := requireUUID("project_id", *a.ProjectID); err != nil {
-			return err
-		}
+	if err := a.validateProjects(); err != nil {
+		return err
 	}
 	if a.HostID != nil {
 		if err := requireUUID("host_id", *a.HostID); err != nil {
@@ -140,9 +181,6 @@ func (a proposeSetupArgs) validate() error {
 	if len(a.Images) > maxSetupImages {
 		return fmt.Errorf("images takes at most %d patterns", maxSetupImages)
 	}
-	if (a.DomainID == nil) != (a.DomainPattern == nil) {
-		return errors.New("domain_id and domain_pattern go together")
-	}
 	if a.DomainID != nil {
 		if err := requireUUID("domain_id", *a.DomainID); err != nil {
 			return err
@@ -154,13 +192,51 @@ func (a proposeSetupArgs) validate() error {
 	return nil
 }
 
+// validateProjects checks who the request is for and where the domain
+// patterns are: on the request for one project, on each entry for several.
+func (a proposeSetupArgs) validateProjects() error {
+	if a.Projects == nil {
+		if (a.ProjectID == nil) == (a.ProjectName == nil) {
+			return errors.New("give exactly one of project_id, project_name or projects")
+		}
+		if (a.DomainID == nil) != (a.DomainPattern == nil) {
+			return errors.New("domain_id and domain_pattern go together")
+		}
+		if a.ProjectID != nil {
+			return requireUUID("project_id", *a.ProjectID)
+		}
+		return nil
+	}
+	if a.ProjectID != nil || a.ProjectName != nil {
+		return errors.New("give exactly one of project_id, project_name or projects")
+	}
+	if len(a.Projects) < 1 || len(a.Projects) > maxSetupProjects {
+		return fmt.Errorf("projects takes 1 to %d projects", maxSetupProjects)
+	}
+	patterns := false
+	for _, p := range a.Projects {
+		if err := p.validate(); err != nil {
+			return err
+		}
+		patterns = patterns || p.DomainPattern != nil
+	}
+	if a.DomainPattern != nil || (a.DomainID != nil) != patterns {
+		return errors.New("with projects, give domain_id and a domain_pattern on the entries that get a name")
+	}
+	return nil
+}
+
 // body is the API create body.
 func (a proposeSetupArgs) body() map[string]any {
 	body := map[string]any{}
-	if a.ProjectID != nil {
-		body["project"] = map[string]any{"id": *a.ProjectID}
+	if a.Projects != nil {
+		projects := make([]map[string]any, len(a.Projects))
+		for i, p := range a.Projects {
+			projects[i] = p.body()
+		}
+		body["projects"] = projects
 	} else {
-		body["project"] = map[string]any{"name": *a.ProjectName}
+		body["project"] = setupProjectArgs{ProjectID: a.ProjectID, ProjectName: a.ProjectName}.body()
 	}
 	if a.HostID != nil {
 		body["host_id"] = *a.HostID
@@ -176,7 +252,11 @@ func (a proposeSetupArgs) body() map[string]any {
 		body["policy"] = map[string]any{"project": a.AllowProject, "images": images, "edge": a.Edge}
 	}
 	if a.DomainID != nil {
-		body["domain"] = map[string]any{"domain_id": *a.DomainID, "pattern": *a.DomainPattern}
+		domain := map[string]any{"domain_id": *a.DomainID}
+		if a.DomainPattern != nil {
+			domain["pattern"] = *a.DomainPattern
+		}
+		body["domain"] = domain
 	}
 	if a.Reason != nil {
 		body["reason"] = *a.Reason
@@ -243,10 +323,16 @@ var (
 	setupStates     = map[string]bool{"pending": true, "approved": true, "declined": true, "expired": true}
 )
 
-// projectSetupSteps allowlists the steps: their names, states, refusal and
+// setupStepIDPattern is a step's id: its name, and in a request for several
+// projects the project's slug after a colon (api-v1 v1.100).
+var setupStepIDPattern = regexp.MustCompile(`^[a-z_]{1,32}(:[a-z0-9-]{1,80})?$`)
+
+// projectSetupSteps allowlists the steps: their ids, states, refusal and
 // the detail keys the API sends.
 func projectSetupSteps(raw json.RawMessage) ([]map[string]any, bool) {
 	var steps []struct {
+		ID        string         `json:"id"`
+		Project   *string        `json:"project"`
 		Step      string         `json:"step"`
 		State     string         `json:"state"`
 		ErrorCode *string        `json:"error_code"`
@@ -261,7 +347,13 @@ func projectSetupSteps(raw json.RawMessage) ([]map[string]any, bool) {
 		if !setupStepNames[st.Step] || !setupStepStates[st.State] {
 			return nil, false
 		}
-		row := map[string]any{"step": st.Step, "state": st.State}
+		if st.ID == "" {
+			st.ID = st.Step // an API before v1.100
+		}
+		if !setupStepIDPattern.MatchString(st.ID) || (st.Project != nil && !projectSlugPattern.MatchString(*st.Project)) {
+			return nil, false
+		}
+		row := map[string]any{"id": st.ID, "step": st.Step, "state": st.State, "project": st.Project}
 		if st.ErrorCode != nil {
 			row["error_code"] = publicString(*st.ErrorCode)
 		}
@@ -269,7 +361,7 @@ func projectSetupSteps(raw json.RawMessage) ([]map[string]any, bool) {
 			row["message"] = publicString(*st.Message)
 		}
 		detail := map[string]any{}
-		for _, key := range []string{"slug", "level", "domain_id", "pattern", "project", "images", "edge", "snippet"} {
+		for _, key := range []string{"slug", "level", "domain_id", "pattern", "project", "projects", "images", "edge", "snippet"} {
 			v, ok := st.Detail[key]
 			if !ok {
 				continue
@@ -303,11 +395,11 @@ func projectSetupSteps(raw json.RawMessage) ([]map[string]any, bool) {
 	return out, true
 }
 
-// stepList is "create_project proposed, host_access already".
+// stepList is "create_project proposed, host_access already", by step id.
 func stepList(steps []map[string]any) string {
 	parts := make([]string, 0, len(steps))
 	for _, st := range steps {
-		parts = append(parts, fmt.Sprintf("%s %s", st["step"], st["state"]))
+		parts = append(parts, fmt.Sprintf("%s %s", st["id"], st["state"]))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -318,18 +410,26 @@ type setupRequestView struct {
 	steps []map[string]any
 }
 
+// setupProjectRow is one project of the SetupRequest object.
+type setupProjectRow struct {
+	ProjectID *string `json:"project_id"`
+	Name      string  `json:"name"`
+	Slug      string  `json:"slug"`
+}
+
 // projectSetupRequest allowlists the SetupRequest object.
 func projectSetupRequest(payload json.RawMessage) (setupRequestView, error) {
 	var body struct {
-		State       string          `json:"state"`
-		OrgID       string          `json:"org_id"`
-		ProjectID   *string         `json:"project_id"`
-		ProjectName string          `json:"project_name"`
-		HostID      *string         `json:"host_id"`
-		CreatedAt   string          `json:"created_at"`
-		ExpiresAt   string          `json:"expires_at"`
-		DoneAt      *string         `json:"done_at"`
-		Steps       json.RawMessage `json:"steps"`
+		State       string            `json:"state"`
+		OrgID       string            `json:"org_id"`
+		ProjectID   *string           `json:"project_id"`
+		ProjectName string            `json:"project_name"`
+		Projects    []setupProjectRow `json:"projects"`
+		HostID      *string           `json:"host_id"`
+		CreatedAt   string            `json:"created_at"`
+		ExpiresAt   string            `json:"expires_at"`
+		DoneAt      *string           `json:"done_at"`
+		Steps       json.RawMessage   `json:"steps"`
 	}
 	if err := json.Unmarshal(payload, &body); err != nil || !setupStates[body.State] || !uuidPattern.MatchString(body.OrgID) {
 		return setupRequestView{}, errStatusShape
@@ -338,6 +438,14 @@ func projectSetupRequest(payload json.RawMessage) (setupRequestView, error) {
 		if id != nil && !uuidPattern.MatchString(*id) {
 			return setupRequestView{}, errStatusShape
 		}
+	}
+	projects := make([]setupProjectRow, 0, len(body.Projects))
+	for _, p := range body.Projects {
+		if (p.ProjectID != nil && !uuidPattern.MatchString(*p.ProjectID)) || !projectSlugPattern.MatchString(p.Slug) {
+			return setupRequestView{}, errStatusShape
+		}
+		p.Name = publicString(p.Name)
+		projects = append(projects, p)
 	}
 	steps, ok := projectSetupSteps(body.Steps)
 	if !ok {
@@ -349,7 +457,7 @@ func projectSetupRequest(payload json.RawMessage) (setupRequestView, error) {
 	}
 	out, err := json.Marshal(map[string]any{
 		"state": body.State, "org_id": body.OrgID, "project_id": body.ProjectID, "project_name": publicString(body.ProjectName),
-		"host_id": body.HostID, "created_at": publicString(body.CreatedAt), "expires_at": publicString(body.ExpiresAt),
+		"projects": projects, "host_id": body.HostID, "created_at": publicString(body.CreatedAt), "expires_at": publicString(body.ExpiresAt),
 		"done_at": done, "steps": steps,
 	})
 	if err != nil {
@@ -364,12 +472,12 @@ func (v setupRequestView) summary() string {
 	for _, st := range v.steps {
 		switch st["state"] {
 		case "failed":
-			fmt.Fprintf(&b, " %s failed: %v", st["step"], st["message"])
+			fmt.Fprintf(&b, " %s failed: %v", st["id"], st["message"])
 			if v.state == "pending" {
 				b.WriteString(" (the person can fix it and tap Approve again).")
 			}
 		case "needs_root":
-			fmt.Fprintf(&b, " %s needs the host's root: add detail.snippet to /etc/bot-agent/runner.toml and restart bot-agent.", st["step"])
+			fmt.Fprintf(&b, " %s needs the host's root: add detail.snippet to /etc/bot-agent/runner.toml and restart bot-agent.", st["id"])
 		}
 	}
 	switch v.state {
