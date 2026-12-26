@@ -105,8 +105,8 @@ func TestConfirmDescriptionSaysProgramPortsComeLater(t *testing.T) {
 	}
 }
 
-// Organizations spec §4.4: the read tools say how orgs fit, and there is no
-// write tool for orgs, members, join tokens or host access.
+// Organizations spec §4.4: the read tools say how orgs fit, and no tool
+// but create_org writes orgs, members, join tokens or host access.
 func TestOrgToolDescriptions(t *testing.T) {
 	desc := listToolDescriptions(t)
 	for name, phrases := range map[string][]string{
@@ -127,7 +127,7 @@ func TestOrgToolDescriptions(t *testing.T) {
 	for name := range desc {
 		for _, word := range []string{"org", "member", "token", "access", "grant", "invite"} {
 			// image_access reads registry access for an image, not org or host access.
-			if strings.Contains(name, word) && name != "list_orgs" && name != "image_access" {
+			if strings.Contains(name, word) && name != "list_orgs" && name != "create_org" && name != "image_access" {
 				t.Errorf("tool %s looks like an org, membership, token or access tool", name)
 			}
 		}

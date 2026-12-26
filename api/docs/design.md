@@ -296,6 +296,8 @@ ORDER BY o.slug, a.detail->>'from', a.host_id;
 
 Every member keeps the same projects and roles, and every former `owner` or share entry appears as an access row of the same project (owner as `deploy`).
 
+Delegated sessions (api-v1 v1.99, `docs/spec-mcp-create-org-project.md`): `POST /v1/orgs` and `POST /v1/orgs/{id}/projects` are `delegatedHandler` with the same checks as the console, because an empty organization or project grants nothing. Only for those sessions, `agentCreateAllowed` (`orgs.go`) allows 5 organizations in 24 hours and 30 projects in an hour per user, counted in the API's memory just before the write. Every other org write, and `POST /v1/projects`, stays `delegatedDeny`.
+
 ## Domains, per-host edge and routes (api-v1 v1.35)
 
 Spec `docs/spec-domains-edge-routes.md` rev 2 (D1–D9). Store: `store.EdgeStore` (`internal/store/edge.go`) with Postgres (`internal/db/edge.go`) and memstore twins and parity tests (`internal/db/edge_parity_test.go`). Tables (migration 0023): `org_domains`, `domain_assignments`, `routes` (unique `hostname, path_prefix`; `entry_id` cascades), `host_edges`, `edge_confirmations` (kinds `routes` and `domain_delete`, last link of the `POST /v1/confirmations` chain after env set plans; `domain_id` has no foreign key so a used delete plan still reads as used), plus `orgs.acme_email`. An org delete removes its domains, and a project delete stops its routes (entries cascade).
