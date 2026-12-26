@@ -1,8 +1,8 @@
 # Changelog
 
 ## Unreleased
-- Signing in with Google no longer joins an existing account by address unless Google runs that mailbox, such as Gmail. Otherwise sign in your usual way first, then add Google.
-- When a way to sign in is added to or removed from your account, the bell says so, and an email too when the server sends email.
+- Signing in with Google joins an account you already have only when Google runs that mailbox, such as Gmail. Otherwise sign in your usual way first, then add Google.
+- When a way to sign in is added to or removed from your account, the bell says so, and an email if the server sends any.
 - The person who runs the server gets a Users page in the account menu: everyone who has an account, with name, email, when they joined and when they last used it. Nobody else sees it, and it changes nothing. It appears once you set the owner with one SQL statement: `api/README.md`, "The Users page".
 - Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
 - An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. MCP: `create_org`, `create_project`.
