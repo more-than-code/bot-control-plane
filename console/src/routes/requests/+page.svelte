@@ -5,7 +5,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import { openRequestHref, openRequestTypeLabel, type OpenRequest } from '$lib/open-requests';
+	import { openRequestHref, openRequestSubject, openRequestTypeLabel, type OpenRequest } from '$lib/open-requests';
 	import { tableUrl } from '$lib/table-url';
 	import { CELL_LINK } from '$lib/table-cells';
 
@@ -14,7 +14,7 @@
 	const columns = $derived<Column<OpenRequest>[]>([
 		{ key: 'type', label: t('disk_type'), value: (row) => openRequestTypeLabel(row.type) },
 		{ key: 'project', label: t('common_project'), value: (row) => row.project_name, class: 'whitespace-normal break-words' },
-		{ key: 'subject', label: t('req_subject'), value: (row) => row.subject, class: 'whitespace-normal break-all' },
+		{ key: 'subject', label: t('req_subject'), value: openRequestSubject, class: 'whitespace-normal break-all' },
 		{ key: 'expires', label: t('invite_expires'), value: (row) => row.expires_at }
 	]);
 	const table = tableUrl('requests');
@@ -44,12 +44,12 @@
 		{#snippet cell(request, column)}
 			{#if column.key === 'type'}
 				<a class={CELL_LINK} href={openRequestHref(request)}
-					>{openRequestTypeLabel(request.type)}<span class="sr-only">{` ${t('req_row', { subject: request.subject, project: request.project_name })}`}</span></a
+					>{openRequestTypeLabel(request.type)}<span class="sr-only">{` ${t('req_row', { subject: openRequestSubject(request), project: request.project_name })}`}</span></a
 				>
 			{:else if column.key === 'project'}
 				{request.project_name}
 			{:else if column.key === 'subject'}
-				<span class="font-mono">{request.subject}</span>
+				<span class="font-mono">{openRequestSubject(request)}</span>
 			{:else}
 				<LocalTime iso={request.expires_at} />
 			{/if}
