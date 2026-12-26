@@ -22,14 +22,14 @@ const map = JSON.parse(fs.readFileSync('.github/path-gates.json', 'utf8'));
 const wronglySkips = (check, files) => files.filter((file) => classify(map, [file]).skip.includes(check));
 
 // The Go and embedded files of this repo's packages that pkg and its tests are built from.
-function goFiles(pkg) {
+function goFiles(pkg, atLeast = 50) {
   const each = ['GoFiles', 'TestGoFiles', 'XTestGoFiles', 'EmbedFiles'].map((list) => `{{range .${list}}}{{$d}}/{{.}}{{"\\n"}}{{end}}`).join('');
   const format = `{{if .Module}}{{if .Module.Main}}{{$d := .Dir}}${each}{{end}}{{end}}`;
   const out = execFileSync('go', ['list', '-deps', '-test', '-f', format, pkg], { encoding: 'utf8', maxBuffer: 1 << 28 });
   const root = fs.realpathSync('.');
   // The generated test main lives in Go's cache, outside the repo.
   const files = out.split('\n').filter(Boolean).map((file) => path.relative(root, file)).filter((file) => !file.startsWith('..'));
-  assert.ok(files.length > 50, `go list ${pkg} found ${files.length} files`);
+  assert.ok(files.length > atLeast, `go list ${pkg} found ${files.length} files`);
   return [...new Set(files)];
 }
 
@@ -39,4 +39,13 @@ test('no file the db tests are built from skips db', () => {
 
 test('no file the console tests read outside console/src skips console', () => {
   assert.deepEqual(wronglySkips('console', ['CHANGELOG.md', 'api/internal/api/problems.go', 'console/package.json']), []);
+});
+
+test('no file the demo app is built from skips go, and no file its page is built from skips console', () => {
+  assert.deepEqual(wronglySkips('go', [...goFiles('./demo/', 20), ...goFiles('./cmd/deploybot-server/')]), []);
+  // The page's parity test compares these with the console's copies.
+  const page = execFileSync('git', ['ls-files', 'demo/web', 'console/src/app.css', 'console/static', 'console/pnpm-lock.yaml', 'console/tsconfig.json'], { encoding: 'utf8' })
+    .split('\n').filter(Boolean);
+  assert.ok(page.length > 25, `git lists ${page.length} files of the page`);
+  assert.deepEqual(wronglySkips('console', page), []);
 });

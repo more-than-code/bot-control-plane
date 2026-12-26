@@ -1,0 +1,74 @@
+# The public demo's sample app (docs/spec-public-demo.md, D1): build, check, publish.
+#
+# One image per version (v1, v2, broken) of ghcr.io/more-than-code/deploybot-demo-app.
+# Runs when a change to the image's own files is merged into dev, and on demand
+# from dev or main. It is not a gate and not a release: the demo runs only the
+# three digests its settings name (demo/README.md), so a new image does nothing
+# until those are changed. The demo host lets every tag of this repository run,
+# so nothing else may push to it.
+name: demo-image
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - demo/app/**
+      - cmd/deploybot-demo-app/**
+      - build/docker/demo-app.Dockerfile
+      - scripts/check-demo-image.sh
+      - .github/workflows/demo-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-image
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/more-than-code/deploybot-demo-app
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    # A public repo: GitHub-hosted runners only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and check
+        run: |
+          set -euo pipefail
+          for v in v1 v2 broken; do
+            docker buildx build --platform linux/amd64 --load --build-arg "VERSION=$v" -t "check:$v" -f build/docker/demo-app.Dockerfile .
+            scripts/check-demo-image.sh "check:$v" "$v"
+          done
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for v in v1 v2 broken; do
+            # Both platforms; the amd64 layers are the checked ones, from the builder's cache.
+            # The second tag keeps an image that settings still name from losing its last tag.
+            docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false \
+              --build-arg "VERSION=$v" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --push -t "$IMAGE:$v" -t "$IMAGE:$v-$GITHUB_SHA" --metadata-file "$RUNNER_TEMP/$v.json" \
+              -f build/docker/demo-app.Dockerfile .
+            echo "- $v: \`$(jq -re '."containerimage.digest"' "$RUNNER_TEMP/$v.json")\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          docker logout ghcr.io

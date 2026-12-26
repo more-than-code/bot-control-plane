@@ -1,7 +1,9 @@
-// Command deploybot-server runs the Deploybot API or MCP server:
+// Command deploybot-server runs the Deploybot API or MCP server, or the
+// public demo (docs/spec-public-demo.md):
 //
 //	deploybot-server api [--migrate]
 //	deploybot-server mcp
+//	deploybot-server demo
 //	deploybot-server health <url>
 //
 // Called as bot-api-server or bot-mcp-server (for example through a
@@ -16,11 +18,13 @@ import (
 	"path/filepath"
 
 	"github.com/more-than-code/bot-control-plane/api"
+	"github.com/more-than-code/bot-control-plane/demo"
 	"github.com/more-than-code/bot-control-plane/mcp"
 )
 
 const usage = `usage: deploybot-server api [--migrate]
        deploybot-server mcp
+       deploybot-server demo
        deploybot-server health http://127.0.0.1:<port>/<path>
 `
 
@@ -31,6 +35,8 @@ func main() {
 		code = api.Run(context.Background(), args)
 	case "mcp":
 		code = mcp.Run(context.Background(), args)
+	case "demo":
+		code = demo.Run(context.Background(), args)
 	case "health":
 		code = health(args, os.Stderr)
 	}
@@ -53,7 +59,7 @@ func dispatch(argv []string, stderr io.Writer) (mode string, args []string, code
 		return "", nil, 2
 	}
 	switch argv[1] {
-	case "api", "mcp", "health":
+	case "api", "mcp", "demo", "health":
 		return argv[1], argv[2:], 0
 	case "-h", "--help":
 		fmt.Fprint(stderr, usage)

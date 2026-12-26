@@ -2,7 +2,8 @@
 # Build the release bundle for one tag into dist/ (or OUT_DIR), reproducibly
 # (spec bot-agent docs/spec-release-workflow.md §4; built from PR #4):
 #   deploybot-server-<tag>-linux-amd64   server binary (API, MCP and the embedded
-#                                        console, docs/spec-console-embedded.md)
+#                                        console, docs/spec-console-embedded.md, and
+#                                        the public demo, docs/spec-public-demo.md)
 #   deploybot-server-<tag>-linux-arm64   the same for arm64
 #   RELEASE.md                           the tag's CHANGELOG.md section
 #   SHA256SUMS                           sums of the files above
@@ -43,9 +44,10 @@ dist="${2:-$root/dist}"
 rm -rf "$dist"
 mkdir -p "$dist"
 
-# The console goes into the binary (scripts/build-console-embed.sh).
+# The console and the demo page go into the binary (scripts/build-console-embed.sh).
 scripts/build-console-embed.sh
 [[ -f api/internal/consoleui/dist/200.html ]] || { echo "the console build is not in api/internal/consoleui/dist" >&2; exit 1; }
+[[ -f demo/webui/dist/200.html ]] || { echo "the demo page is not in demo/webui/dist" >&2; exit 1; }
 
 servers=()
 for arch in amd64 arm64; do

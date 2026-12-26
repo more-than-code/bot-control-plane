@@ -17,6 +17,7 @@
         "api/README.md",
         "mcp/README.md",
         "console/README.md",
+        "demo/README.md",
         "console/tasks/**",
         ".agents/**",
         ".claude/**",
@@ -37,7 +38,8 @@
     },
     {
       "name": "mcp-cli",
-      "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**"],
+      "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/webui/**"],
+      "except": ["**/.gitignore"],
       "skip": ["db", "console"]
     },
     {
@@ -50,7 +52,13 @@
         "console/components.json",
         "console/svelte.config.js",
         "console/tsconfig.json",
-        "console/vite.config.ts"
+        "console/vite.config.ts",
+        "demo/web/src/**",
+        "demo/web/static/**",
+        "demo/web/tests/**",
+        "demo/web/svelte.config.js",
+        "demo/web/tsconfig.json",
+        "demo/web/vite.config.ts"
       ],
       "skip": ["go", "db"]
     },
@@ -67,6 +75,9 @@
         "console/package.json",
         "console/pnpm-lock.yaml",
         "console/pnpm-workspace.yaml",
+        "demo/web/package.json",
+        "demo/web/pnpm-lock.yaml",
+        "demo/web/pnpm-workspace.yaml",
         "api/internal/api/problems.go",
         "**/.gitignore",
         ".dockerignore"

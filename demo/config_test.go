@@ -1,0 +1,62 @@
+package demo
+
+import (
+	"strings"
+	"testing"
+)
+
+func goodEnv() map[string]string {
+	return map[string]string{
+		"DEMO_PUBLIC_ORIGIN": "https://Demo.example.com/", "DEMO_SEAT_DOMAIN": "demo.example.com",
+		"DEMO_API_ORIGIN": "https://api.example.com", "DEMO_MCP_ORIGIN": "https://mcp.example.com",
+		"DEMO_HOST_ID":  "11111111-1111-4111-8111-111111111111",
+		"DEMO_IMAGE_V1": digestOf("1"), "DEMO_IMAGE_V2": digestOf("2"), "DEMO_IMAGE_BROKEN": digestOf("b"),
+		"DEMO_TOKEN_FILE": "/data/token.json", "DEMO_TURNSTILE_SITE_KEY": "site", "DEMO_TURNSTILE_SECRET": "very-hidden",
+		"DEMO_TRUSTED_PROXIES": "10.0.0.0/8", "DEMO_OPEN": "true",
+	}
+}
+
+func TestConfig(t *testing.T) {
+	env := goodEnv()
+	cfg, err := configFrom(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PublicOrigin != "https://demo.example.com" || cfg.MCPResource != "https://mcp.example.com/mcp" || cfg.Listen != defaultListen || !cfg.Open {
+		t.Fatalf("%+v", cfg)
+	}
+	if got := cfg.image(v2); got != "ghcr.io/more-than-code/deploybot-demo-app@"+digestOf("2") {
+		t.Fatal(got)
+	}
+	if cfg.versionOf(digestOf("b")) != broken || cfg.versionOf(digestOf("9")) != "" || cfg.versionOf("") != "" {
+		t.Fatal("versionOf")
+	}
+}
+
+func TestConfigNamesWhatIsWrong(t *testing.T) {
+	for name, value := range map[string]string{
+		"DEMO_PUBLIC_ORIGIN": "http://demo.example.com", "DEMO_API_ORIGIN": "https://api.example.com/v1", "DEMO_MCP_ORIGIN": "",
+		"DEMO_SEAT_DOMAIN": "https://demo.example.com", "DEMO_HOST_ID": "host", "DEMO_IMAGE_V1": "v1",
+		"DEMO_IMAGE_V2": digestOf("1"), "DEMO_TOKEN_FILE": "", "DEMO_TURNSTILE_SECRET": "", "DEMO_TRUSTED_PROXIES": "",
+	} {
+		env := goodEnv()
+		env[name] = value
+		_, err := configFrom(func(k string) string { return env[k] })
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%q: %v", name, value, err)
+		} else if strings.Contains(err.Error(), "very-hidden") || value != "" && strings.Contains(err.Error(), value) {
+			t.Errorf("the error shows a value: %v", err)
+		}
+	}
+}
+
+func TestOnlyTheWordTrueOpensTheDemo(t *testing.T) {
+	for _, value := range []string{"", "false", "TRUE", "1", "yes"} {
+		env := goodEnv()
+		env["DEMO_OPEN"] = value
+		cfg, err := configFrom(func(k string) string { return env[k] })
+		if err != nil || cfg.Open {
+			t.Errorf("DEMO_OPEN=%q: open=%v err=%v", value, cfg.Open, err)
+		}
+	}
+}
