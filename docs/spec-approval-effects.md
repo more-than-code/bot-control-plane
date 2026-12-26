@@ -1,6 +1,6 @@
 # Approval pages say what an approval changes, writes and installs
 
-Rev 1, 2026-12-26. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
 
 Preview at phone width: today's page, the proposed page for a one-step and a four-step request, and the shared visual language with a glance test (the words hidden):
 
@@ -209,4 +209,4 @@ Revert the pull request or run the previous server image. No stored data, API or
 - **D2. The levels in the table above.** The one to look at: Deploy access is Medium, not Low. Recommended: as listed.
 - **D3. Access that ends by itself.** "Lasts" is "until someone removes it", because host access has no end date today. A permission for a test that ends after a day would need a new field, a migration and a contract version. Recommended: **not in this work**; filed as its own requirement only if you want it.
 
-Decided: the shared pieces are built in Product Kit and adopted here (Joe, 2026-12-26).
+Decided (Joe, 2026-12-26): D1 and D2 as previewed ("Approve as previewed"); D3 was not asked on the card and stays out of this work. The shared pieces are built in Product Kit and adopted here.
