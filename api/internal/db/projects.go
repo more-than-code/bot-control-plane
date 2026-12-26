@@ -76,7 +76,7 @@ VALUES ($1::uuid, $2::uuid, 'owner', $2::uuid, $3)
 	}, nil
 }
 
-const projectCols = `p.id::text, p.org_id::text, p.name, p.slug`
+const projectCols = `p.id::text, p.org_id::text, p.name, p.slug, p.protected`
 
 // reachSQL lists the projects $1 can reach (api-v1 v1.24 item 1): a
 // membership (via member), or an org owner or admin role (via org, as
@@ -497,7 +497,7 @@ func scanReachProject(row pgx.Row) (store.Project, error) {
 func scanProjectWith(row pgx.Row, extra ...any) (store.Project, error) {
 	var p store.Project
 	var id, orgID, createdBy string
-	dest := append([]any{&id, &orgID, &p.Name, &p.Slug, &p.Role, &p.Via, &createdBy, &p.CreatedAt}, extra...)
+	dest := append([]any{&id, &orgID, &p.Name, &p.Slug, &p.Protected, &p.Role, &p.Via, &createdBy, &p.CreatedAt}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return store.Project{}, mapErr(err)
 	}
