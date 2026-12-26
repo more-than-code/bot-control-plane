@@ -2,8 +2,8 @@
 
 ## Unreleased
 - Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
-- An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. Over an agent's limit of 5 organizations a day, it gives you a link to the form, filled in. MCP: `create_org`, `create_project`.
-- One setup link can cover up to 16 projects on a host: you see every step, untick what you don't want and approve once. The host's policy changes once for all of them. MCP: `propose_setup` with `projects`.
+- An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. Over its 5-a-day organization limit, it gives you the form filled in. MCP: `create_org`, `create_project`.
+- One setup link can cover up to 16 projects on a host: you see every step, untick what you don't want and approve once. MCP: `propose_setup` with `projects`.
 - Migration 0061: migrate, then the API.
 
 ## v0.2.62 — 2026-12-26
