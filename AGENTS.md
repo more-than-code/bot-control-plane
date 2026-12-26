@@ -30,6 +30,8 @@ Paste the command and its result into the pull request body (`.github/pull_reque
 
 Release gates, run by the release workflow (`.github/workflows/release.yml`, which also tags, builds and publishes when a version commit merges into `main`; bot-agent `docs/spec-release-workflow.md`) and by Main Dev when releasing by hand: the full Go suite with a test database (0 fail, 0 skip), the db package twice more, the linux build twice and `cmp`-equal, and console and demo page install, check, test and build. A change gate failure blocks the commit; a release gate failure blocks the tag and the push. A failure caused by the environment (a shared test database, machine load) is rerun on its own and recorded as such. Only one branch uses a test database at a time.
 
+The Deploybot project can be protected (api-v1 v1.103). Then a session that deploys a release, or upgrades the agent on its host, first asks for an unlock with the reason "Release vX.Y.Z" and posts the link and the code; Joe approves it with a passkey, for 30 minutes. A new route that changes something needs the guard of protected projects or a named exemption (`api/docs/design.md`, "Protected projects").
+
 Sessions never approve a pending deployment and never change environments, secrets, rulesets or repository settings. A change to `.github/workflows/` or `scripts/release-bundle.sh` is Tier 3 and goes through a reviewed PR.
 
 Database access: one Postgres role and password per application, limited to its own database (CONNECT only there; no superuser, CREATEDB or CREATEROLE). Deploybot uses `deploybot_owner` (owns the schema), `deploybot_migrator` (runs migrations) and `deploybot_api` (the API at run time). The `postgres` superuser is for administration only, never for an application.
