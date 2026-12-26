@@ -1,4 +1,5 @@
 export default {
+	shell_sign_in_methods: 'Sign-in methods',
 	shell_passkeys: 'Passkeys',
 	shell_emails: 'Email notifications',
 	shell_connected_apps: 'Connected apps',
@@ -50,5 +51,9 @@ export default {
 	bell_load_failed: 'Notifications could not be loaded.',
 	bell_mark_failed: 'Could not mark as read.',
 	bell_all_changes: 'See all changes',
-	bell_released: 'Released {date}'
+	bell_released: 'Released {date}',
+	bell_method_added: '{method} account {name} can now sign in to your account',
+	bell_method_added_help: 'If this was not you, remove it, reset your password if you have one, and sign out everywhere.',
+	bell_method_removed: '{method} account {name} can no longer sign in to your account',
+	bell_method_removed_help: 'Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere.'
 };

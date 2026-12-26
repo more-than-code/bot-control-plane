@@ -779,8 +779,11 @@ export type Grant = {
 };
 
 /** `GET /v1/me/notifications` item (api-v1 v1.37 item 1; `problem` since v1.41). Computed by the API on each call. */
-/** `passkey_*` are api-v1 v1.81: a passkey added or removed (7 days), and a pending removal of all of them (pinned). */
-export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending';
+/**
+ * `passkey_*` are api-v1 v1.81: a passkey added or removed (7 days), and a pending removal of all of them (pinned).
+ * `sign_in_method_*` are api-v1 v1.97: a way to sign in added or removed (7 days).
+ */
+export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending' | 'sign_in_method_added' | 'sign_in_method_removed';
 
 /** A problem's level (api-v1 v1.41 item 1). */
 export type ProblemLevel = 'needs_action' | 'heads_up';
@@ -807,6 +810,9 @@ export type Notification = {
 	 * the server first served the release. The parser makes a missing or non-boolean value true.
 	 */
 	date_only?: boolean;
+	/** Sign-in method items only (api-v1 v1.97): the provider, and the address or login of the account there. */
+	provider?: string;
+	label?: string;
 };
 
 /** `GET /v1/orgs/{id}/problems` and `GET /v1/projects/{id}/problems` item (api-v1 v1.41 item 1). */

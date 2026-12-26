@@ -1,6 +1,7 @@
 import type en from '../en/shell';
 
 export default {
+	shell_sign_in_methods: '登入方式',
 	shell_passkeys: '通行金鑰',
 	shell_emails: '電子郵件通知',
 	shell_connected_apps: '已連結的應用程式',
@@ -52,5 +53,9 @@ export default {
 	bell_load_failed: '無法載入通知。',
 	bell_mark_failed: '無法標示為已讀。',
 	bell_all_changes: '查看所有更新',
-	bell_released: '發布於 {date}'
+	bell_released: '發布於 {date}',
+	bell_method_added: '{method} 帳號 {name} 現在可以登入你的帳號',
+	bell_method_added_help: '如果不是你本人操作，請移除它；如果設有密碼，請重設密碼，並在所有裝置上登出。',
+	bell_method_removed: '{method} 帳號 {name} 已無法登入你的帳號',
+	bell_method_removed_help: '你的其他工作階段已登出。如果不是你本人操作，請重新新增它；如果設有密碼，請重設密碼，並在所有裝置上登出。'
 } satisfies Partial<Record<keyof typeof en, string>>;

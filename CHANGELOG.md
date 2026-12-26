@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- The account menu has a new page, Sign-in methods: see the ways to sign in to your account, add or remove one, and set or change your password. A change asks for your password, unless you signed in less than 10 minutes ago.
+- When signing in with Google is refused, the sign-in page now says why and what to do.
 - Signing in with Google joins an account you already have only when Google runs that mailbox, such as Gmail. Otherwise sign in your usual way first, then add Google.
 - When a way to sign in is added to or removed from your account, the bell says so, and an email if the server sends any.
 - The person who runs the server gets a Users page in the account menu: everyone who has an account, with name, email, when they joined and when they last used it. Nobody else sees it, and it changes nothing. It appears once you set the owner with one SQL statement: `api/README.md`, "The Users page".

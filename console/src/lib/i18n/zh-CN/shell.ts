@@ -1,6 +1,7 @@
 import type en from '../en/shell';
 
 export default {
+	shell_sign_in_methods: '登录方式',
 	shell_passkeys: '通行密钥',
 	shell_emails: '邮件通知',
 	shell_connected_apps: '已连接的应用',
@@ -52,5 +53,9 @@ export default {
 	bell_load_failed: '无法加载通知。',
 	bell_mark_failed: '无法标为已读。',
 	bell_all_changes: '查看所有更新',
-	bell_released: '发布于 {date}'
+	bell_released: '发布于 {date}',
+	bell_method_added: '{method} 账户 {name} 现在可以登录你的账户',
+	bell_method_added_help: '如果不是你本人操作，请移除它；如果设有密码，请重置密码，并在所有设备上退出登录。',
+	bell_method_removed: '{method} 账户 {name} 已无法登录你的账户',
+	bell_method_removed_help: '你的其他会话已退出登录。如果不是你本人操作，请重新添加它；如果设有密码，请重置密码，并在所有设备上退出登录。'
 } satisfies Partial<Record<keyof typeof en, string>>;
