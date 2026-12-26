@@ -6,7 +6,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
-	import { suggestHandle, type HandleRefusal } from '$lib/org-handle';
+	import { suggestHandle, type HandleRefusal, type NewOrgDraft } from '$lib/org-handle';
 	import { focusFallbackAfterClose, nextFormDialog, startSubmit, submitResultStep, type DialogOutcome } from '$lib/dialog-open';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
@@ -21,7 +21,8 @@
 		showTrigger = true,
 		openRequest = 0,
 		fallbackFocusId = null,
-		ownResult = false
+		ownResult = false,
+		draft = null
 	}: {
 		action: string;
 		failed?: boolean;
@@ -37,9 +38,11 @@
 		 * `/projects`, and the `/projects` page shares its `form` with New project). A success still follows the redirect.
 		 */
 		ownResult?: boolean;
+		/** What a link filled in: the dialog opens with it once, and the person still taps Create. */
+		draft?: NewOrgDraft | null;
 	} = $props();
 
-	let open = $state(untrack(() => failed));
+	let open = $state(untrack(() => failed || draft != null));
 	let sawFailure = $state(untrack(() => failed));
 
 	$effect(() => {
@@ -52,9 +55,11 @@
 	let ownMessage = $state<string | null>(null);
 	const shownMessage = $derived(ownResult ? ownMessage : failed ? message : null);
 	// The unique name fills itself from the name until the person edits it (docs/spec-org-names.md, "Console").
-	let name = $state('');
-	let handle = $state('');
-	let suggested = '';
+	let name = $state(untrack(() => draft?.name ?? ''));
+	let handle = $state(untrack(() => draft?.handle ?? ''));
+	let suggested = untrack(() => suggestHandle(draft?.name ?? ''));
+	/** The link's note shows until the dialog closes. */
+	let filled = $state(untrack(() => draft != null));
 	let handleError = $state<HandleRefusal | null>(null);
 	function followName() {
 		const next = suggestHandle(name);
@@ -66,6 +71,7 @@
 	function clearDraft() {
 		closes++;
 		name = handle = suggested = '';
+		filled = false;
 		handleError = null;
 		ownMessage = null;
 	}
@@ -144,6 +150,9 @@
 				};
 			}}
 		>
+			{#if filled}
+				<Notice tone="info">{t('shell_org_filled')}</Notice>
+			{/if}
 			{#if shownMessage}
 				<Notice tone="error"><MessageText text={shownMessage} /></Notice>
 			{/if}

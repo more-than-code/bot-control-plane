@@ -72,6 +72,27 @@ func TestCreateOrgAlready(t *testing.T) {
 	}
 }
 
+// Over the agent limit the person gets the form filled in.
+func TestCreateOrgLimitedLink(t *testing.T) {
+	if got := newOrgURL(linkClient(t, "https://console.example"), "Acme & Tools", "acme-tools"); got != "https://console.example/projects?org.handle=acme-tools&org.new=QWNtZSAmIFRvb2xz" {
+		t.Fatalf("link %q", got)
+	}
+	if got := newOrgURL(linkClient(t, ""), "Acme", ""); got != "" {
+		t.Fatalf("link without a console %q", got)
+	}
+	cs, _ := vrSessionOrigin(t, "", "test-caller", vrConsole, nil, func(r *http.Request) (int, string) {
+		if r.Method == http.MethodGet {
+			return http.StatusOK, okBody(`{"orgs":[]}`)
+		}
+		return http.StatusTooManyRequests, `{"code":"rate_limited","msg":"rate limited"}`
+	})
+	// A long name in another script keeps the whole link.
+	res, text, _ := callVR(t, cs, "create_org", map[string]any{"name": strings.Repeat("组", 80)})
+	if !res.IsError || !strings.HasPrefix(text, "rate_limited:") || !strings.HasSuffix(text, "/projects?org.new="+strings.Repeat("57uE", 80)) {
+		t.Fatalf("limit %q", text)
+	}
+}
+
 func TestCreateOrgConsoleURL(t *testing.T) {
 	for origin, want := range map[string]string{"https://console.example": "https://console.example/orgs/" + lnOrg, "": ""} {
 		api := linkClient(t, origin)
@@ -115,7 +136,7 @@ func TestCreateProject(t *testing.T) {
 
 	limited := domainReply{http.StatusTooManyRequests, `{"code":"rate_limited","msg":"rate limited"}`}
 	cs = domainSession(t, map[string]domainReply{coProjects: have, coProject: limited}, &calls)
-	if res, text, _ = callVR(t, cs, "create_project", map[string]any{"org_id": lnOrg, "name": "Other"}); !res.IsError || !strings.HasPrefix(text, "rate_limited:") {
+	if res, text, _ = callVR(t, cs, "create_project", map[string]any{"org_id": lnOrg, "name": "Other"}); !res.IsError || !strings.HasPrefix(text, "rate_limited:") || !strings.Contains(text, "propose_setup") {
 		t.Fatalf("limit %q", text)
 	}
 }

@@ -39,7 +39,7 @@ Bodies, answers, validation and refusals do not change: `{"name","handle"?}` for
 
 New for a delegated session only (a console session is not limited, as today):
 
-- **Limits per person**, counted by the kit's `ratelimit` like `domainAgentRule`: 5 organizations in 24 hours, 30 projects in an hour. Over the limit the answer is `rate_limited` with `Retry-After`.
+- **Limits per person**, counted by the kit's `ratelimit` like `domainAgentRule`: 5 organizations in 24 hours, 30 projects in an hour. Over the limit the answer is `rate_limited` with `Retry-After`. The windows are fixed (a UTC day, a clock hour) and counted in the API's memory, so twice the number fits around a window's edge and a restart starts the count again (noted in the review of PR 257).
 - **Audit**: `org.create` and `project.create` rows carry `via` `mcp` (`viaKind`, as every delegated write does; corrected in the Part 1 build, rev 1 said `delegated`), so the organization's audit list shows that an agent made it.
 
 `POST /v1/projects` (the older route that picks the person's only organization) stays `delegatedDeny`; the tool always names the organization.
@@ -84,10 +84,10 @@ New for a delegated session only (a console session is not limited, as today):
 
 - 1 to 16 projects, each by `id` (a project of this organization) or by `name` (to create), no slug twice. `host_id`, `access`, `policy` and `domain.domain_id` are shared by all of them; the domain pattern is per project.
 - Steps run in this order: every `create_project`, every `host_access`, every `domain`, then **one** `host_policy` that adds every project's slug, the image patterns and the edge in a single apply. The host's limit of 32 projects is checked when the request is made and again at Approve.
-- Each step carries an `id` and the `project` slug it is for. In a request with one project the id is the step's name (`host_access`), so today's requests and callers do not change. With several it is `host_access:demo-s01`; the policy step is always `host_policy`. Approve's `steps` takes ids.
+- Each step carries an `id` and the `project` slug it is for. In a request with one project the id is the step's name (`host_access`), so today's requests and callers do not change. With several it is `host_access:demo-s01`; the policy step is always `host_policy`. Approve's `steps` takes ids. Slugs are unique across organizations, so creating a project can number its slug, even to the one another project of the request would get. The ids and `project` therefore keep the proposed slug, the project's `key`, for the life of the request, and the other project is created with a number in its turn (from the review of the part 2 pull request).
 - The other rules are unchanged: every step only adds; a failed step stops the run and Approve can be pressed again; steps already true are `already`; 24 hours; only the person whose agent asked, still owner or admin, can open and approve it; one open request per subject, where the subject is now the organization, the host and the set of project slugs.
 
-`SetupRequest` gains `projects: [{"project_id","name","slug"}]`. For a request with one project, `project_id` and `project_name` stay as today; with several they are null and empty.
+`SetupRequest` gains `projects: [{"key","project_id","name","slug"}]`: `key` is the slug that was proposed, `slug` the one the project has or would get. For a request with one project, `project_id` and `project_name` stay as today; with several they are null and empty.
 
 ### Database (migration 0061)
 
@@ -109,6 +109,15 @@ New for a delegated session only (a console session is not limited, as today):
 ### Security
 
 The setup request's own answers hold (spec-setup-requests.md): the agent only proposes, every value is on the page, Approve is the person's console session. One new point: a longer page is easier to approve without reading. So the page states the count in the heading and in each group, shows every project name and every policy line in full without folding, and keeps the wildcard warning on image patterns. 16 is the cap.
+
+## Addition: a filled-in form when the agent is over its limit
+
+Approved by Joe on 2026-12-26 (decision card in the build thread, "Yes, pre-filled link"), after their note that where an agent is limited it should hand over a screen to approve with the organization filled in, not the legwork. It is built with part 2 and changes no API route and no table.
+
+- `create_org` answered `rate_limited` returns the link `/projects?org.new=<name>&org.handle=<unique name>`, the name in base64url so that signing in on the way cannot cut it. The console opens New organization with both names filled in and says that a link did it; the person can change them and taps Create, as their own console session. The link creates nothing.
+- The agent then calls `create_org` again with the same arguments and gets the new organization with `already: true`.
+- `create_project` answered `rate_limited` names `propose_setup`, which already creates projects with one Approve.
+- Not an owner or admin of the organization: no link, because that person could not approve it either.
 
 ## Contract diff
 

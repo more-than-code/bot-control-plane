@@ -547,11 +547,11 @@ describe('the small pages, in both Chinese scripts', () => {
 	const AT = '2026-12-22T08:00:00Z';
 	const ID = '11111111-1111-4111-8111-111111111111';
 	const step = (over: Partial<SetupStep>): SetupStep => ({
-		step: 'host_access', state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], project: null, edge: false, snippet: null,
+		id: over.step ?? 'host_access', step: 'host_access', project: null, state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], projects: [], edge: false, snippet: null,
 		can_run: true, reason: null, current_level: null, domain: null, name: null, rows: [], managed: true, adds: null, wide: [], ...over
 	});
 	const request = {
-		state: 'pending', org_id: ID, org_name: 'Acme', project_id: null, project_name: 'web', project_slug: 'web', host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' },
+		state: 'pending', org_id: ID, org_name: 'Acme', projects: [{ key: 'web', project_id: null, name: 'web', slug: 'web' }], host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' },
 		reason: 'note', expires_at: AT, steps: [step({ step: 'create_project', level: null }), step({ wide: ['ghcr.io/acme/*'], can_run: false, reason: 'the host is offline' })]
 	};
 	const show = (page: unknown, data: object, form: unknown = null) => text(render(page as never, { props: { data: { ...SHELL, ...data }, form } as never }).body);
@@ -570,6 +570,22 @@ describe('the small pages, in both Chinese scripts', () => {
 		await i18n.setLocale('zh-TW');
 		assert.match(page(), /在 pi3 上設定 web .*pi3 · 線上.*在 Acme 中建立專案 web.*核准 .*拒絕/);
 		assert.match(wideWarning('ghcr.io/x'), /^ghcr\.io\/x 沒有指明擁有者/);
+
+		// Several projects in one request (api-v1 v1.100).
+		const slugs = ['web', 'api'];
+		const several = {
+			...request, projects: slugs.map((slug) => ({ key: slug, project_id: null, name: slug.toUpperCase(), slug })),
+			steps: [
+				...slugs.map((slug) => step({ id: `create_project:${slug}`, step: 'create_project', project: slug, level: null })),
+				...slugs.map((slug) => step({ id: `host_access:${slug}`, project: slug })),
+				...slugs.map((slug) => step({ id: `domain:${slug}`, step: 'domain', project: slug, level: null, domain: 'acme.dev', name: `${slug}.acme.dev` })),
+				step({ id: 'host_policy', step: 'host_policy', level: null, projects: slugs })
+			]
+		};
+		const group = () => show(SetupPage, { view: 'form', request: several, message: null });
+		assert.match(group(), /在 pi3 上設定 2 個專案 .*在 Acme 中建立專案（2 個） .*WEB（web） .*授予對 pi3 的部署權限（2 個） .*指派 acme\.dev 下的名稱（2 個） .*api\.acme\.dev，指派給 API（api） .*在 pi3 上允許以下全部內容，只變更一次 .*專案 web .*專案 api/);
+		await i18n.setLocale('zh-CN');
+		assert.match(group(), /在 pi3 上设置 2 个项目 .*在 Acme 中创建项目（2 个） .*授予对 pi3 的部署权限（2 个） .*分配 acme\.dev 下的名称（2 个） .*api\.acme\.dev，分配给 API（api） .*在 pi3 上允许以下全部内容，只更改一次/);
 	});
 
 	test('open requests, a value to fill and its refusals', async () => {
