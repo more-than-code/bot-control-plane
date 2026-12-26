@@ -122,6 +122,18 @@ WHERE id = $1::uuid`, id.String(), signCount, backedUp, at)
 	return nil
 }
 
+// changesProtected is true for a user (SQL expression) who can change a
+// protected project.
+func changesProtected(user string) string {
+	return `EXISTS (SELECT 1 FROM app.projects p WHERE p.protected AND p.deleted_at IS NULL AND ` + changesProject(user) + `)`
+}
+
+// removalEffective is when the removal r takes effect. It is judged on every
+// read: a person who came to a protected project after the request waits
+// store.ProtectedRemovalHold (7 days) from the request too.
+var removalEffective = `CASE WHEN ` + changesProtected("r.user_id") + `
+    THEN GREATEST(r.effective_at, r.requested_at + interval '7 days') ELSE r.effective_at END`
+
 func scanRemoval(row pgx.Row) (store.PasskeyRemoval, error) {
 	var r store.PasskeyRemoval
 	var user string
@@ -138,8 +150,8 @@ func (d *DB) RequestPasskeyRemoval(ctx context.Context, userID uuid.UUID, at tim
 	// then returns it. One inserted row means this call made the request.
 	tag, err := d.pool.Exec(ctx, `
 INSERT INTO app.passkey_removals (user_id, requested_at, effective_at)
-VALUES ($1::uuid, $2, $3)
-ON CONFLICT (user_id) DO NOTHING`, userID.String(), at, at.Add(store.PasskeyRemovalHold))
+SELECT $1::uuid, $2, CASE WHEN `+changesProtected("$1::uuid")+` THEN $4::timestamptz ELSE $3::timestamptz END
+ON CONFLICT (user_id) DO NOTHING`, userID.String(), at, at.Add(store.PasskeyRemovalHold), at.Add(store.ProtectedRemovalHold))
 	if err != nil {
 		return store.PasskeyRemoval{}, false, mapErr(err)
 	}
@@ -149,7 +161,7 @@ ON CONFLICT (user_id) DO NOTHING`, userID.String(), at, at.Add(store.PasskeyRemo
 
 func (d *DB) GetPasskeyRemoval(ctx context.Context, userID uuid.UUID) (store.PasskeyRemoval, error) {
 	return scanRemoval(d.pool.QueryRow(ctx, `
-SELECT user_id::text, requested_at, effective_at FROM app.passkey_removals WHERE user_id = $1::uuid`, userID.String()))
+SELECT r.user_id::text, r.requested_at, `+removalEffective+` FROM app.passkey_removals r WHERE r.user_id = $1::uuid`, userID.String()))
 }
 
 func (d *DB) CancelPasskeyRemoval(ctx context.Context, userID uuid.UUID) error {
@@ -165,9 +177,9 @@ func (d *DB) CancelPasskeyRemoval(ctx context.Context, userID uuid.UUID) error {
 
 func (d *DB) ApplyPasskeyRemovals(ctx context.Context, at time.Time, userID *uuid.UUID) ([]store.AppliedPasskeyRemoval, error) {
 	rows, err := d.pool.Query(ctx, `
-SELECT user_id::text FROM app.passkey_removals
-WHERE effective_at <= $1 AND ($2::uuid IS NULL OR user_id = $2::uuid)
-ORDER BY user_id`, at, optUUID(userID))
+SELECT r.user_id::text FROM app.passkey_removals r
+WHERE `+removalEffective+` <= $1 AND ($2::uuid IS NULL OR r.user_id = $2::uuid)
+ORDER BY r.user_id`, at, optUUID(userID))
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -214,7 +226,7 @@ func (d *DB) applyPasskeyRemoval(ctx context.Context, userID uuid.UUID, at time.
 		return store.AppliedPasskeyRemoval{}, false, mapErr(err)
 	}
 	tag, err := tx.Exec(ctx, `
-DELETE FROM app.passkey_removals WHERE user_id = $1::uuid AND effective_at <= $2`, userID.String(), at)
+DELETE FROM app.passkey_removals r WHERE r.user_id = $1::uuid AND `+removalEffective+` <= $2`, userID.String(), at)
 	if err != nil {
 		return store.AppliedPasskeyRemoval{}, false, mapErr(err)
 	}

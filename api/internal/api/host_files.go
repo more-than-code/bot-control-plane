@@ -363,6 +363,9 @@ func (s *Server) handleHostFilePut(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostFileSave) {
+		return
+	}
 	f, ok := declaredFile(w, r, host)
 	if !ok {
 		return
@@ -656,6 +659,9 @@ func applyFailure(err error, host store.Host) (code, msg, outcome string) {
 func (s *Server) handleHostFileApply(w http.ResponseWriter, r *http.Request) {
 	p, host, ok := s.hostFileGate(w, r, authz.CapHostAdmin, audit.ActionHostFileApply)
 	if !ok {
+		return
+	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostFileApply) {
 		return
 	}
 	f, ok := declaredFile(w, r, host)

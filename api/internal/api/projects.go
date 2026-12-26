@@ -163,7 +163,15 @@ func (s *Server) handleProjectGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, project)
+	unlock, err := s.projectUnlock(r.Context(), project)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, struct {
+		store.Project
+		Unlock *projectUnlock `json:"unlock"`
+	}{project, unlock})
 }
 
 func (s *Server) handleProjectPatch(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +185,9 @@ func (s *Server) handleProjectPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionProjectRename, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionProjectRename, id) {
 		return
 	}
 	var body struct {
@@ -270,6 +281,15 @@ func (s *Server) handleMemberList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if p.Session.Kind == store.KindConsole && authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite) == nil {
+		views, admins, err := s.membersWithPasskeys(r.Context(), id, items)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		writeOK(w, http.StatusOK, map[string]any{"items": views, "next_cursor": encodeCursor(next), "org_admins": admins})
+		return
+	}
 	writeList(w, items, next)
 }
 
@@ -284,6 +304,9 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberAdd, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberAdd, id) {
 		return
 	}
 	var body struct {
@@ -337,6 +360,9 @@ func (s *Server) handleMemberPatch(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberUpdate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberUpdate, id) {
+		return
+	}
 	var body struct {
 		Role string `json:"role"`
 	}
@@ -381,6 +407,9 @@ func (s *Server) handleMemberDelete(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberRemove, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberRemove, id) {
+		return
+	}
 	if err := s.Store.RemoveMember(r.Context(), id, userID); err != nil {
 		s.ownerErr(w, r, p, idPtr(id), audit.ActionMemberRemove, err)
 		return
@@ -404,6 +433,9 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionProjectTransfer, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionProjectTransfer, id) {
 		return
 	}
 	var body struct {

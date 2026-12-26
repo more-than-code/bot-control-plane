@@ -77,8 +77,8 @@ func (t mailText) message(language, to, link string) mail.Message {
 		To:      to,
 		Subject: t.subject,
 		Text:    strings.Join([]string{t.body, link, t.ignore}, "\n\n") + "\n",
-		HTML: `<!doctype html><html lang="` + language + `"><body><p>` + t.body + `</p><p><a href="` + html.EscapeString(link) + `">` +
-			t.button + `</a></p><p>` + t.ignore + `</p></body></html>`,
+		HTML: `<!doctype html><html lang="` + language + `"><body><p>` + html.EscapeString(t.body) + `</p><p><a href="` + html.EscapeString(link) + `">` +
+			t.button + `</a></p><p>` + html.EscapeString(t.ignore) + `</p></body></html>`,
 	}
 }
 

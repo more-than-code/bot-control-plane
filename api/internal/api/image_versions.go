@@ -151,6 +151,9 @@ func (s *Server) handleImageVersionDelete(w http.ResponseWriter, r *http.Request
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionRegistryImageVersionDeleted, id) {
+		return
+	}
 	versionID, err := strconv.ParseInt(r.PathValue("version_id"), 10, 64)
 	if err != nil || versionID <= 0 {
 		writeCode(w, "not_found", "not found")

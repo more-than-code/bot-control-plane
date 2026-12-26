@@ -298,6 +298,15 @@ func (s *Server) handleDomainVerify(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, viewDomain(verified))
 }
 
+// assignedProjects are the projects a domain is assigned to.
+func assignedProjects(d store.OrgDomain) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(d.Assignments))
+	for _, a := range d.Assignments {
+		ids = append(ids, a.ProjectID)
+	}
+	return ids
+}
+
 func (s *Server) handleDomainAssign(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
@@ -332,6 +341,15 @@ func (s *Server) handleDomainAssign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in = append(in, store.DomainAssignment{ProjectID: id, Pattern: a.Pattern})
+	}
+	// Every project the domain is or will be assigned to: an assignment to
+	// another project may take addresses from a protected one.
+	named := assignedProjects(d)
+	for _, a := range in {
+		named = append(named, a.ProjectID)
+	}
+	if !s.orgProjectsChangeAllowed(w, r, p, orgID, audit.ActionDomainAssign, named...) {
+		return
 	}
 	out, err := s.Store.PutDomainAssignments(r.Context(), orgID, d.ID, in)
 	if errors.Is(err, store.ErrInvalid) {
@@ -403,6 +421,9 @@ func (s *Server) handleDomainDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	if !s.orgProjectsChangeAllowed(w, r, p, orgID, audit.ActionDomainDelete, assignedProjects(d)...) {
 		return
 	}
 	routes, err := s.Store.RoutesUnderDomain(r.Context(), orgID, d.ID)

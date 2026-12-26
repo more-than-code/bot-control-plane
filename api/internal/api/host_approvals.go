@@ -589,6 +589,9 @@ func (s *Server) handleHostApprovalApprove(w http.ResponseWriter, r *http.Reques
 	if !s.hostApprovalGrantOK(w, r, own.req.OrgID, body.Grant) {
 		return
 	}
+	if body.Grant != nil && !s.orgProjectsChangeAllowed(w, r, own.p, own.req.OrgID, audit.ActionHostApprovalApprove, body.Grant.ProjectID) {
+		return
+	}
 	// The store checks every machine again and writes the approvals and the
 	// request's end in one transaction with the request's row locked, so two
 	// taps never both run.

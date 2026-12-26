@@ -3,9 +3,12 @@ package api
 // The ways to sign in to the caller's own account (api-v1 v1.97,
 // docs/spec-github-sign-in.md): list, add and remove. Console sessions only.
 // A change needs the kit's proof: the password, or a session at most ten
-// minutes old.
+// minutes old. For an account with a passkey it needs the passkey prompt of
+// that step instead (api-v1 v1.103, D14): a stolen sign-in always has a young
+// session.
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -58,14 +61,30 @@ func (s *Server) methodsCaller(w http.ResponseWriter, r *http.Request) (principa
 	return p, ok && requireConsole(w, p)
 }
 
-// proofFrom reads the optional body {"password"}. A session is itself the
-// proof for ten minutes after the sign-in that opened it.
-func proofFrom(w http.ResponseWriter, r *http.Request, p principal) (kit.Proof, bool) {
+// methodProof reads the optional body {"password", "credential"} and checks
+// the prompt for purpose when the account has a passkey: its answer is then
+// the proof. Without a passkey a session is itself the proof for ten minutes
+// after the sign-in that opened it. It writes the refusal itself.
+func (s *Server) methodProof(w http.ResponseWriter, r *http.Request, p principal, purpose string) (kit.Proof, bool) {
 	var body struct {
-		Password string `json:"password"`
+		Password   string          `json:"password"`
+		Credential json.RawMessage `json:"credential"`
 	}
-	ok := decodeOptionalJSON(w, r, &body)
-	return kit.Proof{SignedInAt: p.Session.CreatedAt, Password: body.Password}, ok
+	if !decodeOptionalJSON(w, r, &body) {
+		return kit.Proof{}, false
+	}
+	keys, err := s.userPasskeys(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return kit.Proof{}, false
+	}
+	if len(keys) == 0 {
+		return kit.Proof{SignedInAt: p.Session.CreatedAt, Password: body.Password}, true
+	}
+	if !s.finishPrompt(w, r, p, purpose, body.Credential, "confirm with your passkey to change how you sign in") {
+		return kit.Proof{}, false
+	}
+	return kit.Proof{SignedInAt: s.now()}, true
 }
 
 // handleSignInMethods is GET /v1/me/sign-in-methods.
@@ -102,7 +121,7 @@ func (s *Server) handleSignInMethodAdd(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "not_found", "not found")
 		return
 	}
-	proof, ok := proofFrom(w, r, p)
+	proof, ok := s.methodProof(w, r, p, purposeMethodAdd+provider)
 	if !ok {
 		return
 	}
@@ -162,7 +181,7 @@ func (s *Server) handleSignInMethodRemove(w http.ResponseWriter, r *http.Request
 		writeCode(w, "not_found", "not found")
 		return
 	}
-	proof, ok := proofFrom(w, r, p)
+	proof, ok := s.methodProof(w, r, p, purposeMethodRemove+provider)
 	if !ok {
 		return
 	}

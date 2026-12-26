@@ -249,6 +249,9 @@ func (s *Server) handleServiceRemove(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(projectID), nil, nil, audit.ActionCatalogRemove, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionCatalogRemove, projectID) {
+		return
+	}
 	hostID, err := uuid.Parse(r.PathValue("host_id"))
 	name := r.PathValue("entry")
 	if err != nil || !catalog.ValidName(name) || strings.HasPrefix(name, store.BackupEntryPrefix) {
@@ -415,6 +418,9 @@ func (s *Server) storeLeftoverPlan(w http.ResponseWriter, r *http.Request, p pri
 func (s *Server) confirmLeftover(w http.ResponseWriter, r *http.Request, p principal, hash []byte, c store.CatalogWriteConfirmation) {
 	if err := authz.Authorize(r.Context(), p.User.ID, c.ProjectID, authz.CapProjectWrite); err != nil {
 		s.deny(w, r, p, idPtr(c.ProjectID), c.HostID, nil, audit.ActionCatalogRemove, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionCatalogRemove, c.ProjectID) {
 		return
 	}
 	if c.HostID == nil {
