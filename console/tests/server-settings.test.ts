@@ -6,7 +6,7 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
-import { challengeFresh, parseServerSettings, prepareSettings, readSettings } from '../src/lib/server-settings.ts';
+import { challengeFresh, parseServerSettings, prepareSettings, readSettings } from '../src/lib/owner-settings.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
 import SettingsList from '../src/routes/server-settings/SettingsList.svelte';
 import { load } from '../src/routes/server-settings/+page.ts';

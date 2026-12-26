@@ -2,7 +2,7 @@
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { t } from '$lib/i18n';
-	import { SETTING_GROUPS, type ServerSetting, type ServerSettings } from '$lib/server-settings';
+	import { SETTING_GROUPS, type ServerSetting, type ServerSettings } from '$lib/owner-settings';
 
 	/** What is on, then one table per group. View only. */
 	let { list }: { list: ServerSettings } = $props();
