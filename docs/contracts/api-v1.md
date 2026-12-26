@@ -1642,3 +1642,63 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 3. `docker` is `{"images_unused","reclaimable","containers_stopped"}`, or `{"error"}` when the host could not say; the rest of the report still comes.
 4. `worth_a_look` goes with the notes `entry_not_in_catalog` (a container Deploybot made for an entry that is not in the catalog), `new_listener` (a found program or port first seen in the last 7 days) and `outside_catalog_stopped`. Two more notes mark nothing: `kept_for_rollback` and `job` say why a stopped container is expected. Rows that are gone and Deploybot's own edge container are not listed.
 5. MCP `check_host` returns the same report with a link to the host's Check tab.
+
+## v1.88 connections per listening port in the host check (2026-12-24, approved spec `docs/spec-host-check.md` rev 3 section 5, Joe "Approve as written" and "Approve the correction"; Defect Drainer DEF owbr, step 2; amends v1.87; additive; migration 0053; with agent-protocol v1.37, no release order; implemented on bot-control-plane `dev` (PR #226); released in v0.2.62)
+
+1. An item of `POST /v1/hosts/{id}/check` with a port gains `listens_on` (`loopback`, `all` or null) and `connections`: `{"measured":true,"watched_since","days_watched","last_seen_on","from"}` or `{"measured":false,"reason"}`. `reason` is `container_network`, `agent_too_old` or `not_reported`. `from` holds any of `local`, `private` and `public`.
+2. A connection is an open TCP connection to the port, seen when the agent looks, once a minute. Short calls can be missed. No caller's address is sent or stored.
+3. Everything is counted per port and UTC day. A day counts as watched with at least 1,152 looks. `days_watched` and `from` cover the last 30 days, `last_seen_on` the 90 days kept. A row with several ports reads as its least watched one; one port that is not measured makes the row not measured.
+4. `worth_a_look` also goes with the notes `no_connection_seen` (none on at least 14 watched days of the last 30) and `public_listener_outside_catalog` (a program Deploybot did not deploy that listens on all addresses and had a connection from the internet).
+
+## v1.89 delete images no container uses (2026-12-24, approved spec `docs/spec-host-check.md` rev 4 section 6, Joe "Approve as written" and "Warn whenever Docker isn't sure"; Defect Drainer DEF 43ms; additive; no migration; with agent-protocol v1.38, no release order; implemented on bot-control-plane `dev` (PR #227); released in v0.2.62)
+
+1. `POST /v1/hosts/{id}/cleanup/images` (`{"ids":["sha256:…"]}`, 1 to 50 full ids) → `200` `{"results":[{"id","names","result"}]}`, `result` `removed`, `in_use`, `refused`, `missing` or `failed`. Owners and admins of the host's org; refused to delegated (MCP) sessions. Never forced.
+2. Refusals before anything is deleted: `409 cleanup_disabled` (no `image_cleanup = true` in the host's runner.toml), `409 agent_too_old`, `409 busy` (another delete or a deploy runs on the host), `503 host_offline`. Without the host's own list nothing is deleted.
+3. The check's answer gains `image_cleanup`: `{"state":"on"|"off"|"agent_too_old","more","error"}`. With an agent that has the task it lists every image no container uses, each with `image` `{"id","refs","created","pullable"}`; `pullable` is true only when Docker shows that the image came from a registry.
+4. New note `not_created_by_deploybot` on a container without Deploybot's labels. Audit action `host.image_cleanup` with each image's id, names and result.
+
+## v1.90 copy named secrets between projects with one approval (2026-12-24, approved spec `docs/spec-secret-copy.md` rev 2, Joe "Approve as written"; Defect Drainer DEF bg3w; additive; migration 0054; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #229 and #230); released in v0.2.62)
+
+1. `POST /v1/projects/{id}/env-sets/{set}/copy-requests` (`{"from":{"project_id","set"},"keys":[{"from","to"?}],"reason"?}`, 1 to 16 keys) → `201` `{"request_id","url","expires_at"}`. Console and delegated sessions. It stores names only. The caller must be a project owner or admin **member** of the source and an owner or admin of the target; both projects are in one organization; shared env sets only.
+2. `GET /v1/copy-requests/{request_id}` → `{"request_id","state","from","to","keys":[{"from","to","state"}],"created_at","expires_at","done_at"}`, for the person who made it. `GET …/page`, `POST …/approve` (`{"keys":["<to name>"]}`) and `POST …/decline` are console only. Anyone else, or a requester who lost either right, gets `not_found`.
+3. **Add-only:** a target key must be absent or a placeholder without a value, else `conflict`; checked at the ask and again inside the copy's transaction, which writes all ticked keys or none. The copy is a separate value, sealed for its own project, and is secret when either side is.
+4. Approve needs a current passkey check (v1.81), else `403 step_up_required`. Each copied key counts in v1.81's limit of 30 per person in 10 minutes (`rate_limited`). A request is valid for 24 hours; asking again for the same two sets replaces it.
+5. No answer, log line or audit row carries a value. Audit: `env_set.copy_requested`, `env_set.key_copy_out`, `env_set.copy_declined`, `env_set.copy_refused`, and `env_set.key_put` with `via: "copy_request"`. `GET /v1/me/requests` gains kind `copy`. MCP `request_env_copy`, `get_env_copy_request`.
+
+## v1.91 database backups (2026-12-25, approved spec `docs/spec-database-backup.md` rev 2 step 1, Joe "Approve as written" and "Yes, ask for the passkey"; Defect Drainer DEF qdd3; additive; migration 0055; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #232, #234 and #235); released in v0.2.62)
+
+1. **Storage**, one per organization, for its owners and admins: `GET /v1/orgs/{id}/backup-storage` → `{"storage"}`, null or `{"endpoint","region","bucket","key_id","recovery_key","created_at"}` (`recovery_key` is the public half; the secret is never returned); `PUT` (the same fields with `secret`) and `DELETE`; `POST …/recovery-key` → `201` `{"recovery_key","public_key"}`, the private half once. The three writes need a passkey check and are refused to delegated sessions.
+2. **Databases** of a project: `GET /v1/projects/{id}/databases` → `{"items"}`, `GET …/{name}` and `GET …/{name}/runs` for every member. `PUT …/{name}` takes `host_id`, `url_ref` (`<set>.<KEY>`), `network` (`host` or `project`), `networks`, `schemas` (1 to 16), `schedule` (`{"every","at","day"}`, `every` `off`, `hourly`, `daily` or `weekly`) and `keep` (`{"hourly_days","daily_days"}`). `PUT` and `DELETE` are for project owners and admins and refused to delegated sessions; `DELETE`, and a `PUT` that shortens `keep`, need a passkey check.
+3. A database answers its settings with `host_name`, `next_run_at`, `last_run`, `last_good` and `missing` (`[{"code","msg"}]`, what a backup needs and does not have). A run has `id`, `kind`, `trigger`, `via`, `state`, `wait`, `reason`, times, `bytes`, `stored`, `server_version`, `tables`, `rows`, `skipped_counts`, `other_schemas`, `other_schema_total`, `large_objects` and `log_tail`.
+4. `POST …/{name}/backup` → `202` with the run; owners and admins, delegated sessions included.
+5. **Requests:** `POST /v1/projects/{id}/database-requests` (`kind` `setup`, `name`, the settings, `reason`) → `201` `{"request_id","url","expires_at"}`; `GET /v1/database-requests/{request_id}`; console only: `GET …/page`, `POST …/approve` and `POST …/decline`. Only the requester can open or approve one.
+6. No answer carries a database URL, a key or a signed link. Entry names starting `deploybot-backup-` are refused for new entries.
+7. Problem kinds `backup_stale`, `backup_failed` and `backup_storage`; kind `database` in `GET /v1/me/requests`; audit actions `backup_storage.*` and `database.*`. MCP `list_databases`, `run_database_backup`, `request_database_setup`, `get_database_request`.
+
+## v1.92 restore tests and restores (2026-12-25, same spec and approval as v1.91, step 2; additive; migration 0056; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #236, #237, #241 and #242); released in v0.2.62)
+
+1. A database gains the setting `test` (`weekly`, the default, or `off`), and `last_test` and `last_restore`; `last_run` and `last_good` stay backups only. `POST /v1/projects/{id}/databases/{name}/test` starts a test; owners and admins, delegated sessions included. A test never touches the real database.
+2. A database request takes kind `restore` with `run_id` (the backup; the newest when empty) and `services` (to stop). It answers `restore` instead of `settings`, and its page has a shape of its own. Approve takes `{"name","services"}`, the typed database name, and needs a passkey check.
+3. A run gains `reason_names`, `source_run_id`, `source_at`, `checking` (the outcome was lost and Deploybot is finding out which data the database holds) and `services` (`[{"name","host_name","state"}]`). `GET …/{name}/runs` lists every kind; `stored=true` keeps those whose file can be restored.
+4. While a restore holds a service, starting, restarting, deploying or rolling it back is `conflict`. Deploybot's own database is refused as the source or target of a restore.
+5. Problem kind `restore_test` (a test failed, or none could run for two weeks); kind `restore` in `GET /v1/me/requests`; audit actions `database.test`, `database.restore`, `database.restored`. MCP `list_database_backups`, `run_restore_test`, `request_restore`.
+
+## v1.93 move a database (2026-12-25, same spec and approval as v1.91, step 3; additive; migration 0057; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #238 and #239); released in v0.2.62)
+
+1. A database request takes kind `move` with `name` (the database that takes the data), `from`, `from_project_id` (another project of the same organization), `mode` (`rehearsal` or `final`) and `services`. It answers `move` instead of `settings`; approve takes `{"name","services"}` and needs a passkey check. From another project, the approver also needs the right to show secrets there (v1.81).
+2. The target must be empty in those schemas, or unchanged since this move's own rehearsal. A final move that sees a write to the old database fails, and its services start again. After a good one they stay stopped: service state `left`. The old database is never deleted.
+3. New run kind `check`, the last look at the old database. A run of a database that is part of a move is `conflict`.
+4. Kind `move` in `GET /v1/me/requests`; audit actions `database.move` and `database.moved`. MCP `request_database_move`.
+
+## v1.94 add and verify a domain over MCP (2026-12-25, approved spec `docs/spec-mcp-add-verify-domain.md` rev 1, Joe "Only which project gets the name"; Defect Drainer DEF bwyg; additive; no migration, no agent-protocol change; implemented on bot-control-plane `dev` (PR #240); released in v0.2.62)
+
+1. `POST /v1/orgs/{id}/domains` and `POST /v1/orgs/{id}/domains/{domain_id}/verify` are open to delegated (MCP) sessions, with the same owner or admin rule, body and answer. Assigning and deleting stay `forbidden` to them; assigning goes through a setup request (v1.76), which the person approves.
+2. For delegated sessions only: an add is `conflict` while the organization has 20 `pending` domains, and adds and verifies together are limited to 10 a minute per user (`rate_limited`).
+3. Verify's `conflict` for a TXT record that is not there yet carries `{"txt_found":false,"txt_name","txt_value"}`. Code and message are unchanged.
+4. MCP `add_domain`, `verify_domain`.
+
+## v1.95 emails about host problems (2026-12-25, approved spec `docs/spec-host-problem-emails.md` rev 1, Joe "Approve as written"; Defect Drainer DEF onp3; additive; migration 0058; no agent-protocol change; implemented on bot-control-plane `dev` (PR #246); released in v0.2.62)
+
+1. `GET /v1/me` gains `problem_emails`: `{"available","on"}`. `available` says whether this server can send them. `PUT /v1/me/problem-emails` (`{"on"}`) → `200` with the same object: the caller's own switch, on by default, refused to delegated sessions.
+2. A host that is offline, low on memory or nearly out of disk sends one email per problem to each owner and admin of the host's organization whose address is confirmed and whose switch is on. None for a host whose alerts are off, no all-clear, at most one email to a person in 10 minutes, and no second one within 6 hours when the same problem comes back.
+3. **Config:** `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` without `BOT_API_ACCOUNT_SALT` now start the API with these emails on and email sign-in off; all three turn on both. An older API refuses to start with only the first two.

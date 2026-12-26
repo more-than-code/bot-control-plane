@@ -1,26 +1,14 @@
 # Changelog
 
-## Unreleased
-- A host's Check tab says which ports had connections, from where, and which had none in up to 30 days of watching. MCP: `check_host`.
-- That needs the next bot-agent release on the host (agent-protocol v1.37), in either order, and 14 days of watching. Published container ports read "not measured". No caller's address leaves the host. Migration 0053: migrate, then the API.
-- On that tab, organization owners and admins can tick images no container uses and delete them. The confirmation names each one and says which may be gone for good. A previous copy that a deleted entry left behind has Remove. An agent can only link you there.
-- Deleting images is off until the host's root adds `image_cleanup = true` to runner.toml, and needs the next bot-agent release (agent-protocol v1.38). Upgrade the agent before adding the line.
-- An agent can ask to copy named secrets from one of your projects to another: you open one link, confirm with your passkey and approve. The values are never shown or pasted. MCP: `request_env_copy` and `get_env_copy_request`.
-- A copy stays inside one organization, only adds keys, and does not follow later changes of the original. Migration 0054: migrate, then the API.
-- A project's new Databases tab backs up its Postgres 17 or 18 databases on a schedule. Each copy is encrypted on the host before it leaves, and nothing runs between backups. The bell tells you when a backup fails or is late.
-- Backups go to an S3 bucket of your own: an organization owner or admin sets it under Backup storage in the organization's Settings, and saves the recovery key that opens every copy without Deploybot.
-- An agent can start a backup and ask to set one up; you approve it with one link. Keeping copies for less, removing a database and changing the storage ask for your passkey. MCP: `list_databases`, `run_database_backup`, `request_database_setup` and `get_database_request`.
-- Entry names that start with `deploybot-backup-` are reserved for database backups. Migration 0055: migrate, then the API.
-- Once a week Deploybot proves that a database's newest backup can be restored: it loads the backup into a temporary Postgres on the host, compares the row counts and never touches the real database. The bell tells you when that fails, or when no test could run for two weeks, for example because the host is short of memory. MCP: `run_restore_test`.
-- You can restore a backup from the Databases tab, or approve a restore an agent asks for. You tick the services to stop, type the database's name and confirm with your passkey. Deploybot first makes a safety copy, replaces everything or nothing, and starts the services again. The safety copy undoes it. MCP: `list_database_backups` and `request_restore`.
-- Restoring Deploybot's own database stays a job by hand: `docs/database-recovery.md`. Migration 0056: migrate, then the API.
-- When an agent wants a public address on a domain you have not added yet, it gives you one link that opens the Add domain form with the name filled in. Once added, the same link takes you to that domain to verify it. MCP: `set_routes`.
-- You can move a database to another host or a newer Postgres: add the new, empty database, then choose Move on the Databases tab or approve a move an agent asks for. Rehearse it as often as you like while everything keeps running.
-- The final move stops the services you tick, copies the data and checks that nobody wrote to the old database meanwhile. After a good move those services stay stopped until you point them at the new database and deploy them (Start would use the old one); after a failed one they start again. Nothing deletes the old database. MCP: `request_database_move`. Migration 0057: migrate, then the API.
+## v0.2.62 — 2026-12-26
+- A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.
+- An agent can ask to back up, restore or move a database, or to copy named secrets between two projects: you approve with one link and your passkey. MCP: `request_database_setup`, `request_restore`, `request_env_copy`.
 - An agent can add a domain and check its DNS record. You only approve which project may use the name, with one link. MCP: `add_domain` and `verify_domain`.
-- The foot of every console page shows support@deploybot.dev, except pages where you approve something.
-- Deploybot can email you when a host goes offline, or runs low on memory or disk space: one email per problem, to the organization's owners and admins. Turn it off for yourself under Email notifications in the account menu, or for one host by turning its alerts off.
-- These emails need a Resend key and a sender address on the server (`BOT_API_RESEND_API_KEY`, `BOT_API_MAIL_FROM`). Email sign-in stays off unless `BOT_API_ACCOUNT_SALT` is set too. Migration 0058: migrate, then the API.
+- A restore stops the services you tick, makes a safety copy first and replaces everything or nothing. After a final move, services stay stopped until you point them at the new database and deploy them. MCP: `request_database_move`, `run_restore_test`.
+- A host's Check tab says which ports had connections, from where, and which had none in up to 30 days of watching. It needs bot-agent v0.2.26 and 14 days of watching. No caller's address leaves the host. MCP: `check_host`.
+- On that tab, organization owners and admins can delete images no container uses. It is off until the host's root adds `image_cleanup = true` to runner.toml; upgrade to bot-agent v0.2.26 before adding the line.
+- Deploybot can email owners and admins when a host goes offline or runs low on memory or disk. It is off until the server has `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM`. Turn it off for yourself under Email notifications in the account menu.
+- Migrations 0053 to 0058: migrate, then the API. Set `BOT_API_SERVER_HOST` before using restores or moves. Deploybot's own database is restored by hand: `docs/database-recovery.md`. Works with bot-agent v0.2.24 to v0.2.26, in either order.
 
 ## v0.2.61 — 2026-12-25
 - A host's Check tab, for organization owners and admins, lists what no catalog entry made, what Docker holds that no container uses, and what is worth a look. It only reports and never deletes. MCP: `check_host`.
