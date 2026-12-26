@@ -1,6 +1,6 @@
 # Sign-up: tell the owner of an address that has an account, and limit robots
 
-Rev 3, 2026-12-26 (rev 2 adds the limits; rev 3 counts "send again" in the limit per network address). **Approved by Joe on 2026-12-26** (decision card in the project thread, "Approve as written"). Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. No contract version, no migration: `POST /auth/register` and `POST /auth/verify/resend` keep their bodies and their `{}` answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`).
+Rev 3, 2026-12-26 (rev 2 adds the limits; rev 3 counts "send again" in the limit per network address; rev 4 adds the captcha, api-v1 v1.107). **Approved by Joe on 2026-12-26**: rev 3 by decision card ("Approve as written"), the captcha the same day in the project chat ("Ask product to implement it", on the option "Only when sign-ups are busy"). Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. api-v1 v1.107 for the captcha only (additive), no migration. The rest changes no body or answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`; the captcha is `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`).
 
 Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused." On limits, the same day: "A robot cannot use it to burden the server. Or run out of the send the email", "this kind of defense should be baked into product kit", "and opt override by consumer projects".
 
@@ -40,9 +40,10 @@ The email to an address that has an account:
 | D3 | The link | The sign-in page, with no token. The email itself signs nobody in and changes nothing. |
 | D4 | The password line | Only when the account has no password. "Forgot your password?" already sets a first one. |
 | D5 | How often | At most 3 a day to one address, for sign-up and "send again" together. |
-| D6 | Limits against robots | Product Kit's, on by default, and each product can set its own numbers. No captcha. |
+| D6 | Limits against robots | Product Kit's, on by default, and each product can set its own numbers. |
 | D7 | Deploybot's daily total | 60 account emails a day, of which sign-ups may use 40. That leaves 40 of Resend's 100 for host problem emails. On a paid plan the number can go up without a release. |
 | D8 | When the day's sign-ups are used up | The page says "Too many sign-ups right now. Try again later." to everyone, whatever the address. Google and GitHub sign-in still work. |
+| D9 | Captcha | Cloudflare Turnstile, only when sign-ups are busy: after 20 sign-up emails in a day, each further sign-up and "send again" must pass it. Most people never see it. |
 
 ## Email text
 
@@ -89,11 +90,32 @@ The new numbers are proposals to Product Kit; its release settles them.
 
 A limit on one address stays silent, since an answer would say something about that address. The counters stay in memory, as today, because the API is one process, so a restart starts the day again.
 
-What this does not stop: a robot with many network addresses can still use up the day's 40 sign-ups. Email sign-up then waits until the next day (UTC), while resets, host problem emails and the other ways to sign in go on.
+What this does not stop: robots that also pass the captcha can still use up the day's 40 sign-ups. Email sign-up then waits until the next day (UTC), while resets, host problem emails and the other ways to sign in go on.
+
+## Captcha
+
+Product Kit builds it: the check on the server, the refusal, and the box on the sign-up card. It is off until a product sets its two keys; without them only the limits hold.
+
+1. The first 20 sign-up emails of the day need no check. After that, sign-up and "send again" answer that a check is needed. Whether it is asked for depends only on the day's total, never on the address, so it tells a stranger nothing.
+2. The card then shows Turnstile, keeps what was typed, and sends again with its token. The server checks the token with Cloudflare before it does anything else.
+3. If the check can't load or Cloudflare can't be reached, the sign-up is refused, with a sentence that offers the other ways to sign in or trying again the next day.
+
+Deploybot's part: `BOT_API_TURNSTILE_SITE_KEY` and `BOT_API_TURNSTILE_SECRET_KEY` (or `_FILE`), both or neither; `challenges.cloudflare.com` in the console's content security policy; and the Privacy Policy on deploybot.dev naming Turnstile, in a deploybot-site pull request before the keys are set. Turnstile's script loads only when the check is shown. Joe creates the widget in Cloudflare and puts the keys on us1, never through a chat; the steps come with the release.
+
+Contract, api-v1 v1.107, additive:
+
+| Route | Before | After |
+|---|---|---|
+| `GET /auth/methods` | `{"google","github","email"}` | Adds `captcha`: `{"site_key"}`, or `null` when off |
+| `POST /auth/register`, `POST /auth/verify/resend` | `{}`, or `bad_request`, `rate_limited` | Take an optional `captcha` (the token). New refusal `captcha_required` (403) for a missing or bad token on a busy day |
+
+An older console on a newer server shows the refusal as a plain error on a busy day; both ship in one image. The final names follow the kit's release.
+
+The limits and the email do not wait for the captcha: they ship first if its kit release comes later.
 
 ## Alternatives not chosen
 
-- **A captcha.** Joe accepts having none for now. It would slow every person down, and the common ones work badly from mainland China.
+- **A captcha on every sign-up.** The strongest barrier, but every email sign-up would then depend on Cloudflare's check, which can be slow from mainland China. Cloudflare's version for China is Enterprise only, and email sign-in exists mostly for people there.
 
 - **Say on the page that the address uses Google.** The quickest answer for the person, but it tells every stranger too.
 - **Only change the page's sentence.** Clearer, but the person still has to guess whether they have an account.
@@ -114,3 +136,6 @@ Deploy the older API. Nothing is stored.
 7. A new address, and one that was never confirmed, still get the confirm link.
 8. When the day's sign-ups are used up, a new and a taken address get the same refusal, no account is written, and a reset email and a host problem email still go out.
 9. `BOT_API_MAIL_DAILY_CAP` changes the total; without it, 60 holds.
+10. With the keys set, the 20th sign-up of a day needs no check and the 21st is refused with `captcha_required`, the same for a new and a taken address; a valid token passes, a missing, forged or used one does not.
+11. Without the keys nothing asks for a check. With only one of them the server refuses to start.
+12. The page loads nothing from Cloudflare until the check is needed.
