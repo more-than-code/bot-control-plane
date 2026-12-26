@@ -36,7 +36,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `BOT_API_DEVICE_VERIFICATION_URI` | console `/device` URL |
 | `BOT_API_AGENT_WS_URL` | the public `wss://…/agent/v1/ws` shown in `install_command` |
 | `BOT_API_PUBLIC_ORIGIN` | OAuth issuer (trailing slash removed) and the startup log |
-| `BOT_API_MCP_RESOURCE` | MCP audience. When set, startup reads the client secret file before opening the database |
+| `BOT_API_MCP_RESOURCE` | MCP audience, also shown to people as the address to connect to (`mcp_url` in `GET /v1/me`, api-v1 v1.108). When set, startup reads the client secret file before opening the database |
 | `BOT_API_CONSOLE_ORIGIN` | browser origin for `/oauth/authorize` consent redirects and for invite links (`<origin>/invite/<token>`) |
 | `BOT_API_MCP_CLIENT_SECRET_FILE` | mode `0600` file; first line is the plaintext `bot-mcp-server` secret, at least 32 characters |
 | `BOT_SECRETS_KEY_FILE` | optional; mode `0600` regular file, not a symlink, opened with `O_NOFOLLOW`; first line is standard base64 of exactly 32 bytes (AES-256-GCM, `key_version` 1). Unset: secret writes and deploys that need the key return `unavailable`. Set but invalid: the process refuses to start. The key and the file contents are never logged |
