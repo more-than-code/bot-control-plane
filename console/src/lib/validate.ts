@@ -131,22 +131,31 @@ export function consentRedirect(value: unknown): string | null {
 const SERVER_CHARS = /^[A-Za-z0-9._~:/\-[\]]+$/;
 const SERVER_HOSTNAME = /^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])$/;
 
-/**
- * An agent server URL that is safe to put inside single quotes in a shell command and into an AI agent prompt:
- * wss://, or ws:// only for a loopback host; no userinfo, query or fragment; plain ASCII only.
- * Returns the string as given, or null.
- */
-export function acceptedServerUrl(server: string): string | null {
-	if (server.length === 0 || server.length > 2048 || !SERVER_CHARS.test(server)) return null;
+/** A URL of `secure`, or of `loopback` on a loopback host only; no userinfo, query or fragment; plain ASCII. As given, or null. */
+function plainUrl(value: string, secure: string, loopback: string): string | null {
+	if (value.length === 0 || value.length > 2048 || !SERVER_CHARS.test(value)) return null;
 	let url: URL;
 	try {
-		url = new URL(server);
+		url = new URL(value);
 	} catch {
 		return null;
 	}
 	if (url.username || url.password || url.search || url.hash) return null;
 	if (!SERVER_HOSTNAME.test(url.hostname)) return null;
-	if (url.protocol !== 'wss:' && !(url.protocol === 'ws:' && isLoopbackHost(url.hostname))) return null;
-	return server;
+	if (url.protocol !== secure && !(url.protocol === loopback && isLoopbackHost(url.hostname))) return null;
+	return value;
+}
+
+/**
+ * An agent server URL that is safe to put inside single quotes in a shell command and into an AI agent prompt:
+ * wss://, or ws:// only for a loopback host.
+ */
+export function acceptedServerUrl(server: string): string | null {
+	return plainUrl(server, 'wss:', 'ws:');
+}
+
+/** The MCP address (api-v1 v1.108), safe in the command people paste: https://, or http:// only for a loopback host. */
+export function acceptedMcpUrl(address: string): string | null {
+	return plainUrl(address, 'https:', 'http:');
 }
 
