@@ -129,6 +129,11 @@ export function githubWho(me: Me, request: { project_id: string; project_name: s
 	return forProject(me, request, t('who_github', { project: request.project_name }));
 }
 
+/** The protected project an AI agent asks to change for a while (api-v1 v1.103). */
+export function unlockWho(me: Me, request: { project_id: string; project_name: string }): Who {
+	return forProject(me, request, t('who_unlock', { project: request.project_name }));
+}
+
 /** An app or device that will act as the person: `/device` and `/oauth/consent`. */
 export function appWho(me: Me, app: string): Who {
 	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app: visibleName(app) }), role: t('who_yourself'), account: accountName(me.user) };

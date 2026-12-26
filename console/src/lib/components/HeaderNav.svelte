@@ -3,6 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Plus from '@lucide/svelte/icons/plus';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -113,6 +114,11 @@
 	</DropdownMenu.Item>
 {/snippet}
 
+<!-- The mark of a protected project (api-v1 v1.103). -->
+{#snippet lock(item: { protected?: boolean })}
+	{#if item.protected}<ShieldCheck aria-hidden="true" class="text-muted-foreground size-4 shrink-0" /><span class="sr-only"> {t('prot_badge')}</span>{/if}
+{/snippet}
+
 {#snippet projectItems(from: string)}
 	{#each nav.projects as project (project.id)}
 		<DropdownMenu.Item>
@@ -120,6 +126,7 @@
 				<a href={project.href} aria-current={project.current ? 'page' : undefined} {...props}>
 					<Check aria-hidden="true" class={cn('size-4', project.current ? '' : 'invisible')} />
 					<span class="min-w-0 truncate">{project.name}</span>
+					{@render lock(project)}
 					{#if project.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 				</a>
 			{/snippet}
@@ -134,10 +141,11 @@
 {/snippet}
 
 <!-- One row of the phone sheet: a project or an organization, with a check on the current one. -->
-{#snippet place(item: { name: string; href: string; current: boolean })}
+{#snippet place(item: { name: string; href: string; current: boolean; protected?: boolean })}
 	<a href={item.href} aria-current={item.current ? 'page' : undefined} class={SHEET_ROW} onclick={() => (sheetOpen = false)}>
 		<Check aria-hidden="true" class={cn('size-5 shrink-0', item.current ? 'text-primary' : 'invisible')} />
 		<span class={cn('min-w-0 break-words', item.current && 'font-medium')}>{item.name}</span>
+		{@render lock(item)}
 		{#if item.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 	</a>
 {/snippet}
