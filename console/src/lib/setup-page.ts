@@ -3,6 +3,7 @@ import { ApiError, apiFetch, loadFailure } from '$lib/request-api';
 import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
+import { loadSetupAfter, type SetupAfter } from '$lib/setup-after';
 import { isSetupRequestId, isStepId, parseSetupRequest, SETUP_STEPS, SETUP_TEXT, setupView, type SetupRequest, type SetupView } from '$lib/setup-request';
 
 /** In English: a load must not call `t()`, and the page translates it where it shows. */
@@ -21,14 +22,17 @@ function requestPath(id: string): string {
 	return `/v1/setup-requests/${encodeURIComponent(id)}`;
 }
 
-type Loaded = { view: SetupView; request: SetupRequest | null; message: string | null };
+type Loaded = { view: SetupView; request: SetupRequest | null; message: string | null; after?: SetupAfter };
 
 async function loadRequest(event: RequestEvent, id: string): Promise<Loaded> {
 	if (!isSetupRequestId(id)) return { view: 'invalid', request: null, message: null };
 	try {
 		const request = parseSetupRequest(await apiFetch(event, `${requestPath(id)}/page`));
 		if (!request) return { view: 'error', request: null, message: UNEXPECTED };
-		return { view: setupView(request.state), request, message: null };
+		const view = setupView(request.state);
+		// After Approve the story still says what became possible, so it needs the host's facts too.
+		if (view !== 'form' && view !== 'approved') return { view, request, message: null };
+		return { view, request, message: null, after: await loadSetupAfter(event, request) };
 	} catch (err) {
 		if (err instanceof ApiError && err.code === 'not_found') return { view: 'missing', request: null, message: null };
 		return { view: 'error', request: null, message: loadFailure(err).message };
