@@ -254,7 +254,7 @@ export default {
 	remove_blocked_error: '服务器出错。',
 	remove_already: '已经移除',
 	remove_done: '已移除',
-	remove_skipped: '已保留：未勾选',
+	remove_skipped: '已保留',
 	remove_refused: '未移除。{reason}',
 	remove_removed_other: '完成。已移除 {count} 台主机。',
 	remove_none: '没有移除任何主机。',

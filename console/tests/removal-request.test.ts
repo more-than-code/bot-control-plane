@@ -147,7 +147,7 @@ describe('the removal page', () => {
 		];
 		const show = (over: object) => html({ view: 'approved', request: parseRemovalRequest(page({ state: 'approved', ...over })) }, { approved: true });
 		const body = show({ items });
-		assert.match(text(body), /Done\. 1 host was removed\. a Removed b Kept: it was not ticked c Not removed\. Online again\. Remove it on its own page\. d Already removed /);
+		assert.match(text(body), /Done\. 1 host was removed\. a Removed b Kept c Not removed\. Online again\. Remove it on its own page\. d Already removed /);
 		assert.doesNotMatch(body, /<form|approval-who|checkbox/);
 		assert.match(text(show({ items: items.slice(1) })), /No host was removed\./);
 	});

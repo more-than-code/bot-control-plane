@@ -254,7 +254,7 @@ export default {
 	remove_blocked_error: '伺服器發生錯誤。',
 	remove_already: '已經移除',
 	remove_done: '已移除',
-	remove_skipped: '已保留：未勾選',
+	remove_skipped: '已保留',
 	remove_refused: '未移除。{reason}',
 	remove_removed_other: '完成。已移除 {count} 台主機。',
 	remove_none: '沒有移除任何主機。',

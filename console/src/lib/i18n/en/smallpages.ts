@@ -255,7 +255,7 @@ export default {
 	remove_blocked_error: 'Something went wrong on the server.',
 	remove_already: 'Already removed',
 	remove_done: 'Removed',
-	remove_skipped: 'Kept: it was not ticked',
+	remove_skipped: 'Kept',
 	remove_refused: 'Not removed. {reason}',
 	remove_removed_one: 'Done. {count} host was removed.',
 	remove_removed_other: 'Done. {count} hosts were removed.',
