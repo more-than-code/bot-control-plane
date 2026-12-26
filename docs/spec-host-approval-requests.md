@@ -147,7 +147,7 @@ New page `/enroll/[id]`, a stand-alone approve page like `/setup/[id]` and `/rem
 - The Requests page lists pending host approval requests.
 - Text in English, Simplified and Traditional Chinese in the same pull request (`t()`, `console/docs/i18n-terms.md`).
 
-Product Kit parts used, all already adopted and frozen here: `approval` (`ApprovalWho`), `card`, `checkbox`, `select`, `button`, `notice`, and on the server `token`. No new shared component and no kit change is expected, so no Product Kit item is filed. One thing may change that: `docs/spec-approval-effects.md` (PR 278, waiting for Joe) proposes a shared look for every approve page, built in Product Kit (`DEF-20261226-approve-pages-a-shared-visual-language-f-d26j`), and names this page as a user of it. If it is approved before this page is built, the page uses those pieces as that spec says.
+Product Kit parts used, all already adopted and frozen here: `approval` (`ApprovalWho`), `card`, `checkbox`, `select`, `button`, `notice`, and on the server `token`. No new shared component and no kit change is expected, so no Product Kit item is filed. One thing changes that: `docs/spec-approval-effects.md` (PR 278, approved by Joe on 2026-12-26 and in `dev`) gives every approve page a shared look, built in Product Kit (`DEF-20261226-approve-pages-a-shared-visual-language-f-d26j`), and names this page as a user of it. The page uses those pieces as that spec says, once the kit release that carries them is adopted.
 
 ## MCP
 
