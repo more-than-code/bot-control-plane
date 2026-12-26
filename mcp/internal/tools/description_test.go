@@ -111,7 +111,7 @@ func TestOrgToolDescriptions(t *testing.T) {
 	desc := listToolDescriptions(t)
 	for name, phrases := range map[string][]string{
 		"list_orgs":     {"organizations", "Read-only", "in the console"},
-		"list_projects": {"organization", "org_id", "via"},
+		"list_projects": {"organization", "org_id", "via", "protected", "request_unlock"},
 		"list_hosts":    {"exactly one of project_id or org_id", "access_level", "owners and admins only", "removed (archived) hosts are not listed", "request_removal"},
 	} {
 		d, ok := desc[name]

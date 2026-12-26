@@ -3,7 +3,7 @@
 ## Unreleased
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
 - A project can be marked Protected: from then on nobody changes it, its hosts or who is in its organization without a passkey. An owner turns it on in its Settings.
-- An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes.
+- An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes. MCP: `request_unlock`.
 - Adding or removing a passkey now asks for a passkey you already have, each time, and so does changing a sign-in method. You get an email about it.
 - If you can change a protected project and lost every passkey, replacing them takes 7 days instead of one. The owner's way around on the server's host: `api/README.md`, "Protected projects".
 - Migration 0063: migrate, then the API. An older API does not know the protection, so rolling back removes it.
