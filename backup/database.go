@@ -125,9 +125,10 @@ func dbFailure(err error) error {
 // snapshot is an open transaction whose snapshot pg_dump shares: a backup's
 // is read-only, a restore's holds the locks.
 type snapshot struct {
-	conn *pgx.Conn
-	tx   pgx.Tx
-	id   string
+	conn   *pgx.Conn
+	tx     pgx.Tx
+	id     string
+	dumper string // a restore's: the application name of its own pg_dump
 }
 
 // With row_security off, a policy that would hide rows is an error, not a
