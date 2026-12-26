@@ -77,7 +77,7 @@ func TestAutoActionThrottle(t *testing.T) {
 		srv.Close()
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
-	user, err := testuser.Google(ctx, mem, store.GoogleSignIn{Subject: "sub", Email: "a@b.c", Name: "A", At: clock.now()})
+	user, err := testuser.Google(ctx, mem, testuser.Person{Subject: "sub", Email: "a@b.c", Name: "A", At: clock.now()})
 	if err != nil {
 		t.Fatal(err)
 	}

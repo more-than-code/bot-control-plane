@@ -79,7 +79,7 @@ func scanUser(row pgx.Row) (store.User, error) {
 
 func (d *DB) ListIdentities(ctx context.Context, userID uuid.UUID) ([]store.Identity, error) {
 	rows, err := d.pool.Query(ctx, `
-SELECT id::text, user_id::text, provider, provider_subject, email, email_verified, created_at, last_login_at
+SELECT id::text, user_id::text, provider, provider_subject, COALESCE(label, email), email, email_verified, created_at, last_login_at
 FROM app.user_identities
 WHERE user_id = $1::uuid
 ORDER BY created_at ASC, id ASC
@@ -92,7 +92,7 @@ ORDER BY created_at ASC, id ASC
 	for rows.Next() {
 		var ident store.Identity
 		var id, uid string
-		if err := rows.Scan(&id, &uid, &ident.Provider, &ident.ProviderSubject, &ident.Email, &ident.EmailVerified, &ident.CreatedAt, &ident.LastLoginAt); err != nil {
+		if err := rows.Scan(&id, &uid, &ident.Provider, &ident.ProviderSubject, &ident.Label, &ident.Email, &ident.EmailVerified, &ident.CreatedAt, &ident.LastLoginAt); err != nil {
 			return nil, mapErr(err)
 		}
 		if ident.ID, err = parseID(id); err != nil {
