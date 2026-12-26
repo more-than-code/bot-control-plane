@@ -1,8 +1,9 @@
 import { redirect } from '@sveltejs/kit';
 import { withCsrf } from '@more-than-code/product-kit-web';
 import { ApiError, readEnvelope } from './api-envelope';
+import { stepUp } from './passkey-gate';
 import { signinLocation } from './safe-next';
-import { parseListPayload } from './shape';
+import { isRecord, parseListPayload } from './shape';
 
 export { ApiError } from './api-envelope';
 
@@ -42,10 +43,32 @@ function checkedPath(path: string): string | null {
 }
 
 /**
- * One API call. Resolves to the envelope's payload; throws ApiError, with status 401 when the session is gone (the
- * caller sends the browser to sign-in). `fetchFn` is a load's `fetch`, or the global one in an action.
+ * False for a call that asks for the passkey itself: a step on the account, a step that sends its own prompt's answer,
+ * and the Show value dialog.
+ */
+function asksForPasskey(path: string, body: unknown): boolean {
+	return !path.startsWith('/v1/me/') && !path.endsWith('/reveal') && !(isRecord(body) && 'credential' in body);
+}
+
+/**
+ * One API call (`sendCall`). When the API wants the passkey check first (`step_up_required`: any change to a protected
+ * project, its hosts or its organization), the person is asked here, in one place for every page, and the call is made
+ * once more. The API refused it before changing anything. Without a check the refusal is thrown.
  */
 export async function apiCall(fetchFn: Fetch, path: string, init: CallInit = {}): Promise<unknown> {
+	try {
+		return await sendCall(fetchFn, path, init);
+	} catch (err) {
+		if (!(err instanceof ApiError) || err.code !== 'step_up_required' || !asksForPasskey(path, init.body) || !(await stepUp())) throw err;
+		return sendCall(fetchFn, path, init);
+	}
+}
+
+/**
+ * Sends one call. Resolves to the envelope's payload, or null for a 204; throws ApiError, with status 401 when the session is gone (the
+ * caller sends the browser to sign-in). `fetchFn` is a load's `fetch`, or the global one in an action.
+ */
+async function sendCall(fetchFn: Fetch, path: string, init: CallInit): Promise<unknown> {
 	const target = checkedPath(path);
 	if (!target) throw new ApiError(400, 'bad_request', 'The API request was rejected.');
 	const method = init.method ?? 'GET';
@@ -78,6 +101,8 @@ export async function apiCall(fetchFn: Fetch, path: string, init: CallInit = {})
 		throw new ApiError(502, 'error', 'The API returned an unexpected response.');
 	}
 	if (response.status === 401) throw new ApiError(401, 'unauthorized', 'Sign in required.');
+	// Done, with nothing to say: the answer has no body.
+	if (response.status === 204) return null;
 	const envelope = readEnvelope(text, response.status);
 	if (envelope.code === 'unauthorized') throw new ApiError(401, 'unauthorized', 'Sign in required.');
 	if (response.status >= 200 && response.status < 300 && envelope.code === 'ok') return envelope.payload;

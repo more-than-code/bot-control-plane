@@ -2,7 +2,7 @@
  * The bell's list from `GET /v1/me/notifications` (api-v1 v1.37 items 1 and 2), checked item by item. The browser
  * reads it ($lib/notifications-bell); an item that does not fit the contract is left out.
  */
-import type { Notification, NotificationList } from './api-types';
+import type { Notification, NotificationList, ProtectionNoticeKind } from './api-types';
 import { isRecord } from './shape';
 
 /**
@@ -14,6 +14,15 @@ const MAX_KEY = 200;
 const CONTROL = /[\u0000-\u001F\u007F]/;
 /** A console path: one leading slash, no backslash, no whitespace. */
 const CONSOLE_PATH = /^\/(?!\/)[^\s\\]*$/;
+
+const PROTECTION_KINDS = new Set<unknown>([
+	'project_protected',
+	'project_unprotected',
+	'project_unprotected_host',
+	'project_unlocked',
+	'member_passkey_added',
+	'member_passkey_removal'
+] satisfies ProtectionNoticeKind[]);
 
 function line(value: unknown, max: number): string | null {
 	if (typeof value !== 'string' || value.length > max || CONTROL.test(value)) return null;
@@ -46,6 +55,22 @@ export function parseNotification(value: unknown): Notification | null {
 		const provider = line(value.provider, 40) || undefined;
 		const label = line(value.label, 320) || undefined;
 		return { key, kind: value.kind, title, detail, href, at, read: value.read, provider, label };
+	}
+	if (PROTECTION_KINDS.has(value.kind)) {
+		// api-v1 v1.103: the console words the row from these; without them it shows the API's English.
+		const until = line(value.until, 64);
+		return {
+			key,
+			kind: value.kind as ProtectionNoticeKind,
+			title,
+			detail,
+			href,
+			at,
+			read: value.read,
+			project: line(value.project, 200) || undefined,
+			person: line(value.person, 320) || undefined,
+			until: until && !Number.isNaN(Date.parse(until)) ? until : undefined
+		};
 	}
 	if (value.kind !== 'problem') return null;
 	// api-v1 v1.41: a problem carries its level and state; a resolved one is never unread.

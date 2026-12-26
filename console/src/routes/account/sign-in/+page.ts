@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { loadSignInMethods, readMethods, refusalOf } from '$lib/account';
 import { failureMessage, redirectIfSignedOut } from '$lib/api';
+import { loadPasskeys } from '$lib/passkey';
 import { signinLocation } from '$lib/safe-next';
 import type { PageLoad } from './$types';
 
@@ -12,10 +13,10 @@ export const load: PageLoad = async ({ fetch, parent, url, depends }) => {
 	if (!user) redirect(303, signinLocation(url));
 	const refusal = refusalOf(url);
 	try {
-		const [methods, offered] = await Promise.all([loadSignInMethods(fetch), readMethods(fetch)]);
-		return { methods, offered, refusal, message: null };
+		const [methods, offered, { passkeys }] = await Promise.all([loadSignInMethods(fetch), readMethods(fetch), loadPasskeys(fetch)]);
+		return { methods, offered, passkey: passkeys.length > 0, refusal, message: null };
 	} catch (err) {
 		redirectIfSignedOut(err, url);
-		return { methods: null, offered: null, refusal, message: failureMessage(err) };
+		return { methods: null, offered: null, passkey: false, refusal, message: failureMessage(err) };
 	}
 };

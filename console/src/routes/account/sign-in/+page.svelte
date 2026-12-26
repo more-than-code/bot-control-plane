@@ -6,6 +6,8 @@
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
 	import { addSignInMethod, removeSignInMethod, sessionEnded, type Provider } from '$lib/account';
 	import { t } from '$lib/i18n';
+	import { preparePrompt } from '$lib/passkey';
+	import { confirmStep } from '$lib/passkey-gate';
 	import { signinLocation } from '$lib/safe-next';
 	import { switchAccount } from '$lib/switch-account';
 
@@ -13,6 +15,25 @@
 
 	const PROVIDERS: Provider[] = ['github', 'google'];
 	const reload = () => invalidate('app:sign-in-methods');
+
+	/** Counts the questions the person closed: the card has no text for that, so it starts afresh instead. */
+	let closed = $state(0);
+
+	const label = (provider: string) => (provider === 'github' ? 'GitHub' : provider === 'google' ? 'Google' : provider);
+
+	/** Someone with a passkey answers it for each change (api-v1 v1.103); the card then needs no password. */
+	async function answer(provider: string, remove: boolean) {
+		if (!data.passkey) return undefined;
+		const credential = await confirmStep({
+			title: t(remove ? 'signm_remove_title' : 'signm_add_title', { method: label(provider) }),
+			message: t('pkgate_message_once'),
+			confirmLabel: t('passkey_confirm'),
+			prepare: () => preparePrompt(remove ? 'remove_sign_in_method' : 'add_sign_in_method', provider)
+		});
+		if (credential) return credential;
+		closed += 1;
+		throw new Error('closed');
+	}
 
 	/** Runs a call of the card, which words a refusal. A session that ended meanwhile goes to sign-in and back. */
 	async function call<T>(run: () => Promise<T>): Promise<T> {
@@ -24,8 +45,14 @@
 		}
 	}
 
+	async function add(provider: string, password: string) {
+		const credential = await answer(provider, false);
+		location.assign(await call(() => addSignInMethod(provider, password, credential)));
+	}
+
 	async function remove(provider: string, password: string) {
-		await call(() => removeSignInMethod(provider, password));
+		const credential = await answer(provider, true);
+		await call(() => removeSignInMethod(provider, password, credential));
 		await reload();
 	}
 </script>
@@ -36,17 +63,19 @@
 
 <PageHeader title={t('shell_sign_in_methods')} />
 {#if data.methods}
-	<SignInMethodsCard
-		class="max-w-prose"
-		methods={data.methods}
-		providers={PROVIDERS.filter((provider) => data.offered?.[provider])}
-		email={data.user?.email}
-		passwordHref={data.offered?.email ? '/forgot' : undefined}
-		refusal={data.refusal}
-		onadd={async (provider, password) => location.assign(await call(() => addSignInMethod(provider, password)))}
-		onremove={remove}
-		onsigninagain={async () => location.assign(await switchAccount(fetch, page.url))}
-	/>
+	{#key closed}
+		<SignInMethodsCard
+			class="max-w-prose"
+			methods={data.passkey ? { ...data.methods, fresh: true } : data.methods}
+			providers={PROVIDERS.filter((provider) => data.offered?.[provider])}
+			email={data.user?.email}
+			passwordHref={data.offered?.email ? '/forgot' : undefined}
+			refusal={data.refusal}
+			onadd={add}
+			onremove={remove}
+			onsigninagain={async () => location.assign(await switchAccount(fetch, page.url))}
+		/>
+	{/key}
 {:else}
 	<ErrorState message={data.message ?? ''} onretry={reload} />
 {/if}

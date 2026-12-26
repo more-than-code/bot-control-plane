@@ -13,6 +13,7 @@ import hostpage from './zh-TW/hostpage';
 import hosts from './zh-TW/hosts';
 import orgpage from './zh-TW/orgpage';
 import project from './zh-TW/project';
+import protection from './zh-TW/protection';
 import readiness from './zh-TW/readiness';
 import rules from './zh-TW/rules';
 import smallpages from './zh-TW/smallpages';
@@ -20,4 +21,4 @@ import shell from './zh-TW/shell';
 import toasts from './zh-TW/toasts';
 
 /** The Traditional Chinese texts, in the words used in Taiwan; the words are in docs/i18n-terms.md. */
-export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };

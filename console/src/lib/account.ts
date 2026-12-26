@@ -5,6 +5,7 @@ import type { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-
 import type { ComponentProps } from 'svelte';
 import { ApiError, apiCall, CSRF_HEADER } from './api';
 import { i18n } from './i18n';
+import type { CredentialJson } from './passkey';
 import { safeNext } from './safe-next';
 import { isRecord } from './shape';
 import { isHttpsUrl } from './validate';
@@ -96,19 +97,19 @@ export async function loadSignInMethods(fetchFn: typeof fetch): Promise<AccountM
 }
 
 const methodPath = (provider: string) => `${SIGN_IN_METHODS_PATH}/${encodeURIComponent(provider)}`;
-/** Without a password the API takes a sign-in of the last ten minutes as the proof. */
-const proof = (password: string) => (password ? { password } : {});
+/** With a passkey the API takes only the answer to its prompt; else a password, or a sign-in of the last ten minutes. */
+const proof = (password: string, credential?: CredentialJson) => (credential ? { credential } : password ? { password } : {});
 
 /** Starts adding a provider to the account; answers the address to go on to. */
-export async function addSignInMethod(provider: string, password: string): Promise<string> {
-	const answer = await post<unknown>(methodPath(provider), proof(password));
+export async function addSignInMethod(provider: string, password: string, credential?: CredentialJson): Promise<string> {
+	const answer = await post<unknown>(methodPath(provider), proof(password, credential));
 	return httpsLocation(isRecord(answer) ? answer.url : null);
 }
 
 /** Removes a provider from the account. Every other session ends. */
-export async function removeSignInMethod(provider: string, password: string): Promise<void> {
+export async function removeSignInMethod(provider: string, password: string, credential?: CredentialJson): Promise<void> {
 	const send = csrfFetch(CSRF_HEADER);
-	await postAccount(methodPath(provider), proof(password), (url, init) => send(url, { ...init, method: 'DELETE' }));
+	await postAccount(methodPath(provider), proof(password, credential), (url, init) => send(url, { ...init, method: 'DELETE' }));
 }
 
 /** On the Sign-in methods page a 401 other than a wrong password is an ended session. */

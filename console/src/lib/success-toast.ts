@@ -87,3 +87,13 @@ export function toastAgentUpgraded(host: string, text: string): void {
 export function toastContainerRemoved(entry: string, host: string): void {
 	toast.success(t('toast_container_removed', { entry, host }));
 }
+
+/** After Protection is turned on or off in a project's settings (api-v1 v1.103). */
+export function toastProtection(on: boolean): void {
+	toast.success(t(on ? 'prot_turned_on' : 'prot_turned_off'));
+}
+
+/** After Lock now on a project's page. */
+export function toastLocked(): void {
+	toast.success(t('prot_locked'));
+}
