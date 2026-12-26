@@ -93,6 +93,13 @@ func TestProposeSetupArgs(t *testing.T) {
 		"domain without name":  {"org_id": srOrg, "project_name": "X", "domain_id": srDom},
 		"too many images":      {"org_id": srOrg, "project_name": "X", "host_id": srHost, "images": []string{"a/a", "a/b", "a/c", "a/d", "a/e", "a/f", "a/g", "a/h", "a/i"}},
 		"reason with newlines": {"org_id": srOrg, "project_name": "X", "reason": "a\nb"},
+		"projects and name":    {"org_id": srOrg, "project_name": "X", "projects": []any{map[string]any{"project_name": "Y"}}},
+		"empty projects":       {"org_id": srOrg, "projects": []any{}},
+		"17 projects":          {"org_id": srOrg, "projects": srProjects(17, "")},
+		"entry with both":      {"org_id": srOrg, "projects": []any{map[string]any{"project_name": "Y", "project_id": vrProject}}},
+		"shared pattern":       {"org_id": srOrg, "projects": srProjects(2, ""), "domain_id": srDom, "domain_pattern": "x"},
+		"domain, no patterns":  {"org_id": srOrg, "projects": srProjects(2, ""), "domain_id": srDom},
+		"patterns, no domain":  {"org_id": srOrg, "projects": srProjects(2, "s")},
 		"unknown argument":     {"org_id": srOrg, "project_name": "X", "remove": true},
 	}
 	for name, args := range cases {
@@ -142,5 +149,60 @@ func TestGetSetupRequest(t *testing.T) {
 	}
 	if res, _, _ := callVR(t, cs, "get_setup_request", map[string]any{"request_id": "short"}); !res.IsError {
 		t.Fatal("accepted a bad id")
+	}
+}
+
+// srProjects is n new projects; each has a domain pattern when prefix is set.
+func srProjects(n int, prefix string) []any {
+	out := make([]any, n)
+	for i := range out {
+		letter := string(rune('a' + i))
+		p := map[string]any{"project_name": "Demo " + letter}
+		if prefix != "" {
+			p["domain_pattern"] = prefix + letter
+		}
+		out[i] = p
+	}
+	return out
+}
+
+// Several projects in one link (api-v1 v1.100).
+func TestProposeSetupSeveral(t *testing.T) {
+	const steps = `[{"id":"create_project:demo-a","step":"create_project","project":"demo-a","state":"proposed","error_code":null,"message":null,"detail":{"slug":"demo-a"}},` +
+		`{"id":"host_policy","step":"host_policy","project":null,"state":"proposed","error_code":null,"message":null,"detail":{"project":null,"projects":["demo-a","web"],"images":[],"edge":true}}]`
+	cs, seen := vrSession(t, nil, func(r *http.Request) (int, string) {
+		if r.Method == http.MethodPost {
+			return http.StatusCreated, `{"code":"ok","msg":"ok","payload":{"request_id":"` + srID + `","url":"` + srURL + `","expires_at":"2026-12-14T23:00:00Z","steps":` + steps + `}}`
+		}
+		return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"state":"pending","org_id":"` + srOrg + `","project_id":null,"project_name":"","projects":[{"key":"demo-a","project_id":null,"name":"Demo a","slug":"demo-a"},{"key":"web","project_id":"` + vrProject + `","name":"Web","slug":"web"}],"host_id":"` + srHost + `","reason":"","created_at":"2026-12-13T23:00:00Z","expires_at":"2026-12-14T23:00:00Z","done_at":null,"steps":` + steps + `}}`
+	})
+	res, text, out := callVR(t, cs, "propose_setup", map[string]any{
+		"org_id": srOrg, "host_id": srHost, "access": "deploy", "allow_project": true, "edge": true, "domain_id": srDom,
+		"projects": []any{map[string]any{"project_name": "Demo a", "domain_pattern": "a"}, map[string]any{"project_id": vrProject}},
+	})
+	if res.IsError {
+		t.Fatalf("error %s", text)
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(seen()[0].Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"access":"deploy","domain":{"domain_id":"` + srDom + `"},"host_id":"` + srHost + `","policy":{"edge":true,"images":[],"project":true},"projects":[{"domain":{"pattern":"a"},"name":"Demo a"},{"id":"` + vrProject + `"}]}`
+	if got, _ := json.Marshal(body); string(got) != want {
+		t.Fatalf("body %s", got)
+	}
+	if !strings.Contains(text, "create_project:demo-a proposed, host_policy proposed") {
+		t.Fatalf("text %s", text)
+	}
+	raw, _ := json.Marshal(out["steps"])
+	if !strings.Contains(string(raw), `"id":"create_project:demo-a"`) || !strings.Contains(string(raw), `"projects":["demo-a","web"]`) {
+		t.Fatalf("steps %s", raw)
+	}
+	res, text, out = callVR(t, cs, "get_setup_request", map[string]any{"request_id": srID})
+	if res.IsError {
+		t.Fatalf("error %s", text)
+	}
+	if raw, _ := json.Marshal(out["projects"]); string(raw) != `[{"key":"demo-a","name":"Demo a","project_id":null,"slug":"demo-a"},{"key":"web","name":"Web","project_id":"`+vrProject+`","slug":"web"}]` {
+		t.Fatalf("projects %s", raw)
 	}
 }

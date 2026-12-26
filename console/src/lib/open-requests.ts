@@ -55,7 +55,8 @@ function parseItem(value: unknown): OpenRequest | null {
 	// Only a setup request may have no project yet.
 	const noProject = record.project_id == null && type === 'setup';
 	const project_id = noProject ? null : boundedText(record, 'project_id', 36);
-	const project_name = boundedText(record, 'project_name', 200);
+	// A setup request for several projects (api-v1 v1.100) lists up to 16 names here.
+	const project_name = boundedText(record, 'project_name', type === 'setup' ? 1400 : 200);
 	const subject = boundedText(record, 'subject', 200);
 	const expires_at = boundedText(record, 'expires_at', 64);
 	const created_at = boundedText(record, 'created_at', 64);

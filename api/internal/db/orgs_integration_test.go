@@ -524,6 +524,8 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	dropEnrollSchema(t, ctx, conn)
 	// 0046 (app.setup_requests) references app.orgs, app.projects and app.hosts.
 	dropSetupSchema(t, ctx, conn)
+	// 0062 (app.removal_requests) references app.orgs.
+	dropRemovalSchema(t, ctx, conn)
 	// 0052 (app.org_handles) references app.orgs.
 	dropOrgHandlesSchema(t, ctx, conn)
 	// Other tests on the shared test database leave hosts in orgs that

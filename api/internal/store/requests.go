@@ -87,10 +87,12 @@ const (
 // the request id; the id itself is not stored. Subject is "set.KEY" for a
 // value request, the file name for a file request, "ghcr.io" for a
 // connect request, the host name ("" when none) for a setup request,
-// "<source project name>.<source set>" for a copy request and the database
-// name for a database request.
+// "<source project name>.<source set>" for a copy request, the database
+// name for a database request and the host names, joined with ", ", for a
+// removal request.
 // ProjectID is uuid.Nil for a setup request whose project is not created
-// yet; ProjectName is then the name it will get.
+// yet; ProjectName is then the name it will get. A removal request has no
+// project: ProjectID is uuid.Nil and ProjectName the organization's name.
 type OpenRequest struct {
 	Type        string
 	Hash        []byte

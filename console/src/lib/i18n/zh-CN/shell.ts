@@ -45,6 +45,7 @@ export default {
 	shell_new_org: '新建组织',
 	shell_new_org_help: '你将成为它的所有者。可以在它的页面上添加项目、成员和主机。',
 	shell_org_failed: '无法创建组织。',
+	shell_org_filled: '这些内容由链接填写。请检查两个名称，然后点击“创建”。',
 	shell_enter_org_name: '请输入组织名称（1–80 个字符）。',
 
 	bell_label: '通知',

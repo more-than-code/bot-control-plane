@@ -45,6 +45,7 @@ export default {
 	shell_new_org: '新增組織',
 	shell_new_org_help: '你將成為它的擁有者。可以在它的頁面上加入專案、成員和主機。',
 	shell_org_failed: '無法建立組織。',
+	shell_org_filled: '這些內容由連結填寫。請檢查兩個名稱，然後按「建立」。',
 	shell_enter_org_name: '請輸入組織名稱（1–80 個字元）。',
 
 	bell_label: '通知',

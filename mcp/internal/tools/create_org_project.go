@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -48,7 +49,7 @@ func registerCreateOrgProject(server *mcp.Server, api *apiclient.Client) {
 		Description: "Create an empty organization owned by the signed-in person. Ask the person for its name, and for its unique name (handle) if they want one now. " +
 			"Returns the organization (id, name, handle), console_url, its page, and already, true when they already own one with that handle, or with that name when no handle is given: nothing new is made then, so calling again is safe. " +
 			"An organization owns hosts and contains projects. Next: create_project. " +
-			"Only the person renames or deletes it and adds hosts and members, in the console. At most 5 new organizations a day through MCP. Does not contact any host.",
+			"Only the person renames or deletes it and adds hosts and members, in the console. At most 5 new organizations a day through MCP; over that the answer has a link to the filled-in form for the person. Does not contact any host.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(createOrgSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -78,7 +79,7 @@ func registerCreateOrgProject(server *mcp.Server, api *apiclient.Client) {
 		Description: "Create an empty project in an organization. Needs owner or admin of the organization. " +
 			"Returns the project (id, name, slug, org_id) and already, true when the organization already has a project with that slug: that one is returned and nothing new is made, so calling again is safe. " +
 			"A new project has no host, secret or catalog entry. Next: propose_setup with its id as project_id, for the person to approve host access, the host's allowlist and a domain. " +
-			"Only the person renames or deletes it and adds members, in the console. At most 30 new projects an hour through MCP. Does not contact any host.",
+			"Only the person renames or deletes it and adds members, in the console. At most 30 new projects an hour through MCP; over that use propose_setup with project_name. Does not contact any host.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(createProjectSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -108,6 +109,12 @@ func createName(raw string) (string, error) {
 		return "", errors.New("name must be 1 to 80 characters with no control characters")
 	}
 	return name, nil
+}
+
+// createLimited is the refusal of a create over the agent limit, with the
+// way for the person to do it now. It is not clipped: a link must be whole.
+func createLimited(rest string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "rate_limited: Deploybot does not take " + rest}}}
 }
 
 type createdOrg struct {
@@ -143,8 +150,12 @@ func createOrg(ctx context.Context, api *apiclient.Client, name, uniqueName stri
 	if uniqueName != "" {
 		body["handle"] = uniqueName
 	}
-	payload, fail = post(ctx, api, "/v1/orgs", body)
+	_, payload, fail, apiErr := callStatusErr(ctx, api, http.MethodPost, "/v1/orgs", nil, body)
 	if fail != nil {
+		if link := newOrgURL(api, name, uniqueName); link != "" && apiErr != nil && apiErr.Code == "rate_limited" {
+			return createLimited("more organizations through an agent now. Give the person this link: it opens the New organization form filled in, and they tap Create. " +
+				"Then call create_org again with the same arguments to get its id. Open: " + link)
+		}
 		return fail
 	}
 	var o createdOrg
@@ -201,8 +212,11 @@ func createProject(ctx context.Context, api *apiclient.Client, orgID, name strin
 			return presentCreatedProject(p, orgID, true)
 		}
 	}
-	payload, fail = post(ctx, api, path, map[string]string{"name": name})
+	_, payload, fail, apiErr := callStatusErr(ctx, api, http.MethodPost, path, nil, map[string]string{"name": name})
 	if fail != nil {
+		if apiErr != nil && apiErr.Code == "rate_limited" {
+			return createLimited("more projects through an agent now. Call propose_setup with project_name, or projects for several: the person creates them with one Approve.")
+		}
 		return fail
 	}
 	var p createdProject

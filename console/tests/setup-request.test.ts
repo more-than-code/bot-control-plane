@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { isSetupRequestId, parseSetupRequest, setupView, stepResult, stepSentence, tickedAtLoad, needsRoot, wideWarning } from '../src/lib/setup-request.ts';
+import { groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, rowSentence, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
@@ -59,6 +59,25 @@ function page(overrides: Record<string, unknown> = {}): Record<string, unknown> 
 	};
 }
 
+/** A request for n new projects, api-v1 v1.100. */
+function severalPage(n: number): Record<string, unknown> {
+	const projects = Array.from({ length: n }, (_, i) => ({ project_id: null, name: `Demo S${i + 1}`, slug: `demo-s${i + 1}` }));
+	const row = (step: string, slug: string, detail: object, now: object) => ({ id: `${step}:${slug}`, step, project: slug, state: 'proposed', error_code: null, message: null, detail, now: { can_run: true, ...now } });
+	const slugs = projects.map((project) => project.slug);
+	const images = ['ghcr.io/acme/*'];
+	return page({
+		project_name: '',
+		project_slug: '',
+		projects,
+		steps: [
+			...slugs.map((slug) => row('create_project', slug, { slug }, {})),
+			...slugs.map((slug) => row('host_access', slug, { level: 'deploy' }, { current_level: null })),
+			...slugs.map((slug, i) => row('domain', slug, { domain_id: DOMAIN, pattern: `s${i + 1}` }, { domain: 'demo.example.com', name: `s${i + 1}.demo.example.com`, rows: [] })),
+			{ id: 'host_policy', step: 'host_policy', project: null, state: 'proposed', error_code: null, message: null, detail: { project: null, projects: slugs, images, edge: true }, now: { can_run: true, managed: true, adds: { images, projects: slugs, edge: true }, wide: images } }
+		]
+	});
+}
+
 function setupEvent(input: { id?: string; user?: boolean; form?: Record<string, string | readonly string[]> } = {}) {
 	const id = input.id ?? ID;
 	return fakeEvent({
@@ -99,7 +118,7 @@ describe('setup request page', () => {
 		const parsed = parseSetupRequest(page());
 		assert.ok(parsed);
 		assert.equal(parsed.steps.length, 4);
-		assert.equal(parsed.project_id, null);
+		assert.deepEqual(parsed.projects, [{ key: 'tutored-ops', project_id: null, name: 'Tutored Ops', slug: 'tutored-ops' }]);
 		assert.equal(parsed.host?.name, 'bot-ops-vm');
 		assert.equal(parseSetupRequest(page({ state: 'done' })), null);
 		assert.equal(parseSetupRequest(page({ project_id: 'nope' })), null);
@@ -233,6 +252,100 @@ describe('setup request page', () => {
 		assert.equal(data(await load(setupEvent({ id: 'bad/id' }).event as never)).view, 'invalid');
 	});
 
+	test('several projects show in groups, and approve posts step ids', async () => {
+		const several = severalPage(12);
+		const parsed = data(parseSetupRequest(several));
+		assert.equal(parsed.steps.length, 37);
+		assert.equal(setupTitle(parsed), 'Set up 12 projects on bot-ops-vm');
+		assert.deepEqual(
+			stepGroups(parsed.steps).map((group) => groupSentence(group, parsed)),
+			['Create projects in Acme (12)', 'Give Deploy access to bot-ops-vm (12)', 'Assign names on demo.example.com (12)', 'Allow all of this on bot-ops-vm, in one change']
+		);
+		installFetch(() => envelope(several));
+		const loaded = data(await load(setupEvent().event as never));
+		const html = htmlOf(loaded);
+		// Every project, name and policy line is in the page, and nothing is folded away.
+		for (let n = 1; n <= 12; n++) {
+			const slug = `demo-s${n}`;
+			assert.ok(html.includes(`Demo S${n} (${slug})`), slug);
+			assert.ok(html.includes(`s${n}.demo.example.com for Demo S${n} (${slug})`), slug);
+			assert.ok(html.includes(`project ${slug}<`), slug);
+		}
+		assert.equal(html.includes('<details'), false);
+		assert.match(html, /has a wildcard/);
+		assert.match(html, /edge = true/);
+		assert.match(html, /Everyone in these 12 projects, on bot-ops-vm\./);
+		const approve = approveForm(html);
+		assert.equal(approve.match(/name="step"/g)?.length, 37);
+		assert.ok(approve.includes('value="host_access:demo-s12"'));
+		assert.ok(approve.includes('value="host_policy"'));
+
+		const form = new FormData();
+		for (const v of ['host_policy', 'host_access:demo-s2', 'create_project:demo-s2', 'host_access:../x', 'drop:demo-s2']) form.append('step', v);
+		assert.deepEqual(tickedSteps(form), ['create_project:demo-s2', 'host_access:demo-s2', 'host_policy']);
+	});
+
+	test('leaving a project out takes its steps and its policy line with it', () => {
+		const parsed = data(parseSetupRequest(severalPage(2)));
+		const ticked = Object.fromEntries(parsed.steps.map((step) => [step.id, step.id !== 'create_project:demo-s1']));
+		assert.deepEqual(projectsToBe(parsed, ticked).map((project) => project.slug), ['demo-s2']);
+		assert.deepEqual(parsed.steps.filter((step) => waitsForProject(step, parsed, ticked)).map((step) => step.id), ['host_access:demo-s1', 'domain:demo-s1']);
+		const none = Object.fromEntries(parsed.steps.map((step) => [step.id, step.step !== 'create_project']));
+		assert.equal(waitsForProject(parsed.steps[6], parsed, none), true);
+	});
+
+	test('a page for several projects that does not fit together fails closed', () => {
+		const twice = severalPage(2);
+		(twice.steps as Array<Record<string, unknown>>)[1].id = 'create_project:demo-s1';
+		assert.equal(parseSetupRequest(twice), null);
+		const stranger = severalPage(2);
+		(stranger.steps as Array<Record<string, unknown>>)[0].project = 'other';
+		assert.equal(parseSetupRequest(stranger), null);
+		assert.equal(parseSetupRequest(severalPage(17)), null);
+		const wrongId = severalPage(2);
+		(wrongId.steps as Array<Record<string, unknown>>)[0].id = 'host_access:demo-s1';
+		assert.equal(parseSetupRequest(wrongId), null);
+	});
+
+	test('two projects with the same slug for a moment stay two, by their keys', async () => {
+		// Creating Demo S1 gave it the slug that Demo S2 would get, and then a step failed.
+		const several = severalPage(2);
+		several.projects = [
+			{ key: 'demo-s1', project_id: PROJECT.id, name: 'Demo S1', slug: 'demo-s2' },
+			{ key: 'demo-s2', project_id: null, name: 'Demo S2', slug: 'demo-s2' }
+		];
+		(several.steps as Array<Record<string, unknown>>)[0].state = 'done';
+		(several.steps as Array<Record<string, unknown>>)[1].state = 'failed';
+		const parsed = parseSetupRequest(several);
+		assert.ok(parsed);
+		assert.equal(rowSentence(parsed.steps[2], parsed), 'Demo S1 (demo-s2)');
+		assert.deepEqual(projectsToBe(parsed, {}).map((project) => project.key), ['demo-s1']);
+		assert.equal(waitsForProject(parsed.steps[2], parsed, {}), false);
+		assert.equal(waitsForProject(parsed.steps[3], parsed, {}), true);
+		installFetch(() => envelope(several));
+		assert.ok(approveForm(htmlOf(data(await load(setupEvent().event as never)))));
+		const twice = structuredClone(several);
+		(twice.projects as Array<Record<string, unknown>>)[1].key = 'demo-s1';
+		assert.equal(parseSetupRequest(twice), null);
+	});
+
+	test('results of several projects show per row, with a link to each project', async () => {
+		const several = severalPage(2);
+		several.state = 'approved';
+		several.projects = [
+			{ project_id: PROJECT.id, name: 'Demo S1', slug: 'demo-s1' },
+			{ project_id: null, name: 'Demo S2', slug: 'demo-s2' }
+		];
+		several.steps = (several.steps as Array<Record<string, unknown>>).map((step) => ({ ...step, state: step.project === 'demo-s2' ? 'skipped' : 'done' }));
+		installFetch(() => envelope(several));
+		const html = htmlOf(data(await load(setupEvent().event as never)));
+		assert.ok(html.includes(`href="/projects/${PROJECT.id}"`));
+		assert.ok(html.includes('Open Demo S1<'));
+		assert.equal(html.includes('Open Demo S2<'), false);
+		assert.equal(html.match(/>Skipped</g)?.length, 3);
+		assert.equal(html.includes('type="checkbox"'), false);
+	});
+
 	test('the Requests page lists a setup request, with no project yet', () => {
 		const handle = 'ab'.repeat(32);
 		const parsed = parseOpenRequests({
@@ -246,5 +359,9 @@ describe('setup request page', () => {
 		assert.equal(parsed.length, 2);
 		assert.equal(openRequestHref(parsed[0]), `/setup/h-${handle}`);
 		assert.equal(openRequestTypeLabel('setup'), 'Set up project');
+		// Sixteen long names in one request still list.
+		const names = Array.from({ length: 16 }, () => 'x'.repeat(80)).join(', ');
+		const long = parseOpenRequests({ items: [{ type: 'setup', handle, project_id: null, project_name: names, subject: 'h', expires_at: '2026-12-14T10:00:00Z', created_at: '2026-12-13T10:00:00Z' }] });
+		assert.equal(long?.length, 1);
 	});
 });

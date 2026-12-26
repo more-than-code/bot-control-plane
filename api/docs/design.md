@@ -481,6 +481,15 @@ Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change
 - **Nothing keys on it.** Routes, audit, hosts and projects use the org id, and `deploybot_api` may not update `org_id` or delete a row: a verified organization taking a name is a later step (Product Kit DD ksap). Tests hold both.
 - **Limit.** The kit's 10 names an hour per person, in memory (one API process), over create and change together.
 
+## Removal requests (api-v1 v1.101)
+
+Spec `../../docs/spec-removal-requests.md`, DD lp43. Code: `api/removal_requests.go`, the store's `removal_requests.go` files, table `app.removal_requests` (migration 0062).
+
+- **Nothing new is allowed to a delegated session.** It may create and read a request. The page, approve and decline are for the console session of the person who asked, who must still be an org owner or admin.
+- **One rule for "still there"** (`removalBlocked`), checked at create, on the page and again at approve: online, connected less than `hostSettle` (2 minutes) ago, or a database with backups. The hub's connections live in memory, so after an API start every host reads offline; the two minutes count from the later of `last_seen_at` and `Hub.Started()`. A revoked host cannot connect and skips that part.
+- **Removing** is `RemoveHost`: the statements of revoke and archive in one transaction, under the host's row lock, with the database check inside it. It writes the usual `host.revoke` and `host.archive` audit rows, marked `via: removal_request`.
+- **One answer per request.** Approve ends the request whatever each host's outcome; `removalRuns` refuses a second answer while one runs.
+
 ## Database backups (api-v1 v1.91, tests and restores v1.92, moves v1.93)
 
 Spec `../../docs/spec-database-backup.md`, DD qdd3. Code: `api/databases.go` (settings and routes), `backup_storage.go`, `database_requests.go`, `restore_requests.go` (requests of kind restore), `move_requests.go` (of kind move), `database_moves.go` (what a move does next), `database_runs.go` (the runs), `database_restores.go` (what only tests and restores need), `database_keep.go` (which copies go), `internal/objstore` (signed S3 links, size, delete; public https addresses only, checked at connect), `internal/schedule` (when a rule is next due; knows nothing of backups), and the program in the container, `backup/`.

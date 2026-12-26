@@ -90,6 +90,8 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/enroll-requests/{user_code}/deny",
 	"POST /v1/setup-requests/{request_id}/approve",
 	"POST /v1/setup-requests/{request_id}/decline",
+	"POST /v1/removal-requests/{request_id}/approve",
+	"POST /v1/removal-requests/{request_id}/decline",
 	"POST /v1/copy-requests/{request_id}/approve",
 	"POST /v1/copy-requests/{request_id}/decline",
 	"PUT /v1/orgs/{id}/backup-storage",
@@ -173,7 +175,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	setupID, setupHash, _ := secret.NewToken()
 	if err := w.mem.CreateSetupRequest(ctx, setupHash, store.SetupRequest{
 		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
-		OrgID:       sc.project.OrgID, ProjectName: "Setup", ProjectSlug: "setup",
+		OrgID:       sc.project.OrgID, Projects: []store.SetupProject{{Name: "Setup", Slug: "setup"}},
 		Steps: []store.SetupStep{{Step: store.StepCreateProject, State: store.StepProposed}},
 	}); err != nil {
 		t.Fatal(err)
@@ -185,6 +187,27 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return r.State + "|" + r.Steps[0].State + "|" + projectNames(t, w, owner.ID)
+	}
+	// api-v1 v1.101: a pending removal request the delegated calls must not decide.
+	removalID, removalHash, _ := secret.NewToken()
+	if err := w.mem.CreateRemovalRequest(ctx, removalHash, store.RemovalRequest{
+		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
+		OrgID:       sc.project.OrgID,
+		Items:       []store.RemovalItem{{Kind: store.RemovalHost, ID: sc.host.ID, Name: sc.host.Name, State: store.RemovalProposed}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	removalSnap := func(t *testing.T) string {
+		t.Helper()
+		r, err := w.mem.GetRemovalRequest(ctx, removalHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := w.mem.GetHost(ctx, sc.host.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%s %s %v %v", r.State, r.Items[0].State, h.RevokedAt, h.ArchivedAt)
 	}
 	passkeySnap := func(t *testing.T) string {
 		t.Helper()
@@ -433,6 +456,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/setup-requests/{request_id}/approve", http.MethodPost, "/v1/setup-requests/" + setupID + "/approve",
 			`{"steps":["create_project"]}`, setupSnap},
 		{"POST /v1/setup-requests/{request_id}/decline", http.MethodPost, "/v1/setup-requests/" + setupID + "/decline", "", setupSnap},
+		{"POST /v1/removal-requests/{request_id}/approve", http.MethodPost, "/v1/removal-requests/" + removalID + "/approve",
+			`{"items":["` + host + `"]}`, removalSnap},
+		{"POST /v1/removal-requests/{request_id}/decline", http.MethodPost, "/v1/removal-requests/" + removalID + "/decline", "", removalSnap},
 		{"POST /v1/copy-requests/{request_id}/approve", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/approve",
 			`{"keys":["A"]}`, func(t *testing.T) string { return envSnap(t, w, sc.project.ID, "svc") }},
 		{"POST /v1/copy-requests/{request_id}/decline", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/decline",

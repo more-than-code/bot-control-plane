@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/base64"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -114,6 +115,19 @@ func orgURL(api *apiclient.Client, orgID string) string {
 		return ""
 	}
 	return api.ConsoleURL("/orgs/" + orgID)
+}
+
+// newOrgURL opens the New organization form holding this name and unique
+// name. The person can change both and taps Create; the link creates nothing.
+// The name is base64url: a sign-in on the way decodes the address more than
+// once, which would cut a name with "&", "#" or "%".
+func newOrgURL(api *apiclient.Client, name, uniqueName string) string {
+	q := url.Values{}
+	q.Set("org.new", base64.RawURLEncoding.EncodeToString([]byte(name)))
+	if uniqueName != "" {
+		q.Set("org.handle", uniqueName)
+	}
+	return api.ConsoleURL("/projects?" + q.Encode())
 }
 
 func orgDomainsURL(api *apiclient.Client, orgID string) string {
