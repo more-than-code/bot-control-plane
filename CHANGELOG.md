@@ -11,7 +11,7 @@
 - Sign up with an address that already has an account, and it gets an email saying how it signs in.
 - A robot can no longer use up the server's emails: each kind has its own daily limit. Together they are 100 a day, or what `BOT_API_MAIL_DAILY_CAP` says; set it if your mail plan sends more.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
-- The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order.
+- The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order. GitHub now asks which account to use.
 - Migrations 0063, 0064 and 0066: migrate, then the API. An older API does not know the protection, so rolling back removes it.
 
 ## v0.2.63 — 2026-12-27
