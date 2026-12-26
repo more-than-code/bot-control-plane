@@ -38,7 +38,7 @@
     },
     {
       "name": "mcp-cli",
-      "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/webui/**"],
+      "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/setup/**", "demo/webui/**"],
       "except": ["**/.gitignore"],
       "skip": ["db", "console"]
     },
