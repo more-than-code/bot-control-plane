@@ -27,6 +27,7 @@ export default {
 	shell_projects_in: '{org} 的项目',
 	shell_no_projects: '这里还没有项目。',
 	shell_organizations: '组织',
+	shell_all_orgs: '所有组织',
 	shell_org_settings: '组织设置',
 	shell_org_trigger: '组织：{name}',
 	shell_org_prefix: '组织：',

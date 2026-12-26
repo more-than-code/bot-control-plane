@@ -27,6 +27,7 @@ export default {
 	shell_projects_in: '{org} 的專案',
 	shell_no_projects: '這裡還沒有專案。',
 	shell_organizations: '組織',
+	shell_all_orgs: '所有組織',
 	shell_org_settings: '組織設定',
 	shell_org_trigger: '組織：{name}',
 	shell_org_prefix: '組織：',
