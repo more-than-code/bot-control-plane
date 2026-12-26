@@ -177,8 +177,9 @@ export function setupAfter(
 	const domains = acting.filter((step) => step.step === 'domain');
 
 	const rows: AfterRow[] = [];
-	if (deploys) rows.push({ key: 'run', label: t('appr_after_run'), text: t('appr_after_run_text') });
-	else if (projectsWith('metrics', acting, request).length > 0) rows.push({ key: 'see', label: t('appr_after_see'), text: t('appr_after_see_text') });
+	const many = projects.length > 1;
+	if (deploys) rows.push({ key: 'run', label: t(many ? 'appr_after_run_many' : 'appr_after_run'), text: t(many ? 'appr_after_run_text_many' : 'appr_after_run_text') });
+	else if (projectsWith('metrics', acting, request).length > 0) rows.push({ key: 'see', label: t('appr_after_see'), text: t(many ? 'appr_after_see_text_many' : 'appr_after_see_text') });
 	const blocked = hostRefuses(deploying, acting, after);
 	if (blocked.length > 0) {
 		// All of many: the title counts them. Some of them: which ones matters, so they are named.
@@ -193,7 +194,7 @@ export function setupAfter(
 		const text = domains.length === 1 ? t('appr_after_serve_text', { name: domains[0].name ?? domains[0].pattern ?? '' }) : t('appr_after_serve_several');
 		rows.push({ key: 'serve', label: t('appr_after_serve'), text });
 	}
-	const each = projects.length > 1 ? projects.map((project) => eachRow(project, after)) : [];
+	const each = many ? projects.map((project) => eachRow(project, after)) : [];
 	if (projects.length === 1) {
 		rows.push(...projectRows(projects[0], after, deploys, known.find((item) => item.id === projects[0].project_id)?.created_at ?? null, now));
 	} else if (projects.length <= ROWS_SHOWN) {
