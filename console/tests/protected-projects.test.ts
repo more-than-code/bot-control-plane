@@ -265,12 +265,12 @@ describe('the unlock page', { concurrency: false }, () => {
 	test('a pending request shows the code, the app and its reason as plain text, and both buttons', async () => {
 		const body = await shown({ reason: '<a href="https://evil.test">x</a>' });
 		const said = text(body);
-		assert.match(said, /^Let an AI agent change Deploybot for 30 minutes /);
-		assert.match(said, /Code AB2C-DE3F Approve only if the chat with your AI agent shows the same code\./);
-		assert.match(said, /App Claude Reason .*Approve for 30 minutes Decline/);
+		assert.match(said, /^Let an AI agent change “Deploybot” for 30 minutes /);
+		assert.match(said, /Code AB2C-DE3F Approve only if the chat with your AI agent shows the same code\. .*Unlock for/);
+		assert.match(said, /Medium · Unlock of a project .*“Claude” can change “Deploybot” .*App Claude Connected .*What the agent says it is for .*Unlock for 30 minutes Decline/);
 		assert.equal(body.includes('<a href="https://evil.test"'), false);
 		// Nothing can be approved before the passkey prompt is prepared.
-		assert.match(body, /<button(?=[^>]*\sdisabled)[^>]*>(?:<!--.*?-->)*Approve for 30 minutes/);
+		assert.match(body, /<button(?=[^>]*\sdisabled)[^>]*>(?:<!--.*?-->)*Unlock for 30 minutes/);
 		assert.doesNotMatch(said, /less than a day ago/);
 		assert.match(text(await shown({}, { new: true })), /connected less than a day ago/);
 	});
@@ -278,15 +278,15 @@ describe('the unlock page', { concurrency: false }, () => {
 	test('someone who lost the right may only decline, and a project no longer protected needs no approval', async () => {
 		const lost = text(await shown({ can_approve: false }));
 		assert.match(lost, /You cannot change this project any more/);
-		assert.doesNotMatch(lost, /Approve for/);
+		assert.doesNotMatch(lost, /Unlock for/);
 		const open = text(await shown({ protected: false, can_approve: false }));
 		assert.match(open, /not protected any more/);
-		assert.doesNotMatch(open, /Approve for/);
+		assert.doesNotMatch(open, /Unlock for/);
 	});
 
 	test('approved, ended, expired and declined say so, and offer no button', async () => {
 		const cases: Array<[object, RegExp]> = [
-			[{ state: 'approved', until: LATER }, /Approved\. The app can change the project until .+\. You can close this tab\. Open the project/],
+			[{ state: 'approved', until: LATER }, /Approved\. The app can change the project until .+\. You can close this tab\. .*Now possible .*Open the project/],
 			[{ state: 'ended', until: LATER }, /This approval has ended\. The project is locked again\. Open the project/],
 			[{ state: 'expired' }, /expired/],
 			[{ state: 'declined' }, /Declined\. The project stays locked/]
@@ -294,7 +294,7 @@ describe('the unlock page', { concurrency: false }, () => {
 		for (const [over, says] of cases) {
 			const said = text(await shown(over));
 			assert.match(said, says);
-			assert.doesNotMatch(said, /AB2C|Approve for|Decline /);
+			assert.doesNotMatch(said, /AB2C|Unlock for|Decline /);
 		}
 	});
 

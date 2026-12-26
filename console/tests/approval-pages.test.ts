@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import type { ApprovalEffect } from '@more-than-code/product-kit-web/approval';
 import { render } from 'svelte/server';
-import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
+import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, unlockEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
 import type { ConnectRequest } from '../src/lib/connect-request.ts';
 import type { CopyRequest } from '../src/lib/copy-request.ts';
 import type { DatabaseRequest } from '../src/lib/database-request.ts';
@@ -35,7 +35,7 @@ const database = (over: Partial<DatabaseRequest> = {}, settings: Partial<Databas
 test('each act has the level and the touches of the approved table', () => {
 	const table: Record<Act, [string, string]> = {
 		value: ['medium', 'secrets'], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
-		database: ['medium', 'programs,data'], restore: ['high', 'programs,data'], rehearsal: ['medium', 'programs,data'], move: ['high', 'programs,data'],
+		database: ['medium', 'programs,data'], restore: ['high', 'programs,data'], rehearsal: ['medium', 'programs,data'], move: ['high', 'programs,data'], unlock: ['medium', 'access'],
 		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access']
 	};
 	for (const [act, expected] of Object.entries(table)) {
@@ -77,6 +77,12 @@ describe('the four rows', () => {
 		const names = { from: 'old', name: 'new' };
 		assert.match(said(moveEffects(true, names)), /new takes the data of old .* The services you tick stop, .* stay stopped until you deploy them with new/);
 		assert.match(said(moveEffects(false, names)), /new takes the data of old .* No service stops\..* The copy stays in new\./);
+	});
+
+	test('an unlock says what the app may do, and for how long', () => {
+		const effects = unlockEffects({ project_name: 'Lab', minutes: 30, client: { name: 'Claude', connected_at: '', last_used_at: null, new: false } });
+		assert.deepEqual(head(effects), ['“Claude” can change “Lab”', null, null, '30 minutes']);
+		assert.match(said(effects), /deploy, stop and edit in this project without asking again\..*Then the project is locked again\./);
 	});
 
 	test('a new host says who gets access; an app acts as the person', () => {

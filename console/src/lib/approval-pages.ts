@@ -7,6 +7,7 @@ import type { Impact, Touch } from './approval-effects';
 import { t, type TextKey } from './i18n';
 import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
+import type { UnlockRequest } from './unlock-request';
 
 /**
  * What an approval changes, writes and starts (docs/spec-approval-effects.md) on every approve page but the setup page,
@@ -14,7 +15,7 @@ import type { SetupStatus } from './setup-story';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app';
+export type Act = 'value' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -27,7 +28,8 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	move: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_move_kind', why: 'appr_move_why' },
 	removal: { severity: 'high', touches: ['access'], kind: 'appr_removal_kind', why: 'appr_removal_why' },
 	host: { severity: 'medium', touches: ['access'], kind: 'appr_host_kind', why: 'appr_host_why' },
-	app: { severity: 'medium', touches: ['access'], kind: 'appr_app_kind', why: 'appr_app_why' }
+	app: { severity: 'medium', touches: ['access'], kind: 'appr_app_kind', why: 'appr_app_why' },
+	unlock: { severity: 'medium', touches: ['access'], kind: 'appr_unlock_kind', why: 'appr_unlock_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -155,6 +157,16 @@ export function hostEffects(count: number, organization: string | null, project:
 /** `about` is the consent page's sentence, which counts the projects. */
 export function appEffects(app: string, about = t('appr_app_detail')): ApprovalEffect[] {
 	return rows([t('appr_app_new', { app: visibleName(app) }), about, 1], [null, t('appr_app_writes')], [null, t('appr_app_starts')], [t('appr_app_until'), t('appr_app_undo')]);
+}
+
+export function unlockEffects(request: Pick<UnlockRequest, 'project_name' | 'minutes' | 'client'>): ApprovalEffect[] {
+	const { project_name: project, minutes, client } = request;
+	return rows(
+		[t('appr_unlock_new', { app: client.name, project }), t('appr_unlock_detail'), 1],
+		[null, t('appr_unlock_writes')],
+		[null, t('appr_unlock_starts')],
+		[t('appr_unlock_lasts', { minutes }), t('appr_unlock_undo')]
+	);
 }
 
 /**
