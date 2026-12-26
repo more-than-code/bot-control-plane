@@ -35,7 +35,7 @@ func TestAgentSequence(t *testing.T) {
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
 
-	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, testuser.Person{
 		Subject: "sub", Email: "a@b.c", Name: "A", At: now(),
 	})
 	if err != nil {
@@ -272,7 +272,7 @@ func TestStatus(t *testing.T) {
 		srv.Close()
 	})
 	ctx := context.Background()
-	user, err := testuser.Google(ctx, st, store.GoogleSignIn{
+	user, err := testuser.Google(ctx, st, testuser.Person{
 		Subject: "s2", Email: "b@b.c", Name: "B", At: base,
 	})
 	if err != nil {

@@ -150,7 +150,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 			return err
 		}
 		authn.SetAccounts(accounts)
-		log.Info("email sign-in ready", "google", authn.GoogleOn())
+		if accounts.EmailOn() {
+			log.Info("email sign-in ready", "google", authn.ProviderOn("google"))
+		}
 	}
 	if mcpSecret != "" {
 		if err := authn.SetMCPClientSecret(ctx, mcpSecret); err != nil {
@@ -316,11 +318,15 @@ func mailSender(cfg config.Config) (mail.Sender, error) {
 	return sender, nil
 }
 
-// accountMail is what email sign-in sends with (api-v1 v1.84), or nil when it
-// is not configured.
+// accountMail is what the account mails are sent with, or nil when the server
+// sends no mail. Without the account salt it has none: email sign-in is off
+// (api-v1 v1.84) and only the notices about sign-in methods go out (v1.97).
 func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
-	if !cfg.EmailConfigured() {
+	if !cfg.MailConfigured() {
 		return nil, nil
+	}
+	if !cfg.EmailConfigured() {
+		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, HourlyCap: cfg.MailHourlyCap}, nil
 	}
 	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
 	if err != nil {

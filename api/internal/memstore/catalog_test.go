@@ -288,7 +288,7 @@ func TestOwnedIngestMemstore(t *testing.T) {
 
 func catalogUser(t *testing.T, m *Mem, subject string) store.User {
 	t.Helper()
-	user, err := testuser.Google(context.Background(), m, store.GoogleSignIn{
+	user, err := testuser.Google(context.Background(), m, testuser.Person{
 		Subject: subject, Email: subject + "@example.com", Name: subject, At: time.Now().UTC(),
 	})
 	if err != nil {

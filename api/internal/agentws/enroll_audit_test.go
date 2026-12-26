@@ -35,7 +35,7 @@ func TestEnrollAuditProject(t *testing.T) {
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
 
-	user, err := testuser.Google(ctx, st, store.GoogleSignIn{Subject: "enrol-audit", Email: "enrol@audit.test", Name: "E", At: now()})
+	user, err := testuser.Google(ctx, st, testuser.Person{Subject: "enrol-audit", Email: "enrol@audit.test", Name: "E", At: now()})
 	if err != nil {
 		t.Fatal(err)
 	}

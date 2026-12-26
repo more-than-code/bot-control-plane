@@ -31,9 +31,10 @@ func (d *DB) Accounts(h store.AccountHooks) account.Store {
 	return accountStore{d: d, h: h}
 }
 
-// resetTries bounds the retries of a reset that Postgres stopped as one side
-// of a deadlock, such as with an MCP token refresh: its link is used up.
-const resetTries = 3
+// deadlockTries bounds the retries of a step that ends everything a sign-in
+// opened and that Postgres stopped as one side of a deadlock, such as with an
+// MCP token refresh: a reset's link is used up.
+const deadlockTries = 3
 
 func isDeadlock(err error) bool {
 	var pe *pgconn.PgError
@@ -80,7 +81,7 @@ INSERT INTO app.users (id, email, name, avatar_url, password_hash, email_verifie
 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
 `, id.String(), n.Email, n.Name, n.Picture, n.PasswordHash, n.Verified, at)
 	if err == nil && n.Identity != nil {
-		err = insertIdentity(ctx, tx, id, n.Identity.Provider, n.Identity.Subject, n.Email, at)
+		err = insertIdentity(ctx, tx, id, n.Identity.Provider, n.Identity.Subject, n.Identity.Label, n.Email, at)
 	}
 	if isUnique(err) {
 		return "", false, nil
@@ -99,12 +100,14 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
 	return id.String(), true, nil
 }
 
-func insertIdentity(ctx context.Context, tx pgx.Tx, userID uuid.UUID, provider, subject, email string, at time.Time) error {
+// insertIdentity adds an identity. email is the account's address, which the
+// provider verified, or "" for one that a person adds to an account.
+func insertIdentity(ctx context.Context, tx pgx.Tx, userID uuid.UUID, provider, subject, label, email string, at time.Time) error {
 	return exec(ctx, tx, `
 INSERT INTO app.user_identities (
-    id, user_id, provider, provider_subject, email, email_verified, created_at, last_login_at
-) VALUES ($1::uuid, $2::uuid, $3, $4, $5, true, $6, $6)
-`, uuid.New().String(), userID.String(), provider, subject, email, at)
+    id, user_id, provider, provider_subject, label, email, email_verified, created_at, last_login_at
+) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $6 <> '', $7, $7)
+`, uuid.New().String(), userID.String(), provider, subject, label, email, at)
 }
 
 // ensureOrg gives the user a personal org when they are in none (D-8).
@@ -237,9 +240,10 @@ SELECT email, name, email_verified FROM app.users WHERE id = $1::uuid FOR UPDATE
 }
 
 // step runs fn on the locked user in one transaction. When fn returns true
-// and the account was unproven, the step has just proven it: the personal
-// org is created in the same transaction and the hook runs after the commit.
-// A missing user, or fn returning false, changes nothing and is false.
+// and has set u.verified on an unproven account, the step has just proven it:
+// the personal org is created in the same transaction and the hook runs after
+// the commit. A missing user, or fn returning false, changes nothing and is
+// false.
 func (a accountStore) step(ctx context.Context, userID string, fn func(tx pgx.Tx, u *lockedUser) (bool, error)) (bool, error) {
 	tx, err := a.d.pool.Begin(ctx)
 	if err != nil {
@@ -250,11 +254,13 @@ func (a accountStore) step(ctx context.Context, userID string, fn func(tx pgx.Tx
 	if err != nil || u == nil {
 		return false, err
 	}
+	was := u.verified
 	ok, err := fn(tx, u)
 	if err != nil || !ok {
 		return false, err
 	}
-	if !u.verified {
+	proven := u.verified && !was
+	if proven {
 		if err := ensureOrg(ctx, tx, u.id, u.name, u.email, a.h.Now()); err != nil {
 			return false, err
 		}
@@ -262,7 +268,7 @@ func (a accountStore) step(ctx context.Context, userID string, fn func(tx pgx.Tx
 	if err := tx.Commit(ctx); err != nil {
 		return false, mapErr(err)
 	}
-	if !u.verified && a.h.Verified != nil {
+	if proven && a.h.Verified != nil {
 		a.h.Verified(ctx, u.id)
 	}
 	return true, nil
@@ -277,6 +283,7 @@ func (a accountStore) ConfirmRegistration(ctx context.Context, userID, email str
 		if pending != nil {
 			hash, u.name = pending.PasswordHash, pending.Name
 		}
+		u.verified = true
 		if err := exec(ctx, tx, `
 UPDATE app.users SET password_hash = $2, name = $3, email_verified = true WHERE id = $1::uuid
 `, userID, hash, u.name); err != nil {
@@ -310,7 +317,7 @@ UPDATE app.users SET email = $2, email_verified = true WHERE id = $1::uuid
 		if err != nil {
 			return false, mapErr(err)
 		}
-		u.email = newEmail
+		u.email, u.verified = newEmail, true
 		if err := voidLinks(ctx, tx, userID, account.PurposeChangeEmail, account.PurposeVerify); err != nil {
 			return false, err
 		}
@@ -329,7 +336,7 @@ UPDATE app.users SET email = $2, email_verified = true WHERE id = $1::uuid
 }
 
 func (a accountStore) ResetPassword(ctx context.Context, userID, email, passwordHash string) (ok bool, err error) {
-	for range resetTries {
+	for range deadlockTries {
 		ok, err = a.resetPassword(ctx, userID, email, passwordHash)
 		if !isDeadlock(err) {
 			break
@@ -348,21 +355,30 @@ UPDATE app.users SET password_hash = $2, email_verified = true WHERE id = $1::uu
 `, userID, passwordHash); err != nil {
 			return false, mapErr(err)
 		}
-		// Everything the old sign-in opened (D5). Deleting a grant takes its
-		// codes and sessions with it. Passkeys and a pending removal stay.
-		for _, sql := range []string{
-			`DELETE FROM app.oauth_grants WHERE user_id = $1::uuid`,
-			`DELETE FROM app.sessions WHERE user_id = $1::uuid`,
-			`DELETE FROM app.oauth_codes WHERE user_id = $1::uuid`,
-			`DELETE FROM app.oauth_requests WHERE user_id = $1::uuid`,
-			`DELETE FROM app.device_codes WHERE approved_by_user_id = $1::uuid AND consumed_at IS NULL`,
-		} {
-			if err := exec(ctx, tx, sql, userID); err != nil {
-				return false, mapErr(err)
-			}
+		u.verified = true
+		if err := endSignIns(ctx, tx, userID, ""); err != nil {
+			return false, err
 		}
 		return true, voidLinks(ctx, tx, userID)
 	})
+}
+
+// endSignIns deletes everything the user's sign-ins opened, MCP and CLI
+// included, but the session keep ("" keeps none). Deleting a grant takes its
+// codes and sessions with it. Passkeys and a pending removal stay.
+func endSignIns(ctx context.Context, tx pgx.Tx, userID, keep string) error {
+	for _, sql := range []string{
+		`DELETE FROM app.oauth_grants WHERE user_id = $1::uuid`,
+		`DELETE FROM app.oauth_codes WHERE user_id = $1::uuid`,
+		`DELETE FROM app.oauth_requests WHERE user_id = $1::uuid`,
+		`DELETE FROM app.device_codes WHERE approved_by_user_id = $1::uuid AND consumed_at IS NULL`,
+	} {
+		if err := exec(ctx, tx, sql, userID); err != nil {
+			return mapErr(err)
+		}
+	}
+	_, err := deleteSessions(ctx, tx, userID, keep)
+	return err
 }
 
 func (a accountStore) ChangePassword(ctx context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (int, error) {
@@ -393,70 +409,149 @@ func (a accountStore) ChangePassword(ctx context.Context, userID, passwordHash, 
 	return n, mapErr(tx.Commit(ctx))
 }
 
-func (a accountStore) LinkIdentity(ctx context.Context, userID, provider, subject string) (account.IdentityLink, error) {
-	conflict := false
-	ok, err := a.step(ctx, userID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
-		var have string
-		err := tx.QueryRow(ctx, `
-SELECT provider_subject FROM app.user_identities WHERE user_id = $1::uuid AND provider = $2
-ORDER BY (provider_subject = $3) DESC LIMIT 1
-`, userID, provider, subject).Scan(&have)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			err := insertIdentity(ctx, tx, u.id, provider, subject, u.email, a.h.Now())
-			if isUnique(err) {
-				// The subject was linked to another account a moment ago.
-				conflict = true
-				return false, nil
-			}
-			if err != nil {
-				return false, mapErr(err)
-			}
-		case err != nil:
-			return false, mapErr(err)
-		case have != subject:
-			conflict = true
+func (a accountStore) LinkIdentity(ctx context.Context, j account.Join) (account.IdentityLink, error) {
+	out := account.IdentityMoved
+	refuse := func(why account.IdentityLink) (bool, error) {
+		out = why
+		return false, nil
+	}
+	ok, err := a.step(ctx, j.UserID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
+		if j.Email != "" && u.email != j.Email {
 			return false, nil
 		}
-		if u.verified {
+		var holder string
+		err := tx.QueryRow(ctx, `
+SELECT user_id::text FROM app.user_identities WHERE provider = $1 AND provider_subject = $2
+`, j.Provider, j.Subject).Scan(&holder)
+		switch {
+		case err == nil && holder != u.id.String():
+			return refuse(account.IdentityTaken)
+		case err == nil:
+			return true, labelIdentity(ctx, tx, j.Provider, j.Subject, j.Label)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return false, mapErr(err)
+		}
+		var other bool
+		if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM app.user_identities WHERE user_id = $1::uuid AND provider = $2)
+`, j.UserID, j.Provider).Scan(&other); err != nil {
+			return false, mapErr(err)
+		}
+		if other {
+			return refuse(account.IdentityConflict)
+		}
+		if u.verified && !j.AllowProven {
+			return refuse(account.IdentityProven)
+		}
+		err = insertIdentity(ctx, tx, u.id, j.Provider, j.Subject, j.Label, j.Email, a.h.Now())
+		if isUnique(err) {
+			// Another account got the identity a moment ago.
+			return refuse(account.IdentityTaken)
+		}
+		if err != nil {
+			return false, mapErr(err)
+		}
+		if u.verified || j.Email == "" {
 			return true, nil
 		}
 		// The provider just proved who owns the address, so whoever
 		// registered it keeps nothing.
 		if err := exec(ctx, tx, `
 UPDATE app.users SET password_hash = '', email_verified = true WHERE id = $1::uuid
-`, userID); err != nil {
+`, j.UserID); err != nil {
 			return false, mapErr(err)
 		}
-		if err := voidLinks(ctx, tx, userID); err != nil {
+		u.verified = true
+		if err := voidLinks(ctx, tx, j.UserID); err != nil {
 			return false, err
 		}
-		_, err = deleteSessions(ctx, tx, userID, "")
+		_, err = deleteSessions(ctx, tx, j.UserID, "")
 		return true, err
 	})
-	switch {
-	case err != nil:
-		return account.IdentityConflict, err
-	case conflict:
-		return account.IdentityConflict, nil
-	case !ok:
-		return account.IdentityConflict, store.ErrNotFound
+	if err != nil || !ok {
+		return out, err
 	}
 	return account.IdentityLinked, nil
 }
 
-// RecordGoogleSignIn implements store.AccountStore.
-func (d *DB) RecordGoogleSignIn(ctx context.Context, userID uuid.UUID, in store.GoogleSignIn) (store.User, error) {
+func (a accountStore) Identities(ctx context.Context, userID string) ([]account.LinkedIdentity, error) {
+	id, err := parseID(userID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.d.ListIdentities(ctx, id)
+	return store.LinkedIdentities(rows), err
+}
+
+// UnlinkIdentity also ends MCP and CLI access, as a reset does: a refresh
+// token would otherwise open new sessions.
+func (a accountStore) UnlinkIdentity(ctx context.Context, userID, provider, keepSessionID string) (out account.IdentityUnlink, err error) {
+	for range deadlockTries {
+		out, err = a.unlinkIdentity(ctx, userID, provider, keepSessionID)
+		if !isDeadlock(err) {
+			break
+		}
+	}
+	return out, err
+}
+
+func (a accountStore) unlinkIdentity(ctx context.Context, userID, provider, keepSessionID string) (account.IdentityUnlink, error) {
+	out := account.IdentityMissing
+	ok, err := a.step(ctx, userID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
+		var here, left bool
+		if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM app.user_identities WHERE user_id = $1::uuid AND provider = $2),
+       EXISTS (SELECT 1 FROM app.user_identities WHERE user_id = $1::uuid AND provider <> $2)
+           OR EXISTS (SELECT 1 FROM app.users WHERE id = $1::uuid AND password_hash <> '')
+`, userID, provider).Scan(&here, &left); err != nil {
+			return false, mapErr(err)
+		}
+		if !here {
+			return false, nil
+		}
+		if !left {
+			out = account.IdentityLast
+			return false, nil
+		}
+		if err := exec(ctx, tx, `
+DELETE FROM app.user_identities WHERE user_id = $1::uuid AND provider = $2
+`, userID, provider); err != nil {
+			return false, mapErr(err)
+		}
+		return true, endSignIns(ctx, tx, userID, keepSessionID)
+	})
+	if err != nil || !ok {
+		return out, err
+	}
+	return account.IdentityUnlinked, nil
+}
+
+func (a accountStore) LabelIdentity(ctx context.Context, provider, subject, label string) error {
+	return labelIdentity(ctx, a.d.pool, provider, subject, label)
+}
+
+func labelIdentity(ctx context.Context, q queryer, provider, subject, label string) error {
+	return mapErr(exec(ctx, q, `
+UPDATE app.user_identities SET label = $3
+WHERE provider = $1 AND provider_subject = $2 AND label IS DISTINCT FROM $3
+`, provider, subject, label))
+}
+
+// RecordSignIn implements store.AccountStore.
+func (d *DB) RecordSignIn(ctx context.Context, userID uuid.UUID, id account.Identity, at time.Time) (store.User, error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return store.User{}, mapErr(err)
 	}
 	defer tx.Rollback(ctx)
+	email := strings.ToLower(id.Email)
 	tag, err := tx.Exec(ctx, `
 UPDATE app.user_identities
-SET email = $3, email_verified = true, last_login_at = $4
-WHERE user_id = $1::uuid AND provider = 'google' AND provider_subject = $2
-`, userID.String(), in.Subject, strings.ToLower(in.Email), in.At)
+SET email = CASE WHEN email = '' OR $4 = '' THEN email ELSE $4 END,
+    email_verified = CASE WHEN email = '' OR $4 = '' THEN email_verified ELSE $5 END,
+    last_login_at = $6
+WHERE user_id = $1::uuid AND provider = $2 AND provider_subject = $3
+`, userID.String(), id.Provider, id.Subject, email, id.EmailVerified, at)
 	if err != nil {
 		return store.User{}, mapErr(err)
 	}
@@ -464,20 +559,20 @@ WHERE user_id = $1::uuid AND provider = 'google' AND provider_subject = $2
 		return store.User{}, store.ErrNotFound
 	}
 	// A row with an identity that is still unproven was made by an older API
-	// after a rollback: Google vouches for its address too.
+	// after a rollback: the provider vouches for its address too.
 	user, err := scanUser(tx.QueryRow(ctx, `
 UPDATE app.users
 SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END,
     avatar_url = CASE WHEN $3 <> '' THEN $3 ELSE avatar_url END,
-    email_verified = email_verified OR email = $4
+    email_verified = email_verified OR ($5 AND email = $4)
 WHERE id = $1::uuid
 RETURNING id::text, email, name, avatar_url, disabled_at, created_at
-`, userID.String(), in.Name, in.AvatarURL, strings.ToLower(in.Email)))
+`, userID.String(), id.Name, id.Picture, email, id.EmailVerified))
 	if err != nil {
 		return store.User{}, err
 	}
 	// D-8 for users from before orgs who own no project (review B16).
-	if err := ensureOrg(ctx, tx, user.ID, user.Name, user.Email, in.At); err != nil {
+	if err := ensureOrg(ctx, tx, user.ID, user.Name, user.Email, at); err != nil {
 		return store.User{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
