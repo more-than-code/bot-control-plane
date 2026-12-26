@@ -1,6 +1,6 @@
 # Protected projects: a passkey before any change (api-v1 v1.103, migration 0063)
 
-Rev 3, 2026-12-26. Rev 1 was **approved by Joe on 2026-12-26** (decision card "Approve, ask on changes only": Q1 A, with Q2 and Q3 as recommended). Rev 2 answers the security review of rev 1 (comment on PR 274): it keeps what Joe approved and closes the ways around it that the review found; removing a passkey joined D13 after the review of rev 2. Rev 3, on Joe's word, names the three ways back in, the command for the host, and a public Docs page. One new question waits for Joe, **Q4**. No code yet. Defect Drainer `DEF-20261226-protected-projects-a-passkey-before-any-n5ok` (requirement, P2). Tier 3: new api-v1 routes and refusals, a migration, a new mode of the server binary, two MCP tools and a new user-visible flow. bot-control-plane, plus one Docs page in deploybot-site; bot-agent and the agent protocol do not change.
+Rev 3, 2026-12-26. Rev 1 was **approved by Joe on 2026-12-26** (decision card "Approve, ask on changes only": Q1 A, with Q2 and Q3 as recommended). Rev 2 answers the security review of rev 1 (comment on PR 274): it keeps what Joe approved and closes the ways around it that the review found; removing a passkey joined D13 after the review of rev 2. Rev 3, on Joe's word, names the three ways back in, the command for the host, and a public Docs page. Joe answered **Q4 on 2026-12-26: 7 days** (decision card), so nothing waits for him. No code yet. Defect Drainer `DEF-20261226-protected-projects-a-passkey-before-any-n5ok` (requirement, P2). Tier 3: new api-v1 routes and refusals, a migration, a new mode of the server binary, two MCP tools and a new user-visible flow. bot-control-plane, plus one Docs page in deploybot-site; bot-agent and the agent protocol do not change.
 
 Direction from Joe, 2026-12-26 (project chat, by voice, with a screenshot of the Deploybot project's Catalog & services tab): "some attackers can just click on the edit MCP, edit that service … this also should be guarded … how about we just put that security layer on this Deploybot project, instead of just some single entry, single pages. Like that settings." Then, asked whether the project should move out of the More Than Code organization: "we don't move it … we just make it marked as protected", and "protected means it [is an] actual security layer. Imposed on it."
 
@@ -67,6 +67,8 @@ A is recommended, mainly for the rollback row.
 | Joe after losing every passkey | Waits 7 days, or uses the host | Only the host: a laptop or the Ops session, which the computerless plan retires | Waits one day |
 
 A is recommended, together with a second passkey on a second device or a hardware key, so that the wait is never needed. It applies only to people who can change a protected project; everyone else keeps 24 hours.
+
+**Joe chose A, 7 days, on 2026-12-26** (decision card "Choose how long replacing lost passkeys takes on protected projects"). Where this spec says "Q4's wait", it is 7 days.
 
 ## Decisions
 
@@ -252,7 +254,7 @@ Both are written in the site's languages. They go live only when protected proje
 - **The account and a device together.** Someone who has Joe's sign-in and an unlocked device with his passkey passes every check.
 - **The five minutes.** A stolen session cookie used within 5 minutes of Joe's own check, in that same session, can make ordinary changes: deploy, edit, stop. It cannot make itself permanent: adding or removing a passkey, approving an unlock, turning protection off and changing sign-in methods each ask again (D13, D14). Asking for every single change would close the rest and cost a prompt per click; not proposed.
 - **An open unlock.** A misused agent connection can change that one project until the unlock ends (Q2).
-- **The wait for new passkeys (Q4).** A thief with a session or a stolen sign-in can start it. Joe and the other owners are told (D11), and Joe cancels it from any session; if nobody notices for the whole wait, the thief adds their own passkey. With Q4 B this door is shut.
+- **The wait for new passkeys (Q4).** A thief with a session or a stolen sign-in can start it. Joe and the other owners are told (D11), and Joe cancels it from any session; if nobody notices for the whole wait, the thief adds their own passkey. Joe chose 7 days (Q4 A), so this door stays, behind that wait.
 - **A member without a passkey.** A stolen session of such a member, or of an organization owner or admin without one, can add a first passkey and pass. The owners see who they are and are told when it happens (D10); nothing forces those people to have one.
 - **The image itself.** A bad image pushed to the registry and then deployed by Joe is outside this.
 - **Other projects on the same host** are held apart by the host's policy file, which only root changes on the host; changing it from the console is guarded above.
