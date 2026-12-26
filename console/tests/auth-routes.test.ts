@@ -194,6 +194,22 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(calls.some((call) => call.method === 'DELETE' && call.url.pathname === `/v1/projects/${PROJECT.id}`), true);
 	});
 
+	test('a refusal for the passkey stays on the page with its reason (api-v1 v1.96)', async () => {
+		installFetch((call) => (call.method === 'DELETE' ? envelope(null, 403, 'step_up_required', 'confirm with your passkey to delete a project') : envelope(PROJECT)));
+		const refused = await projectActions.deleteProject(
+			fakeEvent({
+				url: `http://console.example/projects/${PROJECT.id}`,
+				session: TOKEN,
+				user: USER,
+				params: { id: PROJECT.id },
+				form: { confirm: 'Lab' }
+			}).event as never
+		);
+		if (!isActionFailure(refused)) assert.fail('expected a refusal');
+		assert.equal(refused.status, 403);
+		assert.match((refused.data as unknown as { message: string }).message, /passkey/);
+	});
+
 	test('delete without the typed project name does not call the API', async () => {
 		const calls = installFetch(() => envelope(PROJECT));
 		const missing = await projectActions.deleteProject(

@@ -41,6 +41,7 @@ export default {
 	oset_delete: '刪除組織',
 	oset_delete_about: '刪除組織會撤銷每台主機的憑證，並刪除組織的專案。',
 	oset_delete_confirm: '要刪除 {name} 嗎？這會撤銷每台主機的憑證，並刪除其中的每個專案。',
+	oset_delete_passkey: '刪除組織需要此裝置上的通行金鑰（Face ID、指紋或螢幕鎖定）。',
 	oset_owner_only: '只有擁有者可以刪除這個組織。',
 	oset_type_exactly: '要刪除組織，請準確輸入組織名稱。',
 
