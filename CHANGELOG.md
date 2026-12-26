@@ -9,6 +9,7 @@
 - An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes. MCP: `request_unlock`.
 - Adding or removing a passkey now asks for a passkey you already have, each time, and so does changing a sign-in method. You get an email about it.
 - If you can change a protected project and lost every passkey, replacing them takes 7 days instead of one. The owner's way around on the server's host: `api/README.md`, "Protected projects".
+- On a host's Policy tab, the edge's status now updates by itself after you turn it on or off. Before, it could stay on Pending until you reloaded the page.
 - Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
 - Sign up with an address that already has an account, and it gets an email saying how it signs in.
 - A robot can no longer use up the server's emails: each kind has its own daily limit. Together they are 100 a day, or what `BOT_API_MAIL_DAILY_CAP` says; set it if your mail plan sends more.
