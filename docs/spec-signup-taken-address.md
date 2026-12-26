@@ -1,14 +1,16 @@
-# Tell the owner of an address that it already has an account
+# Sign-up: tell the owner of an address that has an account, and limit robots
 
-Rev 1, 2026-12-26. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. No contract version, no migration: `POST /auth/register` and `POST /auth/verify/resend` keep their bodies and their `{}` answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`).
+Rev 2, 2026-12-26 (rev 2 adds the limits). **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. No contract version, no migration: `POST /auth/register` and `POST /auth/verify/resend` keep their bodies and their `{}` answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`).
 
-Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused."
+Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused." On limits, the same day: "A robot cannot use it to burden the server. Or run out of the send the email", "this kind of defense should be baked into product kit", "and opt override by consumer projects".
 
 ## Problem
 
 The sign-up page answers every address the same: "Check your email. If (address) is new here, we sent it a link." An address with an account gets no email, and "send again" sends none either. The person waits for something that never comes.
 
 `docs/spec-email-sign-in.md` chose the silence so that a stranger cannot type addresses to find out who has an account. That reason stands for the page. It does not stand for the mailbox: only its owner reads it.
+
+The limits also have a hole. One caller may sign up 10 times a minute, one address may get 9 account emails an hour (sign-up, resend, reset), and the server sends at most 300 account emails an hour. Nothing counts a day. Resend's free plan allows 100 emails a day for everything together, so on that plan one robot uses them up in about 10 minutes, and the host problem emails stop with them.
 
 ## What the person gets
 
@@ -38,6 +40,9 @@ The email to an address that has an account:
 | D3 | The link | The sign-in page, with no token. The email itself signs nobody in and changes nothing. |
 | D4 | The password line | Only when the account has no password. "Forgot your password?" already sets a first one. |
 | D5 | How often | At most 3 a day to one address, for sign-up and "send again" together. |
+| D6 | Limits against robots | Product Kit's, on by default, and each product can set its own numbers. No captcha. |
+| D7 | Deploybot's daily total | 60 account emails a day, of which sign-ups may use 40. That leaves 40 of Resend's 100 for host problem emails. On a paid plan the number can go up without a release. |
+| D8 | When the day's sign-ups are used up | The page says "Too many sign-ups right now. Try again later." to everyone, whatever the address. Google and GitHub sign-in still work. |
 
 ## Email text
 
@@ -55,12 +60,13 @@ The email never holds the name typed at sign-up, since a stranger could have typ
 
 ## Who builds what
 
-**Product Kit**: the rule that a taken address gets an email on sign-up and on resend, the ways in it reports, its limit per address, and the page's sentence in its languages. None of it is copied or patched here.
+**Product Kit**: the rule that a taken address gets an email on sign-up and on resend, the ways in it reports, all the limits below, and the page's sentences in its languages. None of it is copied or patched here.
 
 **Deploybot**, after adopting that release and after PR 282:
 
 - `api/internal/account`: `Register` and `Resend` send the new kind of email in the way they send the others, after the answer. `mail.go` gains the text above.
-- The kit's sentence in Traditional Chinese, in `console/src/lib/i18n/zh-TW/kit.ts`.
+- One new setting, `BOT_API_MAIL_DAILY_CAP` (default 60), handed to the kit's limits. `BOT_API_MAIL_HOURLY_CAP` stays, and the lower of the two holds. The Server settings page shows it.
+- The kit's sentences in Traditional Chinese, in `console/src/lib/i18n/zh-TW/kit.ts`.
 - `CHANGELOG.md`, `api/docs/design.md`, and the lines of `docs/spec-email-sign-in.md` that say a taken address gets no email.
 
 The server and the page's sentence ship in the same release. The sentence alone would promise an email that does not come.
@@ -68,10 +74,26 @@ The server and the page's sentence ship in the same release. The sentence alone 
 ## Safety
 
 - **Finding accounts.** The page, the answer and its status stay the same for every address, and the email goes out after the answer, so sending it adds nothing to the timing. The small timing difference `docs/spec-email-sign-in.md` accepts is unchanged.
-- **Flooding an inbox.** Three limits hold together: 3 a day per address (D5), the existing 10 sign-ups a minute per caller, and the existing cap on account emails for the whole server (`BOT_API_MAIL_HOURLY_CAP`, 300 an hour). Past a limit nothing is sent and the page says the same.
 - **Who gets no email.** As with every account email: a disabled account, and an account whose Google address has changed since, because the old mailbox may be someone else's by now. These people still see the page and no email; so does an address past its limit. The page keeps its "send again" and sign-in links.
 
+## Limits
+
+The new numbers are proposals to Product Kit; its release settles them.
+
+| Counted per | Today | New |
+|---|---|---|
+| Email address | 3 sign-up, 3 resend and 3 reset emails an hour | Also 5 sign-up and resend emails a day, 3 "already has an account" emails a day, and 6 resets a day counted apart, so a stranger's sign-ups cannot use up a person's resets |
+| Network address | 10 sign-ups a minute | Also 10 an hour and 30 a day |
+| Whole server | 300 account emails an hour | Also 60 a day, at most 40 of them for sign-ups |
+| New accounts | No total | None is written once the day's 40 sign-ups are used up |
+
+A limit on one address stays silent, since an answer would say something about that address. The counters stay in memory, as today, because the API is one process, so a restart starts the day again.
+
+What this does not stop: a robot with many network addresses can still use up the day's 40 sign-ups. Email sign-up then waits until the next day (UTC), while resets, host problem emails and the other ways to sign in go on.
+
 ## Alternatives not chosen
+
+- **A captcha.** Joe accepts having none for now. It would slow every person down, and the common ones work badly from mainland China.
 
 - **Say on the page that the address uses Google.** The quickest answer for the person, but it tells every stranger too.
 - **Only change the page's sentence.** Clearer, but the person still has to guess whether they have an account.
@@ -86,7 +108,9 @@ Deploy the older API. Nothing is stored.
 1. Signing up with an address that has a Google account sends one email that names Google and links to `/signin`; the answer equals that for a new address.
 2. The email names exactly the account's ways in, for Google, GitHub, a password and each mix, and shows the password line only without a password.
 3. "Send again" for such an address sends the same email, within the same limit.
-4. The fourth email in a day to one address is not sent, and the answer does not change.
+4. The fourth such email in a day to one address is not sent, and the answer does not change.
 5. A disabled account and one with a changed Google address get no email.
 6. The email holds one language, the page's, and neither a token nor the typed name.
 7. A new address, and one that was never confirmed, still get the confirm link.
+8. When the day's sign-ups are used up, a new and a taken address get the same refusal, no account is written, and a reset email and a host problem email still go out.
+9. `BOT_API_MAIL_DAILY_CAP` changes the total; without it, 60 holds.
