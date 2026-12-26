@@ -265,6 +265,18 @@ describe('Connect GitHub routes', { concurrency: false }, () => {
 		}
 	});
 
+	test('a protected project: the callback asks for the passkey and keeps the way back for the next try', async () => {
+		// The gate is not on the page during the first load, so the refusal comes back at once.
+		installFetch(() => envelope(null, 403, 'step_up_required', 'confirm with your passkey'));
+		const storage = useSessionStorage(githubReturnItem(PROJECT.id));
+		const run = () => githubCallback(fakeEvent({ url: `http://console.example/auth/github/callback?code=abc123&state=${STATE}`, user: USER, session: TOKEN }).event as never);
+		assert.deepEqual(await run(), { passkey: true });
+		installFetch(() => envelope({ project_id: PROJECT.id, host: 'ghcr.io', username: 'octo', source: 'github' }));
+		const err = await run().then(() => assert.fail('no redirect'), (e: unknown) => e);
+		assert.equal(redirectOf(err).location, `/projects/${PROJECT.id}?tab=settings&github=connected#registries`);
+		storage.uninstall();
+	});
+
 	test('callback without a kept return target answers 400 with the note', async () => {
 		const { err } = await callback(`http://console.example/auth/github/callback?error=access_denied`, () => assert.fail('api called'), null);
 		assert.equal(isHttpError(err), true);

@@ -14,6 +14,8 @@
 	import CatalogSection from './CatalogSection.svelte';
 	import HostsSection from './HostsSection.svelte';
 	import { browser } from '$app/environment';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { page } from '$app/state';
 	import { t } from '$lib/i18n';
 	import { roleName } from '$lib/roles';
@@ -27,6 +29,7 @@
 	import DatabasesSection from './DatabasesSection.svelte';
 	import MembersSection from './MembersSection.svelte';
 	import SettingsSection from './SettingsSection.svelte';
+	import UnlockLine from './UnlockLine.svelte';
 
 	let { data, form } = $props();
 
@@ -131,6 +134,9 @@
 		title={data.project.name}
 		subtitle={t(data.project.via === 'org' ? 'project_subtitle_org' : 'project_subtitle', { slug: data.project.slug, role: roleName(data.project.role) })}
 	>
+		{#snippet help()}
+			{#if data.project?.protected}<Badge variant="outline"><ShieldCheck aria-hidden="true" />{t('prot_badge')}</Badge>{/if}
+		{/snippet}
 		{#snippet actions()}
 			<RefreshButton />
 			{#if scope === 'catalog' && data.canOwner}
@@ -160,6 +166,7 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
+	<UnlockLine project={data.project} canLock={data.canAdmin} />
 	<Tabs label={t('project_tabs')} current={scope} items={tabs} />
 	{#if refusedNote}
 		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
@@ -260,6 +267,9 @@
 			project={data.project}
 			canOwner={data.canOwner}
 			canAdmin={data.canAdmin}
+			canProtect={data.canProtect}
+			userId={data.userId ?? null}
+			changers={data.changers ?? null}
 			message={sectionMessage}
 			settingsField={action?.scope === 'settings' ? (action.settingsField ?? null) : null}
 			envSets={data.envSets ?? []}

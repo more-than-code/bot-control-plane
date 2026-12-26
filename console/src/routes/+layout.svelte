@@ -21,6 +21,7 @@
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
 	import DesktopNotifySwitch from '$lib/components/DesktopNotifySwitch.svelte';
 	import { browserPrefs } from '$lib/desktop-notify';
+	import PasskeyGate from '$lib/components/PasskeyGate.svelte';
 	import NotificationsBell from '$lib/components/NotificationsBell.svelte';
 	import { i18n, t } from '$lib/i18n';
 	import { isBareRoute } from '$lib/bare-route';
@@ -131,5 +132,6 @@
 {#snippet accountExtra(where: 'menu' | 'sheet')}
 	<DesktopNotifySwitch {where} />
 {/snippet}
+{#if data.user}<PasskeyGate />{/if}
 <!-- Success confirmations and problem alerts (spec-console-live-updates §0). Form errors stay inline next to what failed. -->
 <Toaster position="bottom-center" />

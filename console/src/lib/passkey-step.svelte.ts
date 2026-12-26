@@ -4,7 +4,7 @@
  * prompt at once (Safari needs that). The API checks again: `need` only picks what the page offers.
  */
 import { failureMessage } from './api';
-import { loadPasskeys, passkeyUnsupported, prepareAdd, prepareCheck, preparedFresh, runAdd, runCheck, type PasskeyStatus, type Prepared } from './passkey';
+import { askPasskey, challengeFresh, loadPasskeys, passkeyUnsupported, prepareAdd, prepareCheck, preparedFresh, runAdd, runCheck, type CredentialJson, type PasskeyStatus, type Prepared } from './passkey';
 
 /** None, a check, a first passkey, or a browser that cannot do either. */
 export type PasskeyNeed = 'none' | 'check' | 'add' | 'unsupported';
@@ -97,5 +97,92 @@ export class PasskeyStep {
 		}
 		void this.#prepare(kind);
 		return false;
+	}
+}
+
+/**
+ * The passkey prompt of a step that asks each time (api-v1 v1.103): its answer goes with the step itself and works
+ * once. Prepared before the tap, like the check above; someone without a passkey adds one first.
+ */
+export class PasskeyPrompt {
+	/** Null until `start` has read the account's passkeys; never `none`, because no earlier check counts. */
+	need = $state<PasskeyNeed | null>(null);
+	/** How many passkeys the account has, or null before `start` has read them. */
+	passkeys = $state<number | null>(null);
+	error = $state('');
+	/** The browser prompt is open. */
+	waiting = $state(false);
+	#prepare: () => Promise<Prepared<PublicKeyCredentialRequestOptions>>;
+	#ready: Prepared<PublicKeyCredentialRequestOptions> | null = null;
+	#add: Prepared<PublicKeyCredentialCreationOptions> | null = null;
+
+	constructor(prepare: () => Promise<Prepared<PublicKeyCredentialRequestOptions>>) {
+		this.#prepare = prepare;
+	}
+
+	async start(): Promise<void> {
+		try {
+			const { passkeys } = await loadPasskeys();
+			this.passkeys = passkeys.length;
+			this.need = passkeyNeed({ passkeys, checked_until: null }, passkeyUnsupported() == null);
+		} catch (err) {
+			this.error = failureMessage(err);
+			this.need = 'check';
+		}
+		await this.#refill();
+	}
+
+	get ready(): boolean {
+		return this.need === 'check';
+	}
+
+	/** Prepares the next ceremony. A failure waits for the tap, which prepares again and says what went wrong. */
+	async #refill(): Promise<void> {
+		if (this.need === 'check') this.#ready = await this.#prepare().catch(() => null);
+		if (this.need === 'add') this.#add = await prepareAdd('').catch(() => null);
+	}
+
+	async #tap<T>(run: () => Promise<T | null>): Promise<T | null> {
+		this.error = '';
+		this.waiting = true;
+		let result: T | null = null;
+		try {
+			result = await run();
+		} catch (err) {
+			this.error = failureMessage(err);
+		} finally {
+			this.waiting = false;
+		}
+		if (result == null) void this.#refill();
+		return result;
+	}
+
+	/** From the tap: the answer to send with the step, or null with `error` set. */
+	ask(): Promise<CredentialJson | null> {
+		return this.#tap(async () => {
+			const ready = this.#ready && challengeFresh(this.#ready) ? this.#ready : await this.#prepare();
+			this.#ready = null;
+			const asked = await askPasskey(ready);
+			if (asked.ok) return asked.credential;
+			this.error = asked.message;
+			return null;
+		});
+	}
+
+	/** From the tap: adds the account's first passkey. The step still asks for it. */
+	async add(): Promise<boolean> {
+		const added = await this.#tap(async () => {
+			const ready = this.#add && preparedFresh(this.#add) ? this.#add : await prepareAdd('');
+			this.#add = null;
+			const result = await runAdd(ready);
+			if (result.ok) return true;
+			this.error = result.message;
+			return null;
+		});
+		if (!added) return false;
+		this.passkeys = 1;
+		this.need = 'check';
+		await this.#refill();
+		return true;
 	}
 }

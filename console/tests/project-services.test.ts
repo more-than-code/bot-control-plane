@@ -193,7 +193,7 @@ describe('project services', { concurrency: false }, () => {
 			catalog: ['catalog', 'hosts', 'members', 'services'],
 			members: ['invites', 'members'],
 			// Settings reads the catalog for each card's "Used by" note (api-v1 v1.29), and the hosts for Networks (H2).
-			settings: ['catalog', 'env-sets', 'files', 'hosts', 'registries']
+			settings: ['catalog', 'env-sets', 'files', 'hosts', 'members', 'registries']
 		};
 		const overlap: Record<string, number> = {};
 		for (const [tab, want] of Object.entries(expected)) {
