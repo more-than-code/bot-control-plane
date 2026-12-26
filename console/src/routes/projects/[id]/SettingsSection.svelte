@@ -184,6 +184,8 @@
 		</Card.Header>
 		<Card.Content>
 			<ConfirmAction
+				closeOnFailure
+				failureFocusId="settings-error"
 				id="delete-project"
 				action={actionUrlFrom(page.url, 'deleteProject')}
 				label={t('psettings_delete')}
@@ -192,6 +194,7 @@
 				destructive
 				message={t('psettings_delete_confirm', { name: project.name })}
 				typeToConfirm={{ name: 'confirm', expected: project.name, label: t('psettings_type_name', { name: project.name }) }}
+				passkeyNeeds={t('psettings_delete_passkey')}
 			/>
 		</Card.Content>
 	</Card.Root>

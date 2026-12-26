@@ -229,6 +229,7 @@ func TestOrgOwnerActions(t *testing.T) {
 	}
 	code, env = fx.do(actOwnerOwner, http.MethodDelete, org, "")
 	assertHTTP(t, code, env, http.StatusForbidden)
+	passCheck(t, fx.w, fx.tok[actOwnerAdmin])
 	code, env = fx.do(actOwnerAdmin, http.MethodDelete, org, "")
 	assertHTTP(t, code, env, http.StatusOK)
 	h, err := fx.w.mem.GetHost(context.Background(), fx.sc.host.ID)
