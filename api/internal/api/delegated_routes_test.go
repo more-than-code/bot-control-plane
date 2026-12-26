@@ -21,7 +21,6 @@ import (
 // delegatedDenyPatterns is the explicit v1.12.1 deny list. A mutating
 // route left at the zero value fails the guard unless it is named here.
 var delegatedDenyPatterns = []string{
-	"POST /v1/orgs",
 	"PATCH /v1/orgs/{id}",
 	"PUT /v1/orgs/{id}/handle",
 	"DELETE /v1/orgs/{id}",
@@ -29,7 +28,6 @@ var delegatedDenyPatterns = []string{
 	"PATCH /v1/orgs/{id}/members/{user_id}",
 	"DELETE /v1/orgs/{id}/members/{user_id}",
 	"POST /v1/orgs/{id}/transfer-ownership",
-	"POST /v1/orgs/{id}/projects",
 	"POST /v1/orgs/{id}/join-tokens",
 	"DELETE /v1/orgs/{id}/join-tokens/{token_id}",
 	"POST /v1/projects",
@@ -74,11 +72,17 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/hosts/{id}/cleanup/images",
 	"POST /v1/me/notifications/read",
 	"PUT /v1/me/problem-emails",
+	"PUT /v1/me/language",
+	"POST /v1/server-settings/challenge",
+	"POST /v1/server-settings/read",
 	"POST /v1/me/passkeys/register/begin",
 	"POST /v1/me/passkeys/register/finish",
 	"POST /v1/me/passkeys/removal",
 	"DELETE /v1/me/passkeys/removal",
 	"DELETE /v1/me/passkeys/{id}",
+	"POST /v1/me/passkey-prompt",
+	"POST /v1/me/sign-in-methods/{provider}",
+	"DELETE /v1/me/sign-in-methods/{provider}",
 	"POST /v1/me/passkey-check/begin",
 	"POST /v1/me/passkey-check/finish",
 	"POST /v1/me/sessions/signout-all",
@@ -90,6 +94,10 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/enroll-requests/{user_code}/deny",
 	"POST /v1/setup-requests/{request_id}/approve",
 	"POST /v1/setup-requests/{request_id}/decline",
+	"POST /v1/removal-requests/{request_id}/approve",
+	"POST /v1/removal-requests/{request_id}/decline",
+	"POST /v1/host-approval-requests/{request_id}/approve",
+	"POST /v1/host-approval-requests/{request_id}/decline",
 	"POST /v1/copy-requests/{request_id}/approve",
 	"POST /v1/copy-requests/{request_id}/decline",
 	"PUT /v1/orgs/{id}/backup-storage",
@@ -99,6 +107,12 @@ var delegatedDenyPatterns = []string{
 	"DELETE /v1/projects/{id}/databases/{name}",
 	"POST /v1/database-requests/{request_id}/approve",
 	"POST /v1/database-requests/{request_id}/decline",
+	"POST /v1/projects/{id}/protection/challenge",
+	"PUT /v1/projects/{id}/protection",
+	"DELETE /v1/projects/{id}/unlock",
+	"POST /v1/unlock-requests/{request_id}/challenge",
+	"POST /v1/unlock-requests/{request_id}/approve",
+	"POST /v1/unlock-requests/{request_id}/decline",
 }
 
 var delegatedAllowPatterns = []string{
@@ -173,7 +187,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	setupID, setupHash, _ := secret.NewToken()
 	if err := w.mem.CreateSetupRequest(ctx, setupHash, store.SetupRequest{
 		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
-		OrgID:       sc.project.OrgID, ProjectName: "Setup", ProjectSlug: "setup",
+		OrgID:       sc.project.OrgID, Projects: []store.SetupProject{{Name: "Setup", Slug: "setup"}},
 		Steps: []store.SetupStep{{Step: store.StepCreateProject, State: store.StepProposed}},
 	}); err != nil {
 		t.Fatal(err)
@@ -186,6 +200,48 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		}
 		return r.State + "|" + r.Steps[0].State + "|" + projectNames(t, w, owner.ID)
 	}
+	// api-v1 v1.101: a pending removal request the delegated calls must not decide.
+	removalID, removalHash, _ := secret.NewToken()
+	if err := w.mem.CreateRemovalRequest(ctx, removalHash, store.RemovalRequest{
+		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
+		OrgID:       sc.project.OrgID,
+		Items:       []store.RemovalItem{{Kind: store.RemovalHost, ID: sc.host.ID, Name: sc.host.Name, State: store.RemovalProposed}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	removalSnap := func(t *testing.T) string {
+		t.Helper()
+		r, err := w.mem.GetRemovalRequest(ctx, removalHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := w.mem.GetHost(ctx, sc.host.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%s %s %v %v", r.State, r.Items[0].State, h.RevokedAt, h.ArchivedAt)
+	}
+	// api-v1 v1.104: a pending host approval request for the machine above.
+	approvalID, approvalHash, _ := secret.NewToken()
+	waiting, err := w.mem.EnrollRequestByCode(ctx, enrollCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.mem.CreateHostApproval(ctx, approvalHash, store.HostApprovalRequest{
+		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now},
+		OrgID:       sc.project.OrgID,
+		Items:       []store.HostApprovalItem{{Code: enrollCode, EnrollID: waiting.ID, State: store.HostApprovalWaiting}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	approvalSnap := func(t *testing.T) string {
+		t.Helper()
+		r, err := w.mem.GetHostApproval(ctx, approvalHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.State + " " + enrollSnap(t)
+	}
 	passkeySnap := func(t *testing.T) string {
 		t.Helper()
 		keys, err := w.mem.ListPasskeys(ctx, owner.ID)
@@ -194,6 +250,14 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		}
 		_, rmErr := w.mem.GetPasskeyRemoval(ctx, owner.ID)
 		return fmt.Sprintf("%d %v %d", len(keys), rmErr, w.mem.AllSessions())
+	}
+	protectSnap := func(t *testing.T) string {
+		t.Helper()
+		p, err := w.mem.GetProject(ctx, sc.project.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(p.Protected)
 	}
 	domainSnap := func(t *testing.T) string {
 		t.Helper()
@@ -225,7 +289,6 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		body    string
 		read    func(t *testing.T) string
 	}{
-		{"POST /v1/orgs", http.MethodPost, "/v1/orgs", `{"name":"Nope"}`, orgSnap},
 		{"PATCH /v1/orgs/{id}", http.MethodPatch, org, `{"name":"Renamed"}`, orgSnap},
 		{"PUT /v1/orgs/{id}/handle", http.MethodPut, org + "/handle", `{"handle":"nope"}`, orgSnap},
 		{"DELETE /v1/orgs/{id}", http.MethodDelete, org, "", orgSnap},
@@ -233,7 +296,6 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"PATCH /v1/orgs/{id}/members/{user_id}", http.MethodPatch, org + "/members/" + spare.ID.String(), `{"role":"admin"}`, orgSnap},
 		{"DELETE /v1/orgs/{id}/members/{user_id}", http.MethodDelete, org + "/members/" + spare.ID.String(), "", orgSnap},
 		{"POST /v1/orgs/{id}/transfer-ownership", http.MethodPost, org + "/transfer-ownership", `{"user_id":"` + spare.ID.String() + `"}`, orgSnap},
-		{"POST /v1/orgs/{id}/projects", http.MethodPost, org + "/projects", `{"name":"Nope"}`, orgSnap},
 		{"POST /v1/orgs/{id}/join-tokens", http.MethodPost, org + "/join-tokens", `{}`, orgSnap},
 		{"DELETE /v1/orgs/{id}/join-tokens/{token_id}", http.MethodDelete, org + "/join-tokens/" + sc.join.ID.String(), "", orgSnap},
 		{"POST /v1/projects", http.MethodPost, "/v1/projects", `{"name":"Nope"}`, func(t *testing.T) string {
@@ -403,11 +465,23 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return fmt.Sprint(on)
 		}},
+		{"PUT /v1/me/language", http.MethodPut, "/v1/me/language", `{"language":"zh-CN"}`, func(t *testing.T) string {
+			language, err := w.mem.UserLanguage(ctx, owner.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return language
+		}},
+		{"POST /v1/server-settings/challenge", http.MethodPost, "/v1/server-settings/challenge", "", passkeySnap},
+		{"POST /v1/server-settings/read", http.MethodPost, "/v1/server-settings/read", `{"credential":{}}`, passkeySnap},
 		{"POST /v1/me/passkeys/register/begin", http.MethodPost, "/v1/me/passkeys/register/begin", `{"name":"x"}`, passkeySnap},
 		{"POST /v1/me/passkeys/register/finish", http.MethodPost, "/v1/me/passkeys/register/finish", `{"credential":{}}`, passkeySnap},
 		{"POST /v1/me/passkeys/removal", http.MethodPost, "/v1/me/passkeys/removal", "", passkeySnap},
 		{"DELETE /v1/me/passkeys/removal", http.MethodDelete, "/v1/me/passkeys/removal", "", passkeySnap},
 		{"DELETE /v1/me/passkeys/{id}", http.MethodDelete, "/v1/me/passkeys/" + uuid.NewString(), "", passkeySnap},
+		{"POST /v1/me/passkey-prompt", http.MethodPost, "/v1/me/passkey-prompt", `{"action":"add_passkey"}`, passkeySnap},
+		{"POST /v1/me/sign-in-methods/{provider}", http.MethodPost, "/v1/me/sign-in-methods/google", "", passkeySnap},
+		{"DELETE /v1/me/sign-in-methods/{provider}", http.MethodDelete, "/v1/me/sign-in-methods/google", "", passkeySnap},
 		{"POST /v1/me/passkey-check/begin", http.MethodPost, "/v1/me/passkey-check/begin", "", passkeySnap},
 		{"POST /v1/me/passkey-check/finish", http.MethodPost, "/v1/me/passkey-check/finish", `{"credential":{}}`, passkeySnap},
 		{"POST /v1/me/sessions/signout-all", http.MethodPost, "/v1/me/sessions/signout-all", "", passkeySnap},
@@ -433,6 +507,12 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/setup-requests/{request_id}/approve", http.MethodPost, "/v1/setup-requests/" + setupID + "/approve",
 			`{"steps":["create_project"]}`, setupSnap},
 		{"POST /v1/setup-requests/{request_id}/decline", http.MethodPost, "/v1/setup-requests/" + setupID + "/decline", "", setupSnap},
+		{"POST /v1/removal-requests/{request_id}/approve", http.MethodPost, "/v1/removal-requests/" + removalID + "/approve",
+			`{"items":["` + host + `"]}`, removalSnap},
+		{"POST /v1/removal-requests/{request_id}/decline", http.MethodPost, "/v1/removal-requests/" + removalID + "/decline", "", removalSnap},
+		{"POST /v1/host-approval-requests/{request_id}/approve", http.MethodPost, "/v1/host-approval-requests/" + approvalID + "/approve",
+			`{"codes":["` + enrollCode + `"]}`, approvalSnap},
+		{"POST /v1/host-approval-requests/{request_id}/decline", http.MethodPost, "/v1/host-approval-requests/" + approvalID + "/decline", "", approvalSnap},
 		{"POST /v1/copy-requests/{request_id}/approve", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/approve",
 			`{"keys":["A"]}`, func(t *testing.T) string { return envSnap(t, w, sc.project.ID, "svc") }},
 		{"POST /v1/copy-requests/{request_id}/decline", http.MethodPost, "/v1/copy-requests/" + strings.Repeat("A", 43) + "/decline",
@@ -444,6 +524,12 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"DELETE /v1/projects/{id}/databases/{name}", http.MethodDelete, "/v1/projects/" + project + "/databases/app", "", backupSnap},
 		{"POST /v1/database-requests/{request_id}/approve", http.MethodPost, "/v1/database-requests/" + strings.Repeat("A", 43) + "/approve", "", backupSnap},
 		{"POST /v1/database-requests/{request_id}/decline", http.MethodPost, "/v1/database-requests/" + strings.Repeat("A", 43) + "/decline", "", backupSnap},
+		{"POST /v1/projects/{id}/protection/challenge", http.MethodPost, "/v1/projects/" + project + "/protection/challenge", `{"protected":true}`, protectSnap},
+		{"PUT /v1/projects/{id}/protection", http.MethodPut, "/v1/projects/" + project + "/protection", `{"protected":true}`, protectSnap},
+		{"DELETE /v1/projects/{id}/unlock", http.MethodDelete, "/v1/projects/" + project + "/unlock", "", protectSnap},
+		{"POST /v1/unlock-requests/{request_id}/challenge", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/challenge", "", protectSnap},
+		{"POST /v1/unlock-requests/{request_id}/approve", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/approve", "", protectSnap},
+		{"POST /v1/unlock-requests/{request_id}/decline", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/decline", "", protectSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

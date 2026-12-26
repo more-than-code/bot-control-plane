@@ -271,6 +271,9 @@ func (s *Server) handleValueRequestFill(w http.ResponseWriter, r *http.Request) 
 	if !s.requestOpen(w, req.RequestMeta) || !s.keyStillOpen(w, r, req) {
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetKeyPut, req.ProjectID) {
+		return
+	}
 	var body struct {
 		Value    *string           `json:"value"`
 		Generate *catalog.Generate `json:"generate"`

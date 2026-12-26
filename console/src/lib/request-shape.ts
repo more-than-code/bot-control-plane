@@ -41,6 +41,22 @@ export function boundedText(record: Record<string, unknown>, key: string, max: n
 	return typeof value === 'string' && value.length <= max ? value : null;
 }
 
+/** The longest name the API stores, in characters. */
+const NAME_MAX = 80;
+
+/** Control, format (direction-changing, zero-width) and separator characters, except the joiner inside an emoji. */
+const UNSEEN = /(?!(?<=\p{Extended_Pictographic}\uFE0F?)\u200D(?=\p{Extended_Pictographic}))[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+/**
+ * A name as an approve page shows it. A name can be chosen by the agent that asks (docs/spec-approval-effects.md,
+ * "Names"), so a character that prints nothing or turns the line around shows as its code, and a name is cut at a length.
+ */
+export function visibleName(name: string): string {
+	const points = [...name];
+	const cut = points.length > NAME_MAX ? `${points.slice(0, NAME_MAX).join('')}…` : name;
+	return cut.replace(UNSEEN, (char) => `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`);
+}
+
 /** The view for a loaded request: pending shows the form; any done or declined state is used. */
 export function requestView(state: RequestState): RequestView {
 	if (state === 'pending') return 'form';

@@ -212,6 +212,9 @@ func (s *Server) imageMutate(w http.ResponseWriter, r *http.Request, action stri
 		s.imageDeny(w, r, p, projectID, body.HostID, "", entry.Name, action, "forbidden", "forbidden")
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, programAuditAction(entry.Kind, action), projectID) {
+		return
+	}
 	if entry.Kind != "image" {
 		writeCode(w, "bad_request", "kind must be image")
 		return

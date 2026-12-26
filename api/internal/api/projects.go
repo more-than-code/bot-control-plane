@@ -63,6 +63,9 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, p princip
 		writeCode(w, "bad_request", msgReservedProject)
 		return
 	}
+	if !s.agentCreateAllowed(w, r, p, projectAgentRule) {
+		return
+	}
 	project, err := s.Store.CreateProject(r.Context(), orgID, p.User.ID, name, store.Slug(name), s.now())
 	if err != nil {
 		s.fail(w, err)
@@ -160,7 +163,15 @@ func (s *Server) handleProjectGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, project)
+	unlock, err := s.projectUnlock(r.Context(), project)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, struct {
+		store.Project
+		Unlock *projectUnlock `json:"unlock"`
+	}{project, unlock})
 }
 
 func (s *Server) handleProjectPatch(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +185,9 @@ func (s *Server) handleProjectPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionProjectRename, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionProjectRename, id) {
 		return
 	}
 	var body struct {
@@ -200,6 +214,12 @@ func (s *Server) handleProjectPatch(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, project)
 }
 
+// Refusals of a delete without a passkey check (api-v1 v1.96).
+const (
+	msgProjectDeleteStepUp = "confirm with your passkey to delete a project"
+	msgOrgDeleteStepUp     = "confirm with your passkey to delete an organization"
+)
+
 func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
@@ -218,12 +238,18 @@ func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// api-v1 v1.96: this ends the project's database backups, so it asks for
+	// the same check as removing one database.
+	row := store.AuditRow{OrgID: idPtr(project.OrgID), ProjectID: idPtr(id), Action: audit.ActionProjectDelete}
+	if !s.passkeyChecked(w, r, p, row, msgProjectDeleteStepUp) {
+		return
+	}
 	// api-v1 v1.24 item 7: hosts stay in the org; nothing is revoked or stopped.
 	if err := s.Store.DeleteProject(r.Context(), id, s.now()); err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.auditOK(r.Context(), p, store.AuditRow{OrgID: idPtr(project.OrgID), ProjectID: idPtr(id), Action: audit.ActionProjectDelete})
+	s.auditOK(r.Context(), p, row)
 	// api-v1 v1.35: the project's routes stop on the org's edges.
 	s.kickOrgEdges(r.Context(), project.OrgID)
 	writeOK(w, http.StatusOK, nil)
@@ -255,6 +281,15 @@ func (s *Server) handleMemberList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if p.Session.Kind == store.KindConsole && authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite) == nil {
+		views, admins, err := s.membersWithPasskeys(r.Context(), id, items)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		writeOK(w, http.StatusOK, map[string]any{"items": views, "next_cursor": encodeCursor(next), "org_admins": admins})
+		return
+	}
 	writeList(w, items, next)
 }
 
@@ -269,6 +304,9 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberAdd, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberAdd, id) {
 		return
 	}
 	var body struct {
@@ -322,6 +360,9 @@ func (s *Server) handleMemberPatch(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberUpdate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberUpdate, id) {
+		return
+	}
 	var body struct {
 		Role string `json:"role"`
 	}
@@ -366,6 +407,9 @@ func (s *Server) handleMemberDelete(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberRemove, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberRemove, id) {
+		return
+	}
 	if err := s.Store.RemoveMember(r.Context(), id, userID); err != nil {
 		s.ownerErr(w, r, p, idPtr(id), audit.ActionMemberRemove, err)
 		return
@@ -389,6 +433,9 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionProjectTransfer, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionProjectTransfer, id) {
 		return
 	}
 	var body struct {

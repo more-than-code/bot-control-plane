@@ -93,6 +93,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if migrateOnly {
 		return d.migrate(ctx, cfg.MigrateDatabaseURL, cfg.OrgMappingFile)
 	}
+	// Taken before the steps below read secret files into cfg.
+	settings := cfg.Settings()
 	var mcpSecret string
 	if cfg.MCPResource != "" {
 		mcpSecret, err = config.LoadMCPClientSecret(cfg.MCPClientSecret, cfg.MCPClientSecretFile)
@@ -134,6 +136,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if err != nil {
 		return err
 	}
+	if cfg.GitHubSignInConfigured() {
+		// auth reads the secret from cfg, whichever form it came in.
+		if cfg.GitHubSignInSecret, err = config.LoadGitHubSignInSecret(cfg.GitHubSignInSecret, cfg.GitHubSignInSecretFile); err != nil {
+			return err
+		}
+	}
 	pool, err := d.open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -150,7 +158,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 			return err
 		}
 		authn.SetAccounts(accounts)
-		log.Info("email sign-in ready", "google", authn.GoogleOn())
+		if accounts.EmailOn() {
+			log.Info("email sign-in ready", "google", authn.ProviderOn("google"))
+		}
+	}
+	if authn.ProviderOn("github") {
+		log.Info("github sign-in ready")
+	} else if cfg.GitHubSignInID != "" || cfg.GitHubSignInSecret != "" || cfg.GitHubSignInSecretFile != "" {
+		log.Warn("github sign-in is off (it needs BOT_API_GITHUB_SIGNIN_CLIENT_ID, BOT_API_CONSOLE_ORIGIN and BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE/BOT_API_GITHUB_SIGNIN_CLIENT_SECRET)")
 	}
 	if mcpSecret != "" {
 		if err := authn.SetMCPClientSecret(ctx, mcpSecret); err != nil {
@@ -181,6 +196,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
+		Settings:           settings,
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -316,11 +332,15 @@ func mailSender(cfg config.Config) (mail.Sender, error) {
 	return sender, nil
 }
 
-// accountMail is what email sign-in sends with (api-v1 v1.84), or nil when it
-// is not configured.
+// accountMail is what the account mails are sent with, or nil when the server
+// sends no mail. Without the account salt it has none: email sign-in is off
+// (api-v1 v1.84) and only the notices about sign-in methods go out (v1.97).
 func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
-	if !cfg.EmailConfigured() {
+	if !cfg.MailConfigured() {
 		return nil, nil
+	}
+	if !cfg.EmailConfigured() {
+		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, HourlyCap: cfg.MailHourlyCap}, nil
 	}
 	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
 	if err != nil {
@@ -355,6 +375,9 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			}
 			if err := authn.PurgeOAuthClients(ctx); err != nil {
 				slog.Error("oauth client purge failed")
+			}
+			if err := pool.DeleteOldHostApprovals(ctx, now().Add(-24*time.Hour)); err != nil {
+				slog.Error("host approval request purge failed")
 			}
 			if err := pool.DeleteOldEnrollRequests(ctx, now().Add(-24*time.Hour)); err != nil {
 				slog.Error("enrol request purge failed")

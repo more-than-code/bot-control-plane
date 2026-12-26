@@ -3,11 +3,16 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { watchKeyboard } from '@more-than-code/product-kit-web';
+	import { apiCall } from '$lib/api';
+	import { languageKeeper } from '$lib/account-language';
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
+	import LogIn from '@lucide/svelte/icons/log-in';
 	import Inbox from '@lucide/svelte/icons/inbox';
+	import ServerCog from '@lucide/svelte/icons/server-cog';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import UsersIcon from '@lucide/svelte/icons/users';
 	import { AccountMenu, type AccountLink } from '@more-than-code/product-kit-web/account-menu';
 	import { AppFooter } from '@more-than-code/product-kit-web/app-footer';
 	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
@@ -51,6 +56,10 @@
 	// A dialog anchored to the bottom of a phone screen stays above the on-screen keyboard.
 	onMount(() => watchKeyboard());
 
+	// The emails to this person come in the console's language (docs/spec-email-language.md).
+	const keepLanguage = languageKeeper((language) => apiCall(fetch, '/v1/me/language', { method: 'PUT', body: { language } }));
+	$effect(() => keepLanguage(data.user != null, data.language ?? null, i18n.locale));
+
 	/** Sign out from the account menu: the same client action as the `/signout` form, then sign-in. */
 	async function signOut() {
 		forgetTab();
@@ -58,11 +67,19 @@
 	}
 
 	const accountLinks: AccountLink[] = $derived([
+		{ href: '/account/sign-in', label: t('shell_sign_in_methods'), icon: LogIn },
 		{ href: '/account/passkeys', label: t('shell_passkeys'), icon: KeyRound },
 		// Hidden where the server sends no emails; the page then says so.
 		...(data.problemEmails?.available ? [{ href: '/account/emails', label: t('shell_emails'), icon: Mail }] : []),
 		{ href: '/account/apps', label: t('shell_connected_apps'), icon: AppWindow },
 		{ href: '/requests', label: t('shell_open_requests'), icon: Inbox },
+		// Only for the account that owns the server; the API refuses everyone else.
+		...(data.owner
+			? [
+					{ href: '/users', label: t('shell_users'), icon: UsersIcon },
+					{ href: '/server-settings', label: t('srvset_title'), icon: ServerCog }
+				]
+			: []),
 		...(data.whatsNew
 			? [{ href: '/whats-new', label: t('shell_whats_new'), icon: Sparkles, meta: data.whatsNew.version ? `v${data.whatsNew.version}` : undefined }]
 			: [])

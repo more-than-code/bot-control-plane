@@ -35,19 +35,19 @@ What stays the person's, in the console only: renaming or deleting an organizati
 | POST | `/v1/orgs` | `delegatedDeny` | `delegatedHandler`: a delegated session may create an organization, within the limit below |
 | POST | `/v1/orgs/{id}/projects` | `delegatedDeny` | `delegatedHandler`: a delegated session may create a project, when the person is owner or admin of the organization, within the limit below |
 
-Bodies, answers, validation and refusals do not change: `{"name","handle"?}` for an organization (the unique name goes through the same `handle` check and its own limit, v1.85), `{"name"}` for a project (reserved slug and a slug the organization already has are refused as today). The person becomes the organization's owner, or the project's owner, exactly as when they press the button in the console.
+Bodies, answers, validation and refusals do not change: `{"name","handle"?}` for an organization (the unique name goes through the same `handle` check and its own limit, v1.85), `{"name"}` for a project (a reserved slug is refused and a slug the organization already has gets a number, `demo-s01-2`, as today; rev 1 said it was refused). The person becomes the organization's owner, or the project's owner, exactly as when they press the button in the console.
 
 New for a delegated session only (a console session is not limited, as today):
 
-- **Limits per person**, counted by the kit's `ratelimit` like `domainAgentRule`: 5 organizations in 24 hours, 30 projects in an hour. Over the limit the answer is `rate_limited` with `Retry-After`.
-- **Audit**: `org.create` and `project.create` rows carry `"via": "delegated"` (`viaKind`), so the organization's audit list shows that an agent made it.
+- **Limits per person**, counted by the kit's `ratelimit` like `domainAgentRule`: 5 organizations in 24 hours, 30 projects in an hour. Over the limit the answer is `rate_limited` with `Retry-After`. The windows are fixed (a UTC day, a clock hour) and counted in the API's memory, so twice the number fits around a window's edge and a restart starts the count again (noted in the review of PR 257).
+- **Audit**: `org.create` and `project.create` rows carry `via` `mcp` (`viaKind`, as every delegated write does; corrected in the Part 1 build, rev 1 said `delegated`), so the organization's audit list shows that an agent made it.
 
 `POST /v1/projects` (the older route that picks the person's only organization) stays `delegatedDeny`; the tool always names the organization.
 
 ### MCP
 
 - **`create_org`** `{name, handle?}` → `POST /v1/orgs`. Result: the organization's id, name and unique name, and `console_url`, its page. Before creating, the tool reads the person's organizations (`/v1/me`): when they already own one with the same unique name, or with the same name when no unique name is given, it returns that one with `already: true`, so a retry does not make a second one. Description: creates an empty organization owned by the signed-in person; ask the person for the name; hosts, members and deleting are the person's in the console.
-- **`create_project`** `{org_id, name}` → `POST /v1/orgs/{id}/projects`. Result: the project's id, name, slug, `org_id`. On `conflict` it reads the organization's projects and returns the one with that slug with `already: true`. Description: creates an empty project; needs organization owner or admin; next step `propose_setup` for host access, the host's allowlist and a domain.
+- **`create_project`** `{org_id, name}` → `POST /v1/orgs/{id}/projects`. Result: the project's id, name, slug, `org_id`. It reads the organization's projects first and returns the one with that slug with `already: true`, because the API would number the slug of a repeat instead of refusing it (corrected in the Part 1 build; rev 1 said "on `conflict`"). Description: creates an empty project; needs organization owner or admin; next step `propose_setup` for host access, the host's allowlist and a domain.
 - Both are marked `destructiveHint` (`mutatingAnnotations`), like the other tools that change data. Neither uses a plan and `confirm`: there is nothing to review that the call itself does not say.
 - `propose_setup` keeps `project_name` (create inside the request); its description names `create_project` as the direct way.
 - Server instructions gain one sentence: "To start a new product, call create_org, create_project for each project, then propose_setup once for host access, host policy and domains."
@@ -84,10 +84,10 @@ New for a delegated session only (a console session is not limited, as today):
 
 - 1 to 16 projects, each by `id` (a project of this organization) or by `name` (to create), no slug twice. `host_id`, `access`, `policy` and `domain.domain_id` are shared by all of them; the domain pattern is per project.
 - Steps run in this order: every `create_project`, every `host_access`, every `domain`, then **one** `host_policy` that adds every project's slug, the image patterns and the edge in a single apply. The host's limit of 32 projects is checked when the request is made and again at Approve.
-- Each step carries an `id` and the `project` slug it is for. In a request with one project the id is the step's name (`host_access`), so today's requests and callers do not change. With several it is `host_access:demo-s01`; the policy step is always `host_policy`. Approve's `steps` takes ids.
+- Each step carries an `id` and the `project` slug it is for. In a request with one project the id is the step's name (`host_access`), so today's requests and callers do not change. With several it is `host_access:demo-s01`; the policy step is always `host_policy`. Approve's `steps` takes ids. Slugs are unique across organizations, so creating a project can number its slug, even to the one another project of the request would get. The ids and `project` therefore keep the proposed slug, the project's `key`, for the life of the request, and the other project is created with a number in its turn (from the review of the part 2 pull request).
 - The other rules are unchanged: every step only adds; a failed step stops the run and Approve can be pressed again; steps already true are `already`; 24 hours; only the person whose agent asked, still owner or admin, can open and approve it; one open request per subject, where the subject is now the organization, the host and the set of project slugs.
 
-`SetupRequest` gains `projects: [{"project_id","name","slug"}]`. For a request with one project, `project_id` and `project_name` stay as today; with several they are null and empty.
+`SetupRequest` gains `projects: [{"key","project_id","name","slug"}]`: `key` is the slug that was proposed, `slug` the one the project has or would get. For a request with one project, `project_id` and `project_name` stay as today; with several they are null and empty.
 
 ### Database (migration 0061)
 
@@ -110,6 +110,15 @@ New for a delegated session only (a console session is not limited, as today):
 
 The setup request's own answers hold (spec-setup-requests.md): the agent only proposes, every value is on the page, Approve is the person's console session. One new point: a longer page is easier to approve without reading. So the page states the count in the heading and in each group, shows every project name and every policy line in full without folding, and keeps the wildcard warning on image patterns. 16 is the cap.
 
+## Addition: a filled-in form when the agent is over its limit
+
+Approved by Joe on 2026-12-26 (decision card in the build thread, "Yes, pre-filled link"), after their note that where an agent is limited it should hand over a screen to approve with the organization filled in, not the legwork. It is built with part 2 and changes no API route and no table.
+
+- `create_org` answered `rate_limited` returns the link `/projects?org.new=<name>&org.handle=<unique name>`, the name in base64url so that signing in on the way cannot cut it. The console opens New organization with both names filled in and says that a link did it; the person can change them and taps Create, as their own console session. The link creates nothing.
+- The agent then calls `create_org` again with the same arguments and gets the new organization with `already: true`.
+- `create_project` answered `rate_limited` names `propose_setup`, which already creates projects with one Approve.
+- Not an owner or admin of the organization: no link, because that person could not approve it either.
+
 ## Contract diff
 
 - **Before:** `POST /v1/orgs` and `POST /v1/orgs/{id}/projects` refuse delegated sessions. A setup request names one project; steps are named by kind. MCP has no tool that creates an organization, and creates a project only through an approved setup request.
@@ -121,7 +130,7 @@ The setup request's own answers hold (spec-setup-requests.md): the agent only pr
 
 ## Rollout and rollback
 
-Part 1 is one server release with no migration; rolling the API back closes the routes again and keeps what was created. Part 2 is one server release with migration 0061 (migrate, then API); rollback is the API, then the down migration, which drops only pending requests with several projects. No agent release and no order to keep. After the release, deploybot-site `static/llms.txt` names the two tools.
+Part 1 is one server release with no migration; rolling the API back closes the routes again and keeps what was created. Part 2 is one server release with migration 0061 (migrate, then API); rollback is the API, then the down migration straight after, because until then the older API reads a pending request for several projects as one project named "A, B, C". The down migration drops only requests for several projects. No agent release and no order to keep. After the release, deploybot-site `static/llms.txt` names the two tools.
 
 ## Tests
 

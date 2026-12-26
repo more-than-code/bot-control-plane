@@ -1,8 +1,11 @@
 export default {
+	shell_sign_in_methods: 'Sign-in methods',
 	shell_passkeys: 'Passkeys',
 	shell_emails: 'Email notifications',
 	shell_connected_apps: 'Connected apps',
 	shell_open_requests: 'Open requests',
+	shell_users: 'Users',
+	shell_users_about: 'Everyone who has an account on this server. Only you see this page.',
 	shell_whats_new: "What's new",
 	shell_privacy: 'Privacy',
 	shell_terms: 'Terms',
@@ -40,6 +43,7 @@ export default {
 	shell_new_org: 'New organization',
 	shell_new_org_help: 'You will be its owner. Add projects, members and hosts from its page.',
 	shell_org_failed: 'The organization could not be created.',
+	shell_org_filled: 'A link filled this in. Check both names, then tap Create.',
 	shell_enter_org_name: 'Enter an organization name (1–80 characters).',
 
 	bell_label: 'Notifications',
@@ -48,5 +52,9 @@ export default {
 	bell_load_failed: 'Notifications could not be loaded.',
 	bell_mark_failed: 'Could not mark as read.',
 	bell_all_changes: 'See all changes',
-	bell_released: 'Released {date}'
+	bell_released: 'Released {date}',
+	bell_method_added: '{method} account {name} can now sign in to your account',
+	bell_method_added_help: 'If this was not you, remove it, reset your password if you have one, and sign out everywhere.',
+	bell_method_removed: '{method} account {name} can no longer sign in to your account',
+	bell_method_removed_help: 'Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere.'
 };

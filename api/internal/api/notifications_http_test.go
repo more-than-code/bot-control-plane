@@ -25,7 +25,9 @@ type notificationsWire struct {
 		At     time.Time `json:"at"`
 		Read   bool      `json:"read"`
 		// DateOnly is on release items only (api-v1 v1.57).
-		DateOnly *bool `json:"date_only"`
+		DateOnly *bool  `json:"date_only"`
+		Provider string `json:"provider"`
+		Label    string `json:"label"`
 	} `json:"items"`
 	Unread int `json:"unread"`
 }

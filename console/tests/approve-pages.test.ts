@@ -10,9 +10,11 @@ import DatabasePage from '../src/routes/database/[id]/+page.svelte';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
 import FillFilePage from '../src/routes/fill-file/[id]/+page.svelte';
+import HostApprovalPage from '../src/routes/enroll/[id]/+page.svelte';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
 import RootLayout from '../src/routes/+layout.svelte';
 import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
+import RemovePage from '../src/routes/remove/[id]/+page.svelte';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
 import { accountName, appWho, enrollWho, fileWho, githubWho, projectRole, setupWho, valueWho, type Me } from '../src/lib/approval-who.ts';
 import { isBareRoute } from '../src/lib/bare-route.ts';
@@ -21,7 +23,7 @@ import { switchAccount, switchLocation } from '../src/lib/switch-account.ts';
 import { envelope, installFetch, SHELL } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
-const BARE = ['/connect/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/fill-file/[id]', '/fill/[id]', '/move/[id]', '/oauth/consent', '/restore/[id]', '/setup/[id]'];
+const BARE = ['/connect/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/enroll/[id]', '/fill-file/[id]', '/fill/[id]', '/move/[id]', '/oauth/consent', '/remove/[id]', '/restore/[id]', '/setup/[id]'];
 const savedFetch = globalThis.fetch;
 
 function text(html: string): string {
@@ -42,7 +44,7 @@ const me = (over: Partial<Me> = {}): Me => ({
 const inProject = { project_id: 'p1', project_name: 'Lab' };
 
 describe('which routes stand alone', () => {
-	test('exactly the eleven approve pages, of every route folder there is', () => {
+	test('exactly the thirteen approve pages, of every route folder there is', () => {
 		const routes = (readdirSync(new URL('../src/routes/', import.meta.url), { recursive: true }) as string[])
 			.filter((file) => file.endsWith('+page.svelte'))
 			.map((file) => `/${file.slice(0, -'+page.svelte'.length)}`.replace(/\/$/, '') || '/');
@@ -97,9 +99,10 @@ describe('the three lines', () => {
 	});
 
 	test('each page says who it is for, who it affects and as what', () => {
-		const setup = { org_id: 'o1', org_name: 'Acme', project_name: 'Lab', host: { name: 'pi4' } };
+		const setup = { org_id: 'o1', org_name: 'Acme', projects: [{ name: 'Lab' }], host: { name: 'pi4' } };
 		assert.deepEqual(setupWho(me(), setup), { scope: 'organization', owner: 'Acme', affects: 'Everyone in Lab, on pi4.', role: 'Owner of Acme', account: 'ada@example.com' });
 		assert.equal(setupWho(me(), { ...setup, host: null }).affects, 'Everyone in Lab.');
+		assert.equal(setupWho(me(), { ...setup, projects: [{ name: 'A' }, { name: 'B' }] }).affects, 'Everyone in these 2 projects, on pi4.');
 		assert.equal(setupWho(me({ orgs: [] }), setup).role, 'Owner or admin of Acme');
 
 		assert.deepEqual(valueWho(me(), { ...inProject, set: 'app', entry: null }), {
@@ -132,18 +135,22 @@ describe('the three lines', () => {
 describe('the pages', () => {
 	const AT = '2026-12-24T18:00:00Z';
 	const project = { project_id: SHELL.projects[0]?.id, project_name: 'Lab', reason: '', expires_at: AT, state: 'pending' };
-	const setup = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', project_id: null, project_name: 'web', project_slug: 'web', host: null, reason: '', expires_at: AT, steps: [] };
+	const setup = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', projects: [{ project_id: null, name: 'web', slug: 'web' }], host: null, reason: '', expires_at: AT, steps: [] };
+	const removal = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', reason: '', expires_at: AT, items: [{ id: 'h1', name: 'pi9', state: 'proposed', error: null, now: { status: 'offline', last_seen_at: AT, agent_version: '0.2.26', always_on: true, projects: [], services: [], services_total: 0, can_run: true, why: null } }] };
 	const copy = { state: 'pending', from: { project_id: 'p2', project_name: 'Forge', set: 'a' }, to: { project_id: SHELL.projects[0]?.id, project_name: 'Lab', set: 'b' }, org_name: 'Home Lab', reason: '', expires_at: AT, keys: [{ from: 'K', to: 'K', state: 'proposed', can_copy: true, why: null }] };
 	const host = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT, hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
+	const hosts = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', grant: null, projects: [], asked_by: null, reason: '', expires_at: AT, items: [{ code: 'BCDF-GHJK', state: 'waiting', host: null, error: null, can_run: true, why: null, machine: { hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: '0.2.26', remote_addr: '203.0.113.9', created_at: AT, new_name: 'pi9', name_taken: false, unlike: null, unlike_minutes: 0 } }] };
 	const device = { client_name: 'Claude', user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT };
 	const pages: Array<{ path: string; page: unknown; open: object; over: object; owner: string; role: string }> = [
 		{ path: '/setup/x', page: SetupPage, open: { view: 'form', request: setup }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
+		{ path: '/remove/x', page: RemovePage, open: { view: 'form', request: removal }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
 		{ path: '/fill/x', page: FillPage, open: { view: 'form', request: { ...project, set: 'app', key: 'K', entry: null, replace: false, generate: null } }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
 		{ path: '/fill-file/x', page: FillFilePage, open: { view: 'form', request: { ...project, name: 'a.conf', secret: true } }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
 		{ path: '/connect/x', page: ConnectPage, open: { view: 'form', request: { ...project, current_login: null }, note: null, connectedEnded: false }, over: { view: 'missing', request: null, note: null, connectedEnded: false }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
 		{ path: '/copy/x', page: CopyPage, open: { view: 'form', request: copy }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
 		{ path: '/device?code=BCDF-GHJK', page: DevicePage, open: { device, code: 'BCDF-GHJK' }, over: { device: { ...device, status: 'approved' }, code: 'BCDF-GHJK' }, owner: 'Your Deploybot account', role: 'Yourself' },
 		{ path: '/enroll?code=BCDF-GHJK', page: EnrollPage, open: { request: host, code: 'BCDF-GHJK' }, over: { request: { ...host, status: 'denied' }, code: 'BCDF-GHJK' }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
+		{ path: '/enroll/x', page: HostApprovalPage, open: { view: 'form', request: hosts }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
 		{ path: '/oauth/consent?request=r', page: ConsentPage, open: { request: { id: 'r', client: { name: 'Claude', verified: true }, redirect_host: 'claude.ai', projects_count: 1, remembered: false } }, over: { request: null }, owner: 'Your Deploybot account', role: 'Yourself' }
 	];
 	const show = (page: unknown, data: object) => render(page as never, { props: { data: { ...SHELL, message: null, ...data }, form: null } as never }).body;

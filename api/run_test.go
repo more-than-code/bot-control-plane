@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/db"
 )
@@ -399,13 +401,26 @@ func TestAccountMail(t *testing.T) {
 		t.Fatalf("short salt: %v", err)
 	}
 	// api-v1 v1.95: the key and the sender alone send host problem emails and
-	// leave email sign-in off.
+	// leave email sign-in off; without a salt only the notices go out (v1.97).
 	hostsOnly := good
 	hostsOnly.AccountSalt = ""
 	if s, err := mailSender(hostsOnly); err != nil || s == nil {
 		t.Fatalf("host emails only: %v", err)
 	}
-	if m, err := accountMail(hostsOnly, sender); err != nil || m != nil {
-		t.Fatalf("host emails turned sign-in on: %v %v", m, err)
+	if m, err := accountMail(hostsOnly, sender); err != nil || m == nil || m.Salt != nil || m.Sender == nil {
+		t.Fatalf("notices without email sign-in: %+v %v", m, err)
 	}
+}
+
+// The Server settings page shows the default of the mail cap.
+func TestSettingsMailCapDefault(t *testing.T) {
+	for _, s := range (config.Config{}).Settings() {
+		if s.Name == "BOT_API_MAIL_HOURLY_CAP" {
+			if s.Default != strconv.Itoa(account.DefaultMailCap) {
+				t.Fatalf("default %q", s.Default)
+			}
+			return
+		}
+	}
+	t.Fatal("no such setting")
 }

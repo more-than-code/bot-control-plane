@@ -35,6 +35,7 @@ const maxErrorBytes = 1024
 func Register(server *mcp.Server, api *apiclient.Client) {
 	registerListOrgs(server, api)
 	registerListProjects(server, api)
+	registerCreateOrgProject(server, api)
 	registerListHosts(server, api)
 	registerListProblems(server, api)
 	registerListServices(server, api)
@@ -75,6 +76,9 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerFileRequests(server, api)
 	registerConnectRequests(server, api)
 	registerSetupRequests(server, api)
+	registerRemovalRequests(server, api)
+	registerUnlockRequests(server, api)
+	registerHostApprovals(server, api)
 	registerCopyRequests(server, api)
 	registerDatabases(server, api)
 	registerRestores(server, api)
@@ -137,9 +141,11 @@ func mutatingAnnotations(openWorld bool) *mcp.ToolAnnotations {
 
 // requestAnnotations marks a tool that makes a one-time link for the person
 // (request_env_value, request_file, connect_registry, propose_setup,
-// request_env_copy, request_database_setup, request_restore,
-// request_database_move). It is destructive because asking again replaces the
-// earlier link, and not idempotent because each call makes a new one. It
+// request_removal, request_host_approval, request_env_copy,
+// request_database_setup, request_restore, request_database_move,
+// request_unlock). It is destructive because asking again replaces the
+// earlier link (a second request_host_approval is refused instead), and not
+// idempotent because each call makes a new one. It
 // contacts no host.
 func requestAnnotations() *mcp.ToolAnnotations {
 	destructive, open := true, false

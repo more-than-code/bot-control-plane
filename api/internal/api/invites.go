@@ -36,6 +36,9 @@ func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionInviteCreate, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionInviteCreate, id) {
+		return
+	}
 	var body struct {
 		Role    string `json:"role"`
 		Expires *int   `json:"expires_in_sec"`
@@ -160,6 +163,9 @@ func (s *Server) handleInviteRevoke(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionInviteRevoke, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionInviteRevoke, id) {
+		return
+	}
 	if err := s.Store.RevokeInvite(r.Context(), id, inviteID, s.now()); err != nil {
 		s.failInvite(w, err)
 		return
@@ -226,6 +232,14 @@ func (s *Server) handleInviteAccept(w http.ResponseWriter, r *http.Request) {
 		Token string `json:"token"`
 	}
 	if !decodeJSON(w, r, &body) {
+		return
+	}
+	look, err := s.Store.LookupInvite(r.Context(), secret.Hash(body.Token), p.User.ID, s.now())
+	if err != nil {
+		s.failInvite(w, err)
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionInviteAccept, look.ProjectID) {
 		return
 	}
 	res, err := s.Store.AcceptInvite(r.Context(), secret.Hash(body.Token), p.User.ID, s.now())

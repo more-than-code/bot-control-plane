@@ -109,9 +109,27 @@ test('type-to-confirm stays disabled until the text matches', () => {
 	}
 	// The confirm button's rule, and the same rule for Enter in the field (the form has no button to block it).
 	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
-	assert.match(action, /confirmDisabled=\{submitting \|\| confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\}/);
+	assert.match(action, /confirmDisabled=\{submitting \|\| passkeyBlocks \|\| confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\}/);
 	const form = readFileSync(new URL('../src/lib/components/ConfirmForm.svelte', import.meta.url), 'utf8');
 	assert.match(form, /if \(submitting \|\| confirmSubmitDisabled\(typed, typeToConfirm\?\.expected \?\? null\)\) return cancel\(\);/);
+});
+
+test('deleting a project or an organization runs the passkey check before its post (api-v1 v1.96)', () => {
+	const form = readFileSync(new URL('../src/lib/components/ConfirmForm.svelte', import.meta.url), 'utf8');
+	assert.match(form, /if \(guard && !\(await guard\(\)\)\) return cancel\(\);\s*submitting = true;/);
+	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
+	assert.match(action, /guard=\{passkeyNeeds == null \? null : passkeyGuard\}/);
+	// A dialog closed while the browser prompt was open posts nothing.
+	assert.match(action, /return \(await current\.pass\(\)\) && open && step === current;/);
+	for (const [file, id, needs] of [
+		['projects/[id]/SettingsSection.svelte', 'delete-project', 'psettings_delete_passkey'],
+		['orgs/[id]/OrgSettingsSection.svelte', 'delete-org', 'oset_delete_passkey']
+	] as const) {
+		const source = readFileSync(new URL(`../src/routes/${file}`, import.meta.url), 'utf8');
+		const block = [...source.matchAll(/<ConfirmAction\b[^]*?\n\t+\/>/g)].map((match) => match[0]).find((text) => text.includes(`id="${id}"`)) ?? '';
+		assert.ok(block.includes(`passkeyNeeds={t('${needs}')}`), id);
+		assert.match(block, /\scloseOnFailure\s/, id);
+	}
 });
 
 test('settings delete does not submit the project name', () => {
@@ -174,7 +192,7 @@ test('the confirm button is off while its post runs and can say so (DD 6201)', (
 	assert.match(source, /submitting = true;\s*onSubmitting\?\.\(true\)/);
 	assert.match(source, /finally \{\s*submitting = false;/);
 	const action = readFileSync(new URL('../src/lib/components/ConfirmAction.svelte', import.meta.url), 'utf8');
-	assert.match(action, /confirmDisabled=\{submitting \|\| confirmSubmitDisabled\(/);
+	assert.match(action, /confirmDisabled=\{submitting \|\| passkeyBlocks \|\| confirmSubmitDisabled\(/);
 	// `busy` would also lock Cancel and Escape, and a policy apply waits up to 80 s behind the dialog.
 	assert.doesNotMatch(action, /\tbusy[=\n]/);
 	assert.match(action, /confirmLabel=\{submitting && pendingLabel \? pendingLabel : confirmLabel\}/);

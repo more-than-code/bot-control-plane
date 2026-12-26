@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/mail/mailtest"
 )
@@ -59,8 +60,8 @@ func TestProblemEmailOffline(t *testing.T) {
 	s.want(t, 1, "two minutes old")
 	m, _ := s.box.Last()
 	page := mailOrigin + "/hosts/" + s.host.ID.String()
-	if m.To != "owner@ex.com" || m.Subject != "pi1 is offline / pi1 已离线" ||
-		!strings.Contains(m.Text, "pi1 has not reported for 1 h.\nOpen pi1: "+page) || !strings.Contains(m.Text, "pi1 已有 1 小时没有上报数据。\n打开 pi1："+page) ||
+	if m.To != "owner@ex.com" || m.Subject != "pi1 is offline" ||
+		!strings.Contains(m.Text, "pi1 has not reported for 1 h.\nOpen pi1: "+page) || strings.Contains(m.Text, "主机") ||
 		!strings.Contains(m.Text, mailOrigin+"/account/emails") || !strings.Contains(m.HTML, `<a href="`+page+`">Open pi1</a>`) {
 		t.Fatalf("email %+v", m)
 	}
@@ -103,7 +104,7 @@ func TestProblemEmailResources(t *testing.T) {
 	}
 	s.want(t, 1, "one email for all")
 	m, _ := s.box.Last()
-	if m.Subject != "3 host problems / 3 个主机问题" || !strings.Contains(m.Text, "pi1 is low on memory: 4 % available.") ||
+	if m.Subject != "3 host problems" || !strings.Contains(m.Text, "pi1 is low on memory: 4 % available.") ||
 		!strings.Contains(m.Text, "pi1: disk / is 97 % full.") || !strings.Contains(m.Text, "pi1: a disk is 98 % full.") ||
 		strings.Contains(m.Text+m.HTML, "evil") || !strings.Contains(m.Text, "/hosts/"+s.host.ID.String()+"?range=1h\n") {
 		t.Fatalf("email %+v", m)
@@ -137,7 +138,7 @@ func TestProblemEmailWho(t *testing.T) {
 		}, 2},
 		// The Google account moved to another address: the old one is not theirs.
 		"address changed at Google": {func(t *testing.T, s *mailScene) {
-			if _, err := s.w.mem.RecordGoogleSignIn(ctx, s.owner.ID, store.GoogleSignIn{Subject: "owner@ex.com", Email: "new@ex.com", Name: "Owner", At: s.at}); err != nil {
+			if _, err := s.w.mem.RecordSignIn(ctx, s.owner.ID, kit.Identity{Provider: "google", Subject: "owner@ex.com", Email: "new@ex.com", EmailVerified: true, Name: "Owner"}, s.at); err != nil {
 				t.Fatal(err)
 			}
 		}, 0},
@@ -252,18 +253,103 @@ func TestProblemEmailLimits(t *testing.T) {
 }
 
 func TestProblemMessageLong(t *testing.T) {
+	words := problemTexts["en"]
 	var lines []problemLine
 	for range maxProblemLines + 5 {
-		lines = append(lines, offlineLine(uuid.New(), "pi1", time.Hour))
+		lines = append(lines, words.offlineLine(uuid.New(), "pi1", time.Hour))
 	}
-	m := problemMessage(mailOrigin+"/", lines)
+	m := problemMessage(mailOrigin+"/", "", lines)
 	m.To = "a@example.com"
 	if err := m.Valid(); err != nil {
 		t.Fatal(err)
 	}
-	if m.Subject != "55 host problems / 55 个主机问题" || strings.Count(m.Text, "pi1 has not reported") != maxProblemLines ||
-		!strings.Contains(m.Text, "And 5 more.") || !strings.Contains(m.Text, "另有 5 个。") || strings.Contains(m.Text, "com//") {
+	if m.Subject != "55 host problems" || strings.Count(m.Text, "pi1 has not reported") != maxProblemLines ||
+		!strings.Contains(m.Text, "And 5 more.") || strings.Contains(m.Text, "com//") {
 		t.Fatalf("email %s\n%s", m.Subject, m.Text)
+	}
+}
+
+// Two admins of one org each get the email in their own language only.
+func TestProblemEmailLanguage(t *testing.T) {
+	ctx := context.Background()
+	s := newMailScene(t)
+	for email, language := range map[string]string{"cn@ex.com": "zh-CN", "tw@ex.com": "zh-TW"} {
+		u := s.w.user(email, "admin")
+		if _, err := s.w.mem.AddOrgMember(ctx, s.w.mem.PersonalOrg(s.owner.ID), u.ID, "admin", s.owner.ID, s.at); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.w.mem.SetUserLanguage(ctx, u.ID, language); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.after(time.Hour)
+	s.after(2 * time.Minute)
+	s.want(t, 3, "one each")
+	want := map[string][3]string{
+		"owner@ex.com": {"pi1 is offline", "pi1 has not reported for 1 h.\nOpen pi1: ", "en"},
+		"cn@ex.com":    {"pi1 已离线", "pi1 已有 1 小时没有上报数据。\n打开 pi1：", "zh-CN"},
+		"tw@ex.com":    {"pi1 已離線", "pi1 已有 1 小時沒有回報資料。\n打開 pi1：", "zh-TW"},
+	}
+	for _, m := range s.box.Sent() {
+		w := want[m.To]
+		if m.Subject != w[0] || !strings.HasPrefix(m.Text, w[1]+mailOrigin) || !strings.HasPrefix(m.HTML, `<!doctype html><html lang="`+w[2]+`">`) ||
+			strings.Count(m.Text, "/hosts/") != 1 || strings.Count(m.HTML, "/account/emails") != 1 {
+			t.Errorf("%s: %q\n%s\n%s", m.To, m.Subject, m.Text, m.HTML)
+		}
+	}
+}
+
+// Every text in every language, with its values in place.
+func TestProblemTexts(t *testing.T) {
+	id := uuid.New()
+	for language, want := range map[string][]string{
+		"en":    {"h is low on memory.", "h is low on memory: 4 % available.", "h: a disk is nearly full.", "h: disk /data is 97 % full.", "3 host problems"},
+		"zh-CN": {"h 内存不足。", "h 内存不足：可用 4 %。", "h：有磁盘快满了。", "h：磁盘 /data 已使用 97 %。", "3 个主机问题"},
+		"zh-TW": {"h 記憶體不足。", "h 記憶體不足：可用 4 %。", "h：有磁碟快滿了。", "h：磁碟 /data 已使用 97 %。", "3 個主機問題"},
+	} {
+		w := problemTexts[language]
+		lines := []problemLine{w.memoryLine(id, "h", 0, false), w.memoryLine(id, "h", 4, true), w.diskLine(id, "h", "/a.b", 0, false), w.diskLine(id, "h", "/data", 97, true)}
+		for i, l := range lines {
+			if l.text != want[i] {
+				t.Errorf("%s: %q, want %q", language, l.text, want[i])
+			}
+		}
+		m := problemMessage(mailOrigin, language, lines[:3])
+		if m.Subject != want[4] || strings.Contains(m.Subject+m.Text+m.HTML, "%!") {
+			t.Errorf("%s: %q\n%s", language, m.Subject, m.Text)
+		}
+	}
+}
+
+func TestLanguagePut(t *testing.T) {
+	s := newMailScene(t)
+	token := s.w.token(s.owner.ID)
+	me := func() any {
+		t.Helper()
+		code, env := s.w.do(token, http.MethodGet, "/v1/me", "")
+		got, ok := payloadMap(env)["language"]
+		if code != http.StatusOK || !ok {
+			t.Fatalf("me %d %v", code, env.Payload)
+		}
+		return got
+	}
+	if got := me(); got != nil {
+		t.Fatalf("not saved yet: %v", got)
+	}
+	code, env := s.w.do(token, http.MethodPut, "/v1/me/language", `{"language":"zh-TW"}`)
+	if got := payloadMap(env); code != http.StatusOK || got["language"] != "zh-TW" || len(got) != 1 {
+		t.Fatalf("put %d %v", code, got)
+	}
+	for _, body := range []string{`{}`, `{"language":null}`, `{"language":""}`, `{"language":"zh"}`, `{"language":"en","user":"x"}`} {
+		if code, _ := s.w.do(token, http.MethodPut, "/v1/me/language", body); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, code)
+		}
+	}
+	if code, _ := s.w.do("", http.MethodPut, "/v1/me/language", `{"language":"en"}`); code != http.StatusUnauthorized {
+		t.Fatalf("signed out %d", code)
+	}
+	if got := me(); got != "zh-TW" {
+		t.Fatalf("after %v", got)
 	}
 }
 

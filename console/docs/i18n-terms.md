@@ -78,8 +78,11 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | account | 账户 | 帳號 |
 | console | 控制台 | 主控台 |
 | sign in, sign out | 登录、退出登录 | 登入、登出 |
+| sign-in method | 登录方式 | 登入方式 |
+| add, remove (a sign-in method) | 添加、移除 | 新增、移除 |
 | email (address) | 邮箱 | 電子郵件 |
 | password | 密码 | 密碼 |
+| user (someone with an account) | 用户 | 使用者 |
 | username | 用户名 | 使用者名稱 |
 | token (of a registry login) | 令牌 | 權杖 |
 | role | 角色 | 角色 |
@@ -88,6 +91,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | leave (a host, an organization) | 退出 | 離開 |
 | file | 文件 | 檔案 |
 | settings | 设置 | 設定 |
+| server | 服务器 | 伺服器 |
 | config file | 配置文件 | 設定檔 |
 | apply (a policy, a config file) | 应用 | 套用 |
 | staged (change) | 暂存 | 暫存 |

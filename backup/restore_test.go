@@ -232,6 +232,26 @@ func TestUndoRemovesWhatARestoreAdded(t *testing.T) {
 	}
 }
 
+// The server may end the session of the restore's own pg_dump late. That is
+// not somebody else who is connected.
+func TestRestoreIsNotStoppedByItsOwnDump(t *testing.T) {
+	t.Parallel()
+	s := startServer(t)
+	url, do := s.clinic(t, "clinic")
+	w := newWorld(t, url, "public", lab)
+	backup := w.taken()
+	was := s.asIs(t, "clinic")
+	do(spoil)
+	w.reading(ModeRestore, "d", backup, w.project)
+	w.env[EnvDatabaseURL] = strings.Replace(url, ":"+s.port+"/", ":"+slowGoodbye(t, s.port)+"/", 1)
+	if code, res, out := w.run(t.Context()); code != 0 || res.Dump == nil {
+		t.Fatalf("restore: %s", out)
+	}
+	if now := s.asIs(t, "clinic"); now != was {
+		t.Fatalf("not what it was: %s", firstDifference(was, now))
+	}
+}
+
 func TestRefusedCommit(t *testing.T) {
 	for _, c := range []struct {
 		err  error
@@ -307,6 +327,9 @@ func TestRestoreChangesNothingWhenItFails(t *testing.T) {
 	}{
 		{name: "someone is connected", want: ReasonInUse, names: "clinic", during: func(w *world, db string) {
 			s.hold(t, "clinic", db)
+		}},
+		{name: "a superuser is connected", want: ReasonInUse, names: "postgres", during: func(w *world, db string) {
+			s.hold(t, "postgres", db)
 		}},
 		{name: "someone connects during the safety backup", want: ReasonInUse, names: "clinic", during: func(w *world, db string) {
 			w.onStep("verify", func() { s.hold(t, "clinic", db) })

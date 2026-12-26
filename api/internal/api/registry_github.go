@@ -59,6 +59,9 @@ func (s *Server) handleGitHubStart(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionRegistryPut, id) {
+		return
+	}
 	if !requireConsole(w, p) {
 		return
 	}
@@ -124,6 +127,13 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
+	}
+	// A protected project needs the passkey check. It is asked for before the
+	// state is used up, so the page can confirm and send the same call again.
+	if id, ok := s.GitHubStates.Project(body.State, p.User.ID, s.now()); ok && authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers) == nil {
+		if !s.projectChangeAllowed(w, r, p, audit.ActionRegistryPut, id) {
+			return
+		}
 	}
 	taken, err := s.GitHubStates.TakeState(body.State, p.User.ID, s.now())
 	if err != nil {

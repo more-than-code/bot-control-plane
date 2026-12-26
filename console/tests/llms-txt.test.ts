@@ -45,7 +45,7 @@ test('llms.txt sends secrets through one-time console pages, never chat', () => 
 test('llms.txt lists the released MCP tools, with env-set and route edits under plan and confirm', () => {
 	const tools = LLMS.slice(LLMS.indexOf('## MCP tools'), LLMS.indexOf('## Add a host'));
 	for (const name of [
-		'list_orgs', 'check_readiness', 'list_env_sets', 'create_env_set', 'update_env_set', 'delete_env_set',
+		'list_orgs', 'create_org', 'create_project', 'check_readiness', 'list_env_sets', 'create_env_set', 'update_env_set', 'delete_env_set',
 		'request_env_value', 'get_env_value_request', 'request_file', 'get_file_request', 'connect_registry',
 		'get_registry_connect_request', 'image_access', 'host_policy_snippet', 'shared_network_snippet', 'whats_new',
 		'list_routes', 'set_routes'

@@ -52,7 +52,7 @@ func projectIn(t *testing.T, d *DB, ctx context.Context, orgID, owner uuid.UUID,
 
 func dbUser(t *testing.T, d *DB, ctx context.Context, tag string, at time.Time) store.User {
 	t.Helper()
-	u, err := testuser.Google(ctx, d, store.GoogleSignIn{Subject: "sub-" + tag, Email: tag + "@example.com", Name: "U " + tag, At: at})
+	u, err := testuser.Google(ctx, d, testuser.Person{Subject: "sub-" + tag, Email: tag + "@example.com", Name: "U " + tag, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,6 +524,12 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	dropEnrollSchema(t, ctx, conn)
 	// 0046 (app.setup_requests) references app.orgs, app.projects and app.hosts.
 	dropSetupSchema(t, ctx, conn)
+	// 0063 references app.projects, and its column is on it.
+	dropProtectedSchema(t, ctx, conn)
+	// 0062 (app.removal_requests) references app.orgs.
+	dropRemovalSchema(t, ctx, conn)
+	// 0064 (app.host_approval_requests) references app.orgs and app.projects.
+	dropHostApprovalSchema(t, ctx, conn)
 	// 0052 (app.org_handles) references app.orgs.
 	dropOrgHandlesSchema(t, ctx, conn)
 	// Other tests on the shared test database leave hosts in orgs that

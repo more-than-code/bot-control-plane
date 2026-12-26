@@ -84,8 +84,7 @@ func newApp(t *testing.T, times timing, change func(*config)) *app {
 	a.web = srv.handler()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); a.pool.run(ctx) }()
-	go watchAccount(ctx, g, bot, a.pool, joined, log)
+	go func() { defer close(done); work(ctx, g, bot, a.pool, joined, log) }()
 	t.Cleanup(func() { cancel(); <-done })
 	return a
 }

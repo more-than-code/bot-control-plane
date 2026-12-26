@@ -19,7 +19,7 @@ func autoFixture(t *testing.T) (*Mem, store.User, store.CatalogEntry, store.Host
 	ctx := context.Background()
 	m := New()
 	at := time.Now().UTC().Truncate(time.Second)
-	user, err := testuser.Google(ctx, m, store.GoogleSignIn{Subject: "s", Email: "a@b.c", Name: "A", At: at})
+	user, err := testuser.Google(ctx, m, testuser.Person{Subject: "s", Email: "a@b.c", Name: "A", At: at})
 	if err != nil {
 		t.Fatal(err)
 	}

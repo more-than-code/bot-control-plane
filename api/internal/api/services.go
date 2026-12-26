@@ -81,6 +81,9 @@ func (s *Server) handleServicePatch(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", parseMsg)
 		return
 	}
+	if !s.serviceChangeAllowed(w, r, p, host, svc, audit.ActionServiceRename) {
+		return
+	}
 	updated, err := s.Store.SetServiceDisplayName(r.Context(), svc.ID, requested, s.now())
 	if err != nil {
 		s.fail(w, err)
@@ -165,6 +168,9 @@ func (s *Server) handleHealthPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, ok := s.gateHost(w, r, p, host, authz.CapServiceWrite, svc.ProjectID, idPtr(svc.ID), audit.ActionHealthChecks); !ok {
+		return
+	}
+	if !s.serviceChangeAllowed(w, r, p, host, svc, audit.ActionHealthChecks) {
 		return
 	}
 	var body struct {

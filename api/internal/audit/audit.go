@@ -92,12 +92,17 @@ const (
 	ActionPasskeyCheck            = "passkey.check"
 	ActionPasskeyRemovalRequested = "passkey.removal_requested"
 	ActionPasskeyRemovalCancelled = "passkey.removal_cancelled"
+	// ActionServerSettingsRead is the server's owner opening the Server
+	// settings page (api-v1 v1.102). It has no detail.
+	ActionServerSettingsRead = "server_settings.read"
 	// Accounts (api-v1 v1.84). The rows carry no project or org; the bell
 	// reads the person's own. Detail never holds a password, a token or an
 	// address typed on a failed attempt.
 	ActionAccountVerified       = "account.verified"
 	ActionAccountPasswordReset  = "account.password_reset"
 	ActionAccountIdentityLinked = "account.identity_linked"
+	// ActionAccountIdentityRemoved is a sign-in method taken off (api-v1 v1.97).
+	ActionAccountIdentityRemoved = "account.identity_removed"
 	// ActionSessionSignOutAll is Sign out everywhere (api-v1 v1.81).
 	ActionSessionSignOutAll = "session.signout_all"
 	// ActionEnvSetKeyRegenerate replaces a secret value with a generated
@@ -242,14 +247,22 @@ func (w Writer) Record(ctx context.Context, row store.AuditRow) {
 	if row.Detail == nil {
 		row.Detail = map[string]any{}
 	}
-	if ref := setupRequestRef(ctx); ref != "" {
+	if mark, ok := ctx.Value(requestMarkKey{}).(requestMark); ok {
 		// A copy: the caller may share its detail map.
 		detail := make(map[string]any, len(row.Detail)+2)
 		for k, v := range row.Detail {
 			detail[k] = v
 		}
-		detail["via"] = ViaSetupRequest
-		detail["setup_request"] = ref
+		detail["via"] = mark.via
+		detail[mark.via] = mark.ref
+		row.Detail = detail
+	}
+	if ref := unlockRef(ctx); ref != "" {
+		detail := make(map[string]any, len(row.Detail)+1)
+		for k, v := range row.Detail {
+			detail[k] = v
+		}
+		detail["unlock"] = ref
 		row.Detail = detail
 	}
 	if err := w.Store.InsertAudit(ctx, row); err != nil {

@@ -53,7 +53,7 @@ type parity struct {
 
 func (p parity) user(name string) store.User {
 	p.t.Helper()
-	u, err := testuser.Google(p.ctx, p.st, store.GoogleSignIn{Subject: name + "-" + p.tag, Email: name + "-" + p.tag + "@example.com", Name: name, At: p.at})
+	u, err := testuser.Google(p.ctx, p.st, testuser.Person{Subject: name + "-" + p.tag, Email: name + "-" + p.tag + "@example.com", Name: name, At: p.at})
 	if err != nil {
 		p.t.Fatal(err)
 	}

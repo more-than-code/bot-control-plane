@@ -1,10 +1,13 @@
 import type en from '../en/shell';
 
 export default {
+	shell_sign_in_methods: '登录方式',
 	shell_passkeys: '通行密钥',
 	shell_emails: '邮件通知',
 	shell_connected_apps: '已连接的应用',
 	shell_open_requests: '待处理的请求',
+	shell_users: '用户',
+	shell_users_about: '在这台服务器上有账号的所有人。只有你能看到此页面。',
 	shell_whats_new: '更新内容',
 	shell_privacy: '隐私',
 	shell_terms: '条款',
@@ -42,6 +45,7 @@ export default {
 	shell_new_org: '新建组织',
 	shell_new_org_help: '你将成为它的所有者。可以在它的页面上添加项目、成员和主机。',
 	shell_org_failed: '无法创建组织。',
+	shell_org_filled: '这些内容由链接填写。请检查两个名称，然后点击“创建”。',
 	shell_enter_org_name: '请输入组织名称（1–80 个字符）。',
 
 	bell_label: '通知',
@@ -50,5 +54,9 @@ export default {
 	bell_load_failed: '无法加载通知。',
 	bell_mark_failed: '无法标为已读。',
 	bell_all_changes: '查看所有更新',
-	bell_released: '发布于 {date}'
+	bell_released: '发布于 {date}',
+	bell_method_added: '{method} 账户 {name} 现在可以登录你的账户',
+	bell_method_added_help: '如果不是你本人操作，请移除它；如果设有密码，请重置密码，并在所有设备上退出登录。',
+	bell_method_removed: '{method} 账户 {name} 已无法登录你的账户',
+	bell_method_removed_help: '你的其他会话已退出登录。如果不是你本人操作，请重新添加它；如果设有密码，请重置密码，并在所有设备上退出登录。'
 } satisfies Partial<Record<keyof typeof en, string>>;

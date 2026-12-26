@@ -37,7 +37,7 @@ func uuidTexts(ids []uuid.UUID) []string {
 
 func (d *DB) ListProblemRecipients(ctx context.Context, orgIDs []uuid.UUID) ([]store.ProblemRecipient, error) {
 	rows, err := d.pool.Query(ctx, `
-SELECT m.org_id::text, u.id::text, u.email
+SELECT m.org_id::text, u.id::text, u.email, COALESCE(u.language, '')
 FROM app.org_members m
 JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
 JOIN app.users u ON u.id = m.user_id
@@ -53,7 +53,7 @@ ORDER BY u.id, m.org_id
 	for rows.Next() {
 		var org, user string
 		var r store.ProblemRecipient
-		if err := rows.Scan(&org, &user, &r.Email); err != nil {
+		if err := rows.Scan(&org, &user, &r.Email, &r.Language); err != nil {
 			return nil, mapErr(err)
 		}
 		r.OrgID, r.UserID = uuid.MustParse(org), uuid.MustParse(user)

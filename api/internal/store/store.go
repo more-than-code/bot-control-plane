@@ -89,19 +89,15 @@ type Identity struct {
 	UserID          uuid.UUID `json:"-"`
 	Provider        string    `json:"provider"`
 	ProviderSubject string    `json:"-"`
-	Email           string    `json:"email"`
-	EmailVerified   bool      `json:"-"`
-	CreatedAt       time.Time `json:"-"`
-	LastLoginAt     time.Time `json:"-"`
-}
-
-// GoogleSignIn is what Google said about a person at one sign-in.
-type GoogleSignIn struct {
-	Subject   string
-	Email     string
-	Name      string
-	AvatarURL string
-	At        time.Time
+	// Label names it to the person: the Google address or the GitHub login.
+	Label string `json:"label"`
+	// Email is the address by which it belongs to the account, as the provider
+	// last gave it. It is empty for one the person added on the Sign-in methods
+	// page (api-v1 v1.97), which says nothing about the account's mailbox.
+	Email         string    `json:"email"`
+	EmailVerified bool      `json:"-"`
+	CreatedAt     time.Time `json:"-"`
+	LastLoginAt   time.Time `json:"-"`
 }
 
 type Session struct {
@@ -128,6 +124,9 @@ type Project struct {
 	// when the caller reaches the project only as an org owner or admin
 	// (Role is then "admin"). Empty when the row was not loaded for a caller.
 	Via string `json:"via,omitempty"`
+	// Protected is api-v1 v1.103: a change to the project needs a passkey
+	// check, or for an agent an unlock.
+	Protected bool `json:"protected"`
 	// OrgName is the name of the project's org, set by the reach lists
 	// (ListProjects, ListAllProjects, ListOrgProjects). Only GET /v1/me
 	// sends it (api-v1 v1.37 item 4), so it is not marshalled here.
@@ -540,17 +539,22 @@ type Store interface {
 	FileRequestStore
 	ConnectRequestStore
 	SetupRequestStore
+	RemovalRequestStore
+	ProtectionStore
+	HostApprovalStore
 	CopyRequestStore
 	DatabaseStore
 	EdgeStore
 	NotificationStore
 	ProblemStore
 	ProblemEmailStore
+	LanguageStore
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore
 	PasskeyStore
 	AccountStore
+	UserListStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect, setup and copy requests at at, newest first, at most max
 	// (api-v1 v1.33 item 8, v1.76, v1.90), in projects that are not deleted (a setup

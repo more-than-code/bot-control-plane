@@ -36,7 +36,7 @@ func TestAutoActionLines(t *testing.T) {
 		srv.Close()
 	})
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
-	user, err := testuser.Google(ctx, st, store.GoogleSignIn{Subject: "sub", Email: "a@b.c", Name: "A", At: now()})
+	user, err := testuser.Google(ctx, st, testuser.Person{Subject: "sub", Email: "a@b.c", Name: "A", At: now()})
 	if err != nil {
 		t.Fatal(err)
 	}

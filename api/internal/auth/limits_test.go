@@ -96,7 +96,7 @@ func TestIPLimitsAreSeparate(t *testing.T) {
 	if err := svc.AllowDeviceTokenIP("203.0.113.8"); !errors.Is(err, ErrIPLimited) {
 		t.Fatalf("token over: %v", err)
 	}
-	if err := svc.AllowGoogleIP("203.0.113.8"); err != nil {
+	if err := svc.AllowProviderIP("203.0.113.8"); err != nil {
 		t.Fatalf("google: %v", err)
 	}
 }
@@ -217,7 +217,7 @@ func TestFullRuleStoreTakesNewCallers(t *testing.T) {
 	checks := map[string]error{
 		"device code":  svc.AllowDeviceIP(fresh),
 		"device token": svc.AllowDeviceTokenIP(fresh),
-		"google":       svc.AllowGoogleIP(fresh),
+		"google":       svc.AllowProviderIP(fresh),
 		"authorize":    svc.AllowOAuthAuthorize(fresh),
 		"token":        svc.AllowOAuthToken(fresh),
 		"invite":       svc.AllowInvite("u1", fresh),
