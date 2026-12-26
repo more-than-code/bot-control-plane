@@ -2,6 +2,8 @@
 
 ## Unreleased
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
+- Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
+- Migration 0066 (the email language): migrate, then the API.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 
 ## v0.2.63 — 2026-12-27

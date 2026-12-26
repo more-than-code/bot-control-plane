@@ -4,6 +4,7 @@ import { AccountRefusal, postAccount } from '@more-than-code/product-kit-web/sig
 import type { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-methods';
 import type { ComponentProps } from 'svelte';
 import { ApiError, apiCall, CSRF_HEADER } from './api';
+import { i18n } from './i18n';
 import { safeNext } from './safe-next';
 import { isRecord } from './shape';
 import { isHttpsUrl } from './validate';
@@ -129,9 +130,12 @@ export async function verify(values: { token: string; password: string }): Promi
 	return answeredNext(await post('/auth/verify', values));
 }
 
-export const register = (values: { name: string; email: string }) => post('/auth/register', values);
-export const resendVerification = (email: string) => post('/auth/verify/resend', { email });
+/** The three calls that send a mail say which language the page is in. */
+const inPageLanguage = <T extends object>(body: T) => ({ ...body, language: i18n.locale });
+
+export const register = (values: { name: string; email: string }) => post('/auth/register', inPageLanguage(values));
+export const resendVerification = (email: string) => post('/auth/verify/resend', inPageLanguage({ email }));
 export const inspectVerification = (token: string) => post<{ email: string }>('/auth/verify/inspect', { token });
-export const forgotPassword = (email: string) => post('/auth/forgot', { email });
+export const forgotPassword = (email: string) => post('/auth/forgot', inPageLanguage({ email }));
 export const inspectReset = (token: string) => post<{ email: string }>('/auth/reset/inspect', { token });
 export const resetPassword = (values: { token: string; password: string }) => post('/auth/reset', values);
