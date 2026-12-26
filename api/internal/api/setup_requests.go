@@ -80,7 +80,7 @@ type setupStepView struct {
 	// ID names the step in the approve body.
 	ID   string `json:"id"`
 	Step string `json:"step"`
-	// Project is the slug of the step's project, null for the policy step of
+	// Project is the key of the step's project, null for the policy step of
 	// a request for several.
 	Project   *string        `json:"project"`
 	State     string         `json:"state"`
@@ -92,8 +92,10 @@ type setupStepView struct {
 }
 
 // setupProjectView is one project of the SetupRequest object. ProjectID is
-// null until the project exists.
+// null until the project exists. Key is the slug that was proposed, as in the
+// step ids; Slug is the one the project has or would get.
 type setupProjectView struct {
+	Key       string     `json:"key"`
 	ProjectID *uuid.UUID `json:"project_id"`
 	Name      string     `json:"name"`
 	Slug      string     `json:"slug"`
@@ -122,7 +124,7 @@ func (s *Server) viewSetupRequest(req store.SetupRequest) setupRequestView {
 		Steps: setupStepViews(&req),
 	}
 	for _, proj := range req.Projects {
-		pv := setupProjectView{Name: proj.Name, Slug: proj.Slug}
+		pv := setupProjectView{Key: proj.StepKey(), Name: proj.Name, Slug: proj.Slug}
 		if proj.ID != uuid.Nil {
 			pv.ProjectID = idPtr(proj.ID)
 		}
@@ -143,8 +145,8 @@ func setupStepViews(req *store.SetupRequest) []setupStepView {
 	for _, st := range req.Steps {
 		v := setupStepView{ID: req.StepID(st), Step: st.Step, State: st.State, Detail: setupStepDetail(req, st)}
 		if proj := req.StepProject(st); proj != nil {
-			slug := proj.Slug
-			v.Project = &slug
+			key := proj.StepKey()
+			v.Project = &key
 		}
 		if st.ErrorCode != "" {
 			code := st.ErrorCode
@@ -193,15 +195,15 @@ func policySlugs(req *store.SetupRequest, st store.SetupStep) []string {
 	if !st.Project {
 		return nil
 	}
-	skipped := map[string]bool{}
+	skipped := map[int]bool{}
 	for _, other := range req.Steps {
 		if other.Step == store.StepCreateProject && other.State == store.StepSkipped {
-			skipped[req.StepProject(other).Slug] = true
+			skipped[other.ProjectNo] = true
 		}
 	}
 	var slugs []string
-	for _, proj := range req.Projects {
-		if !skipped[proj.Slug] || len(req.Projects) == 1 {
+	for i, proj := range req.Projects {
+		if !skipped[i+1] || len(req.Projects) == 1 {
 			slugs = append(slugs, proj.Slug)
 		}
 	}
@@ -365,6 +367,9 @@ func (s *Server) setupProjects(w http.ResponseWriter, r *http.Request, p princip
 			return nil, false
 		}
 		seen[proj.Slug] = true
+		if len(in) > 1 {
+			proj.Key = proj.Slug
+		}
 		out = append(out, proj)
 	}
 	return out, true
@@ -545,13 +550,17 @@ func setupPatterns(w http.ResponseWriter, body setupBody, items []setupProjectBo
 	return out, true
 }
 
-// orgHasSlug reports whether a live project of the org has slug.
-func (s *Server) orgHasSlug(ctx context.Context, orgID, userID uuid.UUID, slug string) (bool, error) {
-	projects, err := s.Store.ListOrgProjects(ctx, orgID, userID)
+// setupSlugTaken reports whether a live project of the org has slug. One that
+// this request created does not count: its own slug was numbered to this one,
+// and the project still to be created gets a number too.
+func (s *Server) setupSlugTaken(ctx context.Context, req *store.SetupRequest, userID uuid.UUID, slug string) (bool, error) {
+	projects, err := s.Store.ListOrgProjects(ctx, req.OrgID, userID)
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(projects, func(p store.Project) bool { return p.Slug == slug }), nil
+	return slices.ContainsFunc(projects, func(p store.Project) bool {
+		return p.Slug == slug && !slices.ContainsFunc(req.Projects, func(own store.SetupProject) bool { return own.ID == p.ID })
+	}), nil
 }
 
 // markSetupAlready turns proposed steps that are already true into already.
@@ -791,7 +800,7 @@ func (s *Server) setupNow(ctx context.Context, p principal, req *store.SetupRequ
 	switch st.Step {
 	case store.StepCreateProject:
 		if proj.ID == uuid.Nil {
-			taken, err := s.orgHasSlug(ctx, req.OrgID, p.User.ID, proj.Slug)
+			taken, err := s.setupSlugTaken(ctx, req, p.User.ID, proj.Slug)
 			if err != nil {
 				return nil, err
 			}
@@ -914,11 +923,6 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 	}
 	ref := auditRequestRef(own.hash)
 	ctx := audit.WithSetupRequest(context.WithoutCancel(r.Context()), ref)
-	// The ids of the proposal: creating a project could change its slug.
-	ids := make([]string, len(req.Steps))
-	for i, st := range req.Steps {
-		ids[i] = req.StepID(st)
-	}
 	stopped := false
 	for i := range req.Steps {
 		st := &req.Steps[i]
@@ -929,7 +933,7 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 			continue
 		}
 		switch {
-		case !ticked[ids[i]]:
+		case !ticked[req.StepID(*st)]:
 			st.State, st.ErrorCode, st.Message = store.StepSkipped, "", ""
 		case st.Step != store.StepCreateProject && !setupProjectExists(&req, *st):
 			st.State, st.ErrorCode, st.Message = store.StepSkipped, "", msgSetupNoProject
@@ -1031,7 +1035,7 @@ func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *
 	switch st.Step {
 	case store.StepCreateProject:
 		p, _ := principalFrom(ctx)
-		taken, err := s.orgHasSlug(ctx, req.OrgID, p.User.ID, proj.Slug)
+		taken, err := s.setupSlugTaken(ctx, req, p.User.ID, proj.Slug)
 		if err != nil {
 			readErr(err)
 			return

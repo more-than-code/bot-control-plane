@@ -85,7 +85,7 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_setup_request",
 		Title: "Get a setup request",
-		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined or expired), projects (project_id once each one exists, name, slug), project_id for a request with one, " +
+		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined or expired), projects (key, as in the step ids; project_id once each one exists, name, slug), project_id for a request with one, " +
 			"and each step's state: proposed, already, done, skipped (the person unticked it), failed (with error_code and message; the person can tap Approve again), " +
 			"or needs_root (the host's root must add the lines in detail.snippet to runner.toml; nothing was done). " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
@@ -412,6 +412,7 @@ type setupRequestView struct {
 
 // setupProjectRow is one project of the SetupRequest object.
 type setupProjectRow struct {
+	Key       string  `json:"key"`
 	ProjectID *string `json:"project_id"`
 	Name      string  `json:"name"`
 	Slug      string  `json:"slug"`
@@ -441,7 +442,7 @@ func projectSetupRequest(payload json.RawMessage) (setupRequestView, error) {
 	}
 	projects := make([]setupProjectRow, 0, len(body.Projects))
 	for _, p := range body.Projects {
-		if (p.ProjectID != nil && !uuidPattern.MatchString(*p.ProjectID)) || !projectSlugPattern.MatchString(p.Slug) {
+		if (p.ProjectID != nil && !uuidPattern.MatchString(*p.ProjectID)) || !projectSlugPattern.MatchString(p.Slug) || !projectSlugPattern.MatchString(p.Key) {
 			return setupRequestView{}, errStatusShape
 		}
 		p.Name = publicString(p.Name)

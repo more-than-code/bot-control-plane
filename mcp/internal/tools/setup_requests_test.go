@@ -174,7 +174,7 @@ func TestProposeSetupSeveral(t *testing.T) {
 		if r.Method == http.MethodPost {
 			return http.StatusCreated, `{"code":"ok","msg":"ok","payload":{"request_id":"` + srID + `","url":"` + srURL + `","expires_at":"2026-12-14T23:00:00Z","steps":` + steps + `}}`
 		}
-		return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"state":"pending","org_id":"` + srOrg + `","project_id":null,"project_name":"","projects":[{"project_id":null,"name":"Demo a","slug":"demo-a"},{"project_id":"` + vrProject + `","name":"Web","slug":"web"}],"host_id":"` + srHost + `","reason":"","created_at":"2026-12-13T23:00:00Z","expires_at":"2026-12-14T23:00:00Z","done_at":null,"steps":` + steps + `}}`
+		return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"state":"pending","org_id":"` + srOrg + `","project_id":null,"project_name":"","projects":[{"key":"demo-a","project_id":null,"name":"Demo a","slug":"demo-a"},{"key":"web","project_id":"` + vrProject + `","name":"Web","slug":"web"}],"host_id":"` + srHost + `","reason":"","created_at":"2026-12-13T23:00:00Z","expires_at":"2026-12-14T23:00:00Z","done_at":null,"steps":` + steps + `}}`
 	})
 	res, text, out := callVR(t, cs, "propose_setup", map[string]any{
 		"org_id": srOrg, "host_id": srHost, "access": "deploy", "allow_project": true, "edge": true, "domain_id": srDom,
@@ -202,7 +202,7 @@ func TestProposeSetupSeveral(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("error %s", text)
 	}
-	if raw, _ := json.Marshal(out["projects"]); string(raw) != `[{"name":"Demo a","project_id":null,"slug":"demo-a"},{"name":"Web","project_id":"`+vrProject+`","slug":"web"}]` {
+	if raw, _ := json.Marshal(out["projects"]); string(raw) != `[{"key":"demo-a","name":"Demo a","project_id":null,"slug":"demo-a"},{"key":"web","name":"Web","project_id":"`+vrProject+`","slug":"web"}]` {
 		t.Fatalf("projects %s", raw)
 	}
 }

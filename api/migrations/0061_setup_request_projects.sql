@@ -7,7 +7,7 @@
 --
 -- projects is empty for a request for one project, which keeps using
 -- project_id, project_name and project_slug. For several it lists each one
--- as id, name and slug (id is the zero uuid until the project exists), and
+-- as key (its proposed slug), id, name and slug (id is the zero uuid until the project exists), and
 -- project_id is null, project_name holds the names and project_slug the
 -- sorted slugs, so one open request per subject still holds.
 

@@ -552,6 +552,84 @@ func TestSetupRequestSeveralFailThenRetry(t *testing.T) {
 	}
 }
 
+// Slugs are unique across organizations, so creating one project can number its
+// slug to the one another project of the request would get. The step ids stay
+// those of the proposal, and the other project is numbered in its turn.
+func TestSetupRequestSeveralSlugNumbered(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase))
+	other := c.w.mem.PersonalOrg(c.sc.extra.ID)
+	if _, err := c.w.mem.CreateProject(context.Background(), other, c.sc.extra.ID, "Demo A", "demo-a", c.w.now); err != nil {
+		t.Fatal(err)
+	}
+	id, created := c.create(t, c.agentTok, c.several("Demo A", "Demo A 2"))
+	ids := stepIDs(t, created)
+	get := func() map[string]any {
+		t.Helper()
+		page := objectPayload(t, c.call(t, c.ownerTok, http.MethodGet, "/v1/setup-requests/"+id+"/page", "", http.StatusOK, "ok"))
+		if got := stepIDs(t, page); strings.Join(got, " ") != strings.Join(ids, " ") {
+			t.Fatalf("ids changed: %v, proposed %v", got, ids)
+		}
+		return page
+	}
+	// The second project fails once: the page stays whole, and leaving it out
+	// takes out its own policy line and no other.
+	hash, _ := requestHash(id, true)
+	req, err := c.w.mem.GetSetupRequest(context.Background(), hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := c.w.mem.CreateProject(context.Background(), c.sc.project.OrgID, c.owner.ID, "Demo A", "demo-a", c.w.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Projects[0].ID, req.Projects[0].Slug, req.Steps[0].State = made.ID, made.Slug, store.StepDone
+	req.Steps[1].State = store.StepFailed
+	if err := c.w.mem.SaveSetupRequest(context.Background(), hash, c.owner.ID, req.Projects, req.Steps, false, c.w.now); err != nil {
+		t.Fatal(err)
+	}
+	page := get()
+	second := page["steps"].([]any)[1].(map[string]any)
+	if second["now"].(map[string]any)["can_run"] != true || second["project"] != "demo-a-2" {
+		t.Fatalf("second %v", second)
+	}
+	for i, want := range []string{"demo-a", "demo-a-2"} {
+		if p := page["projects"].([]any)[i].(map[string]any); p["key"] != want || p["slug"] != "demo-a-2" {
+			t.Fatalf("project %d %v", i, p)
+		}
+	}
+	req.Steps[1].State = store.StepSkipped
+	if slugs := policySlugs(&req, req.Steps[len(req.Steps)-1]); len(slugs) != 1 || slugs[0] != "demo-a-2" {
+		t.Fatalf("policy without the second %v", slugs)
+	}
+
+	got := objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(ids...), http.StatusOK, "ok"))
+	if s := stepStates(t, got); strings.Count(s, "=done") != 7 || got["state"] != "approved" {
+		t.Fatalf("approve %s", s)
+	}
+	page = get()
+	a, b := page["projects"].([]any)[0].(map[string]any), page["projects"].([]any)[1].(map[string]any)
+	if a["slug"] != "demo-a-2" || b["slug"] == a["slug"] || b["key"] != "demo-a-2" || a["project_id"] == b["project_id"] {
+		t.Fatalf("projects %v %v", a, b)
+	}
+	if spec, _ := json.Marshal(c.taskSpecs()[0]); !strings.Contains(string(spec), `"projects":["proj","demo-a-2","`+b["slug"].(string)+`"]`) {
+		t.Fatalf("policy spec %s", spec)
+	}
+}
+
+// The same through Approve alone, as an agent and a person would do it.
+func TestSetupRequestSeveralSlugNumberedInOneApprove(t *testing.T) {
+	c := newSetupCast(t, managedPrograms(policyBase))
+	other := c.w.mem.PersonalOrg(c.sc.extra.ID)
+	if _, err := c.w.mem.CreateProject(context.Background(), other, c.sc.extra.ID, "Demo A", "demo-a", c.w.now); err != nil {
+		t.Fatal(err)
+	}
+	id, created := c.create(t, c.agentTok, c.several("Demo A", "Demo A 2"))
+	got := objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(stepIDs(t, created)...), http.StatusOK, "ok"))
+	if s := stepStates(t, got); strings.Count(s, "=done") != 7 || got["state"] != "approved" || strings.Join(stepIDs(t, got), " ") != strings.Join(stepIDs(t, created), " ") {
+		t.Fatalf("approve %s %v", s, stepIDs(t, got))
+	}
+}
+
 func TestSetupRequestSeveralRefusals(t *testing.T) {
 	c := newSetupCast(t, managedPrograms(policyBase))
 	host, dom := c.sc.host.ID.String(), c.domain.ID.String()

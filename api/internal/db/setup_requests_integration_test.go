@@ -320,7 +320,7 @@ func TestParitySetupRequestsSeveral(t *testing.T) {
 			row.Projects = nil
 			row.Steps = nil
 			for i, slug := range slugs {
-				row.Projects = append(row.Projects, store.SetupProject{Name: "Name " + slug, Slug: slug})
+				row.Projects = append(row.Projects, store.SetupProject{Key: slug, Name: "Name " + slug, Slug: slug})
 				row.Steps = append(row.Steps, store.SetupStep{Step: store.StepCreateProject, State: store.StepProposed, ProjectNo: i + 1})
 			}
 			_, hash, _ := secret.NewToken()
@@ -339,7 +339,7 @@ func TestParitySetupRequestsSeveral(t *testing.T) {
 			t.Fatal("another set was replaced")
 		}
 		got, err := p.st.GetSetupRequest(p.ctx, second)
-		if err != nil || len(got.Projects) != 2 || got.Projects[0] != (store.SetupProject{Name: "Name " + slugB, Slug: slugB}) ||
+		if err != nil || len(got.Projects) != 2 || got.Projects[0] != (store.SetupProject{Key: slugB, Name: "Name " + slugB, Slug: slugB}) ||
 			got.StepID(got.Steps[1]) != store.StepCreateProject+":"+slugA {
 			t.Fatalf("get %#v %v", got, err)
 		}
@@ -357,13 +357,19 @@ func TestParitySetupRequestsSeveral(t *testing.T) {
 			t.Fatalf("open list %+v", list)
 		}
 		proj := p.project(org, owner.ID, "srsp")
-		got.Projects[0].ID = proj.ID
+		// Created, its slug can be numbered; the subject and the ids stay.
+		got.Projects[0].ID, got.Projects[0].Slug = proj.ID, proj.Slug
 		if err := p.st.SaveSetupRequest(p.ctx, second, owner.ID, got.Projects, got.Steps, false, p.at); err != nil {
 			t.Fatal(err)
 		}
 		r, err := p.st.GetSetupRequest(p.ctx, second)
-		if err != nil || r.Projects[0].ID != proj.ID || r.Projects[1].ID != uuid.Nil {
+		if err != nil || r.Projects[0].ID != proj.ID || r.Projects[1].ID != uuid.Nil || r.Projects[0].Slug != proj.Slug ||
+			r.StepID(r.Steps[0]) != store.StepCreateProject+":"+slugB {
 			t.Fatalf("saved %#v %v", r, err)
+		}
+		create(slugA, slugB)
+		if r, _ := p.st.GetSetupRequest(p.ctx, second); r.StateAt(p.at) != store.RequestExpired {
+			t.Fatal("the same set of projects did not replace once one was created")
 		}
 		if err := p.st.DeleteProject(p.ctx, proj.ID, p.at); err != nil {
 			t.Fatal(err)

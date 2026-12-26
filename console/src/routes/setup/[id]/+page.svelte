@@ -72,8 +72,8 @@
 	/** The facts of a policy step for several projects: a project that will not be created is not added. */
 	function severalPolicyFacts(step: SetupStep): string[] {
 		if (!request) return [];
-		const open = isOpenStep(step) ? projectsToBe(request, ticked).map((project) => project.slug) : step.projects;
-		return policyFacts(step, step.projects.filter((slug) => open.includes(slug)));
+		const adds = isOpenStep(step) && step.projects.length > 0 ? projectsToBe(request, ticked).map((project) => project.slug) : step.projects;
+		return policyFacts(step, adds);
 	}
 	const failed = $derived((request?.steps ?? []).some((step) => step.state === 'failed'));
 	const showSteps = $derived(request != null && (data.view === 'form' || data.view === 'approved') && !declined);

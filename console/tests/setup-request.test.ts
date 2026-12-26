@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
+import { groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, rowSentence, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
@@ -118,7 +118,7 @@ describe('setup request page', () => {
 		const parsed = parseSetupRequest(page());
 		assert.ok(parsed);
 		assert.equal(parsed.steps.length, 4);
-		assert.deepEqual(parsed.projects, [{ project_id: null, name: 'Tutored Ops', slug: 'tutored-ops' }]);
+		assert.deepEqual(parsed.projects, [{ key: 'tutored-ops', project_id: null, name: 'Tutored Ops', slug: 'tutored-ops' }]);
 		assert.equal(parsed.host?.name, 'bot-ops-vm');
 		assert.equal(parseSetupRequest(page({ state: 'done' })), null);
 		assert.equal(parseSetupRequest(page({ project_id: 'nope' })), null);
@@ -305,6 +305,28 @@ describe('setup request page', () => {
 		const wrongId = severalPage(2);
 		(wrongId.steps as Array<Record<string, unknown>>)[0].id = 'host_access:demo-s1';
 		assert.equal(parseSetupRequest(wrongId), null);
+	});
+
+	test('two projects with the same slug for a moment stay two, by their keys', async () => {
+		// Creating Demo S1 gave it the slug that Demo S2 would get, and then a step failed.
+		const several = severalPage(2);
+		several.projects = [
+			{ key: 'demo-s1', project_id: PROJECT.id, name: 'Demo S1', slug: 'demo-s2' },
+			{ key: 'demo-s2', project_id: null, name: 'Demo S2', slug: 'demo-s2' }
+		];
+		(several.steps as Array<Record<string, unknown>>)[0].state = 'done';
+		(several.steps as Array<Record<string, unknown>>)[1].state = 'failed';
+		const parsed = parseSetupRequest(several);
+		assert.ok(parsed);
+		assert.equal(rowSentence(parsed.steps[2], parsed), 'Demo S1 (demo-s2)');
+		assert.deepEqual(projectsToBe(parsed, {}).map((project) => project.key), ['demo-s1']);
+		assert.equal(waitsForProject(parsed.steps[2], parsed, {}), false);
+		assert.equal(waitsForProject(parsed.steps[3], parsed, {}), true);
+		installFetch(() => envelope(several));
+		assert.ok(approveForm(htmlOf(data(await load(setupEvent().event as never)))));
+		const twice = structuredClone(several);
+		(twice.projects as Array<Record<string, unknown>>)[1].key = 'demo-s1';
+		assert.equal(parseSetupRequest(twice), null);
 	});
 
 	test('results of several projects show per row, with a link to each project', async () => {

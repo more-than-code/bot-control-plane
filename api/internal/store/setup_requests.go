@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -81,8 +82,12 @@ type SetupStep struct {
 }
 
 // SetupProject is one project of a setup request. ID is uuid.Nil until the
-// project exists; Slug is then the slug it would get.
+// project exists; Slug is then the slug it would get. Creating it can number
+// the slug, even to one another project of the request would get, so Key keeps
+// the proposed slug: it names the project in step ids for the life of the
+// request. It is empty in a request for one project.
 type SetupProject struct {
+	Key  string    `json:"key,omitempty"`
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
 	Slug string    `json:"slug"`
@@ -99,6 +104,9 @@ type SetupRequest struct {
 	Steps    []SetupStep
 }
 
+// StepKey names the project in step ids and in the step's project.
+func (p SetupProject) StepKey() string { return cmp.Or(p.Key, p.Slug) }
+
 // StepProject is the project st is for, or nil for a step that is for all
 // projects of a request for several.
 func (r *SetupRequest) StepProject(st SetupStep) *SetupProject {
@@ -112,19 +120,19 @@ func (r *SetupRequest) StepProject(st SetupStep) *SetupProject {
 }
 
 // StepID names a step within its request: the step's name, followed by the
-// project's slug on a per-project step of a request for several.
+// project's key on a per-project step of a request for several.
 func (r *SetupRequest) StepID(st SetupStep) string {
 	if p := r.StepProject(st); p != nil && len(r.Projects) > 1 {
-		return st.Step + ":" + p.Slug
+		return st.Step + ":" + p.StepKey()
 	}
 	return st.Step
 }
 
-// SubjectSlugs is the project part of the subject: every slug, sorted.
+// SubjectSlugs is the project part of the subject: every proposed slug, sorted.
 func (r *SetupRequest) SubjectSlugs() string {
 	slugs := make([]string, len(r.Projects))
 	for i, p := range r.Projects {
-		slugs[i] = p.Slug
+		slugs[i] = p.StepKey()
 	}
 	slices.Sort(slugs)
 	return strings.Join(slugs, ",")

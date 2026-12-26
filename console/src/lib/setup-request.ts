@@ -3,7 +3,7 @@
  * host; the person who asked reviews every step here, can untick any, and approves them with one tap. Every sentence
  * on the page is written here from the stored values, never by the agent; the agent's note is plain text. Anything
  * unexpected in the page data fails closed (null). Since api-v1 v1.100 one request can cover up to 16 projects: the
- * page then groups the steps by kind, and each step has an `id` and the slug of its project.
+ * page then groups the steps by kind, and each step has an `id` and the key of its project.
  */
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, UUID } from '$lib/request-shape';
@@ -26,8 +26,8 @@ export type SetupStep = {
 	/** Names the step in Approve: `host_access`, or `host_access:demo-s01` in a request for several projects. */
 	id: string;
 	step: SetupStepName;
-	/** The slug of the project the step is for; null for the one policy step of several projects. */
-	slug: string | null;
+	/** The key of the project the step is for; null for the one policy step of several projects. */
+	project: string | null;
 	state: SetupStepState;
 	error_code: string | null;
 	message: string | null;
@@ -54,8 +54,11 @@ export type SetupStep = {
 
 export type SetupHost = { id: string; name: string; status: string; agent_version: string };
 
-/** `project_id` is null until the project exists. */
-export type SetupProject = { project_id: string | null; name: string; slug: string };
+/**
+ * `project_id` is null until the project exists. `key` is the slug that was proposed and names the project in the step
+ * ids; `slug` can become another one when the project is created, even the one a project still to be created would get.
+ */
+export type SetupProject = { key: string; project_id: string | null; name: string; slug: string };
 
 export type SetupRequest = {
 	state: SetupState;
@@ -138,7 +141,7 @@ function stepOf(value: unknown): SetupStep | null {
 	if (typeof state !== 'string' || !(STEP_STATES as readonly string[]).includes(state)) return null;
 	const id = rec.id ?? step;
 	if (typeof id !== 'string' || !isStepId(id) || id.split(':')[0] !== step) return null;
-	const slug = optionalText(rec, 'project', 80);
+	const key = optionalText(rec, 'project', 80);
 	const detail = record(rec.detail) ?? {};
 	const now = record(rec.now) ?? {};
 	const error_code = optionalText(rec, 'error_code', 64);
@@ -165,14 +168,14 @@ function stepOf(value: unknown): SetupStep | null {
 		if (project_name == null || rowPattern == null) return null;
 		rows.push({ project_name, pattern: rowPattern });
 	}
-	for (const v of [error_code, message, slug, level, pattern, project, snippet, reason, current_level, domain, name]) {
+	for (const v of [error_code, message, key, level, pattern, project, snippet, reason, current_level, domain, name]) {
 		if (v === undefined) return null;
 	}
 	if (!images || !several || !wide || adds === undefined) return null;
 	return {
 		id,
 		step: step as SetupStepName,
-		slug: slug ?? null,
+		project: key ?? null,
 		state: state as SetupStepState,
 		error_code: error_code ?? null,
 		message: message ?? null,
@@ -217,8 +220,10 @@ function projectsOf(rec: Record<string, unknown>): SetupProject[] | null {
 		const project_id = optionalText(item, 'project_id', 36);
 		const name = boundedText(item, 'name', 200);
 		const slug = boundedText(item, 'slug', 80);
+		const key = item.key == null ? slug : boundedText(item, 'key', 80);
+		if (!key || out.some((other) => other.key === key)) return null;
 		if (project_id === undefined || (project_id !== null && !UUID.test(project_id)) || !name || !slug) return null;
-		out.push({ project_id, name, slug });
+		out.push({ key, project_id, name, slug });
 	}
 	return out;
 }
@@ -242,7 +247,7 @@ export function parseSetupRequest(payload: unknown): SetupRequest | null {
 		const step = stepOf(raw);
 		// A second step with the same id, or a step of a project the request does not name, is not something the API sends.
 		if (!step || steps.some((other) => other.id === step.id)) return null;
-		if (step.slug != null && !projects.some((project) => project.slug === step.slug)) return null;
+		if (step.project != null && !projects.some((project) => project.key === step.project)) return null;
 		steps.push(step);
 	}
 	return { state: state as SetupState, org_id, org_name, projects, host, reason, expires_at, steps };
@@ -268,10 +273,10 @@ export function needsRoot(step: SetupStep): boolean {
 	return step.step === 'host_policy' && !step.managed && step.snippet != null && isOpenStep(step);
 }
 
-/** The project a step is for: the request's only one, or the one its slug names. */
-export function stepProject(step: Pick<SetupStep, 'slug'>, request: Pick<SetupRequest, 'projects'>): SetupProject | null {
+/** The project a step is for: the request's only one, or the one its key names. */
+export function stepProject(step: Pick<SetupStep, 'project'>, request: Pick<SetupRequest, 'projects'>): SetupProject | null {
 	if (request.projects.length === 1) return request.projects[0];
-	return request.projects.find((project) => project.slug === step.slug) ?? null;
+	return request.projects.find((project) => project.key === step.project) ?? null;
 }
 
 /** The projects that will be there after Approve: they exist, or their Create step is ticked. */
@@ -345,7 +350,7 @@ export function groupSentence(group: SetupGroup, request: Pick<SetupRequest, 'or
 /** A row of a group: the project, and for a domain step the full name it gets. */
 export function rowSentence(step: SetupStep, request: Pick<SetupRequest, 'projects'>): string {
 	const project = stepProject(step, request);
-	const label = project ? t('setup_row_project', { project: project.name, slug: project.slug }) : (step.slug ?? '');
+	const label = project ? t('setup_row_project', { project: project.name, slug: project.slug }) : (step.project ?? '');
 	return step.step === 'domain' ? t('setup_row_domain', { name: step.name ?? step.pattern ?? '', project: label }) : label;
 }
 

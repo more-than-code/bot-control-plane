@@ -84,10 +84,10 @@ New for a delegated session only (a console session is not limited, as today):
 
 - 1 to 16 projects, each by `id` (a project of this organization) or by `name` (to create), no slug twice. `host_id`, `access`, `policy` and `domain.domain_id` are shared by all of them; the domain pattern is per project.
 - Steps run in this order: every `create_project`, every `host_access`, every `domain`, then **one** `host_policy` that adds every project's slug, the image patterns and the edge in a single apply. The host's limit of 32 projects is checked when the request is made and again at Approve.
-- Each step carries an `id` and the `project` slug it is for. In a request with one project the id is the step's name (`host_access`), so today's requests and callers do not change. With several it is `host_access:demo-s01`; the policy step is always `host_policy`. Approve's `steps` takes ids.
+- Each step carries an `id` and the `project` slug it is for. In a request with one project the id is the step's name (`host_access`), so today's requests and callers do not change. With several it is `host_access:demo-s01`; the policy step is always `host_policy`. Approve's `steps` takes ids. Slugs are unique across organizations, so creating a project can number its slug, even to the one another project of the request would get. The ids and `project` therefore keep the proposed slug, the project's `key`, for the life of the request, and the other project is created with a number in its turn (from the review of the part 2 pull request).
 - The other rules are unchanged: every step only adds; a failed step stops the run and Approve can be pressed again; steps already true are `already`; 24 hours; only the person whose agent asked, still owner or admin, can open and approve it; one open request per subject, where the subject is now the organization, the host and the set of project slugs.
 
-`SetupRequest` gains `projects: [{"project_id","name","slug"}]`. For a request with one project, `project_id` and `project_name` stay as today; with several they are null and empty.
+`SetupRequest` gains `projects: [{"key","project_id","name","slug"}]`: `key` is the slug that was proposed, `slug` the one the project has or would get. For a request with one project, `project_id` and `project_name` stay as today; with several they are null and empty.
 
 ### Database (migration 0061)
 
