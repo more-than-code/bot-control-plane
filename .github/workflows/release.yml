@@ -120,7 +120,13 @@ jobs:
           BOT_TEST_PERF: "1"
         run: |
           set -euo pipefail
-          go test -count=1 -json ./... > "$RUNNER_TEMP/go-test.json" || { grep -E '"Action":"fail"' "$RUNNER_TEMP/go-test.json" | head -50; exit 1; }
+          go test -count=1 -json ./... > "$RUNNER_TEMP/go-test.json" || {
+            # The output of each failed test and package, nothing else (as scripts/gates.sh).
+            jq -rs '[.[] | select(.Action == "fail") | {p: .Package, t: (.Test // "")}] as $f
+              | .[] | select(.Action == "output") | select(. as $e | $f | any(.p == $e.Package and .t == ($e.Test // "")))
+              | .Output' "$RUNNER_TEMP/go-test.json" | tail -200
+            exit 1
+          }
           skips=$(grep -c '"Action":"skip","Package":"[^"]*","Test"' "$RUNNER_TEMP/go-test.json" || true)
           echo "skipped tests: $skips"
           if [ "$skips" != "0" ]; then grep '"Action":"skip","Package":"[^"]*","Test"' "$RUNNER_TEMP/go-test.json"; exit 1; fi
