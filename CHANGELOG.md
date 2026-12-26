@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- New project on the Projects page works again. It always answered "Choose an organization".
+- New to Deploybot? Until you have a project, the Projects page shows the first steps, how to connect your AI agent, and tips on joining a team, emails and passkeys. Connected apps now shows how to connect an agent too.
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 

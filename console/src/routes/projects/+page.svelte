@@ -16,6 +16,7 @@
 	import { newOrgLink, withoutNewOrgLink } from '$lib/org-handle';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
+	import Welcome from './Welcome.svelte';
 
 	let { data, form } = $props();
 
@@ -38,58 +39,69 @@
 		{ key: 'created', label: t('oproj_created') }
 	]);
 	const table = tableUrl('projects');
+	// Only a list that was read whole and is empty: someone with projects never sees the welcome page.
+	const welcome = $derived(data.projects.length === 0 && !data.message && data.omitted === 0 && !data.truncated);
 </script>
 
 <svelte:head>
 	<title>{t('shell_projects')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('shell_projects')} headingId="projects-heading">
-	{#snippet actions()}
-		{#if data.askOrgAdmin}
-			<p class="text-muted-foreground text-sm">{t('projects_ask_admin')}</p>
-		{:else}
-			<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.orgs} />
-		{/if}
-		<!-- spec-new-org: any signed-in user. ownResult keeps its failures out of the page form New project reads. -->
-		<NewOrganization action={actionUrlFrom(page.url, 'createOrg')} ownResult draft={orgDraft} />
-	{/snippet}
-</PageHeader>
-{#if data.message}
-	<Notice tone="error"><MessageText text={data.message} /></Notice>
-{/if}
+{#snippet start()}
+	{#if data.askOrgAdmin}
+		<p class="text-muted-foreground text-sm">{t('projects_ask_admin')}</p>
+	{:else}
+		<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.projectOrgs} />
+	{/if}
+{/snippet}
 
+{#if welcome}
+	<Welcome mcpUrl={data.mcpUrl ?? null} emails={data.problemEmails?.available === true} {start} />
+	<!-- The header's menu offers New organization; this one is for the link that opens it filled in. -->
+	<NewOrganization action={actionUrlFrom(page.url, 'createOrg')} ownResult showTrigger={false} draft={orgDraft} />
+{:else}
+	<PageHeader title={t('shell_projects')} headingId="projects-heading">
+		{#snippet actions()}
+			{@render start()}
+			<!-- spec-new-org: any signed-in user. ownResult keeps its failures out of the page form New project reads. -->
+			<NewOrganization action={actionUrlFrom(page.url, 'createOrg')} ownResult draft={orgDraft} />
+		{/snippet}
+	</PageHeader>
+	{#if data.message}
+		<Notice tone="error"><MessageText text={data.message} /></Notice>
+	{/if}
 
-{#if data.omitted > 0}
-	<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: data.omitted })}</p>
-{/if}
-{#if data.truncated}
-	<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
-{/if}
-<DataTable
-	rows={data.projects}
-	{columns}
-	label={t('shell_projects')}
-	empty={t('oproj_none')}
-	rowKey={(project) => project.id}
-	pageSize={25}
-	bind:page={() => table.page, (next) => (table.page = next)}
->
-	{#snippet cell(project, column)}
-		{#if column.key === 'name'}
-			<a class={CELL_LINK} href="/projects/{project.id}">{project.name}</a>
-		{:else if column.key === 'slug'}
-			{project.slug}
-		{:else if column.key === 'org'}
-			{#if project.org_id && data.orgNames[project.org_id]}
-				<a class={CELL_LINK} href="/orgs/{project.org_id}">{data.orgNames[project.org_id]}</a>
+	{#if data.omitted > 0}
+		<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: data.omitted })}</p>
+	{/if}
+	{#if data.truncated}
+		<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
+	{/if}
+	<DataTable
+		rows={data.projects}
+		{columns}
+		label={t('shell_projects')}
+		empty={t('oproj_none')}
+		rowKey={(project) => project.id}
+		pageSize={25}
+		bind:page={() => table.page, (next) => (table.page = next)}
+	>
+		{#snippet cell(project, column)}
+			{#if column.key === 'name'}
+				<a class={CELL_LINK} href="/projects/{project.id}">{project.name}</a>
+			{:else if column.key === 'slug'}
+				{project.slug}
+			{:else if column.key === 'org'}
+				{#if project.org_id && data.orgNames[project.org_id]}
+					<a class={CELL_LINK} href="/orgs/{project.org_id}">{data.orgNames[project.org_id]}</a>
+				{:else}
+					{t('common_na')}
+				{/if}
+			{:else if column.key === 'role'}
+				{project.via === 'org' ? t('oproj_role_org', { role: roleName(project.role) }) : roleName(project.role)}
 			{:else}
-				{t('common_na')}
+				<LocalTime iso={project.created_at} />
 			{/if}
-		{:else if column.key === 'role'}
-			{project.via === 'org' ? t('oproj_role_org', { role: roleName(project.role) }) : roleName(project.role)}
-		{:else}
-			<LocalTime iso={project.created_at} />
-		{/if}
-	{/snippet}
-</DataTable>
+		{/snippet}
+	</DataTable>
+{/if}

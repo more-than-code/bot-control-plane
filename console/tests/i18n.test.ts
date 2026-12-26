@@ -620,7 +620,7 @@ describe('the small pages, in both Chinese scripts', () => {
 		const ask = { id: 'r', client: { name: 'Claude', verified: true }, redirect_host: 'claude.ai', projects_count: 3, remembered: false };
 		const status = { passkeys: [{ id: ID, name: 'Phone', created_at: AT, last_used_at: null }], events: [{ at: AT, action: 'passkey.check', name: 'Phone', ok: false }], checked_until: null, can_add: 'check', removal: { requested_at: AT, effective_at: AT } };
 		const project = { id: ID, name: 'web', slug: 'web', role: 'viewer', via: 'org', org_id: null, created_at: AT };
-		const projects = () => show(ProjectsPage, { projects: [project], omitted: 1, truncated: false, message: null, orgs: [], orgNames: {}, askOrgAdmin: true });
+		const projects = () => show(ProjectsPage, { projects: [project], omitted: 1, truncated: false, message: null, projectOrgs: [], orgNames: {}, askOrgAdmin: true });
 		assert.match(projects(), /Ask an org admin to create a project\..*1 more row left out\..*viewer \(org\)/);
 		assert.equal(passkeyName(' '), 'Passkey');
 		await i18n.setLocale('zh-CN');

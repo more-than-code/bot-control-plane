@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Ban from '@lucide/svelte/icons/ban';
 	import { page } from '$app/state';
+	import AgentConnect from '$lib/components/AgentConnect.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
@@ -30,6 +31,9 @@
 </svelte:head>
 
 <PageHeader title={t('shell_connected_apps')} />
+{#if data.mcpUrl}
+	<AgentConnect class="mb-4" title={t('agent_title')} url={data.mcpUrl} />
+{/if}
 {#if form?.message || data.message}
 	<Notice tone="error"><MessageText text={form?.message ?? data.message ?? ''} /></Notice>
 {/if}

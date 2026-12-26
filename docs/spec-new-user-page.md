@@ -1,6 +1,6 @@
 # A useful first page for new users (api-v1 v1.108, no migration)
 
-Rev 1, 2026-12-26. **Waits for Joe's approval.** Defect Drainer `DEF-20261226-console-a-new-user-lands-on-an-empty-pro-lljm` (requirement, P2). Tier 3: a user-visible flow and one new field in `GET /v1/me`. bot-control-plane only.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card in the project thread, "Build it as shown"). Defect Drainer `DEF-20261226-console-a-new-user-lands-on-an-empty-pro-lljm` (requirement, P2). Tier 3: a user-visible flow and one new field in `GET /v1/me`. bot-control-plane only.
 
 Direction from Joe, 2026-12-26 (project thread, by voice): "for current, the empty page landed for the signed-in users. Maybe we have to put some useful info … some tips or … how use the MCP tool or whatever you can think of", then "Not MCP only. So I'm just have a example. You can find out more".
 
