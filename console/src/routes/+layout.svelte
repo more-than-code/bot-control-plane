@@ -6,6 +6,7 @@
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
+	import LogIn from '@lucide/svelte/icons/log-in';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import UsersIcon from '@lucide/svelte/icons/users';
@@ -59,6 +60,7 @@
 	}
 
 	const accountLinks: AccountLink[] = $derived([
+		{ href: '/account/sign-in', label: t('shell_sign_in_methods'), icon: LogIn },
 		{ href: '/account/passkeys', label: t('shell_passkeys'), icon: KeyRound },
 		// Hidden where the server sends no emails; the page then says so.
 		...(data.problemEmails?.available ? [{ href: '/account/emails', label: t('shell_emails'), icon: Mail }] : []),

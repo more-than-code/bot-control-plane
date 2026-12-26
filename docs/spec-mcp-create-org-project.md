@@ -130,7 +130,7 @@ Approved by Joe on 2026-12-26 (decision card in the build thread, "Yes, pre-fill
 
 ## Rollout and rollback
 
-Part 1 is one server release with no migration; rolling the API back closes the routes again and keeps what was created. Part 2 is one server release with migration 0061 (migrate, then API); rollback is the API, then the down migration, which drops only pending requests with several projects. No agent release and no order to keep. After the release, deploybot-site `static/llms.txt` names the two tools.
+Part 1 is one server release with no migration; rolling the API back closes the routes again and keeps what was created. Part 2 is one server release with migration 0061 (migrate, then API); rollback is the API, then the down migration straight after, because until then the older API reads a pending request for several projects as one project named "A, B, C". The down migration drops only requests for several projects. No agent release and no order to keep. After the release, deploybot-site `static/llms.txt` names the two tools.
 
 ## Tests
 

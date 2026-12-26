@@ -126,7 +126,7 @@ describe('app shell without the public site', () => {
 		assert.equal(SUPPORT_EMAIL, 'support@deploybot.dev');
 		assert.deepEqual(hrefs(foot), [...legal, 'mailto:support@deploybot.dev']);
 		assert.ok(text(foot).includes('support@deploybot.dev'), 'the address is readable, not only a link target');
-		const data = { ...LAYOUT, next: '/projects', methods: { google: true, email: true } };
+		const data = { ...LAYOUT, next: '/projects', methods: { github: false, google: true, email: true } };
 		for (const page of [SigninPage, SignupPage]) {
 			const html = render(page, { props: { data } }).body;
 			assert.ok(text(html).includes('By continuing you agree to the Terms of Service and acknowledge the Privacy Policy.'));
