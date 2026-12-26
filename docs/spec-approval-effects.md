@@ -1,6 +1,6 @@
 # Approval pages say what an approval changes, writes and installs
 
-Rev 2, 2026-12-26 (rev 1 plus the review's two corrections, F1 on names and F2 on what Low means; the approved design is unchanged). **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
+Rev 3, 2026-12-26 (amendment A1 on the title, below; before it, rev 1 plus the review's two corrections, F1 on names and F2 on what Low means; the approved design is unchanged). **Approved by Joe on 2026-12-26** (decision card in the project thread: "Approve as previewed", so D1 and D2 as recommended; D3 stays out of this work, as recommended). Defect Drainer `DEF-20261226-approval-pages-don-t-say-what-an-approva-bwaw` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change. One MCP tool description changes. The shared visual language is Product Kit's and is filed there.
 
 Preview at phone width: today's page, the proposed page for a one-step and a four-step request, and the shared visual language with a glance test (the words hidden):
 
@@ -72,7 +72,7 @@ The ARM64 request is Medium, not Low: Deploy access lets a project run container
 
 Top to bottom (see the preview):
 
-1. **A title that names the act.** A request with one step is titled by that step: "Let ARM64 test deploy to arm64-ubuntu-24". A request with several keeps "Set up Tutored Ops on bot-ops-vm".
+1. **A title that names the act.** A request with one step is titled by that step: "Let project “ARM64 test” deploy to host “arm64-ubuntu-24”". A request with several is titled by its changes (amendment A1).
 2. **The level banner**, right under the title: the shape, the level, the kind of approval ("Medium · Permission", "High · Database restore") and one line that says why.
 3. **The three lines** of who it is for (`ApprovalWho`), unchanged.
 4. **"What it touches":** the strip of five icons, and one line that names the ones not touched.
@@ -102,6 +102,17 @@ Top to bottom (see the preview):
 The long sentence above the buttons today ("Approve runs the ticked steps now, in this order, as you. Every step only adds…") goes: the rows say it. "Untick a change to leave it out" stays for a request with several.
 
 Nothing changes in what a request does, who may open it, how long the link lasts, or what the API checks.
+
+## Amendment A1: the title says what the ticked boxes do (2026-12-26)
+
+After the approval Joe used today's page again and named the gap exactly: "The title just says the purpose of this approval. But the tick box is just for give access. So there is some understanding gaps." He read "Set up ARM64 test on …" as starting a test, and "ARM64 test" is only the project's name. Rev 2 already titles a one-step request by its act. This closes the rest:
+
+1. **No title names a goal.** "Set up …" goes for requests with several steps too. The title is built from the ticked steps and from nothing else: one ticked step gives that step's sentence; several give the count, "4 changes for project “Tutored Ops” on host “bot-ops-vm”", and the level banner's line says which kinds.
+2. **One source.** The title, the tick-box rows and the button come from one function over the ticked steps, so they cannot say different things. Unticking a step changes all three at once, with the banner and the strip. With nothing ticked the title says "Nothing to approve" and the button is disabled.
+3. **A name carries its kind word.** In the title, the button and every row: "Let project “ARM64 test” deploy to host “arm64-ubuntu-24”", never "Let ARM64 test deploy …". With the fixed name style of rev 2, a project's name cannot be read as an action or a purpose.
+4. **Purpose has one place:** "What the agent says it is for". Nothing else on the page speaks of what the approval is meant to achieve.
+
+The preview's titles are updated. Acceptance, added: the title and the button change when a step is unticked and always match the ticked rows; no title starts with "Set up"; every project and host name in a title follows its kind word.
 
 ## Facts and claims
 
