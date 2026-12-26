@@ -441,6 +441,15 @@ COMMIT;
 
 If the second UPDATE does not say one row, end with `ROLLBACK` instead. The database refuses a second owner and an owner whose account is disabled. Keep the account id out of repositories, pull requests, logs and chats. `0059_users_owner.down.sql` (hand-run) forgets who the owner is.
 
+### The Server settings page
+
+api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For the same owner, behind a passkey check used once per read; anyone else gets the 404 of an unknown address, agent sessions `forbidden`. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.
+
+- `POST /v1/server-settings/challenge` (no body) answers `{"options"}`, a passkey prompt for the owner's own passkeys, valid for 2 minutes in this session only. An owner with no passkey gets `409 conflict` `add a passkey first`. It shares the limit of 10 passkey prompts a minute.
+- `POST /v1/server-settings/read` (`{"credential"}`) answers `{"features","settings"}`: what this process read at its start. A secret has `set` and `source` (`value` or `file`) and never a value or a file path. Any other setting has its `value`, or `default` when it is unset or equal to the default. A failed, late or reused answer is `403 forbidden`, audited as `passkey.check`; each read is audited as `server_settings.read`.
+
+`BOT_API_ORG_MAPPING_FILE` is not listed: only `--migrate` reads it. The MCP server's own settings are not either: it is another process. A new setting needs an entry in `internal/config/settings.go`, or its test fails.
+
 `migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
 
 ## License

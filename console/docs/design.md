@@ -63,6 +63,7 @@ Spec `../../docs/spec-secret-reveal.md`. `$lib/passkey` holds the list parser, t
 - **Show value** is a row action on a secret env key or entry private key with `can_reveal` that is not `reveal_pending` (Reveal once keeps those). `EnvShowValueDialog` reads the passkey list, then adds a first passkey, runs the check or goes straight to the value; it posts the same `revealEnvKey` / `revealPrivateKey` client actions, whose failure carries `revealCode` so `step_up_required` returns the dialog to the check. The value lives only in that dialog's state, masked through `secretInput` until Show, with Copy, and the dialog closes itself after 60 seconds. The `env.do=reveal` deep link only points at the row: `EnvSetTable` scrolls it to the middle, highlights it (`activeKey`) and puts the note that names the button in it. It does so in `afterNavigate`, after the router has scrolled to the link's `#env-sets`.
 - **Account, Email notifications** (`/account/emails`, api-v1 v1.95, `../../docs/spec-host-problem-emails.md`): the address and one switch, Host problems. It comes with `/v1/me` (`problemEmails` in the layout data), so the page has no load; the emails link here. The menu item is hidden when the server sends none, and the page then says so.
 - **Users** (`/users`, api-v1 v1.98, `../../docs/spec-users-page.md`): everyone who has an account, in the kit's `UserList`, view only, for the account that owns the server. Its account menu item shows when `/v1/me` says `owner`; for anyone else the API answers 404 and the page is the ordinary "not found". Search and sorting stay in the browser, so no name or email is in a URL.
+- **Server settings** (`/server-settings`, api-v1 v1.102, `../../docs/spec-server-settings-page.md`): what the running server read at its start, view only, for the same account as Users and with the same "not found" for anyone else. The page, not its load, asks for the passkey each time it is opened (`$lib/server-settings`; no `PasskeyStep`, since the 5-minute check plays no part), and keeps the list in its own state only. Leaving the page drops the list, and a page the browser kept for Back starts over. Where the browser wants a tap first (Safari), the prompt fails and the button asks again.
 - **Bell:** `passkey_added`, `passkey_removed` and the pinned, urgent `passkey_removal_pending` link to `/account/passkeys`, where Cancel is (the kit bell row has no button).
 
 ## Components
@@ -332,6 +333,7 @@ src/lib/switch-account.ts    sign out and come back to the same request; forgetT
 src/routes/account/apps/     Connected apps and revoke
 src/routes/account/emails/   the switch for emails about host problems
 src/routes/users/            everyone with an account, for the server's owner
+src/routes/server-settings/  the server's own settings, for the same owner, behind a passkey
 src/lib/header-nav.ts        header Org / Project model
 src/lib/phone.ts             stripScrollBy (the tabs strip); the phone helpers are the kit's
 src/lib/notifications.ts     bell label, /v1 paths, read body
