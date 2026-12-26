@@ -134,6 +134,9 @@ type Server struct {
 	hostPolicies hostPolicyRuns
 	// setupRuns is the setup request approvals in flight (api-v1 v1.76).
 	setupRuns setupRuns
+	// removalRuns is the removal request approvals and declines in flight
+	// (api-v1 v1.101).
+	removalRuns setupRuns
 	// hostPolicyWaitTest, when non-zero, replaces the 70 s policy task
 	// wait. Tests only.
 	hostPolicyWaitTest time.Duration
@@ -390,6 +393,12 @@ func contractRoutes() []route {
 		{"GET /v1/setup-requests/{request_id}/page", false, (*Server).handleSetupRequestPage, delegatedDenyRead},
 		{"POST /v1/setup-requests/{request_id}/approve", false, (*Server).handleSetupRequestApprove, delegatedDeny},
 		{"POST /v1/setup-requests/{request_id}/decline", false, (*Server).handleSetupRequestDecline, delegatedDeny},
+		// api-v1 v1.101: agents ask to remove dead hosts.
+		{"POST /v1/orgs/{id}/removal-requests", false, (*Server).handleRemovalRequestCreate, delegatedHandler},
+		{"GET /v1/removal-requests/{request_id}", false, (*Server).handleRemovalRequestGet, delegatedAllow},
+		{"GET /v1/removal-requests/{request_id}/page", false, (*Server).handleRemovalRequestPage, delegatedDenyRead},
+		{"POST /v1/removal-requests/{request_id}/approve", false, (*Server).handleRemovalRequestApprove, delegatedDeny},
+		{"POST /v1/removal-requests/{request_id}/decline", false, (*Server).handleRemovalRequestDecline, delegatedDeny},
 		// api-v1 v1.29 image access, readiness and the host-policy snippet: console or delegated.
 		{"GET /v1/projects/{id}/image-access", false, (*Server).handleImageAccess, delegatedAllow},
 		{"GET /v1/projects/{id}/catalog/{name}/readiness", false, (*Server).handleReadiness, delegatedAllow},

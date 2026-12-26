@@ -540,6 +540,7 @@ type Store interface {
 	FileRequestStore
 	ConnectRequestStore
 	SetupRequestStore
+	RemovalRequestStore
 	CopyRequestStore
 	DatabaseStore
 	EdgeStore

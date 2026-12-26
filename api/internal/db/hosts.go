@@ -467,6 +467,15 @@ func (d *DB) RevokeHost(ctx context.Context, hostID uuid.UUID, at time.Time) err
 		return mapErr(err)
 	}
 	defer tx.Rollback(ctx)
+	if err := revokeHostTx(ctx, tx, hostID, at); err != nil {
+		return err
+	}
+	return mapErr(tx.Commit(ctx))
+}
+
+// revokeHostTx revokes the host and its credentials and marks its services
+// gone.
+func revokeHostTx(ctx context.Context, tx pgx.Tx, hostID uuid.UUID, at time.Time) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE app.hosts
 SET revoked_at = COALESCE(revoked_at, $2)
@@ -496,9 +505,6 @@ WHERE s.host_id = h.id
   AND h.revoked_at IS NOT NULL
   AND s.gone_at IS NULL
 `, hostID.String()); err != nil {
-		return mapErr(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return mapErr(err)
 	}
 	return nil

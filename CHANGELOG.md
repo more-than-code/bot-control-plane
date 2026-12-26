@@ -3,6 +3,7 @@
 ## Unreleased
 - Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
 - An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. MCP: `create_org`, `create_project`.
+- An agent can ask to remove hosts that are gone for good: you get one link that lists them, and remove them with one tap. MCP: `request_removal`.
 
 ## v0.2.62 — 2026-12-26
 - A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.
