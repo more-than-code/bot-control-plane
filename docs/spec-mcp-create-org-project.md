@@ -1,6 +1,6 @@
 # Agents create an organization and projects (api-v1 v1.99, v1.100, migration 0061)
 
-Rev 1, 2026-12-26. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-mcp-let-agents-create-an-organization-an-wavu` (requirement, P2; related `7dkk` setup requests, `bwyg` domains over MCP, `0fy2` public demo). Tier 3: it opens two api-v1 routes to agent (delegated) sessions, changes the setup request contract and a table, and changes who does a step that was the person's. bot-control-plane only: no agent-protocol change and no bot-agent PR.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card in the project thread, "Approve as written": "Agents create organizations and projects directly, with limits; one setup link covers up to 16 projects. Build starts, part 1 first."), so D1 to D4 as recommended. Defect Drainer `DEF-20261226-mcp-let-agents-create-an-organization-an-wavu` (requirement, P2; related `7dkk` setup requests, `bwyg` domains over MCP, `0fy2` public demo). Tier 3: it opens two api-v1 routes to agent (delegated) sessions, changes the setup request contract and a table, and changes who does a step that was the person's. bot-control-plane only: no agent-protocol change and no bot-agent PR.
 
 ## Problem
 
