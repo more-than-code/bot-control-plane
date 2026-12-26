@@ -1,6 +1,6 @@
 # Sign-up: tell the owner of an address that has an account, and limit robots
 
-Rev 2, 2026-12-26 (rev 2 adds the limits). **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. No contract version, no migration: `POST /auth/register` and `POST /auth/verify/resend` keep their bodies and their `{}` answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`).
+Rev 3, 2026-12-26 (rev 2 adds the limits; rev 3 counts "send again" in the limit per network address). **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. No contract version, no migration: `POST /auth/register` and `POST /auth/verify/resend` keep their bodies and their `{}` answer. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`).
 
 Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused." On limits, the same day: "A robot cannot use it to burden the server. Or run out of the send the email", "this kind of defense should be baked into product kit", "and opt override by consumer projects".
 
@@ -83,7 +83,7 @@ The new numbers are proposals to Product Kit; its release settles them.
 | Counted per | Today | New |
 |---|---|---|
 | Email address | 3 sign-up, 3 resend and 3 reset emails an hour | Also 5 sign-up and resend emails a day, 3 "already has an account" emails a day, and 6 resets a day counted apart, so a stranger's sign-ups cannot use up a person's resets |
-| Network address | 10 sign-ups a minute | Also 10 an hour and 30 a day |
+| Network address | 10 sign-ups and 10 "send again" requests a minute | Also 10 an hour and 30 a day, sign-ups and "send again" counted together, so one address cannot use up the day's 40 |
 | Whole server | 300 account emails an hour | Also 60 a day, at most 40 of them for sign-ups |
 | New accounts | No total | None is written once the day's 40 sign-ups are used up |
 
