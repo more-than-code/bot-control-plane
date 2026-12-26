@@ -7,9 +7,9 @@ import type { OrgRole } from './api-types';
 import { t } from './i18n';
 
 export type NavOrg = { id: string; name: string; role: OrgRole };
-export type NavProject = { id: string; name: string; org_id: string | null; org_name: string | null };
+export type NavProject = { id: string; name: string; org_id: string | null; org_name: string | null; protected?: boolean };
 
-export type NavLink = { id: string; name: string; href: string; current: boolean };
+export type NavLink = { id: string; name: string; href: string; current: boolean; /** A protected project (api-v1 v1.103). */ protected?: boolean };
 
 export type HeaderNav = {
 	/**
@@ -95,7 +95,8 @@ export function headerNav(input: {
 			id: item.id,
 			name: item.name,
 			href: `/projects/${item.id}`,
-			current: item.id === project?.id
+			current: item.id === project?.id,
+			protected: item.protected === true
 		})),
 		canCreateProject: member != null && isAdmin(member.role)
 	};

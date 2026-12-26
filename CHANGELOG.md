@@ -9,6 +9,7 @@
 - If you can change a protected project and lost every passkey, replacing them takes 7 days instead of one. The owner's way around on the server's host: `api/README.md`, "Protected projects".
 - Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
+- Removing a passkey, cancelling the removal of all of them and Sign out everywhere no longer show an error after they worked.
 - The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order.
 - A host's page has a Specs section: the machine, CPU, RAM, disk and system. RAM and disk show right away; the rest appears once the host runs the next bot-agent. MCP: `list_hosts` returns `specs`.
 - Migrations 0063, 0064, 0066 and 0067: migrate, then the API. An older API does not know the protection, so rolling back removes it.
