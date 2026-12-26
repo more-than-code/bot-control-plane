@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
+	import { explainStepUp } from '$lib/passkey-gate';
 	import { tick, type Snippet } from 'svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -83,6 +84,8 @@
 	const root = $derived(request ? rootSteps(request, ticked) : []);
 	const sent = $derived((request?.steps ?? []).filter((step) => acting.includes(step) || root.includes(step)));
 	const cause = $derived(open && request ? passkeyCause(sent, request) : null);
+	// The passkey question names the same cause.
+	$effect(() => explainStepUp(cause));
 	const title = $derived(request ? setupTitle(open ? acting : settledSteps(request), request, root) : t('setup_title'));
 	const impact = $derived(open && request ? setupImpact(request, ticked) : null);
 	const effects = $derived(impact && request ? setupEffects(request, ticked) : null);
