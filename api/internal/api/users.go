@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/product-kit/server/owner"
 )
 
@@ -40,6 +41,10 @@ type listedUser struct {
 func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
 		return
 	}
 	if err := s.serverOwner().Check(r.Context(), p.User.ID.String()); err != nil {
