@@ -154,8 +154,9 @@ func (s *Service) user(ctx context.Context, id string, refusal error) (store.Use
 // Register creates an unproven account and mails its link. A taken address
 // is no error, so the answer is the same. The kit asks for a password; the
 // person chooses theirs on the page the link opens (D8), so it gets a random
-// one that never signs in.
-func (s *Service) Register(ctx context.Context, email, name, ip string) error {
+// one that never signs in. language is the page's, for the mail; so it is in
+// Resend and Forgot.
+func (s *Service) Register(ctx context.Context, email, name, ip, language string) error {
 	reg, err := s.kit.Register(ctx, email, token.New(linkPrefix), name, ip)
 	if errors.Is(err, kit.ErrEmailTaken) {
 		return nil
@@ -163,18 +164,18 @@ func (s *Service) Register(ctx context.Context, email, name, ip string) error {
 	if err != nil {
 		return err
 	}
-	s.later(ctx, func(context.Context) (*kit.Mail, error) { return reg.Mail, nil })
+	s.later(ctx, language, func(context.Context) (*kit.Mail, error) { return reg.Mail, nil })
 	return nil
 }
 
 // Resend mails a new verify link to an unproven account.
-func (s *Service) Resend(ctx context.Context, email, ip string) error {
-	return s.laterErr(ctx)(s.kit.ResendVerification(ctx, email, ip))
+func (s *Service) Resend(ctx context.Context, email, ip, language string) error {
+	return s.laterErr(ctx, language)(s.kit.ResendVerification(ctx, email, ip))
 }
 
 // Forgot mails a reset link.
-func (s *Service) Forgot(ctx context.Context, email, ip string) error {
-	return s.laterErr(ctx)(s.kit.Forgot(ctx, email, ip))
+func (s *Service) Forgot(ctx context.Context, email, ip, language string) error {
+	return s.laterErr(ctx, language)(s.kit.Forgot(ctx, email, ip))
 }
 
 // InspectVerify is the address of a verify link, without using it up. The
@@ -244,10 +245,10 @@ func (s *Service) Sweep(ctx context.Context) error {
 // Wait waits for the mails still being sent. Tests only.
 func (s *Service) Wait() { s.pending.Wait() }
 
-func (s *Service) laterErr(ctx context.Context) func(kit.Later, error) error {
+func (s *Service) laterErr(ctx context.Context, language string) func(kit.Later, error) error {
 	return func(l kit.Later, err error) error {
 		if err == nil {
-			s.later(ctx, l)
+			s.later(ctx, language, l)
 		}
 		return err
 	}
@@ -256,13 +257,13 @@ func (s *Service) laterErr(ctx context.Context) func(kit.Later, error) error {
 // later looks the account up and sends its mail apart from the request, so
 // the answer and its timing do not depend on either. Its log lines name no
 // address.
-func (s *Service) later(ctx context.Context, l kit.Later) {
+func (s *Service) later(ctx context.Context, language string, l kit.Later) {
 	s.send(ctx, func(ctx context.Context) (*mail.Message, error) {
 		m, err := l(ctx)
 		if m == nil || err != nil {
 			return nil, err
 		}
-		msg := message(s.mail.Origin, *m)
+		msg := message(s.mail.Origin, language, *m)
 		return &msg, nil
 	})
 }

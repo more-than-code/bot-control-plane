@@ -333,6 +333,35 @@ func TestAuthMethodsAndEmailOff(t *testing.T) {
 	}
 }
 
+// The mail is in the language of the page that asked; an unknown one is
+// English and changes nothing in the answer.
+func TestAccountMailLanguage(t *testing.T) {
+	k := newAccountKit(t)
+	last := func() string {
+		k.srv.Auth.Accounts().Wait()
+		m, _ := k.mail.Last()
+		return m.Subject
+	}
+	for _, c := range []struct{ path, email, language, want string }{
+		{"/auth/register", "ann@example.com", "zh-CN", "确认你的 Deploybot 邮箱"},
+		{"/auth/verify/resend", "ann@example.com", "zh-TW", "確認你的 Deploybot 電子郵件"},
+		{"/auth/register", "bob@example.com", "tlh", "Confirm your email for Deploybot"},
+	} {
+		body := m{"email": c.email, "language": c.language}
+		if a := k.want(k.post(c.path, body), 200, "ok"); len(a.payload) != 0 {
+			t.Fatalf("%s answered %s", c.path, a.rec.Body)
+		}
+		if got := last(); got != c.want {
+			t.Fatalf("%s in %s: %q", c.path, c.language, got)
+		}
+	}
+	k.want(k.post("/auth/verify", m{"token": k.mailed(), "password": accountPass}), 200, "ok")
+	k.want(k.post("/auth/forgot", m{"email": "bob@example.com", "language": "zh-CN"}), 200, "ok")
+	if got := last(); got != "重置你的 Deploybot 密码" {
+		t.Fatalf("forgot: %q", got)
+	}
+}
+
 // disabledStore is a store where every user is disabled.
 type disabledStore struct{ *memstore.Mem }
 
@@ -372,7 +401,7 @@ func TestEmailSessionApprovesMCPAndDevice(t *testing.T) {
 	}
 	f.srv.Auth.SetAccounts(svc)
 	ctx := context.Background()
-	if err := svc.Register(ctx, "ann@example.com", "Ann", "192.0.2.9"); err != nil {
+	if err := svc.Register(ctx, "ann@example.com", "Ann", "192.0.2.9", ""); err != nil {
 		t.Fatal(err)
 	}
 	svc.Wait()

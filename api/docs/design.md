@@ -462,7 +462,8 @@ Spec `../../docs/spec-host-problem-emails.md`; migration 0058. Code: `internal/a
 - **Who.** `ListProblemRecipients`: owners and admins with the switch on, a proven address and no disabled account; then `account.AddressCurrent`, the rule of the sign-in mails. The switch is `app.users.problem_emails`, read in `GET /v1/me` and set by `PUT /v1/me/problem-emails` (console sessions only, not audited, like the bell's read marks).
 - **Once.** `app.problem_emails` keeps, per person and problem subject, the newest problem tried, so a restart repeats nothing. `dueProblems` holds the rules: once per problem, three tries, 6 hours before the same subject is mailed again, 10 minutes between two emails to one person. The row is written after the provider answers.
 - **Limits** are in memory (one API process), apart from the sign-in mails' cap. Over one, nothing is recorded and the next sweep tries again.
-- **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`).
+- **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`). It is in one language (`problemTexts`).
+- **Language** (api-v1 v1.106, spec `../../docs/spec-email-language.md`, migration 0066): `app.users.language`, null until the console saves the one it shows with `PUT /v1/me/language` (console sessions only, not audited). `store.EmailLanguage` turns null or anything unknown into English. The sign-in method notices read it too; a confirm or reset mail takes the `language` its request sent, since a new account has none.
 
 ## The Users page and the server's owner (api-v1 v1.98)
 
