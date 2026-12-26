@@ -128,7 +128,7 @@ describe('the kit table', () => {
 			via: index === 0 ? 'org' : undefined,
 			created_at: '2026-12-01T00:00:00Z'
 		}));
-		const data = { projects, orgs: [], orgNames: { 'org-1': 'Acme' }, omitted: 0, truncated: false, message: null, askOrgAdmin: false };
+		const data = { projects, projectOrgs: [], orgNames: { 'org-1': 'Acme' }, omitted: 0, truncated: false, message: null, askOrgAdmin: false };
 		setPageUrl('http://console.example/projects');
 		const first = render(ProjectsPage, { props: { data, form: null } as never }).body;
 		assert.match(first, /aria-label="Projects"/);
