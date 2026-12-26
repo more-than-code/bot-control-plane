@@ -60,6 +60,30 @@ func TestGitHubConfigured(t *testing.T) {
 	}
 }
 
+// The two GitHub apps are set apart from each other.
+func TestGitHubSignInConfigured(t *testing.T) {
+	env := map[string]string{"BOT_API_MIGRATE_DATABASE_URL": "x", "BOT_API_GITHUB_CLIENT_ID": "cid", "BOT_API_GITHUB_CLIENT_SECRET": "s"}
+	on := func() bool {
+		t.Helper()
+		cfg, err := FromEnv(func(k string) string { return env[k] }, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.GitHubSignInConfigured()
+	}
+	if on() {
+		t.Fatal("Connect GitHub's app turned sign-in on")
+	}
+	env["BOT_API_GITHUB_SIGNIN_CLIENT_ID"] = "sid"
+	if on() {
+		t.Fatal("on with an id only")
+	}
+	env["BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE"] = "/run/gh"
+	if !on() {
+		t.Fatal("off with an id and a file")
+	}
+}
+
 // TestReadGitHubClientSecretSwap: the shared reader refuses a file swapped
 // for a symlink between the check and the open, as for the secrets key.
 func TestReadGitHubClientSecretSwap(t *testing.T) {

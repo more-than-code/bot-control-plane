@@ -22,6 +22,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/signin/github"
 	"github.com/more-than-code/product-kit/server/signin/google"
 )
 
@@ -33,11 +34,15 @@ const (
 	sessionMCP        = "mcp"
 	pollCap           = 10000
 
-	// googleCookie holds a Google sign-in under way, signed by the kit. The
-	// prefix keeps another host of the domain from setting it.
+	// These cookies hold a sign-in under way, signed by the kit. The prefix
+	// keeps another host of the domain from setting them.
 	googleCookie = "__Host-bot_google"
+	githubCookie = "__Host-bot_github"
 	// GoogleCallbackPath is the console page Google returns to.
 	GoogleCallbackPath = "/auth/google/callback"
+	// GitHubCallbackPath is the console page GitHub returns to after a
+	// sign-in. /auth/github/callback is Connect GitHub's.
+	GitHubCallbackPath = "/auth/github/signin/callback"
 )
 
 // The per-address and per-user limits, counted in fixed clock windows by the
@@ -77,6 +82,7 @@ type Service struct {
 	clock     func() time.Time
 	mu        sync.Mutex
 	google    *google.Handshake // nil while Google sign-in is off
+	github    *github.Handshake // nil while GitHub sign-in is off
 	stateKey  []byte            // signs the handshake cookies
 	polls     map[string]pollRec
 	limits    map[string]*ratelimit.Limiter // by rule Kind
@@ -112,6 +118,7 @@ func New(st store.Store, cfg config.Config, now func() time.Time) *Service {
 	}
 	_, _ = rand.Read(s.stateKey)
 	s.google = s.newGoogle(nil)
+	s.github = s.newGitHub("")
 	s.limits = newLimiters(s.now, 0)
 	if st != nil {
 		accounts, err := account.New(account.Options{Store: st, Audit: audit.Writer{Store: st, Now: s.now}, Now: s.now})
@@ -133,7 +140,11 @@ func (s *Service) Accounts() *account.Service { return s.accounts }
 // newGoogle is the kit's Google handshake, or nil when Google sign-in is not
 // configured. client nil is the kit's own.
 func (s *Service) newGoogle(client *http.Client) *google.Handshake {
-	if s.cfg.GoogleClientID == "" || s.cfg.ConsoleOrigin == "" {
+	if s.cfg.GoogleClientID == "" {
+		return nil
+	}
+	if s.cfg.ConsoleOrigin == "" {
+		slog.Error("Google sign-in is off: it needs BOT_API_CONSOLE_ORIGIN")
 		return nil
 	}
 	callback := strings.TrimRight(s.cfg.ConsoleOrigin, "/") + GoogleCallbackPath
@@ -153,14 +164,42 @@ func (s *Service) newGoogle(client *http.Client) *google.Handshake {
 	return h
 }
 
-// ProviderOn reports whether people can sign in with provider.
-func (s *Service) ProviderOn(provider string) bool {
-	return provider == google.Provider && s.google != nil
+// newGitHub is the kit's GitHub handshake, or nil when GitHub sign-in is not
+// configured. at is the address of a test's GitHub, "" for github.com.
+func (s *Service) newGitHub(at string) *github.Handshake {
+	if s.cfg.GitHubSignInID == "" || s.cfg.GitHubSignInSecret == "" || s.cfg.ConsoleOrigin == "" {
+		return nil
+	}
+	h, err := github.New(github.Config{
+		ClientID: s.cfg.GitHubSignInID, ClientSecret: s.cfg.GitHubSignInSecret,
+		RedirectURL: strings.TrimRight(s.cfg.ConsoleOrigin, "/") + GitHubCallbackPath,
+		Key:         s.stateKey, Cookie: githubCookie, Email: true, WebURL: at, APIURL: at, Now: s.now,
+	})
+	if err != nil {
+		slog.Error("GitHub sign-in is off", "error", err)
+		return nil
+	}
+	return h
 }
 
-// SetHTTPClient sets the client that talks to the providers. Tests only,
-// before serving.
+// ProviderOn reports whether people can sign in with provider.
+func (s *Service) ProviderOn(provider string) bool {
+	switch provider {
+	case google.Provider:
+		return s.google != nil
+	case github.Provider:
+		return s.github != nil
+	}
+	return false
+}
+
+// SetHTTPClient sets the client that talks to Google. Tests only, before
+// serving.
 func (s *Service) SetHTTPClient(c *http.Client) { s.google = s.newGoogle(c) }
+
+// SetGitHubURL points GitHub sign-in at a test's GitHub. Tests only, before
+// serving.
+func (s *Service) SetGitHubURL(url string) { s.github = s.newGitHub(url) }
 
 func (s *Service) now() time.Time {
 	if s.clock != nil {
@@ -177,6 +216,9 @@ func (s *Service) StartProvider(ctx context.Context, w http.ResponseWriter, prov
 	if !s.ProviderOn(provider) {
 		return "", ErrUnavailable
 	}
+	if provider == github.Provider {
+		return s.github.Start(w, github.StartOptions{Next: next, Data: data})
+	}
 	to, err := s.google.Start(ctx, w, google.StartOptions{Next: next, Data: data})
 	if errors.Is(err, google.ErrUnavailable) {
 		return "", ErrUnavailable
@@ -190,6 +232,16 @@ func (s *Service) StartProvider(ctx context.Context, w http.ResponseWriter, prov
 func (s *Service) FinishProvider(ctx context.Context, w http.ResponseWriter, r *http.Request, provider string) (Handshake, error) {
 	if !s.ProviderOn(provider) {
 		return Handshake{}, ErrUnavailable
+	}
+	if provider == github.Provider {
+		out, err := s.github.Callback(ctx, w, r)
+		switch {
+		case errors.Is(err, github.ErrState), errors.Is(err, github.ErrDenied):
+			return Handshake{}, fmt.Errorf("%w: %w", store.ErrState, err)
+		case err != nil:
+			return Handshake{}, err
+		}
+		return Handshake{Identity: out.Identity(), Next: out.Next, Data: out.Data}, nil
 	}
 	out, err := s.google.Callback(ctx, w, r)
 	switch {

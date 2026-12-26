@@ -35,7 +35,7 @@ func fromEnv(t *testing.T, extra map[string]string, migrate bool) (Config, error
 // api-v1 v1.50 item 2: setting both forms is a start-up error that names
 // the variable and never the value.
 func TestEnvSecretBothFormsRefused(t *testing.T) {
-	for _, name := range []string{"BOT_SECRETS_KEY", "BOT_API_MCP_CLIENT_SECRET", "BOT_API_GITHUB_CLIENT_SECRET"} {
+	for _, name := range []string{"BOT_SECRETS_KEY", "BOT_API_MCP_CLIENT_SECRET", "BOT_API_GITHUB_CLIENT_SECRET", "BOT_API_GITHUB_SIGNIN_CLIENT_SECRET"} {
 		for _, migrate := range []bool{false, true} {
 			_, err := fromEnv(t, map[string]string{name: "s3cret-value-never-printed", name + "_FILE": "/etc/x"}, migrate)
 			if err == nil || !strings.Contains(err.Error(), name+" and "+name+"_FILE are both set") || strings.Contains(err.Error(), "s3cret") {
@@ -89,6 +89,8 @@ func TestEnvSecretValueChecks(t *testing.T) {
 		{"mcp short", second(LoadMCPClientSecret("short-secret", "")), "BOT_API_MCP_CLIENT_SECRET is too short"},
 		{"mcp two lines", second(LoadMCPClientSecret(strings.Repeat("a", 32)+"\nb", "")), "BOT_API_MCP_CLIENT_SECRET is invalid"},
 		{"github space", second(LoadGitHubClientSecret("a b", "")), "BOT_API_GITHUB_CLIENT_SECRET is invalid"},
+		{"github sign-in space", second(LoadGitHubSignInSecret("a b", "")), "BOT_API_GITHUB_SIGNIN_CLIENT_SECRET is invalid"},
+		{"github sign-in no file", second(LoadGitHubSignInSecret("", "/nonexistent")), "BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE is missing"},
 		{"github two lines", second(LoadGitHubClientSecret("a\rb", "")), "BOT_API_GITHUB_CLIENT_SECRET is invalid"},
 	} {
 		if c.err == nil || c.err.Error() != c.want {

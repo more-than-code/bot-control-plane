@@ -118,22 +118,26 @@ func (s *Server) handleSignInMethodAdd(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, map[string]string{"url": to})
 }
 
-// finishAdd puts the identity of a finished handshake on the account signed in
-// on this browser, which must be the one that started it. It opens no session.
-func (s *Server) finishAdd(w http.ResponseWriter, r *http.Request, out auth.Handshake) {
-	userID := uuid.Nil
+// browserUser is the user of the console session on this browser, or uuid.Nil.
+func (s *Server) browserUser(r *http.Request) uuid.UUID {
 	if c, err := r.Cookie(sessionCookie); err == nil && validCookieToken(c.Value) {
 		sess, user, err := s.Auth.Authenticate(r.Context(), "Bearer "+c.Value)
 		if err == nil && sess.Kind == store.KindConsole {
-			userID = user.ID
+			return user.ID
 		}
 	}
+	return uuid.Nil
+}
+
+// finishAdd puts the identity of a finished handshake on the account signed in
+// on this browser, which must be the one that started it. It opens no session.
+func (s *Server) finishAdd(w http.ResponseWriter, r *http.Request, out auth.Handshake) {
 	to := signInMethodsPage
-	if err := s.Auth.Accounts().AddIdentity(r.Context(), userID, out.Data, out.Identity); err != nil {
+	if err := s.Auth.Accounts().AddIdentity(r.Context(), s.browserUser(r), out.Data, out.Identity); err != nil {
 		code := identityRefusal(err)
 		if code == "" {
 			s.logErr(err)
-			consolePage(w, http.StatusServiceUnavailable, "Sign-in could not be completed.")
+			methodsFailedPage(w, http.StatusServiceUnavailable)
 			return
 		}
 		to += "?error=" + code

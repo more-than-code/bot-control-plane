@@ -10,7 +10,10 @@ import (
 // whose first line is the secret. The secret and the path are never
 // included in an error.
 func ReadGitHubClientSecret(path string) (string, error) {
-	const name = "BOT_API_GITHUB_CLIENT_SECRET_FILE"
+	return readGitHubSecret(path, "BOT_API_GITHUB_CLIENT_SECRET_FILE")
+}
+
+func readGitHubSecret(path, name string) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return "", errors.New(name + " is required")
 	}
@@ -26,10 +29,20 @@ func ReadGitHubClientSecret(path string) (string, error) {
 // BOT_API_GITHUB_CLIENT_SECRET_FILE (path; api-v1 v1.50 item 2), with the
 // same rules.
 func LoadGitHubClientSecret(value, path string) (string, error) {
+	return loadGitHubSecret(value, path, "BOT_API_GITHUB_CLIENT_SECRET")
+}
+
+// LoadGitHubSignInSecret is the client secret of GitHub sign-in (api-v1
+// v1.97), from BOT_API_GITHUB_SIGNIN_CLIENT_SECRET or its _FILE form, with the
+// same rules.
+func LoadGitHubSignInSecret(value, path string) (string, error) {
+	return loadGitHubSecret(value, path, "BOT_API_GITHUB_SIGNIN_CLIENT_SECRET")
+}
+
+func loadGitHubSecret(value, path, name string) (string, error) {
 	if value == "" {
-		return ReadGitHubClientSecret(path)
+		return readGitHubSecret(path, name+"_FILE")
 	}
-	const name = "BOT_API_GITHUB_CLIENT_SECRET"
 	if err := envSecretLine(value, name); err != nil {
 		return "", err
 	}

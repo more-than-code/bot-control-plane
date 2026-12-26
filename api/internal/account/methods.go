@@ -35,6 +35,11 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id kit.Identity) (stor
 		// who signed in now is its first owner, so there is no one to tell.
 		s.identityAdded(ctx, uid, id, addedAtSignIn, out.NoticeTo)
 	}
+	if firstOwner := out.Linked && out.NoticeTo == ""; id.Provider == "github" && !firstOwner {
+		// GitHub gives a login, not a name: it does not replace the account's
+		// name, except one that somebody who never confirmed the address chose.
+		id.Name = ""
+	}
 	u, err := s.st.RecordSignIn(ctx, uid, id, s.now())
 	if err != nil {
 		return store.User{}, err
