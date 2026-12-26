@@ -403,6 +403,19 @@ api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On wh
 
 An API older than v1.95 refuses to start with the key and the sender but no salt: remove both before rolling back to one.
 
+## The Users page
+
+api-v1 v1.98 (spec `../docs/spec-users-page.md`; migration 0059). `GET /v1/users` lists everyone who has an account, for the one account that owns this server; anyone else gets the 404 of an unknown address. A new server has no owner, and then nobody sees the page. The owner is set by hand and in no other way: run this on the server's database as the role that owns the schema, with the id from `GET /v1/me` in a signed-in browser. The same statements move it later.
+
+```sql
+BEGIN;
+UPDATE app.users SET is_owner = false WHERE is_owner;
+UPDATE app.users SET is_owner = true WHERE id = '<account id>';
+COMMIT;
+```
+
+If the second UPDATE does not say one row, end with `ROLLBACK` instead. The database refuses a second owner and an owner whose account is disabled. Keep the account id out of repositories, pull requests, logs and chats. `0059_users_owner.down.sql` (hand-run) forgets who the owner is.
+
 `migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
 
 ## License

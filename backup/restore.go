@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"slices"
 	"strings"
@@ -54,6 +55,11 @@ func (j job) restore(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	defer db.close()
+	// A name for the session of this run's own pg_dump. The server may still
+	// be ending that session when the run looks for others.
+	dumper := "deploybot-backup-" + rand.Text()
+	j.db.env = append(slices.Clone(j.db.env), "PGAPPNAME="+dumper)
+	db.dumper = dumper
 	server, err := db.supported(ctx)
 	if err != nil {
 		return Result{}, err
@@ -426,15 +432,21 @@ func (s *snapshot) checkTarget(ctx context.Context, m Manifest, replaced []strin
 // noSessions refuses a database that somebody else is connected to, or that
 // has a prepared transaction: that one has no session, and its writes appear
 // when it is committed. Another user's session shows only that it is there,
-// which is enough.
+// which is enough. The run's own pg_dump is nobody else: it has ended by the
+// time this looks, and it only read.
 func (s *snapshot) noSessions(ctx context.Context) error {
 	// A transaction keeps the first list it read.
 	if _, err := s.tx.Exec(ctx, `SELECT pg_stat_clear_snapshot()`); err != nil {
 		return dbFailure(err)
 	}
+	own := []string{}
+	if s.dumper != "" {
+		own = append(own, s.dumper)
+	}
+	// The name of another user's session is NULL here, and that one counts.
 	users, err := s.names(ctx, `
 SELECT DISTINCT a.usename FROM pg_stat_activity a JOIN pg_database d ON d.oid = a.datid
-WHERE d.datname = current_database() AND a.pid <> pg_backend_pid() AND a.usename IS NOT NULL AND cardinality($1::text[]) = 0 ORDER BY 1`, []string{})
+WHERE d.datname = current_database() AND a.pid <> pg_backend_pid() AND a.usename IS NOT NULL AND coalesce(a.application_name, '') <> ALL($1::text[]) ORDER BY 1`, own)
 	if err != nil {
 		return err
 	}

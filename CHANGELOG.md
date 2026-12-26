@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- The person who runs the server gets a Users page in the account menu: everyone who has an account, with name, email, when they joined and when they last used it. Nobody else sees it, and it changes nothing. It appears once you set the owner with one SQL statement: `api/README.md`, "The Users page".
+- Migration 0059 (the server's owner): migrate, then the API.
 - Deleting a project or an organization now asks for your passkey, because it also ends the database backups. You still type the name.
 - An agent can create an organization and projects for you. They start empty: you still approve host access, host policy and domains with one link. MCP: `create_org`, `create_project`.
 - An agent can ask to remove hosts that are gone for good: you get one link that lists them, and remove them with one tap. MCP: `request_removal`.
