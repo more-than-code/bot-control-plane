@@ -1702,3 +1702,46 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 1. `GET /v1/me` gains `problem_emails`: `{"available","on"}`. `available` says whether this server can send them. `PUT /v1/me/problem-emails` (`{"on"}`) → `200` with the same object: the caller's own switch, on by default, refused to delegated sessions.
 2. A host that is offline, low on memory or nearly out of disk sends one email per problem to each owner and admin of the host's organization whose address is confirmed and whose switch is on. None for a host whose alerts are off, no all-clear, at most one email to a person in 10 minutes, and no second one within 6 hours when the same problem comes back.
 3. **Config:** `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` without `BOT_API_ACCOUNT_SALT` now start the API with these emails on and email sign-in off; all three turn on both. An older API refuses to start with only the first two.
+
+## v1.96 a passkey check before deleting a project or an organization (2026-12-26, approved spec `docs/spec-delete-passkey.md`, Joe "Approve, include organizations"; Defect Drainer DEF 7r1l; no migration, no agent-protocol change; implemented on bot-control-plane `dev` (PR #252); released in v0.2.63)
+
+1. `DELETE /v1/projects/{id}` and `DELETE /v1/orgs/{id}` answer `403 step_up_required` unless the session has a current passkey check (v1.81). Nothing changes on a refusal, which is audited as denied (`project.delete`, `org.delete`).
+2. Order: signed in, the role, then the passkey. Someone without the role gets the same answer as before.
+3. `503 unavailable` on a server without a console origin. Delegated sessions stay `forbidden`.
+
+## v1.97 sign-in methods and GitHub sign-in (2026-12-26, approved spec `docs/spec-github-sign-in.md`, Joe "Approve as written"; Defect Drainer DEF vcmt; migration 0060; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #261, #264 and #269); released in v0.2.63)
+
+1. Console sessions only: `GET /v1/me/sign-in-methods` → `{"identities":[{"provider","label"}],"password","fresh"}`; `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`) → `{"url"}`, where the browser goes to add it; `DELETE /v1/me/sign-in-methods/{provider}` (`{"password"?}`) → `{}`, which ends every other session of the person. `provider` is `google` or `github`; one that is off is `not_found`.
+2. A change needs a session opened in the last 10 minutes (`fresh`) or the password. Codes: `403 proof_needed`, `401 wrong_password` (not an ended session), `409 last_method`, `409 email_unverified`.
+3. `GET /v1/me` `identities[]` gains `label`. Bell kinds `sign_in_method_added`, which replaces `google_linked`, and `sign_in_method_removed`, both with `provider` and `label`; an email too when the server sends any. Audit `account.identity_linked`, `account.identity_removed`.
+4. Browser routes: `POST /auth/signin` takes `provider` (`google` when left out), `GET /auth/methods` gains `github`, and `GET /auth/github/signin/callback` is new, 404 while GitHub sign-in is off. A refusal goes to `/signin?error=<code>`: `sign_in_first`, `identity_unverified`, `identity_conflict` or `email_unverified`.
+5. A Google address joins a confirmed account only when Google runs that mailbox. A GitHub address never does (`sign_in_first`).
+6. **Breaking:** `GET /v1/auth/google/start` and `POST /v1/auth/google/callback` answer `410 gone`.
+7. **Config:** `BOT_API_GITHUB_SIGNIN_CLIENT_ID` and `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET` (or `…_SECRET_FILE`) with `BOT_API_CONSOLE_ORIGIN` turn GitHub sign-in on. Google sign-in needs the console origin on https or localhost.
+
+## v1.98 the Users page (2026-12-26, approved spec `docs/spec-users-page.md`, Joe "Approve as written"; Defect Drainer DEF 2bix; additive; migration 0059; no agent-protocol change; implemented on bot-control-plane `dev` (PR #258); released in v0.2.63)
+
+1. `GET /v1/users` → `{"users":[{"id","name","email","joined_at","last_used_at","owner","you","verified","blocked"}],"total"}`, newest first, at most 1000, for the one account that owns the server. Anyone else gets `not_found`; delegated sessions `forbidden`. No query parameters.
+2. `GET /v1/me` gains `"owner": true` for that account only; the field is absent for everyone else.
+3. The owner is set by hand in SQL (`app.users.is_owner`, at most one). No route sets it.
+
+## v1.99 agents create organizations and projects (2026-12-26, approved spec `docs/spec-mcp-create-org-project.md` part 1, Joe "Approve as written"; Defect Drainer DEF wavu; additive; no migration, no agent-protocol change; implemented on bot-control-plane `dev` (PR #257); released in v0.2.63)
+
+1. `POST /v1/orgs` and `POST /v1/orgs/{id}/projects` are open to delegated (MCP) sessions, with the same rule, body and answer. `POST /v1/projects` still refuses them.
+2. For delegated sessions only: at most 5 organizations a day and 30 projects an hour per person, else `rate_limited`.
+3. MCP `create_org`, `create_project`.
+
+## v1.100 one setup request for several projects (2026-12-26, same spec and approval as v1.99, part 2; additive; migration 0061; no agent-protocol change; implemented on bot-control-plane `dev` (PR #260); released in v0.2.63)
+
+1. `POST /v1/orgs/{id}/setup-requests` takes `project` as before or `projects`, 1 to 16 of `{"id"|"name","domain"?:{"pattern"}}`; `host_id`, `access`, `policy` and `domain.domain_id` are shared by all.
+2. `SetupRequest` gains `projects` (`[{"key","project_id","name","slug"}]`). `key` is the proposed slug, which the step ids and `project` keep when creating the project numbers its slug. With several projects `project_id` is null and `project_name` empty.
+3. Every step carries `id` and `project`; approve's `steps` takes ids. With one project the ids are the step names as before; with several, `host_access:<key>`. One `host_policy` step serves all projects.
+4. A request that would take the host over 32 projects is refused. MCP `propose_setup` gains `projects`.
+
+## v1.101 removal requests for dead hosts (2026-12-26, approved spec `docs/spec-removal-requests.md` rev 2, Joe "Approve as written"; Defect Drainer DEF lp43; additive; migration 0062; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #265 and #268); released in v0.2.63)
+
+1. `POST /v1/orgs/{id}/removal-requests` (`{"items":[{"kind":"host","id"}],"reason"?}`, 1 to 20 hosts) → `201` `{"request_id","url","expires_at","items"}`, or `200` with `request_id` null when every host is already removed. Owners and admins of the organization, delegated sessions included. It removes nothing.
+2. A host that is online, was connected less than two minutes ago (or the API started less than two minutes ago), or has a database with backups is `conflict`, by name.
+3. `GET /v1/removal-requests/{request_id}` for the person who made it. Console only: `GET …/page`, `POST …/approve` (`{"items":["<host id>"]}`) and `POST …/decline`. Approve checks each ticked host again, then revokes and archives it; item states `proposed`, `already`, `done`, `skipped` and `refused`. Anyone else, or a requester who is no longer owner or admin, gets `not_found`.
+4. A request is valid for 24 hours; asking again in the same organization replaces it.
+5. Kind `removal` in `GET /v1/me/requests`; audit `removal.request.create`, `.approve` and `.decline`, and `via: "removal_request"` on `host.revoke` and `host.archive`. MCP `request_removal`, `get_removal_request`.
