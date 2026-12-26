@@ -8,8 +8,8 @@ export default {
 	github_connecting_title: '正在连接 GitHub',
 	github_connecting: '正在连接 GitHub…',
 
-	req_about: 'AI agent 向你请求的值、文件、GitHub 连接、项目设置、移除主机、在项目之间复制环境变量值，以及数据库备份、恢复和迁移。每个链接的有效期为 15 分钟；项目设置、移除主机、复制、备份、恢复和迁移链接为 24 小时。',
-	req_empty: '没有待处理的请求。当 AI agent 向你请求值、文件、GitHub 连接、项目设置、移除主机、复制环境变量值、数据库备份、恢复或迁移时，请求会显示在这里，直到你处理或它过期。',
+	req_about: 'AI agent 向你请求的值、文件、GitHub 连接、项目设置、批准新主机、移除主机、在项目之间复制环境变量值，以及数据库备份、恢复和迁移。每个链接的有效期为 15 分钟；项目设置、移除主机、复制、备份、恢复和迁移链接为 24 小时，批准新主机的链接最长一小时。',
+	req_empty: '没有待处理的请求。当 AI agent 向你请求值、文件、GitHub 连接、项目设置、批准新主机、移除主机、复制环境变量值、数据库备份、恢复或迁移时，请求会显示在这里，直到你处理或它过期。',
 	req_none: '没有待处理的请求。',
 	req_subject: '内容',
 	req_type_value: '环境变量值',
@@ -180,6 +180,7 @@ export default {
 	who_host: '{organization} 的所有者和管理员，他们管理此主机。',
 	who_host_project: '{organization} 的所有者和管理员（他们管理此主机），以及 {project} 中的所有人。',
 	who_no_org: '尚未选择组织',
+	who_no_project: '暂无项目。',
 	who_pick_org: '请选择此主机要加入的组织。',
 	switch_not_you: '不是 {account}？',
 	switch_account: '退出登录并使用其他账户',

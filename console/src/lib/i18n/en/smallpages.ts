@@ -6,8 +6,8 @@ export default {
 	github_connecting_title: 'Connecting GitHub',
 	github_connecting: 'Connecting GitHub…',
 
-	req_about: 'Values, files, GitHub connections, project setups, host removals, copies of env values, database backups, restores and moves an AI agent asked you for. Each link works for 15 minutes; a setup, removal, copy, backup, restore or move link for 24 hours.',
-	req_empty: 'No open requests. When an AI agent asks you for a value, a file, a GitHub connection, a project setup, a host removal, a copy of env values, or database backups, a restore or a move, it shows here until you answer it or it expires.',
+	req_about: 'Values, files, GitHub connections, project setups, new hosts, host removals, copies of env values, database backups, restores and moves an AI agent asked you for. Each link works for 15 minutes; a setup, removal, copy, backup, restore or move link for 24 hours, and new hosts for up to an hour.',
+	req_empty: 'No open requests. When an AI agent asks you for a value, a file, a GitHub connection, a project setup, new hosts, a host removal, a copy of env values, or database backups, a restore or a move, it shows here until you answer it or it expires.',
 	req_none: 'No open requests.',
 	req_subject: 'Subject',
 	req_type_value: 'Env value',
@@ -180,6 +180,7 @@ export default {
 	who_host: 'The owners and admins of {organization}, who manage this host.',
 	who_host_project: 'The owners and admins of {organization}, who manage this host, and everyone in {project}.',
 	who_no_org: 'No organization chosen yet',
+	who_no_project: 'No project yet.',
 	who_pick_org: 'Choose the organization this host joins.',
 	switch_not_you: 'Not {account}?',
 	switch_account: 'Sign out and use another account',
