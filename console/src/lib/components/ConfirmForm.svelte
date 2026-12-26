@@ -18,6 +18,7 @@
 		typed = $bindable(''),
 		form = $bindable(null),
 		submitting = $bindable(false),
+		guard = null,
 		onSettled,
 		onSubmitting
 	}: {
@@ -31,6 +32,8 @@
 		form?: HTMLFormElement | null;
 		/** True while the post runs: the dialog's confirm button is disabled, its Cancel is not. */
 		submitting?: boolean;
+		/** Runs before the post, from the tap: false posts nothing. */
+		guard?: (() => Promise<boolean>) | null;
 		/** `form` is what was submitted, read before the reload changes the props. */
 		onSettled?: (resultType: string, form: FormData) => void | Promise<void>;
 		/** True while the post runs, then false (also when it fails), for a progress note outside the dialog. */
@@ -46,8 +49,9 @@
 	{id}
 	class={typeToConfirm ? undefined : 'hidden'}
 	bind:this={form}
-	use:enhance={({ formData, cancel }) => {
+	use:enhance={async ({ formData, cancel }) => {
 		if (submitting || confirmSubmitDisabled(typed, typeToConfirm?.expected ?? null)) return cancel();
+		if (guard && !(await guard())) return cancel();
 		submitting = true;
 		onSubmitting?.(true);
 		return async ({ result, update }) => {
