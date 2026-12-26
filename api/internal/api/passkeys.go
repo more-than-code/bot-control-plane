@@ -570,32 +570,41 @@ func (s *Server) handlePasskeyCheckFinish(w http.ResponseWriter, r *http.Request
 		return
 	}
 	used, until, err := svc.FinishCheck(p.Session.ID, passkeyUser(p.User, keys), raw)
-	ctx := context.WithoutCancel(r.Context())
 	if err != nil {
-		code := "forbidden"
-		s.auditOK(ctx, p, store.AuditRow{
-			Action:    audit.ActionPasskeyCheck,
-			Decision:  audit.DecisionDenied,
-			ErrorCode: &code,
-			Detail:    map[string]any{"ok": false, "reason": failReason(err)},
-		})
-		writeCode(w, "forbidden", "the passkey check failed")
+		s.refusePasskeyCheck(w, r, p, err)
 		return
 	}
-	if err := s.Store.TouchPasskey(r.Context(), used.PasskeyID, used.SignCount, used.BackedUp, s.now()); err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.logger().Error("passkey touch failed")
-	}
+	s.touchPasskey(r.Context(), used)
 	name := ""
 	for _, k := range keys {
 		if k.ID == used.PasskeyID {
 			name = k.Name
 		}
 	}
-	s.auditOK(ctx, p, store.AuditRow{
+	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{
 		Action: audit.ActionPasskeyCheck,
 		Detail: map[string]any{"ok": true, "passkey": used.PasskeyID.String(), "name": name},
 	})
 	writeOK(w, http.StatusOK, map[string]any{"checked_until": until})
+}
+
+// refusePasskeyCheck audits a failed passkey answer and refuses it.
+func (s *Server) refusePasskeyCheck(w http.ResponseWriter, r *http.Request, p principal, err error) {
+	code := "forbidden"
+	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{
+		Action:    audit.ActionPasskeyCheck,
+		Decision:  audit.DecisionDenied,
+		ErrorCode: &code,
+		Detail:    map[string]any{"ok": false, "reason": failReason(err)},
+	})
+	writeCode(w, "forbidden", "the passkey check failed")
+}
+
+// touchPasskey keeps the used passkey's new counter and time.
+func (s *Server) touchPasskey(ctx context.Context, used passkey.Used) {
+	if err := s.Store.TouchPasskey(ctx, used.PasskeyID, used.SignCount, used.BackedUp, s.now()); err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.logger().Error("passkey touch failed")
+	}
 }
 
 // handleSignOutAll is POST /v1/me/sessions/signout-all (item 10): every
