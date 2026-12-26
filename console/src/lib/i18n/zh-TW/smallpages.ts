@@ -8,8 +8,8 @@ export default {
 	github_connecting_title: '正在連結 GitHub',
 	github_connecting: '正在連結 GitHub…',
 
-	req_about: 'AI agent 向你請求的值、檔案、GitHub 連結、專案設定、移除主機、在專案之間複製環境變數值，以及資料庫備份、復原和遷移。每個連結的有效期為 15 分鐘；專案設定、移除主機、複製、備份、復原和遷移連結為 24 小時。',
-	req_empty: '沒有待處理的請求。當 AI agent 向你請求值、檔案、GitHub 連結、專案設定、移除主機、複製環境變數值、資料庫備份、復原或遷移時，請求會顯示在這裡，直到你處理或它過期。',
+	req_about: 'AI agent 向你請求的值、檔案、GitHub 連結、專案設定、核准新主機、移除主機、在專案之間複製環境變數值，以及資料庫備份、復原和遷移。每個連結的有效期為 15 分鐘；專案設定、移除主機、複製、備份、復原和遷移連結為 24 小時，核准新主機的連結最長一小時。',
+	req_empty: '沒有待處理的請求。當 AI agent 向你請求值、檔案、GitHub 連結、專案設定、核准新主機、移除主機、複製環境變數值、資料庫備份、復原或遷移時，請求會顯示在這裡，直到你處理或它過期。',
 	req_none: '沒有待處理的請求。',
 	req_subject: '內容',
 	req_type_value: '環境變數值',
@@ -173,6 +173,7 @@ export default {
 	who_host: '{organization} 的擁有者和管理員，他們管理此主機。',
 	who_host_project: '{organization} 的擁有者和管理員（他們管理此主機），以及 {project} 中的所有人。',
 	who_no_org: '尚未選擇組織',
+	who_no_project: '暫無專案。',
 	who_pick_org: '請選擇此主機要加入的組織。',
 	switch_not_you: '不是 {account}？',
 	switch_account: '登出並使用其他帳號',
