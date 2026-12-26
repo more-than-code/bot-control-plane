@@ -13,6 +13,8 @@ import {
 	cleanDomainName,
 	cleanDomainPattern,
 	defaultRoutePort,
+	EDGE_PENDING_REFRESH_MS,
+	edgeRefreshMs,
 	isDomainName,
 	isDomainPatternFor,
 	isNoStorePath,
@@ -29,6 +31,7 @@ import en from '../src/lib/i18n/en.ts';
 import { checkLabel, parseReadiness } from '../src/lib/settings-auto.ts';
 import { parseDomainList, parseEdgePlan, parseEdgeRoute, parseHostEdge, parseOrgDomain, parseRouteList } from '../src/lib/edge-shape.ts';
 import { parseHostPrograms } from '../src/lib/shape.ts';
+import { HOSTS_REFRESH_MS } from '../src/lib/hosts-refresh.ts';
 import HostEdgeSection from '../src/routes/hosts/[id]/HostEdgeSection.svelte';
 import { actions as hostActions } from '../src/lib/host-page.ts';
 import OrgDomainsSection from '../src/routes/orgs/[id]/OrgDomainsSection.svelte';
@@ -539,7 +542,7 @@ describe('v1.35 renders', () => {
 	test('edge not available: the runner.toml line with Copy, Turn on disabled', () => {
 		setPageUrl(`http://console.example/hosts/${HOST_ID}`);
 		const edge: HostEdge = { available: false, enabled: false, status: 'off', detail: null, config_hash: null, applied_at: null, routes: 0 };
-		const html = render(HostEdgeSection, { props: { hostName: 'pi3', edge, actionMessage: OUTSIDE_REFUSAL } }).body;
+		const html = render(HostEdgeSection, { props: { hostId: HOST_ID, hostName: 'pi3', edge, actionMessage: OUTSIDE_REFUSAL } }).body;
 		assert.match(html, /edge = true/);
 		assert.match(html, /Copy runner\.toml line/);
 		assert.match(html, /Turn on edge/);
@@ -554,13 +557,28 @@ describe('v1.35 renders', () => {
 	test('edge on: status, routes count and Turn off', () => {
 		setPageUrl(`http://console.example/hosts/${HOST_ID}`);
 		const edge: HostEdge = { available: true, enabled: true, status: 'applied', detail: null, config_hash: 'f'.repeat(64), applied_at: '2026-11-17T00:00:00Z', routes: 2 };
-		const html = render(HostEdgeSection, { props: { hostName: 'pi3', edge } }).body;
+		const html = render(HostEdgeSection, { props: { hostId: HOST_ID, hostName: 'pi3', edge } }).body;
 		assert.match(html, /Applied/);
 		assert.match(html, /2 routes/);
 		assert.match(html, /Turn off edge/);
 		assert.doesNotMatch(html, /edge = true/);
 		// Turning off stops every public address on the host: the trigger is destructive.
 		assert.match(html, /<button[^>]*class="[^"]*destructive[^"]*"[^>]*>[\s\S]*?Turn off edge/);
+	});
+
+	test('the open section re-reads the edge: fast while pending, else as often as the Hosts tabs (DD 5tc7)', () => {
+		const edge = (status: HostEdge['status']): HostEdge => ({ available: true, enabled: true, status, detail: null, config_hash: null, applied_at: null, routes: 1 });
+		assert.equal(EDGE_PENDING_REFRESH_MS, 5_000);
+		assert.equal(edgeRefreshMs(edge('pending')), EDGE_PENDING_REFRESH_MS);
+		// An error can end by itself (the server tries again), and another person can turn the edge on or off.
+		for (const status of ['error', 'applied', 'off'] as const) assert.equal(edgeRefreshMs(edge(status)), HOSTS_REFRESH_MS, status);
+		const source = readFileSync(new URL('../src/routes/hosts/[id]/HostEdgeSection.svelte', import.meta.url), 'utf8');
+		assert.match(source, /return startHostsRefresh\(\{/);
+		assert.match(source, /apiCall\(fetch, path\)/);
+		assert.match(source, /`\/v1\/hosts\/\$\{hostId\}\/edge`/);
+		// A read counts only for the load it started from; the whole load never re-runs, so staged policy edits stay.
+		assert.match(source, /base === loaded/);
+		assert.equal(source.includes('invalidate'), false);
 	});
 
 	test('public addresses render for admins only', () => {
