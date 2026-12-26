@@ -421,6 +421,21 @@ export function stepFacts(step: SetupStep, request: Pick<SetupRequest, 'projects
 	}
 }
 
+/** The most like rows a page shows open: more are one line with their count, which opens to the list. */
+export const ROWS_SHOWN = 3;
+
+/** Whether a group's rows fold: many, and all alike. One that differs, or cannot run, keeps the whole list open. */
+export function foldsRows(steps: SetupStep[]): boolean {
+	const [first] = steps;
+	return (
+		steps.length > ROWS_SHOWN &&
+		steps.every(
+			(step) =>
+				step.level === first.level && step.domain === first.domain && step.can_run === first.can_run && step.reason === first.reason && stepResult(step) === stepResult(first) && rowFacts(step).length === 0
+		)
+	);
+}
+
 /** The facts of a row in a group: only what differs, since the group says the rest once. */
 export function rowFacts(step: SetupStep): string[] {
 	if (step.step === 'domain') return sharedName(step);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, rowSentence, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
+import { foldsRows, groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, rowSentence, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
@@ -268,15 +268,17 @@ describe('setup request page', () => {
 		installFetch(() => envelope(several));
 		const loaded = data(await load(setupEvent().event as never));
 		const html = htmlOf(loaded);
-		// Every project, name and policy line is in the page, and nothing is folded away.
+		// Every project, name and policy line is in the page: 12 of a kind are one line that opens to them.
 		for (let n = 1; n <= 12; n++) {
 			const slug = `demo-s${n}`;
 			assert.ok(html.includes(`Project “Demo S${n}” (${slug})`), slug);
 			assert.ok(html.includes(`s${n}.demo.example.com for project “Demo S${n}” (${slug})`), slug);
 			assert.ok(html.includes(`project ${slug}<`), slug);
 		}
-		assert.equal(html.includes('<details'), false);
-		assert.match(html, /has a wildcard/);
+		assert.equal(html.match(/Show all 12\s*</g)?.length, 3);
+		assert.match(html, /Show the 13 lines/);
+		// The warning about a pattern is outside every fold.
+		assert.match(html.replace(/<details[\s\S]*?<\/details>/g, ''), /has a wildcard/);
 		assert.match(html, /edge = true/);
 		assert.match(html, /Everyone in these 12 projects, on bot-ops-vm\./);
 		const approve = approveForm(html);
@@ -287,6 +289,23 @@ describe('setup request page', () => {
 		const form = new FormData();
 		for (const v of ['host_policy', 'host_access:demo-s2', 'create_project:demo-s2', 'host_access:../x', 'drop:demo-s2']) form.append('step', v);
 		assert.deepEqual(tickedSteps(form), ['create_project:demo-s2', 'host_access:demo-s2', 'host_policy']);
+	});
+
+	test('rows fold only when there are many and all are alike', () => {
+		const access = (change: (rows: Array<Record<string, any>>) => void, n = 12) => {
+			const several = severalPage(n);
+			change((several.steps as Array<Record<string, any>>).filter((step) => step.step !== 'create_project'));
+			const parsed = parseSetupRequest(several);
+			assert.ok(parsed);
+			return stepGroups(parsed.steps).slice(1, 3).map((group) => foldsRows(group.steps));
+		};
+		assert.deepEqual(access(() => {}), [true, true]);
+		assert.deepEqual(access(() => {}, 3), [false, false]);
+		assert.deepEqual(access((rows) => (rows[4].detail.level = 'metrics')), [false, true]);
+		assert.deepEqual(access((rows) => (rows[4].now = { can_run: false, reason: 'gone', current_level: null })), [false, true]);
+		assert.deepEqual(access((rows) => (rows[4].now.current_level = 'metrics')), [false, true]);
+		assert.deepEqual(access((rows) => (rows[14].now.domain = 'other.example.com')), [true, false]);
+		assert.deepEqual(access((rows) => (rows[14].now.rows = [{ project_name: 'Site', pattern: 's3' }])), [true, false]);
 	});
 
 	test('leaving a project out takes its steps and its policy line with it', () => {

@@ -53,12 +53,13 @@ export function setupImpact(request: SetupRequest, ticked: Record<string, boolea
 	const kinds = [...acting, ...root].map(actOf);
 	const main = SETUP_WHY.find((kind) => kinds.includes(kind)) ?? kinds[0];
 	const writes = acting.some((step) => step.step === 'host_policy');
+	const deploying = kinds.filter((kind) => kind === 'deploy_access').length;
 	const why = main === 'deploy_access' && writes ? 'appr_why_deploy_policy' : main === 'host_policy' && !writes ? 'appr_why_root' : ACTS[main].why;
 	return {
 		...together(kinds.map((kind) => ACTS[kind])),
 		// The count is the title's: the lines for the root are not something Approve does.
 		kind: acting.length > 1 ? t('appr_kind_setup', { n: acting.length }) : t(ACTS[actOf(acting[0] ?? root[0])].kind),
-		reason: t(why)
+		reason: main === 'deploy_access' && deploying > 1 ? t(writes ? 'appr_why_deploy_policy_many' : 'appr_why_deploy_many', { n: deploying }) : t(why)
 	};
 }
 

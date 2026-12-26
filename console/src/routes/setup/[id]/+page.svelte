@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t, textParts } from '$lib/i18n';
@@ -20,12 +21,14 @@
 		actingSteps,
 		approveLabel,
 		domainFact,
+		foldsRows,
 		groupSentence,
 		isOpenStep,
 		needsRoot,
 		policyFacts,
 		projectsToBe,
 		rowFacts,
+		ROWS_SHOWN,
 		rowSentence,
 		settledSteps,
 		SETUP_TEXT,
@@ -40,7 +43,7 @@
 		type SetupStep
 	} from '$lib/setup-request';
 	import { setupEffects, setupImpact } from '$lib/approval-effects';
-	import { setupAfter } from '$lib/setup-after';
+	import { setupAfter, type AfterRow } from '$lib/setup-after';
 	import { setupStory, type SetupStatus } from '$lib/setup-story';
 	import { setupWho } from '$lib/approval-who';
 
@@ -130,6 +133,30 @@
 	<Badge variant="outline" class="ms-1 align-middle font-normal">{t(step.step === 'host_policy' ? 'setup_tag_host' : 'setup_tag_deploybot')}</Badge>
 {/snippet}
 
+{#snippet fold(label: string, body: Snippet)}
+	<details class="group min-w-0">
+		<summary class="text-muted-foreground hover:text-foreground flex min-h-11 w-fit cursor-pointer items-center gap-1 text-sm underline underline-offset-3">
+			<ChevronRight class="size-4 shrink-0 group-open:rotate-90" aria-hidden="true" />{label}
+		</summary>
+		{@render body()}
+	</details>
+{/snippet}
+
+{#snippet afterRow(row: AfterRow)}
+	<div class="py-2 wrap-anywhere" data-after={row.key}>
+		<dt class="inline font-semibold">{row.label}</dt>
+		<dd class="inline">
+			{row.text ?? ''}
+			{#if row.code}
+				<ul class="my-1 grid gap-0.5 font-mono text-xs">
+					{#each row.code as line (line)}<li>{line}</li>{/each}
+				</ul>
+				{row.then ?? ''}
+			{/if}
+		</dd>
+	</div>
+{/snippet}
+
 {#snippet stepRow(step: SetupStep, sentence: string, facts: string[])}
 	{@const result = stepResult(step)}
 	{@const root = needsRoot(step)}
@@ -154,9 +181,12 @@
 		<p class="{weight} wrap-anywhere">{sentence}{#if !inGroup}{@render tag(step)}{/if}</p>
 	{/if}
 	<div id={`setup-step-${step.id}-facts`} class="text-muted-foreground grid gap-1 break-words">
-		{#each facts as fact, index (index)}
-			<p>{fact}</p>
-		{/each}
+		{#snippet lines()}
+			{#each facts as fact, index (index)}
+				<p>{fact}</p>
+			{/each}
+		{/snippet}
+		{#if facts.length > ROWS_SHOWN}{@render fold(t('setup_fold_lines', { count: facts.length }), lines)}{:else}{@render lines()}{/if}
 		{#if step.step === 'host_policy' && step.images.length > 0}
 			<ul class="font-mono text-xs break-all" translate="no">
 				{#each step.images as image (image)}
@@ -204,10 +234,12 @@
 		{/if}
 		{#if data.view === 'approved' && request && (existing.length > 0 || request.host)}
 			<!-- The spec's "Done." with links to the project and the host (DD tb70). -->
-			<p class="flex flex-wrap gap-x-4 text-sm" data-setup-done-links>
-				{#each existing as project (project.slug)}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/projects/{project.project_id}">{t('hfile_open_row', { name: project.name })}</a>{/each}
+			{#snippet links()}{#each existing as project (project.slug)}<a class="inline-flex min-h-11 items-center me-4 underline underline-offset-3" href="/projects/{project.project_id}">{t('hfile_open_row', { name: project.name })}</a>{/each}{/snippet}
+			<div class="flex flex-wrap gap-x-4 text-sm" data-setup-done-links>
+				{#if existing.length <= ROWS_SHOWN}{@render links()}{/if}
 				{#if request.host}<a class="inline-flex min-h-11 items-center underline underline-offset-3" href="/hosts/{request.host.id}">{t('hfile_open_row', { name: request.host.name })}</a>{/if}
-			</p>
+			</div>
+			{#if existing.length > ROWS_SHOWN}{@render fold(t('setup_fold_projects', { n: existing.length }), links)}{/if}
 		{/if}
 		{#if declined}
 			<Notice tone="info">{t(SETUP_TEXT.declinedNow)}</Notice>
@@ -258,11 +290,21 @@
 							{#if group.step === 'domain'}
 								<p class="text-muted-foreground break-words">{domainFact(group.steps[0])}</p>
 							{/if}
-							<ul class="grid min-w-0 gap-1 ps-6">
-								{#each group.steps as step (step.id)}
-									<li class="grid min-w-0 gap-1">{@render stepRow(step, rowSentence(step, request), rowFacts(step))}</li>
-								{/each}
-							</ul>
+							{#snippet list()}
+								<ul class="grid min-w-0 gap-1 ps-6">
+									{#each group.steps as step (step.id)}
+										<li class="grid min-w-0 gap-1">{@render stepRow(step, rowSentence(step, request), rowFacts(step))}</li>
+									{/each}
+								</ul>
+							{/snippet}
+							{#if foldsRows(group.steps)}
+								{@const n = group.steps.length}
+								{#if open && on > 0 && group.steps.some(waits)}<p class="text-muted-foreground">{t(SETUP_TEXT.noProjectSeveral)}</p>{/if}
+								{#if stepResult(group.steps[0])}<p>{stepResult(group.steps[0])}</p>{/if}
+								{@render fold(open && on < n ? t('setup_fold_ticked', { n, on }) : t('setup_fold', { n }), list)}
+							{:else}
+								{@render list()}
+							{/if}
 						{/if}
 					</section>
 				{/each}
@@ -279,21 +321,12 @@
 			<section class="mt-6 text-sm" aria-labelledby="setup-after">
 				<h2 id="setup-after" class="font-medium wrap-anywhere">{after.title}</h2>
 				<dl class="mt-1 divide-y">
-					{#each after.rows as row (row.key)}
-						<div class="py-2 wrap-anywhere" data-after={row.key}>
-							<dt class="inline font-semibold">{row.label}</dt>
-							<dd class="inline">
-								{row.text ?? ''}
-								{#if row.code}
-									<ul class="my-1 grid gap-0.5 font-mono text-xs">
-										{#each row.code as line (line)}<li>{line}</li>{/each}
-									</ul>
-									{row.then ?? ''}
-								{/if}
-							</dd>
-						</div>
-					{/each}
+					{#each after.rows as row (row.key)}{@render afterRow(row)}{/each}
 				</dl>
+				{#if after.each.length > 0}
+					{#snippet each()}<dl class="divide-y">{#each after?.each ?? [] as row (row.key)}{@render afterRow(row)}{/each}</dl>{/snippet}
+					{@render fold(t('appr_after_fold', { n: after.each.length }), each)}
+				{/if}
 				<p class="text-muted-foreground mt-1 text-xs">{t('appr_after_source')}</p>
 			</section>
 		{/if}

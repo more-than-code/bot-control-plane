@@ -219,6 +219,14 @@ describe('after that', () => {
 		assert.equal(each?.['project:lab'], '2 members, 1 catalog entry.');
 		assert.match(each?.['project:new'] ?? '', /^new, with you as its first member/);
 		assert.match(each?.blocked ?? '', /“New”/);
+
+		const slugs = ['a', 'b', 'c', 'd'];
+		const many = request(slugs.map((slug) => ({ ...access('deploy'), id: `host_access:${slug}`, project: slug })), { projects: slugs.map((slug, n) => ({ project_id: PROJECT.id.slice(0, -1) + n, name: slug, slug })) });
+		const found = setupAfter(many, all(many), facts({ policy: { managed: true, images: [], projects: ['other'] } }), []);
+		assert.deepEqual(found?.rows.map((row) => row.key), ['run', 'blocked', 'images']);
+		assert.match(found?.rows[1].text ?? '', /^this host allows none of these projects yet/);
+		assert.equal(found?.each.length, 4);
+		assert.equal(setupImpact(many, all(many))?.reason, 'Gives 4 projects power on a machine');
 	});
 });
 
@@ -235,6 +243,7 @@ describe('the whole story', () => {
 		assert.deepEqual(say(request([access('deploy')], asked)), ['An AI agent asked, 6 min ago', '1 permission', 'The project can deploy here']);
 		const four = request([create, access('deploy'), domain(), policy()], { project_id: null, ...asked });
 		assert.deepEqual(say(four).slice(1), ['4 changes', 'The project can deploy here']);
+		assert.equal(say(request([access('deploy'), domain()]))[1], '1 permission, 1 domain name');
 		assert.deepEqual(say(four, 'pending', allows(), { create_project: true }).slice(1), ['1 new project', null]);
 		assert.deepEqual(say(four, 'pending', allows(), {}).slice(1), ['Nothing is ticked', null]);
 		assert.equal(say(request([access('metrics')]))[2], "The project can see this host's charts and processes");

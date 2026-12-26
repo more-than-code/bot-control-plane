@@ -2,7 +2,7 @@ import type { Story } from '@more-than-code/product-kit-web/approval';
 import { formatAgo } from './format';
 import { t } from './i18n';
 import { hostRefuses, projectsWith, type SetupAfter } from './setup-after';
-import { actingSteps, isOpenStep, needsRoot, type SetupRequest, type SetupStep } from './setup-request';
+import { actingSteps, isOpenStep, needsRoot, stepGroups, type SetupRequest, type SetupStep } from './setup-request';
 
 /**
  * "The whole story" on the setup page (docs/spec-approval-effects.md, A2): who asked, the approval, what it makes
@@ -20,11 +20,12 @@ const COUNTS = {
 	host_policy: 'appr_story_change'
 } as const satisfies Record<SetupStep['step'], string>;
 
-/** "1 permission", or "4 changes" when they are of several kinds. */
+/** "1 permission", "12 permissions, 12 domain names", or "4 changes" when they are of more kinds or change a host. */
 function counted(steps: SetupStep[], request: SetupRequest): string {
 	if (steps.length === 0) return t(request.steps.some(needsRoot) ? 'appr_story_root' : 'appr_story_nothing');
-	const same = steps.every((step) => step.step === steps[0].step);
-	return t(same ? COUNTS[steps[0].step] : 'appr_story_change', { count: steps.length });
+	const kinds = stepGroups(steps);
+	if (kinds.length > 2 || (kinds.length === 2 && steps.some((step) => step.step === 'host_policy'))) return t('appr_story_change', { count: steps.length });
+	return kinds.map((kind) => t(COUNTS[kind.step], { count: kind.steps.length })).join(t('common_list_separator'));
 }
 
 /** What the project can do once these steps have run; null when they only change records. `over`: they never will, and the strip says so. */

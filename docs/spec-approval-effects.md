@@ -254,6 +254,8 @@ Notes for the build, from the review:
 - Lines only the host's root can add count for the level and the strip, and the reason says that Approve does not write them.
 - Step 3 of the story says "The project can deploy here" only when the host's policy was read and allows the project; otherwise it says what is missing.
 - "Created through an agent" needs a field the console cannot read, so only the time since the project was made shows (first day only).
+- More than 3 like steps are one line with their count, which opens to the list ("Let 12 projects deploy to host …", "Show all 12"), asked for after Joe opened a real link for 12 projects (2026-12-26). The rows fold only when all are alike: one with another level or domain, one that cannot run, or a name another project already has keeps the whole list open, and the warning about a wide image pattern is never folded. The policy lines, the per-project facts under "After that" and the links after Approve fold the same way. This replaces "nothing is folded away" of the first page for several projects.
+- With steps of two kinds the story counts each: "12 permissions, 12 domain names". The level's reason counts the projects: "Gives 12 projects power on a machine".
 
 The other pages follow in PR 2, each line checked against the code first.
 

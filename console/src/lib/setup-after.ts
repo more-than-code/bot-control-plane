@@ -7,7 +7,7 @@ import { parseHostPolicy } from './host-policy';
 import { t } from './i18n';
 import { apiFetch, apiList } from './request-api';
 import { visibleName } from './request-shape';
-import { actingSteps, stepProject, type SetupProject, type SetupRequest, type SetupStep } from './setup-request';
+import { actingSteps, ROWS_SHOWN, stepProject, type SetupProject, type SetupRequest, type SetupStep } from './setup-request';
 import { parseCatalogEntry, parseMember } from './shape';
 
 /**
@@ -159,14 +159,14 @@ function eachRow(project: SetupProject, after: SetupAfter): AfterRow {
 	};
 }
 
-/** The section's title and lines for the ticked steps; null when Approve makes nothing possible on a host or a domain. */
+/** The section's title and lines for the ticked steps, with `each` the lines per project when there are many; null when Approve makes nothing possible on a host or a domain. */
 export function setupAfter(
 	request: SetupRequest,
 	ticked: Ticked,
 	after: SetupAfter,
 	known: ReadonlyArray<{ id: string; created_at?: string }>,
 	now: number = Date.now()
-): { title: string; rows: AfterRow[] } | null {
+): { title: string; rows: AfterRow[]; each: AfterRow[] } | null {
 	const acting = actingSteps(request, ticked);
 	const policy = acting.find((step) => step.step === 'host_policy');
 	const projects = request.projects.filter((project) => acting.some((step) => step.step !== 'create_project' && (stepProject(step, request) ?? project) === project));
@@ -181,20 +181,25 @@ export function setupAfter(
 	else if (projectsWith('metrics', acting, request).length > 0) rows.push({ key: 'see', label: t('appr_after_see'), text: t('appr_after_see_text') });
 	const blocked = hostRefuses(deploying, acting, after);
 	if (blocked.length > 0) {
+		// All of many: the title counts them. Some of them: which ones matters, so they are named.
+		const all = blocked.length > ROWS_SHOWN && blocked.length === projects.length;
 		const names = blocked.map((project) => t('appr_quoted', { name: project.name })).join(t('common_list_separator'));
-		const text = t(after.policy?.managed ? 'appr_after_blocked_managed' : 'appr_after_blocked_root', { count: blocked.length, projects: names });
+		const text = all
+			? t(after.policy?.managed ? 'appr_after_blocked_all_managed' : 'appr_after_blocked_all_root')
+			: t(after.policy?.managed ? 'appr_after_blocked_managed' : 'appr_after_blocked_root', { count: blocked.length, projects: names });
 		rows.push({ key: 'blocked', label: t('appr_after_blocked'), text });
 	}
 	if (domains.length > 0) {
 		const text = domains.length === 1 ? t('appr_after_serve_text', { name: domains[0].name ?? domains[0].pattern ?? '' }) : t('appr_after_serve_several');
 		rows.push({ key: 'serve', label: t('appr_after_serve'), text });
 	}
+	const each = projects.length > 1 ? projects.map((project) => eachRow(project, after)) : [];
 	if (projects.length === 1) {
 		rows.push(...projectRows(projects[0], after, deploys, known.find((item) => item.id === projects[0].project_id)?.created_at ?? null, now));
-	} else {
-		rows.push(...projects.map((project) => eachRow(project, after)));
+	} else if (projects.length <= ROWS_SHOWN) {
+		rows.push(...each);
 	}
 	if (deploys || policy) rows.push(imagesRow(after, adds.images));
 	const title = projects.length === 1 ? t('appr_after', { project: projects[0].name }) : t('appr_after_several', { n: projects.length });
-	return { title, rows };
+	return { title, rows, each: projects.length > ROWS_SHOWN ? each : [] };
 }

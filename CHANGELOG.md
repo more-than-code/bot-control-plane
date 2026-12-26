@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- A setup link now shows at a glance what approving does, how serious it is and what it makes possible. Its title follows your ticks.
+- A setup link now shows at a glance what approving does, how serious it is and what it makes possible. Its title follows your ticks, and many like steps are one line that opens to the list.
 - The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 - The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order.
