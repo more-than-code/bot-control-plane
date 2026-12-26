@@ -53,6 +53,20 @@ func onOff(on bool) string {
 	return "off"
 }
 
+// hideUser replaces the user name and password an address may carry with ***.
+// It cuts at the last @, so a badly written password is hidden whole.
+func hideUser(address string) string {
+	at := strings.LastIndex(address, "@")
+	if at < 0 {
+		return address
+	}
+	scheme := ""
+	if i := strings.Index(address[:at], "://"); i >= 0 {
+		scheme = address[:i+len("://")]
+	}
+	return scheme + "***" + address[at:]
+}
+
 // settingEntries is every setting of the running server. A Config field with
 // no entry fails TestEverySettingIsListed. OrgMappingFile has none on purpose:
 // only --migrate reads it, never the running server, and it is a file path.
@@ -138,6 +152,9 @@ func (c Config) Settings() []Setting {
 				s.Set, s.Source = true, SourceFile
 			}
 		} else if v := e.plain(c); v != "" && v != e.def {
+			if e.group != groupMail { // a mail address keeps its @
+				v = hideUser(v)
+			}
 			s.Set, s.Value = true, v
 		} else {
 			s.Default = e.def
