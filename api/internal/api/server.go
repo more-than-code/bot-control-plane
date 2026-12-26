@@ -211,6 +211,8 @@ func contractRoutes() []route {
 		{"POST /v1/auth/google/callback", true, (*Server).handleGoogleCallback, delegatedAllow},
 		{"POST /v1/auth/signout", false, (*Server).handleSignOut, delegatedAllow},
 		{"GET /v1/me", false, (*Server).handleMe, delegatedAllow},
+		// api-v1 v1.98: everyone with an account, for the server's owner, console only.
+		{"GET /v1/users", false, (*Server).handleUserList, delegatedDenyRead},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},

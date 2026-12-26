@@ -5,6 +5,8 @@ export default {
 	shell_emails: '電子郵件通知',
 	shell_connected_apps: '已連結的應用程式',
 	shell_open_requests: '待處理的請求',
+	shell_users: '使用者',
+	shell_users_about: '在這台伺服器上有帳號的所有人。只有你能看到此頁面。',
 	shell_whats_new: '更新內容',
 	shell_privacy: '隱私權',
 	shell_terms: '條款',

@@ -129,6 +129,8 @@ type Mem struct {
 	// problemEmailsOff and problemEmails are api-v1 v1.95; see problem_emails.go.
 	problemEmailsOff map[uuid.UUID]bool
 	problemEmails    map[problemEmailKey]store.ProblemEmail
+	// serverOwner is the row with users.is_owner; see users_list.go.
+	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.
 	listenerDays map[listenerKey]store.ListenerDay
 	// hostFiles is host config file versions, applies and status (api-v1

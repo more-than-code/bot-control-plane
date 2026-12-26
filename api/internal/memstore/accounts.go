@@ -264,7 +264,7 @@ func (a accountStore) ConfirmEmailChange(ctx context.Context, userID, newEmail, 
 	taken := false
 	ok, err := a.step(ctx, userID, func(u *store.User, sec *accountSecret) bool {
 		if holder, held := a.m.byEmail[newEmail]; held && holder != u.ID {
-			if a.m.secrets[holder].verified {
+			if a.m.secrets[holder].verified || holder == a.m.serverOwner {
 				taken = true
 				return false
 			}
@@ -427,7 +427,7 @@ func (m *Mem) SweepAccounts(_ context.Context, before time.Time) (int, error) {
 	}
 	n := 0
 	for id, u := range m.users {
-		if !m.secrets[id].verified && !linked[id] && u.CreatedAt.Before(before) {
+		if !m.secrets[id].verified && !linked[id] && id != m.serverOwner && u.CreatedAt.Before(before) {
 			m.deleteAccountLocked(id)
 			n++
 		}

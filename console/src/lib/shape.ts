@@ -61,6 +61,7 @@ import type {
 	SnapshotView,
 	User
 } from './api-types';
+import type { ListedUser } from '@more-than-code/product-kit-web/users';
 import { CATALOG_NAME, ENV_KEY, GRANT_ACTIONS, RUN_AS, SPEC_HASH } from './catalog';
 import {
 	cleanFileTarget,
@@ -210,7 +211,7 @@ export function parseProblemEmails(value: unknown): ProblemEmails | null {
  * The session. A project or org that does not parse (an unknown role, a bad id) is left out: one bad
  * item must not sign the user out of everything. A missing `orgs` (an API before v1.24) is no orgs.
  */
-export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null; problemEmails: ProblemEmails | null } | null {
+export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null; problemEmails: ProblemEmails | null; owner: boolean } | null {
 	if (!isRecord(payload)) return null;
 	const user = parseUser(payload.user);
 	if (!user || !Array.isArray(payload.projects)) return null;
@@ -220,7 +221,35 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	const orgs = rawOrgs.map(parseOrg).filter((org): org is Org => org != null);
 	// api-v1 v1.71: the enrol server URL. Missing (an older API) or not safe in a shell command is null.
 	const agentServerUrl = typeof payload.agent_server_url === 'string' ? acceptedServerUrl(payload.agent_server_url) : null;
-	return { user, projects, orgs, agentServerUrl, problemEmails: parseProblemEmails(payload.problem_emails) };
+	return { user, projects, orgs, agentServerUrl, problemEmails: parseProblemEmails(payload.problem_emails), owner: payload.owner === true };
+}
+
+/** One account on the Users page (api-v1 v1.98). */
+function parseListedUser(value: unknown): ListedUser | null {
+	if (!isRecord(value)) return null;
+	const id = text(value.id, 36);
+	const joinedAt = timestamp(value.joined_at);
+	if (!id || !isUuid(id) || !joinedAt) return null;
+	const shown = (field: unknown, max: number) => (typeof field === 'string' ? displayText(field, max) : '');
+	return {
+		id,
+		name: shown(value.name, 200),
+		email: shown(value.email, 254),
+		joinedAt,
+		lastUsedAt: timestamp(value.last_used_at),
+		owner: value.owner === true,
+		you: value.you === true,
+		verified: value.verified !== false,
+		blocked: value.blocked === true
+	};
+}
+
+export type UserListing = { users: ListedUser[]; total: number };
+
+/** `GET /v1/users`: the newest accounts, and how many there are in all. */
+export function parseUserListing(payload: unknown): UserListing | null {
+	if (!isRecord(payload) || !Array.isArray(payload.users) || typeof payload.total !== 'number') return null;
+	return { users: payload.users.map(parseListedUser).filter((user): user is ListedUser => user != null), total: payload.total };
 }
 
 export function parseMember(value: unknown): Member | null {

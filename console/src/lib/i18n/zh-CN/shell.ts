@@ -5,6 +5,8 @@ export default {
 	shell_emails: '邮件通知',
 	shell_connected_apps: '已连接的应用',
 	shell_open_requests: '待处理的请求',
+	shell_users: '用户',
+	shell_users_about: '在这台服务器上有账号的所有人。只有你能看到此页面。',
 	shell_whats_new: '更新内容',
 	shell_privacy: '隐私',
 	shell_terms: '条款',
