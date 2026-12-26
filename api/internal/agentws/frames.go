@@ -28,12 +28,14 @@ type frame struct {
 	// ListenerActivity is on a services frame (agent-protocol v1.37).
 	ListenerActivity json.RawMessage `json:"listener_activity"`
 	Programs         json.RawMessage `json:"programs"`
-	BatchID          string          `json:"batch_id"`
-	Samples          json.RawMessage `json:"samples"`
-	TaskID           string          `json:"task_id"`
-	State            string          `json:"state"`
-	ErrorCode        json.RawMessage `json:"error_code"`
-	Payload          json.RawMessage `json:"payload"`
+	// Specs is hello specs (agent-protocol v1.39).
+	Specs     json.RawMessage `json:"specs"`
+	BatchID   string          `json:"batch_id"`
+	Samples   json.RawMessage `json:"samples"`
+	TaskID    string          `json:"task_id"`
+	State     string          `json:"state"`
+	ErrorCode json.RawMessage `json:"error_code"`
+	Payload   json.RawMessage `json:"payload"`
 	// Files is the host_files_status list (agent-protocol v1.18 item 5).
 	Files json.RawMessage `json:"files"`
 	// LastUpgrade is hello last_upgrade (agent-protocol v1.20 item 2).

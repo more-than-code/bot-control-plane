@@ -61,6 +61,18 @@ export default {
 	chart_load: 'Load',
 	chart_temperature: 'Temperature',
 
+	hspec_title: 'Specs',
+	hspec_machine: 'Machine',
+	hspec_ram: 'RAM',
+	hspec_cpus_one: '{count} CPU',
+	hspec_cpus_other: '{count} CPUs',
+	hspec_disk_at: '{path} {size}',
+	hspec_kernel: 'kernel {version}',
+	hspec_not_reported: 'Not reported',
+	hspec_no_reading: 'No recent reading',
+	hspec_update_agent: "Update the agent to see the machine, the CPU and the system's version.",
+	hspec_chart_title: '{name}, {size}',
+
 	disk_title: 'Disk usage',
 	disk_about: "Each mount's newest sample from the last 24 hours.",
 	disk_offline: 'This host is offline; Docker usage needs it online.',
