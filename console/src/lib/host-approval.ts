@@ -6,7 +6,7 @@
  */
 import { t, type TextKey } from '$lib/i18n';
 import { agoText } from '$lib/removal-request';
-import { boundedText, isRequestId, UUID } from '$lib/request-shape';
+import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 import { normalizeUserCode } from '$lib/validate';
 
 const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
@@ -166,13 +166,13 @@ export function parseHostApproval(payload: unknown): HostApprovalRequest | null 
 	if (!rec) return null;
 	const state = STATES.find((known) => known === rec.state);
 	const org_id = boundedText(rec, 'org_id', 36);
-	const org_name = boundedText(rec, 'org_name', 200);
+	const org_name = nameField(rec, 'org_name');
 	const reason = boundedText(rec, 'reason', 1000);
 	const expires_at = boundedText(rec, 'expires_at', 64);
 	const grant = rec.grant == null ? null : parseGrant(rec.grant);
 	if (!state || !org_id || !UUID.test(org_id) || !org_name || reason == null || !isWhen(expires_at) || (rec.grant != null && !grant)) return null;
 	const client = record(rec.asked_by);
-	const name = client && boundedText(client, 'name', 200);
+	const name = client && nameField(client, 'name');
 	const host = client && boundedText(client, 'host', 300);
 	if (rec.asked_by != null && (!name || host == null)) return null;
 	if (!Array.isArray(rec.projects) || !Array.isArray(rec.items) || rec.items.length === 0 || rec.items.length > MAX_ITEMS) return null;
@@ -180,7 +180,7 @@ export function parseHostApproval(payload: unknown): HostApprovalRequest | null 
 	for (const raw of rec.projects) {
 		const project = record(raw);
 		const id = project && boundedText(project, 'id', 36);
-		const label = project && boundedText(project, 'name', 200);
+		const label = project && nameField(project, 'name');
 		if (!id || !UUID.test(id) || !label) return null;
 		projects.push({ id, name: label });
 	}

@@ -6,7 +6,7 @@
 import { outcomeText } from '$lib/deploy-log';
 import { formatWhen } from '$lib/format';
 import { i18n, t, type TextKey } from '$lib/i18n';
-import { boundedText, isRequestId, UUID } from '$lib/request-shape';
+import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 
 const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
 export type RemovalState = (typeof STATES)[number];
@@ -103,7 +103,7 @@ function parseNow(value: unknown): RemovalItem['now'] | null {
 	const projects: RemovalItem['now']['projects'] = [];
 	for (const raw of rec.projects) {
 		const project = record(raw);
-		const name = project && boundedText(project, 'name', 200);
+		const name = project && nameField(project, 'name');
 		const level = project && boundedText(project, 'level', 32);
 		if (!name || !level) return null;
 		projects.push({ name, level });
@@ -131,7 +131,7 @@ export function parseRemovalRequest(payload: unknown): RemovalRequest | null {
 	if (!rec) return null;
 	const state = STATES.find((known) => known === rec.state);
 	const org_id = boundedText(rec, 'org_id', 36);
-	const org_name = boundedText(rec, 'org_name', 200);
+	const org_name = nameField(rec, 'org_name');
 	const reason = boundedText(rec, 'reason', 1000);
 	const expires_at = boundedText(rec, 'expires_at', 64);
 	if (!state || !org_id || !UUID.test(org_id) || !org_name || reason == null || !expires_at || Number.isNaN(Date.parse(expires_at))) return null;

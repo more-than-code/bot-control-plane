@@ -267,6 +267,7 @@ Notes for the build, from the review:
 - A host approval says "The agent's credential" under "Writes on the host", while the strip keeps Host files struck out, as the approved table has it: the agent, already installed, saves its own sign-in.
 - A move rehearsal lights Programs as well as Data and stays Medium. The approved table names Data only, but the rehearsal runs its backup and restore in containers on the host, as a database backup does, and that row lights Programs. This is the build's choice, not Joe's.
 - The unlock page of protected projects (api-v1 v1.103) is not in the approved table. It is Medium and touches Access: like Deploy access, it gives an agent power over the project, for 30 minutes, and changes nothing by itself. This is the build's choice, not Joe's. The page gets the pieces once it is in `dev`.
+- **Names (DD 44if).** Every project, organization and app name stands in quotation marks on every approve page, in titles, rows and the three lines. A double quotation mark inside a name, or a character that looks like one, shows as its code (`U+201D`), as hidden characters do, so a name cannot end the marks around it. Request pages read these names with `nameField`; names from the layout pass `visibleName` where a sentence uses them. Host, database, entry and env set names can hold no such character, so they stay as they are.
 
 ## Rollback
 

@@ -437,8 +437,8 @@ describe('the database request page', () => {
 		const loaded = await requestLoad(event());
 		const body = html(loaded);
 		const said = text(body);
-		assert.match(said, /^Back up shop in Lab /);
-		assert.match(said, /Approving for Lab Project in Home Lab Who it affects Database shop in Lab\. Host us1 reads it, and encrypted copies go to the backup storage of Home Lab\. You approve as Owner of Lab/);
+		assert.match(said, /^Back up shop in “Lab” /);
+		assert.match(said, /Approving for Lab Project in “Home Lab” Who it affects Database shop in “Lab”\. Host us1 reads it, and encrypted copies go to the backup storage of “Home Lab”\. You approve as Owner of “Lab”/);
 		assert.match(said, /After you approve, backups still wait for this: the organization has no backup storage/);
 		assert.match(said, /Secret with the connection URL app-secrets\.DATABASE_URL Schemas public Network Host network Schedule Every hour Kept Every copy for 2 days/);
 		assert.equal(body.includes('<a href="https://evil.test"'), false);
@@ -449,7 +449,7 @@ describe('the database request page', () => {
 		const over = { settings: { ...SETTINGS, keep: { hourly_days: 1, daily_days: 7 } }, current: SETTINGS, needs_passkey: true };
 		const request = parseDatabaseRequest(page(over));
 		assert.ok(request);
-		assert.equal(databaseRequestTitle(request), 'Change the backups of shop in Lab');
+		assert.equal(databaseRequestTitle(request), 'Change the backups of shop in “Lab”');
 		assert.deepEqual(settingRows(request).filter((row) => row.was).map((row) => [row.key, row.was]), [['keep', 'Every copy for 2 days, then one a day for 31 days']]);
 		assert.match(open(over), /<button(?=[^>]*id="database-approve")(?=[^>]*\sdisabled(=|\s|>))/);
 	});
@@ -470,7 +470,7 @@ describe('the database request page', () => {
 		assert.deepEqual(await requestActions.decline(event({ form: {} })), { declined: true });
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['POST', `/v1/database-requests/${ID}/approve`], ['POST', `/v1/database-requests/${ID}/decline`]]);
 		const after = html({ view: 'approved', request: parseDatabaseRequest(page({ state: 'approved' })) }, approved);
-		assert.match(text(after), /Approved\. shop is now backed up on its schedule\. Open Databases in Lab/);
+		assert.match(text(after), /Approved\. shop is now backed up on its schedule\. Open Databases in “Lab”/);
 		const off = html({ view: 'form', request: parseDatabaseRequest(page({ settings: { ...SETTINGS, schedule: { every: 'off' } } })) }, { approved: true });
 		assert.match(text(off), /schedule off, so it is backed up only when someone starts it/);
 		assert.match(after, new RegExp(`href="/projects/${PROJECT.id}\\?tab=databases"`));
@@ -500,14 +500,14 @@ describe('the database request page', () => {
 	test('a host the project may no longer see is left out of the line', () => {
 		const request = parseDatabaseRequest(page({ host_name: '' }));
 		assert.ok(request);
-		assert.match(databaseWho(SHELL, request).affects, /^Database shop in Lab\. Encrypted copies go/);
+		assert.match(databaseWho(SHELL, request).affects, /^Database shop in “Lab”\. Encrypted copies go/);
 	});
 
 	test('in both Chinese scripts', async () => {
 		await i18n.setLocale('zh-CN');
-		assert.match(text(open()), /备份 Lab 中的 shop .*计划 每小时 保留 全部备份保留 2 天.*开启备份 .*拒绝/);
+		assert.match(text(open()), /备份“Lab”中的 shop .*计划 每小时 保留 全部备份保留 2 天.*开启备份 .*拒绝/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(open()), /備份 Lab 中的 shop .*排程 每小時 保留 全部備份保留 2 天.*開啟備份 .*拒絕/);
+		assert.match(text(open()), /備份「Lab」中的 shop .*排程 每小時 保留 全部備份保留 2 天.*開啟備份 .*拒絕/);
 	});
 });
 
@@ -549,8 +549,8 @@ describe('the restore page', () => {
 	test('it says what is lost, what stops, and waits for the name and the passkey', () => {
 		const body = html({ reason: '<a href="https://evil.test">x</a>' });
 		const said = text(body);
-		assert.match(said, /^Restore shop in Lab This replaces the data in a database with a backup\. Only you can approve it\./);
-		assert.match(said, /Who it affects Database shop in Lab\. Its data is replaced/);
+		assert.match(said, /^Restore shop in “Lab” This replaces the data in a database with a backup\. Only you can approve it\./);
+		assert.match(said, /Who it affects Database shop in “Lab”\. Its data is replaced/);
 		assert.match(said, /· \d+ (min|h|d) ago|· just now/);
 		assert.match(said, /3 tables, 42 rows Replaces shop · us1 · app-secrets\.DATABASE_URL/);
 		assert.match(said, /shop loses everything written to it after this backup was made:/);
@@ -563,8 +563,8 @@ describe('the restore page', () => {
 
 	test('a backup of another database says so; an undo names the schemas it removes, only in its own database', () => {
 		const other = '0a1b2c3d-0000-4000-8000-00000000000f';
-		assert.match(text(html({ from_project_id: other, from_slug: 'other', from_project: 'Other', from_database: 'old' })), /From old in Other/);
-		assert.match(text(html({ from_project_id: other, from_slug: 'lab-2' })), /From shop in Lab \(lab-2\)/);
+		assert.match(text(html({ from_project_id: other, from_slug: 'other', from_project: 'Other', from_database: 'old' })), /From old in “Other”/);
+		assert.match(text(html({ from_project_id: other, from_slug: 'lab-2' })), /From shop in “Lab \(lab-2\)”/);
 		const safety = run({ kind: 'restore', other_schemas: ['audit'], other_schema_total: 1 });
 		assert.match(text(html({ backup: safety })), /Safety copy, 5 kB .* Also removes these schemas with all their tables, .*: audit/);
 		assert.equal(text(html({ backup: safety, from_database: 'old' })).includes('Also removes'), false);
@@ -601,7 +601,7 @@ describe('the restore page', () => {
 
 	test('once approved it shows the restore, also when it is opened again', () => {
 		const over = { state: 'approved', restore: { run_id: RUN, services: ['web'], run: run({ kind: 'restore', state: 'running', services: [{ name: 'web', host_name: 'us1', state: 'stopped' }] }) } };
-		assert.match(text(html(over, { approved: true })), /Approved\. This page shows how the restore goes, .*Running Stopped until the restore ends: web on us1 Open Databases in Lab/);
+		assert.match(text(html(over, { approved: true })), /Approved\. This page shows how the restore goes, .*Running Stopped until the restore ends: web on us1 Open Databases in “Lab”/);
 		const again = html(over);
 		assert.equal(/already used|type="submit"/.test(again), false);
 		assert.match(text(again), /Running/);
@@ -609,9 +609,9 @@ describe('the restore page', () => {
 
 	test('in both Chinese scripts', async () => {
 		await i18n.setLocale('zh-CN');
-		assert.match(text(html()), /恢复 Lab 中的 shop .*在恢复结束前停止这些服务.*输入 shop 以确认/);
+		assert.match(text(html()), /恢复“Lab”中的 shop .*在恢复结束前停止这些服务.*输入 shop 以确认/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html()), /復原 Lab 中的 shop .*在復原結束前停止這些服務.*輸入 shop 以確認/);
+		assert.match(text(html()), /復原「Lab」中的 shop .*在復原結束前停止這些服務.*輸入 shop 以確認/);
 	});
 });
 
@@ -647,7 +647,7 @@ describe('the move page', () => {
 		const body = html({ reason: '<a href="https://evil.test">x</a>' });
 		const said = text(body);
 		assert.match(said, /^Move shop to shop-new This copies the data of one database into another\. Only you can approve it\./);
-		assert.match(said, /Who it affects Database shop-new in Lab takes the data of shop\./);
+		assert.match(said, /Who it affects Database shop-new in “Lab” takes the data of shop\./);
 		assert.match(said, /From shop · Lab · us1 · app-secrets\.DATABASE_URL To shop-new · Lab · us2 · app-secrets\.DATABASE_URL Schemas public/);
 		assert.match(said, /they stay stopped until you deploy them with shop-new\..* shop-new must be empty in these schemas/);
 		assert.match(said, /Stop these services Tick every service that writes to shop\..* web · us1 · uses the env set/);
@@ -685,7 +685,7 @@ describe('the move page', () => {
 	test('once approved it shows each step and how the move ended', () => {
 		const shown = (over: Record<string, unknown>, mode = 'final') => text(html({ state: 'approved' }, { mode, move: state(over) }));
 		const held = (value: string) => run({ services: [{ name: 'web', host_name: 'us1', state: value }] });
-		assert.match(shown({ backup: held('stopped'), restore: run({ id: HOST, kind: 'restore', state: 'running' }) }), /This page shows how the move goes.* Copy shop Good Stopped until the move ends: web on us1 Load it into shop-new Running Started .* Open Databases in Lab/);
+		assert.match(shown({ backup: held('stopped'), restore: run({ id: HOST, kind: 'restore', state: 'running' }) }), /This page shows how the move goes.* Copy shop Good Stopped until the move ends: web on us1 Load it into shop-new Running Started .* Open Databases in “Lab”/);
 		const check = run({ id: OTHER_HOST, kind: 'check' });
 		assert.match(shown({ state: 'succeeded', finished_at: AT, backup: held('left'), check }), /The data is in shop-new, .* Left stopped after the move: web on us1\. .* Check that nobody wrote to shop Passed .* Ended/);
 		assert.match(shown({ state: 'succeeded' }, 'rehearsal'), /The rehearsal worked: shop-new holds a copy/);

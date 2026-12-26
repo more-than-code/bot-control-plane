@@ -15,6 +15,7 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { actImpact, appEffects } from '$lib/approval-pages';
+	import { visibleName } from '$lib/request-shape';
 	import { appWho } from '$lib/approval-who';
 
 	let { data, form } = $props();
@@ -38,7 +39,7 @@
 	{#if data.device}
 		{#if data.device.status !== 'pending'}
 			<p class="wrap-anywhere">
-				{#each textParts('device_acts') as part, index (index)}{#if part.name}<strong>{data.device.client_name}</strong>{:else}{part.text}{/if}{/each}
+				{#each textParts('device_acts') as part, index (index)}{#if part.name}<strong>{visibleName(data.device.client_name)}</strong>{:else}{part.text}{/if}{/each}
 			</p>
 		{/if}
 		<p class="text-muted-foreground text-sm">{#each textParts('device_code_expires') as part, index (index)}{#if part.name === 'code'}<span class="text-foreground font-mono">{data.device.user_code}</span>{:else if part.name}<LocalTime iso={data.device.expires_at} />{:else}{part.text}{/if}{/each}</p>

@@ -118,8 +118,8 @@ describe('the removal page', () => {
 		assert.equal(loaded.view, 'form');
 		const body = html(loaded);
 		const said = text(body);
-		assert.match(said, /^Remove 5 hosts from Home Lab /);
-		assert.match(said, /Approving for Home Lab Organization Who it affects Every project that uses these hosts\. You approve as Owner of Home Lab/);
+		assert.match(said, /^Remove 5 hosts from “Home Lab” /);
+		assert.match(said, /Approving for Home Lab Organization Who it affects Every project that uses these hosts\. You approve as Owner of “Home Lab”/);
 		assert.match(said, /deploybot-alma offline · last seen .+ ago \(.+\) Agent 0\.2\.26 · Used by: Lab \(deploy\), Shop \(metrics\) Last reported: api, web /);
 		assert.match(said, /dd-ci-runner This host is set to sleep, so being offline is normal for it\. asleep · /);
 		assert.match(said, /pi4 Online again\. Remove it on its own page\. /);
@@ -135,7 +135,7 @@ describe('the removal page', () => {
 		const request = parseRemovalRequest(page({ items: [ITEMS[1]] }));
 		const body = html({ view: 'form', request });
 		assert.match(body, /<button(?=[^>]*type="submit")(?=[^>]*\sdisabled)[^>]*>(?:<!--.*?-->)*Remove 0 hosts/);
-		assert.equal(removalTitle(request!), 'Remove 1 host from Home Lab');
+		assert.equal(removalTitle(request!), 'Remove 1 host from “Home Lab”');
 	});
 
 	test('after Approve every host shows its result, and nothing can be sent again', () => {
@@ -169,10 +169,10 @@ describe('the removal page', () => {
 	test('in both Chinese scripts', async () => {
 		const request = parseRemovalRequest(page());
 		await i18n.setLocale('zh-CN');
-		assert.match(text(html({ view: 'form', request })), /从 Home Lab 移除 5 台主机 .*离线 · 最近在线：.*使用它的项目：Lab \(部署\), Shop \(监控\)/);
+		assert.match(text(html({ view: 'form', request })), /从“Home Lab”移除 5 台主机 .*离线 · 最近在线：.*使用它的项目：Lab \(部署\), Shop \(监控\)/);
 		assert.match(text(html({ view: 'form', request })), /移除 2 台主机 拒绝/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html({ view: 'form', request })), /從 Home Lab 移除 5 台主機 .*移除 2 台主機 拒絕/);
+		assert.match(text(html({ view: 'form', request })), /從「Home Lab」移除 5 台主機 .*移除 2 台主機 拒絕/);
 	});
 });
 

@@ -5,7 +5,7 @@
  */
 import { keepText, networkText, oneOf, parseNotes, parseSettings, record, scheduleText, testText, DATABASE_NAME, type DatabaseSettings, type Noted } from './database-shape';
 import { t, type TextKey } from './i18n';
-import { boundedText, UUID } from './request-shape';
+import { boundedText, nameField, UUID } from './request-shape';
 
 const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
 export type DatabaseRequestState = (typeof STATES)[number];
@@ -48,8 +48,8 @@ export function parseDatabaseRequest(payload: unknown): DatabaseRequest | null {
 	if (!rec || rec.kind !== 'setup' || typeof rec.needs_passkey !== 'boolean') return null;
 	const state = oneOf(STATES, rec.state);
 	const project_id = boundedText(rec, 'project_id', 36);
-	const project_name = boundedText(rec, 'project_name', 200);
-	const org_name = boundedText(rec, 'org_name', 200);
+	const project_name = nameField(rec, 'project_name');
+	const org_name = nameField(rec, 'org_name');
 	const host_name = boundedText(rec, 'host_name', 200);
 	const current_host_name = boundedText(rec, 'current_host_name', 200);
 	const name = boundedText(rec, 'name', 24);

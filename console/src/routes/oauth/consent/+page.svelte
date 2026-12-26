@@ -7,6 +7,7 @@
 	import { messageText, t, textParts } from '$lib/i18n';
 	import { ApprovalEffects } from '@more-than-code/product-kit-web/approval';
 	import { actImpact, appEffects } from '$lib/approval-pages';
+	import { visibleName } from '$lib/request-shape';
 	import { appWho } from '$lib/approval-who';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import { actionUrl } from '$lib/url';
@@ -50,7 +51,7 @@
 			denyAction={denyAction}
 			{attach}
 		>
-			{#snippet lead()}{#each textParts('grant_lead') as part, index (index)}{#if part.name}<strong class="text-foreground">{data.request?.client.name}</strong>{:else}{part.text}{/if}{/each}{/snippet}
+			{#snippet lead()}{#each textParts('grant_lead') as part, index (index)}{#if part.name}<strong class="text-foreground">{visibleName(data.request?.client.name ?? '')}</strong>{:else}{part.text}{/if}{/each}{/snippet}
 			<Input type="hidden" name="request" value={data.request.id} />
 			<ApprovalEffects title={t('appr_does_allow')} effects={appEffects(data.request.client.name, t('grant_about', { n: data.request.projects_count }))} />
 		</ConsentCard>

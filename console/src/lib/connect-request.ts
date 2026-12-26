@@ -5,7 +5,7 @@
  * connect request is done as `connected` and each end state reads differently here.
  */
 import { t, type TextKey } from '$lib/i18n';
-import { boundedText, isRequestId, UUID } from '$lib/request-shape';
+import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 
 
 const STATES = ['pending', 'connected', 'declined', 'expired'] as const;
@@ -60,7 +60,7 @@ export function parseConnectRequest(payload: unknown, id: string): ConnectReques
 	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
 	const record = payload as Record<string, unknown>;
 	const project_id = boundedText(record, 'project_id', 36);
-	const project_name = boundedText(record, 'project_name', 200);
+	const project_name = nameField(record, 'project_name');
 	const state = boundedText(record, 'state', 16);
 	const expires_at = boundedText(record, 'expires_at', 64);
 	const reason = boundedText(record, 'reason', 1000);

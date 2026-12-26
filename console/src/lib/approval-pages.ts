@@ -5,6 +5,7 @@ import { scheduleText } from './database-shape';
 import type { DatabaseRequest } from './database-request';
 import type { Impact, Touch } from './approval-effects';
 import { t, type TextKey } from './i18n';
+import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
 
 /**
@@ -142,9 +143,9 @@ export function removalEffects(count: number): ApprovalEffect[] {
 
 /** `count` is the ticked machines; `project` is the access picked on the page, `organization` null until one is picked. */
 export function hostEffects(count: number, organization: string | null, project: { name: string; level: string } | null): ApprovalEffect[] {
-	const access = project ? t(project.level === 'metrics' ? 'appr_host_metrics' : 'appr_host_deploy', { project: project.name }) : t('appr_host_no_project');
+	const access = project ? t(project.level === 'metrics' ? 'appr_host_metrics' : 'appr_host_deploy', { project: visibleName(project.name) }) : t('appr_host_no_project');
 	return rows(
-		count > 0 ? [organization ? t('appr_host_new', { count, organization }) : t('appr_host_new_unpicked', { count }), access, count] : [null, t('appr_none_ticked')],
+		count > 0 ? [organization ? t('appr_host_new', { count, organization: visibleName(organization) }) : t('appr_host_new_unpicked', { count }), access, count] : [null, t('appr_none_ticked')],
 		[t('appr_host_writes'), t('appr_host_writes_detail')],
 		[null, t('appr_host_starts')],
 		[t('appr_host_until'), t('appr_host_undo')]
@@ -153,7 +154,7 @@ export function hostEffects(count: number, organization: string | null, project:
 
 /** `about` is the consent page's sentence, which counts the projects. */
 export function appEffects(app: string, about = t('appr_app_detail')): ApprovalEffect[] {
-	return rows([t('appr_app_new', { app }), about, 1], [null, t('appr_app_writes')], [null, t('appr_app_starts')], [t('appr_app_until'), t('appr_app_undo')]);
+	return rows([t('appr_app_new', { app: visibleName(app) }), about, 1], [null, t('appr_app_writes')], [null, t('appr_app_starts')], [t('appr_app_until'), t('appr_app_undo')]);
 }
 
 /**

@@ -60,7 +60,7 @@ describe('the four rows', () => {
 	test('the count follows the ticks, and nothing ticked says so', () => {
 		assert.equal(copyEffects(copy, 1)[0].headline, '1 value is copied');
 		assert.equal(removalEffects(2)[0].headline, '2 hosts are removed');
-		assert.equal(hostEffects(3, 'Acme', null)[0].headline, '3 hosts join Acme');
+		assert.equal(hostEffects(3, 'Acme', null)[0].headline, '3 hosts join “Acme”');
 		for (const effects of [copyEffects(copy, 0), removalEffects(0), hostEffects(0, 'Acme', null)]) assert.deepEqual([effects[0].headline, effects[0].detail], [null, 'Nothing is ticked.']);
 	});
 
@@ -83,7 +83,7 @@ describe('the four rows', () => {
 		assert.match(said(hostEffects(1, null, null)), /^1 host joins the organization you choose No project gets access\./);
 		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'deploy' })), /“Lab” gets Deploy access: its deploys, with their secrets, can go there\./);
 		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'metrics' })), /“Lab” gets Metrics access/);
-		assert.match(said(appEffects('Claude')), /^Claude can act as you With your project roles/);
+		assert.match(said(appEffects('Claude')), /^“Claude” can act as you With your project roles/);
 	});
 });
 
