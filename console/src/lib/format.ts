@@ -7,7 +7,8 @@ const FORMATS = {
 	zoned: { hour: TWO, minute: TWO, timeZoneName: 'short' },
 	time: { hour: TWO, minute: TWO, second: TWO },
 	day: { day: 'numeric', month: 'short', hour: TWO, minute: TWO },
-	date: { day: 'numeric', month: 'short' }
+	date: { day: 'numeric', month: 'short' },
+	fullDate: { day: 'numeric', month: 'short', year: 'numeric' }
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 /** The person's language, a 24-hour clock and `timeZone`. The kit keeps one formatter for each. */
@@ -70,6 +71,12 @@ export function formatTick(iso: string, spanMs: number, timeZone?: string): stri
 	if (Number.isNaN(date.getTime())) return '';
 	const kind = spanMs > 36 * 60 * 60 * 1000 ? 'day' : 'clock';
 	return formatDate(kind, date, timeZone || undefined);
+}
+
+/** The day, month and year of a moment. A missing or unparsable time is ''. */
+export function formatDay(iso: string, timeZone?: string): string {
+	const date = new Date(iso);
+	return Number.isNaN(date.getTime()) ? '' : formatDate('fullDate', date, timeZone || undefined);
 }
 
 /** The day and month of a UTC day, `YYYY-MM-DD`. A missing or unparsable day is ''. */

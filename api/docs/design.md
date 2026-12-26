@@ -449,6 +449,15 @@ Spec `../../docs/spec-host-problem-emails.md`; migration 0058. Code: `internal/a
 - **Limits** are in memory (one API process), apart from the sign-in mails' cap. Over one, nothing is recorded and the next sweep tries again.
 - **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`).
 
+## The Users page and the server's owner (api-v1 v1.98)
+
+Spec `../../docs/spec-users-page.md`; migration 0059. Code: `internal/api/users.go`, `users_list.go` in both stores. The rule is product-kit's `server/owner`, frozen here.
+
+- **Owner.** One row with `app.users.is_owner`, set only by hand in SQL (`api/README.md`). No code writes it (`TestNothingWritesTheOwner`); a unique index refuses a second and a check refuses a disabled one. It is not an organization role.
+- **Reads.** `Server.serverOwner` is the kit's `Lookup`, read from the database on every call. `GET /v1/users` checks it first and answers anyone else as an unknown address; agent sessions are refused. `GET /v1/me` has `owner: true` for the owner only. The log says how many rows were listed, never whose.
+- **The owner's account cannot be lost.** The sweep of unconfirmed sign-ups skips it, and another person's email change cannot delete it. A route that blocks or deletes an account must call `s.serverOwner().CheckNotOwner` first (409 `account_owns_product`).
+- **Last used** is the newest `last_seen_at` of the account's valid sessions of every kind, null when there is none.
+
 ## Unique organization names (api-v1 v1.85)
 
 Spec `../../docs/spec-org-names.md`. The rules (form, reserved names, one change in 30 days, a name never passes on) are product-kit's `server/handle`, frozen here; GitHub is not asked (`SkipGitHub`).

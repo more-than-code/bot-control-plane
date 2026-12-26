@@ -294,8 +294,9 @@ func (a accountStore) ConfirmEmailChange(ctx context.Context, userID, newEmail, 
 	taken := false
 	ok, err := a.step(ctx, userID, func(tx pgx.Tx, u *lockedUser) (bool, error) {
 		// An unproven holder never signed in, so nothing else refers to it.
+		// The server's owner stays, and its address counts as taken.
 		if err := exec(ctx, tx, `
-DELETE FROM app.users WHERE email = $1 AND id <> $2::uuid AND NOT email_verified
+DELETE FROM app.users WHERE email = $1 AND id <> $2::uuid AND NOT email_verified AND NOT is_owner
 `, newEmail, userID); err != nil {
 			return false, mapErr(err)
 		}
@@ -489,7 +490,7 @@ RETURNING id::text, email, name, avatar_url, disabled_at, created_at
 func (d *DB) SweepAccounts(ctx context.Context, before time.Time) (int, error) {
 	tag, err := d.pool.Exec(ctx, `
 DELETE FROM app.users u
-WHERE NOT u.email_verified AND u.created_at < $1
+WHERE NOT u.email_verified AND NOT u.is_owner AND u.created_at < $1
   AND NOT EXISTS (SELECT 1 FROM app.user_identities i WHERE i.user_id = u.id)
 `, before)
 	if err != nil {

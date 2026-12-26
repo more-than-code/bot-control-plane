@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- The person who runs the server gets a Users page in the account menu: everyone who has an account, with name, email, when they joined and when they last used it. Nobody else sees it, and it changes nothing. It appears once you set the owner with one SQL statement: `api/README.md`, "The Users page".
+- Migration 0059 (the server's owner): migrate, then the API.
+
 ## v0.2.62 — 2026-12-26
 - A project's new Databases tab backs up Postgres 17 or 18 on a schedule, encrypted, to your organization's own S3 bucket, and tests a restore every week. You can restore a backup or move a database there. MCP: `list_databases`.
 - An agent can ask to back up, restore or move a database, or to copy named secrets between two projects: you approve with one link and your passkey. MCP: `request_database_setup`, `request_restore`, `request_env_copy`.
