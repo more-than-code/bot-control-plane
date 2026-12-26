@@ -164,6 +164,7 @@ type guardWorld struct {
 	value, file, database       string
 	setup, removal              string
 	enroll, github              string
+	read                        int // emails already returned by sent
 }
 
 func newGuardWorld(t *testing.T) *guardWorld {
@@ -296,7 +297,7 @@ func (w *world) connect(t *testing.T, user uuid.UUID, name string, at time.Time)
 	}
 	plain, hash, _ := secret.NewToken()
 	if _, err := w.mem.CreateBoundSession(ctx, store.BoundSession{UserID: user, TokenHash: hash, Kind: store.KindDelegated,
-		ExpiresAt: at.Add(24 * time.Hour), At: at, GrantID: &grant.ID, ClientID: id}); err != nil {
+		ExpiresAt: at.Add(30 * 24 * time.Hour), At: at, GrantID: &grant.ID, ClientID: id}); err != nil {
 		t.Fatal(err)
 	}
 	return plain, grant.ID

@@ -220,3 +220,53 @@ func TestNewRefusesBadOrigin(t *testing.T) {
 		}
 	}
 }
+
+// A prompt confirms the step its purpose names, once, and is no check of the
+// session, nor the reverse (api-v1 v1.103, D13).
+func TestPrompt(t *testing.T) {
+	s, c := newService(t)
+	sess := uuid.New()
+	u := User{ID: uuid.New(), Email: "a@example.test"}
+	a := passkeytest.New(origin)
+	register(t, s, sess, &u, a)
+	c.t = c.t.Add(CheckTTL + time.Second)
+	answer := func(purpose string) []byte {
+		t.Helper()
+		opts, err := s.BeginPrompt(sess, u, purpose)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Assert(opts)
+	}
+	body := answer("unlock:1")
+	if used, err := s.FinishPrompt(sess, u, "unlock:1", body); err != nil || used.PasskeyID != u.Passkeys[0].ID {
+		t.Fatalf("prompt %+v %v", used, err)
+	}
+	if !s.CheckedUntil(sess, u.ID).IsZero() {
+		t.Fatal("a prompt opened a check")
+	}
+	if _, err := s.FinishPrompt(sess, u, "unlock:1", body); err == nil {
+		t.Fatal("an answer worked twice")
+	}
+	if _, err := s.FinishPrompt(sess, u, "unlock:2", answer("unlock:1")); err == nil {
+		t.Fatal("an answer worked for another step")
+	}
+	if _, _, err := s.FinishCheck(sess, u, answer("unlock:1")); err == nil {
+		t.Fatal("a prompt's answer passed a check")
+	}
+	opts, err := s.BeginCheck(sess, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FinishPrompt(sess, u, "", a.Assert(opts)); err == nil {
+		t.Fatal("a check's answer passed a prompt")
+	}
+	late := answer("unlock:1")
+	c.t = c.t.Add(PromptTTL + time.Second)
+	if _, err := s.FinishPrompt(sess, u, "unlock:1", late); err == nil {
+		t.Fatal("a late answer worked")
+	}
+	if _, err := s.BeginRegistration(sess, u, "Laptop", false); !errors.Is(err, ErrNotProved) {
+		t.Fatalf("a further passkey without a prompt: %v", err)
+	}
+}

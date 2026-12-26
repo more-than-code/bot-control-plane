@@ -24,10 +24,17 @@ import (
 // opens the database with the API's own settings. It gives nobody a session.
 func Unprotect(ctx context.Context, args []string) int {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
-	return unprotect(ctx, args, os.Getenv, db.Open, os.Stdout, os.Stderr)
+	open := func(ctx context.Context, url string) (hostStore, error) { return db.Open(ctx, url) }
+	return unprotect(ctx, args, os.Getenv, open, os.Stdout, os.Stderr)
 }
 
-func unprotect(ctx context.Context, args []string, getenv func(string) string, open func(context.Context, string) (*db.DB, error), stdout, stderr io.Writer) int {
+// hostStore is the database, opened for one command.
+type hostStore interface {
+	store.Store
+	Close()
+}
+
+func unprotect(ctx context.Context, args []string, getenv func(string) string, open func(context.Context, string) (hostStore, error), stdout, stderr io.Writer) int {
 	fail := func(msg string) int {
 		fmt.Fprintln(stderr, msg)
 		return 1
