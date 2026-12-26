@@ -118,6 +118,11 @@ export function formatDecimalBytes(value: number | null | undefined): string {
 	return scaledBytes(value, 1000, ['B', 'kB', 'MB', 'GB', 'TB', 'PB']);
 }
 
+/** A CPU speed: 2200 MHz is "2.2 GHz". */
+export function formatGigahertz(mhz: number): string {
+	return `${formatScaled(mhz / 1000)} GHz`;
+}
+
 /** The largest unit not above value, moved up one when rounding reaches base (999,999 B is "1 MB", not "1000 kB"). */
 function scaledBytes(value: number, base: number, units: readonly string[]): string {
 	let scale = 1;

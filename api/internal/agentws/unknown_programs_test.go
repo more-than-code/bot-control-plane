@@ -110,6 +110,29 @@ func TestHelloUnknownProgramsKeyKeepsHostEnabled(t *testing.T) {
 		!reflect.DeepEqual(host.Programs.RunAs, []string{"joe"}) {
 		t.Fatalf("stored programs %#v %v", host.Programs, err)
 	}
+	if host.Specs != nil {
+		t.Fatalf("specs %#v from a hello without them", host.Specs)
+	}
+
+	// agent-protocol v1.39: specs are stored, and a later hello without them
+	// keeps the stored ones.
+	for _, specs := range []any{json.RawMessage(goodSpecs), nil} {
+		conn := dial(t, url, enrolled["credential"].(string))
+		writeMsg(t, conn, map[string]any{
+			"v": 1, "type": "hello", "host_id": hostID.String(), "credential_id": enrolled["credential_id"].(string),
+			"agent_version": "0.9.1", "os": "linux", "arch": "arm64", "services": []any{}, "specs": specs,
+		})
+		if hello := readMsg(t, conn); hello["type"] != "hello_ok" {
+			t.Fatalf("hello %#v", hello)
+		}
+		host, err := st.GetHost(ctx, hostID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if raw, _ := json.Marshal(host.Specs); string(raw) != goodSpecs {
+			t.Fatalf("after specs %v: stored %s", specs, raw)
+		}
+	}
 }
 
 // programsKeys keeps only fields with a JSON name, so a HostPrograms field

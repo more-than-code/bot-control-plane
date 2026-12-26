@@ -61,6 +61,17 @@ export default {
 	chart_load: '負載',
 	chart_temperature: '溫度',
 
+	hspec_title: '規格',
+	hspec_machine: '機器',
+	hspec_ram: '記憶體',
+	hspec_cpus_other: '{count} 個 CPU',
+	hspec_disk_at: '{path} {size}',
+	hspec_kernel: '核心 {version}',
+	hspec_not_reported: '未回報',
+	hspec_no_reading: '近期沒有讀數',
+	hspec_update_agent: '升級 agent 後可以看到機器、CPU 和系統版本。',
+	hspec_chart_title: '{name}，{size}',
+
 	disk_title: '磁碟使用情況',
 	disk_about: '每個掛載點最近 24 小時內的最新取樣。',
 	disk_offline: '此主機目前離線；主機在線上時才能檢查 Docker 用量。',

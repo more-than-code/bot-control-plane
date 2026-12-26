@@ -243,6 +243,7 @@ func (h *Hub) hello(ac *agentConn, token string, f frame) bool {
 		return false
 	}
 	h.storePrograms(ac, f.Programs)
+	h.storeSpecs(ac, f.Specs)
 	h.upsertServices(ac, f.Services, servicesComplete(f.ServicesComplete))
 	cfg, err := h.agentConfig(ac.parent, host.ID)
 	if err != nil {
