@@ -547,11 +547,11 @@ describe('the small pages, in both Chinese scripts', () => {
 	const AT = '2026-12-22T08:00:00Z';
 	const ID = '11111111-1111-4111-8111-111111111111';
 	const step = (over: Partial<SetupStep>): SetupStep => ({
-		id: over.step ?? 'host_access', step: 'host_access', project: null, state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], projects: [], edge: false, snippet: null,
+		id: over.step ?? 'host_access', step: 'host_access', project: null, host: null, state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], projects: [], edge: false, snippet: null,
 		can_run: true, reason: null, current_level: null, domain: null, name: null, rows: [], managed: true, adds: null, wide: [], ...over
 	});
 	const request = {
-		state: 'pending', org_id: ID, org_name: 'Acme', projects: [{ key: 'web', project_id: null, name: 'web', slug: 'web' }], host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' },
+		state: 'pending', org_id: ID, org_name: 'Acme', projects: [{ key: 'web', project_id: null, name: 'web', slug: 'web' }], host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' }, hosts: [],
 		reason: 'note', expires_at: AT, steps: [step({ step: 'create_project', level: null }), step({ wide: ['ghcr.io/acme/*'], can_run: false, reason: 'the host is offline' })]
 	};
 	const show = (page: unknown, data: object, form: unknown = null) => text(render(page as never, { props: { data: { ...SHELL, ...data }, form } as never }).body);
