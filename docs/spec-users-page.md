@@ -1,6 +1,6 @@
 # A Users page for the person who runs the server (api-v1 v1.98, migration 0059)
 
-Rev 1, 2026-12-26. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261225-console-adopt-the-kit-s-owner-only-users-2bix` (requirement, P3). Tier 3: a migration, one new route, one new field and a new console page. bot-control-plane only; no agent-protocol change, no MCP tool and no bot-agent PR.
+Rev 1, 2026-12-26. **Approved by Joe on 2026-12-26** (decision card in the project thread, "Approve as written"). Defect Drainer `DEF-20261225-console-adopt-the-kit-s-owner-only-users-2bix` (requirement, P3). Tier 3: a migration, one new route, one new field and a new console page. bot-control-plane only; no agent-protocol change, no MCP tool and no bot-agent PR.
 
 Direction from Joe, 2026-12-26 (project chat): "Yes to both", answering "Shall I start the specs for the Users page and GitHub sign-in?".
 
