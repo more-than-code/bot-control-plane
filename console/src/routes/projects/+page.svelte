@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
@@ -11,10 +13,20 @@
 	import { tableUrl } from '$lib/table-url';
 	import { CELL_LINK } from '$lib/table-cells';
 	import { actionUrlFrom } from '$lib/url';
+	import { newOrgLink, withoutNewOrgLink } from '$lib/org-handle';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
 
 	let { data, form } = $props();
+
+	// A link can open New organization filled in (docs/spec-mcp-create-org-project.md). It is read once, then leaves the URL.
+	const orgDraft = untrack(() => newOrgLink(page.url.searchParams));
+	onMount(() => {
+		if (!orgDraft) return;
+		// A macrotask, so the router has started when this runs during hydration.
+		const timer = setTimeout(() => replaceState(withoutNewOrgLink(new URL(location.href)), page.state));
+		return () => clearTimeout(timer);
+	});
 
 	/** Long names wrap, as before. */
 	const WRAP = 'whitespace-normal break-words';
@@ -40,7 +52,7 @@
 			<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.orgs} />
 		{/if}
 		<!-- spec-new-org: any signed-in user. ownResult keeps its failures out of the page form New project reads. -->
-		<NewOrganization action={actionUrlFrom(page.url, 'createOrg')} ownResult />
+		<NewOrganization action={actionUrlFrom(page.url, 'createOrg')} ownResult draft={orgDraft} />
 	{/snippet}
 </PageHeader>
 {#if data.message}

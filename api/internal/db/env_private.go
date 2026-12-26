@@ -284,7 +284,8 @@ WHERE project_id = $1::uuid AND set_name = $2 AND key = $3
 
 // ListOpenRequests implements store.Store.ListOpenRequests with one query
 // over the five request tables. A setup request may have no project yet:
-// it then carries the name the project will get.
+// it then carries the name the project will get. One for several projects
+// has no project id and carries their names.
 func (d *DB) ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Time, max int) ([]store.OpenRequest, error) {
 	rows, err := d.pool.Query(ctx, `
 SELECT r.kind, r.id_hash, r.project_id::text, coalesce(p.name, r.project_name), r.subject, r.created_at, r.expires_at

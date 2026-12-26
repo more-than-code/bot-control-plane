@@ -173,7 +173,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	setupID, setupHash, _ := secret.NewToken()
 	if err := w.mem.CreateSetupRequest(ctx, setupHash, store.SetupRequest{
 		RequestMeta: store.RequestMeta{UserID: owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
-		OrgID:       sc.project.OrgID, ProjectName: "Setup", ProjectSlug: "setup",
+		OrgID:       sc.project.OrgID, Projects: []store.SetupProject{{Name: "Setup", Slug: "setup"}},
 		Steps: []store.SetupStep{{Step: store.StepCreateProject, State: store.StepProposed}},
 	}); err != nil {
 		t.Fatal(err)
