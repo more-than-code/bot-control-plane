@@ -3,6 +3,8 @@ export default {
 	shell_emails: 'Email notifications',
 	shell_connected_apps: 'Connected apps',
 	shell_open_requests: 'Open requests',
+	shell_users: 'Users',
+	shell_users_about: 'Everyone who has an account on this server. Only you see this page.',
 	shell_whats_new: "What's new",
 	shell_privacy: 'Privacy',
 	shell_terms: 'Terms',
