@@ -70,6 +70,11 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	isOwner, err := s.serverOwner().Is(r.Context(), p.User.ID.String())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	// Each project carries its org's name, also when the caller is not in
 	// that org (api-v1 v1.37 item 4).
 	type meProject struct {
@@ -80,7 +85,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	for _, pr := range projects {
 		projectView = append(projectView, meProject{Project: pr, OrgName: pr.OrgName})
 	}
-	writeOK(w, http.StatusOK, map[string]any{
+	me := map[string]any{
 		"user":       p.User,
 		"identities": view,
 		"projects":   projectView,
@@ -89,7 +94,12 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"agent_server_url": s.AgentWSURL,
 		// The switch for emails about host problems (api-v1 v1.95).
 		"problem_emails": problemEmailsView{Available: s.problemEmailsAvailable(), On: emailsOn},
-	})
+	}
+	if isOwner {
+		// Only for the account that owns this server (api-v1 v1.98).
+		me["owner"] = true
+	}
+	writeOK(w, http.StatusOK, me)
 }
 
 // clientIP is the caller's address: the TCP peer, or behind TrustedProxy the
