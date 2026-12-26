@@ -40,12 +40,14 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/me/notifications",
 		"POST /v1/me/notifications/read",
 		"PUT /v1/me/problem-emails",
+		"PUT /v1/me/language",
 		"GET /v1/me/passkeys",
 		"POST /v1/me/passkeys/register/begin",
 		"POST /v1/me/passkeys/register/finish",
 		"POST /v1/me/passkeys/removal",
 		"DELETE /v1/me/passkeys/removal",
 		"DELETE /v1/me/passkeys/{id}",
+		"POST /v1/me/passkey-prompt",
 		"POST /v1/me/passkey-check/begin",
 		"POST /v1/me/passkey-check/finish",
 		"POST /v1/me/sessions/signout-all",
@@ -98,6 +100,15 @@ func TestRouteTable(t *testing.T) {
 		"PATCH /v1/projects/{id}",
 		"DELETE /v1/projects/{id}",
 		"GET /v1/projects/{id}/members",
+		"POST /v1/projects/{id}/protection/challenge",
+		"PUT /v1/projects/{id}/protection",
+		"POST /v1/projects/{id}/unlock-requests",
+		"DELETE /v1/projects/{id}/unlock",
+		"GET /v1/unlock-requests/{request_id}",
+		"GET /v1/unlock-requests/{request_id}/page",
+		"POST /v1/unlock-requests/{request_id}/challenge",
+		"POST /v1/unlock-requests/{request_id}/approve",
+		"POST /v1/unlock-requests/{request_id}/decline",
 		"POST /v1/projects/{id}/members",
 		"PATCH /v1/projects/{id}/members/{user_id}",
 		"DELETE /v1/projects/{id}/members/{user_id}",
@@ -416,6 +427,11 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// check the caller's role in the project or the organization, and
 		// loadOwnDatabaseRequest the requester's role in the project.
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "databaseCaller" || sel.Sel.Name == "storageWriter" || sel.Sel.Name == "loadOwnDatabaseRequest") {
+			found = true
+		}
+		// protectionCaller, loadOwnUnlock and openUnlockRequest (protection.go)
+		// check the caller's role in the project (v1.103).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "protectionCaller" || sel.Sel.Name == "loadOwnUnlock" || sel.Sel.Name == "openUnlockRequest") {
 			found = true
 		}
 		return true

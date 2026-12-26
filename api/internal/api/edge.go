@@ -596,6 +596,9 @@ func (s *Server) handleEdgePut(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.gateHost(w, r, p, host, authz.CapHostAdmin, nil, nil, action); !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, action) {
+		return
+	}
 	if host.RevokedAt != nil {
 		writeCode(w, "conflict", "the host is revoked")
 		return

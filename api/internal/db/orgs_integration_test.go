@@ -524,6 +524,8 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	dropEnrollSchema(t, ctx, conn)
 	// 0046 (app.setup_requests) references app.orgs, app.projects and app.hosts.
 	dropSetupSchema(t, ctx, conn)
+	// 0063 references app.projects, and its column is on it.
+	dropProtectedSchema(t, ctx, conn)
 	// 0062 (app.removal_requests) references app.orgs.
 	dropRemovalSchema(t, ctx, conn)
 	// 0064 (app.host_approval_requests) references app.orgs and app.projects.

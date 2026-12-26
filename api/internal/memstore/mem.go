@@ -113,6 +113,8 @@ type Mem struct {
 	setupRequests map[string]store.SetupRequest
 	// removalRequests is keyed by hashKey(id hash); see removal_requests.go.
 	removalRequests map[string]store.RemovalRequest
+	// unlockRequests is keyed by hashKey(id hash); see protected.go.
+	unlockRequests map[string]store.UnlockRequest
 	// hostApprovals is keyed by hashKey(id hash); see host_approvals.go.
 	hostApprovals map[string]store.HostApprovalRequest
 	// copyRequests is keyed by hashKey(id hash); see copy_requests.go.
@@ -135,6 +137,7 @@ type Mem struct {
 	// problemEmailsOff and problemEmails are api-v1 v1.95; see problem_emails.go.
 	problemEmailsOff map[uuid.UUID]bool
 	problemEmails    map[problemEmailKey]store.ProblemEmail
+	languages        map[uuid.UUID]string // api-v1 v1.106; see language.go
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.
@@ -203,6 +206,7 @@ func New() *Mem {
 		problems:                  map[uuid.UUID]store.Problem{},
 		problemEmailsOff:          map[uuid.UUID]bool{},
 		problemEmails:             map[problemEmailKey]store.ProblemEmail{},
+		languages:                 map[uuid.UUID]string{},
 		listenerDays:              map[listenerKey]store.ListenerDay{},
 		alertSettings:             map[uuid.UUID]store.HostAlertSettings{},
 		passkeys:                  map[uuid.UUID]store.Passkey{},

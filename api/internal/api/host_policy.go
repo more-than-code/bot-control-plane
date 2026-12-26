@@ -238,6 +238,9 @@ func (s *Server) handleHostPolicyApply(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostPolicyApply) {
+		return
+	}
 	var body struct {
 		BaseHash *string  `json:"base_hash"`
 		Edge     *bool    `json:"edge"`

@@ -105,6 +105,9 @@ func (s *Server) handleJoinCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionJoinCreate, id) {
+		return
+	}
 	var body joinTokenBody
 	if !decodeJSON(w, r, &body) {
 		return
@@ -172,6 +175,9 @@ func (s *Server) handleJoinRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 	orgID, ok := s.projectOrgAdmin(w, r, p, id, audit.ActionJoinRevoke)
 	if !ok {
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionJoinRevoke, id) {
 		return
 	}
 	if err := s.Store.RevokeJoinToken(r.Context(), orgID, &id, tokenID, s.now()); err != nil {
@@ -310,6 +316,9 @@ func (s *Server) handleHostPatch(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostRename) {
+		return
+	}
 	var body struct {
 		Name *string `json:"name"`
 	}
@@ -428,6 +437,9 @@ func (s *Server) handleHostRevoke(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.gateHost(w, r, p, host, authz.CapHostAdmin, nil, nil, audit.ActionHostRevoke); !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostRevoke) {
+		return
+	}
 	if err := s.Store.RevokeHost(r.Context(), host.ID, s.now()); err != nil {
 		s.fail(w, err)
 		return
@@ -449,6 +461,9 @@ func (s *Server) handleHostArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	rel, ok := s.gateHost(w, r, p, host, authz.CapHostAdmin, nil, nil, audit.ActionHostArchive)
 	if !ok {
+		return
+	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostArchive) {
 		return
 	}
 	_, changed, err := s.Store.ArchiveHost(r.Context(), host.ID, s.now())
