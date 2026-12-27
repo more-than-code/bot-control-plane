@@ -394,3 +394,17 @@ describe('the static console (spec §9 PR 7b, §12 A9)', () => {
 		assert.match(layout, /export const prerender = false;/);
 	});
 });
+
+test('route files export only what SvelteKit allows, or `pnpm dev` shows no page (DD 11ap)', () => {
+	// The production build does not check this. A type is erased, so it may stay.
+	const allowed = new Set(['load', 'prerender', 'csr', 'ssr', 'trailingSlash', 'config', 'entries']);
+	const routes = new URL('../src/routes/', import.meta.url);
+	const files = readdirSync(routes, { recursive: true, encoding: 'utf8' }).filter((file) => /(^|\/)\+(page|layout)\.ts$/.test(file));
+	assert.ok(files.length > 0);
+	for (const file of files) {
+		const source = readFileSync(new URL(file, routes), 'utf8');
+		for (const [, name] of source.matchAll(/^export (?:async )?(?:const|let|function|class) (\w+)/gm)) {
+			assert.ok(allowed.has(name) || name.startsWith('_'), `${file} exports ${name}`);
+		}
+	}
+});
