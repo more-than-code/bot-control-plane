@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The account menu shows the email address of the account you are signed in with, under your name.
 - An agent that asks for a host's numbers over a long time now gets the whole range; the newest part was missing. MCP: `query_metrics` says when a small step leaves out the older part.
 
 ## v0.2.66 — 2026-12-27
