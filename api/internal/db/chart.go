@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/ingest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -23,10 +24,11 @@ type rateSpec struct {
 }
 
 // QueryChart aggregates in SQL. It never scans raw metric rows into Go.
-// Counter rates are per series: value at the latest time in the bucket minus
-// the value at the earliest time, divided by that series' own dt. Negative
-// deltas are dropped, then the rates are summed. max(v)-min(v) is not used,
-// because that quantity cannot be negative.
+// Counter rates are per series: each sample minus the one before it, counted
+// in the later sample's bucket, so a bucket with one sample has a rate too.
+// Pairs where the counter went down or that are further apart than
+// ingest.RateLookback are dropped, then the series' rates are summed.
+// ingest.rateSeries is the same in Go.
 func (d *DB) QueryChart(ctx context.Context, hostID uuid.UUID, measurement, path string, from, to time.Time, stepSec int) ([]store.ChartSeries, error) {
 	if stepSec < 1 {
 		return nil, fmt.Errorf("bad step")
@@ -95,9 +97,10 @@ func (d *DB) gaugeCharts(ctx context.Context, hostID uuid.UUID, from, to time.Ti
 }
 
 func (d *DB) rateCharts(ctx context.Context, hostID uuid.UUID, from, to time.Time, stepSec int, specs []rateSpec) ([]store.ChartSeries, error) {
+	lookback := ingest.RateLookback(time.Duration(stepSec) * time.Second)
 	out := make([]store.ChartSeries, 0, len(specs))
 	for _, spec := range specs {
-		points, err := d.queryBuckets(ctx, rateSQL(spec), hostID, from, to, stepSec)
+		points, err := d.queryBuckets(ctx, rateSQL(spec), hostID, from, to, stepSec, lookback.Seconds())
 		if err != nil {
 			return nil, err
 		}
@@ -163,20 +166,19 @@ WITH grid AS (
     ) AS gs
     LIMIT %d
 ),
-bounds AS (
-    SELECT time_bucket(make_interval(secs => $3), time) AS bucket,
-           %s AS series,
-           (array_agg(%s ORDER BY time DESC))[1] AS last_v,
-           (array_agg(%s ORDER BY time ASC))[1] AS first_v,
-           EXTRACT(EPOCH FROM (max(time) - min(time))) AS dt
+samples AS (
+    SELECT time, %s AS series, %s AS v,
+           lag(time) OVER w AS prev_time, lag(%s) OVER w AS prev_v
     FROM %s
-    WHERE host_id = $1::uuid AND time >= $2 AND time < $4 AND %s
-    GROUP BY 1, 2
+    WHERE host_id = $1::uuid AND time >= $2::timestamptz - make_interval(secs => $5) AND time < $4 AND %s
+    WINDOW w AS (PARTITION BY %s ORDER BY time)
 ),
 rates AS (
-    SELECT bucket, ((last_v - first_v)::float8 / dt) AS rate
-    FROM bounds
-    WHERE dt > 0 AND last_v >= first_v
+    SELECT time_bucket(make_interval(secs => $3), time) AS bucket, series,
+           sum(v - prev_v)::float8 / sum(EXTRACT(EPOCH FROM (time - prev_time)))::float8 AS rate
+    FROM samples
+    WHERE time >= $2 AND time > prev_time AND time - prev_time <= make_interval(secs => $5) AND v >= prev_v
+    GROUP BY 1, 2
 ),
 agg AS (
     SELECT bucket, sum(rate) AS v
@@ -188,7 +190,7 @@ FROM grid
 LEFT JOIN agg ON agg.bucket = grid.bucket
 ORDER BY grid.bucket
 LIMIT %d
-`, chartBucketLimit, spec.series, spec.value, spec.value, spec.table, spec.filter, chartBucketLimit)
+`, chartBucketLimit, spec.series, spec.value, spec.value, spec.table, spec.filter, spec.series, chartBucketLimit)
 }
 
 // DeleteOldBatches removes ingest idempotency rows older than the cutoff.

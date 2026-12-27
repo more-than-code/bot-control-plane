@@ -56,6 +56,7 @@ export default {
 	chart_receive: '接收',
 	chart_transmit: '发送',
 	chart_disk_io: '磁盘读写',
+	chart_disk_io_not_reported: '这台主机不上报磁盘读写数据。',
 	chart_read: '读取',
 	chart_write: '写入',
 	chart_load: '负载',

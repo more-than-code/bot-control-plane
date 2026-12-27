@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import type { Host, HostDisk, HostSpecs } from '../src/lib/api-types.ts';
 import { cpuName, hostSpecRows } from '../src/lib/host-specs.ts';
-import { memoryTotal, type MetricChart } from '../src/lib/host-view.ts';
+import { diskIoNotReported, memoryTotal, type MetricChart } from '../src/lib/host-view.ts';
 import { parseHost } from '../src/lib/shape.ts';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
 import { PROJECT } from './harness.ts';
@@ -95,5 +95,23 @@ describe('host specs', () => {
 		assert.match(old, /Memory, 768 MB/);
 		assert.equal(old.match(/Update the agent to see/g)?.length, 1);
 		assert.doesNotMatch(body(null, '2026-12-26T00:00:00Z'), /Update the agent to see/);
+	});
+
+	test('a host that sends no disk counters says so on the Disk IO chart, others keep "No data"', () => {
+		setPageUrl(`http://console.example/hosts/${HOST_ID}`);
+		const chart = (m: MetricChart['m'], name: string, values: Array<number | null>, message: string | null = null): MetricChart => ({
+			m, message, step: 10, series: [{ name, points: values.map((value, i) => ({ t: `2026-12-27T03:00:${i}0Z`, value })) }]
+		});
+		const cpu = chart('cpu', 'usage_percent', [null, 5, 6]);
+		const none = chart('diskio', 'read_bps', [null, null, null]);
+		assert.equal(diskIoNotReported([cpu, none]), true);
+		assert.equal(diskIoNotReported([cpu, chart('diskio', 'read_bps', [null, 0, 0])]), false);
+		assert.equal(diskIoNotReported([cpu, chart('diskio', 'read_bps', [], 'The API failed.')]), false);
+		assert.equal(diskIoNotReported([chart('cpu', 'usage_percent', [null, null, 6]), none]), false);
+		assert.equal(diskIoNotReported([chart('cpu', 'usage_percent', []), none]), false);
+		const body = (metrics: MetricChart[]) =>
+			render(OverviewTab, { props: { host: host(SPECS), range: '1h', metrics, snapshot: null, disks: DISKS } }).body;
+		assert.match(body([cpu, none]), /This host doesn't report disk reads and writes\./);
+		assert.doesNotMatch(body([none]), /report disk reads and writes/);
 	});
 });

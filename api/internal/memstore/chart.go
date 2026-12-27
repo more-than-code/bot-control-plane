@@ -12,7 +12,11 @@ import (
 // QueryChart aggregates samples already held in memory. The Postgres
 // implementation does the same aggregation in SQL and does not return raw rows.
 func (m *Mem) QueryChart(ctx context.Context, hostID uuid.UUID, measurement, path string, from, to time.Time, stepSec int) ([]store.ChartSeries, error) {
-	samples, err := m.LoadMetric(ctx, hostID, measurement, from, to)
+	readFrom := from
+	if measurement == "net" || measurement == "diskio" {
+		readFrom = from.Add(-ingest.RateLookback(time.Duration(stepSec) * time.Second))
+	}
+	samples, err := m.LoadMetric(ctx, hostID, measurement, readFrom, to)
 	if err != nil {
 		return nil, err
 	}

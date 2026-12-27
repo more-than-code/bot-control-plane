@@ -14,6 +14,7 @@
 - A double click on Create project, or on any other button that sends a form, no longer sends it twice.
 - If you sign in with Google or GitHub, you can add a second email address with a password on Sign-in methods. Your main address stays the same and is told about it. The bell also shows when your password was reset.
 - The person who runs the server sees on the Users page how far each user got, from signing up to a first deploy that worked, and what they tried that failed. It never shows secrets, files or logs. Running your own server? Tell your users: `api/README.md`, "The Users page".
+- The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
 - Migrations 0065, 0068 and 0071: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0071, 0068 and 0065 down files.
 - Migration 0069 only adds two indexes. Migrate at a quiet time: writes to the audit log and to deploys wait while they are built.
 
