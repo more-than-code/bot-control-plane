@@ -7,6 +7,7 @@
 | `*.go` | The server: seats, limits, sign-in of the demo account, and the calls to Deploybot. |
 | `web/` | The page (SvelteKit static app on Product Kit's shell). `webui/` embeds its build into the binary. |
 | `app/` | The sample app visitors deploy, `cmd/deploybot-demo-app`, image `ghcr.io/more-than-code/deploybot-demo-app` in the versions `v1`, `v2` and `broken` (`docs/containers.md`, "Demo app image"). |
+| `setup/` | `demo-vm.sh`, run once as root on the demo server: host policy, firewall and Docker's resolver. |
 | `entries/` | The two catalog entries of the setup: a seat's (`seat.json`) and this server's (`demo.json`). |
 
 The server keeps nothing but one file, the demo account's OAuth grant. Seats live in memory: a restart ends every session and resets every seat.
@@ -26,7 +27,7 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_IMAGE_V1`, `DEMO_IMAGE_V2`, `DEMO_IMAGE_BROKEN` | The three images, as `sha256:…` digests. The repository is fixed in the code. |
 | `DEMO_TOKEN_FILE` | Path of the grant file on a volume. Written with mode 0600; each new grant is saved before it is used. |
 | `DEMO_TURNSTILE_SITE_KEY`, `DEMO_TURNSTILE_SECRET` | Cloudflare Turnstile. The secret goes in through Deploybot's secret link. |
-| `DEMO_TRUSTED_PROXIES` | Address ranges of the proxy in front, required. In a bridge network this is the network's gateway. If it is wrong, every visitor looks like one address and only one seat can be taken. |
+| `DEMO_TRUSTED_PROXIES` | Address ranges of the proxy in front, required. In a bridge network this is the network's gateway; Docker's default ranges, `172.16.0.0/12,192.168.0.0/16`, cover it. If it is wrong, every visitor looks like one address and only one seat can be taken. |
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
 
 ## Routes

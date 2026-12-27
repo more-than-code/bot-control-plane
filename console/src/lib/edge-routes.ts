@@ -1,4 +1,5 @@
-import type { CatalogEntry, DomainPattern, DomainStatus, EdgeRoute, EdgeStatus, RouteState } from './api-types';
+import type { CatalogEntry, DomainPattern, DomainStatus, EdgeRoute, EdgeStatus, HostEdge, RouteState } from './api-types';
+import { HOSTS_REFRESH_MS } from './hosts-refresh';
 import { t, type TextKey } from './i18n';
 
 /**
@@ -241,6 +242,14 @@ export function domainStatusBadge(status: DomainStatus): { status: string; text:
 		default:
 			return { status: 'asleep', text: t('edge_pending') };
 	}
+}
+
+/** How often the open Edge section re-reads an edge the server is still applying or stopping. */
+export const EDGE_PENDING_REFRESH_MS = 5_000;
+
+/** How often the open Edge section re-reads the edge. Not only while pending: an error can end when the server tries again. */
+export function edgeRefreshMs(edge: HostEdge): number {
+	return edge.status === 'pending' ? EDGE_PENDING_REFRESH_MS : HOSTS_REFRESH_MS;
 }
 
 export function edgeStatusBadge(status: EdgeStatus): { status: string; text: string } {
