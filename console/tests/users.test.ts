@@ -43,7 +43,7 @@ describe('the Users page', { concurrency: false }, () => {
 		assert.equal(data.list.total, 2);
 		assert.deepEqual(data.list.users[0], {
 			id: row(2).id, name: 'Person 2', email: 'p2@example.com', joinedAt: row(2).joined_at, lastUsedAt: row(2).last_used_at,
-			owner: true, you: true, verified: true, blocked: false
+			owner: true, you: true, verified: true, blocked: false, progress: null
 		});
 		assert.equal(data.list.users[1]?.lastUsedAt, null);
 	});
@@ -83,14 +83,14 @@ describe('the Users page', { concurrency: false }, () => {
 		});
 		const html = () => render(UsersPage as never, { props: { data: { list, message: null } } as never }).body;
 		const en = text(html());
-		assert.match(en, /Users Everyone who has an account on this server\. Only you see this page\./);
+		assert.match(en, /Users Everyone who has an account on this server, and how far each got\. Only you see this page\./);
 		assert.match(en, /Person 3 owner you p3@example\.com.*3 Dec 2026.*13 Dec 2026.*p2@example\.com not verified .*Signed out.*Person 1 blocked/);
 		assert.match(en, /Only the 3 newest users are listed and searched\./);
-		assert.doesNotMatch(html(), /<form|More actions/);
+		assert.doesNotMatch(html(), /<form/);
 		await i18n.setLocale('zh-CN');
-		assert.match(text(html()), /用户 在这台服务器上有账号的所有人。只有你能看到此页面。.*所有者 你 .*邮箱未确认.*已退出登录.*已封禁/);
+		assert.match(text(html()), /用户 在这台服务器上有账号的所有人，以及各自的进度。只有你能看到此页面。.*所有者 你 .*邮箱未确认.*已退出登录.*已封禁/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html()), /使用者 在這台伺服器上有帳號的所有人。只有你能看到此頁面。.*擁有者 你 .*電子郵件未確認.*已登出.*已封鎖/);
+		assert.match(text(html()), /使用者 在這台伺服器上有帳號的所有人，以及各自的進度。只有你能看到此頁面。.*擁有者 你 .*電子郵件未確認.*已登出.*已封鎖/);
 	});
 
 	test("a day is the console's own format in the viewer's time zone", () => {
