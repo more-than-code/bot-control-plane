@@ -322,6 +322,9 @@ func (s *Server) handleOrgMemberAdd(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid role")
 		return
 	}
+	if body.Role == store.OrgRoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgMemberAdd}, msgAdminRoleStepUp) {
+		return
+	}
 	user, err := s.Store.UserByEmail(r.Context(), email)
 	if err != nil {
 		s.fail(w, err)
@@ -364,6 +367,9 @@ func (s *Server) handleOrgMemberPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validOrgMemberRole(body.Role) {
 		writeCode(w, "bad_request", "invalid role")
+		return
+	}
+	if body.Role == store.OrgRoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgMemberUpdate}, msgAdminRoleStepUp) {
 		return
 	}
 	member, err := s.Store.UpdateOrgMemberRole(r.Context(), orgID, userID, body.Role)
@@ -438,6 +444,9 @@ func (s *Server) handleOrgTransfer(w http.ResponseWriter, r *http.Request) {
 	userID, err := uuid.Parse(body.UserID)
 	if err != nil {
 		writeCode(w, "bad_request", "invalid id")
+		return
+	}
+	if !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgTransfer}, msgOrgTransferStepUp) {
 		return
 	}
 	if err := s.Store.TransferOrgOwnership(r.Context(), orgID, userID); err != nil {
