@@ -21,7 +21,8 @@ import rules from './en/rules';
 import smallpages from './en/smallpages';
 import shell from './en/shell';
 import toasts from './en/toasts';
+import users from './en/users';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
 export default { ...common, ...smallpages, ...shell, ...approval,
-	...approvals, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };
+	...approvals, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users };

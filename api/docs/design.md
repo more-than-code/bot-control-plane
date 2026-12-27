@@ -484,6 +484,15 @@ Spec `../../docs/spec-users-page.md`; migration 0059. Code: `internal/api/users.
 - **The owner's account cannot be lost.** The sweep of unconfirmed sign-ups skips it, and another person's email change cannot delete it. A route that blocks or deletes an account must call `s.serverOwner().CheckNotOwner` first (409 `account_owns_product`).
 - **Last used** is the newest `last_seen_at` of the account's valid sessions of every kind, null when there is none.
 
+## How far each user got (api-v1 v1.113)
+
+Spec `../../docs/spec-user-activity.md`; migration 0069 (two indexes). Code: `internal/api/user_activity.go` and `user_activity_kinds.go`, `user_activity.go` in both stores.
+
+- **Read, not recorded.** The steps come from the audit log and from the tables that keep the fact. The audit log is read as well because enrolment requests, agent grants and deploys lose rows over time.
+- **Closed sets.** The answer holds numbers, times, words of a closed set, and three kinds of name: organization, project and AI agent. An audit action is never sent by its own name: `activityKinds` places each one, `TestActivityKinds` fails on a new action without a place, and an unknown one counts as `other`. An error code outside the set is `error`. A new kind also needs its sentences in the console (`console/src/lib/user-activity.ts`).
+- **On record first.** Opening the page about a user writes `users.activity_read` before anything is answered. If that fails, so does the read.
+- **An AI agent's name** is what the client called itself at the public registration, so it is cut and loses characters that do not print. The console says where it comes from.
+
 ## The Server settings page (api-v1 v1.102)
 
 Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/config/settings.go`, `internal/api/server_settings.go`, `BeginSettings` and `FinishSettings` in `internal/passkey`.
