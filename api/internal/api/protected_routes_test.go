@@ -27,20 +27,21 @@ import (
 // here with the reason why it is not. A new route fails until someone decides.
 
 const (
-	whyPublic   = "no signed-in person: it changes no project"
-	whySignIn   = "signs a person in or out of their own account; a session alone changes nothing protected"
-	whyAccount  = "the caller's own account"
-	whyPrompt   = "asks for its own single-use passkey prompt when the account has a passkey (D13, D14)"
-	whyReport   = "a report about Deploybot itself: it changes no project, organization or host (docs/spec-support-agent.md)"
-	whyRead     = "a read that uses POST"
-	whyExtra    = "an extra backup or a test of one: it adds and never changes (spec, What is guarded)"
-	whyProposal = "a proposal: it changes nothing until the person approves it, and that asks (D8)"
-	whyDecline  = "declines a proposal: nothing changes"
-	whyOwnCheck = "asks for the passkey check on every project already"
-	whyGone     = "a removed route: it answers 410"
-	whyCloses   = "it only takes rights away, and the lock stays"
-	whyNew      = "it makes something new and empty, which is not protected"
-	whyOrg      = "the organization's own name: it changes no project"
+	whyPublic    = "no signed-in person: it changes no project"
+	whySignIn    = "signs a person in or out of their own account; a session alone changes nothing protected"
+	whyAccount   = "the caller's own account"
+	whyPrompt    = "asks for its own single-use passkey prompt when the account has a passkey (D13, D14)"
+	whyReport    = "a report about Deploybot itself: it changes no project, organization or host (docs/spec-support-agent.md)"
+	whyRead      = "a read that uses POST"
+	whyExtra     = "an extra backup or a test of one: it adds and never changes (spec, What is guarded)"
+	whyProposal  = "a proposal: it changes nothing until the person approves it, and that asks (D8)"
+	whyDecline   = "declines a proposal: nothing changes"
+	whyOwnCheck  = "asks for the passkey check on every project already"
+	whyGone      = "a removed route: it answers 410"
+	whyCloses    = "it only takes rights away, and the lock stays"
+	whyNew       = "it makes something new and empty, which is not protected"
+	whyAssistant = "the person's own chat with the support agent, which changes no project"
+	whyOrg       = "the organization's own name: it changes no project"
 )
 
 // unguardedRoutes is every changing route without the guard, and why.
@@ -63,6 +64,9 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/server-settings/clear":                          "the server's own settings, with their own fresh prompt (docs/spec-server-keys-in-console.md D8)",
 	"POST /v1/reports":                                        whyReport,
 	"POST /v1/reports/{id}/additions":                         whyReport,
+	"POST /v1/assistant/chats/{id}/turns":                     whyAssistant,
+	"POST /v1/assistant/turns/{id}/stop":                      whyAssistant,
+	"DELETE /v1/assistant/chats/{id}":                         whyAssistant,
 	"DELETE /v1/reports/{id}":                                 whyReport,
 	"POST /v1/feedback-connection/connect":                    "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
 	"DELETE /v1/feedback-connection":                          "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
