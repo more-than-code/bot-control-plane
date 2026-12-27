@@ -57,7 +57,7 @@
 			<!-- Jokes that change every few seconds: not read out. -->
 			<div class="bg-secondary flex items-center gap-4 rounded-lg p-4 sm:gap-6 sm:p-6" aria-hidden="true">
 				<img src="/brand/favicon.svg" alt="" class="size-14 shrink-0 motion-safe:animate-bounce motion-safe:[animation-duration:2s]" />
-				<p class="flex min-h-21 items-center text-xl font-medium sm:text-2xl">{waitingLine(start, waited)}</p>
+				<p class="flex min-h-21 items-center sm:min-h-14 text-xl font-medium sm:text-2xl">{waitingLine(start, waited)}</p>
 			</div>
 			<Button variant="outline" class="max-sm:w-full" onclick={onleave}>Leave the line</Button>
 		{/if}
