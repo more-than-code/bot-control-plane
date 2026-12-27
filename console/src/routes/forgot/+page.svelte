@@ -11,6 +11,6 @@
 	<title>{t('auth_reset_password')} · Deploybot</title>
 </svelte:head>
 
-<ForgotPasswordCard onsubmit={forgotPassword} signInHref={withNext('/signin', data.next)}>
+<ForgotPasswordCard onsubmit={forgotPassword} humanCheck={data.humanCheck} signInHref={withNext('/signin', data.next)}>
 	{#snippet footer()}<AccountFooter />{/snippet}
 </ForgotPasswordCard>

@@ -18,6 +18,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
+	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/mail/mailtest"
 )
@@ -62,6 +63,16 @@ type fixture struct {
 
 func newFixture(t *testing.T, hourlyCap int) *fixture {
 	t.Helper()
+	return newCheckedFixture(t, hourlyCap, nil)
+}
+
+// newCheckedFixture is a fixture that asks for a person on a busy day.
+func newCheckedFixture(t *testing.T, hourlyCap int, check humancheck.Checker) *fixture {
+	t.Helper()
+	var human *account.HumanCheck
+	if check != nil {
+		human = &account.HumanCheck{SiteKey: "site", Checker: check}
+	}
 	f := &fixture{t: t, ctx: context.Background(), mail: &mailtest.Recorder{}, log: &bytes.Buffer{},
 		st: lockable{memstore.New(), map[uuid.UUID]bool{}}, now: time.Date(2026, 12, 22, 9, 5, 0, 0, time.UTC)}
 	clock := func() time.Time { return f.now }
@@ -69,7 +80,7 @@ func newFixture(t *testing.T, hourlyCap int) *fixture {
 	var err error
 	f.svc, err = account.New(account.Options{
 		Store: f.st, Audit: audit.Writer{Store: f.st, Log: log, Now: clock}, Log: log, Now: clock,
-		Mail: &account.Mail{Sender: f.mail, Origin: origin + "/", Salt: []byte("0123456789abcdef"), HourlyCap: hourlyCap},
+		Mail: &account.Mail{Sender: f.mail, Origin: origin + "/", Salt: []byte("0123456789abcdef"), HourlyCap: hourlyCap, HumanCheck: human},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -30,6 +30,10 @@ func TestEmailSettings(t *testing.T) {
 	if cfg, err := load(map[string]string{"BOT_API_MAIL_DAILY_CAP": "1000"}); err != nil || cfg.MailDailyCap != 1000 {
 		t.Fatalf("daily cap %d %v", cfg.MailDailyCap, err)
 	}
+	// api-v1 v1.107: the check for a person is off, or has both its keys.
+	if cfg, err := load(map[string]string{"BOT_API_TURNSTILE_SITE_KEY": "site", "BOT_API_TURNSTILE_SECRET_KEY_FILE": "/etc/turnstile"}); err != nil || !cfg.HumanCheckConfigured() {
+		t.Fatalf("check for a person: %v", err)
+	}
 	// api-v1 v1.95: the key and the sender alone turn on only the emails about
 	// host problems; people still need Google to sign in.
 	google := map[string]string{"BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_CONSOLE_EMBED": "off", "BOT_API_GOOGLE_CLIENT_ID": "id",
@@ -61,7 +65,12 @@ func TestEmailSettings(t *testing.T) {
 		"cap 0":             {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},
 		"cap too high":      {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "100001"}, "BOT_API_MAIL_HOURLY_CAP"},
 		"daily cap too low": {map[string]string{"BOT_API_MAIL_DAILY_CAP": "99"}, "BOT_API_MAIL_DAILY_CAP must be from 100"},
-		"cap not a number":  {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "many"}, "BOT_API_MAIL_HOURLY_CAP"},
+		"site key alone":    {map[string]string{"BOT_API_TURNSTILE_SITE_KEY": "site"}, "BOT_API_TURNSTILE_SECRET_KEY"},
+		"secret key alone":  {map[string]string{"BOT_API_TURNSTILE_SECRET_KEY": "s3cret-key"}, "BOT_API_TURNSTILE_SITE_KEY"},
+		"secret key twice":  {map[string]string{"BOT_API_TURNSTILE_SITE_KEY": "site", "BOT_API_TURNSTILE_SECRET_KEY": "s3cret-key", "BOT_API_TURNSTILE_SECRET_KEY_FILE": "/etc/key"}, "are both set"},
+		"check, no email": {map[string]string{"BOT_API_TURNSTILE_SITE_KEY": "site", "BOT_API_TURNSTILE_SECRET_KEY": "s3cret-key", "BOT_API_ACCOUNT_SALT_FILE": "",
+			"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/callback"}, "BOT_API_ACCOUNT_SALT"},
+		"cap not a number": {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "many"}, "BOT_API_MAIL_HOURLY_CAP"},
 	} {
 		_, err := load(c.changes)
 		if err == nil || !strings.Contains(err.Error(), c.names) || strings.Contains(err.Error(), "s3cret") {
