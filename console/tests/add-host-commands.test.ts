@@ -135,9 +135,9 @@ test('the picked sources become patterns, and a command is whole or not there', 
 	}
 	assert.deepEqual(pick({ sources: ['official'], github: '$(id)' }).images, ['docker.io/library/*']);
 	for (const name of ["a'b", '$(id)', 'a b', 'a/b', '*', 'https://github.com/kea', '-kea', 'kea;id']) {
-		assert.deepEqual(pick({ sources: ['github'], github: name }), { images: null, wrong: ['github'], bad: null }, name);
+		assert.deepEqual(pick({ sources: ['github'], github: name }), { images: null, wrong: ['github'], bad: null, many: false }, name);
 	}
-	assert.deepEqual(pick({ sources: ['other'], other: 'quay.io/kea/`id`' }), { images: null, wrong: ['other'], bad: 'quay.io/kea/`id`' });
+	assert.deepEqual(pick({ sources: ['other'], other: 'quay.io/kea/`id`' }), { images: null, wrong: ['other'], bad: 'quay.io/kea/`id`', many: false });
 });
 
 test('the install command carries the project and every image', () => {
