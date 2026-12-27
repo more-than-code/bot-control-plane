@@ -292,6 +292,9 @@ func (s *Server) accountNotices(ctx context.Context, userID uuid.UUID) ([]notifi
 			n.Provider, n.Label = d.Provider, d.Label
 			n.Title = d.named() + " can no longer sign in to your account"
 			n.Detail = "Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere."
+			if d.Provider == kit.EmailProvider {
+				n.Detail = "Your other sessions were signed out. Your password stays. If this was not you, reset it."
+			}
 		default:
 			continue
 		}
@@ -322,7 +325,10 @@ func identityNotice(detail json.RawMessage) identityDetail {
 	return d
 }
 
-// named is "Google account ann@example.com".
+// named is "Google account ann@example.com" or "Second email ann@example.com".
 func (d identityDetail) named() string {
+	if d.Provider == kit.EmailProvider {
+		return strings.TrimSpace("Second email " + d.Label)
+	}
 	return strings.TrimSpace(account.ProviderName(d.Provider) + " account " + d.Label)
 }

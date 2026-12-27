@@ -356,7 +356,7 @@ UPDATE app.users SET password_hash = $2, email_verified = true WHERE id = $1::uu
 			return false, mapErr(err)
 		}
 		u.verified = true
-		if err := endSignIns(ctx, tx, userID, ""); err != nil {
+		if _, err := endSignIns(ctx, tx, userID, ""); err != nil {
 			return false, err
 		}
 		return true, voidLinks(ctx, tx, userID)
@@ -365,8 +365,9 @@ UPDATE app.users SET password_hash = $2, email_verified = true WHERE id = $1::uu
 
 // endSignIns deletes everything the user's sign-ins opened, MCP and CLI
 // included, but the session keep ("" keeps none). Deleting a grant takes its
-// codes and sessions with it. Passkeys and a pending removal stay.
-func endSignIns(ctx context.Context, tx pgx.Tx, userID, keep string) error {
+// codes and sessions with it. Passkeys and a pending removal stay. It returns
+// how many sessions went, without those of the grants.
+func endSignIns(ctx context.Context, tx pgx.Tx, userID, keep string) (int, error) {
 	for _, sql := range []string{
 		`DELETE FROM app.oauth_grants WHERE user_id = $1::uuid`,
 		`DELETE FROM app.oauth_codes WHERE user_id = $1::uuid`,
@@ -374,14 +375,25 @@ func endSignIns(ctx context.Context, tx pgx.Tx, userID, keep string) error {
 		`DELETE FROM app.device_codes WHERE approved_by_user_id = $1::uuid AND consumed_at IS NULL`,
 	} {
 		if err := exec(ctx, tx, sql, userID); err != nil {
-			return mapErr(err)
+			return 0, mapErr(err)
 		}
 	}
-	_, err := deleteSessions(ctx, tx, userID, keep)
-	return err
+	return deleteSessions(ctx, tx, userID, keep)
 }
 
-func (a accountStore) ChangePassword(ctx context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (int, error) {
+// ChangePassword with signOutOthers also ends MCP and CLI access, as a reset
+// does.
+func (a accountStore) ChangePassword(ctx context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (n int, err error) {
+	for range deadlockTries {
+		n, err = a.changePassword(ctx, userID, passwordHash, keepSessionID, signOutOthers)
+		if !isDeadlock(err) {
+			break
+		}
+	}
+	return n, err
+}
+
+func (a accountStore) changePassword(ctx context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (int, error) {
 	tx, err := a.d.pool.Begin(ctx)
 	if err != nil {
 		return 0, mapErr(err)
@@ -402,7 +414,7 @@ func (a accountStore) ChangePassword(ctx context.Context, userID, passwordHash, 
 	}
 	n := 0
 	if signOutOthers {
-		if n, err = deleteSessions(ctx, tx, userID, keepSessionID); err != nil {
+		if n, err = endSignIns(ctx, tx, userID, keepSessionID); err != nil {
 			return 0, err
 		}
 	}
@@ -518,7 +530,8 @@ DELETE FROM app.user_identities WHERE user_id = $1::uuid AND provider = $2
 `, userID, provider); err != nil {
 			return false, mapErr(err)
 		}
-		return true, endSignIns(ctx, tx, userID, keepSessionID)
+		_, err := endSignIns(ctx, tx, userID, keepSessionID)
+		return true, err
 	})
 	if err != nil || !ok {
 		return out, err

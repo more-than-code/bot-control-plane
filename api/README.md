@@ -401,7 +401,7 @@ The day's emails are split into fixed shares (spec `../docs/spec-signup-taken-ad
 
 - Sign-ups and resets count requests, before the address is looked up. Past the share every address gets `429 rate_limited`.
 - One network address gets 10 sign-ups ("send again" included) and 3 resets a day. One mail address gets at most 5 sign-up and 6 reset mails a day; past that the answer stays the same.
-- A sign-in method is added only while there is room for its notice, 3 changes a day per person; otherwise the browser returns with `?error=rate_limited`. A removal always works, and past the share only the bell tells.
+- A sign-in method is added only while there is room for its notice, 3 changes a day per person; otherwise the browser returns with `?error=rate_limited`. A second email counts as one change and sends up to three mails. A removal always works. Past the share, the first 2 mails a day to a person about a removed method, or about a reset through the second email, still go out, at most 20 % of the cap a day on top of it; after that only the bell tells.
 - Past their share, only the bell tells about protected projects. The first 2 alarms a day to a person (passkeys will be removed, protection turned off) still go out, at most 20 % of the cap a day on top of it.
 - The counters are in memory: a restart starts the day again.
 
@@ -417,7 +417,18 @@ api-v1 v1.97 (spec `../docs/spec-github-sign-in.md`; migration 0060). Console se
 
 - `GET /v1/me/sign-in-methods`: `{"identities":[{"provider","label"}],"password","fresh"}`.
 - `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {"url"}`, where to send the browser. It returns to `/account/sign-in`, with `?error=<code>` when refused (`wrong_account`, `identity_taken`, `identity_conflict`, `email_unverified`, `rate_limited`).
-- `DELETE /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {}`. It ends every other session of the person, MCP and CLI access included; passkeys stay.
+- `DELETE /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {}`. It ends every other session of the person, MCP and CLI access included; passkeys stay. `email` is the second email.
+
+**A second email** (api-v1 v1.112, spec `../docs/spec-second-sign-in-email.md`, migration 0068), for an account that has no password, while email sign-in is on (else `404 not_found`):
+
+- `GET /v1/me/sign-in-methods` has `added_email` when there is one. `GET /v1/me` leaves it out of `identities`: the account's address stays the main one everywhere else.
+- `POST /v1/me/sign-in-methods/email` (`{"email","password"?,"credential"?}`): `200 {}`, the same for every address. A free one gets a link to `/add-email`, one that has an account gets a mail that says so, and the account's own address is told of the request. `409 has_password` for an account that has a password.
+- `POST /v1/me/sign-in-methods/email/inspect` (`{"token"}`): `200 {"email"}`, without using the link up.
+- `POST /v1/me/sign-in-methods/email/confirm` (`{"token","password"}`): `200 {}`. It adds the address, sets the account's password and ends every other session, MCP and CLI access included. Codes: `400 weak_password`, `401 invalid_token`, `403 wrong_account`, `409 has_password`, `409 email_taken`, `409 identity_conflict`.
+
+The link lasts 24 hours; a newer request, a password reset and "Sign out everywhere" void it. A password reset through the second email is mailed to the account's own address. Removing the second email leaves the password, which goes on working with the own address.
+
+`migrations/0068_email_identity.sql` lets `app.user_identities` hold the provider `email`. Migrate, then start the API. An older API on the new schema does not sign anyone in with a second email. `0068_email_identity.down.sql` (hand-run, after the API is rolled back) deletes the second emails.
 
 An account that has a passkey also needs the answer to its own passkey prompt, as `credential` ("Protected projects"), else `403 step_up_required`. A change needs a session opened in the last 10 minutes (`fresh`) or the password, else `403 proof_needed`; a wrong password is `401 wrong_password`, which is not an ended session. The only way in cannot be removed: `409 last_method`. Each change is audited, shown in the bell for 7 days and mailed to the account's address when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set, with or without the salt.
 
