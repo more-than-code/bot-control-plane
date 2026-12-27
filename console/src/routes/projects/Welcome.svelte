@@ -3,10 +3,11 @@
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import AgentConnect from '$lib/components/AgentConnect.svelte';
+	import FirstSteps from '$lib/components/FirstSteps.svelte';
 	import { t, textParts } from '$lib/i18n';
 	import { SITE_URL, SUPPORT_EMAIL } from '$lib/site-url';
 
-	/** /projects for a person with no projects (docs/spec-new-user-page.md). */
+	/** /projects for a person with no projects (docs/spec-new-user-page.md, docs/spec-first-steps.md). */
 	let {
 		mcpUrl,
 		emails,
@@ -23,17 +24,6 @@
 	const LINK = 'text-primary underline-offset-4 hover:underline';
 </script>
 
-{#snippet step(n: number, title: string, text: string, action?: Snippet)}
-	<li class="flex gap-3 py-4 first:pt-0 last:pb-0">
-		<span class="border-border mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-medium" aria-hidden="true">{n}</span>
-		<div class="min-w-0 flex-1">
-			<h3 class="font-medium">{title}</h3>
-			<p class="text-muted-foreground text-sm">{text}</p>
-			{#if action}<div class="mt-3">{@render action()}</div>{/if}
-		</div>
-	</li>
-{/snippet}
-
 {#snippet tip(title: string, text: string, href?: string, link?: string)}
 	<li>
 		<h3 class="font-medium">{title}</h3>
@@ -42,22 +32,13 @@
 {/snippet}
 
 <PageHeader title={t('welcome_title')} subtitle={t('welcome_about')} />
-<div class="grid items-start gap-4 lg:grid-cols-2">
-	<Card.Root class={mcpUrl ? undefined : 'lg:col-span-2'}>
-		<Card.Header><Card.Title><h2>{t('welcome_steps')}</h2></Card.Title></Card.Header>
-		<Card.Content>
-			<ol class="divide-border divide-y">
-				{@render step(1, t('welcome_project'), t('welcome_project_about'), start)}
-				{@render step(2, t('welcome_host'), t('welcome_host_about'))}
-				{@render step(3, t('welcome_deploy'), t('welcome_deploy_about'))}
-			</ol>
-		</Card.Content>
-	</Card.Root>
+<FirstSteps {start} />
+<div class={['grid items-start gap-4', mcpUrl && 'lg:grid-cols-[3fr_2fr]']}>
 	{#if mcpUrl}<AgentConnect title={t('agent_or_title')} url={mcpUrl} />{/if}
-	<Card.Root class="lg:col-span-2">
+	<Card.Root>
 		<Card.Header><Card.Title><h2>{t('welcome_tips')}</h2></Card.Title></Card.Header>
 		<Card.Content>
-			<ul class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+			<ul class={['grid gap-x-8 gap-y-4', !mcpUrl && 'sm:grid-cols-2']}>
 				{@render tip(t('welcome_team'), t('welcome_team_about'))}
 				{#if emails}{@render tip(t('welcome_emails'), t('welcome_emails_about'), '/account/emails', t('welcome_emails_link'))}{/if}
 				{@render tip(t('welcome_passkey'), t('welcome_passkey_about'), '/account/passkeys', t('welcome_passkey'))}

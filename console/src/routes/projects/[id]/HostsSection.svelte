@@ -5,7 +5,7 @@
 	import type { Snippet } from 'svelte';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import { page } from '$app/state';
-	import { t, textParts } from '$lib/i18n';
+	import { t } from '$lib/i18n';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
@@ -31,6 +31,7 @@
 		message,
 		hostsMessage,
 		accessFailure = null,
+		steps = false,
 		children
 	}: {
 		hosts: Host[];
@@ -46,7 +47,9 @@
 		hostsMessage: string | null;
 		/** A failed Leave. A 409 offers to move this project's services to the organization. */
 		accessFailure?: AccessActionData | null;
-		/** Org-admin-only Add a host card, shown above the list. */
+		/** First steps is above the list: it says what an empty list would. */
+		steps?: boolean;
+		/** First steps, shown above the list. */
 		children?: Snippet;
 	} = $props();
 
@@ -96,7 +99,7 @@
 	</div>
 {/if}
 {@render children?.()}
-{#if canAdmin && !canOrgAdmin && !hostsMessage}
+{#if canAdmin && !canOrgAdmin && !hostsMessage && !steps}
 	<p class="text-muted-foreground mb-4 text-sm">{t('phost_ask')}</p>
 {/if}
 {#if omitted > 0}
@@ -105,6 +108,7 @@
 {#if truncated}
 	<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
 {/if}
+{#if !steps || hosts.length > 0}
 <h2 class="sr-only">{t('host_list')}</h2>
 <DataTable
 	{rows}
@@ -115,9 +119,7 @@
 	bind:page={() => table.page, (next) => (table.page = next)}
 >
 	{#snippet empty()}
-		{#if !hostsMessage && canOrgAdmin}
-			{#each textParts('phost_none_add') as part, index (index)}{#if part.name === 'link'}<a class="text-primary underline underline-offset-4" href="#new-host">{t('addhost_title')}</a>{:else}{part.text}{/if}{/each}
-		{:else if !hostsMessage && !canAdmin}
+		{#if !hostsMessage && !canAdmin && !canOrgAdmin}
 			{t('phost_none_ask')}
 		{:else}
 			{t('phost_none')}
@@ -175,3 +177,4 @@
 		{/if}
 	{/snippet}
 </DataTable>
+{/if}

@@ -66,7 +66,6 @@ export default {
 
 	phost_access: '访问权限',
 	phost_none: '还没有主机。',
-	phost_none_add: '还没有主机。{link}',
 	phost_none_ask: '还没有主机。请让组织管理员添加主机。',
 	phost_ask: '请让组织管理员添加主机。',
 	phost_conflict: '这个项目在 {host} 上还有服务。要把它们移到组织名下并退出吗？',

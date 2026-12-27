@@ -66,7 +66,6 @@ export default {
 
 	phost_access: '存取權限',
 	phost_none: '還沒有主機。',
-	phost_none_add: '還沒有主機。{link}',
 	phost_none_ask: '還沒有主機。請組織管理員新增主機。',
 	phost_ask: '請組織管理員新增主機。',
 	phost_conflict: '這個專案在 {host} 上還有服務。要把它們移到組織名下並離開嗎？',

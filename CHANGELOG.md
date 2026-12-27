@@ -12,6 +12,8 @@
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
 - Reports stay off until the server has `BOT_FEEDBACK_URL` and `BOT_SEAL_KEY` and its owner connects Defect Drainer once on the new Feedback connection page: `api/README.md`, "Reports about Deploybot".
 - A double click on Create project, or on any other button that sends a form, no longer sends it twice.
+- First steps now follow you into your first project: connect a server, then deploy your app. Each step ticks by itself, and short answers say what goes on your server and how to undo it.
+- Add a host is one button that opens its own screen and goes one step at a time. Pick what may run on the server, and every command is ready to paste, with nothing left to edit.
 - If you sign in with Google or GitHub, you can add a second email address with a password on Sign-in methods. Your main address stays the same and is told about it. The bell also shows when your password was reset.
 - The person who runs the server sees on the Users page how far each user got, from signing up to a first deploy that worked, and what they tried that failed. It never shows secrets, files or logs. Running your own server? Tell your users: `api/README.md`, "The Users page".
 - Migrations 0065, 0068 and 0071: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0071, 0068 and 0065 down files.
