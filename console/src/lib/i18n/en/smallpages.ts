@@ -469,7 +469,7 @@ export default {
 	srvkeys_claude_account: 'Chats go to the Claude account this key belongs to. If you replace a key, delete the old one there afterwards.',
 	srvkeys_claude_mail: 'You get an email when the key is saved or cleared.',
 	srvkeys_claude_no_mail: 'This server sends no email, so only the bell tells you when the key changes.',
-	srvkeys_claude_not_accepted: 'Anthropic did not accept this key for the assistant’s model. Check the key and its workspace. Nothing was saved.',
+	srvkeys_claude_not_accepted: 'Anthropic did not accept this key for the assistant’s model. Check the key, and the billing and spending limit of its account. Nothing was saved.',
 	srvkeys_claude_not_asked: 'Anthropic could not be asked about this key. Nothing was saved. Try again in a moment.',
 	srvkeys_box_first: 'Cloudflare’s box appears here once you enter the site key. It shows that the key works on this console.',
 	srvkeys_box_failed: 'Cloudflare’s box does not work with this site key. Check the key, and that its widget is made for {host}.',

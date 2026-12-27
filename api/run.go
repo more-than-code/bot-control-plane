@@ -211,6 +211,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
+		CheckSupportKey:    api.SupportKeyCheck(cfg.AssistantModel),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
 		Settings:           hostCfg.WithSaved(fromConsole).Settings(),
 		Saved:              savedSettings,

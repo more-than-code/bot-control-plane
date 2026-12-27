@@ -465,7 +465,7 @@ export default {
 	srvkeys_claude_account: '對話會傳送到這個金鑰所屬的 Claude 帳號。取代金鑰後，請在那裡刪除舊金鑰。',
 	srvkeys_claude_mail: '儲存或清除金鑰時，你會收到電子郵件。',
 	srvkeys_claude_no_mail: '這台伺服器不傳送電子郵件，金鑰變更時只有鈴鐺會通知你。',
-	srvkeys_claude_not_accepted: 'Anthropic 不接受用這個金鑰使用助理的模型。請檢查金鑰和它的工作區。沒有儲存任何內容。',
+	srvkeys_claude_not_accepted: 'Anthropic 不接受用這個金鑰使用助理的模型。請檢查金鑰，以及帳號的付款和支出限額。沒有儲存任何內容。',
 	srvkeys_claude_not_asked: '暫時無法向 Anthropic 核對這個金鑰。沒有儲存任何內容。請稍後再試。',
 	srvkeys_box_first: '輸入網站金鑰後，這裡會顯示 Cloudflare 的驗證框，用來確認該金鑰在此主控台可用。',
 	srvkeys_box_failed: 'Cloudflare 的驗證框無法使用此網站金鑰。請檢查金鑰，並確認它的小工具是為 {host} 建立的。',

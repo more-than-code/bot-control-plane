@@ -19,6 +19,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
 	"github.com/more-than-code/product-kit/server/mail/mailtest"
 )
 
@@ -481,6 +482,49 @@ func TestProveRobotCheckWithKit(t *testing.T) {
 	}
 }
 
+// The kit's question about the key: to Anthropic's own address with this key,
+// whatever the environment says, and no message sent.
+func TestCheckSupportKeyWithKit(t *testing.T) {
+	t.Setenv("ANTHROPIC_BASE_URL", "https://elsewhere.example.com")
+	t.Setenv("ANTHROPIC_API_KEY", "another-key")
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "another-token")
+	before := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = before })
+	var logs bytes.Buffer
+	s := &Server{CheckSupportKey: SupportKeyCheck(config.DefaultAssistantModel), Log: slog.New(slog.NewTextHandler(&logs, nil))}
+	refusal := `{"type":"error","error":{"type":"x","message":"` + markerClaude + `"}}`
+	for _, c := range []struct {
+		status     int
+		body, want string
+	}{
+		{http.StatusOK, `{"type":"model","id":"` + config.DefaultAssistantModel + `"}`, ""},
+		{http.StatusUnauthorized, refusal, "validation"},
+		{http.StatusForbidden, refusal, "validation"},
+		{http.StatusNotFound, refusal, "validation"},
+		{http.StatusTooManyRequests, refusal, "unavailable"},
+		{http.StatusInternalServerError, refusal, "unavailable"},
+		{http.StatusForbidden, "<html>", "unavailable"},
+	} {
+		calls := 0
+		http.DefaultTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if r.Method != http.MethodGet || r.URL.Scheme+"://"+r.URL.Host+r.URL.Path != "https://api.anthropic.com/v1/models/"+config.DefaultAssistantModel {
+				t.Errorf("asked %s %s", r.Method, r.URL)
+			}
+			if r.Header.Get("Authorization") != "Bearer "+markerClaude || r.Header.Get("X-Api-Key") != "" {
+				t.Error("asked with another key")
+			}
+			return &http.Response{StatusCode: c.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(c.body)), Request: r}, nil
+		})
+		if code, _ := s.proveSupportKey(context.Background(), markerClaude); code != c.want || calls != 1 {
+			t.Errorf("%d %s: %q after %d calls, want %q", c.status, c.body, code, calls, c.want)
+		}
+	}
+	if strings.Contains(logs.String(), markerClaude) || !strings.Contains(logs.String(), "status 500") {
+		t.Errorf("logs: %s", &logs)
+	}
+}
+
 // The support agent's key (rev 3 of the spec).
 
 // withSupport is a server that has the console and asks a stand-in about a key.
@@ -587,9 +631,9 @@ func TestSaveSupportAgentKeyRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{errKitKeyRefused, http.StatusBadRequest, "validation"},
-		{errKitModelRefused, http.StatusBadRequest, "validation"},
-		{errors.New("no answer"), http.StatusServiceUnavailable, "unavailable"},
+		{anthropic.ErrKeyRefused, http.StatusBadRequest, "validation"},
+		{anthropic.ErrModelUnavailable, http.StatusBadRequest, "validation"},
+		{anthropic.ErrUnavailable, http.StatusServiceUnavailable, "unavailable"},
 	} {
 		*answer = c.err
 		k.refused(c.err.Error(), k.tok, settingsSave, saveBody(k.saveCheck("support-agent"), values, ""), c.status, c.code)

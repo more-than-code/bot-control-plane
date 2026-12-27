@@ -465,7 +465,7 @@ export default {
 	srvkeys_claude_account: '对话会发送到这个密钥所属的 Claude 账号。替换密钥后，请在那里删除旧密钥。',
 	srvkeys_claude_mail: '保存或清除密钥时，你会收到邮件。',
 	srvkeys_claude_no_mail: '这台服务器不发送邮件，密钥更改时只有铃铛会通知你。',
-	srvkeys_claude_not_accepted: 'Anthropic 不接受用这个密钥使用助手的模型。请检查密钥和它的工作区。没有保存任何内容。',
+	srvkeys_claude_not_accepted: 'Anthropic 不接受用这个密钥使用助手的模型。请检查密钥，以及账号的付款和支出限额。没有保存任何内容。',
 	srvkeys_claude_not_asked: '暂时无法向 Anthropic 核对这个密钥。没有保存任何内容。请稍后再试。',
 	srvkeys_box_first: '输入站点密钥后，这里会显示 Cloudflare 的验证框，用来确认该密钥在此控制台可用。',
 	srvkeys_box_failed: 'Cloudflare 的验证框无法使用此站点密钥。请检查密钥，并确认它的小组件是为 {host} 创建的。',

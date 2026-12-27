@@ -19,6 +19,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
 )
 
 // Saving the server's own keys on the Server settings page (api-v1 v1.118,
@@ -36,22 +37,21 @@ const (
 	// robotCheckAction is the action the form gives the Turnstile box.
 	robotCheckAction = "server-settings"
 
-	serverSettingsPage          = "/server-settings"
-	serverSettingsNoticeWindow  = 7 * 24 * time.Hour
-	supportKeyNoticeWindow      = 30 * 24 * time.Hour
-	msgSavedOnHost              = "this is set on the host, in the server's own settings file"
-	msgSavedNeedsEmail          = "the robot check needs email sign-in, which is off on this server"
-	msgSavedNeedsConsole        = "the assistant in Help needs the console in this server"
-	msgSupportKeyRefused        = "Anthropic did not accept this key"
-	msgSupportKeyNoModel        = "this key cannot use the assistant's model"
-	msgSupportKeyUnavailable    = "Anthropic could not be asked about this key; nothing was saved"
-	msgRobotCheckRefused        = "Cloudflare did not accept these keys"
-	msgRobotCheckUnavailable    = "Cloudflare could not be asked about these keys; nothing was saved"
-	settingsNonceLen            = 12
-	settingsPurposeRead         = "read"
-	settingsPurposeSave         = "save"
-	settingsPurposeClear        = "clear"
-	turnstileUnknownSecretError = "invalid-input-secret"
+	serverSettingsPage         = "/server-settings"
+	serverSettingsNoticeWindow = 7 * 24 * time.Hour
+	supportKeyNoticeWindow     = 30 * 24 * time.Hour
+	msgSavedOnHost             = "this is set on the host, in the server's own settings file"
+	msgSavedNeedsEmail         = "the robot check needs email sign-in, which is off on this server"
+	msgSavedNeedsConsole       = "the assistant in Help needs the console in this server"
+	msgSupportKeyRefused       = "Anthropic did not accept this key; check it, and the billing and spending limit of its account"
+	msgSupportKeyNoModel       = "this key cannot use the assistant's model"
+	msgSupportKeyUnavailable   = "Anthropic could not be asked about this key; nothing was saved"
+	msgRobotCheckRefused       = "Cloudflare did not accept these keys"
+	msgRobotCheckUnavailable   = "Cloudflare could not be asked about these keys; nothing was saved"
+	settingsNonceLen           = 12
+	settingsPurposeRead        = "read"
+	settingsPurposeSave        = "save"
+	settingsPurposeClear       = "clear"
 )
 
 // SavedSettings is what this process did with the saved settings at its start.
@@ -375,8 +375,7 @@ func (s *Server) proveRobotCheck(ctx context.Context, secret, proof string) (cod
 	}
 	passed, err := checker.Check(ctx, robotCheckAction, proof)
 	switch {
-	case err != nil && strings.HasSuffix(err.Error(), turnstileUnknownSecretError):
-		// The kit has no error value for a secret key Cloudflare does not know.
+	case err != nil && errors.Is(err, humancheck.ErrSecretKey):
 		return "validation", msgRobotCheckRefused
 	case err != nil:
 		s.logger().Warn("robot check keys could not be checked", "err", err)
@@ -397,17 +396,14 @@ func (s *Server) proveSupportKey(ctx context.Context, key string) (code, msg str
 	switch {
 	case err == nil:
 		return "", ""
-	case errors.Is(err, errKitKeyRefused):
+	case errors.Is(err, anthropic.ErrKeyRefused):
 		return "validation", msgSupportKeyRefused
-	case errors.Is(err, errKitModelRefused):
+	case errors.Is(err, anthropic.ErrModelUnavailable):
 		return "validation", msgSupportKeyNoModel
 	}
 	s.logger().Warn("support agent key could not be checked", "err", err)
 	return "unavailable", msgSupportKeyUnavailable
 }
-
-// TODO(DD sya9): the kit's own errors.
-var errKitKeyRefused, errKitModelRefused = errors.New("key refused"), errors.New("model refused")
 
 // handleServerSettingsClear is POST /v1/server-settings/clear.
 func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Request) {
