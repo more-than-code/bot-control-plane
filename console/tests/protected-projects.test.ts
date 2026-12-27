@@ -11,7 +11,7 @@ import { bellIcon, bellRows } from '../src/lib/bell-rows.ts';
 import { headerNav } from '../src/lib/header-nav.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { confirmStep, provideGate, stepUp } from '../src/lib/passkey-gate.ts';
+import { confirmStep, explainStepUp, provideGate, stepUp } from '../src/lib/passkey-gate.ts';
 import { PasskeyPrompt } from '../src/lib/passkey-step.svelte.ts';
 import { prepareAssertion, preparePrompt } from '../src/lib/passkey.ts';
 import { changerRole, parseRevokes, revokeLines } from '../src/lib/protection.ts';
@@ -67,13 +67,16 @@ afterEach(async () => {
 describe('the passkey question, in one place for every call', { concurrency: false }, () => {
 	let asked = 0;
 	let answer = true;
+	let causes: Array<string | null> = [];
 	let leave = () => {};
 	beforeEach(() => {
 		asked = 0;
 		answer = true;
+		causes = [];
 		leave = provideGate({
-			check: async () => {
+			check: async (cause) => {
 				asked += 1;
+				causes.push(cause);
 				await new Promise((done) => setTimeout(done, 5));
 				return answer;
 			},
@@ -111,6 +114,18 @@ describe('the passkey question, in one place for every call', { concurrency: fal
 		calls = installFetch(refused);
 		await assert.rejects(apiCall(fetch, '/v1/a', { method: 'POST' }), same);
 		assert.equal(calls.length, 2);
+	});
+
+	test('the question names the cause a page gave, and only while that page is open', async () => {
+		once();
+		const first = explainStepUp('Host “a” runs the protected project “X”.');
+		await apiCall(fetch, '/v1/a', { method: 'POST' });
+		const second = explainStepUp('Another cause.');
+		first();
+		await apiCall(fetch, '/v1/b', { method: 'POST' });
+		second();
+		await apiCall(fetch, '/v1/c', { method: 'POST' });
+		assert.deepEqual(causes, ['Host “a” runs the protected project “X”.', 'Another cause.', null]);
 	});
 
 	test('steps with their own prompt are never asked for twice', async () => {

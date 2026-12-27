@@ -4,7 +4,7 @@ import { t } from '$lib/i18n';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { loadSetupAfter, type SetupAfter } from '$lib/setup-after';
-import { isSetupRequestId, isStepId, parseSetupRequest, SETUP_STEPS, SETUP_TEXT, setupView, type SetupRequest, type SetupView } from '$lib/setup-request';
+import { isSetupRequestId, isStepId, parseSetupRequest, SETUP_STEPS, SETUP_TEXT, setupView, stepKind, type SetupRequest, type SetupView } from '$lib/setup-request';
 
 /** In English: a load must not call `t()`, and the page translates it where it shows. */
 const UNEXPECTED = 'The API returned an unexpected response.';
@@ -61,7 +61,7 @@ function failure(err: unknown) {
 /** The ticked steps of the form: ids of known steps only, each once, in the API's order. */
 export function tickedSteps(form: FormData): string[] {
 	const ticked = [...new Set(form.getAll('step').filter((v): v is string => typeof v === 'string' && isStepId(v)))];
-	return SETUP_STEPS.flatMap((name) => ticked.filter((id) => id.split(':')[0] === name));
+	return SETUP_STEPS.flatMap((name) => ticked.filter((id) => stepKind(id) === name));
 }
 
 export const actions: Record<string, Action> = {

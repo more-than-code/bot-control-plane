@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,14 +20,18 @@ import (
 
 const setupMigration = "0046_setup_requests.sql"
 
-// setupProjectsMigration adds projects (v1.100). The 0046 down drops the
-// table with it, so taking 0046 down forgets both.
-const setupProjectsMigration = "0061_setup_request_projects.sql"
+// setupProjectsMigration adds projects (v1.100) and setupHostsMigration hosts
+// (v1.105). The 0046 down drops the table with them, so taking 0046 down
+// forgets all three.
+const (
+	setupProjectsMigration = "0061_setup_request_projects.sql"
+	setupHostsMigration    = "0065_setup_request_hosts.sql"
+)
 
-const forgetSetupSQL = `DELETE FROM app.schema_migrations WHERE name IN ('` + setupMigration + `', '` + setupProjectsMigration + `')`
+const forgetSetupSQL = `DELETE FROM app.schema_migrations WHERE name IN ('` + setupMigration + `', '` + setupProjectsMigration + `', '` + setupHostsMigration + `')`
 
 // setupUpdateCols are the columns deploybot_api may update.
-var setupUpdateCols = []string{"done_at", "expires_at", "project_id", "projects", "state", "steps"}
+var setupUpdateCols = []string{"done_at", "expires_at", "hosts", "project_id", "projects", "state", "steps"}
 
 func TestSetupRequestsMigrationText(t *testing.T) {
 	if !numberedSQL(setupMigration) || numberedSQL("0046_setup_requests.down.sql") {
@@ -380,6 +385,178 @@ func TestParitySetupRequestsSeveral(t *testing.T) {
 	})
 }
 
+// TestParitySetupRequestsSeveralHosts: one request for several hosts (api-v1
+// v1.105) keeps each host and its step ids, is replaced by the same set of
+// hosts in any order, and lists their names.
+func TestParitySetupRequestsSeveralHosts(t *testing.T) {
+	runParity(t, func(p parity) {
+		t := p.t
+		owner := p.user("srh")
+		org := p.org(owner.ID)
+		slug := "srh-" + p.tag
+		var hosts []store.SetupHost
+		for _, name := range []string{"arm-1", "arm-2", "arm-3"} {
+			h := p.enroll(org, nil, owner.ID, name)
+			hosts = append(hosts, store.SetupHost{ID: h.ID, Name: h.Name})
+		}
+		create := func(on ...store.SetupHost) []byte {
+			t.Helper()
+			row := setupRow(owner.ID, org, slug, nil, p.at)
+			row.Steps = row.Steps[:1]
+			if len(on) == 1 {
+				row.HostID = &on[0].ID
+			} else {
+				row.Hosts = on
+			}
+			for _, h := range row.Hosts {
+				id := h.ID
+				row.Steps = append(row.Steps, store.SetupStep{Step: store.StepHostAccess, State: store.StepProposed, HostID: &id, Level: "deploy"})
+			}
+			_, hash, _ := secret.NewToken()
+			if err := p.st.CreateSetupRequest(p.ctx, hash, row); err != nil {
+				t.Fatal(err)
+			}
+			return hash
+		}
+		state := func(h []byte) string {
+			t.Helper()
+			r, err := p.st.GetSetupRequest(p.ctx, h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r.StateAt(p.at)
+		}
+		first := create(hosts...)
+		two := create(hosts[0], hosts[1])
+		one := create(hosts[0])
+		none := create()
+		second := create(hosts[2], hosts[0], hosts[1])
+		if state(first) != store.RequestExpired {
+			t.Fatal("the same set of hosts did not replace")
+		}
+		for name, h := range map[string][]byte{"two": two, "one": one, "none": none, "second": second} {
+			if state(h) != store.RequestPending {
+				t.Fatalf("%s was replaced", name)
+			}
+		}
+		got, err := p.st.GetSetupRequest(p.ctx, second)
+		if err != nil || got.HostID != nil || !slices.Equal(got.Hosts, []store.SetupHost{hosts[2], hosts[0], hosts[1]}) ||
+			got.StepID(got.Steps[1]) != store.StepHostAccess+"@"+hosts[2].ID.String() || *got.StepHost(got.Steps[3]) != hosts[1].ID {
+			t.Fatalf("get %#v %v", got, err)
+		}
+		if r, _ := p.st.GetSetupRequest(p.ctx, one); len(r.Hosts) != 0 || r.StepHost(store.SetupStep{Step: store.StepHostPolicy}) == nil {
+			t.Fatalf("one host %#v", r)
+		}
+		// Save keeps the hosts.
+		got.Steps[1].State = store.StepFailed
+		if err := p.st.SaveSetupRequest(p.ctx, second, owner.ID, got.Projects, got.Steps, false, p.at); err != nil {
+			t.Fatal(err)
+		}
+		if r, _ := p.st.GetSetupRequest(p.ctx, second); len(r.Hosts) != 3 || r.Steps[1].State != store.StepFailed || r.Steps[1].HostID == nil {
+			t.Fatalf("saved %#v", r)
+		}
+		list, err := p.st.ListOpenRequests(p.ctx, owner.ID, p.at, 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var subjects []string
+		for _, r := range list {
+			subjects = append(subjects, r.Subject)
+		}
+		slices.Sort(subjects)
+		if want := []string{"", hosts[0].Name, hosts[0].Name + ", " + hosts[1].Name, hosts[2].Name + ", " + hosts[0].Name + ", " + hosts[1].Name}; !slices.Equal(subjects, want) {
+			t.Fatalf("subjects %q", subjects)
+		}
+	})
+}
+
+// TestSetupHostsMigration runs 0065 down and up again: the down removes only
+// requests for several hosts.
+func TestSetupHostsMigration(t *testing.T) {
+	url := os.Getenv("DEPLOYBOT_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	d, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer d.Close()
+	if !onTestDatabase(ctx, d) {
+		t.Fatal("refusing a database that is not deploybot_test or deploybot_test_*")
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		_ = Migrate(ctx, url)
+	})
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	up, err := migrations.FS.ReadFile(setupHostsMigration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(up), "\n") {
+		if trim := strings.TrimSpace(line); strings.HasPrefix(trim, "--") && strings.ContainsAny(trim, ";'") {
+			t.Fatalf("comment contains a semicolon or an apostrophe: %s", trim)
+		}
+	}
+	// The column with its check, and the grant.
+	if stmts := splitSQL(string(up)); len(stmts) != 2 {
+		t.Fatalf("0065 splits into %d statements, want 2", len(stmts))
+	}
+	at := time.Now().UTC().Truncate(time.Second)
+	tag := uuid.NewString()[:8]
+	owner := catalogUser(t, d, ctx, "sr-0065-"+tag, at)
+	home := catalogProject(t, d, ctx, owner.ID, "SR65", "sr65"+tag, at)
+	_, one, _ := secret.NewToken()
+	_, several, _ := secret.NewToken()
+	if err := d.CreateSetupRequest(ctx, one, setupRow(owner.ID, home.OrgID, "sr65a"+tag, nil, at)); err != nil {
+		t.Fatal(err)
+	}
+	row := setupRow(owner.ID, home.OrgID, "sr65b"+tag, nil, at)
+	row.Hosts = []store.SetupHost{{ID: uuid.New(), Name: "a"}, {ID: uuid.New(), Name: "b"}}
+	if err := d.CreateSetupRequest(ctx, several, row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.pool.Exec(ctx, `UPDATE app.setup_requests SET hosts = '{}' WHERE id_hash = $1`, one); !checkViolation(err) {
+		t.Fatalf("hosts not an array: %v", err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
+		t.Fatal(err)
+	}
+	down, err := migrations.FS.ReadFile("0065_setup_request_hosts.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(down)).ReadAll(); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	var left int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM app.setup_requests WHERE id_hash = $1 OR id_hash = $2`, one, several).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("%d of the two requests left after down, want 1: %v", left, err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+setupHostsMigration+`'`); err != nil {
+		t.Fatal(err)
+	}
+	// Newer migrations stay applied, as on a server that already has 0066.
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if got, err := d.GetSetupRequest(ctx, one); err != nil || len(got.Hosts) != 0 {
+		t.Fatalf("after up %#v %v", got, err)
+	}
+	assertTablePrivs(t, d, ctx, "setup_requests", true, true, false, true, setupUpdateCols)
+}
+
 // TestSetupProjectsMigration runs 0061 down and up again: the down removes
 // only requests for several projects.
 func TestSetupProjectsMigration(t *testing.T) {
@@ -531,6 +708,21 @@ func TestSetupRequestsAsAPIRole(t *testing.T) {
 	if err := api.SaveSetupRequest(ctx, several, owner.ID, row.Projects, steps, true, at); err != nil {
 		t.Fatalf("save several as deploybot_api: %v", err)
 	}
+	// Several hosts: insert the hosts column (0065) and replace by the same set.
+	onHosts := setupRow(owner.ID, home.OrgID, "srapi-h"+tag, nil, at)
+	onHosts.Hosts = []store.SetupHost{{ID: uuid.New(), Name: "arm-1"}, {ID: uuid.New(), Name: "arm-2"}}
+	for range 2 {
+		_, hash, _ := secret.NewToken()
+		if err := api.CreateSetupRequest(ctx, hash, onHosts); err != nil {
+			t.Fatalf("create for several hosts as deploybot_api: %v", err)
+		}
+		if err := api.SaveSetupRequest(ctx, hash, owner.ID, onHosts.Projects, steps, false, at); err != nil {
+			t.Fatalf("save for several hosts as deploybot_api: %v", err)
+		}
+	}
+	if _, err := api.pool.Exec(ctx, `UPDATE app.setup_requests SET hosts = hosts WHERE user_id = $1`, owner.ID); err != nil {
+		t.Fatalf("update hosts as deploybot_api: %v", err)
+	}
 	third := create(at.Add(time.Second))
 	if err := api.DeclineSetupRequest(ctx, third, owner.ID, at.Add(time.Second)); err != nil {
 		t.Fatalf("decline as deploybot_api: %v", err)
@@ -541,7 +733,7 @@ func TestSetupRequestsAsAPIRole(t *testing.T) {
 }
 
 // dropSetupSchema runs the 0046 down script on conn (already
-// deploybot_owner) and forgets 0046 and 0061, so Migrate applies them again. Tests that
+// deploybot_owner) and forgets 0046, 0061 and 0065, so Migrate applies them again. Tests that
 // take an older migration down, whose tables 0046 references, call it first.
 func dropSetupSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
