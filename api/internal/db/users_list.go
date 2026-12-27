@@ -16,7 +16,12 @@ func (d *DB) IsServerOwner(ctx context.Context, userID uuid.UUID) (bool, error) 
 	return is, mapErr(err)
 }
 
-func (d *DB) ListUsers(ctx context.Context, now time.Time, limit int) ([]store.ListedUser, int, error) {
+func (d *DB) ListUsers(ctx context.Context, now, problemsSince time.Time, limit int) ([]store.ListedUser, int, error) {
+	return d.listUsers(ctx, now, problemsSince, limit, nil)
+}
+
+// listUsers is the newest accounts, or the one account only.
+func (d *DB) listUsers(ctx context.Context, now, problemsSince time.Time, limit int, only *uuid.UUID) ([]store.ListedUser, int, error) {
 	// A session is valid here as GetSession has it.
 	rows, err := d.pool.Query(ctx, `
 WITH used AS (
@@ -30,9 +35,10 @@ SELECT u.id::text, u.email, u.name, u.created_at, CASE WHEN u.disabled_at IS NUL
        u.is_owner, u.email_verified, u.disabled_at IS NOT NULL, count(*) OVER ()
 FROM app.users u
 LEFT JOIN used ON used.user_id = u.id
+WHERE $3::uuid IS NULL OR u.id = $3::uuid
 ORDER BY u.created_at DESC, u.id DESC
 LIMIT $2
-`, now, limit)
+`, now, limit, optUUID(only))
 	if err != nil {
 		return nil, 0, mapErr(err)
 	}
@@ -49,5 +55,8 @@ LIMIT $2
 		}
 		out = append(out, u)
 	}
-	return out, total, mapErr(rows.Err())
+	if err := rows.Err(); err != nil {
+		return nil, 0, mapErr(err)
+	}
+	return out, total, d.fillProgress(ctx, out, problemsSince)
 }

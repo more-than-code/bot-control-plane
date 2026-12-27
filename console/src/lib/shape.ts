@@ -42,6 +42,7 @@ import type {
 	Org,
 	OrgMember,
 	OrgRole,
+	Role,
 	Invite,
 	InviteLookup,
 	Member,
@@ -83,6 +84,7 @@ import {
 import { DIGEST_PATTERN, TAG_PATTERN } from './image-tags';
 import { stripAnsi } from './ansi';
 import { isOrgRole, isRole } from './roles';
+import { knownCode, knownKind, knownOutcome, STEPS, type ActivityDay, type Step, type UserProgress } from './user-activity';
 import { acceptedInviteUrl, acceptedMcpUrl, acceptedServerUrl, consentRedirect, isOauthRequestId, isUuid } from './validate';
 
 const CONTROL = /[\u0000-\u001F\u007F]/;
@@ -235,8 +237,34 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	return { user, projects, orgs, agentServerUrl, mcpUrl, problemEmails: parseProblemEmails(payload.problem_emails), language: text(payload.language, 10) || null, owner: payload.owner === true };
 }
 
+const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0);
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+/** How far an account got (api-v1 v1.113). Null from an API without it. */
+function parseProgress(value: unknown): UserProgress | null {
+	if (!isRecord(value) || !Array.isArray(value.reached)) return null;
+	const { reached, problem } = value;
+	const lastAt = isRecord(problem) ? timestamp(problem.last_at) : null;
+	const parsed = !isRecord(problem) || !lastAt ? null : { count: Math.max(count(problem.count), 1), lastAt };
+	return {
+		reached: STEPS.filter((step) => reached.includes(step)),
+		hosts: count(value.hosts),
+		deploysOk: count(value.deploys_ok),
+		lastActiveAt: timestamp(value.last_active_at),
+		problem:
+			!parsed || !isRecord(problem)
+				? null
+				: problem.kind === 'refused'
+					? { kind: 'refused', ...parsed, action: knownKind(problem.action), code: knownCode(problem.error_code) }
+					: { kind: 'deploy_failed', ...parsed, outcome: knownOutcome(problem.outcome) }
+	};
+}
+
+/** An account on the owner's pages, with how far it got. */
+export type ServerUser = ListedUser & { id: string; progress: UserProgress | null };
+
 /** One account on the Users page (api-v1 v1.98). */
-function parseListedUser(value: unknown): ListedUser | null {
+function parseListedUser(value: unknown): ServerUser | null {
 	if (!isRecord(value)) return null;
 	const id = text(value.id, 36);
 	const joinedAt = timestamp(value.joined_at);
@@ -251,16 +279,61 @@ function parseListedUser(value: unknown): ListedUser | null {
 		owner: value.owner === true,
 		you: value.you === true,
 		verified: value.verified !== false,
-		blocked: value.blocked === true
+		blocked: value.blocked === true,
+		progress: parseProgress(value.progress)
 	};
 }
 
-export type UserListing = { users: ListedUser[]; total: number };
+export type UserListing = { users: ServerUser[]; total: number };
 
 /** `GET /v1/users`: the newest accounts, and how many there are in all. */
 export function parseUserListing(payload: unknown): UserListing | null {
 	if (!isRecord(payload) || !Array.isArray(payload.users) || typeof payload.total !== 'number') return null;
-	return { users: payload.users.map(parseListedUser).filter((user): user is ListedUser => user != null), total: payload.total };
+	return { users: payload.users.map(parseListedUser).filter((user): user is ServerUser => user != null), total: payload.total };
+}
+
+const ACTIVITY_COUNTS = ['orgs', 'projects', 'hosts', 'hosts_online', 'services', 'deploys_ok', 'deploys_failed', 'agents'] as const;
+export type ActivityProject = { name: string; org: string; role: Role | null; hosts: number; services: number; madeAt: string; deleted: boolean };
+export type UserActivity = {
+	user: ServerUser & { progress: UserProgress };
+	stepDates: Partial<Record<Step, string>>;
+	agents: string[];
+	counts: Record<(typeof ACTIVITY_COUNTS)[number], number>;
+	projects: ActivityProject[];
+	days: ActivityDay[];
+};
+
+/** `GET /v1/users/{id}/activity` (api-v1 v1.113). */
+export function parseUserActivity(payload: unknown): UserActivity | null {
+	if (!isRecord(payload) || !isRecord(payload.counts) || !isRecord(payload.step_dates)) return null;
+	const { counts, step_dates: dates } = payload;
+	const user = parseListedUser(payload.user);
+	if (!user?.progress) return null;
+	const shown = (field: unknown, max: number) => (typeof field === 'string' ? displayText(field, max) : '');
+	return {
+		user: { ...user, progress: user.progress },
+		stepDates: Object.fromEntries(STEPS.flatMap((step) => timestamp(dates[step]) ? [[step, timestamp(dates[step])]] : [])),
+		agents: Array.isArray(payload.agents) ? payload.agents.map((name) => shown(name, 60)).filter(Boolean) : [],
+		counts: Object.fromEntries(ACTIVITY_COUNTS.map((key) => [key, count(counts[key])])) as UserActivity['counts'],
+		projects: records(payload.projects).map((row) => ({
+			name: shown(row.name, 200),
+			org: shown(row.org, 200),
+			role: isRole(row.role) ? row.role : null,
+			hosts: count(row.hosts),
+			services: count(row.services),
+			madeAt: timestamp(row.made_at) ?? '',
+			deleted: row.deleted === true
+		})),
+		days: records(payload.days).map((row) => ({
+			day: text(row.day, 10) ?? '',
+			events: records(row.events).map((event) => ({
+				kind: knownKind(event.kind),
+				count: count(event.count),
+				failed: count(event.failed),
+				via: Array.isArray(event.via) ? event.via.filter((via): via is string => typeof via === 'string') : []
+			}))
+		}))
+	};
 }
 
 export function parseMember(value: unknown): Member | null {
