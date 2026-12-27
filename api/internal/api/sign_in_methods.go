@@ -22,8 +22,9 @@ import (
 // signInMethodsPage is the console page of these routes.
 const signInMethodsPage = "/account/sign-in"
 
+// knownProvider also takes a second email (second_email.go).
 func knownProvider(provider string) bool {
-	return provider == "google" || provider == "github"
+	return provider == "google" || provider == "github" || provider == kit.EmailProvider
 }
 
 // identityRefusal is the code of a refusal the console has a sentence for,
@@ -45,7 +46,8 @@ func identityRefusal(err error) string {
 // failMethods answers a refusal about the caller's own sign-in methods.
 func (s *Server) failMethods(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, kit.ErrProofNeeded), errors.Is(err, kit.ErrWrongPassword), errors.Is(err, kit.ErrLastMethod):
+	case errors.Is(err, kit.ErrProofNeeded), errors.Is(err, kit.ErrWrongPassword), errors.Is(err, kit.ErrLastMethod),
+		errors.Is(err, kit.ErrHasPassword), errors.Is(err, kit.ErrEmailTaken), errors.Is(err, kit.ErrIdentityConflict), errors.Is(err, kit.ErrWrongAccount):
 		var refusal kit.Refusal
 		errors.As(err, &refusal)
 		writeCode(w, string(refusal), "")
@@ -65,18 +67,26 @@ func (s *Server) methodsCaller(w http.ResponseWriter, r *http.Request) (principa
 	return p, ok && requireConsole(w, p)
 }
 
-// methodProof reads the optional body {"password", "credential"} and checks
-// the prompt for purpose when the account has a passkey: its answer is then
-// the proof. Without a passkey a session is itself the proof for ten minutes
-// after the sign-in that opened it. It writes the refusal itself.
+// methodProofBody is what a request to change the ways in may prove itself by.
+type methodProofBody struct {
+	Password   string          `json:"password"`
+	Credential json.RawMessage `json:"credential"`
+}
+
+// methodProof reads the optional body and checks it, as checkMethodProof.
 func (s *Server) methodProof(w http.ResponseWriter, r *http.Request, p principal, purpose string) (kit.Proof, bool) {
-	var body struct {
-		Password   string          `json:"password"`
-		Credential json.RawMessage `json:"credential"`
-	}
+	var body methodProofBody
 	if !decodeOptionalJSON(w, r, &body) {
 		return kit.Proof{}, false
 	}
+	return s.checkMethodProof(w, r, p, purpose, body)
+}
+
+// checkMethodProof checks the prompt for purpose when the account has a
+// passkey: its answer is then the proof. Without a passkey a session is itself
+// the proof for ten minutes after the sign-in that opened it. It writes the
+// refusal itself.
+func (s *Server) checkMethodProof(w http.ResponseWriter, r *http.Request, p principal, purpose string, body methodProofBody) (kit.Proof, bool) {
 	keys, err := s.userPasskeys(r.Context(), p.User.ID)
 	if err != nil {
 		s.fail(w, err)

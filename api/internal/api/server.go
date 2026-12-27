@@ -255,6 +255,10 @@ func contractRoutes() []route {
 		{"GET /v1/me/sign-in-methods", false, (*Server).handleSignInMethods, delegatedDenyRead},
 		{"POST /v1/me/sign-in-methods/{provider}", false, (*Server).handleSignInMethodAdd, delegatedDeny},
 		{"DELETE /v1/me/sign-in-methods/{provider}", false, (*Server).handleSignInMethodRemove, delegatedDeny},
+		// api-v1 v1.112: a second email with a password, console only.
+		{"POST /v1/me/sign-in-methods/email", false, (*Server).handleSecondEmailAdd, delegatedDeny},
+		{"POST /v1/me/sign-in-methods/email/inspect", false, (*Server).handleSecondEmailInspect, delegatedDeny},
+		{"POST /v1/me/sign-in-methods/email/confirm", false, (*Server).handleSecondEmailConfirm, delegatedDeny},
 		{"GET /v1/me/grants", false, (*Server).handleGrantList, delegatedAllow},
 		{"DELETE /v1/me/grants/{id}", false, (*Server).handleGrantDelete, delegatedHandler},
 		{"POST /v1/auth/device/code", true, (*Server).handleDeviceCode, delegatedAllow},
