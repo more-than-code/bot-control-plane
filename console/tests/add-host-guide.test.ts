@@ -9,17 +9,6 @@ import type { Host } from '../src/lib/api-types.ts';
 import { PROJECT, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
-const RELEASES = 'https://github.com/more-than-code/bot-agent/releases/latest';
-const GUIDE = 'https://github.com/more-than-code/bot-agent/blob/main/docs/install.md';
-function detailsOpen(html: string): boolean {
-	const tag = html.match(/<details\b[^>]*>/)?.[0] ?? '';
-	return /\sopen(?:="[^"]*")?(?=[\s>])/.test(tag);
-}
-
-function anchors(html: string): string[] {
-	return [...html.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]);
-}
-
 const HOST: Host = {
 	id: '00000000-0000-4000-8000-000000000080',
 	org_id: PROJECT.org_id,
@@ -58,46 +47,24 @@ function renderHosts(hasHosts: boolean, hostsMessage: string | null = null, canA
 	return render(ProjectPage, { props: { data: data as never, form: null as never } }).body;
 }
 
-test('the add-a-host guide shows the slug and both links, and starts open with no hosts', () => {
-	const open = renderHosts(false);
-	assert.equal(detailsOpen(open), true);
-	const guide = open.match(/<details\b[\s\S]*?<\/details>/)?.[0] ?? '';
-	assert.equal(guide.match(/<li\b/g)?.length, 6);
-	assert.match(
-		open.replace(/<!--[\s\S]*?-->/g, ''),
-		/<\/summary>\s*<p>Run the commands below on the host you are adding \(for example over ssh -t\)\. Needs bot-agent v0\.2\.22 or later: download the latest release\.<\/p>\s*<p>The host joins your organization when you approve it, and you choose this project's access then\.[^<]*<\/p>/
-	);
-	assert.match(open, /sudo \.\/install\.sh check --runner --project lab --image (?:'|&#39;)&lt;pattern(?:>|&gt;)(?:'|&#39;) --enable/);
-	assert.match(open, /sudo \.\/install\.sh install --runner --project lab --image (?:'|&#39;)&lt;pattern(?:>|&gt;)(?:'|&#39;) --enable/);
-	assert.match(open.replace(/<!--[\s\S]*?-->/g, ''), /Enrol from the bundle folder \(the install output's <code>next:<\/code> line has its full path\)\. It prints an <code>approve:<\/code> link/);
-	assert.match(open, /sudo \.\/install\.sh enroll --server (?:'|&#39;)&lt;your server URL(?:>|&gt;)(?:'|&#39;) --runner --approve/);
-	assert.equal(open.includes('Copy instructions for your AI agent'), true);
-	assert.doesNotMatch(open, /join token|v0\.2\.7/i);
-	assert.equal(open.includes('sha256sum -c'), true);
-	assert.match(open, /The host appears in the list below as online\./);
-	for (const href of [RELEASES, GUIDE]) {
-		const tag = anchors(open).find((anchor) => anchor.includes(`href="${href}"`));
-		assert.ok(tag, href);
-		assert.match(tag, /rel="noopener noreferrer"/);
-		assert.match(tag, /target="_blank"/);
+test('Add a host is one button beside the page title, with or without hosts', () => {
+	for (const html of [renderHosts(false), renderHosts(true)]) {
+		assert.equal(html.split('Add a host').length - 1, 1);
+		assert.match(html, /<button[^>]*data-dialog-trigger[^>]*>[\s\S]*?Add a host[\s\S]*No hosts yet|Add a host[\s\S]*<table/);
+		assert.doesNotMatch(html, /install\.sh|<details/);
 	}
-	assert.match(open, /latest bot-agent release<span class="sr-only"> \(opens in a new tab\)<\/span>/);
-	assert.match(open, /Full guide, including troubleshooting<span class="sr-only"> \(opens in a new tab\)<\/span>/);
-
-	const closed = renderHosts(true);
-	assert.equal(detailsOpen(closed), false);
-	assert.equal(closed.includes('--project lab'), true);
 });
 
 const SECTION = { omitted: 0, truncated: false, projectId: PROJECT.id, orgId: PROJECT.org_id };
 
-test('an empty host list links an org admin to the Add a host card and tells everyone else to ask an org admin', () => {
+test('an empty host list says so once, and tells whoever may not add a host to ask an org admin', () => {
 	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=hosts`);
 	const admin = render(HostsSection, {
 		props: { ...SECTION, hosts: [], canAdmin: true, canOrgAdmin: true, message: null, hostsMessage: null }
 	}).body.replace(/<!--[\s\S]*?-->/g, '');
-	assert.match(admin, /No hosts yet\. <a\b[^>]*class="text-primary underline underline-offset-4"[^>]*href="#new-host"[^>]*>Add a host<\/a>/);
-	assert.equal(admin.includes('hover:underline'), false);
+	// The button beside the page title is the only way to add one: the list does not say it again.
+	assert.match(admin, /No hosts yet\./);
+	assert.doesNotMatch(admin, /Add a host/);
 	assert.equal(admin.includes('Ask an org admin'), false);
 
 	// A project admin who is not an org admin cannot add hosts any more (api-v1 v1.24).
@@ -107,7 +74,6 @@ test('an empty host list links an org admin to the Add a host card and tells eve
 	// The project admin's line is persistent above the table, not only in the empty state.
 	assert.match(projectAdmin, /<p class="text-muted-foreground mb-4 text-sm">Ask an org admin to add a host\.<\/p>/);
 	assert.match(projectAdmin, /No hosts yet\./);
-	assert.equal(projectAdmin.includes('href="#new-host"'), false);
 
 	const viewer = render(HostsSection, {
 		props: { ...SECTION, hosts: [], canAdmin: false, canOrgAdmin: false, message: null, hostsMessage: null }
@@ -117,14 +83,13 @@ test('an empty host list links an org admin to the Add a host card and tells eve
 	assert.equal(viewer.includes('tab=tokens'), false);
 });
 
-test('the Hosts tab shows the Add a host card to an org admin only, with no token button', () => {
+test('the Hosts tab offers Add a host to an org admin only, with no token button', () => {
 	const admin = renderHosts(false);
-	assert.match(admin, /id="new-host"/);
+	assert.match(admin, /Add a host/);
 	assert.doesNotMatch(admin, /create-join-token|Create join token|createToken|name="host_name_hint"/);
 
 	const viewer = renderHosts(false, null, false);
-	assert.equal(viewer.includes('id="new-host"'), false);
-	assert.equal(viewer.includes('Copy instructions for your AI agent'), false);
+	assert.equal(viewer.includes('Add a host'), false);
 	assert.match(viewer.replace(/<!--[\s\S]*?-->/g, ''), /No hosts yet\. Ask an org admin to add a host\./);
 
 	const server = readFileSync(new URL('../src/lib/project-page.ts', import.meta.url), 'utf8');
@@ -149,9 +114,8 @@ test('CommandBlock copies the command and wraps a long line', () => {
 	assert.match(source, /<CopyButton value=\{command\} \{label\} \/>/);
 });
 
-test('a failed host list keeps the guide closed and omits the empty-host prompt', () => {
+test('a failed host list says so, not that there are no hosts to add', () => {
 	const html = renderHosts(false, 'Could not load hosts.');
-	assert.equal(detailsOpen(html), false);
 	assert.match(html, /role="alert"/);
 	assert.match(html, /Could not load hosts\./);
 

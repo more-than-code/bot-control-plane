@@ -168,7 +168,7 @@ func TestGoogleSignInFirst(t *testing.T) {
 	ann := k.signUp("ann@example.com")
 	to, cookie := k.toGoogle("")
 	rec := k.do("GET", callbackPath+k.g.Approve(to, googletest.Person{Subject: "g-1", Email: "ann@example.com"}), "", cookie)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/signin?error=sign_in_first" || cookieFrom(rec, sessionCookie) != nil {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/signin?error=sign_in_first&provider=google" || cookieFrom(rec, sessionCookie) != nil {
 		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	// A Workspace account runs its mailbox, so it joins.

@@ -75,6 +75,7 @@ func TestRoleEnforcementHTTP(t *testing.T) {
 		{"outsider", func(route) int { return http.StatusNotFound }},
 	}
 	passCheck(t, w, tok["owner"])
+	passCheck(t, w, tok["admin"])
 	for _, rt := range routes {
 		for _, act := range actors {
 			sc := w.scene(owner, admin, viewer, spare, extra)

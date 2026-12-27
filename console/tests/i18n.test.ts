@@ -42,7 +42,7 @@ import StatusBadge from '../src/lib/components/StatusBadge.svelte';
 import Tabs from '../src/lib/components/Tabs.svelte';
 import ErrorPage from '../src/routes/+error.svelte';
 import RootLayout from '../src/routes/+layout.svelte';
-import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
+import AddHostFlow from '../src/lib/components/AddHostFlow.svelte';
 import { agentPrompt } from '../src/lib/add-host.ts';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
@@ -183,13 +183,13 @@ describe('add a host, approve it and the org\'s hosts, in both Chinese scripts',
 	const orgs = [{ id: 'o1', name: 'Lab', role: 'owner' }];
 	const enroll = (data: object) => text(render(EnrollPage, { props: { data: { ...SHELL, request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body);
 
-	test('the guide keeps commands and placeholders as they are, and translates the rest', async () => {
+	test('the guide keeps commands as they are, and translates the rest', async () => {
 		setPageUrl('http://console.example/orgs/o1?tab=hosts');
-		const command = "sudo ./install.sh check --runner --project '<project slug>' --image '<pattern>' --enable";
+		const command = "sudo ./install.sh install --runner --project lab --image 'docker.io/library/*' --enable";
 		const plain = (html: string) => text(html).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
-		for (const [lang, title, button] of [['zh-CN', '添加主机', '点击“批准主机”'], ['zh-TW', '新增主機', '按「核准主機」']] as const) {
+		for (const [lang, title, button] of [['zh-CN', '选择添加方式', '点击“批准主机”'], ['zh-TW', '選擇新增方式', '按「核准主機」']] as const) {
 			await i18n.setLocale(lang);
-			const guide = plain(render(AddHostGuide, { props: { slug: null, open: true } }).body);
+			const guide = [0, 1, 2, 3].map((at) => plain(render(AddHostFlow, { props: { projects: [{ name: 'Lab', slug: 'lab' }], hosts: [], done: () => {}, cancel: createRawSnippet(() => ({ render: () => '<i></i>' })), way: 'self', at } }).body)).join(' ');
 			assert.ok(guide.includes(title) && guide.includes(button) && guide.includes(command), lang);
 			// The button the guide names is the one on the approval page.
 			assert.ok(button.includes(t('enroll_approve')), lang);
@@ -409,7 +409,7 @@ describe('the project page\'s members, hosts and settings, in both Chinese scrip
 		assert.match(text(settings()), /重命名.*没有环境变量集。.*app\.conf 普通.*这次 GitHub 登录已过期或已被使用。请重新开始。.*— 已由 Ada 连接 GitHub 账户 octo ，/);
 		assert.match(text(settings()), /无法读取主机|没有向这个项目开放的共享网络/);
 		const hosts = () => render(HostsSection, { props: { hosts: [], omitted: 0, truncated: false, canAdmin: true, canOrgAdmin: true, projectId: 'p1', orgId: 'o1', message: null, hostsMessage: null } }).body;
-		assert.match(text(hosts()), /还没有主机。 ?添加主机/);
+		assert.match(text(hosts()), /还没有主机。/);
 		await i18n.setLocale('zh-TW');
 		assert.match(text(settings()), /重新命名.*沒有環境變數集。.*映像檔儲存庫/);
 	});
@@ -547,11 +547,11 @@ describe('the small pages, in both Chinese scripts', () => {
 	const AT = '2026-12-22T08:00:00Z';
 	const ID = '11111111-1111-4111-8111-111111111111';
 	const step = (over: Partial<SetupStep>): SetupStep => ({
-		id: over.step ?? 'host_access', step: 'host_access', project: null, state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], projects: [], edge: false, snippet: null,
-		can_run: true, reason: null, current_level: null, domain: null, name: null, rows: [], managed: true, adds: null, wide: [], ...over
+		id: over.step ?? 'host_access', step: 'host_access', project: null, host: null, state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], projects: [], edge: false, snippet: null,
+		can_run: true, reason: null, current_level: null, domain: null, name: null, rows: [], managed: true, adds: null, wide: [], edge_state: null, available: true, occupied: false, edge_starts: false, routes: null, ...over
 	});
 	const request = {
-		state: 'pending', org_id: ID, org_name: 'Acme', projects: [{ key: 'web', project_id: null, name: 'web', slug: 'web' }], host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' },
+		state: 'pending', org_id: ID, org_name: 'Acme', projects: [{ key: 'web', project_id: null, name: 'web', slug: 'web' }], host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' }, hosts: [],
 		reason: 'note', expires_at: AT, steps: [step({ step: 'create_project', level: null }), step({ wide: ['ghcr.io/acme/*'], can_run: false, reason: 'the host is offline' })]
 	};
 	const show = (page: unknown, data: object, form: unknown = null) => text(render(page as never, { props: { data: { ...SHELL, ...data }, form } as never }).body);
@@ -570,6 +570,15 @@ describe('the small pages, in both Chinese scripts', () => {
 		await i18n.setLocale('zh-TW');
 		assert.match(page(), /在組織「Acme」中建立專案「web」 .*低 · 新專案 .*核准後會做什麼 .*建立專案 .*拒絕/);
 		assert.match(wideWarning('ghcr.io/x'), /^ghcr\.io\/x 沒有指明擁有者/);
+
+		// The host's edge (api-v1 v1.111).
+		const routes = [{ hostname: 'www.acme.dev', path_prefix: '/', project_id: ID, project: 'Blog', entry: 'site' }];
+		const edge = { ...request, projects: [{ key: 'web', project_id: ID, name: 'web', slug: 'web' }], steps: [step({ step: 'host_edge', level: null, routes })] };
+		const edgePage = () => show(SetupPage, { view: 'form', request: edge, message: null });
+		assert.match(edgePage(), /開啟主機「pi3」上的邊緣 .*中 · 主機邊緣 .*這台主機的邊緣開關：開啟。.*啟動邊緣 .*直到有人關閉 .*這些位址會在主機「pi3」上線 .*專案「Blog」，項目「site」 .*開啟邊緣 .*拒絕/);
+		await i18n.setLocale('zh-CN');
+		assert.match(edgePage(), /开启主机“pi3”上的边缘 .*中 · 主机边缘 .*这台主机的边缘开关：开启。.*启动边缘 .*直到有人关闭 .*这些地址会在主机“pi3”上线 .*项目“Blog”，条目“site” .*开启边缘 .*拒绝/);
+		await i18n.setLocale('zh-TW');
 
 		// Several projects in one request (api-v1 v1.100).
 		const slugs = ['web', 'api'];

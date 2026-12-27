@@ -4,7 +4,7 @@
  * and states only: no value ever reaches the browser. Anything unexpected in it fails closed (null).
  */
 import { t, type TextKey } from '$lib/i18n';
-import { boundedText, isRequestId, UUID } from '$lib/request-shape';
+import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 
 /** The API takes at most 16 keys in one request. */
 const KEYS_MAX = 16;
@@ -80,9 +80,9 @@ export function parseCopyRequest(payload: unknown): CopyRequest | null {
 	const rec = record(payload);
 	if (!rec || !Array.isArray(rec.keys) || rec.keys.length < 1 || rec.keys.length > KEYS_MAX) return null;
 	const state = oneOf(STATES, rec.state);
-	const from = placeOf(rec.from, boundedText(rec, 'from_project_name', 200));
-	const to = placeOf(rec.to, boundedText(rec, 'to_project_name', 200));
-	const org_name = boundedText(rec, 'org_name', 200);
+	const from = placeOf(rec.from, nameField(rec, 'from_project_name'));
+	const to = placeOf(rec.to, nameField(rec, 'to_project_name'));
+	const org_name = nameField(rec, 'org_name');
 	const reason = boundedText(rec, 'reason', 200);
 	const expires_at = boundedText(rec, 'expires_at', 64);
 	const keys = rec.keys.map(keyOf).filter((key) => key != null);

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.65 — 2026-12-27
+- Something wrong, or an idea? Help and feedback in the account menu sends it to us without your name or email. You can see, add to or delete what you sent. Your agent can send one when you ask. MCP: `send_report`.
+- First steps now follow you into your first project, and each step ticks by itself. Add a host opens its own screen, one step at a time, and every command is ready to paste.
+- One setup link can cover several hosts, and can also turn on a host's edge, so a new project's web addresses go live with the same tap. MCP: `propose_setup` with `host_ids` and `edge_on`.
+- Every approval page shows at a glance what approving does, how serious it is and what it touches. A double click on a button that sends a form no longer sends it twice.
+- If you sign in with Google or GitHub, you can add a second email address with a password on Sign-in methods. "Forgot your password?" names how you sign in when you have no password. The bell also shows when your password was reset.
+- Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
+- For the person who runs the server: the Users page shows how far each user got, never secrets, files or logs. Reports and a captcha for busy sign-up days are off until you set them up: `api/README.md`, "Reports about Deploybot" and "Email sign-in".
+- Migrations 0065, 0068, 0069 and 0071: migrate, then the API, at a quiet time (0069 builds two indexes). Rolling back: the API first, then the 0068 and 0065 down files. Tell your users what the Users page shows: `api/README.md`. No bot-agent release is needed.
+
 ## v0.2.64 — 2026-12-27
 - New project on the Projects page works again. Until you have a project, that page shows the first steps and how to connect your AI agent.
 - A project can be marked Protected in its Settings: then nobody changes it, its hosts or who is in its organization without a passkey. An agent asks you to unlock it for 30 minutes. MCP: `request_unlock`. More: `api/README.md`, "Protected projects".

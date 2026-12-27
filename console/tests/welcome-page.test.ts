@@ -31,7 +31,7 @@ function projects(change: Partial<typeof EMPTY> = {}): string {
 describe('/projects for a person with no projects (docs/spec-new-user-page.md)', () => {
 	test('shows the first steps, the agent part and the tips instead of the empty table', () => {
 		const html = projects();
-		assert.match(html, /Welcome to Deploybot[\s\S]*Create a project[\s\S]*New project[\s\S]*Add a host[\s\S]*Deploy your app/);
+		assert.match(html, /Welcome to Deploybot[\s\S]*Create a project[\s\S]*New project[\s\S]*Connect a server[\s\S]*Deploy your app/);
 		assert.match(html, /Or ask your AI agent to do it/);
 		assert.ok(html.includes(`>${MCP}</code>`));
 		assert.ok(html.includes(`>claude mcp add --transport http deploybot ${MCP}</code>`));
@@ -58,7 +58,7 @@ describe('/projects for a person with no projects (docs/spec-new-user-page.md)',
 		for (const mcpUrl of [null, undefined]) {
 			const html = projects({ mcpUrl, problemEmails: { available: false, on: true } });
 			assert.match(html, /Welcome to Deploybot/);
-			assert.doesNotMatch(html, /AI agent|claude mcp add|account\/emails/);
+			assert.doesNotMatch(html, /Or ask your AI agent|claude mcp add|account\/emails/);
 		}
 	});
 

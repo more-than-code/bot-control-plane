@@ -19,9 +19,10 @@ func (m *Mem) CreateSetupRequest(_ context.Context, hash []byte, in store.SetupR
 		return store.ErrNotFound
 	}
 	pruneRequestsLocked(m.setupRequests, in.CreatedAt)
-	subject := in.SubjectSlugs()
+	subject, hosts := in.SubjectSlugs(), in.SubjectHosts()
 	open, replaced := openRequestsLocked(m.setupRequests, in.UserID, in.CreatedAt, func(r store.SetupRequest) bool {
-		return r.OrgID == in.OrgID && r.SubjectSlugs() == subject && sameHostID(r.HostID, in.HostID)
+		return r.OrgID == in.OrgID && r.SubjectSlugs() == subject && sameHostID(r.HostID, in.HostID) &&
+			slices.Equal(r.SubjectHosts(), hosts)
 	})
 	if open >= store.MaxOpenRequests {
 		return store.ErrTooManySetupRequests
@@ -40,6 +41,7 @@ func (m *Mem) CreateSetupRequest(_ context.Context, hash []byte, in store.SetupR
 	in.State = store.RequestPending
 	in.DoneAt = nil
 	in.Projects = slices.Clone(in.Projects)
+	in.Hosts = append([]store.SetupHost{}, in.Hosts...)
 	in.Steps = cloneSteps(in.Steps)
 	m.setupRequests[hashKey(hash)] = in
 	return nil
@@ -53,6 +55,7 @@ func (m *Mem) GetSetupRequest(_ context.Context, hash []byte) (store.SetupReques
 		return store.SetupRequest{}, store.ErrNotFound
 	}
 	r.Projects = slices.Clone(r.Projects)
+	r.Hosts = slices.Clone(r.Hosts)
 	r.Steps = cloneSteps(r.Steps)
 	return r, nil
 }
@@ -115,6 +118,10 @@ func cloneSteps(in []store.SetupStep) []store.SetupStep {
 	out := make([]store.SetupStep, len(in))
 	for i, s := range in {
 		s.Images = append([]string(nil), s.Images...)
+		if s.HostID != nil {
+			id := *s.HostID
+			s.HostID = &id
+		}
 		if s.DomainID != nil {
 			id := *s.DomainID
 			s.DomainID = &id

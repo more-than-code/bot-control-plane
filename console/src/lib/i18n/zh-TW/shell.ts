@@ -7,7 +7,7 @@ export default {
 	shell_connected_apps: '已連結的應用程式',
 	shell_open_requests: '待處理的請求',
 	shell_users: '使用者',
-	shell_users_about: '在這台伺服器上有帳號的所有人。只有你能看到此頁面。',
+	shell_users_about: '在這台伺服器上有帳號的所有人，以及各自的進度。只有你能看到此頁面。',
 	shell_whats_new: '更新內容',
 	shell_privacy: '隱私權',
 	shell_terms: '條款',
@@ -59,5 +59,11 @@ export default {
 	bell_method_added: '{method} 帳號 {name} 現在可以登入你的帳號',
 	bell_method_added_help: '如果不是你本人操作，請移除它；如果設有密碼，請重設密碼，並在所有裝置上登出。',
 	bell_method_removed: '{method} 帳號 {name} 已無法登入你的帳號',
-	bell_method_removed_help: '你的其他工作階段已登出。如果不是你本人操作，請重新新增它；如果設有密碼，請重設密碼，並在所有裝置上登出。'
+	bell_method_removed_help: '你的其他工作階段已登出。如果不是你本人操作，請重新新增它；如果設有密碼，請重設密碼，並在所有裝置上登出。',
+	bell_password_reset: '你的密碼已重設',
+	bell_password_reset_help: '你已在所有裝置上登出。如果不是你本人操作，請再次重設密碼，並檢查誰能查看你的信箱。',
+	bell_email_added: '已新增第二個電子郵件：{email}',
+	bell_email_added_help: '如果不是你本人操作，請移除它，用你的主要電子郵件重設密碼，並在所有裝置上登出。',
+	bell_email_removed: '已移除第二個電子郵件：{email}',
+	bell_email_removed_help: '你的其他工作階段已登出。你的密碼保留不變。如果不是你本人操作，請重設密碼。'
 } satisfies Partial<Record<keyof typeof en, string>>;

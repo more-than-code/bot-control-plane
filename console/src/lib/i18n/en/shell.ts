@@ -5,7 +5,7 @@ export default {
 	shell_connected_apps: 'Connected apps',
 	shell_open_requests: 'Open requests',
 	shell_users: 'Users',
-	shell_users_about: 'Everyone who has an account on this server. Only you see this page.',
+	shell_users_about: 'Everyone who has an account on this server, and how far each got. Only you see this page.',
 	shell_whats_new: "What's new",
 	shell_privacy: 'Privacy',
 	shell_terms: 'Terms',
@@ -57,5 +57,11 @@ export default {
 	bell_method_added: '{method} account {name} can now sign in to your account',
 	bell_method_added_help: 'If this was not you, remove it, reset your password if you have one, and sign out everywhere.',
 	bell_method_removed: '{method} account {name} can no longer sign in to your account',
-	bell_method_removed_help: 'Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere.'
+	bell_method_removed_help: 'Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere.',
+	bell_password_reset: 'Your password was reset',
+	bell_password_reset_help: 'You were signed out everywhere. If this was not you, reset it again and check who can read your email.',
+	bell_email_added: 'Second email added: {email}',
+	bell_email_added_help: 'If this was not you, remove it, reset your password with your main email, and sign out everywhere.',
+	bell_email_removed: 'Second email removed: {email}',
+	bell_email_removed_help: 'Your other sessions were signed out. Your password stays. If this was not you, reset it.'
 };

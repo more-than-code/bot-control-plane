@@ -33,6 +33,7 @@ export default {
 	member_invalid: 'That member is not valid.',
 	member_transfer: 'Transfer ownership',
 	member_transfer_first: 'Add another member before transferring ownership.',
+	member_transfer_passkey: 'Handing over ownership needs a passkey on this device (Face ID, fingerprint or screen lock).',
 	member_new_owner: 'New owner',
 	member_pick: 'Choose a member',
 	member_pick_error: 'Choose a member.',
@@ -64,7 +65,6 @@ export default {
 
 	phost_access: 'Access',
 	phost_none: 'No hosts yet.',
-	phost_none_add: 'No hosts yet. {link}',
 	phost_none_ask: 'No hosts yet. Ask an org admin to add a host.',
 	phost_ask: 'Ask an org admin to add a host.',
 	phost_conflict: 'This project still has services on {host}. Move them to the organization and leave?',

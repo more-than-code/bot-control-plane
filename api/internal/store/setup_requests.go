@@ -15,7 +15,9 @@ import (
 // proposes the steps that put a project on a host (create the project, host
 // access, a domain assignment, host policy), and the person who asked
 // approves them on one console page. Every step only adds. Since api-v1
-// v1.100 one request can cover several projects.
+// v1.100 one request can cover several projects, and since v1.105 several
+// hosts (docs/spec-setup-several-hosts.md). Since v1.111 a step can turn a
+// host's edge on (docs/spec-setup-edge-on.md).
 
 // SetupRequestTTL is how long a setup request can be approved (D2). The
 // other request types keep RequestTTL.
@@ -23,6 +25,13 @@ const SetupRequestTTL = 24 * time.Hour
 
 // MaxSetupProjects is the most projects one setup request covers.
 const MaxSetupProjects = 16
+
+// MaxSetupHosts is the most hosts one setup request covers, and
+// MaxSetupPairs the most projects times hosts when there are several hosts.
+const (
+	MaxSetupHosts = 16
+	MaxSetupPairs = 32
+)
 
 // RequestApproved is the done state of a setup request.
 const RequestApproved = "approved"
@@ -36,10 +45,11 @@ const (
 	StepHostAccess    = "host_access"
 	StepDomain        = "domain"
 	StepHostPolicy    = "host_policy"
+	StepHostEdge      = "host_edge"
 )
 
 // SetupStepOrder is the fixed run order of the steps.
-var SetupStepOrder = []string{StepCreateProject, StepHostAccess, StepDomain, StepHostPolicy}
+var SetupStepOrder = []string{StepCreateProject, StepHostAccess, StepDomain, StepHostPolicy, StepHostEdge}
 
 // Setup step states.
 const (
@@ -61,9 +71,12 @@ type SetupStep struct {
 	Step  string `json:"step"`
 	State string `json:"state"`
 	// ProjectNo is the project the step is for, counted from 1, in a request
-	// for several projects. It is 0 on a step for all of them (host_policy)
+	// for several projects. It is 0 on a step for all of them (host_policy, host_edge)
 	// and on every step of a request for one project.
 	ProjectNo int `json:"project_no,omitempty"`
+	// HostID is the host of a host_access, host_policy or host_edge step in a request
+	// for several hosts, and nil on every other step (see StepHost).
+	HostID *uuid.UUID `json:"host_id,omitempty"`
 	// Level is the host_access level.
 	Level string `json:"level,omitempty"`
 	// Project, Images and Edge are what host_policy adds: the project's
@@ -93,14 +106,24 @@ type SetupProject struct {
 	Slug string    `json:"slug"`
 }
 
+// SetupHost is one host of a setup request for several, with its name when
+// the request was made.
+type SetupHost struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
 // SetupRequest is one stored setup request. It holds at least one project,
-// and RequestMeta.ProjectID is not used. The slugs of Projects with OrgID
-// and HostID are the subject (one open request per user and subject).
+// and RequestMeta.ProjectID is not used. HostID is its host, or Hosts are its
+// hosts when there are several (HostID is then nil). The slugs of Projects
+// with OrgID and the hosts are the subject (one open request per user and
+// subject).
 type SetupRequest struct {
 	RequestMeta
 	OrgID    uuid.UUID
 	Projects []SetupProject
 	HostID   *uuid.UUID
+	Hosts    []SetupHost
 	Steps    []SetupStep
 }
 
@@ -120,12 +143,45 @@ func (r *SetupRequest) StepProject(st SetupStep) *SetupProject {
 }
 
 // StepID names a step within its request: the step's name, followed by the
-// project's key on a per-project step of a request for several.
+// project's key on a per-project step of a request for several projects, and
+// by "@" and the host's id on a host step of a request for several hosts.
 func (r *SetupRequest) StepID(st SetupStep) string {
+	id := st.Step
 	if p := r.StepProject(st); p != nil && len(r.Projects) > 1 {
-		return st.Step + ":" + p.StepKey()
+		id += ":" + p.StepKey()
 	}
-	return st.Step
+	if st.HostID != nil {
+		id += "@" + st.HostID.String()
+	}
+	return id
+}
+
+// StepHost is the host st changes, or nil for a step that changes none.
+func (r *SetupRequest) StepHost(st SetupStep) *uuid.UUID {
+	if st.Step != StepHostAccess && st.Step != StepHostPolicy && st.Step != StepHostEdge {
+		return nil
+	}
+	return cmp.Or(st.HostID, r.HostID)
+}
+
+// SubjectHosts is the host part of the subject for several hosts: every id,
+// sorted. It is empty for a request with one host or none.
+func (r *SetupRequest) SubjectHosts() []string {
+	ids := make([]string, len(r.Hosts))
+	for i, h := range r.Hosts {
+		ids[i] = h.ID.String()
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// HostNames is the names of several hosts, for lists that show the request.
+func (r *SetupRequest) HostNames() string {
+	names := make([]string, len(r.Hosts))
+	for i, h := range r.Hosts {
+		names[i] = h.Name
+	}
+	return strings.Join(names, ", ")
 }
 
 // SubjectSlugs is the project part of the subject: every proposed slug, sorted.
@@ -152,7 +208,7 @@ func (r *SetupRequest) ProjectNames() string {
 // project is deleted.
 type SetupRequestStore interface {
 	// CreateSetupRequest stores a pending request. A pending, unexpired
-	// request of in.UserID for the same org, project slugs and host expires
+	// request of in.UserID for the same org, project slugs and hosts expires
 	// at in.CreatedAt. in.UserID must have fewer than MaxOpenRequests other
 	// open setup requests (ErrTooManySetupRequests). Rows RequestKeep past
 	// their expiry are removed.

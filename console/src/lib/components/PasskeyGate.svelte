@@ -4,12 +4,13 @@
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t } from '$lib/i18n';
 	import type { CredentialJson } from '$lib/passkey';
+	import { sentences } from '$lib/approval-effects';
 	import { provideGate, type OneStep } from '$lib/passkey-gate';
 	import { PasskeyPrompt, PasskeyStep } from '$lib/passkey-step.svelte';
 
 	/** The one passkey dialog of the console, in the root layout (`$lib/passkey-gate`). */
 	type Question =
-		| { kind: 'check'; step: PasskeyStep; answer: (ok: boolean) => void }
+		| { kind: 'check'; cause: string | null; step: PasskeyStep; answer: (ok: boolean) => void }
 		| { kind: 'step'; ask: OneStep; step: PasskeyPrompt; answer: (credential: CredentialJson | null) => void };
 
 	let question = $state.raw<Question | null>(null);
@@ -30,10 +31,10 @@
 
 	onMount(() => {
 		const leave = provideGate({
-			check: () =>
+			check: (cause) =>
 				new Promise((answer) => {
 					const step = new PasskeyStep();
-					show({ kind: 'check', step, answer });
+					show({ kind: 'check', cause, step, answer });
 					// The API has just refused, so a check it still listed has run out.
 					void step.start().then(() => step.need === 'none' && step.again());
 				}),
@@ -77,7 +78,7 @@
 	<Confirm
 		bind:open
 		title={now.kind === 'step' ? now.ask.title : t('pkgate_title')}
-		message={now.kind === 'step' ? now.ask.message : t('pkgate_message')}
+		message={now.kind === 'step' ? now.ask.message : sentences([now.cause ?? '', t('pkgate_message')].filter(Boolean))}
 		confirmLabel={now.kind === 'step' ? now.ask.confirmLabel : t('passkey_confirm')}
 		cancelLabel={t('common_cancel')}
 		destructive={now.kind === 'step' && now.ask.destructive === true}

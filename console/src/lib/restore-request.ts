@@ -5,7 +5,7 @@
 import { oneOf, parseNotes, parseRun, parseSettings, record, DATABASE_NAME, type DatabaseRun, type DatabaseSettings, type Noted } from './database-shape';
 import type { DatabaseRequestState, DatabaseRequestView } from './database-request';
 import type { TextKey } from './i18n';
-import { boundedText, UUID } from './request-shape';
+import { boundedText, nameField, UUID } from './request-shape';
 
 /** A service the restore or move can stop, on every host that runs it. */
 export type RestoreService = { name: string; hosts: string[]; uses: boolean; suggested: boolean };
@@ -68,8 +68,8 @@ export function parseRestoreRequest(payload: unknown): RestoreRequest | null {
 	if (!rec || !restore || rec.kind !== 'restore' || rec.needs_passkey !== true) return null;
 	const state = oneOf(['pending', 'approved', 'declined', 'expired'], rec.state);
 	const project_id = boundedText(rec, 'project_id', 36);
-	const project_name = boundedText(rec, 'project_name', 200);
-	const org_name = boundedText(rec, 'org_name', 200);
+	const project_name = nameField(rec, 'project_name');
+	const org_name = nameField(rec, 'org_name');
 	const host_name = boundedText(rec, 'host_name', 200);
 	const name = boundedText(rec, 'name', 24);
 	const from_project = boundedText(rec, 'from_project', 200);

@@ -97,6 +97,45 @@ func TestTakenAddressTellsTheOwner(t *testing.T) {
 	}
 }
 
+// "Forgot your password?" for an account without one says so, and how its
+// owner signs in; one with a password gets the usual text (DD i97b).
+func TestResetMailSaysNoPasswordYet(t *testing.T) {
+	github := kit.Identity{Provider: "github", Subject: "7", Label: "octocat"}
+	for name, c := range map[string]struct {
+		password        bool
+		language, want  string
+		subject, button string
+	}{
+		"English":     {language: "en", subject: "Add a password to your Deploybot account", want: "has no password yet. You sign in to it with Google or GitHub.", button: "Choose a password"},
+		"Simplified":  {language: "zh-CN", subject: "为你的 Deploybot 账户添加密码", want: "还没有密码，登录方式是 Google 或 GitHub。", button: "设置密码"},
+		"Traditional": {language: "zh-TW", subject: "為你的 Deploybot 帳號新增密碼", want: "還沒有密碼，登入方式是 Google 或 GitHub。", button: "設定密碼"},
+		"password":    {password: true, language: "en", subject: "Reset your Deploybot password", want: "Open this link to choose a new password.", button: "Choose a new password"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 0)
+			if c.password {
+				f.signUp("ann@example.com")
+			}
+			u, err := f.svc.SignInWithIdentity(f.ctx, gmail("g-1", "ann@example.com"))
+			f.must(err)
+			f.must(f.svc.AddIdentity(f.ctx, u.ID, kit.AddData(u.ID.String()), github))
+			f.svc.Wait() // the notice about GitHub goes out first
+			f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip, c.language))
+			f.svc.Wait()
+			m, ok := f.mail.Last()
+			if !ok || m.Subject != c.subject || !strings.Contains(m.Text, c.want) || !strings.Contains(m.HTML, c.want) ||
+				!strings.Contains(m.HTML, ">"+c.button+"</a>") || !strings.Contains(m.Text, "\n"+origin+"/reset#dbl_") {
+				t.Fatalf("%q\n%s\n%s", m.Subject, m.Text, m.HTML)
+			}
+			all := m.Subject + m.Text + m.HTML
+			if strings.Contains(all, "{ways}") || strings.Contains(all, "octocat") ||
+				regexp.MustCompile(`\p{Han}`).MatchString(all) != (c.language != "en") {
+				t.Fatal(all)
+			}
+		})
+	}
+}
+
 // Three a day to one address, and none to an account that may not be mailed (4, 5).
 func TestTakenAddressMailsAreFew(t *testing.T) {
 	f := newFixture(t, 0)
@@ -140,7 +179,7 @@ func (f *fixture) addresses() map[string]string {
 // mail go on.
 func TestDayTotalsSayNothingAboutAnAddress(t *testing.T) {
 	shares := account.SharesOf(0)
-	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, Protection: 10, HostProblems: 30, ProtectionAlarms: 20}) {
+	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, Protection: 10, HostProblems: 30, ProtectionAlarms: 20, ChangeAlarms: 20}) {
 		t.Fatalf("shares %+v", shares)
 	}
 	for _, kind := range []string{"new", "taken", "disabled", "past its own limit"} {
@@ -260,7 +299,9 @@ func (c changer) ways() int {
 }
 
 // No method is added without room for its notice. A removal is never refused,
-// and it is audited, which the bell shows, also without a mail (16).
+// and it is audited, which the bell shows, also without a mail (16). A
+// person's first two removals of a day are mailed past every full limit
+// (docs/spec-second-sign-in-email.md D13).
 func TestNoticesCannotBeSilenced(t *testing.T) {
 	f := newFixture(t, 0)
 	one := f.changer(0)
@@ -271,23 +312,25 @@ func TestNoticesCannotBeSilenced(t *testing.T) {
 	if n := f.sent() - before; n != 3 {
 		t.Fatalf("%d notices, want 3", n)
 	}
-	one.remove()
-	if n := f.sent() - before; n != 3 {
-		t.Fatalf("%d notices past the person's day", n)
+	one.remove() // past the person's day, and the second alarm of it
+	if n := f.sent() - before; n != 4 {
+		t.Fatalf("%d notices, want 4", n)
 	}
 	wantLimited(t, one.add(), false)
 	if n := f.removals(); n != 2 || one.ways() != 0 {
 		t.Fatalf("%d removals audited, %d ways", n, one.ways())
 	}
 
-	// Others use up the server's ten: 3 above, then 6 and 1.
+	// Others use up the server's ten: 4 above, then 1, 3 and 2.
 	last := f.changer(4)
 	f.must(last.add())
 	for i := 1; i <= 2; i++ {
 		c := f.changer(i)
 		f.must(c.add())
 		c.remove()
-		f.must(c.add())
+		if i == 1 {
+			f.must(c.add())
+		}
 	}
 	victim := f.changer(3)
 	before = f.sent()
@@ -297,7 +340,7 @@ func TestNoticesCannotBeSilenced(t *testing.T) {
 	}
 	removed := f.removals()
 	last.remove()
-	if f.sent() != before || f.removals() != removed+1 {
+	if f.sent() != before+1 || f.removals() != removed+1 {
 		t.Fatalf("%d mails, %d removals audited", f.sent()-before, f.removals()-removed)
 	}
 	f.now = f.now.Add(24 * time.Hour)
@@ -370,7 +413,7 @@ func TestAddingWithoutMail(t *testing.T) {
 }
 
 func TestSharesGrowTogether(t *testing.T) {
-	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, Protection: 100, HostProblems: 300, ProtectionAlarms: 200}) {
+	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, Protection: 100, HostProblems: 300, ProtectionAlarms: 200, ChangeAlarms: 200}) {
 		t.Fatalf("shares %+v", s)
 	}
 }
@@ -379,9 +422,10 @@ func TestSharesGrowTogether(t *testing.T) {
 // here: give it a share in account.Shares first, then list it.
 func TestEveryEmailHasAShare(t *testing.T) {
 	want := []string{
-		"internal/account/account.go: s.mail.Sender.Send(ctx, *m)",                                             // what s.send built
+		"internal/account/account.go: s.mail.Sender.Send(ctx, m.Message)",                                      // what s.send built
 		"internal/account/account.go: s.send(ctx, true, ",                                                      // the kit's flows: SignUps, Resets
 		"internal/account/methods.go: s.send(ctx, false, ",                                                     // Changes
+		"internal/account/second_email.go: s.send(ctx, true, ",                                                 // Changes, one for up to three mails
 		"internal/api/problem_emails.go: s.Mail.Send(ctx, msg)",                                                // HostProblems
 		"internal/api/protection_notices.go: s.Mail.Send(ctx, msg.Message(s.ConsoleOrigin, language, r.email)", // Protection
 	}

@@ -24,11 +24,27 @@ const accountNoticeWindow = 7 * 24 * time.Hour
 
 // handleAuthMethods is GET /auth/methods: what the sign-in page offers.
 func (s *Server) handleAuthMethods(w http.ResponseWriter, _ *http.Request) {
-	writeOK(w, http.StatusOK, map[string]bool{
-		"google": s.Auth.ProviderOn("google"),
-		"github": s.Auth.ProviderOn("github"),
-		"email":  s.Auth.Accounts().EmailOn(),
-	})
+	out := authMethods{
+		Google: s.Auth.ProviderOn("google"),
+		GitHub: s.Auth.ProviderOn("github"),
+		Email:  s.Auth.Accounts().EmailOn(),
+	}
+	if key := s.Auth.Accounts().HumanSiteKey(); key != "" {
+		out.HumanCheck = &humanCheckInfo{SiteKey: key}
+	}
+	writeOK(w, http.StatusOK, out)
+}
+
+type authMethods struct {
+	Google bool `json:"google"`
+	GitHub bool `json:"github"`
+	Email  bool `json:"email"`
+	// HumanCheck is null while no busy day asks for a person (api-v1 v1.107).
+	HumanCheck *humanCheckInfo `json:"human_check"`
+}
+
+type humanCheckInfo struct {
+	SiteKey string `json:"site_key"`
 }
 
 // accountRequest is the common start of the email routes: the console write
@@ -63,6 +79,12 @@ func (s *Server) failAccount(w http.ResponseWriter, err error) {
 		writeCode(w, "email_unverified", "confirm your email first")
 	case errors.Is(err, kit.ErrInvalidToken):
 		writeCode(w, "invalid_token", "this link has expired or was already used")
+	case errors.Is(err, kit.ErrHumanCheckNeeded):
+		writeCode(w, "human_check_needed", "confirm that you are a person, then try again")
+	case errors.Is(err, kit.ErrHumanCheckFailed):
+		writeCode(w, "human_check_failed", "the check did not pass, try again")
+	case errors.Is(err, kit.ErrHumanCheckUnavailable):
+		writeCode(w, "human_check_unavailable", "could not check that you are a person")
 	default:
 		s.logErr(err)
 		writeCode(w, "error", "internal error")
@@ -76,6 +98,19 @@ func (s *Server) answerAccount(w http.ResponseWriter, err error) {
 		return
 	}
 	writeOK(w, http.StatusOK, map[string]any{})
+}
+
+// answerSignUp is answerAccount for the two requests that count as sign-ups.
+// When the whole server's sign-ups are used up it says so, and not that this
+// person tried too often.
+func (s *Server) answerSignUp(w http.ResponseWriter, err error) {
+	var limited *kit.RateLimited
+	if errors.As(err, &limited) && limited.Everyone {
+		setRetryAfter(w, limited.RetryAfter)
+		writeCode(w, "sign_ups_full", "too many sign-ups right now")
+		return
+	}
+	s.answerAccount(w, err)
 }
 
 func (s *Server) answerEmail(w http.ResponseWriter, email string, err error) {
@@ -124,6 +159,7 @@ func (s *Server) handleAccountRegister(w http.ResponseWriter, r *http.Request) {
 		Email string `json:"email"`
 		Name  string `json:"name"`
 		accountLanguage
+		accountHuman
 	}
 	svc, ok := s.accountRequest(w, r, &body)
 	if !ok {
@@ -133,7 +169,7 @@ func (s *Server) handleAccountRegister(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid name")
 		return
 	}
-	s.answerAccount(w, svc.Register(r.Context(), body.Email, body.Name, s.clientIP(r), body.Language))
+	s.answerSignUp(w, svc.Register(body.context(r), body.Email, body.Name, s.clientIP(r), body.Language))
 }
 
 // accountLanguage is the language of the page that asks for a mail (api-v1
@@ -142,9 +178,21 @@ type accountLanguage struct {
 	Language string `json:"language"`
 }
 
+// accountHuman is the token of a passed check that a person is there (api-v1
+// v1.107), which a busy day asks for.
+type accountHuman struct {
+	HumanToken string `json:"human_token"`
+}
+
+// context is the request's context with the token, for the kit.
+func (h accountHuman) context(r *http.Request) context.Context {
+	return kit.WithHumanToken(r.Context(), h.HumanToken)
+}
+
 type accountEmailBody struct {
 	Email string `json:"email"`
 	accountLanguage
+	accountHuman
 }
 
 type accountTokenBody struct {
@@ -189,7 +237,7 @@ func (s *Server) handleAccountResend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.answerAccount(w, svc.Resend(r.Context(), body.Email, s.clientIP(r), body.Language))
+	s.answerSignUp(w, svc.Resend(body.context(r), body.Email, s.clientIP(r), body.Language))
 }
 
 // handleAccountSignIn is POST /auth/signin/password.
@@ -218,7 +266,7 @@ func (s *Server) handleAccountForgot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.answerAccount(w, svc.Forgot(r.Context(), body.Email, s.clientIP(r), body.Language))
+	s.answerAccount(w, svc.Forgot(body.context(r), body.Email, s.clientIP(r), body.Language))
 }
 
 // handleAccountResetInspect is POST /auth/reset/inspect.
@@ -279,6 +327,9 @@ func (s *Server) accountNotices(ctx context.Context, userID uuid.UUID) ([]notifi
 			n.Provider, n.Label = d.Provider, d.Label
 			n.Title = d.named() + " can no longer sign in to your account"
 			n.Detail = "Your other sessions were signed out. If this was not you, add it again, reset your password if you have one, and sign out everywhere."
+			if d.Provider == kit.EmailProvider {
+				n.Detail = "Your other sessions were signed out. Your password stays. If this was not you, reset it."
+			}
 		default:
 			continue
 		}
@@ -309,7 +360,10 @@ func identityNotice(detail json.RawMessage) identityDetail {
 	return d
 }
 
-// named is "Google account ann@example.com".
+// named is "Google account ann@example.com" or "Second email ann@example.com".
 func (d identityDetail) named() string {
+	if d.Provider == kit.EmailProvider {
+		return strings.TrimSpace("Second email " + d.Label)
+	}
 	return strings.TrimSpace(account.ProviderName(d.Provider) + " account " + d.Label)
 }

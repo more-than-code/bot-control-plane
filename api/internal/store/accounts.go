@@ -23,7 +23,8 @@ type AccountStore interface {
 	// Accounts is the kit's account.Store over the same users, sessions and
 	// app.account_links. Beyond the kit's rules: a step that makes an account
 	// proven creates its personal org (D-8) when it is in none, and
-	// ResetPassword and UnlinkIdentity also delete the user's OAuth grants,
+	// ResetPassword, UnlinkIdentity and a ChangePassword that signs the others
+	// out also delete the user's OAuth grants,
 	// codes and requests and the device codes they approved that are not
 	// redeemed yet.
 	Accounts(h AccountHooks) account.Store

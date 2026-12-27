@@ -84,7 +84,7 @@ func TestUserList(t *testing.T) {
 		if isAlex {
 			email, name = alex.Email, "Alex"
 		}
-		if len(row) != 9 || row["email"] != email || row["name"] != name || row["owner"] != isAlex || row["you"] != isAlex ||
+		if len(row) != 10 || row["email"] != email || row["name"] != name || row["owner"] != isAlex || row["you"] != isAlex ||
 			row["verified"] != true || row["blocked"] != false || row["joined_at"] == nil || row["last_used_at"] == nil {
 			t.Fatalf("row %v", row)
 		}

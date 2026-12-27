@@ -305,7 +305,7 @@
 	</div>
 	<Sheet.Footer class="bg-popover flex-row flex-wrap items-center border-t">
 		<Button type="submit">{t('common_save')}</Button>
-		<Button type="submit" variant="outline" formaction={parseAction} formnovalidate bind:ref={previewButton}>{t('editor_preview')}</Button>
+		<Button type="submit" variant="outline" formaction={parseAction} formnovalidate data-overlap bind:ref={previewButton}>{t('editor_preview')}</Button>
 		{#if cancel}
 			{@render cancel()}
 		{/if}

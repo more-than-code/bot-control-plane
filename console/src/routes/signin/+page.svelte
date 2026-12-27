@@ -4,7 +4,7 @@
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { SignInCard } from '@more-than-code/product-kit-web/sign-in';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
-	import { providerLocation, resendVerification, signIn, withNext } from '$lib/account';
+	import { providerLocation, resendVerification, SIGN_IN_METHODS_PAGE, signIn, withNext } from '$lib/account';
 	import AccountFooter from '$lib/components/AccountFooter.svelte';
 	import { t } from '$lib/i18n';
 
@@ -19,10 +19,12 @@
 	<SignInCard
 		methods={data.methods}
 		refusal={data.refusal}
+		signInFirst={{ provider: data.refused, opensMethods: data.next === SIGN_IN_METHODS_PAGE }}
 		ongithub={async () => location.assign(await providerLocation('github', data.next))}
 		ongoogle={async () => location.assign(await providerLocation('google', data.next))}
 		onsubmit={async (values) => location.assign(await signIn(values, data.next))}
 		onresend={resendVerification}
+		humanCheck={data.methods.humanCheck}
 		signUpHref={withNext('/signup', data.next)}
 		forgotHref={withNext('/forgot', data.next)}
 	>

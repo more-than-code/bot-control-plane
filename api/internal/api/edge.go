@@ -32,6 +32,9 @@ import (
 // Texts of api-v1 v1.35 item 2.
 const (
 	msgEdgeUnavailable = "the host's runner.toml does not allow the edge; its root adds edge = true and restarts bot-agent"
+	// The switch can be on before the host has loaded the policy line that
+	// allows the edge (api-v1 v1.111, docs/spec-setup-edge-on.md D2).
+	msgEdgeWaitsPolicy = "waiting for the host to load its new policy"
 	msgEdgeOffline     = "the host is offline; the edge config is sent when it reconnects"
 	msgEdgeStopOffline = "the host is offline; the edge stops when it reconnects"
 	// The helper answers busy while an agent upgrade runs; the previous
@@ -237,6 +240,10 @@ func (s *Server) syncEdge(ctx context.Context, hostID uuid.UUID, force bool) (bu
 		return
 	case policyOff && !running:
 		next.Status, next.Detail = store.EdgeOff, msgEdgePolicyOff
+		// Turned on and never started: it waits for the policy to allow it.
+		if edge.Enabled && edge.Status == store.EdgePending {
+			next.Status, next.Detail = store.EdgePending, msgEdgeUnavailable
+		}
 		if edge.Status != next.Status || edge.Detail != next.Detail {
 			s.saveEdge(ctx, next)
 		}
@@ -392,14 +399,21 @@ type hostConfig struct {
 	live   map[string]bool
 }
 
-// buildHostConfig is the Caddy config for the host's live routes: routes of
-// entries with a live owned service on the host, under a verified or lapsed
-// domain assigned to the route's project, whose upstream port is one of
-// that entry's own listeners on the host (review A1).
-func (s *Server) buildHostConfig(ctx context.Context, host store.Host) (hostConfig, error) {
+// hostRoute is one route the host's edge may serve.
+type hostRoute struct {
+	edgeconfig.Route
+	ProjectID uuid.UUID
+	Entry     string
+}
+
+// hostRoutes is the host's live routes: routes of entries with a live owned
+// service on the host, under a verified or lapsed domain assigned to the
+// route's project, whose upstream port is one of that entry's own listeners
+// on the host (review A1).
+func (s *Server) hostRoutes(ctx context.Context, host store.Host) ([]hostRoute, error) {
 	entries, err := s.Store.HostEntries(ctx, host.ID)
 	if err != nil {
-		return hostConfig{}, err
+		return nil, err
 	}
 	byProject := map[uuid.UUID]map[string][]int{}
 	var projects []uuid.UUID
@@ -410,17 +424,28 @@ func (s *Server) buildHostConfig(ctx context.Context, host store.Host) (hostConf
 		}
 		byProject[e.ProjectID][e.Entry] = e.Ports
 	}
-	var routes []edgeconfig.Route
-	live := map[string]bool{}
+	var routes []hostRoute
 	for _, projectID := range projects {
 		got, err := s.liveRoutes(ctx, projectID, byProject[projectID])
 		if err != nil {
-			return hostConfig{}, err
-		}
-		for _, r := range got {
-			live[r.Hostname+r.PathPrefix] = true
+			return nil, err
 		}
 		routes = append(routes, got...)
+	}
+	return routes, nil
+}
+
+// buildHostConfig is the Caddy config for the host's live routes.
+func (s *Server) buildHostConfig(ctx context.Context, host store.Host) (hostConfig, error) {
+	served, err := s.hostRoutes(ctx, host)
+	if err != nil {
+		return hostConfig{}, err
+	}
+	var routes []edgeconfig.Route
+	live := map[string]bool{}
+	for _, r := range served {
+		live[r.Hostname+r.PathPrefix] = true
+		routes = append(routes, r.Route)
 	}
 	email, err := s.Store.OrgACMEEmail(ctx, host.OrgID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -435,7 +460,7 @@ func (s *Server) buildHostConfig(ctx context.Context, host store.Host) (hostConf
 
 // liveRoutes is the project's routes of the given entries that may serve;
 // entries maps each entry to its listeners on the host.
-func (s *Server) liveRoutes(ctx context.Context, projectID uuid.UUID, entries map[string][]int) ([]edgeconfig.Route, error) {
+func (s *Server) liveRoutes(ctx context.Context, projectID uuid.UUID, entries map[string][]int) ([]hostRoute, error) {
 	all, err := s.Store.ListProjectRoutes(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -461,7 +486,7 @@ func (s *Server) liveRoutes(ctx context.Context, projectID uuid.UUID, entries ma
 	for _, e := range specs {
 		byName[e.Name] = e
 	}
-	var out []edgeconfig.Route
+	var out []hostRoute
 	for _, r := range mine {
 		if _, ok := routeDomain(domains, r.Hostname, true); !ok {
 			continue
@@ -472,11 +497,11 @@ func (s *Server) liveRoutes(ctx context.Context, projectID uuid.UUID, entries ma
 			// does not listen on): never proxy to another listener.
 			continue
 		}
-		out = append(out, edgeconfig.Route{
+		out = append(out, hostRoute{ProjectID: projectID, Entry: r.Entry, Route: edgeconfig.Route{
 			Hostname: r.Hostname, PathPrefix: r.PathPrefix, Upstream: up,
 			CloudflareClientIP: r.ClientIPFrom != nil && *r.ClientIPFrom == clientIPCloudflare,
 			NoStorePaths:       r.NoStorePaths,
-		})
+		}})
 	}
 	return out, nil
 }
@@ -541,8 +566,28 @@ type edgeView struct {
 	Routes     int        `json:"routes"`
 }
 
-func (s *Server) edgeView(ctx context.Context, host store.Host) (edgeView, error) {
+// currentEdge is the host's edge as every read shows it: while a policy change
+// that allows the edge runs on the host, a switch that is on waits for it.
+func (s *Server) currentEdge(ctx context.Context, host store.Host) (store.HostEdge, error) {
 	edge, err := s.Store.GetHostEdge(ctx, host.ID)
+	if err == nil && edge.Enabled && s.edgeWaitsPolicy(host) {
+		edge.Status, edge.Detail = store.EdgePending, msgEdgeWaitsPolicy
+	}
+	return edge, err
+}
+
+// edgeWaitsPolicy reports whether a policy change that allows the edge is
+// running on a host that has not reported the line yet.
+func (s *Server) edgeWaitsPolicy(host store.Host) bool {
+	if host.Programs.EdgeAvailable() {
+		return false
+	}
+	run, ok := s.hostPolicies.get(host.ID)
+	return ok && run.State == policyRunning && run.Change.EdgeTo && s.now().Before(run.StartedAt.Add(hostPolicySettle))
+}
+
+func (s *Server) edgeView(ctx context.Context, host store.Host) (edgeView, error) {
+	edge, err := s.currentEdge(ctx, host)
 	if err != nil {
 		return edgeView{}, err
 	}
@@ -574,6 +619,13 @@ func (s *Server) handleEdgeGet(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, view)
 }
 
+// edgeLineAdded marks the context of an approved setup request whose own policy
+// step has just added edge = true on the host (api-v1 v1.111): the switch may
+// then go on ahead of the host's report. No request from outside can carry it,
+// and the sync still sends nothing until the host reports the line.
+type edgeLineAdded struct{}
+
+// handleEdgePut is PUT /v1/hosts/{id}/edge.
 func (s *Server) handleEdgePut(w http.ResponseWriter, r *http.Request) {
 	p, host, ok := s.fetchHost(w, r)
 	if !ok {
@@ -604,8 +656,8 @@ func (s *Server) handleEdgePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if *body.Enabled {
-		if !host.Programs.EdgeAvailable() {
-			writeCode(w, "bad_request", msgEdgeUnavailable)
+		if !host.Programs.EdgeAvailable() && r.Context().Value(edgeLineAdded{}) == nil {
+			writeCode(w, "bad_request", s.edgeRefusal(host))
 			return
 		}
 		occupant, err := s.edgeOccupant(r.Context(), host)
@@ -634,6 +686,15 @@ func (s *Server) handleEdgePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeOK(w, http.StatusOK, view)
+}
+
+// edgeRefusal says why the edge cannot be turned on yet on a host that has not
+// reported the policy line.
+func (s *Server) edgeRefusal(host store.Host) string {
+	if s.edgeWaitsPolicy(host) {
+		return msgEdgeWaitsPolicy
+	}
+	return msgEdgeUnavailable
 }
 
 // edgeOccupant names what holds 80 or 443 on the host, from discovery, or
@@ -672,7 +733,7 @@ func isEdgeService(svc store.Service) bool {
 
 // withEdge sets the host read's edge summary (api-v1 v1.35).
 func (s *Server) withEdge(ctx context.Context, h store.Host) (store.Host, error) {
-	edge, err := s.Store.GetHostEdge(ctx, h.ID)
+	edge, err := s.currentEdge(ctx, h)
 	if err != nil {
 		return h, err
 	}

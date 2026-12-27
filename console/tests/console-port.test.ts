@@ -387,10 +387,26 @@ describe('the static console (spec §9 PR 7b, §12 A9)', () => {
 		assert.match(config, /from '@sveltejs\/adapter-static'/);
 		assert.match(config, /adapter\(\{ fallback: '200\.html' \}\)/);
 		assert.match(config, /mode: 'hash'/);
+		// Cloudflare's captcha is the only code from elsewhere (api-v1 v1.107).
+		assert.match(config, /'script-src': \['self', 'https:\/\/challenges\.cloudflare\.com'\],\n\t*'frame-src': \['https:\/\/challenges\.cloudflare\.com'\]/);
 		const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 		assert.equal('@sveltejs/adapter-node' in { ...pkg.dependencies, ...pkg.devDependencies }, false);
 		const layout = readFileSync('src/routes/+layout.ts', 'utf8');
 		assert.match(layout, /export const ssr = false;/);
 		assert.match(layout, /export const prerender = false;/);
 	});
+});
+
+test('route files export only what SvelteKit allows, or `pnpm dev` shows no page (DD 11ap)', () => {
+	// The production build does not check this. A type is erased, so it may stay.
+	const allowed = new Set(['load', 'prerender', 'csr', 'ssr', 'trailingSlash', 'config', 'entries']);
+	const routes = new URL('../src/routes/', import.meta.url);
+	const files = readdirSync(routes, { recursive: true, encoding: 'utf8' }).filter((file) => /(^|\/)\+(page|layout)\.ts$/.test(file));
+	assert.ok(files.length > 0);
+	for (const file of files) {
+		const source = readFileSync(new URL(file, routes), 'utf8');
+		for (const [, name] of source.matchAll(/^export (?:async )?(?:const|let|function|class) (\w+)/gm)) {
+			assert.ok(allowed.has(name) || name.startsWith('_'), `${file} exports ${name}`);
+		}
+	}
 });

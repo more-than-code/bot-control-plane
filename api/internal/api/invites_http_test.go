@@ -19,6 +19,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
+	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
@@ -91,6 +92,12 @@ func (f *inviteFix) project(owner store.User, name, slug string) store.Project {
 		f.t.Fatal(err)
 	}
 	return p
+}
+
+// check gives tok's session a passkey check, which an admin invite needs (api-v1 v1.109).
+func (f *inviteFix) check(tok string) {
+	f.t.Helper()
+	addPasskey(f.t, &world{http: f.http, client: f.client}, tok, passkeytest.New("http://console.test"), "Phone")
 }
 
 func (f *inviteFix) do(token, method, path, body string) (int, []byte) {
@@ -176,6 +183,7 @@ func TestInviteCreateShowsTokenOnce(t *testing.T) {
 	f := newInviteFix(t)
 	owner := f.user("owner@example.com", "Owner")
 	tok := f.session(owner.ID, store.KindConsole)
+	f.check(tok)
 	p := f.project(owner, "Lab", "lab")
 	path := "/v1/projects/" + p.ID.String() + "/invites"
 
@@ -247,6 +255,7 @@ func TestInviteCreateValidation(t *testing.T) {
 	f := newInviteFix(t)
 	owner := f.user("owner@example.com", "Owner")
 	tok := f.session(owner.ID, store.KindConsole)
+	f.check(tok)
 	p := f.project(owner, "Lab", "lab")
 	path := "/v1/projects/" + p.ID.String() + "/invites"
 	cases := []struct {
@@ -300,6 +309,7 @@ func TestInviteAdminAuthz(t *testing.T) {
 	}
 	ownerTok := f.session(owner.ID, store.KindConsole)
 	adminTok := f.session(admin.ID, store.KindConsole)
+	f.check(adminTok)
 	viewerTok := f.session(viewer.ID, store.KindConsole)
 	outTok := f.session(outsider.ID, store.KindConsole)
 	path := "/v1/projects/" + p.ID.String() + "/invites"
@@ -348,6 +358,7 @@ func TestInviteRevokeOtherProject(t *testing.T) {
 	f := newInviteFix(t)
 	owner := f.user("owner@example.com", "Owner")
 	tok := f.session(owner.ID, store.KindConsole)
+	f.check(tok)
 	a := f.project(owner, "A", "a")
 	b := f.project(owner, "B", "b")
 	status, raw := f.do(tok, http.MethodPost, "/v1/projects/"+b.ID.String()+"/invites", `{"role":"viewer"}`)
@@ -450,6 +461,7 @@ func TestInviteUnusableNotFound(t *testing.T) {
 	}
 	short := decodeInvite(t, raw)
 	f.now = f.now.Add(3600*time.Second + time.Second)
+	f.check(ownerTok)
 
 	status, raw = f.do(ownerTok, http.MethodPost, base, `{"role":"viewer"}`)
 	if status != http.StatusCreated {
@@ -517,6 +529,7 @@ func TestInviteAcceptAddsMember(t *testing.T) {
 	owner := f.user("owner@example.com", "Owner")
 	guest := f.user("guest@example.com", "Guest")
 	ownerTok := f.session(owner.ID, store.KindConsole)
+	f.check(ownerTok)
 	guestTok := f.session(guest.ID, store.KindConsole)
 	p := f.project(owner, "Lab", "lab")
 	status, raw := f.do(ownerTok, http.MethodPost, "/v1/projects/"+p.ID.String()+"/invites", `{"role":"admin","max_uses":1}`)
@@ -752,6 +765,7 @@ func TestInviteAuditOmitsToken(t *testing.T) {
 	owner := f.user("owner@example.com", "Owner")
 	guest := f.user("guest@example.com", "Guest")
 	ownerTok := f.session(owner.ID, store.KindConsole)
+	f.check(ownerTok)
 	guestTok := f.session(guest.ID, store.KindConsole)
 	p := f.project(owner, "Lab", "lab")
 	status, raw := f.do(ownerTok, http.MethodPost, "/v1/projects/"+p.ID.String()+"/invites", `{"role":"viewer","max_uses":2,"expires_in_sec":3600}`)

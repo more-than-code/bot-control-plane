@@ -7,7 +7,7 @@ export default {
 	shell_connected_apps: '已连接的应用',
 	shell_open_requests: '待处理的请求',
 	shell_users: '用户',
-	shell_users_about: '在这台服务器上有账号的所有人。只有你能看到此页面。',
+	shell_users_about: '在这台服务器上有账号的所有人，以及各自的进度。只有你能看到此页面。',
 	shell_whats_new: '更新内容',
 	shell_privacy: '隐私',
 	shell_terms: '条款',
@@ -59,5 +59,11 @@ export default {
 	bell_method_added: '{method} 账户 {name} 现在可以登录你的账户',
 	bell_method_added_help: '如果不是你本人操作，请移除它；如果设有密码，请重置密码，并在所有设备上退出登录。',
 	bell_method_removed: '{method} 账户 {name} 已无法登录你的账户',
-	bell_method_removed_help: '你的其他会话已退出登录。如果不是你本人操作，请重新添加它；如果设有密码，请重置密码，并在所有设备上退出登录。'
+	bell_method_removed_help: '你的其他会话已退出登录。如果不是你本人操作，请重新添加它；如果设有密码，请重置密码，并在所有设备上退出登录。',
+	bell_password_reset: '你的密码已重置',
+	bell_password_reset_help: '你已在所有设备上退出登录。如果不是你本人操作，请再次重置密码，并检查谁能查看你的邮箱。',
+	bell_email_added: '已添加第二个邮箱：{email}',
+	bell_email_added_help: '如果不是你本人操作，请移除它，用你的主邮箱重置密码，并在所有设备上退出登录。',
+	bell_email_removed: '已移除第二个邮箱：{email}',
+	bell_email_removed_help: '你的其他会话已退出登录。你的密码保留不变。如果不是你本人操作，请重置密码。'
 } satisfies Partial<Record<keyof typeof en, string>>;

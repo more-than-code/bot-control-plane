@@ -227,7 +227,7 @@
 						<Label for="org-new-owner">{t('member_new_owner')}</Label>
 						<Select.Root type="single" bind:value={ownerId} required>
 							<Select.Trigger id="org-new-owner" class="w-full">
-								<Select.Value placeholder={t('member_pick')}>{ownerLabel}</Select.Value>
+								<Select.Value>{ownerLabel || t('member_pick')}</Select.Value>
 							</Select.Trigger>
 							<Select.Content>
 								{#each successors as member (member.user_id)}
@@ -242,13 +242,14 @@
 							action={actionUrlFrom(page.url, 'transfer')}
 							label={t('member_transfer')}
 							confirmLabel={t('member_transfer')}
-							icon={Ban}
+							icon={UserCog}
 							destructive={false}
 							message={t('omember_transfer_confirm', { name: ownerName })}
 							hidden={[{ name: 'user_id', value: ownerId }]}
 							disabled={ownerId === ''}
 							closeOnFailure
 							failureFocusId={ORG_ERROR_ID}
+							passkeyNeeds={t('member_transfer_passkey')}
 						/>
 					</div>
 				{/if}

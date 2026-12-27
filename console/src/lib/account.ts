@@ -13,6 +13,10 @@ import { isHttpsUrl } from './validate';
 type AccountMethods = ComponentProps<typeof SignInMethodsCard>['methods'];
 
 const SIGN_IN_METHODS_PATH = '/v1/me/sign-in-methods';
+/** The kit's name for the second address among the ways to sign in (api-v1 v1.112). */
+export const EMAIL_METHOD = 'email';
+/** The page that lists them, where a provider refused with `sign_in_first` can be added. */
+export const SIGN_IN_METHODS_PAGE = '/account/sign-in';
 
 /**
  * The calls of the signed-out account pages (`/signin`, `/signup`, `/verify`, `/forgot`, `/reset`), whose cards are
@@ -24,13 +28,21 @@ function post<T>(path: string, body: object): Promise<T> {
 }
 
 export type Provider = 'github' | 'google';
-export type Methods = Record<Provider | 'email', boolean>;
+/** `humanCheck` is the Turnstile widget the cards show when a busy day asks for a person (api-v1 v1.107). */
+export type Methods = Record<Provider | 'email', boolean> & { humanCheck?: { siteKey: string } };
 
 /** `GET /auth/methods`: what the server has on, or null when it does not answer. */
 export async function readMethods(fetchFn: typeof fetch): Promise<Methods | null> {
 	try {
 		const payload = await apiCall(fetchFn, '/auth/methods');
-		return isRecord(payload) ? { github: payload.github === true, google: payload.google === true, email: payload.email === true } : null;
+		if (!isRecord(payload)) return null;
+		const check = isRecord(payload.human_check) ? payload.human_check.site_key : undefined;
+		return {
+			github: payload.github === true,
+			google: payload.google === true,
+			email: payload.email === true,
+			...(typeof check === 'string' && check ? { humanCheck: { siteKey: check } } : {})
+		};
 	} catch {
 		return null;
 	}
@@ -41,32 +53,46 @@ export function refusalOf(url: URL): string | undefined {
 	return url.searchParams.get('error') ?? undefined;
 }
 
+/** What `/signin` and `/signup` open with. `refused` is the provider a `sign_in_first` refusal names. */
+type AccountPage = { next: string; methods: Methods | null; refusal?: string; refused?: string | null };
 type AccountLoad = { parent: () => Promise<{ user: unknown }>; url: URL; fetch: typeof fetch };
 
 /**
  * The load of `/signin`, `/signup` and `/forgot`. Already signed in: go where the sign-in would have led. A provider
  * refused with `sign_in_first` can be added once signed in the usual way, so that sign-in leads to Sign-in methods.
  */
-export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
+export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<AccountPage> {
 	const refusal = refusalOf(url);
-	const next = safeNext(url.searchParams.get('next'), refusal === 'sign_in_first' ? '/account/sign-in' : undefined);
+	const next = safeNext(url.searchParams.get('next'), refusal === 'sign_in_first' ? SIGN_IN_METHODS_PAGE : undefined);
 	if ((await parent()).user) redirect(303, next);
-	return { next, methods: await readMethods(fetch), refusal };
+	return { next, methods: await readMethods(fetch), refusal, refused: url.searchParams.get('provider') };
 }
 
 /** The load of `/signup`, which is for email accounts: with those off it goes to sign-in. */
-export async function loadSignUpPage(event: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
+export async function loadSignUpPage(event: AccountLoad): Promise<AccountPage> {
 	const data = await loadAccountPage(event);
 	if (data.methods && !data.methods.email) redirect(303, withNext('/signin', data.next));
 	return data;
 }
 
 /** The load of `/forgot`. Someone signed in may ask too: Sign-in methods links here to set or change the password. */
-export async function loadForgotPage({ url, fetch }: AccountLoad): Promise<{ next: string }> {
+export async function loadForgotPage({ url, fetch }: AccountLoad): Promise<{ next: string; humanCheck: Methods['humanCheck'] }> {
 	const next = safeNext(url.searchParams.get('next'));
 	const methods = await readMethods(fetch);
 	if (methods && !methods.email) redirect(303, withNext('/signin', next));
-	return { next };
+	return { next, humanCheck: methods?.humanCheck };
+}
+
+/** The load of `/help/sign-in`, whose text says that email and a password work: with email off it goes to Sign-in methods. */
+export async function loadSignInHelp({ fetch }: { fetch: typeof globalThis.fetch }): Promise<{ methods: Methods | null }> {
+	const methods = await readMethods(fetch);
+	if (methods && !methods.email) redirect(303, SIGN_IN_METHODS_PAGE);
+	return { methods };
+}
+
+/** The outside sign-ins the server has on, as the kit's cards take them. */
+export function offeredProviders(methods: Methods | null | undefined): Provider[] {
+	return (['google', 'github'] as const).filter((provider) => methods?.[provider]);
 }
 
 /** A link between the account pages that keeps where the person was going. */
@@ -94,6 +120,7 @@ export async function loadSignInMethods(fetchFn: typeof fetch): Promise<AccountM
 	return {
 		password: answer.password === true,
 		fresh: answer.fresh === true,
+		...(typeof answer.added_email === 'string' && answer.added_email ? { added_email: answer.added_email } : {}),
 		identities: identities.flatMap((item) =>
 			isRecord(item) && typeof item.provider === 'string' ? [{ provider: item.provider, label: typeof item.label === 'string' ? item.label : '' }] : []
 		)
@@ -116,6 +143,15 @@ export async function removeSignInMethod(provider: string, password: string, cre
 	await postAccount(methodPath(provider), proof(password, credential), (url, init) => send(url, { ...init, method: 'DELETE' }));
 }
 
+/** Asks for a link to a second address, to sign in with it and a password. The answer is the same for every address. */
+export async function addEmailMethod(email: string, credential?: CredentialJson): Promise<void> {
+	await post(methodPath(EMAIL_METHOD), { email, ...proof('', credential) });
+}
+
+/** The link's page, `/add-email`: whose link it is, and the password that finishes it. Every other session ends. */
+export const inspectEmailMethod = (token: string) => post<{ email: string }>(`${methodPath(EMAIL_METHOD)}/inspect`, { token });
+export const confirmEmailMethod = (values: { token: string; password: string }) => post(`${methodPath(EMAIL_METHOD)}/confirm`, values);
+
 /** On the Sign-in methods page a 401 other than a wrong password is an ended session. */
 export function sessionEnded(err: unknown): boolean {
 	return err instanceof AccountRefusal && err.status === 401 && err.code !== 'wrong_password';
@@ -137,10 +173,13 @@ export async function verify(values: { token: string; password: string }): Promi
 
 /** The three calls that send a mail say which language the page is in. */
 const inPageLanguage = <T extends object>(body: T) => ({ ...body, language: i18n.locale });
+/** And bring the token of a passed check, once a busy day asked for it. */
+const mailRequest = <T extends object>(body: T, humanToken?: string) => inPageLanguage({ ...body, ...(humanToken ? { human_token: humanToken } : {}) });
 
-export const register = (values: { name: string; email: string }) => post('/auth/register', inPageLanguage(values));
-export const resendVerification = (email: string) => post('/auth/verify/resend', inPageLanguage({ email }));
+export const register = ({ humanToken, ...values }: { name: string; email: string; humanToken?: string }) =>
+	post('/auth/register', mailRequest(values, humanToken));
+export const resendVerification = (email: string, humanToken?: string) => post('/auth/verify/resend', mailRequest({ email }, humanToken));
 export const inspectVerification = (token: string) => post<{ email: string }>('/auth/verify/inspect', { token });
-export const forgotPassword = (email: string) => post('/auth/forgot', inPageLanguage({ email }));
+export const forgotPassword = (email: string, humanToken?: string) => post('/auth/forgot', mailRequest({ email }, humanToken));
 export const inspectReset = (token: string) => post<{ email: string }>('/auth/reset/inspect', { token });
 export const resetPassword = (values: { token: string; password: string }) => post('/auth/reset', values);

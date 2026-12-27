@@ -135,7 +135,7 @@ describe('value request fill page', () => {
 		assert.match(html, /Lab/);
 		assert.match(html, /services/);
 		assert.match(html, /STRIPE_API_KEY/);
-		assert.match(html, /Note from the agent/);
+		assert.match(html, /What the agent says it is for/);
 		// The reason is escaped text: no link, no script.
 		assert.equal(html.includes('<a href="https://evil.test"'), false);
 		assert.equal(html.includes('<script>x'), false);
@@ -315,7 +315,7 @@ describe('value request fill page', () => {
 		const html = htmlOf(loaded, { message: 'this request has expired; ask the agent for a new one', closed: true });
 		assert.match(html, /this request has expired; ask the agent for a new one/);
 		assert.equal(html.includes('<form'), false);
-		assert.equal(html.includes('Note from the agent'), false);
+		assert.equal(html.includes('What the agent says it is for'), false);
 		assert.match(html, /id="fill-result"[^>]*tabindex="-1"/);
 	});
 

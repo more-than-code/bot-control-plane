@@ -2,7 +2,6 @@
 	import ShieldOff from '@lucide/svelte/icons/shield-off';
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
-	import type { Snippet } from 'svelte';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { page } from '$app/state';
@@ -33,8 +32,7 @@
 		projects,
 		message,
 		accessFailure = null,
-		renameFailure = null,
-		children
+		renameFailure = null
 	}: {
 		hosts: Host[];
 		omitted: number;
@@ -46,8 +44,6 @@
 		accessFailure?: AccessActionData | null;
 		/** The last failed rename: that host's Rename dialog opens again with the message. */
 		renameFailure?: { hostId: string; message: string | null } | null;
-		/** The Add a host card, above the list. */
-		children?: Snippet;
 	} = $props();
 
 	// Revoked hosts after live ones (api-v1 v1.38: a revoked host keeps its name, which a live one may share).
@@ -89,7 +85,6 @@
 		<Notice tone="error"><MessageText text={message} /></Notice>
 	</div>
 {/if}
-{@render children?.()}
 {#if omitted > 0}
 	<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: omitted })}</p>
 {/if}
@@ -97,14 +92,16 @@
 	<p class="text-muted-foreground mb-2 text-sm">{t('common_more_items')}</p>
 {/if}
 <h2 id={ORG_HOSTS_HEADING_ID} tabindex="-1" class="sr-only">{t('host_list')}</h2>
-<FilterBar
-	bind:query={() => table.values.q, (next) => (table.values.q = next)}
-	searchLabel={t('host_search')}
-	count={shown.length}
-	total={rows.length}
-	active={table.values.q !== ''}
-	onclear={() => table.reset(['q'])}
-/>
+{#if rows.length > 0}
+	<FilterBar
+		bind:query={() => table.values.q, (next) => (table.values.q = next)}
+		searchLabel={t('host_search')}
+		count={shown.length}
+		total={rows.length}
+		active={table.values.q !== ''}
+		onclear={() => table.reset(['q'])}
+	/>
+{/if}
 <DataTable
 	rows={shown}
 	{columns}
@@ -118,9 +115,7 @@
 	bind:page={() => table.page, (next) => (table.page = next)}
 >
 	{#snippet empty()}
-		{t('host_none_in_org')}{#if !message}
-			{' '}<a class="text-primary underline underline-offset-4" href="#new-host">{t('addhost_title')}</a>
-		{/if}
+		{t('host_none_in_org')}
 	{/snippet}
 	{#snippet cell(host, column)}
 		{#if column.key === 'name'}

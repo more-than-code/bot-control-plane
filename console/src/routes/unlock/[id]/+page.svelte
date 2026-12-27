@@ -2,13 +2,15 @@
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalStory } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { apiCall, ApiError, failureMessage, isSignedOut } from '$lib/api';
+	import { actImpact, requestStory, unlockEffects } from '$lib/approval-pages';
 	import { unlockWho } from '$lib/approval-who';
+	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
@@ -17,6 +19,7 @@
 	import { prepareAssertion } from '$lib/passkey';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 	import { signinLocation } from '$lib/safe-next';
+	import type { SetupStatus } from '$lib/setup-story';
 	import { unlockPath } from '$lib/unlock-page';
 	import { unlockTitle, type UnlockView } from '$lib/unlock-request';
 
@@ -26,6 +29,9 @@
 	const path = $derived(unlockPath(page.params.id ?? ''));
 	const open = $derived(data.view === 'form' && request != null);
 	const mayApprove = $derived(open && request?.can_approve === true);
+
+	const status = $derived<SetupStatus | null>(open ? 'pending' : data.view === 'approved' || data.view === 'declined' || data.view === 'expired' ? data.view : null);
+	const story = $derived(status && request ? requestStory(status, t('appr_story_unlock', { minutes: request.minutes }), t('appr_story_can_change'), request.reason) : null);
 
 	const OUTCOMES: Partial<Record<UnlockView, TextKey>> = {
 		ended: 'unlock_ended',
@@ -77,7 +83,7 @@
 
 <PageBody>
 	<PageHeader title={request ? unlockTitle(request) : t('unlock_title')} subtitle={t('unlock_about')} />
-	{#if open && request}<ApprovalWho who={unlockWho(data, request)} />{/if}
+	{#if open && request}<ApprovalGlance impact={actImpact('unlock')} who={unlockWho(data, request)} {story} />{/if}
 	<div id="unlock-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message || data.message}
 			<Notice tone="error"><MessageText text={message || (data.message ?? '')} /></Notice>
@@ -96,18 +102,14 @@
 		{/if}
 	</div>
 
+	{#if story && status && !open}<ApprovalStory class="mt-4" {story} {status} />{/if}
+
 	{#if request && open}
-		<section class="mt-4" aria-labelledby="unlock-code-label">
-			<h2 id="unlock-code-label" class="text-sm font-medium">{t('unlock_code')}</h2>
-			<p class="mt-1 font-mono text-2xl tracking-wider" translate="no">{request.code}</p>
-			<p class="text-muted-foreground mt-1 text-sm">{t('unlock_code_help')}</p>
-		</section>
-		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-			<!-- The app wrote its name and the reason: Svelte escapes them, and they are never links. -->
+		{#if mayApprove}<ApprovalEffects class="mt-6" title={t('appr_does')} effects={unlockEffects(request)} />{/if}
+		<dl class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+			<!-- The app chose its name: Svelte escapes it, and it is never a link. -->
 			<dt class="text-muted-foreground">{t('unlock_app')}</dt>
 			<dd class="break-words" translate="no">{request.client.name}</dd>
-			<dt class="text-muted-foreground">{t('unlock_reason')}</dt>
-			<dd class="break-words whitespace-pre-wrap" translate="no">{request.reason}</dd>
 			<dt class="text-muted-foreground">{t('unlock_connected')}</dt>
 			<dd><LocalTime iso={request.client.connected_at} /></dd>
 			<dt class="text-muted-foreground">{t('unlock_last_used')}</dt>
@@ -116,9 +118,14 @@
 			<dd><LocalTime iso={request.expires_at} /></dd>
 		</dl>
 		<p class="text-muted-foreground mt-2 text-sm">{t('unlock_own_words')}</p>
+		<ApprovalClaim class="mt-6" text={request.reason} />
+		<section class="mt-6" aria-labelledby="unlock-code-label">
+			<h2 id="unlock-code-label" class="text-sm font-medium">{t('unlock_code')}</h2>
+			<p class="mt-1 font-mono text-2xl tracking-wider" translate="no">{request.code}</p>
+			<p class="text-muted-foreground mt-1 text-sm">{t('unlock_code_help')}</p>
+		</section>
 		<div class="mt-6 grid gap-4">
 			{#if mayApprove}
-				<p class="text-muted-foreground text-sm">{t('unlock_safety')}</p>
 				<PasskeyNote step={prompt} busy={sending} asks={t('bstore_asks_passkey')} needs={t('unlock_needs')} />
 			{/if}
 			<div class="flex flex-wrap gap-2">

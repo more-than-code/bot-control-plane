@@ -169,13 +169,12 @@ func (s *Server) serviceChangeAllowed(w http.ResponseWriter, r *http.Request, p 
 }
 
 // setupChangeAllowed is the guard for approving a setup request: the project
-// each ticked step names, the host it changes and the projects a domain is
+// each ticked step names, the hosts they change and the projects a domain is
 // assigned to already. It runs before the first step, so a refusal changes
 // nothing; each step's own route checks again. It writes the refusal.
 func (s *Server) setupChangeAllowed(w http.ResponseWriter, r *http.Request, p principal, req store.SetupRequest, ticked map[string]bool) bool {
 	ctx := r.Context()
-	var projects []uuid.UUID
-	onHost := false
+	var projects, hosts []uuid.UUID
 	err := error(nil)
 	for _, st := range req.Steps {
 		if !ticked[req.StepID(st)] || (st.State != store.StepProposed && st.State != store.StepFailed) {
@@ -185,8 +184,10 @@ func (s *Server) setupChangeAllowed(w http.ResponseWriter, r *http.Request, p pr
 			projects = append(projects, proj.ID)
 		}
 		switch st.Step {
-		case store.StepHostAccess, store.StepHostPolicy:
-			onHost = true
+		case store.StepHostAccess, store.StepHostPolicy, store.StepHostEdge:
+			if host := req.StepHost(st); host != nil && !slices.Contains(hosts, *host) {
+				hosts = append(hosts, *host)
+			}
 		case store.StepDomain:
 			d, derr := s.Store.GetOrgDomain(ctx, req.OrgID, *st.DomainID)
 			if derr != nil && !errors.Is(derr, store.ErrNotFound) {
@@ -198,11 +199,17 @@ func (s *Server) setupChangeAllowed(w http.ResponseWriter, r *http.Request, p pr
 	if err == nil {
 		err = s.guardProjects(ctx, p, &req.OrgID, projects...)
 	}
-	if err == nil && onHost && req.HostID != nil {
-		err = s.guardHost(ctx, p, *req.HostID)
+	denied := req.HostID
+	for _, host := range hosts {
+		if err != nil {
+			break
+		}
+		if err = s.guardHost(ctx, p, host); err != nil {
+			denied = idPtr(host)
+		}
 	}
 	if err != nil {
-		s.denyRow(w, r, p, idPtr(req.OrgID), nil, req.HostID, nil, audit.ActionSetupRequestApprove, nil, err)
+		s.denyRow(w, r, p, idPtr(req.OrgID), nil, denied, nil, audit.ActionSetupRequestApprove, nil, err)
 		return false
 	}
 	return true

@@ -44,6 +44,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `BOT_API_GITHUB_SIGNIN_CLIENT_ID`, `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE` | optional; the OAuth App of GitHub sign-in (api-v1 v1.97), not Connect GitHub's. The file has the same checks. Without both, or without `BOT_API_CONSOLE_ORIGIN` (the callback is `<origin>/auth/github/signin/callback`), GitHub sign-in is off |
 | `BOT_API_GITHUB_REFRESH` | optional; empty or `on` refreshes expiring Connect GitHub tokens (api-v1 v1.43), `off` refreshes none (stored material is kept). Any other value refuses startup with `BOT_API_GITHUB_REFRESH must be empty, on or off`. |
 | `BOT_API_CONSOLE_EMBED` | optional; empty or `off`, or `on`: the API serves the embedded console on the `BOT_API_CONSOLE_ORIGIN` host, with `bot_session` cookie sessions and the CSRF rule on `/v1` there (api-v1 v1.65, "Console served by the API" below). `on` needs a plain http(s) origin. |
+| `BOT_FEEDBACK_URL`, `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | optional; where reports about Deploybot go, and what seals that connection's token (api-v1 v1.115; `../README.md`, "Reports about Deploybot"). The address without a key, or without `BOT_API_CONSOLE_EMBED=on`, refuses startup |
 | `BOT_API_REGISTRY_ALLOW_PRIVATE` | dev only; `1` lifts the address and port checks on registry tag and digest lookups so a LAN registry can be used. HTTPS, the redirect limit, and the same-host rules still apply. Never set on us1. Startup logs a warning when it is on |
 
 TLS terminates at the reverse proxy in production; dev listens on the tailnet.
@@ -435,6 +436,7 @@ Spec `../../docs/spec-secret-reveal.md` rev 3 (approved by Joe 2026-12-17; DD 2j
 - **Fallback mode:** Google does not report `auth_time` for our client, so the first passkey needs only a console session, a further one or a removal needs its own prompt (v1.103; the check was enough before), and someone with no passkey left asks to remove them all: `app.passkey_removals` holds the request for 24 hours, or 7 days for a person who can change a protected project (v1.103), applied lazily on the passkey reads and by the minute sweep (`SweepPasskeys`), with a pinned bell item in every session and Cancel needing no check.
 - **Audit and bell:** `passkey.*` rows carry no project or org (index `audit_log_passkey_actor_idx`), so only the person sees them, in the Passkeys section and for 7 days in the bell.
 - **Deletes (api-v1 v1.96, spec `../../docs/spec-delete-passkey.md`, DD 7r1l).** `DELETE /v1/projects/{id}` and `DELETE /v1/orgs/{id}` call `passkeyChecked` after the role check, because they end the database backups that removing one database guards. A test that deletes one gives its session a check with `passCheck`.
+- **Owners and admins (api-v1 v1.109, spec `../../docs/spec-ownership-passkey.md`, DD 58iv).** Both `transfer-ownership` routes, and the member add, role change and invite routes when the role is `admin`, call `passkeyChecked` last before the store: after the role check, the guard of protected projects and a readable body. Otherwise a stolen session could make its own account an owner or admin, whose own passkey then passes every other check. A new route that can give either role needs the same call.
 
 ## Email sign-in (api-v1 v1.84)
 
@@ -446,6 +448,7 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 - **Routes.** `internal/api/account_http.go`, on the console host only, under the console write check. The answer never says whether an address has an account; the lookup and the mail for forgot and resend run after it (`Service.later`).
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
 - **The day's emails** (spec `../../docs/spec-signup-taken-address.md`, DD 8kdx). `account.SharesOf` splits `BOT_API_MAIL_DAILY_CAP` by kind. Sign-ups, resets and added methods are the kit's totals (`account.Limits`), counted before the lookup. Notices of a removal or a join at sign-in take from the same counters as added methods (`noticeShare`), because the kit counts those per person only. Host problems and protected projects have rules of their own in `problem_emails.go` and `protection_notices.go`. A new kind of email needs a share: `TestEveryEmailHasAShare` fails without one. The hour's cap does not hold back a notice about a sign-in method.
+- **The captcha for busy days** (api-v1 v1.107). The kit's `Config.HumanCheck` with its `humancheck.NewTurnstile`, from `account.Mail.HumanCheck`; nil without the two keys. `limits` puts the threshold at half of a share, so it follows `BOT_API_MAIL_DAILY_CAP` and stays under the total, which the kit requires. The token travels in the context (`accountHuman.context`).
 - **Taken addresses.** `Register` is the kit's `RegisterLater`: the lookup, the account and the mail all come after the answer. With `TellOwner` a taken address gets `MailAlreadyRegistered`, unless the account is disabled or its Google address moved.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
 
@@ -458,6 +461,8 @@ Spec `../../docs/spec-github-sign-in.md` (approved by Joe 2026-12-26; DD vcmt). 
 - **Adding.** `AddIdentity` stores the identity with an empty `email` and the address or login in `label`: it says nothing about the account's own mailbox, so it neither stops the account's mail nor joins by address later.
 - **Removing.** `UnlinkIdentity` counts the ways in and deletes under the user's row lock, and ends the same things a reset does (`endSignIns`) except the session that asked. A deadlock is tried again.
 - **Telling the owner.** The audit rows `account.identity_linked` (detail `provider`, `label`, `how`, `notice`) and `account.identity_removed` are the bell items `sign_in_method_added` and `sign_in_method_removed`, which carry `provider` and `label` so the console can word them in the reader's language; the mail names the provider and never the label. A join to an account nobody had confirmed has no one to tell (`notice` false).
+- **A second email** (api-v1 v1.112, spec `../../docs/spec-second-sign-in-email.md`; `internal/account/second_email.go`, `internal/api/second_email.go`). It is one more identity: provider `email`, the address in `provider_subject` and `label`, an empty `email`. The rules and the link are the kit's `AddEmailSignIn`. `holder` finds the account of an address in the kit's order, so a mail to a second email reaches it; `mailable` then skips the Google rule, which is about the own address. A mail about a second email never names it, and the one to an address that has an account is in its owner's language. The confirm asks for no passkey: the link reached only the new mailbox, works only in the account that asked, and the request was proven (D5). `ChangePassword` that signs others out ends the same things a reset does.
+- **Notices past a full share** (D13). `noticeShare` counts a removed method and a reset through the second email like any change, and lets a person's first 2 of a day out past it, up to `Shares.ChangeAlarms` for the whole server.
 - **Tests.** `internal/auth/googletest` is a fake Google (discovery, keys, PKCE, signed ID tokens); the fake GitHub is the kit's `githubtest`.
 
 ## Emails about host problems (api-v1 v1.95)
@@ -479,6 +484,15 @@ Spec `../../docs/spec-users-page.md`; migration 0059. Code: `internal/api/users.
 - **Reads.** `Server.serverOwner` is the kit's `Lookup`, read from the database on every call. `GET /v1/users` checks it first and answers anyone else as an unknown address; agent sessions are refused. `GET /v1/me` has `owner: true` for the owner only. The log says how many rows were listed, never whose.
 - **The owner's account cannot be lost.** The sweep of unconfirmed sign-ups skips it, and another person's email change cannot delete it. A route that blocks or deletes an account must call `s.serverOwner().CheckNotOwner` first (409 `account_owns_product`).
 - **Last used** is the newest `last_seen_at` of the account's valid sessions of every kind, null when there is none.
+
+## How far each user got (api-v1 v1.113)
+
+Spec `../../docs/spec-user-activity.md`; migration 0069 (two indexes). Code: `internal/api/user_activity.go` and `user_activity_kinds.go`, `user_activity.go` in both stores.
+
+- **Read, not recorded.** The steps come from the audit log and from the tables that keep the fact. The audit log is read as well because enrolment requests, agent grants and deploys lose rows over time.
+- **Closed sets.** The answer holds numbers, times, words of a closed set, and three kinds of name: organization, project and AI agent. An audit action is never sent by its own name: `activityKinds` places each one, `TestActivityKinds` fails on a new action without a place, and an unknown one counts as `other`. An error code outside the set is `error`. A new kind also needs its sentences in the console (`console/src/lib/user-activity.ts`).
+- **On record first.** Opening the page about a user writes `users.activity_read` before anything is answered. If that fails, so does the read.
+- **An AI agent's name** is what the client called itself at the public registration, so it is cut and loses characters that do not print. The console says where it comes from.
 
 ## The Server settings page (api-v1 v1.102)
 

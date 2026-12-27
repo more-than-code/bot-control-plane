@@ -220,6 +220,15 @@ const (
 	msgOrgDeleteStepUp     = "confirm with your passkey to delete an organization"
 )
 
+// Refusals of a handover, or of giving the admin role, without a passkey
+// check (api-v1 v1.109). Without them a stolen session gives the role to an
+// account of its own, which then passes the other checks with its own passkey.
+const (
+	msgProjectTransferStepUp = "confirm with your passkey to hand over a project"
+	msgOrgTransferStepUp     = "confirm with your passkey to hand over an organization"
+	msgAdminRoleStepUp       = "confirm with your passkey to make someone an admin"
+)
+
 func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
@@ -325,6 +334,9 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid role")
 		return
 	}
+	if body.Role == authz.RoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionMemberAdd}, msgAdminRoleStepUp) {
+		return
+	}
 	user, err := s.Store.UserByEmail(r.Context(), email)
 	if err != nil {
 		s.fail(w, err)
@@ -371,6 +383,9 @@ func (s *Server) handleMemberPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Role != authz.RoleAdmin && body.Role != authz.RoleViewer {
 		writeCode(w, "bad_request", "invalid role")
+		return
+	}
+	if body.Role == authz.RoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionMemberUpdate}, msgAdminRoleStepUp) {
 		return
 	}
 	member, err := s.Store.UpdateMemberRole(r.Context(), id, userID, body.Role)
@@ -447,6 +462,9 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	userID, err := uuid.Parse(body.UserID)
 	if err != nil {
 		writeCode(w, "bad_request", "invalid id")
+		return
+	}
+	if !s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionProjectTransfer}, msgProjectTransferStepUp) {
 		return
 	}
 	if err := s.Store.TransferOwnership(r.Context(), id, userID); err != nil {

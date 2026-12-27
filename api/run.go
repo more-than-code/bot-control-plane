@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/mail"
 )
 
@@ -200,6 +202,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
 		Settings:           settings,
 	}
+	if srv.Feedback, err = feedbackSender(cfg, pool, log, now); err != nil {
+		return err
+	}
+	if srv.Feedback != nil {
+		log.Info("reports ready")
+	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
 	}
@@ -348,7 +356,46 @@ func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap}, nil
+	check, err := humanCheck(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap, HumanCheck: check}, nil
+}
+
+// humanCheck is the check for a person on a busy day (api-v1 v1.107), or nil
+// without the Turnstile keys. A token counts only for the console's host.
+func humanCheck(cfg config.Config) (*account.HumanCheck, error) {
+	if !cfg.HumanCheckConfigured() {
+		return nil, nil
+	}
+	key, err := config.LoadTurnstileSecretKey(cfg.TurnstileSecretKey, cfg.TurnstileSecretKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	console, err := url.Parse(cfg.ConsoleOrigin)
+	if err != nil {
+		return nil, errors.New("BOT_API_CONSOLE_ORIGIN is not an address")
+	}
+	checker, err := humancheck.NewTurnstile(key, console.Hostname())
+	if err != nil {
+		return nil, err
+	}
+	return &account.HumanCheck{SiteKey: cfg.TurnstileSiteKey, Checker: checker}, nil
+}
+
+// feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil
+// without BOT_FEEDBACK_URL.
+func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
+	if cfg.FeedbackURL == "" {
+		return nil, nil
+	}
+	key, err := config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Log: log, Now: now},
+		pool.FeedbackReports(), pool.FeedbackConnection())
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {

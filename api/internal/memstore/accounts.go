@@ -313,7 +313,7 @@ func (a accountStore) ResetPassword(ctx context.Context, userID, email, password
 
 // endSignInsLocked deletes everything the user's sign-ins opened, MCP and CLI
 // included, but the session keep.
-func (m *Mem) endSignInsLocked(userID uuid.UUID, keep string) {
+func (m *Mem) endSignInsLocked(userID uuid.UUID, keep string) int {
 	for id, g := range m.oauthGrants {
 		if g.UserID == userID {
 			delete(m.oauthGrants, id)
@@ -337,7 +337,7 @@ func (m *Mem) endSignInsLocked(userID uuid.UUID, keep string) {
 			delete(m.devices, id)
 		}
 	}
-	m.deleteSessionsLocked(userID, keep)
+	return m.deleteSessionsLocked(userID, keep)
 }
 
 func (a accountStore) ChangePassword(_ context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (int, error) {
@@ -357,7 +357,7 @@ func (a accountStore) ChangePassword(_ context.Context, userID, passwordHash, ke
 	if !signOutOthers {
 		return 0, nil
 	}
-	return a.m.deleteSessionsLocked(id, keepSessionID), nil
+	return a.m.endSignInsLocked(id, keepSessionID), nil
 }
 
 func (a accountStore) LinkIdentity(ctx context.Context, j account.Join) (account.IdentityLink, error) {

@@ -59,7 +59,8 @@ export function shownApply(policy: HostPolicy | null, formApply: PolicyApply | n
 }
 
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const NAME_COMP_RE = /^[a-z0-9]+(?:(?:(?:[._]|__|[-]*)[a-z0-9]+)+)?$/;
+// `-+`, not the reference grammar's `[-]*`: same names, but that one takes exponential time on a name that does not match.
+const NAME_COMP_RE = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
 const DOMAIN_COMP_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const HASH_RE = /^[0-9a-f]{64}$/;
 

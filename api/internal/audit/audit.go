@@ -95,6 +95,17 @@ const (
 	// ActionServerSettingsRead is the server's owner opening the Server
 	// settings page (api-v1 v1.102). It has no detail.
 	ActionServerSettingsRead = "server_settings.read"
+	// ActionUsersActivityRead is the server's owner opening the page about
+	// one user (api-v1 v1.113). Detail: user, the account's id.
+	ActionUsersActivityRead = "users.activity_read"
+	// Reports about Deploybot itself (api-v1 v1.115). Detail holds the
+	// report's id or code, never its text.
+	ActionReportSend         = "report.send"
+	ActionReportAdd          = "report.add"
+	ActionReportDelete       = "report.delete"
+	ActionReportLookup       = "report.lookup"
+	ActionFeedbackConnect    = "feedback.connect"
+	ActionFeedbackDisconnect = "feedback.disconnect"
 	// Accounts (api-v1 v1.84). The rows carry no project or org; the bell
 	// reads the person's own. Detail never holds a password, a token or an
 	// address typed on a failed attempt.
