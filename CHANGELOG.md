@@ -8,6 +8,7 @@
 - One approval link can now also turn on a host's edge, so a new project's web addresses go live with the same tap. MCP: `propose_setup` with `edge_on`.
 - The sign-up page says that an address with an account gets an email about how it signs in. When the day's sign-ups are used up it says "Too many sign-ups right now", not that you tried too often.
 - "Forgot your password?" on an account without a password now says so: the email names how you sign in, such as Google or GitHub, and its link adds a password. A GitHub sign-in that needs your usual sign-in first says what to do next.
+- For your own server: a captcha that shows only on busy days, so robots cannot use up the day's sign-ups and password resets. It is Cloudflare Turnstile and stays off until you set its two keys. More: `api/README.md`, "Email sign-in".
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
 - Reports stay off until the server has `BOT_FEEDBACK_URL` and `BOT_SEAL_KEY` and its owner connects Defect Drainer once on the new Feedback connection page: `api/README.md`, "Reports about Deploybot".
 - A double click on Create project, or on any other button that sends a form, no longer sends it twice.

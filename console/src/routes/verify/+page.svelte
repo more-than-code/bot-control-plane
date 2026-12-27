@@ -3,6 +3,8 @@
 	import { inspectVerification, resendVerification, verify } from '$lib/account';
 	import AccountFooter from '$lib/components/AccountFooter.svelte';
 	import { t } from '$lib/i18n';
+
+	let { data } = $props();
 </script>
 
 <svelte:head>
@@ -15,6 +17,7 @@
 	oninspect={inspectVerification}
 	onsubmit={async (values) => location.assign(await verify(values))}
 	onresend={resendVerification}
+	humanCheck={data.humanCheck}
 	signInHref="/signin"
 >
 	{#snippet footer()}<AccountFooter />{/snippet}
