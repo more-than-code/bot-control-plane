@@ -1,10 +1,11 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
@@ -217,9 +218,27 @@ func (s *Server) handleUserActivity(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// Who was looked at stays on record, even if the owner's browser is gone.
-	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionUsersActivityRead, Detail: map[string]any{"user": id.String()}})
+	// Who was looked at is on record before anything is shown: no row, no page.
+	if err := s.Store.InsertAudit(r.Context(), store.AuditRow{
+		At: now, ActorUserID: idPtr(p.User.ID), Via: viaKind(p.Session.Kind), Action: audit.ActionUsersActivityRead,
+		Decision: audit.DecisionAllowed, Detail: map[string]any{"user": id.String()},
+	}); err != nil {
+		s.fail(w, err)
+		return
+	}
 	writeOK(w, http.StatusOK, s.viewActivity(a, p.User.ID))
+}
+
+// agentName is the name an AI client gave itself at the public registration,
+// cut, without characters that do not show or that turn the text around.
+func agentName(name string) string {
+	chars := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, name))
+	return string(chars[:min(len(chars), activityAgentNameMax)])
 }
 
 func (s *Server) viewActivity(a store.UserActivity, viewer uuid.UUID) map[string]any {
@@ -237,10 +256,7 @@ func (s *Server) viewActivity(a store.UserActivity, viewer uuid.UUID) map[string
 	}
 	agents := []string{}
 	for _, name := range a.Agents[:min(len(a.Agents), activityMaxAgents)] {
-		if chars := []rune(name); len(chars) > activityAgentNameMax {
-			name = string(chars[:activityAgentNameMax])
-		}
-		agents = append(agents, name)
+		agents = append(agents, agentName(name))
 	}
 	projects := []activityProject{}
 	for _, p := range a.Projects[:min(len(a.Projects), activityMaxProjects)] {

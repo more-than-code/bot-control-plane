@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -128,7 +131,7 @@ func TestUserActivity(t *testing.T) {
 	act := func(action, decision, code string, days int) {
 		t.Helper()
 		row := store.AuditRow{At: w.now.AddDate(0, 0, -days), ActorUserID: &mira.ID, Via: "mcp", Action: action, Decision: decision,
-			Detail: map[string]any{"entry": "secret-entry", "host": "secret-host", "reason": "secret-reason", "key": "SECRET_KEY"}}
+			Detail: map[string]any{"entry": "hidden-entry", "host": "hidden-host", "reason": "hidden-reason", "key": "HIDDEN_KEY"}}
 		if code != "" {
 			row.ErrorCode, row.Result = &code, &code
 		}
@@ -144,8 +147,8 @@ func TestUserActivity(t *testing.T) {
 	act("env_set.get", "allowed", "", 0)          // a read
 	act("something.new", "allowed", "", 0)        // no kind yet
 	act("project.create", "allowed", "", 40)      // too long ago for the days
-	act("domain.add", "denied", "secret-code", 0) // a code nobody knows
-	act("domain.verify", "denied", "secret-code", 0)
+	act("domain.add", "denied", "hidden-code", 0) // a code nobody knows
+	act("domain.verify", "denied", "hidden-code", 0)
 	act("member.add", "denied", "step_up_required", 0)
 	act("member.add", "denied", "step_up_required", 0)
 	act("member.add", "denied", "step_up_required", 0)
@@ -154,7 +157,7 @@ func TestUserActivity(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("%d %s", status, raw)
 	}
-	for _, never := range []string{"secret", "SECRET", "something.new", "catalog.", "domain.add"} {
+	for _, never := range []string{"hidden", "HIDDEN", "something.new", "catalog.", "domain.add"} {
 		if strings.Contains(raw, never) {
 			t.Errorf("the answer holds %q: %s", never, raw)
 		}
@@ -232,7 +235,38 @@ func TestViewActivityLimits(t *testing.T) {
 	}
 	got := w.srv.viewActivity(a, uuid.Nil)
 	agents, projects, counts := got["agents"].([]string), got["projects"].([]activityProject), got["counts"].(map[string]int)
+	if name := agentName("Cla\u202eude\n\x1b[1m\u200b Code"); name != "Claude[1m Code" {
+		t.Fatalf("agent name %q", name)
+	}
 	if len(agents) != 10 || agents[0] != strings.Repeat("爱", 60) || len(projects) != 50 || counts["projects"] != 60 || counts["agents"] != 60 {
 		t.Fatalf("%d agents, %d projects, %v", len(agents), len(projects), counts)
+	}
+}
+
+type auditDown struct{ store.Store }
+
+func (auditDown) InsertAudit(context.Context, store.AuditRow) error { return errors.New("down") }
+
+// A look that cannot be put on record is refused, and no answer is cached.
+func TestUserActivityOnRecord(t *testing.T) {
+	w := newWorld(t)
+	alex := w.user("alex@ex.com", "Alex")
+	tok := w.token(alex.ID)
+	if err := w.mem.SetServerOwner(alex.ID); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/users/" + alex.ID.String() + "/activity"
+	for _, p := range []string{"/v1/users", path} {
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		w.srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: %d %v", p, rec.Code, rec.Header())
+		}
+	}
+	w.srv.Store = auditDown{w.mem}
+	if status, env := w.do(tok, http.MethodGet, path, ""); status != http.StatusInternalServerError || env.Payload != nil {
+		t.Fatalf("%d %v", status, env)
 	}
 }
