@@ -151,6 +151,7 @@ TRUNCATE TABLE
     app.assistant_turn_stops,
     app.assistant_chats,
     app.ai_usage,
+    app.server_settings,
     app.hosts,
     app.project_members,
     app.sessions,

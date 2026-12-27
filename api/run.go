@@ -95,8 +95,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if migrateOnly {
 		return d.migrate(ctx, cfg.MigrateDatabaseURL, cfg.OrgMappingFile)
 	}
-	// Taken before the steps below read secret files into cfg.
-	settings := cfg.Settings()
+	// Kept before the steps below read secret files into cfg: the Server
+	// settings page shows what the host set.
+	hostCfg := cfg
 	var mcpSecret string
 	if cfg.MCPResource != "" {
 		mcpSecret, err = config.LoadMCPClientSecret(cfg.MCPClientSecret, cfg.MCPClientSecretFile)
@@ -126,10 +127,6 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if err != nil {
 		return err
 	}
-	var releases *api.AgentReleases
-	if !cfg.AgentReleaseCheckOff {
-		releases = api.NewAgentReleases(agentrelease.New().Check, hookSecret)
-	}
 	sender, err := mailSender(cfg)
 	if err != nil {
 		return err
@@ -149,6 +146,24 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	defer pool.Close()
+	// api-v1 v1.118: the settings saved in the console, where the host sets none.
+	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error {
+		_, err := humanCheck(c)
+		return err
+	}, slog.Default())
+	cfg = cfg.WithSaved(fromConsole)
+	if cfg.AgentReleaseWebhookSecret != "" {
+		hookSecret = cfg.AgentReleaseWebhookSecret
+	}
+	if mailer != nil && mailer.HumanCheck == nil && cfg.EmailConfigured() {
+		if mailer.HumanCheck, err = humanCheck(cfg); err != nil {
+			return err
+		}
+	}
+	var releases *api.AgentReleases
+	if !cfg.AgentReleaseCheckOff {
+		releases = api.NewAgentReleases(agentrelease.New().Check, hookSecret)
+	}
 	now := func() time.Time { return time.Now().UTC() }
 	log := slog.Default()
 	aud := audit.Writer{Store: pool, Log: log, Now: now}
@@ -200,7 +215,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
-		Settings:           settings,
+		Settings:           hostCfg.WithSaved(fromConsole).Settings(),
+		Saved:              savedSettings,
 	}
 	if srv.Feedback, err = feedbackSender(cfg, pool, log, now); err != nil {
 		return err
@@ -374,6 +390,9 @@ func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
 func humanCheck(cfg config.Config) (*account.HumanCheck, error) {
 	if !cfg.HumanCheckConfigured() {
 		return nil, nil
+	}
+	if !cfg.EmailConfigured() {
+		return nil, errors.New("the check for a person needs email sign-in")
 	}
 	key, err := config.LoadTurnstileSecretKey(cfg.TurnstileSecretKey, cfg.TurnstileSecretKeyFile)
 	if err != nil {

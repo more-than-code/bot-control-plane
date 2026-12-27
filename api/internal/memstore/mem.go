@@ -149,6 +149,7 @@ type Mem struct {
 	assistant      map[assistantKey]*assistantRec
 	assistantStops *turns.MemoryStore
 	aiUsage        usagetest.MemStore
+	serverSettings map[string][]byte // api-v1 v1.118; see server_settings.go
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.
