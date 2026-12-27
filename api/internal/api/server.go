@@ -198,6 +198,8 @@ type Server struct {
 	storageTries lazyLimiter
 	// reportFormLimits counts requests with pictures per person (reportFormRule).
 	reportFormLimits lazyLimiter
+	// profileLimits counts the saved profile changes per person (profileRule).
+	profileLimits lazyLimiter
 	// revealMu makes a take of several reveal units one step (takeReveals).
 	revealMu sync.Mutex
 }
@@ -277,6 +279,12 @@ func contractRoutes() []route {
 		// api-v1 v1.81: passkeys, the passkey check and sign out everywhere, console only.
 		{"PUT /v1/me/problem-emails", false, (*Server).handleProblemEmailsPut, delegatedDeny},
 		{"PUT /v1/me/language", false, (*Server).handleLanguagePut, delegatedDeny},
+		// api-v1 v1.123: the caller's own name, picture and activity, console only.
+		{"PUT /v1/me/profile", false, (*Server).handleProfilePut, delegatedDeny},
+		{"PUT /v1/me/avatar", false, (*Server).handleAvatarPut, delegatedDeny},
+		{"DELETE /v1/me/avatar", false, (*Server).handleAvatarDelete, delegatedDeny},
+		{"GET /v1/me/activity", false, (*Server).handleOwnActivity, delegatedDenyRead},
+		{"GET /v1/users/{id}/avatar", false, (*Server).handleAvatarGet, delegatedDenyRead},
 		{"GET /v1/me/passkeys", false, (*Server).handlePasskeyList, delegatedDenyRead},
 		{"POST /v1/me/passkeys/register/begin", false, (*Server).handlePasskeyRegisterBegin, delegatedDeny},
 		{"POST /v1/me/passkeys/register/finish", false, (*Server).handlePasskeyRegisterFinish, delegatedDeny},

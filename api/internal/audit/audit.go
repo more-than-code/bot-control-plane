@@ -124,6 +124,11 @@ const (
 	ActionAccountIdentityRemoved = "account.identity_removed"
 	// ActionSessionSignOutAll is Sign out everywhere (api-v1 v1.81).
 	ActionSessionSignOutAll = "session.signout_all"
+	// A person's own name and picture (api-v1 v1.123). Detail never holds
+	// the name.
+	ActionProfileName          = "profile.name"
+	ActionProfilePicture       = "profile.picture"
+	ActionProfilePictureRemove = "profile.picture_remove"
 	// ActionEnvSetKeyRegenerate replaces a secret value with a generated
 	// one (api-v1 v1.54); detail set, key, kind and used_by, never a value.
 	ActionEnvSetKeyRegenerate     = "env_set.key_regenerate"

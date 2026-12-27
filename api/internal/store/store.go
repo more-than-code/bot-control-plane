@@ -76,9 +76,11 @@ type Cursor struct {
 }
 
 type User struct {
-	ID         uuid.UUID  `json:"id"`
-	Email      string     `json:"email"`
-	Name       string     `json:"name"`
+	ID    uuid.UUID `json:"id"`
+	Email string    `json:"email"`
+	Name  string    `json:"name"`
+	// AvatarURL is AvatarPath for an uploaded picture (api-v1 v1.123), else
+	// the provider's https address, else empty.
 	AvatarURL  string     `json:"avatar_url"`
 	DisabledAt *time.Time `json:"-"`
 	CreatedAt  time.Time  `json:"-"`
@@ -155,11 +157,14 @@ type Org struct {
 
 // OrgMember is one org membership.
 type OrgMember struct {
-	UserID  uuid.UUID `json:"user_id"`
-	Email   string    `json:"email"`
-	Name    string    `json:"name"`
-	Role    string    `json:"role"`
-	AddedAt time.Time `json:"added_at"`
+	UserID uuid.UUID `json:"user_id"`
+	Email  string    `json:"email"`
+	Name   string    `json:"name"`
+	// AvatarURL is their picture as in User (api-v1 v1.123), left out of an
+	// answer to an AI agent.
+	AvatarURL *string   `json:"avatar_url,omitempty"`
+	Role      string    `json:"role"`
+	AddedAt   time.Time `json:"added_at"`
 }
 
 // ProjectAccess is the caller's standing in a project: their membership role
@@ -172,9 +177,12 @@ type ProjectAccess struct {
 }
 
 type Member struct {
-	UserID    uuid.UUID `json:"user_id"`
-	Email     string    `json:"email"`
-	Name      string    `json:"name"`
+	UserID uuid.UUID `json:"user_id"`
+	Email  string    `json:"email"`
+	Name   string    `json:"name"`
+	// AvatarURL is their picture as in User (api-v1 v1.123), left out of an
+	// answer to an AI agent.
+	AvatarURL *string   `json:"avatar_url,omitempty"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -552,6 +560,7 @@ type Store interface {
 	ProblemStore
 	ProblemEmailStore
 	LanguageStore
+	ProfileStore
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore

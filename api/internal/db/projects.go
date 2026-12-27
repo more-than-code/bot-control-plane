@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -298,7 +297,7 @@ SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND deleted_at IS 
 		idArg = cursor.ID
 	}
 	rows, err := d.pool.Query(ctx, `
-SELECT m.user_id::text, u.email, u.name, m.role, m.created_at
+SELECT m.user_id::text, u.email, u.name, `+avatarURL+`, m.role, m.created_at
 FROM app.project_members m
 JOIN app.users u ON u.id = m.user_id
 WHERE m.project_id = $1::uuid
@@ -337,13 +336,9 @@ SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND deleted_at IS 
 	if !alive {
 		return store.Member{}, store.ErrNotFound
 	}
-	var email, name string
-	err := d.pool.QueryRow(ctx, `SELECT email, name FROM app.users WHERE id = $1::uuid`, userID.String()).Scan(&email, &name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Member{}, store.ErrNotFound
-	}
+	user, err := d.GetUser(ctx, userID)
 	if err != nil {
-		return store.Member{}, mapErr(err)
+		return store.Member{}, err
 	}
 	if err := exec(ctx, d.pool, `
 INSERT INTO app.project_members (project_id, user_id, role, added_by, created_at)
@@ -351,7 +346,7 @@ VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5)
 `, projectID.String(), userID.String(), role, addedBy.String(), at); err != nil {
 		return store.Member{}, mapErr(err)
 	}
-	return store.Member{UserID: userID, Email: email, Name: name, Role: role, CreatedAt: at}, nil
+	return store.Member{UserID: userID, Email: user.Email, Name: user.Name, AvatarURL: &user.AvatarURL, Role: role, CreatedAt: at}, nil
 }
 
 func (d *DB) UpdateMemberRole(ctx context.Context, projectID, userID uuid.UUID, role string) (store.Member, error) {
@@ -361,7 +356,7 @@ func (d *DB) UpdateMemberRole(ctx context.Context, projectID, userID uuid.UUID, 
 	}
 	defer tx.Rollback(ctx)
 	m, err := scanMember(tx.QueryRow(ctx, `
-SELECT m.user_id::text, u.email, u.name, m.role, m.created_at
+SELECT m.user_id::text, u.email, u.name, `+avatarURL+`, m.role, m.created_at
 FROM app.project_members m
 JOIN app.users u ON u.id = m.user_id
 WHERE m.project_id = $1::uuid AND m.user_id = $2::uuid
@@ -517,7 +512,7 @@ func scanProjectWith(row pgx.Row, extra ...any) (store.Project, error) {
 func scanMember(row pgx.Row) (store.Member, error) {
 	var m store.Member
 	var id string
-	if err := row.Scan(&id, &m.Email, &m.Name, &m.Role, &m.CreatedAt); err != nil {
+	if err := row.Scan(&id, &m.Email, &m.Name, &m.AvatarURL, &m.Role, &m.CreatedAt); err != nil {
 		return store.Member{}, mapErr(err)
 	}
 	var err error

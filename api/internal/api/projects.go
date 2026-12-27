@@ -290,6 +290,11 @@ func (s *Server) handleMemberList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if p.Session.Kind == store.KindDelegated {
+		for i := range items {
+			items[i].AvatarURL = nil // pictures are for the console (docs/spec-profile-page.md D9)
+		}
+	}
 	if p.Session.Kind == store.KindConsole && authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectWrite) == nil {
 		views, admins, err := s.membersWithPasskeys(r.Context(), id, items)
 		if err != nil {
