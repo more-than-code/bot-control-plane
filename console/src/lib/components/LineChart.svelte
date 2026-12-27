@@ -248,7 +248,8 @@
 				/>
 			{/if}
 			{#each layout.xTicks as tick, index (index)}
-				<text x={tick.x} y={VB_H - 8} text-anchor="middle" fill="var(--muted-foreground)" font-size="12">
+				<!-- The last label ends at the plot's edge: centred there, half of it would fall outside the drawing. -->
+				<text x={tick.x} y={VB_H - 8} text-anchor={index > 0 && index === layout.xTicks.length - 1 ? 'end' : 'middle'} fill="var(--muted-foreground)" font-size="12">
 					{tick.label}
 				</text>
 			{/each}

@@ -9,7 +9,8 @@
 	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
-	import { METRIC_REFRESH_MS } from '$lib/host-view';
+	import { METRIC_REFRESH_MS, pendingCharts } from '$lib/host-view';
+	import { pendingNavigation } from '$lib/pending-navigation.svelte';
 	import HostAccessEditor from '$lib/components/HostAccessEditor.svelte';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -27,6 +28,7 @@
 	import ServicesTab from './ServicesTab.svelte';
 
 	let { data, form } = $props();
+	const pending = pendingNavigation();
 
 	// A member of the host's org goes back to its Hosts tab; a project collaborator outside the org to Projects.
 	const crumbs = $derived(
@@ -70,7 +72,8 @@
 		const start = () => {
 			stop();
 			timer = setInterval(() => {
-				void invalidate('host:metrics');
+				// A re-read would drop the tap that is still loading; it brings fresh charts itself.
+				if (!pending.to) void invalidate('host:metrics');
 			}, METRIC_REFRESH_MS);
 		};
 		const onVisibility = () => {
@@ -120,6 +123,7 @@
 			host={data.host}
 			range={data.range}
 			metrics={data.metrics}
+			loading={pendingCharts(page.url, pending.to)}
 			snapshot={form?.snapshot ?? null}
 			canUpgrade={data.org?.role === 'owner' || data.org?.role === 'admin'}
 			upgrades={data.upgrades ?? []}
