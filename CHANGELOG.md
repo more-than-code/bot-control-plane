@@ -8,7 +8,9 @@
 - The sign-up page says that an address with an account gets an email about how it signs in. When the day's sign-ups are used up it says "Too many sign-ups right now", not that you tried too often.
 - "Forgot your password?" on an account without a password now says so: the email names how you sign in, such as Google or GitHub, and its link adds a password. A GitHub sign-in that needs your usual sign-in first says what to do next.
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
+- The person who runs the server sees on the Users page how far each user got, from signing up to a first deploy that worked, and what they tried that failed. It never shows secrets, files or logs. Running your own server? Tell your users: `api/README.md`, "The Users page".
 - Migration 0065: migrate, then the API. It goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0065 down file.
+- Migration 0069 only adds two indexes. Migrate at a quiet time: writes to the audit log and to deploys wait while they are built.
 
 ## v0.2.64 — 2026-12-27
 - New project on the Projects page works again. Until you have a project, that page shows the first steps and how to connect your AI agent.

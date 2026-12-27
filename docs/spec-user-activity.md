@@ -2,6 +2,13 @@
 
 Rev 1, 2026-12-27. **Approved by Joe on 2026-12-27** (decision card in the project thread, "Approve, from our own records": the pages as drawn, from Deploybot's own records, no outside tool, organization and project names shown, one new line in the Privacy Policy). Defect Drainer `DEF-20261227-owner-view-how-far-each-user-got-and-whe-81zt` (requirement, P3). Tier 3: one new route, new fields on a route, a migration (two indexes), a console page and a Privacy Policy change. bot-control-plane, plus one deploybot-site pull request for the policy. No agent-protocol change, no MCP tool, no bot-agent PR.
 
+**Built 2026-12-27.** Facts the build found, changed below where they stood:
+
+- Three sources lose rows, so the audit log is read as well: enrolment requests go after 24 hours (step 4), an agent's grant goes with a password reset or a removed client (step 2), and a deploy goes with its service or project (step 6 and the count of deploys that worked).
+- The name of an AI agent is text the agent, or a stranger, typed at the public registration. The page says so, and shows it cut and without characters that do not print.
+- A refusal that only asks the person to go on (a passkey, an unlock) is no problem, and a deploy that failed is counted by its own rule only.
+- The page shows "Seems stuck at" for a problem, or for a next step after at least one quiet day. Someone active today only sees the step marked Next.
+
 Direction from Joe, 2026-12-27 (project chat, by voice): "can you check ... what project he created, how many hosts he is using, and basically the activity"; "we like to track the user's behavior"; the purpose, "to help users, help to improve the product". On tools: "maybe ... we implement ourselves. Across products from Product Kit is the better option", then "we may use the open source or use the free product first".
 
 Pictures (drawings with made-up people, not the built page): project files `user-activity/` (`list-desktop.png`, `list-phone.png`, `user-desktop.png`, `user-phone.png`, `user-phone-dark.png`, `mock.html`).
@@ -43,11 +50,11 @@ A step counts when the person did it themselves, so an invited teammate does not
 | # | Step | Reached when | Read from |
 |---|---|---|---|
 | 1 | Email confirmed | the account's address is confirmed (a Google or GitHub sign-in counts) | `app.users.email_verified` |
-| 2 | AI agent connected | they ever allowed an AI agent (MCP client) to act for them | `app.oauth_grants`, name from `app.oauth_clients` |
+| 2 | AI agent connected | they ever allowed an AI agent (MCP client) to act for them | `app.oauth_grants`, name from `app.oauth_clients`; `app.audit_log` (`oauth.authorize`, `device.approve`) |
 | 3 | Project made | they made a project, also one deleted since | `app.projects.created_by` |
-| 4 | Host connected | they approved a host, or a host joined with a join token they made | `app.enroll_requests.decided_by`, `app.join_tokens.created_by` |
+| 4 | Host connected | they approved a host, or a host joined with a join token they made | `app.audit_log` (`host.enroll_request.approve`, allowed), `app.join_tokens.created_by` |
 | 5 | Service added | they added a service to a project's catalog | `app.audit_log`, action `catalog.create`, allowed |
-| 6 | Deploy worked | a deploy they started ended well | `app.image_deploys.by_user`, outcome `succeeded` |
+| 6 | Deploy worked | a deploy they started ended well | `app.audit_log` (`catalog.deploy`, result `succeeded`) |
 
 "Got to" is the last step reached in this order; "Next" is the first one missing. A person may skip step 2 and work in the console only: the dots then show a gap, and "Got to" still names the furthest step.
 
@@ -56,7 +63,7 @@ A step counts when the person did it themselves, so an invited teammate does not
 | | |
 |---|---|
 | **Shown** | The steps and their dates. Counts of organizations, projects, hosts, services and deploys. The names of their organizations and projects, and their role in each. The name of each AI agent they connected. The kind of each action they took, by day, and whether it was done in the console or through an agent. For a failed deploy, its outcome from a fixed list (failed, timed out, image not available, rolled back, refused). For a refused action, its kind and its error code. |
-| **Never shown** | Secret values and the names of secrets. Env sets, files and their contents. Logs, deploy log lines and the free-text reason of a deploy. Image names, tags and registries. Host names, addresses, specs and metrics. Domains and routes. Service names. Names of other members. The audit rows' `detail`. Anything a person typed, other than the names of their organizations and projects. |
+| **Never shown** | Secret values and the names of secrets. Env sets, files and their contents. Logs, deploy log lines and the free-text reason of a deploy. Image names, tags and registries. Host names, addresses, specs and metrics. Domains and routes. Service names. Names of other members. The audit rows' `detail`. Anything a person typed, other than the names of their organizations and projects and the name each AI agent gave itself. |
 | **Newly recorded** | Nothing about users. One audit row each time the owner opens the page about a user (D8), which records the owner's act. |
 
 The server builds every sentence from a fixed table of action kinds; an action kind the table does not know is counted under "Other actions" and never printed by name. A test fails when an audit action has no row in that table or is not marked as left out.
@@ -156,8 +163,8 @@ CREATE INDEX image_deploys_by_user_idx ON app.image_deploys (by_user, started_at
 
 ## Server
 
-- Store: `ListUsers` gains the progress fields (one query, joined per account; at most 1000 accounts, the kit's `owner.ListMax`), and a new `UserActivity(ctx, id, now)`. Both in `db` and `memstore`, with a parity test.
-- The handler for `/v1/users/{id}/activity` calls `authz.Authorize` with `CapSession`, then the owner check, as `handleUserList` does, and writes the `users.activity_read` audit row (D8). It joins `contractRoutes` as `delegatedDenyRead` and the lists in `delegated_routes_test.go`. It changes nothing, so it is listed in `unguardedRoutes` with that reason.
+- Store: `ListUsers` gains the progress fields (a few queries over all listed accounts, never one per account; at most 1000 accounts, the kit's `owner.ListMax`), and a new `UserActivity(ctx, id, now)`. Both in `db` and `memstore`, with a parity test.
+- The handler for `/v1/users/{id}/activity` calls `authz.Authorize` with `CapSession`, then the owner check, as `handleUserList` does, and writes the `users.activity_read` audit row (D8) before it answers: no row, no page. It joins `contractRoutes` as `delegatedDenyRead` and the lists in `delegated_routes_test.go`. It changes nothing, so `unguardedRoutes`, which holds only routes that change something, does not list it.
 - The table of action kinds lives in one file with the test named above. Unknown is never shown: it is counted as "other".
 - Nothing about a viewed person goes to the server log.
 - A deleted project counts for step 3 and is marked `deleted`; a revoked host does not count in `hosts` but still counts for step 4.
