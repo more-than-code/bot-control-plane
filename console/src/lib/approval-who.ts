@@ -56,13 +56,18 @@ function forProject(me: Me, request: { project_id: string; project_name: string 
 	};
 }
 
-export function setupWho(me: Me, request: { org_id: string; org_name: string; projects: Array<{ name: string }>; host: { name: string } | null }): Who {
+/** `hosts`: the ones the ticked steps change, in a request for several. */
+export function setupWho(me: Me, request: { org_id: string; org_name: string; projects: Array<{ name: string }>; host: { name: string } | null; hosts?: Array<{ name: string }> }): Who {
 	const n = request.projects.length;
 	const project = request.projects[0].name;
+	const hosts = request.hosts ?? [];
+	const host = request.host ?? (hosts.length === 1 ? hosts[0] : null);
 	const affects =
-		n > 1
-			? request.host ? t('who_setup_several_host', { n, host: request.host.name }) : t('who_setup_several', { n })
-			: request.host ? t('who_setup_host', { project, host: request.host.name }) : t('who_setup', { project });
+		hosts.length > 1
+			? t(n > 1 ? 'who_setup_several_hosts' : 'who_setup_hosts', { n, project, hosts: hosts.length })
+			: n > 1
+				? host ? t('who_setup_several_host', { n, host: host.name }) : t('who_setup_several', { n })
+				: host ? t('who_setup_host', { project, host: host.name }) : t('who_setup', { project });
 	return {
 		scope: 'organization',
 		owner: request.org_name,

@@ -21,6 +21,7 @@ import (
 const (
 	maxSetupImages   = 8
 	maxSetupProjects = 16
+	maxSetupHosts    = 16
 )
 
 // setupRule starts both tool descriptions.
@@ -43,7 +44,8 @@ const proposeSetupSchema = `{
         "domain_pattern": {"type": "string", "maxLength": 253, "description": "This project's name on domain_id, as in domain_pattern."}
       }
     }},
-    "host_id": {"type": "string", "format": "uuid", "description": "A host of the org (list_hosts with org_id). Needed by access, images, allow_project and edge."},
+    "host_id": {"type": "string", "format": "uuid", "description": "A host of the org (list_hosts with org_id). Needed by access, images, allow_project and edge, unless host_ids is given."},
+    "host_ids": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "format": "uuid"}, "description": "Several hosts of the org in one link, instead of host_id. access, images, allow_project and edge are for all of them. At most 32 project and host pairs."},
     "access": {"type": "string", "enum": ["deploy", "metrics"], "description": "Give the project, or each of projects, this access to the host. Never lowers access it already has."},
     "images": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 255}, "description": "Image patterns to add to the host's policy allowlist, such as ghcr.io/acme/api. Prefer a whole repository; * stands for one whole path part."},
     "allow_project": {"type": "boolean", "description": "Add the project's slug, or the slug of each of projects, to the host's policy allowlist."},
@@ -71,10 +73,11 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 			"give it access to the host (access), add it and its image patterns to the host's policy allowlist (allow_project, images, edge), " +
 			"and assign it a name on a verified domain of the org (domain_id, domain_pattern). Every step only adds; none removes anything. " +
 			"For several projects on one host give projects (up to 16) instead of project_id or project_name: one link, one Approve, and one change to the host's policy for all of them. " +
+			"For the same access or policy on several hosts, pass host_ids (up to 16) and post the one link. " +
 			"Deploybot makes a link valid for 24 hours that only the person who asked can open; they see every step with its exact values, can untick any, and tap Approve once. " +
 			"The result has the link alone on its first line, then request_id, expires_at and steps (each step's id, project and state: proposed, or already when it is already true). " +
 			"When every step is already true no request is made and there is no link. Show the link to the person. " +
-			"Needs owner or admin of the org. Asking again for the same projects and host replaces your earlier link. " +
+			"Needs owner or admin of the org. Asking again for the same projects and hosts replaces your earlier link. " +
 			"In reason, say what you will run after the approval and when it goes away: the page shows it to the person as your words. Check the outcome with get_setup_request. Does not contact any host.",
 		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(proposeSetupSchema),
@@ -86,6 +89,7 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 		Name:  "get_setup_request",
 		Title: "Get a setup request",
 		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined or expired), projects (key, as in the step ids; project_id once each one exists, name, slug), project_id for a request with one, " +
+			"hosts for a request with several (host_id and name; each host step then has host, and one host that fails does not hold back the others), " +
 			"and each step's state: proposed, already, done, skipped (the person unticked it), failed (with error_code and message; the person can tap Approve again), " +
 			"or needs_root (the host's root must add the lines in detail.snippet to runner.toml; nothing was done). " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
@@ -150,6 +154,7 @@ type proposeSetupArgs struct {
 	ProjectName   *string            `json:"project_name"`
 	Projects      []setupProjectArgs `json:"projects"`
 	HostID        *string            `json:"host_id"`
+	HostIDs       []string           `json:"host_ids"`
 	Access        *string            `json:"access"`
 	Images        []string           `json:"images"`
 	AllowProject  bool               `json:"allow_project"`
@@ -166,14 +171,12 @@ func (a proposeSetupArgs) validate() error {
 	if err := a.validateProjects(); err != nil {
 		return err
 	}
-	if a.HostID != nil {
-		if err := requireUUID("host_id", *a.HostID); err != nil {
-			return err
-		}
+	if err := a.validateHosts(); err != nil {
+		return err
 	}
 	policy := len(a.Images) > 0 || a.AllowProject || a.Edge
-	if (a.Access != nil || policy) && a.HostID == nil {
-		return errors.New("access, images, allow_project and edge need host_id")
+	if (a.Access != nil || policy) && a.HostID == nil && a.HostIDs == nil {
+		return errors.New("access, images, allow_project and edge need host_id or host_ids")
 	}
 	if a.Access != nil && *a.Access != "deploy" && *a.Access != "metrics" {
 		return errors.New("access must be deploy or metrics")
@@ -188,6 +191,28 @@ func (a proposeSetupArgs) validate() error {
 	}
 	if a.Reason != nil && !reasonOK(*a.Reason) {
 		return errors.New("reason must be at most 200 characters of plain text")
+	}
+	return nil
+}
+
+// validateHosts checks the host or the hosts, and that only one is given.
+func (a proposeSetupArgs) validateHosts() error {
+	if a.HostID != nil {
+		if a.HostIDs != nil {
+			return errors.New("give host_id or host_ids, not both")
+		}
+		return requireUUID("host_id", *a.HostID)
+	}
+	if a.HostIDs == nil {
+		return nil
+	}
+	if len(a.HostIDs) < 1 || len(a.HostIDs) > maxSetupHosts {
+		return fmt.Errorf("host_ids takes 1 to %d hosts", maxSetupHosts)
+	}
+	for _, id := range a.HostIDs {
+		if err := requireUUID("host_ids", id); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -240,6 +265,9 @@ func (a proposeSetupArgs) body() map[string]any {
 	}
 	if a.HostID != nil {
 		body["host_id"] = *a.HostID
+	}
+	if a.HostIDs != nil {
+		body["hosts"] = a.HostIDs
 	}
 	if a.Access != nil {
 		body["access"] = *a.Access
@@ -324,8 +352,9 @@ var (
 )
 
 // setupStepIDPattern is a step's id: its name, and in a request for several
-// projects the project's slug after a colon (api-v1 v1.100).
-var setupStepIDPattern = regexp.MustCompile(`^[a-z_]{1,32}(:[a-z0-9-]{1,80})?$`)
+// projects the project's slug after a colon (api-v1 v1.100), in one for several
+// hosts the host's id after an @ (v1.105).
+var setupStepIDPattern = regexp.MustCompile(`^[a-z_]{1,32}(:[a-z0-9-]{1,80})?(@[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$`)
 
 // projectSetupSteps allowlists the steps: their ids, states, refusal and
 // the detail keys the API sends.
@@ -333,6 +362,7 @@ func projectSetupSteps(raw json.RawMessage) ([]map[string]any, bool) {
 	var steps []struct {
 		ID        string         `json:"id"`
 		Project   *string        `json:"project"`
+		Host      *string        `json:"host"`
 		Step      string         `json:"step"`
 		State     string         `json:"state"`
 		ErrorCode *string        `json:"error_code"`
@@ -350,10 +380,13 @@ func projectSetupSteps(raw json.RawMessage) ([]map[string]any, bool) {
 		if st.ID == "" {
 			st.ID = st.Step // an API before v1.100
 		}
-		if !setupStepIDPattern.MatchString(st.ID) || (st.Project != nil && !projectSlugPattern.MatchString(*st.Project)) {
+		if !setupStepIDPattern.MatchString(st.ID) || (st.Project != nil && !projectSlugPattern.MatchString(*st.Project)) || (st.Host != nil && !uuidPattern.MatchString(*st.Host)) {
 			return nil, false
 		}
 		row := map[string]any{"id": st.ID, "step": st.Step, "state": st.State, "project": st.Project}
+		if st.Host != nil {
+			row["host"] = *st.Host
+		}
 		if st.ErrorCode != nil {
 			row["error_code"] = publicString(*st.ErrorCode)
 		}
@@ -418,6 +451,12 @@ type setupProjectRow struct {
 	Slug      string  `json:"slug"`
 }
 
+// setupHostRow is one host of the SetupRequest object of several.
+type setupHostRow struct {
+	HostID string `json:"host_id"`
+	Name   string `json:"name"`
+}
+
 // projectSetupRequest allowlists the SetupRequest object.
 func projectSetupRequest(payload json.RawMessage) (setupRequestView, error) {
 	var body struct {
@@ -427,6 +466,7 @@ func projectSetupRequest(payload json.RawMessage) (setupRequestView, error) {
 		ProjectName string            `json:"project_name"`
 		Projects    []setupProjectRow `json:"projects"`
 		HostID      *string           `json:"host_id"`
+		Hosts       []setupHostRow    `json:"hosts"`
 		CreatedAt   string            `json:"created_at"`
 		ExpiresAt   string            `json:"expires_at"`
 		DoneAt      *string           `json:"done_at"`
@@ -456,11 +496,19 @@ func projectSetupRequest(payload json.RawMessage) (setupRequestView, error) {
 	if body.DoneAt != nil {
 		done = publicString(*body.DoneAt)
 	}
-	out, err := json.Marshal(map[string]any{
+	view := map[string]any{
 		"state": body.State, "org_id": body.OrgID, "project_id": body.ProjectID, "project_name": publicString(body.ProjectName),
 		"projects": projects, "host_id": body.HostID, "created_at": publicString(body.CreatedAt), "expires_at": publicString(body.ExpiresAt),
 		"done_at": done, "steps": steps,
-	})
+	}
+	for i, h := range body.Hosts {
+		if !uuidPattern.MatchString(h.HostID) {
+			return setupRequestView{}, errStatusShape
+		}
+		body.Hosts[i].Name = publicString(h.Name)
+		view["hosts"] = body.Hosts
+	}
+	out, err := json.Marshal(view)
 	if err != nil {
 		return setupRequestView{}, errStatusShape
 	}

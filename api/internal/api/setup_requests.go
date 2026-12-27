@@ -28,7 +28,10 @@ import (
 // authorization, checks, refusals and audit rows are those of the route.
 // Nothing stored is trusted because it was stored. Since api-v1 v1.100 one
 // request can cover up to 16 projects (docs/spec-mcp-create-org-project.md):
-// every project's own steps, then one policy change for all of them.
+// every project's own steps, then one policy change for all of them. Since
+// v1.105 it can cover up to 16 hosts (docs/spec-setup-several-hosts.md): the
+// access and the policy change are then steps of each host, and a step that
+// fails holds back only its own host.
 
 const (
 	// maxSetupImages is the most image patterns one request may add.
@@ -39,7 +42,10 @@ const (
 	msgSetupProjects  = "give either project or projects, a list of 1 to 16 projects"
 	msgSetupPatterns  = "with projects, domain takes domain_id only and each project its own domain pattern; with project, the pattern goes in domain"
 	msgSetupNoPattern = "with projects, domain needs a domain pattern on at least one project"
-	msgSetupNeedsHost = "access and policy need host_id"
+	msgSetupNeedsHost = "access and policy need host_id or hosts"
+	msgSetupHosts     = "give either host_id or hosts, a list of 1 to 16 host ids"
+	msgSetupPairs     = "at most 32 project and host pairs in one request"
+	msgSetupHostGone  = "this host was removed"
 	msgSetupImages    = "policy.images takes at most 8 image patterns"
 	msgSetupUnverfied = "the domain is not verified; verify it on the Domains page first"
 	msgSetupRunning   = "this request is being approved right now; reload in a minute"
@@ -82,7 +88,9 @@ type setupStepView struct {
 	Step string `json:"step"`
 	// Project is the key of the step's project, null for the policy step of
 	// a request for several.
-	Project   *string        `json:"project"`
+	Project *string `json:"project"`
+	// Host is the id of the step's host, in a request for several hosts only.
+	Host      *uuid.UUID     `json:"host,omitempty"`
 	State     string         `json:"state"`
 	ErrorCode *string        `json:"error_code"`
 	Message   *string        `json:"message"`
@@ -101,8 +109,16 @@ type setupProjectView struct {
 	Slug      string     `json:"slug"`
 }
 
+// setupHostRef is one host of the SetupRequest object, with its name when the
+// request was made.
+type setupHostRef struct {
+	HostID uuid.UUID `json:"host_id"`
+	Name   string    `json:"name"`
+}
+
 // setupRequestView is the SetupRequest object. With several projects
-// project_id is null and project_name is empty.
+// project_id is null and project_name is empty. With several hosts host_id is
+// null, and only then are there hosts.
 type setupRequestView struct {
 	State       string             `json:"state"`
 	OrgID       uuid.UUID          `json:"org_id"`
@@ -110,6 +126,7 @@ type setupRequestView struct {
 	ProjectName string             `json:"project_name"`
 	Projects    []setupProjectView `json:"projects"`
 	HostID      *uuid.UUID         `json:"host_id"`
+	Hosts       []setupHostRef     `json:"hosts,omitempty"`
 	Reason      string             `json:"reason"`
 	CreatedAt   time.Time          `json:"created_at"`
 	ExpiresAt   time.Time          `json:"expires_at"`
@@ -133,6 +150,9 @@ func (s *Server) viewSetupRequest(req store.SetupRequest) setupRequestView {
 	if len(v.Projects) == 1 {
 		v.ProjectID, v.ProjectName = v.Projects[0].ProjectID, v.Projects[0].Name
 	}
+	for _, h := range req.Hosts {
+		v.Hosts = append(v.Hosts, setupHostRef{HostID: h.ID, Name: h.Name})
+	}
 	if req.DoneAt != nil {
 		t := req.DoneAt.UTC()
 		v.DoneAt = &t
@@ -143,7 +163,7 @@ func (s *Server) viewSetupRequest(req store.SetupRequest) setupRequestView {
 func setupStepViews(req *store.SetupRequest) []setupStepView {
 	out := make([]setupStepView, 0, len(req.Steps))
 	for _, st := range req.Steps {
-		v := setupStepView{ID: req.StepID(st), Step: st.Step, State: st.State, Detail: setupStepDetail(req, st)}
+		v := setupStepView{ID: req.StepID(st), Step: st.Step, Host: st.HostID, State: st.State, Detail: setupStepDetail(req, st)}
 		if proj := req.StepProject(st); proj != nil {
 			key := proj.StepKey()
 			v.Project = &key
@@ -221,11 +241,13 @@ type setupProjectBody struct {
 	} `json:"domain"`
 }
 
-// setupBody is the create body. It has project or projects.
+// setupBody is the create body. It has project or projects, and host_id or
+// hosts or neither.
 type setupBody struct {
 	Project  *setupProjectBody   `json:"project"`
 	Projects *[]setupProjectBody `json:"projects"`
 	HostID   *string             `json:"host_id"`
+	Hosts    *[]string           `json:"hosts"`
 	Access   *string             `json:"access"`
 	Policy   *struct {
 		Project bool     `json:"project"`
@@ -301,7 +323,7 @@ func (s *Server) handleSetupRequestCreate(w http.ResponseWriter, r *http.Request
 		Detail: map[string]any{"request": auditRequestRef(hash), "steps": names, "via": viaKind(p.Session.Kind)},
 	}
 	row.ProjectID = setupAuditProject(req)
-	row.HostID = req.HostID
+	setupAuditHosts(&row, req)
 	s.auditOK(context.WithoutCancel(r.Context()), p, row)
 	writeOK(w, http.StatusCreated, map[string]any{
 		"request_id": plain,
@@ -317,6 +339,54 @@ func setupAuditProject(req store.SetupRequest) *uuid.UUID {
 		return nil
 	}
 	return idPtr(req.Projects[0].ID)
+}
+
+// setupAuditHosts names the request's host on the row, or every host in its
+// detail when there are several.
+func setupAuditHosts(row *store.AuditRow, req store.SetupRequest) {
+	row.HostID = req.HostID
+	if len(req.Hosts) > 0 {
+		row.Detail["hosts"] = req.SubjectHosts()
+	}
+}
+
+// setupHosts checks the hosts of the body against the org: none, one or
+// several live ones. ok is false when it has answered.
+func (s *Server) setupHosts(w http.ResponseWriter, r *http.Request, orgID uuid.UUID, body setupBody) ([]store.Host, bool) {
+	var ids []string
+	switch {
+	case body.HostID != nil && body.Hosts != nil,
+		body.Hosts != nil && (len(*body.Hosts) < 1 || len(*body.Hosts) > store.MaxSetupHosts):
+		writeCode(w, "bad_request", msgSetupHosts)
+		return nil, false
+	case body.HostID != nil:
+		ids = []string{*body.HostID}
+	case body.Hosts != nil:
+		ids = *body.Hosts
+	}
+	out := make([]store.Host, 0, len(ids))
+	for _, raw := range ids {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			writeCode(w, "bad_request", "invalid host_id")
+			return nil, false
+		}
+		host, err := s.Store.GetHost(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && (host.OrgID != orgID || host.RevokedAt != nil)) {
+			writeCode(w, "not_found", "not found")
+			return nil, false
+		}
+		if err != nil {
+			s.fail(w, err)
+			return nil, false
+		}
+		if slices.ContainsFunc(out, func(h store.Host) bool { return h.ID == id }) {
+			writeCode(w, "bad_request", "host "+host.Name+" is listed twice")
+			return nil, false
+		}
+		out = append(out, host)
+	}
+	return out, true
 }
 
 // setupProjects checks the projects of the body against the org. A project
@@ -413,25 +483,29 @@ func (s *Server) setupFromBody(w http.ResponseWriter, r *http.Request, p princip
 			req.Steps = append(req.Steps, store.SetupStep{Step: store.StepCreateProject, ProjectNo: projectNo(i)})
 		}
 	}
-	var host store.Host
-	if body.HostID != nil {
-		id, err := uuid.Parse(*body.HostID)
-		if err != nil {
-			writeCode(w, "bad_request", "invalid host_id")
-			return req, false
-		}
-		host, err = s.Store.GetHost(ctx, id)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && (host.OrgID != orgID || host.RevokedAt != nil)) {
-			writeCode(w, "not_found", "not found")
-			return req, false
-		}
-		if err != nil {
-			s.fail(w, err)
-			return req, false
-		}
-		req.HostID = idPtr(host.ID)
+	hosts, ok := s.setupHosts(w, r, orgID, body)
+	if !ok {
+		return req, false
 	}
-	if (body.Access != nil || body.Policy != nil) && req.HostID == nil {
+	if len(hosts) == 1 {
+		req.HostID = idPtr(hosts[0].ID)
+	} else {
+		for _, h := range hosts {
+			req.Hosts = append(req.Hosts, store.SetupHost{ID: h.ID, Name: h.Name})
+		}
+	}
+	if len(hosts) > 1 && len(hosts)*len(req.Projects) > store.MaxSetupPairs {
+		writeCode(w, "bad_request", msgSetupPairs)
+		return req, false
+	}
+	// stepHost names the host on the steps of a request for several hosts.
+	stepHost := func(h store.Host) *uuid.UUID {
+		if len(hosts) == 1 {
+			return nil
+		}
+		return idPtr(h.ID)
+	}
+	if (body.Access != nil || body.Policy != nil) && len(hosts) == 0 {
 		writeCode(w, "bad_request", msgSetupNeedsHost)
 		return req, false
 	}
@@ -440,8 +514,10 @@ func (s *Server) setupFromBody(w http.ResponseWriter, r *http.Request, p princip
 			writeCode(w, "bad_request", "invalid access; use deploy or metrics")
 			return req, false
 		}
-		for i := range req.Projects {
-			req.Steps = append(req.Steps, store.SetupStep{Step: store.StepHostAccess, ProjectNo: projectNo(i), Level: *body.Access})
+		for _, h := range hosts {
+			for i := range req.Projects {
+				req.Steps = append(req.Steps, store.SetupStep{Step: store.StepHostAccess, ProjectNo: projectNo(i), HostID: stepHost(h), Level: *body.Access})
+			}
 		}
 	}
 	if body.Domain != nil {
@@ -488,16 +564,18 @@ func (s *Server) setupFromBody(w http.ResponseWriter, r *http.Request, p princip
 			}
 		}
 		if pol.Project || pol.Edge || len(images) > 0 {
-			st := store.SetupStep{Step: store.StepHostPolicy, Project: pol.Project, Images: images, Edge: pol.Edge}
-			// The host's own limits (32 projects), now rather than at Approve.
-			cur, _ := currentPolicy(host)
-			if change := policyAdd(cur, st, policySlugs(&req, st)); len(change.ProjectsAdded) > 0 || len(change.ImagesAdded) > 0 {
-				if msg := hostpolicy.Check(policyNext(cur, st, policySlugs(&req, st))); msg != "" {
-					writeCode(w, "bad_request", host.Name+" would have "+msg)
-					return req, false
+			for _, h := range hosts {
+				st := store.SetupStep{Step: store.StepHostPolicy, HostID: stepHost(h), Project: pol.Project, Images: images, Edge: pol.Edge}
+				// The host's own limits (32 projects), now rather than at Approve.
+				cur, _ := currentPolicy(h)
+				if change := policyAdd(cur, st, policySlugs(&req, st)); len(change.ProjectsAdded) > 0 || len(change.ImagesAdded) > 0 {
+					if msg := hostpolicy.Check(policyNext(cur, st, policySlugs(&req, st))); msg != "" {
+						writeCode(w, "bad_request", h.Name+" would have "+msg)
+						return req, false
+					}
 				}
+				req.Steps = append(req.Steps, st)
 			}
-			req.Steps = append(req.Steps, st)
 		}
 	}
 	reason := ""
@@ -566,19 +644,22 @@ func (s *Server) setupSlugTaken(ctx context.Context, req *store.SetupRequest, us
 // markSetupAlready turns proposed steps that are already true into already.
 // A step it cannot read stays proposed; approve reads it again.
 func (s *Server) markSetupAlready(ctx context.Context, req *store.SetupRequest) {
-	var host store.Host
-	if req.HostID != nil {
-		h, err := s.Store.GetHost(ctx, *req.HostID)
-		if err != nil {
-			return
-		}
-		host = h
+	hosts, err := s.loadSetupHosts(ctx, req)
+	if err != nil {
+		return
 	}
 	for i := range req.Steps {
 		st := &req.Steps[i]
 		proj := req.StepProject(*st)
 		if st.State != store.StepProposed || (proj != nil && proj.ID == uuid.Nil) {
 			continue
+		}
+		var host store.Host
+		if id := req.StepHost(*st); id != nil {
+			if hosts[*id] == nil {
+				continue
+			}
+			host = *hosts[*id]
 		}
 		switch st.Step {
 		case store.StepHostAccess:
@@ -600,6 +681,31 @@ func (s *Server) markSetupAlready(ctx context.Context, req *store.SetupRequest) 
 			}
 		}
 	}
+}
+
+// loadSetupHosts reads the request's hosts as they are now, by id. With
+// several, one that is no longer a live host of the org is not in the map;
+// the only host of a request is always there, removed or not.
+func (s *Server) loadSetupHosts(ctx context.Context, req *store.SetupRequest) (map[uuid.UUID]*store.Host, error) {
+	out := map[uuid.UUID]*store.Host{}
+	if req.HostID != nil {
+		h, err := s.Store.GetHost(ctx, *req.HostID)
+		if err != nil {
+			return nil, err
+		}
+		out[h.ID] = &h
+	}
+	for _, ref := range req.Hosts {
+		h, err := s.Store.GetHost(ctx, ref.ID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && (h.OrgID != req.OrgID || h.RevokedAt != nil)) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[h.ID] = &h
+	}
+	return out, nil
 }
 
 // currentAccess is the project's access level on the host, or "".
@@ -746,6 +852,53 @@ type setupHostView struct {
 	AgentVersion string    `json:"agent_version"`
 }
 
+// setupSeveralHostView is one host on the page data of a request for several.
+// Name is the host's name now, and AskedName the one it had when the request
+// was made. Status is "removed" for a host that is no longer in the org.
+// Projects is who uses it already, and Guarded the protected project that
+// makes a change to it ask for the passkey.
+type setupSeveralHostView struct {
+	HostID       uuid.UUID          `json:"host_id"`
+	Name         string             `json:"name"`
+	AskedName    string             `json:"asked_name"`
+	Status       string             `json:"status"`
+	AgentVersion string             `json:"agent_version"`
+	Projects     []setupHostProject `json:"projects"`
+	Guarded      *string            `json:"guarded"`
+}
+
+type setupHostProject struct {
+	ProjectID uuid.UUID `json:"project_id"`
+	Name      string    `json:"name"`
+	Level     string    `json:"level"`
+	Protected bool      `json:"protected"`
+}
+
+// viewSetupHost is ref as it is now; host is nil when it was removed.
+func (s *Server) viewSetupHost(ctx context.Context, ref store.SetupHost, host *store.Host) (setupSeveralHostView, error) {
+	v := setupSeveralHostView{HostID: ref.ID, Name: ref.Name, AskedName: ref.Name, Status: "removed", Projects: []setupHostProject{}}
+	if host == nil {
+		return v, nil
+	}
+	v.Name, v.Status, v.AgentVersion = host.Name, s.hostStatus(*host), host.AgentVersion
+	access, err := s.Store.ListHostAccess(ctx, host.ID)
+	if err != nil {
+		return v, err
+	}
+	protected, err := s.Store.HostProtectedProjects(ctx, host.ID)
+	if err != nil {
+		return v, err
+	}
+	for _, a := range access {
+		p := setupHostProject{ProjectID: a.ProjectID, Name: a.ProjectName, Level: a.Level, Protected: slices.Contains(protected, a.ProjectID)}
+		if p.Protected && v.Guarded == nil {
+			v.Guarded = &p.Name
+		}
+		v.Projects = append(v.Projects, p)
+	}
+	return v, nil
+}
+
 // handleSetupRequestPage is GET /v1/setup-requests/{request_id}/page: the
 // request with, per step, the state right now. Console only.
 func (s *Server) handleSetupRequestPage(w http.ResponseWriter, r *http.Request) {
@@ -760,18 +913,33 @@ func (s *Server) handleSetupRequestPage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	view := s.viewSetupRequest(req)
-	var host *store.Host
+	hosts, err := s.loadSetupHosts(ctx, &req)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	var hostView *setupHostView
 	if req.HostID != nil {
-		h, err := s.Store.GetHost(ctx, *req.HostID)
+		h := hosts[*req.HostID]
+		hostView = &setupHostView{ID: h.ID, Name: h.Name, Status: s.hostStatus(*h), AgentVersion: h.AgentVersion}
+	}
+	var several []setupSeveralHostView
+	for _, ref := range req.Hosts {
+		v, err := s.viewSetupHost(ctx, ref, hosts[ref.ID])
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		host = &h
-		hostView = &setupHostView{ID: h.ID, Name: h.Name, Status: s.hostStatus(h), AgentVersion: h.AgentVersion}
+		several = append(several, v)
 	}
 	for i, st := range req.Steps {
+		var host *store.Host
+		if id := req.StepHost(st); id != nil {
+			if host = hosts[*id]; host == nil {
+				view.Steps[i].Now = map[string]any{"can_run": false, "reason": msgSetupHostGone}
+				continue
+			}
+		}
 		now, err := s.setupNow(ctx, own.p, &req, st, host)
 		if err != nil {
 			s.fail(w, err)
@@ -785,10 +953,11 @@ func (s *Server) handleSetupRequestPage(w http.ResponseWriter, r *http.Request) 
 	}
 	writeOK(w, http.StatusOK, struct {
 		setupRequestView
-		OrgName     string         `json:"org_name"`
-		ProjectSlug string         `json:"project_slug"`
-		Host        *setupHostView `json:"host"`
-	}{view, org.Name, slug, hostView})
+		OrgName     string                 `json:"org_name"`
+		ProjectSlug string                 `json:"project_slug"`
+		Host        *setupHostView         `json:"host"`
+		Hosts       []setupSeveralHostView `json:"hosts,omitempty"`
+	}{view, org.Name, slug, hostView, several})
 }
 
 // setupNow is one step against the state right now, for the page: can_run
@@ -883,7 +1052,8 @@ func nilIfEmpty(s string) *string {
 // handleSetupRequestApprove is POST /v1/setup-requests/{request_id}/approve
 // {"steps":[...]} (step ids): run the ticked steps in order, as the caller. A failed
 // step stops the run and the request stays pending for another try; steps
-// done are never run twice. Console only.
+// done are never run twice. With several hosts, a failed step of a host stops
+// only that host's later steps. Console only.
 func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Request) {
 	own, ok := s.loadOwnSetup(w, r, true)
 	if !ok {
@@ -926,13 +1096,33 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 	}
 	ref := auditRequestRef(own.hash)
 	ctx := audit.WithSetupRequest(context.WithoutCancel(r.Context()), ref)
+	// With several hosts a step left out is skipped for good, also behind a step
+	// that fails: another Approve must not bring the host back. That is kept
+	// before anything runs, so a save that fails later cannot lose it.
+	if len(req.Hosts) > 0 {
+		left := false
+		for i := range req.Steps {
+			st := &req.Steps[i]
+			if (st.State == store.StepProposed || st.State == store.StepFailed) && !ticked[req.StepID(*st)] {
+				st.State, st.ErrorCode, st.Message = store.StepSkipped, "", ""
+				left = true
+			}
+		}
+		if left {
+			if err := s.Store.SaveSetupRequest(ctx, own.hash, own.p.User.ID, req.Projects, req.Steps, false, s.now()); err != nil {
+				s.writeErr(w, err, false)
+				return
+			}
+		}
+	}
 	stopped := false
+	stoppedHosts := map[uuid.UUID]bool{}
 	for i := range req.Steps {
 		st := &req.Steps[i]
 		if st.State != store.StepProposed && st.State != store.StepFailed {
 			continue
 		}
-		if stopped {
+		if stopped || (st.HostID != nil && stoppedHosts[*st.HostID]) {
 			continue
 		}
 		switch {
@@ -943,7 +1133,11 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 		default:
 			s.runSetupStep(ctx, &req, st)
 			if st.State == store.StepFailed {
-				stopped = true
+				if st.HostID != nil {
+					stoppedHosts[*st.HostID] = true
+				} else {
+					stopped = true
+				}
 				break
 			}
 			// Keep each step's result as soon as it has run: a save that
@@ -969,11 +1163,11 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 	}
 	row := store.AuditRow{
 		OrgID:  idPtr(req.OrgID),
-		HostID: req.HostID,
 		Action: audit.ActionSetupRequestApprove,
 		Detail: map[string]any{"request": ref, "steps": results},
 	}
 	row.ProjectID = setupAuditProject(req)
+	setupAuditHosts(&row, req)
 	s.auditOK(context.WithoutCancel(r.Context()), own.p, row)
 	if approved {
 		req.State, req.DoneAt = store.RequestApproved, &at
@@ -1035,6 +1229,18 @@ func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *
 		fail("error", "internal error")
 	}
 	proj := req.StepProject(*st)
+	hostID := req.StepHost(*st)
+	if st.HostID != nil {
+		hosts, err := s.loadSetupHosts(ctx, &store.SetupRequest{OrgID: req.OrgID, Hosts: []store.SetupHost{{ID: *hostID}}})
+		if err != nil {
+			readErr(err)
+			return
+		}
+		if hosts[*hostID] == nil {
+			fail("not_found", msgSetupHostGone)
+			return
+		}
+	}
 	switch st.Step {
 	case store.StepCreateProject:
 		p, _ := principalFrom(ctx)
@@ -1057,7 +1263,7 @@ func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *
 		proj.ID, proj.Slug = made.ID, made.Slug
 		st.State = store.StepDone
 	case store.StepHostAccess:
-		level, err := s.currentAccess(ctx, *req.HostID, proj.ID)
+		level, err := s.currentAccess(ctx, *hostID, proj.ID)
 		if err != nil {
 			readErr(err)
 			return
@@ -1067,7 +1273,7 @@ func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *
 			return
 		}
 		code, msg := s.callRoute(ctx, (*Server).handleAccessPut, http.MethodPut,
-			map[string]string{"id": req.HostID.String(), "project_id": proj.ID.String()},
+			map[string]string{"id": hostID.String(), "project_id": proj.ID.String()},
 			map[string]any{"level": st.Level}, nil)
 		if code != "ok" {
 			fail(code, msg)
@@ -1102,7 +1308,7 @@ func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *
 		}
 		st.State = store.StepDone
 	case store.StepHostPolicy:
-		host, err := s.Store.GetHost(ctx, *req.HostID)
+		host, err := s.Store.GetHost(ctx, *hostID)
 		if err != nil {
 			readErr(err)
 			return
