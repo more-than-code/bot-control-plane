@@ -77,10 +77,10 @@ One limit is Deploybot's own, because anyone can make the server mail any addres
 | Route | Body | Answer |
 |---|---|---|
 | `GET /auth/methods` | | `{"google": bool, "email": bool}` for the sign-in page |
-| `POST /auth/register` | `email`, `name` | `200 {}` whether the address is new, unproven or taken; `bad_request`, `rate_limited` |
+| `POST /auth/register` | `email`, `name` | `200 {}` whether the address is new, unproven or taken; `bad_request`, `rate_limited`, `sign_ups_full` (v1.107) |
 | `POST /auth/verify/inspect` | `token` | `{"email": …}` without using the link up; `invalid_token`, `rate_limited` |
 | `POST /auth/verify` | `token`, `password` | sets the new password and the session cookie, `{"next": …}`; `invalid_token`, `weak_password` (the link is not used up), `rate_limited` |
-| `POST /auth/verify/resend` | `email` | `200 {}` always, or `rate_limited` |
+| `POST /auth/verify/resend` | `email` | `200 {}` always, or `rate_limited`, `sign_ups_full` (v1.107) |
 | `POST /auth/signin/password` | `email`, `password`, `next` | sets the session cookie, `{"next": …}` (a safe path, as after Google); `invalid_credentials`, `email_unverified` (only after the password matched), `rate_limited` |
 | `POST /auth/forgot` | `email` | `200 {}` always, or `rate_limited` |
 | `POST /auth/reset/inspect` | `token` | `{"email": …}`; `invalid_token`, `rate_limited` |
