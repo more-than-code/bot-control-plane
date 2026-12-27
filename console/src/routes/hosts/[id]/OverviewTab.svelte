@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { t, textParts } from '$lib/i18n';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
@@ -7,6 +6,7 @@
 	import { page } from '$app/state';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CommandText from '$lib/components/CommandText.svelte';
+	import AgentUpgradesFold from './AgentUpgradesFold.svelte';
 	import DiskUsageCard from './DiskUsageCard.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LineChart from '$lib/components/LineChart.svelte';
@@ -15,7 +15,6 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { AgentUpgrade, Host, HostDisk, SnapshotView } from '$lib/api-types';
 	import type { DockerUsage } from '$lib/disk-usage';
-	import { upgradeLine, upgradeWentWrong } from '$lib/agent-upgrade';
 	import { formatBytes, formatCapacity, formatDecimalBytes, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
 	import { alignSeries, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { hostSpecRows } from '$lib/host-specs';
@@ -159,19 +158,7 @@
 {#if upgradesMessage}
 	<Notice tone="error" class="mb-4"><MessageText text={upgradesMessage} /></Notice>
 {:else if upgrades.length > 0}
-	<!-- Folded to one line (DD 6hl9), but open when the newest upgrade went wrong, so its reason is not hidden. -->
-	<details class="group mb-4 min-w-0" data-agent-upgrades open={upgradeWentWrong(upgrades[0].state)}>
-		<summary class="text-muted-foreground hover:text-foreground flex min-h-11 w-fit cursor-pointer items-center gap-1 text-sm sm:min-h-6">
-			<ChevronRight class="size-4 shrink-0 group-open:rotate-90" aria-hidden="true" />{t('hpage_upgrades')}
-		</summary>
-		<ul class="grid gap-0.5 ps-5 text-sm">
-			{#each upgrades.slice(0, 5) as row (row.id)}
-				<li>
-					{#each textParts(row.started_by.name ? 'hpage_upgrade_row_by' : 'hpage_upgrade_row', { line: upgradeLine(row), name: row.started_by.name ?? '' }) as part, index (index)}{#if part.name}<LocalTime iso={row.started_at} />{:else}{part.text}{/if}{/each}
-				</li>
-			{/each}
-		</ul>
-	</details>
+	<AgentUpgradesFold {upgrades} />
 {/if}
 
 <Card.Root class="mb-4" data-host-specs>

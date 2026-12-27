@@ -15,6 +15,7 @@ import {
 	UPGRADE_POLL_LIMIT_MS,
 	UPGRADE_START_WAIT_MS
 } from '../src/lib/agent-upgrade.ts';
+import type { Host } from '../src/lib/api-types.ts';
 import { parseAgentUpgrade, parseHost } from '../src/lib/shape.ts';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
@@ -254,8 +255,12 @@ test("the bell's agent_upgrade link has a target on the host Overview (DD 9cca)"
 });
 
 describe('the Agent upgrades list on the host Overview (DD 6hl9)', () => {
+	const host: Host = {
+		...base, org_id: HOST_ID, node_type: 'pi', os: 'linux', arch: 'arm64', always_on: true, last_seen_at: null,
+		enrolled_at: '2026-11-01T00:00:00Z', access_level: 'deploy', access: null, programs: null
+	};
 	const overview = (props: object) =>
-		render(OverviewTab, { props: { host: parseHost(base)!, range: '1h', metrics: [], snapshot: null, ...props } }).body;
+		render(OverviewTab, { props: { host, range: '1h', metrics: [], snapshot: null, ...props } }).body;
 	const fold = (html: string) => html.match(/<details[^>]*data-agent-upgrades[^>]*>/)?.[0] ?? '';
 
 	test('is folded, and starts open only when the newest upgrade went wrong', () => {
