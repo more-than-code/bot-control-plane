@@ -1,6 +1,6 @@
 # Help and feedback: a report form, `send_report` over MCP, and a support agent (api-v1 v1.115 and v1.116, migrations 0071 and 0072)
 
-Rev 2, 2026-12-27, after the security and privacy review of rev 1 (PR 311; what changed is listed at the end). **Waits for Joe's approval.** Defect Drainer `DEF-20261227-support-agent-and-in-app-feedback-report-4sx0` (requirement, P2). Tier 3: two migrations, new routes, a new MCP tool, new console pages and a model that reads a person's data. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No agent-protocol change and no bot-agent PR.
+Rev 2, 2026-12-27, after the security and privacy review of rev 1 (PR 311; what changed is listed at the end). **Step 1 approved by Joe on 2026-12-27** (decision card "Build the feedback form now, ahead of the support agent?", answer "Build the form now": the form without pictures, My reports, `send_report`, as D1 to D10 say). **Step 2, the support agent (D11 to D19), waits for its second security review and then for Joe.** Defect Drainer `DEF-20261227-support-agent-and-in-app-feedback-report-4sx0` (requirement, P2). Tier 3: two migrations, new routes, a new MCP tool, new console pages and a model that reads a person's data. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No agent-protocol change and no bot-agent PR.
 
 Direction from Joe, 2026-12-27 (voice, after the first outside sign-up; speech recognition may have misheard words):
 
