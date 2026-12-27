@@ -10,6 +10,7 @@ import deploy from './zh-CN/deploy';
 import editor from './zh-CN/editor';
 import enroll from './zh-CN/enroll';
 import envsets from './zh-CN/envsets';
+import help from './zh-CN/help';
 import hostcheck from './zh-CN/hostcheck';
 import hostpage from './zh-CN/hostpage';
 import hosts from './zh-CN/hosts';
@@ -24,4 +25,4 @@ import toasts from './zh-CN/toasts';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
 export default { ...common, ...smallpages, ...shell, ...approval,
-	...approvals, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };

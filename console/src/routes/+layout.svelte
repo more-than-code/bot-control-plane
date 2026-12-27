@@ -6,8 +6,10 @@
 	import { apiCall } from '$lib/api';
 	import { languageKeeper } from '$lib/account-language';
 	import AppWindow from '@lucide/svelte/icons/app-window';
+	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
+	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import ServerCog from '@lucide/svelte/icons/server-cog';
@@ -23,6 +25,7 @@
 	import { browserPrefs } from '$lib/desktop-notify';
 	import PasskeyGate from '$lib/components/PasskeyGate.svelte';
 	import NotificationsBell from '$lib/components/NotificationsBell.svelte';
+	import { HELP_PAGE } from '$lib/help';
 	import { i18n, t } from '$lib/i18n';
 	import { isBareRoute } from '$lib/bare-route';
 	import { adoptLegacyTheme, THEME_KEY } from '$lib/legacy-theme';
@@ -74,11 +77,13 @@
 		...(data.problemEmails?.available ? [{ href: '/account/emails', label: t('shell_emails'), icon: Mail }] : []),
 		{ href: '/account/apps', label: t('shell_connected_apps'), icon: AppWindow },
 		{ href: '/requests', label: t('shell_open_requests'), icon: Inbox },
+		{ href: HELP_PAGE, label: t('help_title'), icon: LifeBuoy },
 		// Only for the account that owns the server; the API refuses everyone else.
 		...(data.owner
 			? [
 					{ href: '/users', label: t('shell_users'), icon: UsersIcon },
-					{ href: '/server-settings', label: t('srvset_title'), icon: ServerCog }
+					{ href: '/server-settings', label: t('srvset_title'), icon: ServerCog },
+					{ href: '/feedback-connection', label: t('fbconn_title'), icon: MessagesSquare }
 				]
 			: []),
 		...(data.whatsNew
