@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
@@ -36,8 +38,13 @@ const (
 
 	serverSettingsPage          = "/server-settings"
 	serverSettingsNoticeWindow  = 7 * 24 * time.Hour
+	supportKeyNoticeWindow      = 30 * 24 * time.Hour
 	msgSavedOnHost              = "this is set on the host, in the server's own settings file"
 	msgSavedNeedsEmail          = "the robot check needs email sign-in, which is off on this server"
+	msgSavedNeedsConsole        = "the assistant in Help needs the console in this server"
+	msgSupportKeyRefused        = "Anthropic did not accept this key"
+	msgSupportKeyNoModel        = "this key cannot use the assistant's model"
+	msgSupportKeyUnavailable    = "Anthropic could not be asked about this key; nothing was saved"
 	msgRobotCheckRefused        = "Cloudflare did not accept these keys"
 	msgRobotCheckUnavailable    = "Cloudflare could not be asked about these keys; nothing was saved"
 	settingsNonceLen            = 12
@@ -221,6 +228,8 @@ func (s *Server) settingsRefusal(purpose string, g config.SavedGroup) (code, msg
 		return "unavailable", errSecretsKey.Error()
 	case g.ID == config.SavedRobotCheck && !s.emailSignInOn():
 		return "unavailable", msgSavedNeedsEmail
+	case g.ID == config.SavedSupportAgent && !s.ConsoleEmbed:
+		return "unavailable", msgSavedNeedsConsole
 	}
 	return "", ""
 }
@@ -259,7 +268,7 @@ func (s *Server) auditSetting(r *http.Request, p principal, action string, g con
 }
 
 // handleServerSettingsSave is POST /v1/server-settings/save. The order matters:
-// the owner, then the passkey, then the values, and Cloudflare last, so that a
+// the owner, then the passkey, then the values, and the provider last, so that a
 // refused save asks nobody. The names come first only to know the group.
 func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
@@ -319,11 +328,20 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
+	if g.ID == config.SavedSupportAgent {
+		if code, msg := s.proveSupportKey(r.Context(), body.Values[config.AssistantAPIKeyName]); code != "" {
+			refuse(code, msg)
+			return
+		}
+	}
 	if err := s.Store.SaveServerSettings(r.Context(), sealed, p.User.ID, s.now()); err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.auditSetting(r, p, audit.ActionServerSettingsSave, g, "")
+	if g.ID == config.SavedSupportAgent {
+		s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailSupportKeySaved})
+	}
 	s.writeSettings(w, r)
 }
 
@@ -369,6 +387,28 @@ func (s *Server) proveRobotCheck(ctx context.Context, secret, proof string) (cod
 	return "", ""
 }
 
+// proveSupportKey asks Anthropic whether the key can use the agent's model. A
+// pass does not promise that a chat will work: the account may be at a limit.
+func (s *Server) proveSupportKey(ctx context.Context, key string) (code, msg string) {
+	if s.CheckSupportKey == nil {
+		return "unavailable", msgSupportKeyUnavailable
+	}
+	err := s.CheckSupportKey(ctx, key)
+	switch {
+	case err == nil:
+		return "", ""
+	case errors.Is(err, errKitKeyRefused):
+		return "validation", msgSupportKeyRefused
+	case errors.Is(err, errKitModelRefused):
+		return "validation", msgSupportKeyNoModel
+	}
+	s.logger().Warn("support agent key could not be checked", "err", err)
+	return "unavailable", msgSupportKeyUnavailable
+}
+
+// TODO(DD sya9): the kit's own errors.
+var errKitKeyRefused, errKitModelRefused = errors.New("key refused"), errors.New("model refused")
+
 // handleServerSettingsClear is POST /v1/server-settings/clear.
 func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
@@ -409,14 +449,18 @@ func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Reques
 	}
 	if had {
 		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, "")
+		if g.ID == config.SavedSupportAgent {
+			s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailSupportKeyCleared})
+		}
 	}
 	s.writeSettings(w, r)
 }
 
-// serverSettingsNotices are the bell items of the last 7 days for the owner:
-// a setting of the server was saved or cleared from their account.
+// serverSettingsNotices are the bell items of the last 7 days for the owner, 30
+// for the support agent's key: a setting of the server was saved or cleared
+// from their account.
 func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([]notification, error) {
-	rows, err := s.Store.ListServerSettingsAudit(ctx, userID, s.now().Add(-serverSettingsNoticeWindow), 50)
+	rows, err := s.Store.ListServerSettingsAudit(ctx, userID, s.now().Add(-supportKeyNoticeWindow), 500)
 	if err != nil {
 		return nil, err
 	}
@@ -429,8 +473,12 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 		name := map[string]string{
 			config.SavedRobotCheck:          "robot check keys",
 			config.SavedAgentReleaseWebhook: "agent release webhook secret",
+			config.SavedSupportAgent:        "Help assistant key",
 		}[d.Group]
 		if row.Decision != audit.DecisionAllowed || name == "" {
+			continue
+		}
+		if d.Group != config.SavedSupportAgent && row.At.Before(s.now().Add(-serverSettingsNoticeWindow)) {
 			continue
 		}
 		n := notification{Key: "server_settings:" + row.ID, Href: serverSettingsPage, At: row.At.UTC(), Label: d.Group}
@@ -440,6 +488,9 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 			n.Kind, n.Title = "server_setting_cleared", "Cleared in Server settings: "+name
 		}
 		n.Detail = "It takes effect when the server restarts. If this was not you, remove passkeys you do not know and sign out everywhere."
+		if d.Group == config.SavedSupportAgent && row.Action == audit.ActionServerSettingsSave {
+			n.Detail = "It takes effect when the server restarts. If this was not you, clear the key, remove passkeys you do not know and sign out everywhere."
+		}
 		out = append(out, n)
 	}
 	return out, nil

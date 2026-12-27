@@ -70,7 +70,7 @@ function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' |
 	if (own) return own;
 	if (item.kind === 'password_reset') return { title: t('bell_password_reset'), detail: t('bell_password_reset_help') };
 	const keys = item.kind === 'server_setting_saved' || item.kind === 'server_setting_cleared' ? keyGroupOf(item.label ?? null) : null;
-	if (keys) return { title: t(item.kind === 'server_setting_saved' ? 'bell_key_saved' : 'bell_key_cleared', { name: t(keyText('name', keys)) }), detail: t('bell_key_help') };
+	if (keys) return { title: t(item.kind === 'server_setting_saved' ? 'bell_key_saved' : 'bell_key_cleared', { name: t(keyText('name', keys)) }), detail: t(keys === 'support-agent' && item.kind === 'server_setting_saved' ? 'bell_key_claude_help' : 'bell_key_help') };
 	// A second address with a password (api-v1 v1.112). Removing it leaves the password.
 	if (item.provider === EMAIL_METHOD && item.label) {
 		return item.kind === 'sign_in_method_added'

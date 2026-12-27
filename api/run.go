@@ -147,10 +147,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	defer pool.Close()
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
-	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error {
-		_, err := humanCheck(c)
-		return err
-	}, slog.Default())
+	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, pool) }, slog.Default())
 	cfg = cfg.WithSaved(fromConsole)
 	if cfg.AgentReleaseWebhookSecret != "" {
 		hookSecret = cfg.AgentReleaseWebhookSecret
@@ -410,6 +407,16 @@ func humanCheck(cfg config.Config) (*account.HumanCheck, error) {
 	return &account.HumanCheck{SiteKey: cfg.TurnstileSiteKey, Checker: checker}, nil
 }
 
+// runsWith says whether the server can start with c, the host's settings with
+// one saved group added (api-v1 v1.118).
+func runsWith(c config.Config, pool *db.DB) error {
+	if _, err := humanCheck(c); err != nil {
+		return err
+	}
+	_, err := supportAgent(c, pool, slog.Default(), nil)
+	return err
+}
+
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil
 // without BOT_FEEDBACK_URL.
 func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
@@ -429,6 +436,10 @@ func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func()
 func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Assistant, error) {
 	if !cfg.AssistantConfigured() {
 		return nil, nil
+	}
+	// FromEnv refuses this for the host's key; a key saved in the console reaches it here.
+	if !cfg.ConsoleEmbed {
+		return nil, errors.New("the support agent needs the console in this server")
 	}
 	key, err := config.LoadAssistantAPIKey(cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile)
 	if err != nil {

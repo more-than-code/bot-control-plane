@@ -500,21 +500,22 @@ api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For t
 
 #### Keys saved in the console
 
-api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). The same owner can save three settings without touching the host, in two groups:
+api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). The same owner can save four settings without touching the host, in three groups:
 
 | Group | Settings | Link to its form |
 |---|---|---|
 | `robot-check` | `BOT_API_TURNSTILE_SITE_KEY` and `BOT_API_TURNSTILE_SECRET_KEY`, always together; needs email sign-in | `https://<console-host>/server-settings?set=robot-check` |
 | `agent-release-webhook` | `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` | `https://<console-host>/server-settings?set=agent-release-webhook` |
+| `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
 
 A saved value is used from the API's next start. The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
-- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once.
-- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. Answers the body of `read`. Errors: `validation` (400: a name, half a pair, a bad value, or keys Cloudflare refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in off, or no answer from Cloudflare). A refused save changes nothing.
+- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the agent to the owner only).
+- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. Answers the body of `read`. Errors: `validation` (400: a name, half a pair, a bad value, or a key that Cloudflare or Anthropic refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, or no answer from Cloudflare or Anthropic). A refused save changes nothing.
 - `POST /v1/server-settings/clear` (`{"credential","group"}`): the same rules. The running API keeps the value until it restarts.
 - `read` and both answers add to a setting `origin` (`host` or `console`: where its value is now), `editable`, and `pending`: `restart` (changed since this process started) or `unused` with a `reason`: `host`, `unreadable` (another secrets key) or `invalid` (the server cannot run with it).
 
-A saved value never stops the start: one that cannot be used is skipped with one log line, and the page says why. Saves and clears are audited as `server_settings.save` and `server_settings.clear` with the names, never a value, and ring the owner's bell.
+A saved value never stops the start: one that cannot be used is skipped with one log line, and the page says why. Saves and clears are audited as `server_settings.save` and `server_settings.clear` with the names, never a value, and ring the owner's bell, for 7 days. The support agent's key decides which Claude account the chats go to, so its notice stays 30 days and the owner also gets an email. After you replace it, delete the old key at Anthropic.
 
 `migrations/0074_server_settings.sql` adds `app.server_settings`, the sealed values. Migrate, then start the API: an older API ignores the table. `0074_server_settings.down.sql` (hand-run, after the API is rolled back) drops it and the saved values: put them in the host's file first if you still need them.
 
@@ -555,7 +556,7 @@ api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A 
 
 | Setting | |
 |---|---|
-| `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE` | A Claude API key (the v1.50 value and file rules). Empty turns the agent off. Needs `BOT_API_CONSOLE_EMBED=on`. Give it a workspace of its own with a monthly limit. |
+| `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE` | A Claude API key (the v1.50 value and file rules), or saved on the Server settings page ("Keys saved in the console"). Empty turns the agent off. Needs `BOT_API_CONSOLE_EMBED=on`. Give it a workspace of its own with a monthly limit. |
 | `BOT_ASSISTANT_MODEL` | Default `claude-haiku-5-5`. A model without a known price, or whose one call costs more than a person's day, refuses startup. |
 | `BOT_ASSISTANT_DAY_BUDGET_USD` | The most all chats cost in a UTC day, 1 to 100, default 3. A third is kept for people with a project or a host. |
 | `BOT_ASSISTANT_TRIAL` | `on` (default) or `off`. While it is on, only the account that owns the server (api-v1 v1.98) has the agent, so a key alone never opens it to everyone. |
@@ -570,7 +571,7 @@ api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A 
 - Its tools read what the caller may read, through the same handlers, and pass on only named fields. Texts that programs or other people wrote are redacted and cut to 300 characters. It never reads secrets, files, env sets or logs, and no tool changes anything.
 - Kept: the question and the answer after redaction, for 30 days; not what the agent looked up. Nobody but the person can read a chat, the server's owner included. An hourly sweep deletes old ones, also after the agent is turned off.
 - What it knows about Deploybot is `internal/api/assistant_facts/llms.txt`, a copy of `static/llms.txt` in deploybot-site, and the three newest releases in `CHANGELOG.md`. Copy the file again when the site's changes.
-- To open it to everyone after the trial, set `BOT_ASSISTANT_TRIAL=off` and restart the API. To turn it off, remove the key and restart the API.
+- To open it to everyone after the trial, set `BOT_ASSISTANT_TRIAL=off` and restart the API. To turn it off, remove or clear the key and restart the API.
 
 ## Protected projects
 

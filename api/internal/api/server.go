@@ -103,6 +103,9 @@ type Server struct {
 	// NewRobotCheck makes what asks Cloudflare about a pair of keys before it is
 	// saved; nil is the kit's humancheck.NewTurnstile. Tests set it.
 	NewRobotCheck func(secret string, hosts ...string) (humancheck.Checker, error)
+	// CheckSupportKey asks Anthropic whether a key can use the support agent's
+	// model, before the key is saved. It sends no message.
+	CheckSupportKey func(ctx context.Context, key string) error
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):

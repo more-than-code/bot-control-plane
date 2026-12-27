@@ -65,6 +65,7 @@ export default {
 	bell_key_saved: 'Saved in Server settings: {name}',
 	bell_key_cleared: 'Cleared in Server settings: {name}',
 	bell_key_help: 'It takes effect when the server restarts. If this was not you, remove passkeys you do not know and sign out everywhere.',
+	bell_key_claude_help: 'It takes effect when the server restarts. If this was not you, clear the key, remove passkeys you do not know and sign out everywhere.',
 	bell_email_removed: 'Second email removed: {email}',
 	bell_email_removed_help: 'Your other sessions were signed out. Your password stays. If this was not you, reset it.'
 };

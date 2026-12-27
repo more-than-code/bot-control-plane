@@ -10,7 +10,7 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t } from '$lib/i18n';
-	import { KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
+	import { KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
@@ -23,7 +23,7 @@
 	// The page draws a new form for another group.
 	const id = untrack(() => group);
 	const robot = id === 'robot-check';
-	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret' } as const;
+	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key' } as const;
 	const SITE = 'BOT_API_TURNSTILE_SITE_KEY';
 
 	let values = $state<Record<string, string>>(Object.fromEntries(KEY_GROUPS[id].map((name) => [name, ''])));
@@ -32,6 +32,7 @@
 	/** The server cannot save this group now, whatever is typed. */
 	let blocked = $state('');
 	let sending = $state(false);
+	let facts = $state<KeyFacts>({ mail: null, trial: null });
 	let canMask = $state(false);
 	const secret = $derived(secretInput(true, canMask));
 
@@ -60,7 +61,9 @@
 
 	const prompt = new PasskeyPrompt(async () => {
 		try {
-			return await prepareSettings('save', id);
+			const prepared = await prepareSettings('save', id);
+			facts = { mail: prepared.mail, trial: prepared.trial };
+			return prepared;
 		} catch (err) {
 			if (onlost(err)) throw err;
 			const own = err instanceof ApiError && (err.code === 'conflict' || err.code === 'unavailable') ? keysRefusal(err, id, 'prepare') : null;
@@ -145,6 +148,10 @@
 			{/if}
 		{/if}
 		<p class="text-muted-foreground text-sm">{t('srvkeys_never_shown')}</p>
+		{#if id === 'support-agent'}
+			{#if facts.trial != null}<p class="text-sm">{t(facts.trial ? 'srvkeys_claude_trial' : 'srvkeys_claude_open')}</p>{/if}
+			<p class="text-sm">{t('srvkeys_claude_account')} {facts.mail == null ? '' : t(facts.mail ? 'srvkeys_claude_mail' : 'srvkeys_claude_no_mail')}</p>
+		{/if}
 		{#if message}<Notice tone="error"><MessageText text={message} /></Notice>{/if}
 		<PasskeyNote step={prompt} busy={sending} asks={t('bstore_asks_passkey')} needs={t('srvkeys_needs')} />
 		<div class="flex flex-wrap gap-2">

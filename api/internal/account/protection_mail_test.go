@@ -12,7 +12,7 @@ import (
 func TestProtectionMails(t *testing.T) {
 	at := time.Date(2026, 12, 26, 21, 30, 0, 0, time.UTC)
 	han := regexp.MustCompile(`\p{Han}`)
-	for kind := MailProtectionOn; kind <= MailPasskeyRemoval; kind++ {
+	for kind := MailProtectionOn; kind <= MailSupportKeyCleared; kind++ {
 		for _, want := range []struct{ saved, lang, time string }{
 			{"", store.LanguageEnglish, "26 Dec 2026 at 21:30 UTC"},
 			{store.LanguageEnglish, store.LanguageEnglish, "26 Dec 2026 at 21:30 UTC"},
@@ -39,6 +39,9 @@ func TestProtectionMails(t *testing.T) {
 			link := "https://console.example/projects/p?tab=settings"
 			if kind >= MailPasskeyAdded {
 				link = "https://console.example/account/passkeys"
+			}
+			if kind >= MailSupportKeySaved {
+				link = "https://console.example/server-settings"
 			}
 			if strings.Count(m.Text, link) != 1 {
 				t.Fatalf("kind %d: no link %s in %q", kind, link, m.Text)

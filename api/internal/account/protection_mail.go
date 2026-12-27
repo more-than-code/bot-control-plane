@@ -8,8 +8,8 @@ import (
 	"github.com/more-than-code/product-kit/server/mail"
 )
 
-// ProtectionMailKind is what an email about protected projects or passkeys
-// says (api-v1 v1.103, docs/spec-protected-projects.md D10, D11 and D13).
+// ProtectionMailKind is what an email about protected projects, passkeys or a
+// saved key of the server says (api-v1 v1.103, docs/spec-protected-projects.md D10, D11 and D13).
 type ProtectionMailKind int
 
 const (
@@ -24,6 +24,10 @@ const (
 	MailPasskeyAdded
 	MailPasskeyRemoved
 	MailPasskeyRemoval
+	// To the server's owner, about the support agent's saved key
+	// (docs/spec-server-keys-in-console.md, rev 3).
+	MailSupportKeySaved
+	MailSupportKeyCleared
 )
 
 // ProtectionMail is one such email. The name an agent's connection gave
@@ -223,6 +227,46 @@ var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面取消，並在所有裝置上登出。",
 		},
 	},
+	MailSupportKeySaved: {
+		store.LanguageEnglish: {
+			subject: "The Help assistant's key was saved on your Deploybot server",
+			body:    "A Claude API key for the assistant in Help was saved in Server settings. The server uses it after its next restart. From then on, chats with the assistant go to the Claude account this key belongs to.",
+			button:  "Open Server settings",
+			ignore:  "If this was you, there is nothing to do. If it was not, clear the key on that page, remove passkeys you do not know and sign out everywhere.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 服务器保存了助手的密钥",
+			body:    "有人在服务器设置中为助手保存了一个 Claude API 密钥。服务器下次重启后开始使用。之后，与助手的对话会发送到这个密钥所属的 Claude 账号。",
+			button:  "打开服务器设置",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请在该页面清除这个密钥，移除你不认识的通行密钥，并在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 伺服器儲存了助理的金鑰",
+			body:    "有人在伺服器設定中為助理儲存了一個 Claude API 金鑰。伺服器下次重新啟動後開始使用。之後，與助理的對話會傳送到這個金鑰所屬的 Claude 帳號。",
+			button:  "打開伺服器設定",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面清除這個金鑰，移除你不認識的通行金鑰，並在所有裝置上登出。",
+		},
+	},
+	MailSupportKeyCleared: {
+		store.LanguageEnglish: {
+			subject: "The Help assistant's key was cleared on your Deploybot server",
+			body:    "The Claude API key of the assistant in Help was cleared in Server settings. The assistant goes off when the server restarts.",
+			button:  "Open Server settings",
+			ignore:  "If this was you, there is nothing to do. If it was not, remove passkeys you do not know and sign out everywhere.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 服务器清除了助手的密钥",
+			body:    "有人在服务器设置中清除了助手的 Claude API 密钥。服务器重启后，助手将关闭。",
+			button:  "打开服务器设置",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请移除你不认识的通行密钥，并在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 伺服器清除了助理的金鑰",
+			body:    "有人在伺服器設定中清除了助理的 Claude API 金鑰。伺服器重新啟動後，助理將關閉。",
+			button:  "打開伺服器設定",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請移除你不認識的通行金鑰，並在所有裝置上登出。",
+		},
+	},
 }
 
 // Message is the email to one person, in language.
@@ -236,6 +280,8 @@ func (m ProtectionMail) Message(origin, language, to string) (mail.Message, erro
 	switch m.Kind {
 	case MailPasskeyAdded, MailPasskeyRemoved, MailPasskeyRemoval:
 		path = "/account/passkeys"
+	case MailSupportKeySaved, MailSupportKeyCleared:
+		path = "/server-settings"
 	}
 	// One pass, so a name that holds a placeholder stays a name.
 	fill := strings.NewReplacer("{project}", oneLine(m.Project), "{person}", oneLine(m.Person), "{at}", m.At.UTC().Format(layout))
