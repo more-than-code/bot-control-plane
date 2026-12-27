@@ -104,6 +104,18 @@ describe('the support agent', { concurrency: false }, () => {
 		assert.equal(session()!.draft, '');
 	});
 
+	test('an earlier chat comes back, and a report already sent from it is not offered again', async () => {
+		const card = (id: string, turn: string) => ({ id: turn + '-assistant', role: 'assistant', parts: [{ type: 'tool-propose_report', toolCallId: id, state: 'output-available', input: {}, output: {} }] });
+		const other = TURN.slice(0, -1) + 'e';
+		installFetch((call) => call.url.pathname === '/v1/reports'
+			? envelope({ items: [{ id: TURN, kind: 'defect', title: 'T', details: 'D', created_at: '2026-12-27T03:00:00Z' }], next_cursor: null })
+			: envelope({ chat: {}, messages: [card('a', TURN), card('b', other)] }));
+		assistant.forAccount(USER.id);
+		await assistant.resume(CHAT);
+		assert.deepEqual([assistant.open, assistant.chatId, assistant.session?.messages.length], [true, CHAT, 2]);
+		assert.deepEqual([...assistant.reports], [['a', { id: TURN, status: 'sent' }]]);
+	});
+
 	test('a message goes with the open page and the CSRF header, and Stop names the turn', async () => {
 		let release = () => {};
 		const calls = installFetch((call) => {

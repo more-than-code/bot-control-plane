@@ -6,12 +6,31 @@ import type { ChatMessage, ChatSession } from '@more-than-code/product-kit-web/c
 import type { ReportStatus } from '@more-than-code/product-kit-web/report-card';
 import type { Component } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { readChat } from './assistant-chats';
+import { readChat, turnOf } from './assistant-chats';
+import { reportPages } from './reports';
 import { randomUuid } from './uuid';
 
 export type HelpTopic = 'project' | 'host' | 'deploy';
 /** One proposed report: the id it is sent under, and how far it got. */
 export type ReportCardState = { id: string; status: ReportStatus | 'dropped' };
+
+/** The proposals of a stored chat that the person has sent: a turn's first one went under the turn's id. */
+async function sentReports(messages: ChatMessage[]): Promise<Map<string, string>> {
+	const proposed = new Map<string, string>();
+	for (const message of messages) {
+		const part = message.parts.find((one) => one.type === 'tool-propose_report');
+		if (part && 'toolCallId' in part) proposed.set(part.toolCallId, turnOf(message));
+	}
+	if (proposed.size === 0) return proposed;
+	try {
+		const { reports } = await reportPages(fetch)();
+		const ids = new Set(reports.map((report) => String(report.id)));
+		return new Map([...proposed].filter(([, id]) => ids.has(id)));
+	} catch {
+		// Reports are off or not readable: the card stays a draft, and sending it again files nothing twice.
+		return new Map();
+	}
+}
 
 class Assistant {
 	#account: string | null = $state(null);
@@ -73,7 +92,12 @@ class Assistant {
 
 	/** Goes on with an earlier chat; the one that is open already just comes into view. */
 	async resume(id: string): Promise<void> {
-		if (id !== this.chatId || !this.session) await this.#start(id, await readChat(id));
+		if (id !== this.chatId || !this.session) {
+			const messages = await readChat(id);
+			const sent = await sentReports(messages);
+			await this.#start(id, messages);
+			for (const [call, report] of sent) this.reports.set(call, { id: report, status: 'sent' });
+		}
 		this.open = this.session !== null;
 	}
 

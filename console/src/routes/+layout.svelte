@@ -124,7 +124,7 @@
 		{#if data.user}
 			{#if data.assistant}
 				<Button variant="ghost" size="sm" class="max-lg:size-8 max-lg:px-0 max-sm:size-11" aria-label={t('assist_help')} aria-expanded={assistant.open} onclick={() => (assistant.open ? (assistant.open = false) : void openHelp())}>
-					<MessageCircle aria-hidden="true" /><span class="max-lg:hidden">{t('assist_help')}</span>
+					<MessageCircle class="max-sm:size-5" aria-hidden="true" /><span class="max-lg:hidden">{t('assist_help')}</span>
 				</Button>
 			{/if}
 			<NotificationsBell />
