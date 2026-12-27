@@ -26,6 +26,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/safefetch"
@@ -96,6 +97,12 @@ type Server struct {
 	// Settings is what this process read at its start, for the Server
 	// settings page (api-v1 v1.102): no secret value and no file path.
 	Settings []config.Setting
+	// Saved is what this process did at its start with the settings saved in
+	// the console (api-v1 v1.118). Nil means there were none.
+	Saved *SavedSettings
+	// NewRobotCheck makes what asks Cloudflare about a pair of keys before it is
+	// saved; nil is the kit's humancheck.NewTurnstile. Tests set it.
+	NewRobotCheck func(secret string, hosts ...string) (humancheck.Checker, error)
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):
@@ -233,6 +240,8 @@ func contractRoutes() []route {
 		// api-v1 v1.102: the server's own settings, for the same owner behind a fresh passkey check.
 		{"POST /v1/server-settings/challenge", false, (*Server).handleServerSettingsChallenge, delegatedDeny},
 		{"POST /v1/server-settings/read", false, (*Server).handleServerSettingsRead, delegatedDeny},
+		{"POST /v1/server-settings/save", false, (*Server).handleServerSettingsSave, delegatedDeny},
+		{"POST /v1/server-settings/clear", false, (*Server).handleServerSettingsClear, delegatedDeny},
 		// api-v1 v1.115: reports about Deploybot itself. An agent may send one; the rest is console only.
 		{"POST /v1/reports", false, (*Server).handleReportSend, delegatedAllow},
 		{"GET /v1/reports", false, (*Server).handleReportList, delegatedDenyRead},

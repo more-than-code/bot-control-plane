@@ -141,8 +141,9 @@ type Mem struct {
 	problemEmails    map[problemEmailKey]store.ProblemEmail
 	languages        map[uuid.UUID]string // api-v1 v1.106; see language.go
 	// reports and connection are api-v1 v1.115; see reports.go.
-	reports    feedbacktest.MemStore
-	connection connecttest.MemStore
+	reports        feedbacktest.MemStore
+	connection     connecttest.MemStore
+	serverSettings map[string][]byte // api-v1 v1.118; see server_settings.go
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.

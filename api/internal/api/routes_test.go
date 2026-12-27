@@ -34,6 +34,8 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/users/{id}/activity",
 		"POST /v1/server-settings/challenge",
 		"POST /v1/server-settings/read",
+		"POST /v1/server-settings/save",
+		"POST /v1/server-settings/clear",
 		"POST /v1/reports",
 		"GET /v1/reports",
 		"POST /v1/reports/{id}/additions",
