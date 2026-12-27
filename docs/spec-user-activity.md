@@ -8,6 +8,7 @@ Rev 1, 2026-12-27. **Approved by Joe on 2026-12-27** (decision card in the proje
 - The name of an AI agent is text the agent, or a stranger, typed at the public registration. The page says so, and shows it cut and without characters that do not print.
 - A refusal that only asks the person to go on (a passkey, an unlock) is no problem, and a deploy that failed is counted by its own rule only.
 - The page shows "Seems stuck at" for a problem, or for a next step after at least one quiet day. Someone active today only sees the step marked Next.
+- The Privacy Policy line also names the AI agents and the last active time, which the page shows.
 
 Direction from Joe, 2026-12-27 (project chat, by voice): "can you check ... what project he created, how many hosts he is using, and basically the activity"; "we like to track the user's behavior"; the purpose, "to help users, help to improve the product". On tools: "maybe ... we implement ourselves. Across products from Product Kit is the better option", then "we may use the open source or use the free product first".
 
@@ -181,7 +182,7 @@ CREATE INDEX image_deploys_by_user_idx ON app.image_deploys (by_user, started_at
 
 Under "How we use it", one more line:
 
-> To see how far people get in setting up Deploybot, so that we can help them and improve the product. For this, the person who runs Deploybot can see which steps you have completed, how many hosts, services and deploys you have, the names of your organizations and projects, and the kinds of actions you took. This view does not show your secret values, files or logs.
+> To see how far people get in setting up Deploybot, so that we can help them and improve the product. For this, the person who runs Deploybot can see which steps you have completed, how many hosts, services and deploys you have, the names of your organizations and projects, the names of the AI agents you connected, the kinds of actions you took and when you were last active. This view does not show your secret values, files or logs.
 
 Under "Your rights", nothing changes: a person can already ask what we hold. The policy's date changes. The site pull request is opened after this spec is approved and merged on the day the release goes live, since the site may only claim what the latest release does. `api/README.md` tells people who run their own server that the page exists and that their own notice to their users should cover it.
 
