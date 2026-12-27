@@ -72,6 +72,11 @@ describe('Help and feedback', { concurrency: false }, () => {
 		assert.deepEqual(calls.map((call) => call.url.pathname + call.url.search), ['/v1/reports', '/v1/reports?before=a%2Fb']);
 	});
 
+	test('My reports keeps the line breaks of a report, and shows other control characters as such', async () => {
+		installFetch(() => envelope({ items: [{ ...ROW, details: 'One\n\nTwo\r\n\tThree\u001b[31m' }], next_cursor: null }));
+		assert.equal((await reportPages(fetch)()).reports[0].details, 'One\n\nTwo\n Three\uFFFD[31m');
+	});
+
 	test('the page: the form above the list, or the support address where the server takes none', async () => {
 		setPageUrl('http://console.example/account/help');
 		const show = (reports: boolean) => text(render(HelpPage as never, { props: { data: { reports } } as never }).body);

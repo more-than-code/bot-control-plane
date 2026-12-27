@@ -10,6 +10,11 @@ import { displayText, isRecord } from './shape';
 
 const REPORTS_PATH = '/v1/reports';
 
+/** Text of several lines: each line as `displayText` shows it, with the line breaks kept. */
+function displayLines(value: string, max: number): string {
+	return value.slice(0, max).split(/\r\n?|\n/).map((line) => displayText(line, max)).join('\n');
+}
+
 function parseReport(value: unknown): SentReport | null {
 	if (!isRecord(value) || typeof value.id !== 'string' || typeof value.title !== 'string' || typeof value.details !== 'string') return null;
 	if (typeof value.created_at !== 'string' || Number.isNaN(Date.parse(value.created_at))) return null;
@@ -17,7 +22,7 @@ function parseReport(value: unknown): SentReport | null {
 		id: value.id,
 		kind: value.kind === 'requirement' ? 'requirement' : 'defect',
 		title: displayText(value.title, 200),
-		details: displayText(value.details, 5000),
+		details: displayLines(value.details, 5000),
 		createdAt: value.created_at
 	};
 }
