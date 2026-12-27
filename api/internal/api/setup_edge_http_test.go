@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -37,11 +38,21 @@ func answerEdge(spec map[string]any) (map[string]any, time.Duration) {
 func newEdgeSetup(t *testing.T, programs map[string]any) *setupCast {
 	t.Helper()
 	c := newSetupCast(t, nil)
-	c.w.hub.SetEdgeHook(c.w.srv.EdgeHook)
+	// The hub runs the hook apart from the hello. The first connect waits for
+	// it: a late one would send the config again after an approval.
+	hooked := make(chan struct{}, 1)
+	c.w.hub.SetEdgeHook(func(hostID uuid.UUID, hello bool) {
+		c.w.srv.EdgeHook(hostID, hello)
+		select {
+		case hooked <- struct{}{}:
+		default:
+		}
+	})
 	t.Cleanup(c.w.srv.waitEdges)
 	c.setReply(answerEdge)
 	if programs != nil {
 		c.connect(t, programs)
+		waitFor(t, func() bool { return len(hooked) == 1 })
 	}
 	return c
 }
