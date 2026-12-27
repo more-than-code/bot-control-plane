@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { refusedTabNote } from '$lib/tab-refused';
 	import type { Host } from '$lib/api-types';
-	import AddHostSection from '$lib/components/AddHostSection.svelte';
+	import AddHost from '$lib/components/AddHost.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -91,6 +91,8 @@
 					failed={fieldMessage('createProject') != null}
 					message={fieldMessage('createProject')}
 				/>
+			{:else if scope === 'hosts' && !data.projects.message}
+				<AddHost projects={accessProjects} {hosts} />
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -116,9 +118,7 @@
 			message={sectionMessage ?? hostsMessage ?? data.projects.message}
 			{accessFailure}
 			{renameFailure}
-		>
-			<AddHostSection slug={null} open={data.hosts.items.length === 0 && !data.hosts.message} />
-		</OrgHostsSection>
+		/>
 	{:else if scope === 'members'}
 		<OrgMembersSection
 			members={data.members.items}

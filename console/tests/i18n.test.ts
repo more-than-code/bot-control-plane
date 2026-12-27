@@ -42,7 +42,7 @@ import StatusBadge from '../src/lib/components/StatusBadge.svelte';
 import Tabs from '../src/lib/components/Tabs.svelte';
 import ErrorPage from '../src/routes/+error.svelte';
 import RootLayout from '../src/routes/+layout.svelte';
-import AddHostGuide from '../src/lib/components/AddHostGuide.svelte';
+import AddHostFlow from '../src/lib/components/AddHostFlow.svelte';
 import { agentPrompt } from '../src/lib/add-host.ts';
 import DevicePage from '../src/routes/device/+page.svelte';
 import EnrollPage from '../src/routes/enroll/+page.svelte';
@@ -183,13 +183,13 @@ describe('add a host, approve it and the org\'s hosts, in both Chinese scripts',
 	const orgs = [{ id: 'o1', name: 'Lab', role: 'owner' }];
 	const enroll = (data: object) => text(render(EnrollPage, { props: { data: { ...SHELL, request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body);
 
-	test('the guide keeps commands and placeholders as they are, and translates the rest', async () => {
+	test('the guide keeps commands as they are, and translates the rest', async () => {
 		setPageUrl('http://console.example/orgs/o1?tab=hosts');
-		const command = "sudo ./install.sh check --runner --project '<project slug>' --image '<pattern>' --enable";
+		const command = "sudo ./install.sh install --runner --project lab --image 'docker.io/library/*' --enable";
 		const plain = (html: string) => text(html).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
-		for (const [lang, title, button] of [['zh-CN', '添加主机', '点击“批准主机”'], ['zh-TW', '新增主機', '按「核准主機」']] as const) {
+		for (const [lang, title, button] of [['zh-CN', '选择添加方式', '点击“批准主机”'], ['zh-TW', '選擇新增方式', '按「核准主機」']] as const) {
 			await i18n.setLocale(lang);
-			const guide = plain(render(AddHostGuide, { props: { slug: null, open: true } }).body);
+			const guide = [0, 1, 2, 3].map((at) => plain(render(AddHostFlow, { props: { projects: [{ name: 'Lab', slug: 'lab' }], hosts: [], done: () => {}, cancel: createRawSnippet(() => ({ render: () => '<i></i>' })), way: 'self', at } }).body)).join(' ');
 			assert.ok(guide.includes(title) && guide.includes(button) && guide.includes(command), lang);
 			// The button the guide names is the one on the approval page.
 			assert.ok(button.includes(t('enroll_approve')), lang);
@@ -409,7 +409,7 @@ describe('the project page\'s members, hosts and settings, in both Chinese scrip
 		assert.match(text(settings()), /重命名.*没有环境变量集。.*app\.conf 普通.*这次 GitHub 登录已过期或已被使用。请重新开始。.*— 已由 Ada 连接 GitHub 账户 octo ，/);
 		assert.match(text(settings()), /无法读取主机|没有向这个项目开放的共享网络/);
 		const hosts = () => render(HostsSection, { props: { hosts: [], omitted: 0, truncated: false, canAdmin: true, canOrgAdmin: true, projectId: 'p1', orgId: 'o1', message: null, hostsMessage: null } }).body;
-		assert.match(text(hosts()), /还没有主机。 ?添加主机/);
+		assert.match(text(hosts()), /还没有主机。/);
 		await i18n.setLocale('zh-TW');
 		assert.match(text(settings()), /重新命名.*沒有環境變數集。.*映像檔儲存庫/);
 	});

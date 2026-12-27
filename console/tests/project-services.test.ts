@@ -187,8 +187,9 @@ describe('project services', { concurrency: false }, () => {
 			return envelope({ items: [], next_cursor: null });
 		};
 		const expected: Record<string, string[]> = {
-			// An org admin's Hosts tab reads no join tokens (the Add a host card is approval enrol only).
-			hosts: ['hosts'],
+			// An org admin's Hosts tab reads no join tokens (the Add a host card is approval enrol only), and the
+			// catalog to know whether the first steps still show (docs/spec-first-steps.md).
+			hosts: ['catalog', 'hosts'],
 			// Catalog & services: the entries, their running copies, the hosts they run on, and members for Permissions.
 			catalog: ['catalog', 'hosts', 'members', 'services'],
 			members: ['invites', 'members'],
@@ -211,7 +212,7 @@ describe('project services', { concurrency: false }, () => {
 		}
 		assert.equal(overlap.catalog, 4);
 		assert.equal(overlap.members, 2);
-		assert.equal(overlap.hosts, 1);
+		assert.equal(overlap.hosts, 2);
 	});
 
 	test('an old tab=services link redirects to the merged tab with its params mapped', async () => {
