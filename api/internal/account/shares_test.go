@@ -422,12 +422,12 @@ func TestSharesGrowTogether(t *testing.T) {
 // here: give it a share in account.Shares first, then list it.
 func TestEveryEmailHasAShare(t *testing.T) {
 	want := []string{
-		"internal/account/account.go: s.mail.Sender.Send(ctx, m.Message)",                                      // what s.send built
-		"internal/account/account.go: s.send(ctx, true, ",                                                      // the kit's flows: SignUps, Resets
-		"internal/account/methods.go: s.send(ctx, false, ",                                                     // Changes
-		"internal/account/second_email.go: s.send(ctx, true, ",                                                 // Changes, one for up to three mails
-		"internal/api/problem_emails.go: s.Mail.Send(ctx, msg)",                                                // HostProblems
-		"internal/api/protection_notices.go: s.Mail.Send(ctx, msg.Message(s.ConsoleOrigin, language, r.email)", // Protection
+		"internal/account/account.go: s.mail.Sender.Send(ctx, m.Message)", // what s.send built
+		"internal/account/account.go: s.send(ctx, true, ",                 // the kit's flows: SignUps, Resets
+		"internal/account/methods.go: s.send(ctx, false, ",                // Changes
+		"internal/account/second_email.go: s.send(ctx, true, ",            // Changes, one for up to three mails
+		"internal/api/problem_emails.go: s.Mail.Send(ctx, msg)",           // HostProblems
+		"internal/api/protection_notices.go: s.Mail.Send(ctx, m)",         // Protection
 	}
 	call := regexp.MustCompile(`\S*(?:[mM]ail|[sS]ender)\w*\.Send\([^)]*\)|s\.send\(ctx, (?:true|false), `)
 	var got []string

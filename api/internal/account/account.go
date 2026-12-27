@@ -364,7 +364,7 @@ func newLetter(origin, language string, m kit.Mail) (*letter, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &letter{Message: *msg, noAccount: m.Kind == kit.MailAddEmail}, nil
+	return &letter{Message: msg, noAccount: m.Kind == kit.MailAddEmail}, nil
 }
 
 // send makes a mail and sends it, apart from the request, if its account may

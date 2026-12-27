@@ -336,11 +336,12 @@ func TestSecondEmailTexts(t *testing.T) {
 				t.Fatalf("%d mails, want 4", n)
 			}
 			for _, m := range f.mail.Sent() {
-				all := m.Subject + m.Text + m.HTML
+				// The footer names the reader's own address and the support one.
+				all := strings.NewReplacer(m.To, "", "support@deploybot.dev", "").Replace(m.Subject + m.Text + m.HTML)
 				if !strings.Contains(m.HTML, `lang="`+language+`"`) || regexp.MustCompile(`\p{Han}`).MatchString(all) != (language != store.LanguageEnglish) {
 					t.Fatalf("language: %s", all)
 				}
-				if strings.Contains(all, "@") || strings.Contains(all, "{") {
+				if strings.Contains(strings.ReplaceAll(all, "@media", ""), "@") || strings.Contains(m.Subject+m.Text, "{") {
 					t.Fatalf("an address or a placeholder: %s", all)
 				}
 			}

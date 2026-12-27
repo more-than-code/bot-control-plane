@@ -129,7 +129,11 @@ func (s *Service) notify(ctx context.Context, userID uuid.UUID, to string, n not
 		return
 	}
 	s.send(ctx, false, func(ctx context.Context) (*letter, error) {
-		return &letter{Message: noticeMessage(s.mail.Origin, s.language(ctx, userID), to, n, provider)}, nil
+		msg, err := noticeMessage(s.mail.Origin, s.language(ctx, userID), to, n, provider)
+		if err != nil {
+			return nil, err
+		}
+		return &letter{Message: msg}, nil
 	})
 }
 
