@@ -1,6 +1,6 @@
 # How far each user got, for the person who runs the server (api-v1 v1.113, migration 0069)
 
-Rev 1, 2026-12-27. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261227-owner-view-how-far-each-user-got-and-whe-81zt` (requirement, P3). Tier 3: one new route, new fields on a route, a migration (two indexes), a console page and a Privacy Policy change. bot-control-plane, plus one deploybot-site pull request for the policy. No agent-protocol change, no MCP tool, no bot-agent PR.
+Rev 1, 2026-12-27. **Approved by Joe on 2026-12-27** (decision card in the project thread, "Approve, from our own records": the pages as drawn, from Deploybot's own records, no outside tool, organization and project names shown, one new line in the Privacy Policy). Defect Drainer `DEF-20261227-owner-view-how-far-each-user-got-and-whe-81zt` (requirement, P3). Tier 3: one new route, new fields on a route, a migration (two indexes), a console page and a Privacy Policy change. bot-control-plane, plus one deploybot-site pull request for the policy. No agent-protocol change, no MCP tool, no bot-agent PR.
 
 Direction from Joe, 2026-12-27 (project chat, by voice): "can you check ... what project he created, how many hosts he is using, and basically the activity"; "we like to track the user's behavior"; the purpose, "to help users, help to improve the product". On tools: "maybe ... we implement ourselves. Across products from Product Kit is the better option", then "we may use the open source or use the free product first".
 
