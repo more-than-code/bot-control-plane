@@ -33,6 +33,13 @@ func LoadTurnstileSecretKey(value, path string) (string, error) {
 	return loadSecretLine(value, path, "BOT_API_TURNSTILE_SECRET_KEY")
 }
 
+// LoadSealKey is the key that seals the connection to Defect Drainer, from
+// BOT_SEAL_KEY (value) or BOT_SEAL_KEY_FILE (path): one line, "<id>:<32 random
+// bytes in base64>". The kit's seal.Parse checks its form.
+func LoadSealKey(value, path string) (string, error) {
+	return loadSecretLine(value, path, "BOT_SEAL_KEY")
+}
+
 func loadSecretLine(value, path, name string) (string, error) {
 	line := value
 	if value == "" {
