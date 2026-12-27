@@ -1,4 +1,4 @@
-# Announcements: a banner in the console, and email by topic (api-v1 v1.113, migration 0069)
+# Announcements: a banner in the console, and email by topic (api-v1 v1.114, migration 0070)
 
 Rev 1, 2026-12-27. **Not approved yet: waits for Joe.** Defect Drainer `DEF-20261227-announcements-a-banner-in-the-console-an-8ckz` (requirement, P2). Tier 3: new routes, a migration, a user-visible flow and a new kind of email. bot-control-plane only; no agent change, no MCP tool. The banner itself is Product Kit's to build: `DEF-20261227-announcement-banner-for-the-app-shell-do-u5s7`.
 
@@ -89,7 +89,7 @@ Looked at for this list: what AWS, Google Cloud, Vercel and Claude's own setting
 - Per-organization or per-plan audiences, pictures, scheduling emails, reading statistics.
 - Announcements for people who host Deploybot themselves from us: each server has its own owner and its own announcements.
 
-## API (api-v1 v1.113)
+## API (api-v1 v1.114)
 
 | Route | Who | What |
 |---|---|---|
@@ -109,7 +109,7 @@ Looked at for this list: what AWS, Google Cloud, Vercel and Claude's own setting
 - Audit: `announcement.created`, `.changed`, `.published`, `.ended`, `.emailed` (with the count), never an address.
 - Additive: no field or route is removed or changes meaning.
 
-## Migration 0069
+## Migration 0070
 
 - `app.announcements`: `id`, `kind`, `texts` (per language: title, body), `link`, `starts_at`, `ends_at`, `show_from`, `show_until`, `published_at`, `ended_at`, `emailed_at`, `created_by`, `created_at`, `updated_at`.
 - `app.announcement_emails`: `announcement_id`, `user_id` (both cascade), `tries`, `tried_at`, `sent_at`; primary key on the pair. It makes a send resumable and never double.
@@ -128,7 +128,7 @@ Looked at for this list: what AWS, Google Cloud, Vercel and Claude's own setting
 2. The banner in the console, on the kit release, with the "now" state.
 3. Sending by email, with the share (D5) and the unsubscribe link.
 
-Each is its own pull request with texts in English, Simplified and Traditional Chinese, a `CHANGELOG.md` line, and `docs/contract-status.md` when v1.113 is implemented.
+Each is its own pull request with texts in English, Simplified and Traditional Chinese, a `CHANGELOG.md` line, and `docs/contract-status.md` when v1.114 is implemented.
 
 ## Acceptance
 
