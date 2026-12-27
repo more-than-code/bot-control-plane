@@ -179,7 +179,7 @@ Haiku 5.5 is US$0.10 per million input tokens and US$0.50 per million output tok
 | The most the console's agent can spend | US$3 a day (D16), US$50 a month by its workspace limit |
 | The most the demo's chat can spend | US$2 a day, US$70 a month by its own workspace limit |
 
-These are estimates. The build measures real conversations before it is switched on and records the numbers here.
+These are estimates. The build measures real conversations before it is switched on and records the numbers here. The budget check uses an estimate before each call, so one call can go a little over a limit; the build records the measured overshoot here too.
 
 ### API and data (api-v1 v1.116, migration 0072)
 
@@ -266,7 +266,7 @@ Step 2:
 
 ## What rev 2 changed
 
-From the security and privacy review of rev 1 (PR 311, `/mnt/project-files/support-agent/security-review-pr311.md` in the project files):
+From the security and privacy review of rev 1 (the review comments on PR 311):
 
 - D14: how a reply is shown; no outside link, no picture; console links built by the server.
 - D13 and the new field table: free text from a person's projects is redacted, cut and passed as data.
