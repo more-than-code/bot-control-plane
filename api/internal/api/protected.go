@@ -184,7 +184,7 @@ func (s *Server) setupChangeAllowed(w http.ResponseWriter, r *http.Request, p pr
 			projects = append(projects, proj.ID)
 		}
 		switch st.Step {
-		case store.StepHostAccess, store.StepHostPolicy:
+		case store.StepHostAccess, store.StepHostPolicy, store.StepHostEdge:
 			if host := req.StepHost(st); host != nil && !slices.Contains(hosts, *host) {
 				hosts = append(hosts, *host)
 			}

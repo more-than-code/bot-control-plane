@@ -2,6 +2,7 @@
 
 ## Unreleased
 - One setup link can cover several hosts: you approve once. A host unlike the others starts unticked, and one that is offline does not hold back the rest: try it again on the same link. MCP: `propose_setup` with `host_ids`.
+- One approval link can now also turn on a host's edge, so a new project's web addresses go live with the same tap. The page lists those addresses first, and says so when another program uses port 80 or 443. MCP: `propose_setup` with `edge_on`.
 - Migration 0065: migrate, then the API. It goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0065 down file.
 
 ## v0.2.64 — 2026-12-27

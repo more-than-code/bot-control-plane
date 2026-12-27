@@ -31,7 +31,8 @@ import (
 // every project's own steps, then one policy change for all of them. Since
 // v1.105 it can cover up to 16 hosts (docs/spec-setup-several-hosts.md): the
 // access and the policy change are then steps of each host, and a step that
-// fails holds back only its own host.
+// fails holds back only its own host. Since v1.111 the last step of a host
+// can turn its edge on (setup_edge.go).
 
 const (
 	// maxSetupImages is the most image patterns one request may add.
@@ -42,7 +43,7 @@ const (
 	msgSetupProjects  = "give either project or projects, a list of 1 to 16 projects"
 	msgSetupPatterns  = "with projects, domain takes domain_id only and each project its own domain pattern; with project, the pattern goes in domain"
 	msgSetupNoPattern = "with projects, domain needs a domain pattern on at least one project"
-	msgSetupNeedsHost = "access and policy need host_id or hosts"
+	msgSetupNeedsHost = "access, policy and edge_on need host_id or hosts"
 	msgSetupHosts     = "give either host_id or hosts, a list of 1 to 16 host ids"
 	msgSetupPairs     = "at most 32 project and host pairs in one request"
 	msgSetupHostGone  = "this host was removed"
@@ -134,11 +135,11 @@ type setupRequestView struct {
 	Steps       []setupStepView    `json:"steps"`
 }
 
-func (s *Server) viewSetupRequest(req store.SetupRequest) setupRequestView {
+func (s *Server) viewSetupRequest(ctx context.Context, req store.SetupRequest) setupRequestView {
 	v := setupRequestView{
 		State: req.StateAt(s.now()), OrgID: req.OrgID, HostID: req.HostID,
 		Reason: req.Reason, CreatedAt: req.CreatedAt.UTC(), ExpiresAt: req.ExpiresAt.UTC(),
-		Steps: setupStepViews(&req),
+		Steps: s.setupStepViews(ctx, &req),
 	}
 	for _, proj := range req.Projects {
 		pv := setupProjectView{Key: proj.StepKey(), Name: proj.Name, Slug: proj.Slug}
@@ -160,10 +161,13 @@ func (s *Server) viewSetupRequest(req store.SetupRequest) setupRequestView {
 	return v
 }
 
-func setupStepViews(req *store.SetupRequest) []setupStepView {
+func (s *Server) setupStepViews(ctx context.Context, req *store.SetupRequest) []setupStepView {
 	out := make([]setupStepView, 0, len(req.Steps))
 	for _, st := range req.Steps {
 		v := setupStepView{ID: req.StepID(st), Step: st.Step, Host: st.HostID, State: st.State, Detail: setupStepDetail(req, st)}
+		if st.Step == store.StepHostEdge {
+			v.Detail["edge"] = s.setupEdgeState(ctx, req, st)
+		}
 		if proj := req.StepProject(st); proj != nil {
 			key := proj.StepKey()
 			v.Project = &key
@@ -241,6 +245,13 @@ type setupProjectBody struct {
 	} `json:"domain"`
 }
 
+// setupPolicyBody is what the create body adds to the policy of its hosts.
+type setupPolicyBody struct {
+	Project bool     `json:"project"`
+	Images  []string `json:"images"`
+	Edge    bool     `json:"edge"`
+}
+
 // setupBody is the create body. It has project or projects, and host_id or
 // hosts or neither.
 type setupBody struct {
@@ -249,11 +260,9 @@ type setupBody struct {
 	HostID   *string             `json:"host_id"`
 	Hosts    *[]string           `json:"hosts"`
 	Access   *string             `json:"access"`
-	Policy   *struct {
-		Project bool     `json:"project"`
-		Images  []string `json:"images"`
-		Edge    bool     `json:"edge"`
-	} `json:"policy"`
+	Policy   *setupPolicyBody    `json:"policy"`
+	// EdgeOn also asks for policy.edge: the edge cannot start without it.
+	EdgeOn bool `json:"edge_on"`
 	Domain *struct {
 		DomainID string  `json:"domain_id"`
 		Pattern  *string `json:"pattern"`
@@ -291,7 +300,7 @@ func (s *Server) handleSetupRequestCreate(w http.ResponseWriter, r *http.Request
 	s.markSetupAlready(r.Context(), &req)
 	if !slices.ContainsFunc(req.Steps, func(st store.SetupStep) bool { return st.State == store.StepProposed }) {
 		writeOK(w, http.StatusOK, map[string]any{
-			"request_id": nil, "url": nil, "expires_at": nil, "steps": setupStepViews(&req),
+			"request_id": nil, "url": nil, "expires_at": nil, "steps": s.setupStepViews(r.Context(), &req),
 		})
 		return
 	}
@@ -329,7 +338,7 @@ func (s *Server) handleSetupRequestCreate(w http.ResponseWriter, r *http.Request
 		"request_id": plain,
 		"url":        prefix + plain,
 		"expires_at": req.ExpiresAt.UTC(),
-		"steps":      setupStepViews(&req),
+		"steps":      s.setupStepViews(r.Context(), &req),
 	})
 }
 
@@ -505,6 +514,12 @@ func (s *Server) setupFromBody(w http.ResponseWriter, r *http.Request, p princip
 		}
 		return idPtr(h.ID)
 	}
+	if body.EdgeOn {
+		if body.Policy == nil {
+			body.Policy = &setupPolicyBody{}
+		}
+		body.Policy.Edge = true
+	}
 	if (body.Access != nil || body.Policy != nil) && len(hosts) == 0 {
 		writeCode(w, "bad_request", msgSetupNeedsHost)
 		return req, false
@@ -576,6 +591,11 @@ func (s *Server) setupFromBody(w http.ResponseWriter, r *http.Request, p princip
 				}
 				req.Steps = append(req.Steps, st)
 			}
+		}
+	}
+	if body.EdgeOn {
+		for _, h := range hosts {
+			req.Steps = append(req.Steps, store.SetupStep{Step: store.StepHostEdge, HostID: stepHost(h)})
 		}
 	}
 	reason := ""
@@ -676,7 +696,12 @@ func (s *Server) markSetupAlready(ctx context.Context, req *store.SetupRequest) 
 			if slices.ContainsFunc(req.Projects, func(p store.SetupProject) bool { return p.ID == uuid.Nil }) {
 				continue
 			}
-			if cur, managed := currentPolicy(host); managed && policyAdd(cur, *st, policySlugs(req, *st)).Empty() {
+			cur, managed := currentPolicy(host)
+			if policyHas(cur, managed, *st, policySlugs(req, *st)) {
+				st.State = store.StepAlready
+			}
+		case store.StepHostEdge:
+			if edge, err := s.Store.GetHostEdge(ctx, host.ID); err == nil && edge.Enabled {
 				st.State = store.StepAlready
 			}
 		}
@@ -757,6 +782,13 @@ func policyNext(cur hostpolicy.Policy, st store.SetupStep, slugs []string) hostp
 // policyAdd is the change the step would make to cur.
 func policyAdd(cur hostpolicy.Policy, st store.SetupStep, slugs []string) hostpolicy.Change {
 	return hostpolicy.Diff(cur, policyNext(cur, st, slugs))
+}
+
+// policyHas reports whether the host allows all the step asks for. A host the
+// console may not change reports its edge line but not its image patterns.
+func policyHas(cur hostpolicy.Policy, managed bool, st store.SetupStep, slugs []string) bool {
+	edgeOnly := len(st.Images) == 0 && len(slugs) == 0
+	return (managed || edgeOnly) && policyAdd(cur, st, slugs).Empty()
 }
 
 // setupSnippet is the runner.toml lines the host's root adds when the
@@ -841,7 +873,7 @@ func (s *Server) handleSetupRequestGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeOK(w, http.StatusOK, s.viewSetupRequest(own.req))
+	writeOK(w, http.StatusOK, s.viewSetupRequest(r.Context(), own.req))
 }
 
 // setupHostView is the host on the page data.
@@ -912,7 +944,7 @@ func (s *Server) handleSetupRequestPage(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, err)
 		return
 	}
-	view := s.viewSetupRequest(req)
+	view := s.viewSetupRequest(ctx, req)
 	hosts, err := s.loadSetupHosts(ctx, &req)
 	if err != nil {
 		s.fail(w, err)
@@ -1027,10 +1059,20 @@ func (s *Server) setupNow(ctx context.Context, p principal, req *store.SetupRequ
 			"edge": !change.EdgeFrom && change.EdgeTo,
 		}
 		now["wide"] = wide
+		if !change.EdgeFrom && change.EdgeTo {
+			// A switch left on starts the edge as soon as the host allows it.
+			edge, err := s.Store.GetHostEdge(ctx, host.ID)
+			if err != nil {
+				return nil, err
+			}
+			if edge.Enabled {
+				now["edge_starts"], now["routes"] = true, s.setupEdgeRoutes(ctx, *host)
+			}
+		}
 		switch run, running := s.hostPolicies.get(host.ID); {
 		case s.hostStatus(*host) != "online" || host.RevokedAt != nil:
 			cannot(host.Name + " is offline")
-		case !managed:
+		case !managed && !policyHas(cur, managed, st, slugs):
 			now["snippet"] = setupSnippet(st, slugs)
 			cannot("the host's root has not let the console change its policy")
 		case running && run.State == policyRunning:
@@ -1038,6 +1080,8 @@ func (s *Server) setupNow(ctx context.Context, p principal, req *store.SetupRequ
 		case !change.Empty() && hostpolicy.Check(next) != "":
 			cannot(host.Name + " would have " + hostpolicy.Check(next))
 		}
+	case store.StepHostEdge:
+		return s.setupEdgeNow(ctx, req, st, *host)
 	}
 	return now, nil
 }
@@ -1117,6 +1161,9 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 	}
 	stopped := false
 	stoppedHosts := map[uuid.UUID]bool{}
+	// The hosts whose policy this call has just made allow the edge. It is never
+	// read from a stored step: on a later Approve the host's own report counts.
+	allowed := map[uuid.UUID]bool{}
 	for i := range req.Steps {
 		st := &req.Steps[i]
 		if st.State != store.StepProposed && st.State != store.StepFailed {
@@ -1131,7 +1178,7 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 		case st.Step != store.StepCreateProject && !setupProjectExists(&req, *st):
 			st.State, st.ErrorCode, st.Message = store.StepSkipped, "", msgSetupNoProject
 		default:
-			s.runSetupStep(ctx, &req, st)
+			s.runSetupStep(ctx, &req, st, allowed)
 			if st.State == store.StepFailed {
 				if st.HostID != nil {
 					stoppedHosts[*st.HostID] = true
@@ -1172,7 +1219,7 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 	if approved {
 		req.State, req.DoneAt = store.RequestApproved, &at
 	}
-	writeOK(w, http.StatusOK, s.viewSetupRequest(req))
+	writeOK(w, http.StatusOK, s.viewSetupRequest(ctx, req))
 }
 
 // handleSetupRequestDecline is POST /v1/setup-requests/{request_id}/decline.
@@ -1216,8 +1263,10 @@ func setupProjectExists(req *store.SetupRequest, st store.SetupStep) bool {
 }
 
 // runSetupStep runs one step and records its result on st. It reads the
-// state now and calls the step's own console route handler.
-func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *store.SetupStep) {
+// state now and calls the step's own console route handler. A policy step that
+// adds the edge line puts its host in allowed, for the edge step of the same
+// Approve.
+func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *store.SetupStep, allowed map[uuid.UUID]bool) {
 	st.ErrorCode, st.Message, st.Snippet = "", "", ""
 	fail := func(code, msg string) { st.State, st.ErrorCode, st.Message = store.StepFailed, code, msg }
 	readErr := func(err error) {
@@ -1319,19 +1368,38 @@ func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *
 		case host.RevokedAt != nil || s.hostStatus(host) != "online":
 			fail("host_offline", host.Name+" is offline")
 			return
+		case policyHas(cur, managed, *st, slugs):
+			st.State = store.StepAlready
+			return
 		case !managed:
 			st.State, st.Snippet = store.StepNeedsRoot, setupSnippet(*st, slugs)
 			st.Message = msgPolicyNotManaged
 			return
 		}
 		next := policyNext(cur, *st, slugs)
-		if hostpolicy.Diff(cur, next).Empty() {
-			st.State = store.StepAlready
-			return
-		}
 		code, msg := s.callRoute(ctx, (*Server).handleHostPolicyApply, http.MethodPost,
 			map[string]string{"id": req.OrgID.String(), "host_id": host.ID.String()},
 			map[string]any{"base_hash": host.Programs.PolicyHash, "edge": next.Edge, "images": next.Images, "projects": next.Projects}, nil)
+		if code != "ok" {
+			fail(code, msg)
+			return
+		}
+		st.State = store.StepDone
+		if next.Edge && !cur.Edge {
+			allowed[host.ID] = true
+		}
+	case store.StepHostEdge:
+		edge, err := s.Store.GetHostEdge(ctx, *hostID)
+		if err != nil {
+			readErr(err)
+			return
+		}
+		if edge.Enabled {
+			st.State = store.StepAlready
+			return
+		}
+		put := func(s *Server, w http.ResponseWriter, r *http.Request) { s.putEdge(w, r, allowed[*hostID]) }
+		code, msg := s.callRoute(ctx, put, http.MethodPut, map[string]string{"id": hostID.String()}, map[string]any{"enabled": true}, nil)
 		if code != "ok" {
 			fail(code, msg)
 			return
