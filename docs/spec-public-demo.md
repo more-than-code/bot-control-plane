@@ -166,7 +166,7 @@ About US$50 a month: the VM (2 vCPU, 4 GB) about US$39 in Australia East by a th
 
 ## Addition of 2026-12-27: a waiting line, 10 minutes, and the real console
 
-Rev 3. **Not approved yet: waits for a security review and then for Joe.** Nothing above changes until Joe approves; where the two differ, the text here wins from then on. Two separate requirements, approved and built separately:
+Rev 3. **Not approved yet: waits for Joe.** It takes in the security review of PR 318 (`/mnt/project-files/public-demo/security-review-pr318.md` in the project files). Nothing above changes until Joe approves; where the two differ, the text here wins from then on. Two separate requirements, approved and built separately:
 
 - **Part A**, the waiting line and the 10 minute visit: `DEF-20261227-public-demo-10-minutes-a-visit-and-a-wai-eprp`. Tier 3 as a user-visible flow; only `demo/` changes.
 - **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.117, migration 0073).
@@ -218,6 +218,8 @@ Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
 A place is a random secret in the `__Host-` cookie, as a seat is, and becomes the seat's session when the seat is taken, with a new secret. Joins count against a limit of their own, 20 an hour per address, so joining and leaving can't be used to hammer the human check; a visit counts (A2, A3) when the seat is taken. If a limit is reached while waiting, the visitor is told when joining, not at the front.
 
+The seats' app addresses are on the same site as the demo page, so SameSite alone does not stop a request from there: every POST of the demo keeps the kit's `writecheck`, which also checks `Origin`.
+
 The line lives in memory beside the seats. A restart empties it; the page then says the demo restarted and offers to join again. Closing the demo empties it too.
 
 **Fit with the rest.** An action still running at 10 minutes finishes before the seat is cleaned, as today. The chat's limits per visit (step 2) stay. Part A changes no contract, migration or setting.
@@ -236,7 +238,7 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 6. The 37th person waiting gets `line_full`; a second place from one address is refused with `has_seat`.
 7. A phone at 390 by 844 shows place, time and film without sideways scrolling, in light and dark.
 
-**Tests, Part A:** the line with a fake clock (order, lapse, offer, expiry, cap, one per address, estimate, restart, closed), the race in 3, every route with a place's cookie where a seat's is needed (refused), and the page's states. Texts that say 20 minutes change in the same pull request: `demo/README.md`, `demo/run.go`, the start page.
+**Tests, Part A:** the line with a fake clock (order, lapse, offer, expiry, cap, one per address, estimate, restart, closed), the race in 3, every route with a place's cookie where a seat's is needed (refused), every POST with another origin, a seat's app address included (refused), and the page's states. Texts that say 20 minutes change in the same pull request: `demo/README.md`, `demo/run.go`, the start page.
 
 ### Part B: your own project in the real console
 
@@ -268,16 +270,17 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 | The bell's reads | Made up, empty |
 | Everything else, every write included | 404 `not_found`, and never reaches the API |
 
-   Answers are **built from listed fields**, never the API's answer with some removed: a field added to the API later stays out until someone adds it here. User ids are replaced by one fixed id. Reads are kept for 5 seconds per seat, shared by its tabs, and count toward the 120 requests a minute per address.
-3. `demo` in `/v1/me` is `{"ends_in_seconds", "back_url"}`. With it the console shows the strip, hides the account menu, the bell, search and the tabs of B3, and shows links to pages it can't open as plain text. The real API never sends it.
+   Answers are **built from listed fields**, never the API's answer with some removed: a field added to the API later stays out until someone adds it here. User ids are replaced by one fixed id. Reads are kept for 5 seconds **per visit**, not per project: the copy belongs to the seat's session and is dropped when it ends, so the next visitor never gets it. They count toward the 120 requests a minute per address.
+3. `demo` in `/v1/me` is `{"ends_in_seconds", "back_url"}`. With it the console shows the strip, hides the account menu, the bell, search and the tabs of B3, and shows links to pages it can't open as plain text. The real API never sends it. `back_url` must be a path on the page's own origin, starting with one `/`; anything else is ignored, and so is all of `demo` when the console is not on the demo's origin. The console learns that from a `meta` tag the demo app puts in the page it serves (no script, so the page's policy stays as it is), not from `/v1/me`.
 4. When the seat ends, is given back or runs out, the next request answers 401 and the console goes to the demo's end page. The cookie is checked on every request, so an old tab can't see the next visitor's project.
 
 **The weak token.** The demo app now has a token that works only at the MCP server. MCP answers are not in the shape the console reads, and rebuilding them would drift from the console. So the token exchange (oauth-v1 §4.3) gains a second use:
 
-- A public client may exchange **its own** live `mcp_access` token for a `project_view` token for one named project. The user must have a role in that project.
+- A client **named in a server setting** may exchange its own live `mcp_access` token for a `project_view` token for one named project. The setting, `BOT_API_PROJECT_VIEW_CLIENTS`, is empty by default and on us1 holds the demo's client id, which is not a secret. Anyone can register a client, so without this list every agent would get a new door to the API. The user's role in that project is checked when the token is made.
 - The token holds one project, is always the role `viewer` whatever the user's role, has no organization or host role, lasts 5 minutes, can't be refreshed or exchanged again, and ends with the grant.
-- Every `/v1` route **refuses it unless marked**, in the one place all routes pass (`route()`), before the handler runs. A mark is allowed only on a route that a delegated session may already read, and that carries a project id, which must be the token's own. So it can never read more than an agent of the same person can today.
-- It is checked first because older checks ask "is this a delegated session?" and would take an unknown kind for a full console session. The test over all routes covers this.
+- **Refused wherever a session is read, except on the marked reads.** The token is stored under a hash of its own (the hash of `project_view:` and the token), which only the marked routes look up. Every other reader hashes the bare token and finds nothing: the rest of `/v1`, the console's cookie and `/auth`, `/oauth`, the device routes, the agent socket, the MCP server, and **any older server version**. This matters because today's code takes a kind it doesn't know for a full console session. It is accepted as a bearer only, never as a cookie.
+- `route()` makes that lookup before the handler, only for a marked route. A mark is allowed only on a route that a delegated session may already read and that carries a project id, which must be the token's own. So it can never read more than an agent of the same person can today.
+- Each exchange writes one audit row with the client and the project, never the token.
 
 The browser never gets this token. Like the rest of the demo's keys it stays in the demo app's memory, and is never logged.
 
@@ -285,8 +288,8 @@ The browser never gets this token. Like the rest of the demo's keys it stays in 
 
 | Contract | Before | After |
 |---|---|---|
-| oauth-v1 v1.7, §4.3 | Exchange only for `bot-mcp-server`; other clients get `unauthorized_client` | Also a public client, with `client_id`, `scope=project_view`, `project_id`, `resource` = the API's origin, and a `subject_token` issued to that same client. Someone else's token, a project without a role, or an ended grant: `invalid_grant`. Without the scope the answer stays `unauthorized_client`. Counted in the per-IP limit |
-| api-v1 v1.117 | Kinds `console` and `api_delegated` | Also `project_view`, only on the reads above that go to the API (project, hosts, catalog, services, routes, and the two deploy reads). Elsewhere `forbidden` |
+| oauth-v1 v1.7, §4.3 | Exchange only for `bot-mcp-server`; other clients get `unauthorized_client` | Also a client named in `BOT_API_PROJECT_VIEW_CLIENTS`, with `client_id`, `scope=project_view`, `project_id`, `resource` = the API's origin, and a `subject_token` issued to that same client. Someone else's token, a project without a role, or an ended grant: `invalid_grant`. Any other client, or a call without the scope: `unauthorized_client`, as today. Counted in the per-IP limit |
+| api-v1 v1.117 | Kinds `console` and `api_delegated` | Also `project_view`, only on the reads above that go to the API (project, hosts, catalog, services, routes, and the two deploy reads). For another project `not_found`. Everywhere else `invalid_token`, as for a token that does not exist |
 | api-v1 v1.117, `/v1/me` | | `demo` is a reserved field that only the demo app sends |
 | Migration 0073 | `sessions_kind_chk` with five kinds | A sixth, `project_view`, and `app.sessions.project_id` (null; deleted with the project), required for that kind and forbidden for the others |
 
@@ -299,7 +302,7 @@ Existing clients see no difference. The build reads the numbers again before it 
 | A visitor reaches another seat, project or host | The project comes from the cookie on the server. The API checks again: the token is for one project. |
 | A visitor changes something through the console | No write is on the list; the token can't write either. |
 | Real people's data leaks (members, ids, host policy) | Members is not served; listed fields only; one fixed id. A test puts marker values in every field of the API's answers and looks for them in what the browser gets. |
-| The new kind is taken for a full session somewhere | Refused before every handler unless marked, tested over all routes. |
+| The new kind is taken for a full session somewhere, also by an older server | Only the marked routes can find the token (its own hash). Tested over every registered route. |
 | A stolen `project_view` token | One project, viewer, 5 minutes. The demo's projects hold no secret. |
 | A stranger's page frames or drives the console | `frame-ancestors 'none'`, the `__Host-`, SameSite=Strict cookie, and nothing to drive. The seats' addresses are under the same site, so the cookie would be sent from there, but those pages are ours and no write exists. |
 | A visitor takes it for their own account | "View only" and the countdown on every page, and no account menu. |
@@ -312,19 +315,19 @@ Existing clients see no difference. The build reads the numbers again before it 
 - *Filling the console from MCP answers.* No contract change, but a second copy of the API's shapes to keep in step.
 - *Letting the visitor act in the console.* Possible later, one control at a time, if visitors ask.
 
-**Order and rollback.** Part B comes after the first version is open and does not hold it up. Its strip needs the kit's release (u5s7), as no local copy is allowed. Pull requests: the token (contracts, migration, API); the console's demo mode; the demo app. `DEMO_CONSOLE=false` in the demo's env set turns the button and the pages off. Rolling back the API: turn that off, wait 5 minutes for the last tokens to end, put the older API back, then run the down file, which deletes the sessions of that kind and the column. The order matters: an older API does not know the kind and would take such a token for a full session.
+**Order and rollback.** Part B comes after the first version is open and does not hold it up. Its strip needs the kit's release (u5s7), as no local copy is allowed. Pull requests: the token (contracts, migration, API); the console's demo mode; the demo app. `DEMO_CONSOLE=false` in the demo's env set turns the button and the pages off. Rolling back the API: put the older one back, then run the down file, which deletes the sessions of that kind and the column. An older API can't find such a token, so no order or wait is needed for safety; turning the demo's console off first only avoids errors there.
 
 **Acceptance, Part B**
 
 1. A visitor opens the console from the demo page, sees version 1 running, deploys version 2 on the demo page and sees it in the console within 15 seconds. No sign-in page appears.
-2. A second browser gets the start page at the same address. After the visit, the first one's open console tab shows nothing of the next visit.
+2. A second browser gets the start page at the same address. After the visit, the first one's open console tab shows nothing of the next visit, and the next visitor sees nothing of the last one, also in the first 5 seconds.
 3. Every `/v1` path outside the list answers 404 from the demo app and causes no call to the API.
-4. With a `project_view` token, every route of the API outside the marked ones is refused, and the marked ones are refused for another project, also one the same user may read.
+4. With a `project_view` token, as a bearer or as the console's cookie, every registered route of the server outside the marked ones (`/v1`, `/auth`, `/oauth`, the agent socket, MCP) is refused as for an unknown token, and the marked ones are refused for another project, also one the same user may read.
 5. No answer to the browser holds an email address, a user id, another project's name or a host's policy.
 6. A person signed in at `console.deploybot.dev` stays signed in there, and the demo's console never shows their projects.
 7. Phone check at 390 by 844, light and dark, in all three languages.
 
-**Tests, Part B:** the route table test (4) that fails when a new route is marked without a project id; exchange with another client's token, an ended grant, a refresh token and no role; the migration up, down and up; the marker test (5); the list by method and path; a seat that ends between two requests; the console's demo mode.
+**Tests, Part B:** the route table test (4) that fails when a new route is marked without a project id; the route walk over every registered route, not only `/v1`; the code of the release before, which looks up the bare hash, finds no session; exchange by a client not in the setting and with an empty setting, with another client's token, an ended grant, a refresh token and no role; the migration up, down and up; the marker test (5); the list by method and path; a seat that ends between two requests; the console's demo mode, and `demo` with an outside or `javascript:` address (ignored).
 
 ## Open questions for the build
 
