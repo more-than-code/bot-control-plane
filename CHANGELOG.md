@@ -1,7 +1,6 @@
 # Changelog
 
 ## Unreleased
-- Stuck? Help opens an AI assistant that looks at your hosts, projects and deploys and says what is wrong. It changes nothing. Your chats are private, and deleted after 30 days.
 - On a host's page, Agent upgrades is now one line that you open to see the list. It opens by itself when the last upgrade went wrong.
 - The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
 - Emails from Deploybot have a new look: the logo, a clear button, a colour for each host problem, and a dark version where your mail app supports it. The footer says which address the email was sent to.
@@ -9,7 +8,7 @@
 - Add up to 4 pictures to a report in Help and feedback, or to one you sent. We remove place, time and device from them, but not what they show, so check for passwords first. Deploybot keeps no copy.
 - My reports in Help and feedback is a short list now: one line for each report. Press one to read it, add to it or delete it.
 - If you run your own Deploybot server, you can save the robot check's keys and the agent release webhook's secret on the Server settings page, with your passkey. They are used after the server restarts.
-- For whoever runs the server: the assistant is off until you set a Claude API key (`api/README.md`, "The support agent"). Migrations 0072 and 0074: migrate, then the API. Rolling back: the API first, then the 0074 and 0072 down files, which delete the saved keys and the chats.
+- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you set a Claude API key, and then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off` (`api/README.md`, "The support agent"). Migrations 0072 and 0074: migrate, then the API. Rolling back: the API first, then the 0074 and 0072 down files, which delete the saved keys and the chats.
 
 ## v0.2.65 — 2026-12-27
 - Something wrong, or an idea? Help and feedback in the account menu sends it to us without your name or email. You can see, add to or delete what you sent. Your agent can send one when you ask. MCP: `send_report`.

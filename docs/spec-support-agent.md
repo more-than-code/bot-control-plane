@@ -194,7 +194,7 @@ All refused to agent (MCP) sessions (D18), and a named exemption from the protec
 
 Tables: `app.assistant_chats`, `app.assistant_messages`, `app.assistant_turn_stops` and `app.ai_usage` (the kit's `usage.Store`: one row per model call, priced when it ends). A daily sweep deletes chats older than 30 days.
 
-Settings: `BOT_ASSISTANT_API_KEY_FILE` (secret), `BOT_ASSISTANT_MODEL` (default `claude-haiku-5-5`), `BOT_ASSISTANT_DAY_BUDGET_USD` (default 3).
+Settings: `BOT_ASSISTANT_API_KEY_FILE` (secret), `BOT_ASSISTANT_MODEL` (default `claude-haiku-5-5`), `BOT_ASSISTANT_DAY_BUDGET_USD` (default 3), `BOT_ASSISTANT_TRIAL` (default on).
 
 Each agent tool is a read that the same person may already do over MCP, served by the same store code under the same permission check; the kit's `toolparity` test lists the MCP tools the agent leaves out, with the reason (D13).
 
@@ -209,7 +209,8 @@ What the build settled or changed, 2026-12-27:
 - What a tool read is not stored, only the question, the answer and its cards. A later turn looks it up again.
 - When the workspace's monthly limit in the Claude Console is hit, the chat says "The assistant can't answer right now" and points to Help and feedback, not the "resting" line: the API can't tell the two apart from a failure.
 - Past chats are listed on Help and feedback, each with Open and Delete.
-- Measured cost and overshoot: not measured yet. It needs the key, and is written here before the agent is switched on.
+- A key alone gives the agent to the server's owner only (`BOT_ASSISTANT_TRIAL`, on by default), so real conversations are measured before anyone else has it. `off` opens it to everyone with a confirmed address. No contract change: for the others `GET /v1/me` has no `assistant` and a message is refused with `forbidden`, as for an unconfirmed address. `CHANGELOG.md` tells users about the agent in the release that opens it.
+- Measured cost and overshoot: not measured yet. It needs the key, and is written here before the trial ends.
 
 ### Product Kit items step 2 waits for
 
