@@ -367,6 +367,7 @@ src/lib/assistant-words.ts   its starters, lookup and page names, limits, and th
 src/lib/components/AssistantPanel.svelte  the kit's ChatPanel with the console's words and cards
 src/lib/components/AssistantChats.svelte  Ask the assistant and My chats, on Help and feedback
 src/lib/reports.ts           the reports' API calls, in the kit's words
+src/lib/report-pictures.svelte.ts  the pictures of a report, kept in the browser until Send
 src/routes/users/            everyone with an account and how far each got, for the server's owner; [id]/ is one user
 src/lib/user-activity.ts     steps, kinds of action and reasons in words
 src/routes/server-settings/  the server's own settings and the keys saved in the console (`KeysForm`, `SavedKeys`), for the same owner, behind a passkey
