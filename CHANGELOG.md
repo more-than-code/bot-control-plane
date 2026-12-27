@@ -1,15 +1,14 @@
 # Changelog
 
-## Unreleased
-- On a host's page, 7 day charts load faster, and Agent upgrades is one line that you open. It opens by itself when the last upgrade went wrong.
-- The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". OpenVZ hosts get Disk IO with the next bot-agent; a host without it says so. MCP: `query_metrics` gives rates at short steps too.
-- On a host's page, a tapped time range (1 hour to 7 days) lights at once and always loads; the page's own refresh could cancel it, so 7 days did nothing. The last time under each chart is no longer cut off.
-- Emails from Deploybot have a new look: the logo, a clear button, a colour for each host problem, and a dark version where your mail app supports it. The footer says which address the email was sent to.
-- Your reports in Help and feedback show their line breaks, not two odd characters. The reports you sent arrived as you wrote them.
+## v0.2.66 — 2026-12-27
+- Charts on a host's page: Network and Disk IO show in every time range, 7 days loads faster, and a range you tap lights at once and always loads. OpenVZ hosts get Disk IO with the next bot-agent. MCP: `query_metrics` gives rates at short steps too.
 - Add up to 4 pictures to a report in Help and feedback, or to one you sent. We remove place, time and device from them, but not what they show, so check for passwords first. Deploybot keeps no copy.
-- My reports in Help and feedback is a short list now: one line for each report. Press one to read it, add to it or delete it.
-- If you run your own Deploybot server, you can save the robot check's keys and the agent release webhook's secret on the Server settings page, with your passkey. They are used after the server restarts.
-- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you save a Claude API key on the Server settings page, and then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off` (`api/README.md`, "The support agent"). Migrations 0072 and 0074: migrate, then the API. Rolling back: the API first, then the 0074 and 0072 down files, which delete the saved keys and the chats.
+- Emails from Deploybot have a new look: the logo, a clear button, a colour for each host problem, and a dark version where your mail app supports it. The footer says which address the email was sent to.
+- My reports in Help and feedback is a short list now: press a report to read it, add to it or delete it. Reports show their line breaks, not two odd characters; the ones you sent arrived as you wrote them.
+- On a host's page, Agent upgrades is one line that you open to see the list. It opens by itself when the last upgrade went wrong.
+- If you run your own server: save the robot check's keys, the agent release webhook's secret and the assistant's Claude API key on the Server settings page, with your passkey. They are used after the server restarts.
+- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you save a Claude API key; then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off`. More: `api/README.md`, "The support agent".
+- Migrations 0072 and 0074: migrate, then the API. Rolling back: the API first; both can stay. Their down files delete the assistant's chats and the saved keys. No bot-agent release is needed.
 
 ## v0.2.65 — 2026-12-27
 - Something wrong, or an idea? Help and feedback in the account menu sends it to us without your name or email. You can see, add to or delete what you sent. Your agent can send one when you ask. MCP: `send_report`.

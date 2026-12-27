@@ -1823,3 +1823,24 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 3. `GET /v1/me` gains `reports` while the server can send them.
 4. New codes: `invalid_*` of a report, `report_not_found`, `report_closed`, `report_full`, `report_gone`, `report_not_sent` and `reports_unavailable`.
 5. Off without the settings `BOT_FEEDBACK_URL` and `BOT_SEAL_KEY`. MCP `send_report`.
+
+## v1.116 the support agent in the console's Help (2026-12-27, approved spec `docs/spec-support-agent.md` step 2, Joe; Defect Drainer DEF 4sx0; additive; migration 0072; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #327 and #332); released in v0.2.66)
+
+1. `POST /v1/assistant/chats/{id}/turns` (`{"turn_id","text","retry"?,"page"?}`) with a streamed answer, `POST /v1/assistant/turns/{id}/stop`, `GET /v1/assistant/chats`, `GET` and `DELETE /v1/assistant/chats/{id}`. All refused to delegated sessions. No MCP tool.
+2. `GET /v1/me` gains `assistant` while it is on for the caller. It is off without `BOT_ASSISTANT_API_KEY`; with it, only the account that owns the server has it until `BOT_ASSISTANT_TRIAL=off`.
+3. New codes `message_empty`, `message_too_long`, `chat_busy`, `chat_full`, `chat_limit` and `chat_resting`.
+
+## v1.118 settings of the server saved in the console (2026-12-27, approved spec `docs/spec-server-keys-in-console.md`, Joe; Defect Drainer DEF 55me; additive; migration 0074; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #329 and #331); released in v0.2.66)
+
+1. `POST /v1/server-settings/save` and `/clear`, for the account that owns the server, behind a passkey check made for that purpose and group; refused to delegated sessions. A saved setting is used after a restart; the host's own setting wins. New code `validation` on these routes.
+2. `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`; without it, it opens the page as before.
+3. Each setting of `/v1/server-settings/read` gains `origin`, `editable`, `pending` and `reason`. Bell kinds `server_setting_saved` and `server_setting_cleared`. No MCP tool.
+
+## v1.119 pictures in a report (2026-12-27, approved spec `docs/spec-report-pictures.md`, Joe; Defect Drainer DEF s7bq; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #330); released in v0.2.66)
+
+1. `POST /v1/reports` and `POST /v1/reports/{id}/additions` also take `multipart/form-data`: one part `report` or `addition` with the JSON body, then up to 4 parts `picture`, PNG, JPEG or WebP of at most 5 MB each. The JSON body is unchanged.
+2. New refusal `invalid_pictures`; 30 such requests a day a person, then `rate_limited`. Refused to delegated sessions as `invalid_body`. Pictures go on to the issue tracker and are not stored.
+
+## v1.120 the support agent's key among the saved settings (2026-12-27, approved spec `docs/spec-server-keys-in-console.md` rev 3, Joe; Defect Drainer DEF sppq; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #333); released in v0.2.66)
+
+1. `POST /v1/server-settings/challenge`, `save` and `clear` take the group `support-agent` with `BOT_ASSISTANT_API_KEY`. For it the challenge also answers `mail` and `trial`.

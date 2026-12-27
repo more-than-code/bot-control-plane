@@ -75,7 +75,7 @@ Server → agent: `{"v":1,"type":"metrics_ack","batch_id":"<uuid>"}`. It is sent
 | `cpu` | `cpu` (only `cpu-total`) | `usage_user`, `usage_system`, `usage_idle`, `usage_iowait` (float %) |
 | `mem` | — | `total`, `available`, `used` (int bytes), `used_percent` (float) |
 | `disk` | `path`, `fstype` | `total`, `used`, `free` (int bytes), `used_percent` (float) |
-| `diskio` | `name` (whole disks only: `mmcblkN`, `nvmeXnY`, `sdX`, `vdX`) | `read_bytes`, `write_bytes` (int, cumulative) |
+| `diskio` | `name` (whole disks only: `mmcblkN`, `nvmeXnY`, `sdX`, `vdX`, and since v1.40 `ploopN`) | `read_bytes`, `write_bytes` (int, cumulative) |
 | `net` | `interface` (not `lo`) | `bytes_recv`, `bytes_sent` (int, cumulative) |
 | `system` | — | `load1`, `load5`, `load15` (float), `uptime` (int s), `n_cpus` (int) |
 | `temp` | `sensor` | `celsius` (float) |
@@ -886,3 +886,18 @@ A value-only env change used to be reported `unchanged` (rule 11 compares digest
 4. **Task `unused_image_remove`** and helper verb of the same name. Spec exactly `{"ids":["sha256:…"]}`, 1 to 50 different full ids, else `bad_spec` and nothing is deleted. Without the switch: `task_reject` `policy_denied` with cause (v1.33) `image_cleanup_off`. Success: `{"outcome":"ok","results":[{"id","result"}]}` in the order asked. `result` is `removed`; `in_use` (a container was created from it; no delete was tried, or Docker refused it for that reason); `refused` (Docker refused without force, such as an image with two or more names); `missing`; or `failed` (an error, or not reached in time). Never forced.
 5. **Failures** of both: state `failed`, `error_code` and payload `{"outcome":"failed","reason":code}`: `docker_unavailable`, `timeout`, `docker_usage_disabled` (list), and for the remove `policy_denied` (the switch went off since the hello) and `busy` (an agent upgrade is running). After `timeout` some images may be deleted; asking again answers `missing` for those.
 6. The task kind `image_remove`, which removes an entry's container, is unchanged. An older agent rejects the two new kinds `forbidden`.
+
+## v1.39 the host's specs (2026-12-26, approved spec `docs/spec-host-specs.md` in bot-control-plane, Joe "Approve as written"; Defect Drainer DEF-20261226-host-page-doesn-t-show-the-host-s-specs-v65q; additive; with api-v1 v1.110; no release order; agent only, no helper, `runner.toml` or installer change; server side in server v0.2.64 (bot-control-plane PR #296); agent side (bot-agent PR #90) in bot-agent v0.2.27)
+
+1. **`hello`** gains `specs`, always sent: `{"machine","cpu_model","cpus","cpu_mhz","memory_bytes","os_name","kernel"}`. Each is null when the host cannot tell. The texts are one printable line of at most 128 characters.
+2. **Sources:** `machine` from `/sys/class/dmi/id/sys_vendor` and `product_name` without makers' filler text, else `/proc/device-tree/model`; `cpu_model` from `model name` in `/proc/cpuinfo`, else a name for the ARM implementer and part codes; `cpus` the per-CPU lines of `/proc/stat`; `cpu_mhz` the highest `cpufreq/cpuinfo_max_freq`, else the highest `cpu MHz` in `/proc/cpuinfo`; `memory_bytes` `MemTotal`; `os_name` `PRETTY_NAME` of `os-release`; `kernel` `/proc/sys/kernel/osrelease`.
+3. No serial number, machine id, address or cloud account is read or sent.
+4. The server checks every field again and turns a bad one into null; bad specs never refuse the hello. A hello with no `specs`, or null, leaves the stored ones alone.
+5. Old agent, new server: the specs stay unknown. New agent, old server: the server ignores the field.
+
+## v1.40 disk reads and writes from OpenVZ hosts (2026-12-27, approved spec `docs/spec-openvz-disk-io.md`, Joe "Approve the plan"; Defect Drainer DEF-20261227-disk-io-chart-stays-empty-on-openvz-host-4ggu; additive, gated; no api-v1 change; no release order; no helper, `runner.toml` or installer change; server side in server v0.2.66 (bot-control-plane PR #335); agent side in bot-agent PR #94, not yet released)
+
+1. **`diskio`** `name` also allows `ploopN` (`^ploop\d+$`), the disk of an OpenVZ container. A partition (`ploopNpM`) is still refused.
+2. **Counters:** for a `ploopN` with partition lines in `/proc/diskstats`, `read_bytes` and `write_bytes` are the sums of its partitions; without one, the disk's own line. Other disks are unchanged.
+3. **Gate:** `hello_ok` gains a top-level `"ploop_disks": true`, always sent by a v1.40 server. The agent sends `ploopN` samples only on a connection whose `hello_ok` had it, and takes them out of stored batches that it sends again on one that had not.
+4. Old agent, new server: the key is ignored. New agent, old server: no `ploopN` sample, so no batch is refused.
