@@ -1768,15 +1768,58 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 3. A listed machine may be approved until 60 minutes after it first asked, never longer. While one request is pending, another by the same person for the same organization is `conflict`.
 4. A grant that names a protected project needs the passkey check (v1.103). Kind `host_approval` in `GET /v1/me/requests`; audit `host_approval.request.create`, `.approve` and `.decline`. MCP `request_host_approval`, `get_host_approval_request`.
 
+## v1.105 one setup request for several hosts (2026-12-26, approved spec `docs/spec-setup-several-hosts.md`, Joe; Defect Drainer DEF 14kr; additive; migration 0065; no agent-protocol change; implemented on bot-control-plane `dev` (PR #298); released in v0.2.65)
+
+1. The create body takes `hosts`, up to 16 host ids, instead of `host_id` (one id there is the same as `host_id`), with at most 32 project and host pairs. A request with one host is unchanged.
+2. The request answers `hosts`, and each host step its `host`; a host step's id ends in `@<host id>`. One `host_policy` step per host. A failed step stops the run for its own host only.
+3. MCP `propose_setup` takes `host_ids`.
+
 ## v1.106 each email in one language (2026-12-26, approved spec `docs/spec-email-language.md`, Joe "So go as suggested"; Defect Drainer DEF ieoo; additive; migration 0066; no agent-protocol change; implemented on bot-control-plane `dev` (PR #282); released in v0.2.64)
 
 1. `GET /v1/me` gains `language`: `en`, `zh-CN`, `zh-TW` or null. `PUT /v1/me/language` (`{"language"}`) → `200` with the same object; the caller's own, refused to delegated sessions.
 2. `POST /auth/register`, `/auth/verify/resend` and `/auth/forgot` take an optional `language`; missing or unknown means English.
 
+## v1.107 sign-ups full, and a captcha for busy days (2026-12-27, approved spec `docs/spec-signup-taken-address.md`, Joe; Defect Drainer DEF 8kdx; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #306 and #314); released in v0.2.65)
+
+1. `POST /auth/register` and `POST /auth/verify/resend` answer the new code `sign_ups_full`, `429` with `Retry-After`, when the whole server's sign-ups of the day are used up; a caller's own limit stays `rate_limited`. The refusal `/signin?error=sign_in_first` of v1.97 also names the `provider`.
+2. `GET /auth/methods` gains `human_check`, `{"site_key"}` or null. `POST /auth/register`, `POST /auth/verify/resend` and `POST /auth/forgot` take an optional `human_token` and answer the new codes `human_check_needed` and `human_check_failed`, `403`, and `human_check_unavailable`, `503`.
+3. The captcha is off without the settings `BOT_API_TURNSTILE_SITE_KEY` and `BOT_API_TURNSTILE_SECRET_KEY`.
+
 ## v1.108 the MCP address in GET /v1/me (2026-12-26, approved spec `docs/spec-new-user-page.md`, Joe "Build it as shown"; Defect Drainer DEF lljm; additive; no migration, no agent-protocol change; implemented on bot-control-plane `dev` (PR #286); released in v0.2.64)
 
 1. `GET /v1/me` gains `mcp_url`, always present: the configured `BOT_API_MCP_RESOURCE`, `""` when it is not set.
 
+## v1.109 a passkey before making an owner or admin (2026-12-26, approved spec `docs/spec-ownership-passkey.md`, Joe; Defect Drainer DEF 58iv; a new refusal on existing routes; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #302); released in v0.2.65)
+
+1. These answer `step_up_required` without a passkey check from the last 5 minutes: `POST /v1/projects/{id}/transfer-ownership`, `POST /v1/orgs/{id}/transfer-ownership`, and with the role `admin` `POST /v1/projects/{id}/members`, `PATCH /v1/projects/{id}/members/{user_id}`, `POST /v1/projects/{id}/invites`, `POST /v1/orgs/{id}/members` and `PATCH /v1/orgs/{id}/members/{user_id}`.
+2. Without a console origin they answer `unavailable`. No MCP change.
+
 ## v1.110 what a host is made of (2026-12-26, approved spec `docs/spec-host-specs.md`, Joe "Approve as written"; Defect Drainer DEF v65q; additive; migration 0067; with agent-protocol v1.39, no release order; implemented on bot-control-plane `dev` (PR #296); released in v0.2.64)
 
 1. `Host` gains `specs`, on every read that returns a host: the object the agent sends in its hello (agent-protocol v1.39), or null until an agent of v1.39 has connected. MCP `list_hosts` returns it.
+
+## v1.111 turning on a host's edge from a setup request (2026-12-26, approved spec `docs/spec-setup-edge-on.md`, Joe; Defect Drainer DEF cffj; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #307); released in v0.2.65)
+
+1. The create body takes `edge_on`, which adds one `host_edge` step per host after its policy step and asks for `edge = true` there when the policy needs it.
+2. The step's `detail.edge` is `enabled`, `status` and `detail` as `GET /v1/hosts/{id}/edge` has them now, null when they cannot be read. `/page` adds `available`, `adds_policy`, `enabled`, `status`, `occupant` and `routes` to that step's `now`, and `edge_starts` and `routes` to a policy step whose host already has the switch on.
+3. `PUT /v1/hosts/{id}/edge` stays refused to delegated sessions. MCP `propose_setup` takes `edge_on`.
+
+## v1.112 a second email with a password (2026-12-27, approved spec `docs/spec-second-sign-in-email.md`, Joe; Defect Drainer DEF k3jk; additive; migration 0068; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #309 and #313); released in v0.2.65)
+
+1. For an account that has no password: `POST /v1/me/sign-in-methods/email`, `/email/inspect` and `/email/confirm`, refused to delegated sessions. The request answers `{}` for every address, taken or free.
+2. `GET /v1/me/sign-in-methods` gains `added_email`. `DELETE /v1/me/sign-in-methods/{provider}` and the passkey prompts of adding and removing a method take `email`. `GET /v1/me` leaves the provider `email` out of `identities`.
+3. `POST /v1/me/sessions/signout-all` also voids a waiting link.
+4. New codes `409 has_password`, `409 email_taken`, `409 identity_conflict` and `403 wrong_account`. No MCP change.
+
+## v1.113 how far each user got (2026-12-27, approved spec `docs/spec-user-activity.md`, Joe; Defect Drainer DEF 81zt; additive; migration 0069, two indexes; no agent-protocol change; implemented on bot-control-plane `dev` (PR #315); released in v0.2.65)
+
+1. `GET /v1/users` gains `progress` on each user.
+2. `GET /v1/users/{id}/activity`, for the account that owns the server and refused to delegated sessions: `not_found` for anyone else and for an unknown id. Audit `users.activity_read`. No MCP tool.
+
+## v1.115 reports about Deploybot itself (2026-12-27, approved spec `docs/spec-support-agent.md` step 1, Joe; Defect Drainer DEF 4sx0; additive; migration 0071; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #316 and #320); released in v0.2.65)
+
+1. `POST /v1/reports`, open to delegated sessions. `GET /v1/reports`, `POST /v1/reports/{id}/additions` and `DELETE /v1/reports/{id}`, refused to them.
+2. For the account that owns the server only: `GET` and `DELETE /v1/feedback-connection`, `POST …/connect`, `GET …/callback` and `GET …/reports/{code}`. `POST /v1/me/passkey-prompt` takes `connect_feedback` and `disconnect_feedback`.
+3. `GET /v1/me` gains `reports` while the server can send them.
+4. New codes: `invalid_*` of a report, `report_not_found`, `report_closed`, `report_full`, `report_gone`, `report_not_sent` and `reports_unavailable`.
+5. Off without the settings `BOT_FEEDBACK_URL` and `BOT_SEAL_KEY`. MCP `send_report`.
