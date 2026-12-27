@@ -110,6 +110,13 @@ type Config struct {
 	MailHourlyCap int
 	// MailDailyCap is BOT_API_MAIL_DAILY_CAP, 0 when unset (the default).
 	MailDailyCap int
+	// FeedbackURL is BOT_FEEDBACK_URL: the Defect Drainer server that takes
+	// the reports people send about Deploybot (api-v1 v1.115). Empty turns
+	// reports off. SealKey and SealKeyFile are BOT_SEAL_KEY and its _FILE
+	// form: what seals the token of that connection in the database.
+	FeedbackURL string
+	SealKey     string
+	SealKeyFile string
 }
 
 const defaultIssuer = "https://accounts.google.com"
@@ -155,6 +162,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		AccountSaltFile:               strings.TrimSpace(getenv("BOT_API_ACCOUNT_SALT_FILE")),
 		MailFrom:                      strings.TrimSpace(getenv("BOT_API_MAIL_FROM")),
 		MailReplyTo:                   strings.TrimSpace(getenv("BOT_API_MAIL_REPLY_TO")),
+		FeedbackURL:                   strings.TrimSpace(getenv("BOT_FEEDBACK_URL")),
+		SealKey:                       strings.TrimSpace(getenv("BOT_SEAL_KEY")),
+		SealKeyFile:                   strings.TrimSpace(getenv("BOT_SEAL_KEY_FILE")),
 	}
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
@@ -165,6 +175,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		{"BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", cfg.AgentReleaseWebhookSecret, cfg.AgentReleaseWebhookSecretFile},
 		{"BOT_API_RESEND_API_KEY", cfg.ResendAPIKey, cfg.ResendAPIKeyFile},
 		{"BOT_API_ACCOUNT_SALT", cfg.AccountSalt, cfg.AccountSaltFile},
+		{"BOT_SEAL_KEY", cfg.SealKey, cfg.SealKeyFile},
 	} {
 		if pair.value != "" && pair.file != "" {
 			return Config{}, fmt.Errorf("%s and %s_FILE are both set; set only one", pair.name, pair.name)
@@ -271,6 +282,15 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	if cfg.EmailConfigured() && !cfg.ConsoleEmbed {
 		return Config{}, fmt.Errorf("email sign-in (BOT_API_ACCOUNT_SALT) needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
+	}
+	// api-v1 v1.115. The kit checks the address and the key when it is wired.
+	if cfg.FeedbackURL != "" {
+		if cfg.SealKey == "" && cfg.SealKeyFile == "" {
+			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_SEAL_KEY or BOT_SEAL_KEY_FILE")
+		}
+		if !cfg.ConsoleEmbed {
+			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
+		}
 	}
 	// api-v1 v1.95: the links in mails open the console.
 	if cfg.MailConfigured() {

@@ -1,0 +1,478 @@
+package api
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/feedback"
+	"github.com/more-than-code/product-kit/server/jsjson"
+	"github.com/more-than-code/product-kit/server/oauth/connect"
+	"github.com/more-than-code/product-kit/server/seal"
+)
+
+// Reports about Deploybot itself (api-v1 v1.115, docs/spec-support-agent.md,
+// step 1). Product Kit's server/feedback sends them to Defect Drainer and
+// server/oauth/connect holds the connection; this file is what Deploybot
+// decides: who may send, the limits, the role and the page.
+
+const (
+	reportsPerPerson = 10 // a day, over the form and over MCP
+	reportsPerServer = 50 // a day
+	reportPage       = 20
+	// reportSends is how many reports talk to Defect Drainer at once. Each
+	// holds a database connection until Defect Drainer has answered.
+	reportSends   = 4
+	maxReportBody = 64 << 10
+
+	roleOrgOwner      = "organization owner"
+	roleOrgAdmin      = "organization admin"
+	roleProjectMember = "project member"
+	roleNewUser       = "new user"
+
+	feedbackCallbackPath = "/v1/feedback-connection/callback"
+	feedbackPage         = "/feedback-connection"
+
+	msgReportsOff  = "reports are not available on this server right now; write to support@deploybot.dev instead"
+	msgReportsBusy = "your last report is still being sent; try again in a moment"
+)
+
+// FeedbackOptions are the settings of the reports.
+type FeedbackOptions struct {
+	// URL is Defect Drainer's origin (BOT_FEEDBACK_URL).
+	URL string
+	// SealKey is BOT_SEAL_KEY, "<id>:<key>".
+	SealKey string
+	// ConsoleOrigin is where the owner's browser comes back to.
+	ConsoleOrigin string
+	Log           *slog.Logger
+	Now           func() time.Time
+	// intake replaces URL for the reports, not for the connection. Tests only.
+	intake string
+}
+
+// Feedback sends the reports. A nil one is a server without BOT_FEEDBACK_URL.
+type Feedback struct {
+	connection *connect.Service
+	send       func(context.Context, feedback.From, feedback.Report) (feedback.Saved, error)
+	add        func(context.Context, string, feedback.Addition) (time.Time, error)
+	remove     func(ctx context.Context, userID, reportID string) error
+	// draftSecret makes the ids of the reports agents send.
+	draftSecret []byte
+	slots       chan struct{}
+	sending     sync.Map // by user id
+}
+
+type reportLanguage struct{}
+
+// NewFeedback wires the kit's sender and connection over the store's two
+// parts. Its error names a setting and holds no secret.
+func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], connection connect.Store) (*Feedback, error) {
+	box, err := seal.Parse(o.SealKey)
+	if err != nil {
+		return nil, errors.New("BOT_SEAL_KEY must be <id>:<key>, the key 32 random bytes in base64")
+	}
+	conn, err := connect.New(connect.Config{
+		Name: "defect_drainer", Issuer: strings.TrimRight(o.URL, "/"), ResourcePath: "/api/intake", Scope: "intake:write",
+		ClientName: "Deploybot", RedirectURL: strings.TrimRight(o.ConsoleOrigin, "/") + feedbackCallbackPath,
+		Fields: []string{"project_name"}, Box: box, Store: connection, Logger: o.Log,
+	})
+	if err != nil {
+		return nil, errors.New("BOT_FEEDBACK_URL must be an https origin such as https://api.example.com, and BOT_API_CONSOLE_ORIGIN https too")
+	}
+	if o.intake == "" {
+		o.intake = o.URL
+	}
+	sender, err := feedback.New(feedback.Config[Tx]{
+		Store: reports, Product: "deploybot", URL: o.intake, Area: "user-report", ProductLimit: reportsPerServer,
+		Token: func(ctx context.Context) (string, string, error) {
+			t, err := conn.Token(ctx)
+			if errors.Is(err, connect.ErrNotConnected) {
+				return "", "", nil
+			}
+			return t.Secret(), t.ID, err
+		},
+		Ended: func(ctx context.Context, id string) {
+			if err := conn.MarkEnded(ctx, id); err != nil {
+				o.Log.Error("could not mark the feedback connection as ended")
+			}
+		},
+		Reporters: []string{roleOrgOwner, roleOrgAdmin, roleProjectMember, roleNewUser},
+		Sources: map[string]string{
+			reportSource(feedback.ClientWeb): "console", reportSource(feedback.ClientIOS): "phone app",
+			reportSource(feedback.ClientAndroid): "phone app", reportSource(feedback.ClientMCP): "MCP",
+		},
+		Redact: redactReport,
+		Context: func(ctx context.Context, _ Tx, _ string, _ feedback.Report) (*jsjson.Object, error) {
+			language, _ := ctx.Value(reportLanguage{}).(string)
+			if language == "" {
+				return nil, nil
+			}
+			return jsjson.NewObject("language", language), nil
+		},
+		Log: o.Log, Now: o.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	mac := hmac.New(sha256.New, []byte(o.SealKey))
+	mac.Write([]byte("deploybot report draft id"))
+	return &Feedback{
+		connection: conn,
+		send:       sender.Send,
+		add: func(ctx context.Context, userID string, a feedback.Addition) (time.Time, error) {
+			return sender.Add(ctx, userID, a, nil)
+		},
+		remove: func(ctx context.Context, userID, reportID string) error {
+			_, err := sender.Delete(ctx, userID, reportID)
+			if !errors.Is(err, feedback.ErrGone) {
+				return err
+			}
+			// Defect Drainer has no such report any more: erase this copy too.
+			return reports.Locked(ctx, userID, func(ctx context.Context, tx Tx) error { return reports.Erase(ctx, tx, userID, reportID) })
+		},
+		draftSecret: mac.Sum(nil),
+		slots:       make(chan struct{}, reportSends),
+	}, nil
+}
+
+func reportSource(client string) string { return "deploybot-" + client }
+
+// available reports whether a report can be sent. A failed read is no.
+func (f *Feedback) available(ctx context.Context) bool {
+	if f == nil {
+		return false
+	}
+	info, err := f.connection.Status(ctx)
+	return err == nil && info.Status == connect.Connected
+}
+
+// failReport answers an error of the kit with the kit's own code.
+func (s *Server) failReport(w http.ResponseWriter, err error) {
+	if status, code, ok := feedback.Status(err); ok {
+		msg := strings.ReplaceAll(code, "_", " ")
+		if code == feedback.CodeUnavailable {
+			msg = msgReportsOff
+		}
+		if status == http.StatusTooManyRequests {
+			w.Header().Set("Retry-After", "3600") // the limits are of the last 24 hours
+		}
+		write(w, status, code, msg, nil)
+		return
+	}
+	s.fail(w, err)
+}
+
+// startReport takes the caller's place among the reports on their way to
+// Defect Drainer. done must be called when ok; it writes the refusal itself.
+func (s *Server) startReport(w http.ResponseWriter, r *http.Request, p principal) (done func(), ok bool) {
+	f := s.Feedback
+	if f == nil {
+		s.failReport(w, feedback.ErrUnavailable)
+		return nil, false
+	}
+	if _, busy := f.sending.LoadOrStore(p.User.ID, true); busy {
+		writeCode(w, "conflict", msgReportsBusy)
+		return nil, false
+	}
+	select {
+	case f.slots <- struct{}{}:
+		return func() { <-f.slots; f.sending.Delete(p.User.ID) }, true
+	case <-r.Context().Done():
+		f.sending.Delete(p.User.ID)
+		return nil, false
+	}
+}
+
+func reportBody(w http.ResponseWriter, r *http.Request) (any, bool) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxReportBody))
+	var body any
+	if err == nil {
+		body, err = jsjson.ParseBody(raw)
+	}
+	if err != nil {
+		write(w, http.StatusBadRequest, feedback.CodeInvalidBody, "invalid body", nil)
+		return nil, false
+	}
+	return body, true
+}
+
+type reportView struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Title     string    `json:"title"`
+	Details   string    `json:"details"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func viewReport(r store.SentReport) reportView {
+	return reportView{ID: r.ID, Kind: r.Kind, Title: r.Title, Details: r.Details, CreatedAt: r.CreatedAt}
+}
+
+// handleReportSend is POST /v1/reports. The answer holds the text as it was
+// sent, after redaction.
+func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	done, ok := s.startReport(w, r, p)
+	if !ok {
+		return
+	}
+	defer done()
+	body, ok := reportBody(w, r)
+	if !ok {
+		return
+	}
+	userID := p.User.ID.String()
+	report, err := s.readReport(p, userID, body)
+	if err != nil {
+		s.failReport(w, err)
+		return
+	}
+	role, err := s.reporterRole(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	language, err := s.Store.UserLanguage(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	ctx := context.WithValue(r.Context(), reportLanguage{}, language)
+	saved, err := s.Feedback.send(ctx, feedback.From{
+		UserID: userID, Reporter: role, Source: reportSource(report.Client), DailyLimit: reportsPerPerson,
+	}, report)
+	if err == nil && saved.Deleted {
+		err = feedback.ErrGone
+	}
+	if err != nil {
+		s.failReport(w, err)
+		return
+	}
+	// It is sent: the rest also when the person has gone.
+	ctx = context.WithoutCancel(ctx)
+	s.auditOK(ctx, p, store.AuditRow{Action: audit.ActionReportSend, Detail: map[string]any{"report": report.ID}})
+	sent, err := s.Store.GetReport(ctx, p.User.ID, report.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusCreated, viewReport(sent))
+}
+
+// readReport reads the form's body, or an agent's draft, which has no id, page
+// or client of its own.
+func (s *Server) readReport(p principal, userID string, body any) (feedback.Report, error) {
+	if p.Session.Kind == store.KindDelegated {
+		draft, err := feedback.ReadDraft(body)
+		if err != nil {
+			return feedback.Report{}, err
+		}
+		return feedback.Report{
+			ID: feedback.DraftID(s.Feedback.draftSecret, userID, draft, s.now()), Draft: draft, Client: feedback.ClientMCP,
+		}, nil
+	}
+	report, err := feedback.ReadReport(body)
+	report.Route = reportRoute(report.Route)
+	return report, err
+}
+
+// reporterRole is all that Defect Drainer learns about the sender.
+func (s *Server) reporterRole(ctx context.Context, userID uuid.UUID) (string, error) {
+	projects, err := s.Store.ListAllProjects(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if len(projects) == 0 {
+		return roleNewUser, nil
+	}
+	orgs, err := s.Store.ListUserOrgs(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	// Everyone owns an organization of their own from the start: only one
+	// that holds a project of theirs says something about them.
+	role := roleProjectMember
+	for _, o := range orgs {
+		holds := slices.ContainsFunc(projects, func(p store.Project) bool { return p.OrgID == o.ID })
+		switch {
+		case holds && o.Role == store.OrgRoleOwner:
+			return roleOrgOwner, nil
+		case holds && o.Role == store.OrgRoleAdmin:
+			role = roleOrgAdmin
+		}
+	}
+	return role, nil
+}
+
+// handleReportList is GET /v1/reports: the caller's own, newest first.
+func (s *Server) handleReportList(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	var before *store.Cursor
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		var err error
+		if before, err = decodeCursor(raw); err != nil {
+			writeCode(w, "bad_request", "invalid before")
+			return
+		}
+	}
+	reports, next, err := s.Store.ListReports(r.Context(), p.User.ID, reportPage, before)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	items := make([]reportView, 0, len(reports))
+	for _, report := range reports {
+		items = append(items, viewReport(report))
+	}
+	writeList(w, items, next)
+}
+
+// reportID is the {id} of a report route, as the kit stores it.
+func reportID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		write(w, http.StatusNotFound, feedback.CodeReportNotFound, "report not found", nil)
+		return "", false
+	}
+	return id.String(), true
+}
+
+// handleReportAdd is POST /v1/reports/{id}/additions.
+func (s *Server) handleReportAdd(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	done, ok := s.startReport(w, r, p)
+	if !ok {
+		return
+	}
+	defer done()
+	id, ok := reportID(w, r)
+	if !ok {
+		return
+	}
+	body, ok := reportBody(w, r)
+	if !ok {
+		return
+	}
+	addition, err := feedback.ReadAddition(body)
+	if err != nil {
+		s.failReport(w, err)
+		return
+	}
+	addition.ReportID = id
+	at, err := s.Feedback.add(r.Context(), p.User.ID.String(), addition)
+	if err != nil {
+		s.failReport(w, err)
+		return
+	}
+	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionReportAdd, Detail: map[string]any{"report": id}})
+	writeOK(w, http.StatusCreated, map[string]any{"id": addition.ID, "created_at": at})
+}
+
+// handleReportDelete is DELETE /v1/reports/{id}: in Defect Drainer first, then
+// its text here.
+func (s *Server) handleReportDelete(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	done, ok := s.startReport(w, r, p)
+	if !ok {
+		return
+	}
+	defer done()
+	id, ok := reportID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.Feedback.remove(r.Context(), p.User.ID.String(), id); err != nil {
+		s.failReport(w, err)
+		return
+	}
+	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionReportDelete, Detail: map[string]any{"report": id}})
+	writeOK(w, http.StatusOK, nil)
+}
+
+var reportCode = regexp.MustCompile(`^[0-9A-Z]{4}-[0-9A-Z]{4}$`)
+
+// handleReportLookup is GET /v1/feedback-connection/reports/{code}: who sent
+// the report with this code, for the server's owner, so that they can answer.
+func (s *Server) handleReportLookup(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.feedbackOwner(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	code := strings.ToUpper(strings.TrimSpace(r.PathValue("code")))
+	var found []store.FoundReport
+	if reportCode.MatchString(code) {
+		var err error
+		if found, err = s.Store.ReportsByCode(r.Context(), code); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if len(found) == 0 {
+		write(w, http.StatusNotFound, feedback.CodeReportNotFound, "report not found", nil)
+		return
+	}
+	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionReportLookup, Detail: map[string]any{"code": code}})
+	type item struct {
+		reportView
+		Code    string `json:"code"`
+		ItemID  string `json:"item_id"`
+		Deleted bool   `json:"deleted"`
+		User    struct {
+			Name  string `json:"name"`
+			Email string `json:"email"`
+		} `json:"user"`
+	}
+	items := make([]item, 0, len(found))
+	for _, f := range found {
+		it := item{reportView: viewReport(f.SentReport), Code: f.Reference, ItemID: f.ItemID, Deleted: f.Deleted}
+		it.User.Name, it.User.Email = f.UserName, f.UserEmail
+		items = append(items, it)
+	}
+	writeOK(w, http.StatusOK, map[string]any{"items": items})
+}
