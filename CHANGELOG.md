@@ -4,6 +4,7 @@
 - Stuck? Help opens an AI assistant that looks at your hosts, projects and deploys and says what is wrong. It changes nothing. Your chats are private, and deleted after 30 days.
 - On a host's page, Agent upgrades is now one line that you open to see the list. It opens by itself when the last upgrade went wrong.
 - The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
+- Emails from Deploybot have a new look: the logo, a clear button, a colour for each host problem, and a dark version where your mail app supports it. The footer says which address the email was sent to.
 - Your reports in Help and feedback show their line breaks, not two odd characters. The reports you sent arrived as you wrote them.
 - Add up to 4 pictures to a report in Help and feedback, or to one you sent. We remove place, time and device from them, but not what they show, so check for passwords first. Deploybot keeps no copy.
 - My reports in Help and feedback is a short list now: one line for each report. Press one to read it, add to it or delete it.

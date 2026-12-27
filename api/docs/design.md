@@ -467,6 +467,10 @@ Spec `../../docs/spec-github-sign-in.md` (approved by Joe 2026-12-26; DD vcmt). 
 - **Notices past a full share** (D13). `noticeShare` counts a removed method and a reset through the second email like any change, and lets a person's first 2 of a day out past it, up to `Shares.ChangeAlarms` for the whole server.
 - **Tests.** `internal/auth/googletest` is a fake Google (discovery, keys, PKCE, signed ID tokens); the fake GitHub is the kit's `githubtest`.
 
+## The look of every email
+
+Spec `../../docs/spec-branded-emails.md`. `internal/brandmail` holds Deploybot's name, logo, colours and support address and hands the words to product-kit's `mail.Layout`, which writes the HTML and the plain text. Every email goes through `brandmail.Message`; a new one gives it words, never HTML. An email that cannot be built is logged and not sent.
+
 ## Emails about host problems (api-v1 v1.95)
 
 Spec `../../docs/spec-host-problem-emails.md`; migration 0058. Code: `internal/api/problem_emails.go` (who, when, the switch) and `problem_email_text.go` (the text).

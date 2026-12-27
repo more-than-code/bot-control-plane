@@ -2,12 +2,12 @@ package api
 
 import (
 	"fmt"
-	"html"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/brandmail"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/mail"
 )
@@ -28,7 +28,7 @@ var mailPathRe = regexp.MustCompile(`^[A-Za-z0-9/_-]{1,64}$`)
 // host's name (or the count) and what the name of the field says.
 type problemWords struct {
 	units                             *strings.Replacer // of spanText
-	colon, stop                       string
+	stop                              string
 	offline, offlineFor               string // title; host, time
 	lowMemory, memoryLeft             string // title; title, percent
 	aDisk, disk, diskFull, diskUsed   string // an odd path; path; title: host, disk; host, disk, percent
@@ -37,7 +37,7 @@ type problemWords struct {
 
 var problemTexts = map[string]problemWords{
 	store.LanguageEnglish: {
-		units: strings.NewReplacer(), colon: ": ", stop: ".",
+		units: strings.NewReplacer(), stop: ".",
 		offline: "%s is offline", offlineFor: "%s has not reported for %s.",
 		lowMemory: "%s is low on memory", memoryLeft: "%s: %.0f %% available.",
 		aDisk: "a disk", disk: "disk %s", diskFull: "%s: %s is nearly full", diskUsed: "%s: %s is %.0f %% full.",
@@ -46,7 +46,7 @@ var problemTexts = map[string]problemWords{
 		turnOff: "Turn these emails off",
 	},
 	store.LanguageSimplified: {
-		units: strings.NewReplacer("min", "分钟", "h", "小时", "d", "天"), colon: "：", stop: "。",
+		units: strings.NewReplacer("min", "分钟", "h", "小时", "d", "天"), stop: "。",
 		offline: "%s 已离线", offlineFor: "%s 已有 %s没有上报数据。",
 		lowMemory: "%s 内存不足", memoryLeft: "%s：可用 %.0f %%。",
 		aDisk: "有磁盘", disk: "磁盘 %s ", diskFull: "%s：%s快满了", diskUsed: "%s：%s已使用 %.0f %%。",
@@ -55,7 +55,7 @@ var problemTexts = map[string]problemWords{
 		turnOff: "关闭这类邮件",
 	},
 	store.LanguageTraditional: {
-		units: strings.NewReplacer("min", "分鐘", "h", "小時", "d", "天"), colon: "：", stop: "。",
+		units: strings.NewReplacer("min", "分鐘", "h", "小時", "d", "天"), stop: "。",
 		offline: "%s 已離線", offlineFor: "%s 已有 %s沒有回報資料。",
 		lowMemory: "%s 記憶體不足", memoryLeft: "%s：可用 %.0f %%。",
 		aDisk: "有磁碟", disk: "磁碟 %s ", diskFull: "%s：%s快滿了", diskUsed: "%s：%s已使用 %.0f %%。",
@@ -71,18 +71,19 @@ type problemLine struct {
 	host        string
 	path        string // the console page, never with the disk path in it
 	title, text string
+	level       mail.Level
 }
 
 func (t problemWords) offlineLine(id uuid.UUID, host string, quiet time.Duration) problemLine {
 	return problemLine{
-		host: host, path: "/hosts/" + id.String(),
+		host: host, path: "/hosts/" + id.String(), level: mail.LevelBad,
 		title: fmt.Sprintf(t.offline, host),
 		text:  fmt.Sprintf(t.offlineFor, host, t.units.Replace(spanText(quiet))),
 	}
 }
 
 func (t problemWords) memoryLine(id uuid.UUID, host string, available float64, known bool) problemLine {
-	l := problemLine{host: host, path: hostResourceHref(id, ""), title: fmt.Sprintf(t.lowMemory, host)}
+	l := problemLine{host: host, path: hostResourceHref(id, ""), level: mail.LevelWarning, title: fmt.Sprintf(t.lowMemory, host)}
 	l.text = l.title + t.stop
 	if known {
 		l.text = fmt.Sprintf(t.memoryLeft, l.title, available)
@@ -95,7 +96,7 @@ func (t problemWords) diskLine(id uuid.UUID, host, path string, used float64, kn
 	if mailPathRe.MatchString(path) {
 		disk = fmt.Sprintf(t.disk, path)
 	}
-	l := problemLine{host: host, path: hostResourceHref(id, ""), title: fmt.Sprintf(t.diskFull, host, disk)}
+	l := problemLine{host: host, path: hostResourceHref(id, ""), level: mail.LevelWarning, title: fmt.Sprintf(t.diskFull, host, disk)}
 	l.text = l.title + t.stop
 	if known {
 		l.text = fmt.Sprintf(t.diskUsed, host, disk, used)
@@ -103,41 +104,38 @@ func (t problemWords) diskLine(id uuid.UUID, host, path string, used float64, kn
 	return l
 }
 
-// problemMessage is the email in language about lines (at least one, made
-// with the same language's words), without its To.
-func problemMessage(origin, language string, lines []problemLine) mail.Message {
+// problemMessage is the email to one person, in language, about lines (at
+// least one, made with the same language's words).
+func problemMessage(origin, language, to string, lines []problemLine) (mail.Message, error) {
 	language = store.EmailLanguage(language)
 	t := problemTexts[language]
 	origin = strings.TrimRight(origin, "/")
-	subject := lines[0].title
-	if len(lines) > 1 {
-		subject = fmt.Sprintf(t.subject, len(lines))
+	c := mail.Content{
+		To: to, Lang: language, Subject: lines[0].title,
+		Reason: t.why, OptOut: mail.Link{Label: t.turnOff, URL: origin + "/account/emails"},
+	}
+	many := len(lines) > 1
+	if many {
+		c.Subject = fmt.Sprintf(t.subject, len(lines))
 	}
 	more := len(lines) - maxProblemLines
 	if more > 0 {
 		lines = lines[:maxProblemLines]
 	}
-	off := origin + "/account/emails"
-
-	var text []string
-	var body strings.Builder
-	link := func(href, label string) string {
-		return `<a href="` + html.EscapeString(href) + `">` + html.EscapeString(label) + `</a>`
-	}
 	for _, p := range lines {
-		open := fmt.Sprintf(t.open, p.host)
-		text = append(text, p.text+"\n"+open+t.colon+origin+p.path)
-		body.WriteString("<p>" + html.EscapeString(p.text) + "<br>" + link(origin+p.path, open) + "</p>")
+		row := mail.Row{Level: p.level, Text: p.text, Link: mail.Link{Label: fmt.Sprintf(t.open, p.host), URL: origin + p.path}}
+		// The subject is the title of a problem on its own, and a text that
+		// only repeats the title is left out.
+		if many {
+			row.Title = p.title
+			if p.text == p.title+t.stop {
+				row.Text = ""
+			}
+		}
+		c.Rows = append(c.Rows, row)
 	}
 	if more > 0 {
-		text = append(text, fmt.Sprintf(t.more, more))
-		body.WriteString("<p>" + fmt.Sprintf(t.more, more) + "</p>")
+		c.Rows = append(c.Rows, mail.Row{Text: fmt.Sprintf(t.more, more)})
 	}
-	text = append(text, t.why, t.turnOff+t.colon+off)
-	body.WriteString("<p>" + t.why + " " + link(off, t.turnOff) + "</p>")
-	return mail.Message{
-		Subject: subject,
-		Text:    strings.Join(text, "\n\n") + "\n",
-		HTML:    `<!doctype html><html lang="` + language + `"><body>` + body.String() + "</body></html>",
-	}
+	return brandmail.Message(origin, c)
 }

@@ -19,13 +19,16 @@ func TestProtectionMails(t *testing.T) {
 			{store.LanguageSimplified, store.LanguageSimplified, "2026-12-26 21:30 UTC"},
 			{store.LanguageTraditional, store.LanguageTraditional, "2026-12-26 21:30 UTC"},
 		} {
-			m := ProtectionMail{Kind: kind, Project: "Shop\r\nBcc: {person}@evil.example <b>", Path: "/projects/p?tab=settings", Person: "ann@example.com", At: at}.
+			m, err := ProtectionMail{Kind: kind, Project: "Shop\r\nBcc: {person}@evil.example <b>", Path: "/projects/p?tab=settings", Person: "ann@example.com", At: at}.
 				Message("https://console.example/", want.saved, "owner@example.com")
+			if err != nil {
+				t.Fatal(err)
+			}
 			if m.To != "owner@example.com" || m.Subject == "" || strings.ContainsAny(m.Subject, "\r\n") || strings.Contains(m.HTML, "<b>") {
 				t.Fatalf("kind %d: %+v", kind, m)
 			}
 			all := m.Subject + m.Text + m.HTML
-			if !strings.HasPrefix(m.HTML, `<!doctype html><html lang="`+want.lang+`">`) || han.MatchString(all) != (want.lang != store.LanguageEnglish) {
+			if !strings.Contains(m.HTML, `<html lang="`+want.lang+`">`) || han.MatchString(all) != (want.lang != store.LanguageEnglish) {
 				t.Fatalf("kind %d is not in %s: %q", kind, want.lang, m.Text)
 			}
 			for _, left := range []string{"{project}", "{at}", "ann@example.com@evil.example"} {

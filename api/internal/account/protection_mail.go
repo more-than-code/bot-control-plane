@@ -226,7 +226,7 @@ var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 }
 
 // Message is the email to one person, in language.
-func (m ProtectionMail) Message(origin, language, to string) mail.Message {
+func (m ProtectionMail) Message(origin, language, to string) (mail.Message, error) {
 	language = store.EmailLanguage(language)
 	layout := "2006-01-02 15:04 UTC"
 	if language == store.LanguageEnglish {
@@ -241,5 +241,5 @@ func (m ProtectionMail) Message(origin, language, to string) mail.Message {
 	fill := strings.NewReplacer("{project}", oneLine(m.Project), "{person}", oneLine(m.Person), "{at}", m.At.UTC().Format(layout))
 	t := protectionTexts[m.Kind][language]
 	t.subject, t.body = fill.Replace(t.subject), fill.Replace(t.body)
-	return t.message(language, to, strings.TrimRight(origin, "/")+path)
+	return t.message(origin, language, to, strings.TrimRight(origin, "/")+path)
 }
