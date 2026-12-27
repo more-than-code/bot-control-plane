@@ -2,10 +2,10 @@ package account
 
 import (
 	"fmt"
-	"html"
 	"slices"
 	"strings"
 
+	"github.com/more-than-code/bot-control-plane/api/internal/brandmail"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/mail"
@@ -15,7 +15,7 @@ import (
 // holds the name typed at sign-up: a stranger could have typed it.
 type mailText struct {
 	subject, body, button, ignore string
-	// tip is a line of its own before ignore; "" for none.
+	// tip is a paragraph of its own after body; "" for none.
 	tip string
 }
 
@@ -90,7 +90,7 @@ var linkMails = map[kit.MailKind]linkMail{
 
 // message is the mail for what a flow of the kit returned. A link's token is
 // in the URL's fragment, which a browser sends to no server and in no referrer.
-func message(origin, language string, m kit.Mail) (*mail.Message, error) {
+func message(origin, language string, m kit.Mail) (mail.Message, error) {
 	language = store.EmailLanguage(language)
 	origin = strings.TrimRight(origin, "/")
 	if m.Ways != nil {
@@ -105,16 +105,14 @@ func message(origin, language string, m kit.Mail) (*mail.Message, error) {
 			t, to = firstPasswordText(language, *m.Ways), origin+linkMails[m.Kind].path+"#"+m.Token
 		}
 		if t.subject != "" {
-			msg := t.message(language, m.To, to)
-			return &msg, nil
+			return t.message(origin, language, m.To, to)
 		}
 	}
 	l, ok := linkMails[m.Kind]
 	if !ok {
-		return nil, fmt.Errorf("account: no text for the mail kind %q", m.Kind)
+		return mail.Message{}, fmt.Errorf("account: no text for the mail kind %q", m.Kind)
 	}
-	msg := l.text[language].message(language, m.To, origin+l.path+"#"+m.Token)
-	return &msg, nil
+	return l.text[language].message(origin, language, m.To, origin+l.path+"#"+m.Token)
 }
 
 // firstPasswordTexts answer "Forgot your password?" for an account that has
@@ -256,22 +254,17 @@ func waysText(language string, w kit.Ways) string {
 	return strings.Join(ways[:last], comma) + or + ways[last]
 }
 
-func (t mailText) message(language, to, link string) mail.Message {
-	last := []string{t.ignore}
+// message is the mail in Deploybot's look. The tip stands above the button,
+// ignore in the quiet box under it.
+func (t mailText) message(origin, language, to, link string) (mail.Message, error) {
+	text := []string{t.body}
 	if t.tip != "" {
-		last = []string{t.tip, t.ignore}
+		text = append(text, t.tip)
 	}
-	htmlLast := ""
-	for _, line := range last {
-		htmlLast += "<p>" + html.EscapeString(line) + "</p>"
-	}
-	return mail.Message{
-		To:      to,
-		Subject: t.subject,
-		Text:    strings.Join(append([]string{t.body, link}, last...), "\n\n") + "\n",
-		HTML: `<!doctype html><html lang="` + language + `"><body><p>` + html.EscapeString(t.body) + `</p><p><a href="` + html.EscapeString(link) + `">` +
-			t.button + `</a></p>` + htmlLast + `</body></html>`,
-	}
+	return brandmail.Message(origin, mail.Content{
+		To: to, Lang: language, Subject: t.subject, Text: text,
+		Button: mail.Link{Label: t.button, URL: link}, Quiet: t.ignore,
+	})
 }
 
 // notice is a change to the ways to sign in that the owner is told about.
@@ -425,7 +418,7 @@ var noticeTexts = map[notice]map[string]mailText{
 
 // noticeMessage is the mail about a change (api-v1 v1.97, D6). It holds no
 // token, and not the name of the account at the provider, which its owner chose.
-func noticeMessage(origin, language, to string, n notice, provider string) mail.Message {
+func noticeMessage(origin, language, to string, n notice, provider string) (mail.Message, error) {
 	language = store.EmailLanguage(language)
 	t := noticeTexts[n][language]
 	name := strings.NewReplacer("{provider}", ProviderName(provider))
@@ -434,5 +427,5 @@ func noticeMessage(origin, language, to string, n notice, provider string) mail.
 	if n == noticeEmailReset {
 		page = "/signin"
 	}
-	return t.message(language, to, strings.TrimRight(origin, "/")+page)
+	return t.message(origin, language, to, strings.TrimRight(origin, "/")+page)
 }

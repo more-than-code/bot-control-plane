@@ -56,6 +56,10 @@ export function parseNotification(value: unknown): Notification | null {
 		const label = line(value.label, 320) || undefined;
 		return { key, kind: value.kind, title, detail, href, at, read: value.read, provider, label };
 	}
+	if (value.kind === 'server_setting_saved' || value.kind === 'server_setting_cleared') {
+		// api-v1 v1.118: the label is the group's id; the console words the row from it.
+		return { key, kind: value.kind, title, detail, href, at, read: value.read, label: line(value.label, 100) || undefined };
+	}
 	if (PROTECTION_KINDS.has(value.kind)) {
 		// api-v1 v1.103: the console words the row from these; without them it shows the API's English.
 		const until = line(value.until, 64);

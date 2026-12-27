@@ -64,6 +64,10 @@ export default {
 	bell_password_reset_help: '你已在所有设备上退出登录。如果不是你本人操作，请再次重置密码，并检查谁能查看你的邮箱。',
 	bell_email_added: '已添加第二个邮箱：{email}',
 	bell_email_added_help: '如果不是你本人操作，请移除它，用你的主邮箱重置密码，并在所有设备上退出登录。',
+	bell_key_saved: '已在服务器设置中保存：{name}',
+	bell_key_cleared: '已在服务器设置中清除：{name}',
+	bell_key_help: '服务器重启后生效。如果不是你本人操作，请移除你不认识的通行密钥，并在所有设备上退出登录。',
+	bell_key_claude_help: '服务器重启后生效。如果不是你本人操作，请清除这个密钥，移除你不认识的通行密钥，并在所有设备上退出登录。',
 	bell_email_removed: '已移除第二个邮箱：{email}',
 	bell_email_removed_help: '你的其他会话已退出登录。你的密码保留不变。如果不是你本人操作，请重置密码。'
 } satisfies Partial<Record<keyof typeof en, string>>;

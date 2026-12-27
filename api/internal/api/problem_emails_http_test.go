@@ -62,8 +62,8 @@ func TestProblemEmailOffline(t *testing.T) {
 	m, _ := s.box.Last()
 	page := mailOrigin + "/hosts/" + s.host.ID.String()
 	if m.To != "owner@ex.com" || m.Subject != "pi1 is offline" ||
-		!strings.Contains(m.Text, "pi1 has not reported for 1 h.\nOpen pi1: "+page) || strings.Contains(m.Text, "主机") ||
-		!strings.Contains(m.Text, mailOrigin+"/account/emails") || !strings.Contains(m.HTML, `<a href="`+page+`">Open pi1</a>`) {
+		!strings.Contains(m.Text, "pi1 has not reported for 1 h.\nOpen pi1:\n"+page) || strings.Contains(m.Text, "主机") ||
+		!strings.Contains(m.Text, mailOrigin+"/account/emails") || !strings.Contains(m.HTML, `href="`+page+`"`) || !strings.Contains(m.HTML, ">Open pi1</a>") {
 		t.Fatalf("email %+v", m)
 	}
 	// Quiet while it stays open, also after a restart that lost the memory.
@@ -282,10 +282,12 @@ func TestProblemMessageLong(t *testing.T) {
 	for range maxProblemLines + 5 {
 		lines = append(lines, words.offlineLine(uuid.New(), "pi1", time.Hour))
 	}
-	m := problemMessage(mailOrigin+"/", "", lines)
-	m.To = "a@example.com"
-	if err := m.Valid(); err != nil {
+	m, err := problemMessage(mailOrigin+"/", "", "a@example.com", lines)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if len(m.HTML) > 100_000 { // Gmail cuts a longer email off
+		t.Fatalf("%d bytes of HTML", len(m.HTML))
 	}
 	if m.Subject != "55 host problems" || strings.Count(m.Text, "pi1 has not reported") != maxProblemLines ||
 		!strings.Contains(m.Text, "And 5 more.") || strings.Contains(m.Text, "com//") {
@@ -310,13 +312,13 @@ func TestProblemEmailLanguage(t *testing.T) {
 	s.after(2 * time.Minute)
 	s.want(t, 3, "one each")
 	want := map[string][3]string{
-		"owner@ex.com": {"pi1 is offline", "pi1 has not reported for 1 h.\nOpen pi1: ", "en"},
-		"cn@ex.com":    {"pi1 已离线", "pi1 已有 1 小时没有上报数据。\n打开 pi1：", "zh-CN"},
-		"tw@ex.com":    {"pi1 已離線", "pi1 已有 1 小時沒有回報資料。\n打開 pi1：", "zh-TW"},
+		"owner@ex.com": {"pi1 is offline", "pi1 has not reported for 1 h.\nOpen pi1:\n", "en"},
+		"cn@ex.com":    {"pi1 已离线", "pi1 已有 1 小时没有上报数据。\n打开 pi1：\n", "zh-CN"},
+		"tw@ex.com":    {"pi1 已離線", "pi1 已有 1 小時沒有回報資料。\n打開 pi1：\n", "zh-TW"},
 	}
 	for _, m := range s.box.Sent() {
 		w := want[m.To]
-		if m.Subject != w[0] || !strings.HasPrefix(m.Text, w[1]+mailOrigin) || !strings.HasPrefix(m.HTML, `<!doctype html><html lang="`+w[2]+`">`) ||
+		if m.Subject != w[0] || !strings.HasPrefix(m.Text, w[1]+mailOrigin) || !strings.Contains(m.HTML, `<html lang="`+w[2]+`">`) ||
 			strings.Count(m.Text, "/hosts/") != 1 || strings.Count(m.HTML, "/account/emails") != 1 {
 			t.Errorf("%s: %q\n%s\n%s", m.To, m.Subject, m.Text, m.HTML)
 		}
@@ -338,7 +340,14 @@ func TestProblemTexts(t *testing.T) {
 				t.Errorf("%s: %q, want %q", language, l.text, want[i])
 			}
 		}
-		m := problemMessage(mailOrigin, language, lines[:3])
+		m, err := problemMessage(mailOrigin, language, "a@example.com", lines[:3])
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A text that only repeats its title is left out.
+		if strings.Contains(m.Text, want[0]) || !strings.Contains(m.Text, lines[0].title+"\n") {
+			t.Errorf("%s: %s", language, m.Text)
+		}
 		if m.Subject != want[4] || strings.Contains(m.Subject+m.Text+m.HTML, "%!") {
 			t.Errorf("%s: %q\n%s", language, m.Subject, m.Text)
 		}

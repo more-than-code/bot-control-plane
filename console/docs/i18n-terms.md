@@ -9,6 +9,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | English | Simplified (`zh-CN`) | Traditional (`zh-TW`) |
 |---|---|---|
 | host | 主机 | 主機 |
+| assistant (the support agent in Help) | 助手 | 助理 |
+| chat (with the assistant) | 对话 | 對話 |
 | project | 项目 | 專案 |
 | organization | 组织 | 組織 |
 | unique name (of an organization) | 唯一名称 | 唯一名稱 |
@@ -172,6 +174,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | Protected, protection | 受保护、保护 | 受保護、保護 |
 | Lock, unlock (a project) | 锁定、解锁 | 鎖定、解鎖 |
 | Turn on, turn off | 开启、关闭 | 開啟、關閉 |
+| Replace (a saved key) | 替换 | 取代 |
+| Clear (a saved key) | 清除 | 清除 |
 
 ## Not translated
 

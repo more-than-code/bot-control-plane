@@ -6,9 +6,12 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
-import { parseServerSettings, prepareSettings, readSettings } from '../src/lib/owner-settings.ts';
+import { bellRows } from '../src/lib/bell-rows.ts';
+import { parseNotification } from '../src/lib/notification-shape.ts';
+import { clearKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, valuesToSave, type KeyGroupId } from '../src/lib/owner-settings.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
+import SavedKeys from '../src/routes/server-settings/SavedKeys.svelte';
 import SettingsList from '../src/routes/server-settings/SettingsList.svelte';
 import { load } from '../src/routes/server-settings/+page.ts';
 import { envelope, installFetch, runPageLoad } from './harness.ts';
@@ -123,5 +126,153 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(text(html()), /功能 Google 登录 开.*BOT_API_RESEND_API_KEY .*已设置 来自文件.*默认 15/);
 		await i18n.setLocale('zh-TW');
 		assert.match(text(html()), /功能 Google 登入 開.*BOT_API_RESEND_API_KEY .*已設定 來自檔案.*預設 15/);
+	});
+
+	// ---- Keys saved here (api-v1 v1.118, docs/spec-server-keys-in-console.md) ----
+
+	const SITE = 'BOT_API_TURNSTILE_SITE_KEY';
+	const SECRET = 'BOT_API_TURNSTILE_SECRET_KEY';
+	const HOOK = 'BOT_API_AGENT_RELEASE_WEBHOOK_SECRET';
+	const withKeys = (site: object, secret: object, hook: object) => ({
+		features: [],
+		settings: [
+			{ name: SITE, group: 'sign_in', secret: false, set: false, ...site },
+			{ name: SECRET, group: 'sign_in', secret: true, set: false, ...secret },
+			{ name: HOOK, group: 'agents', secret: true, set: false, ...hook }
+		]
+	});
+	const EDIT = { editable: true };
+	const shown = (answer: unknown) => render(SavedKeys as never, { props: { list: parseServerSettings(answer), oncleared: () => {}, onlost: () => false } as never }).body;
+
+	test('what a group says, from its settings', () => {
+		const state = (site: object, secret: object, group: KeyGroupId = 'robot-check') => keyState(parseServerSettings(withKeys(site, secret, {}))!, group);
+		const on = { ...EDIT, origin: 'console' };
+		assert.equal(state(EDIT, EDIT), 'none');
+		assert.equal(state({ ...on, set: true }, { ...on, set: true }), 'set');
+		assert.equal(state({ ...on, pending: 'restart' }, { ...on, pending: 'restart' }), 'saved');
+		assert.equal(state({ ...EDIT, set: true, pending: 'restart' }, { ...EDIT, set: true, pending: 'restart' }), 'cleared');
+		assert.equal(state({ ...on, pending: 'unused', reason: 'unreadable' }, { ...on, pending: 'unused', reason: 'unreadable' }), 'unreadable');
+		assert.equal(state({ ...on, pending: 'unused', reason: 'invalid' }, { ...on, pending: 'unused', reason: 'invalid' }), 'invalid');
+		// One name set on the host makes the whole group the host's.
+		assert.equal(state({}, { set: true, origin: 'host', source: 'file' }), 'host');
+		assert.equal(state({ pending: 'unused', reason: 'host' }, { set: true, origin: 'host', pending: 'unused', reason: 'host' }), 'host_unused');
+		// A server from before v1.118 names neither.
+		assert.equal(state({}, {}), null);
+		assert.equal(keyState(parseServerSettings(ANSWER)!, 'robot-check'), null);
+	});
+
+	test('the keys that can be saved, with their actions, in three languages', async () => {
+		const answer = withKeys(EDIT, EDIT, { ...EDIT, set: true, origin: 'console' });
+		const html = shown(answer);
+		assert.match(text(html), /Keys you can save here Robot check Not set Asks people .* Nothing is saved yet\. Set Agent release webhook Set .* Saved here and in use\. Replace Clear/);
+		assert.match(html, /href="\/server-settings\?set=robot-check"[^>]*aria-label="Set: Robot check"|aria-label="Set: Robot check"[^>]*href="\/server-settings\?set=robot-check"/);
+		const host = text(shown(withKeys({}, { set: true, origin: 'host' }, { set: true, origin: 'host', pending: 'unused', reason: 'host' })));
+		assert.match(host, /Robot check Set on the host .*take it out of that file.*What you saved here is not used/);
+		assert.doesNotMatch(host, /Replace|Clear/);
+		assert.equal(text(shown(ANSWER)), '');
+		await i18n.setLocale('zh-CN');
+		assert.match(text(shown(answer)), /可以在这里保存的密钥 机器人验证 未设置.*Agent 发布 webhook 已设置.*替换 清除/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(shown(answer)), /可以在這裡儲存的金鑰 機器人驗證 未設定.*Agent 發行 webhook 已設定.*取代 清除/);
+	});
+
+	test('a row says when its value was saved here', () => {
+		const rows = (answer: unknown) => text(render(SettingsList as never, { props: { list: parseServerSettings(answer) } as never }).body);
+		const on = { ...EDIT, origin: 'console' };
+		assert.match(rows(withKeys({ ...on, set: true, value: 'site-1' }, { ...on, set: true }, { ...on, pending: 'restart' })), /site-1 saved here .*TURNSTILE_SECRET_KEY .*Set saved here .*WEBHOOK_SECRET .*Not set changes when the server restarts/);
+		assert.match(rows(withKeys({ ...on, pending: 'unused', reason: 'invalid' }, {}, {})), /Not set saved here, but not in use/);
+	});
+
+	test('a link opens the form alone, and asks the API nothing before it shows', () => {
+		const calls = installFetch(() => envelope({}));
+		setPageUrl(`${PAGE}?set=robot-check`);
+		const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
+		assert.match(text(html), /Save the robot check keys A key of this server/);
+		assert.match(html, /id="BOT_API_TURNSTILE_SITE_KEY"/);
+		assert.match(text(html), /Site key .*Secret key .*Cloudflare’s box appears here once you enter the site key/);
+		assert.doesNotMatch(text(html), /each time you open it|Features/);
+		setPageUrl(`${PAGE}?set=agent-release-webhook`);
+		assert.match(text(render(SettingsPage as never, { props: { data: {} } as never }).body), /Save the agent release webhook secret .*Webhook secret/);
+		// An unknown name opens the page as usual.
+		assert.equal(keyGroupOf('mail'), null);
+		setPageUrl(`${PAGE}?set=mail`);
+		assert.match(text(render(SettingsPage as never, { props: { data: {} } as never }).body), /each time you open it/);
+		assert.equal(calls.length, 0);
+	});
+
+	test('a save and a clear name their step and group, and send what was typed once', async () => {
+		const calls = installFetch((call) => envelope(call.url.pathname.endsWith('/challenge') ? { options: { challenge: 'AQID' } } : ANSWER));
+		await prepareSettings('save', 'robot-check');
+		await prepareSettings('clear', 'agent-release-webhook');
+		const answered = { id: 'AQID', rawId: 'AQID', type: 'public-key', clientExtensionResults: {}, response: {} };
+		await saveKeys(answered, { [SITE]: 's', [SECRET]: 'k' }, 'token');
+		await saveKeys(answered, { [HOOK]: 'h' }, '');
+		await clearKeys(answered, 'robot-check');
+		assert.deepEqual(calls.map((call) => [call.url.pathname.split('/').at(-1), JSON.parse(call.body ?? '{}')]), [
+			['challenge', { purpose: 'save', group: 'robot-check' }],
+			['challenge', { purpose: 'clear', group: 'agent-release-webhook' }],
+			['save', { credential: answered, values: { [SITE]: 's', [SECRET]: 'k' }, proof: 'token' }],
+			['save', { credential: answered, values: { [HOOK]: 'h' } }],
+			['clear', { credential: answered, group: 'robot-check' }]
+		]);
+	});
+
+	test('the site key that is sent is the one Cloudflare’s box was shown with', () => {
+		assert.deepEqual(valuesToSave('robot-check', { [SITE]: 'typed-later', [SECRET]: ' k\n' }, 'in-the-box'), { [SITE]: 'in-the-box', [SECRET]: 'k' });
+		assert.deepEqual(valuesToSave('agent-release-webhook', { [HOOK]: ' h ' }, ''), { [HOOK]: 'h' });
+	});
+
+	test('values and refusals in the console’s own words', () => {
+		assert.equal(keyProblem('robot-check', ' 0x4AAA \n'), null);
+		assert.equal(keyProblem('robot-check', 'a\nb'), 'srvkeys_bad_value');
+		assert.equal(keyProblem('robot-check', 'x'.repeat(513)), 'srvkeys_bad_value');
+		assert.equal(keyProblem('agent-release-webhook', 'x'.repeat(31)), 'srvkeys_short');
+		assert.equal(keyProblem('agent-release-webhook', 'x'.repeat(32)), null);
+		const said = (status: number, code: string, step: 'prepare' | 'save' | 'clear', group: KeyGroupId = 'robot-check') => keysRefusal(new ApiError(status, code, 'raw'), group, step);
+		assert.equal(said(400, 'validation', 'save'), 'srvkeys_not_accepted');
+		assert.equal(said(400, 'validation', 'save', 'agent-release-webhook'), null);
+		assert.equal(said(503, 'unavailable', 'save'), 'srvkeys_not_asked');
+		assert.equal(said(503, 'unavailable', 'prepare'), 'srvkeys_off_robot');
+		assert.equal(said(503, 'unavailable', 'prepare', 'agent-release-webhook'), 'srvkeys_off');
+		assert.equal(said(409, 'conflict', 'clear'), 'srvkeys_on_host_help');
+		assert.equal(said(403, 'forbidden', 'save'), 'srvset_refused');
+		assert.equal(keysRefusal(new Error('x'), 'robot-check', 'save'), null);
+	});
+
+	test('the support agent’s key: its form, its row, its refusals and its bell', async () => {
+		setPageUrl(`${PAGE}?set=support-agent`);
+		const form = text(render(SettingsPage as never, { props: { data: {} } as never }).body);
+		assert.match(form, /Save the Help assistant’s key .*Claude API key .*Chats go to the Claude account this key belongs to/);
+		// Who gets the agent and whether an email follows are said once the API said so.
+		assert.doesNotMatch(form, /only you, the owner|everyone who uses this server|You get an email|sends no email/);
+		for (const [answer, facts] of [[{ mail: true, trial: false }, { mail: true, trial: false }], [{}, { mail: null, trial: null }]] as const) {
+			installFetch(() => envelope({ options: { challenge: 'AQID' }, ...answer }));
+			const { mail, trial } = await prepareSettings('save', 'support-agent');
+			assert.deepEqual({ mail, trial }, facts);
+		}
+
+		const row = (key: object) => text(shown({ features: [], settings: [{ name: 'BOT_ASSISTANT_API_KEY', group: 'server', secret: true, set: false, ...key }] }));
+		assert.match(row(EDIT), /Help assistant Not set The AI assistant in Help answers with a Claude API key of yours/);
+		assert.match(row({ ...EDIT, origin: 'console', pending: 'unused', reason: 'invalid' }), /The assistant cannot start with it\. Check BOT_ASSISTANT_MODEL/);
+
+		const said = (status: number, code: string, step: 'prepare' | 'save') => keysRefusal(new ApiError(status, code, 'raw'), 'support-agent', step);
+		assert.equal(said(400, 'validation', 'save'), 'srvkeys_claude_not_accepted');
+		assert.equal(said(503, 'unavailable', 'save'), 'srvkeys_claude_not_asked');
+		assert.equal(said(503, 'unavailable', 'prepare'), 'srvkeys_off');
+
+		const bell = (kind: string) => bellRows([parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-27T00:00:00Z', read: false, label: 'support-agent' })!], 'UTC')[0];
+		assert.equal(bell('server_setting_saved')?.title, 'Saved in Server settings: Help assistant');
+		assert.match(JSON.stringify(bell('server_setting_saved')), /clear the key, remove passkeys you do not know/);
+		assert.doesNotMatch(JSON.stringify(bell('server_setting_cleared')), /clear the key/);
+	});
+
+	test('the bell tells of a save and a clear in the reader’s language', async () => {
+		const item = (kind: string, label: string) => parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-27T00:00:00Z', read: false, label })!;
+		const title = (kind: string, label = 'robot-check') => bellRows([item(kind, label)], 'UTC')[0]?.title;
+		assert.equal(title('server_setting_saved'), 'Saved in Server settings: Robot check');
+		assert.equal(title('server_setting_cleared', 'agent-release-webhook'), 'Cleared in Server settings: Agent release webhook');
+		assert.equal(title('server_setting_saved', 'later-group'), 'API title');
+		await i18n.setLocale('zh-CN');
+		assert.equal(title('server_setting_saved'), '已在服务器设置中保存：机器人验证');
 	});
 });

@@ -57,10 +57,11 @@ func (s *Server) protectionAlarmDayRule() ratelimit.Rule {
 }
 
 // protectionAlarm reports whether the email warns of a step that takes a lock
-// away: a thief must not be able to silence it by using up the share first.
+// away, or that sends chats to another account: a thief must not be able to silence it by using up the share first.
 func protectionAlarm(k account.ProtectionMailKind) bool {
 	switch k {
-	case account.MailPasskeyRemoval, account.MailMemberPasskeyRemoval, account.MailProtectionOff, account.MailProtectionOffHost:
+	case account.MailPasskeyRemoval, account.MailMemberPasskeyRemoval, account.MailProtectionOff, account.MailProtectionOffHost,
+		account.MailSupportKeySaved, account.MailSupportKeyCleared:
 		return true
 	}
 	return false
@@ -161,7 +162,12 @@ func (s *Server) sendProtectionMail(ctx context.Context, msg account.ProtectionM
 			// English rather than no email about a security change.
 			s.logger().Warn("language of a protection email not read")
 		}
-		if err := s.Mail.Send(ctx, msg.Message(s.ConsoleOrigin, language, r.email)); err != nil {
+		m, err := msg.Message(s.ConsoleOrigin, language, r.email)
+		if err != nil {
+			s.logger().Error("protection email not prepared")
+			continue
+		}
+		if err := s.Mail.Send(ctx, m); err != nil {
 			status := 0
 			var refused *mail.StatusError
 			if errors.As(err, &refused) {

@@ -8,7 +8,7 @@ import { endConnection, findReports, loadConnection, startConnection } from '../
 import { HELP_PAGE, pageBefore } from '../src/lib/help.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import type { CredentialJson } from '../src/lib/passkey.ts';
-import { addToReport, deleteReport, reportPages, sendReport } from '../src/lib/reports.ts';
+import { addToReport, deleteReport, reportPages, sendReport, takesPicture } from '../src/lib/reports.ts';
 import { parseMe } from '../src/lib/shape.ts';
 import HelpPage from '../src/routes/account/help/+page.svelte';
 import ConnectionPage from '../src/routes/feedback-connection/+page.svelte';
@@ -38,6 +38,32 @@ describe('Help and feedback', { concurrency: false }, () => {
 		assert.match(body.app_version, /^v\d+\.\d+\.\d+$/);
 		delete body.app_version;
 		assert.deepEqual(body, { report_id: ID, ...DRAFT, client: 'web', route: '/hosts/' + ID });
+	});
+
+	test('pictures go as a form: the text first, then the files without their names', async () => {
+		const forms: [string, FormDataEntryValue][][] = [];
+		globalThis.fetch = async (_input, init) => {
+			assert.equal(new Headers(init?.headers).has('content-type'), false); // the browser writes it
+			forms.push([...(init?.body as FormData).entries()]);
+			return envelope(ROW, 201);
+		};
+		const picture = new File(['x'], 'Mira at home.png', { type: 'image/png' });
+		assert.equal(await sendReport(ID, DRAFT, '/', [picture, picture]), 'sent');
+		assert.equal(await addToReport(ID, ID, '', [picture]), 'sent');
+		const [report, addition] = forms;
+		assert.deepEqual(report.map(([name]) => name), ['report', 'picture', 'picture']);
+		assert.equal(JSON.parse(String(report[0][1])).title, DRAFT.title);
+		assert.equal((report[1][1] as File).name, 'picture');
+		assert.deepEqual(addition.map(([name]) => name), ['addition', 'picture']);
+		assert.deepEqual(JSON.parse(String(addition[0][1])), { addition_id: ID, note: '' });
+	});
+
+	test('a file that is no picture or is too large is not taken', () => {
+		const file = (type: string, size: number) => new Blob([new Uint8Array(size)], { type });
+		for (const type of ['image/png', 'image/jpeg', 'image/webp']) assert.equal(takesPicture(file(type, 5 * 1024 * 1024)), true, type);
+		assert.equal(takesPicture(file('image/png', 5 * 1024 * 1024 + 1)), false);
+		assert.equal(takesPicture(file('image/png', 0)), false);
+		for (const type of ['image/gif', 'image/svg+xml', '']) assert.equal(takesPicture(file(type, 1)), false, type);
 	});
 
 	test('the page before: opened from a link in an email there is none', () => {
@@ -72,10 +98,15 @@ describe('Help and feedback', { concurrency: false }, () => {
 		assert.deepEqual(calls.map((call) => call.url.pathname + call.url.search), ['/v1/reports', '/v1/reports?before=a%2Fb']);
 	});
 
+	test('My reports keeps the line breaks of a report, and shows other control characters as such', async () => {
+		installFetch(() => envelope({ items: [{ ...ROW, details: 'One\n\nTwo\r\n\tThree\u001b[31m' }], next_cursor: null }));
+		assert.equal((await reportPages(fetch)()).reports[0].details, 'One\n\nTwo\n Three\uFFFD[31m');
+	});
+
 	test('the page: the form above the list, or the support address where the server takes none', async () => {
 		setPageUrl('http://console.example/account/help');
 		const show = (reports: boolean) => text(render(HelpPage as never, { props: { data: { reports } } as never }).body);
-		assert.match(show(true), /Help and feedback.*Send a report.*Problem.*Idea.*Don't paste passwords, keys or secret values\..*Send.*My reports/);
+		assert.match(show(true), /Help and feedback.*Send a report.*Problem.*Idea.*Add pictures \(up to 4\).*Don't paste passwords, keys or secret values\. We can't hide what a picture shows, so check it first\..*Send.*My reports/);
 		assert.match(show(false), /This server takes no reports right now\. Write to support@deploybot\.dev instead\./);
 		assert.doesNotMatch(show(false), /Send a report|My reports/);
 		await i18n.setLocale('zh-CN');

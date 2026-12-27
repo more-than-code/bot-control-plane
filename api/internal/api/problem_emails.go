@@ -245,9 +245,11 @@ func (s *Server) mailPerson(ctx context.Context, to store.ProblemRecipient, due 
 	if !account.AddressCurrent(idents, to.Email) || !s.takeProblemEmail(ctx, to.UserID) {
 		return nil
 	}
-	msg := problemMessage(s.ConsoleOrigin, to.Language, details.lines(ctx, to.Language, due))
-	msg.To = to.Email
-	if err := s.Mail.Send(ctx, msg); err != nil {
+	msg, err := problemMessage(s.ConsoleOrigin, to.Language, to.Email, details.lines(ctx, to.Language, due))
+	if err == nil {
+		err = s.Mail.Send(ctx, msg)
+	}
+	if err != nil {
 		status := 0
 		var refused *mail.StatusError
 		if errors.As(err, &refused) {

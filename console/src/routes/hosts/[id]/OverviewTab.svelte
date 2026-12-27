@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CommandText from '$lib/components/CommandText.svelte';
+	import AgentUpgradesFold from './AgentUpgradesFold.svelte';
 	import DiskUsageCard from './DiskUsageCard.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LineChart from '$lib/components/LineChart.svelte';
@@ -14,12 +15,12 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { AgentUpgrade, Host, HostDisk, SnapshotView } from '$lib/api-types';
 	import type { DockerUsage } from '$lib/disk-usage';
-	import { upgradeLine } from '$lib/agent-upgrade';
 	import { formatBytes, formatCapacity, formatDecimalBytes, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
-	import { alignSeries, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
+	import { alignSeries, diskIoNotReported, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { hostSpecRows } from '$lib/host-specs';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
+	import { cn } from '$lib/utils';
 	import { RANGES, type RangeKey } from '$lib/ranges';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -28,6 +29,7 @@
 		host,
 		range,
 		metrics,
+		loading = null,
 		snapshot,
 		canUpgrade = false,
 		upgrades = [],
@@ -40,6 +42,8 @@
 		host: Host;
 		range: RangeKey;
 		metrics: MetricChart[];
+		/** The range and mount just tapped, while their charts load. */
+		loading?: { range: RangeKey; diskPath: string } | null;
 		snapshot: SnapshotView | null;
 		/** Org owner or admin of the host's org: the Upgrade action (api-v1 v1.48). */
 		canUpgrade?: boolean;
@@ -90,6 +94,9 @@
 		})
 	);
 
+	// The tapped button lights at once; the charts follow when their data is here.
+	const shownRange = $derived(loading?.range ?? range);
+	const shownDisk = $derived(loading?.diskPath ?? diskPath);
 	const rangeKeys = Object.keys(RANGES) as RangeKey[];
 	type Disk = SnapshotView['disks'][number];
 	type Top = SnapshotView['top'][number];
@@ -126,24 +133,6 @@
 	{#if policyLine}
 		<div><dt class="text-muted-foreground text-sm">{t('hpage_host_policy')}</dt><dd class="break-words">{policyLine}</dd></div>
 	{/if}
-	{#if upgrades.length > 0 || upgradesMessage}
-		<div class="sm:col-span-2">
-			<dt class="text-muted-foreground text-sm">{t('hpage_upgrades')}</dt>
-			<dd>
-				{#if upgradesMessage}
-					<Notice tone="error"><MessageText text={upgradesMessage} /></Notice>
-				{:else}
-					<ul class="grid gap-0.5 text-sm">
-						{#each upgrades.slice(0, 5) as row (row.id)}
-							<li>
-								{#each textParts(row.started_by.name ? 'hpage_upgrade_row_by' : 'hpage_upgrade_row', { line: upgradeLine(row), name: row.started_by.name ?? '' }) as part, index (index)}{#if part.name}<LocalTime iso={row.started_at} />{:else}{part.text}{/if}{/each}
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</dd>
-		</div>
-	{/if}
 	{#if privateAddress}
 		<div>
 			<dt class="text-muted-foreground text-sm">{t('hpage_private_address')}</dt>
@@ -173,6 +162,12 @@
 	{/if}
 </dl>
 
+{#if upgradesMessage}
+	<Notice tone="error" class="mb-4"><MessageText text={upgradesMessage} /></Notice>
+{:else if upgrades.length > 0}
+	<AgentUpgradesFold {upgrades} />
+{/if}
+
 <Card.Root class="mb-4" data-host-specs>
 	<Card.Header>
 		<Card.Title>{t('hspec_title')}</Card.Title>
@@ -192,10 +187,10 @@
 <nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
 	{#each rangeKeys as key (key)}
 		<Button
-			href={overviewHref(key, diskPath)}
-			variant={range === key ? 'default' : 'outline'}
+			href={overviewHref(key, shownDisk)}
+			variant={shownRange === key ? 'default' : 'outline'}
 			size="sm"
-			aria-current={range === key ? 'page' : undefined}>{t(`range_${key}`)}</Button>
+			aria-current={shownRange === key ? 'page' : undefined}>{t(`range_${key}`)}</Button>
 	{/each}
 </nav>
 
@@ -295,16 +290,16 @@
 		<span class="text-muted-foreground text-sm">{t('chart_disk')}</span>
 		{#each disks as disk (disk.path)}
 			<Button
-				href={overviewHref(range, disk.path)}
-				variant={diskPath === disk.path ? 'default' : 'outline'}
+				href={overviewHref(shownRange, disk.path)}
+				variant={shownDisk === disk.path ? 'default' : 'outline'}
 				size="sm"
 				class="max-w-full truncate font-mono"
-				aria-current={diskPath === disk.path ? 'page' : undefined}>{disk.path}</Button>
+				aria-current={shownDisk === disk.path ? 'page' : undefined}>{disk.path}</Button>
 		{/each}
 	</nav>
 {/if}
 
-<div class="grid min-w-0 gap-4 md:grid-cols-2">
+<div class={cn('grid min-w-0 gap-4 md:grid-cols-2', loading && 'animate-pulse motion-reduce:animate-none motion-reduce:opacity-50')} aria-busy={loading != null} data-charts>
 	{#each charts as item (item.spec.m)}
 		{#if item.chart?.message}
 			<figure class="bg-card min-w-0 rounded-xl p-3 ring-1 ring-foreground/10">
@@ -320,6 +315,7 @@
 				yMin={item.spec.yMin}
 				yMax={item.spec.yMax}
 				bucketMs={item.chart?.step ? item.chart.step * 1000 : 0}
+				emptyText={item.spec.m === 'diskio' && diskIoNotReported(metrics) ? t('chart_disk_io_not_reported') : null}
 			/>
 		{/if}
 	{/each}

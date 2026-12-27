@@ -17,7 +17,8 @@
 		format,
 		yMin = null,
 		yMax = null,
-		bucketMs = 0
+		bucketMs = 0,
+		emptyText = null
 	}: {
 		title: string;
 		subtitle?: string | null;
@@ -27,6 +28,8 @@
 		yMin?: number | null;
 		yMax?: number | null;
 		bucketMs?: number;
+		/** Shown instead of "No data" when there is nothing to draw. */
+		emptyText?: string | null;
 	} = $props();
 
 	const VB_W = 640;
@@ -195,7 +198,7 @@
 		</p>
 	</div>
 	{#if !layout}
-		<p class="text-muted-foreground text-sm">{t('common_no_data')}</p>
+		<p class="text-muted-foreground text-sm">{emptyText ?? t('common_no_data')}</p>
 	{:else}
 		<svg
 			class="h-auto w-full"
@@ -245,7 +248,8 @@
 				/>
 			{/if}
 			{#each layout.xTicks as tick, index (index)}
-				<text x={tick.x} y={VB_H - 8} text-anchor="middle" fill="var(--muted-foreground)" font-size="12">
+				<!-- The last label ends at the plot's edge: centred there, half of it would fall outside the drawing. -->
+				<text x={tick.x} y={VB_H - 8} text-anchor={index > 0 && index === layout.xTicks.length - 1 ? 'end' : 'middle'} fill="var(--muted-foreground)" font-size="12">
 					{tick.label}
 				</text>
 			{/each}

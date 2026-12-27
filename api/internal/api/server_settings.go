@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -22,10 +23,9 @@ type settingsFeature struct {
 
 // settingsFeatures says what this process runs, not what the settings suggest.
 func (s *Server) settingsFeatures() []settingsFeature {
-	accounts := s.Auth.Accounts()
 	return []settingsFeature{
 		{"google_sign_in", s.Auth.ProviderOn("google")},
-		{"email_sign_in", accounts != nil && accounts.EmailOn()},
+		{"email_sign_in", s.emailSignInOn()},
 		{"github_sign_in", s.Auth.ProviderOn("github")},
 		{"mail", s.Mail != nil},
 		{"connect_github", s.GitHub != nil},
@@ -49,7 +49,8 @@ func (s *Server) settingsPasskeys(w http.ResponseWriter, r *http.Request, p prin
 	return svc, passkeyUser(p.User, keys), true
 }
 
-// handleServerSettingsChallenge is POST /v1/server-settings/challenge.
+// handleServerSettingsChallenge is POST /v1/server-settings/challenge: the
+// passkey prompt for one read, save or clear (api-v1 v1.118).
 func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
@@ -59,7 +60,29 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		s.deny(w, r, p, nil, nil, nil, "", err)
 		return
 	}
-	if !s.requireServerOwner(w, r, p) || !s.passkeyBeginAllowed(w, r, p) {
+	if !s.requireServerOwner(w, r, p) {
+		return
+	}
+	var body struct {
+		Purpose string `json:"purpose"`
+		Group   string `json:"group"`
+	}
+	if !decodeOptionalJSON(w, r, &body) {
+		return
+	}
+	purpose, group, ok := settingsPurpose(body.Purpose, body.Group)
+	if !ok {
+		writeCode(w, "validation", "unknown purpose or group")
+		return
+	}
+	if group.ID != "" {
+		// Said before the prompt, so that nobody confirms for nothing.
+		if code, msg := s.settingsRefusal(body.Purpose, group); code != "" {
+			writeCode(w, code, msg)
+			return
+		}
+	}
+	if !s.passkeyBeginAllowed(w, r, p) {
 		return
 	}
 	svc, user, ok := s.settingsPasskeys(w, r, p)
@@ -70,12 +93,29 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		writeCode(w, "conflict", msgPasskeyFirst)
 		return
 	}
-	opts, err := svc.BeginSettings(p.Session.ID, user)
+	opts, err := svc.BeginSettings(p.Session.ID, user, purpose)
 	if err != nil {
 		s.passkeyBeginErr(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"options": opts})
+	payload := map[string]any{"options": opts}
+	if group.ID == config.SavedSupportAgent {
+		// What the form says before a save (api-v1 v1.120): whether an email
+		// follows, and whether only the owner has the agent then.
+		payload["mail"], payload["trial"] = s.Mail != nil, s.assistantTrial()
+	}
+	writeOK(w, http.StatusOK, payload)
+}
+
+// assistantTrial says whether only the server's owner has the support agent,
+// now or once it has a key: BOT_ASSISTANT_TRIAL as this process read it.
+func (s *Server) assistantTrial() bool {
+	for _, v := range s.Settings {
+		if v.Name == "BOT_ASSISTANT_TRIAL" {
+			return v.Value != "off" && v.Default != "off"
+		}
+	}
+	return false
 }
 
 // handleServerSettingsRead is POST /v1/server-settings/read.
@@ -99,12 +139,12 @@ func (s *Server) handleServerSettingsRead(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	used, err := svc.FinishSettings(p.Session.ID, user, raw)
+	used, err := svc.FinishSettings(p.Session.ID, user, settingsPurposeRead, raw)
 	if err != nil {
 		s.refusePasskeyCheck(w, r, p, err)
 		return
 	}
 	s.touchPasskey(r.Context(), used)
 	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionServerSettingsRead})
-	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "settings": s.Settings})
+	s.writeSettings(w, r)
 }

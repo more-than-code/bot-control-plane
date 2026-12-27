@@ -154,6 +154,20 @@ export type MetricChart = {
 };
 
 /**
+ * The host sends no disk read and write counters: its disk IO chart is empty while its CPU chart is not. The CPU
+ * reading is also a difference between two samples, so a host that has just joined has neither. Two CPU values are
+ * asked for, since one can stand alone after a gap.
+ */
+export function diskIoNotReported(metrics: readonly MetricChart[]): boolean {
+	const values = (m: MetricName) => {
+		const chart = metrics.find((item) => item.m === m);
+		if (!chart || chart.message) return null;
+		return chart.series.reduce((sum, series) => sum + series.points.filter((point) => point.value != null).length, 0);
+	};
+	return values('diskio') === 0 && (values('cpu') ?? 0) >= 2;
+}
+
+/**
  * One process row's service. A deployed one links to its project's Catalog & services tab, else this host's Services
  * tab; a program Deploybot did not deploy is on neither and has no link.
  */
@@ -250,6 +264,16 @@ export function hostQuery(url: URL): { tab: HostTab; range: RangeKey; processSor
 		processSort: processRequestSort(url.searchParams),
 		diskPath: parseDiskPath(url.searchParams.get('disk'))
 	};
+}
+
+/** What the charts will show once a tapped range or mount has loaded. Null when no such tap is loading. */
+export function pendingCharts(current: URL, to: URL | null): { range: RangeKey; diskPath: string } | null {
+	if (!to || to.pathname !== current.pathname) return null;
+	const now = hostQuery(current);
+	const next = hostQuery(to);
+	if (now.tab !== 'overview' || next.tab !== 'overview') return null;
+	if (now.range === next.range && now.diskPath === next.diskPath) return null;
+	return { range: next.range, diskPath: next.diskPath };
 }
 
 /** An Overview link that keeps the range and the chosen mount. */

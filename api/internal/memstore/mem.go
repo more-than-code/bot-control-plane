@@ -16,6 +16,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/feedback/feedbacktest"
 	"github.com/more-than-code/product-kit/server/oauth/connect/connecttest"
+	"github.com/more-than-code/product-kit/server/turns"
+	"github.com/more-than-code/product-kit/server/usage/usagetest"
 )
 
 var dummyHash = make([]byte, 32)
@@ -143,6 +145,11 @@ type Mem struct {
 	// reports and connection are api-v1 v1.115; see reports.go.
 	reports    feedbacktest.MemStore
 	connection connecttest.MemStore
+	// assistant, assistantStops and aiUsage are api-v1 v1.116; see assistant.go.
+	assistant      map[assistantKey]*assistantRec
+	assistantStops *turns.MemoryStore
+	aiUsage        usagetest.MemStore
+	serverSettings map[string][]byte // api-v1 v1.118; see server_settings.go
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.
@@ -204,6 +211,7 @@ var _ store.Store = (*Mem)(nil)
 
 func New() *Mem {
 	return &Mem{
+		assistantStops:            turns.NewMemoryStore(),
 		users:                     map[uuid.UUID]store.User{},
 		notificationReads:         map[uuid.UUID]map[string]time.Time{},
 		hostUpdateNotices:         map[uuid.UUID]map[string]time.Time{},

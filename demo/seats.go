@@ -2,11 +2,11 @@ package demo
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
@@ -18,6 +18,9 @@ func seatSlug(n int) string { return fmt.Sprintf("demo-s%02d", n) }
 // timing is every wait of the pool. Tests shorten it.
 type timing struct {
 	session     time.Duration // how long a visitor holds a seat
+	offer       time.Duration // how long a free seat is held for the first in line
+	lapse       time.Duration // a place whose page asked nothing this long is given up
+	cleanup     time.Duration // counted for a reset when guessing a wait
 	status      time.Duration // between status reads of a seat in use
 	logs        time.Duration // between log and health reads
 	betweenActs time.Duration // between two actions of one seat
@@ -30,7 +33,8 @@ type timing struct {
 }
 
 var liveTiming = timing{
-	session: 20 * time.Minute, status: 5 * time.Second, logs: 10 * time.Second, betweenActs: 5 * time.Second,
+	session: 10 * time.Minute, offer: time.Minute, lapse: 90 * time.Second, cleanup: time.Minute,
+	status: 5 * time.Second, logs: 10 * time.Second, betweenActs: 5 * time.Second,
 	sweep: time.Hour, sweepStep: time.Minute, retryFirst: time.Minute, retryMost: 30 * time.Minute,
 	slowPoll: 5 * time.Second, slowMost: 10 * time.Minute,
 }
@@ -130,6 +134,7 @@ type pool struct {
 	mu    sync.Mutex
 	ready bool // the demo account is signed in and checked
 	seats []*seat
+	line  []*place
 }
 
 func newPool(cfg config, h host, t timing, log *slog.Logger) *pool {
@@ -178,6 +183,7 @@ func (p *pool) setReady(ready bool) {
 		return
 	}
 	p.ready = ready
+	p.settle(time.Now())
 	for _, s := range p.seats {
 		if !ready {
 			s.release(time.Now())
@@ -211,6 +217,10 @@ func (p *pool) step(ctx context.Context, s *seat) time.Duration {
 		if wait > 0 {
 			p.mu.Unlock()
 			return wait
+		}
+		if s.state == free && p.offered(now) {
+			p.mu.Unlock()
+			return p.time.offer // the sweep must not take a seat held for someone in line
 		}
 		s.state = cleaning
 		p.mu.Unlock()
@@ -452,7 +462,8 @@ func (p *pool) look(ctx context.Context, s *seat) {
 // Refusals of the pool; server.go gives each its answer.
 var (
 	errClosed   = errors.New("closed")
-	errNoSeat   = errors.New("no_seat")
+	errLineFull = errors.New("line_full")
+	errNoPlace  = errors.New("no_place")
 	errHasSeat  = errors.New("has_seat")
 	errBusy     = errors.New("busy")
 	errTooSoon  = errors.New("too_soon")
@@ -461,11 +472,13 @@ var (
 	errNoAccess = errors.New("no_session")
 )
 
-// open reports whether seats can be given out at all, and whether one is free.
+// open reports whether seats can be given out at all, and whether a visitor
+// who comes now gets one without waiting.
 func (p *pool) open() (open, anyFree bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.cfg.Open && p.ready, p.freeSeat() != nil
+	p.settle(time.Now())
+	return p.cfg.Open && p.ready, p.freeSeat() != nil && len(p.line) == 0
 }
 
 // freeSeat waits until every seat was reset once after a start, so nobody
@@ -483,10 +496,11 @@ func (p *pool) freeSeat() *seat {
 	return found
 }
 
-// holds reports whether address has a seat now.
+// holds reports whether address has a seat or a place in line now.
 func (p *pool) holds(address string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.settle(time.Now())
 	return p.holder(address)
 }
 
@@ -496,27 +510,7 @@ func (p *pool) holder(address string) bool {
 			return true
 		}
 	}
-	return false
-}
-
-// take gives address a free seat and returns the session's secret.
-func (p *pool) take(address string) (token string, err error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !p.cfg.Open || !p.ready {
-		return "", errClosed
-	}
-	if p.holder(address) {
-		return "", errHasSeat
-	}
-	s := p.freeSeat()
-	if s == nil {
-		return "", errNoSeat
-	}
-	token = rand.Text() + rand.Text()
-	s.state, s.key, s.address, s.ends = taken, sha256.Sum256([]byte(token)), address, time.Now().Add(p.time.session)
-	s.poke()
-	return token, nil
+	return slices.ContainsFunc(p.line, func(w *place) bool { return w.address == address })
 }
 
 // find is the seat a session's secret opens, or nil. It is the only way from a
@@ -534,9 +528,14 @@ func (p *pool) find(token string) *seat {
 	return nil
 }
 
+// end gives the seat back, or the place in line.
 func (p *pool) end(token string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if i := p.placeOf(token); i >= 0 {
+		p.line = slices.Delete(p.line, i, i+1)
+		return nil
+	}
 	s := p.find(token)
 	if s == nil {
 		return errNoAccess

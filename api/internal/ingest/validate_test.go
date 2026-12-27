@@ -27,6 +27,8 @@ func TestValidateAllowlist(t *testing.T) {
 		{"tmpfs", `[{"m":"disk","t":"2026-10-13T00:00:00Z","tags":{"path":"/run","fstype":"tmpfs"},"f":{"used_percent":1}}]`, "virtual_fs"},
 		{"partition", `[{"m":"diskio","t":"2026-10-13T00:00:00Z","tags":{"name":"sda1"},"f":{"read_bytes":1}}]`, "bad_disk"},
 		{"whole disk", `[{"m":"diskio","t":"2026-10-13T00:00:00Z","tags":{"name":"sda"},"f":{"read_bytes":1}}]`, ""},
+		{"OpenVZ disk", `[{"m":"diskio","t":"2026-10-13T00:00:00Z","tags":{"name":"ploop28171"},"f":{"read_bytes":1}}]`, ""},
+		{"OpenVZ partition", `[{"m":"diskio","t":"2026-10-13T00:00:00Z","tags":{"name":"ploop28171p1"},"f":{"read_bytes":1}}]`, "bad_disk"},
 		{"unknown tag", `[{"m":"cpu","t":"2026-10-13T00:00:00Z","tags":{"cpu":"cpu-total","core":"0"},"f":{"usage_idle":1}}]`, "unknown_tag"},
 		{"cpu core", `[{"m":"cpu","t":"2026-10-13T00:00:00Z","tags":{"cpu":"cpu0"},"f":{"usage_idle":1}}]`, "bad_cpu"},
 		{"numeric port", `[{"m":"health","t":"2026-10-13T00:00:00Z","tags":{"service":"api","check_id":"11111111-1111-1111-1111-111111111111","protocol":"http","port":8080},"f":{"result":"success"}}]`, "bad_tag_type"},

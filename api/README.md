@@ -244,7 +244,7 @@ Spec `../docs/spec-agent-latest-version.md` rev 2. Since v1.62 `BOT_API_LATEST_A
 
 `BOT_API_AGENT_RELEASE_CHECK` (optional) is empty or `on` (check) or `off` (no check, no webhook; only the setting counts, as before v1.62). Any other value stops the API at start with `BOT_API_AGENT_RELEASE_CHECK must be on or off`.
 
-`BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` or `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET_FILE` (the v1.50 file rules; both set stops the API at start) is the optional secret of the bot-agent repository's GitHub webhook, one line of at least 32 characters (else `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET must be at least 32 characters`). `POST /hooks/github/agent-release` (public, outside `/v1`; a reverse proxy must pass `/hooks/` through) answers `404 not_found` when the check is off or no secret is set; refuses a missing or malformed signature header with `401` before reading the body; reads at most 1 MiB (`413` over it); checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the body, constant-time) and answers `401 unauthorized` otherwise (one Warn line a minute at most, with a count); then `ping` answers `200`, `release` (any action) rings the checker and answers `202`, and any other event `204`. The payload is never read. Set-up on github.com: bot-agent → Settings → Webhooks → Add, payload URL `https://<api-host>/hooks/github/agent-release`, content type `application/json`, the secret, Releases only.
+`BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` or `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET_FILE` (the v1.50 file rules; both set stops the API at start) is the optional secret of the bot-agent repository's GitHub webhook, one line of at least 32 characters (else `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET must be at least 32 characters`). The server's owner can save it in the console instead: "Keys saved in the console" below. `POST /hooks/github/agent-release` (public, outside `/v1`; a reverse proxy must pass `/hooks/` through) answers `404 not_found` when the check is off or no secret is set; refuses a missing or malformed signature header with `401` before reading the body; reads at most 1 MiB (`413` over it); checks `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the body, constant-time) and answers `401 unauthorized` otherwise (one Warn line a minute at most, with a count); then `ping` answers `200`, `release` (any action) rings the checker and answers `202`, and any other event `204`. The payload is never read. Set-up on github.com: bot-agent → Settings → Webhooks → Add, payload URL `https://<api-host>/hooks/github/agent-release`, content type `application/json`, the secret, Releases only.
 
 ## Domains, edge and routes
 
@@ -411,8 +411,8 @@ The day's emails are split into fixed shares (spec `../docs/spec-signup-taken-ad
 
 1. Name Turnstile in your privacy policy: when the box shows, Cloudflare sees the visitor's address and browser.
 2. In Cloudflare, make a Turnstile widget, mode Managed, for the host of `BOT_API_CONSOLE_ORIGIN`.
-3. Set both keys and restart the API.
-4. Try it: sign up from one network with six addresses of yours. The sixth shows the box, and the email comes. If it does not, take both keys out and restart.
+3. Set both keys, in the environment or in the console ("Keys saved in the console" below), and restart the API.
+4. Try it: sign up from one network with six addresses of yours. The sixth shows the box, and the email comes. If it does not, take both keys out (Clear, if they were saved in the console) and restart.
 
 Someone who signs up with an address that already has an account gets the same answer as everyone, and the address gets an email that says how it signs in, at most 3 a day.
 
@@ -498,11 +498,32 @@ api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For t
 
 `BOT_API_ORG_MAPPING_FILE` is not listed: only `--migrate` reads it. The MCP server's own settings are not either: it is another process. A new setting needs an entry in `internal/config/settings.go`, or its test fails.
 
+#### Keys saved in the console
+
+api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). The same owner can save four settings without touching the host, in three groups:
+
+| Group | Settings | Link to its form |
+|---|---|---|
+| `robot-check` | `BOT_API_TURNSTILE_SITE_KEY` and `BOT_API_TURNSTILE_SECRET_KEY`, always together; needs email sign-in | `https://<console-host>/server-settings?set=robot-check` |
+| `agent-release-webhook` | `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` | `https://<console-host>/server-settings?set=agent-release-webhook` |
+| `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
+
+A saved value is used from the API's next start. The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
+
+- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the agent to the owner only).
+- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. Answers the body of `read`. Errors: `validation` (400: a name, half a pair, a bad value, or a key that Cloudflare or Anthropic refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, or no answer from Cloudflare or Anthropic). A refused save changes nothing.
+- `POST /v1/server-settings/clear` (`{"credential","group"}`): the same rules. The running API keeps the value until it restarts.
+- `read` and both answers add to a setting `origin` (`host` or `console`: where its value is now), `editable`, and `pending`: `restart` (changed since this process started) or `unused` with a `reason`: `host`, `unreadable` (another secrets key) or `invalid` (the server cannot run with it).
+
+A saved value never stops the start: one that cannot be used is skipped with one log line, and the page says why. Saves and clears are audited as `server_settings.save` and `server_settings.clear` with the names, never a value, and ring the owner's bell, for 7 days. The support agent's key decides which Claude account the chats go to, so its notice stays 30 days and the owner also gets an email. After you replace it, delete the old key at Anthropic.
+
+`migrations/0074_server_settings.sql` adds `app.server_settings`, the sealed values. Migrate, then start the API: an older API ignores the table. `0074_server_settings.down.sql` (hand-run, after the API is rolled back) drops it and the saved values: put them in the host's file first if you still need them.
+
 `migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
 
 ## Reports about Deploybot
 
-api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`.
+api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`. A report can carry up to 4 pictures (api-v1 v1.119, `../docs/spec-report-pictures.md`): they go straight on to Defect Drainer and are not stored here. One request with pictures is handled at a time: up to 20 MB, which takes about 75 MB of memory on the way. A person can send 30 a day, refused ones included.
 
 | Setting | |
 |---|---|
@@ -528,6 +549,29 @@ For the server's owner only, `404 not_found` for anyone else:
 - `GET /v1/feedback-connection/reports/{code}`: `{"items":[…]}`, the report with its sender's name and email, audited as `report.lookup`.
 
 `migrations/0071_reports.sql` adds `app.reports`, `app.report_additions` and `app.feedback_connection`. A deleted report keeps its row without its text, for the limits. `0071_reports.down.sql` (hand-run, after the API is rolled back) drops the three.
+
+## The support agent
+
+api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A chat in the console's Help that looks at the person's own hosts, projects and deploys, explains what is wrong, and writes a report the person may send. Product Kit runs the turn (`server/guardrail`, `server/agent`, `server/llm/anthropic`, `server/turns`, `server/usage`). Code: `internal/api/assistant.go` (limits, routes), `assistant_tools.go` (what it may read), `assistant_prompt.go`, `internal/db/assistant.go`.
+
+| Setting | |
+|---|---|
+| `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE` | A Claude API key (the v1.50 value and file rules), or saved on the Server settings page ("Keys saved in the console"). Empty turns the agent off. Needs `BOT_API_CONSOLE_EMBED=on`. Give it a workspace of its own with a monthly limit. |
+| `BOT_ASSISTANT_MODEL` | Default `claude-haiku-5-5`. A model without a known price, or whose one call costs more than a person's day, refuses startup. |
+| `BOT_ASSISTANT_DAY_BUDGET_USD` | The most all chats cost in a UTC day, 1 to 100, default 3. A third is kept for people with a project or a host. |
+| `BOT_ASSISTANT_TRIAL` | `on` (default) or `off`. While it is on, only the account that owns the server (api-v1 v1.98) has the agent, so a key alone never opens it to everyone. |
+
+- `GET /v1/me` has `"assistant": {"available": true}` when the agent is on, the caller owns the server or the trial is off, and the caller's email address is confirmed.
+- `POST /v1/assistant/chats/{id}/turns` (`{"turn_id","text","retry"?,"page"?}`): the answer as the AI SDK's UI message stream (`text/event-stream`). Both ids are UUIDs the page makes. `retry` with the last question's text replaces its answer. `page` is the console path the person is on. The turn goes on when the page closes. A proxy in front must not buffer the answer.
+- `POST /v1/assistant/turns/{id}/stop`: ends the caller's running turn; what was written is kept.
+- `GET /v1/assistant/chats` (the caller's newest 50), `GET …/{id}` (`{"chat","messages"}`, the newest 100), `DELETE …/{id}`. These three also work with the agent off.
+- All of them are refused to delegated (MCP) sessions.
+- Refusals before an answer starts: `400 message_empty`, `413 message_too_long`, `409 chat_busy`, `429 chat_full`, `chat_limit` or `chat_resting`, the last three with `Retry-After` and `payload.resets_at`.
+- Limits: 2,000 characters a message, 30 messages and US$0.10 a person a day, US$0.50 in 30 days, one answer at a time, 6 lookups and 1,000 tokens a model call. The counts of messages are in memory, so a restart of the API starts them again; the costs are in `app.ai_usage` and hold.
+- Its tools read what the caller may read, through the same handlers, and pass on only named fields. Texts that programs or other people wrote are redacted and cut to 300 characters. It never reads secrets, files, env sets or logs, and no tool changes anything.
+- Kept: the question and the answer after redaction, for 30 days; not what the agent looked up. Nobody but the person can read a chat, the server's owner included. An hourly sweep deletes old ones, also after the agent is turned off.
+- What it knows about Deploybot is `internal/api/assistant_facts/llms.txt`, a copy of `static/llms.txt` in deploybot-site, and the three newest releases in `CHANGELOG.md`. Copy the file again when the site's changes.
+- To open it to everyone after the trial, set `BOT_ASSISTANT_TRIAL=off` and restart the API. To turn it off, remove or clear the key and restart the API.
 
 ## Protected projects
 

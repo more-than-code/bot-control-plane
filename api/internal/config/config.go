@@ -122,6 +122,27 @@ type Config struct {
 	FeedbackURL string
 	SealKey     string
 	SealKeyFile string
+	// The support agent (api-v1 v1.116): BOT_ASSISTANT_API_KEY or its _FILE
+	// form turns it on. AssistantModel is BOT_ASSISTANT_MODEL and
+	// AssistantDayBudget is BOT_ASSISTANT_DAY_BUDGET_USD, the most it may cost
+	// this server in 24 hours, in whole US dollars. AssistantTrialOff is
+	// BOT_ASSISTANT_TRIAL=off: until then only the server's owner has the agent.
+	AssistantAPIKey     string
+	AssistantAPIKeyFile string
+	AssistantModel      string
+	AssistantDayBudget  int
+	AssistantTrialOff   bool
+}
+
+// The support agent's defaults (docs/spec-support-agent.md, D15 and D16).
+const (
+	DefaultAssistantModel     = "claude-haiku-5-5"
+	DefaultAssistantDayBudget = 3
+)
+
+// AssistantConfigured says whether the support agent has a model key.
+func (c Config) AssistantConfigured() bool {
+	return c.AssistantAPIKey != "" || c.AssistantAPIKeyFile != ""
 }
 
 const defaultIssuer = "https://accounts.google.com"
@@ -173,6 +194,10 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		FeedbackURL:                   strings.TrimSpace(getenv("BOT_FEEDBACK_URL")),
 		SealKey:                       strings.TrimSpace(getenv("BOT_SEAL_KEY")),
 		SealKeyFile:                   strings.TrimSpace(getenv("BOT_SEAL_KEY_FILE")),
+		AssistantAPIKey:               strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY")),
+		AssistantAPIKeyFile:           strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY_FILE")),
+		AssistantModel:                strings.TrimSpace(getenv("BOT_ASSISTANT_MODEL")),
+		AssistantDayBudget:            DefaultAssistantDayBudget,
 	}
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
@@ -185,11 +210,17 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		{"BOT_API_ACCOUNT_SALT", cfg.AccountSalt, cfg.AccountSaltFile},
 		{"BOT_API_TURNSTILE_SECRET_KEY", cfg.TurnstileSecretKey, cfg.TurnstileSecretKeyFile},
 		{"BOT_SEAL_KEY", cfg.SealKey, cfg.SealKeyFile},
+		{"BOT_ASSISTANT_API_KEY", cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile},
 	} {
 		if pair.value != "" && pair.file != "" {
 			return Config{}, fmt.Errorf("%s and %s_FILE are both set; set only one", pair.name, pair.name)
 		}
 	}
+	if cfg.AssistantModel == "" {
+		cfg.AssistantModel = DefaultAssistantModel
+	}
+	assistantTrial := strings.TrimSpace(getenv("BOT_ASSISTANT_TRIAL"))
+	cfg.AssistantTrialOff = assistantTrial == "off"
 	problems := strings.TrimSpace(getenv("BOT_API_PROBLEMS"))
 	cfg.ProblemsOff = problems == "off"
 	githubRefresh := strings.TrimSpace(getenv("BOT_API_GITHUB_REFRESH"))
@@ -308,6 +339,20 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		if !cfg.ConsoleEmbed {
 			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
 		}
+	}
+	// api-v1 v1.116.
+	if cfg.AssistantConfigured() && !cfg.ConsoleEmbed {
+		return Config{}, fmt.Errorf("BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on: the support agent is in the console")
+	}
+	if assistantTrial != "" && assistantTrial != "on" && assistantTrial != "off" {
+		return Config{}, fmt.Errorf("BOT_ASSISTANT_TRIAL must be on or off")
+	}
+	if v := strings.TrimSpace(getenv("BOT_ASSISTANT_DAY_BUDGET_USD")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100 {
+			return Config{}, fmt.Errorf("BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100")
+		}
+		cfg.AssistantDayBudget = n
 	}
 	// api-v1 v1.95: the links in mails open the console.
 	if cfg.MailConfigured() {

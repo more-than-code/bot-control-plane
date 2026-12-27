@@ -514,7 +514,7 @@ func TestMailText(t *testing.T) {
 	}
 	first := f.mail.Sent()[0]
 	link := origin + "/verify#" + tok
-	if first.To != "ann@example.com" || strings.Count(first.Text, link) != 1 || strings.Count(first.HTML, `href="`+link+`"`) != 1 {
+	if first.To != "ann@example.com" || strings.Count(first.Text, link) != 1 || strings.Count(first.HTML, `href="`+link+`"`) != 2 {
 		t.Fatalf("verify mail %q", first.Text)
 	}
 	last, _ := f.mail.Last()
@@ -540,7 +540,7 @@ func TestMailLanguage(t *testing.T) {
 				t.Helper()
 				f.svc.Wait()
 				m, _ := f.mail.Last()
-				if !strings.Contains(m.Subject, subject) || !strings.HasPrefix(m.HTML, `<!doctype html><html lang="`+want.lang+`">`) ||
+				if !strings.Contains(m.Subject, subject) || !strings.Contains(m.HTML, `<html lang="`+want.lang+`">`) ||
 					strings.Contains(m.Subject+m.Text+m.HTML, "{provider}") {
 					t.Fatalf("want %q in %s: %q\n%s", subject, want.lang, m.Subject, m.HTML)
 				}

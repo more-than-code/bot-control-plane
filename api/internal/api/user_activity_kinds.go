@@ -171,11 +171,12 @@ var activityKinds = map[string]string{
 	audit.ActionAccountIdentityRemoved:  kindAccountChanged,
 	audit.ActionSessionSignOutAll:       kindAccountChanged,
 
-	audit.ActionReportSend:         kindReportSent,
-	audit.ActionReportAdd:          kindReportSent,
-	audit.ActionReportDelete:       kindReportSent,
-	audit.ActionFeedbackConnect:    kindOther,
-	audit.ActionFeedbackDisconnect: kindOther,
+	audit.ActionReportSend:          kindReportSent,
+	audit.ActionReportAdd:           kindReportSent,
+	audit.ActionReportDelete:        kindReportSent,
+	audit.ActionAssistantChatDelete: kindOther,
+	audit.ActionFeedbackConnect:     kindOther,
+	audit.ActionFeedbackDisconnect:  kindOther,
 
 	// Reads and checks.
 	audit.ActionReportLookup:           kindLeftOut,
@@ -189,6 +190,8 @@ var activityKinds = map[string]string{
 	audit.ActionEnvSetKeyRevealRefused: kindLeftOut,
 	audit.ActionPasskeyCheck:           kindLeftOut,
 	audit.ActionServerSettingsRead:     kindLeftOut,
+	audit.ActionServerSettingsSave:     kindOther,
+	audit.ActionServerSettingsClear:    kindOther,
 	audit.ActionUsersActivityRead:      kindLeftOut,
 	// Plans: the action itself has its own row.
 	audit.ActionHealthConfirmation:       kindLeftOut,

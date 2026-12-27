@@ -49,7 +49,7 @@ What Defect Drainer learns about the reporter is the kit's rule, the same for ev
 |---|---|---|
 | D1 | Where the menu way sits | An item **Help and feedback** in the account menu, for everyone, below "Open requests". It opens the page `/account/help`. The kit's rule is "a row in Settings"; Deploybot has no Settings page, and its account-wide pages live in the account menu (as Users and Server settings do). |
 | D2 | What a person writes | Problem or Idea, an optional **Topic** from a short fixed list (Connecting a server, Deploying, Signing in, My AI agent, Something else; Joe, 2026-12-27), a title (120 characters) and details (4,000). The topic is a product field above the kit's card, sent with the report's technical detail (`feedback.Config.Context`) as one of the fixed words and never as typed text; we still sort reports ourselves. If the kit's card cannot take a field above its own, that is a Product Kit item and the form ships without the topic. Deploybot adds by itself: the page they were on with ids taken out, the console version, their language and their role. Nothing else. |
-| D3 | Pictures | **Not in the first build.** The kit takes up to 4, but Deploybot has no file storage, and a console screenshot can show host names, addresses and env names that the redaction cannot read. Added when a real report needed one. Joe may choose otherwise: it costs one more table that holds a picture for the minutes before it is sent. |
+| D3 | Pictures | **Not in the first build.** The kit takes up to 4, but Deploybot has no file storage, and a console screenshot can show host names, addresses and env names that the redaction cannot read. Added when a real report needed one. Joe may choose otherwise: it costs one more table that holds a picture for the minutes before it is sent. **Changed on 2026-12-27:** Joe asked for pictures; they are built without such a table, see `spec-report-pictures.md`. |
 | D4 | Where reports arrive | Deploybot's Defect Drainer project, as in Briefed and Tutored: a problem as a defect (P3), an idea as a requirement. No owner page in the console and no email to Joe: Defect Drainer is where the work is planned. A report is a stranger's text in the list our threads and workers work from, so: it arrives marked as a user report and not triaged, no worker starts on one by itself, and a thread treats its text as data and works it only after Joe or the coordinator has triaged it. The build checks that Defect Drainer does the first two; if it cannot, that is an item in its project first and reports stay off until it is fixed. |
 | D5 | How the server is connected | The server's owner connects it once on a new owner-only page **Feedback connection** (the kit's `ConnectionPanel`), approving in Defect Drainer in the browser. No file on the host holds the token; it is stored sealed in the database. The token can file, add to and delete this server's own reports, and nothing else in the project. The callback is tied to the owner's session by a one-time state. Until then, and on a self-hosted server that never connects, the form and the tool are not offered and the page shows the support email. |
 | D6 | How Joe answers a reporter | By email, from the owner-only page: it has a box "Find a report by its code", which shows who sent it, their email as a `mailto:` link, and the report. Deploybot sends no email itself. The person sees no status in My reports in this build, as in Briefed. If Joe wants an answer shown in the product, that is a Product Kit item first (not filed; say so). |
@@ -194,9 +194,23 @@ All refused to agent (MCP) sessions (D18), and a named exemption from the protec
 
 Tables: `app.assistant_chats`, `app.assistant_messages`, `app.assistant_turn_stops` and `app.ai_usage` (the kit's `usage.Store`: one row per model call, priced when it ends). A daily sweep deletes chats older than 30 days.
 
-Settings: `BOT_ASSISTANT_API_KEY_FILE` (secret), `BOT_ASSISTANT_MODEL` (default `claude-haiku-5-5`), `BOT_ASSISTANT_DAY_BUDGET_USD` (default 3).
+Settings: `BOT_ASSISTANT_API_KEY_FILE` (secret), `BOT_ASSISTANT_MODEL` (default `claude-haiku-5-5`), `BOT_ASSISTANT_DAY_BUDGET_USD` (default 3), `BOT_ASSISTANT_TRIAL` (default on).
 
 Each agent tool is a read that the same person may already do over MCP, served by the same store code under the same permission check; the kit's `toolparity` test lists the MCP tools the agent leaves out, with the reason (D13).
+
+### As built
+
+What the build settled or changed, 2026-12-27:
+
+- A console link is a card: the tool `link_page` takes a page name from a fixed list and an id, checks that the person may see it, and answers with an address the server built. The reply's own text may link only to deploybot.dev.
+- The readiness check gives only each check's name and result; its messages name env sets, keys and files. A problem with a host's file or a registry login gives only its kind and time, because its text names the file or the login.
+- Names are cleaned like other foreign text (D13): the names of projects, organizations, hosts, entries, images and services, and what a host's agent says about its version and system, are redacted and cut to 300 characters.
+- The 30 messages a day are counted in memory, so a restart of the API starts that count again. The money limits are in the database and hold.
+- What a tool read is not stored, only the question, the answer and its cards. A later turn looks it up again.
+- When the workspace's monthly limit in the Claude Console is hit, the chat says "The assistant can't answer right now" and points to Help and feedback, not the "resting" line: the API can't tell the two apart from a failure.
+- Past chats are listed on Help and feedback, each with Open and Delete.
+- A key alone gives the agent to the server's owner only (`BOT_ASSISTANT_TRIAL`, on by default), so real conversations are measured before anyone else has it. `off` opens it to everyone with a confirmed address. No contract change: for the others `GET /v1/me` has no `assistant` and a message is refused with `forbidden`, as for an unconfirmed address. `CHANGELOG.md` tells users about the agent in the release that opens it.
+- Measured cost and overshoot: not measured yet. It needs the key, and is written here before the trial ends.
 
 ### Product Kit items step 2 waits for
 
@@ -222,7 +236,7 @@ No new kit item is filed by this spec. If the build finds a gap, it is filed in 
 
 ## Not in this spec
 
-Pictures and video; a status or an answer shown in My reports; "Me too"; an owner view of chats; the agent making changes; the agent over MCP; reports from demo visitors; voice.
+Pictures (since built, `spec-report-pictures.md`) and video; a status or an answer shown in My reports; "Me too"; an owner view of chats; the agent making changes; the agent over MCP; reports from demo visitors; voice.
 
 ## Build order
 

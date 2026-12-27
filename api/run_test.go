@@ -440,3 +440,27 @@ func TestSettingsMailCapDefault(t *testing.T) {
 		t.Fatalf("no such settings: %v", want)
 	}
 }
+
+// A support agent key saved in the console never stops the start: one the
+// agent cannot start with is found here and skipped.
+func TestRunsWithSavedSupportKey(t *testing.T) {
+	host := config.Config{ConsoleEmbed: true, AssistantModel: config.DefaultAssistantModel, AssistantDayBudget: config.DefaultAssistantDayBudget}
+	noConsole, noPrice := host, host
+	noConsole.ConsoleEmbed, noPrice.AssistantModel = false, "claude-made-up"
+	for name, c := range map[string]struct {
+		host config.Config
+		ok   bool
+	}{"good": {host, true}, "no console": {noConsole, false}, "a model without a price": {noPrice, false}} {
+		if err := runsWith(c.host, &db.DB{}); err != nil {
+			t.Fatalf("%s, no key: %v", name, err)
+		}
+		saved := c.host.WithSaved(map[string]string{config.AssistantAPIKeyName: "marker"})
+		err := runsWith(saved, &db.DB{})
+		if (err == nil) != c.ok || err != nil && strings.Contains(err.Error(), "marker") {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if saved.AssistantTrialOff {
+			t.Fatal("a saved key opened the agent to everyone")
+		}
+	}
+}

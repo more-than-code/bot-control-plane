@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.66 — 2026-12-27
+- Charts on a host's page: Network and Disk IO show in every time range, 7 days loads faster, and a tapped range always loads. OpenVZ hosts get Disk IO with the next bot-agent. MCP: `query_metrics` gives rates at short steps too.
+- Add up to 4 pictures to a report in Help and feedback, or to one you sent. We remove place, time and device from them, but not what they show, so check for passwords first. Deploybot keeps no copy.
+- Emails from Deploybot have a new look: the logo, a clear button, a colour for each host problem, and a dark version if your mail app supports it.
+- My reports in Help and feedback is a short list now: press a report to read it, add to it or delete it. Reports show their line breaks, not two odd characters; the ones you sent arrived as you wrote them.
+- On a host's page, Agent upgrades is one line that you open to see the list. It opens by itself when the last upgrade went wrong.
+- If you run your own server: save the robot check's keys, the agent release webhook's secret and the assistant's Claude API key on the Server settings page, with your passkey. They are used after the server restarts.
+- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you save a Claude API key; then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off`. More: `api/README.md`, "The support agent".
+- Migrations 0072 and 0074: migrate, then the API. Rolling back: the API first; both can stay. Their down files delete the assistant's chats and the saved keys. No bot-agent release is needed.
+
 ## v0.2.65 — 2026-12-27
 - Something wrong, or an idea? Help and feedback in the account menu sends it to us without your name or email. You can see, add to or delete what you sent. Your agent can send one when you ask. MCP: `send_report`.
 - First steps now follow you into your first project, and each step ticks by itself. Add a host opens its own screen, one step at a time, and every command is ready to paste.

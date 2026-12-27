@@ -66,8 +66,9 @@ type ceremonyKind int
 const (
 	kindRegister ceremonyKind = iota + 1
 	kindCheck
-	// kindSettings opens the Server settings page once. It never becomes the
-	// session's check, and a check never stands in for it.
+	// kindSettings confirms one request of the Server settings page, the one
+	// its purpose names (api-v1 v1.118). It never becomes the session's check,
+	// and a check never stands in for it.
 	kindSettings
 	// kindPrompt confirms the one step its purpose names, once (api-v1
 	// v1.103, D13). Like kindSettings it is no session check, nor the reverse.
@@ -305,10 +306,11 @@ func (s *Service) BeginCheck(sessionID uuid.UUID, u User) (json.RawMessage, erro
 	return s.beginAssertion(sessionID, u, ceremony{kind: kindCheck}, CeremonyTTL)
 }
 
-// BeginSettings is BeginCheck for one read of the Server settings page
-// (api-v1 v1.102).
-func (s *Service) BeginSettings(sessionID uuid.UUID, u User) (json.RawMessage, error) {
-	return s.beginAssertion(sessionID, u, ceremony{kind: kindSettings}, SettingsTTL)
+// BeginSettings is BeginCheck for one request of the Server settings page
+// (api-v1 v1.102): purpose says which one, and only FinishSettings with the
+// same purpose accepts the answer.
+func (s *Service) BeginSettings(sessionID uuid.UUID, u User, purpose string) (json.RawMessage, error) {
+	return s.beginAssertion(sessionID, u, ceremony{kind: kindSettings, purpose: purpose}, SettingsTTL)
 }
 
 // BeginPrompt is BeginCheck for one step only: purpose names the action and
@@ -351,9 +353,9 @@ func (s *Service) FinishCheck(sessionID uuid.UUID, u User, body []byte) (Used, t
 }
 
 // FinishSettings verifies the browser's answer to BeginSettings. It counts for
-// the caller's one read only: the session's check is neither read nor set.
-func (s *Service) FinishSettings(sessionID uuid.UUID, u User, body []byte) (Used, error) {
-	return s.finishAssertion(sessionID, u, ceremony{kind: kindSettings}, body)
+// the one request purpose names: the session's check is neither read nor set.
+func (s *Service) FinishSettings(sessionID uuid.UUID, u User, purpose string, body []byte) (Used, error) {
+	return s.finishAssertion(sessionID, u, ceremony{kind: kindSettings, purpose: purpose}, body)
 }
 
 // FinishPrompt verifies the browser's answer to BeginPrompt for purpose. It

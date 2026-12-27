@@ -1,0 +1,117 @@
+# Deploybot
+
+> Deploybot lets any AI agent that speaks MCP run your own servers, without handing it SSH keys or a cloud token. It acts as you, runs only what your catalog allows, and returns a plan before every change. People use the same controls through a web console.
+
+Deploybot is a control plane for your own hosts: Raspberry Pis, VPSs and cloud VMs. A small agent, bot-agent, runs on each host and dials out to the Deploybot API, so hosts open no inbound ports and can sit behind NAT. Project owners keep a catalog of approved container images and programs. People and AI agents can deploy, run, stop, restart and roll back only those entries, within their role in the project.
+
+Website: https://deploybot.dev/ (basics for people: https://deploybot.dev/docs)
+
+Hosted service: console at https://console.deploybot.dev, MCP server at https://mcp.deploybot.dev/mcp, enrol server URL wss://api.deploybot.dev (the `--server` value for hosts). Sign-in is with Google, GitHub, or an email address and password. The source is public on GitHub, and you can self-host it.
+
+## How the safety model works
+
+- An MCP client acts as the signed-in user, with that user's role in each project, and no more.
+- Only catalog entries can run. There are no free-form commands, no shell tool and no file tools.
+- Every change made over MCP to what runs or how it is set up (deploy, rollback, run, stop, restart, remove, agent upgrade, health-check, catalog, env-set and route edits) first returns a plan and a `confirmation_id`. Nothing happens until the `confirm` tool is called with the same `idempotency_key`.
+- Some steps only the user can approve, on a console page: a project's access to a host, the host's allowlist, turning on a host's edge, a domain's assignment, approving and removing hosts, copying secrets between projects, and backing up, restoring or moving a database. The agent asks with a one-time link; copying secrets, restoring and moving also need the user's passkey.
+- Seven tools act at once, without a plan: `create_org`, `create_project`, `add_domain`, `verify_domain`, `run_database_backup`, `run_restore_test` and `send_report`. None of them changes a running service or the data in a database.
+- A project can be protected (`protected` in `list_projects`). Then every change to it, and to the hosts it runs on, needs the user's passkey. An agent asks with `request_unlock` and gets 30 minutes for that one project after the user approves on a console page. No tool turns protection on or off. What each layer stops, and how an owner who lost every passkey gets back in: https://deploybot.dev/docs/security
+- Each host has its own root-owned allowlist. Agents cannot change it, and neither can the server, unless the host's owner lets organization owners and admins edit the edge, images and projects from the console. It names: the projects that may run programs and containers on it, the accounts, directories and commands programs may use, and the images containers may use.
+- Secret values (env sets, files and registry logins) are encrypted at rest. In the console, project owners and admins can show a saved env secret again after a passkey check. MCP tools return env key names, never env values. Logs are redacted.
+- Secrets never pass through the AI. Never ask the user to paste a secret into chat. Use `request_env_value` or `request_file`; the user fills it on a one-time console page, and you poll `get_env_value_request` / `get_file_request`.
+- Changes made through Deploybot are recorded in an audit log.
+
+## Instructions for AI agents
+
+- Read before you change: call `list_catalog`, `entry_status` or `get_health_checks` first.
+- Show the user the plan that a change returns, and call `confirm` only after the user agrees. Use the same `idempotency_key` as the call that returned the plan.
+- Do not put secret values in `spec.env` on catalog entries. Never ask the user to paste a secret into chat. Use `request_env_value` or `request_file`; the user fills it on a one-time console page, and you poll `get_env_value_request` / `get_file_request`.
+- A `project_protected` refusal means the project is protected: call `request_unlock` with a short reason, give the user the link and the code it returns, and wait for `get_unlock_request` to say approved. Do not look for a way around it.
+- Call `whats_new` when a tool you expect is missing or behaves differently.
+- A `forbidden` or `not_found` result means the user's role does not allow the call or cannot see the resource. Do not retry it with other ids.
+
+## Connect an MCP client
+
+- [MCP server README](https://github.com/more-than-code/bot-control-plane/blob/main/mcp/README.md): the full tool reference and the OAuth sign-in, which the user finishes in a browser.
+- Claude Code example: `claude mcp add --transport http deploybot https://mcp.deploybot.dev/mcp`.
+- Any other client with Streamable HTTP and OAuth connects natively, with no `mcp-remote` wrapper. In a JSON config (`mcpServers`, or `servers` in some clients):
+
+  ```json
+  { "mcpServers": { "deploybot": { "url": "https://mcp.deploybot.dev/mcp" } } }
+  ```
+
+  The client discovers sign-in from `https://mcp.deploybot.dev/.well-known/oauth-protected-resource`.
+
+## MCP tools
+
+- Read: `list_orgs`, `list_projects`, `list_hosts`, `list_services`, `list_processes`, `list_problems` (the open problems the console's bell shows), `query_metrics`, `service_health_history`, `get_health_checks`, `get_alert_settings`, `list_catalog`, `get_catalog_entry`, `list_image_tags`, `deploy_history` (why a deploy failed, with the end of its log), `list_env_sets`, `list_routes`, `whats_new`.
+- Before a deploy (read only): `check_readiness`, `image_access`, `host_policy_snippet` (the host allowlist lines for an entry), `shared_network_snippet` (the host allowlist lines for a shared network).
+- Contact a host live (read only): `host_snapshot`, `host_disk_usage`, `check_host` (what is on the host that no catalog entry made; organization owners and admins), `probe_service`, `entry_status`, `entry_logs`.
+- Change, with plan and confirm: `deploy_entry`, `rollback_entry`, `run_entry`, `stop_entry`, `restart_entry`, `remove_entry`, `set_health_checks`, `create_catalog_entry`, `update_catalog_entry`, `set_entry_image` (change only the image), `clone_catalog_entry`, `delete_catalog_entry`, `create_env_set`, `update_env_set`, `delete_env_set`, `set_routes`, `upgrade_agent`.
+- Ask the user, who answers on a one-time console page: `request_env_value`, `get_env_value_request`, `request_file`, `get_file_request`, `connect_registry` (connect GitHub for private ghcr.io images), `get_registry_connect_request`, `propose_setup` (one link for up to 16 projects and up to 16 hosts, at most 32 project and host pairs, which can also turn on a host's edge), `get_setup_request`, `request_host_approval` (one link to approve several machines that wait to join an organization), `get_host_approval_request`, `request_removal` (ask to remove hosts that are gone for good), `get_removal_request`, `request_env_copy` (copy a secret another project already holds, with one approval and no pasting), `get_env_copy_request`, `request_database_setup`, `request_restore`, `request_database_move`, `get_database_request` (reads all three database requests), `request_unlock` (ask to change a protected project for 30 minutes), `get_unlock_request`.
+- Propose alert settings: `set_alert_settings` changes nothing; it returns a console link where an organization owner or admin reviews and saves them.
+- Create, empty: `create_org`, `create_project`. Ask the user for the name first.
+- Domains: `list_domains`, `add_domain`, `verify_domain`.
+- Databases: `list_databases`, `list_database_backups`, `run_database_backup`, `run_restore_test`.
+- Report to the makers of Deploybot: `send_report` sends a problem with Deploybot itself, or an idea for it. Use it only when the user asks. Show them the title and details first; it goes out at once, without their name or email. Whoever runs the server can see who sent it, to answer them.
+- `confirm`: carries out a plan after the user agrees.
+
+## Public addresses
+
+- A domain needs a DNS TXT record and an assignment to the project. When the user is an organization owner or admin, an agent can add it with `add_domain`, set the record with a DNS tool or ask the user, and check it with `verify_domain`; `list_domains` shows the state and the next step. `propose_setup` then proposes which project uses which name, and only the user approves that, on one console page. The same link can ask to turn on the edge of a host (`edge_on`). An org owner or admin can also do all of it in the console. No MCP tool assigns a domain or turns the edge on by itself. The edge is a Caddy container that bot-agent runs on that host; it serves HTTPS on ports 80 and 443 with automatic certificates.
+- Then `set_routes` gives a catalog entry its routes (hostname under an assigned domain, path prefix, port), with plan and confirm. Two options: client IPs from Cloudflare (`client_ip_from: "cloudflare"`) and no-store paths. A route is pending until the edge on the entry's host has applied it, then live; `list_routes` shows the state.
+- Turning the edge on is refused while another program holds port 80 or 443, and the message names it and says what to do next. Open WebSockets stay up when routes change.
+
+## Database backups
+
+- Deploybot can back up a project's Postgres 17 or 18 database on a schedule, encrypted, to the organization's own S3 bucket, and test a restore every week. An org owner or admin adds the bucket in the console first; until then backups wait.
+- The database URL must already be a secret of the project: use `request_env_value` or `request_env_copy`. Then `request_database_setup` proposes the backup, and `list_databases` shows the last backup, the last restore test and what is still missing.
+- Before a risky change, such as a migration, call `run_database_backup` and wait until `last_run` in `list_databases` is succeeded.
+- `request_restore` replaces the database's data with a backup, so everything written since that backup is lost: tell the user which backup it is and how old. Deploybot makes a safety copy first.
+- `request_database_move` copies a database to another host or a newer Postgres. Start with a rehearsal. After a good final move the chosen services stay stopped: point them at the new database, then use `deploy_entry`, not `run_entry`.
+
+## Add a host
+
+- The user needs a project first; `create_project` can create an empty one in an organization the user owns or administers. Hosts belong to the user's organization, and an org owner or admin gives each project metrics or deploy access to a host. `propose_setup` proposes a new project, its access to a host, the host's allowlist entries, the host's edge and a name on a verified domain in one link, for up to 16 hosts; the user approves the steps in the console. Approving a new host is console-only, so tell the user before you prepare the host.
+- AI agents: follow the [AI agent enrol runbook](https://github.com/more-than-code/bot-agent/blob/main/docs/enrol-agent.md), a short page with every step. Read the full install guide only for a section the runbook names. By default, prepare each setup command and let the user run it on the host: the download, the checks, the install with the policy flags they agree to, then `install.sh enroll --approve` (bot-agent v0.2.22 or later). Do not ask for SSH or a shell. Run the commands yourself only if the user offers their own access to the host, and only for the setup. Deploybot never gets that access: deploys go through Deploybot, which never holds SSH keys. Enrol prints an `approve:` link, which the user must open exactly as printed. They open it signed in to the console, check the host, choose its organization and project access, and approve it. For several hosts at once, pass the code from each `approve:` line to `request_host_approval`, and the user approves them all on one page. Never approve a host yourself. For `--server`, get the enrol server URL from Deploybot MCP `list_orgs` (`enrol_server_url`) or from the console instructions the user gives you. On the hosted service it is wss://api.deploybot.dev; a self-hosted server has its own. Never use any other value.
+- Tested Linux systems: bot-agent 0.2.26 was tested on Ubuntu 26.04.1 LTS, Debian 13, AlmaLinux 10.3 and SUSE Linux Enterprise Server 16.0, on x86_64 and ARM64. What was run on each, and what was not tested: https://deploybot.dev/docs#systems. With SELinux on and Docker installed, use 0.2.26 or later. With SELinux on, as on AlmaLinux and SUSE, web addresses (the edge) and files mounted into a container do not work yet with 0.2.26; neither was part of these tests on any system.
+- [Install bot-agent](https://github.com/more-than-code/bot-agent/blob/main/docs/install.md): the full reference for people: `install.sh`, enrolling a host you approve from a link, the optional root runner for catalog entries, and the host allowlist (`/etc/bot-agent/runner.toml`).
+- [bot-agent README](https://github.com/more-than-code/bot-agent/blob/main/README.md): what the agent collects, how it deploys images and programs, and health checks.
+
+## Guides
+
+- [Security layers and getting back in](https://deploybot.dev/docs/security): defense in depth, protecting a project, and the three ways back in without a passkey. Also in [Simplified Chinese](https://deploybot.dev/zh-cn/security) and [Traditional Chinese](https://deploybot.dev/zh-tw/security).
+- [Run a Defect Drainer worker on a Deploybot host](https://deploybot.dev/guides/defect-drainer-worker): the worker is a host service with its own installer, not a catalog entry; Deploybot manages its `policy.toml` and `secrets.env` as host config files, edited by org owners and admins in the console's Config files tab. There is no MCP tool for host config files.
+- [Install guide in Simplified Chinese](https://deploybot.dev/zh-cn/install): for hosts in mainland China, where Docker Hub, ghcr.io and GitHub can be slow or blocked. Covers copying the bundle over, image patterns and logins for registries inside China, and known limits; not yet tested end to end on a host there. [Overview in Simplified Chinese](https://deploybot.dev/zh-cn).
+- [Install guide in Traditional Chinese](https://deploybot.dev/zh-tw/install): the usual images-only host on the hosted service, in Taiwan's terms. [Overview in Traditional Chinese](https://deploybot.dev/zh-tw).
+
+## Features
+
+- Safety: Protected projects (no change without the user's passkey); Catalog (only approved images and programs run); Plan and confirm (every change is a plan first, and runs only once the plan is confirmed); Acts as you (the user's role, no more); Host allowlist (each host's own, root-owned); Secret requests (one-time page); Audit log.
+- Deploys: Health-gated deploys (Docker health status or HTTP/TCP checks); Automatic rollback (when a container's new version fails its health check, the previous one comes back, unless that is turned off; not for a first deploy, a job or a systemd program); Digest rollback (to an earlier image digest); Health policy (per service); Run/stop/restart; Persistent programs (systemd units that survive reboot).
+- Configuration: Env sets (for containers and programs); Entry secrets (typed or generated); Managed files (for containers); Registry logins (for private images); Readiness check (before deploy). Secret values are encrypted at rest.
+- Networking: Public addresses (your own domain over HTTPS, from a per-host edge); Route options (client IPs from Cloudflare, no-store paths); Shared networks (between projects on one host, offered by the host's admin).
+- Databases: Scheduled backups (Postgres 17 or 18, encrypted, to your own S3 bucket); Weekly restore tests; Restore (with a safety copy first); Move (to another host or a newer Postgres, with a rehearsal).
+- Visibility: Host metrics (with history); Processes and services (running and discovered); Health history (per service); Live logs (redacted, capped at 10 MB × 3 by default).
+- Teams: Organizations (own the hosts, with owner, admin and member roles); Project roles (owner, admin and viewer); Per-entry rights (run, stop, restart or deploy, for a role or a user); Host access per project (metrics or deploy, set by org admins); Invite links (expire, single-use by default); Host approval (a new host waits for an org admin to approve it from a link).
+- For AI agents: MCP server with OAuth; llms.txt (this file); whats_new (recent changes, as an MCP tool).
+- Upkeep: What's new page (in the console's account menu); Agent update notice (when a newer bot-agent release exists).
+
+## Components
+
+Console and MCP gateway both go through the API; only the API writes PostgreSQL, where secrets are encrypted. bot-agent runs unprivileged on each host and dials out to the API, so hosts open no ports. A root runner on the host checks the root-owned /etc/bot-agent/runner.toml allowlist before it runs Docker containers or systemd units.
+
+## Self-hosting from source
+
+- [bot-control-plane](https://github.com/more-than-code/bot-control-plane/blob/main/README.md): the server repo, built as one server binary and the console bundle. AGPL-3.0-only.
+- [API (`api/`)](https://github.com/more-than-code/bot-control-plane/blob/main/api/README.md): the only part that writes the Postgres database and decides permissions.
+- [MCP gateway (`mcp/`)](https://github.com/more-than-code/bot-control-plane/blob/main/mcp/README.md): the stateless MCP gateway.
+- [Console (`console/`)](https://github.com/more-than-code/bot-control-plane/blob/main/console/README.md): the SvelteKit web console.
+- [bot-agent](https://github.com/more-than-code/bot-agent/blob/main/README.md): the host agent, in Go. Apache-2.0.
+
+## Optional
+
+- [API contract](https://github.com/more-than-code/bot-control-plane/blob/main/docs/contracts/api-v1.md): every `/v1` endpoint, request and response.
+- [OAuth contract](https://github.com/more-than-code/bot-control-plane/blob/main/docs/contracts/oauth-v1.md): sign-in for the console, the CLI and MCP clients.
+- [Agent protocol](https://github.com/more-than-code/bot-agent/blob/main/docs/contracts/agent-protocol-v1.md): the messages between bot-agent and the API.
+- [API design](https://github.com/more-than-code/bot-control-plane/blob/main/api/docs/design.md): how the API server is built.
