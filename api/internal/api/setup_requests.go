@@ -1096,6 +1096,25 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 	}
 	ref := auditRequestRef(own.hash)
 	ctx := audit.WithSetupRequest(context.WithoutCancel(r.Context()), ref)
+	// With several hosts a step left out is skipped for good, also behind a step
+	// that fails: another Approve must not bring the host back. That is kept
+	// before anything runs, so a save that fails later cannot lose it.
+	if len(req.Hosts) > 0 {
+		left := false
+		for i := range req.Steps {
+			st := &req.Steps[i]
+			if (st.State == store.StepProposed || st.State == store.StepFailed) && !ticked[req.StepID(*st)] {
+				st.State, st.ErrorCode, st.Message = store.StepSkipped, "", ""
+				left = true
+			}
+		}
+		if left {
+			if err := s.Store.SaveSetupRequest(ctx, own.hash, own.p.User.ID, req.Projects, req.Steps, false, s.now()); err != nil {
+				s.writeErr(w, err, false)
+				return
+			}
+		}
+	}
 	stopped := false
 	stoppedHosts := map[uuid.UUID]bool{}
 	for i := range req.Steps {
@@ -1103,14 +1122,11 @@ func (s *Server) handleSetupRequestApprove(w http.ResponseWriter, r *http.Reques
 		if st.State != store.StepProposed && st.State != store.StepFailed {
 			continue
 		}
-		off := !ticked[req.StepID(*st)]
-		// With several hosts a step left out is skipped for good, also behind a
-		// step that failed: the next Approve must not bring the host back.
-		if (stopped || (st.HostID != nil && stoppedHosts[*st.HostID])) && (!off || len(req.Hosts) == 0) {
+		if stopped || (st.HostID != nil && stoppedHosts[*st.HostID]) {
 			continue
 		}
 		switch {
-		case off:
+		case !ticked[req.StepID(*st)]:
 			st.State, st.ErrorCode, st.Message = store.StepSkipped, "", ""
 		case st.Step != store.StepCreateProject && !setupProjectExists(&req, *st):
 			st.State, st.ErrorCode, st.Message = store.StepSkipped, "", msgSetupNoProject

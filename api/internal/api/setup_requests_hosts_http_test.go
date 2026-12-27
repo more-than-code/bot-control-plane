@@ -271,6 +271,34 @@ func TestSetupRequestHostsFailThenRetry(t *testing.T) {
 
 // A host removed before Approve: its access step fails, its policy step waits
 // behind it, and the other host is set up.
+// The steps left out are kept as skipped before anything runs, so an Approve
+// that a failed save cuts short does not offer them again.
+func TestSetupRequestHostsLeftOutStaysOut(t *testing.T) {
+	for failFrom, want := range map[int]string{
+		1: "host_access=proposed host_access=proposed host_access=proposed", // nothing ran
+		2: "host_access=proposed host_access=proposed host_access=skipped",
+		3: "host_access=done host_access=proposed host_access=skipped",
+	} {
+		c := newSetupCast(t, nil)
+		ids := hostIDs(c.fleet(t, 3, nil))
+		id, created := c.create(t, c.agentTok, onHosts(map[string]any{"id": c.sc.project.ID.String()}, ids, map[string]any{"access": "deploy"}))
+		wrapped := &failSaveStore{Store: c.w.srv.Store, failFrom: failFrom}
+		c.w.srv.Store = wrapped
+		status, _ := c.w.do(c.ownerTok, http.MethodPost, "/v1/setup-requests/"+id+"/approve", approveBody(stepIDs(t, created)[:2]...))
+		c.w.srv.Store = wrapped.Store
+		if status == http.StatusOK {
+			t.Fatalf("save %d: approve answered ok although a save failed", failFrom)
+		}
+		if s := stepStates(t, c.page(t, id)); s != want {
+			t.Errorf("save %d: %s, want %s", failFrom, s, want)
+		}
+		ran := len(auditsOf(c.hfCast, audit.ActionHostAccessGrant))
+		if (failFrom == 1) != (ran == 0) {
+			t.Errorf("save %d: %d steps ran", failFrom, ran)
+		}
+	}
+}
+
 func TestSetupRequestHostRemoved(t *testing.T) {
 	c := newSetupCast(t, nil)
 	arms := c.fleet(t, 2, managedPrograms(policyBase))
