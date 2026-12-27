@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- An agent that asks for a host's numbers over a long time now gets the whole range; the newest part was missing. MCP: `query_metrics` says when a small step leaves out the older part.
+
 ## v0.2.66 — 2026-12-27
 - Charts on a host's page: Network and Disk IO show in every time range, 7 days loads faster, and a tapped range always loads. OpenVZ hosts get Disk IO with the next bot-agent. MCP: `query_metrics` gives rates at short steps too.
 - Add up to 4 pictures to a report in Help and feedback, or to one you sent. We remove place, time and device from them, but not what they show, so check for passwords first. Deploybot keeps no copy.
