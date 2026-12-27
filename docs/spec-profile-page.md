@@ -1,4 +1,4 @@
-# A Profile page: your name, your picture and your own activity (api-v1 v1.122, migration 0076)
+# A Profile page: your name, your picture and your own activity (api-v1 v1.123, migration 0076)
 
 Rev 1, 2026-12-27. **Waiting for Joe's approval.** Defect Drainer `DEF-20261227-profile-page-where-a-person-edits-their-2429` (requirement, P3). Tier 3: new routes, a migration and a user-visible flow. bot-control-plane only; no agent-protocol change, no MCP tool and no bot-agent PR. The shared parts are built in Product Kit first (below, "Who builds what").
 
@@ -66,7 +66,7 @@ A profile form is not specific to Deploybot, so the shared parts are Product Kit
 
 If Product Kit's design differs in a detail (a limit, a text), Deploybot follows the kit and this spec is updated before code.
 
-## API (api-v1 v1.122)
+## API (api-v1 v1.123)
 
 | Route | Change |
 |---|---|
