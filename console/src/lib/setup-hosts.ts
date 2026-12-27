@@ -1,7 +1,7 @@
 import { sentences } from './approval-effects';
 import { outcomeText } from './deploy-log';
 import { t } from './i18n';
-import { isRetry, needsRoot, tickedAtLoad, waitsForHost, type SetupRequest, type SetupStep, type SeveralHost } from './setup-request';
+import { edgeWaitsForRoot, isRetry, needsRoot, tickedAtLoad, waitsForHost, type SetupRequest, type SetupStep, type SeveralHost } from './setup-request';
 
 /**
  * The hosts of a setup request for several (api-v1 v1.105, docs/spec-setup-several-hosts.md): what the page says about
@@ -27,14 +27,14 @@ export function unlikeOthers(host: SeveralHost, request: SetupRequest): string |
 
 /**
  * Ticked when the page loads. With several hosts: not on a host unlike the others, also the lines for a host's root, a
- * change that waits for an offline host, and
+ * change that waits for an offline host, an edge that waits for the root, and
  * everything an earlier Approve left, since the person ticked it then.
  */
 export function startsTicked(step: SetupStep, request: SetupRequest): boolean {
-	if (request.hosts.length === 0) return tickedAtLoad(step);
+	if (request.hosts.length === 0) return tickedAtLoad(step) || edgeWaitsForRoot(step, request);
 	const host = request.hosts.find((item) => item.id === step.host);
 	if (isRetry(request)) return host?.status !== 'removed' && (step.state === 'proposed' || step.state === 'failed');
-	return (tickedAtLoad(step) || needsRoot(step) || waitsForHost(step, request)) && (!host || unlikeOthers(host, request) == null);
+	return (tickedAtLoad(step) || needsRoot(step) || waitsForHost(step, request) || edgeWaitsForRoot(step, request)) && (!host || unlikeOthers(host, request) == null);
 }
 
 /** What the host is now: a new name, its status, and who uses it. */

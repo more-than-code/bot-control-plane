@@ -548,7 +548,7 @@ describe('the small pages, in both Chinese scripts', () => {
 	const ID = '11111111-1111-4111-8111-111111111111';
 	const step = (over: Partial<SetupStep>): SetupStep => ({
 		id: over.step ?? 'host_access', step: 'host_access', project: null, host: null, state: 'proposed', error_code: null, message: null, level: 'deploy', pattern: null, images: [], projects: [], edge: false, snippet: null,
-		can_run: true, reason: null, current_level: null, domain: null, name: null, rows: [], managed: true, adds: null, wide: [], ...over
+		can_run: true, reason: null, current_level: null, domain: null, name: null, rows: [], managed: true, adds: null, wide: [], edge_state: null, available: true, occupied: false, edge_starts: false, routes: null, ...over
 	});
 	const request = {
 		state: 'pending', org_id: ID, org_name: 'Acme', projects: [{ key: 'web', project_id: null, name: 'web', slug: 'web' }], host: { id: ID, name: 'pi3', status: 'online', agent_version: '0.2.24' }, hosts: [],
@@ -570,6 +570,15 @@ describe('the small pages, in both Chinese scripts', () => {
 		await i18n.setLocale('zh-TW');
 		assert.match(page(), /在組織「Acme」中建立專案「web」 .*低 · 新專案 .*核准後會做什麼 .*建立專案 .*拒絕/);
 		assert.match(wideWarning('ghcr.io/x'), /^ghcr\.io\/x 沒有指明擁有者/);
+
+		// The host's edge (api-v1 v1.111).
+		const routes = [{ hostname: 'www.acme.dev', path_prefix: '/', project_id: ID, project: 'Blog', entry: 'site' }];
+		const edge = { ...request, projects: [{ key: 'web', project_id: ID, name: 'web', slug: 'web' }], steps: [step({ step: 'host_edge', level: null, routes })] };
+		const edgePage = () => show(SetupPage, { view: 'form', request: edge, message: null });
+		assert.match(edgePage(), /開啟主機「pi3」上的邊緣 .*中 · 主機邊緣 .*這台主機的邊緣開關：開啟。.*啟動邊緣 .*直到有人關閉 .*這些位址會在主機「pi3」上線 .*專案「Blog」，項目「site」 .*開啟邊緣 .*拒絕/);
+		await i18n.setLocale('zh-CN');
+		assert.match(edgePage(), /开启主机“pi3”上的边缘 .*中 · 主机边缘 .*这台主机的边缘开关：开启。.*启动边缘 .*直到有人关闭 .*这些地址会在主机“pi3”上线 .*项目“Blog”，条目“site” .*开启边缘 .*拒绝/);
+		await i18n.setLocale('zh-TW');
 
 		// Several projects in one request (api-v1 v1.100).
 		const slugs = ['web', 'api'];
