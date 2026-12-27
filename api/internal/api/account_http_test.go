@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -293,6 +294,46 @@ func TestAccountRateLimit(t *testing.T) {
 		}
 		return
 	}
+}
+
+func fromIP(ip string) reqOpt { return func(r *http.Request) { r.RemoteAddr = ip + ":1234" } }
+
+// The day's sign-ups are used up: new, taken and repeated addresses all get
+// the same answer, and it is not this person's own limit. A reset still works.
+func TestSignUpsFull(t *testing.T) {
+	k := newAccountKit(t)
+	k.signUp("ann@example.com")
+	share := account.SharesOf(0).SignUps
+	for i := 1; i < share; i++ {
+		body := m{"email": fmt.Sprintf("p%d@example.com", i), "name": "P"}
+		k.want(k.post("/auth/register", body, fromIP(fmt.Sprintf("198.51.100.%d", i))), 200, "ok")
+	}
+	other := fromIP("203.0.113.9")
+	for _, a := range []accountAnswer{
+		k.post("/auth/register", m{"email": "new@example.com", "name": "New"}, other),
+		k.post("/auth/register", m{"email": "ann@example.com", "name": "Ann"}, other),
+		k.post("/auth/verify/resend", m{"email": "p1@example.com"}, other),
+	} {
+		k.want(a, 429, "sign_ups_full")
+		if a.rec.Header().Get("Retry-After") == "" {
+			t.Fatal("no Retry-After")
+		}
+	}
+	k.want(k.post("/auth/forgot", m{"email": "ann@example.com"}, other), 200, "ok")
+}
+
+// One network address past its own limit is told that it tried too often.
+func TestSignUpsOwnLimit(t *testing.T) {
+	k := newAccountKit(t)
+	for i := 0; i < 50; i++ {
+		a := k.post("/auth/register", m{"email": fmt.Sprintf("p%d@example.com", i), "name": "P"})
+		if a.status == 200 {
+			continue
+		}
+		k.want(a, 429, "rate_limited")
+		return
+	}
+	t.Fatal("no limit on one network address")
 }
 
 func TestAuthMethodsAndEmailOff(t *testing.T) {

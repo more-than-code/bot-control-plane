@@ -4,6 +4,8 @@ Rev 7, 2026-12-26: protected projects (api-v1 v1.103) added a new kind of email 
 
 Rev 8, 2026-12-26, after the security review of the code (PR 292): alarms about protected projects and passkeys may go out past their share (section "Every email Deploybot sends"). This bends D7, where no email leaves outside its share. It is the coordinator session's choice, not Joe's; he is told and can change it.
 
+Rev 9, 2026-12-27, while building the page: the sentence of D8 needs its own code, because the page cannot tell a used-up day from a person's own limit. `POST /auth/register` and `POST /auth/verify/resend` answer `sign_ups_full` (429, with `Retry-After`) when the whole server's sign-ups are used up; it is part of api-v1 v1.107 (section "The captcha", contract). The person's own limits, and every limit on `POST /auth/forgot`, stay `rate_limited`, which the page words as "Too many tries. Try again in 14 hours." The sentence itself is as Joe approved it. In the same pull request, two texts that Joe found confusing on 2026-12-26: the "Forgot your password?" email for an account without a password says so and names its ways in (Defect Drainer i97b), and `/signin?error=sign_in_first` also carries `provider`, so the page can say which way in to add.
+
 Rev 6, 2026-12-26, **approved by Joe** the same day by decision card: "Approve as written" on "Approve the finished email limits and captcha design, after its security review?" (daily shares 40, 10, 10 and 40; 10 sign-ups and 3 resets a day per network address; the captcha after 20 sign-ups or 5 resets). An earlier card approved rev 3, the email to a taken address and the 40 sign-ups a day. Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. api-v1 v1.107 for the captcha only (additive), no migration. The rest changes no body; a used-up limit answers `rate_limited`, as limits do today. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`; the captcha is `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`).
 
 Asked by Joe, 2026-12-26, after signing up with the Gmail address he already uses with Google: "I should got a prompt saying this one is already used as Google sign in", and "Instead of just nothing get shouted out. User will be confused." On limits, the same day: "A robot cannot use it to burden the server. Or run out of the send the email", "this kind of defense should be baked into product kit", "and opt override by consumer projects".
@@ -108,7 +110,7 @@ These are all of them, read in the code on 2026-12-26. Everything leaves through
 | Email | Limits today | Daily share | When the share is used up |
 |---|---|---|---|
 | Sign-up: confirm, "send again", "already has an account" | 3 an hour per address and kind | 40 | The page says "Too many sign-ups right now. Try again later." |
-| Password reset | 3 an hour per address, 3 an hour per network address | 10; the captcha after 5 | The page answers "Too many password resets right now. Try again later." to everyone, whatever the address |
+| Password reset | 3 an hour per address, 3 an hour per network address | 10; the captcha after 5 | The page answers "Too many tries. Try again in 14 hours." to everyone, whatever the address (rev 9) |
 | Notice that a sign-in method was added or removed | Only the 300 an hour for account emails | 10, and 3 a day per person | A method cannot be added until the next day: "Too many changes right now. Try again tomorrow." A removal goes through without an email; the bell shows it |
 | Protected projects and passkeys (api-v1 v1.103) | 20 a day per person, 60 an hour | 10; alarms also past it, below | The change stands without an email; the bell shows what it shows today |
 | Host problems | 20 a day per person, 60 an hour | 30 | The problem waits for the next day's share if it is still open; the bell shows it at once |
@@ -143,6 +145,8 @@ Contract, api-v1 v1.107, additive:
 |---|---|---|
 | `GET /auth/methods` | `{"google","github","email"}` | Adds `captcha`: `{"site_key"}`, or `null` when off |
 | `POST /auth/register`, `POST /auth/verify/resend`, `POST /auth/forgot` | `{}`, or `bad_request`, `rate_limited` | Take an optional `captcha` (the token). New refusal `captcha_required` (403) for a missing or bad token on a busy day |
+
+`POST /auth/register` and `POST /auth/verify/resend` also gain the refusal `sign_ups_full` (429, `Retry-After`) in place of `rate_limited` when the whole server's sign-ups are used up (rev 9). It ships before the captcha.
 
 An older console on a newer server shows the refusal as a plain error on a busy day; both ship in one image. The final names follow the kit's release.
 

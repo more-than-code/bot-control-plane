@@ -113,8 +113,8 @@ describe('email account pages', { concurrency: false }, () => {
 	test('the loads read what the server has on, skip a signed-in visitor and send email pages to sign-in when email is off', async () => {
 		installFetch(() => envelope({ github: true, google: true, email: true }));
 		const all = { github: true, google: true, email: true };
-		assert.deepEqual(await runLoad(signinLoad, '/signin?next=%2Fhosts%2Fh1&error=sign_in_first'), { next: '/hosts/h1', methods: all, refusal: 'sign_in_first' });
-		assert.deepEqual(await runLoad(signupLoad, '/signup?next=//evil.example'), { next: '/projects', methods: all, refusal: undefined });
+		assert.deepEqual(await runLoad(signinLoad, '/signin?next=%2Fhosts%2Fh1&error=sign_in_first'), { next: '/hosts/h1', methods: all, refusal: 'sign_in_first', refused: null });
+		assert.deepEqual(await runLoad(signupLoad, '/signup?next=//evil.example'), { next: '/projects', methods: all, refusal: undefined, refused: null });
 		await assert.rejects(runLoad(signupLoad, '/signup?next=%2Fhosts%2Fh1', true), redirectsTo('/hosts/h1'));
 		// Sign-in methods links here to set or change the password.
 		assert.deepEqual(await runLoad(forgotLoad, '/forgot', true), { next: '/projects' });
@@ -126,7 +126,7 @@ describe('email account pages', { concurrency: false }, () => {
 		installFetch(() => {
 			throw new Error('down');
 		});
-		assert.deepEqual(await runLoad(signinLoad, '/signin'), { next: '/projects', methods: null, refusal: undefined });
+		assert.deepEqual(await runLoad(signinLoad, '/signin'), { next: '/projects', methods: null, refusal: undefined, refused: null });
 		assert.deepEqual(await runLoad(forgotLoad, '/forgot'), { next: '/projects' });
 	});
 
@@ -148,6 +148,10 @@ describe('email account pages', { concurrency: false }, () => {
 		const github = html(SigninPage, { next: '/projects', methods: { github: true, google: true, email: true }, refusal: 'sign_in_first' });
 		assert.match(github, /Continue with GitHub/);
 		assert.match(github, /This email address already has an account\./);
+		// The page behind this sign-in is Sign-in methods only when the person was not going somewhere else.
+		const first = (next: string) => html(SigninPage, { next, methods: { github: true, google: true, email: true }, refusal: 'sign_in_first', refused: 'github' });
+		assert.match(first('/account/sign-in'), /We then take you to “Sign-in methods”, where you can add GitHub\./);
+		assert.match(first('/hosts'), /then add GitHub under “Sign-in methods”\./);
 
 		const down = html(SigninPage, { next: '/projects', methods: null, refusal: undefined });
 		assert.match(down, /Sign-in is temporarily unavailable\./);
@@ -166,6 +170,12 @@ describe('email account pages', { concurrency: false }, () => {
 		const forgot = html(ForgotPage, { next: '/projects' });
 		assert.match(forgot, /type="email"/);
 		assert.doesNotMatch(forgot, /type="password"/);
+	});
+
+	// Rendered on the server, the card shows only its form, so this reads the page's source (as the kit words it).
+	test('sign-up says that a taken address is told how it signs in', () => {
+		const page = readFileSync(new URL('../src/routes/signup/+page.svelte', import.meta.url), 'utf8');
+		assert.match(page, /<SignUpCard\n[\s\S]*\n\ttellsOwner\n/);
 	});
 
 	test('the mailed links open a page that checks the link first', () => {

@@ -106,8 +106,12 @@ func (s *Server) takeReveals(ctx context.Context, userID uuid.UUID, n int) (bool
 }
 
 func writeRetryLimited(w http.ResponseWriter, wait time.Duration) {
-	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
+	setRetryAfter(w, wait)
 	writeCode(w, "rate_limited", "rate limited")
+}
+
+func setRetryAfter(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 }
 
 // passkeyCaller is the common start of every passkey route: a console
