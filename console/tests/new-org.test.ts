@@ -215,15 +215,15 @@ describe('header model: New organization', () => {
 		const source = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		// New organization is offered only inside the Org menu (orgItems) and the phone sheet's org group.
 		assert.equal(source.match(/\{@render orgItems\(/g)?.length, 1);
-		assert.match(source, /\{#if nav\.org\.menu\}[\s\S]*?\{@render orgItems\(ORG_ID\)\}/);
+		assert.match(source, /\{#if nav\.allOrgs \|\| nav\.org\?\.menu\}[\s\S]*?\{@render orgItems\(ORG_ID\)\}/);
 		assert.match(source, /\{#if mobileOrgItems\(nav\)\}[\s\S]*?data-sheet-group="orgs"[\s\S]*?newOrg\(PROJECT_MOBILE_ID\)/);
 	});
 
-	test('the Org menu: org list, New organization, separator, org page, All projects; the phone sheet lists the same', () => {
+	test('the Org menu: All organizations, org list, New organization, separator, org page; the phone sheet lists the same', () => {
 		const source = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		const start = source.indexOf('{#snippet orgItems(from: string)}');
 		const items = source.slice(start, source.indexOf('{#snippet projectItems'));
-		const order = ['{#each nav.orgs as org', "t('shell_new_org')", '<DropdownMenu.Separator />', 'nav.orgPage', "t('shell_all_projects')"].map((text) =>
+		const order = ["t('shell_all_orgs')", '{#each nav.orgs as org', "t('shell_new_org')", '<DropdownMenu.Separator />', 'nav.orgPage?.href'].map((text) =>
 			items.indexOf(text)
 		);
 		assert.ok(order.every((index) => index >= 0), JSON.stringify(order));
