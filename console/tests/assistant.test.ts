@@ -1,0 +1,201 @@
+// The support agent in Help (docs/spec-support-agent.md, step 2; api-v1 v1.116). The chat screen is the kit's, tested
+// there; here is what the console sends, which answers it takes, and who sees Help.
+import assert from 'node:assert/strict';
+import { after, afterEach, describe, test } from 'node:test';
+import { Chat } from '@more-than-code/product-kit-web/chat';
+import { createRawSnippet } from 'svelte';
+import { render } from 'svelte/server';
+import { assistant } from '../src/lib/assistant.svelte.ts';
+import { deleteChat, listChats, pageLink, proposedReport, readChat, turnOf } from '../src/lib/assistant-chats.ts';
+import { startSession } from '../src/lib/assistant-session.ts';
+import { ASSISTANT_LINKS, pageLinkText, problemSentence, starters, toolText } from '../src/lib/assistant-words.ts';
+import { openHelp } from '../src/lib/help.ts';
+import { i18n } from '../src/lib/i18n.ts';
+import { parseMe } from '../src/lib/shape.ts';
+import RootLayout from '../src/routes/+layout.svelte';
+import HelpPage from '../src/routes/account/help/+page.svelte';
+import { envelope, installFetch, SHELL, USER } from './harness.ts';
+import { setPageUrl, setRouteId } from './stubs/app-state.ts';
+
+const CHAT = '00000000-0000-4000-8000-00000000000c';
+const TURN = '00000000-0000-4000-8000-00000000000d';
+const DATA = { ...SHELL, timeZone: 'UTC', whatsNew: null, reports: true };
+const savedFetch = globalThis.fetch;
+const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const page = { href: 'http://console.example/hosts/x?tab=files', pathname: '/hosts/x', search: '?tab=files' };
+
+function stream(...parts: object[]): Response {
+	return new Response(parts.map((part) => `data: ${JSON.stringify(part)}\n\n`).join('') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } });
+}
+const until = async (done: () => boolean) => {
+	for (let i = 0; i < 200 && !done(); i += 1) await new Promise((next) => setTimeout(next, 5));
+	assert.ok(done(), 'timed out');
+};
+
+describe('the support agent', { concurrency: false }, () => {
+	const savedLocation = globalThis.location;
+	const savedFrame = globalThis.requestAnimationFrame;
+	const savedCancel = globalThis.cancelAnimationFrame;
+	Object.assign(globalThis, { location: page, requestAnimationFrame: (run: () => void) => setTimeout(run, 0), cancelAnimationFrame: (id: number) => clearTimeout(id) });
+	after(() => {
+		Object.assign(globalThis, { fetch: savedFetch, location: savedLocation, requestAnimationFrame: savedFrame, cancelAnimationFrame: savedCancel });
+	});
+	afterEach(async () => {
+		assistant.forAccount(null);
+		await i18n.setLocale('en');
+	});
+
+	test('the session says whether the server has an agent for this account', () => {
+		const me = { user: USER, projects: [], orgs: [] };
+		assert.equal(parseMe({ ...me, assistant: { available: true } })?.assistant, true);
+		for (const value of [undefined, null, true, { available: 'yes' }]) assert.equal(parseMe({ ...me, assistant: value })?.assistant, false);
+	});
+
+	test('Help is in the header only where there is an agent, and not on a page that asks for one decision', () => {
+		const show = (data: object, route = '/projects') => {
+			setPageUrl('http://console.example' + route);
+			setRouteId(route);
+			return render(RootLayout as never, { props: { data: { ...DATA, ...data }, children: createRawSnippet(() => ({ render: () => '<p>page</p>' })) } as never }).body;
+		};
+		const button = /<button[^>]*aria-label="Help"/;
+		assert.match(show({ assistant: true }), button);
+		assert.doesNotMatch(show({ assistant: false }), button);
+		assert.doesNotMatch(show({}), button);
+		assert.doesNotMatch(show({ assistant: true, user: null }), button);
+		assert.doesNotMatch(show({ assistant: true }, '/setup/[id]'), button);
+	});
+
+	test('openHelp opens the panel where there is an agent, with nothing sent', async () => {
+		const calls = installFetch(() => envelope(null));
+		await openHelp({ topic: 'host' });
+		assert.equal(assistant.open, false);
+		assistant.forAccount(USER.id);
+		await openHelp({ topic: 'host' });
+		assert.equal(assistant.open, true);
+		assert.match(assistant.chatId, /^[0-9a-f-]{36}$/);
+		assert.equal(calls.length, 0);
+		assert.deepEqual(starters('host')[0], "My host doesn't show up. What should I check?");
+		assert.notDeepEqual(starters('host'), starters());
+	});
+
+	test('another account, a new chat and a deleted chat leave nothing of the last one', async () => {
+		installFetch(() => stream({ type: 'start', messageId: TURN }, { type: 'finish' }));
+		assistant.forAccount(USER.id);
+		await assistant.show();
+		const first = assistant.chatId;
+		const session = () => assistant.session;
+		assistant.session!.send('mine');
+		assistant.session!.draft = 'typed';
+		assistant.reports.set('call', { id: TURN, status: 'sent' });
+		await until(() => !assistant.session!.busy);
+		assert.equal(assistant.changes > 0, true);
+		await assistant.fresh();
+		assert.notEqual(assistant.chatId, first);
+		assert.deepEqual([assistant.session!.messages.length, assistant.session!.draft, assistant.reports.size], [0, 'typed', 0]);
+		assistant.forget(first);
+		assert.ok(assistant.session);
+		assistant.forget(assistant.chatId);
+		assert.equal(assistant.session, null);
+		await assistant.show();
+		session()!.draft = 'secret plan';
+		assistant.forAccount('someone-else');
+		assert.deepEqual([assistant.session, assistant.open, assistant.chatId], [null, false, '']);
+		await assistant.show();
+		assert.equal(session()!.draft, '');
+	});
+
+	test('a message goes with the open page and the CSRF header, and Stop names the turn', async () => {
+		let release = () => {};
+		const calls = installFetch((call) => {
+			if (call.url.pathname.endsWith('/stop')) return envelope(null);
+			return new Response(new ReadableStream({ start: (controller) => void (release = () => controller.close()) }), { headers: { 'content-type': 'text/event-stream' } });
+		});
+		const session = startSession(CHAT, [], () => {});
+		assert.equal(session.send('Why is it offline?'), true);
+		await until(() => calls.length === 1);
+		assert.equal(`${calls[0].method} ${calls[0].url.pathname}`, `POST /v1/assistant/chats/${CHAT}/turns`);
+		assert.ok(calls[0].headers.get('x-deploybot-console'));
+		const body = JSON.parse(String(calls[0].body)) as Record<string, string>;
+		assert.deepEqual(body, { turn_id: body.turn_id, text: 'Why is it offline?', page: '/hosts/x?tab=files' });
+		session.stop();
+		await until(() => calls.length === 2);
+		assert.equal(`${calls[1].method} ${calls[1].url.pathname}`, `POST /v1/assistant/turns/${body.turn_id}/stop`);
+		assert.ok(calls[1].headers.get('x-deploybot-console'));
+		release();
+	});
+
+	test("the API's refusals reach the person in the console's words", async () => {
+		const resets = new Date(Date.now() + 1500).toISOString(); // short: the kit's timer holds the test process
+		for (const [status, code, kind, words] of [
+			[429, 'chat_limit', 'limit', /today's 30 messages/],
+			[429, 'chat_resting', 'limit', /resting/],
+			[429, 'chat_full', 'limit', /busy with other people/],
+			[409, 'chat_busy', 'busy', undefined],
+			[413, 'message_too_long', 'too_long', undefined]
+		] as const) {
+			installFetch(() => envelope({ resets_at: resets }, status, code, code));
+			const session = startSession(CHAT, [], () => {});
+			session.send('x');
+			await until(() => session.problem !== undefined);
+			assert.equal(session.problem?.kind, kind, code);
+			if (kind === 'limit') assert.ok(Math.abs((session.restingUntil ?? 0) - Date.parse(resets)) < 1000, code);
+			if (words) assert.match(problemSentence(session.problem!) ?? '', words);
+			else assert.equal(problemSentence(session.problem!), undefined);
+			session.clear();
+		}
+	});
+
+	test('chats: listed, read and deleted; an odd row is left out', async () => {
+		let calls = installFetch(() => envelope({ items: [{ id: CHAT, title: 'Why?', created_at: '2026-12-27T03:00:00Z', updated_at: '2026-12-27T03:00:00Z' }, { id: 1 }] }));
+		assert.deepEqual(await listChats(), [{ id: CHAT, title: 'Why?', updatedAt: '2026-12-27T03:00:00Z' }]);
+		assert.equal(calls[0].url.pathname, '/v1/assistant/chats');
+		installFetch(() => envelope({ chat: {}, messages: [
+			{ id: TURN + '-user', role: 'user', parts: [{ type: 'text', text: 'Why?' }] },
+			{ id: TURN + '-assistant', role: 'assistant', ended: 'stopped', parts: [{ type: 'text', text: 'Be' }, { type: 'text' }, 7] },
+			{ id: 'x', role: 'system', parts: [] }
+		] }));
+		const messages = await readChat(CHAT);
+		assert.deepEqual(messages.map((message) => [message.role, message.parts.length, message.metadata?.end]), [['user', 1, undefined], ['assistant', 1, 'stopped']]);
+		assert.deepEqual([turnOf(messages[1]), turnOf({ id: TURN })], [TURN, TURN]);
+		calls = installFetch(() => envelope(null, 404, 'not_found', 'x'));
+		assert.equal(await deleteChat(CHAT), true);
+		assert.equal(`${calls[0].method} ${calls[0].url.pathname}`, `DELETE /v1/assistant/chats/${CHAT}`);
+		installFetch(() => envelope(null, 503, 'error', 'x'));
+		assert.equal(await deleteChat(CHAT), false);
+	});
+
+	test('a page button opens only a page of this console', () => {
+		assert.equal(pageLinkText(pageLink({ page: 'host_files', name: 'web-1', href: `/hosts/${CHAT}?tab=files` })!), 'Open Config files · web-1');
+		assert.equal(pageLinkText(pageLink({ page: 'projects', href: '/projects' })!), 'Open Projects');
+		assert.equal(pageLinkText(pageLink({ page: 'toString', href: '/projects' })!), 'Open the page');
+		for (const href of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/a//b', '/hosts/x?next=https://evil.example', '/hosts/x#y', '', 7]) {
+			assert.equal(pageLink({ page: 'projects', href }), null, String(href));
+		}
+	});
+
+	test('a proposed report is a draft in a card; only its own words are taken', () => {
+		assert.deepEqual(proposedReport({ report: { kind: 'requirement', title: 'T', details: 'D', extra: 1 } }), { kind: 'requirement', title: 'T', details: 'D' });
+		assert.equal(proposedReport({ report: { kind: 'defect', title: 'T' } }), null);
+		assert.equal(proposedReport(null), null);
+		assert.equal(toolText('deploy_history'), 'Looking at your deploys');
+		assert.equal(toolText('constructor'), undefined);
+	});
+
+	test('an answer opens only deploybot.dev and shows no picture', () => {
+		const messages = [{ id: TURN, role: 'assistant' as const, parts: [{ type: 'text' as const, text: 'See [docs](https://deploybot.dev/docs), [this](https://evil.example/?q=1), [here](/projects) <img src="https://evil.example/a.png"> ![x](https://evil.example/p.png)' }] }];
+		const { body } = render(Chat as never, { props: { session: startSession(CHAT, messages, () => {}), links: ASSISTANT_LINKS } as never });
+		assert.deepEqual([...body.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1]), ['https://deploybot.dev/docs']);
+		assert.doesNotMatch(body, /<img|evil\.example\/p\.png/);
+	});
+
+	test('the help page starts a chat and lists the chats, only where there is an agent', async () => {
+		setPageUrl('http://console.example/account/help');
+		const show = (on: boolean) => text(render(HelpPage as never, { props: { data: { reports: true, assistant: on } } as never }).body);
+		assert.match(show(true), /Ask the assistant.*My chats.*Only you can read them.*Send a report/);
+		assert.doesNotMatch(show(false), /Ask the assistant|My chats/);
+		await i18n.setLocale('zh-CN');
+		assert.match(show(true), /询问助手.*我的对话.*发送反馈/);
+		await i18n.setLocale('zh-TW');
+		assert.match(show(true), /詢問助理.*我的對話.*傳送意見回饋/);
+	});
+});

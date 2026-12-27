@@ -11,11 +11,13 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
 	import LogIn from '@lucide/svelte/icons/log-in';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import ServerCog from '@lucide/svelte/icons/server-cog';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import { AccountMenu, type AccountLink } from '@more-than-code/product-kit-web/account-menu';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { AppFooter } from '@more-than-code/product-kit-web/app-footer';
 	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
 	import { Toaster } from '@more-than-code/product-kit-web/sonner';
@@ -25,7 +27,8 @@
 	import { browserPrefs } from '$lib/desktop-notify';
 	import PasskeyGate from '$lib/components/PasskeyGate.svelte';
 	import NotificationsBell from '$lib/components/NotificationsBell.svelte';
-	import { HELP_PAGE } from '$lib/help';
+	import { assistant } from '$lib/assistant.svelte';
+	import { HELP_PAGE, openHelp } from '$lib/help';
 	import { i18n, t } from '$lib/i18n';
 	import { isBareRoute } from '$lib/bare-route';
 	import { adoptLegacyTheme, THEME_KEY } from '$lib/legacy-theme';
@@ -63,6 +66,8 @@
 	// The emails to this person come in the console's language (docs/spec-email-language.md).
 	const keepLanguage = languageKeeper((language) => apiCall(fetch, '/v1/me/language', { method: 'PUT', body: { language } }));
 	$effect(() => keepLanguage(data.user != null, data.language ?? null, i18n.locale));
+
+	$effect.pre(() => assistant.forAccount(data.assistant ? (data.user?.id ?? null) : null));
 
 	/** Sign out from the account menu: the same client action as the `/signout` form, then sign-in. */
 	async function signOut() {
@@ -116,7 +121,15 @@
 	{/snippet}
 	{#snippet actions()}
 		<!-- Signed out there is no bell or account menu, so the theme switch takes the right edge itself. -->
-		{#if data.user}<NotificationsBell />{:else}<ThemeSwitch {theme} />{/if}
+		{#if data.user}
+			{#if data.assistant}
+				<Button variant="ghost" size="sm" class="max-lg:size-8 max-lg:px-0 max-sm:size-11" aria-label={t('assist_help')} aria-expanded={assistant.open} onclick={() => (assistant.open ? (assistant.open = false) : void openHelp())}>
+					<MessageCircle aria-hidden="true" /><span class="max-lg:hidden">{t('assist_help')}</span>
+				</Button>
+			{/if}
+			<NotificationsBell />
+		{:else}<ThemeSwitch {theme} />
+		{/if}
 	{/snippet}
 	{#snippet account()}
 		{#if data.user}
@@ -138,5 +151,9 @@
 	<DesktopNotifySwitch {where} />
 {/snippet}
 {#if data.user}<PasskeyGate />{/if}
+{#if menus && assistant.session && assistant.Panel}
+	{@const Panel = assistant.Panel}
+	<Panel />
+{/if}
 <!-- Success confirmations and problem alerts (spec-console-live-updates §0). Form errors stay inline next to what failed. -->
 <Toaster position="bottom-center" />
