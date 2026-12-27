@@ -25,6 +25,7 @@ export default {
 	shell_projects_in: 'Projects in {org}',
 	shell_no_projects: 'No projects here yet.',
 	shell_organizations: 'Organizations',
+	shell_all_orgs: 'All organizations',
 	shell_org_settings: 'Organization settings',
 	shell_org_trigger: 'Organization: {name}',
 	shell_org_prefix: 'Organization:',
