@@ -6,14 +6,21 @@ import { findClientAction } from './client-actions';
 
 export { applyAction, deserialize };
 
+type ClientSend = NonNullable<ReturnType<typeof findClientAction>>;
+
 /**
  * `use:enhance` for the console (spec-console-embedded §4.4). A form whose action has a client action
  * (`$lib/client-actions`) runs it in the browser, which calls `/v1` itself; any other form posts to its server action
  * through SvelteKit's own `enhance`, as before. The submit callback, `update()` and `applyAction` behave like
  * SvelteKit's, so a component keeps its `use:enhance={…}` code and its `form` prop when its page is ported.
+ *
+ * One press, one request: while a button's request runs, and until its callback is done, another press of that button
+ * sends nothing (a double click made two projects). Another button of the form, and a submit from code without a
+ * button, still send. A button whose requests may overlap says so with `data-overlap`.
  */
 export function enhance(formElement: HTMLFormElement, submit: SubmitFunction = () => undefined) {
 	const kit = kitEnhance(formElement, submit);
+	const running = new Set<HTMLElement>();
 
 	async function update(action: URL, result: ActionResult, reset = true, shouldInvalidateAll = true): Promise<void> {
 		if (result.type === 'success') {
@@ -35,6 +42,17 @@ export function enhance(formElement: HTMLFormElement, submit: SubmitFunction = (
 		if (!run) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
+		if (!submitter || submitter.hasAttribute('data-overlap')) return send(action, run, submitter);
+		if (running.has(submitter)) return;
+		running.add(submitter);
+		try {
+			await send(action, run, submitter);
+		} finally {
+			running.delete(submitter);
+		}
+	}
+
+	async function send(action: URL, run: ClientSend, submitter: HTMLButtonElement | HTMLInputElement | null): Promise<void> {
 		const formData = new FormData(formElement, submitter);
 		const controller = new AbortController();
 		let cancelled = false;
