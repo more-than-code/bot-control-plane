@@ -467,6 +467,19 @@ COMMIT;
 
 If the second UPDATE does not say one row, end with `ROLLBACK` instead. The database refuses a second owner and an owner whose account is disabled. Keep the account id out of repositories, pull requests, logs and chats. `0059_users_owner.down.sql` (hand-run) forgets who the owner is.
 
+### What users did
+
+api-v1 v1.113 (spec `../docs/spec-user-activity.md`; migration 0069). For the same owner, and refused to agent sessions; anyone else gets the 404 of an unknown address.
+
+- `GET /v1/users`: each user also has `progress`: which of six steps they reached (email confirmed, AI agent connected, project made, host connected, service added, deploy worked), their hosts, the deploys that worked, when they were last active, and the `problem` they seem stuck on.
+- `GET /v1/users/{id}/activity`: one user's steps with dates, counts, the names of their projects and organizations, and the kinds of action of the last 30 days. Each read is audited as `users.activity_read` first; if that row cannot be written, nothing is answered.
+
+It reads records Deploybot keeps for its own work and records nothing new about users. It never answers secret values or their names, files, logs, or the names of images, services, hosts or domains. An AI agent's name is what the agent called itself, so treat it as a stranger's text.
+
+**If you run your own server for other people, say in your privacy notice that you can see this.** deploybot.dev's own policy covers only the hosted service.
+
+`0069_user_activity.sql` adds two indexes, on `app.audit_log` and `app.image_deploys`. Writes to a table wait while its index is built, so migrate at a quiet time. `0069_user_activity.down.sql` drops them; an older API works with them in place.
+
 ### The Server settings page
 
 api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For the same owner, behind a passkey check used once per read; anyone else gets the 404 of an unknown address, agent sessions `forbidden`. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.

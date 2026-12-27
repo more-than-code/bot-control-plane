@@ -20,6 +20,8 @@ type ListedUser struct {
 	Owner      bool
 	Verified   bool
 	Blocked    bool
+	// Progress is how far the account got (api-v1 v1.113).
+	Progress UserProgress
 }
 
 // UserListStore is implemented by both stores. The owner is set only by hand
@@ -29,6 +31,10 @@ type UserListStore interface {
 	// for an account that does not exist.
 	IsServerOwner(ctx context.Context, userID uuid.UUID) (bool, error)
 	// ListUsers is the newest accounts, at most limit, and how many there are
-	// in all. now decides which sessions are still valid.
-	ListUsers(ctx context.Context, now time.Time, limit int) ([]ListedUser, int, error)
+	// in all. now decides which sessions are still valid. Failed deploys and
+	// refused actions in Progress are those since problemsSince.
+	ListUsers(ctx context.Context, now, problemsSince time.Time, limit int) ([]ListedUser, int, error)
+	// UserActivity is one account, with its actions since daysSince, or
+	// ErrNotFound.
+	UserActivity(ctx context.Context, userID uuid.UUID, now, problemsSince, daysSince time.Time) (UserActivity, error)
 }
