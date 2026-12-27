@@ -192,6 +192,9 @@ func (s *Server) handleFileRequestFill(w http.ResponseWriter, r *http.Request) {
 	if !s.requestOpen(w, req.RequestMeta) || !s.fileStillAbsent(w, r, req) {
 		return
 	}
+	if !s.projectChangeAllowed(w, r, own.p, audit.ActionFilePut, req.ProjectID) {
+		return
+	}
 	var body struct {
 		Content string `json:"content"`
 		Secret  *bool  `json:"secret"`

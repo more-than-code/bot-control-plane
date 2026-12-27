@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, rowSentence, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
+import { foldsRows, groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, rowSentence, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
@@ -138,7 +138,7 @@ describe('setup request page', () => {
 		const parsed = data(parseSetupRequest(page()));
 		assert.deepEqual(
 			parsed.steps.map((step) => stepSentence(step, parsed)),
-			['Create project Tutored Ops in Acme', 'Give it Deploy access to bot-ops-vm', 'Assign ops.example.com to it', 'Allow it on bot-ops-vm']
+			['Create project “Tutored Ops” in organization “Acme”', 'Let project “Tutored Ops” deploy to host “bot-ops-vm”', 'Assign the name ops.example.com to project “Tutored Ops”', 'Change the policy of host “bot-ops-vm”']
 		);
 		assert.equal(parsed.steps.every(tickedAtLoad), true);
 		assert.match(wideWarning('ghcr.io/acme/*'), /wildcard/);
@@ -163,16 +163,20 @@ describe('setup request page', () => {
 		const reason = '<a href="https://evil.test">click</a>';
 		const calls = installFetch((call) => {
 			assert.equal(call.method, 'GET');
+			// Besides the request, the page reads the host's policy for "After that".
+			if (call.url.pathname === `/v1/orgs/${ORG}/hosts/${HOST}/policy`) return envelope(null, 500, 'error', 'down');
 			assert.equal(call.url.pathname, `/v1/setup-requests/${ID}/page`);
 			return envelope(page({ reason }));
 		});
 		const loaded = data(await load(setupEvent().event as never));
 		assert.equal(loaded.view, 'form');
-		assert.equal(calls.length, 1);
+		assert.equal(calls.length, 2);
 		const html = htmlOf(loaded);
-		assert.match(html, /Set up Tutored Ops on bot-ops-vm/);
-		assert.match(html, /Create project Tutored Ops in Acme/);
-		assert.match(html, /Assign ops\.example\.com to it/);
+		assert.match(html, /4 changes for project “Tutored Ops” on host “bot-ops-vm”/);
+		assert.match(html, /Create project “Tutored Ops” in organization “Acme”/);
+		assert.match(html, /Assign the name ops\.example\.com to project “Tutored Ops”/);
+		assert.match(html, /Approve 4 changes</);
+		assert.doesNotMatch(html, /Set up /);
 		assert.match(html, /Other names on the domain stay as they are \(1\)\./);
 		assert.match(html, /has a wildcard/);
 		assert.equal(html.includes('<a href="https://evil.test"'), false);
@@ -256,23 +260,25 @@ describe('setup request page', () => {
 		const several = severalPage(12);
 		const parsed = data(parseSetupRequest(several));
 		assert.equal(parsed.steps.length, 37);
-		assert.equal(setupTitle(parsed), 'Set up 12 projects on bot-ops-vm');
+		assert.equal(setupTitle(parsed.steps, parsed), '37 changes for 12 projects on host “bot-ops-vm”');
 		assert.deepEqual(
 			stepGroups(parsed.steps).map((group) => groupSentence(group, parsed)),
-			['Create projects in Acme (12)', 'Give Deploy access to bot-ops-vm (12)', 'Assign names on demo.example.com (12)', 'Allow all of this on bot-ops-vm, in one change']
+			['Create 12 projects in organization “Acme”', 'Let 12 projects deploy to host “bot-ops-vm”', 'Assign 12 names on demo.example.com', 'Change the policy of host “bot-ops-vm”']
 		);
 		installFetch(() => envelope(several));
 		const loaded = data(await load(setupEvent().event as never));
 		const html = htmlOf(loaded);
-		// Every project, name and policy line is in the page, and nothing is folded away.
+		// Every project, name and policy line is in the page: 12 of a kind are one line that opens to them.
 		for (let n = 1; n <= 12; n++) {
 			const slug = `demo-s${n}`;
-			assert.ok(html.includes(`Demo S${n} (${slug})`), slug);
-			assert.ok(html.includes(`s${n}.demo.example.com for Demo S${n} (${slug})`), slug);
+			assert.ok(html.includes(`Project “Demo S${n}” (${slug})`), slug);
+			assert.ok(html.includes(`s${n}.demo.example.com for project “Demo S${n}” (${slug})`), slug);
 			assert.ok(html.includes(`project ${slug}<`), slug);
 		}
-		assert.equal(html.includes('<details'), false);
-		assert.match(html, /has a wildcard/);
+		assert.equal(html.match(/Show all 12\s*</g)?.length, 3);
+		assert.match(html, /Show the 13 lines/);
+		// The warning about a pattern is outside every fold.
+		assert.match(html.replace(/<details[\s\S]*?<\/details>/g, ''), /has a wildcard/);
 		assert.match(html, /edge = true/);
 		assert.match(html, /Everyone in these 12 projects, on bot-ops-vm\./);
 		const approve = approveForm(html);
@@ -283,6 +289,23 @@ describe('setup request page', () => {
 		const form = new FormData();
 		for (const v of ['host_policy', 'host_access:demo-s2', 'create_project:demo-s2', 'host_access:../x', 'drop:demo-s2']) form.append('step', v);
 		assert.deepEqual(tickedSteps(form), ['create_project:demo-s2', 'host_access:demo-s2', 'host_policy']);
+	});
+
+	test('rows fold only when there are many and all are alike', () => {
+		const access = (change: (rows: Array<Record<string, any>>) => void, n = 12) => {
+			const several = severalPage(n);
+			change((several.steps as Array<Record<string, any>>).filter((step) => step.step !== 'create_project'));
+			const parsed = parseSetupRequest(several);
+			assert.ok(parsed);
+			return stepGroups(parsed.steps).slice(1, 3).map((group) => foldsRows(group.steps));
+		};
+		assert.deepEqual(access(() => {}), [true, true]);
+		assert.deepEqual(access(() => {}, 3), [false, false]);
+		assert.deepEqual(access((rows) => (rows[4].detail.level = 'metrics')), [false, true]);
+		assert.deepEqual(access((rows) => (rows[4].now = { can_run: false, reason: 'gone', current_level: null })), [false, true]);
+		assert.deepEqual(access((rows) => (rows[4].now.current_level = 'metrics')), [false, true]);
+		assert.deepEqual(access((rows) => (rows[14].now.domain = 'other.example.com')), [true, false]);
+		assert.deepEqual(access((rows) => (rows[14].now.rows = [{ project_name: 'Site', pattern: 's3' }])), [true, false]);
 	});
 
 	test('leaving a project out takes its steps and its policy line with it', () => {
@@ -318,7 +341,7 @@ describe('setup request page', () => {
 		(several.steps as Array<Record<string, unknown>>)[1].state = 'failed';
 		const parsed = parseSetupRequest(several);
 		assert.ok(parsed);
-		assert.equal(rowSentence(parsed.steps[2], parsed), 'Demo S1 (demo-s2)');
+		assert.equal(rowSentence(parsed.steps[2], parsed), 'Project “Demo S1” (demo-s2)');
 		assert.deepEqual(projectsToBe(parsed, {}).map((project) => project.key), ['demo-s1']);
 		assert.equal(waitsForProject(parsed.steps[2], parsed, {}), false);
 		assert.equal(waitsForProject(parsed.steps[3], parsed, {}), true);

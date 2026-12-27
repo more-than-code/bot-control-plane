@@ -135,6 +135,36 @@ func decideEnrollRequest(ctx context.Context, tx pgx.Tx, code string, at time.Ti
 	return r, nil
 }
 
+// checkEnrollGrant is ErrNotFound for a grant whose project is not a live
+// project of the org.
+func checkEnrollGrant(ctx context.Context, tx pgx.Tx, in store.EnrollApproval) error {
+	if in.Grant == nil {
+		return nil
+	}
+	var live bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::uuid AND deleted_at IS NULL)
+`, in.Grant.ProjectID.String(), in.OrgID.String()).Scan(&live); err != nil {
+		return mapErr(err)
+	}
+	if !live {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+// writeEnrollApproval stores the approval on a request the caller locked and
+// checked to be pending.
+func writeEnrollApproval(ctx context.Context, tx pgx.Tx, id uuid.UUID, in store.EnrollApproval, at time.Time) error {
+	project, level := grantColumns(in.Grant)
+	return mapErr(exec(ctx, tx, `
+UPDATE app.enroll_requests
+SET status = 'approved', decided_by = $2::uuid, decided_at = $3, org_id = $4::uuid, name = $5,
+    grant_project_id = $6::uuid, grant_level = $7
+WHERE id = $1::uuid
+`, id.String(), in.By.String(), at, in.OrgID.String(), in.Name, project, level))
+}
+
 func (d *DB) ApproveEnrollRequest(ctx context.Context, code string, in store.EnrollApproval, at time.Time) (store.EnrollRequest, error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
@@ -145,28 +175,11 @@ func (d *DB) ApproveEnrollRequest(ctx context.Context, code string, in store.Enr
 	if err != nil {
 		return store.EnrollRequest{}, err
 	}
-	var grantProject, grantLevel *string
-	if in.Grant != nil {
-		var live bool
-		if err := tx.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::uuid AND deleted_at IS NULL)
-`, in.Grant.ProjectID.String(), in.OrgID.String()).Scan(&live); err != nil {
-			return store.EnrollRequest{}, mapErr(err)
-		}
-		if !live {
-			return store.EnrollRequest{}, store.ErrNotFound
-		}
-		pid := in.Grant.ProjectID.String()
-		level := in.Grant.Level
-		grantProject, grantLevel = &pid, &level
+	if err := checkEnrollGrant(ctx, tx, in); err != nil {
+		return store.EnrollRequest{}, err
 	}
-	if err := exec(ctx, tx, `
-UPDATE app.enroll_requests
-SET status = 'approved', decided_by = $2::uuid, decided_at = $3, org_id = $4::uuid, name = $5,
-    grant_project_id = $6::uuid, grant_level = $7
-WHERE id = $1::uuid
-`, r.ID.String(), in.By.String(), at, in.OrgID.String(), in.Name, grantProject, grantLevel); err != nil {
-		return store.EnrollRequest{}, mapErr(err)
+	if err := writeEnrollApproval(ctx, tx, r.ID, in, at); err != nil {
+		return store.EnrollRequest{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return store.EnrollRequest{}, mapErr(err)

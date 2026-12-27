@@ -18,6 +18,7 @@ import {
 	verify,
 	withNext
 } from '../src/lib/account.ts';
+import { i18n } from '../src/lib/i18n.ts';
 import ForgotPage from '../src/routes/forgot/+page.svelte';
 import { load as forgotLoad } from '../src/routes/forgot/+page.ts';
 import ResetPage from '../src/routes/reset/+page.svelte';
@@ -42,6 +43,18 @@ describe('email account pages', { concurrency: false }, () => {
 		globalThis.fetch = savedFetch;
 	});
 
+	test('a mail is asked for in the language of the page', async () => {
+		const calls = installFetch(() => envelope({}));
+		await i18n.setLocale('zh-TW');
+		try {
+			await register({ name: 'Ann', email: 'ann@example.com' });
+			await forgotPassword('ann@example.com');
+		} finally {
+			await i18n.setLocale('en');
+		}
+		assert.deepEqual(calls.map((call) => JSON.parse(call.body ?? '').language), ['zh-TW', 'zh-TW']);
+	});
+
 	test('each call posts JSON to its browser route with the CSRF header', async () => {
 		const calls = installFetch(() => envelope({ email: 'ann@example.com', next: '/hosts/h1', authorize_url: 'https://accounts.google.com/x' }));
 		await register({ name: 'Ann', email: 'ann@example.com' });
@@ -56,9 +69,9 @@ describe('email account pages', { concurrency: false }, () => {
 		assert.deepEqual(
 			calls.map((call) => [call.url.pathname + call.url.search, JSON.parse(call.body ?? '')]),
 			[
-				['/auth/register', { name: 'Ann', email: 'ann@example.com' }],
-				['/auth/verify/resend', { email: 'ann@example.com' }],
-				['/auth/forgot', { email: 'ann@example.com' }],
+				['/auth/register', { name: 'Ann', email: 'ann@example.com', language: 'en' }],
+				['/auth/verify/resend', { email: 'ann@example.com', language: 'en' }],
+				['/auth/forgot', { email: 'ann@example.com', language: 'en' }],
 				['/auth/verify/inspect', { token: LINK }],
 				['/auth/reset/inspect', { token: LINK }],
 				['/auth/reset', { token: LINK, password: PASSWORD }],
@@ -147,8 +160,8 @@ describe('email account pages', { concurrency: false }, () => {
 		assert.match(signup, /type="email"/);
 		assert.doesNotMatch(signup, /type="password"|Continue with/);
 		const providers = html(SignupPage, { next: '/projects', methods: { github: true, google: true, email: true }, refusal: 'identity_unverified' });
-		assert.match(providers, /Continue with GitHub/);
-		assert.match(providers, /Continue with Google/);
+		// The kit's one order in every product: Google, GitHub, then email.
+		assert.match(providers, /Continue with Google[\s\S]*Continue with GitHub[\s\S]*type="email"/);
 		assert.match(providers, /has not confirmed your email address/);
 		const forgot = html(ForgotPage, { next: '/projects' });
 		assert.match(forgot, /type="email"/);

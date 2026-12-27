@@ -6,6 +6,7 @@ import type {
 	CatalogGrant,
 	CatalogGrantAction,
 	CatalogPreview,
+	Changer,
 	CreatedInvite,
 	DeviceView,
 	EnrollRequestView,
@@ -18,6 +19,7 @@ import type {
 	HealthCheck,
 	HealthHistoryPoint,
 	Host,
+	HostSpecs,
 	HostPrograms,
 	HostStatus,
 	ImageDeploy,
@@ -81,7 +83,7 @@ import {
 import { DIGEST_PATTERN, TAG_PATTERN } from './image-tags';
 import { stripAnsi } from './ansi';
 import { isOrgRole, isRole } from './roles';
-import { acceptedInviteUrl, acceptedServerUrl, consentRedirect, isOauthRequestId, isUuid } from './validate';
+import { acceptedInviteUrl, acceptedMcpUrl, acceptedServerUrl, consentRedirect, isOauthRequestId, isUuid } from './validate';
 
 const CONTROL = /[\u0000-\u001F\u007F]/;
 const CONTROL_ALL = new RegExp(CONTROL.source, 'g');
@@ -120,7 +122,7 @@ function optionalPath(value: unknown): string | null | undefined {
 }
 
 /** Keep the text. A tab becomes a space and every other control character U+FFFD. Over the cap, end with an ellipsis inside the cap. */
-function displayText(value: string, max: number): string {
+export function displayText(value: string, max: number): string {
 	const cleaned = value.replaceAll('\t', ' ').replace(CONTROL_ALL, '\uFFFD');
 	if (cleaned.length <= max) return cleaned;
 	if (max <= 1) return '\u2026'.slice(0, max);
@@ -153,6 +155,13 @@ export function parseUser(value: unknown): User | null {
 	return { id, email, name, avatar_url: avatar };
 }
 
+/** The open unlock of a protected project (api-v1 v1.103). Its name is the app's own word: shown, never trusted. */
+function parseUnlock(value: unknown): Project['unlock'] {
+	const until = isRecord(value) ? timestamp(value.until) : null;
+	if (!isRecord(value) || !until) return null;
+	return { until, client_name: typeof value.client_name === 'string' ? displayText(value.client_name, 200) : '' };
+}
+
 export function parseProject(value: unknown): Project | null {
 	if (!isRecord(value)) return null;
 	const id = text(value.id, 36);
@@ -169,7 +178,7 @@ export function parseProject(value: unknown): Project | null {
 	const via = value.via === 'org' ? 'org' : 'member';
 	// api-v1 v1.37 item 4: header text only, so a missing or odd name is no name, not a lost project.
 	const org_name = text(value.org_name, 80) || null;
-	return { id, name, slug, role: value.role, created_at, org_id, via, org_name };
+	return { id, name, slug, role: value.role, created_at, org_id, via, org_name, protected: value.protected === true, unlock: parseUnlock(value.unlock) };
 }
 
 /** The agent slug grammar (api-v1 v1.24 item 1). */
@@ -211,7 +220,7 @@ export function parseProblemEmails(value: unknown): ProblemEmails | null {
  * The session. A project or org that does not parse (an unknown role, a bad id) is left out: one bad
  * item must not sign the user out of everything. A missing `orgs` (an API before v1.24) is no orgs.
  */
-export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null; problemEmails: ProblemEmails | null; owner: boolean } | null {
+export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null; mcpUrl: string | null; problemEmails: ProblemEmails | null; language: string | null; owner: boolean } | null {
 	if (!isRecord(payload)) return null;
 	const user = parseUser(payload.user);
 	if (!user || !Array.isArray(payload.projects)) return null;
@@ -221,7 +230,9 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	const orgs = rawOrgs.map(parseOrg).filter((org): org is Org => org != null);
 	// api-v1 v1.71: the enrol server URL. Missing (an older API) or not safe in a shell command is null.
 	const agentServerUrl = typeof payload.agent_server_url === 'string' ? acceptedServerUrl(payload.agent_server_url) : null;
-	return { user, projects, orgs, agentServerUrl, problemEmails: parseProblemEmails(payload.problem_emails), owner: payload.owner === true };
+	// api-v1 v1.108: the MCP address. Missing, empty or not safe in a shell command is null.
+	const mcpUrl = typeof payload.mcp_url === 'string' ? acceptedMcpUrl(payload.mcp_url) : null;
+	return { user, projects, orgs, agentServerUrl, mcpUrl, problemEmails: parseProblemEmails(payload.problem_emails), language: text(payload.language, 10) || null, owner: payload.owner === true };
 }
 
 /** One account on the Users page (api-v1 v1.98). */
@@ -259,10 +270,52 @@ export function parseMember(value: unknown): Member | null {
 	const name = text(value.name, 200);
 	const created_at = timestamp(value.created_at);
 	if (!user_id || !isUuid(user_id) || !email || name === null || !created_at || !isRole(value.role)) return null;
-	return { user_id, email, name, role: value.role, created_at };
+	const seen = typeof value.has_passkey === 'boolean' ? { has_passkey: value.has_passkey, can_change: value.can_change === true } : {};
+	return { user_id, email, name, role: value.role, created_at, ...seen };
+}
+
+/**
+ * Who can change a project, from the first page of `GET /v1/projects/{id}/members` for its owners (api-v1 v1.103): the
+ * members who can, then the organization's owners and admins who are not members. Null when the API sent no such list.
+ */
+export function parseChangers(payload: unknown): Changer[] | null {
+	const list = parseListPayload(payload);
+	if (!list || !isRecord(payload) || !Array.isArray(payload.org_admins)) return null;
+	const out: Changer[] = [];
+	for (const raw of list.raw) {
+		const member = parseMember(raw);
+		if (member?.can_change) out.push({ user_id: member.user_id, email: member.email, name: member.name, role: member.role, org: false, has_passkey: member.has_passkey === true });
+	}
+	for (const raw of payload.org_admins) {
+		if (!isRecord(raw) || !isOrgRole(raw.org_role)) continue;
+		const user_id = text(raw.user_id, 36);
+		const email = text(raw.email, 254);
+		const name = text(raw.name, 200);
+		if (!user_id || !isUuid(user_id) || !email || name === null) continue;
+		const known = out.find((row) => row.user_id === user_id);
+		// A viewer member who runs the organization can change the project through it.
+		if (!known) out.push({ user_id, email, name, role: raw.org_role, org: true, has_passkey: raw.has_passkey === true });
+	}
+	return out;
 }
 
 const HOST_STATUS = new Set<HostStatus>(['online', 'offline', 'asleep', 'revoked']);
+
+/** api-v1 v1.110. An odd field is null and never fails the host. */
+function parseHostSpecs(value: unknown): HostSpecs | null {
+	if (!isRecord(value)) return null;
+	const line = (field: unknown) => text(field, 256) || null;
+	const count = (field: unknown) => (typeof field === 'number' && Number.isSafeInteger(field) && field > 0 ? field : null);
+	return {
+		machine: line(value.machine),
+		cpu_model: line(value.cpu_model),
+		cpus: count(value.cpus),
+		cpu_mhz: count(value.cpu_mhz),
+		memory_bytes: count(value.memory_bytes),
+		os_name: line(value.os_name),
+		kernel: line(value.kernel)
+	};
+}
 
 export function parseHost(value: unknown): Host | null {
 	if (!isRecord(value)) return null;
@@ -314,7 +367,8 @@ export function parseHost(value: unknown): Host | null {
 		latest_agent_version,
 		update_available,
 		agent_upgrade_allowed,
-		agent_upgrade
+		agent_upgrade,
+		specs: parseHostSpecs(value.specs)
 	};
 }
 

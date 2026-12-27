@@ -11,10 +11,16 @@ import { i18n } from '../src/lib/i18n.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
 import SignInMethodsPage from '../src/routes/account/sign-in/+page.svelte';
 import { load } from '../src/routes/account/sign-in/+page.ts';
+import { load as loadSignIn } from '../src/routes/signin/+page.ts';
 import { envelope, installFetch, runPageLoad } from './harness.ts';
 
 const savedFetch = globalThis.fetch;
 const METHODS = { password: true, fresh: false, identities: [{ provider: 'google', label: 'ann@elsewhere.example' }] };
+const ANSWERS: Record<string, object> = {
+	'/auth/methods': { github: true, google: true, email: true },
+	'/v1/me/passkeys': { passkeys: [], events: [], checked_until: null, can_add: 'now', removal: null },
+	'/v1/me/sign-in-methods': METHODS
+};
 const runLoad = (path: string, signedIn = true) =>
 	Promise.resolve().then(() => runPageLoad(load as never, { url: `http://console.example${path}`, ...(signedIn ? {} : { user: null }) }));
 const html = (data: object) => render(SignInMethodsPage as never, { props: { data: { user: { email: 'ann@example.com' }, ...data } } as never }).body;
@@ -25,16 +31,27 @@ describe('sign-in methods', { concurrency: false }, () => {
 	});
 
 	test('the load reads the methods and what the server offers, and passes on why an add was refused', async () => {
-		installFetch((call) => envelope(call.url.pathname === '/auth/methods' ? { github: true, google: true, email: true } : METHODS));
+		installFetch((call) => envelope(ANSWERS[call.url.pathname]));
 		assert.deepEqual(await runLoad('/account/sign-in?error=identity_taken'), {
 			methods: METHODS,
 			offered: { github: true, google: true, email: true },
+			passkey: false,
 			refusal: 'identity_taken',
 			message: null
 		});
 		await assert.rejects(runLoad('/account/sign-in', false), (err) => isRedirect(err) && err.location === '/signin?next=%2Faccount%2Fsign-in');
 		installFetch(() => envelope(null, 503, 'unavailable', 'down'));
-		assert.deepEqual(await runLoad('/account/sign-in'), { methods: null, offered: null, refusal: undefined, message: 'down' });
+		assert.deepEqual(await runLoad('/account/sign-in'), { methods: null, offered: null, passkey: false, refusal: undefined, message: 'down' });
+	});
+
+	test('after "sign in first" the usual sign-in leads to Sign-in methods, unless the person was going somewhere', async () => {
+		installFetch((call) => envelope(ANSWERS[call.url.pathname]));
+		const next = async (query: string) =>
+			((await runPageLoad(loadSignIn as never, { url: `http://console.example/signin${query}`, user: null })) as { next: string }).next;
+		assert.equal(await next('?error=sign_in_first'), '/account/sign-in');
+		assert.equal(await next('?error=sign_in_first&next=%2Fhosts'), '/hosts');
+		assert.equal(await next('?error=identity_unverified'), '/projects');
+		assert.equal(await next(''), '/projects');
 	});
 
 	test('adding goes on to an https address only, and both writes carry the password only when there is one', async () => {
@@ -54,6 +71,13 @@ describe('sign-in methods', { concurrency: false }, () => {
 		await assert.rejects(addSignInMethod('github', ''));
 	});
 
+	test('with a passkey its answer goes with the call instead of a password', async () => {
+		const calls = installFetch(() => envelope({ url: 'https://github.com/login/oauth/authorize?x=1' }));
+		await addSignInMethod('github', '', { id: 'AQID' });
+		await removeSignInMethod('google', '', { id: 'AQID' });
+		assert.deepEqual(calls.map((call) => [call.method, call.body]), [['POST', '{"credential":{"id":"AQID"}}'], ['DELETE', '{"credential":{"id":"AQID"}}']]);
+	});
+
 	test('a wrong password is not an ended session; any other 401 is', async () => {
 		installFetch(() => envelope(null, 401, 'wrong_password', 'wrong password'));
 		await assert.rejects(removeSignInMethod('google', 'x'), (err) => err instanceof AccountRefusal && err.code === 'wrong_password' && !sessionEnded(err));
@@ -67,7 +91,8 @@ describe('sign-in methods', { concurrency: false }, () => {
 		assert.match(all, /Sign-in methods/);
 		assert.match(all, /href="\/forgot"/);
 		assert.match(all, /ann@elsewhere\.example/);
-		assert.match(all, /data-provider="github"/);
+		// The kit's one order in every product: Google before GitHub.
+		assert.deepEqual([...all.matchAll(/data-provider="(\w+)"/g)].map((row) => row[1]), ['google', 'github']);
 
 		// Google was turned off later: it still shows, to remove it. GitHub is not offered.
 		const off = html({ methods: METHODS, offered: { github: false, google: false, email: false }, refusal: 'wrong_account' });

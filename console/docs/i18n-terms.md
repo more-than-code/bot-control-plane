@@ -58,6 +58,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | problem | 问题 | 問題 |
 | alert | 告警 | 警示 |
 | memory | 内存 | 記憶體 |
+| specs (of a host) | 配置 | 規格 |
+| kernel | 内核 | 核心 |
 | disk | 磁盘 | 磁碟 |
 | mount | 挂载点 | 掛載點 |
 | notification | 通知 | 通知 |
@@ -91,6 +93,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | leave (a host, an organization) | 退出 | 離開 |
 | file | 文件 | 檔案 |
 | settings | 设置 | 設定 |
+| server | 服务器 | 伺服器 |
 | config file | 配置文件 | 設定檔 |
 | apply (a policy, a config file) | 应用 | 套用 |
 | staged (change) | 暂存 | 暫存 |
@@ -164,6 +167,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | Start | 启动 | 啟動 |
 | Stop | 停止 | 停止 |
 | Restart | 重启 | 重新啟動 |
+| Protected, protection | 受保护、保护 | 受保護、保護 |
+| Lock, unlock (a project) | 锁定、解锁 | 鎖定、解鎖 |
+| Turn on, turn off | 开启、关闭 | 開啟、關閉 |
 
 ## Not translated
 

@@ -79,7 +79,7 @@ describe("header model: current org and project", () => {
       label: "Organization settings",
       href: `/orgs/${A}?tab=settings`,
     });
-    assert.equal(model.canCreateProject, true);
+    assert.equal(model.createOrgs.length, 1);
   });
 
   test('org member: "Organization" link and no New project', () => {
@@ -89,7 +89,7 @@ describe("header model: current org and project", () => {
       label: "Organization",
       href: `/orgs/${B}`,
     });
-    assert.equal(model.canCreateProject, false);
+    assert.equal(model.createOrgs.length, 0);
     assert.deepEqual(
       model.projects.map((p) => p.name),
       ["docs"],
@@ -117,7 +117,7 @@ describe("header model: current org and project", () => {
       menu: false,
     });
     assert.equal(model.orgPage, null);
-    assert.equal(model.canCreateProject, false);
+    assert.equal(model.createOrgs.length, 0);
     assert.deepEqual(
       model.projects.map((p) => p.name),
       ["shared"],
@@ -134,15 +134,40 @@ describe("header model: current org and project", () => {
     assert.equal(model.projectLabel, "shared");
   });
 
-  test('/projects: the first org by name and "All projects"', () => {
-    const model = nav("/projects");
-    assert.equal(model.org?.name, "Alpha Org");
-    assert.equal(model.projectLabel, "All projects");
-    assert.equal(model.projectId, null);
-    assert.equal(
-      model.projects.some((p) => p.current),
-      false,
-    );
+  test("a page of no organization: all organizations, every project, and any org the person runs", () => {
+    for (const path of ["/projects", "/requests", "/account/sign-in", "/whats-new"]) {
+      const model = nav(path);
+      assert.equal(model.org, null, path);
+      assert.equal(model.allOrgs, true, path);
+      assert.equal(model.orgs.some((o) => o.current), false, path);
+      assert.equal(model.orgPage, null, path);
+      // Each project says whose it is, since names repeat across organizations.
+      assert.deepEqual(
+        model.projects.map((p) => [p.name, p.orgName]),
+        [["api", "Alpha Org"], ["docs", "Zeta Org"], ["shared", "Partner Org"], ["web", "Alpha Org"]],
+        path,
+      );
+      assert.deepEqual(model.createOrgs, [{ id: A, name: "Alpha Org" }], path);
+    }
+    assert.equal(nav("/projects").projectLabel, "All projects");
+    assert.equal(nav("/requests").projectLabel, "Select a project");
+  });
+
+  test("a page of no organization: the only org stands for all when every project is in it", () => {
+    const only: NavOrg[] = [{ id: A, name: "Alpha Org", role: "owner" }];
+    const own = nav("/projects", only, PROJECTS.filter((p) => p.org_id === A));
+    assert.deepEqual(own.org, { id: A, name: "Alpha Org", menu: true });
+    assert.equal(own.allOrgs, false);
+    // A project shared from another organization is in the list, so the header can't name one.
+    const shared = nav("/projects", only);
+    assert.equal(shared.org, null);
+    assert.equal(shared.allOrgs, true);
+  });
+
+  test("with an organization open, New project is for that one", () => {
+    const orgs: NavOrg[] = [...ORGS, { id: OTHER, name: "Partner Org", role: "admin" }];
+    assert.deepEqual(nav(`/orgs/${A}`, orgs).createOrgs, [{ id: A, name: "Alpha Org" }]);
+    assert.deepEqual(nav(`/orgs/${B}`, orgs).createOrgs, []);
   });
 
   test('org page: that org and "Select a project"', () => {
@@ -165,15 +190,15 @@ describe("header model: current org and project", () => {
       label: "Organization settings",
       href: `/orgs/${A}?tab=settings`,
     });
-    assert.equal(model.canCreateProject, true);
+    assert.equal(model.createOrgs.length, 1);
     assert.equal(model.orgs[0].href, `/orgs/${A}`);
   });
 
-  test('/projects/<unknown id>: no current project, the first org, "Select a project"', () => {
+  test('/projects/<unknown id>: no current project, no org named, "Select a project"', () => {
     const model = nav("/projects/00000000-0000-4000-8000-00000000dead");
     assert.equal(model.projectId, null);
     assert.equal(model.projectLabel, "Select a project");
-    assert.equal(model.org?.id, A);
+    assert.equal(model.org, null);
     assert.equal(
       model.projects.some((p) => p.current),
       false,
@@ -184,7 +209,7 @@ describe("header model: current org and project", () => {
     const model = nav(`/orgs/${OTHER}`);
     assert.equal(model.org, null);
     assert.equal(model.orgPage, null);
-    assert.equal(model.canCreateProject, false);
+    assert.equal(model.createOrgs.length, 0);
     assert.equal(
       model.orgs.some((o) => o.current),
       false,
@@ -192,9 +217,10 @@ describe("header model: current org and project", () => {
     assert.equal(model.projectLabel, "Select a project");
   });
 
-  test("host page with no org in its data: the first org by name", () => {
+  test("host page of an org the caller is not in: no org part", () => {
     const model = nav(`/hosts/${P1}`, ORGS, PROJECTS, null);
-    assert.equal(model.org?.id, A);
+    assert.equal(model.org, null);
+    assert.equal(model.allOrgs, false);
     assert.equal(model.projectLabel, "Select a project");
   });
 
@@ -234,7 +260,7 @@ describe("header render", () => {
         data: {
           user,
           orgs: ORGS,
-          projects: PROJECTS.map((p) => ({ ...p, role: "viewer" as const, via: "member" as const })),
+          projects: PROJECTS.map((p) => ({ ...p, role: "viewer" as const, via: "member" as const, created_at: "2026-10-13T00:00:00Z" })),
           timeZone: "UTC",
           whatsNew: { version: "0.2.39" },
         },
@@ -248,6 +274,13 @@ describe("header render", () => {
     assert.match(html, /aria-label="Project: web"/);
     assert.equal(html.includes("Switch organization"), false);
     assert.doesNotMatch(html, /aria-label="Primary"/);
+  });
+
+  test('/projects says "All organizations" and names no org the person did not pick', () => {
+    const html = page("/projects", "/projects");
+    assert.match(html, /aria-label="Organization: All organizations"/);
+    assert.match(html, /aria-label="Project: All projects"/);
+    assert.equal(html.includes("Organization: Alpha Org"), false);
   });
 
   test("a project-only member sees the org name as text, not a menu", () => {
@@ -267,7 +300,7 @@ describe("header render", () => {
       new URL("../src/lib/components/HeaderNav.svelte", import.meta.url),
       "utf8",
     );
-    assert.match(source, /aria-label=\{orgTriggerName\(nav\.org\.name\)\}/);
+    assert.match(source, /aria-label=\{orgTriggerName\(orgLabel\)\}/);
     assert.match(
       source,
       /class=\{cn\(trigger, 'hidden sm:inline-flex'\)\} aria-label=\{orgTriggerName/,
@@ -289,7 +322,7 @@ describe("header render", () => {
       source,
       /<NewProject[\s\S]*action="\/projects\?\/create"[\s\S]*showTrigger=\{false\}/,
     );
-    assert.match(source, /\{#if nav\.canCreateProject\}[\s\S]*t\('shell_new_project'\)/);
+    assert.match(source, /\{#if nav\.createOrgs\.length > 0\}[\s\S]*t\('shell_new_project'\)/);
   });
 
   test("the bell sits before the account menu; the theme switch is in the account menu", () => {

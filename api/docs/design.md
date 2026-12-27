@@ -36,7 +36,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `BOT_API_DEVICE_VERIFICATION_URI` | console `/device` URL |
 | `BOT_API_AGENT_WS_URL` | the public `wss://…/agent/v1/ws` shown in `install_command` |
 | `BOT_API_PUBLIC_ORIGIN` | OAuth issuer (trailing slash removed) and the startup log |
-| `BOT_API_MCP_RESOURCE` | MCP audience. When set, startup reads the client secret file before opening the database |
+| `BOT_API_MCP_RESOURCE` | MCP audience, also shown to people as the address to connect to (`mcp_url` in `GET /v1/me`, api-v1 v1.108). When set, startup reads the client secret file before opening the database |
 | `BOT_API_CONSOLE_ORIGIN` | browser origin for `/oauth/authorize` consent redirects and for invite links (`<origin>/invite/<token>`) |
 | `BOT_API_MCP_CLIENT_SECRET_FILE` | mode `0600` file; first line is the plaintext `bot-mcp-server` secret, at least 32 characters |
 | `BOT_SECRETS_KEY_FILE` | optional; mode `0600` regular file, not a symlink, opened with `O_NOFOLLOW`; first line is standard base64 of exactly 32 bytes (AES-256-GCM, `key_version` 1). Unset: secret writes and deploys that need the key return `unavailable`. Set but invalid: the process refuses to start. The key and the file contents are never logged |
@@ -393,6 +393,10 @@ Spec `docs/spec-host-resource-alerts.md` rev 1; migration 0033; no agent change.
 - **Deleting images (api-v1 v1.89, agent-protocol v1.38, `docs/spec-host-check.md` section 6):** `POST /v1/hosts/{id}/cleanup/images` (`api/internal/api/image_cleanup.go`) is `CapHostAdmin` and `delegatedDeny`. The body is 1 to 50 different ids, each `sha256:` and 64 hex digits; anything else is refused whole. Before any task it refuses on `hello.programs.image_cleanup` (absent: 409 `agent_too_old`; false: 409 `cleanup_disabled`; the switch is the root's, in runner.toml, and the helper checks it again), an offline host, another cleanup on that host (`Server.imageCleanupRuns`) and an image operation in flight there (`HostImageOpRunning`), both 409 `busy`. It then asks for `unused_image_list` (names for the audit row; no list, no delete) and sends `unused_image_remove` (`agentws/unused_images.go`), with a context the caller's leaving does not cancel. The audit row `host.image_cleanup` holds each image's id, names and result, `unknown` when no answer came. The host check runs `unused_image_list` beside `docker_usage` when the key is present, on or off; when the list fails, Docker usage's largest images stay, without ids. The hello key is never on a Host answer. Tests: `image_cleanup_http_test.go`, `TestParityHostImageOpRunning`.
 - **Cost:** `TestHostResourceOneQueryPerMeasurement` counts the reads (four per sweep); `TestHostResourceStatsPerf` (opt in, `BOT_TEST_PERF=1`, test database) times them over 7 days of samples for 10 hosts, on the server's own time (`EXPLAIN ANALYZE` planning plus execution), because wall time from a test machine is mostly network. On the pi4 test database (2026-11-23) the four reads took a median of 28.3 ms, of which planning over the hypertable chunks is the larger part.
 
+## Host specs (api-v1 v1.110)
+
+`Host.specs` (agent-protocol v1.39, migration 0067, spec `../../docs/spec-host-specs.md`) is what the host is made of: `machine`, `cpu_model`, `cpus`, `cpu_mhz`, `memory_bytes`, `os_name` and `kernel`, each null when the host cannot tell, and the whole object null until such an agent has connected. `agentws/host_specs.go` checks each field again (texts printable and at most 128 characters, numbers in range): a bad one becomes null and never refuses the hello. A hello with no `specs`, or null, keeps the stored ones. They live in `app.hosts.specs`, jsonb. The values are the host's own words: data, shown as plain text.
+
 ## Remove a revoked host (api-v1 v1.40)
 
 Spec `docs/spec-host-remove.md` rev 1. Deleting a host would mean rewriting history (the audit log, services, credentials, join tokens and ingest batches reference it), so a revoked host is archived instead: migration 0026 adds `app.hosts.archived_at` with the check `hosts_archived_revoked_chk (archived_at IS NULL OR revoked_at IS NOT NULL)`. `store.Host.ArchivedAt` is read wherever hosts are scanned (`hostCols`). `store.Store.ArchiveHost(ctx, hostID, at)` returns the host's `archived_at`: Postgres locks the row (`SELECT revoked_at, archived_at … FOR UPDATE`), answers `ErrState` for a live host, returns the stored time without a write for an archived one, and otherwise sets `at`; memstore follows the same rules. The lists filter in one place per store: Postgres `listHosts` (behind `ListHosts` and `ListOrgHosts`) has `h.archived_at IS NULL`, memstore `ListHosts` and `ListOrgHosts` skip archived hosts, and `ListProjectServices` drops rows of archived hosts in every view (`projectServiceWhere` in Postgres, `serviceInViewLocked` in memstore). Reads by id (`GetHost`, `ListServices` by host, metrics, processes, access) are unchanged. Parity tests: `internal/db/host_archive_parity_test.go` (it clears `archived_at` on its org at cleanup); the migration test runs the check, down and up again in one rolled-back transaction (`internal/db/host_archive_migration_test.go`). 0026 does not touch the columns the 0015 down and phase 1 restore rewrite, so those tests need no change. `handleHostArchive` (`POST /v1/hosts/{id}/archive`, `delegatedDeny`) gates with `CapHostAdmin` and audit action `host.archive` (a denial is audited by the gate), maps `ErrState` to `conflict` `revoke this host first`, writes `host.archive` only when this call archived the host (it was not archived when fetched and the store returned this call's time), and answers with `hostRead`. HTTP tests: `internal/api/host_archive_http_test.go`.
@@ -428,7 +432,7 @@ Spec `../../docs/spec-secret-reveal.md` rev 3 (approved by Joe 2026-12-17; DD 2j
 
 - **Passkeys** are WebAuthn credentials (`github.com/go-webauthn/webauthn`) in `app.passkeys` (migration 0049), at most 10 per user, user verification required, attestation none, relying party = the host of `BOT_API_CONSOLE_ORIGIN` (without it the routes answer `unavailable`). Code: `internal/passkey` (ceremonies and checks), `internal/api/passkeys.go` (routes, bell items), `internal/passkey/passkeytest` (a software authenticator for tests).
 - **Checks and ceremonies live in memory**, keyed by console session id, bounded and swept each minute; a ceremony is single use and lasts 5 minutes. Sign-out, Sign out everywhere and a session's end drop them. This assumes one API process.
-- **Fallback mode:** Google does not report `auth_time` for our client, so the first passkey needs only a console session, a further one or a removal needs a check, and someone with no passkey left asks to remove them all: `app.passkey_removals` holds the request for 24 hours, applied lazily on the passkey reads and by the minute sweep (`SweepPasskeys`), with a pinned bell item in every session and Cancel needing no check.
+- **Fallback mode:** Google does not report `auth_time` for our client, so the first passkey needs only a console session, a further one or a removal needs its own prompt (v1.103; the check was enough before), and someone with no passkey left asks to remove them all: `app.passkey_removals` holds the request for 24 hours, or 7 days for a person who can change a protected project (v1.103), applied lazily on the passkey reads and by the minute sweep (`SweepPasskeys`), with a pinned bell item in every session and Cancel needing no check.
 - **Audit and bell:** `passkey.*` rows carry no project or org (index `audit_log_passkey_actor_idx`), so only the person sees them, in the Passkeys section and for 7 days in the bell.
 - **Deletes (api-v1 v1.96, spec `../../docs/spec-delete-passkey.md`, DD 7r1l).** `DELETE /v1/projects/{id}` and `DELETE /v1/orgs/{id}` call `passkeyChecked` after the role check, because they end the database backups that removing one database guards. A test that deletes one gives its session a check with `passCheck`.
 
@@ -441,6 +445,8 @@ Spec `../../docs/spec-email-sign-in.md` (rev 5). The rules (hashing, links, limi
 - **Google.** See the next section. `users.email` never follows Google. When the address of a Google identity that signed in differs from it, that account gets no mail.
 - **Routes.** `internal/api/account_http.go`, on the console host only, under the console write check. The answer never says whether an address has an account; the lookup and the mail for forgot and resend run after it (`Service.later`).
 - **Limits.** The kit's, in memory like the other sign-in limits (one API process), and `BOT_API_MAIL_HOURLY_CAP` for the whole server.
+- **The day's emails** (spec `../../docs/spec-signup-taken-address.md`, DD 8kdx). `account.SharesOf` splits `BOT_API_MAIL_DAILY_CAP` by kind. Sign-ups, resets and added methods are the kit's totals (`account.Limits`), counted before the lookup. Notices of a removal or a join at sign-in take from the same counters as added methods (`noticeShare`), because the kit counts those per person only. Host problems and protected projects have rules of their own in `problem_emails.go` and `protection_notices.go`. A new kind of email needs a share: `TestEveryEmailHasAShare` fails without one. The hour's cap does not hold back a notice about a sign-in method.
+- **Taken addresses.** `Register` is the kit's `RegisterLater`: the lookup, the account and the mail all come after the answer. With `TellOwner` a taken address gets `MailAlreadyRegistered`, unless the account is disabled or its Google address moved.
 - **Logs** name no address, token or password: a failed send logs its step and the provider's status.
 
 ## Sign-in methods (api-v1 v1.97)
@@ -462,7 +468,8 @@ Spec `../../docs/spec-host-problem-emails.md`; migration 0058. Code: `internal/a
 - **Who.** `ListProblemRecipients`: owners and admins with the switch on, a proven address and no disabled account; then `account.AddressCurrent`, the rule of the sign-in mails. The switch is `app.users.problem_emails`, read in `GET /v1/me` and set by `PUT /v1/me/problem-emails` (console sessions only, not audited, like the bell's read marks).
 - **Once.** `app.problem_emails` keeps, per person and problem subject, the newest problem tried, so a restart repeats nothing. `dueProblems` holds the rules: once per problem, three tries, 6 hours before the same subject is mailed again, 10 minutes between two emails to one person. The row is written after the provider answers.
 - **Limits** are in memory (one API process), apart from the sign-in mails' cap. Over one, nothing is recorded and the next sweep tries again.
-- **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`).
+- **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`). It is in one language (`problemTexts`).
+- **Language** (api-v1 v1.106, spec `../../docs/spec-email-language.md`, migration 0066): `app.users.language`, null until the console saves the one it shows with `PUT /v1/me/language` (console sessions only, not audited). `store.EmailLanguage` turns null or anything unknown into English. The sign-in method notices read it too; a confirm or reset mail takes the `language` its request sent, since a new account has none.
 
 ## The Users page and the server's owner (api-v1 v1.98)
 
@@ -472,6 +479,29 @@ Spec `../../docs/spec-users-page.md`; migration 0059. Code: `internal/api/users.
 - **Reads.** `Server.serverOwner` is the kit's `Lookup`, read from the database on every call. `GET /v1/users` checks it first and answers anyone else as an unknown address; agent sessions are refused. `GET /v1/me` has `owner: true` for the owner only. The log says how many rows were listed, never whose.
 - **The owner's account cannot be lost.** The sweep of unconfirmed sign-ups skips it, and another person's email change cannot delete it. A route that blocks or deletes an account must call `s.serverOwner().CheckNotOwner` first (409 `account_owns_product`).
 - **Last used** is the newest `last_seen_at` of the account's valid sessions of every kind, null when there is none.
+
+## The Server settings page (api-v1 v1.102)
+
+Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/config/settings.go`, `internal/api/server_settings.go`, `BeginSettings` and `FinishSettings` in `internal/passkey`.
+
+- **One table.** `settingEntries` lists every setting. A secret's entry can only answer whether the value or the file form is set, so no code path carries a secret to the page. `TestEverySettingIsListed` fails on a `Config` field with no entry, and counts a field as a secret until its test list says otherwise; `TestSettingsHoldNoSecret` looks for a marker in the answer.
+- **A snapshot.** `run` calls `cfg.Settings()` straight after `FromEnv`, because later steps read a secret's file into its value field. A setting equal to its default shows as the default: `Config` does not keep which it was.
+- **Features** say what this process runs (`ProviderOn`, `EmailOn`, `Mail`, `GitHub`, `Secrets`), not what the settings suggest.
+- **The check** is a ceremony of its own kind: single use, 2 minutes, bound to the session. It never reads or sets the session's 5-minute check. The session holds one ceremony at a time, so a passkey prompt begun in another tab ends this one, and the page asks again.
+
+
+## Protected projects (api-v1 v1.103)
+
+Spec `../../docs/spec-protected-projects.md` rev 3 (approved by Joe 2026-12-26; DD n5ok). Migration 0063.
+
+- **The guard** is `internal/api/protected.go`. It runs after the role check, where a change is carried out, so someone without the role never learns that a project is protected. A console session needs the 5-minute check, a delegated one an open unlock of its own grant for that project. Use the helper that fits the route: `projectChangeAllowed`, `hostChangeAllowed` (the host and the projects the change names), `orgChangeAllowed`, `orgProjectsChangeAllowed`, `serviceChangeAllowed`, `setupChangeAllowed`.
+- **A new route that is not a GET** gets a guard call and a case in `guardCases`, or a line with the reason in `unguardedRoutes` (`protected_routes_test.go`): `TestEveryChangingRouteIsGuardedOrNamed` fails otherwise. `TestGuardedRoutes` sends each case without a check, compares the whole store before and after, then sends it again with one.
+- **Planned changes.** `POST /v1/confirmations/{id}` asks again, for the session that confirms. Turning protection on also voids the confirmations that wait.
+- **What Deploybot does itself** (restart, rollback after a failed deploy, scheduled backups, sweeps) has no signed-in person and never reaches the guard.
+- **Prompts** (`internal/api/passkey_prompts.go`, `passkey.Service.BeginPrompt` and `FinishPrompt`) are single use, 2 minutes, and bound to the session and a purpose that names the action and its target. The 5-minute check neither replaces nor follows from one.
+- **Unlocks** are rows in `app.unlock_requests`, so they outlive a restart of the API. The request id is stored as a hash and reached by its link only. A partial unique index keeps one open unlock per project. A row of a change made under one carries the unlock's short reference (`audit.SetUnlock`).
+- **Notices** (`internal/api/protection_notices.go`): bell items come from the audit rows, emails go out in the background, with a limit per person. A failed email never stops the change.
+- **`deploybot-server unprotect`** (`api/unprotect.go`) opens the database with the API's own settings and calls `UnprotectFromHost`. Its audit row has `via` `system`, because the log's `via` is a closed set in the database, and `"via": "host"` in its detail. No route leads to it.
 
 ## Unique organization names (api-v1 v1.85)
 
@@ -490,6 +520,18 @@ Spec `../../docs/spec-removal-requests.md`, DD lp43. Code: `api/removal_requests
 - **One rule for "still there"** (`removalBlocked`), checked at create, on the page and again at approve: online, connected less than `hostSettle` (2 minutes) ago, or a database with backups. The hub's connections live in memory, so after an API start every host reads offline; the two minutes count from the later of `last_seen_at` and `Hub.Started()`. A revoked host cannot connect and skips that part.
 - **Removing** is `RemoveHost`: the statements of revoke and archive in one transaction, under the host's row lock, with the database check inside it. It writes the usual `host.revoke` and `host.archive` audit rows, marked `via: removal_request`.
 - **One answer per request.** Approve ends the request whatever each host's outcome; `removalRuns` refuses a second answer while one runs.
+
+## Host approval requests (api-v1 v1.104)
+
+Spec `../../docs/spec-host-approval-requests.md`, DD 09dq. Code: `api/host_approvals.go`, the store's `host_approvals.go` files, table `app.host_approval_requests` (migration 0064).
+
+- **A delegated session proposes and reads states.** What a machine said about itself and its address are on the console-only page route, as for a single enrol code.
+- **Approve is one transaction** with the request's row locked: every ticked machine is checked and written by the statements of the single approve (`checkEnrollGrant`, `writeEnrollApproval`), one that can no longer be approved is recorded as refused, and the request ends. A second Approve waits for the lock and finds the request used, so there is no run guard in memory. Enrol rows are locked in id order.
+- **An item is its enrol request's id**, not its code, so it can never come to mean another machine.
+- **The wait** is `created_at` plus 60 minutes (`store.HostApprovalWait`), set with `greatest`, so listing a machine again, also from another account, moves nothing.
+- **One slot per person and org, not replaced.** The page names the connection that holds it (`client_name`, `client_host` from the session's OAuth grant), so the person can tell a request they did not expect.
+- **Unlike the others** (`markUnlike`): outside an address group (IPv4 /24, IPv6 /64) that at least two others share, or asked more than 30 minutes from every other. The page starts such a machine unticked.
+- **Audit:** the usual `host.enroll_request.approve` and `host.enroll` rows carry `via: host_approval_request` and the request's ref; the hub finds it with `HostApprovalOf`.
 
 ## Database backups (api-v1 v1.91, tests and restores v1.92, moves v1.93)
 

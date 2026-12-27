@@ -33,12 +33,12 @@
     {
       "name": "api",
       "paths": ["*.go", "backup/**", "api/*.go", "api/internal/**", "api/migrations/**", "api/docs/examples/**"],
-      "except": ["api/internal/api/problems.go", "**/.gitignore"],
+      "except": ["api/internal/api/problems.go", "api/internal/store/setup_requests.go", "**/.gitignore"],
       "skip": ["console"]
     },
     {
       "name": "mcp-cli",
-      "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/webui/**"],
+      "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/setup/**", "demo/webui/**"],
       "except": ["**/.gitignore"],
       "skip": ["db", "console"]
     },
@@ -79,6 +79,7 @@
         "demo/web/pnpm-lock.yaml",
         "demo/web/pnpm-workspace.yaml",
         "api/internal/api/problems.go",
+        "api/internal/store/setup_requests.go",
         "**/.gitignore",
         ".dockerignore"
       ],

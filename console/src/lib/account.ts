@@ -4,6 +4,8 @@ import { AccountRefusal, postAccount } from '@more-than-code/product-kit-web/sig
 import type { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-methods';
 import type { ComponentProps } from 'svelte';
 import { ApiError, apiCall, CSRF_HEADER } from './api';
+import { i18n } from './i18n';
+import type { CredentialJson } from './passkey';
 import { safeNext } from './safe-next';
 import { isRecord } from './shape';
 import { isHttpsUrl } from './validate';
@@ -41,11 +43,15 @@ export function refusalOf(url: URL): string | undefined {
 
 type AccountLoad = { parent: () => Promise<{ user: unknown }>; url: URL; fetch: typeof fetch };
 
-/** The load of `/signin`, `/signup` and `/forgot`. Already signed in: go where the sign-in would have led. */
+/**
+ * The load of `/signin`, `/signup` and `/forgot`. Already signed in: go where the sign-in would have led. A provider
+ * refused with `sign_in_first` can be added once signed in the usual way, so that sign-in leads to Sign-in methods.
+ */
 export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
-	const next = safeNext(url.searchParams.get('next'));
+	const refusal = refusalOf(url);
+	const next = safeNext(url.searchParams.get('next'), refusal === 'sign_in_first' ? '/account/sign-in' : undefined);
 	if ((await parent()).user) redirect(303, next);
-	return { next, methods: await readMethods(fetch), refusal: refusalOf(url) };
+	return { next, methods: await readMethods(fetch), refusal };
 }
 
 /** The load of `/signup`, which is for email accounts: with those off it goes to sign-in. */
@@ -95,19 +101,19 @@ export async function loadSignInMethods(fetchFn: typeof fetch): Promise<AccountM
 }
 
 const methodPath = (provider: string) => `${SIGN_IN_METHODS_PATH}/${encodeURIComponent(provider)}`;
-/** Without a password the API takes a sign-in of the last ten minutes as the proof. */
-const proof = (password: string) => (password ? { password } : {});
+/** With a passkey the API takes only the answer to its prompt; else a password, or a sign-in of the last ten minutes. */
+const proof = (password: string, credential?: CredentialJson) => (credential ? { credential } : password ? { password } : {});
 
 /** Starts adding a provider to the account; answers the address to go on to. */
-export async function addSignInMethod(provider: string, password: string): Promise<string> {
-	const answer = await post<unknown>(methodPath(provider), proof(password));
+export async function addSignInMethod(provider: string, password: string, credential?: CredentialJson): Promise<string> {
+	const answer = await post<unknown>(methodPath(provider), proof(password, credential));
 	return httpsLocation(isRecord(answer) ? answer.url : null);
 }
 
 /** Removes a provider from the account. Every other session ends. */
-export async function removeSignInMethod(provider: string, password: string): Promise<void> {
+export async function removeSignInMethod(provider: string, password: string, credential?: CredentialJson): Promise<void> {
 	const send = csrfFetch(CSRF_HEADER);
-	await postAccount(methodPath(provider), proof(password), (url, init) => send(url, { ...init, method: 'DELETE' }));
+	await postAccount(methodPath(provider), proof(password, credential), (url, init) => send(url, { ...init, method: 'DELETE' }));
 }
 
 /** On the Sign-in methods page a 401 other than a wrong password is an ended session. */
@@ -129,9 +135,12 @@ export async function verify(values: { token: string; password: string }): Promi
 	return answeredNext(await post('/auth/verify', values));
 }
 
-export const register = (values: { name: string; email: string }) => post('/auth/register', values);
-export const resendVerification = (email: string) => post('/auth/verify/resend', { email });
+/** The three calls that send a mail say which language the page is in. */
+const inPageLanguage = <T extends object>(body: T) => ({ ...body, language: i18n.locale });
+
+export const register = (values: { name: string; email: string }) => post('/auth/register', inPageLanguage(values));
+export const resendVerification = (email: string) => post('/auth/verify/resend', inPageLanguage({ email }));
 export const inspectVerification = (token: string) => post<{ email: string }>('/auth/verify/inspect', { token });
-export const forgotPassword = (email: string) => post('/auth/forgot', { email });
+export const forgotPassword = (email: string) => post('/auth/forgot', inPageLanguage({ email }));
 export const inspectReset = (token: string) => post<{ email: string }>('/auth/reset/inspect', { token });
 export const resetPassword = (values: { token: string; password: string }) => post('/auth/reset', values);

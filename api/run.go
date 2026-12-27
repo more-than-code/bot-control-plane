@@ -93,6 +93,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if migrateOnly {
 		return d.migrate(ctx, cfg.MigrateDatabaseURL, cfg.OrgMappingFile)
 	}
+	// Taken before the steps below read secret files into cfg.
+	settings := cfg.Settings()
 	var mcpSecret string
 	if cfg.MCPResource != "" {
 		mcpSecret, err = config.LoadMCPClientSecret(cfg.MCPClientSecret, cfg.MCPClientSecretFile)
@@ -177,6 +179,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		Hub:           hub,
 		Audit:         aud,
 		AgentWSURL:    cfg.AgentWSURL,
+		MCPURL:        cfg.MCPResource,
 		ConsoleOrigin: cfg.ConsoleOrigin,
 		TrustedProxy:  cfg.TrustedProxy,
 		Log:           log,
@@ -189,11 +192,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		EdgeTLSIssuer:      cfg.EdgeTLSIssuer,
 		ProblemsOff:        cfg.ProblemsOff,
 		Mail:               sender,
+		MailShares:         account.SharesOf(cfg.MailDailyCap),
 		ServerHostID:       cfg.ServerHost,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
+		Settings:           settings,
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -337,13 +342,13 @@ func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
 		return nil, nil
 	}
 	if !cfg.EmailConfigured() {
-		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, HourlyCap: cfg.MailHourlyCap}, nil
+		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap}, nil
 	}
 	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
 	if err != nil {
 		return nil, err
 	}
-	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap}, nil
+	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap}, nil
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {
@@ -372,6 +377,9 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			}
 			if err := authn.PurgeOAuthClients(ctx); err != nil {
 				slog.Error("oauth client purge failed")
+			}
+			if err := pool.DeleteOldHostApprovals(ctx, now().Add(-24*time.Hour)); err != nil {
+				slog.Error("host approval request purge failed")
 			}
 			if err := pool.DeleteOldEnrollRequests(ctx, now().Add(-24*time.Hour)); err != nil {
 				slog.Error("enrol request purge failed")

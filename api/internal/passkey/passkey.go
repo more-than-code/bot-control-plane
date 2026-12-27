@@ -25,6 +25,12 @@ const (
 	CheckTTL = 5 * time.Minute
 	// CeremonyTTL is how long a begun registration or check can finish.
 	CeremonyTTL = 5 * time.Minute
+	// SettingsTTL is how long a begun check for the Server settings page can
+	// finish (api-v1 v1.102).
+	SettingsTTL = 2 * time.Minute
+	// PromptTTL is how long the prompt for one step can be answered (api-v1
+	// v1.103).
+	PromptTTL = 2 * time.Minute
 	// maxEntries bounds each in-memory map.
 	maxEntries = 10000
 )
@@ -41,6 +47,9 @@ var (
 	ErrBusy = errors.New("passkey: too many ceremonies in flight")
 	// ErrNoCeremony is a finish with no matching, live begin on this session.
 	ErrNoCeremony = errors.New("passkey: no ceremony")
+	// ErrNotProved is a further passkey whose begin answered no prompt with
+	// one the user already had.
+	ErrNotProved = errors.New("passkey: no prompt was answered for a further passkey")
 )
 
 // Failed is a refused finish; Reason is one of the Reason constants.
@@ -57,12 +66,22 @@ type ceremonyKind int
 const (
 	kindRegister ceremonyKind = iota + 1
 	kindCheck
+	// kindSettings opens the Server settings page once. It never becomes the
+	// session's check, and a check never stands in for it.
+	kindSettings
+	// kindPrompt confirms the one step its purpose names, once (api-v1
+	// v1.103, D13). Like kindSettings it is no session check, nor the reverse.
+	kindPrompt
 )
 
 type ceremony struct {
-	kind    ceremonyKind
-	userID  uuid.UUID
-	name    string
+	kind   ceremonyKind
+	userID uuid.UUID
+	name   string
+	// purpose is the step a prompt confirms. proved is on a registration
+	// that a passkey the user already had confirmed.
+	purpose string
+	proved  bool
 	data    webauthn.SessionData
 	expires time.Time
 }
@@ -184,7 +203,7 @@ func (s *Service) Sweep() {
 	s.sweepLocked(s.now())
 }
 
-func (s *Service) putCeremony(sessionID uuid.UUID, c ceremony) error {
+func (s *Service) putCeremony(sessionID uuid.UUID, c ceremony, ttl time.Duration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -194,7 +213,7 @@ func (s *Service) putCeremony(sessionID uuid.UUID, c ceremony) error {
 			return ErrBusy
 		}
 	}
-	c.expires = now.Add(CeremonyTTL)
+	c.expires = now.Add(ttl)
 	// One ceremony per session: a new begin replaces an unfinished one.
 	s.ceremonies[sessionID] = c
 	return nil
@@ -218,8 +237,13 @@ func (s *Service) takeCeremony(sessionID, userID uuid.UUID, kind ceremonyKind) (
 
 // BeginRegistration starts adding a passkey named name for u on the
 // session. The answer is the PublicKeyCredentialCreationOptions JSON. The
-// user's existing passkeys are excluded.
-func (s *Service) BeginRegistration(sessionID uuid.UUID, u User, name string) (json.RawMessage, error) {
+// user's existing passkeys are excluded. proved says that the caller has just
+// had one of them confirm this step; without it only a first passkey can be
+// added.
+func (s *Service) BeginRegistration(sessionID uuid.UUID, u User, name string, proved bool) (json.RawMessage, error) {
+	if len(u.Passkeys) > 0 && !proved {
+		return nil, ErrNotProved
+	}
 	wu := waUser{u}
 	creation, data, err := s.wa.BeginRegistration(wu,
 		webauthn.WithExclusions(webauthn.Credentials(wu.WebAuthnCredentials()).CredentialDescriptors()),
@@ -229,7 +253,7 @@ func (s *Service) BeginRegistration(sessionID uuid.UUID, u User, name string) (j
 	if err != nil {
 		return nil, err
 	}
-	if err := s.putCeremony(sessionID, ceremony{kind: kindRegister, userID: u.ID, name: name, data: *data}); err != nil {
+	if err := s.putCeremony(sessionID, ceremony{kind: kindRegister, userID: u.ID, name: name, proved: proved, data: *data}, CeremonyTTL); err != nil {
 		return nil, err
 	}
 	return json.Marshal(creation.Response)
@@ -242,6 +266,10 @@ func (s *Service) FinishRegistration(sessionID uuid.UUID, u User, body []byte) (
 	c, ok := s.takeCeremony(sessionID, u.ID, kindRegister)
 	if !ok {
 		return store.Passkey{}, &Failed{Reason: ReasonNoCeremony, Err: ErrNoCeremony}
+	}
+	// A passkey was added on another session since a first one was begun here.
+	if len(u.Passkeys) > 0 && !c.proved {
+		return store.Passkey{}, ErrNotProved
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(body)
 	if err != nil {
@@ -274,6 +302,22 @@ func (s *Service) FinishRegistration(sessionID uuid.UUID, u User, body []byte) (
 // BeginCheck starts a passkey check for u on the session, allowing only
 // u's passkeys. The answer is the PublicKeyCredentialRequestOptions JSON.
 func (s *Service) BeginCheck(sessionID uuid.UUID, u User) (json.RawMessage, error) {
+	return s.beginAssertion(sessionID, u, ceremony{kind: kindCheck}, CeremonyTTL)
+}
+
+// BeginSettings is BeginCheck for one read of the Server settings page
+// (api-v1 v1.102).
+func (s *Service) BeginSettings(sessionID uuid.UUID, u User) (json.RawMessage, error) {
+	return s.beginAssertion(sessionID, u, ceremony{kind: kindSettings}, SettingsTTL)
+}
+
+// BeginPrompt is BeginCheck for one step only: purpose names the action and
+// its target, and only FinishPrompt with the same purpose accepts the answer.
+func (s *Service) BeginPrompt(sessionID uuid.UUID, u User, purpose string) (json.RawMessage, error) {
+	return s.beginAssertion(sessionID, u, ceremony{kind: kindPrompt, purpose: purpose}, PromptTTL)
+}
+
+func (s *Service) beginAssertion(sessionID uuid.UUID, u User, c ceremony, ttl time.Duration) (json.RawMessage, error) {
 	if len(u.Passkeys) == 0 {
 		return nil, errors.New("passkey: no passkeys")
 	}
@@ -281,9 +325,11 @@ func (s *Service) BeginCheck(sessionID uuid.UUID, u User) (json.RawMessage, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := s.putCeremony(sessionID, ceremony{kind: kindCheck, userID: u.ID, data: *data}); err != nil {
+	c.userID, c.data = u.ID, *data
+	if err := s.putCeremony(sessionID, c, ttl); err != nil {
 		return nil, err
 	}
+	assertion.Response.Timeout = int(ttl.Milliseconds())
 	return json.Marshal(assertion.Response)
 }
 
@@ -294,25 +340,45 @@ type Used struct {
 	BackedUp  bool
 }
 
-// FinishCheck verifies the browser's answer to the session's check:
-// origin, relying-party id, challenge, signature, user verification and a
-// sign count that did not go backwards. On success the session is checked
-// until the returned time.
+// FinishCheck verifies the browser's answer to the session's check. On
+// success the session is checked until the returned time.
 func (s *Service) FinishCheck(sessionID uuid.UUID, u User, body []byte) (Used, time.Time, error) {
-	c, ok := s.takeCeremony(sessionID, u.ID, kindCheck)
-	if !ok {
-		return Used{}, time.Time{}, &Failed{Reason: ReasonNoCeremony, Err: ErrNoCeremony}
+	used, err := s.finishAssertion(sessionID, u, ceremony{kind: kindCheck}, body)
+	if err != nil {
+		return Used{}, time.Time{}, err
+	}
+	return used, s.MarkChecked(sessionID, u.ID, used.PasskeyID), nil
+}
+
+// FinishSettings verifies the browser's answer to BeginSettings. It counts for
+// the caller's one read only: the session's check is neither read nor set.
+func (s *Service) FinishSettings(sessionID uuid.UUID, u User, body []byte) (Used, error) {
+	return s.finishAssertion(sessionID, u, ceremony{kind: kindSettings}, body)
+}
+
+// FinishPrompt verifies the browser's answer to BeginPrompt for purpose. It
+// confirms that step once: the session's check is neither read nor set.
+func (s *Service) FinishPrompt(sessionID uuid.UUID, u User, purpose string, body []byte) (Used, error) {
+	return s.finishAssertion(sessionID, u, ceremony{kind: kindPrompt, purpose: purpose}, body)
+}
+
+// finishAssertion checks origin, relying-party id, challenge, signature, user
+// verification and a sign count that did not go backwards.
+func (s *Service) finishAssertion(sessionID uuid.UUID, u User, want ceremony, body []byte) (Used, error) {
+	c, ok := s.takeCeremony(sessionID, u.ID, want.kind)
+	if !ok || c.purpose != want.purpose {
+		return Used{}, &Failed{Reason: ReasonNoCeremony, Err: ErrNoCeremony}
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(body)
 	if err != nil {
-		return Used{}, time.Time{}, &Failed{Reason: ReasonInvalid, Err: err}
+		return Used{}, &Failed{Reason: ReasonInvalid, Err: err}
 	}
 	cred, err := s.wa.ValidateLogin(waUser{u}, c.data, parsed)
 	if err != nil {
-		return Used{}, time.Time{}, &Failed{Reason: ReasonInvalid, Err: err}
+		return Used{}, &Failed{Reason: ReasonInvalid, Err: err}
 	}
 	if cred.Authenticator.CloneWarning {
-		return Used{}, time.Time{}, &Failed{Reason: ReasonCounter, Err: errors.New("sign count went backwards")}
+		return Used{}, &Failed{Reason: ReasonCounter, Err: errors.New("sign count went backwards")}
 	}
 	var used Used
 	for _, p := range u.Passkeys {
@@ -322,10 +388,9 @@ func (s *Service) FinishCheck(sessionID uuid.UUID, u User, body []byte) (Used, t
 		}
 	}
 	if used.PasskeyID == uuid.Nil {
-		return Used{}, time.Time{}, &Failed{Reason: ReasonInvalid, Err: errors.New("unknown credential")}
+		return Used{}, &Failed{Reason: ReasonInvalid, Err: errors.New("unknown credential")}
 	}
-	until := s.MarkChecked(sessionID, u.ID, used.PasskeyID)
-	return used, until, nil
+	return used, nil
 }
 
 // MarkChecked records a check with passkeyID on the session for CheckTTL

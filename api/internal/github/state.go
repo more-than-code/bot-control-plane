@@ -124,6 +124,17 @@ func (s *States) TakeState(state string, user uuid.UUID, now time.Time) (Taken, 
 	return Taken{Project: p.project, Verifier: p.verifier, Request: p.request, DeletePackages: p.deletePackages}, nil
 }
 
+// Project is the project of user's live state, which stays usable.
+func (s *States) Project(state string, user uuid.UUID, now time.Time) (uuid.UUID, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.byID[state]
+	if !ok || !now.Before(p.expires) || p.user != user {
+		return uuid.Nil, false
+	}
+	return p.project, true
+}
+
 // Len is the number of held states (tests).
 func (s *States) Len() int {
 	s.mu.Lock()

@@ -63,6 +63,9 @@ func (s *Server) handleImageCleanup(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.gateHost(w, r, p, host, authz.CapHostAdmin, nil, nil, audit.ActionHostImageCleanup); !ok {
 		return
 	}
+	if !s.hostChangeAllowed(w, r, p, host, audit.ActionHostImageCleanup) {
+		return
+	}
 	if host.RevokedAt != nil {
 		writeCode(w, "not_found", "not found")
 		return

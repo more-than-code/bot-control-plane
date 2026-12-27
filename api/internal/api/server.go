@@ -13,11 +13,13 @@ import (
 
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
 	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
@@ -39,6 +41,7 @@ type Server struct {
 	Hub           *agentws.Hub
 	Audit         audit.Writer
 	AgentWSURL    string
+	MCPURL        string // the address MCP clients connect to; empty without an MCP server
 	ConsoleOrigin string
 	TrustedProxy  string
 	Log           *slog.Logger
@@ -90,6 +93,9 @@ type Server struct {
 	// OwnDatabase is where this API keeps its own data. A move or restore of
 	// it is refused before any service is stopped.
 	OwnDatabase struct{ Host, Name string }
+	// Settings is what this process read at its start, for the Server
+	// settings page (api-v1 v1.102): no secret value and no file path.
+	Settings []config.Setting
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):
@@ -162,8 +168,15 @@ type Server struct {
 	objectOptions safefetch.Options
 	objectsOnce   sync.Once
 	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
-	Mail            mail.Sender
+	Mail mail.Sender
+	// MailShares is the emails of a day by kind; zero is the default's.
+	MailShares      account.Shares
 	problemEmailRun problemEmailRun
+	// protectionMails is the emails about protected projects and passkeys
+	// (api-v1 v1.103).
+	protectionMails protectionMails
+	// unlockLimits counts the unlock requests per person (unlockRequestRule).
+	unlockLimits lazyLimiter
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
@@ -213,6 +226,9 @@ func contractRoutes() []route {
 		{"GET /v1/me", false, (*Server).handleMe, delegatedAllow},
 		// api-v1 v1.98: everyone with an account, for the server's owner, console only.
 		{"GET /v1/users", false, (*Server).handleUserList, delegatedDenyRead},
+		// api-v1 v1.102: the server's own settings, for the same owner behind a fresh passkey check.
+		{"POST /v1/server-settings/challenge", false, (*Server).handleServerSettingsChallenge, delegatedDeny},
+		{"POST /v1/server-settings/read", false, (*Server).handleServerSettingsRead, delegatedDeny},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},
@@ -223,12 +239,14 @@ func contractRoutes() []route {
 		{"POST /v1/me/notifications/read", false, (*Server).handleNotificationsRead, delegatedDeny},
 		// api-v1 v1.81: passkeys, the passkey check and sign out everywhere, console only.
 		{"PUT /v1/me/problem-emails", false, (*Server).handleProblemEmailsPut, delegatedDeny},
+		{"PUT /v1/me/language", false, (*Server).handleLanguagePut, delegatedDeny},
 		{"GET /v1/me/passkeys", false, (*Server).handlePasskeyList, delegatedDenyRead},
 		{"POST /v1/me/passkeys/register/begin", false, (*Server).handlePasskeyRegisterBegin, delegatedDeny},
 		{"POST /v1/me/passkeys/register/finish", false, (*Server).handlePasskeyRegisterFinish, delegatedDeny},
 		{"POST /v1/me/passkeys/removal", false, (*Server).handlePasskeyRemovalRequest, delegatedDeny},
 		{"DELETE /v1/me/passkeys/removal", false, (*Server).handlePasskeyRemovalCancel, delegatedDeny},
 		{"DELETE /v1/me/passkeys/{id}", false, (*Server).handlePasskeyDelete, delegatedDeny},
+		{"POST /v1/me/passkey-prompt", false, (*Server).handlePasskeyPrompt, delegatedDeny},
 		{"POST /v1/me/passkey-check/begin", false, (*Server).handlePasskeyCheckBegin, delegatedDeny},
 		{"POST /v1/me/passkey-check/finish", false, (*Server).handlePasskeyCheckFinish, delegatedDeny},
 		{"POST /v1/me/sessions/signout-all", false, (*Server).handleSignOutAll, delegatedDeny},
@@ -290,6 +308,16 @@ func contractRoutes() []route {
 		{"PATCH /v1/projects/{id}", false, (*Server).handleProjectPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}", false, (*Server).handleProjectDelete, delegatedDeny},
 		{"GET /v1/projects/{id}/members", false, (*Server).handleMemberList, delegatedAllow},
+		// Protected projects (api-v1 v1.103): agents ask, the person unlocks.
+		{"POST /v1/projects/{id}/protection/challenge", false, (*Server).handleProtectionChallenge, delegatedDeny},
+		{"PUT /v1/projects/{id}/protection", false, (*Server).handleProtectionPut, delegatedDeny},
+		{"POST /v1/projects/{id}/unlock-requests", false, (*Server).handleUnlockRequestCreate, delegatedHandler},
+		{"DELETE /v1/projects/{id}/unlock", false, (*Server).handleUnlockEnd, delegatedDeny},
+		{"GET /v1/unlock-requests/{request_id}", false, (*Server).handleUnlockRequestGet, delegatedAllow},
+		{"GET /v1/unlock-requests/{request_id}/page", false, (*Server).handleUnlockRequestPage, delegatedDenyRead},
+		{"POST /v1/unlock-requests/{request_id}/challenge", false, (*Server).handleUnlockRequestChallenge, delegatedDeny},
+		{"POST /v1/unlock-requests/{request_id}/approve", false, (*Server).handleUnlockRequestApprove, delegatedDeny},
+		{"POST /v1/unlock-requests/{request_id}/decline", false, (*Server).handleUnlockRequestDecline, delegatedDeny},
 		{"POST /v1/projects/{id}/members", false, (*Server).handleMemberAdd, delegatedDeny},
 		{"PATCH /v1/projects/{id}/members/{user_id}", false, (*Server).handleMemberPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}/members/{user_id}", false, (*Server).handleMemberDelete, delegatedDeny},
@@ -402,6 +430,12 @@ func contractRoutes() []route {
 		{"GET /v1/removal-requests/{request_id}/page", false, (*Server).handleRemovalRequestPage, delegatedDenyRead},
 		{"POST /v1/removal-requests/{request_id}/approve", false, (*Server).handleRemovalRequestApprove, delegatedDeny},
 		{"POST /v1/removal-requests/{request_id}/decline", false, (*Server).handleRemovalRequestDecline, delegatedDeny},
+		// api-v1 v1.104: agents ask to approve the machines they prepared.
+		{"POST /v1/orgs/{id}/host-approval-requests", false, (*Server).handleHostApprovalCreate, delegatedHandler},
+		{"GET /v1/host-approval-requests/{request_id}", false, (*Server).handleHostApprovalGet, delegatedAllow},
+		{"GET /v1/host-approval-requests/{request_id}/page", false, (*Server).handleHostApprovalPage, delegatedDenyRead},
+		{"POST /v1/host-approval-requests/{request_id}/approve", false, (*Server).handleHostApprovalApprove, delegatedDeny},
+		{"POST /v1/host-approval-requests/{request_id}/decline", false, (*Server).handleHostApprovalDecline, delegatedDeny},
 		// api-v1 v1.29 image access, readiness and the host-policy snippet: console or delegated.
 		{"GET /v1/projects/{id}/image-access", false, (*Server).handleImageAccess, delegatedAllow},
 		{"GET /v1/projects/{id}/catalog/{name}/readiness", false, (*Server).handleReadiness, delegatedAllow},
@@ -538,7 +572,7 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 			}
 			ctx := authz.WithLookup(r.Context(), s.lookup)
 			ctx = authz.WithHostLookup(ctx, s.hostLookup)
-			ctx = withPrincipal(ctx, principal{User: user, Session: sess})
+			ctx = audit.WithUnlockNote(withPrincipal(ctx, principal{User: user, Session: sess}))
 			r = r.WithContext(ctx)
 		}
 		rt.fn(s, sw, r)
@@ -768,7 +802,7 @@ func (s *Server) denyRow(w http.ResponseWriter, r *http.Request, p principal, or
 				Detail:      detail,
 			})
 		}
-		writeCode(w, denied.Code, phrase(denied.Code))
+		writeCode(w, denied.Code, denied.Msg)
 		return
 	}
 	s.logErr(err)

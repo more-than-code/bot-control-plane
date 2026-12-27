@@ -109,7 +109,7 @@ func (f *fixture) token(kind string) string {
 
 func (f *fixture) signUp(email string) store.User {
 	f.t.Helper()
-	f.must(f.svc.Register(f.ctx, email, "Ann", ip))
+	f.must(f.svc.Register(f.ctx, email, "Ann", ip, ""))
 	u, err := f.svc.Verify(f.ctx, f.token("verify"), goodPass, ip)
 	f.must(err)
 	return u
@@ -137,7 +137,7 @@ func gmail(subject, email string) kit.Identity {
 
 func TestSignUpThenSignIn(t *testing.T) {
 	f := newFixture(t, 0)
-	f.must(f.svc.Register(f.ctx, " Ann@Example.com ", "Ann", ip))
+	f.must(f.svc.Register(f.ctx, " Ann@Example.com ", "Ann", ip, ""))
 	tok := f.token("verify")
 	if _, err := f.svc.SignIn(f.ctx, "ann@example.com", goodPass, ip); !errors.Is(err, kit.ErrInvalidCredentials) {
 		t.Fatalf("before the link %v", err)
@@ -179,16 +179,23 @@ func TestAnswersHideAccounts(t *testing.T) {
 	f.signUp("ann@example.com")
 	before := f.sent()
 	for name, err := range map[string]error{
-		"register taken": f.svc.Register(f.ctx, "ann@example.com", "Mallory", ip),
-		"resend proven":  f.svc.Resend(f.ctx, "ann@example.com", ip),
-		"resend unknown": f.svc.Resend(f.ctx, "nobody@example.com", ip),
-		"forgot unknown": f.svc.Forgot(f.ctx, "nobody@example.com", ip),
+		"register taken": f.svc.Register(f.ctx, "ann@example.com", "Mallory", ip, ""),
+		"resend proven":  f.svc.Resend(f.ctx, "ann@example.com", ip, ""),
+		"resend unknown": f.svc.Resend(f.ctx, "nobody@example.com", ip, ""),
+		"forgot unknown": f.svc.Forgot(f.ctx, "nobody@example.com", ip, ""),
 	} {
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if n := f.sent(); n != before {
+	// Only the owner is told, once for each of the first two requests.
+	f.svc.Wait()
+	for _, m := range f.mail.Sent()[before:] {
+		if m.To != "ann@example.com" || strings.Contains(m.Text, "dbl_") {
+			t.Fatalf("mail %q to %q", m.Subject, m.To)
+		}
+	}
+	if n := f.sent(); n != before+2 {
 		t.Fatalf("%d mails", n-before)
 	}
 	if u, err := f.st.UserByEmail(f.ctx, "ann@example.com"); err != nil || u.Name != "Ann" {
@@ -200,7 +207,7 @@ func TestAnswersHideAccounts(t *testing.T) {
 // is chosen on the link, and Google proves the owner without it.
 func TestStrangerSignUpThenGoogle(t *testing.T) {
 	f := newFixture(t, 0)
-	f.must(f.svc.Register(f.ctx, "ann@example.com", "Mallory", ip))
+	f.must(f.svc.Register(f.ctx, "ann@example.com", "Mallory", ip, ""))
 	tok := f.token("verify")
 	u, err := f.svc.SignInWithIdentity(f.ctx, google("g-1", "Ann@example.com"))
 	if err != nil || u.Email != "ann@example.com" || u.Name != "Ann G" {
@@ -271,13 +278,14 @@ func TestGoogleJoinsEmailAccount(t *testing.T) {
 	}
 }
 
-// notice checks the newest mail: its subject, both languages, no token.
+// notice checks the newest mail: its subject, in English as no language is
+// saved, and no token.
 func (f *fixture) notice(subject string) {
 	f.t.Helper()
 	f.svc.Wait()
 	m, _ := f.mail.Last()
-	if m.To != "ann@example.com" || !strings.Contains(m.Subject, subject) || !strings.Contains(m.HTML, `lang="zh-Hans"`) ||
-		strings.Count(m.Text, origin+"/account/sign-in\n") != 2 || !strings.Contains(m.Text, "If it was not") {
+	if m.To != "ann@example.com" || !strings.Contains(m.Subject, subject) || !strings.Contains(m.HTML, `lang="en"`) ||
+		strings.Count(m.Text, origin+"/account/sign-in\n") != 1 || !strings.Contains(m.Text, "If it was not") {
 		f.t.Fatalf("mail to %q: %q\n%s", m.To, m.Subject, m.Text)
 	}
 	if strings.Contains(m.Text, "dbl_") {
@@ -310,7 +318,7 @@ func TestAddAndRemoveIdentity(t *testing.T) {
 		t.Fatalf("sign in with it: %+v %v", in, err)
 	}
 	// It says nothing about the account's mailbox: a reset still arrives.
-	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip))
+	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip, ""))
 	f.token("reset")
 
 	// The proof: a session of ten minutes at most, or the password.
@@ -385,7 +393,7 @@ func TestReset(t *testing.T) {
 	if len(f.actions()) != 0 {
 		t.Fatalf("a new Google account audited %v", f.actions())
 	}
-	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip))
+	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip, ""))
 	tok := f.token("reset")
 	if email, err := f.svc.InspectReset(f.ctx, tok, ip); err != nil || email != "ann@example.com" {
 		t.Fatalf("inspect %q %v", email, err)
@@ -415,7 +423,7 @@ func TestNoMailToAnAddressGoogleLeft(t *testing.T) {
 	if err != nil || moved.ID != u.ID || moved.Email != "old@example.com" {
 		t.Fatalf("moved %+v %v", moved, err)
 	}
-	f.must(f.svc.Forgot(f.ctx, "old@example.com", ip))
+	f.must(f.svc.Forgot(f.ctx, "old@example.com", ip, ""))
 	if n := f.sent(); n != 0 {
 		t.Fatalf("%d mails to the address Google left", n)
 	}
@@ -424,7 +432,7 @@ func TestNoMailToAnAddressGoogleLeft(t *testing.T) {
 func TestDisabledUser(t *testing.T) {
 	f := newFixture(t, 0)
 	u := f.signUp("ann@example.com")
-	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip))
+	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip, ""))
 	before := f.sent()
 	f.st.disabled[u.ID] = true
 	if _, err := f.svc.SignIn(f.ctx, "ann@example.com", goodPass, ip); !errors.Is(err, kit.ErrInvalidCredentials) {
@@ -433,7 +441,7 @@ func TestDisabledUser(t *testing.T) {
 	if _, err := f.svc.SignInWithIdentity(f.ctx, gmail("g-1", "ann@example.com")); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatalf("google %v", err)
 	}
-	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip))
+	f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip, ""))
 	if n := f.sent(); n != before {
 		t.Fatal("a disabled user was mailed")
 	}
@@ -444,7 +452,7 @@ func TestHourlyMailCap(t *testing.T) {
 	f := newFixture(t, 2)
 	mailAll := func(tag string) {
 		for i := range 4 {
-			f.must(f.svc.Register(f.ctx, fmt.Sprintf("%s%d@example.com", tag, i), "Ann", fmt.Sprintf("192.0.2.%d", i+1)))
+			f.must(f.svc.Register(f.ctx, fmt.Sprintf("%s%d@example.com", tag, i), "Ann", fmt.Sprintf("192.0.2.%d", i+1), ""))
 			f.svc.Wait()
 		}
 	}
@@ -466,7 +474,7 @@ func TestHourlyMailCap(t *testing.T) {
 func TestSendFailureLogsNoAddress(t *testing.T) {
 	f := newFixture(t, 0)
 	f.mail.Err = &mail.StatusError{Status: 422}
-	f.must(f.svc.Register(f.ctx, "ann@example.com", "Ann", ip))
+	f.must(f.svc.Register(f.ctx, "ann@example.com", "Ann", ip, ""))
 	f.svc.Wait()
 	out := f.log.String()
 	if !strings.Contains(out, "status=422") {
@@ -481,26 +489,76 @@ func TestSendFailureLogsNoAddress(t *testing.T) {
 
 func TestMailText(t *testing.T) {
 	f := newFixture(t, 0)
-	f.must(f.svc.Register(f.ctx, "ann@example.com", "Win a prize at evil.example", ip))
+	f.must(f.svc.Register(f.ctx, "ann@example.com", "Win a prize at evil.example", ip, ""))
 	tok := f.token("verify")
-	f.must(f.svc.Forgot(f.ctx, f.signUpOther(), ip))
+	f.must(f.svc.Forgot(f.ctx, f.signUpOther(), ip, ""))
 	reset := f.token("reset")
 	for _, m := range f.mail.Sent() {
 		if strings.Contains(m.Text+m.HTML+m.Subject, "evil.example") {
 			t.Fatalf("%q holds the name a stranger typed", m.Subject)
 		}
-		if !strings.Contains(m.Subject, "Deploybot") || !strings.Contains(m.HTML, `lang="zh-Hans"`) {
+		if !strings.Contains(m.Subject, "Deploybot") || !strings.Contains(m.HTML, `lang="en"`) {
 			t.Fatalf("mail %q", m.Subject)
 		}
 	}
 	first := f.mail.Sent()[0]
 	link := origin + "/verify#" + tok
-	if first.To != "ann@example.com" || strings.Count(first.Text, link) != 2 || strings.Count(first.HTML, `href="`+link+`"`) != 2 {
+	if first.To != "ann@example.com" || strings.Count(first.Text, link) != 1 || strings.Count(first.HTML, `href="`+link+`"`) != 1 {
 		t.Fatalf("verify mail %q", first.Text)
 	}
 	last, _ := f.mail.Last()
 	if !strings.Contains(last.Text, origin+"/reset#"+reset) {
 		t.Fatalf("reset mail %q", last.Text)
+	}
+}
+
+// Each mail is in one language: the page's for a link, the account's for a
+// notice, English for anything else.
+func TestMailLanguage(t *testing.T) {
+	han := regexp.MustCompile(`\p{Han}`)
+	for language, want := range map[string]struct{ lang, verify, reset, added, removed string }{
+		"en":     {"en", "Confirm your email", "Reset your", "can now sign in", "can no longer sign in"},
+		"zh-CN":  {"zh-CN", "确认你的", "重置你的", "现在可以登录", "已无法登录"},
+		"zh-TW":  {"zh-TW", "確認你的", "重設你的", "現在可以登入", "已無法登入"},
+		"":       {"en", "Confirm your email", "Reset your", "can now sign in", "can no longer sign in"},
+		"xx\"><": {"en", "Confirm your email", "Reset your", "", ""},
+	} {
+		t.Run(language, func(t *testing.T) {
+			f := newFixture(t, 0)
+			check := func(subject string) {
+				t.Helper()
+				f.svc.Wait()
+				m, _ := f.mail.Last()
+				if !strings.Contains(m.Subject, subject) || !strings.HasPrefix(m.HTML, `<!doctype html><html lang="`+want.lang+`">`) ||
+					strings.Contains(m.Subject+m.Text+m.HTML, "{provider}") {
+					t.Fatalf("want %q in %s: %q\n%s", subject, want.lang, m.Subject, m.HTML)
+				}
+				if han.MatchString(m.Subject+m.Text+m.HTML) != (want.lang != "en") {
+					t.Fatalf("two languages: %q\n%s", m.Subject, m.Text)
+				}
+			}
+			f.must(f.svc.Register(f.ctx, "ann@example.com", "Ann", ip, language))
+			check(want.verify)
+			f.must(f.svc.Resend(f.ctx, "ann@example.com", ip, language))
+			check(want.verify)
+			u, err := f.svc.Verify(f.ctx, f.token("verify"), goodPass, ip)
+			f.must(err)
+			f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip, language))
+			check(want.reset)
+			if want.added == "" {
+				return
+			}
+			if language != "" {
+				f.must(f.st.SetUserLanguage(f.ctx, u.ID, language))
+			}
+			f.must(f.svc.AddIdentity(f.ctx, u.ID, kit.AddData(u.ID.String()), google("g-1", "ann@example.com")))
+			check(want.added)
+			gone, err := f.svc.RemoveIdentity(f.ctx, u.ID, "google", uuid.New(), kit.Proof{Password: goodPass})
+			if err != nil || !gone {
+				t.Fatalf("remove %v %v", gone, err)
+			}
+			check(want.removed)
+		})
 	}
 }
 
@@ -511,7 +569,7 @@ func (f *fixture) signUpOther() string {
 
 func TestSweepAfterSevenDays(t *testing.T) {
 	f := newFixture(t, 0)
-	f.must(f.svc.Register(f.ctx, "ann@example.com", "Ann", ip))
+	f.must(f.svc.Register(f.ctx, "ann@example.com", "Ann", ip, ""))
 	f.svc.Wait()
 	acc := f.st.Accounts(store.AccountHooks{})
 	left := func() bool {

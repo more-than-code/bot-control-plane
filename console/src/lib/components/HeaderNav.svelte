@@ -3,6 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Plus from '@lucide/svelte/icons/plus';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -30,7 +31,7 @@
 	} = $props();
 
 	const nav = $derived(headerNav({ path: page.url.pathname, orgs, projects, pageOrgId }));
-	const creatable = $derived(nav.canCreateProject && nav.org ? [{ id: nav.org.id, name: nav.org.name }] : []);
+	const orgLabel = $derived(nav.allOrgs ? t('shell_all_orgs') : (nav.org?.name ?? null));
 
 	const ORG_ID = 'header-org';
 	const PROJECT_ID = 'header-project';
@@ -83,6 +84,15 @@
 {/snippet}
 
 {#snippet orgItems(from: string)}
+	<DropdownMenu.Item>
+		{#snippet child({ props })}
+			<a href="/projects" aria-current={nav.allOrgs ? 'page' : undefined} {...props}>
+				<Check aria-hidden="true" class={cn('size-4', nav.allOrgs ? '' : 'invisible')} />
+				{t('shell_all_orgs')}
+				{#if nav.allOrgs}<span class="sr-only"> {t('shell_current')}</span>{/if}
+			</a>
+		{/snippet}
+	</DropdownMenu.Item>
 	{#each nav.orgs as org (org.id)}
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
@@ -96,21 +106,24 @@
 	{/each}
 	<!-- spec-new-org: any signed-in user; offered wherever these org items render (and always on /projects). -->
 	<DropdownMenu.Item onSelect={() => newOrg(from)}><Plus class="size-4" />{t('shell_new_org')}</DropdownMenu.Item>
-	{#if nav.orgs.length > 0}
-		<DropdownMenu.Separator />
-	{/if}
 	{#if nav.orgPage}
+		<DropdownMenu.Separator />
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
 				<a href={nav.orgPage?.href} {...props}>{nav.orgPage?.label}</a>
 			{/snippet}
 		</DropdownMenu.Item>
 	{/if}
-	<DropdownMenu.Item>
-		{#snippet child({ props })}
-			<a href="/projects" {...props}>{t('shell_all_projects')}</a>
-		{/snippet}
-	</DropdownMenu.Item>
+{/snippet}
+
+<!-- The mark of a protected project (api-v1 v1.103). -->
+{#snippet lock(item: { protected?: boolean })}
+	{#if item.protected}<ShieldCheck aria-hidden="true" class="text-muted-foreground size-4 shrink-0" /><span class="sr-only"> {t('prot_badge')}</span>{/if}
+{/snippet}
+
+<!-- Whose project it is, where the menu holds several organizations' projects. -->
+{#snippet owner(item: { orgName?: string | null })}
+	{#if item.orgName}<span class="text-muted-foreground ml-auto max-w-40 shrink-0 truncate pl-4 text-xs">{item.orgName}</span>{/if}
 {/snippet}
 
 {#snippet projectItems(from: string)}
@@ -120,6 +133,8 @@
 				<a href={project.href} aria-current={project.current ? 'page' : undefined} {...props}>
 					<Check aria-hidden="true" class={cn('size-4', project.current ? '' : 'invisible')} />
 					<span class="min-w-0 truncate">{project.name}</span>
+					{@render lock(project)}
+					{@render owner(project)}
 					{#if project.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 				</a>
 			{/snippet}
@@ -127,28 +142,30 @@
 	{:else}
 		<DropdownMenu.Label>{t('shell_no_projects')}</DropdownMenu.Label>
 	{/each}
-	{#if nav.canCreateProject}
+	{#if nav.createOrgs.length > 0}
 		<DropdownMenu.Separator />
 		<DropdownMenu.Item onSelect={() => newProject(from)}><Plus class="size-4" />{t('shell_new_project')}</DropdownMenu.Item>
 	{/if}
 {/snippet}
 
 <!-- One row of the phone sheet: a project or an organization, with a check on the current one. -->
-{#snippet place(item: { name: string; href: string; current: boolean })}
+{#snippet place(item: { name: string; href: string; current: boolean; protected?: boolean; orgName?: string | null })}
 	<a href={item.href} aria-current={item.current ? 'page' : undefined} class={SHEET_ROW} onclick={() => (sheetOpen = false)}>
 		<Check aria-hidden="true" class={cn('size-5 shrink-0', item.current ? 'text-primary' : 'invisible')} />
 		<span class={cn('min-w-0 break-words', item.current && 'font-medium')}>{item.name}</span>
+		{@render lock(item)}
+		{@render owner(item)}
 		{#if item.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 	</a>
 {/snippet}
 
 <nav class="flex min-w-0 items-center gap-1" aria-label={t('shell_nav')}>
-	{#if nav.org}
+	{#if orgLabel}
 		{@render slash('hidden sm:inline')}
-		{#if nav.org.menu}
+		{#if nav.allOrgs || nav.org?.menu}
 			<DropdownMenu.Root>
-				<DropdownMenu.Trigger id={ORG_ID} class={cn(trigger, 'hidden sm:inline-flex')} aria-label={orgTriggerName(nav.org.name)}>
-					<span class="min-w-0 truncate">{nav.org.name}</span>
+				<DropdownMenu.Trigger id={ORG_ID} class={cn(trigger, 'hidden sm:inline-flex')} aria-label={orgTriggerName(orgLabel)}>
+					<span class={cn('min-w-0 truncate', nav.allOrgs && 'text-muted-foreground')}>{orgLabel}</span>
 					<ChevronDown class="size-4" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="start" class={menu}>
@@ -159,7 +176,7 @@
 			<!-- A project-only member: the org's name, with no menu and no link (they cannot open the org page). -->
 			<span data-org-text class="hidden max-w-48 min-w-0 truncate px-2 text-sm sm:inline">
 				<span class="sr-only">{t('shell_org_prefix')}</span>
-				{nav.org.name}
+				{orgLabel}
 			</span>
 		{/if}
 	{/if}
@@ -195,7 +212,7 @@
 			{:else}
 				<p class="text-muted-foreground px-3 py-2">{t('shell_no_projects')}</p>
 			{/each}
-			{#if nav.canCreateProject}
+			{#if nav.createOrgs.length > 0}
 				<button type="button" class={SHEET_ROW} onclick={() => fromSheet(() => newProject(PROJECT_MOBILE_ID))}>
 					<Plus class="size-5 shrink-0" />{t('shell_new_project')}
 				</button>
@@ -222,13 +239,13 @@
 		{/if}
 	</PhoneSheet>
 </nav>
-{#if nav.canCreateProject}
-	<!-- Keyed on the org: the dialog's org is read once when it mounts. -->
-	{#key nav.org?.id}
+{#if nav.createOrgs.length > 0}
+	<!-- Keyed on the orgs: the dialog's org is read once when it mounts. -->
+	{#key nav.createOrgs.map((org) => org.id).join()}
 		<NewProject
 			action="/projects?/create"
 			failed={false}
-			orgs={creatable}
+			orgs={nav.createOrgs}
 			showTrigger={false}
 			openRequest={newProjectRequest}
 			fallbackFocusId={newProjectFrom}

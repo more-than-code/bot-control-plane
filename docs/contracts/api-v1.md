@@ -1745,3 +1745,38 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 3. `GET /v1/removal-requests/{request_id}` for the person who made it. Console only: `GET …/page`, `POST …/approve` (`{"items":["<host id>"]}`) and `POST …/decline`. Approve checks each ticked host again, then revokes and archives it; item states `proposed`, `already`, `done`, `skipped` and `refused`. Anyone else, or a requester who is no longer owner or admin, gets `not_found`.
 4. A request is valid for 24 hours; asking again in the same organization replaces it.
 5. Kind `removal` in `GET /v1/me/requests`; audit `removal.request.create`, `.approve` and `.decline`, and `via: "removal_request"` on `host.revoke` and `host.archive`. MCP `request_removal`, `get_removal_request`.
+
+## v1.102 the owner's Server settings page (2026-12-26, approved spec `docs/spec-server-settings-page.md` rev 4, Joe "Approve, show plain settings"; Defect Drainer DEF lbnc; additive; no migration, no agent-protocol change; implemented on bot-control-plane `dev` (PRs #275 and #276); released in v0.2.64)
+
+1. `POST /v1/server-settings/challenge` → `{"options"}`, a passkey prompt for this console session, valid for 2 minutes and one use. `POST /v1/server-settings/read` (`{"credential"}`) → `{"features":[{"id","on"}],"settings":[{"name","group","secret","set","source"?,"value"?,"default"?}]}`. A secret carries `source` (`value` or `file`) when set, never its value, a part of it or a path.
+2. Only for the account that owns the server: anyone else gets `not_found`, delegated sessions `forbidden`. `conflict` with no passkey, `403 forbidden` for a used, expired or failed answer, `rate_limited` over 10 challenges a minute.
+3. The v1.81 check is neither read nor set. Audit `server_settings.read`.
+
+## v1.103 protected projects (2026-12-26, approved spec `docs/spec-protected-projects.md` rev 3, Joe "Approve, ask on changes only" and 7 days for lost passkeys; Defect Drainer DEF n5ok; migration 0063; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #285 and #290); released in v0.2.64)
+
+1. `GET /v1/projects` and `GET /v1/projects/{id}` gain `protected`; the single read adds `unlock` (null or `{"until","client_name"}`). `POST /v1/projects/{id}/protection/challenge`, then `PUT /v1/projects/{id}/protection` (`{"protected","credential"}`): the project's or organization's owner, console only.
+2. A change to a protected project, a host it deploys to or its organization's members answers `403 step_up_required` to a console session without a passkey check, and the new code `403 project_protected` to a delegated session without an unlock. `POST /v1/confirmations/{id}` checks again. Reading stays free.
+3. Unlock: `POST /v1/projects/{id}/unlock-requests` (`{"reason"}`, delegated only) → `201 {"request_id","url","code","expires_at"}`; `GET /v1/unlock-requests/{request_id}` gives its state; console only are `…/page`, `…/challenge`, `…/approve` and `…/decline`. Approval opens the project to that connection for 30 minutes. `DELETE /v1/projects/{id}/unlock` ends it.
+4. **Breaking for other consoles:** adding a further passkey, removing one (`DELETE /v1/me/passkeys/{id}`) and, for an account with a passkey, changing a sign-in method or the password take `credential`, the answer to `POST /v1/me/passkey-prompt` (`{"action","target"}`).
+5. `POST /v1/me/passkeys/removal` waits 7 days for a person who can change a protected project, 24 hours for everyone else. `GET /v1/projects/{id}/members` adds `has_passkey`, `can_change` and `org_admins` for the project's owners.
+6. On the host: `deploybot-server unprotect <organization>/<project>`, audited `project.unprotect`. MCP `request_unlock`, `get_unlock_request`, and `protected` on `list_projects`.
+
+## v1.104 one link approves several new hosts (2026-12-26, approved spec `docs/spec-host-approval-requests.md` rev 2, Joe "Approve as written"; Defect Drainer DEF 09dq; additive; migration 0064; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #281 and #284); released in v0.2.64)
+
+1. `POST /v1/orgs/{id}/host-approval-requests` (`{"codes","grant"?:{"project_id","level"},"reason"?}`, 1 to 20 enrol codes) → `201 {"request_id","url","expires_at","items"}`, or `200` with `request_id` null when every machine is already in the organization. Owners and admins of the organization, delegated sessions included. It approves nothing.
+2. `GET /v1/host-approval-requests/{request_id}` for the person who made it. Console only: `…/page`, `POST …/approve` (`{"codes","grant"}`) and `POST …/decline`. Item states `waiting`, `already`, `approved`, `enrolled`, `skipped` and `refused`.
+3. A listed machine may be approved until 60 minutes after it first asked, never longer. While one request is pending, another by the same person for the same organization is `conflict`.
+4. A grant that names a protected project needs the passkey check (v1.103). Kind `host_approval` in `GET /v1/me/requests`; audit `host_approval.request.create`, `.approve` and `.decline`. MCP `request_host_approval`, `get_host_approval_request`.
+
+## v1.106 each email in one language (2026-12-26, approved spec `docs/spec-email-language.md`, Joe "So go as suggested"; Defect Drainer DEF ieoo; additive; migration 0066; no agent-protocol change; implemented on bot-control-plane `dev` (PR #282); released in v0.2.64)
+
+1. `GET /v1/me` gains `language`: `en`, `zh-CN`, `zh-TW` or null. `PUT /v1/me/language` (`{"language"}`) → `200` with the same object; the caller's own, refused to delegated sessions.
+2. `POST /auth/register`, `/auth/verify/resend` and `/auth/forgot` take an optional `language`; missing or unknown means English.
+
+## v1.108 the MCP address in GET /v1/me (2026-12-26, approved spec `docs/spec-new-user-page.md`, Joe "Build it as shown"; Defect Drainer DEF lljm; additive; no migration, no agent-protocol change; implemented on bot-control-plane `dev` (PR #286); released in v0.2.64)
+
+1. `GET /v1/me` gains `mcp_url`, always present: the configured `BOT_API_MCP_RESOURCE`, `""` when it is not set.
+
+## v1.110 what a host is made of (2026-12-26, approved spec `docs/spec-host-specs.md`, Joe "Approve as written"; Defect Drainer DEF v65q; additive; migration 0067; with agent-protocol v1.39, no release order; implemented on bot-control-plane `dev` (PR #296); released in v0.2.64)
+
+1. `Host` gains `specs`, on every read that returns a host: the object the agent sends in its hello (agent-protocol v1.39), or null until an agent of v1.39 has connected. MCP `list_hosts` returns it.

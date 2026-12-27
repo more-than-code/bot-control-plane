@@ -186,6 +186,9 @@ export function requestOptions(json: unknown): PublicKeyCredentialRequestOptions
 	};
 }
 
+/** A credential as JSON, ready to send. */
+export type CredentialJson = Record<string, unknown>;
+
 type CredentialLike = {
 	id: string;
 	rawId: ArrayBuffer;
@@ -202,7 +205,7 @@ type CredentialLike = {
 };
 
 /** The browser's credential as the JSON the API reads (the WebAuthn `toJSON` form, built by hand). */
-export function credentialJSON(credential: CredentialLike): Record<string, unknown> {
+export function credentialJSON(credential: CredentialLike): CredentialJson {
 	const r = credential.response;
 	const response: Record<string, unknown> = {
 		clientDataJSON: bytesToBase64url(r.clientDataJSON)
@@ -251,6 +254,11 @@ export function preparedFresh(prepared: Prepared<unknown> | null, now: number = 
 	return prepared != null && now - prepared.at < 4 * 60_000;
 }
 
+/** A prompt for one step, or the challenge of the Server settings page, lasts 2 minutes on the API; use it for a minute and a half. */
+export function challengeFresh(prepared: Prepared<unknown> | null, now: number = Date.now()): boolean {
+	return prepared != null && now - prepared.at < 90_000;
+}
+
 export async function loadPasskeys(fetchFn: typeof fetch = fetch): Promise<PasskeyStatus> {
 	const status = parsePasskeyStatus(await apiCall(fetchFn, PASSKEYS_PATH));
 	if (!status) throw new ApiError(502, 'error', 'The API returned an unexpected response.');
@@ -261,20 +269,34 @@ function optionsOf(payload: unknown): unknown {
 	return isRecord(payload) ? payload.options : null;
 }
 
-/** Starts a passkey check: the options for the next tap. */
-export async function prepareCheck(): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
-	const payload = await apiCall(fetch, '/v1/me/passkey-check/begin', {
-		method: 'POST',
-		body: {}
-	});
+/** The prompt in an answer of the API that holds its `options`. */
+export function preparedFrom(payload: unknown): Prepared<PublicKeyCredentialRequestOptions> {
 	return { options: requestOptions(optionsOf(payload)), at: Date.now() };
 }
 
-/** Starts adding a passkey named `name`: the options for the next tap. */
-export async function prepareAdd(name: string): Promise<Prepared<PublicKeyCredentialCreationOptions>> {
+/** A challenge from `path`, one of the API's passkey checks: the options for the next prompt. */
+export async function prepareAssertion(path: string, body: object = {}): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
+	return preparedFrom(await apiCall(fetch, path, { method: 'POST', body }));
+}
+
+/** Starts a passkey check: the options for the next tap. */
+export function prepareCheck(): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
+	return prepareAssertion('/v1/me/passkey-check/begin');
+}
+
+/** Steps on the account that ask for the passkey each time (api-v1 v1.103); the 5-minute check does not count for them. */
+export type PromptAction = 'add_passkey' | 'remove_passkey' | 'add_sign_in_method' | 'remove_sign_in_method';
+
+/** A prompt for one such step on `target`. The route of that step takes the answer as `credential`, once. */
+export function preparePrompt(action: PromptAction, target = ''): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
+	return prepareAssertion('/v1/me/passkey-prompt', { action, target });
+}
+
+/** Starts adding a passkey named `name`: the options for the next tap. A further one needs the answer to an `add_passkey` prompt. */
+export async function prepareAdd(name: string, credential?: CredentialJson): Promise<Prepared<PublicKeyCredentialCreationOptions>> {
 	const payload = await apiCall(fetch, `${PASSKEYS_PATH}/register/begin`, {
 		method: 'POST',
-		body: { name: passkeyName(name) }
+		body: { name: passkeyName(name), ...(credential ? { credential } : {}) }
 	});
 	return { options: creationOptions(optionsOf(payload)), at: Date.now() };
 }
@@ -286,23 +308,28 @@ function apiResult(err: unknown): CeremonyResult {
 	return { ok: false, message: 'The API is unavailable.' };
 }
 
-/** Runs the check from a tap: the browser prompt first, then the API. */
-export async function runCheck(prepared: Prepared<PublicKeyCredentialRequestOptions>): Promise<CeremonyResult> {
-	let credential: Credential | null;
+/** The browser's passkey prompt for a prepared challenge: the answer as the API reads it, or why there is none. */
+export async function askPasskey(
+	prepared: Prepared<PublicKeyCredentialRequestOptions>,
+	signal?: AbortSignal
+): Promise<{ ok: true; credential: CredentialJson } | { ok: false; message: string }> {
 	try {
-		credential = await navigator.credentials.get({
-			publicKey: prepared.options
-		});
+		const credential = await navigator.credentials.get({ publicKey: prepared.options, ...(signal ? { signal } : {}) });
+		if (credential) return { ok: true, credential: credentialJSON(credential as unknown as CredentialLike) };
 	} catch (err) {
 		return { ok: false, message: promptFailedText(err) };
 	}
-	if (!credential) return { ok: false, message: promptFailedText(null) };
+	return { ok: false, message: promptFailedText(null) };
+}
+
+/** Runs the check from a tap: the browser prompt first, then the API. */
+export async function runCheck(prepared: Prepared<PublicKeyCredentialRequestOptions>): Promise<CeremonyResult> {
+	const asked = await askPasskey(prepared);
+	if (!asked.ok) return asked;
 	try {
 		await apiCall(fetch, '/v1/me/passkey-check/finish', {
 			method: 'POST',
-			body: {
-				credential: credentialJSON(credential as unknown as CredentialLike)
-			}
+			body: { credential: asked.credential }
 		});
 		return { ok: true };
 	} catch (err) {

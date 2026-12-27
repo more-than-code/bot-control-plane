@@ -92,6 +92,9 @@ const (
 	ActionPasskeyCheck            = "passkey.check"
 	ActionPasskeyRemovalRequested = "passkey.removal_requested"
 	ActionPasskeyRemovalCancelled = "passkey.removal_cancelled"
+	// ActionServerSettingsRead is the server's owner opening the Server
+	// settings page (api-v1 v1.102). It has no detail.
+	ActionServerSettingsRead = "server_settings.read"
 	// Accounts (api-v1 v1.84). The rows carry no project or org; the bell
 	// reads the person's own. Detail never holds a password, a token or an
 	// address typed on a failed attempt.
@@ -252,6 +255,14 @@ func (w Writer) Record(ctx context.Context, row store.AuditRow) {
 		}
 		detail["via"] = mark.via
 		detail[mark.via] = mark.ref
+		row.Detail = detail
+	}
+	if ref := unlockRef(ctx); ref != "" {
+		detail := make(map[string]any, len(row.Detail)+1)
+		for k, v := range row.Detail {
+			detail[k] = v
+		}
+		detail["unlock"] = ref
 		row.Detail = detail
 	}
 	if err := w.Store.InsertAudit(ctx, row); err != nil {

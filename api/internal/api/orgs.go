@@ -303,6 +303,9 @@ func (s *Server) handleOrgMemberAdd(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.orgChangeAllowed(w, r, p, orgID, audit.ActionOrgMemberAdd) {
+		return
+	}
 	var body struct {
 		Email string `json:"email"`
 		Role  string `json:"role"`
@@ -344,6 +347,9 @@ func (s *Server) handleOrgMemberPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	orgID, _, ok := s.orgGate(w, r, p, orgNeedAdmin, audit.ActionOrgMemberUpdate)
 	if !ok {
+		return
+	}
+	if !s.orgChangeAllowed(w, r, p, orgID, audit.ActionOrgMemberUpdate) {
 		return
 	}
 	userID, ok := s.pathID(w, r, "user_id")
@@ -418,6 +424,9 @@ func (s *Server) handleOrgTransfer(w http.ResponseWriter, r *http.Request) {
 	}
 	orgID, _, ok := s.orgGate(w, r, p, orgNeedOwner, audit.ActionOrgTransfer)
 	if !ok {
+		return
+	}
+	if !s.orgChangeAllowed(w, r, p, orgID, audit.ActionOrgTransfer) {
 		return
 	}
 	var body struct {
@@ -543,6 +552,9 @@ func (s *Server) handleOrgJoinCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Grant != nil && (body.Grant.ProjectID == uuid.Nil || !store.ValidAccessLevel(body.Grant.Level)) {
 		writeCode(w, "bad_request", "invalid grant")
+		return
+	}
+	if body.Grant != nil && !s.orgProjectsChangeAllowed(w, r, p, orgID, audit.ActionOrgJoinCreate, body.Grant.ProjectID) {
 		return
 	}
 	tok, plain, ok := s.newJoinToken(w, r, p, orgID, body)

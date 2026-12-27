@@ -5,7 +5,7 @@ import { isRecord } from '$lib/shape';
 import { isConnectRequestId } from '$lib/connect-request';
 import { isUuid } from '$lib/validate';
 import { githubFailureCode, GITHUB_NOTES, type GitHubNoteCode } from '$lib/settings-auto';
-import { takeGitHubReturn } from '$lib/github-return';
+import { rememberGitHubReturn, takeGitHubReturn } from '$lib/github-return';
 
 const OAUTH_CODE = /^[\x21-\x7E]{1,512}$/;
 const STATE = /^[A-Za-z0-9_-]{43}$/;
@@ -19,7 +19,7 @@ const STATE = /^[A-Za-z0-9_-]{43}$/;
  * request. Since spec-console-embedded §12 A2 this is a console page: the return target comes from this tab's storage
  * ($lib/github-return), not cookies, and `routes/auth/github/callback/+page.ts` runs it in the browser.
  */
-export async function githubCallback(event: RequestEvent): Promise<never> {
+export async function githubCallback(event: RequestEvent): Promise<{ passkey: true }> {
 	requireUser(event);
 	const { project, connect } = takeGitHubReturn();
 	function back(code: GitHubNoteCode, id: string = project): never {
@@ -40,6 +40,11 @@ export async function githubCallback(event: RequestEvent): Promise<never> {
 		payload = await apiFetch(event, '/v1/auth/github/callback', { method: 'POST', body: JSON.stringify(body) });
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
+		// A protected project (api-v1 v1.103): the API has not used the code. The page asks for the passkey and comes back.
+		if (err instanceof ApiError && err.code === 'step_up_required') {
+			rememberGitHubReturn(project, connect);
+			return { passkey: true };
+		}
 		if (err instanceof ApiError) back(githubFailureCode(err.code, err.msg));
 		console.error('bot api request failed');
 		back('failed');

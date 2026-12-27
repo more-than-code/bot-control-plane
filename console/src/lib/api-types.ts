@@ -42,6 +42,10 @@ export type Project = {
 	via: 'member' | 'org';
 	/** The project's org name (api-v1 v1.37 item 4), also when the caller is not in that org. Null from an older API. */
 	org_name?: string | null;
+	/** Every change needs a passkey (api-v1 v1.103). An older API sends nothing: false. */
+	protected?: boolean;
+	/** `GET /v1/projects/{id}` only: the approval that lets an AI agent change the project now. */
+	unlock?: { until: string; client_name: string } | null;
 };
 
 export type Member = {
@@ -50,7 +54,13 @@ export type Member = {
 	name: string;
 	role: Role;
 	created_at: string;
+	/** For the project's owners only (api-v1 v1.103). */
+	has_passkey?: boolean;
+	can_change?: boolean;
 };
+
+/** Someone who can change a project, for the Protection section (api-v1 v1.103). */
+export type Changer = { user_id: string; email: string; name: string; role: Role | OrgRole; org: boolean; has_passkey: boolean };
 
 /** Invite links are viewer or admin. Never owner. */
 export type InviteRole = 'admin' | 'viewer';
@@ -99,6 +109,21 @@ export type HostAccess = HostAccessSummary & {
 	granted_at: string | null;
 };
 
+/**
+ * What a host is made of (api-v1 v1.110), as its agent read it. Null fields are ones the host could not tell. The
+ * texts come from the host: plain text only.
+ */
+export type HostSpecs = {
+	machine: string | null;
+	cpu_model: string | null;
+	cpus: number | null;
+	cpu_mhz: number | null;
+	/** Memory the system can use, the figure the memory percentage is measured against. */
+	memory_bytes: number | null;
+	os_name: string | null;
+	kernel: string | null;
+};
+
 export type Host = {
 	id: string;
 	/** The host's organization. Null only from an API before v1.24. */
@@ -138,6 +163,8 @@ export type Host = {
 	agent_upgrade_allowed?: boolean;
 	/** api-v1 v1.48: the host's newest agent upgrade, or null. */
 	agent_upgrade?: AgentUpgrade | null;
+	/** api-v1 v1.110: null until the host runs an agent that sends them, and from an older API. */
+	specs?: HostSpecs | null;
 };
 
 /** An agent upgrade row state (api-v1 v1.48). `started` and `running` are still open. */
@@ -783,7 +810,10 @@ export type Grant = {
  * `passkey_*` are api-v1 v1.81: a passkey added or removed (7 days), and a pending removal of all of them (pinned).
  * `sign_in_method_*` are api-v1 v1.97: a way to sign in added or removed (7 days).
  */
-export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending' | 'sign_in_method_added' | 'sign_in_method_removed';
+export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending' | 'sign_in_method_added' | 'sign_in_method_removed' | ProtectionNoticeKind;
+
+/** Protected projects (api-v1 v1.103), 7 days; for the project's owners. */
+export type ProtectionNoticeKind = 'project_protected' | 'project_unprotected' | 'project_unprotected_host' | 'project_unlocked' | 'member_passkey_added' | 'member_passkey_removal';
 
 /** A problem's level (api-v1 v1.41 item 1). */
 export type ProblemLevel = 'needs_action' | 'heads_up';
@@ -813,6 +843,10 @@ export type Notification = {
 	/** Sign-in method items only (api-v1 v1.97): the provider, and the address or login of the account there. */
 	provider?: string;
 	label?: string;
+	/** Protected project items only (api-v1 v1.103). */
+	project?: string;
+	person?: string;
+	until?: string;
 };
 
 /** `GET /v1/orgs/{id}/problems` and `GET /v1/projects/{id}/problems` item (api-v1 v1.41 item 1). */

@@ -31,6 +31,8 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/auth/signout",
 		"GET /v1/me",
 		"GET /v1/users",
+		"POST /v1/server-settings/challenge",
+		"POST /v1/server-settings/read",
 		"GET /v1/oauth/requests/{id}",
 		"POST /v1/oauth/requests/{id}/approve",
 		"POST /v1/oauth/requests/{id}/deny",
@@ -38,12 +40,14 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/me/notifications",
 		"POST /v1/me/notifications/read",
 		"PUT /v1/me/problem-emails",
+		"PUT /v1/me/language",
 		"GET /v1/me/passkeys",
 		"POST /v1/me/passkeys/register/begin",
 		"POST /v1/me/passkeys/register/finish",
 		"POST /v1/me/passkeys/removal",
 		"DELETE /v1/me/passkeys/removal",
 		"DELETE /v1/me/passkeys/{id}",
+		"POST /v1/me/passkey-prompt",
 		"POST /v1/me/passkey-check/begin",
 		"POST /v1/me/passkey-check/finish",
 		"POST /v1/me/sessions/signout-all",
@@ -96,6 +100,15 @@ func TestRouteTable(t *testing.T) {
 		"PATCH /v1/projects/{id}",
 		"DELETE /v1/projects/{id}",
 		"GET /v1/projects/{id}/members",
+		"POST /v1/projects/{id}/protection/challenge",
+		"PUT /v1/projects/{id}/protection",
+		"POST /v1/projects/{id}/unlock-requests",
+		"DELETE /v1/projects/{id}/unlock",
+		"GET /v1/unlock-requests/{request_id}",
+		"GET /v1/unlock-requests/{request_id}/page",
+		"POST /v1/unlock-requests/{request_id}/challenge",
+		"POST /v1/unlock-requests/{request_id}/approve",
+		"POST /v1/unlock-requests/{request_id}/decline",
 		"POST /v1/projects/{id}/members",
 		"PATCH /v1/projects/{id}/members/{user_id}",
 		"DELETE /v1/projects/{id}/members/{user_id}",
@@ -190,6 +203,11 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/removal-requests/{request_id}/page",
 		"POST /v1/removal-requests/{request_id}/approve",
 		"POST /v1/removal-requests/{request_id}/decline",
+		"POST /v1/orgs/{id}/host-approval-requests",
+		"GET /v1/host-approval-requests/{request_id}",
+		"GET /v1/host-approval-requests/{request_id}/page",
+		"POST /v1/host-approval-requests/{request_id}/approve",
+		"POST /v1/host-approval-requests/{request_id}/decline",
 		"GET /v1/projects/{id}/image-access",
 		"GET /v1/projects/{id}/catalog/{name}/readiness",
 		"POST /v1/projects/{id}/catalog/readiness",
@@ -400,14 +418,20 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// owner or admin of the request's org (api-v1 v1.76). loadOwnCopy
 		// (copy_requests.go) checks the requester's rights on both projects.
 		// loadOwnRemoval (removal_requests.go) is loadOwnSetup for a removal
-		// request (v1.101).
-		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnCopy") {
+		// request (v1.101), and loadOwnHostApproval (host_approvals.go) for a
+		// host approval request (v1.104).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnHostApproval" || sel.Sel.Name == "loadOwnCopy") {
 			found = true
 		}
 		// databaseCaller and storageWriter (databases.go, backup_storage.go)
 		// check the caller's role in the project or the organization, and
 		// loadOwnDatabaseRequest the requester's role in the project.
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "databaseCaller" || sel.Sel.Name == "storageWriter" || sel.Sel.Name == "loadOwnDatabaseRequest") {
+			found = true
+		}
+		// protectionCaller, loadOwnUnlock and openUnlockRequest (protection.go)
+		// check the caller's role in the project (v1.103).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "protectionCaller" || sel.Sel.Name == "loadOwnUnlock" || sel.Sel.Name == "openUnlockRequest") {
 			found = true
 		}
 		return true

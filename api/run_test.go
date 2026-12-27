@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/db"
 )
@@ -385,12 +387,12 @@ func TestAccountMail(t *testing.T) {
 		t.Fatalf("off: %v %v", m, err)
 	}
 	good := config.Config{ResendAPIKey: "re_test_not_a_key", AccountSalt: "0123456789abcdef", MailFrom: "Deploybot <no-reply@example.com>",
-		ConsoleOrigin: "https://console.example.com", MailHourlyCap: 7}
+		ConsoleOrigin: "https://console.example.com", MailHourlyCap: 7, MailDailyCap: 200}
 	sender, err := mailSender(good)
 	if err != nil || sender == nil {
 		t.Fatalf("sender: %v", err)
 	}
-	if m, err := accountMail(good, sender); err != nil || m.Origin != good.ConsoleOrigin || m.HourlyCap != 7 || m.Sender == nil || string(m.Salt) != good.AccountSalt {
+	if m, err := accountMail(good, sender); err != nil || m.Origin != good.ConsoleOrigin || m.HourlyCap != 7 || m.DailyCap != 200 || m.Sender == nil || string(m.Salt) != good.AccountSalt {
 		t.Fatalf("on: %+v %v", m, err)
 	}
 	bad := good
@@ -407,5 +409,21 @@ func TestAccountMail(t *testing.T) {
 	}
 	if m, err := accountMail(hostsOnly, sender); err != nil || m == nil || m.Salt != nil || m.Sender == nil {
 		t.Fatalf("notices without email sign-in: %+v %v", m, err)
+	}
+}
+
+// The Server settings page shows the defaults of the mail caps.
+func TestSettingsMailCapDefault(t *testing.T) {
+	want := map[string]int{"BOT_API_MAIL_HOURLY_CAP": account.DefaultMailCap, "BOT_API_MAIL_DAILY_CAP": account.DefaultDailyMails}
+	for _, s := range (config.Config{}).Settings() {
+		if n, ok := want[s.Name]; ok {
+			if s.Default != strconv.Itoa(n) {
+				t.Errorf("%s: default %q", s.Name, s.Default)
+			}
+			delete(want, s.Name)
+		}
+	}
+	if len(want) > 0 {
+		t.Fatalf("no such settings: %v", want)
 	}
 }

@@ -17,14 +17,18 @@ export const prerender = false;
 export type ShellData = {
 	user: { id: string; name: string; email: string; avatarUrl: string | null } | null;
 	orgs: Array<{ id: string; name: string; role: Org['role'] }>;
-	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role']; via: Project['via'] }>;
+	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role']; via: Project['via']; protected?: boolean; created_at: string }>;
 	timeZone: string;
 	whatsNew: { version: string | null } | null;
 	/** The enrol server URL from `/v1/me` (api-v1 v1.71), checked by `acceptedServerUrl`; null when absent. */
 	agentServerUrl?: string | null;
+	/** The MCP address from `/v1/me` (api-v1 v1.108), checked by `acceptedMcpUrl`; null when the server has none. */
+	mcpUrl?: string | null;
 	/** The switch for emails about host problems (api-v1 v1.95). */
 	problemEmails?: ProblemEmails | null;
-	/** This account owns the server, so its account menu has Users (api-v1 v1.98). */
+	/** The language of the emails to this person (api-v1 v1.106); null while none is saved. */
+	language?: string | null;
+	/** This account owns the server, so its account menu has Users and Server settings (api-v1 v1.98, v1.102). */
 	owner?: boolean;
 };
 
@@ -43,7 +47,7 @@ export function isPublicPage(pathname: string): boolean {
 export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellData> => {
 	await startLanguage();
 	const timeZone = parseTimeZone(readCookie(TIME_ZONE_COOKIE)) ?? systemTimeZone();
-	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null, problemEmails: null };
+	const signedOut: ShellData = { user: null, orgs: [], projects: [], timeZone, whatsNew: null, agentServerUrl: null, mcpUrl: null, problemEmails: null };
 	const path = untrack(() => url.pathname);
 	const pageUrl = untrack(() => new URL(url.href));
 	let me: ReturnType<typeof parseMe>;
@@ -69,8 +73,11 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		// The project page's role checks read it in the browser (spec-console-embedded §9 PR 4).
 		role: project.role,
 		// The approve pages say in which role the person approves ($lib/approval-who).
-		via: project.via
+		via: project.via,
+		protected: project.protected === true,
+		// And how new the project is ($lib/setup-after).
+		created_at: project.created_at
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, problemEmails: me.problemEmails, owner: me.owner };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner };
 };

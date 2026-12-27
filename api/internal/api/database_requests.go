@@ -240,6 +240,9 @@ func (s *Server) handleDatabaseRequestApprove(w http.ResponseWriter, r *http.Req
 		return
 	}
 	p, req := own.p, own.req
+	if !s.projectChangeAllowed(w, r, p, audit.ActionDatabasePut, req.ProjectID) {
+		return
+	}
 	settings, ok := s.databaseSettings(w, r.Context(), req.ProjectID, req.Name, viewSettings(req.Settings))
 	if !ok || !s.keepAllowed(w, r, p, req.ProjectID, req.Name, settings) {
 		return

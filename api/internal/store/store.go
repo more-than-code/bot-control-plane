@@ -124,6 +124,9 @@ type Project struct {
 	// when the caller reaches the project only as an org owner or admin
 	// (Role is then "admin"). Empty when the row was not loaded for a caller.
 	Via string `json:"via,omitempty"`
+	// Protected is api-v1 v1.103: a change to the project needs a passkey
+	// check, or for an agent an unlock.
+	Protected bool `json:"protected"`
 	// OrgName is the name of the project's org, set by the reach lists
 	// (ListProjects, ListAllProjects, ListOrgProjects). Only GET /v1/me
 	// sends it (api-v1 v1.37 item 4), so it is not marshalled here.
@@ -255,6 +258,9 @@ type Host struct {
 	// Programs is the last hello programs object. Nil when the agent has
 	// not reported a policy file.
 	Programs *HostPrograms `json:"programs"`
+	// Specs is what the host is made of (api-v1 v1.110). Nil until an agent
+	// of agent-protocol v1.39 has connected.
+	Specs *HostSpecs `json:"specs"`
 	// Edge is the host's edge switch and state (api-v1 v1.35), filled by the
 	// API on host reads; nil (left out) elsewhere.
 	Edge *HostEdgeView `json:"edge,omitempty"`
@@ -537,12 +543,15 @@ type Store interface {
 	ConnectRequestStore
 	SetupRequestStore
 	RemovalRequestStore
+	ProtectionStore
+	HostApprovalStore
 	CopyRequestStore
 	DatabaseStore
 	EdgeStore
 	NotificationStore
 	ProblemStore
 	ProblemEmailStore
+	LanguageStore
 	HostFileStore
 	AgentUpgradeStore
 	HostAlertStore
@@ -880,6 +889,8 @@ type Store interface {
 	// row is not an error.
 	ReleaseIdempotency(ctx context.Context, userID uuid.UUID, key string) error
 	SetHostPrograms(ctx context.Context, hostID uuid.UUID, programs *HostPrograms) error
+	// SetHostSpecs stores what the host is made of (api-v1 v1.110).
+	SetHostSpecs(ctx context.Context, hostID uuid.UUID, specs HostSpecs) error
 
 	// BeginImageOp inserts one in-flight deploy for (host, entry).
 	// until is the deadline stored on the row. A second in-flight row whose

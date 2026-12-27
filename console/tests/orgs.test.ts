@@ -51,6 +51,9 @@ describe('org parsing', () => {
 		// api-v1 v1.95: a malformed switch is no switch, not a lost session.
 		assert.deepEqual(parseMe({ ...base, problem_emails: { available: true, on: false } })?.problemEmails, { available: true, on: false });
 		for (const bad of [undefined, null, { available: true }, { available: 1, on: true }]) assert.equal(parseMe({ ...base, problem_emails: bad })?.problemEmails, null);
+		// api-v1 v1.106: null while the account has no language.
+		assert.equal(parseMe({ ...base, language: 'zh-CN' })?.language, 'zh-CN');
+		for (const none of [undefined, null, '', 7]) assert.equal(parseMe({ ...base, language: none })?.language, null);
 		for (const bad of ["wss://x/'; rm -rf /", 'https://api.example', 'wss://x/$(id)', 42]) {
 			assert.equal(parseMe({ ...base, agent_server_url: bad })?.agentServerUrl, null, String(bad));
 		}

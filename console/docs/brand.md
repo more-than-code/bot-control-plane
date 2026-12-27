@@ -12,9 +12,13 @@ A white robot head with two eyes, its arm holding a plug, on a blue tile. One dr
 | `apple-touch-icon.png` | iPhone home screen | 180 px, full square: iOS rounds it |
 | `icon-192.png`, `icon-512.png` | installed app | rounded tile |
 | `icon-maskable-512.png` | installed app on Android (`purpose: maskable`) | full square, robot at 84% so no mask cuts it |
+| `github-app-512.png` | the logo of the GitHub app for sign-in, uploaded by hand in the app's settings on GitHub | full square, robot at 92% of the width and centred; badge background colour `#2F509C` |
+
+GitHub shows that logo at about half the width of a round badge, so it needs a tight crop: with the room of the other icons the robot looks lost, and a badge colour other than the tile's blue leaves a visible square. To make it again, take `favicon.svg`, set `viewBox="5.913 4.913 52.174 52.174"`, let the blue rectangle fill the whole square without rounded corners, and render it at 512 px.
 
 `tests/brand.test.ts` checks the files, the absence of masks and that the lockups hold the same mark.
 
 ## History
 
 - 2026-12-23: this drawing replaced the bare blue robot, after a review found that the tab icon had lost the eyes, the bare blue was weak on dark backgrounds and two drawings were in use (DD hj0e).
+- 2026-12-26: `github-app-512.png` added for GitHub sign-in.

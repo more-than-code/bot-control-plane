@@ -7,16 +7,18 @@ import type { OrgRole } from './api-types';
 import { t } from './i18n';
 
 export type NavOrg = { id: string; name: string; role: OrgRole };
-export type NavProject = { id: string; name: string; org_id: string | null; org_name: string | null };
+export type NavProject = { id: string; name: string; org_id: string | null; org_name: string | null; protected?: boolean };
 
-export type NavLink = { id: string; name: string; href: string; current: boolean };
+export type NavLink = { id: string; name: string; href: string; current: boolean; /** A protected project (api-v1 v1.103). */ protected?: boolean; /** The project's org, where the menu holds several orgs' projects. */ orgName?: string | null };
 
 export type HeaderNav = {
 	/**
 	 * The current org. `menu` false: the caller is not in it (a project-only member), so it is plain text from
-	 * the project's `org_name`. Null when there is none to show (no orgs, or an older API without `org_name`).
+	 * the project's `org_name`. Null when there is none to show (no orgs, an older API without `org_name`, or `allOrgs`).
 	 */
 	org: { id: string; name: string; menu: boolean } | null;
+	/** The page belongs to no org (`/projects`, `/requests`, the account pages): the header says "All organizations". */
+	allOrgs: boolean;
 	/** The caller's orgs, sorted by name. */
 	orgs: NavLink[];
 	/** "Organization settings" for owners and admins, "Organization" for members; null outside the caller's orgs. */
@@ -25,10 +27,10 @@ export type HeaderNav = {
 	projectLabel: string;
 	/** The open project's id, or null. */
 	projectId: string | null;
-	/** The caller's projects in the current org, sorted by name. */
+	/** The caller's projects in the current org, or in every org when there is none, sorted by name. */
 	projects: NavLink[];
-	/** Org owners and admins may create a project in the current org (today's rule). */
-	canCreateProject: boolean;
+	/** Where New project may create: the current org, or any org with `allOrgs`, if the caller is its owner or admin. */
+	createOrgs: { id: string; name: string }[];
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
@@ -42,6 +44,12 @@ function segment(path: string, prefix: string): string | null {
 	if (!path.startsWith(`/${prefix}/`)) return null;
 	const id = path.slice(prefix.length + 2).split('/')[0];
 	return id === '' ? null : id;
+}
+
+/** The caller's one org when every project they see is in it, so that org is all there is; else null. */
+function onlyOrg(orgs: readonly NavOrg[], projects: readonly NavProject[]): string | null {
+	const id = orgs.length === 1 ? orgs[0].id : null;
+	return id !== null && projects.every((item) => item.org_id === id) ? id : null;
 }
 
 /**
@@ -62,7 +70,10 @@ export function headerNav(input: {
 	if (project) orgId = project.org_id;
 	else if (pathOrgId) orgId = pathOrgId;
 	else if (input.pageOrgId) orgId = input.pageOrgId;
-	else orgId = orgs[0]?.id ?? null;
+	else if (!input.path.startsWith('/hosts/')) orgId = onlyOrg(orgs, input.projects);
+	else orgId = null;
+	// Never a guess: naming an org the page is not about reads as a filter that is not there (DD 9smm).
+	const allOrgs = orgId === null && project === null && orgs.length > 0 && !input.path.startsWith('/hosts/');
 
 	const member = orgId ? (orgs.find((org) => org.id === orgId) ?? null) : null;
 	let org: HeaderNav['org'] = null;
@@ -77,6 +88,7 @@ export function headerNav(input: {
 	const inOrg = orgId ? input.projects.filter((item) => item.org_id === orgId) : [...input.projects];
 	return {
 		org,
+		allOrgs,
 		orgs: orgs.map((item) => ({
 			id: item.id,
 			name: item.name,
@@ -95,9 +107,11 @@ export function headerNav(input: {
 			id: item.id,
 			name: item.name,
 			href: `/projects/${item.id}`,
-			current: item.id === project?.id
+			current: item.id === project?.id,
+			protected: item.protected === true,
+			...(allOrgs ? { orgName: item.org_name } : {})
 		})),
-		canCreateProject: member != null && isAdmin(member.role)
+		createOrgs: orgs.filter((item) => (allOrgs || item.id === member?.id) && isAdmin(item.role)).map(({ id, name }) => ({ id, name }))
 	};
 }
 

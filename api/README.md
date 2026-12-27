@@ -194,6 +194,8 @@ Setup requests (api-v1 v1.76, `docs/spec-setup-requests.md`; migration 0046). An
 
 Removal requests (api-v1 v1.101, `docs/spec-removal-requests.md`; migration 0062). An agent proposes hosts that are gone for good, and the person who asked removes them on one console page. `POST /v1/orgs/{id}/removal-requests` (org owner or admin, console or delegated) takes `{"items":[{"kind":"host","id"}],"reason"?}` with 1 to 20 hosts and answers `201 {"request_id","url","expires_at","items"}` with `url` = `<BOT_API_CONSOLE_ORIGIN>/remove/<request_id>`, or `200` with `request_id` null when every host is already removed. A host that is online, was connected less than two minutes ago (or the API started less than two minutes ago), or has a database with backups is refused by name. A request lasts 24 hours and a new one replaces the caller's earlier one in that org. `GET /v1/removal-requests/{id}` reads it. For the console only: `GET …/page` adds what each host is now, `POST …/approve` with `{"items":["<host id>"]}` revokes and archives the ticked hosts that still pass, and `POST …/decline` ends it.
 
+Host approval requests (api-v1 v1.104, `docs/spec-host-approval-requests.md`; migration 0064). An agent lists the enrol codes its machines printed, and the person who asked approves them on one console page. `POST /v1/orgs/{id}/host-approval-requests` (org owner or admin, console or delegated) takes `{"codes":["BCDF-GHJK"],"grant"?:{"project_id","level"},"reason"?}` with 1 to 20 codes and answers `201 {"request_id","url","expires_at","items"}` with `url` = `<BOT_API_CONSOLE_ORIGIN>/enroll/<request_id>`, or `200` with `request_id` null when every machine is in the org already. A code no machine waits with refuses the request with `not_found` naming every such code, and each is a miss in the limit of the enrol codes (20 per user in 10 minutes). Listing a machine lets it wait until 60 minutes after it first asked, once and never longer; the request ends with its last machine. A second request for the same org while one is open is `conflict`. `GET /v1/host-approval-requests/{id}` gives codes and states, and a host's id and name once it exists. For the console only: `GET …/page` adds what each machine reported, its address, whether it is unlike the others, and the connection that asked; `POST …/approve` with `{"codes":[…],"grant":{…}|null}` approves the ticked machines that still wait, with the grant as sent, and `POST …/decline` ends the request and leaves the machines waiting. With `BOT_API_ENROLL_APPROVAL=off` all five answer `not_found`. Rows go 24 hours after they end.
+
 Copy requests (api-v1 v1.90, `docs/spec-secret-copy.md`; migration 0054). An agent asks to copy named keys of one project's env set to another project of the same organization, and the person who asked approves on one console page; no value passes through MCP, a browser, a log or the request row. `POST /v1/projects/{id}/env-sets/{set}/copy-requests` (console or delegated; it decides in its handler and stores names only) takes `{"from":{"project_id","set"},"keys":[{"from","to"?}],"reason"?}`, 1 to 16 keys, and needs owner or admin on the target and an owner or admin *member* of the source (the reveal right). Each source key must have a value and each target key must be absent or a placeholder. It answers `201 {"request_id","url","expires_at"}` with `url` = `<BOT_API_CONSOLE_ORIGIN>/copy/<request_id>`; one open request per user and pair of sets, at most 20 open per user, 24 hours. `GET /v1/copy-requests/{id}` returns names and states to the requester while they hold both rights. The console-only `GET …/page` adds, per key, `can_copy` and `why`; `POST …/approve {"keys":["<to>"]}` needs a current passkey check (`step_up_required`), takes one unit of the reveal limit per key, all or none, and copies the ticked keys in one transaction, or none when one of them can no longer be copied; `POST …/decline` needs no passkey. Audit: `env_set.copy_requested` and `env_set.copy_declined` in both projects, `env_set.key_copy_out` and `env_set.copy_refused` in the source, `env_set.key_put` with `via: "copy_request"` in the target.
 
 Retired secret values (api-v1 v1.74, `docs/spec-retired-secret-redaction.md`; migration 0048). A deferred trigger on `app.env_values` copies each secret value (not a `needs_value` placeholder) that a committed write replaced or removed into `app.env_retired_values`, sealed as it was. Redaction (`redactValuesCheck`) adds the retired values still live for the entry: some host's newest swap (a succeeded deploy or rollback, or an agent rollback) is not a deploy that started more than 5 seconds (`store.RetiredFreshMargin`) after the value was retired. A retired value that does not open fails closed like a current one. The rows of a project are pruned after each finished deploy (`DeployHook`) and for every project in the hourly problems work. Down: `0048_env_retired_values.down.sql` forgets them (redaction falls back to the values stored now).
@@ -393,6 +395,17 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the
 | `BOT_API_MAIL_FROM` | The sender, on a domain verified at Resend: `Name <name@example.com>`. |
 | `BOT_API_MAIL_REPLY_TO` | Optional. |
 | `BOT_API_MAIL_HOURLY_CAP` | Optional, 1 to 100000: the most account mails an hour for the whole server. Default 300. |
+| `BOT_API_MAIL_DAILY_CAP` | Optional, 100 to 100000: the most emails of every kind in a UTC day. Default 100, Resend's free allowance. Set it to what your mail plan sends. |
+
+The day's emails are split into fixed shares (spec `../docs/spec-signup-taken-address.md`), and no kind uses another's: 40 % sign-up, 10 % password reset, 10 % notices about sign-in methods, 10 % emails about protected projects and passkeys, 30 % host problems. A share that runs out is logged once a day.
+
+- Sign-ups and resets count requests, before the address is looked up. Past the share every address gets `429 rate_limited`.
+- One network address gets 10 sign-ups ("send again" included) and 3 resets a day. One mail address gets at most 5 sign-up and 6 reset mails a day; past that the answer stays the same.
+- A sign-in method is added only while there is room for its notice, 3 changes a day per person; otherwise the browser returns with `?error=rate_limited`. A removal always works, and past the share only the bell tells.
+- Past their share, only the bell tells about protected projects. The first 2 alarms a day to a person (passkeys will be removed, protection turned off) still go out, at most 20 % of the cap a day on top of it.
+- The counters are in memory: a restart starts the day again.
+
+Someone who signs up with an address that already has an account gets the same answer as everyone, and the address gets an email that says how it signs in, at most 3 a day.
 
 With email on, the Google settings are optional; `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` and `BOT_API_OAUTH_REDIRECT_URIS` go together.
 
@@ -403,10 +416,10 @@ Browser routes, console host only, with the CSRF rule above and `not_found` whil
 api-v1 v1.97 (spec `../docs/spec-github-sign-in.md`; migration 0060). Console sessions only; an MCP session is refused.
 
 - `GET /v1/me/sign-in-methods`: `{"identities":[{"provider","label"}],"password","fresh"}`.
-- `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {"url"}`, where to send the browser. It returns to `/account/sign-in`, with `?error=<code>` when refused (`wrong_account`, `identity_taken`, `identity_conflict`, `email_unverified`).
+- `POST /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {"url"}`, where to send the browser. It returns to `/account/sign-in`, with `?error=<code>` when refused (`wrong_account`, `identity_taken`, `identity_conflict`, `email_unverified`, `rate_limited`).
 - `DELETE /v1/me/sign-in-methods/{provider}` (`{"password"?}`): `200 {}`. It ends every other session of the person, MCP and CLI access included; passkeys stay.
 
-A change needs a session opened in the last 10 minutes (`fresh`) or the password, else `403 proof_needed`; a wrong password is `401 wrong_password`, which is not an ended session. The only way in cannot be removed: `409 last_method`. Each change is audited, shown in the bell for 7 days and mailed to the account's address when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set, with or without the salt.
+An account that has a passkey also needs the answer to its own passkey prompt, as `credential` ("Protected projects"), else `403 step_up_required`. A change needs a session opened in the last 10 minutes (`fresh`) or the password, else `403 proof_needed`; a wrong password is `401 wrong_password`, which is not an ended session. The only way in cannot be removed: `409 last_method`. Each change is audited, shown in the bell for 7 days and mailed to the account's address when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set, with or without the salt.
 
 A Google account joins an account that already exists only when Google runs that mailbox (Gmail, Google Workspace) or nobody had confirmed the account. Otherwise the person signs in first and adds Google here.
 
@@ -424,7 +437,9 @@ A Google account joins an account that already exists only when Google runs that
 
 ## Emails about host problems
 
-api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`.
+api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 30 % of `BOT_API_MAIL_DAILY_CAP` in a day; past that a problem still open is mailed the next day.
+
+Every email is in one language, the person's (api-v1 v1.106, migration 0066): `app.users.language`, which the console saves, or English while it is null. A sign-up or reset mail takes the language of the page that asked.
 
 An API older than v1.95 refuses to start with the key and the sender but no salt: remove both before rolling back to one.
 
@@ -441,7 +456,39 @@ COMMIT;
 
 If the second UPDATE does not say one row, end with `ROLLBACK` instead. The database refuses a second owner and an owner whose account is disabled. Keep the account id out of repositories, pull requests, logs and chats. `0059_users_owner.down.sql` (hand-run) forgets who the owner is.
 
+### The Server settings page
+
+api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For the same owner, behind a passkey check used once per read; anyone else gets the 404 of an unknown address, agent sessions `forbidden`. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.
+
+- `POST /v1/server-settings/challenge` (no body) answers `{"options"}`, a passkey prompt for the owner's own passkeys, valid for 2 minutes in this session only. An owner with no passkey gets `409 conflict` `add a passkey first`. It shares the limit of 10 passkey prompts a minute.
+- `POST /v1/server-settings/read` (`{"credential"}`) answers `{"features","settings"}`: what this process read at its start. A secret has `set` and `source` (`value` or `file`) and never a value or a file path. Any other setting has its `value`, or `default` when it is unset or equal to the default. A user name and password written into an address show as `***` (`https://***@host`). A failed, late or reused answer is `403 forbidden`, audited as `passkey.check`; each read is audited as `server_settings.read`.
+
+`BOT_API_ORG_MAPPING_FILE` is not listed: only `--migrate` reads it. The MCP server's own settings are not either: it is another process. A new setting needs an entry in `internal/config/settings.go`, or its test fails.
+
 `migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
+
+## Protected projects
+
+api-v1 v1.103 (spec `../docs/spec-protected-projects.md`; migration 0063). A project's owner or its organization's owner marks it protected. Then every change to it, to a host it may deploy to and to its organization's members needs a passkey: in the console a check of the last 5 minutes (`403 step_up_required`), for an agent an unlock the person approved (`403 project_protected`). Reading, and what Deploybot does on its own (restarts, rollbacks of a failed deploy, scheduled backups), stays as it is. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.
+
+- `POST /v1/projects/{id}/protection/challenge` (`{"protected"}`) answers `{"options"}`, a passkey prompt for this one switch, and for turning it on `revokes`: how many open `invites`, `join_tokens` and `confirmations` it ends. `PUT /v1/projects/{id}/protection` (`{"protected","credential"}`) makes the switch and answers the project, with `revoked`. Console only.
+- `POST /v1/projects/{id}/unlock-requests` (`{"reason"}`, agents only) answers `{"request_id","url","code","expires_at"}`. The person whose connection it is opens the link within an hour, compares the code and approves with their passkey: `GET /v1/unlock-requests/{request_id}` then says `approved` and `until`, 30 minutes later. `DELETE /v1/projects/{id}/unlock` ends it early and needs no passkey.
+- `POST /v1/me/passkey-prompt` (`{"action","target"}`) answers the prompt for one step on the person's own account, whatever they are a member of: `add_passkey` (when they have one), `remove_passkey` (the passkey's id), `add_sign_in_method` and `remove_sign_in_method` (the provider). The route that does the step takes the answer as `credential`.
+- Each switch, unlock, passkey and sign-in method change is audited, shown in the bell and mailed when `BOT_API_RESEND_API_KEY` and `BOT_API_MAIL_FROM` are set.
+
+**Getting back in** after losing every passkey, in this order:
+
+1. In the console, the account menu, Passkeys: ask to remove them all. For a person who can change a protected project this takes 7 days, and the project's other owners are told; for everyone else, 24 hours. Any session can cancel it.
+2. A shell on the server's host, then the command below.
+3. The hosting provider's own console for that machine, then the same command.
+
+```bash
+docker exec deploybot-api deploybot-server unprotect <organization-name>/<project-slug>
+```
+
+It turns protection off for that one project, audits it, tells the owners and prints `protection is off for …`. It works while the API is unhealthy, as long as the container runs and reaches the database; when it does not run, start the command from the same image with the same env file. It gives nobody a session and changes no passkey. Everyone who can use Docker on that host can run it, so whoever is in the host's `docker` group is part of the lock. No HTTP route does the same.
+
+`0063_protected_projects.down.sql` (hand-run) forgets every protection and unlock. An older API ignores the column, so rolling back removes the protection.
 
 ## License
 

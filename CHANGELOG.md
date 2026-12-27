@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.64 — 2026-12-27
+- New project on the Projects page works again. Until you have a project, that page shows the first steps and how to connect your AI agent.
+- A project can be marked Protected in its Settings: then nobody changes it, its hosts or who is in its organization without a passkey. An agent asks you to unlock it for 30 minutes. MCP: `request_unlock`. More: `api/README.md`, "Protected projects".
+- Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
+- A setup link shows at a glance what approving does and how serious it is. A host's page shows its RAM and disk, and its machine, CPU and system once the next bot-agent runs there. The edge's status there updates by itself. MCP: `list_hosts` returns `specs`.
+- GitHub sign-in asks which account to use. If you already have an account, signing in your usual way takes you to where you add GitHub. Adding or removing a passkey or a way to sign in asks for a passkey you already have.
+- Emails come in one language, the one you use in the console. Sign up with an address that already has an account, and it gets an email saying how it signs in. Each kind of email has a daily limit, 100 in all; if your mail plan sends more, set `BOT_API_MAIL_DAILY_CAP`.
+- The person who runs the server gets a Server settings page: which settings the running server uses, with keys and passwords only as Set or Not set. It asks for your passkey each time and changes nothing. Nobody else sees it. The top of the console says All organizations until you pick one.
+- Migrations 0063, 0064, 0066 and 0067: migrate, then the API. An older API does not know the protection, so rolling back removes it. No bot-agent release is needed.
+
 ## v0.2.63 — 2026-12-27
 - Sign in with GitHub, or add it to your account. The new page Sign-in methods in the account menu adds or removes a way in and changes your password. The bell tells you. Deploybot asks GitHub only for your email address.
 - An agent can create an organization and projects for you, empty until you approve access. One setup link can now cover up to 16 projects on a host. MCP: `create_org`, `create_project`, and `propose_setup` with `projects`.

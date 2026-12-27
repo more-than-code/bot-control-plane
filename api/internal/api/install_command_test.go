@@ -73,3 +73,30 @@ func TestMeAgentServerURL(t *testing.T) {
 		}
 	}
 }
+
+// api-v1 v1.108: GET /v1/me always carries the MCP address, empty when the
+// server has none, for console and delegated (MCP) sessions alike.
+func TestMeMCPURL(t *testing.T) {
+	w := newWorld(t)
+	owner := w.user("owner@ex.com", "Owner")
+	plain, hash, err := secret.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.mem.CreateSession(context.Background(), owner.ID, hash, store.KindDelegated, w.now.Add(time.Hour), w.now); err != nil {
+		t.Fatal(err)
+	}
+	for _, url := range []string{"https://mcp.example/mcp", ""} {
+		w.srv.MCPURL = url
+		for _, tok := range []string{w.token(owner.ID), plain} {
+			code, env := w.do(tok, http.MethodGet, "/v1/me", "")
+			if code != http.StatusOK {
+				t.Fatalf("status %d %#v", code, env)
+			}
+			payload, _ := env.Payload.(map[string]any)
+			if got, ok := payload["mcp_url"].(string); !ok || got != url {
+				t.Fatalf("mcp_url %#v, want %q", payload["mcp_url"], url)
+			}
+		}
+	}
+}
