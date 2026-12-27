@@ -485,7 +485,7 @@ api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A 
 | Setting | |
 |---|---|
 | `BOT_FEEDBACK_URL` | Defect Drainer's API origin, such as `https://api.defectdrainer.com`. Empty turns reports off. Needs `BOT_API_CONSOLE_EMBED=on` and a seal key. |
-| `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | Seals the connection's token in the database: `<id>:<32 random bytes in base64>`, for example `k1:` and the output of `openssl rand -base64 32` (the v1.50 value and file rules). Its own key, not `BOT_SECRETS_KEY`. When it is lost, the owner connects again. |
+| `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | Seals the connection's token in the database: `<id>:<32 random bytes in base64>`, for example `k1:` and the output of `openssl rand -base64 32` (the v1.50 value and file rules). Its own key, not `BOT_SECRETS_KEY`. When it is lost, the owner connects again. After a change of the key, an agent that tries the same report again can send it twice. |
 
 Then the server's owner connects it once on `/feedback-connection`. Until then, and after Defect Drainer ends the connection, `GET /v1/me` has no `reports` and sending answers `503 reports_unavailable`.
 
