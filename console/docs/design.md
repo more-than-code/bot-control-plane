@@ -360,6 +360,7 @@ src/routes/account/help/     Help and feedback: the report form and My reports, 
 src/routes/feedback-connection/  where reports go and who sent one, for the server's owner
 src/lib/help.ts              openHelp: the way there from a page where somebody can get stuck
 src/lib/reports.ts           the reports' API calls, in the kit's words
+src/lib/report-pictures.svelte.ts  the pictures of a report, kept in the browser until Send
 src/routes/users/            everyone with an account and how far each got, for the server's owner; [id]/ is one user
 src/lib/user-activity.ts     steps, kinds of action and reasons in words
 src/routes/server-settings/  the server's own settings, for the same owner, behind a passkey

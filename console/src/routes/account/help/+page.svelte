@@ -5,17 +5,18 @@
 	import { Confirm } from '@more-than-code/product-kit-web/confirm';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import { ReportAdditionCard, ReportCard, type ReportAdditionStatus, type ReportDraft, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
+	import { ReportAdditionCard, ReportCard, type ReportAdditionStatus, type ReportDraft, type ReportPicture, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
 	import { ReportList, type SentReport } from '@more-than-code/product-kit-web/report-panel';
 	import { formatDay } from '$lib/format';
 	import { HELP_PAGE, pageBefore } from '$lib/help';
 	import { t, textParts } from '$lib/i18n';
+	import { ReportPictures } from '$lib/report-pictures.svelte';
 	import { addToReport, deleteReport, reportPages, sendReport } from '$lib/reports';
 	import { SUPPORT_EMAIL } from '$lib/site-url';
 	import { timeZoneSource } from '$lib/time-zone';
 	import { randomUuid } from '$lib/uuid';
 
-	// Help and feedback (api-v1 v1.115, docs/spec-support-agent.md, step 1). The form and the list are the kit's.
+	// Help and feedback (api-v1 v1.115, docs/spec-support-agent.md, step 1; pictures v1.119, docs/spec-report-pictures.md). The form and the list are the kit's.
 	let { data } = $props();
 
 	const zone = timeZoneSource();
@@ -27,7 +28,7 @@
 		if (pageBefore(visit.from) !== HELP_PAGE) from = pageBefore(visit.from);
 	});
 
-	let form = $state.raw({ id: randomUuid(), draft: EMPTY });
+	let form = $state.raw({ id: randomUuid(), draft: EMPTY, pictures: new ReportPictures() });
 	let status = $state<ReportStatus>('draft');
 	let formBox = $state<HTMLElement>();
 	/** The list starts again after a report was sent. */
@@ -35,12 +36,12 @@
 
 	async function send(report: ReportDraft) {
 		status = 'sending';
-		status = await sendReport(form.id, report, from);
+		status = await sendReport(form.id, report, from, form.pictures.files);
 		if (status === 'sent') sent += 1;
 	}
 
-	async function startForm(draft: ReportDraft) {
-		form = { id: randomUuid(), draft };
+	async function startForm(draft: ReportDraft, pictures = new ReportPictures()) {
+		form = { id: randomUuid(), draft, pictures };
 		status = 'draft';
 		await tick();
 		const field = formBox?.querySelector<HTMLElement>('[name="report-title"]');
@@ -48,11 +49,11 @@
 		field?.focus();
 	}
 
-	let adding = $state.raw<{ report: string; id: string } | null>(null);
+	let adding = $state.raw<{ report: string; id: string; pictures: ReportPictures } | null>(null);
 	let addition = $state<ReportAdditionStatus>('draft');
 
 	function startAdding(report: SentReport) {
-		adding = { report: String(report.id), id: randomUuid() };
+		adding = { report: String(report.id), id: randomUuid(), pictures: new ReportPictures() };
 		addition = 'draft';
 	}
 
@@ -60,14 +61,25 @@
 		const now = adding;
 		if (!now) return;
 		addition = 'sending';
-		const result = await addToReport(now.report, now.id, note);
+		const result = await addToReport(now.report, now.id, note, now.pictures.files);
 		if (adding === now) addition = result;
 	}
 
 	async function addAsNew(note: string) {
+		const pictures = adding?.pictures;
 		adding = null;
-		await startForm({ ...EMPTY, details: note });
+		await startForm({ ...EMPTY, details: note }, pictures);
 	}
+
+	/** The kit's words and calls for the pictures of a card. */
+	const pictureProps = (pictures: ReportPictures) => ({
+		pictures: pictures.shown,
+		picturesLabel: t('help_pictures'),
+		removePictureLabel: (picture: ReportPicture) => t('help_picture_remove', { picture: picture.label }),
+		onremovepicture: pictures.remove,
+		addPicturesLabel: t('help_pictures_add'),
+		onaddpictures: (files: File[]) => void pictures.add(files)
+	});
 
 	let deleting = $state.raw<{ report: SentReport; reload: () => Promise<void> } | null>(null);
 	let asking = $state(false);
@@ -115,10 +127,12 @@
 					failedText={t('help_failed', { email: SUPPORT_EMAIL })}
 					limitedText={t('help_limited')}
 					addMore={{ label: t('help_another'), onclick: () => void startForm(EMPTY) }}
+					{...pictureProps(form.pictures)}
 					onsend={(report) => void send(report)}
 					oncancel={() => void startForm(EMPTY)}
 				/>
 			{/key}
+			{@render refusedPicture(form.pictures)}
 		</div>
 		<section class="grid gap-3" aria-labelledby="my-reports">
 			<h2 id="my-reports" class="text-base font-medium">{t('help_mine')}</h2>
@@ -146,6 +160,7 @@
 
 {#snippet reportActions(report: SentReport, reload: () => Promise<void>)}
 	{#if adding?.report === report.id}
+		{@const pictures = adding.pictures}
 		{#key adding.id}
 			<ReportAdditionCard
 				title={t('help_add')}
@@ -161,19 +176,22 @@
 				limitedText={t('help_note_limited')}
 				closedText={t('help_note_closed')}
 				newReportLabel={t('help_note_new')}
-				picturesLabel=""
-				removePictureLabel={() => ''}
-				onremovepicture={() => {}}
+				{...pictureProps(pictures)}
 				onsend={(note) => void add(note)}
 				onnewreport={(note) => void addAsNew(note)}
 				oncancel={() => (adding = null)}
 			/>
 		{/key}
+		{@render refusedPicture(pictures)}
 	{/if}
 	{#if adding?.report !== report.id || addition === 'sent'}
 		<Button variant="outline" size="sm" onclick={() => startAdding(report)}>{t('help_add')}</Button>
 		<Button variant="outline" size="sm" onclick={() => askDelete(report, reload)}>{t('help_delete')}</Button>
 	{/if}
+{/snippet}
+
+{#snippet refusedPicture(pictures: ReportPictures)}
+	{#if pictures.refused}<Notice tone="error" class="mt-3" text={t('help_picture_refused')} />{/if}
 {/snippet}
 
 <Confirm
