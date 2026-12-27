@@ -191,6 +191,8 @@ type Server struct {
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
 	storageTries lazyLimiter
+	// reportFormLimits counts requests with pictures per person (reportFormRule).
+	reportFormLimits lazyLimiter
 	// revealMu makes a take of several reveal units one step (takeReveals).
 	revealMu sync.Mutex
 }

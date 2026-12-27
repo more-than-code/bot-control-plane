@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -197,4 +198,35 @@ func TestReportFormPlaces(t *testing.T) {
 	}
 	pw.Close()
 	<-done
+}
+
+// Refused forms count too, and past the limit no body is read.
+func TestReportFormLimit(t *testing.T) {
+	rw := newReportWorld(t)
+	rw.connect(t)
+	tok := rw.token(rw.user("mira@ex.com", "Mira").ID)
+	bad := formPart{"picture", []byte("GIF89a..........")}
+	report := func() formPart { return formPart{"report", []byte(reportJSON(uuid.NewString(), "a", "b"))} }
+	for range reportFormRule.Limit {
+		rw.form(t, tok, "/v1/reports", 400, "invalid_pictures", report(), bad)
+	}
+	contentType, body := reportForm(t, report(), formPart{"picture", testPNG(t)})
+	unread := bytes.NewReader(body)
+	req := httptest.NewRequest(http.MethodPost, "/v1/reports", unread)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", contentType)
+	rec := httptest.NewRecorder()
+	rw.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" || unread.Len() != len(body) {
+		t.Fatalf("%d, Retry-After %q, %d of %d bytes read", rec.Code, rec.Header().Get("Retry-After"), len(body)-unread.Len(), len(body))
+	}
+	rw.form(t, tok, "/v1/reports/"+uuid.NewString()+"/additions", 429, "rate_limited", formPart{"addition", []byte("{}")})
+	if n := len(rw.srv.Feedback.forms); n != 0 {
+		t.Fatalf("%d places held", n)
+	}
+	// Text, and another person's pictures, still go through; an hour later so do Mira's.
+	rw.call(t, tok, http.MethodPost, "/v1/reports", reportJSON(uuid.NewString(), "a", "b"), 201, "ok")
+	rw.form(t, rw.tok, "/v1/reports", 201, "ok", report(), formPart{"picture", testPNG(t)})
+	rw.at = rw.at.Add(time.Hour)
+	rw.form(t, tok, "/v1/reports", 201, "ok", report(), formPart{"picture", testPNG(t)})
 }

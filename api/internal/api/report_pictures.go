@@ -12,6 +12,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/jsjson"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
 // Pictures of a report or an addition (api-v1 v1.119,
@@ -32,6 +33,11 @@ const (
 
 	msgReportFormsBusy = "other reports with pictures are being sent; try again in a moment"
 )
+
+// reportFormRule limits a person's requests with pictures, refused ones too: the
+// kit counts a report only after its body was read. The day's 10 reports and 10
+// additions fit in it.
+var reportFormRule = ratelimit.Rule{Kind: "report-form", Window: time.Hour, Limit: 20}
 
 // reportInput reads the body of a report or an addition, as JSON or as a form
 // with pictures, and takes the caller's place among the reports on their way.
@@ -69,6 +75,12 @@ func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal
 		return nil, nil, nil, false
 	}
 	done = func() { <-f.forms; leave() }
+	// Last before the read: a request that found no place costs nothing.
+	if ok, wait := s.limitAllow(r.Context(), &s.reportFormLimits, reportFormRule, p.User.ID.String()); !ok {
+		done()
+		writeRetryLimited(w, wait)
+		return nil, nil, nil, false
+	}
 	// Not every writer can move its deadline; the server's own then holds.
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(reportFormRead))
 	body, pictures, err := readReportForm(http.MaxBytesReader(w, r.Body, maxReportFormBody), params["boundary"], name)
