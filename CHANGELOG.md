@@ -5,6 +5,8 @@
 - On approval pages, project and organization names stand in quotation marks, and a quotation mark inside a name shows as a code, so a name cannot add words to a title.
 - One setup link can cover several hosts: you approve once. A host unlike the others starts unticked, and one that is offline does not hold back the rest: try it again on the same link. MCP: `propose_setup` with `host_ids`.
 - One approval link can now also turn on a host's edge, so a new project's web addresses go live with the same tap. MCP: `propose_setup` with `edge_on`.
+- The sign-up page says that an address with an account gets an email about how it signs in. When the day's sign-ups are used up it says "Too many sign-ups right now", not that you tried too often.
+- "Forgot your password?" on an account without a password now says so: the email names how you sign in, such as Google or GitHub, and its link adds a password. A GitHub sign-in that needs your usual sign-in first says what to do next.
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
 - Migration 0065: migrate, then the API. It goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0065 down file.
 
