@@ -10,8 +10,11 @@
 	import { accessFailureOf } from '$lib/host-access';
 	import CatalogEntryDialog from './CatalogEntryDialog.svelte';
 	import CatalogImageDialog from './CatalogImageDialog.svelte';
-	import AddHostSection from '$lib/components/AddHostSection.svelte';
+	import AddHost from '$lib/components/AddHost.svelte';
 	import CatalogSection from './CatalogSection.svelte';
+	import FirstSteps from '$lib/components/FirstSteps.svelte';
+	import { connectedHost, firstSteps, type FirstStepsState } from '$lib/first-steps';
+	import { parseCatalogList } from '$lib/shape';
 	import HostsSection from './HostsSection.svelte';
 	import { browser } from '$app/environment';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -53,19 +56,27 @@
 	// The Hosts tab re-reads its hosts while open (status, agent version, "Update available"). A read counts only
 	// for the load it started from (`base`, kept raw so it stays that array), so a fresh load or navigation always
 	// wins; a failed read keeps the list.
-	let refreshed = $state.raw<{ base: Host[]; hosts: Host[] } | null>(null);
+	// While First steps shows, it also reads whether an app was deployed, and more often: a person waits for a tick.
+	let refreshed = $state.raw<{ base: Host[]; hosts: Host[]; steps: FirstStepsState | null } | null>(null);
 	const hosts = $derived(refreshed && refreshed.base === data.hosts ? refreshed.hosts : data.hosts);
 	const hostsMessage = $derived(hosts === data.hosts ? data.hostsMessage : null);
+	const hostsWhole = $derived(!data.hostsMessage && data.hostsOmitted === 0 && !data.hostsTruncated);
+	const steps = $derived(hostsWhole ? (hosts === data.hosts ? (data.steps ?? null) : (refreshed?.steps ?? null)) : null);
+	const stepsShown = $derived(steps != null);
+	const stepsHost = $derived(connectedHost(hosts));
 	const hostsOpen = $derived(scope === 'hosts' && data.project != null);
 	$effect(() => {
 		if (!browser || !hostsOpen || !data.project) return;
 		const path = `/v1/projects/${data.project.id}/hosts`;
+		const catalog = `/v1/projects/${data.project.id}/catalog`;
+		const withSteps = stepsShown;
 		return startHostsRefresh({
 			doc: document,
+			ms: withSteps ? 10_000 : undefined,
 			refresh: async () => {
 				const base = data.hosts;
-				const next = await readHosts(fetch, path);
-				if (base === data.hosts) refreshed = { base, hosts: next };
+				const [next, list] = await Promise.all([readHosts(fetch, path), withSteps ? apiCall(fetch, catalog).then(parseCatalogList) : null]);
+				if (base === data.hosts) refreshed = { base, hosts: next, steps: firstSteps(list) };
 			}
 		});
 	});
@@ -139,6 +150,7 @@
 		{/snippet}
 		{#snippet actions()}
 			<RefreshButton />
+			{#if scope === 'hosts' && data.canOrgAdmin && data.project && (!steps || stepsHost)}<AddHost projects={[data.project]} {hosts} />{/if}
 			{#if scope === 'catalog' && data.canOwner}
 				<CatalogEntryDialog
 					mode="create"
@@ -184,9 +196,10 @@
 			message={accessFailure ? null : (sectionMessage ?? hostsMessage)}
 			{hostsMessage}
 			{accessFailure}
+			steps={stepsShown}
 		>
-			{#if data.canOrgAdmin}
-				<AddHostSection slug={data.project.slug} open={data.hosts.length === 0 && !data.hostsMessage} />
+			{#if steps}
+				<FirstSteps project={data.project} host={stepsHost} canConnect={data.canOrgAdmin} canDeploy={data.canOwner} hasEntry={steps.hasEntry} />
 			{/if}
 		</HostsSection>
 	{:else if scope === 'catalog'}

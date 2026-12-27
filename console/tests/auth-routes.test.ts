@@ -351,12 +351,12 @@ describe('auth routes', { concurrency: false }, () => {
 			assert.equal(loaded.canOrgAdmin, orgs.length > 0, query);
 			assert.equal(calls.some((call) => call.url.pathname.includes('/join-tokens')), false, query);
 		}
-		const addHost = ['AddHostSection.svelte', 'AddHostGuide.svelte']
+		const addHost = ['AddHost.svelte', 'AddHostFlow.svelte']
 			.map((name) => readFileSync(new URL(`../src/lib/components/${name}`, import.meta.url), 'utf8'))
 			.join('\n');
 		assert.equal(addHost.includes('install_command'), false);
 		assert.doesNotMatch(addHost, /Copy token|join token|createToken/i);
-		assert.match(addHost, /addhost_enrol_copy/);
+		assert.match(addHost, /addhost_step_connect/);
 	});
 
 	test('device load, approve, deny, a mismatched code, and an expired status', async () => {

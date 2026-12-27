@@ -9,7 +9,8 @@
 - "Forgot your password?" on an account without a password now says so: the email names how you sign in, such as Google or GitHub, and its link adds a password. A GitHub sign-in that needs your usual sign-in first says what to do next.
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
 - A double click on Create project, or on any other button that sends a form, no longer sends it twice.
-- If you sign in with Google or GitHub, you can add a second email address with a password on Sign-in methods. Your main address stays the same and is told about it. The bell also shows when your password was reset.
+- First steps now follow you into your first project: connect a server, then deploy your app. Each step ticks by itself, and short answers say what goes on your server and how to undo it.
+- Add a host is one button that opens its own screen and goes one step at a time. Pick what may run on the server, and every command is ready to paste, with nothing left to edit.
 - Migrations 0065 and 0068: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0068 and 0065 down files.
 
 ## v0.2.64 — 2026-12-27

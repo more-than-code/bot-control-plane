@@ -65,7 +65,6 @@ export default {
 
 	phost_access: 'Access',
 	phost_none: 'No hosts yet.',
-	phost_none_add: 'No hosts yet. {link}',
 	phost_none_ask: 'No hosts yet. Ask an org admin to add a host.',
 	phost_ask: 'Ask an org admin to add a host.',
 	phost_conflict: 'This project still has services on {host}. Move them to the organization and leave?',
