@@ -6,6 +6,8 @@ export default {
 	auth_reset_password: '重設密碼',
 	auth_choose_password: '設定密碼',
 	auth_choose_new_password: '設定新密碼',
+	auth_add_email: '新增第二個電子郵件',
+	auth_sign_in_help: '多種登入方式',
 	auth_legal: '繼續即表示你同意{terms}，並已知悉{privacy}。',
 	auth_terms: '服務條款',
 	auth_privacy: '隱私權政策',
