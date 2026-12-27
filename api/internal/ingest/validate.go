@@ -18,7 +18,8 @@ import (
 const MaxSamples = 5000
 
 var (
-	diskName  = regexp.MustCompile(`^(mmcblk\d+|nvme\d+n\d+|sd[a-z]+|vd[a-z]+)$`)
+	// ploopN is an OpenVZ container's disk (agent-protocol v1.40).
+	diskName  = regexp.MustCompile(`^(mmcblk\d+|nvme\d+n\d+|sd[a-z]+|vd[a-z]+|ploop\d+)$`)
 	virtualFS = map[string]bool{
 		"tmpfs": true, "overlay": true, "squashfs": true,
 		"proc": true, "sysfs": true, "devtmpfs": true,

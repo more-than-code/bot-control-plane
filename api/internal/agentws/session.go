@@ -257,6 +257,7 @@ func (h *Hub) hello(ac *agentConn, token string, f frame) bool {
 		HeartbeatSec: heartbeatSec,
 		ServerTime:   h.now().UTC().Format(time.RFC3339),
 		Config:       cfg,
+		PloopDisks:   true,
 	}
 	// agent-protocol v1.32: the host's org slug. Without it the agent
 	// reports the org as unknown, so a failed read does not stop the hello.

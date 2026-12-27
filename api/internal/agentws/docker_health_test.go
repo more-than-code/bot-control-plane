@@ -76,6 +76,10 @@ func TestDockerHealthGateAndConfig(t *testing.T) {
 	if err != nil || org.Slug == "" || hello["org"] != org.Slug {
 		t.Fatalf("hello_ok org %#v, want %q (%v)", hello["org"], org.Slug, err)
 	}
+	// agent-protocol v1.40: without this key an agent keeps ploopN disks back.
+	if hello["ploop_disks"] != true {
+		t.Fatalf("hello_ok ploop_disks %#v", hello["ploop_disks"])
+	}
 	if _, ok := cfg["docker_health"]; ok {
 		t.Fatalf("ungated config %#v", cfg)
 	}

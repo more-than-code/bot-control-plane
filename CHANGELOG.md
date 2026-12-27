@@ -2,7 +2,7 @@
 
 ## Unreleased
 - On a host's page, 7 day charts load faster, and Agent upgrades is one line that you open. It opens by itself when the last upgrade went wrong.
-- The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
+- The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". OpenVZ hosts get Disk IO with the next bot-agent; a host without it says so. MCP: `query_metrics` gives rates at short steps too.
 - On a host's page, a tapped time range (1 hour to 7 days) lights at once and always loads; the page's own refresh could cancel it, so 7 days did nothing. The last time under each chart is no longer cut off.
 - Emails from Deploybot have a new look: the logo, a clear button, a colour for each host problem, and a dark version where your mail app supports it. The footer says which address the email was sent to.
 - Your reports in Help and feedback show their line breaks, not two odd characters. The reports you sent arrived as you wrote them.
