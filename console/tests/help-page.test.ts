@@ -1,0 +1,148 @@
+// Help and feedback, and the owner's Feedback connection (docs/spec-support-agent.md, api-v1 v1.115). The cards and the
+// list are the kit's, tested there; here is what the console sends, how it reads the answers, and who gets which page.
+import assert from 'node:assert/strict';
+import { after, afterEach, describe, test } from 'node:test';
+import { isHttpError, isRedirect } from '@sveltejs/kit';
+import { render } from 'svelte/server';
+import { endConnection, findReports, loadConnection, startConnection } from '../src/lib/feedback-connection.ts';
+import { HELP_PAGE, pageBefore } from '../src/lib/help.ts';
+import { i18n } from '../src/lib/i18n.ts';
+import type { CredentialJson } from '../src/lib/passkey.ts';
+import { addToReport, deleteReport, reportPages, sendReport } from '../src/lib/reports.ts';
+import { parseMe } from '../src/lib/shape.ts';
+import HelpPage from '../src/routes/account/help/+page.svelte';
+import ConnectionPage from '../src/routes/feedback-connection/+page.svelte';
+import { load } from '../src/routes/feedback-connection/+page.ts';
+import { envelope, installFetch, USER } from './harness.ts';
+import { setPageUrl } from './stubs/app-state.ts';
+
+const ID = '00000000-0000-4000-8000-000000000001';
+const DRAFT = { kind: 'defect', title: 'The log page is empty', details: 'It stays white' } as const;
+const ROW = { id: ID, ...DRAFT, created_at: '2026-12-27T03:00:00Z' };
+const PAGE = 'http://console.example/feedback-connection';
+const savedFetch = globalThis.fetch;
+const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const refuse = (status: number, code: string) => installFetch(() => envelope(null, status, code, code));
+
+describe('Help and feedback', { concurrency: false }, () => {
+	after(() => {
+		globalThis.fetch = savedFetch;
+	});
+	afterEach(() => i18n.setLocale('en'));
+
+	test('a report goes with the page and the console version, and with nothing about the person', async () => {
+		const calls = installFetch(() => envelope(ROW, 201));
+		assert.equal(await sendReport(ID, DRAFT, '/hosts/' + ID), 'sent');
+		assert.equal(`${calls[0].method} ${calls[0].url.pathname}`, 'POST /v1/reports');
+		const body = JSON.parse(String(calls[0].body)) as Record<string, string>;
+		assert.match(body.app_version, /^v\d+\.\d+\.\d+$/);
+		delete body.app_version;
+		assert.deepEqual(body, { report_id: ID, ...DRAFT, client: 'web', route: '/hosts/' + ID });
+	});
+
+	test('the page before: opened from a link in an email there is none', () => {
+		assert.equal(pageBefore({ url: new URL('http://console.example/hosts/' + ID + '?tab=programs') }), '/hosts/' + ID);
+		for (const from of [null, undefined, { url: null }]) assert.equal(pageBefore(from), HELP_PAGE);
+	});
+
+	test('a refusal keeps the card open, and says which kind it is', async () => {
+		refuse(429, 'rate_limited');
+		assert.equal(await sendReport(ID, DRAFT, '/'), 'limited');
+		assert.equal(await addToReport(ID, ID, 'x'), 'limited');
+		for (const [status, code] of [[502, 'report_not_sent'], [503, 'reports_unavailable'], [401, 'unauthorized']] as const) {
+			refuse(status, code);
+			assert.equal(await sendReport(ID, DRAFT, '/'), 'failed', code);
+			assert.equal(await addToReport(ID, ID, 'x'), 'failed', code);
+			assert.equal(await deleteReport(ID), false, code);
+		}
+		for (const [status, code] of [[409, 'report_closed'], [409, 'report_full'], [410, 'report_gone'], [404, 'report_not_found']] as const) {
+			refuse(status, code);
+			assert.equal(await addToReport(ID, ID, 'x'), 'closed', code);
+		}
+		// Gone already is what Delete was for.
+		assert.equal(await deleteReport(ID), true);
+	});
+
+	test('My reports goes on page by page', async () => {
+		const calls = installFetch((call) => envelope(call.url.search ? { items: [], next_cursor: null } : { items: [ROW, { id: 'odd' }], next_cursor: 'a/b' }));
+		const read = reportPages(fetch);
+		const first = await read();
+		assert.deepEqual(first, { reports: [{ id: ID, ...DRAFT, createdAt: ROW.created_at }], hasMore: true });
+		assert.deepEqual(await read(first.reports[0]), { reports: [], hasMore: false });
+		assert.deepEqual(calls.map((call) => call.url.pathname + call.url.search), ['/v1/reports', '/v1/reports?before=a%2Fb']);
+	});
+
+	test('the page: the form above the list, or the support address where the server takes none', async () => {
+		setPageUrl('http://console.example/account/help');
+		const show = (reports: boolean) => text(render(HelpPage as never, { props: { data: { reports } } as never }).body);
+		assert.match(show(true), /Help and feedback.*Send a report.*Problem.*Idea.*Don't paste passwords, keys or secret values\..*Send.*My reports/);
+		assert.match(show(false), /This server takes no reports right now\. Write to support@deploybot\.dev instead\./);
+		assert.doesNotMatch(show(false), /Send a report|My reports/);
+		await i18n.setLocale('zh-CN');
+		assert.match(show(true), /帮助与反馈.*发送反馈.*请不要粘贴密码、密钥或机密值。.*我的反馈/);
+		await i18n.setLocale('zh-TW');
+		assert.match(show(true), /說明與意見回饋.*傳送意見回饋.*請不要貼上密碼、金鑰或機密值。.*我的意見回饋/);
+	});
+
+	test('the session says whether the server takes reports', () => {
+		const me = { user: USER, projects: [], orgs: [] };
+		assert.equal(parseMe({ ...me, reports: { available: true } })?.reports, true);
+		for (const reports of [undefined, null, true, { available: 'yes' }]) assert.equal(parseMe({ ...me, reports })?.reports, false);
+	});
+});
+
+describe('the Feedback connection page', { concurrency: false }, () => {
+	const credential = { id: 'x' } as unknown as CredentialJson;
+	const open = (session: object) =>
+		Promise.resolve().then(() => (load as unknown as (event: object) => Promise<Record<string, unknown>>)({ url: new URL(PAGE + '?result=denied'), fetch, depends() {}, parent: async () => session }));
+	after(() => {
+		globalThis.fetch = savedFetch;
+	});
+	afterEach(() => i18n.setLocale('en'));
+
+	test('only the owner gets it', async () => {
+		const calls = installFetch(() => envelope({ status: 'connected', connected_at: ROW.created_at, project_name: 'Deploybot' }));
+		await assert.rejects(open({ user: USER, owner: false }), (err) => isHttpError(err) && err.status === 404);
+		await assert.rejects(open({ user: null }), (err) => isRedirect(err) && err.location.startsWith('/signin?next='));
+		assert.equal(calls.length, 0);
+		assert.deepEqual(await open({ user: USER, owner: true }), { connection: { status: 'connected', connectedAt: ROW.created_at, project: 'Deploybot' }, message: null, result: 'denied' });
+	});
+
+	test('connecting goes only to an https address, and disconnecting says when it was not confirmed', async () => {
+		let calls = installFetch(() => envelope({ url: 'https://dd.example.com/oauth/authorize?state=s' }));
+		assert.equal(await startConnection(credential), 'https://dd.example.com/oauth/authorize?state=s');
+		assert.equal(`${calls[0].method} ${calls[0].url.pathname} ${calls[0].body}`, 'POST /v1/feedback-connection/connect {"credential":{"id":"x"}}');
+		installFetch(() => envelope({ url: 'javascript:alert(1)' }));
+		await assert.rejects(startConnection(credential));
+		calls = installFetch(() => envelope({ revoked: false }));
+		assert.equal(await endConnection(credential), false);
+		assert.equal(calls[0].method, 'DELETE');
+		installFetch(() => envelope({ status: 'odd' }));
+		await assert.rejects(loadConnection(fetch));
+	});
+
+	test('a code finds who sent the report', async () => {
+		const calls = installFetch(() => envelope({ items: [{ ...ROW, code: '7K4Q-M2XD', item_id: 'DEF-1', deleted: false, user: { name: 'Mira', email: 'mira@example.com' } }] }));
+		const [found] = await findReports(' 7k4q-m2xd ');
+		assert.equal(calls[0].url.pathname, '/v1/feedback-connection/reports/7K4Q-M2XD');
+		assert.deepEqual([found.name, found.email, found.title], ['Mira', 'mira@example.com', DRAFT.title]);
+		refuse(404, 'report_not_found');
+		assert.deepEqual(await findReports('AAAA-BBBB'), []);
+	});
+
+	test('what each state shows', async () => {
+		setPageUrl(PAGE);
+		const show = (status: string, result: string | null = null) =>
+			text(render(ConnectionPage as never, { props: { data: { connection: { status, connectedAt: ROW.created_at, project: 'Deploybot' }, message: null, result } } as never }).body);
+		assert.match(show('connected'), /Defect Drainer.*Connected.*Disconnect.*Connected since.*Find a report by its code/);
+		assert.match(show('ended'), /Ended.*Connect again.*so nobody can send a report/);
+		assert.match(show('disconnected', 'denied'), /Not connected.*because access was not allowed there/);
+		assert.doesNotMatch(show('disconnected', '<b>x</b>'), /&lt;b/);
+		assert.match(show('off'), /Reports are off on this server\. To turn them on, set BOT_FEEDBACK_URL/);
+		assert.doesNotMatch(show('off'), /Find a report/);
+		await i18n.setLocale('zh-CN');
+		assert.match(show('connected'), /反馈连接.*已连接.*断开连接.*按代码查找反馈/);
+		await i18n.setLocale('zh-TW');
+		assert.match(show('connected'), /意見回饋連線.*已連線.*中斷連線.*依代碼尋找意見回饋/);
+	});
+});

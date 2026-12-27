@@ -8,7 +8,7 @@
 	import { ReportAdditionCard, ReportCard, type ReportAdditionStatus, type ReportDraft, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
 	import { ReportList, type SentReport } from '@more-than-code/product-kit-web/report-panel';
 	import { formatDay } from '$lib/format';
-	import { HELP_PAGE } from '$lib/help';
+	import { HELP_PAGE, pageBefore } from '$lib/help';
 	import { t, textParts } from '$lib/i18n';
 	import { addToReport, deleteReport, reportPages, sendReport } from '$lib/reports';
 	import { SUPPORT_EMAIL } from '$lib/site-url';
@@ -24,7 +24,7 @@
 	/** The page the person was on goes with the report; the API keeps only its pattern. */
 	let from = HELP_PAGE;
 	afterNavigate((visit) => {
-		if (visit.from && visit.from.url.pathname !== HELP_PAGE) from = visit.from.url.pathname;
+		if (pageBefore(visit.from) !== HELP_PAGE) from = pageBefore(visit.from);
 	});
 
 	let form = $state.raw({ id: randomUuid(), draft: EMPTY });

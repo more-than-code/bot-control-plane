@@ -76,7 +76,7 @@ describe('bottom sheet (§3.1)', () => {
 
 	test("the account sheet is the kit's AccountMenu: the links, desktop notifications as its extra row, theme, sign out", () => {
 		const layout = read('src/routes/+layout.svelte');
-		const order = ["href: '/account/passkeys'", "href: '/account/emails'", "href: '/account/apps'", "href: '/requests'", "...(data.owner", "href: '/users'", "href: '/server-settings'", "href: '/whats-new'", '<AccountMenu', '<DesktopNotifySwitch {where} />'].map((text) =>
+		const order = ["href: '/account/passkeys'", "href: '/account/emails'", "href: '/account/apps'", "href: '/requests'", 'href: HELP_PAGE', "...(data.owner", "href: '/users'", "href: '/server-settings'", "href: '/feedback-connection'", "href: '/whats-new'", '<AccountMenu', '<DesktopNotifySwitch {where} />'].map((text) =>
 			layout.indexOf(text)
 		);
 		assert.ok(order.every((index) => index > 0), JSON.stringify(order));
@@ -125,7 +125,7 @@ describe('control sizes and tabs (§3.4, §3.5)', () => {
 	test('the stylesheet sets 44 px once for the phone: height for controls, width for icon buttons', () => {
 		const css = read('src/app.css');
 		const block = css.slice(css.indexOf('@media (max-width: 639.98px)'));
-		assert.match(block, /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-cut-text\]\),[\s\S]*?\{\s*min-height: 2\.75rem;/);
+		assert.match(block, /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-slot='radio-group-item'\], \[data-cut-text\]\),[\s\S]*?\{\s*min-height: 2\.75rem;/);
 		assert.match(block, /input:not\(\[type='checkbox'\], \[type='radio'\], \[type='hidden'\], \[type='file'\]\)/);
 		assert.match(block, /\[class~='size-7'\][\s\S]*?\{\s*min-width: 2\.75rem;/);
 		assert.equal((css.match(/@media \(max-width/g) ?? []).length, 1);

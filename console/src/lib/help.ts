@@ -14,3 +14,8 @@ export type HelpAbout = { topic?: 'project' | 'host' | 'deploy'; projectId?: str
 export function openHelp(_about: HelpAbout = {}): Promise<void> {
 	return goto(HELP_PAGE);
 }
+
+/** The page somebody came to Help and feedback from. A page opened on its own has a `from` without an address. */
+export function pageBefore(from: { url: URL | null } | null | undefined): string {
+	return from?.url?.pathname ?? HELP_PAGE;
+}
