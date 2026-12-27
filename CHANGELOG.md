@@ -3,16 +3,18 @@
 ## Unreleased
 - Every approval page, not only setup links, now shows at a glance what approving does, how serious it is and what it touches. Many like steps are one line.
 - On approval pages, project and organization names stand in quotation marks, and a quotation mark inside a name shows as a code, so a name cannot add words to a title.
+- New in the account menu: Help and feedback. Tell us about a problem or an idea, see what you sent, add to it or delete it. It goes to our issue list without your name or email. Your agent can send one when you ask. MCP: `send_report`.
 - One setup link can cover several hosts: you approve once. A host unlike the others starts unticked, and one that is offline does not hold back the rest: try it again on the same link. MCP: `propose_setup` with `host_ids`.
 - One approval link can now also turn on a host's edge, so a new project's web addresses go live with the same tap. MCP: `propose_setup` with `edge_on`.
 - The sign-up page says that an address with an account gets an email about how it signs in. When the day's sign-ups are used up it says "Too many sign-ups right now", not that you tried too often.
 - "Forgot your password?" on an account without a password now says so: the email names how you sign in, such as Google or GitHub, and its link adds a password. A GitHub sign-in that needs your usual sign-in first says what to do next.
 - For your own server: a captcha that shows only on busy days, so robots cannot use up the day's sign-ups and password resets. It is Cloudflare Turnstile and stays off until you set its two keys. More: `api/README.md`, "Email sign-in".
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
+- Reports stay off until the server has `BOT_FEEDBACK_URL` and `BOT_SEAL_KEY` and its owner connects Defect Drainer once on the new Feedback connection page: `api/README.md`, "Reports about Deploybot".
 - A double click on Create project, or on any other button that sends a form, no longer sends it twice.
 - If you sign in with Google or GitHub, you can add a second email address with a password on Sign-in methods. Your main address stays the same and is told about it. The bell also shows when your password was reset.
 - The person who runs the server sees on the Users page how far each user got, from signing up to a first deploy that worked, and what they tried that failed. It never shows secrets, files or logs. Running your own server? Tell your users: `api/README.md`, "The Users page".
-- Migrations 0065 and 0068: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0068 and 0065 down files.
+- Migrations 0065, 0068 and 0071: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0071, 0068 and 0065 down files.
 - Migration 0069 only adds two indexes. Migrate at a quiet time: writes to the audit log and to deploys wait while they are built.
 
 ## v0.2.64 — 2026-12-27

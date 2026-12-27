@@ -145,7 +145,7 @@ describe('nothing depends on hover (rule 8)', () => {
 		assert.match(source, /\{#if tapToOpen\.current\}/);
 		// `tapToOpen` (the phone layout or a screen with no hover) is the kit's, tested there.
 		// It keeps the line's height: the 44 px rule leaves it out.
-		assert.match(read('src/app.css'), /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-cut-text\]\)/);
+		assert.match(read('src/app.css'), /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-slot='radio-group-item'\], \[data-cut-text\]\)/);
 		assert.match(read('src/lib/components/CommandText.svelte'), /<CutText \{\.\.\.props\} value=\{text\} class="max-w-64 font-mono max-sm:min-h-11 max-sm:content-center" \/>/);
 	});
 });

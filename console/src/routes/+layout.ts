@@ -31,6 +31,8 @@ export type ShellData = {
 	language?: string | null;
 	/** This account owns the server, so its account menu has Users and Server settings (api-v1 v1.98, v1.102). */
 	owner?: boolean;
+	/** The server takes reports about Deploybot (api-v1 v1.115), so Help and feedback shows the form. */
+	reports?: boolean;
 };
 
 /**
@@ -73,5 +75,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		created_at: project.created_at
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner, reports: me.reports };
 };

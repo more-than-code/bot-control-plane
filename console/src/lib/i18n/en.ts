@@ -10,6 +10,7 @@ import deploy from './en/deploy';
 import editor from './en/editor';
 import enroll from './en/enroll';
 import envsets from './en/envsets';
+import help from './en/help';
 import hostcheck from './en/hostcheck';
 import hostpage from './en/hostpage';
 import hosts from './en/hosts';
@@ -25,4 +26,4 @@ import users from './en/users';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
 export default { ...common, ...smallpages, ...shell, ...approval,
-	...approvals, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users };

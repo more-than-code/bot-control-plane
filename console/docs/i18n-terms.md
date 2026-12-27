@@ -108,6 +108,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | uptime | 运行时间 | 運作時間 |
 | subnet | 子网 | 子網路 |
 | link (in a mail) | 链接 | 連結 |
+| feedback, report (about Deploybot) | 反馈 | 意見回饋 |
+| code (of a report) | 代码 | 代碼 |
 | assign (a domain to a project) | 分配 | 指派 |
 | verify (a domain) | 验证 | 驗證 |
 | lapsed (domain) | 已失效 | 已失效 |

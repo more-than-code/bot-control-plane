@@ -10,6 +10,7 @@ import deploy from './zh-TW/deploy';
 import editor from './zh-TW/editor';
 import enroll from './zh-TW/enroll';
 import envsets from './zh-TW/envsets';
+import help from './zh-TW/help';
 import hostcheck from './zh-TW/hostcheck';
 import hostpage from './zh-TW/hostpage';
 import hosts from './zh-TW/hosts';
@@ -25,4 +26,4 @@ import users from './zh-TW/users';
 
 /** The Traditional Chinese texts, in the words used in Taiwan; the words are in docs/i18n-terms.md. */
 export default { ...common, ...smallpages, ...shell, ...approval,
-	...approvals, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users };
