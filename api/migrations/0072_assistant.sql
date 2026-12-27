@@ -5,10 +5,10 @@
 -- comments: splitSQL does not skip comments.)
 --
 -- assistant_chats and assistant_messages: what a person and the agent wrote,
--- after redaction, with the results of its lookups. The id of a chat is made by
--- the browser, so it is unique for its person only. Messages older than 30 days
--- are swept, and a chat with them. Nobody but the person can read them through
--- the API.
+-- after redaction, with the cards it showed. What its lookups returned is not
+-- kept. The id of a chat is made by the browser, so it is unique for its person
+-- only. Messages older than 30 days are swept, and a chat with them. Nobody but
+-- the person can read them through the API.
 --
 -- assistant_turn_stops: the person pressed Stop. Swept after a day.
 --

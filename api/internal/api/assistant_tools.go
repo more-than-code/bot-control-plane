@@ -121,8 +121,8 @@ func (in assistantInput) matches(names ...string) bool {
 	return q == "" || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(strings.ToLower(n), q) })
 }
 
-// foreignText is a text that a program or another person wrote, as D13 lets
-// the agent have it.
+// foreignText is a text or a name that a program or another person wrote, as
+// D13 lets the agent have it.
 func foreignText(s string) string { return clipText(cleanText(s), assistantText) }
 
 // listed is rows cut to the most a tool returns.
@@ -258,10 +258,10 @@ func (t *assistantTurn) listProjects(ctx context.Context, _ assistantInput) (any
 	}
 	var ps, os []assistantNamed
 	for _, p := range projects {
-		ps = append(ps, assistantNamed{ID: p.ID.String(), Name: p.Name, Role: p.Role, OrgID: p.OrgID.String()})
+		ps = append(ps, assistantNamed{ID: p.ID.String(), Name: foreignText(p.Name), Role: p.Role, OrgID: p.OrgID.String()})
 	}
 	for _, o := range orgs {
-		os = append(os, assistantNamed{ID: o.ID.String(), Name: o.Name, Role: o.Role})
+		os = append(os, assistantNamed{ID: o.ID.String(), Name: foreignText(o.Name), Role: o.Role})
 	}
 	return struct {
 		Organizations assistantRead `json:"organizations"`
@@ -304,6 +304,10 @@ func (t *assistantTurn) listHosts(ctx context.Context, in assistantInput) (any, 
 		return nil, err
 	}
 	rows := slices.DeleteFunc(got.Items, func(h assistantHost) bool { return !in.matches(h.Name) })
+	for i, h := range rows {
+		rows[i].Name, rows[i].AgentVersion = foreignText(h.Name), foreignText(h.AgentVersion)
+		rows[i].OS, rows[i].Arch = foreignText(h.OS), foreignText(h.Arch)
+	}
 	return listed(t, rows, got.Next != nil), nil
 }
 
@@ -344,7 +348,7 @@ func (t *assistantTurn) listServices(ctx context.Context, in assistantInput) (an
 	var entries []assistantEntry
 	for _, e := range catalog.Items {
 		if in.matches(e.Name) {
-			e.Image = cleanText(e.Spec.Image)
+			e.Name, e.Image = foreignText(e.Name), foreignText(e.Spec.Image)
 			entries = append(entries, e.assistantEntry)
 		}
 	}
@@ -373,7 +377,10 @@ func (t *assistantTurn) listServices(ctx context.Context, in assistantInput) (an
 			v.Name = *v.DisplayName
 		}
 		if in.matches(v.Name, v.HostName) {
-			services = append(services, assistantService{Name: v.Name, Kind: v.Kind, Entry: v.Entry, Host: v.HostName, HostStatus: v.HostStatus,
+			if v.Entry != nil {
+				*v.Entry = foreignText(*v.Entry)
+			}
+			services = append(services, assistantService{Name: foreignText(v.Name), Kind: foreignText(v.Kind), Entry: v.Entry, Host: foreignText(v.HostName), HostStatus: v.HostStatus,
 				Health: v.Health.Status, LastCheckedAt: v.Health.LastCheckedAt, GoneAt: v.GoneAt})
 		}
 	}
@@ -485,7 +492,7 @@ func (t *assistantTurn) thing(ctx context.Context, route, id string) (assistantN
 		return got, errAssistantInput
 	}
 	err := t.read(ctx, assistantThing[route].get, map[string]string{"id": id}, nil, &got)
-	return assistantNamed{ID: got.ID, Name: got.Name}, err
+	return assistantNamed{ID: got.ID, Name: foreignText(got.Name)}, err
 }
 
 type assistantPage struct {

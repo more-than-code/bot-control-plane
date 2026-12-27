@@ -545,7 +545,7 @@ api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A 
 - `GET /v1/assistant/chats` (the caller's newest 50), `GET …/{id}` (`{"chat","messages"}`, the newest 100), `DELETE …/{id}`. These three also work with the agent off.
 - All of them are refused to delegated (MCP) sessions.
 - Refusals before an answer starts: `400 message_empty`, `413 message_too_long`, `409 chat_busy`, `429 chat_full`, `chat_limit` or `chat_resting`, the last three with `Retry-After` and `payload.resets_at`.
-- Limits: 2,000 characters a message, 30 messages and US$0.10 a person a day, US$0.50 in 30 days, one answer at a time, 6 lookups and 1,000 tokens a model call. The counts of messages are in memory, the costs in `app.ai_usage`.
+- Limits: 2,000 characters a message, 30 messages and US$0.10 a person a day, US$0.50 in 30 days, one answer at a time, 6 lookups and 1,000 tokens a model call. The counts of messages are in memory, so a restart of the API starts them again; the costs are in `app.ai_usage` and hold.
 - Its tools read what the caller may read, through the same handlers, and pass on only named fields. Texts that programs or other people wrote are redacted and cut to 300 characters. It never reads secrets, files, env sets or logs, and no tool changes anything.
 - Kept: the question and the answer after redaction, for 30 days; not what the agent looked up. Nobody but the person can read a chat, the server's owner included. An hourly sweep deletes old ones, also after the agent is turned off.
 - What it knows about Deploybot is `internal/api/assistant_facts/llms.txt`, a copy of `static/llms.txt` in deploybot-site, and the three newest releases in `CHANGELOG.md`. Copy the file again when the site's changes.
