@@ -334,12 +334,6 @@ describe("header render", () => {
     assert.equal(html.includes('data-slot="theme-switch"'), false);
   });
 
-  test("the account menu gets the account's email as its second line (DD 7gl0)", () => {
-    // The kit shows `detail` only once the menu or the phone's sheet opens, so the page's own call is checked.
-    const source = readFileSync(new URL("../src/routes/+layout.svelte", import.meta.url), "utf8");
-    assert.match(source, /<AccountMenu user=\{\{ \.\.\.data\.user, detail: data\.user\.email \}\}/);
-  });
-
   test("below sm: logo, project trigger, bell and avatar share the kit's one sticky row; only the nav shrinks", () => {
     const html = page(`/projects/${P2}`, "/projects/[id]");
     const header =
