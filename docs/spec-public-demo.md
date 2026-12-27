@@ -1,4 +1,6 @@
-# A public demo anyone can try (no api-v1 change, no migration)
+# A public demo anyone can try
+
+**Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), not approved yet.** The first version below has no api-v1 change and no migration.
 
 Rev 2, 2026-12-25. Rev 1 was **approved by Joe on 2026-12-25** (decision card in the project thread, "Approve as written"). Rev 2 takes in the review of PR 247 (`/mnt/project-files/public-demo/review-pr247.md` in the project files): D5 and the outbound rule changed what Joe approved, and **Joe approved both on 2026-12-25** (decision card "Yes, both changes"); the rest are corrections. Defect Drainer `DEF-20261225-public-try-the-demo-deploy-on-a-demo-vm-0fy2` (requirement, P2). Tier 3: a new user-visible flow that strangers reach from the internet. Design notes with the reasoning: <https://claude.ai/artifact/8rNV8ktrEdE73aRf5CXJfk>.
 
@@ -161,6 +163,168 @@ About US$50 a month: the VM (2 vCPU, 4 GB) about US$39 in Australia East by a th
 - Step 2: the kit's guardrail test helper with Deploybot's rules; a recorded Claude stream for a tool turn; the cap.
 - A phone check of the page at 390 by 844 (skill `phone-usability`), in light and dark.
 - Path map: `demo/**` joins a group whose checks read it, and `scripts/path-map.test.mjs` proves it.
+
+## Addition of 2026-12-27: a waiting line, 10 minutes, and the real console
+
+Rev 3. **Not approved yet: waits for a security review and then for Joe.** Nothing above changes until Joe approves; where the two differ, the text here wins from then on. Two separate requirements, approved and built separately:
+
+- **Part A**, the waiting line and the 10 minute visit: `DEF-20261227-public-demo-10-minutes-a-visit-and-a-wai-eprp`. Tier 3 as a user-visible flow; only `demo/` changes.
+- **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.117, migration 0073).
+
+Joe's words, 2026-12-27 (by voice, so some may be misheard):
+
+- "So since user want to use a demo to see what created in the console, so they have to log in with the provided account." and "so one login should lock out the others."
+- "we have a queue there if it's full, so the visitor have to wait"
+- "Since we will give a user 10 minutes, so if 10 minutes is out, they have to they will be just kicked out of the room. So if he want to use, they have to rejoin the queue."
+- "Yeah, the countdown could be reused the announcement." (the strip at the top of the page from `docs/spec-announcements.md`, PR 310)
+
+### Part A: the waiting line and the 10 minute visit
+
+**Today.** When all 12 seats are taken the page says so, shows the film, and waits; whoever presses first gets the next seat. A visit lasts 20 minutes (D3), and the time left is a small "12:34 left" beside the page title. The visit already ends by itself and the seat is cleaned.
+
+| # | Question | Proposal |
+|---|---|---|
+| A1 | Length of a visit | **10 minutes** instead of 20 (Joe). No extension. |
+| A2 | Visits a day per address | **10** instead of 5, so the time a person may use in a day stays the same and going again works. |
+| A3 | New visits an hour, all together | **90** instead of 60: 12 seats of 10 minutes can start 72 an hour. |
+| A4 | Who is next | First come, first served. While anyone waits, a new visitor joins the end even if a seat is just free. |
+| A5 | How a place is held | The page asks for its state, every 3 seconds when shown and about every 15 seconds in a hidden tab. A place with no request for **90 seconds** is given up. Shorter would drop people who only switched tabs: browsers slow a hidden tab to one request a minute. |
+| A6 | A seat comes free | It is held for the first in line for **60 seconds**, with a button "Start the demo" and the tab title "Your turn". Not pressed in time: the place is gone and the next person is asked. |
+| A7 | Human check | Once, when joining. Taking the offered seat needs only the button, so nobody loses a turn to a slow check. |
+| A8 | Length of the line | At most **36**, about half an hour. Beyond that the page says the line is full and shows the film. |
+| A9 | Places per address | One, seat or place, as today for a seat. People behind one office address share it. |
+
+**What the visitor sees while waiting:** "You are number 4 in line. About 6 minutes.", "Leave the line", and the film. The time is worked out from when the seats end, plus one minute each for cleaning, rounded up; people who leave early make it shorter. It is a rough guide and the page says "about".
+
+**The countdown** is the announcement strip: one line across the top of the page, over everything the visitor does.
+
+| Moment | Strip |
+|---|---|
+| Running | Calm look: "Your demo ends in 7:32", and **End demo** |
+| 2 minutes left | Warning look and icon: "2 minutes left." and **Create your account** (new tab) |
+| Time is up | The strip goes. The page says "Your 10 minutes are up and your app was removed.", with **Create your account** first and **Go again** second |
+
+"Create your account" opens `https://console.deploybot.dev/signup`. "Go again" joins the line; with nobody waiting it starts at once. A visitor who pressed **End demo** sees the same page with "Your demo has ended". A screen reader hears the two-minute warning and the end, not every second.
+
+**Product Kit.** The strip is the kit's to build, and the kit does not have it (`DEF-20261227-announcement-banner-for-the-app-shell-do-u5s7`, on hold with the announcements). A note there asks for what the countdown needs: the plain strip without the announcement rules (a calm and a warning look, text that changes, one action, no close button). The announcement feature itself stays on hold. Until the kit releases it, the visit keeps today's "7:32 left" beside the title, and the two-minute warning uses the kit's `notice`, which is in use here. So Part A does not wait for the kit.
+
+**Routes of the demo app** (its own, not api-v1):
+
+| Route | Change |
+|---|---|
+| `POST /demo/session` | Without a seat to give, or with people waiting: takes a place and sets the same cookie, answers 202 with `line`. From a visitor whose turn it is: takes the held seat, no Turnstile token. `no_seat` is replaced by `line_full`. |
+| `GET /demo/state` | Gains `line`: null, or `{"place", "about_seconds", "offer_seconds"}`; `offer_seconds` is null until it is the visitor's turn. `free` is false while anyone waits. |
+| `POST /demo/end` | Also leaves the line. |
+
+A place is a random secret in the `__Host-` cookie, as a seat is, and becomes the seat's session when the seat is taken, with a new secret. Joins count against a limit of their own, 20 an hour per address, so joining and leaving can't be used to hammer the human check; a visit counts (A2, A3) when the seat is taken. If a limit is reached while waiting, the visitor is told when joining, not at the front.
+
+The line lives in memory beside the seats. A restart empties it; the page then says the demo restarted and offers to join again. Closing the demo empties it too.
+
+**Fit with the rest.** An action still running at 10 minutes finishes before the seat is cleaned, as today. The chat's limits per visit (step 2) stay. Part A changes no contract, migration or setting.
+
+**In the first version?** Yes, this is recommended. It is small and stays inside `demo/`, the demo server has never been started, and changing 20 to 10 minutes after opening would be a visible change. It needs one server release before the demo opens.
+
+**Rollback:** the previous server image. Nothing is stored.
+
+**Acceptance, Part A**
+
+1. With 12 seats taken, visitors 13 and 14 get places 1 and 2 and a time. When a seat ends, 13 is offered it, not 14 and not a newcomer.
+2. An offer left for 60 seconds goes to the next in line. A closed page loses its place within 90 seconds; a tab in the background for 10 minutes keeps it.
+3. Two requests at once for the same offered seat start one visit.
+4. At 10:00 the visitor is out, their buttons answer `no_session`, their app's address stops answering once the seat is clean, and the page offers the account and the line.
+5. The five-step story fits in 10 minutes, measured on the real demo VM before opening. If it takes more than 7, the story is shortened, not the visit lengthened.
+6. The 37th person waiting gets `line_full`; a second place from one address is refused with `has_seat`.
+7. A phone at 390 by 844 shows place, time and film without sideways scrolling, in light and dark.
+
+**Tests, Part A:** the line with a fake clock (order, lapse, offer, expiry, cap, one per address, estimate, restart, closed), the race in 3, every route with a place's cookie where a seat's is needed (refused), and the page's states. Texts that say 20 minutes change in the same pull request: `demo/README.md`, `demo/run.go`, the start page.
+
+### Part B: your own project in the real console
+
+**What the visitor gets.** A button **Open in the console** on the demo page. It opens the real Deploybot console, in a new tab, at the visitor's own project: the app, its state, health, address, logs and deploy history, following what the visitor does on the demo page. The same countdown strip is on top, with "View only" and a way back. When the visit ends, the console closes with it.
+
+**The provided login.** Each of the 12 spots is its own login, made for the visitor when they start and gone when they leave. One visitor holds it, so nobody else is in that spot at the same time, and it is empty for the next. There is no user name or password to type: a password shown to one visitor would still work for them, and anyone they send it to, after their turn.
+
+| # | Question | Proposal |
+|---|---|---|
+| B1 | How the visitor is signed in | By the seat's own cookie on `demo.deploybot.dev`. **The demo app serves the console itself**, so there is no session on `console.deploybot.dev`, no new way to sign in there, and no clash with a visitor who has an account of their own. |
+| B2 | View only, or may they act | **View only.** What a visitor may do is the demo page's five buttons. The console's own controls (images, commands, env values, addresses, members) are wide, and each would have to be proved safe for strangers. Seeing the real console follow the buttons answers what Joe asked for. |
+| B3 | Which pages | The project's **Catalog & services** page with its logs and deploy history. Not: Members (it shows real people's email addresses), Hosts (it shows the policy and every seat's processes), Settings, env sets, files, registries, databases, organization and account pages. |
+| B4 | Where the data comes from | The real API, through a new weak token (B5). The demo app passes on a short list of reads and refuses the rest. |
+| B5 | The token | A new kind, `project_view`: one project, reads only, 5 minutes. It is weaker than what the demo account already holds. |
+
+**How a page is served**
+
+1. The console build is already in the server image. The demo app serves it for `/projects/{id}` only, and only to a browser whose cookie holds a seat of that project; anything else goes to the demo's start page. Both builds use `/_app` for their files, so the demo page's build moves to `/_demo` (`kit.appDir`). Each page keeps its own content security policy; the console's has no outside script.
+2. The console asks `/v1/…` on its own origin, as always. The demo app answers only this list, by exact method and path, with the seat's project and the one entry of that project; the ids in the path must match and are never passed on as typed:
+
+| Request | Answer |
+|---|---|
+| `GET /v1/me` | Made up by the demo app: "Demo visitor", no email, no organization, one project with the role `viewer`, and `demo` (below) |
+| `GET /v1/projects/{id}` | From the API, listed fields only |
+| `GET /v1/projects/{id}/hosts` | From the API: id, name and status only. No policy, access, machine data or other projects |
+| `GET /v1/projects/{id}/catalog`, `…/services`, `…/routes` | From the API, listed fields only, `my_actions` = `logs`, `status` |
+| `GET …/catalog/{name}/deploys`, `…/deploys/{deploy_id}` | From the API; who deployed is always "Deploybot Demo" |
+| `POST …/catalog/{name}/status`, `…/logs` | From the demo app's copy that the demo page uses, so the console adds no load on the host |
+| The bell's reads | Made up, empty |
+| Everything else, every write included | 404 `not_found`, and never reaches the API |
+
+   Answers are **built from listed fields**, never the API's answer with some removed: a field added to the API later stays out until someone adds it here. User ids are replaced by one fixed id. Reads are kept for 5 seconds per seat, shared by its tabs, and count toward the 120 requests a minute per address.
+3. `demo` in `/v1/me` is `{"ends_in_seconds", "back_url"}`. With it the console shows the strip, hides the account menu, the bell, search and the tabs of B3, and shows links to pages it can't open as plain text. The real API never sends it.
+4. When the seat ends, is given back or runs out, the next request answers 401 and the console goes to the demo's end page. The cookie is checked on every request, so an old tab can't see the next visitor's project.
+
+**The weak token.** The demo app now has a token that works only at the MCP server. MCP answers are not in the shape the console reads, and rebuilding them would drift from the console. So the token exchange (oauth-v1 §4.3) gains a second use:
+
+- A public client may exchange **its own** live `mcp_access` token for a `project_view` token for one named project. The user must have a role in that project.
+- The token holds one project, is always the role `viewer` whatever the user's role, has no organization or host role, lasts 5 minutes, can't be refreshed or exchanged again, and ends with the grant.
+- Every `/v1` route **refuses it unless marked**, in the one place all routes pass (`route()`), before the handler runs. A mark is allowed only on a route that a delegated session may already read, and that carries a project id, which must be the token's own. So it can never read more than an agent of the same person can today.
+- It is checked first because older checks ask "is this a delegated session?" and would take an unknown kind for a full console session. The test over all routes covers this.
+
+The browser never gets this token. Like the rest of the demo's keys it stays in the demo app's memory, and is never logged.
+
+**Contracts (before and after)**
+
+| Contract | Before | After |
+|---|---|---|
+| oauth-v1 v1.7, §4.3 | Exchange only for `bot-mcp-server`; other clients get `unauthorized_client` | Also a public client, with `client_id`, `scope=project_view`, `project_id`, `resource` = the API's origin, and a `subject_token` issued to that same client. Someone else's token, a project without a role, or an ended grant: `invalid_grant`. Without the scope the answer stays `unauthorized_client`. Counted in the per-IP limit |
+| api-v1 v1.117 | Kinds `console` and `api_delegated` | Also `project_view`, only on the reads above that go to the API (project, hosts, catalog, services, routes, and the two deploy reads). Elsewhere `forbidden` |
+| api-v1 v1.117, `/v1/me` | | `demo` is a reserved field that only the demo app sends |
+| Migration 0073 | `sessions_kind_chk` with five kinds | A sixth, `project_view`, and `app.sessions.project_id` (null; deleted with the project), required for that kind and forbidden for the others |
+
+Existing clients see no difference. The build reads the numbers again before it starts.
+
+**What could go wrong, for the security review**
+
+| Risk | What stops it |
+|---|---|
+| A visitor reaches another seat, project or host | The project comes from the cookie on the server. The API checks again: the token is for one project. |
+| A visitor changes something through the console | No write is on the list; the token can't write either. |
+| Real people's data leaks (members, ids, host policy) | Members is not served; listed fields only; one fixed id. A test puts marker values in every field of the API's answers and looks for them in what the browser gets. |
+| The new kind is taken for a full session somewhere | Refused before every handler unless marked, tested over all routes. |
+| A stolen `project_view` token | One project, viewer, 5 minutes. The demo's projects hold no secret. |
+| A stranger's page frames or drives the console | `frame-ancestors 'none'`, the `__Host-`, SameSite=Strict cookie, and nothing to drive. The seats' addresses are under the same site, so the cookie would be sent from there, but those pages are ours and no write exists. |
+| A visitor takes it for their own account | "View only" and the countdown on every page, and no account menu. |
+| Next visitor sees the last one's history | Deploy history stays in the project. The demo app shows only deploys and log lines from the start of this visit. |
+
+**Alternatives considered**
+
+- *A real session on `console.deploybot.dev` for the visitor.* Anonymous sessions beside customers' ones on the live console, and a visitor with an account would be signed out of it.
+- *A user name and password per spot, changed after each visit.* What Joe's words say most directly. Same drawback, plus 12 accounts with real sign-in, and passwords to reset every 10 minutes. The spot already is the login.
+- *Filling the console from MCP answers.* No contract change, but a second copy of the API's shapes to keep in step.
+- *Letting the visitor act in the console.* Possible later, one control at a time, if visitors ask.
+
+**Order and rollback.** Part B comes after the first version is open and does not hold it up. Its strip needs the kit's release (u5s7), as no local copy is allowed. Pull requests: the token (contracts, migration, API); the console's demo mode; the demo app. `DEMO_CONSOLE=false` in the demo's env set turns the button and the pages off. Rolling back the API: turn that off, wait 5 minutes for the last tokens to end, put the older API back, then run the down file, which deletes the sessions of that kind and the column. The order matters: an older API does not know the kind and would take such a token for a full session.
+
+**Acceptance, Part B**
+
+1. A visitor opens the console from the demo page, sees version 1 running, deploys version 2 on the demo page and sees it in the console within 15 seconds. No sign-in page appears.
+2. A second browser gets the start page at the same address. After the visit, the first one's open console tab shows nothing of the next visit.
+3. Every `/v1` path outside the list answers 404 from the demo app and causes no call to the API.
+4. With a `project_view` token, every route of the API outside the marked ones is refused, and the marked ones are refused for another project, also one the same user may read.
+5. No answer to the browser holds an email address, a user id, another project's name or a host's policy.
+6. A person signed in at `console.deploybot.dev` stays signed in there, and the demo's console never shows their projects.
+7. Phone check at 390 by 844, light and dark, in all three languages.
+
+**Tests, Part B:** the route table test (4) that fails when a new route is marked without a project id; exchange with another client's token, an ended grant, a refresh token and no role; the migration up, down and up; the marker test (5); the list by method and path; a seat that ends between two requests; the console's demo mode.
 
 ## Open questions for the build
 
