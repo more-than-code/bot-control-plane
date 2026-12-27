@@ -4,7 +4,8 @@
  * on the page is written here from the stored values, never by the agent; the agent's note is plain text. The title, the
  * rows and the button come from the same ticked steps, so they cannot say different things. Names pass `visibleName`. Anything
  * unexpected in the page data fails closed (null). Since api-v1 v1.100 one request can cover up to 16 projects: the
- * page then groups the steps by kind, and each step has an `id` and the key of its project.
+ * page then groups the steps by kind, and each step has an `id` and the key of its project. Since v1.105 it can cover up
+ * to 16 hosts (docs/spec-setup-several-hosts.md): each host step then names its host (`$lib/setup-hosts` has their facts).
  */
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, UUID, visibleName } from '$lib/request-shape';
@@ -23,12 +24,17 @@ export type SetupPolicy = { edge: boolean; images: string[]; projects: string[] 
 /** The most projects in one request (api-v1 v1.100). */
 export const SETUP_MAX_PROJECTS = 16;
 
+/** The most hosts in one request (api-v1 v1.105). */
+export const SETUP_MAX_HOSTS = 16;
+
 export type SetupStep = {
-	/** Names the step in Approve: `host_access`, or `host_access:demo-s01` in a request for several projects. */
+	/** Names the step in Approve: `host_access`; `host_access:demo-s01` with several projects, and `…@<host id>` with several hosts. */
 	id: string;
 	step: SetupStepName;
 	/** The key of the project the step is for; null for the one policy step of several projects. */
 	project: string | null;
+	/** The id of the step's host, in a request for several hosts only. */
+	host: string | null;
 	state: SetupStepState;
 	error_code: string | null;
 	message: string | null;
@@ -55,6 +61,16 @@ export type SetupStep = {
 
 export type SetupHost = { id: string; name: string; status: string; agent_version: string };
 
+/** One host of a request for several. */
+export type SeveralHost = SetupHost & {
+	/** Its name when the agent asked; `name` is the one it has now. */
+	asked_name: string;
+	/** The projects that can use it already. */
+	projects: Array<{ project_id: string; name: string; level: string; protected: boolean }>;
+	/** The protected project that makes a change to this host ask for the passkey. */
+	guarded: string | null;
+};
+
 /**
  * `project_id` is null until the project exists. `key` is the slug that was proposed and names the project in the step
  * ids; `slug` can become another one when the project is created, even the one a project still to be created would get.
@@ -67,7 +83,10 @@ export type SetupRequest = {
 	org_name: string;
 	/** At least one. */
 	projects: SetupProject[];
+	/** The one host; null with none or several. */
 	host: SetupHost | null;
+	/** Every host of a request for several; empty for one with a single host. */
+	hosts: SeveralHost[];
 	/** The agent's note. Plain text only: render it as text, never as HTML or a link. */
 	reason: string;
 	/** Null: the answer did not say, or it is not a time. */
@@ -88,16 +107,22 @@ export const SETUP_TEXT = {
 	missing: 'setup_missing',
 	invalid: 'req_invalid',
 	retry: 'setup_retry',
+	retryHosts: 'setup_retry_hosts',
 	noProject: 'setup_no_project',
 	noProjectSeveral: 'setup_no_project_several',
 	rootNote: 'setup_root_note'
 } as const satisfies Record<string, TextKey>;
 
-const STEP_ID = new RegExp(`^(?:${SETUP_STEPS.join('|')})(?::[a-z0-9-]{1,80})?$`);
+const STEP_ID = new RegExp(`^(?:${SETUP_STEPS.join('|')})(?::[a-z0-9-]{1,80})?(?:@[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$`);
 
 /** A step id this page can post. */
 export function isStepId(value: string): boolean {
 	return STEP_ID.test(value);
+}
+
+/** The kind of step an id is for. */
+export function stepKind(id: string): string {
+	return id.split(/[:@]/)[0];
 }
 
 /** Setup requests use the shared request id rule (an id, or a handle from the Requests page). */
@@ -142,8 +167,10 @@ function stepOf(value: unknown): SetupStep | null {
 	if (typeof step !== 'string' || !(SETUP_STEPS as readonly string[]).includes(step)) return null;
 	if (typeof state !== 'string' || !(STEP_STATES as readonly string[]).includes(state)) return null;
 	const id = rec.id ?? step;
-	if (typeof id !== 'string' || !isStepId(id) || id.split(':')[0] !== step) return null;
+	if (typeof id !== 'string' || !isStepId(id) || stepKind(id) !== step) return null;
 	const key = optionalText(rec, 'project', 80);
+	const host = optionalText(rec, 'host', 36);
+	if (host === undefined || (id.split('@')[1] ?? null) !== host) return null;
 	const detail = record(rec.detail) ?? {};
 	const now = record(rec.now) ?? {};
 	const error_code = optionalText(rec, 'error_code', 64);
@@ -180,6 +207,7 @@ function stepOf(value: unknown): SetupStep | null {
 		id,
 		step: step as SetupStepName,
 		project: key ?? null,
+		host,
 		state: state as SetupStepState,
 		error_code: error_code ?? null,
 		message: message ?? null,
@@ -211,6 +239,31 @@ function hostOf(value: unknown): SetupHost | null | undefined {
 	const agent_version = boundedText(rec, 'agent_version', 64);
 	if (!id || !UUID.test(id) || name == null || !status || agent_version == null) return undefined;
 	return { id, name: visibleName(name), status, agent_version };
+}
+
+/** The hosts of a request for several: at least two, each once. Empty when there is one or none. */
+function severalHostsOf(value: unknown): SeveralHost[] | null {
+	if (value == null) return [];
+	if (!Array.isArray(value) || value.length < 2 || value.length > SETUP_MAX_HOSTS) return null;
+	const out: SeveralHost[] = [];
+	for (const item of value) {
+		const rec = record(item);
+		const host = rec && hostOf({ ...rec, id: rec.host_id });
+		const asked = rec && boundedText(rec, 'asked_name', 200);
+		const guarded = rec ? optionalText(rec, 'guarded', 200) : undefined;
+		if (!rec || !host || asked == null || guarded === undefined || !Array.isArray(rec.projects) || out.some((other) => other.id === host.id)) return null;
+		const projects: SeveralHost['projects'] = [];
+		for (const used of rec.projects) {
+			const row = record(used);
+			const project_id = row && boundedText(row, 'project_id', 36);
+			const name = row && boundedText(row, 'name', 200);
+			const level = row && boundedText(row, 'level', 16);
+			if (!row || !project_id || !UUID.test(project_id) || !name || (level !== 'deploy' && level !== 'metrics')) return null;
+			projects.push({ project_id, name: visibleName(name), level, protected: row.protected === true });
+		}
+		out.push({ ...host, asked_name: visibleName(asked), projects, guarded: guarded === null ? null : visibleName(guarded) });
+	}
+	return out;
 }
 
 /** The projects: the list, or the one project the request names itself. */
@@ -245,18 +298,25 @@ export function parseSetupRequest(payload: unknown): SetupRequest | null {
 	const asked = boundedText(rec, 'created_at', 64);
 	const created_at = asked && !Number.isNaN(Date.parse(asked)) ? asked : null;
 	const host = hostOf(rec.host);
+	const hosts = severalHostsOf(rec.hosts);
 	if (!state || !(STATES as readonly string[]).includes(state)) return null;
 	if (!org_id || !UUID.test(org_id) || org_name == null || !projects) return null;
-	if (reason == null || !expires_at || host === undefined || !Array.isArray(rec.steps) || rec.steps.length > 3 * projects.length + 1) return null;
+	if (reason == null || !expires_at || host === undefined || !hosts || (host && hosts.length > 0) || !Array.isArray(rec.steps)) return null;
+	// Create and name each project, and per host an access step for each and one policy step.
+	const places = Math.max(1, hosts.length);
+	if (rec.steps.length > 2 * projects.length + places * (projects.length + 1)) return null;
 	const steps: SetupStep[] = [];
 	for (const raw of rec.steps) {
 		const step = stepOf(raw);
 		// A second step with the same id, or a step of a project the request does not name, is not something the API sends.
 		if (!step || steps.some((other) => other.id === step.id)) return null;
 		if (step.project != null && !projects.some((project) => project.key === step.project)) return null;
+		// With several hosts a host step names one of them. No other step names a host.
+		const onHost = hosts.length > 0 && (step.step === 'host_access' || step.step === 'host_policy');
+		if (onHost ? !hosts.some((item) => item.id === step.host) : step.host != null) return null;
 		steps.push(step);
 	}
-	return { state: state as SetupState, org_id, org_name: visibleName(org_name), projects, host, reason, created_at, expires_at, steps };
+	return { state: state as SetupState, org_id, org_name: visibleName(org_name), projects, host, hosts, reason, created_at, expires_at, steps };
 }
 
 /** The view for a loaded request. */
@@ -277,6 +337,44 @@ export function tickedAtLoad(step: SetupStep): boolean {
 /** A step whose host must be changed by its root: it is sent with Approve so the agent sees the snippet. */
 export function needsRoot(step: SetupStep): boolean {
 	return step.step === 'host_policy' && !step.managed && step.snippet != null && isOpenStep(step);
+}
+
+/** Whether an Approve has already run in a request for several hosts: what it left is for another try. */
+export function isRetry(request: Pick<SetupRequest, 'hosts' | 'steps'>): boolean {
+	return request.hosts.length > 0 && request.steps.some((step) => step.state !== 'proposed' && step.state !== 'already');
+}
+
+/**
+ * A policy change on a host that is offline or asleep now, in a request for several hosts. Approve tries it and it stays on
+ * the link for another try, so one link is enough: a step left out would be over.
+ */
+export function waitsForHost(step: SetupStep, request: Pick<SetupRequest, 'hosts'>): boolean {
+	const status = request.hosts.find((host) => host.id === step.host)?.status;
+	return step.step === 'host_policy' && isOpenStep(step) && !step.can_run && !needsRoot(step) && (status === 'offline' || status === 'asleep');
+}
+
+/**
+ * Whether a step's box can be ticked. What an Approve for several hosts left can always be tried again, except on a host
+ * that is gone: a step left out of the next Approve is over, so an offline host must not drop out by itself.
+ */
+export function canTick(step: SetupStep, request: Pick<SetupRequest, 'hosts' | 'steps'>): boolean {
+	if (!isOpenStep(step)) return false;
+	return step.can_run || waitsForHost(step, request) || (isRetry(request) && request.hosts.find((host) => host.id === step.host)?.status !== 'removed');
+}
+
+/** The lines for a host's root that Approve lets the agent see: always for one host, by their box for several. */
+export function rootSteps(request: Pick<SetupRequest, 'hosts' | 'steps'>, ticked: Record<string, boolean>): SetupStep[] {
+	return request.steps.filter((step) => needsRoot(step) && (request.hosts.length === 0 || ticked[step.id] === true));
+}
+
+/** The host a step changes: the request's only one, or the one it names. */
+export function stepHost(step: Pick<SetupStep, 'host'>, request: Pick<SetupRequest, 'host' | 'hosts'>): SetupHost | null {
+	return request.hosts.find((host) => host.id === step.host) ?? request.host;
+}
+
+/** The hosts some steps change, each once. Empty in a request for one host. */
+export function hostsOfSteps(steps: SetupStep[], request: Pick<SetupRequest, 'hosts'>): SeveralHost[] {
+	return request.hosts.filter((host) => steps.some((step) => step.host === host.id));
 }
 
 /** The project a step is for: the request's only one, or the one its key names. */
@@ -309,9 +407,9 @@ export function stepGroups(steps: SetupStep[]): SetupGroup[] {
 }
 
 /** The steps Approve runs: open, ticked, able to run, and not waiting for a project. */
-export function actingSteps(request: Pick<SetupRequest, 'projects' | 'steps'>, ticked: Record<string, boolean>): SetupStep[] {
+export function actingSteps(request: Pick<SetupRequest, 'projects' | 'hosts' | 'steps'>, ticked: Record<string, boolean>): SetupStep[] {
 	return request.steps.filter(
-		(step) => isOpenStep(step) && step.can_run && ticked[step.id] === true && !needsRoot(step) && !waitsForProject(step, request, ticked)
+		(step) => canTick(step, request) && ticked[step.id] === true && !needsRoot(step) && !waitsForProject(step, request, ticked)
 	);
 }
 
@@ -321,10 +419,10 @@ export function settledSteps(request: Pick<SetupRequest, 'state' | 'steps'>): Se
 	return request.state === 'approved' && ran.length > 0 ? ran : request.steps;
 }
 
-type Named = Pick<SetupRequest, 'projects' | 'org_name' | 'host'>;
+type Named = Pick<SetupRequest, 'projects' | 'org_name' | 'host' | 'hosts'>;
 
 /** The projects some steps are for, each once. A policy step for several projects stands for the ones it lists. */
-function projectsOfSteps(steps: SetupStep[], request: Named): SetupProject[] {
+export function projectsOfSteps(steps: SetupStep[], request: Named): SetupProject[] {
 	return request.projects.filter((project) =>
 		steps.some((step) => {
 			const own = stepProject(step, request);
@@ -333,26 +431,61 @@ function projectsOfSteps(steps: SetupStep[], request: Named): SetupProject[] {
 	);
 }
 
-/** The page heading: the one step's sentence, or a count: "4 changes for project “Tutored Ops” on host “bot-ops-vm”". */
-export function setupTitle(steps: SetupStep[], request: Named & Pick<SetupRequest, 'steps'>): string {
+/**
+ * The sentence of steps of one kind on more than one host: "Let project “Lab” deploy to 4 hosts". Null for a mix, and for
+ * several projects that do not all get every host: a sentence would then say more than the steps do.
+ */
+function hostsSentence(steps: SetupStep[], request: Named): string | null {
+	const n = hostsOfSteps(steps, request).length;
+	const [first] = steps;
+	if (n < 2 || steps.some((step) => step.step !== first.step || step.level !== first.level)) return null;
+	if (first.step === 'host_policy') return t('setup_hosts_policy', { n });
+	const projects = projectsOfSteps(steps, request);
+	if (steps.length !== n * projects.length) return null;
+	const metrics = first.level === 'metrics';
+	if (projects.length === 1) return t(metrics ? 'setup_hosts_metrics' : 'setup_hosts_deploy', { project: projects[0].name, n });
+	return t(metrics ? 'setup_hosts_metrics_many' : 'setup_hosts_deploy_many', { projects: projects.length, n });
+}
+
+/** The heading when Approve runs nothing: lines for a host's root, or nothing at all. */
+function idleTitle(request: Named, root: SetupStep[]): string {
+	if (root.length === 0) return t('setup_nothing');
+	if (root.length > 1) return t('setup_hosts_root_only', { n: root.length });
+	return t('setup_root_only', { host: stepHost(root[0], request)?.name ?? t('net_the_host') });
+}
+
+/**
+ * The page heading: the one step's sentence, the sentence of one kind on several hosts, or a count: "4 changes for project
+ * “Tutored Ops” on host “bot-ops-vm”". `root` is the lines Approve only shows the agent.
+ */
+export function setupTitle(steps: SetupStep[], request: Named & Pick<SetupRequest, 'steps'>, root: SetupStep[] = request.steps.filter(needsRoot)): string {
 	if (steps.length === 1) return stepSentence(steps[0], request);
-	if (steps.length === 0) {
-		return request.steps.some(needsRoot) ? t('setup_root_only', { host: request.host?.name ?? t('net_the_host') }) : t('setup_nothing');
-	}
+	if (steps.length === 0) return idleTitle(request, root);
+	const sentence = hostsSentence(steps, request);
+	if (sentence) return sentence;
 	const n = steps.length;
 	const projects = projectsOfSteps(steps, request);
-	const host = request.host?.name;
+	const hosts = hostsOfSteps(steps, request);
+	const host = (request.host ?? hosts[0])?.name;
 	if (projects.length === 1) {
 		const project = projects[0].name;
+		if (hosts.length > 1) return t('setup_changes_hosts', { n, project, hosts: hosts.length });
 		return host ? t('setup_changes_host', { n, project, host }) : t('setup_changes', { n, project });
 	}
+	if (hosts.length > 1) return t('setup_changes_several_hosts', { n, projects: projects.length, hosts: hosts.length });
 	return host ? t('setup_changes_several_host', { n, projects: projects.length, host }) : t('setup_changes_several', { n, projects: projects.length });
 }
 
 /** The Approve button, for the same steps as the title. With only lines for the host's root, it lets the agent see them. */
-export function approveLabel(steps: SetupStep[]): string {
-	if (steps.length > 1) return t('setup_do_several', { n: steps.length });
+export function approveLabel(steps: SetupStep[], request?: SetupRequest): string {
 	if (steps.length === 0) return t('setup_do_root');
+	if (request && isRetry(request)) return t('setup_do_retry', { n: steps.length });
+	if (steps.length > 1) {
+		if (!request || !hostsSentence(steps, request)) return t('setup_do_several', { n: steps.length });
+		const n = hostsOfSteps(steps, request).length;
+		if (steps[0].step === 'host_policy') return t('setup_do_policy_hosts', { n });
+		return t(steps[0].level === 'metrics' ? 'setup_do_metrics_hosts' : 'setup_do_deploy_hosts', { n });
+	}
 	switch (steps[0].step) {
 		case 'create_project':
 			return t('setup_do_create');
@@ -367,7 +500,7 @@ export function approveLabel(steps: SetupStep[]): string {
 
 /** One plain sentence per step, written from the stored values. A project or host name follows its kind word. */
 export function stepSentence(step: SetupStep, request: Named): string {
-	const host = request.host?.name ?? t('net_the_host');
+	const host = stepHost(step, request)?.name ?? t('net_the_host');
 	const project = stepProject(step, request)?.name ?? step.project ?? '';
 	switch (step.step) {
 		case 'create_project':
@@ -387,6 +520,8 @@ export function groupSentence(group: SetupGroup, request: Named): string {
 	const n = group.steps.length;
 	const first = group.steps[0];
 	if (n === 1) return stepSentence(first, request);
+	const sentence = hostsSentence(group.steps, request);
+	if (sentence) return sentence;
 	switch (group.step) {
 		case 'create_project':
 			return t('setup_group_create', { org: request.org_name, n });

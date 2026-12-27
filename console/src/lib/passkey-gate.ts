@@ -15,14 +15,15 @@ export type OneStep = {
 };
 
 export type Gate = {
-	/** The check that lasts 5 minutes: true once the API accepted it. */
-	check(): Promise<boolean>;
+	/** The check that lasts 5 minutes: true once the API accepted it. `cause` says why, where the page knows it. */
+	check(cause: string | null): Promise<boolean>;
 	/** A step that asks each time: the answer to send with it, or null when the person cancelled. */
 	step(ask: OneStep): Promise<CredentialJson | null>;
 };
 
 let gate: Gate | null = null;
 let checking: Promise<boolean> | null = null;
+let cause: string | null = null;
 
 /** The layout's gate; returns how to take it away. */
 export function provideGate(next: Gate): () => void {
@@ -32,10 +33,18 @@ export function provideGate(next: Gate): () => void {
 	};
 }
 
+/** What on this page needs the passkey ("Host “arm-prod” runs …"), for the question's first line; returns how to take it away. */
+export function explainStepUp(text: string | null): () => void {
+	cause = text;
+	return () => {
+		if (cause === text) cause = null;
+	};
+}
+
 /** Calls that are refused together share one question. */
 export function stepUp(): Promise<boolean> {
 	if (!gate) return Promise.resolve(false);
-	checking ??= gate.check().finally(() => (checking = null));
+	checking ??= gate.check(cause).finally(() => (checking = null));
 	return checking;
 }
 

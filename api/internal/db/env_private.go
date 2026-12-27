@@ -308,7 +308,10 @@ FROM (
     JOIN app.projects f ON f.id = c.from_project_id AND f.deleted_at IS NULL
     WHERE c.user_id = $1::uuid AND c.state = 'pending' AND c.expires_at > $2
     UNION ALL
-    SELECT 'setup', s.id_hash, s.project_id, s.project_name, coalesce(h.name, ''), s.created_at, s.expires_at
+    SELECT 'setup', s.id_hash, s.project_id, s.project_name,
+           coalesce(h.name, (SELECT string_agg(i.item->>'name', ', ' ORDER BY i.n)
+                             FROM jsonb_array_elements(s.hosts) WITH ORDINALITY AS i(item, n)), ''),
+           s.created_at, s.expires_at
     FROM app.setup_requests s
     JOIN app.orgs o ON o.id = s.org_id AND o.deleted_at IS NULL
     LEFT JOIN app.hosts h ON h.id = s.host_id
