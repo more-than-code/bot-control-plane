@@ -4,6 +4,8 @@
 - No passkey? You can now delete a project or an organization by typing its name. If you have a passkey, or a project is protected, Deploybot still asks for it.
 - The account menu shows the email address of the account you are signed in with, under your name.
 - An agent that asks for a host's numbers over a long time now gets the whole range; the newest part was missing. MCP: `query_metrics` says when a small step leaves out the older part.
+- Profile, first in the account menu: change your name and picture, and see what you did in the last 30 days. Your picture shows beside your name in member lists.
+- Migration 0076: migrate, then the API. Rolling back: the API first; it can stay.
 
 ## v0.2.66 — 2026-12-27
 - Charts on a host's page: Network and Disk IO show in every time range, 7 days loads faster, and a tapped range always loads. OpenVZ hosts get Disk IO with the next bot-agent. MCP: `query_metrics` gives rates at short steps too.

@@ -1,8 +1,21 @@
 # A Profile page: your name, your picture and your own activity (api-v1 v1.123, migration 0076)
 
-Rev 1, 2026-12-27. **Approved by Joe on 2026-12-27** (decision card in the project thread, "Approve as written": the picture also shows beside the name in member lists; own activity is a 30-day list only the person sees). Defect Drainer `DEF-20261227-profile-page-where-a-person-edits-their-2429` (requirement, P3). Tier 3: new routes, a migration and a user-visible flow. bot-control-plane only; no agent-protocol change, no MCP tool and no bot-agent PR. The shared parts are built in Product Kit first (below, "Who builds what").
+Rev 2, 2026-12-27: brought in line with Product Kit's release (server v0.73.0, web v0.78.0) and with what the build found; the changes are listed under "What rev 2 changes". Rev 1 was **Approved by Joe on 2026-12-27** (decision card in the project thread, "Approve as written": the picture also shows beside the name in member lists; own activity is a 30-day list only the person sees). Defect Drainer `DEF-20261227-profile-page-where-a-person-edits-their-2429` (requirement, P3). Tier 3: new routes, a migration and a user-visible flow. bot-control-plane only; no agent-protocol change, no MCP tool and no bot-agent PR. The shared parts are built in Product Kit first (below, "Who builds what").
 
 Direction from Joe, 2026-12-27 (project chat): "We may also need a profile page where profile can be edited like a name and avatar, like GitHub." Three minutes later: "So profile page can show users' activities of themselves, similar to GitHub profile pages."
+
+## What rev 2 changes
+
+Nothing Joe chose changed. Rev 2 records what the kit's release does and what the build found:
+
+- A picture over 256 KiB is refused with `413 picture_too_large` (rev 1 named no code). Animated PNG and WebP files are refused as `invalid_picture`.
+- The name rule also refuses direction and other hidden characters, and a name with nothing visible. The 100 characters are counted as a browser counts them, so many emoji count as two.
+- The person places the crop (move and zoom). It is not cut automatically.
+- The picture answer also sends `Cross-Origin-Resource-Policy: same-origin`. It is cached for long only when `v` is the stored version, and `private, no-cache` otherwise. An unknown account, a disabled one and one without a picture get the same 404.
+- `avatar_url` is left out of the project's member list for agent (MCP) sessions, which may read that list: D9 refuses them the picture.
+- Saving a name, saving a picture and removing one each write an audit row (`profile.name`, `profile.picture`, `profile.picture_remove`), like every other change. The row never holds the name. They show in Your activity as "Changed your account".
+- D8 was too broad: three notes about something that already happened show a name without an email address (below, D8).
+- Only changes that were saved count against the hourly limit (D10).
 
 ## Problem
 
@@ -25,20 +38,20 @@ A page `/account/profile`, "Profile", the first item of the account menu. One ca
 
 Under the card, **Your activity**: what the person did in the last 30 days, newest day first. One line per kind of action and project, for example "Deployed 3 times in shop · through an AI agent" or "Added a host · in the console". Only the person sees it; nobody else's Profile page exists. An empty month says so in one sentence.
 
-The new name and picture show at once in the account menu, and wherever the person's name shows to others: the member lists of organizations and projects, approvals, the Users page and emails. A later sign-in with Google or GitHub no longer undoes them.
+The new name and picture show at once in the account menu, and wherever the person's name shows to others: the member lists of organizations and projects (name and picture), and the name alone in the Users page, emails and the notes that say who did something. A later sign-in with Google or GitHub no longer undoes them.
 
 ## Decisions
 
 | # | Question | Recommendation |
 |---|---|---|
 | D1 | Where the page is | `/account/profile`, first item of the account menu, for every signed-in person. The email address in the menu itself is a separate item (thread "Show account email in console") and is not changed here. |
-| D2 | The name | 1 to 100 characters after trimming, no control characters, not unique (two people may share a name; lists show the email beside it). An empty name is refused, so the letter in the avatar always has a source. Changing it does not rename the person's organizations. |
-| D3 | The picture is uploaded, not a link | The person picks a PNG, JPEG or WebP file. The browser cuts it to a square and shrinks it to 256 × 256 before sending, so a phone photo of several megabytes becomes about 30 KB. No address of a picture elsewhere can be typed: the server would have to fetch it, or every viewer's browser would call a stranger's server. |
-| D4 | Where the picture is kept | In Deploybot's own database, one small row per account. A self-hosted server has no file store to rely on, and at 256 × 256 a picture is small enough. The server accepts at most 256 KiB, a square of at most 512 × 512, read from the bytes and never from what the browser says; it removes the metadata (a photo says where and when it was taken) and keeps the pixels. No SVG, no GIF. |
+| D2 | The name | 1 to 100 characters after trimming, no control, direction or other hidden characters, not unique (two people may share a name; lists show the email beside it). An empty name is refused, so the letter in the avatar always has a source. Changing it does not rename the person's organizations. |
+| D3 | The picture is uploaded, not a link | The person picks a PNG, JPEG or WebP file. The person moves and zooms it in a square, and the browser cuts it and shrinks it to 256 × 256 before sending, so a phone photo of several megabytes becomes about 30 KB. No address of a picture elsewhere can be typed: the server would have to fetch it, or every viewer's browser would call a stranger's server. |
+| D4 | Where the picture is kept | In Deploybot's own database, one small row per account. A self-hosted server has no file store to rely on, and at 256 × 256 a picture is small enough. The server accepts at most 256 KiB, a square of at most 512 × 512, read from the bytes and never from what the browser says; it removes the metadata (a photo says where and when it was taken) and keeps the pixels. No SVG, no GIF, no animation. |
 | D5 | Who sees the picture | The person, in the account menu and on the Profile page, and the people who can already see their name: the member lists of organizations and projects get a small picture beside each name. Any signed-in person can load a picture whose address they know; the address holds the account's random id, and a picture is not a secret. Smaller choice, if you prefer: only the person sees it for now, and member lists come later. |
 | D6 | Google and GitHub | Until the person edits something, nothing changes: sign-in keeps the name and picture in step with the provider. From the first time they save a name, sign-in leaves the name alone; from the first time they upload or remove a picture, sign-in leaves the picture alone. The two are separate, so someone who only fixes their name keeps their Google picture. There is no "back to my Google picture" button; add it when someone asks. |
 | D7 | Proof | None beyond being signed in. A name or a picture gives no access. These routes are account routes, exempt from the protected-project guard for the same named reason as `PUT /v1/me/language`. |
-| D8 | Pretending to be someone else | A person can type any name, as at sign-up today. Every list and approval that shows a name also shows the email address, and that cannot be changed here. |
+| D8 | Pretending to be someone else | A person can type any name, as at sign-up today. Every member list and the Users page show the email address beside the name, an approval names the person by email address, and that cannot be changed here. Three notes show a name alone: who upgraded an agent, who applied a host's config file, and who connected GitHub. They tell what happened and ask for nothing; adding an address there would show it to people who cannot see it today. |
 | D9 | Agents | No MCP tool. The write routes are refused to agent (MCP) sessions: a profile is the person's own. Reading a picture is refused too; `GET /v1/me` already gives agents the name. |
 | D10 | Limits | 20 profile changes an hour per account (Product Kit's rate limiter), so the routes cannot be used to fill the database. |
 | D11 | Privacy Policy | It gains one sentence: a picture you upload is kept on the server until you remove it or the account is deleted. A deploybot-site pull request after the release (the site may only describe what is released); it can go with item tjat, which fixes the Google picture wording. |
@@ -70,13 +83,13 @@ If Product Kit's design differs in a detail (a limit, a text), Deploybot follows
 
 | Route | Change |
 |---|---|
-| `PUT /v1/me/profile` | New. Body `{"name": "Alex Chen"}`. `200` with the user as in `GET /v1/me`. `400 invalid_name` for an empty, too long or control-character name. |
-| `PUT /v1/me/avatar` | New. The body is the picture itself, at most 256 KiB. `200` with `{"avatar_url": "…"}`. `400 invalid_picture` for a file that is not a PNG, JPEG or WebP, is not square, or is over 512 × 512; `413` over the size. |
+| `PUT /v1/me/profile` | New. Body `{"name": "Alex Chen"}`. `200` with the user as in `GET /v1/me`. `400 invalid_name` for an empty or too long name, or one with a control or hidden character. |
+| `PUT /v1/me/avatar` | New. The body is the picture itself, at most 256 KiB. `200` with `{"avatar_url": "…"}`. `400 invalid_picture` for a file that is not a PNG, JPEG or WebP, is animated, is not square, or is over 512 × 512; `413 picture_too_large` over the size. |
 | `DELETE /v1/me/avatar` | New. `204`. The account then has no picture, whatever Google or GitHub say. |
-| `GET /v1/users/{id}/avatar` | New. The picture's bytes with its own type, `X-Content-Type-Options: nosniff` and a `Content-Disposition` that never opens it as a page. `404` when the account has no uploaded picture. Any signed-in console session. |
+| `GET /v1/users/{id}/avatar` | New. The picture's bytes with its own type, `X-Content-Type-Options: nosniff` and a `Content-Disposition` that never opens it as a page, `Content-Security-Policy: default-src 'none'; sandbox` and `Cross-Origin-Resource-Policy: same-origin`. The same `404` when the account has no uploaded picture and when there is no such account. Any signed-in console session. |
 | `GET /v1/me/activity` | New. `200` with `{"days": [...]}` for the signed-in person, built as below. Console sessions only (`delegatedDenyRead`). It writes no audit row: a person reading their own activity is not an event. |
 | `GET /v1/me` | `user.avatar_url` is, for an uploaded picture, a path on the API's own origin: `/v1/users/{id}/avatar?v=<version>`. `<version>` changes with each upload, so the picture can be cached for a long time (`Cache-Control: private, max-age=31536000, immutable`). For a provider's picture it is the `https://` address as today, and `""` when there is none. |
-| Member lists (`GET /v1/orgs/{id}/members`, `GET /v1/projects/{id}/members`) | Each member gains `avatar_url`, with the same meaning. |
+| Member lists (`GET /v1/orgs/{id}/members`, `GET /v1/projects/{id}/members`) | Each member gains `avatar_url`, with the same meaning. An agent session does not get it in the project's list. |
 
 - All three write routes: console sessions only (`delegatedDeny`), with the console's CSRF check, counted against D10's limit (`429` over it).
 - `GET /v1/users/{id}/avatar` is `delegatedDenyRead`.
@@ -111,7 +124,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON app.user_avatars TO deploybot_api;
 
 - `src/routes/account/profile/+page.svelte` with Product Kit's profile card, inside the usual `PageHeader` and `PageBody`. The calls go through `$lib/api`; saving refreshes the layout's user so the menu changes at once.
 - Account menu: a first link "Profile".
-- Organization and project member lists: a 24 px picture or letter before the name, with the kit's `avatarSrc` and `avatarInitial`.
+- Organization and project member lists: a 24 px picture or letter before the name, with the kit's `Avatar`.
 - Every text through `t()`, in English, Simplified and Traditional Chinese, in the same pull request. Words: "Profile" 个人资料 / 個人資料, "Picture" 头像 / 頭像; added to `console/docs/i18n-terms.md`.
 - The Content Security Policy needs no change: `img-src` already allows the console's own origin.
 - "Your activity" under the card is Deploybot's own section (the records and their wording are Deploybot's): a plain list by day, the kind's icon, the sentence and the project as a link. It loads after the card, with a skeleton, and a failure shows an error line without hiding the card.

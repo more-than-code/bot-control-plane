@@ -48,6 +48,9 @@ export async function resolve(specifier, context, nextResolve) {
 	if (specifier === '$app/environment') {
 		return { url: fileUrl(resolvePath(root, 'tests/stubs/app-environment.ts')), shortCircuit: true };
 	}
+	if (specifier === '@more-than-code/product-kit-web/profile') {
+		return { url: fileUrl(resolvePath(root, 'tests/stubs/profile-card.ts')), shortCircuit: true };
+	}
 	// The stub renders the kit's own FormDialog, so its import is let through.
 	if (specifier === '@more-than-code/product-kit-web/form-dialog' && !context.parentURL?.endsWith('/tests/stubs/FormDialog.svelte')) {
 		return { url: fileUrl(resolvePath(root, 'tests/stubs/form-dialog.ts')), shortCircuit: true };
