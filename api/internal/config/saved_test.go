@@ -15,7 +15,7 @@ func TestSavedGroupsAreTheApprovedOnes(t *testing.T) {
 	for _, g := range SavedGroups {
 		names = append(names, g.Names...)
 	}
-	if want := []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY", "BOT_API_AGENT_RELEASE_WEBHOOK_SECRET"}; !slices.Equal(names, want) {
+	if want := []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY", "BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", "BOT_ASSISTANT_API_KEY"}; !slices.Equal(names, want) {
 		t.Fatalf("settings that can be saved: %v", names)
 	}
 }
@@ -40,6 +40,10 @@ func TestHostSetsGroup(t *testing.T) {
 		if !c.Sets(robot) || c.Sets(hook) {
 			t.Errorf("%+v", c)
 		}
+	}
+	agent, _ := FindSavedGroup(SavedSupportAgent)
+	if c := (Config{AssistantAPIKeyFile: "/x"}); !c.Sets(agent) || (Config{AssistantModel: "m", AssistantDayBudget: 3, AssistantTrialOff: true}).Sets(agent) {
+		t.Error("support agent key")
 	}
 	if c := (Config{AgentReleaseWebhookSecretFile: "/x"}); c.Sets(robot) || !c.Sets(hook) {
 		t.Error("webhook file")

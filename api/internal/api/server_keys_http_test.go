@@ -19,6 +19,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
 	"github.com/more-than-code/product-kit/server/mail/mailtest"
 )
 
@@ -31,6 +32,8 @@ const (
 	turnstileSecretName = "BOT_API_TURNSTILE_SECRET_KEY"
 	webhookSecretName   = "BOT_API_AGENT_RELEASE_WEBHOOK_SECRET"
 	markerSecret        = "marker-turnstile-secret-7Qx9"
+	supportKeyName      = "BOT_ASSISTANT_API_KEY"
+	markerClaude        = "marker-claude-key-7Qx9"
 	markerHook          = "marker-webhook-secret-7Qx9-0123456789abcdef"
 )
 
@@ -477,4 +480,190 @@ func TestProveRobotCheckWithKit(t *testing.T) {
 			t.Errorf("%s: %q, want %q", answer, code, want)
 		}
 	}
+}
+
+// The kit's question about the key: to Anthropic's own address with this key,
+// whatever the environment says, and no message sent.
+func TestCheckSupportKeyWithKit(t *testing.T) {
+	t.Setenv("ANTHROPIC_BASE_URL", "https://elsewhere.example.com")
+	t.Setenv("ANTHROPIC_API_KEY", "another-key")
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "another-token")
+	before := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = before })
+	var logs bytes.Buffer
+	s := &Server{CheckSupportKey: SupportKeyCheck(config.DefaultAssistantModel), Log: slog.New(slog.NewTextHandler(&logs, nil))}
+	refusal := `{"type":"error","error":{"type":"x","message":"` + markerClaude + `"}}`
+	for _, c := range []struct {
+		status     int
+		body, want string
+	}{
+		{http.StatusOK, `{"type":"model","id":"` + config.DefaultAssistantModel + `"}`, ""},
+		{http.StatusUnauthorized, refusal, "validation"},
+		{http.StatusForbidden, refusal, "validation"},
+		{http.StatusNotFound, refusal, "validation"},
+		{http.StatusTooManyRequests, refusal, "unavailable"},
+		{http.StatusInternalServerError, refusal, "unavailable"},
+		{http.StatusForbidden, "<html>", "unavailable"},
+	} {
+		calls := 0
+		http.DefaultTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if r.Method != http.MethodGet || r.URL.Scheme+"://"+r.URL.Host+r.URL.Path != "https://api.anthropic.com/v1/models/"+config.DefaultAssistantModel {
+				t.Errorf("asked %s %s", r.Method, r.URL)
+			}
+			if r.Header.Get("Authorization") != "Bearer "+markerClaude || r.Header.Get("X-Api-Key") != "" {
+				t.Error("asked with another key")
+			}
+			return &http.Response{StatusCode: c.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(c.body)), Request: r}, nil
+		})
+		if code, _ := s.proveSupportKey(context.Background(), markerClaude); code != c.want || calls != 1 {
+			t.Errorf("%d %s: %q after %d calls, want %q", c.status, c.body, code, calls, c.want)
+		}
+	}
+	if strings.Contains(logs.String(), markerClaude) || !strings.Contains(logs.String(), "status 500") {
+		t.Errorf("logs: %s", &logs)
+	}
+}
+
+// The support agent's key (rev 3 of the spec).
+
+// withSupport is a server that has the console and asks a stand-in about a key.
+func (k *keysWorld) withSupport() (asked *[]string, answer *error, mails *mailtest.Recorder) {
+	asked, answer, mails = &[]string{}, new(error), &mailtest.Recorder{}
+	k.srv.ConsoleEmbed, k.srv.Mail = true, mails
+	k.srv.CheckSupportKey = func(_ context.Context, key string) error {
+		*asked = append(*asked, key)
+		return *answer
+	}
+	return asked, answer, mails
+}
+
+func supportValues(key string) map[string]string { return map[string]string{supportKeyName: key} }
+
+func TestSaveSupportAgentKey(t *testing.T) {
+	k := newKeysWorld(t)
+	asked, _, mails := k.withSupport()
+	if err := k.mem.SetUserLanguage(context.Background(), k.owner.ID, store.LanguageSimplified); err != nil {
+		t.Fatal(err)
+	}
+
+	got := k.ok(settingsSave, saveBody(k.saveCheck("support-agent"), supportValues(" "+markerClaude+"\n"), ""))
+	k.want(got[supportKeyName], false, "console", true, "restart", "")
+	if len(*asked) != 1 || (*asked)[0] != markerClaude || k.cf.calls != 0 {
+		t.Fatalf("asked %v, Cloudflare %d", *asked, k.cf.calls)
+	}
+	if use := k.restart(); use[supportKeyName] != markerClaude {
+		t.Fatal("the key is not in use after a restart")
+	}
+	k.want(k.list()[supportKeyName], true, "console", true, "", "")
+	k.ok(settingsClear, `{"credential":`+k.check(`{"purpose":"clear","group":"support-agent"}`)+`,"group":"support-agent"}`)
+	// Nothing is left to clear: no second email.
+	k.ok(settingsClear, `{"credential":`+k.check(`{"purpose":"clear","group":"support-agent"}`)+`,"group":"support-agent"}`)
+	if len(*asked) != 1 || k.restart()[supportKeyName] != "" {
+		t.Fatal("clear")
+	}
+
+	k.srv.protectionMails.runs.Wait()
+	all := k.logs.String()
+	sent := mails.Sent()
+	if len(sent) != 2 {
+		t.Fatalf("%d emails", len(sent))
+	}
+	for _, m := range sent {
+		if m.To != k.owner.Email || !strings.Contains(m.Subject, "助手") || !strings.Contains(m.Text, "/server-settings") {
+			t.Fatalf("email %q to the owner in their language", m.Subject)
+		}
+		all += m.Subject + m.Text + m.HTML
+	}
+	for _, row := range k.mem.AllAudits() {
+		all += string(row.Detail)
+	}
+	status, env, raw := pkCall(t, k.world, k.tok, http.MethodGet, "/v1/me/notifications", "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	if all += raw; strings.Contains(all, markerClaude) || strings.Count(raw, `"label":"support-agent"`) != 2 {
+		t.Fatalf("the key is somewhere, or the bell lacks it: %s", raw)
+	}
+
+	// 30 days in the bell, where the other keys have 7.
+	k.ok(settingsSave, saveBody(k.saveCheck("agent-release-webhook"), map[string]string{webhookSecretName: markerHook}, ""))
+	k.pkWorld.advance(8 * 24 * time.Hour)
+	if notices, err := k.srv.serverSettingsNotices(context.Background(), k.owner.ID); err != nil || len(notices) != 2 {
+		t.Fatalf("after 8 days %v %v", notices, err)
+	}
+	k.pkWorld.advance(23 * 24 * time.Hour)
+	if notices, err := k.srv.serverSettingsNotices(context.Background(), k.owner.ID); err != nil || len(notices) != 0 {
+		t.Fatalf("after 31 days %v %v", notices, err)
+	}
+}
+
+func TestSaveSupportAgentKeyRefusals(t *testing.T) {
+	k := newKeysWorld(t)
+	asked, answer, mails := k.withSupport()
+	values := supportValues(markerClaude)
+
+	// Refused before Anthropic is asked.
+	k.refused("a check for another group", k.tok, settingsSave, saveBody(k.saveCheck("robot-check"), values, ""), http.StatusForbidden, "forbidden")
+	k.refused("no check", k.tok, settingsSave, saveBody(`{}`, values, ""), http.StatusForbidden, "forbidden")
+	k.refused("an agent", tokenKind(t, k.world, k.owner.ID, store.KindDelegated), settingsSave, saveBody(`{}`, values, ""), http.StatusForbidden, "forbidden")
+	k.refused("a line break", k.tok, settingsSave, saveBody(k.saveCheck("support-agent"), supportValues("a\nb"), ""), http.StatusBadRequest, "validation")
+	// The other settings of the agent are not in the list: they are limits.
+	for _, name := range []string{"BOT_ASSISTANT_TRIAL", "BOT_ASSISTANT_DAY_BUDGET_USD", "BOT_ASSISTANT_MODEL"} {
+		k.refused(name, k.tok, settingsSave, saveBody(`{}`, map[string]string{name: "off"}, ""), http.StatusBadRequest, "validation")
+	}
+	made := k.saveCheck("support-agent")
+	k.srv.ConsoleEmbed = false
+	k.refused("no console, asked", k.tok, settingsChallenge, `{"purpose":"save","group":"support-agent"}`, http.StatusServiceUnavailable, "unavailable")
+	k.refused("no console", k.tok, settingsSave, saveBody(made, values, ""), http.StatusServiceUnavailable, "unavailable")
+	k.srv.ConsoleEmbed = true
+	made = k.saveCheck("support-agent")
+	k.host.AssistantAPIKeyFile = "/etc/x"
+	k.restart()
+	k.refused("on the host", k.tok, settingsSave, saveBody(made, values, ""), http.StatusConflict, "conflict")
+	k.host.AssistantAPIKeyFile = ""
+	k.restart()
+	if len(*asked) != 0 {
+		t.Fatalf("Anthropic was asked %d times", len(*asked))
+	}
+
+	// Refused by Anthropic, or no answer.
+	for _, c := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{anthropic.ErrKeyRefused, http.StatusBadRequest, "validation"},
+		{anthropic.ErrModelUnavailable, http.StatusBadRequest, "validation"},
+		{anthropic.ErrUnavailable, http.StatusServiceUnavailable, "unavailable"},
+	} {
+		*answer = c.err
+		k.refused(c.err.Error(), k.tok, settingsSave, saveBody(k.saveCheck("support-agent"), values, ""), c.status, c.code)
+	}
+	k.srv.protectionMails.runs.Wait()
+	if len(*asked) != 3 || len(mails.Sent()) != 0 || strings.Contains(k.logs.String(), markerClaude) {
+		t.Fatalf("asked %d, %d emails, logs %s", len(*asked), len(mails.Sent()), k.logs)
+	}
+
+	// Without email the save works; the form is told.
+	for _, on := range []bool{true, false} {
+		if !on {
+			k.srv.Mail = nil
+		}
+		k.advance(time.Minute)
+		_, _, raw := pkCall(t, k.world, k.tok, http.MethodPost, settingsChallenge, `{"purpose":"save","group":"support-agent"}`)
+		if want := map[bool]string{true: `"mail":true`, false: `"mail":false`}[on]; !strings.Contains(raw, want) {
+			t.Fatalf("no %s in %s", want, raw)
+		}
+	}
+	// It is also told whether the key opens the agent to everyone.
+	for _, off := range []bool{false, true} {
+		k.host.AssistantTrialOff = off
+		k.restart()
+		k.advance(time.Minute)
+		_, _, raw := pkCall(t, k.world, k.tok, http.MethodPost, settingsChallenge, `{"purpose":"save","group":"support-agent"}`)
+		if want := map[bool]string{false: `"trial":true`, true: `"trial":false`}[off]; !strings.Contains(raw, want) {
+			t.Fatalf("no %s in %s", want, raw)
+		}
+	}
+	*answer = nil
+	k.ok(settingsSave, saveBody(k.saveCheck("support-agent"), values, ""))
 }

@@ -28,7 +28,7 @@
 			const state = keyState(list, id);
 			if (!state) return [];
 			const onHost = state === 'host' || state === 'host_unused';
-			const help = id === 'robot-check' && state === 'invalid' ? 'srvkeys_invalid_robot_help' : STATES[state].help;
+			const help = state !== 'invalid' ? STATES[state].help : id === 'robot-check' ? 'srvkeys_invalid_robot_help' : id === 'support-agent' ? 'srvkeys_invalid_claude_help' : 'srvkeys_invalid_help';
 			return [{ id, ...STATES[state], help, onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];
 		})
 	);

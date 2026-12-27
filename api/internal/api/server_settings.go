@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -97,7 +98,24 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		s.passkeyBeginErr(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"options": opts})
+	payload := map[string]any{"options": opts}
+	if group.ID == config.SavedSupportAgent {
+		// What the form says before a save (api-v1 v1.120): whether an email
+		// follows, and whether only the owner has the agent then.
+		payload["mail"], payload["trial"] = s.Mail != nil, s.assistantTrial()
+	}
+	writeOK(w, http.StatusOK, payload)
+}
+
+// assistantTrial says whether only the server's owner has the support agent,
+// now or once it has a key: BOT_ASSISTANT_TRIAL as this process read it.
+func (s *Server) assistantTrial() bool {
+	for _, v := range s.Settings {
+		if v.Name == "BOT_ASSISTANT_TRIAL" {
+			return v.Value != "off" && v.Default != "off"
+		}
+	}
+	return false
 }
 
 // handleServerSettingsRead is POST /v1/server-settings/read.

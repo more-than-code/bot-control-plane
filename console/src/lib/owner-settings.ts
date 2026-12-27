@@ -6,7 +6,7 @@
  */
 import { ApiError, apiCall } from './api';
 import type { TextKey } from './i18n';
-import { askPasskey, prepareAssertion, type CredentialJson, type Prepared } from './passkey';
+import { askPasskey, preparedFrom, type CredentialJson, type Prepared } from './passkey';
 import { displayText, isRecord } from './shape';
 
 export const SETTING_GROUPS = ['server', 'database', 'sign_in', 'mail', 'secrets', 'agents'] as const;
@@ -76,9 +76,14 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 }
 
 /** With no purpose the check opens the list. A check for a save or a clear works for that step and group only. */
-export function prepareSettings(purpose?: 'save' | 'clear', group?: KeyGroupId): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
-	return prepareAssertion('/v1/server-settings/challenge', purpose ? { purpose, group } : {});
+export async function prepareSettings(purpose?: 'save' | 'clear', group?: KeyGroupId): Promise<Prepared<PublicKeyCredentialRequestOptions> & KeyFacts> {
+	const payload = await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: purpose ? { purpose, group } : {} });
+	const fact = (name: 'mail' | 'trial') => (isRecord(payload) && typeof payload[name] === 'boolean' ? payload[name] : null);
+	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial') };
 }
+
+/** What the API says of the support agent's key before a save (api-v1 v1.120): an email follows it, and only the owner has the agent. */
+export type KeyFacts = { mail: boolean | null; trial: boolean | null };
 
 export type SettingsAnswer = { ok: true; list: ServerSettings } | { ok: false; message: string };
 
@@ -100,7 +105,8 @@ async function settingsCall(step: 'read' | 'save' | 'clear', body: object, signa
 /** The groups that can be saved, and their settings in the form's order. */
 export const KEY_GROUPS = {
 	'robot-check': ['BOT_API_TURNSTILE_SITE_KEY', 'BOT_API_TURNSTILE_SECRET_KEY'],
-	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET']
+	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'],
+	'support-agent': ['BOT_ASSISTANT_API_KEY']
 } as const;
 export type KeyGroupId = keyof typeof KEY_GROUPS;
 export const KEY_GROUP_IDS = Object.keys(KEY_GROUPS) as KeyGroupId[];
@@ -113,10 +119,11 @@ export function keyGroupOf(value: string | null): KeyGroupId | null {
 	return oneOf(value, KEY_GROUP_IDS);
 }
 
-type KeyWord = 'robot_check' | 'agent_release_webhook';
+const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent' } as const satisfies Record<KeyGroupId, string>;
+type KeyWord = (typeof KEY_WORDS)[KeyGroupId];
 /** The text of a group: `srvkeys_name_robot_check` and the like. */
 export function keyText<K extends 'name' | 'about' | 'form' | 'from' | 'clear'>(kind: K, group: KeyGroupId): `srvkeys_${K}_${KeyWord}` {
-	return `srvkeys_${kind}_${group === 'robot-check' ? 'robot_check' : 'agent_release_webhook'}`;
+	return `srvkeys_${kind}_${KEY_WORDS[group]}`;
 }
 
 export type KeyState = 'host' | 'host_unused' | 'set' | 'saved' | 'cleared' | 'unreadable' | 'invalid' | 'none';
@@ -169,7 +176,8 @@ export function keysRefusal(err: unknown, group: KeyGroupId, step: 'prepare' | '
 	if (err.code === 'forbidden') return 'srvset_refused';
 	const robot = group === 'robot-check';
 	if (err.code === 'unavailable' && step === 'prepare') return robot ? 'srvkeys_off_robot' : 'srvkeys_off';
-	if (err.code === 'unavailable' && step === 'save' && robot) return 'srvkeys_not_asked';
-	if (err.code === 'validation' && step === 'save' && robot) return 'srvkeys_not_accepted';
+	if (step !== 'save' || group === 'agent-release-webhook') return null;
+	if (err.code === 'unavailable') return robot ? 'srvkeys_not_asked' : 'srvkeys_claude_not_asked';
+	if (err.code === 'validation') return robot ? 'srvkeys_not_accepted' : 'srvkeys_claude_not_accepted';
 	return null;
 }
