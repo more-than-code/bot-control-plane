@@ -4,6 +4,7 @@ import { avatarSrc } from '@more-than-code/product-kit-web/account-menu';
 import { latestVersion } from '$lib/changelog-entries';
 import { readCookie } from '$lib/cookies';
 import { startLanguage } from '$lib/i18n';
+import { isPublicPage } from '$lib/public-pages';
 import { signinLocation } from '$lib/safe-next';
 import { parseMe, type ProblemEmails } from '$lib/shape';
 import type { Org, Project } from '$lib/api-types';
@@ -31,13 +32,6 @@ export type ShellData = {
 	/** This account owns the server, so its account menu has Users and Server settings (api-v1 v1.98, v1.102). */
 	owner?: boolean;
 };
-
-/** Pages that show without a session: sign-in and the email account pages. */
-const PUBLIC_PAGES = new Set(['/signin', '/signup', '/verify', '/forgot', '/reset']);
-
-export function isPublicPage(pathname: string): boolean {
-	return PUBLIC_PAGES.has(pathname);
-}
 
 /**
  * The shell's data from the session's `/v1/me` (spec-console-embedded §9 PR 7b): the user, and the header's

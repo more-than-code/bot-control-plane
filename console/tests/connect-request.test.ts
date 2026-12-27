@@ -121,7 +121,7 @@ describe('connect request page', () => {
 		assert.match(html, /Lab/);
 		assert.match(html, /ghcr\.io/);
 		assert.match(html, /This replaces the current ghcr\.io login \(connected as octo\)\./);
-		assert.match(html, /Note from the agent/);
+		assert.match(html, /What the agent says it is for/);
 		assert.equal(html.includes('<a href="https://evil.test"'), false);
 		assert.equal(html.includes('<script>x'), false);
 		assert.match(html, /&lt;a href="https:\/\/evil.test">click&lt;\/a>/);

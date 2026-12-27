@@ -10,7 +10,7 @@ import { startsEdge } from './setup-edge';
  */
 
 /** Deploybot's strip: these five, on every approve page. */
-type Touch = Extract<ApprovalTouch, 'access' | 'host_files' | 'programs' | 'secrets' | 'data'>;
+export type Touch = Extract<ApprovalTouch, 'access' | 'host_files' | 'programs' | 'secrets' | 'data'>;
 export type Impact = ApprovalImpact & { touches: Record<Touch, boolean> };
 
 type ActKind = 'create_project' | 'metrics_access' | 'deploy_access' | 'domain' | 'host_policy' | 'host_policy_edge' | 'host_edge';

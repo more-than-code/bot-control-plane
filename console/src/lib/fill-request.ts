@@ -5,7 +5,7 @@
  */
 import { GENERATE_KINDS, isGenerateKind, PASSWORD_LENGTH, type GenerateKind } from '$lib/env-generate';
 import { t, type TextKey } from '$lib/i18n';
-import { boundedText, isRequestId, isRequestState, requestView, UUID, type RequestState, type RequestView } from '$lib/request-shape';
+import { boundedText, isRequestId, isRequestState, nameField, requestView, UUID, type RequestState, type RequestView } from '$lib/request-shape';
 
 const SET_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 /** An entry-private set (api-v1 v1.33 item 6): `@` and the entry's name. */
@@ -67,7 +67,7 @@ export function parseFillRequest(payload: unknown, id: string): FillRequest | nu
 	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
 	const record = payload as Record<string, unknown>;
 	const project_id = text(record, 'project_id', 36);
-	const project_name = text(record, 'project_name', 200);
+	const project_name = nameField(record, 'project_name');
 	const set = text(record, 'set', 49);
 	const key = text(record, 'key', 64);
 	const state = text(record, 'state', 16);

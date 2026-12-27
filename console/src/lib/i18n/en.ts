@@ -1,5 +1,6 @@
 import alerts from './en/alerts';
 import approval from './en/approval';
+import approvals from './en/approvals';
 import auth from './en/auth';
 import catalog from './en/catalog';
 import checks from './en/checks';
@@ -22,4 +23,5 @@ import shell from './en/shell';
 import toasts from './en/toasts';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
-export default { ...common, ...smallpages, ...shell, ...approval, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...approval,
+	...approvals, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };

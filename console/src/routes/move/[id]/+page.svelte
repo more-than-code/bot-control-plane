@@ -2,14 +2,16 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { onMount, tick } from 'svelte';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { actImpact, moveEffects } from '$lib/approval-pages';
 	import { moveWho } from '$lib/approval-who';
+	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import DatabaseRunState from '$lib/components/DatabaseRunState.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -103,9 +105,31 @@
 	<title>{t('move_title')} · Deploybot</title>
 </svelte:head>
 
+{#snippet problems(request: NonNullable<typeof data.request>)}
+	{#if !request.target}
+		<div class="mt-4"><Notice tone="error">{t('move_no_target', names)}</Notice></div>
+	{:else if !request.source}
+		<div class="mt-4"><Notice tone="error">{t('move_no_source')}</Notice></div>
+	{:else if request.problem}
+		<div class="mt-4"><Notice tone="error"><MessageText text={request.problem} /></Notice></div>
+	{:else if missing.length > 0}
+		<section class="mt-4" aria-labelledby="move-missing">
+			<Notice tone="error">
+				<h2 id="move-missing" class="font-medium">{t('move_missing')}</h2>
+				<ul class="mt-1 grid list-disc gap-1 pl-5">
+					{#each missing as item (`${item.database} ${item.code}`)}<li class="break-words"><span class="font-mono">{item.database}</span>: <MessageText text={item.msg} /></li>{/each}
+				</ul>
+			</Notice>
+		</section>
+	{/if}
+{/snippet}
+
 <PageBody>
 	<PageHeader title={request ? t(final ? 'move_title_final' : 'move_title_rehearsal', names) : t('move_title')} subtitle={t('move_about')} />
-	{#if open && request}<ApprovalWho who={moveWho(data, request)} />{/if}
+	{#if open && request}
+		{#if !ready}<div class="mb-4" data-problems>{@render problems(request)}</div>{/if}
+		<ApprovalGlance impact={actImpact(final ? 'move' : 'rehearsal')} who={moveWho(data, request)} />
+	{/if}
 	<div id="move-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -125,7 +149,14 @@
 	</div>
 
 	{#if open && request}
-		<dl class="mt-4 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
+		{#if ready}
+			<ApprovalEffects class="mt-6" title={t('appr_does')} effects={moveEffects(final, names)} />
+			<div class="mt-4 grid gap-2">
+				{#if !final}<Notice tone="info">{t('move_warning_rehearsal', names)}</Notice>{/if}
+				<p class="text-muted-foreground text-sm">{t(request.reload ? 'move_reload' : 'move_empty', names)}</p>
+			</div>
+		{/if}
+		<dl class="mt-6 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
 			{#each sides as [side, other], index (index)}
 				<dt class="text-muted-foreground">{t(index === 0 ? 'move_from' : 'move_to')}</dt>
 				<dd class="wrap-anywhere">
@@ -139,33 +170,8 @@
 			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 			<dd><LocalTime iso={request.expires_at} /></dd>
 		</dl>
-		{#if request.reason !== ''}
-			<section class="mt-4" aria-labelledby="move-reason-label">
-				<h2 id="move-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-				<!-- Plain text: Svelte escapes it, and it is never a link. -->
-				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-			</section>
-		{/if}
+		<ApprovalClaim class="mt-6" text={request.reason} />
 
-		{#if !request.target}
-			<div class="mt-4"><Notice tone="error">{t('move_no_target', names)}</Notice></div>
-		{:else if !request.source}
-			<div class="mt-4"><Notice tone="error">{t('move_no_source')}</Notice></div>
-		{:else if request.problem}
-			<div class="mt-4"><Notice tone="error"><MessageText text={request.problem} /></Notice></div>
-		{:else if missing.length > 0}
-			<section class="mt-4 text-sm" aria-labelledby="move-missing">
-				<h2 id="move-missing" class="font-medium">{t('move_missing')}</h2>
-				<ul class="mt-1 grid list-disc gap-1 pl-5">
-					{#each missing as item (`${item.database} ${item.code}`)}<li class="break-words"><span class="font-mono">{item.database}</span>: <MessageText text={item.msg} /></li>{/each}
-				</ul>
-			</section>
-		{:else}
-			<div class="mt-4 grid gap-2">
-				<Notice tone={final ? 'warning' : 'info'}>{t(final ? 'move_warning_final' : 'move_warning_rehearsal', names)}</Notice>
-				<p class="text-muted-foreground text-sm">{t(request.reload ? 'move_reload' : 'move_empty', names)}</p>
-			</div>
-		{/if}
 
 		<form id="move-form" method="POST" action="?/approve" class="mt-6 grid gap-4" use:enhance={approve}>
 			{#if ready}
