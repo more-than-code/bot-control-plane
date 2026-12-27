@@ -17,7 +17,8 @@
 		format,
 		yMin = null,
 		yMax = null,
-		bucketMs = 0
+		bucketMs = 0,
+		emptyText = null
 	}: {
 		title: string;
 		subtitle?: string | null;
@@ -27,6 +28,8 @@
 		yMin?: number | null;
 		yMax?: number | null;
 		bucketMs?: number;
+		/** Shown instead of "No data" when there is nothing to draw. */
+		emptyText?: string | null;
 	} = $props();
 
 	const VB_W = 640;
@@ -195,7 +198,7 @@
 		</p>
 	</div>
 	{#if !layout}
-		<p class="text-muted-foreground text-sm">{t('common_no_data')}</p>
+		<p class="text-muted-foreground text-sm">{emptyText ?? t('common_no_data')}</p>
 	{:else}
 		<svg
 			class="h-auto w-full"

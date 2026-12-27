@@ -16,7 +16,7 @@
 	import type { AgentUpgrade, Host, HostDisk, SnapshotView } from '$lib/api-types';
 	import type { DockerUsage } from '$lib/disk-usage';
 	import { formatBytes, formatCapacity, formatDecimalBytes, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
-	import { alignSeries, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
+	import { alignSeries, diskIoNotReported, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { hostSpecRows } from '$lib/host-specs';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
@@ -308,6 +308,7 @@
 				yMin={item.spec.yMin}
 				yMax={item.spec.yMax}
 				bucketMs={item.chart?.step ? item.chart.step * 1000 : 0}
+				emptyText={item.spec.m === 'diskio' && diskIoNotReported(metrics) ? t('chart_disk_io_not_reported') : null}
 			/>
 		{/if}
 	{/each}

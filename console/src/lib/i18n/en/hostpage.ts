@@ -56,6 +56,7 @@ export default {
 	chart_receive: 'Receive',
 	chart_transmit: 'Transmit',
 	chart_disk_io: 'Disk IO',
+	chart_disk_io_not_reported: "This host doesn't report disk reads and writes.",
 	chart_read: 'Read',
 	chart_write: 'Write',
 	chart_load: 'Load',
