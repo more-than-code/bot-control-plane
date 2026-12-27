@@ -109,6 +109,19 @@ Build: one pull request into `dev` in a default-model thread (API, store, migrat
 - Console: the page at phone width with four hosts (pending, one offline host, a used host among empty ones, a renamed host, a misleading project name, results with one left, a `needs_root` host), with several projects and hosts, in the three languages; `pnpm check`, `pnpm test`, the phone measuring script.
 - Gates: the ones the path map selects (`go`, `db`, `console`).
 
+## As built
+
+Choices made while building, none of which changes D1 to D3:
+
+- Names are quoted after their kind word, as the setup page does: "Let project “ARM64 test” deploy to 4 hosts". A mix of kinds reads "8 changes for project “ARM64 test” on 4 hosts".
+- A used host among at least two empty ones says "Already used by 1 other project, unlike other hosts here.".
+- Lines for a host's root have a tick box when there are several hosts, so a host unlike the others is left out as a whole. With one host they are sent with Approve, as before.
+- After a first Approve, every step that is left starts ticked again, also on a guarded host and on one that is still offline, because the person ticked it before. Only a removed host is not tried again.
+- **An offline host stays on the link** (DD 8zk4). The page section above says a row that cannot run now is unticked and disabled, and a step left out is over, so a host that was offline when the page opened would need a new link, which reads against D3. Now its policy change starts ticked and says that it is not done yet and to try again when the host is back; Approve tries it, and it stays for another try. Nothing runs without a tap. A row that cannot run for another reason (an agent that is too old, a policy change that is running, a removed host) stays unticked and disabled. This was the coordinator's choice on 2026-12-27, not Joe's; it is easy to change back.
+- With several hosts, the steps left out are saved as skipped before anything runs, so an Approve that a failed save cuts short cannot bring them back.
+- The passkey question starts with its cause, and the page says the same above Approve. The console takes it from the page's own data, not from the API's refusal.
+- With several projects that do not all go on the same hosts, the title and the button count the changes.
+
 ## Decisions for Joe
 
 - **D1. How many hosts in one request?** Recommended: **16**, the number of projects a request may already hold.

@@ -16,7 +16,8 @@ import (
 // result. A request for one project fills project_id, project_name and
 // project_slug and leaves projects empty. One for several fills projects:
 // project_id stays null, project_name holds the names for the open list and
-// project_slug the sorted slugs, the subject.
+// project_slug the sorted slugs, the subject. In the same way a request for
+// several hosts fills hosts and leaves host_id null (v1.105, migration 0065).
 
 // setupRequestTable is the shared request SQL for this table. Its subject
 // (org, project slug, host) is matched by CreateSetupRequest itself, since
@@ -32,7 +33,7 @@ LEFT JOIN app.projects p ON p.id = r.project_id
 WHERE r.id_hash = $1 AND (r.project_id IS NULL OR p.deleted_at IS NULL)`
 
 const setupRequestCols = `r.user_id, r.org_id, r.project_id::text, r.project_name, r.project_slug, r.host_id::text,
-       r.reason, r.state, r.steps, r.projects, r.created_at, r.expires_at, r.done_at`
+       r.reason, r.state, r.steps, r.projects, r.hosts, r.created_at, r.expires_at, r.done_at`
 
 func (d *DB) CreateSetupRequest(ctx context.Context, hash []byte, in store.SetupRequest) error {
 	steps, err := json.Marshal(in.Steps)
@@ -42,6 +43,10 @@ func (d *DB) CreateSetupRequest(ctx context.Context, hash []byte, in store.Setup
 	project, projects, err := setupProjectCols(in.Projects)
 	if err != nil {
 		return err
+	}
+	hosts, err := json.Marshal(append([]store.SetupHost{}, in.Hosts...))
+	if err != nil {
+		return store.ErrInvalid
 	}
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
@@ -59,8 +64,9 @@ func (d *DB) CreateSetupRequest(ctx context.Context, hash []byte, in store.Setup
 UPDATE app.setup_requests SET expires_at = $5
 WHERE user_id = $1::uuid AND org_id = $2::uuid AND project_slug = $3
   AND host_id IS NOT DISTINCT FROM $4::uuid
+  AND ARRAY(SELECT h->>'id' FROM jsonb_array_elements(hosts) AS h ORDER BY (h->>'id') COLLATE "C") = $6::text[]
   AND state = 'pending' AND expires_at > $5`,
-		in.UserID.String(), in.OrgID.String(), in.SubjectSlugs(), uuidText(in.HostID), in.CreatedAt); err != nil {
+		in.UserID.String(), in.OrgID.String(), in.SubjectSlugs(), uuidText(in.HostID), in.CreatedAt, in.SubjectHosts()); err != nil {
 		return mapErr(err)
 	}
 	open, err := setupRequestTable.openCount(ctx, tx, in.UserID, in.CreatedAt)
@@ -72,10 +78,10 @@ WHERE user_id = $1::uuid AND org_id = $2::uuid AND project_slug = $3
 	}
 	if err := exec(ctx, tx, `
 INSERT INTO app.setup_requests (id_hash, user_id, org_id, project_id, project_name, project_slug, host_id,
-                                reason, state, steps, projects, created_at, expires_at)
-VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::uuid, $8, 'pending', $9, $10, $11, $12)
+                                reason, state, steps, projects, hosts, created_at, expires_at)
+VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::uuid, $8, 'pending', $9, $10, $11, $12, $13)
 `, hash, in.UserID.String(), in.OrgID.String(), project, in.ProjectNames(), in.SubjectSlugs(), uuidText(in.HostID),
-		in.Reason, steps, projects, in.CreatedAt, in.ExpiresAt); err != nil {
+		in.Reason, steps, projects, hosts, in.CreatedAt, in.ExpiresAt); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
@@ -177,9 +183,10 @@ func scanSetupRequest(row pgx.Row) (store.SetupRequest, error) {
 		projects []byte
 		host     *string
 		steps    []byte
+		hosts    []byte
 	)
 	err := row.Scan(&s.UserID, &s.OrgID, &project, &one.Name, &one.Slug, &host,
-		&s.Reason, &s.State, &steps, &projects, &s.CreatedAt, &s.ExpiresAt, &s.DoneAt)
+		&s.Reason, &s.State, &steps, &projects, &hosts, &s.CreatedAt, &s.ExpiresAt, &s.DoneAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.SetupRequest{}, store.ErrNotFound
 	}
@@ -202,6 +209,9 @@ func scanSetupRequest(row pgx.Row) (store.SetupRequest, error) {
 		return store.SetupRequest{}, store.ErrInvalid
 	}
 	if err := json.Unmarshal(projects, &s.Projects); err != nil {
+		return store.SetupRequest{}, store.ErrInvalid
+	}
+	if err := json.Unmarshal(hosts, &s.Hosts); err != nil {
 		return store.SetupRequest{}, store.ErrInvalid
 	}
 	if len(s.Projects) == 0 {

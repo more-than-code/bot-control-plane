@@ -1,8 +1,10 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -100,6 +102,10 @@ func TestProposeSetupArgs(t *testing.T) {
 		"shared pattern":       {"org_id": srOrg, "projects": srProjects(2, ""), "domain_id": srDom, "domain_pattern": "x"},
 		"domain, no patterns":  {"org_id": srOrg, "projects": srProjects(2, ""), "domain_id": srDom},
 		"patterns, no domain":  {"org_id": srOrg, "projects": srProjects(2, "s")},
+		"host_id and host_ids": {"org_id": srOrg, "project_name": "X", "host_id": srHost, "host_ids": []string{srHost}, "access": "deploy"},
+		"no hosts":             {"org_id": srOrg, "project_name": "X", "host_ids": []string{}, "access": "deploy"},
+		"17 hosts":             {"org_id": srOrg, "project_name": "X", "host_ids": slices.Repeat([]string{srHost}, 17), "access": "deploy"},
+		"bad host in the list": {"org_id": srOrg, "project_name": "X", "host_ids": []string{srHost, "arm-1"}, "access": "deploy"},
 		"unknown argument":     {"org_id": srOrg, "project_name": "X", "remove": true},
 	}
 	for name, args := range cases {
@@ -204,5 +210,55 @@ func TestProposeSetupSeveral(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(out["projects"]); string(raw) != `[{"key":"demo-a","name":"Demo a","project_id":null,"slug":"demo-a"},{"key":"web","name":"Web","project_id":"`+vrProject+`","slug":"web"}]` {
 		t.Fatalf("projects %s", raw)
+	}
+}
+
+// Several hosts in one link (api-v1 v1.105).
+func TestProposeSetupHosts(t *testing.T) {
+	const arm = "9f0d6c1e-3a52-4c0a-9a53-0c7b1f0e5a02"
+	const steps = `[{"id":"host_access@` + srHost + `","step":"host_access","project":"web","host":"` + srHost + `","state":"done","error_code":null,"message":null,"detail":{"level":"deploy"}},` +
+		`{"id":"host_access@` + arm + `","step":"host_access","project":"web","host":"` + arm + `","state":"failed","error_code":"not_found","message":"this host was removed","detail":{"level":"deploy"}}]`
+	hostsJSON := `[{"host_id":"` + srHost + `","name":"arm-1"},{"host_id":"` + arm + `","name":"arm-2"}]`
+	cs, seen := vrSession(t, nil, func(r *http.Request) (int, string) {
+		if r.Method == http.MethodPost {
+			return http.StatusCreated, `{"code":"ok","msg":"ok","payload":{"request_id":"` + srID + `","url":"` + srURL + `","expires_at":"2026-12-14T23:00:00Z","steps":` + steps + `}}`
+		}
+		return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"state":"pending","org_id":"` + srOrg + `","project_id":"` + vrProject + `","project_name":"Web","projects":[],"host_id":null,"hosts":` + hostsJSON + `,"reason":"","created_at":"2026-12-13T23:00:00Z","expires_at":"2026-12-14T23:00:00Z","done_at":null,"steps":` + steps + `}}`
+	})
+	res, text, _ := callVR(t, cs, "propose_setup", map[string]any{"org_id": srOrg, "project_id": vrProject, "host_ids": []string{srHost, arm}, "access": "deploy"})
+	if res.IsError || !strings.HasPrefix(text, srURL+"\n") {
+		t.Fatalf("propose %s", text)
+	}
+	if got, want := seen()[0].Body, `{"access":"deploy","hosts":["`+srHost+`","`+arm+`"],"project":{"id":"`+vrProject+`"}}`; got != want {
+		t.Fatalf("body %s", got)
+	}
+	res, text, out := callVR(t, cs, "get_setup_request", map[string]any{"request_id": srID})
+	if res.IsError || !strings.Contains(text, "host_access@"+arm+" failed: this host was removed") {
+		t.Fatalf("get %s", text)
+	}
+	if raw, _ := json.Marshal(out["hosts"]); string(raw) != hostsJSON {
+		t.Fatalf("hosts %s", raw)
+	}
+	if st := out["steps"].([]any)[1].(map[string]any); st["host"] != arm || out["host_id"] != nil {
+		t.Fatalf("structured %v", out)
+	}
+	// A request with one host has no hosts field, as before.
+	cs, _ = vrSession(t, nil, srReply)
+	_, _, out = callVR(t, cs, "get_setup_request", map[string]any{"request_id": srID})
+	if _, has := out["hosts"]; has {
+		t.Fatalf("hosts for one host: %v", out)
+	}
+}
+
+func TestProposeSetupDescriptionNamesHosts(t *testing.T) {
+	cs, _ := vrSession(t, nil, srReply)
+	list, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range list.Tools {
+		if tool.Name == "propose_setup" && !strings.Contains(tool.Description, "For the same access or policy on several hosts, pass host_ids") {
+			t.Fatalf("description %s", tool.Description)
+		}
 	}
 }

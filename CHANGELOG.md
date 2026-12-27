@@ -1,7 +1,9 @@
 # Changelog
 
 ## Unreleased
+- One setup link can cover several hosts: you approve once. A host unlike the others starts unticked, and one that is offline does not hold back the rest: try it again on the same link. MCP: `propose_setup` with `host_ids`.
 - Making someone the owner or an admin of a project or organization now asks for your passkey first, also when you invite them with a link. Adding a viewer or a member asks nothing. An admin invite link you made earlier still works until it expires or you revoke it.
+- Migration 0065: migrate, then the API. It goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0065 down file.
 
 ## v0.2.64 — 2026-12-27
 - New project on the Projects page works again. Until you have a project, that page shows the first steps and how to connect your AI agent.
