@@ -14,7 +14,9 @@ const config = {
 			mode: 'hash',
 			directives: {
 				'default-src': ['self'],
-				'script-src': ['self'],
+				// Turnstile's box, which the sign-up and reset forms load only when a busy day asks for a person.
+				'script-src': ['self', 'https://challenges.cloudflare.com'],
+				'frame-src': ['https://challenges.cloudflare.com'],
 				// Svelte and bits-ui set inline styles (transitions, positioning).
 				'style-src': ['self', 'unsafe-inline'],
 				// Google account avatars.

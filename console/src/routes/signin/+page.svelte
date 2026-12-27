@@ -24,6 +24,7 @@
 		ongoogle={async () => location.assign(await providerLocation('google', data.next))}
 		onsubmit={async (values) => location.assign(await signIn(values, data.next))}
 		onresend={resendVerification}
+		humanCheck={data.methods.humanCheck}
 		signUpHref={withNext('/signup', data.next)}
 		forgotHref={withNext('/forgot', data.next)}
 	>

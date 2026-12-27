@@ -4,6 +4,8 @@ Rev 7, 2026-12-26: protected projects (api-v1 v1.103) added a new kind of email 
 
 Rev 8, 2026-12-26, after the security review of the code (PR 292): alarms about protected projects and passkeys may go out past their share (section "Every email Deploybot sends"). This bends D7, where no email leaves outside its share. It is the coordinator session's choice, not Joe's; he is told and can change it.
 
+Rev 10, 2026-12-27, while building the captcha on Product Kit's release (server/v0.65.0, web/v0.72.0). Three things differ from rev 6, and none loosens a limit. The names are the kit's: three refusals in place of `captcha_required`, and the fields `human_check` and `human_token`. One network address is asked for the check after 5 sign-ups of its own, before the day is busy, so that it takes four networks and not two to make a day busy for others; the kit's design, which Joe approved on 2026-12-26, says it (Defect Drainer `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`). And the threshold counts the requests without a token, so people who pass the check do not use up the places of those who come without one. The section "Captcha" and Acceptance 10 and 11 say it as built.
+
 Rev 9, 2026-12-27, while building the page: the sentence of D8 needs its own code, because the page cannot tell a used-up day from a person's own limit. `POST /auth/register` and `POST /auth/verify/resend` answer `sign_ups_full` (429, with `Retry-After`) when the whole server's sign-ups are used up; it is part of api-v1 v1.107 (section "The captcha", contract). The person's own limits, and every limit on `POST /auth/forgot`, stay `rate_limited`, which the page words as "Too many tries. Try again in 14 hours." The sentence itself is as Joe approved it. In the same pull request, two texts that Joe found confusing on 2026-12-26: the "Forgot your password?" email for an account without a password says so and names its ways in (Defect Drainer i97b), and `/signin?error=sign_in_first` also carries `provider`, so the page can say which way in to add.
 
 Rev 6, 2026-12-26, **approved by Joe** the same day by decision card: "Approve as written" on "Approve the finished email limits and captcha design, after its security review?" (daily shares 40, 10, 10 and 40; 10 sign-ups and 3 resets a day per network address; the captcha after 20 sign-ups or 5 resets). An earlier card approved rev 3, the email to a taken address and the 40 sign-ups a day. Defect Drainer `DEF-20261226-signing-up-with-an-address-that-has-an-a-8kdx` (requirement, P2). Tier 3 as a user-visible sign-in flow. api-v1 v1.107 for the captcha only (additive), no migration. The rest changes no body; a used-up limit answers `rate_limited`, as limits do today. Needs a Product Kit release first (`DEF-20261226-account-tell-the-owner-of-a-taken-addres-aagz`; the captcha is `DEF-20261226-sign-up-a-captcha-that-appears-only-when-q203`).
@@ -124,7 +126,7 @@ Each share that runs out is logged once a day. The shares are fixed on purpose: 
 What this does not stop:
 
 - **Several network addresses that pass the captcha** can still use up the day's 40 sign-ups or 10 resets. That form then waits until the next day (UTC); a person who has only a password and forgot it is locked out until then. The other emails and Google and GitHub sign-in go on. The cure is a higher `BOT_API_MAIL_DAILY_CAP`.
-- **On a busy day, people who cannot load Turnstile** cannot sign up by email or reset a password until the next day. That can happen from mainland China. It takes two or more network addresses to make a day busy.
+- **On a busy day, people who cannot load Turnstile** cannot sign up by email or reset a password until the next day. That can happen from mainland China. It takes four or more network addresses to make a day busy for sign-ups, and two for resets.
 - **A few accounts that keep changing their sign-in methods** can use up the day's 10 notices. Nobody can then add a method until the next day, and a removal is seen only in the bell. Signing in is not affected.
 - **People who let hosts of their own fail** can use up the 30 host problem emails: two of them, at 20 a day each. One person with a protected project of their own can use up its 10 the same way; the alarms still go out. Other organizations' problem emails then wait a day; the bell still shows them at once.
 
@@ -132,23 +134,23 @@ What this does not stop:
 
 Product Kit builds it: the check on the server, the refusal, and the box on the sign-up and reset cards. It is off until a product sets its two keys; without them only the limits hold.
 
-1. The first 20 sign-up requests of the day and the first 5 reset requests need no check. After that, that form answers that a check is needed. Whether it is asked for depends only on the day's total, never on the address, so it tells a stranger nothing.
+1. The first 20 sign-up requests of the day and the first 5 reset requests need no check, and of these at most 5 sign-ups and 3 resets come from one network address. After that, that form answers that a check is needed. Whether it is asked for depends only on these counts, never on the address typed, so it tells a stranger nothing.
 2. The card then shows Turnstile, keeps what was typed, and sends again with its token. The server takes the limit per network address first, then checks the token with Cloudflare, then looks the address up. The call has a short timeout. It sends Cloudflare the token and no typed address, and logs only a status, never the token or the secret key.
 3. A token is good when Cloudflare answers success for this site's host name and the form's own action, and the token was not used before.
 4. If the check can't load or Cloudflare can't be reached, the request is refused, with a sentence that offers the other ways to sign in or trying again the next day.
 
-Deploybot's part: `BOT_API_TURNSTILE_SITE_KEY` and `BOT_API_TURNSTILE_SECRET_KEY` (or `_FILE`), both or neither; `challenges.cloudflare.com` in the console's content security policy; and the Privacy Policy on deploybot.dev naming Turnstile, in a deploybot-site pull request before the keys are set. Turnstile's script loads only when the check is shown. Joe creates the widget in Cloudflare and puts the keys on us1, never through a chat; the steps come with the release.
+Deploybot's part: `BOT_API_TURNSTILE_SITE_KEY` and `BOT_API_TURNSTILE_SECRET_KEY` (or `_FILE`), both or neither; `challenges.cloudflare.com` in the console's content security policy; and the Privacy Policy on deploybot.dev naming Turnstile, in a deploybot-site pull request before the keys are set. Turnstile's script loads only when the check is shown. Joe creates the widget in Cloudflare and puts the keys on us1, never through a chat; the steps are in `api/README.md`, "Email sign-in". The page and the server are one image, so both keys go in together. The check has not met the real Cloudflare yet: right after the keys are set, six sign-ups from one network show the box and prove it, and without a pass both keys come out again.
 
 Contract, api-v1 v1.107, additive:
 
 | Route | Before | After |
 |---|---|---|
-| `GET /auth/methods` | `{"google","github","email"}` | Adds `captcha`: `{"site_key"}`, or `null` when off |
-| `POST /auth/register`, `POST /auth/verify/resend`, `POST /auth/forgot` | `{}`, or `bad_request`, `rate_limited` | Take an optional `captcha` (the token). New refusal `captcha_required` (403) for a missing or bad token on a busy day |
+| `GET /auth/methods` | `{"google","github","email"}` | Adds `human_check`: `{"site_key"}`, or `null` when off |
+| `POST /auth/register`, `POST /auth/verify/resend`, `POST /auth/forgot` | `{}`, or `bad_request`, `rate_limited` | Take an optional `human_token`. New refusals: `human_check_needed` (403) without a token on a busy day, `human_check_failed` (403) for a token that is not good, `human_check_unavailable` (503) when Cloudflare cannot be asked |
 
 `POST /auth/register` and `POST /auth/verify/resend` also gain the refusal `sign_ups_full` (429, `Retry-After`) in place of `rate_limited` when the whole server's sign-ups are used up (rev 9). It ships before the captcha.
 
-An older console on a newer server shows the refusal as a plain error on a busy day; both ship in one image. The final names follow the kit's release.
+An older console on a newer server shows the refusal as a plain error on a busy day; both ship in one image.
 
 The limits and the email do not wait for the captcha: they ship first if its kit release comes later.
 
@@ -174,7 +176,7 @@ Deploy the older API. Nothing is stored.
 7. A new address, and one that was never confirmed, still get the confirm link.
 8. When the day's sign-ups are used up, a new and a taken address get the same refusal, no account is written, and a reset email and a host problem email still go out. A request for a new address, a taken one, a disabled account's and one past its own limit each move the count by one.
 9. `BOT_API_MAIL_DAILY_CAP` changes the total and the shares in proportion; without it, 100 holds.
-10. With the keys set, the 20th sign-up request of a day needs no check and the 21st is refused with `captcha_required`, the same for a new and a taken address; a valid token passes, a missing, forged or used one, one for another host name and one for another form do not. The 6th reset request behaves the same.
+10. With the keys set, the 20th sign-up request of a day needs no check and the 21st is refused with `human_check_needed`, the same for a new and a taken address; a valid token passes, a missing, forged or used one, one for another host name and one for another form do not. The 6th reset request behaves the same, and so does the 6th sign-up request from one network address.
 11. Without the keys nothing asks for a check. With only one of them the server refuses to start.
 12. The page loads nothing from Cloudflare until the check is needed.
 13. Each kind of email stops at its own share while the others still go out. A test fails when code sends an email without naming a share.

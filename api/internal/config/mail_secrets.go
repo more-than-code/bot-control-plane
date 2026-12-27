@@ -26,6 +26,13 @@ func LoadAccountSalt(value, path string) ([]byte, error) {
 	return []byte(line), nil
 }
 
+// LoadTurnstileSecretKey is the widget's secret key from
+// BOT_API_TURNSTILE_SECRET_KEY (value) or BOT_API_TURNSTILE_SECRET_KEY_FILE
+// (path), with the rules of the other secrets.
+func LoadTurnstileSecretKey(value, path string) (string, error) {
+	return loadSecretLine(value, path, "BOT_API_TURNSTILE_SECRET_KEY")
+}
+
 // LoadSealKey is the key that seals the connection to Defect Drainer, from
 // BOT_SEAL_KEY (value) or BOT_SEAL_KEY_FILE (path): one line, "<id>:<32 random
 // bytes in base64>". The kit's seal.Parse checks its form.

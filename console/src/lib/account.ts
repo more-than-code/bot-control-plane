@@ -28,13 +28,21 @@ function post<T>(path: string, body: object): Promise<T> {
 }
 
 export type Provider = 'github' | 'google';
-export type Methods = Record<Provider | 'email', boolean>;
+/** `humanCheck` is the Turnstile widget the cards show when a busy day asks for a person (api-v1 v1.107). */
+export type Methods = Record<Provider | 'email', boolean> & { humanCheck?: { siteKey: string } };
 
 /** `GET /auth/methods`: what the server has on, or null when it does not answer. */
 export async function readMethods(fetchFn: typeof fetch): Promise<Methods | null> {
 	try {
 		const payload = await apiCall(fetchFn, '/auth/methods');
-		return isRecord(payload) ? { github: payload.github === true, google: payload.google === true, email: payload.email === true } : null;
+		if (!isRecord(payload)) return null;
+		const check = isRecord(payload.human_check) ? payload.human_check.site_key : undefined;
+		return {
+			github: payload.github === true,
+			google: payload.google === true,
+			email: payload.email === true,
+			...(typeof check === 'string' && check ? { humanCheck: { siteKey: check } } : {})
+		};
 	} catch {
 		return null;
 	}
@@ -68,11 +76,11 @@ export async function loadSignUpPage(event: AccountLoad): Promise<AccountPage> {
 }
 
 /** The load of `/forgot`. Someone signed in may ask too: Sign-in methods links here to set or change the password. */
-export async function loadForgotPage({ url, fetch }: AccountLoad): Promise<{ next: string }> {
+export async function loadForgotPage({ url, fetch }: AccountLoad): Promise<{ next: string; humanCheck: Methods['humanCheck'] }> {
 	const next = safeNext(url.searchParams.get('next'));
 	const methods = await readMethods(fetch);
 	if (methods && !methods.email) redirect(303, withNext('/signin', next));
-	return { next };
+	return { next, humanCheck: methods?.humanCheck };
 }
 
 /** The load of `/help/sign-in`, whose text says that email and a password work: with email off it goes to Sign-in methods. */
@@ -165,10 +173,13 @@ export async function verify(values: { token: string; password: string }): Promi
 
 /** The three calls that send a mail say which language the page is in. */
 const inPageLanguage = <T extends object>(body: T) => ({ ...body, language: i18n.locale });
+/** And bring the token of a passed check, once a busy day asked for it. */
+const mailRequest = <T extends object>(body: T, humanToken?: string) => inPageLanguage({ ...body, ...(humanToken ? { human_token: humanToken } : {}) });
 
-export const register = (values: { name: string; email: string }) => post('/auth/register', inPageLanguage(values));
-export const resendVerification = (email: string) => post('/auth/verify/resend', inPageLanguage({ email }));
+export const register = ({ humanToken, ...values }: { name: string; email: string; humanToken?: string }) =>
+	post('/auth/register', mailRequest(values, humanToken));
+export const resendVerification = (email: string, humanToken?: string) => post('/auth/verify/resend', mailRequest({ email }, humanToken));
 export const inspectVerification = (token: string) => post<{ email: string }>('/auth/verify/inspect', { token });
-export const forgotPassword = (email: string) => post('/auth/forgot', inPageLanguage({ email }));
+export const forgotPassword = (email: string, humanToken?: string) => post('/auth/forgot', mailRequest({ email }, humanToken));
 export const inspectReset = (token: string) => post<{ email: string }>('/auth/reset/inspect', { token });
 export const resetPassword = (values: { token: string; password: string }) => post('/auth/reset', values);

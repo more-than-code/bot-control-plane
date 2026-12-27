@@ -23,6 +23,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
+	"github.com/more-than-code/product-kit/server/humancheck"
+	"github.com/more-than-code/product-kit/server/humancheck/humanchecktest"
 	"github.com/more-than-code/product-kit/server/mail/mailtest"
 )
 
@@ -36,10 +38,16 @@ type accountKit struct {
 // newAccountKit is the console with email sign-in on.
 func newAccountKit(t *testing.T) *accountKit {
 	t.Helper()
+	return newCheckedAccountKit(t, nil)
+}
+
+// newCheckedAccountKit also asks for a person on a busy day.
+func newCheckedAccountKit(t *testing.T, check *account.HumanCheck) *accountKit {
+	t.Helper()
 	k := &accountKit{consoleKit: newConsoleKit(t, true), mail: &mailtest.Recorder{}}
 	svc, err := account.New(account.Options{
 		Store: k.mem, Audit: k.srv.Audit, Log: k.srv.Log, Now: k.srv.Now,
-		Mail: &account.Mail{Sender: k.mail, Origin: testConsoleOrigin, Salt: []byte("0123456789abcdef")},
+		Mail: &account.Mail{Sender: k.mail, Origin: testConsoleOrigin, Salt: []byte("0123456789abcdef"), HumanCheck: check},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -336,6 +344,44 @@ func TestSignUpsOwnLimit(t *testing.T) {
 	t.Fatal("no limit on one network address")
 }
 
+// On a busy day the page learns that a person is asked for, shows the widget
+// and sends its token; each answer has its own code (api-v1 v1.107).
+func TestHumanCheckRoutes(t *testing.T) {
+	for name, c := range map[string]struct {
+		check  humancheck.Checker
+		status int
+		code   string
+	}{
+		"passes":      {humanchecktest.Passes(), 200, "ok"},
+		"fails":       {humanchecktest.Fails(), 403, "human_check_failed"},
+		"unavailable": {humanchecktest.Unavailable(), 503, "human_check_unavailable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newCheckedAccountKit(t, &account.HumanCheck{SiteKey: "site-1", Checker: c.check})
+			if got := k.do("GET", "/auth/methods", "").Body.String(); !strings.Contains(got, `"human_check":{"site_key":"site-1"}`) {
+				t.Fatalf("methods %s", got)
+			}
+			shares := account.SharesOf(0)
+			for i := range shares.SignUps / 2 {
+				k.want(k.post("/auth/register", m{"email": fmt.Sprintf("p%d@example.com", i), "name": "P"}, fromIP(fmt.Sprintf("198.51.100.%d", i+1))), 200, "ok")
+			}
+			for i := range shares.Resets / 2 {
+				k.want(k.post("/auth/forgot", m{"email": fmt.Sprintf("p%d@example.com", i)}, fromIP(fmt.Sprintf("198.51.100.%d", i+1))), 200, "ok")
+			}
+			other := fromIP("203.0.113.9")
+			for path, body := range map[string]m{
+				"/auth/register":      {"email": "p1@example.com", "name": "P"},
+				"/auth/verify/resend": {"email": "p1@example.com"},
+				"/auth/forgot":        {"email": "p1@example.com"},
+			} {
+				k.want(k.post(path, body, other), 403, "human_check_needed")
+				body["human_token"] = "t"
+				k.want(k.post(path, body, other), c.status, c.code)
+			}
+		})
+	}
+}
+
 func TestAuthMethodsAndEmailOff(t *testing.T) {
 	methods := func(k *consoleKit) string {
 		rec := k.do("GET", "/auth/methods", "")
@@ -351,14 +397,14 @@ func TestAuthMethodsAndEmailOff(t *testing.T) {
 		return string(env.Payload)
 	}
 	off := newConsoleKit(t, true)
-	if got := methods(off); got != `{"email":false,"github":false,"google":true}` {
+	if got := methods(off); got != `{"google":true,"github":false,"email":false,"human_check":null}` {
 		t.Fatalf("google only: %s", got)
 	}
 	if rec := off.do("POST", "/auth/register", `{"email":"a@example.com"}`, csrfOK()); rec.Code != 404 {
 		t.Fatalf("register while off: %d", rec.Code)
 	}
 	on := newAccountKit(t)
-	if got := methods(on.consoleKit); got != `{"email":true,"github":false,"google":true}` {
+	if got := methods(on.consoleKit); got != `{"google":true,"github":false,"email":true,"human_check":null}` {
 		t.Fatalf("both: %s", got)
 	}
 	// Email only: Google sign-in says so instead of failing half way.
@@ -366,7 +412,7 @@ func TestAuthMethodsAndEmailOff(t *testing.T) {
 	on.srv.Auth = auth.New(on.mem, config.Config{}, on.srv.Now)
 	on.srv.Auth.SetAccounts(svc)
 	on.h = on.srv.Handler()
-	if got := methods(on.consoleKit); got != `{"email":true,"github":false,"google":false}` {
+	if got := methods(on.consoleKit); got != `{"google":false,"github":false,"email":true,"human_check":null}` {
 		t.Fatalf("email only: %s", got)
 	}
 	if rec := on.do("POST", "/auth/signin", "", csrfOK()); rec.Code != 503 {
