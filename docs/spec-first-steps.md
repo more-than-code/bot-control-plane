@@ -18,7 +18,7 @@ One card, "First steps", in two places: the Projects page of a person with no pr
 
 - Step 2 ticks without a reload, from the hosts refresh the page already runs, every 10 seconds while the card shows.
 - "Before you connect a server" holds six short answers, one open: what goes on my server, what kind of server do I need (and what if I have none yet), open ports, what Deploybot can do there, can my AI agent do harm, how do I undo it. It leaves once a server is connected. Each answer must match bot-agent `docs/install.md` at build time.
-- "Stuck on a step? Get help" calls `openHelp({ topic, projectId })` from `$lib/help`, agreed with the support agent design (DD 4sx0). Until that is live it shows the support address.
+- "Stuck on a step? Get help" calls `openHelp({ topic, projectId })` from `$lib/help`, agreed with the support agent design (DD 4sx0): it opens Help and feedback.
 
 ## Add a host
 

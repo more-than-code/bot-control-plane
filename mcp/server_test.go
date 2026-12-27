@@ -300,6 +300,15 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "send_report":
+			if readOnly || !open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"about Deploybot itself", "Use it only when the person asks", "Show them the title and the details first", "Leave out passwords", "console_url"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
 		case tool.Name == "upgrade_agent":
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
@@ -540,7 +549,7 @@ func TestTools(t *testing.T) {
 		"set_routes", "list_routes", "list_domains", "add_domain", "verify_domain", "list_problems", "upgrade_agent",
 		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
 		"list_databases", "run_database_backup", "request_database_setup", "get_database_request",
-		"list_database_backups", "run_restore_test", "request_restore", "request_database_move",
+		"list_database_backups", "run_restore_test", "request_restore", "request_database_move", "send_report",
 	} {
 		if !seen[name] {
 			t.Errorf("missing tool %s", name)
@@ -559,8 +568,9 @@ func TestTools(t *testing.T) {
 	// plus create_org and create_project (v1.99),
 	// plus request_removal and get_removal_request (v1.101),
 	// plus request_unlock and get_unlock_request (v1.103).
-	// plus request_host_approval and get_host_approval_request (v1.104).
-	if len(seen) != 75 {
+	// plus request_host_approval and get_host_approval_request (v1.104),
+	// plus send_report (v1.115).
+	if len(seen) != 76 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

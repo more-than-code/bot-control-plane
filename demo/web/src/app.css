@@ -167,10 +167,10 @@
  * Phone layout (docs/spec-console-phone.md §3.4). Below sm a finger is the pointer: every control is at least
  * 44 px high, and an icon button is 44 px wide too. Set here once so no component picks its own size. The
  * selectors name elements, not data-slot: a trigger that renders a Button as its child replaces the slot name.
- * A switch and a checkbox keep their drawn size; their label row is the target.
+ * A switch, a checkbox and a radio button keep their drawn size; their label row is the target.
  */
 @media (max-width: 639.98px) {
-	button:not([role='switch'], [role='checkbox'], [data-cut-text]),
+	button:not([role='switch'], [role='checkbox'], [data-slot='radio-group-item'], [data-cut-text]),
 	input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']),
 	[data-slot='button'],
 	[data-slot='select-trigger'],
@@ -178,7 +178,7 @@
 		min-height: 2.75rem;
 	}
 	:is(button, a):is([class~='size-6'], [class~='size-7'], [class~='size-8'], [class~='size-9']),
-	button[role='radio'] {
+	button[role='radio']:not([data-slot='radio-group-item']) {
 		min-width: 2.75rem;
 	}
 

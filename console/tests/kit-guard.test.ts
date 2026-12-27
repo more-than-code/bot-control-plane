@@ -12,7 +12,7 @@ test('no local copies of kit components, no colour literals, no actions under a 
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url),
 		bareRoutes: isBareRoute,
-		i18n: { base: en, locales: { 'zh-CN': zhCN, 'zh-TW': zhTW }, kit: { 'zh-TW': kitZhTW }, folders: ['src'], words: ['Deploybot', 'HTTP', 'TCP', 'KEY', '/target', '/evidence/', 'app.example.com', 'example.com', 'shared-net', 'ghcr.io/acme/*', 'ghcr.io', 'project-slug', 'docker run'] }
+		i18n: { base: en, locales: { 'zh-CN': zhCN, 'zh-TW': zhTW }, kit: { 'zh-TW': kitZhTW }, folders: ['src'], words: ['Deploybot', 'HTTP', 'TCP', 'KEY', '/target', '/evidence/', 'app.example.com', 'example.com', 'shared-net', 'ghcr.io/acme/*', 'ghcr.io', 'project-slug', 'docker run', 'Defect Drainer', '7K4Q-M2XD'] }
 	});
 	assert.deepEqual(violations, [], formatViolations(violations));
 });

@@ -5,7 +5,6 @@ import { render } from 'svelte/server';
 import type { CatalogEntry, Host } from '../src/lib/api-types.ts';
 import FirstSteps from '../src/lib/components/FirstSteps.svelte';
 import { connectedHost, firstSteps, mcpAddCommand } from '../src/lib/first-steps.ts';
-import { openHelp } from '../src/lib/help.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import { PROJECT, USER } from './harness.ts';
@@ -110,19 +109,6 @@ describe('the First steps card', () => {
 		} finally {
 			await i18n.setLocale('en');
 		}
-	});
-
-	test('Get help writes to support until Help and feedback is live', () => {
-		const before = Object.getOwnPropertyDescriptor(globalThis, 'location');
-		let opened = '';
-		Object.defineProperty(globalThis, 'location', { configurable: true, value: { assign: (url: string) => (opened = url) } });
-		try {
-			openHelp({ topic: 'host', projectId: PROJECT.id });
-		} finally {
-			if (before) Object.defineProperty(globalThis, 'location', before);
-			else delete (globalThis as { location?: unknown }).location;
-		}
-		assert.equal(opened, 'mailto:support@deploybot.dev');
 	});
 });
 

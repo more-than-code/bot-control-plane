@@ -12,7 +12,6 @@
 	import { mcpAddCommand } from '$lib/first-steps';
 	import { openHelp } from '$lib/help';
 	import { t } from '$lib/i18n';
-	import { SUPPORT_EMAIL } from '$lib/site-url';
 
 	/** The steps a new user takes, on /projects and then on the Hosts tab (docs/spec-first-steps.md). */
 	let {
@@ -129,11 +128,10 @@
 				<Button
 					type="button"
 					variant="outline"
-					onclick={() => openHelp({ topic: now === 1 ? 'project' : now === 2 ? 'host' : 'deploy', projectId: project?.id ?? null })}
+					onclick={() => openHelp({ topic: now === 1 ? 'project' : now === 2 ? 'host' : 'deploy', projectId: project?.id })}
 				>
 					<MessageCircle class="size-4" aria-hidden="true" />{t('steps_help')}
 				</Button>
-				<span class="text-muted-foreground break-all">{SUPPORT_EMAIL}</span>
 			</div>
 		</Card.Content>
 	</Card.Root>
