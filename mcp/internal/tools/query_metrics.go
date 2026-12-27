@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -31,7 +32,7 @@ func registerQueryMetrics(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "query_metrics",
 		Title:       "Query host metrics",
-		Description: "Read stored metrics for a host. metric is one of cpu, mem, disk, diskio, net, system, temp. Optional from and to are RFC3339 UTC timestamps (default last 1 hour; span at most 31 days). Optional step is the bucket size in seconds (10–3600). mem has used_percent, used, total and available (bytes). disk is one mount: optional path (default /; an unknown mount gives an empty series). Does not contact the host.",
+		Description: "Read stored metrics for a host. metric is one of cpu, mem, disk, diskio, net, system, temp. Optional from and to are RFC3339 UTC timestamps (default last 1 hour; span at most 31 days). Optional step is the bucket size in seconds (10–3600); leave it out to get the whole range. A series holds at most 200 points: when the step is too small for the range, you get the newest part, from is where it starts and requested_from is what you asked for. mem has used_percent, used, total and available (bytes). disk is one mount: optional path (default /; an unknown mount gives an empty series). Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(queryMetricsSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -54,14 +55,15 @@ func registerQueryMetrics(server *mcp.Server, api *apiclient.Client) {
 		}
 		query := url.Values{}
 		query.Set("m", in.Metric)
-		if in.From != nil {
-			query.Set("from", *in.From)
+		window := fitMetrics(in.From, in.To, in.Step, time.Now())
+		if window.from != "" {
+			query.Set("from", window.from)
 		}
 		if in.To != nil {
 			query.Set("to", *in.To)
 		}
-		if in.Step != nil {
-			query.Set("step", strconv.Itoa(*in.Step))
+		if window.step != 0 {
+			query.Set("step", strconv.Itoa(window.step))
 		}
 		if in.Path != nil {
 			query.Set("path", *in.Path)
@@ -71,8 +73,75 @@ func registerQueryMetrics(server *mcp.Server, api *apiclient.Client) {
 		if fail != nil {
 			return fail
 		}
-		return present(payload, summarizeMetrics(in.Metric, payload))
+		summary := summarizeMetrics(in.Metric, payload)
+		if window.requestedFrom != "" {
+			payload = withField(payload, "requested_from", window.requestedFrom)
+			summary += "; only the newest part, from " + window.from + ": use a larger step or an earlier to for the rest"
+		}
+		return present(payload, summary)
 	})
+}
+
+// maxMetricSteps keeps a series within maxListItems: buckets start on round
+// times, so a range touches one more than it holds, and the API's clock may be
+// a moment ahead when to is left out.
+const maxMetricSteps = maxListItems - 2
+
+// metricsWindow is what to ask the API for. An empty from or a zero step
+// leaves the API's default. requestedFrom is set when from was moved.
+type metricsWindow struct {
+	from, requestedFrom string
+	step                int
+}
+
+// fitMetrics picks a step that covers the range within maxListItems points.
+// Points past that are cut from the end of the answer, which would lose the
+// newest ones (DD zvf2), so a range that does not fit starts later instead.
+// from and to are checked by validateMetrics; a range the API refuses is
+// passed on as it is.
+func fitMetrics(from, to *string, step *int, now time.Time) metricsWindow {
+	var w metricsWindow
+	if from != nil {
+		w.from = *from
+	}
+	if step != nil {
+		w.step = *step
+	}
+	end := now
+	if to != nil {
+		end, _ = time.Parse(time.RFC3339, *to)
+	}
+	start := end.Add(-time.Hour) // the API's default range
+	if from != nil {
+		start, _ = time.Parse(time.RFC3339, *from)
+	}
+	span := end.Sub(start)
+	if span <= 0 || span > maxMetricSpan {
+		return w
+	}
+	if step == nil {
+		perPoint := maxMetricSteps * time.Second
+		w.step = min(max(int((span+perPoint-1)/perPoint), 10), 3600)
+	}
+	if fits := time.Duration(maxMetricSteps*w.step) * time.Second; span > fits {
+		w.requestedFrom = start.UTC().Format(time.RFC3339)
+		w.from = end.Add(-fits).UTC().Format(time.RFC3339)
+	}
+	return w
+}
+
+// withField adds one string to a JSON object; anything else is returned as it is.
+func withField(raw json.RawMessage, key, value string) json.RawMessage {
+	var body map[string]json.RawMessage
+	if json.Unmarshal(raw, &body) != nil || body == nil {
+		return raw
+	}
+	body[key], _ = json.Marshal(value)
+	out, err := json.Marshal(body)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 func validateMetrics(hostID, metric string, from, to *string, step *int) error {
