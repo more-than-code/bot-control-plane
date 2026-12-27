@@ -35,9 +35,9 @@ The old card on a project's and an organization's Hosts tab had about 20 lines, 
 | | Approve the host | Install it |
 | | | Connect and approve it |
 
-- **The last step ticks itself** when a host that was not there before joins.
+- **The last step ticks itself** when a host that was not there before joins. The screen stays open until the person closes it, also in First steps, where step 2 waits for that; focus then goes to the card.
 - **Every command is ready to paste.** Which images may run is picked: Docker's official images (picked to begin with), everything of one GitHub or Docker Hub account, or other images typed the way they are written for `docker pull`. The install command follows. While something is missing there is no command to copy, only a line that says what, and Next is off.
-- What is picked becomes `runner.toml` patterns: `docker.io/library/*`, `ghcr.io/<account>/*`, `docker.io/<account>/*`, or the typed image without tag or digest. Only what the pattern rule accepts goes into a command, so nothing typed can leave the quotes.
+- What is picked becomes `runner.toml` patterns: `docker.io/library/*`, `ghcr.io/<account>/*`, `docker.io/<account>/*`, or the typed image without tag or digest. One command takes at most 20, as `install.sh` does. Only what the pattern rule accepts goes into a command, so nothing typed can leave the quotes.
 - The dry check, the ssh form and hosts that run programs are in the full guide only, one link away.
 
 ## Who sees it

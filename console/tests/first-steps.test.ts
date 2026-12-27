@@ -68,6 +68,8 @@ describe('the First steps card', () => {
 		assert.match(two, /Done<\/span>[\s\S]*Create a project: /);
 		assert.match(two, /<button[^>]*>[\s\S]*Add a host[\s\S]*Waiting for your server/);
 		assert.match(two, /What goes on my server\?[\s\S]*How do I undo it\?/);
+		// A server that joins does not take the open Add a host screen away: step 2 holds it.
+		assert.equal(current(show({ project: PROJECT, host: host(), hosts: [host()], adding: true })), 'Connect a server: web-1');
 		const three = show({ project: PROJECT, host: host() });
 		assert.equal(current(three), 'Deploy your app');
 		assert.match(three, /role="status">Connect a server: web-1</);

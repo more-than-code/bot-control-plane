@@ -107,13 +107,21 @@ test('typed images become runner.toml patterns: any tag, Docker Hub names in ful
 });
 
 test('an image that is not one gives no command, and nothing typed can leave the quotes', () => {
-	for (const bad of ["ghcr.io/you/app'", 'ghcr.io/you/$(id)', 'ghcr.io/you/`id`', 'ghcr.io/you/app;id', 'ghcr.io/you/a"b', 'ghcr.io', 'ghcr.io/', '--force', '*', 'ghcr.io/you/ap*', '<pattern>', 'ghcr.io/you/應用']) {
+	for (const bad of ["ghcr.io/you/app'", 'ghcr.io/you/$(id)', 'ghcr.io/you/`id`', 'ghcr.io/you/app;id', 'ghcr.io/you/a"b', 'ghcr.io', 'ghcr.io/', '--force', '*', 'ghcr.io/you/ap*', '<pattern>', 'ghcr.io/you/應用', "nginx:la'test", 'nginx:', 'nginx@sha256:12', "ghcr.io/you/app@';id"]) {
 		assert.deepEqual(typedImages(`ghcr.io/you/app ${bad}`), { images: [], bad }, bad);
 	}
 	// A long name that does not match must not hang the page.
 	const started = performance.now();
 	assert.equal(typedImages(`ghcr.io/${'a'.repeat(200)}!`).images.length, 0);
 	assert.ok(performance.now() - started < 500);
+});
+
+test('more images than install.sh takes give no command', () => {
+	const other = (n: number) => Array.from({ length: n }, (_, index) => `ghcr.io/you/app${index}`).join(' ');
+	const pick = (n: number) => chosenImages({ sources: ['official', 'other'], github: '', hub: '', other: other(n) });
+	assert.equal(pick(19).images?.length, 20);
+	assert.equal(pick(19).many, false);
+	assert.deepEqual([pick(20).images, pick(20).many], [null, true]);
 });
 
 test('the picked sources become patterns, and a command is whole or not there', () => {
@@ -123,7 +131,7 @@ test('the picked sources become patterns, and a command is whole or not there', 
 	assert.deepEqual(pick({ sources: ['hub', 'other'], hub: 'kea', other: 'quay.io/kea/app:2 docker.io/kea/*' }).images, ['docker.io/kea/*', 'quay.io/kea/app']);
 	// Nothing picked, or a picked source without its name. Text of a source that is not picked does not count.
 	for (const missing of [{}, { sources: ['official', 'github'] }, { sources: ['hub'], hub: '  ' }, { sources: ['other'] }]) {
-		assert.deepEqual(pick(missing), { images: null, wrong: [], bad: null }, JSON.stringify(missing));
+		assert.deepEqual(pick(missing), { images: null, wrong: [], bad: null, many: false }, JSON.stringify(missing));
 	}
 	assert.deepEqual(pick({ sources: ['official'], github: '$(id)' }).images, ['docker.io/library/*']);
 	for (const name of ["a'b", '$(id)', 'a b', 'a/b', '*', 'https://github.com/kea', '-kea', 'kea;id']) {

@@ -36,6 +36,7 @@ export default {
 	addhost_name_bad: '这不是账号名称。只写名称本身，例如 you。',
 	addhost_images_bad: '“{image}”不是镜像名称。请写成 registry.example.com/you/app 这样。',
 	addhost_images_first: '在上面填写名称，命令就会显示在这里。',
+	addhost_images_many: '一条命令最多包含 {n} 个镜像。可以用 /* 允许整个账号，例如 ghcr.io/you/*。',
 	addhost_project_first: '请先新建一个项目：服务器是为项目添加的。',
 	addhost_step_connect: '运行这条命令，打开它打印的链接，然后点击“批准主机”。',
 	addhost_release: '最新的 bot-agent 版本',

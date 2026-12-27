@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -18,6 +18,8 @@
 	let {
 		project = null,
 		host = null,
+		hosts = [],
+		adding = $bindable(false),
 		canConnect = true,
 		canDeploy = true,
 		hasEntry = false,
@@ -27,6 +29,10 @@
 		project?: { id: string; name: string; slug: string } | null;
 		/** The connected host (`connectedHost`), or null while there is none. */
 		host?: Host | null;
+		/** All of the project's hosts: Add a host ticks its last step when a new one joins. */
+		hosts?: readonly Host[];
+		/** The Add a host screen is open. Step 2 holds it, so step 2 stays until it is closed. */
+		adding?: boolean;
 		/** May add a host: owner or admin of the organization. */
 		canConnect?: boolean;
 		/** May add an app: owner of the project. */
@@ -37,7 +43,22 @@
 		start?: Snippet;
 	} = $props();
 
-	const now = $derived(!project ? 1 : !host ? 2 : 3);
+	const now = $derived(!project ? 1 : !host || adding ? 2 : 3);
+	let open = $state(false);
+	let heading = $state<HTMLElement | null>(null);
+
+	// Leaving the tab with the screen open (Back) closes it without onclosed.
+	$effect(() => () => {
+		adding = false;
+	});
+
+	async function added() {
+		adding = false;
+		if (!host) return;
+		// The button that opened it leaves with step 2, and focus would fall to the page.
+		await tick();
+		heading?.focus();
+	}
 	const mcpUrl = $derived((page.data.mcpUrl as string | null | undefined) ?? null);
 	const answers = $derived([
 		[t('steps_q_installs'), t('steps_a_installs')],
@@ -59,7 +80,7 @@
 		<p class="text-muted-foreground text-sm">{t('steps_host_ask')}</p>
 	{:else}
 		<p class="text-muted-foreground text-sm">{t('steps_host_how')}</p>
-		<div class="mt-3"><AddHost projects={project ? [project] : []} /></div>
+		<div class="mt-3"><AddHost projects={project ? [project] : []} {hosts} bind:open={() => open, (next) => { open = next; if (next) adding = true; }} onclosed={added} /></div>
 		<p class="text-muted-foreground mt-4 flex items-center gap-2 text-sm">
 			<LoaderCircle class="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />{t('steps_waiting')}
 		</p>
@@ -90,7 +111,7 @@
 
 <div class="mb-4 grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
 	<Card.Root>
-		<Card.Header><Card.Title><h2>{t('welcome_steps')}</h2></Card.Title></Card.Header>
+		<Card.Header><Card.Title><h2 bind:this={heading} tabindex="-1" class="outline-none">{t('welcome_steps')}</h2></Card.Title></Card.Header>
 		<Card.Content>
 			<StepList
 				{now}

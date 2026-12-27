@@ -9,7 +9,7 @@
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import * as ToggleGroup from '@more-than-code/product-kit-web/toggle-group';
 	import { page } from '$app/state';
-	import { addHostSteps, agentPrompt, chosenImages, enrolCommand, IMAGE_SOURCES, installCommand, UNPACK_COMMAND, type AddHostWay, type ImageChoice, type ImageSource } from '$lib/add-host';
+	import { addHostSteps, agentPrompt, chosenImages, enrolCommand, IMAGE_SOURCES, installCommand, MAX_IMAGES, UNPACK_COMMAND, type AddHostWay, type ImageChoice, type ImageSource } from '$lib/add-host';
 	import type { Host } from '$lib/api-types';
 	import CopyRow from '$lib/components/CopyRow.svelte';
 	import StepList from '$lib/components/StepList.svelte';
@@ -156,7 +156,7 @@
 				<CopyRow
 					label={t('addhost_step_install')}
 					value={picked.images ? installCommand(project.slug, picked.images) : null}
-					missing={t(choice.sources.length === 0 ? 'addhost_images_pick' : 'addhost_images_first')}
+					missing={picked.many ? t('addhost_images_many', { n: MAX_IMAGES }) : t(choice.sources.length === 0 ? 'addhost_images_pick' : 'addhost_images_first')}
 				/>
 			{:else if step === 'connect'}
 				<CopyRow label={t('addhost_step_connect')} value={enrolCommand(server)} />

@@ -36,6 +36,7 @@ export default {
 	addhost_name_bad: '這不是帳號名稱。只寫名稱本身，例如 you。',
 	addhost_images_bad: '「{image}」不是映像檔名稱。請寫成 registry.example.com/you/app 這樣。',
 	addhost_images_first: '在上面填寫名稱，指令就會顯示在這裡。',
+	addhost_images_many: '一條指令最多包含 {n} 個映像檔。可以用 /* 允許整個帳號，例如 ghcr.io/you/*。',
 	addhost_project_first: '請先新增一個專案：伺服器是為專案新增的。',
 	addhost_step_connect: '執行這條指令，開啟它印出的連結，然後按「核准主機」。',
 	addhost_release: '最新的 bot-agent 版本',

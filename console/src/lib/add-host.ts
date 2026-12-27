@@ -50,7 +50,7 @@ export function enrolCommand(server: string | null): string {
 export function typedImages(text: string): { images: string[]; bad: string | null } {
 	const images: string[] = [];
 	for (const typed of text.split(/[\s,]+/).filter(Boolean)) {
-		const path = typed.toLowerCase().replace(/^https?:\/\//, '').replace(/@.*$/, '').replace(/:[^/]*$/, '');
+		const path = typed.toLowerCase().replace(/^https?:\/\//, '').replace(/@sha256:[0-9a-f]{64}$/, '').replace(/:[a-z0-9_][a-z0-9_.-]{0,127}$/, '');
 		const [first, ...rest] = path.split('/');
 		const registry = /[.:]/.test(first) || first === 'localhost';
 		const image = registry ? path : rest.length > 0 ? `docker.io/${path}` : `docker.io/library/${path}`;
@@ -61,6 +61,9 @@ export function typedImages(text: string): { images: string[]; bad: string | nul
 	return { images, bad: null };
 }
 
+/** `install.sh` takes no more `--image` flags than this. */
+export const MAX_IMAGES = 20;
+
 /** Where the images a server may run come from. */
 export const IMAGE_SOURCES = ['official', 'github', 'hub', 'other'] as const;
 export type ImageSource = (typeof IMAGE_SOURCES)[number];
@@ -69,9 +72,9 @@ export type ImageChoice = { sources: readonly ImageSource[]; github: string; hub
 /**
  * The patterns for what was picked: Docker's official images, everything of one GitHub or Docker Hub account, or
  * images typed one by one. `wrong` names the sources whose text is not usable; `images` is null until every picked
- * source has what it needs, so a command is whole or not there.
+ * source has what it needs, so a command is whole or not there. `many`: more than install.sh takes.
  */
-export function chosenImages(choice: ImageChoice): { images: string[] | null; wrong: ImageSource[]; bad: string | null } {
+export function chosenImages(choice: ImageChoice): { images: string[] | null; wrong: ImageSource[]; bad: string | null; many: boolean } {
 	const images: string[] = [];
 	const wrong: ImageSource[] = [];
 	let missing = choice.sources.length === 0;
@@ -96,7 +99,8 @@ export function chosenImages(choice: ImageChoice): { images: string[] | null; wr
 		else if (typed.images.length === 0) missing = true;
 		else add(typed.images);
 	}
-	return { images: missing || wrong.length > 0 ? null : images, wrong, bad };
+	const many = images.length > MAX_IMAGES;
+	return { images: missing || many || wrong.length > 0 ? null : images, wrong, bad, many };
 }
 
 /**

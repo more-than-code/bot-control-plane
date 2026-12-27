@@ -62,7 +62,9 @@
 	const hostsMessage = $derived(hosts === data.hosts ? data.hostsMessage : null);
 	const hostsWhole = $derived(!data.hostsMessage && data.hostsOmitted === 0 && !data.hostsTruncated);
 	const steps = $derived(hostsWhole ? (hosts === data.hosts ? (data.steps ?? null) : (refreshed?.steps ?? null)) : null);
-	const stepsShown = $derived(steps != null);
+	// Add a host opens from First steps, which must not go away under it, whatever a refresh finds.
+	let adding = $state(false);
+	const stepsShown = $derived(steps != null || adding);
 	const stepsHost = $derived(connectedHost(hosts));
 	const hostsOpen = $derived(scope === 'hosts' && data.project != null);
 	$effect(() => {
@@ -150,7 +152,7 @@
 		{/snippet}
 		{#snippet actions()}
 			<RefreshButton />
-			{#if scope === 'hosts' && data.canOrgAdmin && data.project && (!steps || stepsHost)}<AddHost projects={[data.project]} {hosts} />{/if}
+			{#if scope === 'hosts' && data.canOrgAdmin && data.project && !adding && (!steps || stepsHost)}<AddHost projects={[data.project]} {hosts} />{/if}
 			{#if scope === 'catalog' && data.canOwner}
 				<CatalogEntryDialog
 					mode="create"
@@ -198,8 +200,8 @@
 			{accessFailure}
 			steps={stepsShown}
 		>
-			{#if steps}
-				<FirstSteps project={data.project} host={stepsHost} canConnect={data.canOrgAdmin} canDeploy={data.canOwner} hasEntry={steps.hasEntry} />
+			{#if stepsShown}
+				<FirstSteps bind:adding project={data.project} host={stepsHost} {hosts} canConnect={data.canOrgAdmin} canDeploy={data.canOwner} hasEntry={steps?.hasEntry ?? true} />
 			{/if}
 		</HostsSection>
 	{:else if scope === 'catalog'}

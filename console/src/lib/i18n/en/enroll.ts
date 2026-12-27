@@ -34,6 +34,7 @@ export default {
 	addhost_name_bad: 'That is not an account name. Write only the name, like you.',
 	addhost_images_bad: '“{image}” is not an image name. Write it like registry.example.com/you/app.',
 	addhost_images_first: 'Fill in the name above, and the command shows here.',
+	addhost_images_many: 'One command takes at most {n} images. Allow a whole account with /*, such as ghcr.io/you/*.',
 	addhost_project_first: 'Create a project first: a server is added for a project.',
 	addhost_step_connect: 'Run this, open the link it prints, and tap Approve host.',
 	addhost_release: 'latest bot-agent release',
