@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/mail"
@@ -224,6 +225,7 @@ func TestDueProblems(t *testing.T) {
 func TestProblemEmailLimits(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
+	srv.MailShares = account.SharesOf(10000)
 	one := uuid.New()
 	for i := range problemEmailPersonRule.Limit {
 		if !srv.takeProblemEmail(ctx, one) {
@@ -250,6 +252,28 @@ func TestProblemEmailLimits(t *testing.T) {
 	if !srv.takeProblemEmail(ctx, uuid.New()) || srv.takeProblemEmail(ctx, one) {
 		t.Fatal("two hours later the server may send again, that person not")
 	}
+}
+
+// Past the day's share a problem waits, and is mailed the next day if it is
+// still open (docs/spec-signup-taken-address.md, acceptance 14).
+func TestProblemEmailDayShare(t *testing.T) {
+	s := newMailScene(t)
+	ctx, srv := context.Background(), s.w.srv
+	s.after(time.Hour)
+	for i := range 30 {
+		if !srv.takeProblemEmail(ctx, uuid.New()) {
+			t.Fatalf("email %d of the day refused", i+1)
+		}
+	}
+	for range 3 {
+		s.after(2 * time.Minute)
+	}
+	s.want(t, 0, "over the day's share")
+	if n := strings.Count(s.log.String(), "host problem emails stopped for today"); n != 1 {
+		t.Fatalf("%d log lines, want 1", n)
+	}
+	s.after(24 * time.Hour)
+	s.want(t, 1, "the next day")
 }
 
 func TestProblemMessageLong(t *testing.T) {

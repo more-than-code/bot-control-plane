@@ -154,6 +154,8 @@ func runAccountContract(t *testing.T, st store.Store) {
 			// is not what this part of the contract checks. The kit's reference
 			// store fills the slot, because an empty one skips a subtest.
 			Limits: accounttest.NewMemStore(nil),
+			// A sign-up asks for no password until its link is opened.
+			WithoutPassword: true,
 		}
 	})
 }
