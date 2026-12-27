@@ -6,11 +6,13 @@
  * unexpected in the page data fails closed (null). Since api-v1 v1.100 one request can cover up to 16 projects: the
  * page then groups the steps by kind, and each step has an `id` and the key of its project. Since v1.105 it can cover up
  * to 16 hosts (docs/spec-setup-several-hosts.md): each host step then names its host (`$lib/setup-hosts` has their facts).
+ * Since v1.111 the last step of a host can turn its edge on (docs/spec-setup-edge-on.md, `$lib/setup-edge`).
  */
 import { t, type TextKey } from '$lib/i18n';
+import { isDomainName, isPathPrefix } from '$lib/edge-routes';
 import { boundedText, isRequestId, UUID, visibleName } from '$lib/request-shape';
 
-export const SETUP_STEPS = ['create_project', 'host_access', 'domain', 'host_policy'] as const;
+export const SETUP_STEPS = ['create_project', 'host_access', 'domain', 'host_policy', 'host_edge'] as const;
 export type SetupStepName = (typeof SETUP_STEPS)[number];
 
 export const STEP_STATES = ['proposed', 'already', 'done', 'skipped', 'failed', 'needs_root'] as const;
@@ -20,6 +22,14 @@ const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
 export type SetupState = (typeof STATES)[number];
 
 export type SetupPolicy = { edge: boolean; images: string[]; projects: string[] };
+
+const EDGE_STATUSES = ['off', 'pending', 'applied', 'error'] as const;
+
+/** The state of a host's edge when the page was read; `detail` is the API's own sentence. */
+export type EdgeState = { enabled: boolean; status: (typeof EDGE_STATUSES)[number]; detail: string };
+
+/** One address of a host's edge, of any project. */
+export type EdgeRoute = { hostname: string; path_prefix: string; project_id: string; project: string; entry: string };
 
 /** The most projects in one request (api-v1 v1.100). */
 export const SETUP_MAX_PROJECTS = 16;
@@ -57,6 +67,16 @@ export type SetupStep = {
 	managed: boolean;
 	adds: SetupPolicy | null;
 	wide: string[];
+	/** Of a `host_edge` step. Null: could not be read. */
+	edge_state: EdgeState | null;
+	/** Whether the host's policy allows the edge now. */
+	available: boolean;
+	/** Whether something else uses port 80 or 443 there; `reason` says what. */
+	occupied: boolean;
+	/** On a policy step: the host's switch is on already, so the edge line this step adds starts the edge. */
+	edge_starts: boolean;
+	/** The addresses that go live when the edge starts, for every project on the host. Null: could not be read. */
+	routes: EdgeRoute[] | null;
 };
 
 export type SetupHost = { id: string; name: string; status: string; agent_version: string };
@@ -159,6 +179,36 @@ function policyOf(value: unknown): SetupPolicy | null | undefined {
 	return { edge: rec.edge === true, images, projects };
 }
 
+function edgeStateOf(value: unknown): EdgeState | null | undefined {
+	if (value == null) return null;
+	const rec = record(value);
+	const status = EDGE_STATUSES.find((item) => item === rec?.status);
+	const detail = rec ? optionalText(rec, 'detail', 1000) : undefined;
+	if (!rec || !status || typeof rec.enabled !== 'boolean' || detail === undefined) return undefined;
+	return { enabled: rec.enabled, status, detail: detail ?? '' };
+}
+
+/** An address is shown whole, so it has to be one. A longer list is not read: the page then says so, and never shows a part of it as all of it. */
+const MAX_ROUTES = 1000;
+
+function routesOf(value: unknown): EdgeRoute[] | null | undefined {
+	if (value == null) return null;
+	if (!Array.isArray(value)) return undefined;
+	if (value.length > MAX_ROUTES) return null;
+	const out: EdgeRoute[] = [];
+	for (const item of value) {
+		const rec = record(item);
+		const hostname = rec && boundedText(rec, 'hostname', 253);
+		const path_prefix = rec && boundedText(rec, 'path_prefix', 1024);
+		const project_id = rec && boundedText(rec, 'project_id', 36);
+		const project = rec && boundedText(rec, 'project', 200);
+		const entry = rec && boundedText(rec, 'entry', 200);
+		if (!hostname || !isDomainName(hostname) || !path_prefix || !isPathPrefix(path_prefix) || !project_id || !UUID.test(project_id) || !project || !entry) return undefined;
+		out.push({ hostname, path_prefix, project_id, project: visibleName(project), entry: visibleName(entry) });
+	}
+	return out;
+}
+
 function stepOf(value: unknown): SetupStep | null {
 	const rec = record(value);
 	if (!rec) return null;
@@ -187,6 +237,10 @@ function stepOf(value: unknown): SetupStep | null {
 	const name = optionalText(now, 'name', 253);
 	const wide = stringList(now.wide, 8);
 	const adds = policyOf(now.adds);
+	const onEdge = step === 'host_edge';
+	const edge_state = onEdge ? edgeStateOf(detail.edge) : null;
+	const routes = routesOf(now.routes);
+	if (edge_state === undefined || routes === undefined) return null;
 	const rowsRaw = now.rows == null ? [] : now.rows;
 	if (!Array.isArray(rowsRaw) || rowsRaw.length > 64) return null;
 	const rows: SetupStep['rows'] = [];
@@ -225,7 +279,12 @@ function stepOf(value: unknown): SetupStep | null {
 		rows,
 		managed: now.managed === true,
 		adds,
-		wide
+		wide,
+		edge_state,
+		available: now.available === true,
+		occupied: typeof now.occupant === 'string' && now.occupant !== '',
+		edge_starts: now.edge_starts === true,
+		routes
 	};
 }
 
@@ -302,9 +361,9 @@ export function parseSetupRequest(payload: unknown): SetupRequest | null {
 	if (!state || !(STATES as readonly string[]).includes(state)) return null;
 	if (!org_id || !UUID.test(org_id) || org_name == null || !projects) return null;
 	if (reason == null || !expires_at || host === undefined || !hosts || (host && hosts.length > 0) || !Array.isArray(rec.steps)) return null;
-	// Create and name each project, and per host an access step for each and one policy step.
+	// Create and name each project, and per host an access step for each, one policy step and one edge step.
 	const places = Math.max(1, hosts.length);
-	if (rec.steps.length > 2 * projects.length + places * (projects.length + 1)) return null;
+	if (rec.steps.length > 2 * projects.length + places * (projects.length + 2)) return null;
 	const steps: SetupStep[] = [];
 	for (const raw of rec.steps) {
 		const step = stepOf(raw);
@@ -312,7 +371,7 @@ export function parseSetupRequest(payload: unknown): SetupRequest | null {
 		if (!step || steps.some((other) => other.id === step.id)) return null;
 		if (step.project != null && !projects.some((project) => project.key === step.project)) return null;
 		// With several hosts a host step names one of them. No other step names a host.
-		const onHost = hosts.length > 0 && (step.step === 'host_access' || step.step === 'host_policy');
+		const onHost = hosts.length > 0 && step.step !== 'create_project' && step.step !== 'domain';
 		if (onHost ? !hosts.some((item) => item.id === step.host) : step.host != null) return null;
 		steps.push(step);
 	}
@@ -353,13 +412,50 @@ export function waitsForHost(step: SetupStep, request: Pick<SetupRequest, 'hosts
 	return step.step === 'host_policy' && isOpenStep(step) && !step.can_run && !needsRoot(step) && (status === 'offline' || status === 'asleep');
 }
 
+/** The policy step of the same host. */
+function policyBeside(step: SetupStep, request: Pick<SetupRequest, 'steps'>): SetupStep | undefined {
+	return request.steps.find((other) => other.step === 'host_policy' && other.host === step.host);
+}
+
+/**
+ * An edge step on a host whose root still has to allow the edge. It is sent with the lines for the root and stays on the
+ * link for another try, so one link is enough. Not with a taken port: that has to be solved first.
+ */
+export function edgeWaitsForRoot(step: SetupStep, request: Pick<SetupRequest, 'steps'>): boolean {
+	if (step.step !== 'host_edge' || !isOpenStep(step) || step.available || step.occupied) return false;
+	const policy = policyBeside(step, request);
+	return policy != null && (needsRoot(policy) || policy.state === 'needs_root');
+}
+
+/**
+ * What an edge step still waits for on a host that does not allow the edge yet: `policy`, the change beside it that is not
+ * going to run; `root`, the lines only the host's root can add; `host`, a host that is offline. Null: nothing.
+ */
+export function edgeWaits(step: SetupStep, request: Pick<SetupRequest, 'projects' | 'hosts' | 'steps'>, ticked: Record<string, boolean>): 'policy' | 'root' | 'host' | null {
+	if (step.step !== 'host_edge' || !isOpenStep(step) || step.available) return null;
+	const policy = policyBeside(step, request);
+	if (!policy) return null;
+	if (policy.state === 'needs_root') return 'root';
+	if (!isOpenStep(policy)) return null;
+	if (needsRoot(policy)) return request.hosts.length === 0 || ticked[policy.id] === true ? 'root' : 'policy';
+	if (!canTick(policy, request) || ticked[policy.id] !== true || waitsForProject(policy, request, ticked)) return 'policy';
+	return waitsForHost(policy, request) ? 'host' : null;
+}
+
+/** The ticked edge steps that wait for the host's root: sent with Approve, which cannot run them yet. */
+export function waitingEdges(request: Pick<SetupRequest, 'projects' | 'hosts' | 'steps'>, ticked: Record<string, boolean>): SetupStep[] {
+	return request.steps.filter(
+		(step) => edgeWaitsForRoot(step, request) && edgeWaits(step, request, ticked) === 'root' && ticked[step.id] === true && !waitsForProject(step, request, ticked)
+	);
+}
+
 /**
  * Whether a step's box can be ticked. What an Approve for several hosts left can always be tried again, except on a host
  * that is gone: a step left out of the next Approve is over, so an offline host must not drop out by itself.
  */
 export function canTick(step: SetupStep, request: Pick<SetupRequest, 'hosts' | 'steps'>): boolean {
 	if (!isOpenStep(step)) return false;
-	return step.can_run || waitsForHost(step, request) || (isRetry(request) && request.hosts.find((host) => host.id === step.host)?.status !== 'removed');
+	return step.can_run || waitsForHost(step, request) || edgeWaitsForRoot(step, request) || (isRetry(request) && request.hosts.find((host) => host.id === step.host)?.status !== 'removed');
 }
 
 /** The lines for a host's root that Approve lets the agent see: always for one host, by their box for several. */
@@ -406,10 +502,16 @@ export function stepGroups(steps: SetupStep[]): SetupGroup[] {
 	return SETUP_STEPS.map((name) => ({ step: name, steps: steps.filter((step) => step.step === name) })).filter((group) => group.steps.length > 0);
 }
 
-/** The steps Approve runs: open, ticked, able to run, and not waiting for a project. */
+/** Whether a step's edge cannot start with this Approve, because the policy change it needs is not there. */
+function heldEdge(step: SetupStep, request: Pick<SetupRequest, 'projects' | 'hosts' | 'steps'>, ticked: Record<string, boolean>): boolean {
+	const waits = edgeWaits(step, request, ticked);
+	return waits === 'policy' || waits === 'root';
+}
+
+/** The steps Approve runs: open, ticked, able to run, and not waiting for a project or for the host's policy. */
 export function actingSteps(request: Pick<SetupRequest, 'projects' | 'hosts' | 'steps'>, ticked: Record<string, boolean>): SetupStep[] {
 	return request.steps.filter(
-		(step) => canTick(step, request) && ticked[step.id] === true && !needsRoot(step) && !waitsForProject(step, request, ticked)
+		(step) => canTick(step, request) && ticked[step.id] === true && !needsRoot(step) && !waitsForProject(step, request, ticked) && !heldEdge(step, request, ticked)
 	);
 }
 
@@ -421,10 +523,11 @@ export function settledSteps(request: Pick<SetupRequest, 'state' | 'steps'>): Se
 
 type Named = Pick<SetupRequest, 'projects' | 'org_name' | 'host' | 'hosts'>;
 
-/** The projects some steps are for, each once. A policy step for several projects stands for the ones it lists. */
+/** The projects some steps are for, each once. A policy step for several projects stands for the ones it lists; the edge is every project's. */
 export function projectsOfSteps(steps: SetupStep[], request: Named): SetupProject[] {
 	return request.projects.filter((project) =>
 		steps.some((step) => {
+			if (step.step === 'host_edge') return false;
 			const own = stepProject(step, request);
 			return own ? own === project : step.projects.includes(project.slug);
 		})
@@ -440,6 +543,7 @@ function hostsSentence(steps: SetupStep[], request: Named): string | null {
 	const [first] = steps;
 	if (n < 2 || steps.some((step) => step.step !== first.step || step.level !== first.level)) return null;
 	if (first.step === 'host_policy') return t('setup_hosts_policy', { n });
+	if (first.step === 'host_edge') return t('setup_hosts_edge', { n });
 	const projects = projectsOfSteps(steps, request);
 	if (steps.length !== n * projects.length) return null;
 	const metrics = first.level === 'metrics';
@@ -472,18 +576,24 @@ export function setupTitle(steps: SetupStep[], request: Named & Pick<SetupReques
 		if (hosts.length > 1) return t('setup_changes_hosts', { n, project, hosts: hosts.length });
 		return host ? t('setup_changes_host', { n, project, host }) : t('setup_changes', { n, project });
 	}
+	// Only the edge and its policy line: no project of the request is named by them.
+	if (projects.length === 0) return hosts.length > 1 ? t('setup_changes_only_hosts', { n, hosts: hosts.length }) : t('setup_changes_only_host', { n, host: host ?? t('net_the_host') });
 	if (hosts.length > 1) return t('setup_changes_several_hosts', { n, projects: projects.length, hosts: hosts.length });
 	return host ? t('setup_changes_several_host', { n, projects: projects.length, host }) : t('setup_changes_several', { n, projects: projects.length });
 }
 
-/** The Approve button, for the same steps as the title. With only lines for the host's root, it lets the agent see them. */
-export function approveLabel(steps: SetupStep[], request?: SetupRequest): string {
-	if (steps.length === 0) return t('setup_do_root');
+/**
+ * The Approve button, for the same steps as the title. With only lines for the host's root, it lets the agent see them.
+ * `edgeOnly`: those lines were handed over before, and what is left is to try the edge again.
+ */
+export function approveLabel(steps: SetupStep[], request?: SetupRequest, edgeOnly = false): string {
+	if (steps.length === 0) return t(edgeOnly ? 'setup_do_edge' : 'setup_do_root');
 	if (request && isRetry(request)) return t('setup_do_retry', { n: steps.length });
 	if (steps.length > 1) {
 		if (!request || !hostsSentence(steps, request)) return t('setup_do_several', { n: steps.length });
 		const n = hostsOfSteps(steps, request).length;
 		if (steps[0].step === 'host_policy') return t('setup_do_policy_hosts', { n });
+		if (steps[0].step === 'host_edge') return t('setup_do_edge_hosts', { n });
 		return t(steps[0].level === 'metrics' ? 'setup_do_metrics_hosts' : 'setup_do_deploy_hosts', { n });
 	}
 	switch (steps[0].step) {
@@ -495,6 +605,8 @@ export function approveLabel(steps: SetupStep[], request?: SetupRequest): string
 			return t('setup_do_assign');
 		case 'host_policy':
 			return t('setup_do_policy');
+		case 'host_edge':
+			return t('setup_do_edge');
 	}
 }
 
@@ -511,6 +623,8 @@ export function stepSentence(step: SetupStep, request: Named): string {
 			return t('setup_assign', { name: step.name ?? step.pattern ?? '', project });
 		case 'host_policy':
 			return t('setup_policy', { host });
+		case 'host_edge':
+			return t('setup_edge', { host });
 	}
 }
 
@@ -531,6 +645,8 @@ export function groupSentence(group: SetupGroup, request: Named): string {
 			return first.domain ? t('setup_group_domain', { domain: first.domain, n }) : t('setup_group_domain_unknown', { n });
 		case 'host_policy':
 			return t('setup_policy', { host });
+		case 'host_edge':
+			return t('setup_edge', { host });
 	}
 }
 
@@ -553,6 +669,8 @@ export function stepFacts(step: SetupStep, request: Pick<SetupRequest, 'projects
 			return domainFacts(step);
 		case 'host_policy':
 			return policyFacts(step, step.projects);
+		case 'host_edge':
+			return [];
 	}
 }
 
@@ -601,6 +719,7 @@ export function domainFacts(step: SetupStep): string[] {
 export function policyFacts(step: SetupStep, projects: string[]): string[] {
 	const facts = projects.map((project) => t('setup_policy_project', { project }));
 	if (step.edge) facts.push('edge = true');
+	if (step.edge_starts && isOpenStep(step)) facts.push(t('setup_edge_starts'));
 	return facts;
 }
 

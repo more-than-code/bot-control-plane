@@ -16,7 +16,8 @@ import (
 // access, a domain assignment, host policy), and the person who asked
 // approves them on one console page. Every step only adds. Since api-v1
 // v1.100 one request can cover several projects, and since v1.105 several
-// hosts (docs/spec-setup-several-hosts.md).
+// hosts (docs/spec-setup-several-hosts.md). Since v1.111 a step can turn a
+// host's edge on (docs/spec-setup-edge-on.md).
 
 // SetupRequestTTL is how long a setup request can be approved (D2). The
 // other request types keep RequestTTL.
@@ -44,10 +45,11 @@ const (
 	StepHostAccess    = "host_access"
 	StepDomain        = "domain"
 	StepHostPolicy    = "host_policy"
+	StepHostEdge      = "host_edge"
 )
 
 // SetupStepOrder is the fixed run order of the steps.
-var SetupStepOrder = []string{StepCreateProject, StepHostAccess, StepDomain, StepHostPolicy}
+var SetupStepOrder = []string{StepCreateProject, StepHostAccess, StepDomain, StepHostPolicy, StepHostEdge}
 
 // Setup step states.
 const (
@@ -69,10 +71,10 @@ type SetupStep struct {
 	Step  string `json:"step"`
 	State string `json:"state"`
 	// ProjectNo is the project the step is for, counted from 1, in a request
-	// for several projects. It is 0 on a step for all of them (host_policy)
+	// for several projects. It is 0 on a step for all of them (host_policy, host_edge)
 	// and on every step of a request for one project.
 	ProjectNo int `json:"project_no,omitempty"`
-	// HostID is the host of a host_access or host_policy step in a request
+	// HostID is the host of a host_access, host_policy or host_edge step in a request
 	// for several hosts, and nil on every other step (see StepHost).
 	HostID *uuid.UUID `json:"host_id,omitempty"`
 	// Level is the host_access level.
@@ -156,7 +158,7 @@ func (r *SetupRequest) StepID(st SetupStep) string {
 
 // StepHost is the host st changes, or nil for a step that changes none.
 func (r *SetupRequest) StepHost(st SetupStep) *uuid.UUID {
-	if st.Step != StepHostAccess && st.Step != StepHostPolicy {
+	if st.Step != StepHostAccess && st.Step != StepHostPolicy && st.Step != StepHostEdge {
 		return nil
 	}
 	return cmp.Or(st.HostID, r.HostID)
