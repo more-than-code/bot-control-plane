@@ -112,6 +112,24 @@ func (s *Server) passkeyChecked(w http.ResponseWriter, r *http.Request, p princi
 	return true
 }
 
+// deleteChecked is passkeyChecked for deleting a project or an organization:
+// someone with no passkey at all deletes without one (api-v1 v1.122), unless
+// it is, or holds, a protected project. Row then says so in its detail.
+func (s *Server) deleteChecked(w http.ResponseWriter, r *http.Request, p principal, row *store.AuditRow, protected bool, msg string) bool {
+	if !protected {
+		keys, err := s.userPasskeys(r.Context(), p.User.ID)
+		if err != nil {
+			s.fail(w, err)
+			return false
+		}
+		if len(keys) == 0 {
+			row.Detail = map[string]any{"passkey": "none"}
+			return true
+		}
+	}
+	return s.passkeyChecked(w, r, p, *row, msg)
+}
+
 // handleRecoveryKey is POST /v1/orgs/{id}/backup-storage/recovery-key: a new
 // key pair, returned once and stored nowhere.
 func (s *Server) handleRecoveryKey(w http.ResponseWriter, r *http.Request) {

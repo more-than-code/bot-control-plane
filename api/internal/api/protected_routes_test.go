@@ -36,7 +36,7 @@ const (
 	whyExtra     = "an extra backup or a test of one: it adds and never changes (spec, What is guarded)"
 	whyProposal  = "a proposal: it changes nothing until the person approves it, and that asks (D8)"
 	whyDecline   = "declines a proposal: nothing changes"
-	whyOwnCheck  = "asks for the passkey check on every project already"
+	whyOwnCheck  = "asks for the passkey check itself, and on a protected project of everyone (deleteChecked)"
 	whyGone      = "a removed route: it answers 410"
 	whyCloses    = "it only takes rights away, and the lock stays"
 	whyNew       = "it makes something new and empty, which is not protected"

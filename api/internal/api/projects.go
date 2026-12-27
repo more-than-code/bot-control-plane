@@ -248,9 +248,9 @@ func (s *Server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// api-v1 v1.96: this ends the project's database backups, so it asks for
-	// the same check as removing one database.
+	// the same check as removing one database, except of someone without a passkey.
 	row := store.AuditRow{OrgID: idPtr(project.OrgID), ProjectID: idPtr(id), Action: audit.ActionProjectDelete}
-	if !s.passkeyChecked(w, r, p, row, msgProjectDeleteStepUp) {
+	if !s.deleteChecked(w, r, p, &row, project.Protected, msgProjectDeleteStepUp) {
 		return
 	}
 	// api-v1 v1.24 item 7: hosts stay in the org; nothing is revoked or stopped.

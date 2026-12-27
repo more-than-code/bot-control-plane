@@ -121,6 +121,8 @@ test('deleting a project or an organization runs the passkey check before its po
 	assert.match(action, /guard=\{passkeyNeeds == null \? null : passkeyGuard\}/);
 	// A dialog closed while the browser prompt was open posts nothing.
 	assert.match(action, /return \(await current\.pass\(\)\) && open && step === current;/);
+	// Skipped only once the account's passkeys were read and there are none, never while loading or after a failed read.
+	assert.match(action, /passkeySkipped = \$derived\(passkeyIfSet && step\?\.passkeys === 0\);/);
 	for (const [file, id, needs] of [
 		['projects/[id]/SettingsSection.svelte', 'delete-project', 'psettings_delete_passkey'],
 		['orgs/[id]/OrgSettingsSection.svelte', 'delete-org', 'oset_delete_passkey'],
@@ -131,6 +133,8 @@ test('deleting a project or an organization runs the passkey check before its po
 		const block = [...source.matchAll(/<ConfirmAction\b[^]*?\n\t+\/>/g)].map((match) => match[0]).find((text) => text.includes(`id="${id}"`)) ?? '';
 		assert.ok(block.includes(`passkeyNeeds={t('${needs}')}`), id);
 		assert.match(block, /\scloseOnFailure\s/, id);
+		// Deleting asks only someone who has a passkey (api-v1 v1.122); a handover asks everyone.
+		assert.equal(/\spasskeyIfSet\s/.test(block), id.startsWith('delete-'), id);
 	}
 });
 

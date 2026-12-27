@@ -38,6 +38,7 @@
 		onSubmitting,
 		pendingLabel = null,
 		passkeyNeeds = null,
+		passkeyIfSet = false,
 		details: more
 	}: {
 		id: string;
@@ -79,6 +80,8 @@
 		pendingLabel?: string | null;
 		/** Set when the API asks for a passkey check first. Said to someone without a passkey. */
 		passkeyNeeds?: string | null;
+		/** With `passkeyNeeds`: someone who has no passkey is not asked for one (deleting, api-v1 v1.122). */
+		passkeyIfSet?: boolean;
 		/** More under the message, such as the list of what will be deleted. */
 		details?: Snippet;
 	} = $props();
@@ -110,12 +113,14 @@
 		step = next;
 		void next.start();
 	});
-	const passkeyBlocks = $derived(passkeyNeeds != null && (step == null || step.waiting || !step.ready));
+	const passkeySkipped = $derived(passkeyIfSet && step?.passkeys === 0);
+	const passkeyBlocks = $derived(passkeyNeeds != null && !passkeySkipped && (step == null || step.waiting || !step.ready));
 
 	/** From the tap. A dialog closed while the browser prompt was open posts nothing. */
 	async function passkeyGuard(): Promise<boolean> {
 		const current = step;
 		if (current == null || passkeyBlocks) return false;
+		if (passkeySkipped) return true;
 		return (await current.pass()) && open && step === current;
 	}
 	// Set when a failure closes the dialog: its close focus goes to the notice instead of the trigger.
@@ -190,7 +195,7 @@
 	{#snippet details()}
 		{@render more?.()}
 		<ConfirmForm {id} {action} {hidden} {typeToConfirm} bind:typed bind:form bind:submitting guard={passkeyNeeds == null ? null : passkeyGuard} onSettled={settle} {onSubmitting} />
-		{#if passkeyNeeds != null && step}
+		{#if passkeyNeeds != null && step && !passkeySkipped}
 			<PasskeyNote {step} busy={submitting} asks={t('bstore_asks_passkey')} needs={passkeyNeeds} />
 		{/if}
 	{/snippet}
