@@ -1,9 +1,10 @@
 {
-  "checks": ["go", "db", "console"],
+  "checks": ["go", "db", "console", "charts"],
   "commands": {
     "go": "env -u DEPLOYBOT_TEST_DATABASE_URL -u DEPLOYBOT_TEST_API_DATABASE_URL bash scripts/gates.sh go",
     "db": "bash scripts/gates.sh db",
-    "console": "bash scripts/gates.sh console"
+    "console": "bash scripts/gates.sh console",
+    "charts": "bash scripts/gates.sh charts"
   },
   "groups": [
     {
@@ -28,19 +29,31 @@
         "**/.env.example"
       ],
       "except": ["CHANGELOG.md", "api/docs/examples/**", "console/docs/examples/**"],
-      "skip": ["go", "db", "console"]
+      "skip": ["go", "db", "console", "charts"]
     },
     {
       "name": "api",
       "paths": ["*.go", "backup/**", "api/*.go", "api/internal/**", "api/migrations/**", "api/docs/examples/**"],
-      "except": ["api/internal/api/problems.go", "api/internal/store/setup_requests.go", "**/.gitignore"],
-      "skip": ["console"]
+      "except": [
+        "api/internal/api/problems.go",
+        "api/internal/store/setup_requests.go",
+        "**/.gitignore",
+        "api/internal/chartpath/**",
+        "api/internal/ingest/**",
+        "api/internal/agentws/session.go",
+        "api/internal/agentws/frames.go",
+        "api/internal/api/metrics.go",
+        "api/internal/db/chart.go",
+        "api/internal/db/metrics.go",
+        "api/migrations/0002_metrics.sql"
+      ],
+      "skip": ["console", "charts"]
     },
     {
       "name": "mcp-cli",
       "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/setup/**", "demo/webui/**"],
       "except": ["**/.gitignore"],
-      "skip": ["db", "console"]
+      "skip": ["db", "console", "charts"]
     },
     {
       "name": "console",
@@ -60,7 +73,16 @@
         "demo/web/tsconfig.json",
         "demo/web/vite.config.ts"
       ],
-      "skip": ["go", "db"]
+      "except": [
+        "console/src/lib/components/LineChart.svelte",
+        "console/src/lib/host-page.ts",
+        "console/src/lib/host-view.ts",
+        "console/src/lib/metric-payload.ts",
+        "console/src/lib/ranges.ts",
+        "console/src/routes/hosts/*/OverviewTab.svelte",
+        "console/tests/chart-path.e2e.ts"
+      ],
+      "skip": ["go", "db", "charts"]
     },
     {
       "name": "all",
@@ -83,6 +105,39 @@
         "**/.gitignore",
         ".dockerignore"
       ],
+      "except": ["scripts/gates.sh", ".github/workflows/checks.yml"],
+      "skip": ["charts"]
+    },
+    {
+      "name": "charts-api",
+      "paths": [
+        "api/internal/chartpath/**",
+        "api/internal/ingest/**",
+        "api/internal/agentws/session.go",
+        "api/internal/agentws/frames.go",
+        "api/internal/api/metrics.go",
+        "api/internal/db/chart.go",
+        "api/internal/db/metrics.go",
+        "api/migrations/0002_metrics.sql"
+      ],
+      "skip": ["console"]
+    },
+    {
+      "name": "charts-console",
+      "paths": [
+        "console/src/lib/components/LineChart.svelte",
+        "console/src/lib/host-page.ts",
+        "console/src/lib/host-view.ts",
+        "console/src/lib/metric-payload.ts",
+        "console/src/lib/ranges.ts",
+        "console/src/routes/hosts/*/OverviewTab.svelte",
+        "console/tests/chart-path.e2e.ts"
+      ],
+      "skip": ["go", "db"]
+    },
+    {
+      "name": "charts-gates",
+      "paths": ["scripts/gates.sh", ".github/workflows/checks.yml"],
       "skip": []
     }
   ]
