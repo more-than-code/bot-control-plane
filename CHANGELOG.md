@@ -5,6 +5,8 @@
 - On a host's page, Agent upgrades is now one line that you open to see the list. It opens by itself when the last upgrade went wrong.
 - The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
 - Your reports in Help and feedback show their line breaks, not two odd characters. The reports you sent arrived as you wrote them.
+- Add up to 4 pictures to a report in Help and feedback, or to one you sent. We remove place, time and device from them, but not what they show, so check for passwords first. Deploybot keeps no copy.
+- My reports in Help and feedback is a short list now: one line for each report. Press one to read it, add to it or delete it.
 - For whoever runs the server: the assistant is off until you set a Claude API key (`api/README.md`, "The support agent"). Migration 0072: migrate, then the API. Rolling back: the API first, then the 0072 down file, which deletes the chats.
 
 ## v0.2.65 — 2026-12-27
