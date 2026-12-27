@@ -1,6 +1,6 @@
-# Saving the server's own keys in the console (api-v1 v1.118)
+# Saving the server's own keys in the console (api-v1 v1.118, v1.120)
 
-Rev 2, 2026-12-27 (rev 2 answers the security review on PR #325: a passkey check that names its purpose, the host winning by group, the pair proven in the form, a wider rule for later settings). **Approved by Joe on 2026-12-27** (decision cards in the project thread: "Server settings page", then "Approve as written", after the security review approved rev 2). Defect Drainer `DEF-20261227-save-the-server-s-own-keys-in-the-consol-55me` (requirement, P3). Tier 3: new routes, a migration (0074) and a change to a console page. bot-control-plane only; no agent-protocol change and no bot-agent PR.
+Rev 3, 2026-12-27 (rev 3 adds the support agent's key, section "Rev 3" at the end, approved by Joe on 2026-12-27 on the card "Yes, save it in the console"; `DEF-20261227-save-the-support-agent-s-claude-key-in-s-sppq`; rev 2 answers the security review on PR #325: a passkey check that names its purpose, the host winning by group, the pair proven in the form, a wider rule for later settings). **Approved by Joe on 2026-12-27** (decision cards in the project thread: "Server settings page", then "Approve as written", after the security review approved rev 2). Defect Drainer `DEF-20261227-save-the-server-s-own-keys-in-the-consol-55me` (requirement, P3). Tier 3: new routes, a migration (0074) and a change to a console page. bot-control-plane only; no agent-protocol change and no bot-agent PR.
 
 Direction from Joe, 2026-12-27 (project chat, by voice, about the sign-up robot check's secret): "can we just save this … where the MCP generated deep link saved into the settings of the Deploybot project?" and "Since we already protected the Deploybot project, so we can save the secrets in settings like other projects did."
 
@@ -26,7 +26,7 @@ Recommended: A. The rest of this spec describes A. If Joe chooses B, this spec i
 
 ## What stays on the host, always
 
-A setting may be saved in the console only when a wrong or stolen value cannot (1) stop the server from starting, (2) let someone sign in as another person or read their mail, (3) open the stored secrets, (4) decide where the server sends data or which host it calls (an address, a proxy, `BOT_FEEDBACK_URL`), or (5) weaken a guard (a limit, a cap, an off switch). The robot check is the one accepted case of (5): clearing it turns a guard off, which takes the passkey and leaves an audit row and a bell notice, and the hard limits behind it stay. So these stay in the host's file and the console never writes them:
+A setting may be saved in the console only when a wrong or stolen value cannot (1) stop the server from starting, (2) let someone sign in as another person or read their mail, (3) open the stored secrets, (4) decide where the server sends data or which host it calls (an address, a proxy, `BOT_FEEDBACK_URL`; one exception: a key may choose the account at a provider whose address is fixed in the code. No setting saved in the console may hold an address, a host name, a proxy or a region), or (5) weaken a guard (a limit, a cap, an off switch). The robot check is the one accepted case of (5): clearing it turns a guard off, which takes the passkey and leaves an audit row and a bell notice, and the hard limits behind it stay. So these stay in the host's file and the console never writes them:
 
 | Setting | Why it stays |
 |---|---|
@@ -44,6 +44,7 @@ A setting may be saved in the console only when a wrong or stolen value cannot (
 
 - The robot check: `BOT_API_TURNSTILE_SITE_KEY` and `BOT_API_TURNSTILE_SECRET_KEY`, saved together.
 - `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET`.
+- Since rev 3, the support agent's key `BOT_ASSISTANT_API_KEY`.
 
 **On the Server settings page** (`/server-settings`, owner only, api-v1 v1.102), each of these rows gains an action:
 
@@ -69,7 +70,7 @@ After a save the row says "Saved. In use after the server restarts." until the r
 | D4 | The passkey | A fresh single-use check for each save or clear, with no grace time: the 5-minute check of v1.81 neither counts nor is set. Each check names its purpose (`read`, `save` or `clear`, and for the last two the group), and the server refuses a check made for one purpose when it is offered for another, as protected projects do (their D13). So the check given to open the page can never carry a save. Saving needs a passkey; an owner without one is sent to add one first, as on the page today. |
 | D5 | When a saved value takes effect | At the server's next start, like every other setting. On us1 an agent restarts the API after an unlock of the protected project. The other choice, applying it at once, saves that step but means rebuilding live parts of the running server; not worth it for something done a few times a year. |
 | D6 | Agents | No MCP tool. Every route is refused to agent (MCP) sessions, the owner's included. The link is a fixed address, named in `api/README.md`. |
-| D7 | Telling the owner | An audit row and a bell notice for each save and clear, with the setting's name and never its value. No email in the first version. |
+| D7 | Telling the owner | An audit row and a bell notice for each save and clear, with the setting's name and never its value. No email in the first version; since rev 3, an email for the support agent's key. |
 | D8 | Protected projects | The routes change no project, so they carry a named exemption from the protected-project guard. The owner check plus a fresh passkey is the stronger test. |
 
 ## This reopens a decision
@@ -120,3 +121,66 @@ A person holding the owner's session and passkey could clear or change the robot
 ## Build
 
 After approval, by a build thread on the default model: PR 1 the store, migration, routes and start-up read; PR 2 the page. Docs in the same PRs: `api/README.md`, `docs/containers.md` ("Secrets"), `docs/contract-status.md`, `CHANGELOG.md`, the note on `spec-server-settings-page.md` D4, and one sentence on the site's Security page at the release. Then Joe saves the robot check keys by the link, and the robot check thread asks for the unlock, restarts the API and tries it with the real Cloudflare.
+
+## Rev 3: the support agent's key (api-v1 v1.120)
+
+### What changes
+
+One more group joins the list in D2: `support-agent`, with the one setting `BOT_ASSISTANT_API_KEY` (support agent, api-v1 v1.116, PR #327). Its link is `/server-settings?set=support-agent`. The model and the day budget (`BOT_ASSISTANT_MODEL`, `BOT_ASSISTANT_DAY_BUDGET_USD`) stay on the host: the budget is a limit, and rule 5 keeps limits there.
+
+Everything else is as approved: the owner only, a fresh single-use passkey check made for this group, the host wins by group (the `_FILE` form counts), sealed in the database, used from the next start, never shown again, an audit row and a bell notice, no agent (MCP) access, no new route and no migration.
+
+### Why it needs its own decision
+
+The rule for the list says a wrong or stolen value must not decide where the server sends data (rule 4). This key does, in part: the server always calls Anthropic, but the key decides which Claude account the chats are sent under. Whoever controls that account may be able to see them, and pays for them. The first two groups expose nobody's data. This one can, so it is a step up.
+
+| Who | What they could do with this key |
+|---|---|
+| The owner, with the passkey | Choose the account. This is the purpose. |
+| The owner's stolen session, or an agent, without the passkey | Nothing |
+| Someone with the owner's session and passkey | Send later chats under their own Claude account until it is noticed. Chats are redacted before they are sent (no secrets, env values, files or logs), but they hold what people type and the names and states of their hosts, projects and deploys. |
+| Someone who can write the database but lacks the secrets key | Take the key away (the agent goes off), or put back an older sealed key of the owner's own. They cannot plant one: values are sealed. |
+| Root on the host | Everything, as today |
+
+Someone with the owner's session and passkey can already unlock the protected project and deploy the server, so this opens no new door. It opens a quieter one, which is why it must be noticed (3 below).
+
+Proposed: accept it as a narrow, named exception. Rule 4 gets this sentence: "One exception: a key may choose the account at a provider whose address is fixed in the code. No setting saved in the console may hold an address, a host name, a proxy or a region." With these limits:
+
+1. **The address stays fixed.** The console can never change which host the server calls, nor a proxy. Those stay on the host. A test checks that the client for the model is built with this key only and takes no address from the environment.
+2. **The key is proven at Save.** The API asks Anthropic, with the typed key, whether it can use the configured model. That call is free and sends no chat. A refused key is `validation`; no answer is `unavailable`; nothing is saved in either case. It comes last, after the passkey and the other checks. The call goes to the fixed address only, with a short time limit, and a failure logs the provider's status and never its message. The call is Product Kit's `anthropic.CheckKey` (server/llm v0.6.0), which reads the model's entry, asks once and waits at most five seconds. A key that passes can still fail later, for example when its workspace is over its limit, so the form says the key was accepted, not that the agent will work.
+3. **A replaced key is noticed.** Besides the bell, the owner gets an email for a save or clear of this group, with the setting's name and never its value. For the first list D7 left email out; here it matters, because nothing else would look different. The bell notice stays 30 days for this group, not 7. Both say what to do if it was not you: clear the key, remove passkeys you do not know, and sign out everywhere. On a server that sends no email the save still works, and the form says that no email will be sent.
+4. **Old keys are revoked at Anthropic.** The form says so after a replace. So an older sealed key put back in the database does nothing.
+
+### Saving this key turns the agent on, for the owner only
+
+The support agent is off only because it has no key. Its trial setting (`BOT_ASSISTANT_TRIAL`, on by default: only the owner sees the agent, `off` opens it to everyone with a confirmed address; DEF-20261227-a-model-key-alone-opens-the-support-agen-4038; added by the support agent's own work after PR #327) means that the first save, plus a restart, turns the agent on for the owner alone. The form says so before Save, and the prompt before Clear says that the agent goes off for everyone who has it at the next restart.
+
+Opening the agent to everyone is a change of the trial setting, which this page cannot make: turning the trial off is a guard (rule 5), so it stays on the host, and Joe needs one step on us1 to open the agent to everyone. The steps of `docs/spec-support-agent.md` for going live (the Privacy Policy lines, a Claude workspace of its own with a monthly limit, the cost measured) come before that, and Joe's yes to it stays its own decision.
+
+**Order of work:** this group is added only once both PR #327 and the trial setting are in `dev`, so there is no version in which saving the key opens the agent to everyone.
+
+### At the start
+
+As for the other groups: a saved key that does not open, or with which the agent cannot start (no console on this server, a model without a known price), is skipped with one log line, the agent stays off, and the page says why. It never stops the server.
+
+### Not in this list
+
+The public demo's own key stays on the demo's host (support agent spec, D15).
+
+### The other choice
+
+Keep this key on the host. It is the strictest reading of the rule, and Joe pastes it once on us1, and again for every change of the key.
+
+### Added acceptance
+
+- A key Anthropic refuses is not saved, and a save refused earlier asks Anthropic nothing.
+- The email goes to the owner for a save and a clear, in their language, without the value.
+- With the key saved and the agent's other settings wrong, the server starts and the agent is off.
+- A marker key appears in no answer, log line, audit row, notice or email, also when Anthropic refuses it or cannot be reached.
+- `TestSavedGroupsAreTheApprovedOnes` gains this group in the same pull request as this text.
+- With the key saved and the trial setting not named anywhere, the agent answers the owner and nobody else.
+
+### Contract (api-v1 v1.120)
+
+- The group `support-agent` in `challenge`, `save` and `clear`. Its save carries no `proof`. `validation`: the provider refused the key, or the key cannot use the configured model. `unavailable`: no answer from the provider, or the server does not serve the console.
+- For this group `challenge` also answers `mail` (the server sends email) and `trial` (only the owner has the agent), so the form says only what is true on this server.

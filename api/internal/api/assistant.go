@@ -154,10 +154,22 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	}}}
 	if a.model == nil {
 		// Nothing comes from the environment: only this key and this address.
-		client := sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(o.APIKey))
-		a.model = claudeModel(client, o.Model)
+		a.model = claudeModel(claudeClient(o.APIKey), o.Model)
 	}
 	return a, nil
+}
+
+// claudeClient calls Anthropic's own address with this key, whatever the
+// environment says.
+func claudeClient(key string) sdk.Client {
+	return sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(key))
+}
+
+// SupportKeyCheck asks Anthropic whether a key can use model, with no message.
+func SupportKeyCheck(model string) func(context.Context, string) error {
+	return func(ctx context.Context, key string) error {
+		return anthropic.CheckKey(ctx, claudeClient(key), model)
+	}
 }
 
 func claudeModel(client sdk.Client, id string) func(context.Context, guardrail.Prepared) (agent.Model, error) {

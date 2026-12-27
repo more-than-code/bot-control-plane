@@ -16,7 +16,11 @@ import (
 const (
 	SavedRobotCheck          = "robot-check"
 	SavedAgentReleaseWebhook = "agent-release-webhook"
+	SavedSupportAgent        = "support-agent"
 )
+
+// AssistantAPIKeyName is the support agent's model key.
+const AssistantAPIKeyName = "BOT_ASSISTANT_API_KEY"
 
 // maxSavedValue is the longest saved value, in bytes.
 const maxSavedValue = 512
@@ -31,6 +35,7 @@ type SavedGroup struct {
 var SavedGroups = []SavedGroup{
 	{SavedRobotCheck, []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY"}},
 	{SavedAgentReleaseWebhook, []string{agentReleaseWebhookName}},
+	{SavedSupportAgent, []string{AssistantAPIKeyName}},
 }
 
 // FindSavedGroup is the group with id.
@@ -100,6 +105,8 @@ func (c Config) WithSaved(values map[string]string) Config {
 			c.TurnstileSecretKey = v
 		case agentReleaseWebhookName:
 			c.AgentReleaseWebhookSecret = v
+		case AssistantAPIKeyName:
+			c.AssistantAPIKey = v
 		}
 	}
 	return c
