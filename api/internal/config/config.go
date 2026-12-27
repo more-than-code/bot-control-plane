@@ -125,11 +125,13 @@ type Config struct {
 	// The support agent (api-v1 v1.116): BOT_ASSISTANT_API_KEY or its _FILE
 	// form turns it on. AssistantModel is BOT_ASSISTANT_MODEL and
 	// AssistantDayBudget is BOT_ASSISTANT_DAY_BUDGET_USD, the most it may cost
-	// this server in 24 hours, in whole US dollars.
+	// this server in 24 hours, in whole US dollars. AssistantTrialOff is
+	// BOT_ASSISTANT_TRIAL=off: until then only the server's owner has the agent.
 	AssistantAPIKey     string
 	AssistantAPIKeyFile string
 	AssistantModel      string
 	AssistantDayBudget  int
+	AssistantTrialOff   bool
 }
 
 // The support agent's defaults (docs/spec-support-agent.md, D15 and D16).
@@ -217,6 +219,8 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	if cfg.AssistantModel == "" {
 		cfg.AssistantModel = DefaultAssistantModel
 	}
+	assistantTrial := strings.TrimSpace(getenv("BOT_ASSISTANT_TRIAL"))
+	cfg.AssistantTrialOff = assistantTrial == "off"
 	problems := strings.TrimSpace(getenv("BOT_API_PROBLEMS"))
 	cfg.ProblemsOff = problems == "off"
 	githubRefresh := strings.TrimSpace(getenv("BOT_API_GITHUB_REFRESH"))
@@ -339,6 +343,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	// api-v1 v1.116.
 	if cfg.AssistantConfigured() && !cfg.ConsoleEmbed {
 		return Config{}, fmt.Errorf("BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on: the support agent is in the console")
+	}
+	if assistantTrial != "" && assistantTrial != "on" && assistantTrial != "off" {
+		return Config{}, fmt.Errorf("BOT_ASSISTANT_TRIAL must be on or off")
 	}
 	if v := strings.TrimSpace(getenv("BOT_ASSISTANT_DAY_BUDGET_USD")); v != "" {
 		n, err := strconv.Atoi(v)

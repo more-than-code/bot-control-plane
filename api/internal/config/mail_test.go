@@ -65,6 +65,7 @@ func TestEmailSettings(t *testing.T) {
 		"assistant key twice": {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_ASSISTANT_API_KEY_FILE": "/etc/key"}, "BOT_ASSISTANT_API_KEY and BOT_ASSISTANT_API_KEY_FILE are both set"},
 		"assistant budget 0":  {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "0"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100"},
 		"assistant budget":    {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "2.5"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number"},
+		"assistant trial":     {map[string]string{"BOT_ASSISTANT_TRIAL": "no"}, "BOT_ASSISTANT_TRIAL must be on or off"},
 		"assistant, no console": {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_API_CONSOLE_EMBED": "off", "BOT_API_RESEND_API_KEY": "", "BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_MAIL_FROM": "",
 			"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/callback"}, "BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on"},
 		"cap 0":             {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},

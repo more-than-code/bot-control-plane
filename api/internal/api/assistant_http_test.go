@@ -141,7 +141,7 @@ func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantW
 	log := slog.New(slog.NewTextHandler(aw.log, nil))
 	aw.srv.Log = log
 	client := sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(testAssistantKey), option.WithBaseURL(aw.claude.URL), option.WithMaxRetries(0))
-	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, Log: log, Now: func() time.Time { return aw.at }, model: claudeModel(client, testAssistantModel)}
+	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: claudeModel(client, testAssistantModel)}
 	if change != nil {
 		change(&o)
 	}
@@ -472,6 +472,31 @@ func TestAssistantIsOnlyForConfirmedAccounts(t *testing.T) {
 	if n := len(aw.claude.requests()); n != 0 {
 		t.Errorf("%d model calls", n)
 	}
+}
+
+// On trial, the default, a key alone gives the agent to the server's owner only.
+func TestAssistantTrial(t *testing.T) {
+	aw := newAssistantWorld(t, func(o *AssistantOptions) { o.OpenToAll = false })
+	path := func() string { return "/v1/assistant/chats/" + uuid.NewString() + "/turns" }
+	turn := `{"turn_id":"` + uuid.NewString() + `","text":"hi"}`
+	sees := func(want bool) {
+		t.Helper()
+		if me := aw.call(t, aw.tok, http.MethodGet, "/v1/me", "", 200, "ok"); (me["assistant"] != nil) != want {
+			t.Errorf("assistant in me: %v, want %v", me["assistant"], want)
+		}
+	}
+	sees(false)
+	aw.call(t, aw.tok, http.MethodPost, path(), turn, 403, "forbidden")
+	if n := len(aw.claude.requests()); n != 0 {
+		t.Errorf("%d model calls", n)
+	}
+	_ = aw.mem.SetServerOwner(uuid.Nil)
+	if err := aw.mem.SetServerOwner(aw.person.ID); err != nil {
+		t.Fatal(err)
+	}
+	sees(true)
+	aw.mem.SetEmailConfirmed(aw.person.ID, false)
+	sees(false)
 }
 
 func TestAssistantLimits(t *testing.T) {

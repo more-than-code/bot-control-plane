@@ -228,7 +228,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	if srv.Assistant != nil {
-		log.Info("support agent ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget)
+		log.Info("support agent ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -433,7 +433,7 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	if err != nil {
 		return nil, err
 	}
-	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, Log: log, Now: now}, pool)
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Log: log, Now: now}, pool)
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {

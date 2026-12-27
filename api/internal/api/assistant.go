@@ -73,8 +73,11 @@ type AssistantOptions struct {
 	Model string
 	// DayBudgetUSD is BOT_ASSISTANT_DAY_BUDGET_USD.
 	DayBudgetUSD int
-	Log          *slog.Logger
-	Now          func() time.Time
+	// OpenToAll is BOT_ASSISTANT_TRIAL=off. Without it only the server's owner
+	// has the agent.
+	OpenToAll bool
+	Log       *slog.Logger
+	Now       func() time.Time
 
 	// Tests put these in place of the parts made here.
 	counts ratelimit.Store
@@ -89,8 +92,9 @@ type Assistant struct {
 	turns *turns.Registry
 	model func(context.Context, guardrail.Prepared) (agent.Model, error)
 	// tools stand in for the tools of a turn. Tests only.
-	tools []agent.Tool
-	stops lazyLimiter
+	tools     []agent.Tool
+	stops     lazyLimiter
+	openToAll bool
 }
 
 func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
@@ -145,7 +149,7 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	if err != nil {
 		return nil, err
 	}
-	a := &Assistant{guard: guard, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
+	a := &Assistant{guard: guard, openToAll: o.OpenToAll, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
 		o.Log.Error("could not read whether an assistant turn was stopped")
 	}}}
 	if a.model == nil {
@@ -174,11 +178,17 @@ func claudeModel(client sdk.Client, id string) func(context.Context, guardrail.P
 	}
 }
 
-// assistantFor says whether this person gets the agent: it is on, and their
-// email address is confirmed (D16). A failed read is no.
+// assistantFor says whether this person gets the agent: it is on, they own the
+// server while it is on trial, and their email address is confirmed (D16). A
+// failed read is no.
 func (s *Server) assistantFor(ctx context.Context, p principal) bool {
 	if s.Assistant == nil {
 		return false
+	}
+	if !s.Assistant.openToAll {
+		if is, err := s.serverOwner().Is(ctx, p.User.ID.String()); err != nil || !is {
+			return false
+		}
 	}
 	ok, err := s.Store.EmailConfirmed(ctx, p.User.ID)
 	return err == nil && ok

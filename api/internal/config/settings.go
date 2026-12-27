@@ -88,6 +88,7 @@ var settingEntries = []settingEntry{
 	{name: "BOT_ASSISTANT_API_KEY", group: groupServer, secret: func(c Config) (bool, bool) { return c.AssistantAPIKey != "", c.AssistantAPIKeyFile != "" }},
 	{name: "BOT_ASSISTANT_MODEL", group: groupServer, def: DefaultAssistantModel, plain: func(c Config) string { return c.AssistantModel }},
 	{name: "BOT_ASSISTANT_DAY_BUDGET_USD", group: groupServer, def: strconv.Itoa(DefaultAssistantDayBudget), plain: func(c Config) string { return strconv.Itoa(c.AssistantDayBudget) }},
+	{name: "BOT_ASSISTANT_TRIAL", group: groupServer, def: "on", plain: func(c Config) string { return onOff(!c.AssistantTrialOff) }},
 
 	// Both addresses hold a password.
 	{name: "DATABASE_URL", group: groupDatabase, secret: func(c Config) (bool, bool) { return c.DatabaseURL != "", false }},

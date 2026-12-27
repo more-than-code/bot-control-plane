@@ -558,8 +558,9 @@ api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A 
 | `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE` | A Claude API key (the v1.50 value and file rules). Empty turns the agent off. Needs `BOT_API_CONSOLE_EMBED=on`. Give it a workspace of its own with a monthly limit. |
 | `BOT_ASSISTANT_MODEL` | Default `claude-haiku-5-5`. A model without a known price, or whose one call costs more than a person's day, refuses startup. |
 | `BOT_ASSISTANT_DAY_BUDGET_USD` | The most all chats cost in a UTC day, 1 to 100, default 3. A third is kept for people with a project or a host. |
+| `BOT_ASSISTANT_TRIAL` | `on` (default) or `off`. While it is on, only the account that owns the server (api-v1 v1.98) has the agent, so a key alone never opens it to everyone. |
 
-- `GET /v1/me` has `"assistant": {"available": true}` when the agent is on and the caller's email address is confirmed.
+- `GET /v1/me` has `"assistant": {"available": true}` when the agent is on, the caller owns the server or the trial is off, and the caller's email address is confirmed.
 - `POST /v1/assistant/chats/{id}/turns` (`{"turn_id","text","retry"?,"page"?}`): the answer as the AI SDK's UI message stream (`text/event-stream`). Both ids are UUIDs the page makes. `retry` with the last question's text replaces its answer. `page` is the console path the person is on. The turn goes on when the page closes. A proxy in front must not buffer the answer.
 - `POST /v1/assistant/turns/{id}/stop`: ends the caller's running turn; what was written is kept.
 - `GET /v1/assistant/chats` (the caller's newest 50), `GET …/{id}` (`{"chat","messages"}`, the newest 100), `DELETE …/{id}`. These three also work with the agent off.
@@ -569,7 +570,7 @@ api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A 
 - Its tools read what the caller may read, through the same handlers, and pass on only named fields. Texts that programs or other people wrote are redacted and cut to 300 characters. It never reads secrets, files, env sets or logs, and no tool changes anything.
 - Kept: the question and the answer after redaction, for 30 days; not what the agent looked up. Nobody but the person can read a chat, the server's owner included. An hourly sweep deletes old ones, also after the agent is turned off.
 - What it knows about Deploybot is `internal/api/assistant_facts/llms.txt`, a copy of `static/llms.txt` in deploybot-site, and the three newest releases in `CHANGELOG.md`. Copy the file again when the site's changes.
-- To turn it off, remove the key and restart the API.
+- To open it to everyone after the trial, set `BOT_ASSISTANT_TRIAL=off` and restart the API. To turn it off, remove the key and restart the API.
 
 ## Protected projects
 
