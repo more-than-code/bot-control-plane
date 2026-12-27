@@ -145,6 +145,8 @@ TRUNCATE TABLE
     app.env_retired_values,
     app.passkeys,
     app.passkey_removals,
+    app.report_additions,
+    app.reports,
     app.hosts,
     app.project_members,
     app.sessions,
