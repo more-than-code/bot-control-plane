@@ -64,6 +64,9 @@ export default {
 	bell_password_reset_help: '你已在所有裝置上登出。如果不是你本人操作，請再次重設密碼，並檢查誰能查看你的信箱。',
 	bell_email_added: '已新增第二個電子郵件：{email}',
 	bell_email_added_help: '如果不是你本人操作，請移除它，用你的主要電子郵件重設密碼，並在所有裝置上登出。',
+	bell_key_saved: '已在伺服器設定中儲存：{name}',
+	bell_key_cleared: '已在伺服器設定中清除：{name}',
+	bell_key_help: '伺服器重新啟動後生效。如果不是你本人操作，請移除你不認識的通行金鑰，並在所有裝置上登出。',
 	bell_email_removed: '已移除第二個電子郵件：{email}',
 	bell_email_removed_help: '你的其他工作階段已登出。你的密碼保留不變。如果不是你本人操作，請重設密碼。'
 } satisfies Partial<Record<keyof typeof en, string>>;
