@@ -150,7 +150,8 @@
 		<p class="text-muted-foreground text-sm">{t('srvkeys_never_shown')}</p>
 		{#if id === 'support-agent'}
 			{#if facts.trial != null}<p class="text-sm">{t(facts.trial ? 'srvkeys_claude_trial' : 'srvkeys_claude_open')}</p>{/if}
-			<p class="text-sm">{t('srvkeys_claude_account')} {facts.mail == null ? '' : t(facts.mail ? 'srvkeys_claude_mail' : 'srvkeys_claude_no_mail')}</p>
+			<p class="text-sm">{t('srvkeys_claude_account')}</p>
+			{#if facts.mail != null}<p class="text-sm">{t(facts.mail ? 'srvkeys_claude_mail' : 'srvkeys_claude_no_mail')}</p>{/if}
 		{/if}
 		{#if message}<Notice tone="error"><MessageText text={message} /></Notice>{/if}
 		<PasskeyNote step={prompt} busy={sending} asks={t('bstore_asks_passkey')} needs={t('srvkeys_needs')} />
