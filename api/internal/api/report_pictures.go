@@ -1,11 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,9 +25,10 @@ import (
 const (
 	maxReportPicture  = 5 << 20
 	maxReportFormBody = feedback.MaxPictures*maxReportPicture + maxReportBody + 16<<10 // and the parts' headers
-	// reportForms is how many requests with pictures are read or sent at once:
-	// each is in memory as a whole.
-	reportForms = 2
+	// reportForms is how many requests with pictures are read or sent at once.
+	// Each is in memory as a whole, several times, and the API's container has
+	// 160 MB (docs/spec-report-pictures.md, "Load and abuse").
+	reportForms = 1
 	// reportFormRead is how long one may take to arrive: a phone can be slow.
 	reportFormRead = 2 * time.Minute
 	// reportFormPush is how long Defect Drainer may take to accept one.
@@ -36,8 +39,8 @@ const (
 
 // reportFormRule limits a person's requests with pictures, refused ones too: the
 // kit counts a report only after its body was read. The day's 10 reports and 10
-// additions fit in it.
-var reportFormRule = ratelimit.Rule{Kind: "report-form", Window: time.Hour, Limit: 20}
+// additions fit in it, and one slow sender holds the place an hour a day at most.
+var reportFormRule = ratelimit.Rule{Kind: "report-form", Window: 24 * time.Hour, Limit: 30}
 
 // reportInput reads the body of a report or an addition, as JSON or as a form
 // with pictures, and takes the caller's place among the reports on their way.
@@ -81,6 +84,8 @@ func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal
 		writeRetryLimited(w, wait)
 		return nil, nil, nil, false
 	}
+	// The last form's memory first: left as garbage it would add up with this one's.
+	debug.FreeOSMemory()
 	// Not every writer can move its deadline; the server's own then holds.
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(reportFormRead))
 	body, pictures, err := readReportForm(http.MaxBytesReader(w, r.Body, maxReportFormBody), params["boundary"], name)
@@ -147,9 +152,12 @@ func readReportForm(r io.Reader, boundary, name string) (body any, pictures [][]
 
 // readPart returns nil for a part over the limit.
 func readPart(part io.Reader, limit int64) ([]byte, error) {
-	raw, err := io.ReadAll(io.LimitReader(part, limit+1))
-	if err != nil || int64(len(raw)) > limit {
+	// Room for all of it at once: growing by copying costs a multiple of it.
+	var buf bytes.Buffer
+	buf.Grow(int(limit) + 1 + bytes.MinRead)
+	n, err := buf.ReadFrom(io.LimitReader(part, limit+1))
+	if err != nil || n > limit {
 		return nil, err
 	}
-	return raw, nil
+	return buf.Bytes(), nil
 }

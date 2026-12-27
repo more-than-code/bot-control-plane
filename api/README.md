@@ -522,7 +522,7 @@ A saved value never stops the start: one that cannot be used is skipped with one
 
 ## Reports about Deploybot
 
-api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`. A report can carry up to 4 pictures (api-v1 v1.119, `../docs/spec-report-pictures.md`): they go straight on to Defect Drainer and are not stored here. At most two requests with pictures are handled at once, each up to 20 MB and held in memory, and a person can send 20 an hour, refused ones included.
+api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`. A report can carry up to 4 pictures (api-v1 v1.119, `../docs/spec-report-pictures.md`): they go straight on to Defect Drainer and are not stored here. One request with pictures is handled at a time: up to 20 MB, which takes about 75 MB of memory on the way. A person can send 30 a day, refused ones included.
 
 | Setting | |
 |---|---|

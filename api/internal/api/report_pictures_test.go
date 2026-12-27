@@ -155,7 +155,7 @@ func TestReportPictures(t *testing.T) {
 	rw.form(t, rw.tok, "/v1/reports", 201, "ok", fresh, picture)
 }
 
-// Two forms at once on the server, one for each person, and text is not held up.
+// One form at a time on the server, and text is not held up.
 func TestReportFormPlaces(t *testing.T) {
 	rw := newReportWorld(t)
 	rw.connect(t)
@@ -192,12 +192,13 @@ func TestReportFormPlaces(t *testing.T) {
 		}
 	}
 	send(tok, 409, "conflict")
-	send(rw.tok, 201, "ok")
+	send(rw.tok, 409, "conflict")
 	if _, err := pw.Write(body[100:]); err != nil {
 		t.Fatal(err)
 	}
 	pw.Close()
 	<-done
+	send(rw.tok, 201, "ok")
 }
 
 // Refused forms count too, and past the limit no body is read.
@@ -224,9 +225,9 @@ func TestReportFormLimit(t *testing.T) {
 	if n := len(rw.srv.Feedback.forms); n != 0 {
 		t.Fatalf("%d places held", n)
 	}
-	// Text, and another person's pictures, still go through; an hour later so do Mira's.
+	// Text, and another person's pictures, still go through; a day later so do Mira's.
 	rw.call(t, tok, http.MethodPost, "/v1/reports", reportJSON(uuid.NewString(), "a", "b"), 201, "ok")
 	rw.form(t, rw.tok, "/v1/reports", 201, "ok", report(), formPart{"picture", testPNG(t)})
-	rw.at = rw.at.Add(time.Hour)
+	rw.at = rw.at.Add(24 * time.Hour)
 	rw.form(t, tok, "/v1/reports", 201, "ok", report(), formPart{"picture", testPNG(t)})
 }
