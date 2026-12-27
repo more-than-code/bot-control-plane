@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { aboutText, LINE_MS, waitingLine, WAITING_LINES } from '../src/lib/waiting.ts';
 import { act, actionText, appStatus, clock, isUp, nextStep, readState, Refused, refusalText, type Action, type Seat } from '../src/lib/demo.ts';
 
 const seat = (over: Partial<Seat> = {}): Seat => ({
-	address: 'https://s01.demo.example.com', ends_at: '2026-01-01T00:20:00Z', seconds_left: 1200, container: 'missing',
+	address: 'https://s01.demo.example.com', ends_at: '2026-01-01T00:10:00Z', seconds_left: 600, container: 'missing',
 	action: null, lines: [], checked_at: null, ...over
 });
 const did = (action: Action['action'], state: Action['state'], version?: Action['version']): Action => ({ action, state, version });
@@ -47,7 +48,7 @@ test('the status names what runs', () => {
 });
 
 test('the clock counts down and stops at zero', () => {
-	assert.deepEqual([1200, 65.2, 9, 0, -5].map(clock), ['20:00', '1:06', '0:09', '0:00', '0:00']);
+	assert.deepEqual([600, 65.2, 9, 0, -5].map(clock), ['10:00', '1:06', '0:09', '0:00', '0:00']);
 });
 
 test('requests carry the write header, and a refusal keeps the server code', async (t) => {
@@ -65,4 +66,20 @@ test('requests carry the write header, and a refusal keeps the server code', asy
 	await assert.rejects(readState(), (error) => error instanceof Refused && error.code === 'offline');
 	assert.equal(refusalText(new Refused('busy')), 'Deploybot is still working on your last action.');
 	assert.match(refusalText(new Refused('something_new')), /did not work/);
+});
+
+test('the waiting room goes through every line and starts over', () => {
+	const seen = WAITING_LINES.map((_, i) => waitingLine(3, i * LINE_MS));
+	assert.equal(new Set(seen).size, WAITING_LINES.length);
+	assert.equal(waitingLine(3, WAITING_LINES.length * LINE_MS), seen[0]);
+	assert.equal(waitingLine(3, LINE_MS - 1), seen[0]);
+});
+
+test('the wait is rounded up to minutes', () => {
+	assert.deepEqual([0, 60, 61, 599].map(aboutText), ['About a minute to go.', 'About a minute to go.', 'About 2 minutes to go.', 'About 10 minutes to go.']);
+});
+
+test('the refusals of the line have words of their own', () => {
+	assert.match(refusalText(new Refused('line_full')), /full/);
+	assert.match(refusalText(new Refused('no_place')), /Join the line again/);
 });

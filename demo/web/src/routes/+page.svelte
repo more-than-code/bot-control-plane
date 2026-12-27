@@ -4,13 +4,18 @@
 	import { ErrorState, LoadingState } from '@more-than-code/product-kit-web/state';
 	import Seat from '$lib/Seat.svelte';
 	import Start from '$lib/Start.svelte';
-	import { endDemo, readState, refusalText, type DemoState } from '$lib/demo';
+	import WaitingRoom from '$lib/WaitingRoom.svelte';
+	import { endDemo, readState, refusalText, type DemoState, type Ended } from '$lib/demo';
 
 	const POLL_MS = 3000;
+	// In line, a hidden tab keeps asking, or its place would be given up.
+	const HIDDEN_POLL_MS = 15_000;
 
 	let demo = $state<DemoState | null>(null);
 	let problem = $state('');
-	let ended = $state(false);
+	let ended = $state<Ended | null>(null);
+	let lostPlace = $state(false);
+	let offerEndsAt = $state(0);
 	let sawRecovery = $state(false);
 	let endsAt = $state(0); // by this browser's clock
 	let now = $state(Date.now());
@@ -18,9 +23,12 @@
 	async function refresh() {
 		try {
 			const next = await readState();
-			if (demo?.seat && !next.seat) ended = true;
+			// The server ends a visit on time; this browser's clock may be a poll behind.
+			if (demo?.seat && !next.seat) ended = endsAt - Date.now() < 2 * POLL_MS ? 'time' : 'early';
+			if (demo?.line && !next.line && !next.seat) lostPlace = true;
+			if (next.line) [ended, lostPlace, offerEndsAt] = [null, false, Date.now() + (next.line.offer_seconds ?? 0) * 1000];
 			if (next.seat) {
-				ended = false;
+				[ended, lostPlace] = [null, false];
 				endsAt = Date.now() + next.seat.seconds_left * 1000;
 				if (next.seat.action?.state === 'rolled_back') sawRecovery = true;
 			} else sawRecovery = false;
@@ -34,14 +42,16 @@
 	async function end() {
 		await endDemo().catch(() => {});
 		await refresh();
+		if (demo?.seat === null && ended) ended = 'early';
+		lostPlace = false; // leaving the line is not losing the place
 	}
 
 	onMount(() => {
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout>;
 		const poll = async () => {
-			if (!document.hidden) await refresh();
-			if (!stopped) timer = setTimeout(poll, POLL_MS);
+			if (!document.hidden || demo?.line) await refresh();
+			if (!stopped) timer = setTimeout(poll, document.hidden && demo?.line ? HIDDEN_POLL_MS : POLL_MS);
 		};
 		void poll();
 		const tick = setInterval(() => (now = Date.now()), 1000);
@@ -56,12 +66,17 @@
 	});
 </script>
 
+<!-- A hidden tab shows the place in line, and that it is their turn, in its title. -->
+<svelte:head><title>{!demo?.line ? 'Try Deploybot' : demo.line.offer_seconds !== null ? 'Your room is ready!' : `Number ${demo.line.place} in line · Deploybot`}</title></svelte:head>
+
 <PageBody width={demo?.seat ? 'wide' : 'page'} class="space-y-6">
 	{#if problem}<ErrorState message={problem} onretry={refresh} />{/if}
 	{#if demo?.seat}
 		<Seat seat={demo.seat} secondsLeft={(endsAt - now) / 1000} {sawRecovery} onchange={refresh} onend={end} />
+	{:else if demo?.line}
+		<WaitingRoom line={demo.line} offerLeft={(offerEndsAt - now) / 1000} onchange={refresh} onleave={end} />
 	{:else if demo}
-		<Start {demo} {ended} onseat={refresh} />
+		<Start {demo} {ended} {lostPlace} onseat={refresh} />
 	{:else if !problem}
 		<LoadingState />
 	{/if}

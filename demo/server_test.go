@@ -49,7 +49,7 @@ func (s *syncBuffer) String() string {
 var errNotHuman = errors.New("not human")
 
 var fastTiming = timing{
-	session: time.Minute, status: 10 * time.Millisecond, logs: 10 * time.Millisecond, betweenActs: 0,
+	session: time.Minute, offer: time.Minute, lapse: time.Minute, cleanup: time.Second, status: 10 * time.Millisecond, logs: 10 * time.Millisecond, betweenActs: 0,
 	sweep: time.Hour, retryFirst: 20 * time.Millisecond, retryMost: time.Second, slowPoll: 10 * time.Millisecond, slowMost: time.Second,
 }
 
@@ -320,7 +320,7 @@ func TestLimitsOfSessions(t *testing.T) {
 	a.human = errors.New("no answer")
 	want(t, me.join(), 503, "unavailable")
 	a.human = nil
-	for range 4 {
+	for range dailyRule.Limit - 1 {
 		want(t, me.join(), 200, "")
 		want(t, me.do("POST", "/demo/end", `{}`, nil), 200, "")
 	}
@@ -349,12 +349,13 @@ func TestThirteenthVisitorAndTheHourlyTotal(t *testing.T) {
 	if s := late.do("GET", "/demo/state", "", nil); s.body["open"] != true || s.body["free"] != false {
 		t.Fatalf("state when full: %v", s.body)
 	}
-	want(t, late.join(), 503, "no_seat")
+	want(t, late.join(), 202, "")
+	want(t, late.do("POST", "/demo/end", `{}`, nil), 200, "")
 	for i := range hourlyRule.Limit - seatCount {
 		v := all[i%seatCount]
 		want(t, v.do("POST", "/demo/end", `{}`, nil), 200, "")
 		a.until("a free seat", func() bool { _, free := a.pool.open(); return free })
-		v.address = netip.AddrFrom4([4]byte{203, 0, 113, byte(i + 1)}).String()
+		v.address = netip.AddrFrom4([4]byte{203, 0, 113, byte(i + 10)}).String()
 		want(t, v.join(), 200, "")
 	}
 	want(t, all[0].do("POST", "/demo/end", `{}`, nil), 200, "")

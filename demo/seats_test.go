@@ -2,6 +2,7 @@ package demo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -26,6 +27,18 @@ func startPool(t *testing.T, bot *fakeBot) *pool {
 	})
 	p.setReady(true)
 	return p
+}
+
+var errNoSeat = errors.New("no seat")
+
+// take is enter for a test about seats: it does not wait in line.
+func (p *pool) take(address string) (string, error) {
+	token, seated, err := p.enter(address)
+	if err == nil && !seated {
+		_ = p.end(token)
+		return "", errNoSeat
+	}
+	return token, err
 }
 
 func mustTake(t *testing.T, p *pool, address string) string {
@@ -229,7 +242,7 @@ func TestActionsAreFiveSecondsApart(t *testing.T) {
 	})
 }
 
-func TestSeatEndsAfterTwentyMinutes(t *testing.T) {
+func TestSeatEndsAfterTenMinutes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		bot := newFakeBot(testConfig())
 		p := startPool(t, bot)
@@ -240,7 +253,7 @@ func TestSeatEndsAfterTwentyMinutes(t *testing.T) {
 		if _, err := p.take("a"); err != errHasSeat {
 			t.Fatalf("a second seat for one address: %v", err)
 		}
-		time.Sleep(19*time.Minute + 58*time.Second)
+		time.Sleep(9*time.Minute + 58*time.Second)
 		if p.panel(me) == nil {
 			t.Fatal("the seat ended early")
 		}
