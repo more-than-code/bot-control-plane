@@ -198,6 +198,19 @@ Settings: `BOT_ASSISTANT_API_KEY_FILE` (secret), `BOT_ASSISTANT_MODEL` (default 
 
 Each agent tool is a read that the same person may already do over MCP, served by the same store code under the same permission check; the kit's `toolparity` test lists the MCP tools the agent leaves out, with the reason (D13).
 
+### As built
+
+What the build settled or changed, 2026-12-27:
+
+- A console link is a card: the tool `link_page` takes a page name from a fixed list and an id, checks that the person may see it, and answers with an address the server built. The reply's own text may link only to deploybot.dev.
+- The readiness check gives only each check's name and result; its messages name env sets, keys and files. A problem with a host's file or a registry login gives only its kind and time, because its text names the file or the login.
+- Names are cleaned like other foreign text (D13): the names of projects, organizations, hosts, entries, images and services, and what a host's agent says about its version and system, are redacted and cut to 300 characters.
+- The 30 messages a day are counted in memory, so a restart of the API starts that count again. The money limits are in the database and hold.
+- What a tool read is not stored, only the question, the answer and its cards. A later turn looks it up again.
+- When the workspace's monthly limit in the Claude Console is hit, the chat says "The assistant can't answer right now" and points to Help and feedback, not the "resting" line: the API can't tell the two apart from a failure.
+- Past chats are listed on Help and feedback, each with Open and Delete.
+- Measured cost and overshoot: not measured yet. It needs the key, and is written here before the agent is switched on.
+
 ### Product Kit items step 2 waits for
 
 | Item | Asked in |

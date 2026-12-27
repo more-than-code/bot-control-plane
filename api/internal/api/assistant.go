@@ -1,0 +1,602 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	sdk "github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/agent"
+	"github.com/more-than-code/product-kit/server/feedback"
+	"github.com/more-than-code/product-kit/server/guardrail"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
+	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/turns"
+	"github.com/more-than-code/product-kit/server/uistream"
+	"github.com/more-than-code/product-kit/server/usage"
+	"github.com/more-than-code/product-kit/server/usage/price"
+)
+
+// The support agent (api-v1 v1.116, docs/spec-support-agent.md, step 2).
+// Product Kit's guardrail runs each turn under the rules below; this file is
+// what Deploybot decides: who may ask, the limits and what is kept.
+
+const (
+	microUSD = 1_000_000
+
+	assistantMessages     = 30 // one person, a day
+	assistantMessageChars = 2000
+	assistantReplyTokens  = 1000
+	assistantToolCalls    = 6
+	assistantToolChars    = 6000
+	assistantHistory      = 20
+	assistantHistoryChars = 16_000
+	assistantRunning      = 20 // replies at once, over all people
+	assistantPersonDay    = microUSD / 10
+	assistantPerson30Days = microUSD / 2
+	// assistantCallTokens is more than the longest input of one call: the
+	// prompt with its facts, the history, the message and six tool results.
+	assistantCallTokens = 80_000
+
+	assistantDeadline  = 2 * time.Minute
+	assistantSaveTime  = 10 * time.Second
+	assistantTitle     = 80
+	assistantChatList  = 50
+	assistantViewLimit = 100
+	assistantKeep      = 30 * 24 * time.Hour
+	assistantKeepStops = 24 * time.Hour
+	assistantKeepUsage = 90 * 24 * time.Hour
+
+	msgAssistantOff     = "the assistant is not available"
+	assistantFailedText = "The assistant can't answer right now. Try again later, or send a report from Help and feedback."
+	assistantRefusal    = "I can only help with using Deploybot."
+)
+
+// assistantStopRule bounds the stop button, whose every use writes a row.
+var assistantStopRule = ratelimit.Rule{Kind: "assistant-stop", Window: time.Hour, Limit: 60}
+
+// AssistantOptions are the settings of the support agent.
+type AssistantOptions struct {
+	// APIKey is BOT_ASSISTANT_API_KEY. It goes into the model client only.
+	APIKey string
+	// Model is BOT_ASSISTANT_MODEL.
+	Model string
+	// DayBudgetUSD is BOT_ASSISTANT_DAY_BUDGET_USD.
+	DayBudgetUSD int
+	Log          *slog.Logger
+	Now          func() time.Time
+
+	// Tests put these in place of the parts made here.
+	counts ratelimit.Store
+	meter  *usage.Meter
+	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
+	tools  []agent.Tool
+}
+
+// Assistant is the support agent. A nil one is a server without its key.
+type Assistant struct {
+	guard *guardrail.Guard
+	turns *turns.Registry
+	model func(context.Context, guardrail.Prepared) (agent.Model, error)
+	// tools stand in for the tools of a turn. Tests only.
+	tools []agent.Tool
+	stops lazyLimiter
+}
+
+func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
+	day := int64(dayUSD) * microUSD
+	return guardrail.Rules{
+		Name:            "support",
+		Topics:          []string{"using Deploybot", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot", "reporting a problem or an idea about Deploybot"},
+		Refusal:         assistantRefusal,
+		Tools:           assistantToolNames(),
+		MaxToolCalls:    assistantToolCalls,
+		MaxToolChars:    assistantToolChars,
+		MaxMessageChars: assistantMessageChars,
+		MessagesPerDay:  assistantMessages,
+		MaxReplyTokens:  assistantReplyTokens,
+		MaxHistory:      assistantHistory,
+		MaxHistoryChars: assistantHistoryChars,
+		MaxRunning:      assistantRunning,
+		Spend: guardrail.Spend{
+			Day: day, KeepForTrusted: day / 3, PersonDay: assistantPersonDay, Person30Days: assistantPerson30Days, PerCall: perCall,
+		},
+	}
+}
+
+// NewAssistant wires the kit's guard and model over the store. Its error names
+// a setting and holds no secret.
+func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, error) {
+	prices, err := price.New(price.Claude())
+	if err != nil {
+		return nil, err
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	now := o.Now
+	if now == nil {
+		now = time.Now
+	}
+	perCall, known := prices.Cost(o.Model, price.Counts{CacheWrite5m: assistantCallTokens, Output: assistantReplyTokens}, now())
+	if !known {
+		return nil, errors.New("BOT_ASSISTANT_MODEL is not a model with a known price")
+	}
+	if perCall > assistantPersonDay {
+		return nil, errors.New("BOT_ASSISTANT_MODEL is too dear for the limit of one person")
+	}
+	if o.counts == nil {
+		o.counts = ratelimit.NewMemStore(0)
+	}
+	if o.meter == nil {
+		o.meter = &usage.Meter{Store: st.AIUsage(), Prices: prices, Log: o.Log, Now: now}
+	}
+	guard, err := guardrail.New(guardrail.Config{Rules: assistantRules(o.DayBudgetUSD, perCall), Counts: o.counts, Meter: o.meter, Log: o.Log, Now: now})
+	if err != nil {
+		return nil, err
+	}
+	a := &Assistant{guard: guard, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
+		o.Log.Error("could not read whether an assistant turn was stopped")
+	}}}
+	if a.model == nil {
+		// Nothing comes from the environment: only this key and this address.
+		client := sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(o.APIKey))
+		a.model = claudeModel(client, o.Model)
+	}
+	return a, nil
+}
+
+func claudeModel(client sdk.Client, id string) func(context.Context, guardrail.Prepared) (agent.Model, error) {
+	return func(_ context.Context, p guardrail.Prepared) (agent.Model, error) {
+		m := &anthropic.Model{
+			Client: client, ModelID: id, System: p.System, Effort: sdk.OutputConfigEffortLow, MaxTokens: p.MaxTokens, RefusalText: assistantRefusal,
+		}
+		for _, h := range p.History {
+			block := sdk.NewTextBlock(h.Text)
+			if h.Role == guardrail.RoleAssistant {
+				m.Messages = append(m.Messages, sdk.NewAssistantMessage(block))
+			} else {
+				m.Messages = append(m.Messages, sdk.NewUserMessage(block))
+			}
+		}
+		m.Messages = append(m.Messages, sdk.NewUserMessage(sdk.NewTextBlock(p.Text)))
+		return m, nil
+	}
+}
+
+// assistantFor says whether this person gets the agent: it is on, and their
+// email address is confirmed (D16). A failed read is no.
+func (s *Server) assistantFor(ctx context.Context, p principal) bool {
+	if s.Assistant == nil {
+		return false
+	}
+	ok, err := s.Store.EmailConfirmed(ctx, p.User.ID)
+	return err == nil && ok
+}
+
+type assistantTurnBody struct {
+	TurnID string `json:"turn_id"`
+	Text   string `json:"text"`
+	// Retry asks the last question again: its first answer is replaced.
+	Retry bool `json:"retry"`
+	// Page is the address of the page the person is on, without the origin.
+	Page string `json:"page"`
+}
+
+// handleAssistantTurn is POST /v1/assistant/chats/{id}/turns: one message and
+// its streamed answer. The turn does not end when the page closes.
+func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	chatID, ok := s.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var body assistantTurnBody
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	turnID, err := uuid.Parse(body.TurnID)
+	if err != nil || !turns.IsTurnID(body.TurnID) {
+		writeCode(w, "bad_request", "invalid turn_id")
+		return
+	}
+	if !s.assistantFor(r.Context(), p) {
+		writeCode(w, "forbidden", msgAssistantOff)
+		return
+	}
+	// The raw length counts, and a marker put in for a secret may not push a
+	// message over it.
+	if utf8.RuneCountInString(body.Text) <= assistantMessageChars {
+		body.Text = clipText(redactReport(body.Text), assistantMessageChars)
+	}
+	t := &assistantTurn{s: s, p: p, chat: chatID, id: turnID, page: body.Page, at: s.now().UTC()}
+	history, err := t.history(r.Context(), body)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	trusted, err := s.assistantTrusted(r.Context(), p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	ctx, done := s.Assistant.turns.Start(context.WithoutCancel(r.Context()), p.User.ID.String(), turnID.String())
+	defer done()
+	tools := s.Assistant.tools
+	if tools == nil {
+		tools = t.tools()
+	}
+	out, err := s.Assistant.guard.Run(ctx, guardrail.Turn{
+		Person: p.User.ID.String(), Trusted: trusted, Text: body.Text, History: history, System: assistantPrompt(), Tools: tools,
+		Model: func(ctx context.Context, prep guardrail.Prepared) (agent.Model, error) {
+			// The chat is made here, past every limit, so a refused message leaves none.
+			if err := s.Store.StartAssistantChat(ctx, p.User.ID, chatID, assistantChatTitle(prep.Text), t.at); err != nil {
+				return nil, err
+			}
+			return s.Assistant.model(ctx, prep)
+		},
+		Open: func() *uistream.Writer {
+			t.out = uistream.New(w)
+			return t.out
+		},
+		Options: agent.Options{
+			Deadline: assistantDeadline, MessageID: turnID.String(), ErrorText: assistantFailedText,
+			OnToolPanic: func(tool string, _ any, _ []byte) { s.logger().Error("panic in an assistant tool", "tool", tool) },
+		},
+		CallSite: "assistant", Action: "chat_turn", RunKey: turnID.String(),
+	})
+	if err != nil {
+		s.refuseAssistant(w, err)
+		return
+	}
+	if out.Err != nil {
+		s.logger().Error("the assistant's answer failed", "why", modelError(out.Err))
+	}
+	t.save(ctx, out)
+}
+
+// refuseAssistant answers a turn that did not start.
+func (s *Server) refuseAssistant(w http.ResponseWriter, err error) {
+	var limit *guardrail.Refused
+	if !errors.As(err, &limit) {
+		s.fail(w, err)
+		return
+	}
+	var payload any
+	if !limit.ResetsAt.IsZero() {
+		w.Header().Set("Retry-After", ratelimit.RetryAfter(limit.ResetsAt.Sub(s.now())))
+		payload = map[string]string{"resets_at": limit.ResetsAt.UTC().Format(time.RFC3339)}
+	}
+	write(w, limit.Status(), limit.Code, strings.ReplaceAll(limit.Code, "_", " "), payload)
+}
+
+// modelError is what may be logged of a failed model call: the provider's
+// status, never its message, which can hold what the person wrote.
+func modelError(err error) any {
+	var api *sdk.Error
+	if errors.As(err, &api) {
+		return api.StatusCode
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "deadline"
+	}
+	return "other"
+}
+
+// assistantTrusted is whether the turn may use the part of the day's budget
+// kept for people who have a project, or a host in an organization of theirs.
+func (s *Server) assistantTrusted(ctx context.Context, userID uuid.UUID) (bool, error) {
+	projects, err := s.Store.ListAllProjects(ctx, userID)
+	if err != nil || len(projects) > 0 {
+		return err == nil, err
+	}
+	orgs, err := s.Store.ListUserOrgs(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	for _, o := range orgs {
+		if !store.OrgAdmin(o.Role) {
+			continue
+		}
+		hosts, _, err := s.Store.ListOrgHosts(ctx, o.ID, 1, nil)
+		if err != nil || len(hosts) > 0 {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// assistantTurn is one running turn.
+type assistantTurn struct {
+	s        *Server
+	p        principal
+	chat, id uuid.UUID
+	replaces uuid.UUID
+	page     string
+	at       time.Time
+	out      *uistream.Writer
+}
+
+// history is the chat so far from the store, without the turn this one asks
+// again.
+func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]guardrail.Message, error) {
+	_, stored, err := t.s.Store.GetAssistantChat(ctx, t.p.User.ID, t.chat, assistantHistory+2)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if n := len(stored); n > 0 {
+		last := stored[n-1].TurnID
+		for _, m := range stored {
+			if m.TurnID == last && m.Role == store.AssistantRoleUser && (last == t.id || body.Retry && m.Text == body.Text) {
+				t.replaces = last
+			}
+		}
+	}
+	var out []guardrail.Message
+	for _, m := range stored {
+		if m.TurnID != t.replaces {
+			out = append(out, guardrail.Message{Role: m.Role, Text: m.Text})
+		}
+	}
+	return out, nil
+}
+
+// save keeps the question and its answer. The person may have stopped the turn
+// or closed the page; both keep what was written.
+func (t *assistantTurn) save(ctx context.Context, out guardrail.Outcome) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), assistantSaveTime)
+	defer cancel()
+	question, _ := json.Marshal([]uiPart{{Type: "text", Text: out.Text}})
+	parts, text := assistantParts(t.out.Chunks())
+	err := t.s.Store.SaveAssistantTurn(ctx, t.p.User.ID, t.chat, t.replaces, []store.AssistantMessage{
+		{TurnID: t.id, Role: store.AssistantRoleUser, Text: out.Text, Parts: question, CreatedAt: t.at},
+		{TurnID: t.id, Role: store.AssistantRoleAgent, Text: text, Parts: parts, Ended: out.End, CreatedAt: t.s.now().UTC()},
+	})
+	// Not found: the person deleted the chat meanwhile, and nothing is kept.
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		t.s.logger().Error("could not keep an assistant turn")
+	}
+}
+
+func assistantChatTitle(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return clipText(strings.TrimSpace(line), assistantTitle)
+}
+
+// uiPart is a message part as the AI SDK's page reads it.
+type uiPart struct {
+	Type       string          `json:"type"`
+	Text       string          `json:"text,omitempty"`
+	ToolCallID string          `json:"toolCallId,omitempty"`
+	State      string          `json:"state,omitempty"`
+	Input      json.RawMessage `json:"input,omitempty"`
+	Output     any             `json:"output,omitempty"`
+}
+
+// assistantParts is what is kept of an answer: its text without secrets in
+// known shapes, and its cards. What the agent looked up is not kept. text is
+// the answer as a later turn gives it to the model, with a note for each card.
+func assistantParts(chunks []any) (parts json.RawMessage, text string) {
+	list := []uiPart{}
+	var said []string
+	names := map[string]string{}
+	var open strings.Builder
+	flush := func() {
+		if t := strings.TrimSpace(cleanText(open.String())); t != "" {
+			list = append(list, uiPart{Type: "text", Text: t})
+			said = append(said, t)
+		}
+		open.Reset()
+	}
+	for _, c := range chunks {
+		switch c := c.(type) {
+		case uistream.Delta:
+			if c.Type == "text-delta" {
+				open.WriteString(c.Delta)
+			}
+		case uistream.Part:
+			if c.Type == "text-end" {
+				flush()
+			}
+		case uistream.ToolInputAvailable:
+			names[c.ToolCallID] = c.ToolName
+		case uistream.ToolOutputAvailable:
+			if card, note := assistantCard(names[c.ToolCallID], c.Output); card != nil {
+				flush()
+				list = append(list, uiPart{Type: "tool-" + names[c.ToolCallID], ToolCallID: c.ToolCallID, State: "output-available", Input: json.RawMessage("{}"), Output: card})
+				said = append(said, note)
+			}
+		}
+	}
+	flush() // a stopped answer has no end mark
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return json.RawMessage("[]"), strings.Join(said, "\n\n")
+	}
+	return raw, strings.Join(said, "\n\n")
+}
+
+// assistantCard is a tool's result when the page shows it as a card, with the
+// note a later turn reads in its place.
+func assistantCard(tool string, output any) (card any, note string) {
+	raw, err := json.Marshal(output)
+	if err != nil {
+		return nil, ""
+	}
+	switch tool {
+	case feedback.ToolPropose:
+		var got feedback.Proposal
+		if json.Unmarshal(raw, &got) != nil || got.Report == nil {
+			return nil, ""
+		}
+		got.Report.Title, got.Report.Details = cleanText(got.Report.Title), cleanText(got.Report.Details)
+		return got, "[A report card was shown: " + got.Report.Title + "]"
+	case toolLinkPage:
+		var got pageLink
+		if json.Unmarshal(raw, &got) != nil || got.Href == "" {
+			return nil, ""
+		}
+		got.Name = cleanText(got.Name)
+		return got, "[A button to the page " + got.Page + " was shown]"
+	}
+	return nil, ""
+}
+
+// cleanText is text as the database may hold it: no secret in a known shape,
+// and no NUL, which jsonb refuses.
+func cleanText(s string) string { return redactReport(strings.ReplaceAll(s, "\x00", "")) }
+
+// handleAssistantStop is POST /v1/assistant/turns/{id}/stop. It answers the
+// same for a turn that has ended or never was.
+func (s *Server) handleAssistantStop(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	id, ok := s.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if s.Assistant == nil {
+		writeCode(w, "forbidden", msgAssistantOff)
+		return
+	}
+	if ok, wait := s.limitAllow(r.Context(), &s.Assistant.stops, assistantStopRule, p.User.ID.String()); !ok {
+		w.Header().Set("Retry-After", ratelimit.RetryAfter(wait))
+		writeCode(w, "rate_limited", "")
+		return
+	}
+	if _, err := s.Assistant.turns.Stop(r.Context(), p.User.ID.String(), id.String()); err != nil {
+		if errors.Is(err, turns.ErrBadTurnID) {
+			writeCode(w, "bad_request", "invalid id")
+			return
+		}
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, nil)
+}
+
+type assistantChatView struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type assistantMessageView struct {
+	ID        string          `json:"id"`
+	Role      string          `json:"role"`
+	Parts     json.RawMessage `json:"parts"`
+	Ended     string          `json:"ended,omitempty"`
+	CreatedAt time.Time       `json:"created_at"`
+}
+
+func assistantChatOf(c store.AssistantChat) assistantChatView {
+	return assistantChatView{ID: c.ID, Title: c.Title, CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC()}
+}
+
+// handleAssistantChats is GET /v1/assistant/chats: the caller's own chats. It
+// and the next two work with the agent off too, so a person can still read and
+// delete what is kept.
+func (s *Server) handleAssistantChats(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	chats, err := s.Store.ListAssistantChats(r.Context(), p.User.ID, assistantChatList)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	items := make([]assistantChatView, len(chats))
+	for i, c := range chats {
+		items[i] = assistantChatOf(c)
+	}
+	writeOK(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// handleAssistantChat is GET /v1/assistant/chats/{id}.
+func (s *Server) handleAssistantChat(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	id, ok := s.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	chat, stored, err := s.Store.GetAssistantChat(r.Context(), p.User.ID, id, assistantViewLimit)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	messages := make([]assistantMessageView, len(stored))
+	for i, m := range stored {
+		messages[i] = assistantMessageView{ID: m.TurnID.String() + "-" + m.Role, Role: m.Role, Parts: m.Parts, Ended: m.Ended, CreatedAt: m.CreatedAt.UTC()}
+	}
+	writeOK(w, http.StatusOK, map[string]any{"chat": assistantChatOf(chat), "messages": messages})
+}
+
+// handleAssistantChatDelete is DELETE /v1/assistant/chats/{id}.
+func (s *Server) handleAssistantChatDelete(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r)
+	if !ok {
+		return
+	}
+	if err := authz.Authorize(r.Context(), p.User.ID, uuid.Nil, authz.CapSession); err != nil {
+		s.deny(w, r, p, nil, nil, nil, "", err)
+		return
+	}
+	id, ok := s.pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := s.Store.DeleteAssistantChat(r.Context(), p.User.ID, id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.auditOK(r.Context(), p, store.AuditRow{Action: audit.ActionAssistantChatDelete, Detail: map[string]any{"chat": id.String()}})
+	writeOK(w, http.StatusOK, nil)
+}
+
+// SweepAssistant deletes what is past its time: messages after 30 days (D17),
+// stop marks after one, the cost records after 90.
+func (s *Server) SweepAssistant(ctx context.Context) {
+	now := s.now()
+	if err := s.Store.PruneAssistant(ctx, now.Add(-assistantKeep), now.Add(-assistantKeepStops), now.Add(-assistantKeepUsage)); err != nil {
+		s.logger().Error("assistant sweep failed")
+	}
+}

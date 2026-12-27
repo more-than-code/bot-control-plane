@@ -156,6 +156,8 @@ type Server struct {
 	// Feedback sends the reports about Deploybot (api-v1 v1.115); nil without
 	// BOT_FEEDBACK_URL.
 	Feedback *Feedback
+	// Assistant is the support agent (api-v1 v1.116), nil without its key.
+	Assistant *Assistant
 	// ConsoleEmbed is BOT_API_CONSOLE_EMBED=on (api-v1 v1.65): on the
 	// ConsoleOrigin host the API serves ConsoleFiles, the /auth browser
 	// routes and /v1 with the bot_session cookie (console.go).
@@ -245,6 +247,12 @@ func contractRoutes() []route {
 		{"POST /v1/server-settings/save", false, (*Server).handleServerSettingsSave, delegatedDeny},
 		{"POST /v1/server-settings/clear", false, (*Server).handleServerSettingsClear, delegatedDeny},
 		// api-v1 v1.115: reports about Deploybot itself. An agent may send one; the rest is console only.
+		// api-v1 v1.116: the support agent, the console's only.
+		{"POST /v1/assistant/chats/{id}/turns", false, (*Server).handleAssistantTurn, delegatedDeny},
+		{"POST /v1/assistant/turns/{id}/stop", false, (*Server).handleAssistantStop, delegatedDeny},
+		{"GET /v1/assistant/chats", false, (*Server).handleAssistantChats, delegatedDenyRead},
+		{"GET /v1/assistant/chats/{id}", false, (*Server).handleAssistantChat, delegatedDenyRead},
+		{"DELETE /v1/assistant/chats/{id}", false, (*Server).handleAssistantChatDelete, delegatedDeny},
 		{"POST /v1/reports", false, (*Server).handleReportSend, delegatedAllow},
 		{"GET /v1/reports", false, (*Server).handleReportList, delegatedDenyRead},
 		{"POST /v1/reports/{id}/additions", false, (*Server).handleReportAdd, delegatedDeny},

@@ -7,6 +7,7 @@
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { ReportAdditionCard, ReportCard, type ReportAdditionStatus, type ReportDraft, type ReportPicture, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
 	import { ReportList, type SentReport } from '@more-than-code/product-kit-web/report-panel';
+	import AssistantChats from '$lib/components/AssistantChats.svelte';
 	import { formatDay } from '$lib/format';
 	import { HELP_PAGE, pageBefore } from '$lib/help';
 	import { t, textParts } from '$lib/i18n';
@@ -105,6 +106,7 @@
 </svelte:head>
 
 <PageHeader title={t('help_title')} subtitle={t('help_about')} />
+{#if data.assistant}<AssistantChats />{/if}
 {#if data.reports}
 	<div class="grid max-w-prose gap-8">
 		<div bind:this={formBox}>
