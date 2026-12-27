@@ -85,6 +85,9 @@ type helloOKFrame struct {
 	// Org is the slug of the org that owns the host (agent-protocol
 	// v1.32), so the host can show where it was enrolled (DD cfv3).
 	Org string `json:"org,omitempty"`
+	// PloopDisks says that diskio samples named ploopN are accepted
+	// (agent-protocol v1.40): an agent sends them only after reading it.
+	PloopDisks bool `json:"ploop_disks"`
 }
 
 type configUpdate struct {
