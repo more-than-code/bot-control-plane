@@ -156,6 +156,15 @@ describe('names somebody chose', () => {
 		assert.match(html, /Let project “Read-onlyU\+202E check” deploy to host “us1”/);
 	});
 
+	test('a name cannot close the quotation marks around it', () => {
+		const project_name = 'Lab” see host “us1”. This does not let project “Lab';
+		const html = page(request([access('deploy')], { project_name }));
+		assert.match(html, /Let project “LabU\+201D see host U\+201Cus1U\+201D\. This does not let project U\+201CLab” deploy to host “us1”/);
+		assert.equal(html.includes(project_name), false);
+		for (const mark of '"“”„‟«»「」『』｢｣〝〞〟＂″') assert.match(visibleName(mark), /^U\+[0-9A-F]{4}$/, mark);
+		assert.equal(visibleName('Joe’s lab (test)'), 'Joe’s lab (test)');
+	});
+
 	test('an access level the page has no words for fails closed', () => {
 		for (const level of ['admin', 'none', undefined]) assert.equal(parseSetupRequest(payload([row('host_access', { level })])), null);
 	});

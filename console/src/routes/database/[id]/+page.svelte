@@ -2,12 +2,15 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { onMount, tick } from 'svelte';
-	import { ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalStory } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { actImpact, databaseEffects, requestStory } from '$lib/approval-pages';
 	import { databaseWho } from '$lib/approval-who';
+	import type { SetupStatus } from '$lib/setup-story';
+	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
@@ -25,6 +28,12 @@
 	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
 	const open = $derived(data.view === 'form' && request != null && !approved && !declined);
 	const outcome = $derived(approved || declined || message || data.view === 'form' || data.view === 'error' ? null : t(DATABASE_REQUEST_TEXT[data.view]));
+
+	const status = $derived<SetupStatus | null>(
+		approved ? 'approved' : declined ? 'declined' : open ? 'pending' : data.view === 'approved' || data.view === 'declined' || data.view === 'expired' ? data.view : null
+	);
+	const next = $derived(request && request.settings.schedule.every !== 'off' && request.missing.length === 0 ? t('appr_story_runs') : null);
+	const story = $derived(status && request ? requestStory(status, t('appr_story_backup'), next, request.reason) : null);
 
 	// Only a request that keeps copies for a shorter time needs the passkey check. The API says which, and checks again.
 	const step = new PasskeyStep();
@@ -72,7 +81,7 @@
 
 <PageBody>
 	<PageHeader title={request ? databaseRequestTitle(request) : t('dbreq_title')} subtitle={t('dbreq_about')} />
-	{#if open && request}<ApprovalWho who={databaseWho(data, request)} />{/if}
+	{#if open && request}<ApprovalGlance impact={actImpact('database')} who={databaseWho(data, request)} {story} />{/if}
 	<div id="database-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -90,6 +99,8 @@
 		{/if}
 	</div>
 
+	{#if story && status && !open}<ApprovalStory class="mt-4" {story} {status} />{/if}
+
 	{#if request && (open || approved) && request.missing.length > 0}
 		<section class="mt-4 text-sm" aria-labelledby="database-missing">
 			<h2 id="database-missing" class="font-medium">{t('dbreq_missing')}</h2>
@@ -100,7 +111,8 @@
 	{/if}
 
 	{#if open && request}
-		<dl class="mt-4 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
+		<ApprovalEffects class="mt-6" title={t('appr_does')} effects={databaseEffects(request)} />
+		<dl class="mt-6 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
 			{#each settingRows(request) as row (row.key)}
 				<dt class="text-muted-foreground">{row.label}</dt>
 				<dd class="wrap-anywhere">
@@ -111,13 +123,7 @@
 			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 			<dd><LocalTime iso={request.expires_at} /></dd>
 		</dl>
-		{#if request.reason !== ''}
-			<section class="mt-4" aria-labelledby="database-reason-label">
-				<h2 id="database-reason-label" class="text-sm font-medium">{t('req_agent_note')}</h2>
-				<!-- Plain text: Svelte escapes it, and it is never a link. -->
-				<p class="text-muted-foreground mt-1 text-sm break-words whitespace-pre-wrap">{request.reason}</p>
-			</section>
-		{/if}
+		<ApprovalClaim class="mt-6" text={request.reason} />
 		<div class="mt-6 grid gap-4">
 			<p class="text-muted-foreground text-sm">{t('dbreq_safety')}</p>
 			{#if guarded}
@@ -131,7 +137,7 @@
 			{/if}
 			<div class="flex flex-wrap gap-2">
 				<form method="POST" action="?/approve" use:enhance={approve}>
-					<Button id="database-approve" type="submit" disabled={busy || (guarded && !step.ready)}>{t('device_approve')}</Button>
+					<Button id="database-approve" type="submit" disabled={busy || (guarded && !step.ready)}>{t(request.current ? 'appr_db_button_change' : 'appr_db_button')}</Button>
 				</form>
 				<form method="POST" action="?/decline" use:enhance={decline}>
 					<Button type="submit" variant="outline" disabled={busy}>{t('req_decline')}</Button>

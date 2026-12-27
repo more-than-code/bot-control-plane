@@ -216,7 +216,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		assert.equal(forms.length, 1);
 		assert.match(html, /formaction="[^"]*\/approve"/);
 		assert.match(html, /formaction="[^"]*\/deny"/);
-		assert.match(html, />Allow</);
+		assert.match(html, />Allow sign-in</);
 		assert.match(html, />Deny</);
 		assert.equal(headers.get('cache-control'), 'no-store');
 		assert.equal(headers.get('x-frame-options'), 'DENY');

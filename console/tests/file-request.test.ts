@@ -198,7 +198,7 @@ describe('file request fill page', () => {
 		assert.match(html, /Lab/);
 		assert.match(html, /nginx\.conf/);
 		assert.match(html, /Secret \(stored encrypted\)/);
-		assert.match(html, /Note from the agent/);
+		assert.match(html, /What the agent says it is for/);
 		assert.equal(html.includes('<a href="https://evil.test"'), false);
 		assert.equal(html.includes('<script>x'), false);
 		assert.match(html, /&lt;a href="https:\/\/evil.test">click&lt;\/a>/);
@@ -327,7 +327,7 @@ describe('file request fill page', () => {
 		assert.equal(/<textarea[^>]*aria-invalid=/.test(fresh), false); // the kit class names hold aria-invalid: variants
 		const closedHtml = htmlOf(data(await load(fillEvent() as never)), { message: 'this request was already used', closed: true });
 		assert.equal(closedHtml.includes('<form'), false);
-		assert.equal(closedHtml.includes('Note from the agent'), false);
+		assert.equal(closedHtml.includes('What the agent says it is for'), false);
 		assert.match(closedHtml, /id="fill-result"[^>]*tabindex="-1"/);
 	});
 

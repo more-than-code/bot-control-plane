@@ -1,6 +1,7 @@
 import type { Who } from '@more-than-code/product-kit-web/approval';
 import type { Org, Project } from './api-types';
 import { t } from './i18n';
+import { visibleName } from './request-shape';
 
 /**
  * The three lines of an approve page (docs/spec-approve-pages.md): who it is for, who it affects, and in what role the
@@ -29,7 +30,7 @@ function roleOf(role: string | undefined, name: string): string | null {
 
 function orgRole(me: Me, orgId: string | null | undefined, name?: string): string | null {
 	const org = me.orgs.find((item) => item.id === orgId);
-	return org ? roleOf(org.role, name ?? org.name) : null;
+	return org ? roleOf(org.role, name ?? visibleName(org.name)) : null;
 }
 
 /**
@@ -48,7 +49,7 @@ function forProject(me: Me, request: { project_id: string; project_name: string 
 	return {
 		scope: 'project',
 		owner: request.project_name,
-		note: organization ? t('who_project_in', { organization }) : undefined,
+		note: organization ? t('who_project_in', { organization: visibleName(organization) }) : undefined,
 		affects,
 		role: projectRole(me, { id: request.project_id, name: request.project_name }),
 		account: accountName(me.user)
@@ -140,7 +141,7 @@ export function unlockWho(me: Me, request: { project_id: string; project_name: s
 
 /** An app or device that will act as the person: `/device` and `/oauth/consent`. */
 export function appWho(me: Me, app: string): Who {
-	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app }), role: t('who_yourself'), account: accountName(me.user) };
+	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app: visibleName(app) }), role: t('who_yourself'), account: accountName(me.user) };
 }
 
 /** The host's organization is the one picked in the form; `project` is the access picked with it. */
@@ -148,11 +149,12 @@ export function enrollWho(me: Me, orgId: string, project: string | null): Who {
 	const account = accountName(me.user);
 	const org = me.orgs.find((item) => item.id === orgId);
 	if (!org) return { scope: 'organization', owner: t('who_no_org'), note: '', affects: t('who_pick_org'), role: t('who_role_picked'), account };
+	const name = visibleName(org.name);
 	return {
 		scope: 'organization',
-		owner: org.name,
-		affects: project ? t('who_host_project', { organization: org.name, project }) : t('who_host', { organization: org.name }),
-		role: orgRole(me, org.id) ?? t('who_role_either', { name: org.name }),
+		owner: name,
+		affects: project ? t('who_host_project', { organization: name, project: visibleName(project) }) : t('who_host', { organization: name }),
+		role: orgRole(me, org.id) ?? t('who_role_either', { name }),
 		account
 	};
 }

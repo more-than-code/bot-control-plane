@@ -62,7 +62,7 @@ export default {
 	enroll_pick_grant: '請選擇專案和權限等級。',
 
 	enrolls_title: '核准多台主機',
-	enrolls_title_org_other: '將 {count} 台主機加入 {organization}',
+	enrolls_title_org_other: '將 {count} 台主機加入「{organization}」',
 	enrolls_asked_by: '請求來自',
 	enrolls_proposed: '由 AI agent 建議。你可以變更。',
 	enrolls_deploy: '這個專案的部署及其金鑰可以傳送到這些機器。',

@@ -1,5 +1,6 @@
 import alerts from './zh-TW/alerts';
 import approval from './zh-TW/approval';
+import approvals from './zh-TW/approvals';
 import auth from './zh-TW/auth';
 import catalog from './zh-TW/catalog';
 import checks from './zh-TW/checks';
@@ -22,4 +23,5 @@ import shell from './zh-TW/shell';
 import toasts from './zh-TW/toasts';
 
 /** The Traditional Chinese texts, in the words used in Taiwan; the words are in docs/i18n-terms.md. */
-export default { ...common, ...smallpages, ...shell, ...approval, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };
+export default { ...common, ...smallpages, ...shell, ...approval,
+	...approvals, ...auth, ...enroll, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts };
