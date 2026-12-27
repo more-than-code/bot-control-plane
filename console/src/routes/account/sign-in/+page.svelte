@@ -4,7 +4,7 @@
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-methods';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
-	import { addSignInMethod, removeSignInMethod, sessionEnded } from '$lib/account';
+	import { addEmailMethod, addSignInMethod, EMAIL_METHOD, offeredProviders, removeSignInMethod, sessionEnded } from '$lib/account';
 	import { t } from '$lib/i18n';
 	import { preparePrompt } from '$lib/passkey';
 	import { confirmStep } from '$lib/passkey-gate';
@@ -20,11 +20,11 @@
 
 	const label = (provider: string) => (provider === 'github' ? 'GitHub' : provider === 'google' ? 'Google' : provider);
 
-	/** Someone with a passkey answers it for each change (api-v1 v1.103); the card then needs no password. */
-	async function answer(provider: string, remove: boolean) {
+	/** Someone with a passkey answers it for each change (api-v1 v1.103); the card then needs no password. The question names `method`. */
+	async function answer(provider: string, remove: boolean, method = label(provider)) {
 		if (!data.passkey) return undefined;
 		const credential = await confirmStep({
-			title: t(remove ? 'signm_remove_title' : 'signm_add_title', { method: label(provider) }),
+			title: t(remove ? 'signm_remove_title' : 'signm_add_title', { method }),
 			message: t('pkgate_message_once'),
 			confirmLabel: t('passkey_confirm'),
 			prepare: () => preparePrompt(remove ? 'remove_sign_in_method' : 'add_sign_in_method', provider)
@@ -49,8 +49,13 @@
 		location.assign(await call(() => addSignInMethod(provider, password, credential)));
 	}
 
+	async function addEmail(email: string) {
+		const credential = await answer(EMAIL_METHOD, false, email);
+		await call(() => addEmailMethod(email, credential));
+	}
+
 	async function remove(provider: string, password: string) {
-		const credential = await answer(provider, true);
+		const credential = await answer(provider, true, provider === EMAIL_METHOD ? data.methods?.added_email : undefined);
 		await call(() => removeSignInMethod(provider, password, credential));
 		await reload();
 	}
@@ -66,11 +71,13 @@
 		<SignInMethodsCard
 			class="max-w-prose"
 			methods={data.passkey ? { ...data.methods, fresh: true } : data.methods}
-			providers={(['google', 'github'] as const).filter((provider) => data.offered?.[provider])}
+			providers={offeredProviders(data.offered)}
 			email={data.user?.email}
 			passwordHref={data.offered?.email ? '/forgot' : undefined}
+			helpHref={data.offered?.email ? '/help/sign-in' : undefined}
 			refusal={data.refusal}
 			onadd={add}
+			onaddemail={data.offered?.email ? addEmail : undefined}
 			onremove={remove}
 			onsigninagain={async () => location.assign(await switchAccount(fetch, page.url))}
 		/>

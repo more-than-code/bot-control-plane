@@ -53,11 +53,11 @@ func redactReport(s string) string {
 // reportRoutes are the console's pages, as a report names them. A page that is
 // missing here only leaves the page out of a report.
 var reportRoutes = []string{
-	"/", "/projects", "/projects/{id}", "/orgs/{id}", "/hosts/{id}", "/requests", "/whats-new",
+	"/", "/add-email", "/projects", "/projects/{id}", "/orgs/{id}", "/hosts/{id}", "/requests", "/whats-new",
 	"/account/apps", "/account/emails", "/account/help", "/account/passkeys", "/account/sign-in",
 	"/connect/{id}", "/copy/{id}", "/database/{id}", "/device", "/enroll", "/enroll/{id}", "/fill/{id}", "/fill-file/{id}",
 	"/invite/{id}", "/move/{id}", "/oauth/consent", "/remove/{id}", "/restore/{id}", "/setup/{id}", "/unlock/{id}",
-	"/feedback-connection", "/server-settings", "/users",
+	"/feedback-connection", "/help/sign-in", "/server-settings", "/users",
 }
 
 // reportRoute is the page's pattern, or "" for a page that is not listed: the
