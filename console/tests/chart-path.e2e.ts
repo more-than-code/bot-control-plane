@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import HostPage from '../src/routes/hosts/[id]/+page.svelte';
 import { load } from '../src/lib/host-page.ts';
-import { METRIC_SPECS } from '../src/lib/host-view.ts';
+import { METRIC_SPECS, type MetricPoint } from '../src/lib/host-view.ts';
 import { RANGES } from '../src/lib/ranges.ts';
 import { fakeEvent, installFetch, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -35,9 +35,10 @@ for (const host of hosts) {
 				for (const [index, spec] of METRIC_SPECS.entries()) {
 					await t.test(spec.m, () => {
 						const chart = data.metrics.find((item) => item.m === spec.m);
-						assert.equal(chart?.message, null);
+						assert.ok(chart);
+						assert.equal(chart.message, null);
 						for (const { name } of spec.series) {
-							const points = chart?.series.find((item) => item.name === name)?.points ?? [];
+							const points: MetricPoint[] = chart.series.find((item) => item.name === name)?.points ?? [];
 							const filled = points.filter((point) => point.value != null).length;
 							assert.ok(filled > 0, `${name}: no data`);
 							if (host.full) assert.ok(filled >= points.length * FILLED, `${name}: ${filled} of ${points.length} buckets have a value`);
