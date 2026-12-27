@@ -114,7 +114,7 @@ func TestGitHubSignInKnownAddress(t *testing.T) {
 	k := newGitHubKit(t)
 	ann := k.signUp("ann@example.com")
 	k.gh.SetEmails(7, verified("ann@example.com"))
-	k.refused(k.signIn(7, "octo-ann"), "/signin?error=sign_in_first")
+	k.refused(k.signIn(7, "octo-ann"), "/signin?error=sign_in_first&provider=github")
 
 	add := k.want(k.call(ann, "POST", methodsPath+"/github", ""), 200, "ok")
 	k.refused(k.back(add, 7, "octo-ann", withCookie(sessionCookie, ann)), "/account/sign-in")
@@ -126,7 +126,7 @@ func TestGitHubSignInKnownAddress(t *testing.T) {
 	}
 	k.lastMail("ann@example.com", "GitHub can now sign in")
 	k.want(k.call(ann, "DELETE", methodsPath+"/github", ""), 200, "ok")
-	k.refused(k.signIn(7, "octo-ann"), "/signin?error=sign_in_first")
+	k.refused(k.signIn(7, "octo-ann"), "/signin?error=sign_in_first&provider=github")
 }
 
 // An address somebody registered and never confirmed goes to the person GitHub

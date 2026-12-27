@@ -77,12 +77,51 @@ func message(origin, language string, m kit.Mail) (*mail.Message, error) {
 		msg := takenText(language, *m.Ways).message(language, m.To, origin+"/signin")
 		return &msg, nil
 	}
+	if m.Kind == kit.MailReset && m.Ways != nil && !m.Ways.Password {
+		msg := firstPasswordText(language, *m.Ways).message(language, m.To, origin+linkMails[m.Kind].path+"#"+m.Token)
+		return &msg, nil
+	}
 	l, ok := linkMails[m.Kind]
 	if !ok {
 		return nil, fmt.Errorf("account: no text for the mail kind %q", m.Kind)
 	}
 	msg := l.text[language].message(language, m.To, origin+l.path+"#"+m.Token)
 	return &msg, nil
+}
+
+// firstPasswordTexts answer "Forgot your password?" for an account that has
+// none (DD i97b). {ways} is how its owner signs in.
+var firstPasswordTexts = map[string]mailText{
+	store.LanguageEnglish: {
+		subject: "Add a password to your Deploybot account",
+		body:    "Your Deploybot account has no password yet. You sign in to it with {ways}. To use a password as well, open this link and choose one. It works once, for one hour, and signs you out everywhere.",
+		button:  "Choose a password",
+		ignore:  "If you do not need a password, or did not ask for this, ignore this mail. Nothing on your account has changed.",
+	},
+	store.LanguageSimplified: {
+		subject: "为你的 Deploybot 账户添加密码",
+		body:    "你的 Deploybot 账户还没有密码，登录方式是{ways}。如果也想用密码登录，请打开此链接设置密码。链接只能使用一次，1 小时内有效。设置后，你在所有设备上都会退出登录。",
+		button:  "设置密码",
+		ignore:  "如果你不需要密码，或者这不是你本人的操作，请忽略这封邮件。你的账户没有任何变化。",
+	},
+	store.LanguageTraditional: {
+		subject: "為你的 Deploybot 帳號新增密碼",
+		body:    "你的 Deploybot 帳號還沒有密碼，登入方式是{ways}。如果也想用密碼登入，請打開此連結設定密碼。連結只能使用一次，1 小時內有效。設定後，你在所有裝置上都會登出。",
+		button:  "設定密碼",
+		ignore:  "如果你不需要密碼，或者這不是你本人的操作，請忽略這封郵件。你的帳號沒有任何變動。",
+	},
+}
+
+// firstPasswordText is the reset mail's text for an account without a
+// password. One with no way in at all, a sign-up nobody confirmed, gets the
+// usual text: there is no way to name.
+func firstPasswordText(language string, w kit.Ways) mailText {
+	if len(w.Providers) == 0 {
+		return linkMails[kit.MailReset].text[language]
+	}
+	t := firstPasswordTexts[language]
+	t.body = strings.ReplaceAll(t.body, "{ways}", waysText(language, w))
+	return t
 }
 
 // takenTexts tell the owner of an address that has an account that someone

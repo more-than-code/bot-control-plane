@@ -264,7 +264,11 @@ func (s *Server) finishProvider(w http.ResponseWriter, r *http.Request, provider
 		return
 	}
 	if code := identityRefusal(err); code != "" {
-		http.Redirect(w, r, "/signin?error="+code, http.StatusSeeOther)
+		to := "/signin?error=" + code
+		if errors.Is(err, kit.ErrSignInFirst) {
+			to += "&provider=" + provider // the page says which one to add afterwards
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
 	var issued auth.SessionIssue
