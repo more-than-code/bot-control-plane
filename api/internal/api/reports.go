@@ -233,15 +233,16 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, nil, nil, nil, "", err)
 		return
 	}
+	// The body first: a slow one must not hold a place.
+	body, ok := reportBody(w, r)
+	if !ok {
+		return
+	}
 	done, ok := s.startReport(w, r, p)
 	if !ok {
 		return
 	}
 	defer done()
-	body, ok := reportBody(w, r)
-	if !ok {
-		return
-	}
 	userID := p.User.ID.String()
 	report, err := s.readReport(p, userID, body)
 	if err != nil {
@@ -375,19 +376,20 @@ func (s *Server) handleReportAdd(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, nil, nil, nil, "", err)
 		return
 	}
+	id, ok := reportID(w, r)
+	if !ok {
+		return
+	}
+	// The body first: a slow one must not hold a place.
+	body, ok := reportBody(w, r)
+	if !ok {
+		return
+	}
 	done, ok := s.startReport(w, r, p)
 	if !ok {
 		return
 	}
 	defer done()
-	id, ok := reportID(w, r)
-	if !ok {
-		return
-	}
-	body, ok := reportBody(w, r)
-	if !ok {
-		return
-	}
 	addition, err := feedback.ReadAddition(body)
 	if err != nil {
 		s.failReport(w, err)

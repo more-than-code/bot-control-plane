@@ -310,6 +310,17 @@ func TestReporterRole(t *testing.T) {
 	}
 }
 
+// A person whose body is slow to arrive must not hold a place, so the body is
+// read while every place is taken.
+func TestReportBodyBeforePlace(t *testing.T) {
+	rw := newReportWorld(t)
+	for range reportSends {
+		rw.srv.Feedback.slots <- struct{}{}
+	}
+	rw.call(t, rw.tok, http.MethodPost, "/v1/reports", "{", 400, "invalid_body")
+	rw.call(t, rw.tok, http.MethodPost, "/v1/reports/"+uuid.NewString()+"/additions", "{", 400, "invalid_body")
+}
+
 func TestReportsOneAtATime(t *testing.T) {
 	rw := newReportWorld(t)
 	rw.connect(t)
