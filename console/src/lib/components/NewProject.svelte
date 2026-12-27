@@ -43,6 +43,9 @@
 		ownResult?: boolean;
 	} = $props();
 
+	// Create is off while the project is being created and its page opens.
+	let saving = $state(false);
+
 	let orgId = $state(untrack(() => (orgs.length === 1 ? orgs[0].id : '')));
 	const orgName = $derived(orgs.find((org) => org.id === orgId)?.name ?? null);
 
@@ -101,15 +104,20 @@
 			{action}
 			class="grid gap-3"
 			use:enhance={() => {
+				saving = true;
 				return async ({ result, update }) => {
-					if (ownResult && result.type === 'failure') {
-						const data = result.data as { message?: unknown } | undefined;
-						ownMessage = typeof data?.message === 'string' ? data.message : t('shell_project_failed');
-						return;
+					try {
+						if (ownResult && result.type === 'failure') {
+							const data = result.data as { message?: unknown } | undefined;
+							ownMessage = typeof data?.message === 'string' ? data.message : t('shell_project_failed');
+							return;
+						}
+						ownMessage = null;
+						await update();
+						settle(formDialogOutcome(result.type));
+					} finally {
+						saving = false;
 					}
-					ownMessage = null;
-					await update();
-					settle(formDialogOutcome(result.type));
 				};
 			}}
 		>
@@ -136,7 +144,7 @@
 				<Input id="project-name" name="name" required maxlength={80} autocomplete="off" />
 			</Label>
 			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit">{t('shell_create_project')}</Button>
+				<Button type="submit" disabled={saving}>{t('shell_create_project')}</Button>
 				<Dialog.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Dialog.Close>
 			</div>
 		</form>

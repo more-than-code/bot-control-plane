@@ -37,6 +37,7 @@ export const KINDS = [
 	'agent_refused',
 	'signed_in',
 	'account_changed',
+	'report_sent',
 	'other'
 ] as const;
 export type Kind = (typeof KINDS)[number];

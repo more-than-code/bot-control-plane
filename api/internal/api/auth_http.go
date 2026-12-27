@@ -112,6 +112,10 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		// Only for the account that owns this server (api-v1 v1.98).
 		me["owner"] = true
 	}
+	if s.Feedback.available(r.Context()) {
+		// Help and feedback takes reports (api-v1 v1.115).
+		me["reports"] = map[string]bool{"available": true}
+	}
 	writeOK(w, http.StatusOK, me)
 }
 

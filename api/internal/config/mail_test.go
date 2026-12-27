@@ -56,6 +56,8 @@ func TestEmailSettings(t *testing.T) {
 		"key twice":         {map[string]string{"BOT_API_RESEND_API_KEY_FILE": "/etc/key"}, "are both set"},
 		"bad sender":        {map[string]string{"BOT_API_MAIL_FROM": "Deploybot"}, "BOT_API_MAIL_FROM"},
 		"bad reply-to":      {map[string]string{"BOT_API_MAIL_REPLY_TO": "a@example.com, b@example.com"}, "BOT_API_MAIL_REPLY_TO"},
+		"reports, no key":   {map[string]string{"BOT_FEEDBACK_URL": "https://dd.example.com"}, "BOT_FEEDBACK_URL needs BOT_SEAL_KEY"},
+		"seal key twice":    {map[string]string{"BOT_SEAL_KEY": "k", "BOT_SEAL_KEY_FILE": "/etc/seal"}, "BOT_SEAL_KEY and BOT_SEAL_KEY_FILE are both set"},
 		"cap 0":             {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},
 		"cap too high":      {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "100001"}, "BOT_API_MAIL_HOURLY_CAP"},
 		"daily cap too low": {map[string]string{"BOT_API_MAIL_DAILY_CAP": "99"}, "BOT_API_MAIL_DAILY_CAP must be from 100"},

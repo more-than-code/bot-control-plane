@@ -33,6 +33,7 @@ const (
 	kindAgentRefused    = "agent_refused"
 	kindSignedIn        = "signed_in"
 	kindAccountChanged  = "account_changed"
+	kindReportSent      = "report_sent"
 	kindOther           = "other"
 	kindLeftOut         = "" // a read, a plan, or a row the server wrote
 )
@@ -170,7 +171,14 @@ var activityKinds = map[string]string{
 	audit.ActionAccountIdentityRemoved:  kindAccountChanged,
 	audit.ActionSessionSignOutAll:       kindAccountChanged,
 
+	audit.ActionReportSend:         kindReportSent,
+	audit.ActionReportAdd:          kindReportSent,
+	audit.ActionReportDelete:       kindReportSent,
+	audit.ActionFeedbackConnect:    kindOther,
+	audit.ActionFeedbackDisconnect: kindOther,
+
 	// Reads and checks.
+	audit.ActionReportLookup:           kindLeftOut,
 	audit.ActionSnapshot:               kindLeftOut,
 	audit.ActionProbe:                  kindLeftOut,
 	audit.ActionHostDockerUsage:        kindLeftOut,

@@ -130,6 +130,8 @@ export default {
 	uact_tried_signed_in_other: '嘗試登入 {count} 次，均失敗。',
 	uact_did_account_changed_other: '變更帳號 {count} 次。',
 	uact_tried_account_changed_other: '嘗試變更帳號 {count} 次，均失敗。',
+	uact_did_report_sent_other: '傳送或變更 Deploybot 意見回饋 {count} 次。',
+	uact_tried_report_sent_other: '嘗試傳送或變更 Deploybot 意見回饋 {count} 次，均失敗。',
 	uact_did_other_other: '其他操作 {count} 次。',
 	uact_tried_other_other: '嘗試其他操作 {count} 次，均失敗。'
 } satisfies Partial<Record<keyof typeof en, string>>;

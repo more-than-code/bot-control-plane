@@ -146,6 +146,9 @@ type Server struct {
 	// hostPolicyWaitTest, when non-zero, replaces the 70 s policy task
 	// wait. Tests only.
 	hostPolicyWaitTest time.Duration
+	// Feedback sends the reports about Deploybot (api-v1 v1.115); nil without
+	// BOT_FEEDBACK_URL.
+	Feedback *Feedback
 	// ConsoleEmbed is BOT_API_CONSOLE_EMBED=on (api-v1 v1.65): on the
 	// ConsoleOrigin host the API serves ConsoleFiles, the /auth browser
 	// routes and /v1 with the bot_session cookie (console.go).
@@ -230,6 +233,17 @@ func contractRoutes() []route {
 		// api-v1 v1.102: the server's own settings, for the same owner behind a fresh passkey check.
 		{"POST /v1/server-settings/challenge", false, (*Server).handleServerSettingsChallenge, delegatedDeny},
 		{"POST /v1/server-settings/read", false, (*Server).handleServerSettingsRead, delegatedDeny},
+		// api-v1 v1.115: reports about Deploybot itself. An agent may send one; the rest is console only.
+		{"POST /v1/reports", false, (*Server).handleReportSend, delegatedAllow},
+		{"GET /v1/reports", false, (*Server).handleReportList, delegatedDenyRead},
+		{"POST /v1/reports/{id}/additions", false, (*Server).handleReportAdd, delegatedDeny},
+		{"DELETE /v1/reports/{id}", false, (*Server).handleReportDelete, delegatedDeny},
+		// The server's owner only: the connection the reports go through.
+		{"GET /v1/feedback-connection", false, (*Server).handleFeedbackConnection, delegatedDenyRead},
+		{"POST /v1/feedback-connection/connect", false, (*Server).handleFeedbackConnect, delegatedDeny},
+		{"GET " + feedbackCallbackPath, false, (*Server).handleFeedbackCallback, delegatedDenyRead},
+		{"DELETE /v1/feedback-connection", false, (*Server).handleFeedbackDisconnect, delegatedDeny},
+		{"GET /v1/feedback-connection/reports/{code}", false, (*Server).handleReportLookup, delegatedDenyRead},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},
