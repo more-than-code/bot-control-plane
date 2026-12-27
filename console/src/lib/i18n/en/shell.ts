@@ -62,6 +62,9 @@ export default {
 	bell_password_reset_help: 'You were signed out everywhere. If this was not you, reset it again and check who can read your email.',
 	bell_email_added: 'Second email added: {email}',
 	bell_email_added_help: 'If this was not you, remove it, reset your password with your main email, and sign out everywhere.',
+	bell_key_saved: 'Saved in Server settings: {name}',
+	bell_key_cleared: 'Cleared in Server settings: {name}',
+	bell_key_help: 'It takes effect when the server restarts. If this was not you, remove passkeys you do not know and sign out everywhere.',
 	bell_email_removed: 'Second email removed: {email}',
 	bell_email_removed_help: 'Your other sessions were signed out. Your password stays. If this was not you, reset it.'
 };

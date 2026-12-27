@@ -1,9 +1,12 @@
 /**
  * The owner's Server settings page (api-v1 v1.102, docs/spec-server-settings-page.md): the list, and the passkey check
  * that opens it. The check counts for one read of the list; the 5-minute check of `$lib/passkey` is neither used nor set.
+ * Keys saved here (api-v1 v1.118, docs/spec-server-keys-in-console.md): each save and clear has a check of its own, made
+ * for that step and that group.
  */
 import { ApiError, apiCall } from './api';
-import { askPasskey, prepareAssertion, type Prepared } from './passkey';
+import type { TextKey } from './i18n';
+import { askPasskey, prepareAssertion, type CredentialJson, type Prepared } from './passkey';
 import { displayText, isRecord } from './shape';
 
 export const SETTING_GROUPS = ['server', 'database', 'sign_in', 'mail', 'secrets', 'agents'] as const;
@@ -21,8 +24,19 @@ export type ServerSetting = {
 	source: 'value' | 'file' | null;
 	value: string | null;
 	fallback: string | null;
+	/** Where the value is now; a setting that is `set` without an origin was cleared since the server started. */
+	origin: 'host' | 'console' | null;
+	/** It can be saved here. */
+	editable: boolean;
+	/** Changed since the server started, or saved but not used. */
+	pending: 'restart' | 'unused' | null;
+	reason: 'host' | 'unreadable' | 'invalid' | null;
 };
 export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean }>; settings: ServerSetting[] };
+
+function oneOf<const T extends string>(value: unknown, words: readonly T[]): T | null {
+	return words.find((word) => word === value) ?? null;
+}
 
 const NAME = /^[A-Z][A-Z0-9_]{0,99}$/;
 
@@ -40,7 +54,11 @@ function parseSetting(value: unknown): ServerSetting | null {
 		set: value.set,
 		source: secret && (value.source === 'value' || value.source === 'file') ? value.source : null,
 		value: shown(value.value),
-		fallback: shown(value.default)
+		fallback: shown(value.default),
+		origin: oneOf(value.origin, ['host', 'console']),
+		editable: value.editable === true,
+		pending: oneOf(value.pending, ['restart', 'unused']),
+		reason: oneOf(value.reason, ['host', 'unreadable', 'invalid'])
 	};
 }
 
@@ -57,8 +75,9 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 	};
 }
 
-export function prepareSettings(): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
-	return prepareAssertion('/v1/server-settings/challenge');
+/** With no purpose the check opens the list. A check for a save or a clear works for that step and group only. */
+export function prepareSettings(purpose?: 'save' | 'clear', group?: KeyGroupId): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
+	return prepareAssertion('/v1/server-settings/challenge', purpose ? { purpose, group } : {});
 }
 
 export type SettingsAnswer = { ok: true; list: ServerSettings } | { ok: false; message: string };
@@ -67,7 +86,90 @@ export type SettingsAnswer = { ok: true; list: ServerSettings } | { ok: false; m
 export async function readSettings(prepared: Prepared<PublicKeyCredentialRequestOptions>, signal?: AbortSignal): Promise<SettingsAnswer> {
 	const asked = await askPasskey(prepared, signal);
 	if (!asked.ok) return asked;
-	const list = parseServerSettings(await apiCall(fetch, '/v1/server-settings/read', { method: 'POST', body: { credential: asked.credential }, signal }));
+	return { ok: true, list: await settingsCall('read', { credential: asked.credential }, signal) };
+}
+
+async function settingsCall(step: 'read' | 'save' | 'clear', body: object, signal?: AbortSignal): Promise<ServerSettings> {
+	const list = parseServerSettings(await apiCall(fetch, `/v1/server-settings/${step}`, { method: 'POST', body, signal }));
 	if (!list) throw new ApiError(502, 'error', 'The API returned an unexpected response.');
-	return { ok: true, list };
+	return list;
+}
+
+// ---- Keys saved here ----
+
+/** The groups that can be saved, and their settings in the form's order. */
+export const KEY_GROUPS = {
+	'robot-check': ['BOT_API_TURNSTILE_SITE_KEY', 'BOT_API_TURNSTILE_SECRET_KEY'],
+	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET']
+} as const;
+export type KeyGroupId = keyof typeof KEY_GROUPS;
+export const KEY_GROUP_IDS = Object.keys(KEY_GROUPS) as KeyGroupId[];
+
+/** The action the API expects of the Turnstile box on this form. */
+export const KEYS_CHECK_ACTION = 'server-settings';
+
+/** The group a link names (`/server-settings?set=robot-check`), or null. */
+export function keyGroupOf(value: string | null): KeyGroupId | null {
+	return oneOf(value, KEY_GROUP_IDS);
+}
+
+type KeyWord = 'robot_check' | 'agent_release_webhook';
+/** The text of a group: `srvkeys_name_robot_check` and the like. */
+export function keyText<K extends 'name' | 'about' | 'form' | 'from' | 'clear'>(kind: K, group: KeyGroupId): `srvkeys_${K}_${KeyWord}` {
+	return `srvkeys_${kind}_${group === 'robot-check' ? 'robot_check' : 'agent_release_webhook'}`;
+}
+
+export type KeyState = 'host' | 'host_unused' | 'set' | 'saved' | 'cleared' | 'unreadable' | 'invalid' | 'none';
+
+/** What a group's settings say together, or null for a server that cannot save it here. */
+export function keyState(list: ServerSettings, group: KeyGroupId): KeyState | null {
+	const names: readonly string[] = KEY_GROUPS[group];
+	const rows = list.settings.filter((row) => names.includes(row.name));
+	if (rows.some((row) => row.origin === 'host')) return rows.some((row) => row.pending === 'unused') ? 'host_unused' : 'host';
+	if (!rows.some((row) => row.editable)) return null;
+	const saved = rows.some((row) => row.origin === 'console');
+	if (rows.some((row) => row.pending === 'restart')) return saved ? 'saved' : 'cleared';
+	if (rows.some((row) => row.pending === 'unused')) return rows.some((row) => row.reason === 'invalid') ? 'invalid' : 'unreadable';
+	return saved ? 'set' : 'none';
+}
+
+const VALUE_MAX = 512;
+const WEBHOOK_MIN = 32;
+const UNPRINTABLE = /[\u0000-\u001F\u007F-\u009F]/;
+
+/** Why a value cannot be saved, or null. The API checks again. */
+export function keyProblem(group: KeyGroupId, value: string): TextKey | null {
+	const text = value.trim();
+	const size = new TextEncoder().encode(text).length;
+	if (UNPRINTABLE.test(text) || size > VALUE_MAX) return 'srvkeys_bad_value';
+	return group === 'agent-release-webhook' && size < WEBHOOK_MIN ? 'srvkeys_short' : null;
+}
+
+/**
+ * What a save sends. The site key is the one Cloudflare's box was shown with, not the field's text: the API can check
+ * the secret against the box's token, but not that the site key belongs to them.
+ */
+export function valuesToSave(group: KeyGroupId, typed: Record<string, string>, boxKey: string): Record<string, string> {
+	return Object.fromEntries(KEY_GROUPS[group].map((name) => [name, name === 'BOT_API_TURNSTILE_SITE_KEY' ? boxKey : typed[name].trim()]));
+}
+
+/** `proof` is the token of the Turnstile box shown with the typed site key. */
+export function saveKeys(credential: CredentialJson, values: Record<string, string>, proof: string): Promise<ServerSettings> {
+	return settingsCall('save', { credential, values, ...(proof ? { proof } : {}) });
+}
+
+export function clearKeys(credential: CredentialJson, group: KeyGroupId): Promise<ServerSettings> {
+	return settingsCall('clear', { credential, group });
+}
+
+/** Why a save or clear, or the prompt before it, was refused, in the console's words; null leaves it to the API's. */
+export function keysRefusal(err: unknown, group: KeyGroupId, step: 'prepare' | 'save' | 'clear'): TextKey | null {
+	if (!(err instanceof ApiError)) return null;
+	if (err.code === 'conflict') return 'srvkeys_on_host_help';
+	if (err.code === 'forbidden') return 'srvset_refused';
+	const robot = group === 'robot-check';
+	if (err.code === 'unavailable' && step === 'prepare') return robot ? 'srvkeys_off_robot' : 'srvkeys_off';
+	if (err.code === 'unavailable' && step === 'save' && robot) return 'srvkeys_not_asked';
+	if (err.code === 'validation' && step === 'save' && robot) return 'srvkeys_not_accepted';
+	return null;
 }

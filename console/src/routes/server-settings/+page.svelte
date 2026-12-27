@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -10,11 +10,17 @@
 	import { t } from '$lib/i18n';
 	import { challengeFresh, passkeyUnsupported, type Prepared } from '$lib/passkey';
 	import { signinLocation } from '$lib/safe-next';
-	import { prepareSettings, readSettings, type ServerSettings } from '$lib/owner-settings';
+	import { keyGroupOf, keyText, prepareSettings, readSettings, type ServerSettings } from '$lib/owner-settings';
+	import KeysForm from './KeysForm.svelte';
+	import SavedKeys from './SavedKeys.svelte';
 	import SettingsList from './SettingsList.svelte';
 
 	// The list lives here only, never in storage or the URL, and goes when the page is left.
 	let list = $state.raw<ServerSettings | null>(null);
+	/** A link to one key's form (`?set=robot-check`) opens it without the list. */
+	const group = $derived(keyGroupOf(page.url.searchParams.get('set')));
+	/** What the last save or clear did. */
+	let done = $state('');
 	let message = $state('');
 	let needsPasskey = $state(false);
 	let unsupported = $state<string | null>(null);
@@ -22,6 +28,17 @@
 	/** The challenge for the next tap: Safari opens its prompt only straight from a tap. */
 	let next: Prepared<PublicKeyCredentialRequestOptions> | null = null;
 	let visit = new AbortController();
+	let visits = $state(0);
+
+	/** True when the page is no longer theirs to use, and is on its way out. */
+	function lost(err: unknown): boolean {
+		const status = err instanceof ApiError ? err.status : 0;
+		if (status === 401) location.assign(signinLocation(page.url));
+		// No longer the owner: the layout reads the session again and the load answers "not found".
+		else if (status === 404) void invalidateAll();
+		else return false;
+		return true;
+	}
 
 	async function open() {
 		const { signal } = visit;
@@ -37,12 +54,9 @@
 			else message = answer.message;
 		} catch (err) {
 			if (signal.aborted) return;
-			const status = err instanceof ApiError ? err.status : 0;
-			if (status === 401) return location.assign(signinLocation(page.url));
-			// No longer the owner: the layout reads the session again and the load answers "not found".
-			if (status === 404) return void (await invalidateAll());
+			if (lost(err)) return;
 			needsPasskey = err instanceof ApiError && err.code === 'conflict';
-			if (!needsPasskey) message = status === 403 ? t('srvset_refused') : failureMessage(err);
+			if (!needsPasskey) message = err instanceof ApiError && err.status === 403 ? t('srvset_refused') : failureMessage(err);
 		} finally {
 			if (!signal.aborted) busy = false;
 		}
@@ -52,7 +66,17 @@
 		if (!signal.aborted) next = prepared;
 	}
 
+	/** The answer of a save or clear is the new list, so the list needs no passkey of its own. */
+	async function changed(next: ServerSettings, text: string) {
+		list = next;
+		done = text;
+		if (group) await goto('/server-settings', { replaceState: true });
+		await tick();
+		document.getElementById('keys-done')?.focus();
+	}
+
 	function start() {
+		visit.abort();
 		visit = new AbortController();
 		next = null;
 		needsPasskey = false;
@@ -64,24 +88,44 @@
 	function leave() {
 		visit.abort();
 		list = null;
+		done = '';
+		// A new form, so a typed key does not stay in a page the browser keeps.
+		visits += 1;
 	}
 
+	// The form asks for its own passkey, so the list's prompt waits until the form is left. A list read before stays.
+	let mounted = $state(false);
+	$effect(() => {
+		if (!mounted) return;
+		if (group) visit.abort();
+		else if (!untrack(() => list)) untrack(start);
+	});
+	$effect(() => {
+		if (group) untrack(() => (done = ''));
+	});
+
 	onMount(() => {
-		start();
+		mounted = true;
 		return leave;
 	});
 </script>
 
 <!-- A page the browser kept and shows again (Back from another site) starts over, like a reload. -->
-<svelte:window onpagehide={leave} onpageshow={(event) => event.persisted && start()} />
+<svelte:window onpagehide={leave} onpageshow={(event) => event.persisted && !group && start()} />
 
 <svelte:head>
-	<title>{t('srvset_title')} · Deploybot</title>
+	<title>{t(group ? keyText('form', group) : 'srvset_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('srvset_title')} subtitle={t('srvset_about')} />
-{#if list}
-	<SettingsList {list} />
+<PageHeader title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group ? 'srvkeys_only_you' : 'srvset_about')} />
+{#if group}
+	{#key `${group} ${visits}`}<KeysForm {group} onlost={lost} onsaved={(next) => changed(next, t('srvkeys_saved_now'))} />{/key}
+{:else if list}
+	<div class="grid gap-6">
+		{#if done}<div id="keys-done" tabindex="-1" class="outline-none"><Notice tone="success">{done}</Notice></div>{/if}
+		<SavedKeys {list} onlost={lost} oncleared={(next) => changed(next, t('srvkeys_cleared_now'))} />
+		<SettingsList {list} />
+	</div>
 {:else}
 	<div class="grid max-w-prose justify-items-start gap-3">
 		{#if unsupported}

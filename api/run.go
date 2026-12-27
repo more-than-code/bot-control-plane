@@ -385,6 +385,7 @@ func humanCheck(cfg config.Config) (*account.HumanCheck, error) {
 	if !cfg.HumanCheckConfigured() {
 		return nil, nil
 	}
+	// FromEnv refuses this for the host's keys; keys saved in the console reach it here.
 	if !cfg.EmailConfigured() {
 		return nil, errors.New("the check for a person needs email sign-in")
 	}
