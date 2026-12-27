@@ -44,6 +44,7 @@
         "api/internal/agentws/frames.go",
         "api/internal/api/metrics.go",
         "api/internal/db/chart.go",
+        "api/internal/db/db.go",
         "api/internal/db/metrics.go",
         "api/migrations/0002_metrics.sql"
       ],
@@ -80,6 +81,7 @@
         "console/src/lib/metric-payload.ts",
         "console/src/lib/ranges.ts",
         "console/src/routes/hosts/*/OverviewTab.svelte",
+        "console/src/routes/hosts/*/+page.svelte",
         "console/tests/chart-path.e2e.ts"
       ],
       "skip": ["go", "db", "charts"]
@@ -117,6 +119,7 @@
         "api/internal/agentws/frames.go",
         "api/internal/api/metrics.go",
         "api/internal/db/chart.go",
+        "api/internal/db/db.go",
         "api/internal/db/metrics.go",
         "api/migrations/0002_metrics.sql"
       ],
@@ -131,6 +134,7 @@
         "console/src/lib/metric-payload.ts",
         "console/src/lib/ranges.ts",
         "console/src/routes/hosts/*/OverviewTab.svelte",
+        "console/src/routes/hosts/*/+page.svelte",
         "console/tests/chart-path.e2e.ts"
       ],
       "skip": ["go", "db"]
