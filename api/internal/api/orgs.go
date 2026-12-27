@@ -245,7 +245,12 @@ func (s *Server) handleOrgDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	// api-v1 v1.96: every project goes with it, so it asks as a project does.
 	row := store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgDelete}
-	if !s.passkeyChecked(w, r, p, row, msgOrgDeleteStepUp) {
+	protected, err := s.Store.OrgHasProtectedProject(r.Context(), orgID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !s.deleteChecked(w, r, p, &row, protected, msgOrgDeleteStepUp) {
 		return
 	}
 	hosts, err := s.Store.DeleteOrg(r.Context(), orgID, s.now())

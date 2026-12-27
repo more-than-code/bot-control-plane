@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- No passkey? You can now delete a project or an organization by typing its name. If you have a passkey, or a project is protected, Deploybot still asks for it.
 - An agent that asks for a host's numbers over a long time now gets the whole range; the newest part was missing. MCP: `query_metrics` says when a small step leaves out the older part.
 
 ## v0.2.66 — 2026-12-27
