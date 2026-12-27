@@ -24,6 +24,22 @@ func RateLookback(step time.Duration) time.Duration {
 	return max(step, minRateLookback)
 }
 
+// minRateSlot is the longest interval an agent samples at.
+const minRateSlot = time.Minute
+
+// RateSlot is how far apart the readings of a rate chart with buckets of step
+// are, or 0 when it uses every sample. A counter's growth over a long bucket
+// is the same from a few readings as from all of them, and a week holds
+// millions of samples. A slot is a tenth of the step, at least a minute, so a
+// counter that restarts or a host that was away costs one slot at most.
+func RateSlot(step time.Duration) time.Duration {
+	slot := max(step/10, minRateSlot)
+	if step < 2*slot {
+		return 0
+	}
+	return slot
+}
+
 // Point is one chart sample. V is nil when the bucket has no data.
 type Point struct {
 	T time.Time
@@ -69,6 +85,9 @@ func ChooseStep(from, to time.Time, requested int) (int, error) {
 func Bucket(m string, from, to time.Time, stepSec int, samples []store.Sample) ([]Series, error) {
 	step := time.Duration(stepSec) * time.Second
 	n := bucketCount(from, to, step)
+	if m == "net" || m == "diskio" {
+		samples = newestPerSlot(samples, to, RateSlot(step))
+	}
 	switch m {
 	case "cpu":
 		return []Series{avgSeries("usage_percent", "%", from, step, n, samples, func(s store.Sample) (float64, bool) {
@@ -148,6 +167,29 @@ func indexOf(t, from time.Time, step time.Duration, n int) int {
 		return -1
 	}
 	return i
+}
+
+// newestPerSlot keeps the samples of the newest reading in each slot, counted
+// back from to. A reading is all samples with one time. The SQL charts
+// (db.rateSQL) do the same.
+func newestPerSlot(samples []store.Sample, to time.Time, slot time.Duration) []store.Sample {
+	if slot == 0 {
+		return samples
+	}
+	newest := map[time.Duration]time.Time{}
+	slotOf := func(t time.Time) time.Duration { return (to.Sub(t) - 1) / slot }
+	for _, s := range samples {
+		if i := slotOf(s.T); s.T.Before(to) && s.T.After(newest[i]) {
+			newest[i] = s.T
+		}
+	}
+	out := make([]store.Sample, 0, len(samples))
+	for _, s := range samples {
+		if s.T.Equal(newest[slotOf(s.T)]) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 type valueFn func(store.Sample) (float64, bool)

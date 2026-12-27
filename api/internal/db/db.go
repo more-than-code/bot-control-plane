@@ -20,7 +20,8 @@ import (
 
 // DB is a pgx pool bound to store.Store.
 type DB struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	charts chan struct{} // holds one entry per running chart query, see chartReads
 }
 
 var _ store.Store = (*DB)(nil)
@@ -47,7 +48,7 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 	} else if warning != "" {
 		slog.Default().Warn(warning)
 	}
-	return &DB{pool: pool}, nil
+	return &DB{pool: pool, charts: make(chan struct{}, chartReads)}, nil
 }
 
 // Close releases the pool.
