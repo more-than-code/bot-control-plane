@@ -5,23 +5,23 @@
 # checks the map leaves. How to run the ones a branch needs: AGENTS.md "Merging
 # into dev".
 #
-#   scripts/gates.sh                   every check: go, db, console
+#   scripts/gates.sh                   every check: go, db, console, charts
 #   scripts/gates.sh go console        only those checks (CI passes what the path map leaves)
 #
-# Run as a non-root user. The db check needs DEPLOYBOT_TEST_DATABASE_URL and
+# Run as a non-root user. The db and charts checks need DEPLOYBOT_TEST_DATABASE_URL and
 # DEPLOYBOT_TEST_API_DATABASE_URL (scripts/cloud-setup.sh sets up the database).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 checks=("$@")
-[ ${#checks[@]} -gt 0 ] || checks=(go db console)
+[ ${#checks[@]} -gt 0 ] || checks=(go db console charts)
 has() {
 	local c
 	for c in "${checks[@]}"; do [ "$c" = "$1" ] && return 0; done
 	return 1
 }
 for c in "${checks[@]}"; do
-	case "$c" in go | db | console) ;; *) echo "gates: unknown check $c" >&2; exit 2 ;; esac
+	case "$c" in go | db | console | charts) ;; *) echo "gates: unknown check $c" >&2; exit 2 ;; esac
 done
 [ "$(id -u)" -ne 0 ] || { echo "gates: run as a non-root user" >&2; exit 1; }
 
@@ -32,6 +32,7 @@ if has go || has db; then
 	echo "== go build ./... ; go vet ./..."
 	go build ./...
 	go vet ./...
+	go vet -tags chartpath ./api/internal/chartpath/
 fi
 
 if has db; then
@@ -68,5 +69,10 @@ if has console; then
 		echo "== $web: pnpm install --frozen-lockfile && pnpm check && pnpm test"
 		(cd "$web" && pnpm install --frozen-lockfile && pnpm check && pnpm test)
 	done
+fi
+if has charts; then
+	echo "== the way from a host's readings to its charts (test database, console)"
+	(cd console && pnpm install --frozen-lockfile)
+	go test -count=1 -tags chartpath ./api/internal/chartpath/
 fi
 echo "gates passed: ${checks[*]}"
