@@ -63,11 +63,11 @@ jobs:
         env:
           SKIP: ${{ steps.path.outputs.skip }}
         run: |
-          run=$(jq -rn --argjson skip "$SKIP" '["go", "db", "console"] - $skip | join(" ")')
+          run=$(jq -rn --argjson skip "$SKIP" '["go", "db", "console", "charts"] - $skip | join(" ")')
           echo "run: $run"
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Test database and Node (scripts/cloud-setup.sh)
-        if: contains(steps.gates.outputs.run, 'db') || contains(steps.gates.outputs.run, 'console')
+        if: contains(steps.gates.outputs.run, 'db') || contains(steps.gates.outputs.run, 'console') || contains(steps.gates.outputs.run, 'charts')
         run: |
           sudo env PATH="$PATH" bash scripts/cloud-setup.sh
           echo /opt/node24/bin >> "$GITHUB_PATH"

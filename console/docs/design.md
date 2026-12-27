@@ -301,6 +301,7 @@ src/lib/actions/session.ts   sign-out client action
 src/lib/i18n.ts              the language (the one chosen here before, else the browser's, else English), `t`, `textParts`, `messageText`, `textLang`
 src/lib/i18n/en/, zh-CN/, zh-TW/  the texts, one file per area; the Chinese ones download when chosen; `zh-TW/kit.ts` is the kit's own text
 static/theme-init.js         theme class before paint
+src/lib/metric-payload.ts    the answer of one chart's read
 src/lib/host-view.ts         host tabs, metric series names, service and process columns, chart alignment
 src/lib/agent-upgrade.ts     agent upgrade offer (Upgrade, opt-in, running), tooltip, state and reason words, poll step (api-v1 v1.48)
 src/lib/actions/agent-upgrade.ts  start an agent upgrade (140 s wait) and read the history, for the badge in the browser

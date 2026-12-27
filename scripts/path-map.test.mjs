@@ -49,3 +49,14 @@ test('no file the demo app is built from skips go, and no file its page is built
   assert.ok(page.length > 25, `git lists ${page.length} files of the page`);
   assert.deepEqual(wronglySkips('console', page), []);
 });
+
+test('a migration that touches the readings runs charts', () => {
+  const files = fs.readdirSync('api/migrations').map((file) => `api/migrations/${file}`)
+    .filter((file) => file.endsWith('.sql') && /\bmetrics\.host_/.test(fs.readFileSync(file, 'utf8')));
+  assert.ok(files.length > 0);
+  assert.deepEqual(wronglySkips('charts', files), [], 'add it to the group charts-api, and to the exceptions of api');
+});
+
+test('a release that leaves the chart code alone skips charts', () => {
+  assert.deepEqual(classify(map, ['CHANGELOG.md', 'console/package.json', 'go.mod', 'api/internal/api/orgs.go', 'console/src/lib/shape.ts']).skip, ['charts']);
+});

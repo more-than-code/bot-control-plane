@@ -28,12 +28,12 @@ import {
 	parseHost,
 	parseHostAccess,
 	parseListPayload,
-	parseMetricPayload,
 	parseProcessSample,
 	parseProject,
 	parseService,
 	parseSnapshot
 } from '$lib/shape';
+import { parseMetricPayload } from '$lib/metric-payload';
 import { isUuid } from '$lib/validate';
 import { setEdge } from '$lib/actions/edge-actions';
 import { applyHostFile, loadHostFiles, saveHostFile, saveSecretHostFile } from '$lib/actions/host-files';
