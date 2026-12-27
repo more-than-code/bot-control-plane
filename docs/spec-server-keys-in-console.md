@@ -1,6 +1,6 @@
 # Saving the server's own keys in the console (api-v1 v1.118)
 
-Rev 1, 2026-12-27. **Not approved yet.** Defect Drainer `DEF-20261227-save-the-server-s-own-keys-in-the-consol-55me` (requirement, P3). Tier 3: new routes, a migration (0074) and a change to a console page. bot-control-plane only; no agent-protocol change and no bot-agent PR. No code before Joe approves.
+Rev 2, 2026-12-27 (rev 2 answers the security review on PR #325: a passkey check that names its purpose, the host winning by group, the pair proven in the form, a wider rule for later settings). **Not approved yet.** Defect Drainer `DEF-20261227-save-the-server-s-own-keys-in-the-consol-55me` (requirement, P3). Tier 3: new routes, a migration (0074) and a change to a console page. bot-control-plane only; no agent-protocol change and no bot-agent PR. No code before Joe approves.
 
 Direction from Joe, 2026-12-27 (project chat, by voice, about the sign-up robot check's secret): "can we just save this … where the MCP generated deep link saved into the settings of the Deploybot project?" and "Since we already protected the Deploybot project, so we can save the secrets in settings like other projects did."
 
@@ -26,7 +26,7 @@ Recommended: A. The rest of this spec describes A. If Joe chooses B, this spec i
 
 ## What stays on the host, always
 
-A setting may be saved in the console only when a wrong or stolen value cannot (1) stop the server from starting, (2) let someone sign in as another person or read their mail, or (3) open the stored secrets. So these stay in the host's file and the console never writes them:
+A setting may be saved in the console only when a wrong or stolen value cannot (1) stop the server from starting, (2) let someone sign in as another person or read their mail, (3) open the stored secrets, (4) decide where the server sends data or which host it calls (an address, a proxy, `BOT_FEEDBACK_URL`), or (5) weaken a guard (a limit, a cap, an off switch). The robot check is the one accepted case of (5): clearing it turns a guard off, which takes the passkey and leaves an audit row and a bell notice, and the hard limits behind it stay. So these stay in the host's file and the console never writes them:
 
 | Setting | Why it stays |
 |---|---|
@@ -49,15 +49,15 @@ A setting may be saved in the console only when a wrong or stolen value cannot (
 
 - **Not set**: "Set". A form asks for the value (for the robot check, both keys). Save asks for the passkey.
 - **Set in the console**: "Replace" and "Clear", each behind the passkey. The value is never shown again, as for every secret on this page.
-- **Set on the host**: no action, and the words "Set on the host". The host's file wins (D3).
+- **Set on the host**: no action, and the words "Set on the host". The host's file wins, for the whole group (D3).
 
 After a save the row says "Saved. In use after the server restarts." until the running server has read it (D5).
 
 **The link.** `/server-settings?set=robot-check` (or `?set=agent-release-webhook`) opens the form directly, without loading the list, so the owner passes the passkey once, at Save. An agent gives Joe this link; it holds no secret and no token. A person who is not the owner sees the console's "not found" page, as today.
 
-**Checks at Save.** Both robot check keys are present; no line break or control character; at most 512 bytes. The API asks Cloudflare whether it knows the secret (the same call the paste block made) and refuses "Cloudflare did not accept that key" otherwise; when Cloudflare cannot be reached, the save is refused and nothing changes. Saving needs stored secrets to be on (`BOT_SECRETS_KEY`); without it the form says so.
+**Checks at Save.** Both robot check keys are present; no line break or control character; at most 512 bytes. The form proves the pair: it shows the Turnstile box with the typed site key, and the save carries the box's token, which the API checks with Cloudflare against the typed secret and the console's own host name. So a site key that does not belong to the secret, or keys from a widget made for another site, are refused with "Cloudflare did not accept these keys". When Cloudflare cannot be reached, the save is refused and nothing changes. The form says where the keys come from (the owner's own Cloudflare account, the widget for this console's address). Saving needs stored secrets to be on (`BOT_SECRETS_KEY`); without it the form says so.
 
-**A saved value can never stop the server.** At start the API reads the host's file first, as today, then the saved values for names the file does not set. A saved value that cannot be opened (another secrets key after a restore) or that fails the usual checks is skipped with one log line without the value, the feature stays off, and the page shows "Saved, but not in use" with the reason.
+**A saved value can never stop the server.** At start the API reads the host's file first, as today, then the saved values, by group: if the host sets any name of a group, in its plain or its `_FILE` form, the whole group is the host's and the saved one is not used ("Saved, but not in use", reason `host`). The server therefore never runs with one key of a pair from each place. A saved value that cannot be opened (another secrets key after a restore) or that fails the usual checks is skipped with one log line without the value, the feature stays off, and the page shows "Saved, but not in use" with the reason.
 
 ## Decisions
 
@@ -65,8 +65,8 @@ After a save the row says "Saved. In use after the server restarts." until the r
 |---|---|---|
 | D1 | Where the key is saved | The owner's Server settings page, sealed in the database (A above). |
 | D2 | Which settings | The robot check pair and the agent release webhook secret. A later setting joins by the rule in "What stays on the host", in its own reviewed change. |
-| D3 | A setting present in both places | The host wins, and the console refuses to save a setting the host sets. Root keeps the last word, existing servers behave exactly as before, and there is never a question of which value is in use. To move a setting to the console, remove its line from the host's file first. |
-| D4 | The passkey | A fresh single-use check for each save or clear, the same check that opens the page (v1.102 D10). No grace time: the 5-minute check of v1.81 neither counts nor is set. |
+| D3 | A setting present in both places | The host wins, by group: when the host sets any name of a group (the `_FILE` form counts), the console refuses to save that group and a value saved earlier is not used. Root keeps the last word, existing servers behave exactly as before, and there is never a question of which value is in use. To move a setting to the console, remove its line from the host's file first. |
+| D4 | The passkey | A fresh single-use check for each save or clear, with no grace time: the 5-minute check of v1.81 neither counts nor is set. Each check names its purpose (`read`, `save` or `clear`, and for the last two the group), and the server refuses a check made for one purpose when it is offered for another, as protected projects do (their D13). So the check given to open the page can never carry a save. Saving needs a passkey; an owner without one is sent to add one first, as on the page today. |
 | D5 | When a saved value takes effect | At the server's next start, like every other setting. On us1 an agent restarts the API after an unlock of the protected project. The other choice, applying it at once, saves that step but means rebuilding live parts of the running server; not worth it for something done a few times a year. |
 | D6 | Agents | No MCP tool. Every route is refused to agent (MCP) sessions, the owner's included. The link is a fixed address, named in `api/README.md`. |
 | D7 | Telling the owner | An audit row and a bell notice for each save and clear, with the setting's name and never its value. No email in the first version. |
@@ -83,21 +83,21 @@ After a save the row says "Saved. In use after the server restarts." until the r
 | The owner, with their passkey | Save, replace and clear the listed settings. Never read a value back. |
 | The owner's stolen session, without the passkey | Nothing here |
 | Any other person; any agent session | Nothing: 404 and refusal, as on the page today |
-| Someone who can write the database but lacks the secrets key | Delete a saved value (the feature goes off at the next start). Cannot read one and cannot plant one: each value is sealed with its setting's name as associated data, so a value moved from another row or table does not open. |
+| Someone who can write the database but lacks the secrets key | Delete a saved value (the feature goes off at the next start), or put back an older sealed value of the same setting, such as a secret that was replaced. Accepted for these two settings: an old Turnstile or webhook secret opens nothing, and a leaked one is also revoked at its provider. Cannot read a value and cannot plant one: each value is sealed with its setting's name as associated data, so a value moved from another row or table does not open. |
 | Root on the host | Everything, as today |
 
 A person holding the owner's session and passkey could clear or change the robot check and the webhook secret. That turns the robot check off or breaks the release notice; it opens no account and no secret. The list in D2 is kept short for this reason.
 
 ## Contract (api-v1 v1.118)
 
-- `POST /v1/server-settings/challenge`: unchanged; its challenge now also serves one save or one clear.
-- `POST /v1/server-settings/save` `{credential, values: {"<NAME>": "<value>", …}}`: owner, fresh check, `delegatedDeny`. All names of one group or none. Answers the same body as `read`. Refusals: `not_found` (not the owner), `validation` (unknown name, a name not in the list, half a pair, bad value, a value the provider refused), `conflict` (set on the host), `unavailable` (stored secrets off, or the provider unreachable).
-- `POST /v1/server-settings/clear` `{credential, names: […]}`: the same rules.
-- `read` and both new answers: each setting gains `origin` (`host`, `console` or absent), `editable` (in the list and not set on the host) and `pending` (`restart` when saved after the server started, `unused` with a `reason` code when skipped at start).
+- `POST /v1/server-settings/challenge` gains an optional body `{purpose, group}`: `read` (the default, today's behaviour), `save` or `clear`, the last two with a group (`robot-check`, `agent-release-webhook`). The challenge is kept with its purpose and group and is good for exactly that call, once.
+- `POST /v1/server-settings/save` `{credential, values: {"<NAME>": "<value>", …}}`: owner, a fresh check made for `save` and this group, `delegatedDeny`. Exactly the names of one group; the robot check also carries `proof`, the Turnstile box's token. Answers the same body as `read`. Refusals: `not_found` (not the owner), `validation` (unknown name, a name not in the list, half a pair, bad value, a value the provider refused), `conflict` (the group is set on the host, or the owner has no passkey), `unavailable` (stored secrets off, or the provider unreachable).
+- `POST /v1/server-settings/clear` `{credential, group}`: the same rules, with a check made for `clear` and this group.
+- `read` and both new answers: each setting gains `origin` (`host`, `console` or absent), `editable` (in the list and not set on the host) and `pending` (`restart` when saved after the server started, `unused` with a `reason` code when skipped at start: `host`, `unreadable` or `invalid`).
 
 ## Storage (migration 0074)
 
-`app.server_settings`: `name text primary key` (checked against the list by the API), `sealed bytea not null`, `saved_by uuid`, `saved_at timestamptz`. Grants: `deploybot_api` select, insert, update, delete; a test runs the store code as that role. The down migration drops the table.
+`app.server_settings`: `name text primary key` (checked against the list by the API), `sealed bytea not null`, `saved_by uuid`, `saved_at timestamptz`. Grants: `deploybot_api` select, insert, update, delete; a test runs the store code as that role. `saved_by` becomes null when that account is deleted. When `BOT_SECRETS_KEY` is changed, saved values are sealed again together with the other stored secrets; where that step is done by hand, `api/README.md` says to save them again. The down migration drops the table.
 
 ## What does not change
 
@@ -109,9 +109,9 @@ A person holding the owner's session and passkey could clear or change the robot
 ## Acceptance
 
 1. As the owner, with the passkey, the robot check pair can be saved from `?set=robot-check` with one passkey prompt; after a restart the robot check is on.
-2. A save without a fresh check, with a used challenge, from an agent session or from a person who is not the owner changes nothing (404 or refusal), each tested.
-3. A setting the host sets cannot be saved; a name outside the list cannot be saved; half the pair cannot be saved.
-4. A saved value that cannot be opened does not stop the start; the page says it is not in use.
+2. A save without a fresh check, with a used challenge, with a check made to open the page or for another group or purpose, by an owner without a passkey, from an agent session or from a person who is not the owner changes nothing (404 or refusal), each tested.
+3. A group the host sets, even by one name or by a `_FILE` form, cannot be saved; a name outside the list cannot be saved; half the pair, or a pair whose proof Cloudflare refuses, cannot be saved.
+4. A saved value that cannot be opened does not stop the start; nor does a saved pair when the host's file later gains one of its names: the saved pair is not used, the start succeeds, and the page says so in both cases.
 5. No value appears in an answer, a log line, an audit row or a notice (a test saves a marker value and searches all of them).
 6. A sealed value copied to another setting's row does not open.
 7. The route walk test covers the new routes with their named exemption; `delegated_routes_test.go` lists them as denied.
