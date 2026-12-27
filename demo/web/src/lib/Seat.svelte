@@ -5,6 +5,7 @@
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { SIGNUP_URL } from '$lib/site';
 	import {
 		act, actionText, appStatus, clock, isBusy, isDeployed, isUp, nextStep, refusalText, VERSION_NAMES,
 		type ActionName, type Seat, type Version
@@ -26,6 +27,7 @@
 	const status = $derived(appStatus(seat));
 	const last = $derived(actionText(seat));
 	const step = $derived(nextStep(seat, sawRecovery));
+	const lastMinutes = $derived(secondsLeft <= 120);
 	const locked = $derived(sending || isBusy(seat));
 
 	async function press(action: ActionName, version?: Version) {
@@ -59,6 +61,16 @@
 		<Button variant="outline" onclick={onend}>End demo</Button>
 	{/snippet}
 </PageHeader>
+
+<!-- Stands in for the countdown strip until Product Kit has it (docs/spec-public-demo.md, Part A). -->
+<div aria-live="polite">
+	{#if lastMinutes}
+		<Notice tone="warning">
+			Less than 2 minutes left. Want to keep going?
+			<a class="text-primary underline-offset-4 hover:underline" href={SIGNUP_URL} target="_blank" rel="noopener">Create your account</a>.
+		</Notice>
+	{/if}
+</div>
 
 <div class="grid items-start gap-4 lg:grid-cols-2">
 	<Card.Root>

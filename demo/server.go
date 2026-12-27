@@ -30,13 +30,17 @@ const (
 	connectCookie = "__Host-demo_connect"
 	csrfHeader    = "X-Deploybot-Demo"
 	maxBody       = 4 << 10
+	// A browser keeps the cookie of a place this long; the server decides when
+	// the place ends.
+	placeLife = 2 * time.Hour
 )
 
 // The limits of docs/spec-public-demo.md. Windows are fixed to the clock.
 var (
 	requestRule = ratelimit.Rule{Kind: "request", Window: time.Minute, Limit: 120}
-	dailyRule   = ratelimit.Rule{Kind: "session-day", Window: 24 * time.Hour, Limit: 5}
-	hourlyRule  = ratelimit.Rule{Kind: "session-all", Window: time.Hour, Limit: 60}
+	dailyRule   = ratelimit.Rule{Kind: "session-day", Window: 24 * time.Hour, Limit: 10}
+	hourlyRule  = ratelimit.Rule{Kind: "session-all", Window: time.Hour, Limit: 90}
+	joinRule    = ratelimit.Rule{Kind: "join", Window: time.Hour, Limit: 20}
 )
 
 type server struct {
@@ -130,18 +134,22 @@ func setCookie(w http.ResponseWriter, name, value string, life time.Duration, sa
 }
 
 type stateAnswer struct {
-	Open    bool   `json:"open"`
-	Free    bool   `json:"free"`
-	SiteKey string `json:"site_key"`
-	Seat    *panel `json:"seat"`
+	Open    bool        `json:"open"`
+	Free    bool        `json:"free"`
+	SiteKey string      `json:"site_key"`
+	Seat    *panel      `json:"seat"`
+	Line    *waitingFor `json:"line"`
 }
 
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
-	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(cookie(r, sessionCookie))}
+	token := cookie(r, sessionCookie)
+	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token)}
 	out.Open, out.Free = s.pool.open()
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
+// newSession gives a visitor a seat, a place in line, or the seat held for
+// the place they have.
 func (s *server) newSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Turnstile string `json:"turnstile"`
@@ -149,13 +157,22 @@ func (s *server) newSession(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &body) {
 		return
 	}
-	// A second tab, or a page opened again, keeps its seat.
-	if seat := s.pool.panel(cookie(r, sessionCookie)); seat != nil {
+	token := cookie(r, sessionCookie)
+	// A second tab, or a page opened again, keeps its seat or its place.
+	if seat := s.pool.panel(token); seat != nil {
 		httpx.WriteJSON(w, http.StatusOK, seat)
 		return
 	}
 	address := clientip.Key(s.who.Addr(r))
-	open, anyFree := s.pool.open()
+	if line := s.pool.waits(token); line != nil {
+		if line.Offer == nil {
+			httpx.WriteJSON(w, http.StatusAccepted, map[string]any{"line": line})
+			return
+		}
+		s.claim(w, r, token, address)
+		return
+	}
+	open, _ := s.pool.open()
 	switch {
 	case !open:
 		s.refuse(w, errClosed, 0)
@@ -166,22 +183,20 @@ func (s *server) newSession(w http.ResponseWriter, r *http.Request) {
 	case s.pool.holds(address):
 		s.refuse(w, errHasSeat, 0)
 		return
+	case body.Turnstile == "": // the page asked for a held seat that is no longer held
+		s.refuse(w, errNoPlace, 0)
+		return
 	}
 	// Look at the counts before the human check and take from them after it,
-	// so a failed check costs nobody a session.
-	counts := []struct {
-		rule ratelimit.Rule
-		key  string
-	}{{dailyRule, address}, {hourlyRule, "all"}}
-	for _, l := range counts {
+	// so a failed check costs nobody a session. This is also where someone who
+	// would wait hears of a limit, not once it is their turn.
+	visit := []count{{dailyRule, address}, {hourlyRule, "all"}}
+	join := []count{{joinRule, address}}
+	for _, l := range append(visit, join...) {
 		if full, retry, err := s.limits.Blocked(r.Context(), l.rule, l.key); err != nil || full {
 			s.tooMany(w, retry, err)
 			return
 		}
-	}
-	if !anyFree {
-		s.refuse(w, errNoSeat, 0)
-		return
 	}
 	ok, err := s.human(r.Context(), body.Turnstile)
 	if err != nil {
@@ -193,16 +208,48 @@ func (s *server) newSession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "check_failed", nil)
 		return
 	}
-	token, err := s.pool.take(address)
+	token, seated, err := s.pool.enter(address)
 	if err != nil {
 		s.refuse(w, err, 0)
 		return
+	}
+	counts := visit
+	if !seated {
+		counts = join
 	}
 	for _, l := range counts {
 		if ok, retry, err := s.limits.Allow(r.Context(), l.rule, l.key); err != nil || !ok {
 			_ = s.pool.end(token)
 			s.tooMany(w, retry, err)
 			return
+		}
+	}
+	if !seated {
+		setCookie(w, sessionCookie, token, placeLife, http.SameSiteStrictMode)
+		httpx.WriteJSON(w, http.StatusAccepted, map[string]any{"line": s.pool.waits(token)})
+		return
+	}
+	setCookie(w, sessionCookie, token, s.pool.time.session, http.SameSiteStrictMode)
+	httpx.WriteJSON(w, http.StatusOK, s.pool.panel(token))
+}
+
+type count struct {
+	rule ratelimit.Rule
+	key  string
+}
+
+// claim turns a place whose turn it is into a seat. The visit is counted, but
+// a total that filled up meanwhile turns nobody away here: they were let into
+// the line, which is short.
+func (s *server) claim(w http.ResponseWriter, r *http.Request, place, address string) {
+	token, err := s.pool.claim(place)
+	if err != nil {
+		s.refuse(w, err, 0)
+		return
+	}
+	for _, l := range []count{{dailyRule, address}, {hourlyRule, "all"}} {
+		if _, _, err := s.limits.Allow(r.Context(), l.rule, l.key); err != nil {
+			s.log.Warn("a visit was not counted", "limit", l.rule.Kind, "err", err)
 		}
 	}
 	setCookie(w, sessionCookie, token, s.pool.time.session, http.SameSiteStrictMode)
@@ -261,7 +308,7 @@ func (s *server) end(w http.ResponseWriter, r *http.Request) {
 func (s *server) refuse(w http.ResponseWriter, err error, retry time.Duration) {
 	status, code := http.StatusConflict, err.Error()
 	switch {
-	case errors.Is(err, errClosed), errors.Is(err, errNoSeat):
+	case errors.Is(err, errClosed), errors.Is(err, errLineFull):
 		status = http.StatusServiceUnavailable
 	case errors.Is(err, errNoAccess):
 		status = http.StatusUnauthorized

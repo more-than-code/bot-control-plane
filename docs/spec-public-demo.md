@@ -1,6 +1,6 @@
 # A public demo anyone can try
 
-**Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), not approved yet.** The first version below has no api-v1 change and no migration.
+**Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), of which only the first two are approved.** What Rev 2 describes has no api-v1 change and no migration.
 
 Rev 2, 2026-12-25. Rev 1 was **approved by Joe on 2026-12-25** (decision card in the project thread, "Approve as written"). Rev 2 takes in the review of PR 247 (`/mnt/project-files/public-demo/review-pr247.md` in the project files): D5 and the outbound rule changed what Joe approved, and **Joe approved both on 2026-12-25** (decision card "Yes, both changes"); the rest are corrections. Defect Drainer `DEF-20261225-public-try-the-demo-deploy-on-a-demo-vm-0fy2` (requirement, P2). Tier 3: a new user-visible flow that strangers reach from the internet. Design notes with the reasoning: <https://claude.ai/artifact/8rNV8ktrEdE73aRf5CXJfk>.
 
@@ -166,7 +166,7 @@ About US$50 a month: the VM (2 vCPU, 4 GB) about US$39 in Australia East by a th
 
 ## Addition of 2026-12-27: a waiting line, 10 minutes, and the real console
 
-Rev 3. **Not approved yet: waits for Joe.** It takes in the security review of PR 318 (`/mnt/project-files/public-demo/security-review-pr318.md` in the project files). Nothing above changes until Joe approves; where the two differ, the text here wins from then on. Two separate requirements, approved and built separately:
+Rev 3. It takes in the security review of PR 318 ([review comments](https://github.com/more-than-code/bot-control-plane/pull/318#issuecomment-8110834271)). Where an approved part differs from the text above, it wins. **Part A was approved by Joe on 2026-12-27** (decision card "Approve the waiting line and 10 minute visits for the demo's first version?", answer "Yes, in the first version"). **Part B is not approved yet.** They are two separate requirements, built separately:
 
 - **Part A**, the waiting line and the 10 minute visit: `DEF-20261227-public-demo-10-minutes-a-visit-and-a-wai-eprp`. Tier 3 as a user-visible flow; only `demo/` changes.
 - **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.117, migration 0073).
@@ -196,12 +196,14 @@ Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
 **What the visitor sees while waiting:** "You are number 4 in line. About 6 minutes.", "Leave the line", and the film. The time is worked out from when the seats end, plus one minute each for cleaning, rounded up; people who leave early make it shorter. It is a rough guide and the page says "about".
 
+**The tone** (Joe, 2026-12-27: "the wording should be user friendly. Just like in the gaming … So let the waiting more entertainment", "Not just plain languages. Which will be boring."): the waiting room reads like a game's loading screen. Beside the plain place and time, a robot and a joke that changes every 6 seconds, such as "Polishing the rollback button. It gets pressed a lot." The seats are "rooms" there. The jokes promise nothing, are not read out by a screen reader, and stand still for people who ask for less motion. The list is `demo/web/src/lib/waiting.ts`.
+
 **The countdown** is the announcement strip: one line across the top of the page, over everything the visitor does.
 
 | Moment | Strip |
 |---|---|
 | Running | Calm look: "Your demo ends in 7:32", and **End demo** |
-| 2 minutes left | Warning look and icon: "2 minutes left." and **Create your account** (new tab) |
+| 2 minutes left | Warning look and icon: "Less than 2 minutes left." and **Create your account** (new tab) |
 | Time is up | The strip goes. The page says "Your 10 minutes are up and your app was removed.", with **Create your account** first and **Go again** second |
 
 "Create your account" opens `https://console.deploybot.dev/signup`. "Go again" joins the line; with nobody waiting it starts at once. A visitor who pressed **End demo** sees the same page with "Your demo has ended". A screen reader hears the two-minute warning and the end, not every second.
@@ -212,15 +214,15 @@ Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
 | Route | Change |
 |---|---|
-| `POST /demo/session` | Without a seat to give, or with people waiting: takes a place and sets the same cookie, answers 202 with `line`. From a visitor whose turn it is: takes the held seat, no Turnstile token. `no_seat` is replaced by `line_full`. |
+| `POST /demo/session` | Without a seat to give, or with people waiting: takes a place and sets the same cookie, answers 202 with `line`. From a visitor whose turn it is: takes the held seat, no Turnstile token. `no_seat` is replaced by `line_full`; `no_place` answers a call without a token when no seat is held for the visitor any more. |
 | `GET /demo/state` | Gains `line`: null, or `{"place", "about_seconds", "offer_seconds"}`; `offer_seconds` is null until it is the visitor's turn. `free` is false while anyone waits. |
 | `POST /demo/end` | Also leaves the line. |
 
-A place is a random secret in the `__Host-` cookie, as a seat is, and becomes the seat's session when the seat is taken, with a new secret. Joins count against a limit of their own, 20 an hour per address, so joining and leaving can't be used to hammer the human check; a visit counts (A2, A3) when the seat is taken. If a limit is reached while waiting, the visitor is told when joining, not at the front.
+A place is a random secret in the `__Host-` cookie, as a seat is, and becomes the seat's session when the seat is taken, with a new secret. Joins count against a limit of their own, 20 an hour per address, so joining and leaving can't be used to hammer the human check; a visit counts (A2, A3) when the seat is taken. The limits turn people away only when they join: whoever is in line still gets their seat if the hourly total fills up meanwhile, which the line's length bounds.
 
 The seats' app addresses are on the same site as the demo page, so SameSite alone does not stop a request from there: every POST of the demo keeps the kit's `writecheck`, which also checks `Origin`.
 
-The line lives in memory beside the seats. A restart empties it; the page then says the demo restarted and offers to join again. Closing the demo empties it too.
+The line lives in memory beside the seats. A restart empties it; the page then says that the place is gone and offers to join again. Closing the demo empties it too.
 
 **Fit with the rest.** An action still running at 10 minutes finishes before the seat is cleaned, as today. The chat's limits per visit (step 2) stay. Part A changes no contract, migration or setting.
 
