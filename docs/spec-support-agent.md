@@ -1,6 +1,6 @@
 # Help and feedback: a report form, `send_report` over MCP, and a support agent (api-v1 v1.115 and v1.116, migrations 0071 and 0072)
 
-Rev 2, 2026-12-27, after the security and privacy review of rev 1 (PR 311; what changed is listed at the end). **Step 1 approved by Joe on 2026-12-27** (decision card "Build the feedback form now, ahead of the support agent?", answer "Build the form now": the form without pictures, My reports, `send_report`, as D1 to D10 say). **Step 2, the support agent (D11 to D19), waits for its second security review and then for Joe.** Defect Drainer `DEF-20261227-support-agent-and-in-app-feedback-report-4sx0` (requirement, P2). Tier 3: two migrations, new routes, a new MCP tool, new console pages and a model that reads a person's data. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No agent-protocol change and no bot-agent PR.
+Rev 2, 2026-12-27, after the security and privacy review of rev 1 (PR 311; what changed is listed at the end). **Step 1 approved by Joe on 2026-12-27** (decision card "Build the feedback form now, ahead of the support agent?", answer "Build the form now": the form without pictures, My reports, `send_report`, as D1 to D10 say). **Step 2, the support agent (D11 to D19), approved by Joe on 2026-12-27** (decision card "Approve the support agent design, now that it passed the security check?", answer "Approve the agent": chats stay private to the person), after the second security review said APPROVE. Joe, the same day, by voice: the form is built first and the agent later, and the form gets a short optional topic list (D2). Defect Drainer `DEF-20261227-support-agent-and-in-app-feedback-report-4sx0` (requirement, P2). Tier 3: two migrations, new routes, a new MCP tool, new console pages and a model that reads a person's data. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No agent-protocol change and no bot-agent PR.
 
 Direction from Joe, 2026-12-27 (voice, after the first outside sign-up; speech recognition may have misheard words):
 
@@ -48,7 +48,7 @@ What Defect Drainer learns about the reporter is the kit's rule, the same for ev
 | # | Question | Recommendation |
 |---|---|---|
 | D1 | Where the menu way sits | An item **Help and feedback** in the account menu, for everyone, below "Open requests". It opens the page `/account/help`. The kit's rule is "a row in Settings"; Deploybot has no Settings page, and its account-wide pages live in the account menu (as Users and Server settings do). |
-| D2 | What a person writes | Problem or Idea, a title (120 characters) and details (4,000). Deploybot adds by itself: the page they were on with ids taken out, the console version, their language and their role. Nothing else. |
+| D2 | What a person writes | Problem or Idea, an optional **Topic** from a short fixed list (Connecting a server, Deploying, Signing in, My AI agent, Something else; Joe, 2026-12-27), a title (120 characters) and details (4,000). The topic is a product field above the kit's card, sent with the report's technical detail (`feedback.Config.Context`) as one of the fixed words and never as typed text; we still sort reports ourselves. If the kit's card cannot take a field above its own, that is a Product Kit item and the form ships without the topic. Deploybot adds by itself: the page they were on with ids taken out, the console version, their language and their role. Nothing else. |
 | D3 | Pictures | **Not in the first build.** The kit takes up to 4, but Deploybot has no file storage, and a console screenshot can show host names, addresses and env names that the redaction cannot read. Added when a real report needed one. Joe may choose otherwise: it costs one more table that holds a picture for the minutes before it is sent. |
 | D4 | Where reports arrive | Deploybot's Defect Drainer project, as in Briefed and Tutored: a problem as a defect (P3), an idea as a requirement. No owner page in the console and no email to Joe: Defect Drainer is where the work is planned. A report is a stranger's text in the list our threads and workers work from, so: it arrives marked as a user report and not triaged, no worker starts on one by itself, and a thread treats its text as data and works it only after Joe or the coordinator has triaged it. The build checks that Defect Drainer does the first two; if it cannot, that is an item in its project first and reports stay off until it is fixed. |
 | D5 | How the server is connected | The server's owner connects it once on a new owner-only page **Feedback connection** (the kit's `ConnectionPanel`), approving in Defect Drainer in the browser. No file on the host holds the token; it is stored sealed in the database. The token can file, add to and delete this server's own reports, and nothing else in the project. The callback is tied to the owner's session by a one-time state. Until then, and on a self-hosted server that never connects, the form and the tool are not offered and the page shows the support email. |
@@ -97,7 +97,7 @@ Not a tool: listing, adding to or deleting reports. Those are in the console.
 | Route | What | Agent (MCP) sessions |
 |---|---|---|
 | `GET /v1/me` | adds `"reports": {"available": true}` when connected | as today |
-| `POST /v1/reports` | Body `{report_id, kind, title, details, client, route?, app_version?}` → `201 {id, created_at}`. From an MCP session the server sets `client` to `mcp` and makes `report_id` itself. | **allowed** |
+| `POST /v1/reports` | Body `{report_id, kind, title, details, client, route?, app_version?, topic?}` (`topic` one of `host`, `deploy`, `sign-in`, `agent`, `other`) → `201 {id, created_at}`. From an MCP session the server sets `client` to `mcp` and makes `report_id` itself. | **allowed** |
 | `GET /v1/reports?before=` | the caller's own reports, 20 a page | refused |
 | `POST /v1/reports/{id}/additions` | `{addition_id, note}` | refused |
 | `DELETE /v1/reports/{id}` | deletes it in Defect Drainer, then erases its text here | refused |
@@ -129,7 +129,7 @@ The `deploybot_api` role gets explicit grants, and the kit's contract suites (`f
 |---|---|
 | Kind, title, details (redacted) | Name, email, account id |
 | The page, with every id replaced by `{id}` and no query | Organization, project, host, service or domain names, unless the person typed them |
-| Console version, language, `web` or `mcp` | IP address, browser details |
+| Console version, language, `web` or `mcp`, the topic if one was picked | IP address, browser details |
 | Role: `organization owner`, `organization admin`, `project member` or `new user` (no project yet) | Anything read from their projects |
 
 ## Step 2: the support agent
