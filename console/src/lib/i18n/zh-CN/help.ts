@@ -55,6 +55,7 @@ export default {
 	fbconn_expired: '用时过长，或者是在另一个浏览器中开始的。请再连接一次。',
 	fbconn_failed: '未连接 Defect Drainer，请重试。',
 	fbconn_off: '这台服务器未开启反馈。要开启，请为 API 设置 BOT_FEEDBACK_URL 和 BOT_SEAL_KEY，然后重启。',
+	fbconn_open: '在 Defect Drainer 中查看反馈',
 	fbconn_find: '按代码查找反馈',
 	fbconn_find_help: '代码显示在 Defect Drainer 的条目中。你会看到是谁发送的反馈，以便回复。每次查找都会被记录。',
 	fbconn_find_button: '查找',

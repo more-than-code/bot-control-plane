@@ -132,9 +132,13 @@ describe('the Feedback connection page', { concurrency: false }, () => {
 
 	test('what each state shows', async () => {
 		setPageUrl(PAGE);
-		const show = (status: string, result: string | null = null) =>
-			text(render(ConnectionPage as never, { props: { data: { connection: { status, connectedAt: ROW.created_at, project: 'Deploybot' }, message: null, result } } as never }).body);
-		assert.match(show('connected'), /Defect Drainer.*Connected.*Disconnect.*Connected since.*Find a report by its code/);
+		const html = (status: string, result: string | null = null) =>
+			render(ConnectionPage as never, { props: { data: { connection: { status, connectedAt: ROW.created_at, project: 'Deploybot' }, message: null, result } } as never }).body;
+		const show = (status: string, result: string | null = null) => text(html(status, result));
+		assert.match(show('connected'), /Defect Drainer.*Connected.*Disconnect.*Connected since.*Read the reports in Defect Drainer.*Find a report by its code/);
+		const link = (status: string) => /<a [^>]*href="https:\/\/console\.defectdrainer\.com\/"[^>]*>/.exec(html(status))?.[0] ?? '';
+		assert.match(link('connected'), /rel="noopener noreferrer"/);
+		assert.equal(link('disconnected') + link('off'), '');
 		assert.match(show('ended'), /Ended.*Connect again.*so nobody can send a report/);
 		assert.match(show('disconnected', 'denied'), /Not connected.*because access was not allowed there/);
 		assert.doesNotMatch(show('disconnected', '<b>x</b>'), /&lt;b/);

@@ -53,6 +53,7 @@ export default {
 	fbconn_expired: 'That took too long, or was started in another browser. Connect once more.',
 	fbconn_failed: 'Defect Drainer was not connected. Try again.',
 	fbconn_off: 'Reports are off on this server. To turn them on, set BOT_FEEDBACK_URL and BOT_SEAL_KEY for the API and restart it.',
+	fbconn_open: 'Read the reports in Defect Drainer',
 	fbconn_find: 'Find a report by its code',
 	fbconn_find_help: 'The item in Defect Drainer shows the code. You see who sent the report, so that you can answer them. Each search is recorded.',
 	fbconn_find_button: 'Find',

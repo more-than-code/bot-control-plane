@@ -14,6 +14,7 @@
 	import { endConnection, findReports, startConnection, type FoundReport } from '$lib/feedback-connection';
 	import { formatDay } from '$lib/format';
 	import { messageText, t } from '$lib/i18n';
+	import { DEFECT_DRAINER_URL } from '$lib/site-url';
 	import { preparePrompt, type CredentialJson } from '$lib/passkey';
 	import { confirmStep } from '$lib/passkey-gate';
 	import { timeZoneSource } from '$lib/time-zone';
@@ -118,6 +119,11 @@
 			onconnect={() => void connect()}
 			ondisconnect={() => void disconnect()}
 		/>
+		{#if status !== 'disconnected'}
+			<p class="text-sm">
+				<a class="underline underline-offset-4 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center" href={DEFECT_DRAINER_URL} rel="noopener noreferrer" target="_blank">{t('fbconn_open')}<span class="sr-only">{` ${t('tag_new_tab')}`}</span></a>
+			</p>
+		{/if}
 		<Card.Root>
 			<Card.Content class="grid gap-4">
 				<form class="grid gap-2" onsubmit={find}>

@@ -55,6 +55,7 @@ export default {
 	fbconn_expired: '花費的時間過長，或是在另一個瀏覽器中開始的。請再連線一次。',
 	fbconn_failed: '未連線 Defect Drainer，請再試一次。',
 	fbconn_off: '這台伺服器未開啟意見回饋。要開啟，請為 API 設定 BOT_FEEDBACK_URL 和 BOT_SEAL_KEY，然後重新啟動。',
+	fbconn_open: '在 Defect Drainer 中查看意見回饋',
 	fbconn_find: '依代碼尋找意見回饋',
 	fbconn_find_help: '代碼顯示在 Defect Drainer 的項目中。你會看到是誰傳送的意見回饋，以便回覆。每次尋找都會留下記錄。',
 	fbconn_find_button: '尋找',
