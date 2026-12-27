@@ -87,7 +87,7 @@ func statusFor(code string) int {
 	switch code {
 	case "ok":
 		return http.StatusOK
-	case "bad_request", "authorization_pending", "slow_down", "expired_token", "access_denied", "weak_password", "invalid_input":
+	case "bad_request", "authorization_pending", "slow_down", "expired_token", "access_denied", "weak_password", "invalid_input", "validation":
 		return http.StatusBadRequest
 	case "unauthorized", "invalid_token", "invalid_credentials", "wrong_password":
 		return http.StatusUnauthorized

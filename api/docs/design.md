@@ -504,6 +504,17 @@ Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/co
 - **Features** say what this process runs (`ProviderOn`, `EmailOn`, `Mail`, `GitHub`, `Secrets`), not what the settings suggest.
 - **The check** is a ceremony of its own kind: single use, 2 minutes, bound to the session. It never reads or sets the session's 5-minute check. The session holds one ceremony at a time, so a passkey prompt begun in another tab ends this one, and the page asks again.
 
+### Keys saved in the console (api-v1 v1.118)
+
+Spec `../../docs/spec-server-keys-in-console.md`; migration 0074. Code: `internal/config/saved.go` (the list), `internal/api/server_keys.go`, `server_settings.go` in both stores.
+
+- **A short list.** `SavedGroups` holds the settings that may be saved, and `TestSavedGroupsAreTheApprovedOnes` pins it. A setting joins only if a wrong or stolen value cannot stop the start, sign someone in, open the stored secrets, choose where the server sends data, or weaken a guard (the spec's rule; the robot check is the one exception).
+- **At the start.** `run` keeps the host's configuration as it was read, then `UseSavedSettings` answers the saved values to use. A group is all the host's or all the console's. It never fails the start.
+- **The passkey names what it is for.** The ceremony keeps `save|robot-check` or the like, so the check that opened the page cannot save, and one group's check cannot change the other.
+- **Order in a save:** the owner, the names, the passkey, the host and the values, and Cloudflare last. A refused save asks Cloudflare nothing (`TestSaveServerKeysRefusals`).
+- **Sealed** with the setting's name as associated data, so a value moved to another row does not open. `pending: restart` compares the sealed bytes with those read at the start.
+- **Cloudflare's "unknown secret"** comes from the kit only as the text of an error; `TestProveRobotCheckWithKit` fails when that text changes.
+
 
 ## Protected projects (api-v1 v1.103)
 
