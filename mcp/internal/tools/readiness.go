@@ -115,12 +115,12 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 		Name:  "check_readiness",
 		Title: "Check deploy readiness",
 		Description: noSecretRule + " Check whether a catalog entry is ready to deploy, before deploy_entry, or whether an image spec would be, before create_catalog_entry: pass exactly one of entry (a stored entry) or spec (the ImageSpec create_catalog_entry takes; nothing is stored, and env sets, keys and files it names may still be missing). Checks: env sets exist, env keys have values, ${KEY} references resolve, managed files exist, " +
-			"the image registry is reachable with the stored login, and, with host_id, deploy access, the host being online, containers, the host's project allowlist and image policy and shared networks, and for an entry with routes (set_routes), the routes check: a verified domain, a published port and the edge on the entry's host (an org admin turns the edge on in the console). " +
+			"the image registry is reachable with the stored login, and, with host_id, deploy access, the host being online, containers, the host's project allowlist and image policy and shared networks, and for an entry with routes (set_routes), the routes check: a verified domain, a published port and the edge on the entry's host (propose_setup with edge_on asks the person to turn it on). " +
 			"Each check has a status (ok, missing, warn, unknown) and a fix. Fixes you can do yourself: fill_value with request_env_value, create_env_set with create_env_set, add_file with request_file (the person adds the file in the browser), upgrade_agent with upgrade_agent, verify_domain with add_domain and verify_domain; " +
 			"you can start connect_github with connect_registry, and the person approves on github.com, and assign_domain with propose_setup, which the person approves. " +
 			"Fixes for the person (add_registry_login, grant_deploy_access, allow_project, host_policy_snippet, allow_edge, turn_on_edge): the fix carries console_url, the console page for that step, already pointed at the change; post it for the person. " +
 			"Never edit a host's runner.toml or enter a secret yourself. A host fix's managed says whether the host's Policy tab can make the change (true) or only its root in runner.toml (false: for host_policy_snippet, call host_policy_snippet and show the person the snippet); each row's next step names the one that works. " +
-			"Several missing setup steps (deploy access, host policy, a domain name) can go into one propose_setup, so the person approves them on one page. " + linkRule + " Advisory only: deploy keeps its own refusals. " +
+			"Several missing setup steps (deploy access, host policy, a domain name, the edge) can go into one propose_setup, so the person approves them on one page. " + linkRule + " Advisory only: deploy keeps its own refusals. " +
 			"Needs owner or admin, or the entry's deploy permission on a host the project deploys to. Reads stored API data and may ask the image registry (cached). Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(checkReadinessSchema),
@@ -550,6 +550,9 @@ func askPerson(who, action, where, link string) string {
 	return fmt.Sprintf("ask %s to %s in the console (%s).", who, action, where)
 }
 
+// edgeOnStep ends the two edge fixes: one link asks for both.
+const edgeOnStep = " Or call propose_setup with edge_on and this host_id: the person allows the edge and turns it on with one approval link."
+
 // nextStep is the agent's next move for one fix: a tool it can call, or
 // the person's console step, as a link when link is set.
 func nextStep(fix map[string]any, projectID, entry, link string) string {
@@ -615,16 +618,16 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 		const root = "the host's root adds edge = true to /etc/bot-agent/runner.toml; tell the person, or use another host."
 		switch fix["managed"] {
 		case true:
-			return askPerson(admin, "allow the edge", "the host's Policy tab", link)
+			return askPerson(admin, "allow the edge", "the host's Policy tab", link) + edgeOnStep
 		case false:
-			return root
+			return root + edgeOnStep
 		}
 		return askPerson(admin, "allow the edge", "the host's Policy tab", link) +
-			" The host's root must have set console_policy = true; otherwise " + root
+			" The host's root must have set console_policy = true; otherwise " + root + edgeOnStep
 	case "upgrade_agent":
 		return fmt.Sprintf("call upgrade_agent with host_id %s, then confirm; or add spec.healthcheck to the entry (update_catalog_entry). Then run check_readiness again.", str("host_id"))
 	case "turn_on_edge":
-		return askPerson(admin, "turn the edge on", "the host's Edge section", link)
+		return askPerson(admin, "turn the edge on", "the host's Edge section", link) + edgeOnStep
 	case "verify_domain":
 		byHand := askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
 		if !uuidPattern.MatchString(str("org_id")) {
