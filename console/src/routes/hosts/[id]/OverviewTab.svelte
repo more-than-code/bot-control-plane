@@ -20,6 +20,7 @@
 	import { hostSpecRows } from '$lib/host-specs';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
+	import { cn } from '$lib/utils';
 	import { RANGES, type RangeKey } from '$lib/ranges';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -28,6 +29,7 @@
 		host,
 		range,
 		metrics,
+		loading = null,
 		snapshot,
 		canUpgrade = false,
 		upgrades = [],
@@ -40,6 +42,8 @@
 		host: Host;
 		range: RangeKey;
 		metrics: MetricChart[];
+		/** The range and mount just tapped, while their charts load. */
+		loading?: { range: RangeKey; diskPath: string } | null;
 		snapshot: SnapshotView | null;
 		/** Org owner or admin of the host's org: the Upgrade action (api-v1 v1.48). */
 		canUpgrade?: boolean;
@@ -90,6 +94,9 @@
 		})
 	);
 
+	// The tapped button lights at once; the charts follow when their data is here.
+	const shownRange = $derived(loading?.range ?? range);
+	const shownDisk = $derived(loading?.diskPath ?? diskPath);
 	const rangeKeys = Object.keys(RANGES) as RangeKey[];
 	type Disk = SnapshotView['disks'][number];
 	type Top = SnapshotView['top'][number];
@@ -180,10 +187,10 @@
 <nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
 	{#each rangeKeys as key (key)}
 		<Button
-			href={overviewHref(key, diskPath)}
-			variant={range === key ? 'default' : 'outline'}
+			href={overviewHref(key, shownDisk)}
+			variant={shownRange === key ? 'default' : 'outline'}
 			size="sm"
-			aria-current={range === key ? 'page' : undefined}>{t(`range_${key}`)}</Button>
+			aria-current={shownRange === key ? 'page' : undefined}>{t(`range_${key}`)}</Button>
 	{/each}
 </nav>
 
@@ -283,16 +290,16 @@
 		<span class="text-muted-foreground text-sm">{t('chart_disk')}</span>
 		{#each disks as disk (disk.path)}
 			<Button
-				href={overviewHref(range, disk.path)}
-				variant={diskPath === disk.path ? 'default' : 'outline'}
+				href={overviewHref(shownRange, disk.path)}
+				variant={shownDisk === disk.path ? 'default' : 'outline'}
 				size="sm"
 				class="max-w-full truncate font-mono"
-				aria-current={diskPath === disk.path ? 'page' : undefined}>{disk.path}</Button>
+				aria-current={shownDisk === disk.path ? 'page' : undefined}>{disk.path}</Button>
 		{/each}
 	</nav>
 {/if}
 
-<div class="grid min-w-0 gap-4 md:grid-cols-2">
+<div class={cn('grid min-w-0 gap-4 md:grid-cols-2', loading && 'animate-pulse motion-reduce:animate-none motion-reduce:opacity-50')} aria-busy={loading != null} data-charts>
 	{#each charts as item (item.spec.m)}
 		{#if item.chart?.message}
 			<figure class="bg-card min-w-0 rounded-xl p-3 ring-1 ring-foreground/10">
