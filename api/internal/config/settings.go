@@ -94,6 +94,8 @@ var settingEntries = []settingEntry{
 	{name: "BOT_API_GOOGLE_ISSUER", group: groupSignIn, def: defaultIssuer, plain: func(c Config) string { return c.GoogleIssuer }},
 	{name: "BOT_API_OAUTH_REDIRECT_URIS", group: groupSignIn, plain: func(c Config) string { return strings.Join(c.OAuthRedirectURIs, ", ") }},
 	{name: "BOT_API_ACCOUNT_SALT", group: groupSignIn, secret: func(c Config) (bool, bool) { return c.AccountSalt != "", c.AccountSaltFile != "" }},
+	{name: "BOT_API_TURNSTILE_SITE_KEY", group: groupSignIn, plain: func(c Config) string { return c.TurnstileSiteKey }},
+	{name: "BOT_API_TURNSTILE_SECRET_KEY", group: groupSignIn, secret: func(c Config) (bool, bool) { return c.TurnstileSecretKey != "", c.TurnstileSecretKeyFile != "" }},
 	{name: "BOT_API_GITHUB_SIGNIN_CLIENT_ID", group: groupSignIn, plain: func(c Config) string { return c.GitHubSignInID }},
 	{name: "BOT_API_GITHUB_SIGNIN_CLIENT_SECRET", group: groupSignIn, secret: func(c Config) (bool, bool) { return c.GitHubSignInSecret != "", c.GitHubSignInSecretFile != "" }},
 

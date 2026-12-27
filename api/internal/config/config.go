@@ -110,6 +110,11 @@ type Config struct {
 	MailHourlyCap int
 	// MailDailyCap is BOT_API_MAIL_DAILY_CAP, 0 when unset (the default).
 	MailDailyCap int
+	// The check that a person is there on a busy day (api-v1 v1.107): the site
+	// and secret key of a Cloudflare Turnstile widget. With neither it is off.
+	TurnstileSiteKey       string
+	TurnstileSecretKey     string
+	TurnstileSecretKeyFile string
 }
 
 const defaultIssuer = "https://accounts.google.com"
@@ -155,6 +160,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		AccountSaltFile:               strings.TrimSpace(getenv("BOT_API_ACCOUNT_SALT_FILE")),
 		MailFrom:                      strings.TrimSpace(getenv("BOT_API_MAIL_FROM")),
 		MailReplyTo:                   strings.TrimSpace(getenv("BOT_API_MAIL_REPLY_TO")),
+		TurnstileSiteKey:              strings.TrimSpace(getenv("BOT_API_TURNSTILE_SITE_KEY")),
+		TurnstileSecretKey:            strings.TrimSpace(getenv("BOT_API_TURNSTILE_SECRET_KEY")),
+		TurnstileSecretKeyFile:        strings.TrimSpace(getenv("BOT_API_TURNSTILE_SECRET_KEY_FILE")),
 	}
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
@@ -165,6 +173,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		{"BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", cfg.AgentReleaseWebhookSecret, cfg.AgentReleaseWebhookSecretFile},
 		{"BOT_API_RESEND_API_KEY", cfg.ResendAPIKey, cfg.ResendAPIKeyFile},
 		{"BOT_API_ACCOUNT_SALT", cfg.AccountSalt, cfg.AccountSaltFile},
+		{"BOT_API_TURNSTILE_SECRET_KEY", cfg.TurnstileSecretKey, cfg.TurnstileSecretKeyFile},
 	} {
 		if pair.value != "" && pair.file != "" {
 			return Config{}, fmt.Errorf("%s and %s_FILE are both set; set only one", pair.name, pair.name)
@@ -215,6 +224,11 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	if cfg.MailConfigured() {
 		require("BOT_API_RESEND_API_KEY or BOT_API_RESEND_API_KEY_FILE", cfg.ResendAPIKey+cfg.ResendAPIKeyFile)
 		require("BOT_API_MAIL_FROM", cfg.MailFrom)
+	}
+	// api-v1 v1.107: with one key alone, a busy day would refuse everybody.
+	if cfg.HumanCheckConfigured() {
+		require("BOT_API_TURNSTILE_SITE_KEY", cfg.TurnstileSiteKey)
+		require("BOT_API_TURNSTILE_SECRET_KEY or BOT_API_TURNSTILE_SECRET_KEY_FILE", cfg.TurnstileSecretKey+cfg.TurnstileSecretKeyFile)
 	}
 	google := !cfg.EmailConfigured() || cfg.GoogleClientID != "" || cfg.GoogleClientSecret != ""
 	if google {
@@ -272,6 +286,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	if cfg.EmailConfigured() && !cfg.ConsoleEmbed {
 		return Config{}, fmt.Errorf("email sign-in (BOT_API_ACCOUNT_SALT) needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
 	}
+	if cfg.HumanCheckConfigured() && !cfg.EmailConfigured() {
+		return Config{}, fmt.Errorf("the check for a person (BOT_API_TURNSTILE_SITE_KEY) needs email sign-in (BOT_API_ACCOUNT_SALT)")
+	}
 	// api-v1 v1.95: the links in mails open the console.
 	if cfg.MailConfigured() {
 		if err := checkConsoleOrigin(cfg.ConsoleOrigin); err != nil {
@@ -314,6 +331,12 @@ func (c Config) EmailConfigured() bool {
 // that is only the emails about host problems.
 func (c Config) MailConfigured() bool {
 	return c.ResendAPIKey != "" || c.ResendAPIKeyFile != "" || c.MailFrom != "" || c.EmailConfigured()
+}
+
+// HumanCheckConfigured reports whether any setting of the check for a person
+// is set. FromEnv then requires both keys and email sign-in.
+func (c Config) HumanCheckConfigured() bool {
+	return c.TurnstileSiteKey != "" || c.TurnstileSecretKey != "" || c.TurnstileSecretKeyFile != ""
 }
 
 // GitHubConfigured reports whether both Connect GitHub settings are set.

@@ -19,6 +19,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
+	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/token"
@@ -70,6 +71,9 @@ func limits(shares Shares, sends bool) kit.Limits {
 	if !sends {
 		l.ChangeMails.Limit = noLimit // no notice goes out, so none can run out
 	}
+	// With Mail.HumanCheck, half of either share goes out before a person is
+	// asked for; the kit's part of it for one network address holds.
+	l.SignUpUnchecked.Limit, l.ResetUnchecked.Limit = shares.SignUps/2, shares.Resets/2
 	// One network address uses up neither the day's sign-ups nor its resets.
 	l.SignUpDay.Limit, l.ForgotDay.Limit = 10, 3
 	l.ChangeDay.Limit = 3
@@ -92,6 +96,15 @@ type Mail struct {
 	HourlyCap int
 	// DailyCap is the most emails of every kind a day; 0 is DefaultDailyMails.
 	DailyCap int
+	// HumanCheck asks for a person on a busy day; nil never asks.
+	HumanCheck *HumanCheck
+}
+
+// HumanCheck is a Cloudflare Turnstile widget (api-v1 v1.107): the key its page
+// shows it with, and what asks Cloudflare about its tokens.
+type HumanCheck struct {
+	SiteKey string
+	Checker humancheck.Checker
 }
 
 // Options are New's inputs. A nil Mail leaves email sign-in off; signing in
@@ -165,13 +178,26 @@ func New(o Options) (*Service, error) {
 		return nil, err
 	}
 	s.limits = limits(SharesOf(daily), s.mail != nil)
+	var check humancheck.Checker
+	if s.HumanSiteKey() != "" {
+		check = s.mail.HumanCheck.Checker
+	}
 	s.kit, err = kit.New(kit.Config{Store: s.users, Limiter: s.limiter, LinkPrefix: linkPrefix, Now: s.now, Limits: s.limits,
-		TellOwner: true, OnFull: func(r kit.Rule, _ time.Duration) { s.shareFull(r) }})
+		TellOwner: true, HumanCheck: check, OnFull: func(r kit.Rule, _ time.Duration) { s.shareFull(r) }})
 	return s, err
 }
 
 // EmailOn reports whether email sign-in is configured.
 func (s *Service) EmailOn() bool { return s.mail != nil && len(s.mail.Salt) > 0 }
+
+// HumanSiteKey is the public key of the widget that a busy day asks for, or ""
+// when it never asks.
+func (s *Service) HumanSiteKey() string {
+	if s.mail == nil || s.mail.HumanCheck == nil {
+		return ""
+	}
+	return s.mail.HumanCheck.SiteKey
+}
 
 // verified audits an account that a link, a reset or a provider just proved.
 func (s *Service) verified(ctx context.Context, userID uuid.UUID) {

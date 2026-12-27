@@ -396,20 +396,29 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the
 | `BOT_API_MAIL_REPLY_TO` | Optional. |
 | `BOT_API_MAIL_HOURLY_CAP` | Optional, 1 to 100000: the most account mails an hour for the whole server. Default 300. |
 | `BOT_API_MAIL_DAILY_CAP` | Optional, 100 to 100000: the most emails of every kind in a UTC day. Default 100, Resend's free allowance. Set it to what your mail plan sends. |
+| `BOT_API_TURNSTILE_SITE_KEY` | Optional, with the secret key: the captcha for busy days (below). The site key of a Cloudflare Turnstile widget; it is public. |
+| `BOT_API_TURNSTILE_SECRET_KEY` or `BOT_API_TURNSTILE_SECRET_KEY_FILE` | The widget's secret key. With only one of the two keys the API does not start. |
 
 The day's emails are split into fixed shares (spec `../docs/spec-signup-taken-address.md`), and no kind uses another's: 40 % sign-up, 10 % password reset, 10 % notices about sign-in methods, 10 % emails about protected projects and passkeys, 30 % host problems. A share that runs out is logged once a day.
 
-- Sign-ups and resets count requests, before the address is looked up. Past the share every address gets `429 rate_limited`.
+- Sign-ups and resets count requests, before the address is looked up. Past the share every address gets `429 sign_ups_full` for a sign-up and `429 rate_limited` for a reset.
 - One network address gets 10 sign-ups ("send again" included) and 3 resets a day. One mail address gets at most 5 sign-up and 6 reset mails a day; past that the answer stays the same.
 - A sign-in method is added only while there is room for its notice, 3 changes a day per person; otherwise the browser returns with `?error=rate_limited`. A removal always works, and past the share only the bell tells.
 - Past their share, only the bell tells about protected projects. The first 2 alarms a day to a person (passkeys will be removed, protection turned off) still go out, at most 20 % of the cap a day on top of it.
 - The counters are in memory: a restart starts the day again.
 
+**The captcha for busy days** (api-v1 v1.107) is off without the Turnstile keys. With them, half of the day's sign-ups and half of its resets go through without a check (20 and 5 at the default cap), and at most 5 sign-ups and 3 resets of one network address. After that a request needs the token of a passed check, whatever the address: the page then shows Cloudflare's box and sends the form again by itself. The server asks Cloudflare about each token, takes it only for the console's host and the form it was made for, and sends Cloudflare neither the address typed nor the visitor's network address. When Cloudflare cannot be asked, the request is refused and the log says so; Google and GitHub sign-in go on. To set it up:
+
+1. Name Turnstile in your privacy policy: when the box shows, Cloudflare sees the visitor's address and browser.
+2. In Cloudflare, make a Turnstile widget, mode Managed, for the host of `BOT_API_CONSOLE_ORIGIN`.
+3. Set both keys and restart the API.
+4. Try it: sign up from one network with six addresses of yours. The sixth shows the box, and the email comes. If it does not, take both keys out and restart.
+
 Someone who signs up with an address that already has an account gets the same answer as everyone, and the address gets an email that says how it signs in, at most 3 a day.
 
 With email on, the Google settings are optional; `BOT_API_GOOGLE_CLIENT_ID`, `BOT_API_GOOGLE_CLIENT_SECRET` and `BOT_API_OAUTH_REDIRECT_URIS` go together.
 
-Browser routes, console host only, with the CSRF rule above and `not_found` while email is off: `GET /auth/methods` (`{"google","github","email"}`, always answers), `POST /auth/register` (`{"email","name"}`), `/auth/verify/inspect` (`{"token"}`), `/auth/verify` (`{"token","password"}`, sets `bot_session`), `/auth/verify/resend` (`{"email"}`), `/auth/signin/password` (`{"email","password","next"?}`, sets `bot_session`), `/auth/forgot` (`{"email"}`), `/auth/reset/inspect` (`{"token"}`) and `/auth/reset` (`{"token","password"}`). Answers and codes are in the spec.
+Browser routes, console host only, with the CSRF rule above and `not_found` while email is off: `GET /auth/methods` (`{"google","github","email","human_check"}`, always answers; `human_check` is `{"site_key"}` or null), `POST /auth/register` (`{"email","name"}`), `/auth/verify/inspect` (`{"token"}`), `/auth/verify` (`{"token","password"}`, sets `bot_session`), `/auth/verify/resend` (`{"email"}`), `/auth/signin/password` (`{"email","password","next"?}`, sets `bot_session`), `/auth/forgot` (`{"email"}`), `/auth/reset/inspect` (`{"token"}`) and `/auth/reset` (`{"token","password"}`). Register, resend and forgot also take `human_token`, the token of a passed check. Answers and codes are in the spec.
 
 ## Sign-in methods
 

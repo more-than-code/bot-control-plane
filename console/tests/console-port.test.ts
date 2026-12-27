@@ -387,6 +387,8 @@ describe('the static console (spec §9 PR 7b, §12 A9)', () => {
 		assert.match(config, /from '@sveltejs\/adapter-static'/);
 		assert.match(config, /adapter\(\{ fallback: '200\.html' \}\)/);
 		assert.match(config, /mode: 'hash'/);
+		// Cloudflare's captcha is the only code from elsewhere (api-v1 v1.107).
+		assert.match(config, /'script-src': \['self', 'https:\/\/challenges\.cloudflare\.com'\],\n\t*'frame-src': \['https:\/\/challenges\.cloudflare\.com'\]/);
 		const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 		assert.equal('@sveltejs/adapter-node' in { ...pkg.dependencies, ...pkg.devDependencies }, false);
 		const layout = readFileSync('src/routes/+layout.ts', 'utf8');

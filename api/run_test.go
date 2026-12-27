@@ -395,6 +395,19 @@ func TestAccountMail(t *testing.T) {
 	if m, err := accountMail(good, sender); err != nil || m.Origin != good.ConsoleOrigin || m.HourlyCap != 7 || m.DailyCap != 200 || m.Sender == nil || string(m.Salt) != good.AccountSalt {
 		t.Fatalf("on: %+v %v", m, err)
 	}
+	// api-v1 v1.107: asked for only with the Turnstile keys.
+	if m, err := accountMail(good, sender); err != nil || m.HumanCheck != nil {
+		t.Fatalf("a check without keys: %+v %v", m, err)
+	}
+	checked := good
+	checked.TurnstileSiteKey, checked.TurnstileSecretKey = "site-1", "ts_test"
+	if m, err := accountMail(checked, sender); err != nil || m.HumanCheck == nil || m.HumanCheck.SiteKey != "site-1" || m.HumanCheck.Checker == nil {
+		t.Fatalf("check: %+v %v", m, err)
+	}
+	checked.TurnstileSecretKey, checked.TurnstileSecretKeyFile = "", filepath.Join(t.TempDir(), "none")
+	if _, err := accountMail(checked, sender); err == nil {
+		t.Fatal("a missing secret key file was taken")
+	}
 	bad := good
 	bad.AccountSalt = "short"
 	if _, err := accountMail(bad, sender); err == nil || strings.Contains(err.Error(), "re_test") {

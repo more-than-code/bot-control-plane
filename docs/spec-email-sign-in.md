@@ -77,7 +77,7 @@ One limit is Deploybot's own, because anyone can make the server mail any addres
 | Route | Body | Answer |
 |---|---|---|
 | `GET /auth/methods` | | `{"google": bool, "email": bool}` for the sign-in page |
-| `POST /auth/register` | `email`, `name` | `200 {}` whether the address is new, unproven or taken; `bad_request`, `rate_limited`, `sign_ups_full` (v1.107) |
+| `POST /auth/register` | `email`, `name`, `human_token` (v1.107) | `200 {}` whether the address is new, unproven or taken; `bad_request`, `rate_limited`, `sign_ups_full` and the `human_check_…` codes (v1.107, `docs/spec-signup-taken-address.md`) |
 | `POST /auth/verify/inspect` | `token` | `{"email": …}` without using the link up; `invalid_token`, `rate_limited` |
 | `POST /auth/verify` | `token`, `password` | sets the new password and the session cookie, `{"next": …}`; `invalid_token`, `weak_password` (the link is not used up), `rate_limited` |
 | `POST /auth/verify/resend` | `email` | `200 {}` always, or `rate_limited`, `sign_ups_full` (v1.107) |
