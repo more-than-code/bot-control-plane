@@ -8,7 +8,6 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
-	"github.com/more-than-code/product-kit/server/mail"
 )
 
 // How an identity came to an account, in the detail of its audit row.
@@ -96,8 +95,12 @@ func (s *Service) RemoveIdentity(ctx context.Context, userID uuid.UUID, provider
 		return false, err
 	}
 	s.record(ctx, userID, audit.ActionAccountIdentityRemoved, map[string]any{"provider": provider, "label": label})
-	if s.noticeShare(ctx, userID) {
-		s.notify(ctx, userID, noticeTo, noticeRemoved, provider)
+	n := noticeRemoved
+	if provider == kit.EmailProvider {
+		n = noticeEmailRemoved
+	}
+	if s.noticeShare(ctx, userID, true) {
+		s.notify(ctx, userID, noticeTo, n, provider)
 	}
 	return true, nil
 }
@@ -113,7 +116,7 @@ func (s *Service) identityAdded(ctx context.Context, userID uuid.UUID, id kit.Id
 		"provider": id.Provider, "label": label, "how": how, "notice": noticeTo != "",
 	})
 	// The kit took an added method's place in the share before it stored it.
-	if noticeTo != "" && (how == addedByMethods || s.noticeShare(ctx, userID)) {
+	if noticeTo != "" && (how == addedByMethods || s.noticeShare(ctx, userID, false)) {
 		s.notify(ctx, userID, noticeTo, noticeAdded, id.Provider)
 	}
 }
@@ -125,13 +128,17 @@ func (s *Service) notify(ctx context.Context, userID uuid.UUID, to string, n not
 	if s.mail == nil {
 		return
 	}
-	s.send(ctx, false, func(ctx context.Context) (*mail.Message, error) {
-		language, err := s.st.UserLanguage(ctx, userID)
-		if err != nil {
-			// The warning matters more than its language: English.
-			s.log.Error("account mail language not read")
-		}
-		msg := noticeMessage(s.mail.Origin, language, to, n, provider)
-		return &msg, nil
+	s.send(ctx, false, func(ctx context.Context) (*letter, error) {
+		return &letter{Message: noticeMessage(s.mail.Origin, s.language(ctx, userID), to, n, provider)}, nil
 	})
+}
+
+// language is the language of the mails to a person. One that cannot be read
+// is English: the mail matters more.
+func (s *Service) language(ctx context.Context, userID uuid.UUID) string {
+	language, err := s.st.UserLanguage(ctx, userID)
+	if err != nil {
+		s.log.Error("account mail language not read")
+	}
+	return language
 }

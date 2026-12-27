@@ -60,6 +60,14 @@ func phrase(code string) string {
 		return "wrong password"
 	case "last_method":
 		return "the only way to sign in"
+	case "has_password":
+		return "the account has a password already"
+	case "email_taken":
+		return "another account has this email now"
+	case "identity_conflict":
+		return "the account has another second email"
+	case "wrong_account":
+		return "this link belongs to another account"
 	case "rate_limited":
 		return "rate limited"
 	case "sign_ups_full":
@@ -85,13 +93,14 @@ func statusFor(code string) int {
 		return http.StatusUnauthorized
 	case "rate_limited", "sign_ups_full":
 		return http.StatusTooManyRequests
-	case "forbidden", "step_up_required", "project_protected", "email_unverified", "proof_needed", "human_check_needed", "human_check_failed":
+	case "forbidden", "step_up_required", "project_protected", "email_unverified", "proof_needed", "wrong_account", "human_check_needed", "human_check_failed":
 		return http.StatusForbidden
 	case "not_found":
 		return http.StatusNotFound
 	case "gone":
 		return http.StatusGone
-	case "conflict", "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method":
+	case "conflict", "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method",
+		"has_password", "email_taken", "identity_conflict":
 		return http.StatusConflict
 	case "unavailable", "host_offline", "human_check_unavailable":
 		return http.StatusServiceUnavailable

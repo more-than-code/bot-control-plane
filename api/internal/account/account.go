@@ -49,6 +49,9 @@ type Shares struct {
 	// ProtectionAlarms is not a share: it is the most alarms about protected
 	// projects and passkeys that go out past Protection, on top of the total.
 	ProtectionAlarms int
+	// ChangeAlarms is the same for Changes: the notices of a removed way to
+	// sign in and of a reset through the second email.
+	ChangeAlarms int
 }
 
 // SharesOf splits the emails of a day; 0 is DefaultDailyMails.
@@ -57,7 +60,7 @@ func SharesOf(daily int) Shares {
 		daily = DefaultDailyMails
 	}
 	tenth := daily / 10
-	return Shares{SignUps: 4 * tenth, Resets: tenth, Changes: tenth, Protection: tenth, HostProblems: 3 * tenth, ProtectionAlarms: 2 * tenth}
+	return Shares{SignUps: 4 * tenth, Resets: tenth, Changes: tenth, Protection: tenth, HostProblems: 3 * tenth, ProtectionAlarms: 2 * tenth, ChangeAlarms: 2 * tenth}
 }
 
 // noLimit is for a rule of the kit that has nothing to protect here.
@@ -132,6 +135,9 @@ type Service struct {
 	mailCap *ratelimit.Limiter // on the kit's counters
 	capRule ratelimit.Rule
 	pending sync.WaitGroup
+	alarms  ratelimit.Rule // the server's notices past a full share
+
+	notices sync.Mutex // guards taking a notice's place in the shares
 
 	mu     sync.Mutex
 	logged map[string]time.Time // by Rule.Kind: the window last logged as full
@@ -177,7 +183,9 @@ func New(o Options) (*Service, error) {
 	if s.limiter, err = kit.NewLimiter(counters, salt, s.now); err != nil {
 		return nil, err
 	}
-	s.limits = limits(SharesOf(daily), s.mail != nil)
+	shares := SharesOf(daily)
+	s.limits = limits(shares, s.mail != nil)
+	s.alarms = ratelimit.Rule{Kind: "account-notice-alarm-day", Window: 24 * time.Hour, Limit: shares.ChangeAlarms}
 	var check humancheck.Checker
 	if s.HumanSiteKey() != "" {
 		check = s.mail.HumanCheck.Checker
@@ -291,8 +299,14 @@ func (s *Service) InspectReset(ctx context.Context, tok, ip string) (string, err
 	return s.kit.InspectReset(ctx, tok, ip)
 }
 
-// Reset sets a new password and signs the user out everywhere (D5).
+// Reset sets a new password and signs the user out everywhere (D5). Through
+// the account's second email it tells the owner at their own address.
 func (s *Service) Reset(ctx context.Context, tok, plain, ip string) (uuid.UUID, error) {
+	// The kit's Reset does not say which address the link went to.
+	through, err := s.kit.InspectReset(ctx, tok, ip)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	raw, err := s.kit.Reset(ctx, tok, plain, ip)
 	if err != nil {
 		return uuid.Nil, err
@@ -302,6 +316,7 @@ func (s *Service) Reset(ctx context.Context, tok, plain, ip string) (uuid.UUID, 
 		return uuid.Nil, err
 	}
 	s.record(ctx, id, audit.ActionAccountPasswordReset, nil)
+	s.tellReset(ctx, id, through)
 	return id, nil
 }
 
@@ -327,19 +342,35 @@ func (s *Service) laterErr(ctx context.Context, language string) func(kit.Later,
 // the answer and its timing do not depend on either. Its log lines name no
 // address.
 func (s *Service) later(ctx context.Context, language string, l kit.Later) {
-	s.send(ctx, true, func(ctx context.Context) (*mail.Message, error) {
+	s.send(ctx, true, func(ctx context.Context) (*letter, error) {
 		m, err := l(ctx)
 		if m == nil || err != nil {
 			return nil, err
 		}
-		return message(s.mail.Origin, language, *m)
+		return newLetter(s.mail.Origin, language, *m)
 	})
+}
+
+// letter is a mail to send.
+type letter struct {
+	mail.Message
+	// noAccount says that To may have no account: it is an address a person
+	// asked to add to theirs.
+	noAccount bool
+}
+
+func newLetter(origin, language string, m kit.Mail) (*letter, error) {
+	msg, err := message(origin, language, m)
+	if err != nil {
+		return nil, err
+	}
+	return &letter{Message: *msg, noAccount: m.Kind == kit.MailAddEmail}, nil
 }
 
 // send makes a mail and sends it, apart from the request, if its account may
 // be mailed and, when capped, the server is under its hour. The day's share of
 // its kind was taken before.
-func (s *Service) send(ctx context.Context, capped bool, build func(context.Context) (*mail.Message, error)) {
+func (s *Service) send(ctx context.Context, capped bool, build func(context.Context) (*letter, error)) {
 	s.pending.Add(1)
 	go func() {
 		defer s.pending.Done()
@@ -353,15 +384,17 @@ func (s *Service) send(ctx context.Context, capped bool, build func(context.Cont
 		if m == nil {
 			return
 		}
-		ok, err := s.mailable(ctx, m.To)
-		if err != nil {
-			s.log.Error("account mail not sent", "step", "lookup")
-			return
+		ok := m.noAccount
+		if !ok {
+			if ok, err = s.mailable(ctx, m.To); err != nil {
+				s.log.Error("account mail not sent", "step", "lookup")
+				return
+			}
 		}
 		if !ok || capped && !s.underCap(ctx) {
 			return
 		}
-		if err := s.mail.Sender.Send(ctx, *m); err != nil {
+		if err := s.mail.Sender.Send(ctx, m.Message); err != nil {
 			status := 0
 			var refused *mail.StatusError
 			if errors.As(err, &refused) {
@@ -373,13 +406,14 @@ func (s *Service) send(ctx context.Context, capped bool, build func(context.Cont
 }
 
 // mailable reports whether the account at email may get a mail: it is not
-// disabled, and its Google identity, if any, still has that address. After
-// Google reports another one the old mailbox may be someone else's.
+// disabled, and when email is its own address, its Google identity, if any,
+// still has it. After Google reports another one the old mailbox may be
+// someone else's. A second email says nothing about Google.
 func (s *Service) mailable(ctx context.Context, email string) (bool, error) {
 	if s.mail == nil {
 		return false, nil
 	}
-	acc, err := s.users.UserByEmail(ctx, email)
+	acc, err := s.holder(ctx, email)
 	if err != nil || acc == nil {
 		return false, err
 	}
@@ -389,6 +423,9 @@ func (s *Service) mailable(ctx context.Context, email string) (bool, error) {
 	}
 	if err != nil {
 		return false, err
+	}
+	if acc.Email != email {
+		return true, nil
 	}
 	idents, err := s.st.ListIdentities(ctx, u.ID)
 	if err != nil {
@@ -422,19 +459,43 @@ func (s *Service) underCap(ctx context.Context) bool {
 	return false
 }
 
-// noticeShare takes one notice about a change that is not refused, a removed
-// method or one that joined at a sign-in, from the person's day and the
-// server's: the same counts the kit takes an added method from. Counters that
-// fail hold no notice back.
-func (s *Service) noticeShare(ctx context.Context, userID uuid.UUID) bool {
-	if ok, _, err := s.mailCap.Allow(ctx, s.limits.ChangeDay, "user:"+userID.String()); err == nil && !ok {
-		return false
+// noticeAlarmPersonRule is the alarms a day to one person that may go out
+// past the other limits.
+var noticeAlarmPersonRule = ratelimit.Rule{Kind: "account-notice-alarm-to", Window: 24 * time.Hour, Limit: 2}
+
+// noticeShare takes one notice about a change that is not refused from the
+// person's day and the server's: the same counts the kit takes an added method
+// from. Without room, a person's first alarms of the day still go out, up to
+// the alarms' own total: whoever uses the share up first must not silence the
+// notice of a removed method. Counters that fail hold no notice back.
+func (s *Service) noticeShare(ctx context.Context, userID uuid.UUID, alarm bool) bool {
+	s.notices.Lock()
+	defer s.notices.Unlock()
+	person := "user:" + userID.String()
+	firstAlarm := false
+	if alarm {
+		ok, _, err := s.mailCap.Allow(ctx, noticeAlarmPersonRule, person)
+		firstAlarm = err != nil || ok
 	}
-	ok, _, err := s.mailCap.Allow(ctx, s.limits.ChangeMails, "all")
-	if err == nil && !ok {
+	room := true
+	if full, _, err := s.mailCap.Blocked(ctx, s.limits.ChangeDay, person); err == nil && full {
+		room = false
+	} else if full, _, err := s.mailCap.Blocked(ctx, s.limits.ChangeMails, "all"); err == nil && full {
 		s.shareFull(s.limits.ChangeMails)
-		return false
+		room = false
 	}
+	if !room {
+		if !firstAlarm {
+			return false
+		}
+		if ok, _, err := s.mailCap.Allow(ctx, s.alarms, "all"); err == nil && !ok {
+			s.shareFull(s.alarms)
+			return false
+		}
+	}
+	// An alarm past a full one still counts in the other.
+	_, _, _ = s.mailCap.Allow(ctx, s.limits.ChangeDay, person)
+	_, _, _ = s.mailCap.Allow(ctx, s.limits.ChangeMails, "all")
 	return true
 }
 
