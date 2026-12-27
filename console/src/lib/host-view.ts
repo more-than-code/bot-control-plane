@@ -266,6 +266,16 @@ export function hostQuery(url: URL): { tab: HostTab; range: RangeKey; processSor
 	};
 }
 
+/** What the charts will show once a tapped range or mount has loaded. Null when no such tap is loading. */
+export function pendingCharts(current: URL, to: URL | null): { range: RangeKey; diskPath: string } | null {
+	if (!to || to.pathname !== current.pathname) return null;
+	const now = hostQuery(current);
+	const next = hostQuery(to);
+	if (now.tab !== 'overview' || next.tab !== 'overview') return null;
+	if (now.range === next.range && now.diskPath === next.diskPath) return null;
+	return { range: next.range, diskPath: next.diskPath };
+}
+
 /** An Overview link that keeps the range and the chosen mount. */
 export function overviewHref(range: RangeKey, diskPath: string): string {
 	const params = new URLSearchParams({ tab: 'overview', range });
