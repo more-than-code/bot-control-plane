@@ -3,6 +3,8 @@
 ## Unreleased
 - Ask for help inside the console: the Help button opens an assistant that looks at your own hosts, projects and deploys, says what is wrong and shows you the page to go to. It is an AI, it changes nothing, and it can write a report that you send. You can delete a chat at any time; all are deleted after 30 days.
 - For the person who runs the server: the assistant is off until you set a Claude API key (`api/README.md`, "The support agent"). Migration 0072: migrate, then the API. Rolling back: the API first, then the 0072 down file, which deletes the chats.
+- On a host's page, Agent upgrades is now one line that you open to see the list. It opens by itself when the last upgrade went wrong.
+- The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
 
 ## v0.2.65 — 2026-12-27
 - Something wrong, or an idea? Help and feedback in the account menu sends it to us without your name or email. You can see, add to or delete what you sent. Your agent can send one when you ask. MCP: `send_report`.

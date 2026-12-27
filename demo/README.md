@@ -1,6 +1,6 @@
 # Public demo
 
-`deploybot-server demo` serves the page where anyone can try Deploybot (`demo.deploybot.dev`): a visitor gets one of 12 seats on a demo server for 20 minutes, and deploys, breaks and rolls back a small app of ours with buttons. Design and reasons: [`docs/spec-public-demo.md`](../docs/spec-public-demo.md). This is step 1, without the chat.
+`deploybot-server demo` serves the page where anyone can try Deploybot (`demo.deploybot.dev`): a visitor gets one of 12 seats on a demo server for 10 minutes, or waits in line for one, and deploys, breaks and rolls back a small app of ours with buttons. Design and reasons: [`docs/spec-public-demo.md`](../docs/spec-public-demo.md). This is step 1, without the chat.
 
 | Path | What it is |
 |---|---|
@@ -10,7 +10,7 @@
 | `setup/` | `demo-vm.sh`, run once as root on the demo server: host policy, firewall and Docker's resolver. |
 | `entries/` | The two catalog entries of the setup: a seat's (`seat.json`) and this server's (`demo.json`). |
 
-The server keeps nothing but one file, the demo account's OAuth grant. Seats live in memory: a restart ends every session and resets every seat.
+The server keeps nothing but one file, the demo account's OAuth grant. Seats and the waiting line live in memory: a restart ends every session, resets every seat and empties the line.
 
 ## Settings
 
@@ -36,17 +36,21 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 
 | Route | Answer |
 |---|---|
-| `GET /demo/state` | `{open, free, site_key, seat}`. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, and when it was read. |
-| `POST /demo/session` | `{"turnstile": "…"}` takes a seat and sets the session cookie (HttpOnly, SameSite=Strict, 20 minutes). |
+| `GET /demo/state` | `{open, free, site_key, seat, line}`. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, and when it was read. |
+| `POST /demo/session` | `{"turnstile": "…"}` takes a seat (200, the seat) or, when none is free or others wait, a place in line (202, `{line}`), and sets the session cookie (HttpOnly, SameSite=Strict). When it is the visitor's turn, the same call with an empty `turnstile` takes the seat held for them. |
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
-| `POST /demo/end` | Ends the session and resets the seat. |
+| `POST /demo/end` | Ends the session and resets the seat, or leaves the line. |
 | `GET /demo/connect`, `GET /demo/callback` | Sign the demo account in (below). |
 | `GET /health` | The process's own health. |
 | anything else | The page. |
 
-Codes: `no_seat`, `has_seat` (this address has one), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`.
+Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`.
 
-Limits: one seat per address, 5 sessions a day per address, 60 sessions an hour in all, one action in 5 seconds per seat, 120 requests a minute per address.
+Limits: one seat or place in line per address, 10 sessions a day per address, 90 new sessions an hour in all (whoever is in line already still gets theirs), 20 joins of the line an hour per address, 36 places in line, one action in 5 seconds per seat, 120 requests a minute per address.
+
+## The waiting line
+
+First come, first served (`line.go`). A free seat is held for the first in line for 60 seconds. A place whose page has not asked for its state for 90 seconds is given up; a hidden tab keeps asking every 15 seconds, which browsers may slow to once a minute. The jokes in the waiting room are in `web/src/lib/waiting.ts`.
 
 ## The demo account
 

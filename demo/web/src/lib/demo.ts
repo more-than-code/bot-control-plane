@@ -26,7 +26,13 @@ export type Seat = {
 	checked_at: string | null;
 };
 
-export type DemoState = { open: boolean; free: boolean; site_key: string; seat: Seat | null };
+/** The visitor's place in line. `offer_seconds` is null until it is their turn. */
+export type Line = { place: number; about_seconds: number; offer_seconds: number | null };
+
+export type DemoState = { open: boolean; free: boolean; site_key: string; seat: Seat | null; line: Line | null };
+
+/** Why a visit is over: the time ran out, or the visitor (or a restart) ended it earlier. */
+export type Ended = 'time' | 'early';
 
 /** A refusal: `code` is the server's word, or `offline` when it did not answer. */
 export class Refused extends Error {
@@ -57,13 +63,15 @@ function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const readState = () => answer<DemoState>(fetch('/demo/state'));
-export const takeSeat = (turnstile: string) => post<Seat>('/demo/session', { turnstile });
+/** Takes a seat or a place in line; with an empty token, the seat held for the place. The state then says which. */
+export const takeSeat = (turnstile: string) => post<unknown>('/demo/session', { turnstile });
 export const act = (action: ActionName, version?: Version) => post<Seat>('/demo/action', version ? { action, version } : { action });
 export const endDemo = () => post<unknown>('/demo/end', {});
 
 const REFUSALS: Record<string, string> = {
-	no_seat: 'Someone took the last free seat. Try again in a few minutes.',
-	has_seat: 'A demo is already running from your network. Finish it in the browser where you started it, or wait until it ends.',
+	line_full: 'The waiting room is full too. Watch the film, and try again in a while.',
+	no_place: 'Your turn has passed, so the room went to the next guest. Join the line again.',
+	has_seat: 'Someone on your network is already in the demo or in line. Finish there, or wait until that ends.',
 	rate_limited: 'That is as often as the demo allows for now. Wait a little and try again.',
 	closed: 'The demo is closed for now.',
 	check_failed: 'The check that you are a person did not pass. Try it again.',

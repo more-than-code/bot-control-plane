@@ -203,7 +203,7 @@ Each agent tool is a read that the same person may already do over MCP, served b
 What the build settled or changed, 2026-12-27:
 
 - A console link is a card: the tool `link_page` takes a page name from a fixed list and an id, checks that the person may see it, and answers with an address the server built. The reply's own text may link only to deploybot.dev.
-- Two texts of the readiness check are left out, the ones for the host's files and the registry login: they name files and accounts.
+- The readiness check gives only each check's name and result; its messages name env sets, keys and files. A problem with a host's file or a registry login gives only its kind and time, because its text names the file or the login.
 - What a tool read is not stored, only the question, the answer and its cards. A later turn looks it up again.
 - When the workspace's monthly limit in the Claude Console is hit, the chat says "The assistant can't answer right now" and points to Help and feedback, not the "resting" line: the API can't tell the two apart from a failure.
 - Past chats are listed on Help and feedback, each with Open and Delete.

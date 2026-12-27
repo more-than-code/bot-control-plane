@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import CommandText from '$lib/components/CommandText.svelte';
+	import AgentUpgradesFold from './AgentUpgradesFold.svelte';
 	import DiskUsageCard from './DiskUsageCard.svelte';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LineChart from '$lib/components/LineChart.svelte';
@@ -14,9 +15,8 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { AgentUpgrade, Host, HostDisk, SnapshotView } from '$lib/api-types';
 	import type { DockerUsage } from '$lib/disk-usage';
-	import { upgradeLine } from '$lib/agent-upgrade';
 	import { formatBytes, formatCapacity, formatDecimalBytes, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
-	import { alignSeries, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
+	import { alignSeries, diskIoNotReported, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
 	import { hostSpecRows } from '$lib/host-specs';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
@@ -126,24 +126,6 @@
 	{#if policyLine}
 		<div><dt class="text-muted-foreground text-sm">{t('hpage_host_policy')}</dt><dd class="break-words">{policyLine}</dd></div>
 	{/if}
-	{#if upgrades.length > 0 || upgradesMessage}
-		<div class="sm:col-span-2">
-			<dt class="text-muted-foreground text-sm">{t('hpage_upgrades')}</dt>
-			<dd>
-				{#if upgradesMessage}
-					<Notice tone="error"><MessageText text={upgradesMessage} /></Notice>
-				{:else}
-					<ul class="grid gap-0.5 text-sm">
-						{#each upgrades.slice(0, 5) as row (row.id)}
-							<li>
-								{#each textParts(row.started_by.name ? 'hpage_upgrade_row_by' : 'hpage_upgrade_row', { line: upgradeLine(row), name: row.started_by.name ?? '' }) as part, index (index)}{#if part.name}<LocalTime iso={row.started_at} />{:else}{part.text}{/if}{/each}
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</dd>
-		</div>
-	{/if}
 	{#if privateAddress}
 		<div>
 			<dt class="text-muted-foreground text-sm">{t('hpage_private_address')}</dt>
@@ -172,6 +154,12 @@
 		</div>
 	{/if}
 </dl>
+
+{#if upgradesMessage}
+	<Notice tone="error" class="mb-4"><MessageText text={upgradesMessage} /></Notice>
+{:else if upgrades.length > 0}
+	<AgentUpgradesFold {upgrades} />
+{/if}
 
 <Card.Root class="mb-4" data-host-specs>
 	<Card.Header>
@@ -320,6 +308,7 @@
 				yMin={item.spec.yMin}
 				yMax={item.spec.yMax}
 				bucketMs={item.chart?.step ? item.chart.step * 1000 : 0}
+				emptyText={item.spec.m === 'diskio' && diskIoNotReported(metrics) ? t('chart_disk_io_not_reported') : null}
 			/>
 		{/if}
 	{/each}

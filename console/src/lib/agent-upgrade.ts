@@ -28,6 +28,11 @@ export function upgradeOpen(state: AgentUpgradeState | null | undefined): boolea
 	return state === 'started' || state === 'running';
 }
 
+/** The upgrade ended without the new agent confirmed running. */
+export function upgradeWentWrong(state: AgentUpgradeState): boolean {
+	return !upgradeOpen(state) && state !== 'succeeded';
+}
+
 /** What the badge offers for this host and caller. `canUpgrade` is org owner or admin of the host's org. */
 export function upgradeOffer(
 	host: Partial<Pick<Host, 'status' | 'update_available' | 'latest_agent_version' | 'agent_upgrade_allowed' | 'agent_upgrade' | 'revoked_at'>>,

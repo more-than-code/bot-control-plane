@@ -3,17 +3,18 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import Film from '$lib/Film.svelte';
+	import { SIGNUP_URL } from '$lib/site';
 	import HumanCheck from '$lib/HumanCheck.svelte';
-	import { refusalText, takeSeat, type DemoState } from '$lib/demo';
+	import { refusalText, takeSeat, type DemoState, type Ended } from '$lib/demo';
 
-	/** The page before a seat: what the demo is, the human check, and the film when nobody can start. */
-	let { demo, ended, onseat }: { demo: DemoState; ended: boolean; onseat: () => Promise<void> } = $props();
+	/** The page before and after a seat: what the demo is, the human check, and the film when nobody can start now. */
+	let { demo, ended, lostPlace, onseat }: { demo: DemoState; ended: Ended | null; lostPlace: boolean; onseat: () => Promise<void> } = $props();
 
 	let token = $state<string | null>(null);
 	let tries = $state(0);
 	let starting = $state(false);
 	let problem = $state('');
-	const canStart = $derived(demo.open && demo.free);
+	const label = $derived(!demo.free ? 'Join the line' : ended ? 'Go again' : 'Start the demo');
 
 	async function start() {
 		if (!token || starting) return;
@@ -39,26 +40,30 @@
 
 <PageHeader
 	title="Try Deploybot"
-	subtitle="You get your own spot on a real server for 20 minutes. No account, nothing to install."
+	subtitle="You get your own spot on a real server for 10 minutes. No account, nothing to install."
 />
 {#if ended}
 	<Notice tone="success">
-		Your demo has ended and its app was removed. To do this on your own server, start at
-		<a class="text-primary underline-offset-4 hover:underline" href="https://deploybot.dev">deploybot.dev</a>.
+		{ended === 'time' ? 'Your 10 minutes are up' : 'Your demo has ended'}, and the robots have cleared the room. Do the same on your own server:
 	</Notice>
+	<Button size="lg" class="max-sm:w-full" href={SIGNUP_URL}>Create your account</Button>
 {/if}
-{#if canStart}
+{#if lostPlace}<Notice tone="warning" text="Your place in line is gone: your turn passed, or the demo restarted. Join again below." />{/if}
+{#if demo.open}
+	{#if !demo.free}
+		<Notice tone="info" text="Full house! All rooms are taken right now. Join the line and we will hold the next one for you." />
+	{/if}
 	<div class="space-y-3">
 		{#key tries}
 			<HumanCheck siteKey={demo.site_key} onpass={(t) => (token = t)} />
 		{/key}
-		<Button size="lg" class="max-sm:w-full" disabled={!token || starting} onclick={start}>{starting ? 'Starting' : 'Start the demo'}</Button>
+		<Button size="lg" variant={ended ? 'outline' : 'default'} class="max-sm:w-full" disabled={!token || starting} onclick={start}>{starting ? 'One moment' : label}</Button>
 	</div>
 	{#if problem}<Notice tone="error" text={problem} />{/if}
 {:else}
-	<Notice tone="info" text={demo.open ? 'Every spot is in use right now. One is free again within 20 minutes, and this page will show it.' : 'The demo is closed for now. Here is what it shows, as a film.'} />
-	<Film />
+	<Notice tone="info" text="The demo is closed for now. Here is what it shows, as a film." />
 {/if}
+{#if !demo.open || !demo.free}<Film />{/if}
 <section class="space-y-3">
 	<h2 class="font-medium">What you can do</h2>
 	<ol class="space-y-3">

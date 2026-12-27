@@ -1,5 +1,5 @@
 // Package demo is the public demo (docs/spec-public-demo.md): a small app where
-// a visitor without an account gets one of twelve seats for 20 minutes and
+// a visitor without an account gets one of twelve seats for 10 minutes and
 // deploys our own sample app with Deploybot. It is a client of the hosted MCP
 // server, like any AI agent, and holds no database address and no other
 // Deploybot secret. Settings and routes: demo/README.md.
