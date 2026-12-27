@@ -1,7 +1,7 @@
 import { error, fail, isHttpError, isRedirect, type Action, type RequestEvent } from '@sveltejs/kit';
 import type { Host, HostAccess, HostEdge, ProcessSample, Project, ServiceRuntime, ServiceSummary } from '$lib/api-types';
 import type { HostPage, MetricChart, ProcessSort, ServiceLink, UnnamedPort } from '$lib/host-view';
-import { hostQuery, MEM_API_SERIES, METRIC_SPECS, withAvailablePercent } from '$lib/host-view';
+import { hostQuery, MEM_API_SERIES, memoryTotal, METRIC_SPECS, withAvailablePercent } from '$lib/host-view';
 import { loadAlertSettings, loadHostDisks, saveAlerts } from '$lib/actions/host-alerts';
 import { checkDockerUsage } from '$lib/actions/disk-usage';
 import { checkHost, cleanImages, removeCopy } from '$lib/actions/host-check';
@@ -93,8 +93,8 @@ async function loadMetric(
 		const payload = await apiFetch(event, `/v1/hosts/${id}/metrics?${params.toString()}`);
 		const parsed = parseMetricPayload(payload, spec.m, names);
 		if (!parsed) return { m: spec.m, message: 'The API returned an unexpected response.', step: null, series: [] };
-		const series = spec.m === 'mem' ? withAvailablePercent(parsed.series) : parsed.series;
-		return { m: spec.m, message: null, step: parsed.step, series };
+		if (spec.m === 'mem') return { m: spec.m, message: null, step: parsed.step, series: withAvailablePercent(parsed.series), total: memoryTotal(parsed.series) };
+		return { m: spec.m, message: null, step: parsed.step, series: parsed.series };
 	} catch (err) {
 		return { m: spec.m, message: loadFailure(err).message, step: null, series: [] };
 	}

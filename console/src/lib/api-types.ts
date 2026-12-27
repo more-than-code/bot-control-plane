@@ -109,6 +109,21 @@ export type HostAccess = HostAccessSummary & {
 	granted_at: string | null;
 };
 
+/**
+ * What a host is made of (api-v1 v1.110), as its agent read it. Null fields are ones the host could not tell. The
+ * texts come from the host: plain text only.
+ */
+export type HostSpecs = {
+	machine: string | null;
+	cpu_model: string | null;
+	cpus: number | null;
+	cpu_mhz: number | null;
+	/** Memory the system can use, the figure the memory percentage is measured against. */
+	memory_bytes: number | null;
+	os_name: string | null;
+	kernel: string | null;
+};
+
 export type Host = {
 	id: string;
 	/** The host's organization. Null only from an API before v1.24. */
@@ -148,6 +163,8 @@ export type Host = {
 	agent_upgrade_allowed?: boolean;
 	/** api-v1 v1.48: the host's newest agent upgrade, or null. */
 	agent_upgrade?: AgentUpgrade | null;
+	/** api-v1 v1.110: null until the host runs an agent that sends them, and from an older API. */
+	specs?: HostSpecs | null;
 };
 
 /** An agent upgrade row state (api-v1 v1.48). `started` and `running` are still open. */

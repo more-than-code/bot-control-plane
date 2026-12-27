@@ -2,20 +2,17 @@
 
 ## Unreleased
 - Every approval page, not only setup links, now shows at a glance what approving does, how serious it is and what it touches. Many like steps are one line.
-- New project on the Projects page works again. It always answered "Choose an organization".
-- New to Deploybot? Until you have a project, the Projects page shows the first steps, how to connect your AI agent, and tips on joining a team, emails and passkeys. Connected apps now shows how to connect an agent too.
-- A setup link now shows at a glance what approving does, how serious it is and what it makes possible. Its title follows your ticks. Many like steps are one line.
-- The person who runs the server gets a Server settings page in the account menu: which settings the running server uses. Keys and passwords show only Set or Not set. It asks for your passkey each time you open it, and it changes nothing. Nobody else sees it.
-- A project can be marked Protected: from then on nobody changes it, its hosts or who is in its organization without a passkey. An owner turns it on in its Settings.
-- An agent asks you to unlock a protected project: your passkey lets it in for 30 minutes. MCP: `request_unlock`.
-- Adding or removing a passkey now asks for a passkey you already have, each time, and so does changing a sign-in method. You get an email about it.
-- If you can change a protected project and lost every passkey, replacing them takes 7 days instead of one. The owner's way around on the server's host: `api/README.md`, "Protected projects".
-- Emails from Deploybot come in one language, the one you use in the console, no longer in English and Chinese together. Change it with the language menu. A sign-up or password email uses the language of the page you asked from.
-- Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
-- Removing a passkey, cancelling the removal of all of them and Sign out everywhere no longer show an error after they worked.
-- The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order.
 - On approval pages, project and organization names stand in quotation marks, and a quotation mark inside a name shows as a code, so a name cannot add words to a title.
-- Migrations 0063, 0064 and 0066: migrate, then the API. An older API does not know the protection, so rolling back removes it.
+
+## v0.2.64 — 2026-12-27
+- New project on the Projects page works again. Until you have a project, that page shows the first steps and how to connect your AI agent.
+- A project can be marked Protected in its Settings: then nobody changes it, its hosts or who is in its organization without a passkey. An agent asks you to unlock it for 30 minutes. MCP: `request_unlock`. More: `api/README.md`, "Protected projects".
+- Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
+- A setup link shows at a glance what approving does and how serious it is. A host's page shows its RAM and disk, and its machine, CPU and system once the next bot-agent runs there. The edge's status there updates by itself. MCP: `list_hosts` returns `specs`.
+- GitHub sign-in asks which account to use. If you already have an account, signing in your usual way takes you to where you add GitHub. Adding or removing a passkey or a way to sign in asks for a passkey you already have.
+- Emails come in one language, the one you use in the console. Sign up with an address that already has an account, and it gets an email saying how it signs in. Each kind of email has a daily limit, 100 in all; if your mail plan sends more, set `BOT_API_MAIL_DAILY_CAP`.
+- The person who runs the server gets a Server settings page: which settings the running server uses, with keys and passwords only as Set or Not set. It asks for your passkey each time and changes nothing. Nobody else sees it. The top of the console says All organizations until you pick one.
+- Migrations 0063, 0064, 0066 and 0067: migrate, then the API. An older API does not know the protection, so rolling back removes it. No bot-agent release is needed.
 
 ## v0.2.63 — 2026-12-27
 - Sign in with GitHub, or add it to your account. The new page Sign-in methods in the account menu adds or removes a way in and changes your password. The bell tells you. Deploybot asks GitHub only for your email address.

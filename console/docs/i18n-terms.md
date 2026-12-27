@@ -58,6 +58,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | problem | 问题 | 問題 |
 | alert | 告警 | 警示 |
 | memory | 内存 | 記憶體 |
+| specs (of a host) | 配置 | 規格 |
+| kernel | 内核 | 核心 |
 | disk | 磁盘 | 磁碟 |
 | mount | 挂载点 | 掛載點 |
 | notification | 通知 | 通知 |

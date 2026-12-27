@@ -291,7 +291,7 @@ VALUES ($1::uuid, $2::uuid, $3, $4)
 }
 
 const hostCols = `h.id::text, h.org_id::text, h.name, h.node_type, h.os, h.arch,
-       h.always_on, h.agent_version, h.last_seen_at, h.enrolled_at, h.revoked_at, h.archived_at, h.programs`
+       h.always_on, h.agent_version, h.last_seen_at, h.enrolled_at, h.revoked_at, h.archived_at, h.programs, h.specs`
 
 func (d *DB) GetHost(ctx context.Context, id uuid.UUID) (store.Host, error) {
 	return scanHost(d.pool.QueryRow(ctx, `
@@ -605,10 +605,10 @@ func scanHost(row pgx.Row) (store.Host, error) {
 func scanHostRow(row pgx.Row, extra ...any) (store.Host, error) {
 	var h store.Host
 	var id, orgID string
-	var programs []byte
+	var programs, specs []byte
 	dest := []any{
 		&id, &orgID, &h.Name, &h.NodeType, &h.OS, &h.Arch, &h.AlwaysOn,
-		&h.AgentVersion, &h.LastSeenAt, &h.EnrolledAt, &h.RevokedAt, &h.ArchivedAt, &programs,
+		&h.AgentVersion, &h.LastSeenAt, &h.EnrolledAt, &h.RevokedAt, &h.ArchivedAt, &programs, &specs,
 	}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return store.Host{}, mapErr(err)
@@ -617,6 +617,9 @@ func scanHostRow(row pgx.Row, extra ...any) (store.Host, error) {
 		return store.Host{}, err
 	}
 	var err error
+	if h.Specs, err = decodeHostSpecs(specs); err != nil {
+		return store.Host{}, err
+	}
 	if h.ID, err = parseID(id); err != nil {
 		return store.Host{}, err
 	}

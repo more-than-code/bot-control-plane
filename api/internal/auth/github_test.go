@@ -48,6 +48,9 @@ func TestGitHubHandshake(t *testing.T) {
 	if got := u.Query().Get("redirect_uri"); got != googleConsole+"/auth/github/signin/callback" || u.Query().Get("scope") != "user:email" {
 		t.Fatalf("authorize %s", to)
 	}
+	if got := u.Query().Get("prompt"); got != "select_account" {
+		t.Fatalf("GitHub does not ask which account to use: %s", to)
+	}
 	if cookie.Name != "__Host-bot_github" || !cookie.HttpOnly || !cookie.Secure {
 		t.Fatalf("cookie %+v", cookie)
 	}

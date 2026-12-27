@@ -43,11 +43,15 @@ export function refusalOf(url: URL): string | undefined {
 
 type AccountLoad = { parent: () => Promise<{ user: unknown }>; url: URL; fetch: typeof fetch };
 
-/** The load of `/signin`, `/signup` and `/forgot`. Already signed in: go where the sign-in would have led. */
+/**
+ * The load of `/signin`, `/signup` and `/forgot`. Already signed in: go where the sign-in would have led. A provider
+ * refused with `sign_in_first` can be added once signed in the usual way, so that sign-in leads to Sign-in methods.
+ */
 export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
-	const next = safeNext(url.searchParams.get('next'));
+	const refusal = refusalOf(url);
+	const next = safeNext(url.searchParams.get('next'), refusal === 'sign_in_first' ? '/account/sign-in' : undefined);
 	if ((await parent()).user) redirect(303, next);
-	return { next, methods: await readMethods(fetch), refusal: refusalOf(url) };
+	return { next, methods: await readMethods(fetch), refusal };
 }
 
 /** The load of `/signup`, which is for email accounts: with those off it goes to sign-in. */

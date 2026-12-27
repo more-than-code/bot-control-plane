@@ -49,6 +49,8 @@ type problemEmailRun struct {
 	limits lazyLimiter
 	// limited is the hour the server's limit was last logged.
 	limited time.Time
+	// limitedDay is the day its share was last logged as used up.
+	limitedDay time.Time
 }
 
 // problemEmailsAvailable reports whether this server mails host problems.
@@ -264,8 +266,23 @@ func (s *Server) mailPerson(ctx context.Context, to store.ProblemRecipient, due 
 	return s.Store.RecordProblemEmails(ctx, records)
 }
 
-// takeProblemEmail takes one email of the server's hour and of the person's
-// day, or neither. One run sends at a time, so nothing takes a slot between.
+// problemEmailDayRule is the share of the day's emails host problems have
+// (docs/spec-signup-taken-address.md).
+func (s *Server) problemEmailDayRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "problem-email-day", Window: 24 * time.Hour, Limit: s.mailShares().HostProblems}
+}
+
+// mailShares is the emails of a day by kind.
+func (s *Server) mailShares() account.Shares {
+	if s.MailShares == (account.Shares{}) {
+		return account.SharesOf(0)
+	}
+	return s.MailShares
+}
+
+// takeProblemEmail takes one email of the server's hour, of its day and of the
+// person's day, or none. Without one the problem is not recorded as mailed, so
+// it goes out later if it is still open. One run sends at a time, so nothing takes a slot between.
 func (s *Server) takeProblemEmail(ctx context.Context, userID uuid.UUID) bool {
 	run := &s.problemEmailRun
 	limits := run.limits.limiter(s.now)
@@ -276,11 +293,23 @@ func (s *Server) takeProblemEmail(ctx context.Context, userID uuid.UUID) bool {
 		}
 		return false
 	}
+	dayRule := s.problemEmailDayRule()
+	if full, _, err := limits.Blocked(ctx, dayRule, "all"); err != nil || full {
+		if day := s.now().Truncate(24 * time.Hour); !day.Equal(run.limitedDay) {
+			run.limitedDay = day
+			s.logger().Warn("host problem emails stopped for today (BOT_API_MAIL_DAILY_CAP)", "share", dayRule.Limit)
+		}
+		return false
+	}
 	if ok, _, err := limits.Allow(ctx, problemEmailPersonRule, userID.String()); err != nil || !ok {
 		return false
 	}
-	ok, _, err := limits.Allow(ctx, problemEmailServerRule, "all")
-	return err == nil && ok
+	for _, r := range []ratelimit.Rule{problemEmailServerRule, dayRule} {
+		if ok, _, err := limits.Allow(ctx, r, "all"); err != nil || !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // problemNumbers reads the current numbers of the problems being mailed,
