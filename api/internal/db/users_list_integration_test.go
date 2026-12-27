@@ -121,7 +121,7 @@ func checkUserList(p parity) {
 
 	row := func(id uuid.UUID) (int, store.ListedUser) {
 		t.Helper()
-		list, total, err := p.st.ListUsers(p.ctx, p.at, owner.ListMax)
+		list, total, err := p.st.ListUsers(p.ctx, p.at, p.at, owner.ListMax)
 		must(err)
 		if total < 3 || len(list) != min(total, owner.ListMax) {
 			t.Fatalf("%d of %d", len(list), total)
@@ -154,7 +154,7 @@ func checkUserList(p parity) {
 	if _, u = row(out.ID); u.LastUsedAt != nil {
 		t.Fatalf("signed out everywhere %+v", u)
 	}
-	if list, total, err := p.st.ListUsers(p.ctx, p.at, 1); err != nil || len(list) != 1 || total < 3 {
+	if list, total, err := p.st.ListUsers(p.ctx, p.at, p.at, 1); err != nil || len(list) != 1 || total < 3 {
 		t.Fatalf("limit %d of %d %v", len(list), total, err)
 	}
 }
@@ -343,7 +343,7 @@ SELECT (to_regclass('app.users_one_owner') IS NOT NULL)::int
 	if err := setServerOwner(ctx, d, u.ID); err == nil {
 		t.Fatal("a disabled account became the owner")
 	}
-	list, _, err := d.ListUsers(ctx, time.Now(), owner.ListMax)
+	list, _, err := d.ListUsers(ctx, time.Now(), time.Now(), owner.ListMax)
 	if err != nil {
 		t.Fatal(err)
 	}

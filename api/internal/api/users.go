@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/owner"
 )
 
@@ -48,6 +49,15 @@ type listedUser struct {
 	You        bool       `json:"you"`
 	Verified   bool       `json:"verified"`
 	Blocked    bool       `json:"blocked"`
+	// Progress is api-v1 v1.113.
+	Progress userProgress `json:"progress"`
+}
+
+func viewListedUser(u store.ListedUser, viewer uuid.UUID) listedUser {
+	return listedUser{
+		ID: u.ID, Name: u.Name, Email: u.Email, JoinedAt: u.JoinedAt.UTC(), LastUsedAt: utcPtr(u.LastUsedAt),
+		Owner: u.Owner, You: u.ID == viewer, Verified: u.Verified, Blocked: u.Blocked, Progress: viewProgress(u),
+	}
 }
 
 // handleUserList is GET /v1/users. Anyone but the owner gets the answer of an
@@ -64,7 +74,7 @@ func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 	if !s.requireServerOwner(w, r, p) {
 		return
 	}
-	users, total, err := s.Store.ListUsers(r.Context(), s.now(), owner.ListMax)
+	users, total, err := s.Store.ListUsers(r.Context(), s.now(), s.now().Add(-activityProblemWindow), owner.ListMax)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -73,10 +83,7 @@ func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 	s.logger().Info("users listed", "found", len(users))
 	view := make([]listedUser, 0, len(users))
 	for _, u := range users {
-		view = append(view, listedUser{
-			ID: u.ID, Name: u.Name, Email: u.Email, JoinedAt: u.JoinedAt.UTC(), LastUsedAt: utcPtr(u.LastUsedAt),
-			Owner: u.Owner, You: u.ID == p.User.ID, Verified: u.Verified, Blocked: u.Blocked,
-		})
+		view = append(view, viewListedUser(u, p.User.ID))
 	}
 	writeOK(w, http.StatusOK, map[string]any{"users": view, "total": total})
 }

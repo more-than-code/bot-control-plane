@@ -229,6 +229,7 @@ func contractRoutes() []route {
 		{"GET /v1/me", false, (*Server).handleMe, delegatedAllow},
 		// api-v1 v1.98: everyone with an account, for the server's owner, console only.
 		{"GET /v1/users", false, (*Server).handleUserList, delegatedDenyRead},
+		{"GET /v1/users/{id}/activity", false, (*Server).handleUserActivity, delegatedDenyRead},
 		// api-v1 v1.102: the server's own settings, for the same owner behind a fresh passkey check.
 		{"POST /v1/server-settings/challenge", false, (*Server).handleServerSettingsChallenge, delegatedDeny},
 		{"POST /v1/server-settings/read", false, (*Server).handleServerSettingsRead, delegatedDeny},
