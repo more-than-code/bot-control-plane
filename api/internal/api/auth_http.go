@@ -13,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	kit "github.com/more-than-code/product-kit/server/account"
 )
 
 // handleGoogleGone answers the two routes that returned a session token.
@@ -63,6 +64,9 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	view := make([]map[string]string, 0, len(idents))
 	for _, idn := range idents {
+		if idn.Provider == kit.EmailProvider {
+			continue // a second email is on Sign-in methods only (api-v1 v1.112)
+		}
 		view = append(view, map[string]string{"provider": idn.Provider, "email": idn.Email, "label": idn.Label})
 	}
 	emailsOn, err := s.Store.ProblemEmailsOn(r.Context(), p.User.ID)

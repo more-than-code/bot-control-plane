@@ -9,7 +9,7 @@
 - "Forgot your password?" on an account without a password now says so: the email names how you sign in, such as Google or GitHub, and its link adds a password. A GitHub sign-in that needs your usual sign-in first says what to do next.
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
 - A double click on Create project, or on any other button that sends a form, no longer sends it twice.
-- Migration 0065: migrate, then the API. It goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0065 down file.
+- Migrations 0065 and 0068: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0068 and 0065 down files.
 
 ## v0.2.64 — 2026-12-27
 - New project on the Projects page works again. Until you have a project, that page shows the first steps and how to connect your AI agent.
