@@ -214,6 +214,8 @@ func TestOrgOwnerActions(t *testing.T) {
 	fx := newAccessFixture(t)
 	org := "/v1/orgs/" + fx.home.OrgID.String()
 	member := fx.users[actOrgMember].ID.String()
+	passCheck(t, fx.w, fx.tok[actOwnerAdmin])
+	passCheck(t, fx.w, fx.tok[actOwnerOwner])
 	code, env := fx.do(actOwnerAdmin, http.MethodPatch, org+"/members/"+member, `{"role":"admin"}`)
 	assertHTTP(t, code, env, http.StatusOK)
 	if objectPayload(t, env)["role"] != "admin" {
@@ -229,7 +231,6 @@ func TestOrgOwnerActions(t *testing.T) {
 	}
 	code, env = fx.do(actOwnerOwner, http.MethodDelete, org, "")
 	assertHTTP(t, code, env, http.StatusForbidden)
-	passCheck(t, fx.w, fx.tok[actOwnerAdmin])
 	code, env = fx.do(actOwnerAdmin, http.MethodDelete, org, "")
 	assertHTTP(t, code, env, http.StatusOK)
 	h, err := fx.w.mem.GetHost(context.Background(), fx.sc.host.ID)

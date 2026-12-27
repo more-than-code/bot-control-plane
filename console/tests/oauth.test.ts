@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { isActionFailure, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import { render } from 'svelte/server';
-import { isPublicPage, load as layoutLoad } from '../src/routes/+layout.ts';
+import { load as layoutLoad } from '../src/routes/+layout.ts';
+import { isPublicPage } from '../src/lib/public-pages.ts';
 import { parseGrants, parseOauthRedirect, parseOauthRequest } from '../src/lib/shape.ts';
 import { safeNext } from '../src/lib/safe-next.ts';
 import { consentRedirect } from '../src/lib/validate.ts';
@@ -215,7 +216,7 @@ describe('oauth consent and connected apps', { concurrency: false }, () => {
 		assert.equal(forms.length, 1);
 		assert.match(html, /formaction="[^"]*\/approve"/);
 		assert.match(html, /formaction="[^"]*\/deny"/);
-		assert.match(html, />Allow</);
+		assert.match(html, />Allow sign-in</);
 		assert.match(html, />Deny</);
 		assert.equal(headers.get('cache-control'), 'no-store');
 		assert.equal(headers.get('x-frame-options'), 'DENY');

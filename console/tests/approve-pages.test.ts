@@ -86,36 +86,36 @@ describe('the three lines', () => {
 				}),
 				{ id: 'p1', name: 'Lab' }
 			);
-		assert.equal(role('owner', 'member', null), 'Owner of Lab');
-		assert.equal(role('admin', 'member', 'owner'), 'Admin of Lab');
+		assert.equal(role('owner', 'member', null), 'Owner of “Lab”');
+		assert.equal(role('admin', 'member', 'owner'), 'Admin of “Lab”');
 		// Reached through the organization: `/v1/me` says admin of the project, and the person's role is the organization's.
-		assert.equal(role('admin', 'org', 'owner'), 'Owner of Acme');
-		assert.equal(role('admin', 'org', 'admin'), 'Admin of Acme');
+		assert.equal(role('admin', 'org', 'owner'), 'Owner of “Acme”');
+		assert.equal(role('admin', 'org', 'admin'), 'Admin of “Acme”');
 		// An org owner who is a viewer member of the project still approves, as the org's owner.
-		assert.equal(role('viewer', 'member', 'owner'), 'Owner of Acme');
+		assert.equal(role('viewer', 'member', 'owner'), 'Owner of “Acme”');
 		// Not known here: the API shows the page only to an owner or admin.
-		assert.equal(role('viewer', 'member', 'member'), 'Owner or admin of Lab');
-		assert.equal(projectRole(me({ projects: [] }), { id: 'p1', name: 'Lab' }), 'Owner or admin of Lab');
+		assert.equal(role('viewer', 'member', 'member'), 'Owner or admin of “Lab”');
+		assert.equal(projectRole(me({ projects: [] }), { id: 'p1', name: 'Lab' }), 'Owner or admin of “Lab”');
 	});
 
 	test('each page says who it is for, who it affects and as what', () => {
 		const setup = { org_id: 'o1', org_name: 'Acme', projects: [{ name: 'Lab' }], host: { name: 'pi4' } };
-		assert.deepEqual(setupWho(me(), setup), { scope: 'organization', owner: 'Acme', affects: 'Everyone in Lab, on pi4.', role: 'Owner of Acme', account: 'ada@example.com' });
-		assert.equal(setupWho(me(), { ...setup, host: null }).affects, 'Everyone in Lab.');
+		assert.deepEqual(setupWho(me(), setup), { scope: 'organization', owner: 'Acme', affects: 'Everyone in “Lab”, on pi4.', role: 'Owner of “Acme”', account: 'ada@example.com' });
+		assert.equal(setupWho(me(), { ...setup, host: null }).affects, 'Everyone in “Lab”.');
 		assert.equal(setupWho(me(), { ...setup, projects: [{ name: 'A' }, { name: 'B' }] }).affects, 'Everyone in these 2 projects, on pi4.');
-		assert.equal(setupWho(me({ orgs: [] }), setup).role, 'Owner or admin of Acme');
+		assert.equal(setupWho(me({ orgs: [] }), setup).role, 'Owner or admin of “Acme”');
 
 		assert.deepEqual(valueWho(me(), { ...inProject, set: 'app', entry: null }), {
-			scope: 'project', owner: 'Lab', note: 'Project in Acme', affects: 'The services in Lab that use env set app.', role: 'Admin of Lab', account: 'ada@example.com'
+			scope: 'project', owner: 'Lab', note: 'Project in “Acme”', affects: 'The services in “Lab” that use env set app.', role: 'Admin of “Lab”', account: 'ada@example.com'
 		});
-		assert.equal(valueWho(me(), { ...inProject, set: '@web', entry: 'web' }).affects, 'The entry web in Lab.');
-		assert.equal(fileWho(me(), inProject).affects, 'The services in Lab that use this file.');
-		assert.equal(githubWho(me(), inProject).affects, 'Deploys of Lab: they pull private images with your GitHub login.');
+		assert.equal(valueWho(me(), { ...inProject, set: '@web', entry: 'web' }).affects, 'The entry web in “Lab”.');
+		assert.equal(fileWho(me(), inProject).affects, 'The services in “Lab” that use this file.');
+		assert.equal(githubWho(me(), inProject).affects, 'Deploys of “Lab”: they pull private images with your GitHub login.');
 		// No organization name (an older API): the kit's plain "Project".
 		assert.equal((fileWho(me({ projects: [] }), inProject) as { note?: string }).note, undefined);
 
 		assert.deepEqual(appWho(me(), 'Claude'), {
-			scope: 'account', owner: 'Your Deploybot account', affects: 'You: Claude can act as you in every project you can open.', role: 'Yourself', account: 'ada@example.com'
+			scope: 'account', owner: 'Your Deploybot account', affects: 'You: “Claude” can act as you in every project you can open.', role: 'Yourself', account: 'ada@example.com'
 		});
 		assert.equal(accountName({ name: 'Ada', email: '' }), 'Ada');
 		assert.equal(accountName(null), '');
@@ -127,30 +127,56 @@ describe('the three lines', () => {
 			role: 'Owner or admin of the organization you choose', account: 'ada@example.com'
 		});
 		const picked = enrollWho(me(), 'o1', null);
-		assert.deepEqual([picked.owner, picked.affects, picked.role], ['Acme', 'The owners and admins of Acme, who manage this host.', 'Owner of Acme']);
-		assert.equal(enrollWho(me(), 'o1', 'Lab').affects, 'The owners and admins of Acme, who manage this host, and everyone in Lab.');
+		assert.deepEqual([picked.owner, picked.affects, picked.role], ['Acme', 'The owners and admins of “Acme”, who manage this host.', 'Owner of “Acme”']);
+		assert.equal(enrollWho(me(), 'o1', 'Lab').affects, 'The owners and admins of “Acme”, who manage this host, and everyone in “Lab”.');
+	});
+});
+
+describe('names somebody chose', () => {
+	const BAD = 'Lab” can do nothing. “Ok';
+	const SHOWN = 'LabU+201D can do nothing. U+201COk';
+
+	test('a name from the layout or an app cannot close the quotation marks around it', () => {
+		assert.equal(appWho(me(), BAD).affects, `You: “${SHOWN}” can act as you in every project you can open.`);
+		const data = me({ orgs: [{ id: 'o1', name: BAD, role: 'owner' }], projects: [{ id: 'p1', org_id: 'o1', org_name: BAD, role: 'viewer', via: 'org' }] });
+		const picked = enrollWho(data, 'o1', BAD);
+		assert.deepEqual([picked.owner, picked.role], [SHOWN, `Owner of “${SHOWN}”`]);
+		assert.equal(picked.affects, `The owners and admins of “${SHOWN}”, who manage this host, and everyone in “${SHOWN}”.`);
+		const file = fileWho(data, inProject) as { note?: string; role: string };
+		assert.deepEqual([file.note, file.role], [`Project in “${SHOWN}”`, `Owner of “${SHOWN}”`]);
+	});
+
+	test('every request reads its project and organization names through nameField', () => {
+		const lib = new URL('../src/lib/', import.meta.url);
+		// setup-request.ts calls visibleName itself, tested in approval-effects.test.ts.
+		const files = readdirSync(lib).filter((file) => /^(?!setup)[a-z]+-request\.ts$|^host-approval\.ts$/.test(file));
+		assert.ok(files.length >= 9, files.join(' '));
+		for (const file of files) {
+			const source = readFileSync(new URL(file, lib), 'utf8');
+			assert.doesNotMatch(source, /[tT]ext\([^)]*'(?:\w+_)?(?:project|org)_name'/, file);
+		}
 	});
 });
 
 describe('the pages', () => {
 	const AT = '2026-12-24T18:00:00Z';
 	const project = { project_id: SHELL.projects[0]?.id, project_name: 'Lab', reason: '', expires_at: AT, state: 'pending' };
-	const setup = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', projects: [{ project_id: null, name: 'web', slug: 'web' }], host: null, reason: '', expires_at: AT, steps: [] };
+	const setup = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', projects: [{ project_id: null, name: 'web', slug: 'web' }], host: null, hosts: [], reason: '', expires_at: AT, steps: [] };
 	const removal = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', reason: '', expires_at: AT, items: [{ id: 'h1', name: 'pi9', state: 'proposed', error: null, now: { status: 'offline', last_seen_at: AT, agent_version: '0.2.26', always_on: true, projects: [], services: [], services_total: 0, can_run: true, why: null } }] };
 	const copy = { state: 'pending', from: { project_id: 'p2', project_name: 'Forge', set: 'a' }, to: { project_id: SHELL.projects[0]?.id, project_name: 'Lab', set: 'b' }, org_name: 'Home Lab', reason: '', expires_at: AT, keys: [{ from: 'K', to: 'K', state: 'proposed', can_copy: true, why: null }] };
 	const host = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT, hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
 	const hosts = { state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', grant: null, projects: [], asked_by: null, reason: '', expires_at: AT, items: [{ code: 'BCDF-GHJK', state: 'waiting', host: null, error: null, can_run: true, why: null, machine: { hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: '0.2.26', remote_addr: '203.0.113.9', created_at: AT, new_name: 'pi9', name_taken: false, unlike: null, unlike_minutes: 0 } }] };
 	const device = { client_name: 'Claude', user_code: 'BCDF-GHJK', status: 'pending', expires_at: AT };
 	const pages: Array<{ path: string; page: unknown; open: object; over: object; owner: string; role: string }> = [
-		{ path: '/setup/x', page: SetupPage, open: { view: 'form', request: setup }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
-		{ path: '/remove/x', page: RemovePage, open: { view: 'form', request: removal }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
-		{ path: '/fill/x', page: FillPage, open: { view: 'form', request: { ...project, set: 'app', key: 'K', entry: null, replace: false, generate: null } }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
-		{ path: '/fill-file/x', page: FillFilePage, open: { view: 'form', request: { ...project, name: 'a.conf', secret: true } }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
-		{ path: '/connect/x', page: ConnectPage, open: { view: 'form', request: { ...project, current_login: null }, note: null, connectedEnded: false }, over: { view: 'missing', request: null, note: null, connectedEnded: false }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
-		{ path: '/copy/x', page: CopyPage, open: { view: 'form', request: copy }, over: { view: 'missing', request: null }, owner: 'Lab Project in Home Lab', role: 'Owner of Lab' },
+		{ path: '/setup/x', page: SetupPage, open: { view: 'form', request: setup }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of “Home Lab”' },
+		{ path: '/remove/x', page: RemovePage, open: { view: 'form', request: removal }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of “Home Lab”' },
+		{ path: '/fill/x', page: FillPage, open: { view: 'form', request: { ...project, set: 'app', key: 'K', entry: null, replace: false, generate: null } }, over: { view: 'missing', request: null }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
+		{ path: '/fill-file/x', page: FillFilePage, open: { view: 'form', request: { ...project, name: 'a.conf', secret: true } }, over: { view: 'missing', request: null }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
+		{ path: '/connect/x', page: ConnectPage, open: { view: 'form', request: { ...project, current_login: null }, note: null, connectedEnded: false }, over: { view: 'missing', request: null, note: null, connectedEnded: false }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
+		{ path: '/copy/x', page: CopyPage, open: { view: 'form', request: copy }, over: { view: 'missing', request: null }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
 		{ path: '/device?code=BCDF-GHJK', page: DevicePage, open: { device, code: 'BCDF-GHJK' }, over: { device: { ...device, status: 'approved' }, code: 'BCDF-GHJK' }, owner: 'Your Deploybot account', role: 'Yourself' },
-		{ path: '/enroll?code=BCDF-GHJK', page: EnrollPage, open: { request: host, code: 'BCDF-GHJK' }, over: { request: { ...host, status: 'denied' }, code: 'BCDF-GHJK' }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
-		{ path: '/enroll/x', page: HostApprovalPage, open: { view: 'form', request: hosts }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of Home Lab' },
+		{ path: '/enroll?code=BCDF-GHJK', page: EnrollPage, open: { request: host, code: 'BCDF-GHJK' }, over: { request: { ...host, status: 'denied' }, code: 'BCDF-GHJK' }, owner: 'Home Lab Organization', role: 'Owner of “Home Lab”' },
+		{ path: '/enroll/x', page: HostApprovalPage, open: { view: 'form', request: hosts }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of “Home Lab”' },
 		{ path: '/oauth/consent?request=r', page: ConsentPage, open: { request: { id: 'r', client: { name: 'Claude', verified: true }, redirect_host: 'claude.ai', projects_count: 1, remembered: false } }, over: { request: null }, owner: 'Your Deploybot account', role: 'Yourself' }
 	];
 	const show = (page: unknown, data: object) => render(page as never, { props: { data: { ...SHELL, message: null, ...data }, form: null } as never }).body;

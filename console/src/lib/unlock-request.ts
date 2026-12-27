@@ -4,7 +4,7 @@
  * words: plain text, never a link. Anything unexpected in the page data fails closed (null).
  */
 import { t } from '$lib/i18n';
-import { boundedText, isRequestId, UUID } from '$lib/request-shape';
+import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 import { isRecord } from '$lib/shape';
 
 const STATES = ['pending', 'approved', 'declined', 'expired', 'ended'] as const;
@@ -46,14 +46,14 @@ export function parseUnlockRequest(payload: unknown): UnlockRequest | null {
 	if (!isRecord(payload) || !isRecord(payload.client)) return null;
 	const state = STATES.find((known) => known === payload.state);
 	const project_id = boundedText(payload, 'project_id', 36);
-	const project_name = boundedText(payload, 'project_name', 200);
-	const org_name = boundedText(payload, 'org_name', 200);
+	const project_name = nameField(payload, 'project_name');
+	const org_name = nameField(payload, 'org_name');
 	const code = boundedText(payload, 'code', 9);
 	const reason = boundedText(payload, 'reason', 1000);
 	const expires_at = time(payload, 'expires_at');
 	const until = time(payload, 'until');
 	const { minutes, client } = payload;
-	const name = boundedText(client, 'name', 200);
+	const name = nameField(client, 'name');
 	const connected_at = time(client, 'connected_at');
 	const last_used_at = time(client, 'last_used_at');
 	if (!state || !project_id || !UUID.test(project_id) || !project_name || !org_name || !code || !CODE.test(code) || reason == null || !expires_at) return null;

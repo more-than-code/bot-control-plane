@@ -7,7 +7,7 @@
 import type { SubmitFunction } from '@sveltejs/kit';
 import { FILL_TEXT } from '$lib/fill-request';
 import { t, type TextKey } from '$lib/i18n';
-import { boundedText, isRequestId, isRequestState, UUID, type RequestState } from '$lib/request-shape';
+import { boundedText, isRequestId, isRequestState, nameField, UUID, type RequestState } from '$lib/request-shape';
 
 /** The v1.9 managed file name rule. */
 const FILE_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -49,7 +49,7 @@ export function parseFileFillRequest(payload: unknown, id: string): FileFillRequ
 	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
 	const record = payload as Record<string, unknown>;
 	const project_id = text(record, 'project_id', 36);
-	const project_name = text(record, 'project_name', 200);
+	const project_name = nameField(record, 'project_name');
 	const name = text(record, 'name', 64);
 	const state = text(record, 'state', 16);
 	const expires_at = text(record, 'expires_at', 64);

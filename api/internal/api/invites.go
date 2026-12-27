@@ -67,6 +67,9 @@ func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid max_uses")
 		return
 	}
+	if body.Role == authz.RoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionInviteCreate}, msgAdminRoleStepUp) {
+		return
+	}
 	prefix, ok := inviteURLPrefix(s.ConsoleOrigin)
 	if !ok {
 		s.logger().Error("console origin is not configured")

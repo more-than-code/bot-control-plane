@@ -69,8 +69,8 @@ export default {
 	enroll_pick_grant: 'Choose a project and an access level.',
 
 	enrolls_title: 'Approve hosts',
-	enrolls_title_org_one: 'Add {count} host to {organization}',
-	enrolls_title_org_other: 'Add {count} hosts to {organization}',
+	enrolls_title_org_one: 'Add {count} host to “{organization}”',
+	enrolls_title_org_other: 'Add {count} hosts to “{organization}”',
 	enrolls_asked_by: 'Asked by',
 	enrolls_proposed: 'Proposed by the agent. You can change it.',
 	enrolls_deploy: "This project's deploys, with their secrets, can go to these machines.",

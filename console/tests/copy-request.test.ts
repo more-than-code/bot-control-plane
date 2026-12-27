@@ -130,8 +130,8 @@ describe('the copy page', () => {
 		assert.equal(loaded.view, 'form');
 		const body = html(loaded);
 		const said = text(body);
-		assert.match(said, /^Copy 2 values from Skill Forge to Lab /);
-		assert.match(said, /Approving for Lab Project in Home Lab Who it affects The services in Lab that use env set app-secrets\. Its owners and admins will be able to use these values and show them\. You approve as Owner of Lab/);
+		assert.match(said, /^Copy 2 values from “Skill Forge” to “Lab” /);
+		assert.match(said, /Approving for Lab Project in “Home Lab” Who it affects The services in “Lab” that use env set app-secrets\. Its owners and admins will be able to use these values and show them\. You approve as Owner of “Lab”/);
 		assert.match(said, /From Skill Forge · env set ingest-secrets To Lab · env set app-secrets/);
 		assert.match(said, /INGEST_TOKEN ADMIN_KEY saved as SKF_ADMIN_KEY/);
 		assert.match(said, /The values are copied inside Deploybot\. They are not shown, and the copies do not change when the originals change\./);
@@ -145,7 +145,7 @@ describe('the copy page', () => {
 			{ from: 'TAKEN', to: 'LAB_TAKEN', state: 'proposed', can_copy: false, why: 'target_has_value' }
 		];
 		const some = html({ view: 'form', request: parseCopyRequest(page({ keys: [...keys, { from: 'OK', to: 'OK', state: 'proposed', can_copy: true }] })) });
-		assert.match(text(some), /GONE No longer has a value in Skill Forge .*LAB_TAKEN already has a value in Lab/);
+		assert.match(text(some), /GONE No longer has a value in “Skill Forge” .*LAB_TAKEN already has a value in “Lab”/);
 		assert.deepEqual(posted(some), ['OK']);
 		const boxes = [...some.matchAll(/<button[^>]*role="checkbox"[^>]*>/g)].map((m) => [/aria-checked="(\w+)"/.exec(m[0])?.[1], /\sdisabled(=|\s|>)/.test(m[0])]);
 		assert.deepEqual(boxes, [['false', true], ['false', true], ['true', false]]);
@@ -163,7 +163,7 @@ describe('the copy page', () => {
 		// Before and after the page loads again it says the same, and never "already used".
 		for (const [view, state] of [['form', 'pending'], ['approved', 'approved']]) {
 			const body = html({ view, request: parseCopyRequest(page({ state })) }, result);
-			assert.match(text(body), /Copied 2 values\. Open env set app-secrets in Lab/);
+			assert.match(text(body), /Copied 2 values\. Open env set app-secrets in “Lab”/);
 			assert.match(body, new RegExp(`href="/projects/${PROJECT.id}\\?tab=settings#env-sets"`));
 			assert.equal(/already used|type="submit"|approval-who/.test(body), false);
 		}
@@ -216,15 +216,15 @@ describe('the copy page', () => {
 
 	test('the role line answers for the project that receives the values', () => {
 		const to = { project_id: PROJECT.id, project_name: 'Lab', set: 'app' };
-		assert.equal(copyWho({ ...SHELL, projects: [{ ...SHELL.projects[0], role: 'viewer', via: 'member' }] }, { to }).role, 'Owner of Home Lab');
+		assert.equal(copyWho({ ...SHELL, projects: [{ ...SHELL.projects[0], role: 'viewer', via: 'member' }] }, { to }).role, 'Owner of “Home Lab”');
 	});
 
 	test('in both Chinese scripts', async () => {
 		const request = parseCopyRequest(page({ keys: [{ from: 'A', to: 'B', state: 'proposed', can_copy: false, why: 'target_has_value' }] }));
 		await i18n.setLocale('zh-CN');
-		assert.match(text(html({ view: 'form', request })), /将 1 个值从 Skill Forge 复制到 Lab .*保存为 B .*B 在 Lab 中已有值.*批准 .*拒绝/);
+		assert.match(text(html({ view: 'form', request })), /将 1 个值从“Skill Forge”复制到“Lab” .*保存为 B .*B 在“Lab”中已有值.*批准 .*拒绝/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html({ view: 'form', request })), /將 1 個值從 Skill Forge 複製到 Lab .*儲存為 B .*B 在 Lab 中已有值.*核准 .*拒絕/);
+		assert.match(text(html({ view: 'form', request })), /將 1 個值從「Skill Forge」複製到「Lab」 .*儲存為 B .*B 在「Lab」中已有值.*核准 .*拒絕/);
 	});
 });
 

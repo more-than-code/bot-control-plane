@@ -62,7 +62,7 @@ export default {
 	enroll_pick_grant: '请选择项目和权限级别。',
 
 	enrolls_title: '批准多台主机',
-	enrolls_title_org_other: '将 {count} 台主机加入 {organization}',
+	enrolls_title_org_other: '将 {count} 台主机加入“{organization}”',
 	enrolls_asked_by: '请求来自',
 	enrolls_proposed: '由 AI agent 建议。你可以更改。',
 	enrolls_deploy: '这个项目的部署及其密钥可以发送到这些机器。',

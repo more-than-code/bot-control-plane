@@ -123,7 +123,9 @@ test('deleting a project or an organization runs the passkey check before its po
 	assert.match(action, /return \(await current\.pass\(\)\) && open && step === current;/);
 	for (const [file, id, needs] of [
 		['projects/[id]/SettingsSection.svelte', 'delete-project', 'psettings_delete_passkey'],
-		['orgs/[id]/OrgSettingsSection.svelte', 'delete-org', 'oset_delete_passkey']
+		['orgs/[id]/OrgSettingsSection.svelte', 'delete-org', 'oset_delete_passkey'],
+		['projects/[id]/MembersSection.svelte', 'transfer-project', 'member_transfer_passkey'],
+		['orgs/[id]/OrgMembersSection.svelte', 'transfer-org', 'member_transfer_passkey']
 	] as const) {
 		const source = readFileSync(new URL(`../src/routes/${file}`, import.meta.url), 'utf8');
 		const block = [...source.matchAll(/<ConfirmAction\b[^]*?\n\t+\/>/g)].map((match) => match[0]).find((text) => text.includes(`id="${id}"`)) ?? '';

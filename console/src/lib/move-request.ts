@@ -6,7 +6,7 @@
 import { DATABASE_NAME, notedOf, oneOf, parseNotes, parseRun, parseSettings, record, time, type DatabaseRun, type DatabaseSettings, type Noted } from './database-shape';
 import type { DatabaseRequestState, DatabaseRequestView } from './database-request';
 import type { TextKey } from './i18n';
-import { boundedText, UUID } from './request-shape';
+import { boundedText, nameField, UUID } from './request-shape';
 import { parseServices, type RestoreService } from './restore-request';
 
 export const MOVE_MODES = ['rehearsal', 'final'] as const;
@@ -64,7 +64,7 @@ function sideOf(value: unknown): MoveSide | null {
 	if (!rec || !settings || !missing) return null;
 	const database = boundedText(rec, 'database', 24);
 	const project_id = boundedText(rec, 'project_id', 36);
-	const project_name = boundedText(rec, 'project_name', 200);
+	const project_name = nameField(rec, 'project_name');
 	const project_slug = boundedText(rec, 'project_slug', 200);
 	const host_name = boundedText(rec, 'host_name', 200);
 	if (!database || !DATABASE_NAME.test(database) || !project_id || !UUID.test(project_id) || !project_name || !project_slug || host_name == null) return null;
@@ -90,8 +90,8 @@ export function parseMoveRequest(payload: unknown): MoveRequest | null {
 	const state = oneOf(['pending', 'approved', 'declined', 'expired'], rec.state);
 	const mode = oneOf(MOVE_MODES, asked.mode);
 	const project_id = boundedText(rec, 'project_id', 36);
-	const project_name = boundedText(rec, 'project_name', 200);
-	const org_name = boundedText(rec, 'org_name', 200);
+	const project_name = nameField(rec, 'project_name');
+	const org_name = nameField(rec, 'org_name');
 	const name = boundedText(rec, 'name', 24);
 	const from = boundedText(asked, 'from', 24);
 	const problem = boundedText(rec, 'problem', 300);

@@ -35,6 +35,7 @@ export default {
 	member_invalid: '這個成員無效。',
 	member_transfer: '轉移擁有權',
 	member_transfer_first: '轉移擁有權之前，請先新增另一名成員。',
+	member_transfer_passkey: '轉移擁有權需要此裝置上的通行金鑰（Face ID、指紋或螢幕鎖定）。',
 	member_new_owner: '新的擁有者',
 	member_pick: '選擇成員',
 	member_pick_error: '請選擇一名成員。',

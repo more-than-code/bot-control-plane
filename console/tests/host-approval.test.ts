@@ -148,8 +148,8 @@ describe('the page', () => {
 		assert.equal(loaded.view, 'form');
 		const body = html(loaded);
 		const said = text(body);
-		assert.match(said, /^Add 5 hosts to Home Lab /);
-		assert.match(said, /Approving for Home Lab Organization Who it affects Everyone in Lab\. You approve as Owner of Home Lab/);
+		assert.match(said, /^Add 5 hosts to “Home Lab” /);
+		assert.match(said, /Approving for Home Lab Organization Who it affects Everyone in “Lab”\. You approve as Owner of “Home Lab”/);
 		assert.match(said, /Asked by Claude \(claude\.ai\) Expires /);
 		assert.match(said, /Project access \(optional\) Lab Access level deploy Proposed by the agent\. You can change it\. This project's deploys, with their secrets, can go to these machines\./);
 		assert.match(said, /arm-1-2 BCDF-GHJB A host named arm-1 already exists here; this one becomes arm-1-2\. Connected from 20\.5\.1\.9, asked .+ ago As the machine reports: arm-1, linux arm64, agent 0\.2\.26 arm-2 BCDF-GHJC /);
@@ -160,7 +160,7 @@ describe('the page', () => {
 
 	test('without a project nothing is granted, and with nothing ticked the button is off', () => {
 		const body = html({ view: 'form', request: parseHostApproval(page({ grant: null, items: [ITEMS[2]] })) });
-		assert.match(text(body), /^Add 1 host to Home Lab .*Who it affects No project yet\. .*Project access \(optional\) No project /);
+		assert.match(text(body), /^Add 1 host to “Home Lab” .*Who it affects No project yet\. .*Project access \(optional\) No project /);
 		assert.doesNotMatch(text(body), /Access level|Proposed by|with their secrets/);
 		assert.deepEqual(posted(body), {});
 		assert.match(body, /<button(?=[^>]*type="submit")(?=[^>]*\sdisabled)[^>]*>(?:<!--.*?-->)*Approve 0 hosts/);
@@ -198,9 +198,9 @@ describe('the page', () => {
 	test('in both Chinese scripts', async () => {
 		const request = parseHostApproval(page());
 		await i18n.setLocale('zh-CN');
-		assert.match(text(html({ view: 'form', request })), /将 5 台主机加入 Home Lab .*从 20\.5\.1\.9 连接，.+发起请求 .*比其他机器早 40 分钟发起请求.*批准 2 台主机 拒绝/);
+		assert.match(text(html({ view: 'form', request })), /将 5 台主机加入“Home Lab” .*从 20\.5\.1\.9 连接，.+发起请求 .*比其他机器早 40 分钟发起请求.*批准 2 台主机 拒绝/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html({ view: 'form', request })), /將 5 台主機加入 Home Lab .*核准 2 台主機 拒絕/);
+		assert.match(text(html({ view: 'form', request })), /將 5 台主機加入「Home Lab」 .*核准 2 台主機 拒絕/);
 	});
 });
 
