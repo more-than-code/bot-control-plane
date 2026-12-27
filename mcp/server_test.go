@@ -277,7 +277,7 @@ func TestTools(t *testing.T) {
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
-			for _, phrase := range []string{"Nothing changes until confirm", "user agrees", "every address that goes live or stops", "console only", "127.0.0.1", "never change the entry's spec", "Does not contact"} {
+			for _, phrase := range []string{"Nothing changes until confirm", "user agrees", "every address that goes live or stops", "edge_on", "127.0.0.1", "never change the entry's spec", "Does not contact"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
@@ -340,7 +340,7 @@ func TestTools(t *testing.T) {
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
-			for _, phrase := range []string{setupRuleText, "get_setup_request", "only adds", "24 hours", "Does not contact"} {
+			for _, phrase := range []string{setupRuleText, "get_setup_request", "edge_on", "only adds", "24 hours", "Does not contact"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}

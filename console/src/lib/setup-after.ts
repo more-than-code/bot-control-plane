@@ -249,7 +249,8 @@ export function setupAfter(
 	known: ReadonlyArray<{ id: string; created_at?: string }>,
 	now: number = Date.now()
 ): { title: string; rows: AfterRow[]; each: AfterRow[]; images: AfterRow[] } | null {
-	const acting = actingSteps(request, ticked);
+	// The edge has its own list of addresses (`$lib/setup-edge`): it gives no project an access or an image.
+	const acting = actingSteps(request, ticked).filter((step) => step.step !== 'host_edge');
 	const projects = projectsTouched(acting, request);
 	if (projects.length === 0) return null;
 	const deploying = projectsWith('deploy', acting, request);

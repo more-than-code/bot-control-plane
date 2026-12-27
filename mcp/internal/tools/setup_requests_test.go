@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -91,6 +92,7 @@ func TestProposeSetupArgs(t *testing.T) {
 		"bad org":              {"org_id": "nope", "project_name": "X"},
 		"access without host":  {"org_id": srOrg, "project_name": "X", "access": "deploy"},
 		"images without host":  {"org_id": srOrg, "project_name": "X", "images": []string{"ghcr.io/o/n"}},
+		"edge_on without host": {"org_id": srOrg, "project_name": "X", "edge_on": true},
 		"bad level":            {"org_id": srOrg, "project_name": "X", "host_id": srHost, "access": "admin"},
 		"domain without name":  {"org_id": srOrg, "project_name": "X", "domain_id": srDom},
 		"too many images":      {"org_id": srOrg, "project_name": "X", "host_id": srHost, "images": []string{"a/a", "a/b", "a/c", "a/d", "a/e", "a/f", "a/g", "a/h", "a/i"}},
@@ -259,6 +261,74 @@ func TestProposeSetupDescriptionNamesHosts(t *testing.T) {
 	for _, tool := range list.Tools {
 		if tool.Name == "propose_setup" && !strings.Contains(tool.Description, "For the same access or policy on several hosts, pass host_ids") {
 			t.Fatalf("description %s", tool.Description)
+		}
+	}
+}
+
+// The host's edge in the same link (api-v1 v1.111).
+func TestProposeSetupEdgeOn(t *testing.T) {
+	edgeStep := func(state, edge string) string {
+		return `[{"step":"host_edge","state":"` + state + `","error_code":null,"message":null,"detail":{"edge":` + edge + `,"planted":"x"}}]`
+	}
+	reply := func(state, edge string) func(*http.Request) (int, string) {
+		return func(r *http.Request) (int, string) {
+			if r.Method == http.MethodPost {
+				return http.StatusCreated, `{"code":"ok","msg":"ok","payload":{"request_id":"` + srID + `","url":"` + srURL + `","expires_at":"2026-12-28T23:00:00Z","steps":` + edgeStep(state, edge) + `}}`
+			}
+			return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"state":"approved","org_id":"` + srOrg + `","project_id":"` + vrProject + `","project_name":"Web","host_id":"` + srHost + `","reason":"","created_at":"2026-12-27T23:00:00Z","expires_at":"2026-12-28T23:00:00Z","done_at":null,"steps":` + edgeStep(state, edge) + `}}`
+		}
+	}
+	cs, seen := vrSession(t, nil, reply("proposed", `{"enabled":false,"status":"off","detail":null}`))
+	res, text, _ := callVR(t, cs, "propose_setup", map[string]any{"org_id": srOrg, "project_id": vrProject, "host_id": srHost, "edge_on": true})
+	if res.IsError || !strings.HasPrefix(text, srURL+"\n") {
+		t.Fatalf("propose %s", text)
+	}
+	if got, want := seen()[0].Body, `{"edge_on":true,"host_id":"`+srHost+`","project":{"id":"`+vrProject+`"}}`; got != want {
+		t.Fatalf("body %s", got)
+	}
+
+	for _, tc := range []struct{ name, state, edge, want string }{
+		{"applied", "done", `{"enabled":true,"status":"applied","detail":null}`, "host_edge: the edge is on and serves the host's addresses."},
+		{"waiting", "done", `{"enabled":true,"status":"pending","detail":"waiting for the host to load its new policy"}`, "has not started it yet: waiting for the host to load its new policy."},
+		{"error", "done", `{"enabled":true,"status":"error","detail":"port 443 is in use on the host"}`, "could not start the edge: port 443 is in use on the host."},
+		{"off again", "done", `{"enabled":false,"status":"off","detail":null}`, "the edge is off now."},
+		{"host gone", "done", `null`, "Steps: host_edge done."},
+		{"skipped", "skipped", `{"enabled":false,"status":"off","detail":null}`, "Steps: host_edge skipped."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs, _ := vrSession(t, nil, reply(tc.state, tc.edge))
+			res, text, out := callVR(t, cs, "get_setup_request", map[string]any{"request_id": srID})
+			if res.IsError || !strings.Contains(text, tc.want) {
+				t.Fatalf("text %s", text)
+			}
+			if tc.state == "skipped" && strings.Contains(text, "the edge is") {
+				t.Fatalf("a skipped step names the edge's state: %s", text)
+			}
+			got, _ := json.Marshal(out["steps"].([]any)[0].(map[string]any)["detail"])
+			var gotDetail, wantDetail any
+			_ = json.Unmarshal(got, &gotDetail)
+			_ = json.Unmarshal([]byte(`{"edge":`+tc.edge+`}`), &wantDetail)
+			if !reflect.DeepEqual(gotDetail, wantDetail) {
+				t.Fatalf("detail %s", got)
+			}
+		})
+	}
+	for _, bad := range []string{`{"enabled":true,"status":"on"}`, `{"status":"applied"}`} {
+		cs, _ := vrSession(t, nil, reply("done", bad))
+		if res, text, _ := callVR(t, cs, "get_setup_request", map[string]any{"request_id": srID}); !res.IsError {
+			t.Fatalf("accepted %s: %s", bad, text)
+		}
+	}
+}
+
+// The edge fixes name the one link that asks for both.
+func TestReadinessEdgeFixesNameEdgeOn(t *testing.T) {
+	for _, action := range []string{"allow_edge", "turn_on_edge"} {
+		for _, managed := range []any{true, false, nil} {
+			out := nextStep(map[string]any{"action": action, "host_id": srHost, "managed": managed}, vrProject, "web", "https://console.example/x")
+			if !strings.Contains(out, "propose_setup with edge_on") {
+				t.Errorf("%s managed=%v: %s", action, managed, out)
+			}
 		}
 	}
 }

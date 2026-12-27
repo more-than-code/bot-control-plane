@@ -17,8 +17,8 @@ import (
 
 // set_routes and list_routes (api-v1 v1.35 item 6). Routes are an entry's
 // public addresses (hostname and path to a port) served by the host's
-// Deploybot edge. Assigning a domain takes the person's approval;
-// the edge switch is console only.
+// Deploybot edge. Assigning a domain and turning the edge on take the
+// person's approval, through propose_setup.
 
 const maxRoutes = 16
 
@@ -243,7 +243,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 		Name:  "set_routes",
 		Title: "Set an entry's routes",
 		Description: "Replace a catalog entry's public routes (hostname and optional path to a port), served over HTTPS with automatic certificates by the Deploybot edge on the host where the entry runs. Nothing changes until confirm after the user agrees; the plan names every address that goes live or stops, one per line. " +
-			"Each hostname must be under a verified domain of the org that is assigned to the project. For a new domain call add_domain and verify_domain; assigning takes the person's approval through propose_setup, and turning the edge on is console only. A hostname under a verified domain that is not assigned yet is refused with the propose_setup call to make; one under no verified domain is refused with the next step (add_domain or verify_domain) and a console link for a person to do it by hand. Never try to assign a domain yourself. For an image entry the port is a container port the entry publishes in ports (127.0.0.1 is enough). " +
+			"Each hostname must be under a verified domain of the org that is assigned to the project. For a new domain call add_domain and verify_domain; assigning it and turning the edge on (edge_on) take the person's approval through propose_setup. A hostname under a verified domain that is not assigned yet is refused with the propose_setup call to make; one under no verified domain is refused with the next step (add_domain or verify_domain) and a console link for a person to do it by hand. Never try to assign a domain yourself. For an image entry the port is a container port the entry publishes in ports (127.0.0.1 is enough). " +
 			"A hostname and path already routed elsewhere is refused. A route stays pending until the entry runs on a host whose edge is on; check_readiness reports what is missing. Routes never change the entry's spec or restart it. " +
 			"Needs project owner or admin. Does not contact any host; after confirm the API updates the host's edge.",
 		Annotations: mutatingAnnotations(false),
