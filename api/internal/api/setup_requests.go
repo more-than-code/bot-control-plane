@@ -1398,8 +1398,11 @@ func (s *Server) runSetupStep(ctx context.Context, req *store.SetupRequest, st *
 			st.State = store.StepAlready
 			return
 		}
-		put := func(s *Server, w http.ResponseWriter, r *http.Request) { s.putEdge(w, r, allowed[*hostID]) }
-		code, msg := s.callRoute(ctx, put, http.MethodPut, map[string]string{"id": hostID.String()}, map[string]any{"enabled": true}, nil)
+		put := ctx
+		if allowed[*hostID] {
+			put = context.WithValue(ctx, edgeLineAdded{}, true)
+		}
+		code, msg := s.callRoute(put, (*Server).handleEdgePut, http.MethodPut, map[string]string{"id": hostID.String()}, map[string]any{"enabled": true}, nil)
 		if code != "ok" {
 			fail(code, msg)
 			return

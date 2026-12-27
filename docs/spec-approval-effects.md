@@ -53,6 +53,7 @@ So the answer is a small visual language, the same on every approval page of eve
 | Setup: Deploy access to a host | Access | Medium |
 | Setup: assign a domain name | Access | Medium |
 | Setup: host policy lines | Access, Host files | Medium |
+| Setup: turn on the host's edge, or allow it where its switch is on already (`docs/spec-setup-edge-on.md`) | Host files, Programs (with a policy line also Access) | Medium |
 | Secret value, file | Secrets | Medium |
 | GitHub login | Secrets | Medium |
 | Copy of values | Secrets | Medium |

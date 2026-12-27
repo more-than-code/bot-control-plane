@@ -619,13 +619,14 @@ func (s *Server) handleEdgeGet(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, view)
 }
 
-func (s *Server) handleEdgePut(w http.ResponseWriter, r *http.Request) { s.putEdge(w, r, false) }
+// edgeLineAdded marks the context of an approved setup request whose own policy
+// step has just added edge = true on the host (api-v1 v1.111): the switch may
+// then go on ahead of the host's report. No request from outside can carry it,
+// and the sync still sends nothing until the host reports the line.
+type edgeLineAdded struct{}
 
-// putEdge is PUT /v1/hosts/{id}/edge. policyAdded is true only for an approved
-// setup request whose own policy step has just added edge = true on this host
-// (api-v1 v1.111): the switch may then go on ahead of the host's report. The
-// sync still sends nothing until the host reports the line.
-func (s *Server) putEdge(w http.ResponseWriter, r *http.Request, policyAdded bool) {
+// handleEdgePut is PUT /v1/hosts/{id}/edge.
+func (s *Server) handleEdgePut(w http.ResponseWriter, r *http.Request) {
 	p, host, ok := s.fetchHost(w, r)
 	if !ok {
 		return
@@ -655,7 +656,7 @@ func (s *Server) putEdge(w http.ResponseWriter, r *http.Request, policyAdded boo
 		return
 	}
 	if *body.Enabled {
-		if !host.Programs.EdgeAvailable() && !policyAdded {
+		if !host.Programs.EdgeAvailable() && r.Context().Value(edgeLineAdded{}) == nil {
 			writeCode(w, "bad_request", s.edgeRefusal(host))
 			return
 		}
