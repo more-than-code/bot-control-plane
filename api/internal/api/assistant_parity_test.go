@@ -1,0 +1,83 @@
+package api
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/more-than-code/product-kit/server/feedback"
+	"github.com/more-than-code/product-kit/server/toolparity"
+)
+
+// Why the support agent has no tool for something MCP can do (D13 and D14 of
+// docs/spec-support-agent.md).
+const (
+	gapChange  = "the support agent changes nothing: it shows a button to the console page"
+	gapRequest = "a request to approve something is made and read by the person's own AI agent"
+	gapSecret  = "it names files, env sets, logins or logs, which the support agent never reads"
+	gapDeep    = "more detail than troubleshooting has needed so far"
+	gapStorage = "databases are not in the support agent's first version"
+)
+
+var assistantParity = func() []toolparity.Row {
+	rows := []toolparity.Row{
+		{Action: "see the organizations and projects", Agent: []string{"list_projects"}, MCP: []string{"list_projects", "list_orgs"}, Note: "one call for both"},
+		{Action: "see the hosts", Agent: []string{"list_hosts"}, MCP: []string{"list_hosts"}},
+		{Action: "see the services and catalog entries", Agent: []string{"list_services"}, MCP: []string{"list_services", "list_catalog"}, Note: "one call for both, without the rest of an entry's spec"},
+		{Action: "see the deploys", Agent: []string{"deploy_history"}, MCP: []string{"deploy_history"}, Note: "without the end of the log"},
+		{Action: "see the problems", Agent: []string{"list_problems"}, MCP: []string{"list_problems"}},
+		{Action: "check readiness", Agent: []string{"check_readiness"}, MCP: []string{"check_readiness"}, Note: "each check's name and result, not its message, which names env keys and files"},
+		{Action: "report a problem", Agent: []string{feedback.ToolPropose}, MCP: []string{feedback.ToolSend}, Note: "the person sends the card"},
+		{Action: "see the open page", Agent: []string{"current_page"}, Gap: "only the console has a page open"},
+		{Action: "open a page", Agent: []string{toolLinkPage}, Gap: "MCP results carry console_url"},
+		{Action: "see what is new", MCP: []string{"whats_new"}, Gap: "the newest releases are in the support agent's prompt"},
+	}
+	for gap, tools := range map[string]string{
+		gapChange: `add_domain verify_domain set_alert_settings confirm create_org create_project deploy_entry rollback_entry run_entry stop_entry restart_entry remove_entry
+			create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry set_entry_image create_env_set update_env_set delete_env_set
+			set_routes set_health_checks upgrade_agent`,
+		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
+			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request`,
+		gapSecret: `get_catalog_entry entry_logs list_env_sets check_host image_access`,
+		gapDeep: `get_alert_settings entry_status get_health_checks service_health_history host_disk_usage host_snapshot list_domains list_image_tags list_processes
+			probe_service query_metrics host_policy_snippet shared_network_snippet list_routes`,
+		gapStorage: `list_databases list_database_backups run_database_backup run_restore_test request_database_setup request_restore request_database_move get_database_request`,
+	} {
+		for _, name := range strings.Fields(tools) {
+			rows = append(rows, toolparity.Row{Action: name, MCP: []string{name}, Gap: gap})
+		}
+	}
+	return rows
+}()
+
+// mcpToolName finds the tools where the MCP server registers them: package
+// tools is internal to mcp/, so this test reads its source.
+var mcpToolName = regexp.MustCompile(`(?:mcp\.Tool\{\s*Name:\s*|catalogWriteTool\(\s*|registerEntryAction\(server, api, )"([a-z_]+)"`)
+
+func TestAssistantToolParity(t *testing.T) {
+	files, err := filepath.Glob("../../../mcp/internal/tools/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatal("no MCP tools found", err)
+	}
+	mcp := []string{feedback.ToolSend}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range mcpToolName.FindAllStringSubmatch(string(raw), -1) {
+			mcp = append(mcp, m[1])
+		}
+	}
+	for _, p := range toolparity.Check(assistantParity, assistantToolNames(), mcp) {
+		t.Error(p)
+	}
+	if s := assistantToolNames(); len(s) != len((&assistantTurn{}).tools()) {
+		t.Error("the rules and the turn do not list the same tools")
+	}
+}

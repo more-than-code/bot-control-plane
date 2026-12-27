@@ -9,6 +9,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | English | Simplified (`zh-CN`) | Traditional (`zh-TW`) |
 |---|---|---|
 | host | 主机 | 主機 |
+| assistant (the support agent in Help) | 助手 | 助理 |
+| chat (with the assistant) | 对话 | 對話 |
 | project | 项目 | 專案 |
 | organization | 组织 | 組織 |
 | unique name (of an organization) | 唯一名称 | 唯一名稱 |

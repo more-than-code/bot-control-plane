@@ -122,6 +122,9 @@ var delegatedDenyPatterns = []string{
 	"DELETE /v1/reports/{id}",
 	"POST /v1/feedback-connection/connect",
 	"DELETE /v1/feedback-connection",
+	"POST /v1/assistant/chats/{id}/turns",
+	"POST /v1/assistant/turns/{id}/stop",
+	"DELETE /v1/assistant/chats/{id}",
 }
 
 var delegatedAllowPatterns = []string{
@@ -258,6 +261,13 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return fmt.Sprint(len(page))
+	}
+	assistantSnap := func(t *testing.T) string {
+		chats, err := w.mem.ListAssistantChats(ctx, owner.ID, 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(len(chats))
 	}
 	passkeySnap := func(t *testing.T) string {
 		t.Helper()
@@ -556,6 +566,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"DELETE /v1/reports/{id}", http.MethodDelete, "/v1/reports/" + uuid.NewString(), "", reportSnap},
 		{"POST /v1/feedback-connection/connect", http.MethodPost, "/v1/feedback-connection/connect", `{"credential":{}}`, reportSnap},
 		{"DELETE /v1/feedback-connection", http.MethodDelete, "/v1/feedback-connection", `{"credential":{}}`, reportSnap},
+		{"POST /v1/assistant/chats/{id}/turns", http.MethodPost, "/v1/assistant/chats/" + uuid.NewString() + "/turns", `{}`, assistantSnap},
+		{"POST /v1/assistant/turns/{id}/stop", http.MethodPost, "/v1/assistant/turns/" + uuid.NewString() + "/stop", "", assistantSnap},
+		{"DELETE /v1/assistant/chats/{id}", http.MethodDelete, "/v1/assistant/chats/" + uuid.NewString(), "", assistantSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

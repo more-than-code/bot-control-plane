@@ -85,6 +85,9 @@ var settingEntries = []settingEntry{
 		return c.ServerHost.String()
 	}},
 	{name: "BOT_FEEDBACK_URL", group: groupServer, plain: func(c Config) string { return c.FeedbackURL }},
+	{name: "BOT_ASSISTANT_API_KEY", group: groupServer, secret: func(c Config) (bool, bool) { return c.AssistantAPIKey != "", c.AssistantAPIKeyFile != "" }},
+	{name: "BOT_ASSISTANT_MODEL", group: groupServer, def: DefaultAssistantModel, plain: func(c Config) string { return c.AssistantModel }},
+	{name: "BOT_ASSISTANT_DAY_BUDGET_USD", group: groupServer, def: strconv.Itoa(DefaultAssistantDayBudget), plain: func(c Config) string { return strconv.Itoa(c.AssistantDayBudget) }},
 
 	// Both addresses hold a password.
 	{name: "DATABASE_URL", group: groupDatabase, secret: func(c Config) (bool, bool) { return c.DatabaseURL != "", false }},

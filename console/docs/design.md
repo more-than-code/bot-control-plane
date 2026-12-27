@@ -359,7 +359,13 @@ src/routes/account/apps/     Connected apps and revoke
 src/routes/account/emails/   the switch for emails about host problems
 src/routes/account/help/     Help and feedback: the report form and My reports, both the kit's
 src/routes/feedback-connection/  where reports go and who sent one, for the server's owner
-src/lib/help.ts              openHelp: the way there from a page where somebody can get stuck
+src/lib/help.ts              openHelp: from a page where somebody can get stuck to the support agent, or to Help and feedback without one
+src/lib/assistant.svelte.ts  the support agent's one panel: which chat, whose account, sent report cards (api-v1 v1.116)
+src/lib/assistant-session.ts the kit's ChatSession on the API's routes; loaded with the panel when it first opens
+src/lib/assistant-chats.ts   past chats, and what the console accepts of the agent's cards
+src/lib/assistant-words.ts   its starters, lookup and page names, limits, and the sites an answer may link to
+src/lib/components/AssistantPanel.svelte  the kit's ChatPanel with the console's words and cards
+src/lib/components/AssistantChats.svelte  Ask the assistant and My chats, on Help and feedback
 src/lib/reports.ts           the reports' API calls, in the kit's words
 src/routes/users/            everyone with an account and how far each got, for the server's owner; [id]/ is one user
 src/lib/user-activity.ts     steps, kinds of action and reasons in words
