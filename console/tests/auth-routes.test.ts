@@ -322,7 +322,8 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.match(nav, /aria-label=\{t\('shell_nav'\)\}/);
 		assert.equal(/\b(Overview|Services|Processes|Databases|Ops)\b/.test(nav), false);
 		// Sign out is in the kit's AccountMenu, which names the user.
-		assert.match(layout, /<AccountMenu user=\{data\.user\}/);
+		// The kit shows `detail` under the name, once the menu or the phone's sheet opens (DD 7gl0).
+		assert.match(layout, /<AccountMenu user=\{\{ \.\.\.data\.user, detail: data\.user\.email \}\}/);
 	});
 
 	test('the old tokens tab lands on Hosts, and no Hosts tab reads join tokens', async () => {

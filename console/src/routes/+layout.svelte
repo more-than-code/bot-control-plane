@@ -133,7 +133,7 @@
 	{/snippet}
 	{#snippet account()}
 		{#if data.user}
-			<AccountMenu user={data.user} links={accountLinks} extra={accountExtra} {theme} {i18n} onsignout={signOut} />
+			<AccountMenu user={{ ...data.user, detail: data.user.email }} links={accountLinks} extra={accountExtra} {theme} {i18n} onsignout={signOut} />
 		{/if}
 	{/snippet}
 	{#snippet footer()}
