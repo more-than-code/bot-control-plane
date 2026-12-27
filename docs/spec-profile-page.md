@@ -1,6 +1,6 @@
 # A Profile page: your name, your picture and your own activity (api-v1 v1.123, migration 0076)
 
-Rev 1, 2026-12-27. **Waiting for Joe's approval.** Defect Drainer `DEF-20261227-profile-page-where-a-person-edits-their-2429` (requirement, P3). Tier 3: new routes, a migration and a user-visible flow. bot-control-plane only; no agent-protocol change, no MCP tool and no bot-agent PR. The shared parts are built in Product Kit first (below, "Who builds what").
+Rev 1, 2026-12-27. **Approved by Joe on 2026-12-27** (decision card in the project thread, "Approve as written": the picture also shows beside the name in member lists; own activity is a 30-day list only the person sees). Defect Drainer `DEF-20261227-profile-page-where-a-person-edits-their-2429` (requirement, P3). Tier 3: new routes, a migration and a user-visible flow. bot-control-plane only; no agent-protocol change, no MCP tool and no bot-agent PR. The shared parts are built in Product Kit first (below, "Who builds what").
 
 Direction from Joe, 2026-12-27 (project chat): "We may also need a profile page where profile can be edited like a name and avatar, like GitHub." Three minutes later: "So profile page can show users' activities of themselves, similar to GitHub profile pages."
 
