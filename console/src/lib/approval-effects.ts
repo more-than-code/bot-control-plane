@@ -1,6 +1,6 @@
 import type { ApprovalEffect, ApprovalImpact, ApprovalSeverity, ApprovalTouch } from '@more-than-code/product-kit-web/approval';
 import { i18n, t, type TextKey } from './i18n';
-import { actingSteps, domainFacts, hostsOfSteps, nowLevel, projectsOfSteps, projectsToBe, rootSteps, stepHost, stepProject, type SetupPolicy, type SetupRequest, type SetupStep } from './setup-request';
+import { actingSteps, domainFacts, hostsOfSteps, nowLevel, projectsOfSteps, projectsToBe, rootSteps, stepHost, stepProject, waitsForHost, type SetupPolicy, type SetupRequest, type SetupStep } from './setup-request';
 
 /**
  * What an approval changes, writes and starts (docs/spec-approval-effects.md): the level, what it touches and the four
@@ -147,7 +147,8 @@ function policyRows(policies: SetupStep[], root: number, request: SetupRequest, 
 	}
 	const edges = adds.filter((add) => add.edge).length;
 	const files = adds.length;
-	const left = root > 0 ? [t('appr_policy_root_too', { count: root })] : [];
+	const offline = policies.filter((step) => waitsForHost(step, request)).length;
+	const left = [...(root > 0 ? [t('appr_policy_root_too', { count: root })] : []), ...(offline > 0 ? [t('appr_policy_offline', { count: offline })] : [])];
 	if (files > 1) {
 		return {
 			writes: { headline: t('appr_policy_files', { count: lines.length, n: files }), detail: sentences([t('appr_policy_listed'), ...left]), mark: lines.length },

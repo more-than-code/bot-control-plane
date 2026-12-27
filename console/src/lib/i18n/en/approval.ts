@@ -50,6 +50,8 @@ export default {
 	appr_policy_root_detail: 'Approve does not write them. The lines are below.',
 	appr_policy_root_too_one: 'On {count} more host, only the root can add the lines. They are below.',
 	appr_policy_root_too_other: 'On {count} more hosts, only the root can add the lines. They are below.',
+	appr_policy_offline_one: '{count} host is offline: its file changes only when you try again.',
+	appr_policy_offline_other: '{count} hosts are offline: their files change only when you try again.',
 	appr_policy_files: '{count} additions to {n} policy files',
 	appr_policy_untouched: 'The policy file (runner.toml) and its allow lists stay as they are.',
 	appr_add_project: 'project {project}',

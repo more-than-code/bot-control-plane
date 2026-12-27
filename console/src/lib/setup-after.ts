@@ -7,7 +7,7 @@ import { parseHostPolicy } from './host-policy';
 import { t } from './i18n';
 import { apiFetch, apiList } from './request-api';
 import { visibleName } from './request-shape';
-import { actingSteps, hostsOfSteps, ROWS_SHOWN, stepHost, stepProject, type SetupHost, type SetupProject, type SetupRequest, type SetupStep } from './setup-request';
+import { actingSteps, hostsOfSteps, ROWS_SHOWN, stepHost, stepProject, waitsForHost, type SetupHost, type SetupProject, type SetupRequest, type SetupStep } from './setup-request';
 import { parseCatalogEntry, parseMember } from './shape';
 
 /**
@@ -106,6 +106,11 @@ export function policyAt(place: Place, after: SetupAfter): PolicyFacts | null {
 	return place === null ? after.policy : (after.hosts?.[place] ?? null);
 }
 
+/** What Approve adds to a place's policy now: not on a host that is offline. */
+function policyStepAt(place: Place, acting: SetupStep[], request: SetupRequest): SetupStep | undefined {
+	return acting.find((step) => step.step === 'host_policy' && step.host === place && !waitsForHost(step, request));
+}
+
 /** The access a project has on a host after Approve: what the ticked step gives, or what it has now. */
 function levelAfter(project: SetupProject, place: Place, request: SetupRequest, acting: SetupStep[]): string | null {
 	const step = request.steps.find((item) => item.step === 'host_access' && item.host === place && stepProject(item, request) === project);
@@ -132,7 +137,7 @@ export function hostRefuses(deploying: SetupProject[], acting: SetupStep[], afte
 	return placesOf(acting, request).flatMap((place) => {
 		const allowed = policyAt(place, after)?.projects;
 		if (!allowed) return [];
-		const added = acting.find((step) => step.step === 'host_policy' && step.host === place);
+		const added = policyStepAt(place, acting, request);
 		const adds = [...(added?.projects ?? []), ...(added?.adds?.projects ?? [])];
 		const projects = deploying.filter(
 			(project) => levelAfter(project, place, request, acting) === 'deploy' && !allowed.includes(project.slug) && !adds.includes(project.slug)
@@ -166,7 +171,7 @@ function imagesRow(policy: PolicyFacts | null, added: string[], row: Pick<AfterR
 /** The images of several hosts: one line when they are all alike, else one for each. */
 function imageRows(places: Place[], acting: SetupStep[], request: SetupRequest, ticked: Ticked, after: SetupAfter): AfterRow[] {
 	const added = (place: Place) => {
-		const step = acting.find((item) => item.step === 'host_policy' && item.host === place);
+		const step = policyStepAt(place, acting, request);
 		return step ? policyAdds(step, request, ticked).images : [];
 	};
 	if (places.length === 1) return [imagesRow(policyAt(places[0], after), added(places[0]))];

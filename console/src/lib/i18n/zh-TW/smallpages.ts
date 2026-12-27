@@ -194,6 +194,8 @@ export default {
 	setup_host_renamed: 'AI agent 提出請求時名為「{name}」。',
 	setup_host_status: '狀態：{status}。',
 	setup_host_removed: '已從組織中移除。',
+	setup_host_waits: '這台主機處於離線狀態，因此這項變更現在還不會完成。核准後它會保留在這個連結中：主機恢復線上後，開啟連結再試一次。',
+	setup_host_waits_retry: '還沒有完成：這台主機仍處於離線狀態。主機恢復線上後，開啟這個連結，用下方的按鈕再試一次。',
 	setup_host_unused: '還沒有專案使用它。',
 	setup_host_uses: '使用它的專案：{projects}。',
 	setup_use_deploy: '「{project}」（部署）',

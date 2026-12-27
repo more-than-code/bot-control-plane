@@ -194,6 +194,8 @@ export default {
 	setup_host_renamed: 'Was “{name}” when the agent asked.',
 	setup_host_status: 'Status: {status}.',
 	setup_host_removed: 'Removed from the organization.',
+	setup_host_waits: 'This host is offline, so this change will not be done yet. Approve keeps it on this link: when the host is back, open the link and try again.',
+	setup_host_waits_retry: 'Not done yet: this host is still offline. When it is back, open this link and try again with the button below.',
 	setup_host_unused: 'No project uses it yet.',
 	setup_host_uses: 'Used by: {projects}.',
 	setup_use_deploy: '“{project}” (Deploy)',

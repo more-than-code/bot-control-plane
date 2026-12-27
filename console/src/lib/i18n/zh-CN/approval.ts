@@ -42,6 +42,7 @@ export default {
 	appr_policy_root: '只有主机的 root 用户才能添加的行',
 	appr_policy_root_detail: '批准不会写入这些行。它们在下面。',
 	appr_policy_root_too_other: '另有 {count} 台主机，只有 root 用户才能添加这些行。它们在下面。',
+	appr_policy_offline_other: '{count} 台主机处于离线状态：只有你再次重试时，它们的文件才会更改。',
 	appr_policy_files: '在 {n} 个策略文件中共添加 {count} 项',
 	appr_policy_untouched: '策略文件（runner.toml）和其中的允许列表保持不变。',
 	appr_add_project: '项目 {project}',

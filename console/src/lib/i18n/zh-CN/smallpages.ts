@@ -194,6 +194,8 @@ export default {
 	setup_host_renamed: 'AI agent 提出请求时名为“{name}”。',
 	setup_host_status: '状态：{status}。',
 	setup_host_removed: '已从组织中移除。',
+	setup_host_waits: '这台主机处于离线状态，因此这项更改现在还不会完成。批准后它会保留在这个链接中：主机恢复在线后，打开链接再试一次。',
+	setup_host_waits_retry: '还没有完成：这台主机仍处于离线状态。主机恢复在线后，打开这个链接，用下面的按钮再试一次。',
 	setup_host_unused: '还没有项目使用它。',
 	setup_host_uses: '使用它的项目：{projects}。',
 	setup_use_deploy: '“{project}”（部署）',

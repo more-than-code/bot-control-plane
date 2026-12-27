@@ -42,6 +42,7 @@ export default {
 	appr_policy_root: '只有主機的 root 使用者才能新增的行',
 	appr_policy_root_detail: '核准不會寫入這些行。它們在下方。',
 	appr_policy_root_too_other: '另有 {count} 台主機，只有 root 使用者才能新增這些行。它們在下方。',
+	appr_policy_offline_other: '{count} 台主機處於離線狀態：只有你再次重試時，它們的檔案才會變更。',
 	appr_policy_files: '在 {n} 個政策檔案中共新增 {count} 項',
 	appr_policy_untouched: '政策檔案（runner.toml）和其中的允許清單保持不變。',
 	appr_add_project: '專案 {project}',

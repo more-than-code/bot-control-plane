@@ -246,6 +246,7 @@ describe('another try', () => {
 		const html = page(r);
 		assert.deepEqual(sent(html), [2, 3].map((n) => `host_policy@${hostId(n)}`));
 		assert.match(text(html), /Some changes did not run\./);
+		assert.match(text(html), /Not done yet: this host is still offline\. When it is back, open this link and try again/);
 		assert.match(text(html), /Failed: the host is offline/);
 		assert.match(text(html), /Approve asks for your passkey\. Host “arm-3” runs the protected project “Deploybot”\./);
 	});
@@ -256,9 +257,30 @@ describe('another try', () => {
 		assert.deepEqual(sent(page(r)), []);
 	});
 
-	test('before the first Approve a host that cannot change now is not ticked', () => {
-		const r = request([host(1), host(2)], [policy(1), policy(2, { now: offline })]);
+	test('an offline host starts ticked, says it is not done, and stays on the link', () => {
+		const r = request([host(1), host(2, { status: 'offline' }), host(3)], [access(1), access(2), access(3), policy(1), policy(2, { now: offline }), policy(3)]);
+		assert.ok(Object.values(start(r)).every(Boolean));
+		assert.deepEqual(say(r), ['6 changes for project “Lab” on 3 hosts', 'Approve 6 changes']);
+		const html = page(r);
+		assert.equal(sent(html).length, 6);
+		assert.equal(html.match(/data-waits=/g)?.length, 1);
+		assert.match(text(html), /This host is offline, so this change will not be done yet\. Approve keeps it on this link/);
+		assert.match(text(html), /1 host is offline: its file changes only when you try again\./);
+		// Until then that host refuses the deploy.
+		const none = { managed: true, images: [], projects: [] };
+		const facts: SetupAfter = { policy: null, hosts: Object.fromEntries([1, 2, 3].map((n) => [hostId(n), none])), projects: {} };
+		assert.match(setupAfter(r, start(r), facts, [])?.rows.find((row) => row.key === 'blocked')?.text ?? '', /“arm-2”/);
+		assert.equal(setupStory(r, start(r), 'pending', facts).next, 'The project has Deploy access, but not every host allows it yet');
+		// Unticked, it says only why it cannot run.
+		const left = request([host(1), host(2, { status: 'asleep', guarded: 'Deploybot' })], [policy(1), policy(2, { now: offline })]);
+		assert.deepEqual(Object.values(start(left)), [true, false]);
+		assert.match(text(page(left)), /Can't run now: arm-2 is offline\./);
+	});
+
+	test('a host that cannot change for another reason starts unticked and disabled', () => {
+		const r = request([host(1), host(2)], [policy(1), policy(2, { now: { ...offline, reason: 'a policy change on arm-2 is running' } })]);
 		assert.deepEqual(Object.values(start(r)), [true, false]);
+		assert.match(page(r), /disabled/);
 	});
 });
 

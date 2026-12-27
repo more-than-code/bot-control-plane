@@ -23,6 +23,7 @@
 		actingSteps,
 		approveLabel,
 		canTick,
+		isRetry,
 		domainFact,
 		foldsRows,
 		groupSentence,
@@ -42,6 +43,7 @@
 		stepGroups,
 		stepResult,
 		stepSentence,
+		waitsForHost,
 		waitsForProject,
 		wideWarning,
 		type SetupStep,
@@ -76,6 +78,7 @@
 	// Several hosts (api-v1 v1.105): grouped too, with a row per host that says what it is and who uses it.
 	const onHosts = $derived(request != null && request.hosts.length > 0);
 	const grouped = $derived(several || onHosts);
+	const retry = $derived(request != null && isRetry(request));
 
 	// A step that needs a project waits for it: with no project yet and its Create unticked, it cannot run.
 	const waits = (step: SetupStep) => request != null && waitsForProject(step, request, ticked);
@@ -240,7 +243,11 @@
 			</ul>
 		{/if}
 		{#if open && isOpenStep(step) && !step.can_run && step.reason && !root}
-			<p>{t('setup_cannot_run', { reason: step.reason })}</p>
+			{#if request && ticked[step.id] && waitsForHost(step, request)}
+				<p class="text-foreground font-medium" data-waits={step.host}>{t(retry ? 'setup_host_waits_retry' : 'setup_host_waits')}</p>
+			{:else}
+				<p>{t('setup_cannot_run', { reason: step.reason })}</p>
+			{/if}
 		{/if}
 		{#if open && waits(step) && isOpenStep(step) && step.can_run}
 			<p>{t(several ? SETUP_TEXT.noProjectSeveral : SETUP_TEXT.noProject)}</p>

@@ -345,12 +345,21 @@ export function isRetry(request: Pick<SetupRequest, 'hosts' | 'steps'>): boolean
 }
 
 /**
+ * A policy change on a host that is offline or asleep now, in a request for several hosts. Approve tries it and it stays on
+ * the link for another try, so one link is enough: a step left out would be over.
+ */
+export function waitsForHost(step: SetupStep, request: Pick<SetupRequest, 'hosts'>): boolean {
+	const status = request.hosts.find((host) => host.id === step.host)?.status;
+	return step.step === 'host_policy' && isOpenStep(step) && !step.can_run && !needsRoot(step) && (status === 'offline' || status === 'asleep');
+}
+
+/**
  * Whether a step's box can be ticked. What an Approve for several hosts left can always be tried again, except on a host
  * that is gone: a step left out of the next Approve is over, so an offline host must not drop out by itself.
  */
 export function canTick(step: SetupStep, request: Pick<SetupRequest, 'hosts' | 'steps'>): boolean {
 	if (!isOpenStep(step)) return false;
-	return step.can_run || (isRetry(request) && request.hosts.find((host) => host.id === step.host)?.status !== 'removed');
+	return step.can_run || waitsForHost(step, request) || (isRetry(request) && request.hosts.find((host) => host.id === step.host)?.status !== 'removed');
 }
 
 /** The lines for a host's root that Approve lets the agent see: always for one host, by their box for several. */
