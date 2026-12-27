@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import { enhance } from '$lib/forms';
 	import { explainStepUp } from '$lib/passkey-gate';
 	import { tick, type Snippet } from 'svelte';
@@ -25,6 +26,7 @@
 		canTick,
 		isRetry,
 		domainFact,
+		edgeWaits,
 		foldsRows,
 		groupSentence,
 		hostsOfSteps,
@@ -43,6 +45,7 @@
 		stepGroups,
 		stepResult,
 		stepSentence,
+		waitingEdges,
 		waitsForHost,
 		waitsForProject,
 		wideWarning,
@@ -54,6 +57,9 @@
 	import { setupAfter, type AfterRow } from '$lib/setup-after';
 	import { setupStory, type SetupStatus } from '$lib/setup-story';
 	import { setupWho } from '$lib/approval-who';
+	import { edgeAddresses, edgeResult, type EdgeAddresses } from '$lib/setup-edge';
+	import { routeUrl } from '$lib/edge-routes';
+	import { singleRefresh } from '$lib/page-refresh';
 
 	let { data, form } = $props();
 
@@ -85,14 +91,17 @@
 	// The title, the level, the rows and the button all follow these steps (docs/spec-approval-effects.md, A1).
 	const acting = $derived(request ? actingSteps(request, ticked) : []);
 	const root = $derived(request ? rootSteps(request, ticked) : []);
-	const sent = $derived((request?.steps ?? []).filter((step) => acting.includes(step) || root.includes(step)));
+	// An edge the host's root has to allow first (api-v1 v1.111): sent, so that it stays on the link.
+	const waiting = $derived(request ? waitingEdges(request, ticked) : []);
+	const sent = $derived((request?.steps ?? []).filter((step) => acting.includes(step) || root.includes(step) || waiting.includes(step)));
 	const cause = $derived(open && request ? passkeyCause(sent, request) : null);
 	// The passkey question names the same cause.
 	$effect(() => explainStepUp(cause));
-	const title = $derived(request ? setupTitle(open ? acting : settledSteps(request), request, root) : t('setup_title'));
+	const title = $derived(request ? setupTitle(open ? acting : settledSteps(request), request, root.length > 0 ? root : waiting) : t('setup_title'));
 	const impact = $derived(open && request ? setupImpact(request, ticked) : null);
 	const effects = $derived(impact && request ? setupEffects(request, ticked) : null);
 	const after = $derived(open && request && data.after ? setupAfter(request, ticked, data.after, data.projects) : null);
+	const addresses = $derived(request ? edgeAddresses(request, ticked, open) : []);
 	// It stays after the answer, in its new state. An answer the API refused says nothing about where the request stands.
 	const status = $derived<SetupStatus | null>(
 		declined ? 'declined' : open ? 'pending' : data.view === 'approved' || data.view === 'declined' || data.view === 'expired' ? data.view : null
@@ -105,8 +114,10 @@
 	const boxes = $derived(onHosts || (request?.steps ?? []).filter(boxed).length > 1);
 	const existing = $derived((request?.projects ?? []).filter((project) => project.project_id != null));
 
+	/** The edge needs the policy change beside it, and that one is not going to run: the box shows it as left out. */
+	const heldBack = (step: SetupStep) => request != null && edgeWaits(step, request, ticked) === 'policy';
 	/** Whether a step's own box can be ticked now. */
-	const free = (step: SetupStep) => request != null && (canTick(step, request) || (onHosts && needsRoot(step)));
+	const free = (step: SetupStep) => request != null && !heldBack(step) && (canTick(step, request) || (onHosts && needsRoot(step)));
 	/** The steps a group's own checkbox ticks. */
 	const choosable = (steps: SetupStep[]) => steps.filter((step) => boxed(step) && free(step));
 	function tickAll(steps: SetupStep[], value: boolean) {
@@ -119,6 +130,9 @@
 		const adds = isOpenStep(step) && step.projects.length > 0 ? projectsToBe(request, ticked).map((project) => project.slug) : step.projects;
 		return policyFacts(step, adds);
 	}
+	let checking = $state(false);
+	/** Reads the page again, and changes nothing. */
+	const checkAgain = singleRefresh(() => invalidateAll(), (value) => (checking = value));
 	const failed = $derived((request?.steps ?? []).some((step) => step.state === 'failed'));
 	const showSteps = $derived(request != null && (data.view === 'form' || data.view === 'approved') && !declined);
 
@@ -150,7 +164,7 @@
 </svelte:head>
 
 {#snippet tag(step: SetupStep)}
-	<Badge variant="outline" class="ms-1 align-middle font-normal">{t(step.step === 'host_policy' ? 'setup_tag_host' : 'setup_tag_deploybot')}</Badge>
+	<Badge variant="outline" class="ms-1 align-middle font-normal">{t(step.step === 'host_policy' ? 'setup_tag_host' : step.step === 'host_edge' ? 'setup_tag_edge' : 'setup_tag_deploybot')}</Badge>
 {/snippet}
 
 {#snippet fold(label: string, body: Snippet)}
@@ -207,15 +221,17 @@
 {#snippet stepRow(step: SetupStep, sentence: string, facts: string[], host: SeveralHost | null = null)}
 	{@const result = stepResult(step)}
 	{@const root = needsRoot(step)}
+	{@const edge = edgeResult(step)}
+	{@const edgeWait = open && request ? edgeWaits(step, request, ticked) : null}
 	<!-- A row under a group's heading is lighter than the heading. -->
-	{@const inGroup = grouped && step.step !== 'host_policy'}
+	{@const inGroup = grouped && step.step !== 'host_policy' && step.step !== 'host_edge'}
 	{@const weight = inGroup ? 'font-normal' : 'font-medium'}
 	{#if open && boxes && boxed(step)}
 		<!-- The whole label row is the tap target: at least 44 px tall on a phone. -->
 		<Label class="flex min-h-11 items-center gap-2 {weight}">
 			<Checkbox
 				id={`setup-step-${step.id}`}
-				checked={ticked[step.id] === true}
+				checked={ticked[step.id] === true && !heldBack(step)}
 				disabled={!free(step)}
 				aria-describedby={`setup-step-${step.id}-facts`}
 				onCheckedChange={(value) => {
@@ -242,7 +258,13 @@
 				{/each}
 			</ul>
 		{/if}
-		{#if open && isOpenStep(step) && !step.can_run && step.reason && !root}
+		{#if edgeWait === 'policy' && !step.occupied}
+			<p>{t('setup_edge_needs_policy')}</p>
+		{:else if edgeWait === 'root' && !step.occupied}
+			<p class="text-foreground font-medium">{t('setup_edge_needs_root')}</p>
+		{:else if edgeWait === 'host' && ticked[step.id]}
+			<p class="text-foreground font-medium">{t(retry ? 'setup_host_waits_retry' : 'setup_host_waits')}</p>
+		{:else if open && isOpenStep(step) && !step.can_run && step.reason && !root}
 			{#if request && ticked[step.id] && waitsForHost(step, request)}
 				<p class="text-foreground font-medium" data-waits={step.host}>{t(retry ? 'setup_host_waits_retry' : 'setup_host_waits')}</p>
 			{:else}
@@ -255,6 +277,15 @@
 		{#if result}
 			<p class="text-foreground">{result}</p>
 		{/if}
+		{#if edge}
+			<div class="text-foreground grid gap-1" role="status" data-edge-result>
+				<p>{edge.text}</p>
+				{#if edge.detail}<p class="wrap-anywhere"><MessageText text={edge.detail} /></p>{/if}
+			</div>
+			{#if edge.again}
+				<Button class="w-fit" variant="outline" onclick={checkAgain} disabled={checking} aria-busy={checking}>{checking ? t('common_refreshing') : t('setup_edge_again')}</Button>
+			{/if}
+		{/if}
 	</div>
 	{#if isOpenStep(step) || step.state === 'needs_root'}
 		{#each step.wide as pattern (pattern)}
@@ -265,6 +296,34 @@
 		<p class="text-muted-foreground">{t(SETUP_TEXT.rootNote)}</p>
 		<CommandBlock command={step.snippet} label={t('setup_copy_lines')} ariaLabel={t('setup_lines')} />
 	{/if}
+{/snippet}
+
+<!-- Every address of the host's edge, also of projects this request is not about. -->
+{#snippet liveOn(found: EdgeAddresses)}
+	{@const n = found.routes?.length ?? 0}
+	{#snippet list()}
+		<ul class="mt-1 divide-y">
+			{#each found.routes ?? [] as route, index (index)}
+				<li class="py-2 wrap-anywhere">
+					<span class="font-mono text-xs" translate="no">{routeUrl(route)}</span>
+					<span class="text-muted-foreground block">{t('setup_live_row', { project: route.project, entry: route.entry })}</span>
+				</li>
+			{/each}
+		</ul>
+	{/snippet}
+	<section class="mt-6 text-sm" aria-label={t(open ? 'setup_live' : 'setup_live_done', { host: found.host })} data-setup-live>
+		<h2 class="font-medium wrap-anywhere">{t(open ? 'setup_live' : 'setup_live_done', { host: found.host })}</h2>
+		{#if found.routes == null}
+			<p class="mt-1">{t('appr_after_unread')}</p>
+		{:else if n === 0}
+			<p class="mt-1">{t('setup_live_none')}</p>
+		{:else if n > ROWS_SHOWN}
+			{@render fold(found.others > 0 ? t('setup_live_fold_others', { n, others: found.others }) : t('setup_live_fold', { n }), list)}
+		{:else}
+			{@render list()}
+		{/if}
+		<p class="text-muted-foreground mt-1">{t('setup_live_later')}</p>
+	</section>
 {/snippet}
 
 <PageBody>
@@ -327,10 +386,10 @@
 			<div class="mt-3 grid gap-6">
 				{#each stepGroups(request.steps) as group (group.step)}
 					{@const on = choosable(group.steps).filter((step) => ticked[step.id] === true).length}
-					{#if group.step === 'host_policy'}
+					{#if group.step === 'host_policy' || group.step === 'host_edge'}
 						{#each group.steps as step (step.id)}
 							<section class="grid min-w-0 gap-1 border-b pb-4 text-sm" aria-label={stepSentence(step, request)} data-setup-group={group.step}>
-								{@render stepRow(step, stepSentence(step, request), severalPolicyFacts(step), request.hosts.find((host) => host.id === step.host))}
+								{@render stepRow(step, stepSentence(step, request), step.step === 'host_policy' ? severalPolicyFacts(step) : [], request.hosts.find((host) => host.id === step.host))}
 							</section>
 						{/each}
 					{:else}
@@ -385,6 +444,8 @@
 			</ol>
 		{/if}
 
+		{#each addresses as found, index (index)}{@render liveOn(found)}{/each}
+
 		{#if after}
 			<section class="mt-6 text-sm" aria-labelledby="setup-after">
 				<h2 id="setup-after" class="font-medium wrap-anywhere">{after.title}</h2>
@@ -419,7 +480,7 @@
 					{#each sent as step (step.id)}
 						<Input type="hidden" name="step" value={step.id} />
 					{/each}
-					<Button type="submit" disabled={sent.length === 0}>{sent.length === 0 ? t('device_approve') : approveLabel(acting, request)}</Button>
+					<Button type="submit" disabled={sent.length === 0}>{sent.length === 0 ? t('device_approve') : approveLabel(acting, request, root.length === 0 && waiting.length > 0)}</Button>
 				</form>
 				<form method="POST" action="?/decline" use:enhance>
 					<Button type="submit" variant="outline">{t('req_decline')}</Button>
