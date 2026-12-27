@@ -10,11 +10,14 @@ import {
 	upgradeOutcomeText,
 	upgradePollNext,
 	upgradeReasonText,
+	upgradeWentWrong,
 	UPGRADE_CLOCK_SLACK_MS,
 	UPGRADE_POLL_LIMIT_MS,
 	UPGRADE_START_WAIT_MS
 } from '../src/lib/agent-upgrade.ts';
+import type { Host } from '../src/lib/api-types.ts';
 import { parseAgentUpgrade, parseHost } from '../src/lib/shape.ts';
+import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
 import AgentVersion from '../src/lib/components/AgentVersion.svelte';
 import { readNewestUpgrade, requestAgentUpgrade } from '../src/lib/actions/agent-upgrade.ts';
 import { browserEvent } from '../src/lib/browser-event.ts';
@@ -249,4 +252,35 @@ test("the bell's agent_upgrade link has a target on the host Overview (DD 9cca)"
 	assert.match(problems, /"#agent-upgrade"/, 'the API still links #agent-upgrade');
 	// The Agent row carries the id, and a scroll margin so the sticky phone header does not cover it.
 	assert.match(overview, /<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">\{t\('hpage_agent'\)\}<\/dt>/);
+});
+
+describe('the Agent upgrades list on the host Overview (DD 6hl9)', () => {
+	const host: Host = {
+		...base, org_id: HOST_ID, node_type: 'pi', os: 'linux', arch: 'arm64', always_on: true, last_seen_at: null,
+		enrolled_at: '2026-11-01T00:00:00Z', access_level: 'deploy', access: null, programs: null
+	};
+	const overview = (props: object) =>
+		render(OverviewTab, { props: { host, range: '1h', metrics: [], snapshot: null, ...props } }).body;
+	const fold = (html: string) => html.match(/<details[^>]*data-agent-upgrades[^>]*>/)?.[0] ?? '';
+
+	test('is folded, and starts open only when the newest upgrade went wrong', () => {
+		const wrong = parseAgentUpgrade(ROW)!;
+		const good = { ...wrong, id: '35749389-eb52-4e3a-9e82-2cf8807dbd8d', state: 'succeeded' as const, reason: null };
+		const closed = overview({ upgrades: [good, wrong] });
+		assert.ok(fold(closed));
+		assert.doesNotMatch(fold(closed), /\sopen/);
+		assert.match(closed, /0\.2\.14 → 0\.2\.15/);
+		assert.match(fold(overview({ upgrades: [wrong, good] })), /\sopen/);
+		assert.deepEqual(
+			(['started', 'running', 'succeeded', 'failed', 'rolled_back', 'unknown'] as const).filter(upgradeWentWrong),
+			['failed', 'rolled_back', 'unknown']
+		);
+	});
+
+	test('a failed read shows its message, and no upgrades show nothing', () => {
+		const failed = overview({ upgradesMessage: 'The upgrades could not be read.' });
+		assert.match(failed, /The upgrades could not be read\./);
+		assert.equal(fold(failed), '');
+		assert.equal(fold(overview({})), '');
+	});
 });

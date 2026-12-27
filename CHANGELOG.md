@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- On a host's page, Agent upgrades is now one line that you open to see the list. It opens by itself when the last upgrade went wrong.
 - The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
 - Emails from Deploybot have a new look: the logo, a clear button, a colour for each host problem, and a dark version where your mail app supports it. The footer says which address the email was sent to.
 
