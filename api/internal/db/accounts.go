@@ -574,13 +574,12 @@ WHERE user_id = $1::uuid AND provider = $2 AND provider_subject = $3
 	// A row with an identity that is still unproven was made by an older API
 	// after a rollback: the provider vouches for its address too.
 	user, err := scanUser(tx.QueryRow(ctx, `
-UPDATE app.users
-SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END,
-    avatar_url = CASE WHEN $3 <> '' THEN $3 ELSE avatar_url END,
-    email_verified = email_verified OR ($5 AND email = $4)
-WHERE id = $1::uuid
-RETURNING id::text, email, name, avatar_url, disabled_at, created_at
-`, userID.String(), id.Name, id.Picture, email, id.EmailVerified))
+UPDATE app.users u
+SET name = CASE WHEN $2 <> '' AND u.name_edited_at IS NULL THEN $2 ELSE u.name END,
+    avatar_url = CASE WHEN $3 <> '' AND u.avatar_edited_at IS NULL THEN $3 ELSE u.avatar_url END,
+    email_verified = u.email_verified OR ($5 AND u.email = $4)
+WHERE u.id = $1::uuid
+RETURNING `+userCols, userID.String(), id.Name, id.Picture, email, id.EmailVerified))
 	if err != nil {
 		return store.User{}, err
 	}

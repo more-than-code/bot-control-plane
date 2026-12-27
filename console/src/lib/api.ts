@@ -28,6 +28,8 @@ export type CallInit = {
 	json?: string;
 	/** Sent as multipart/form-data, in place of JSON. */
 	form?: FormData;
+	/** Sent as the body itself, with its own type (a picture), in place of JSON. */
+	blob?: Blob;
 	timeoutMs?: number;
 	signal?: AbortSignal;
 };
@@ -75,9 +77,11 @@ async function sendCall(fetchFn: Fetch, path: string, init: CallInit): Promise<u
 	if (!target) throw new ApiError(400, 'bad_request', 'The API request was rejected.');
 	const method = init.method ?? 'GET';
 	const headers: Record<string, string> = { accept: 'application/json' };
-	let body: string | FormData | undefined;
+	let body: string | FormData | Blob | undefined;
 	if (init.form) {
 		body = init.form; // the browser writes the content type, with the boundary
+	} else if (init.blob) {
+		body = init.blob; // and here the blob's type
 	} else if (init.json !== undefined) {
 		headers['content-type'] = 'application/json';
 		body = init.json;

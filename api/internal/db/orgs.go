@@ -238,12 +238,12 @@ func (d *DB) liveOrg(ctx context.Context, q queryer, id uuid.UUID) error {
 	return nil
 }
 
-const orgMemberCols = `m.user_id::text, u.email, u.name, m.role, m.added_at`
+const orgMemberCols = `m.user_id::text, u.email, u.name, ` + avatarURL + `, m.role, m.added_at`
 
 func scanOrgMember(row pgx.Row) (store.OrgMember, error) {
 	var m store.OrgMember
 	var id string
-	if err := row.Scan(&id, &m.Email, &m.Name, &m.Role, &m.AddedAt); err != nil {
+	if err := row.Scan(&id, &m.Email, &m.Name, &m.AvatarURL, &m.Role, &m.AddedAt); err != nil {
 		return store.OrgMember{}, mapErr(err)
 	}
 	var err error

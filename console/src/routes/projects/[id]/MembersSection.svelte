@@ -9,6 +9,7 @@
 	import { untrack } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
+	import { Avatar } from '@more-than-code/product-kit-web/account-menu';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FormDialog } from '@more-than-code/product-kit-web/form-dialog';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -179,10 +180,15 @@
 >
 	{#snippet cell(member, column)}
 		{#if column.key === 'name'}
-			{member.name}
-			{#if member.user_id === currentUserId}
-				<span class="text-muted-foreground text-sm">{t('member_you')}</span>
-			{/if}
+			<span class="flex min-w-0 items-center gap-2">
+				<Avatar name={member.name} src={member.avatar_url} />
+				<span class="min-w-0">
+					{member.name}
+					{#if member.user_id === currentUserId}
+						<span class="text-muted-foreground text-sm">{t('member_you')}</span>
+					{/if}
+				</span>
+			</span>
 		{:else if column.key === 'email'}
 			{member.email}
 		{:else if column.key === 'role'}

@@ -84,7 +84,7 @@ import {
 import { DIGEST_PATTERN, TAG_PATTERN } from './image-tags';
 import { stripAnsi } from './ansi';
 import { isOrgRole, isRole } from './roles';
-import { knownCode, knownKind, knownOutcome, STEPS, type ActivityDay, type Step, type UserProgress } from './user-activity';
+import { knownCode, knownKind, knownOutcome, STEPS, type ActivityDay, type OwnActivityDay, type Step, type UserProgress } from './user-activity';
 import { acceptedInviteUrl, acceptedMcpUrl, acceptedServerUrl, consentRedirect, isOauthRequestId, isUuid } from './validate';
 
 const CONTROL = /[\u0000-\u001F\u007F]/;
@@ -207,7 +207,7 @@ export function parseOrgMember(value: unknown): OrgMember | null {
 	const name = text(value.name, 200);
 	const added_at = timestamp(value.added_at);
 	if (!user_id || !isUuid(user_id) || !email || name === null || !added_at || !isOrgRole(value.role)) return null;
-	return { user_id, email, name, role: value.role, added_at };
+	return { user_id, email, name, avatar_url: memberPicture(value.avatar_url), role: value.role, added_at };
 }
 
 /** The switch for emails about host problems (api-v1 v1.95); `available` is whether this server sends them. */
@@ -336,6 +336,28 @@ export function parseUserActivity(payload: unknown): UserActivity | null {
 	};
 }
 
+/** `GET /v1/me/activity` (api-v1 v1.123): what the person did, by day. A project without a usable id or name is left out. */
+export function parseOwnActivity(payload: unknown): OwnActivityDay[] | null {
+	if (!isRecord(payload) || !Array.isArray(payload.days)) return null;
+	return records(payload.days).map((row) => ({
+		day: text(row.day, 10) ?? '',
+		events: records(row.events).map((event) => {
+			const project = isRecord(event.project) ? event.project : {};
+			const id = text(project.id, 36);
+			const name = typeof project.name === 'string' ? displayText(project.name, 200) : '';
+			return {
+				kind: knownKind(event.kind),
+				count: count(event.count),
+				via: Array.isArray(event.via) ? event.via.filter((via): via is string => typeof via === 'string') : [],
+				project: id && isUuid(id) && name ? { id, name } : null
+			};
+		})
+	}));
+}
+
+/** A member's picture (api-v1 v1.123). A missing or odd one is no picture, not a lost member; the kit's `Avatar` checks the address. */
+const memberPicture = (value: unknown) => optionalText(value, 2000) || null;
+
 export function parseMember(value: unknown): Member | null {
 	if (!isRecord(value)) return null;
 	const user_id = text(value.user_id, 36);
@@ -344,7 +366,7 @@ export function parseMember(value: unknown): Member | null {
 	const created_at = timestamp(value.created_at);
 	if (!user_id || !isUuid(user_id) || !email || name === null || !created_at || !isRole(value.role)) return null;
 	const seen = typeof value.has_passkey === 'boolean' ? { has_passkey: value.has_passkey, can_change: value.can_change === true } : {};
-	return { user_id, email, name, role: value.role, created_at, ...seen };
+	return { user_id, email, name, avatar_url: memberPicture(value.avatar_url), role: value.role, created_at, ...seen };
 }
 
 /**

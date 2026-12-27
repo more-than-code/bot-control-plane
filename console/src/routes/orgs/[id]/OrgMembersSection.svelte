@@ -18,6 +18,7 @@
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Avatar } from '@more-than-code/product-kit-web/account-menu';
 	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -162,10 +163,15 @@
 	{#snippet cell(member, column)}
 		{@const self = member.user_id === currentUserId}
 		{#if column.key === 'name'}
-			{member.name}
-			{#if self}
-				<span class="text-muted-foreground text-sm">{t('member_you')}</span>
-			{/if}
+			<span class="flex min-w-0 items-center gap-2">
+				<Avatar name={member.name} src={member.avatar_url} />
+				<span class="min-w-0">
+					{member.name}
+					{#if self}
+						<span class="text-muted-foreground text-sm">{t('member_you')}</span>
+					{/if}
+				</span>
+			</span>
 		{:else if column.key === 'email'}
 			{member.email}
 		{:else if column.key === 'role'}

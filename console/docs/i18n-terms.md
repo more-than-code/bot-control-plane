@@ -15,6 +15,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | organization | 组织 | 組織 |
 | unique name (of an organization) | 唯一名称 | 唯一名稱 |
 | member | 成员 | 成員 |
+| Profile (the page) | 个人资料 | 個人資料 |
+| picture (of a person) | 头像 | 頭像 |
+| activity (what a person did) | 动态 | 動態 |
 | owner | 所有者 | 擁有者 |
 | admin | 管理员 | 管理員 |
 | viewer | 查看者 | 檢視者 |

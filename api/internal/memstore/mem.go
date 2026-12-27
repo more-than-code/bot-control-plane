@@ -141,7 +141,9 @@ type Mem struct {
 	// problemEmailsOff and problemEmails are api-v1 v1.95; see problem_emails.go.
 	problemEmailsOff map[uuid.UUID]bool
 	problemEmails    map[problemEmailKey]store.ProblemEmail
-	languages        map[uuid.UUID]string // api-v1 v1.106; see language.go
+	languages        map[uuid.UUID]string       // api-v1 v1.106; see language.go
+	avatars          map[uuid.UUID]store.Avatar // api-v1 v1.123; see profile.go
+	profileEdits     map[uuid.UUID]profileEdits
 	// reports and connection are api-v1 v1.115; see reports.go.
 	reports    feedbacktest.MemStore
 	connection connecttest.MemStore
@@ -220,6 +222,8 @@ func New() *Mem {
 		problemEmailsOff:          map[uuid.UUID]bool{},
 		problemEmails:             map[problemEmailKey]store.ProblemEmail{},
 		languages:                 map[uuid.UUID]string{},
+		avatars:                   map[uuid.UUID]store.Avatar{},
+		profileEdits:              map[uuid.UUID]profileEdits{},
 		listenerDays:              map[listenerKey]store.ListenerDay{},
 		alertSettings:             map[uuid.UUID]store.HostAlertSettings{},
 		passkeys:                  map[uuid.UUID]store.Passkey{},

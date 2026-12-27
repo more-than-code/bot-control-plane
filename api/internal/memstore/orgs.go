@@ -192,7 +192,7 @@ func (m *Mem) DeleteOrg(_ context.Context, id uuid.UUID, at time.Time) ([]uuid.U
 
 func (m *Mem) orgMemberLocked(rec orgMemberRec) store.OrgMember {
 	u := m.users[rec.UserID]
-	return store.OrgMember{UserID: rec.UserID, Email: u.Email, Name: u.Name, Role: rec.Role, AddedAt: rec.AddedAt}
+	return store.OrgMember{UserID: rec.UserID, Email: u.Email, Name: u.Name, AvatarURL: &u.AvatarURL, Role: rec.Role, AddedAt: rec.AddedAt}
 }
 
 func (m *Mem) ListOrgMembers(_ context.Context, orgID uuid.UUID, limit int, cursor *store.Cursor) ([]store.OrgMember, *store.Cursor, error) {
