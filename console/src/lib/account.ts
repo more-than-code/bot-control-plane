@@ -13,6 +13,8 @@ import { isHttpsUrl } from './validate';
 type AccountMethods = ComponentProps<typeof SignInMethodsCard>['methods'];
 
 const SIGN_IN_METHODS_PATH = '/v1/me/sign-in-methods';
+/** The kit's name for the second address among the ways to sign in (api-v1 v1.112). */
+export const EMAIL_METHOD = 'email';
 /** The page that lists them, where a provider refused with `sign_in_first` can be added. */
 export const SIGN_IN_METHODS_PAGE = '/account/sign-in';
 
@@ -81,6 +83,18 @@ export async function loadForgotPage({ url, fetch }: AccountLoad): Promise<{ nex
 	return { next, humanCheck: methods?.humanCheck };
 }
 
+/** The load of `/help/sign-in`, whose text says that email and a password work: with email off it goes to Sign-in methods. */
+export async function loadSignInHelp({ fetch }: { fetch: typeof globalThis.fetch }): Promise<{ methods: Methods | null }> {
+	const methods = await readMethods(fetch);
+	if (methods && !methods.email) redirect(303, SIGN_IN_METHODS_PAGE);
+	return { methods };
+}
+
+/** The outside sign-ins the server has on, as the kit's cards take them. */
+export function offeredProviders(methods: Methods | null | undefined): Provider[] {
+	return (['google', 'github'] as const).filter((provider) => methods?.[provider]);
+}
+
 /** A link between the account pages that keeps where the person was going. */
 export function withNext(path: '/signin' | '/signup' | '/forgot', next: string): string {
 	return next === safeNext(null) ? path : `${path}?next=${encodeURIComponent(next)}`;
@@ -106,6 +120,7 @@ export async function loadSignInMethods(fetchFn: typeof fetch): Promise<AccountM
 	return {
 		password: answer.password === true,
 		fresh: answer.fresh === true,
+		...(typeof answer.added_email === 'string' && answer.added_email ? { added_email: answer.added_email } : {}),
 		identities: identities.flatMap((item) =>
 			isRecord(item) && typeof item.provider === 'string' ? [{ provider: item.provider, label: typeof item.label === 'string' ? item.label : '' }] : []
 		)
@@ -127,6 +142,15 @@ export async function removeSignInMethod(provider: string, password: string, cre
 	const send = csrfFetch(CSRF_HEADER);
 	await postAccount(methodPath(provider), proof(password, credential), (url, init) => send(url, { ...init, method: 'DELETE' }));
 }
+
+/** Asks for a link to a second address, to sign in with it and a password. The answer is the same for every address. */
+export async function addEmailMethod(email: string, credential?: CredentialJson): Promise<void> {
+	await post(methodPath(EMAIL_METHOD), { email, ...proof('', credential) });
+}
+
+/** The link's page, `/add-email`: whose link it is, and the password that finishes it. Every other session ends. */
+export const inspectEmailMethod = (token: string) => post<{ email: string }>(`${methodPath(EMAIL_METHOD)}/inspect`, { token });
+export const confirmEmailMethod = (values: { token: string; password: string }) => post(`${methodPath(EMAIL_METHOD)}/confirm`, values);
 
 /** On the Sign-in methods page a 401 other than a wrong password is an ended session. */
 export function sessionEnded(err: unknown): boolean {

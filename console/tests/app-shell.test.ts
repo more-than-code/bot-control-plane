@@ -59,7 +59,7 @@ describe('app shell without the public site', () => {
 			assert.deepEqual(calls.map((call) => call.url.pathname), ['/v1/me'], path);
 		}
 		installFetch(() => envelope(null, 401, 'unauthorized', 'sign in'));
-		for (const path of ['/signin?next=/projects', '/signup', '/verify', '/forgot', '/reset']) {
+		for (const path of ['/signin?next=/projects', '/signup', '/verify', '/forgot', '/reset', '/add-email', '/help/sign-in']) {
 			const page = (await runLayoutLoad(layoutLoad as never, `http://pi.local${path}`)) as { user: unknown };
 			assert.equal(page.user, null, path);
 		}
