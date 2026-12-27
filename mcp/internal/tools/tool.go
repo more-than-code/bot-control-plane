@@ -89,6 +89,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerRoutes(server, api)
 	registerListDomains(server, api)
 	registerDomainSteps(server, api)
+	registerSendReport(server, api)
 }
 
 func addTool(server *mcp.Server, tool *mcp.Tool, h func(context.Context, json.RawMessage) *mcp.CallToolResult) {

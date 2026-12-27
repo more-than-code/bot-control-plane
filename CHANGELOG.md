@@ -3,12 +3,14 @@
 ## Unreleased
 - Every approval page, not only setup links, now shows at a glance what approving does, how serious it is and what it touches. Many like steps are one line.
 - On approval pages, project and organization names stand in quotation marks, and a quotation mark inside a name shows as a code, so a name cannot add words to a title.
+- New in the account menu: Help and feedback. Tell us about a problem or an idea, see what you sent, add to it or delete it. It goes to our issue list without your name or email. Your agent can send one when you ask. MCP: `send_report`.
 - One setup link can cover several hosts: you approve once. A host unlike the others starts unticked, and one that is offline does not hold back the rest: try it again on the same link. MCP: `propose_setup` with `host_ids`.
 - One approval link can now also turn on a host's edge, so a new project's web addresses go live with the same tap. MCP: `propose_setup` with `edge_on`.
 - The sign-up page says that an address with an account gets an email about how it signs in. When the day's sign-ups are used up it says "Too many sign-ups right now", not that you tried too often.
 - "Forgot your password?" on an account without a password now says so: the email names how you sign in, such as Google or GitHub, and its link adds a password. A GitHub sign-in that needs your usual sign-in first says what to do next.
 - Making someone the owner or an admin of a project or organization asks for your passkey first. Admin invite links you made earlier still work: revoke those you no longer need.
-- Migrations 0065 and 0068: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0068 and 0065 down files.
+- Reports stay off until the server has `BOT_FEEDBACK_URL` and `BOT_SEAL_KEY` and its owner connects Defect Drainer once on the new Feedback connection page: `api/README.md`, "Reports about Deploybot".
+- Migrations 0065, 0068 and 0071: migrate, then the API. 0065 goes in after 0066 and 0067, and the migrate step handles that. Rolling back: the API first, then the 0071, 0068 and 0065 down files.
 
 ## v0.2.64 — 2026-12-27
 - New project on the Projects page works again. Until you have a project, that page shows the first steps and how to connect your AI agent.

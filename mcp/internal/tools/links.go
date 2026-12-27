@@ -117,6 +117,11 @@ func orgURL(api *apiclient.Client, orgID string) string {
 	return api.ConsoleURL("/orgs/" + orgID)
 }
 
+// helpURL is Help and feedback, with the reports the person sent.
+func helpURL(api *apiclient.Client) string {
+	return api.ConsoleURL("/account/help")
+}
+
 // newOrgURL opens the New organization form holding this name and unique
 // name. The person can change both and taps Create; the link creates nothing.
 // The name is base64url: a sign-in on the way decodes the address more than
