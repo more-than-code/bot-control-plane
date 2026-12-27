@@ -107,18 +107,8 @@
 	}
 
 	const successors = $derived(members.filter((member) => member.role !== 'owner'));
-	let ownerId = $state(untrack(() => successors[0]?.user_id ?? ''));
-	const ownerLabel = $derived.by(() => {
-		const member = successors.find((item) => item.user_id === ownerId);
-		return member ? t('member_name_email', { name: member.name, email: member.email }) : '';
-	});
-
-	$effect(() => {
-		const current = ownerId;
-		if (successors.length > 0 && !successors.some((member) => member.user_id === current)) {
-			ownerId = successors[0]?.user_id ?? '';
-		}
-	});
+	let ownerId = $state('');
+	const newOwner = $derived(successors.find((member) => member.user_id === ownerId));
 	const columns = $derived<Column<Member>[]>([
 		{ key: 'name', label: t('common_name'), class: 'whitespace-normal break-words' },
 		{ key: 'email', label: t('member_email'), class: 'whitespace-normal break-words' },
@@ -151,7 +141,9 @@
 </script>
 
 {#if message}
-	<Notice tone="error"><MessageText text={message} /></Notice>
+	<div id="members-error" tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
+		<Notice tone="error"><MessageText text={message} /></Notice>
+	</div>
 {/if}
 {#if omitted > 0}
 	<p class="text-muted-foreground mb-2 text-sm">{t('common_rows_omitted', { count: omitted })}</p>
@@ -378,15 +370,15 @@
 			<Card.Title>{t('member_transfer')}</Card.Title>
 		</Card.Header>
 		<Card.Content>
-			<form method="POST" action={actionUrlFrom(page.url, 'transfer')} class="grid gap-3" use:enhance>
+			<div class="grid gap-3">
 				{#if successors.length === 0}
 					<p class="text-muted-foreground text-sm">{t('member_transfer_first')}</p>
 				{:else}
 					<div class="grid gap-1.5">
 						<Label for="new-owner">{t('member_new_owner')}</Label>
-						<Select.Root type="single" name="user_id" bind:value={ownerId} required>
+						<Select.Root type="single" bind:value={ownerId} required>
 							<Select.Trigger id="new-owner" class="w-full">
-								<Select.Value placeholder={t('member_pick')}>{ownerLabel}</Select.Value>
+								<Select.Value>{newOwner ? t('member_name_email', { name: newOwner.name, email: newOwner.email }) : t('member_pick')}</Select.Value>
 							</Select.Trigger>
 							<Select.Content>
 								{#each successors as member (member.user_id)}
@@ -396,10 +388,23 @@
 						</Select.Root>
 					</div>
 					<div>
-						<Button type="submit">{t('member_transfer')}</Button>
+						<ConfirmAction
+							id="transfer-project"
+							action={actionUrlFrom(page.url, 'transfer')}
+							label={t('member_transfer')}
+							confirmLabel={t('member_transfer')}
+							icon={UserCog}
+							destructive={false}
+							message={t('omember_transfer_confirm', { name: newOwner?.name || newOwner?.email || '' })}
+							hidden={[{ name: 'user_id', value: ownerId }]}
+							disabled={!newOwner}
+							closeOnFailure
+							failureFocusId="members-error"
+							passkeyNeeds={t('member_transfer_passkey')}
+						/>
 					</div>
 				{/if}
-			</form>
+			</div>
 		</Card.Content>
 	</Card.Root>
 {/if}

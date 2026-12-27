@@ -33,6 +33,7 @@ export default {
 	member_invalid: 'That member is not valid.',
 	member_transfer: 'Transfer ownership',
 	member_transfer_first: 'Add another member before transferring ownership.',
+	member_transfer_passkey: 'Handing over ownership needs a passkey on this device (Face ID, fingerprint or screen lock).',
 	member_new_owner: 'New owner',
 	member_pick: 'Choose a member',
 	member_pick_error: 'Choose a member.',

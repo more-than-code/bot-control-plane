@@ -35,6 +35,7 @@ export default {
 	member_invalid: '这个成员无效。',
 	member_transfer: '转让所有权',
 	member_transfer_first: '转让所有权之前，请先添加另一名成员。',
+	member_transfer_passkey: '转让所有权需要此设备上的通行密钥（面容 ID、指纹或屏幕锁）。',
 	member_new_owner: '新的所有者',
 	member_pick: '选择成员',
 	member_pick_error: '请选择一名成员。',
