@@ -21,6 +21,7 @@ func TestAuditRows(t *testing.T) {
 	sc := w.scene(owner, w.user("admin@ex.com", "Admin"), viewer, spare, extra)
 	ownerTok := w.token(owner.ID)
 	viewerTok := w.token(viewer.ID)
+	passCheck(t, w, ownerTok)
 
 	code, env := w.do(ownerTok, http.MethodPost, "/v1/projects", `{"name":"Alpha"}`)
 	if code != http.StatusCreated || env.Code != "ok" {
