@@ -11,6 +11,7 @@ import {
 	providerLocation,
 	inspectReset,
 	inspectVerification,
+	type Methods,
 	register,
 	resendVerification,
 	resetPassword,
@@ -27,6 +28,7 @@ import { load as signinLoad } from '../src/routes/signin/+page.ts';
 import SignupPage from '../src/routes/signup/+page.svelte';
 import { load as signupLoad } from '../src/routes/signup/+page.ts';
 import VerifyPage from '../src/routes/verify/+page.svelte';
+import { load as verifyLoad } from '../src/routes/verify/+page.ts';
 import { envelope, installFetch, runPageLoad } from './harness.ts';
 
 const LINK = 'v'.repeat(43);
@@ -86,6 +88,36 @@ describe('email account pages', { concurrency: false }, () => {
 		}
 	});
 
+	test('a request that sends a mail brings the token of a passed check, and none without one', async () => {
+		const calls = installFetch(() => envelope({}));
+		await register({ name: 'Ann', email: 'ann@example.com', humanToken: 'tok' });
+		await resendVerification('ann@example.com', 'tok');
+		await forgotPassword('ann@example.com', 'tok');
+		await forgotPassword('ann@example.com');
+		const bodies = calls.map((call) => JSON.parse(call.body ?? ''));
+		assert.deepEqual(bodies.slice(0, 3).map((body) => body.human_token), ['tok', 'tok', 'tok']);
+		assert.ok(bodies.every((body) => !('humanToken' in body)) && !('human_token' in bodies[3]));
+	});
+
+	test('every page that asks for a mail gets the widget of a busy day, and none loads it before', async () => {
+		const humanCheck = { siteKey: 'site-1' };
+		installFetch(() => envelope({ email: true, human_check: { site_key: 'site-1' } }));
+		const loaded = { signin: await runLoad(signinLoad, '/signin'), signup: await runLoad(signupLoad, '/signup') } as Record<string, { methods: Methods }>;
+		assert.deepEqual([loaded.signin.methods.humanCheck, loaded.signup.methods.humanCheck], [humanCheck, humanCheck]);
+		assert.deepEqual(await runLoad(forgotLoad, '/forgot'), { next: '/projects', humanCheck });
+		assert.deepEqual(await runLoad(verifyLoad, '/verify'), { humanCheck });
+		for (const human_check of [null, {}, { site_key: '' }, 'x', undefined]) {
+			installFetch(() => envelope({ email: true, human_check }));
+			assert.deepEqual(await runLoad(verifyLoad, '/verify'), { humanCheck: undefined });
+		}
+		for (const page of ['signin', 'signup', 'forgot', 'verify']) {
+			assert.match(readFileSync(new URL(`../src/routes/${page}/+page.svelte`, import.meta.url), 'utf8'), /humanCheck=\{data\./, page);
+		}
+		for (const body of [html(SignupPage, { next: '/projects', methods: { email: true, humanCheck } }), html(ForgotPage, { next: '/projects', humanCheck })]) {
+			assert.doesNotMatch(body, /cloudflare|human-check/);
+		}
+	});
+
 	test('a 401 is a wrong password or a used link: it rejects with its code and never goes to sign-in', async () => {
 		installFetch(() => envelope(null, 401, 'invalid_credentials', 'wrong email or password'));
 		const refused = (code: string) => (err: unknown) => err instanceof AccountRefusal && err.code === code && err.status === 401;
@@ -117,7 +149,7 @@ describe('email account pages', { concurrency: false }, () => {
 		assert.deepEqual(await runLoad(signupLoad, '/signup?next=//evil.example'), { next: '/projects', methods: all, refusal: undefined, refused: null });
 		await assert.rejects(runLoad(signupLoad, '/signup?next=%2Fhosts%2Fh1', true), redirectsTo('/hosts/h1'));
 		// Sign-in methods links here to set or change the password.
-		assert.deepEqual(await runLoad(forgotLoad, '/forgot', true), { next: '/projects' });
+		assert.deepEqual(await runLoad(forgotLoad, '/forgot', true), { next: '/projects', humanCheck: undefined });
 
 		installFetch(() => envelope({ google: true, email: false }));
 		await assert.rejects(runLoad(signupLoad, '/signup?next=%2Fhosts%2Fh1'), redirectsTo('/signin?next=%2Fhosts%2Fh1'));
@@ -127,7 +159,8 @@ describe('email account pages', { concurrency: false }, () => {
 			throw new Error('down');
 		});
 		assert.deepEqual(await runLoad(signinLoad, '/signin'), { next: '/projects', methods: null, refusal: undefined, refused: null });
-		assert.deepEqual(await runLoad(forgotLoad, '/forgot'), { next: '/projects' });
+		assert.deepEqual(await runLoad(forgotLoad, '/forgot'), { next: '/projects', humanCheck: undefined });
+		assert.deepEqual(await runLoad(verifyLoad, '/verify'), { humanCheck: undefined });
 	});
 
 	test('sign-in shows the methods that are on, and its links keep where the person was going', () => {
