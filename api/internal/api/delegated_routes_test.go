@@ -116,6 +116,10 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/unlock-requests/{request_id}/challenge",
 	"POST /v1/unlock-requests/{request_id}/approve",
 	"POST /v1/unlock-requests/{request_id}/decline",
+	"POST /v1/reports/{id}/additions",
+	"DELETE /v1/reports/{id}",
+	"POST /v1/feedback-connection/connect",
+	"DELETE /v1/feedback-connection",
 }
 
 var delegatedAllowPatterns = []string{
@@ -135,6 +139,7 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/projects/{id}/databases/{name}/backup",
 	"POST /v1/projects/{id}/databases/{name}/test",
 	"POST /v1/projects/{id}/database-requests",
+	"POST /v1/reports",
 }
 
 func TestDelegatedWriteRoutesDenied(t *testing.T) {
@@ -244,6 +249,13 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return r.State + " " + enrollSnap(t)
+	}
+	reportSnap := func(t *testing.T) string {
+		page, _, err := w.mem.ListReports(ctx, owner.ID, 20, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(len(page))
 	}
 	passkeySnap := func(t *testing.T) string {
 		t.Helper()
@@ -536,6 +548,10 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/unlock-requests/{request_id}/challenge", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/challenge", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/approve", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/approve", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/decline", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/decline", "", protectSnap},
+		{"POST /v1/reports/{id}/additions", http.MethodPost, "/v1/reports/" + uuid.NewString() + "/additions", `{}`, reportSnap},
+		{"DELETE /v1/reports/{id}", http.MethodDelete, "/v1/reports/" + uuid.NewString(), "", reportSnap},
+		{"POST /v1/feedback-connection/connect", http.MethodPost, "/v1/feedback-connection/connect", `{"credential":{}}`, reportSnap},
+		{"DELETE /v1/feedback-connection", http.MethodDelete, "/v1/feedback-connection", `{"credential":{}}`, reportSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

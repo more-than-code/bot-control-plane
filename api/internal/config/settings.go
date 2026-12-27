@@ -84,6 +84,7 @@ var settingEntries = []settingEntry{
 		}
 		return c.ServerHost.String()
 	}},
+	{name: "BOT_FEEDBACK_URL", group: groupServer, plain: func(c Config) string { return c.FeedbackURL }},
 
 	// Both addresses hold a password.
 	{name: "DATABASE_URL", group: groupDatabase, secret: func(c Config) (bool, bool) { return c.DatabaseURL != "", false }},
@@ -116,6 +117,7 @@ var settingEntries = []settingEntry{
 	}},
 
 	{name: "BOT_SECRETS_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SecretsKey != "", c.SecretsKeyFile != "" }},
+	{name: "BOT_SEAL_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SealKey != "", c.SealKeyFile != "" }},
 	{name: "BOT_API_GITHUB_CLIENT_ID", group: groupSecrets, plain: func(c Config) string { return c.GitHubClientID }},
 	{name: "BOT_API_GITHUB_CLIENT_SECRET", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.GitHubClientSecret != "", c.GitHubClientSecretFile != "" }},
 	{name: "BOT_API_GITHUB_REFRESH", group: groupSecrets, def: "on", plain: func(c Config) string { return onOff(!c.GitHubRefreshOff) }},

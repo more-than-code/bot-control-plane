@@ -478,6 +478,35 @@ api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For t
 
 `migrations/0051_email_accounts.sql` adds `password_hash` and `email_verified` to `app.users` (true for everyone there), moves a user to the newer address their Google account reports when nobody else has it, and creates `app.account_links` and an audit index. Migrate, then start the API: an older API keeps working on the new schema. `0051_email_accounts.down.sql` (hand-run) forgets passwords and links and deletes sign-ups that were never confirmed.
 
+## Reports about Deploybot
+
+api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`.
+
+| Setting | |
+|---|---|
+| `BOT_FEEDBACK_URL` | Defect Drainer's API origin, such as `https://api.defectdrainer.com`. Empty turns reports off. Needs `BOT_API_CONSOLE_EMBED=on` and a seal key. |
+| `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | Seals the connection's token in the database: `<id>:<32 random bytes in base64>`, for example `k1:` and the output of `openssl rand -base64 32` (the v1.50 value and file rules). Its own key, not `BOT_SECRETS_KEY`. When it is lost, the owner connects again. |
+
+Then the server's owner connects it once on `/feedback-connection`. Until then, and after Defect Drainer ends the connection, `GET /v1/me` has no `reports` and sending answers `503 reports_unavailable`.
+
+- `POST /v1/reports` (`{"report_id","kind","title","details","client","route"?,"app_version"?}`): `201 {"id","kind","title","details","created_at"}`, the text as it was sent. `kind` is `defect` or `requirement`. The same `report_id` again answers the first report. From an MCP session the body is `{"kind","title","details"}` and the same text on the same day is the same report.
+- `GET /v1/reports?before=<next_cursor>`: the caller's own, 20 a page, without deleted ones.
+- `POST /v1/reports/{id}/additions` (`{"addition_id","note"}`): `201 {"id","created_at"}`.
+- `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text here.
+- Codes, with the text of Defect Drainer's error never passed on: `400 invalid_*`, `404 report_not_found`, `409 report_closed`, `409 report_full`, `410 report_gone`, `429 rate_limited`, `502 report_not_sent`, `503 reports_unavailable`; `409 conflict` while the caller's last report is still being sent.
+- Limits in 24 hours: 10 reports and 10 additions a person (the form and MCP together), 50 reports the server; 5 additions a report. At most 4 are on their way to Defect Drainer at once.
+- Defect Drainer learns the kind, the title and details after redaction, the page as a pattern (`/hosts/{id}`), the console version, the language and a role: `organization owner`, `organization admin` (of an organization that holds one of the person's projects), `project member` or `new user`. Never a name, an email address or an id. It answers with a code such as `7K4Q-M2XD`.
+
+For the server's owner only, `404 not_found` for anyone else:
+
+- `GET /v1/feedback-connection`: `{"status"}` (`off`, `disconnected`, `connected`, `ended`) with `connected_at` and `project_name`.
+- `POST /v1/feedback-connection/connect` (`{"credential"}`): `200 {"url"}`, where to send the browser. It comes back through `GET …/callback` to `/feedback-connection?result=` `connected`, `denied`, `expired` or `failed`.
+- `DELETE /v1/feedback-connection` (`{"credential"}`): `200 {"revoked"}`; `false` when Defect Drainer did not confirm, so remove the connection there too.
+- `credential` is the answer to `POST /v1/me/passkey-prompt` with the action `connect_feedback` or `disconnect_feedback`, used once.
+- `GET /v1/feedback-connection/reports/{code}`: `{"items":[…]}`, the report with its sender's name and email, audited as `report.lookup`.
+
+`migrations/0071_reports.sql` adds `app.reports`, `app.report_additions` and `app.feedback_connection`. A deleted report keeps its row without its text, for the limits. `0071_reports.down.sql` (hand-run, after the API is rolled back) drops the three.
+
 ## Protected projects
 
 api-v1 v1.103 (spec `../docs/spec-protected-projects.md`; migration 0063). A project's owner or its organization's owner marks it protected. Then every change to it, to a host it may deploy to and to its organization's members needs a passkey: in the console a check of the last 5 minutes (`403 step_up_required`), for an agent an unlock the person approved (`403 project_protected`). Reading, and what Deploybot does on its own (restarts, rollbacks of a failed deploy, scheduled backups), stays as it is. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.
