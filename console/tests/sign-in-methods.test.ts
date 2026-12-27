@@ -11,6 +11,7 @@ import { i18n } from '../src/lib/i18n.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
 import SignInMethodsPage from '../src/routes/account/sign-in/+page.svelte';
 import { load } from '../src/routes/account/sign-in/+page.ts';
+import { load as loadSignIn } from '../src/routes/signin/+page.ts';
 import { envelope, installFetch, runPageLoad } from './harness.ts';
 
 const savedFetch = globalThis.fetch;
@@ -41,6 +42,16 @@ describe('sign-in methods', { concurrency: false }, () => {
 		await assert.rejects(runLoad('/account/sign-in', false), (err) => isRedirect(err) && err.location === '/signin?next=%2Faccount%2Fsign-in');
 		installFetch(() => envelope(null, 503, 'unavailable', 'down'));
 		assert.deepEqual(await runLoad('/account/sign-in'), { methods: null, offered: null, passkey: false, refusal: undefined, message: 'down' });
+	});
+
+	test('after "sign in first" the usual sign-in leads to Sign-in methods, unless the person was going somewhere', async () => {
+		installFetch((call) => envelope(ANSWERS[call.url.pathname]));
+		const next = async (query: string) =>
+			((await runPageLoad(loadSignIn as never, { url: `http://console.example/signin${query}`, user: null })) as { next: string }).next;
+		assert.equal(await next('?error=sign_in_first'), '/account/sign-in');
+		assert.equal(await next('?error=sign_in_first&next=%2Fhosts'), '/hosts');
+		assert.equal(await next('?error=identity_unverified'), '/projects');
+		assert.equal(await next(''), '/projects');
 	});
 
 	test('adding goes on to an https address only, and both writes carry the password only when there is one', async () => {

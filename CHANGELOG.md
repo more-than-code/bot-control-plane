@@ -16,7 +16,7 @@
 - A robot can no longer use up the server's emails: each kind has its own daily limit. Together they are 100 a day, or what `BOT_API_MAIL_DAILY_CAP` says; set it if your mail plan sends more.
 - Adding several machines at once? Your agent can give you one link that lists them all, with the organization and project already chosen, and you approve them with one tap. MCP: `request_host_approval`.
 - Removing a passkey, cancelling the removal of all of them and Sign out everywhere no longer show an error after they worked.
-- The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order.
+- The sign-in pages now show Google first, then GitHub, then email, and the GitHub button has its logo. Sign-in methods has the same order. GitHub now asks which account to use, and when it is refused because you already have an account, signing in your usual way takes you to where you add it.
 - A host's page has a Specs section: the machine, CPU, RAM, disk and system. RAM and disk show right away; the rest appears once the host runs the next bot-agent. MCP: `list_hosts` returns `specs`.
 - Migrations 0063, 0064, 0066 and 0067: migrate, then the API. An older API does not know the protection, so rolling back removes it.
 
