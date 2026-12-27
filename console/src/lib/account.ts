@@ -13,6 +13,8 @@ import { isHttpsUrl } from './validate';
 type AccountMethods = ComponentProps<typeof SignInMethodsCard>['methods'];
 
 const SIGN_IN_METHODS_PATH = '/v1/me/sign-in-methods';
+/** The page that lists them, where a provider refused with `sign_in_first` can be added. */
+export const SIGN_IN_METHODS_PAGE = '/account/sign-in';
 
 /**
  * The calls of the signed-out account pages (`/signin`, `/signup`, `/verify`, `/forgot`, `/reset`), whose cards are
@@ -41,21 +43,23 @@ export function refusalOf(url: URL): string | undefined {
 	return url.searchParams.get('error') ?? undefined;
 }
 
+/** What `/signin` and `/signup` open with. `refused` is the provider a `sign_in_first` refusal names. */
+type AccountPage = { next: string; methods: Methods | null; refusal?: string; refused?: string | null };
 type AccountLoad = { parent: () => Promise<{ user: unknown }>; url: URL; fetch: typeof fetch };
 
 /**
  * The load of `/signin`, `/signup` and `/forgot`. Already signed in: go where the sign-in would have led. A provider
  * refused with `sign_in_first` can be added once signed in the usual way, so that sign-in leads to Sign-in methods.
  */
-export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
+export async function loadAccountPage({ parent, url, fetch }: AccountLoad): Promise<AccountPage> {
 	const refusal = refusalOf(url);
-	const next = safeNext(url.searchParams.get('next'), refusal === 'sign_in_first' ? '/account/sign-in' : undefined);
+	const next = safeNext(url.searchParams.get('next'), refusal === 'sign_in_first' ? SIGN_IN_METHODS_PAGE : undefined);
 	if ((await parent()).user) redirect(303, next);
-	return { next, methods: await readMethods(fetch), refusal };
+	return { next, methods: await readMethods(fetch), refusal, refused: url.searchParams.get('provider') };
 }
 
 /** The load of `/signup`, which is for email accounts: with those off it goes to sign-in. */
-export async function loadSignUpPage(event: AccountLoad): Promise<{ next: string; methods: Methods | null; refusal?: string }> {
+export async function loadSignUpPage(event: AccountLoad): Promise<AccountPage> {
 	const data = await loadAccountPage(event);
 	if (data.methods && !data.methods.email) redirect(303, withNext('/signin', data.next));
 	return data;
