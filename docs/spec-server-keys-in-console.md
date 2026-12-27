@@ -1,6 +1,6 @@
 # Saving the server's own keys in the console (api-v1 v1.118)
 
-Rev 2, 2026-12-27 (rev 2 answers the security review on PR #325: a passkey check that names its purpose, the host winning by group, the pair proven in the form, a wider rule for later settings). **Not approved yet.** Defect Drainer `DEF-20261227-save-the-server-s-own-keys-in-the-consol-55me` (requirement, P3). Tier 3: new routes, a migration (0074) and a change to a console page. bot-control-plane only; no agent-protocol change and no bot-agent PR. No code before Joe approves.
+Rev 2, 2026-12-27 (rev 2 answers the security review on PR #325: a passkey check that names its purpose, the host winning by group, the pair proven in the form, a wider rule for later settings). **Approved by Joe on 2026-12-27** (decision cards in the project thread: "Server settings page", then "Approve as written", after the security review approved rev 2). Defect Drainer `DEF-20261227-save-the-server-s-own-keys-in-the-consol-55me` (requirement, P3). Tier 3: new routes, a migration (0074) and a change to a console page. bot-control-plane only; no agent-protocol change and no bot-agent PR.
 
 Direction from Joe, 2026-12-27 (project chat, by voice, about the sign-up robot check's secret): "can we just save this … where the MCP generated deep link saved into the settings of the Deploybot project?" and "Since we already protected the Deploybot project, so we can save the secrets in settings like other projects did."
 
