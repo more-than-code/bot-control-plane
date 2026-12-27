@@ -66,6 +66,26 @@ var linkMails = map[kit.MailKind]linkMail{
 			ignore:  "如果這不是你本人的操作，請忽略這封郵件，你的密碼不會改變。",
 		},
 	}},
+	kit.MailAddEmail: {path: "/add-email", text: map[string]mailText{
+		store.LanguageEnglish: {
+			subject: "Add this email to your Deploybot account",
+			body:    "Open this link to use this address as a second way to sign in to your Deploybot account, and to choose a password. It works once, for 24 hours, while you are signed in to that account.",
+			button:  "Add this email",
+			ignore:  "If you did not ask for this, ignore this mail. Nothing changes without this link.",
+		},
+		store.LanguageSimplified: {
+			subject: "将此邮箱添加到你的 Deploybot 账号",
+			body:    "打开此链接，将此邮箱作为登录你的 Deploybot 账号的第二种方式，并设置密码。链接只能使用一次，24 小时内有效，打开时需要已登录该账号。",
+			button:  "添加此邮箱",
+			ignore:  "如果这不是你本人的操作，请忽略这封邮件。没有此链接，不会有任何改变。",
+		},
+		store.LanguageTraditional: {
+			subject: "將此電子郵件新增到你的 Deploybot 帳號",
+			body:    "打開此連結，將此電子郵件作為登入你的 Deploybot 帳號的第二種方式，並設定密碼。連結只能使用一次，24 小時內有效，打開時需要已登入該帳號。",
+			button:  "新增此電子郵件",
+			ignore:  "如果這不是你本人的操作，請忽略這封郵件。沒有此連結，不會有任何改變。",
+		},
+	}},
 }
 
 // message is the mail for what a flow of the kit returned. A link's token is
@@ -73,8 +93,17 @@ var linkMails = map[kit.MailKind]linkMail{
 func message(origin, language string, m kit.Mail) (*mail.Message, error) {
 	language = store.EmailLanguage(language)
 	origin = strings.TrimRight(origin, "/")
-	if m.Kind == kit.MailAlreadyRegistered && m.Ways != nil {
-		msg := takenText(language, *m.Ways).message(language, m.To, origin+"/signin")
+	if m.Ways != nil {
+		var t mailText
+		switch m.Kind {
+		case kit.MailAlreadyRegistered:
+			t = takenText(language, *m.Ways)
+		case kit.MailAddressTaken:
+			t = fillWays(addTakenTexts[language], language, *m.Ways)
+		default:
+			return nil, fmt.Errorf("account: no text for the mail kind %q", m.Kind)
+		}
+		msg := t.message(language, m.To, origin+"/signin")
 		return &msg, nil
 	}
 	l, ok := linkMails[m.Kind]
@@ -112,9 +141,36 @@ var takenTexts = map[string]mailText{
 	},
 }
 
-func takenText(language string, w kit.Ways) mailText {
-	t := takenTexts[language]
+// addTakenTexts tell the same owner that someone tried to add the address to
+// another account (docs/spec-second-sign-in-email.md).
+var addTakenTexts = map[string]mailText{
+	store.LanguageEnglish: {
+		subject: "This address already has a Deploybot account",
+		body:    "Someone, probably you, tried to add this address to another Deploybot account as a second way to sign in. It was not added: this address has an account of its own, and two accounts cannot be joined. You sign in to it with {ways}.",
+		button:  "Sign in",
+		ignore:  "If this was not you, there is nothing to do. Nothing on your account has changed.",
+	},
+	store.LanguageSimplified: {
+		subject: "此邮箱已有 Deploybot 账号",
+		body:    "有人（可能是你本人）想把此邮箱添加到另一个 Deploybot 账号，作为第二种登录方式。它没有被添加：此邮箱已有自己的账号，两个账号无法合并。它的登录方式是{ways}。",
+		button:  "登录",
+		ignore:  "如果不是你本人的操作，无需处理。你的账号没有任何变化。",
+	},
+	store.LanguageTraditional: {
+		subject: "這個電子郵件地址已有 Deploybot 帳號",
+		body:    "有人（可能是你本人）想把這個電子郵件地址新增到另一個 Deploybot 帳號，作為第二種登入方式。它沒有被新增：這個地址已有自己的帳號，兩個帳號無法合併。它的登入方式是{ways}。",
+		button:  "登入",
+		ignore:  "如果不是你本人的操作，無需處理。你的帳號沒有任何變動。",
+	},
+}
+
+func fillWays(t mailText, language string, w kit.Ways) mailText {
 	t.body = strings.ReplaceAll(t.body, "{ways}", waysText(language, w))
+	return t
+}
+
+func takenText(language string, w kit.Ways) mailText {
+	t := fillWays(takenTexts[language], language, w)
 	if w.Password {
 		t.tip = ""
 	}
@@ -186,6 +242,12 @@ type notice int
 const (
 	noticeAdded notice = iota
 	noticeRemoved
+	// About a second email (api-v1 v1.112). None names the address, which
+	// may be one a stranger chose.
+	noticeEmailAsked
+	noticeEmailAdded
+	noticeEmailRemoved
+	noticeEmailReset // the password was reset through it
 )
 
 // ProviderName is a provider's name as people read it.
@@ -241,6 +303,86 @@ var noticeTexts = map[notice]map[string]mailText{
 			ignore:  "如果這是你本人的操作，無需處理。如果不是，請用其他方式登入，在該頁面重新新增它；如果設有密碼，請重設密碼，並在所有裝置上登出。",
 		},
 	},
+	noticeEmailAsked: {
+		store.LanguageEnglish: {
+			subject: "A second email was requested for your Deploybot account",
+			body:    "Someone signed in to your Deploybot account asked to add a second email address with a password. Nothing has changed yet. It is added only if the link sent to that address is opened while signed in to your account.",
+			button:  "See your sign-in methods",
+			ignore:  "If this was you, there is nothing to do. If it was not, someone else is signed in to your account: sign out everywhere, which also cancels this request, then check your sign-in methods.",
+		},
+		store.LanguageSimplified: {
+			subject: "有人请求为你的 Deploybot 账号添加第二个邮箱",
+			body:    "有人登录你的 Deploybot 账号，并请求添加带密码的第二个邮箱。目前没有任何改变。只有在已登录你的账号时打开发送到该邮箱的链接，才会添加它。",
+			button:  "查看登录方式",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，说明有其他人登录了你的账号：请在所有设备上退出登录（这也会取消此请求），然后检查你的登录方式。",
+		},
+		store.LanguageTraditional: {
+			subject: "有人請求為你的 Deploybot 帳號新增第二個電子郵件",
+			body:    "有人登入你的 Deploybot 帳號，並請求新增帶密碼的第二個電子郵件。目前沒有任何改變。只有在已登入你的帳號時打開傳送到該地址的連結，才會新增它。",
+			button:  "檢視登入方式",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，表示有其他人登入了你的帳號：請在所有裝置上登出（這也會取消此請求），然後檢查你的登入方式。",
+		},
+	},
+	noticeEmailAdded: {
+		store.LanguageEnglish: {
+			subject: "A second email can now sign in to your Deploybot account",
+			body:    "A second email address and a password were added to your Deploybot account. Your other devices and connected apps were signed out.",
+			button:  "See your sign-in methods",
+			ignore:  `If this was you, there is nothing to do. If it was not, remove the second email on that page, then choose "Forgot your password?" on the sign-in page with your own address to set a new password. Removing the address alone is not enough: the password would still work.`,
+		},
+		store.LanguageSimplified: {
+			subject: "第二个邮箱现在可以登录你的 Deploybot 账号",
+			body:    "你的 Deploybot 账号已添加第二个邮箱和密码。你的其他设备和已连接的应用均已退出登录。",
+			button:  "查看登录方式",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请在该页面移除第二个邮箱，然后在登录页面选择“忘记密码？”，用你自己的邮箱设置新密码。只移除邮箱还不够：该密码仍然有效。",
+		},
+		store.LanguageTraditional: {
+			subject: "第二個電子郵件現在可以登入你的 Deploybot 帳號",
+			body:    "你的 Deploybot 帳號已新增第二個電子郵件和密碼。你的其他裝置和已連接的應用程式均已登出。",
+			button:  "檢視登入方式",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面移除第二個電子郵件，然後在登入頁面選擇「忘記密碼？」，用你自己的電子郵件設定新密碼。只移除電子郵件還不夠：該密碼仍然有效。",
+		},
+	},
+	noticeEmailRemoved: {
+		store.LanguageEnglish: {
+			subject: "Your second email can no longer sign in to your Deploybot account",
+			body:    "The second email address was removed from your Deploybot account. Every other session was signed out. The password stays, and works with your own address.",
+			button:  "See your sign-in methods",
+			ignore:  `If this was you, there is nothing to do. If it was not, choose "Forgot your password?" on the sign-in page to set a new password: that also signs you out everywhere.`,
+		},
+		store.LanguageSimplified: {
+			subject: "第二个邮箱已无法登录你的 Deploybot 账号",
+			body:    "第二个邮箱已从你的 Deploybot 账号中移除，其他会话均已退出登录。密码保留，可与你自己的邮箱一起使用。",
+			button:  "查看登录方式",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请在登录页面选择“忘记密码？”，设置新密码：这也会让你在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "第二個電子郵件已無法登入你的 Deploybot 帳號",
+			body:    "第二個電子郵件已從你的 Deploybot 帳號中移除，其他工作階段均已登出。密碼保留，可與你自己的電子郵件一起使用。",
+			button:  "檢視登入方式",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在登入頁面選擇「忘記密碼？」，設定新密碼：這也會讓你在所有裝置上登出。",
+		},
+	},
+	noticeEmailReset: {
+		store.LanguageEnglish: {
+			subject: "Your Deploybot password was reset with your second email",
+			body:    "The password of your Deploybot account was reset with a link sent to your second email address. You were signed out everywhere.",
+			button:  "Sign in",
+			ignore:  `If this was you, there is nothing to do. If it was not, someone else reads that mailbox: choose "Forgot your password?" with this address to set a new password, then remove the second email on Sign-in methods.`,
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 密码已通过第二个邮箱重置",
+			body:    "你的 Deploybot 账号的密码已通过发送到第二个邮箱的链接重置。你在所有设备上都已退出登录。",
+			button:  "登录",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，说明有其他人能读取那个邮箱：请选择“忘记密码？”，用此邮箱设置新密码，然后在“登录方式”页面移除第二个邮箱。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 密碼已透過第二個電子郵件重設",
+			body:    "你的 Deploybot 帳號的密碼已透過傳送到第二個電子郵件的連結重設。你在所有裝置上都已登出。",
+			button:  "登入",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，表示有其他人能讀取那個信箱：請選擇「忘記密碼？」，用這個電子郵件設定新密碼，然後在「登入方式」頁面移除第二個電子郵件。",
+		},
+	},
 }
 
 // noticeMessage is the mail about a change (api-v1 v1.97, D6). It holds no
@@ -250,5 +392,9 @@ func noticeMessage(origin, language, to string, n notice, provider string) mail.
 	t := noticeTexts[n][language]
 	name := strings.NewReplacer("{provider}", ProviderName(provider))
 	t.subject, t.body = name.Replace(t.subject), name.Replace(t.body)
-	return t.message(language, to, strings.TrimRight(origin, "/")+"/account/sign-in")
+	page := "/account/sign-in"
+	if n == noticeEmailReset {
+		page = "/signin"
+	}
+	return t.message(language, to, strings.TrimRight(origin, "/")+page)
 }

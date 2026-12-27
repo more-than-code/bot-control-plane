@@ -100,7 +100,7 @@ func (s taggedAccounts) ResetPassword(ctx context.Context, userID, email, hash s
 // an earlier one, and user_identities_provider_chk refuses those. The account
 // gives up its last round's identity instead, and the race stays real.
 func (s taggedAccounts) LinkIdentity(ctx context.Context, j account.Join) (account.IdentityLink, error) {
-	if j.Provider != "google" && j.Provider != "github" {
+	if j.Provider != "google" && j.Provider != "github" && j.Provider != account.EmailProvider {
 		j.Provider = "google"
 		if res, err := s.Store.UnlinkIdentity(ctx, j.UserID, j.Provider, ""); err != nil || res == account.IdentityLast {
 			return account.IdentityConflict, errors.Join(err, errors.New("the last round's identity stays"))
@@ -156,6 +156,8 @@ func runAccountContract(t *testing.T, st store.Store) {
 			Limits: accounttest.NewMemStore(nil),
 			// A sign-up asks for no password until its link is opened.
 			WithoutPassword: true,
+			// A second email (api-v1 v1.112, migration 0068).
+			EmailSignIn: true,
 		}
 	})
 }
@@ -218,6 +220,7 @@ func TestParityAccounts(t *testing.T) {
 var accountScenarios = map[string]func(parity){
 	"proof":  proofScenario,
 	"reset":  resetScenario,
+	"change": changePasswordScenario,
 	"unlink": unlinkScenario,
 	"google": googleScenario,
 	"added":  addedIdentityScenario,
@@ -323,6 +326,20 @@ func resetScenario(p parity) {
 			p.t.Fatalf("reset %v %v", ok, err)
 		}
 	})
+}
+
+// changePasswordScenario: a new password that signs the others out ends MCP
+// and CLI access too (api-v1 v1.112).
+func changePasswordScenario(p parity) {
+	change := func(others bool) func(account.Store, uuid.UUID, string, string) {
+		return func(acc account.Store, id uuid.UUID, _, keep string) {
+			p.t.Helper()
+			if _, err := acc.ChangePassword(p.ctx, id.String(), "new", keep, others); err != nil {
+				p.t.Fatal(err)
+			}
+		}
+	}
+	signInsEndScenario(p, 1, change(false), change(true))
 }
 
 // unlinkScenario: removing a sign-in method ends everything but the session
@@ -702,6 +719,97 @@ SELECT to_regclass('app.account_links')::text, to_regclass('app.audit_log_accoun
 	}
 	if applied != (links != nil) || applied != (audit != nil) || applied != (sweep != nil) || applied != (columns == 2) {
 		t.Fatalf("0051 applied %v: %v %v %v %d", applied, links, audit, sweep, columns)
+	}
+}
+
+const emailIdentityMigration = "0068_email_identity.sql"
+
+func TestEmailIdentityMigrationFiles(t *testing.T) {
+	const downName = "0068_email_identity.down.sql"
+	if !numberedSQL(emailIdentityMigration) || numberedSQL(downName) {
+		t.Fatal("0068 numbering")
+	}
+	up, err := migrations.FS.ReadFile(emailIdentityMigration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stmts := splitSQL(string(up)); len(stmts) != 2 {
+		t.Fatalf("0068 splits into %d statements, want 2", len(stmts))
+	}
+	down, err := migrations.FS.ReadFile(downName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(down), "DELETE FROM app.schema_migrations WHERE name = '"+emailIdentityMigration+"'") {
+		t.Fatal("the down script does not name its applied row")
+	}
+}
+
+// TestEmailIdentityMigration runs 0068 up, down and up again over real rows:
+// down takes the second email and leaves the password and Google.
+func TestEmailIdentityMigration(t *testing.T) {
+	url := os.Getenv("DEPLOYBOT_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("DEPLOYBOT_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	d, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer d.Close()
+	if !onTestDatabase(ctx, d) {
+		t.Fatal("refusing a database that is not deploybot_test or deploybot_test_*")
+	}
+	t.Cleanup(func() { _ = Migrate(context.Background(), url) })
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	p := parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: newTag()}
+	u := p.user("own")
+	acc := d.Accounts(store.AccountHooks{})
+	add := func() (account.IdentityLink, error) {
+		return acc.LinkIdentity(ctx, account.Join{UserID: u.ID.String(), Provider: account.EmailProvider, Subject: p.email("second"), Label: p.email("second"), AllowProven: true})
+	}
+	if res, err := add(); err != nil || res != account.IdentityLinked {
+		t.Fatalf("add %v %v", res, err)
+	}
+	if _, err := acc.ChangePassword(ctx, u.ID.String(), "h", "", false); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
+		t.Fatal(err)
+	}
+	down, err := migrations.FS.ReadFile("0068_email_identity.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(down)).ReadAll(); err != nil {
+		t.Fatalf("0068 down: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+emailIdentityMigration+`'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := acc.Identities(ctx, u.ID.String()); err != nil || len(got) != 1 || got[0].Provider != "google" {
+		t.Fatalf("identities %+v %v", got, err)
+	}
+	if got, err := acc.UserByID(ctx, u.ID.String()); err != nil || got.PasswordHash != "h" {
+		t.Fatalf("user %+v %v", got, err)
+	}
+	if _, err := add(); err == nil {
+		t.Fatal("the old check takes the provider")
+	}
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate again: %v", err)
+	}
+	if res, err := add(); err != nil || res != account.IdentityLinked {
+		t.Fatalf("add after up again %v %v", res, err)
 	}
 }
 

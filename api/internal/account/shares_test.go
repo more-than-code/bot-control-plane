@@ -140,7 +140,7 @@ func (f *fixture) addresses() map[string]string {
 // mail go on.
 func TestDayTotalsSayNothingAboutAnAddress(t *testing.T) {
 	shares := account.SharesOf(0)
-	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, Protection: 10, HostProblems: 30, ProtectionAlarms: 20}) {
+	if shares != (account.Shares{SignUps: 40, Resets: 10, Changes: 10, Protection: 10, HostProblems: 30, ProtectionAlarms: 20, ChangeAlarms: 20}) {
 		t.Fatalf("shares %+v", shares)
 	}
 	for _, kind := range []string{"new", "taken", "disabled", "past its own limit"} {
@@ -260,7 +260,9 @@ func (c changer) ways() int {
 }
 
 // No method is added without room for its notice. A removal is never refused,
-// and it is audited, which the bell shows, also without a mail (16).
+// and it is audited, which the bell shows, also without a mail (16). A
+// person's first two removals of a day are mailed past every full limit
+// (docs/spec-second-sign-in-email.md D13).
 func TestNoticesCannotBeSilenced(t *testing.T) {
 	f := newFixture(t, 0)
 	one := f.changer(0)
@@ -271,23 +273,25 @@ func TestNoticesCannotBeSilenced(t *testing.T) {
 	if n := f.sent() - before; n != 3 {
 		t.Fatalf("%d notices, want 3", n)
 	}
-	one.remove()
-	if n := f.sent() - before; n != 3 {
-		t.Fatalf("%d notices past the person's day", n)
+	one.remove() // past the person's day, and the second alarm of it
+	if n := f.sent() - before; n != 4 {
+		t.Fatalf("%d notices, want 4", n)
 	}
 	wantLimited(t, one.add(), false)
 	if n := f.removals(); n != 2 || one.ways() != 0 {
 		t.Fatalf("%d removals audited, %d ways", n, one.ways())
 	}
 
-	// Others use up the server's ten: 3 above, then 6 and 1.
+	// Others use up the server's ten: 4 above, then 1, 3 and 2.
 	last := f.changer(4)
 	f.must(last.add())
 	for i := 1; i <= 2; i++ {
 		c := f.changer(i)
 		f.must(c.add())
 		c.remove()
-		f.must(c.add())
+		if i == 1 {
+			f.must(c.add())
+		}
 	}
 	victim := f.changer(3)
 	before = f.sent()
@@ -297,7 +301,7 @@ func TestNoticesCannotBeSilenced(t *testing.T) {
 	}
 	removed := f.removals()
 	last.remove()
-	if f.sent() != before || f.removals() != removed+1 {
+	if f.sent() != before+1 || f.removals() != removed+1 {
 		t.Fatalf("%d mails, %d removals audited", f.sent()-before, f.removals()-removed)
 	}
 	f.now = f.now.Add(24 * time.Hour)
@@ -370,7 +374,7 @@ func TestAddingWithoutMail(t *testing.T) {
 }
 
 func TestSharesGrowTogether(t *testing.T) {
-	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, Protection: 100, HostProblems: 300, ProtectionAlarms: 200}) {
+	if s := account.SharesOf(1000); s != (account.Shares{SignUps: 400, Resets: 100, Changes: 100, Protection: 100, HostProblems: 300, ProtectionAlarms: 200, ChangeAlarms: 200}) {
 		t.Fatalf("shares %+v", s)
 	}
 }
@@ -379,9 +383,10 @@ func TestSharesGrowTogether(t *testing.T) {
 // here: give it a share in account.Shares first, then list it.
 func TestEveryEmailHasAShare(t *testing.T) {
 	want := []string{
-		"internal/account/account.go: s.mail.Sender.Send(ctx, *m)",                                             // what s.send built
+		"internal/account/account.go: s.mail.Sender.Send(ctx, m.Message)",                                      // what s.send built
 		"internal/account/account.go: s.send(ctx, true, ",                                                      // the kit's flows: SignUps, Resets
 		"internal/account/methods.go: s.send(ctx, false, ",                                                     // Changes
+		"internal/account/second_email.go: s.send(ctx, true, ",                                                 // Changes, one for up to three mails
 		"internal/api/problem_emails.go: s.Mail.Send(ctx, msg)",                                                // HostProblems
 		"internal/api/protection_notices.go: s.Mail.Send(ctx, msg.Message(s.ConsoleOrigin, language, r.email)", // Protection
 	}
