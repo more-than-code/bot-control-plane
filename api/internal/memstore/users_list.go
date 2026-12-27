@@ -35,9 +35,19 @@ func (m *Mem) SetServerOwner(userID uuid.UUID) error {
 	return nil
 }
 
-func (m *Mem) ListUsers(_ context.Context, now time.Time, limit int) ([]store.ListedUser, int, error) {
+func (m *Mem) ListUsers(_ context.Context, now, problemsSince time.Time, limit int) ([]store.ListedUser, int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	out := m.listUsersLocked(now)
+	total := len(out)
+	out = out[:min(limit, total)]
+	for i := range out {
+		out[i].Progress = m.progressLocked(out[i], problemsSince)
+	}
+	return out, total, nil
+}
+
+func (m *Mem) listUsersLocked(now time.Time) []store.ListedUser {
 	used := map[uuid.UUID]time.Time{}
 	for _, s := range m.sessions {
 		if !now.Before(s.ExpiresAt) || grantRevoked(m, s.Session) {
@@ -61,6 +71,5 @@ func (m *Mem) ListUsers(_ context.Context, now time.Time, limit int) ([]store.Li
 		}
 		return out[i].ID.String() > out[j].ID.String()
 	})
-	total := len(out)
-	return out[:min(limit, total)], total, nil
+	return out
 }
