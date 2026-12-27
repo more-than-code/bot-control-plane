@@ -160,12 +160,12 @@ describe('sign-in methods', { concurrency: false }, () => {
 		};
 		const email = { provider: 'email', label: 'ann@second.example' };
 		assert.equal(notice('password_reset').title, 'Your password was reset');
-		assert.equal(notice('sign_in_method_added', email).title, 'Second email ann@second.example can now sign in to your account');
+		assert.equal(notice('sign_in_method_added', email).title, 'Second email added: ann@second.example');
 		assert.match(notice('sign_in_method_removed', email).detail ?? '', /Your password stays/);
 		try {
 			await i18n.setLocale('zh-TW');
 			assert.equal(notice('password_reset').title, '你的密碼已重設');
-			assert.equal(notice('sign_in_method_added', email).title, '第二個電子郵件 ann@second.example 現在可以登入你的帳號');
+			assert.equal(notice('sign_in_method_added', email).title, '已新增第二個電子郵件：ann@second.example');
 		} finally {
 			await i18n.setLocale('en');
 		}
