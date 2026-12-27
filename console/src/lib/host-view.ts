@@ -154,6 +154,20 @@ export type MetricChart = {
 };
 
 /**
+ * The host sends no disk read and write counters: its disk IO chart is empty while its CPU chart is not. The CPU
+ * reading is also a difference between two samples, so a host that has just joined has neither. Two CPU values are
+ * asked for, since one can stand alone after a gap.
+ */
+export function diskIoNotReported(metrics: readonly MetricChart[]): boolean {
+	const values = (m: MetricName) => {
+		const chart = metrics.find((item) => item.m === m);
+		if (!chart || chart.message) return null;
+		return chart.series.reduce((sum, series) => sum + series.points.filter((point) => point.value != null).length, 0);
+	};
+	return values('diskio') === 0 && (values('cpu') ?? 0) >= 2;
+}
+
+/**
  * One process row's service. A deployed one links to its project's Catalog & services tab, else this host's Services
  * tab; a program Deploybot did not deploy is on neither and has no link.
  */

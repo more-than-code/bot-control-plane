@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -13,6 +14,15 @@ const (
 	MaxBuckets = 500
 	MaxSpan    = 31 * 24 * time.Hour
 )
+
+// minRateLookback is three times the longest interval an agent samples at (60 s).
+const minRateLookback = 3 * time.Minute
+
+// RateLookback is how far apart two samples of a counter may be to give a
+// rate, and so how far before the range a rate chart reads samples.
+func RateLookback(step time.Duration) time.Duration {
+	return max(step, minRateLookback)
+}
 
 // Point is one chart sample. V is nil when the bucket has no data.
 type Point struct {
@@ -54,7 +64,8 @@ func ChooseStep(from, to time.Time, requested int) (int, error) {
 	return requested, nil
 }
 
-// Bucket aggregates raw samples into the series for measurement m.
+// Bucket aggregates raw samples into the series for measurement m. For diskio
+// and net, pass the samples from RateLookback before from as well.
 func Bucket(m string, from, to time.Time, stepSec int, samples []store.Sample) ([]Series, error) {
 	step := time.Duration(stepSec) * time.Second
 	n := bucketCount(from, to, step)
@@ -179,61 +190,46 @@ func avgSeries(name, unit string, from time.Time, step time.Duration, n int, sam
 	})}
 }
 
-// rateSeries sums, per bucket, each series' own (latest-earliest)/dt.
-// A negative delta or a single sample (dt <= 0) is dropped for that series.
-// This matches the SQL charts: one delta per series per time_bucket, then a sum.
+// rateSeries is the rate of a cumulative counter. Each sample is compared with
+// the one before it in its own series, and the difference counts in the later
+// sample's bucket, so a bucket that holds one sample still has a rate. The
+// earlier sample may lie in another bucket or before from (see RateLookback).
+// A pair is dropped when the counter went down (a reset) or when the two are
+// further apart than RateLookback (the host was away). Per bucket, a series'
+// rate is its summed differences over their summed time, and the rates of all
+// series are added up. The SQL charts (db.rateSQL) do the same.
 func rateSeries(name, unit string, from time.Time, step time.Duration, n int, samples []store.Sample, tagKey, field string) Series {
-	type span struct {
-		firstT, lastT time.Time
-		firstV, lastV int64
-		has           bool
+	type reading struct {
+		t time.Time
+		v int64
 	}
-	byTag := map[string][]span{}
+	byTag := map[string][]reading{}
 	for _, s := range samples {
-		v, ok := s.Ints[field]
-		if !ok {
-			continue
-		}
-		i := indexOf(s.T, from, step, n)
-		if i < 0 {
-			continue
-		}
-		key := s.Tags[tagKey]
-		buckets := byTag[key]
-		if buckets == nil {
-			buckets = make([]span, n)
-			byTag[key] = buckets
-		}
-		sp := &buckets[i]
-		if !sp.has {
-			sp.firstT, sp.lastT = s.T, s.T
-			sp.firstV, sp.lastV = v, v
-			sp.has = true
-			continue
-		}
-		if s.T.Before(sp.firstT) {
-			sp.firstT = s.T
-			sp.firstV = v
-		}
-		if !s.T.Before(sp.lastT) {
-			sp.lastT = s.T
-			sp.lastV = v
+		if v, ok := s.Ints[field]; ok {
+			byTag[s.Tags[tagKey]] = append(byTag[s.Tags[tagKey]], reading{s.T, v})
 		}
 	}
 	sum := make([]float64, n)
 	has := make([]bool, n)
-	for _, buckets := range byTag {
-		for i, sp := range buckets {
-			if !sp.has {
+	for _, readings := range byTag {
+		slices.SortStableFunc(readings, func(a, b reading) int { return a.t.Compare(b.t) })
+		delta := make([]float64, n)
+		secs := make([]float64, n)
+		for k := 1; k < len(readings); k++ {
+			prev, cur := readings[k-1], readings[k]
+			i := indexOf(cur.t, from, step, n)
+			dt := cur.t.Sub(prev.t)
+			if i < 0 || dt <= 0 || dt > RateLookback(step) || cur.v < prev.v {
 				continue
 			}
-			dt := sp.lastT.Sub(sp.firstT).Seconds()
-			delta := float64(sp.lastV - sp.firstV)
-			if dt <= 0 || delta < 0 {
-				continue
+			delta[i] += float64(cur.v - prev.v)
+			secs[i] += dt.Seconds()
+		}
+		for i := range secs {
+			if secs[i] > 0 {
+				sum[i] += delta[i] / secs[i]
+				has[i] = true
 			}
-			sum[i] += delta / dt
-			has[i] = true
 		}
 	}
 	return Series{Name: name, Unit: unit, Points: points(from, step, n, func(i int) *float64 {
