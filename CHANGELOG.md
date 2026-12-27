@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Ask for help inside the console: the Help button opens an assistant that looks at your own hosts, projects and deploys, says what is wrong and shows you the page to go to. It is an AI, it changes nothing, and it can write a report that you send. You can delete a chat at any time; all are deleted after 30 days.
+- For the person who runs the server: the assistant is off until you set a Claude API key (`api/README.md`, "The support agent"). Migration 0072: migrate, then the API. Rolling back: the API first, then the 0072 down file, which deletes the chats.
+
 ## v0.2.65 — 2026-12-27
 - Something wrong, or an idea? Help and feedback in the account menu sends it to us without your name or email. You can see, add to or delete what you sent. Your agent can send one when you ask. MCP: `send_report`.
 - First steps now follow you into your first project, and each step ticks by itself. Add a host opens its own screen, one step at a time, and every command is ready to paste.

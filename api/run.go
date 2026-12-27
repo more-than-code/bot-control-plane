@@ -208,6 +208,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if srv.Feedback != nil {
 		log.Info("reports ready")
 	}
+	if srv.Assistant, err = supportAgent(cfg, pool, log, now); err != nil {
+		return err
+	}
+	if srv.Assistant != nil {
+		log.Info("support agent ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget)
+	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
 	}
@@ -398,6 +404,19 @@ func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func()
 		pool.FeedbackReports(), pool.FeedbackConnection())
 }
 
+// supportAgent answers the console's Help chat (api-v1 v1.116), or is nil
+// without BOT_ASSISTANT_API_KEY.
+func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Assistant, error) {
+	if !cfg.AssistantConfigured() {
+		return nil, nil
+	}
+	key, err := config.LoadAssistantAPIKey(cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, Log: log, Now: now}, pool)
+}
+
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {
 	authn := srv.Auth
 	tick := time.NewTicker(time.Minute)
@@ -434,6 +453,9 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			if err := pool.DeleteOldBatches(ctx, now().Add(-48*time.Hour)); err != nil {
 				slog.Error("batch purge failed")
 			}
+			// api-v1 v1.116: the support agent's chats are kept for 30 days, also
+			// after it is turned off.
+			srv.SweepAssistant(ctx)
 		}
 	}
 }

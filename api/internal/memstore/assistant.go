@@ -27,6 +27,15 @@ func (m *Mem) EmailConfirmed(_ context.Context, userID uuid.UUID) (bool, error) 
 	return m.secrets[userID].verified, nil
 }
 
+// SetEmailConfirmed sets what EmailConfirmed answers, for tests.
+func (m *Mem) SetEmailConfirmed(userID uuid.UUID, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sec := m.secrets[userID]
+	sec.verified = ok
+	m.secrets[userID] = sec
+}
+
 func (m *Mem) StartAssistantChat(_ context.Context, userID, chatID uuid.UUID, title string, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

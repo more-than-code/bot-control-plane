@@ -529,6 +529,28 @@ For the server's owner only, `404 not_found` for anyone else:
 
 `migrations/0071_reports.sql` adds `app.reports`, `app.report_additions` and `app.feedback_connection`. A deleted report keeps its row without its text, for the limits. `0071_reports.down.sql` (hand-run, after the API is rolled back) drops the three.
 
+## The support agent
+
+api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A chat in the console's Help that looks at the person's own hosts, projects and deploys, explains what is wrong, and writes a report the person may send. Product Kit runs the turn (`server/guardrail`, `server/agent`, `server/llm/anthropic`, `server/turns`, `server/usage`). Code: `internal/api/assistant.go` (limits, routes), `assistant_tools.go` (what it may read), `assistant_prompt.go`, `internal/db/assistant.go`.
+
+| Setting | |
+|---|---|
+| `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE` | A Claude API key (the v1.50 value and file rules). Empty turns the agent off. Needs `BOT_API_CONSOLE_EMBED=on`. Give it a workspace of its own with a monthly limit. |
+| `BOT_ASSISTANT_MODEL` | Default `claude-haiku-5-5`. A model without a known price, or whose one call costs more than a person's day, refuses startup. |
+| `BOT_ASSISTANT_DAY_BUDGET_USD` | The most all chats cost in a UTC day, 1 to 100, default 3. A third is kept for people with a project or a host. |
+
+- `GET /v1/me` has `"assistant": {"available": true}` when the agent is on and the caller's email address is confirmed.
+- `POST /v1/assistant/chats/{id}/turns` (`{"turn_id","text","retry"?,"page"?}`): the answer as the AI SDK's UI message stream (`text/event-stream`). Both ids are UUIDs the page makes. `retry` with the last question's text replaces its answer. `page` is the console path the person is on. The turn goes on when the page closes. A proxy in front must not buffer the answer.
+- `POST /v1/assistant/turns/{id}/stop`: ends the caller's running turn; what was written is kept.
+- `GET /v1/assistant/chats` (the caller's newest 50), `GET …/{id}` (`{"chat","messages"}`, the newest 100), `DELETE …/{id}`. These three also work with the agent off.
+- All of them are refused to delegated (MCP) sessions.
+- Refusals before an answer starts: `400 message_empty`, `413 message_too_long`, `409 chat_busy`, `429 chat_full`, `chat_limit` or `chat_resting`, the last three with `Retry-After` and `payload.resets_at`.
+- Limits: 2,000 characters a message, 30 messages and US$0.10 a person a day, US$0.50 in 30 days, one answer at a time, 6 lookups and 1,000 tokens a model call. The counts of messages are in memory, the costs in `app.ai_usage`.
+- Its tools read what the caller may read, through the same handlers, and pass on only named fields. Texts that programs or other people wrote are redacted and cut to 300 characters. It never reads secrets, files, env sets or logs, and no tool changes anything.
+- Kept: the question and the answer after redaction, for 30 days; not what the agent looked up. Nobody but the person can read a chat, the server's owner included. An hourly sweep deletes old ones, also after the agent is turned off.
+- What it knows about Deploybot is `internal/api/assistant_facts/llms.txt`, a copy of `static/llms.txt` in deploybot-site, and the three newest releases in `CHANGELOG.md`. Copy the file again when the site's changes.
+- To turn it off, remove the key and restart the API.
+
 ## Protected projects
 
 api-v1 v1.103 (spec `../docs/spec-protected-projects.md`; migration 0063). A project's owner or its organization's owner marks it protected. Then every change to it, to a host it may deploy to and to its organization's members needs a passkey: in the console a check of the last 5 minutes (`403 step_up_required`), for an agent an unlock the person approved (`403 project_protected`). Reading, and what Deploybot does on its own (restarts, rollbacks of a failed deploy, scheduled backups), stays as it is. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.

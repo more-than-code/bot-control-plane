@@ -40,6 +40,12 @@ func LoadSealKey(value, path string) (string, error) {
 	return loadSecretLine(value, path, "BOT_SEAL_KEY")
 }
 
+// LoadAssistantAPIKey is the support agent's model key, from
+// BOT_ASSISTANT_API_KEY (value) or BOT_ASSISTANT_API_KEY_FILE (path).
+func LoadAssistantAPIKey(value, path string) (string, error) {
+	return loadSecretLine(value, path, "BOT_ASSISTANT_API_KEY")
+}
+
 func loadSecretLine(value, path, name string) (string, error) {
 	line := value
 	if value == "" {
