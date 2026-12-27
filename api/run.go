@@ -95,8 +95,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if migrateOnly {
 		return d.migrate(ctx, cfg.MigrateDatabaseURL, cfg.OrgMappingFile)
 	}
-	// Taken before the steps below read secret files into cfg.
-	settings := cfg.Settings()
+	// Kept before the steps below read secret files into cfg: the Server
+	// settings page shows what the host set.
+	hostCfg := cfg
 	var mcpSecret string
 	if cfg.MCPResource != "" {
 		mcpSecret, err = config.LoadMCPClientSecret(cfg.MCPClientSecret, cfg.MCPClientSecretFile)
@@ -126,10 +127,6 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if err != nil {
 		return err
 	}
-	var releases *api.AgentReleases
-	if !cfg.AgentReleaseCheckOff {
-		releases = api.NewAgentReleases(agentrelease.New().Check, hookSecret)
-	}
 	sender, err := mailSender(cfg)
 	if err != nil {
 		return err
@@ -149,6 +146,24 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	defer pool.Close()
+	// api-v1 v1.118: the settings saved in the console, where the host sets none.
+	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error {
+		_, err := humanCheck(c)
+		return err
+	}, slog.Default())
+	cfg = cfg.WithSaved(fromConsole)
+	if cfg.AgentReleaseWebhookSecret != "" {
+		hookSecret = cfg.AgentReleaseWebhookSecret
+	}
+	if mailer != nil && mailer.HumanCheck == nil && cfg.EmailConfigured() {
+		if mailer.HumanCheck, err = humanCheck(cfg); err != nil {
+			return err
+		}
+	}
+	var releases *api.AgentReleases
+	if !cfg.AgentReleaseCheckOff {
+		releases = api.NewAgentReleases(agentrelease.New().Check, hookSecret)
+	}
 	now := func() time.Time { return time.Now().UTC() }
 	log := slog.Default()
 	aud := audit.Writer{Store: pool, Log: log, Now: now}
@@ -200,13 +215,20 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
-		Settings:           settings,
+		Settings:           hostCfg.WithSaved(fromConsole).Settings(),
+		Saved:              savedSettings,
 	}
 	if srv.Feedback, err = feedbackSender(cfg, pool, log, now); err != nil {
 		return err
 	}
 	if srv.Feedback != nil {
 		log.Info("reports ready")
+	}
+	if srv.Assistant, err = supportAgent(cfg, pool, log, now); err != nil {
+		return err
+	}
+	if srv.Assistant != nil {
+		log.Info("support agent ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget)
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -369,6 +391,9 @@ func humanCheck(cfg config.Config) (*account.HumanCheck, error) {
 	if !cfg.HumanCheckConfigured() {
 		return nil, nil
 	}
+	if !cfg.EmailConfigured() {
+		return nil, errors.New("the check for a person needs email sign-in")
+	}
 	key, err := config.LoadTurnstileSecretKey(cfg.TurnstileSecretKey, cfg.TurnstileSecretKeyFile)
 	if err != nil {
 		return nil, err
@@ -396,6 +421,19 @@ func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func()
 	}
 	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Log: log, Now: now},
 		pool.FeedbackReports(), pool.FeedbackConnection())
+}
+
+// supportAgent answers the console's Help chat (api-v1 v1.116), or is nil
+// without BOT_ASSISTANT_API_KEY.
+func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Assistant, error) {
+	if !cfg.AssistantConfigured() {
+		return nil, nil
+	}
+	key, err := config.LoadAssistantAPIKey(cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, Log: log, Now: now}, pool)
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {
@@ -434,6 +472,9 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			if err := pool.DeleteOldBatches(ctx, now().Add(-48*time.Hour)); err != nil {
 				slog.Error("batch purge failed")
 			}
+			// api-v1 v1.116: the support agent's chats are kept for 30 days, also
+			// after it is turned off.
+			srv.SweepAssistant(ctx)
 		}
 	}
 }

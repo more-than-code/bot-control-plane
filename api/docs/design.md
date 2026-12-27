@@ -45,6 +45,7 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `BOT_API_GITHUB_REFRESH` | optional; empty or `on` refreshes expiring Connect GitHub tokens (api-v1 v1.43), `off` refreshes none (stored material is kept). Any other value refuses startup with `BOT_API_GITHUB_REFRESH must be empty, on or off`. |
 | `BOT_API_CONSOLE_EMBED` | optional; empty or `off`, or `on`: the API serves the embedded console on the `BOT_API_CONSOLE_ORIGIN` host, with `bot_session` cookie sessions and the CSRF rule on `/v1` there (api-v1 v1.65, "Console served by the API" below). `on` needs a plain http(s) origin. |
 | `BOT_FEEDBACK_URL`, `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | optional; where reports about Deploybot go, and what seals that connection's token (api-v1 v1.115; `../README.md`, "Reports about Deploybot"). The address without a key, or without `BOT_API_CONSOLE_EMBED=on`, refuses startup |
+| `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE`, `BOT_ASSISTANT_MODEL`, `BOT_ASSISTANT_DAY_BUDGET_USD` | optional; the support agent's model key, model (default `claude-haiku-5-5`) and daily budget (default 3, 1 to 100) (api-v1 v1.116; `../README.md`, "The support agent"). The key without `BOT_API_CONSOLE_EMBED=on`, or a model with no known price or too dear for one person's limit, refuses startup |
 | `BOT_API_REGISTRY_ALLOW_PRIVATE` | dev only; `1` lifts the address and port checks on registry tag and digest lookups so a LAN registry can be used. HTTPS, the redirect limit, and the same-host rules still apply. Never set on us1. Startup logs a warning when it is on |
 
 TLS terminates at the reverse proxy in production; dev listens on the tailnet.
@@ -507,6 +508,17 @@ Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/co
 - **A snapshot.** `run` calls `cfg.Settings()` straight after `FromEnv`, because later steps read a secret's file into its value field. A setting equal to its default shows as the default: `Config` does not keep which it was.
 - **Features** say what this process runs (`ProviderOn`, `EmailOn`, `Mail`, `GitHub`, `Secrets`), not what the settings suggest.
 - **The check** is a ceremony of its own kind: single use, 2 minutes, bound to the session. It never reads or sets the session's 5-minute check. The session holds one ceremony at a time, so a passkey prompt begun in another tab ends this one, and the page asks again.
+
+### Keys saved in the console (api-v1 v1.118)
+
+Spec `../../docs/spec-server-keys-in-console.md`; migration 0074. Code: `internal/config/saved.go` (the list), `internal/api/server_keys.go`, `server_settings.go` in both stores.
+
+- **A short list.** `SavedGroups` holds the settings that may be saved, and `TestSavedGroupsAreTheApprovedOnes` pins it. A setting joins only if a wrong or stolen value cannot stop the start, sign someone in, open the stored secrets, choose where the server sends data, or weaken a guard (the spec's rule; the robot check is the one exception).
+- **At the start.** `run` keeps the host's configuration as it was read, then `UseSavedSettings` answers the saved values to use. A group is all the host's or all the console's. It never fails the start.
+- **The passkey names what it is for.** The ceremony keeps `save|robot-check` or the like, so the check that opened the page cannot save, and one group's check cannot change the other.
+- **Order in a save:** the owner, the names, the passkey, the host and the values, and Cloudflare last. A refused save asks Cloudflare nothing (`TestSaveServerKeysRefusals`).
+- **Sealed** with the setting's name as associated data, so a value moved to another row does not open. `pending: restart` compares the sealed bytes with those read at the start.
+- **Cloudflare's "unknown secret"** comes from the kit only as the text of an error; `TestProveRobotCheckWithKit` fails when that text changes.
 
 
 ## Protected projects (api-v1 v1.103)

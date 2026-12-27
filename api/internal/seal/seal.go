@@ -67,6 +67,12 @@ func DatabaseKeyAAD(projectID, databaseID string) string {
 	return "database-key|" + projectID + "|" + databaseID
 }
 
+// ServerSettingAAD binds a ciphertext to one setting of the server saved in the
+// console (api-v1 v1.118).
+func ServerSettingAAD(name string) string {
+	return "server-setting|" + name
+}
+
 // FileAAD binds a ciphertext to one project file.
 func FileAAD(projectID, name string) string {
 	return projectID + "|file|" + name

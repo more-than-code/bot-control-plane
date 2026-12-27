@@ -18,6 +18,7 @@ import (
 // someone writes it here.
 var shownFields = []string{
 	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "ProblemsOff", "ServerHost", "FeedbackURL",
+	"AssistantModel", "AssistantDayBudget",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap", "TurnstileSiteKey",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",
