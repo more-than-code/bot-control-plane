@@ -16,6 +16,7 @@ import ServerCog from '@lucide/svelte/icons/server-cog';
 import ServerOff from '@lucide/svelte/icons/server-off';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import type { BellRow } from '@more-than-code/product-kit-web/notifications-bell';
+import { EMAIL_METHOD } from './account';
 import type { Notification } from './api-types';
 import { formatWhen } from './format';
 import { t } from './i18n';
@@ -34,11 +35,11 @@ const PROBLEM_ICONS = {
 	backup_storage: DatabaseBackup
 };
 
-/** A row's icon: a problem by what broke, a passkey or sign-in method notice, a host update, else a release. */
+/** A row's icon: a problem by what broke, a passkey, password or sign-in method notice, a host update, else a release. */
 export function bellIcon(item: Notification) {
 	const problem = problemKindOf(item);
 	if (problem) return PROBLEM_ICONS[problem];
-	if (item.kind.startsWith('passkey_') || item.kind.startsWith('member_passkey_')) return KeyRound;
+	if (item.kind.startsWith('passkey_') || item.kind.startsWith('member_passkey_') || item.kind === 'password_reset') return KeyRound;
 	if (item.kind.startsWith('project_')) return ShieldCheck;
 	if (item.kind.startsWith('sign_in_method_')) return LogIn;
 	return item.kind === 'host_update' ? ServerCog : Sparkles;
@@ -62,10 +63,17 @@ function protectionText(item: Notification, timeZone?: string): Pick<BellRow, 't
 	return null;
 }
 
-/** What a row says. Sign-in method and protected project notices are worded here, in the reader's language; the rest is the API's text. */
+/** What a row says. Password reset, sign-in method and protected project notices are worded here, in the reader's language; the rest is the API's text. */
 function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' | 'detail'> {
 	const own = protectionText(item, timeZone);
 	if (own) return own;
+	if (item.kind === 'password_reset') return { title: t('bell_password_reset'), detail: t('bell_password_reset_help') };
+	// A second address with a password (api-v1 v1.112). Removing it leaves the password.
+	if (item.provider === EMAIL_METHOD && item.label) {
+		return item.kind === 'sign_in_method_added'
+			? { title: t('bell_email_added', { email: item.label }), detail: t('bell_email_added_help') }
+			: { title: t('bell_email_removed', { email: item.label }), detail: t('bell_email_removed_help') };
+	}
 	if ((item.kind === 'sign_in_method_added' || item.kind === 'sign_in_method_removed') && item.provider && item.label) {
 		const values = { method: PROVIDER_NAMES[item.provider] ?? item.provider, name: item.label };
 		return item.kind === 'sign_in_method_added'

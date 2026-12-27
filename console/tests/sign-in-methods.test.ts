@@ -5,10 +5,13 @@ import { after, describe, test } from 'node:test';
 import { isRedirect } from '@sveltejs/kit';
 import { AccountRefusal } from '@more-than-code/product-kit-web/sign-in';
 import { render } from 'svelte/server';
-import { addSignInMethod, removeSignInMethod, sessionEnded } from '../src/lib/account.ts';
+import { addEmailMethod, addSignInMethod, confirmEmailMethod, inspectEmailMethod, loadSignInMethods, removeSignInMethod, sessionEnded } from '../src/lib/account.ts';
 import { bellIcon, bellRows } from '../src/lib/bell-rows.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
+import AddEmailPage from '../src/routes/add-email/+page.svelte';
+import HelpPage from '../src/routes/help/sign-in/+page.svelte';
+import { load as loadHelp } from '../src/routes/help/sign-in/+page.ts';
 import SignInMethodsPage from '../src/routes/account/sign-in/+page.svelte';
 import { load } from '../src/routes/account/sign-in/+page.ts';
 import { load as loadSignIn } from '../src/routes/signin/+page.ts';
@@ -101,6 +104,71 @@ describe('sign-in methods', { concurrency: false }, () => {
 		assert.match(off, /started from another account/);
 
 		assert.match(html({ methods: null, message: 'The API is unavailable.' }), /The API is unavailable\./);
+	});
+
+	test('a second email: the ask carries the address and the passkey answer, the link its token, and Remove takes it off', async () => {
+		const calls = installFetch(() => envelope({ email: 'ann@second.example' }));
+		await addEmailMethod('ann@second.example');
+		await addEmailMethod('ann@second.example', { id: 'AQID' });
+		assert.deepEqual(await inspectEmailMethod('tok'), { email: 'ann@second.example' });
+		await confirmEmailMethod({ token: 'tok', password: 'correct horse' });
+		await removeSignInMethod('email', '', { id: 'AQID' });
+		assert.deepEqual(
+			calls.map((call) => [call.method, call.url.pathname, JSON.parse(call.body ?? ''), call.headers.get('x-deploybot-console')]),
+			[
+				['POST', '/v1/me/sign-in-methods/email', { email: 'ann@second.example' }, '1'],
+				['POST', '/v1/me/sign-in-methods/email', { email: 'ann@second.example', credential: { id: 'AQID' } }, '1'],
+				['POST', '/v1/me/sign-in-methods/email/inspect', { token: 'tok' }, '1'],
+				['POST', '/v1/me/sign-in-methods/email/confirm', { token: 'tok', password: 'correct horse' }, '1'],
+				['DELETE', '/v1/me/sign-in-methods/email', { credential: { id: 'AQID' } }, '1']
+			]
+		);
+		installFetch(() => envelope({ ...METHODS, added_email: 'ann@second.example' }));
+		assert.equal((await loadSignInMethods(fetch)).added_email, 'ann@second.example');
+	});
+
+	test('the page offers a second email only without a password and with email on, and shows the one there is', () => {
+		const offered = { github: true, google: true, email: true };
+		const none = { ...METHODS, password: false };
+		assert.match(html({ methods: none, offered }), /aria-label="Add email and password"/);
+		assert.match(html({ methods: none, offered }), /href="\/help\/sign-in"/);
+		assert.doesNotMatch(html({ methods: METHODS, offered }), /Add email and password/);
+		assert.doesNotMatch(html({ methods: none, offered: { ...offered, email: false } }), /Add email and password|\/help\/sign-in/);
+		const added = html({ methods: { ...METHODS, added_email: 'ann@second.example' }, offered });
+		assert.match(added, /Second email/);
+		assert.match(added, /aria-label="Remove ann@second\.example"/);
+	});
+
+	test('the link\'s page and the help render, and the help goes away with email sign-in', async () => {
+		assert.match(render(AddEmailPage as never, { props: {} as never }).head, /Add a second email/);
+		const load = () => Promise.resolve().then(() => runPageLoad(loadHelp as never, { url: 'http://console.example/help/sign-in', user: null }));
+		installFetch(() => envelope({ github: false, google: true, email: true }));
+		const help = render(HelpPage as never, { props: { data: await load() } as never }).body;
+		assert.match(help, /More than one way to sign in/);
+		assert.match(help, /Google, email and password/);
+		assert.doesNotMatch(help, /GitHub/);
+		installFetch(() => envelope({ google: true, email: false }));
+		await assert.rejects(load(), (err) => isRedirect(err) && err.location === '/account/sign-in');
+	});
+
+	test('the bell shows a password reset, and words a second email as one', async () => {
+		const notice = (kind: string, more: object = {}) => {
+			const item = parseNotification({ key: 'account:2', kind, title: 'API title', detail: 'API detail', href: '/account/sign-in', at: '2026-12-27T00:00:00Z', read: false, ...more });
+			assert.ok(item, kind);
+			assert.ok(bellIcon(item));
+			return bellRows([item])[0];
+		};
+		const email = { provider: 'email', label: 'ann@second.example' };
+		assert.equal(notice('password_reset').title, 'Your password was reset');
+		assert.equal(notice('sign_in_method_added', email).title, 'Second email ann@second.example can now sign in to your account');
+		assert.match(notice('sign_in_method_removed', email).detail ?? '', /Your password stays/);
+		try {
+			await i18n.setLocale('zh-TW');
+			assert.equal(notice('password_reset').title, '你的密碼已重設');
+			assert.equal(notice('sign_in_method_added', email).title, '第二個電子郵件 ann@second.example 現在可以登入你的帳號');
+		} finally {
+			await i18n.setLocale('en');
+		}
 	});
 
 	test('the bell words its notices in the reader\'s language', async () => {
