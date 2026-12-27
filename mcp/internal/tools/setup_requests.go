@@ -44,12 +44,13 @@ const proposeSetupSchema = `{
         "domain_pattern": {"type": "string", "maxLength": 253, "description": "This project's name on domain_id, as in domain_pattern."}
       }
     }},
-    "host_id": {"type": "string", "format": "uuid", "description": "A host of the org (list_hosts with org_id). Needed by access, images, allow_project and edge, unless host_ids is given."},
-    "host_ids": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "format": "uuid"}, "description": "Several hosts of the org in one link, instead of host_id. access, images, allow_project and edge are for all of them. At most 32 project and host pairs."},
+    "host_id": {"type": "string", "format": "uuid", "description": "A host of the org (list_hosts with org_id). Needed by access, images, allow_project, edge and edge_on, unless host_ids is given."},
+    "host_ids": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "format": "uuid"}, "description": "Several hosts of the org in one link, instead of host_id. access, images, allow_project, edge and edge_on are for all of them. At most 32 project and host pairs."},
     "access": {"type": "string", "enum": ["deploy", "metrics"], "description": "Give the project, or each of projects, this access to the host. Never lowers access it already has."},
     "images": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 255}, "description": "Image patterns to add to the host's policy allowlist, such as ghcr.io/acme/api. Prefer a whole repository; * stands for one whole path part."},
     "allow_project": {"type": "boolean", "description": "Add the project's slug, or the slug of each of projects, to the host's policy allowlist."},
-    "edge": {"type": "boolean", "description": "Allow the edge in the host's policy (edge = true). Does not turn the edge on."},
+    "edge": {"type": "boolean", "description": "Allow the edge in the host's policy (edge = true). Allows only; pass edge_on to turn it on too."},
+    "edge_on": {"type": "boolean", "description": "Turn the host's edge on, so the project's routes go live. Also allows the edge in the host's policy when it is not allowed yet. Needs host_id or host_ids."},
     "domain_id": {"type": "string", "format": "uuid", "description": "A verified domain of the org to assign a name on. Needs domain_pattern, here or on entries of projects."},
     "domain_pattern": {"type": "string", "maxLength": 253, "description": "The name relative to the domain: @ (the domain itself), * (one label below it), a name such as ops, or *.dev. Not with projects: each has its own."},
     "reason": {"type": "string", "maxLength": 200, "description": "What you will run and when it goes away, such as: Runs one nginx container to test the install; the machine is deleted today. Shown to the person as your words, not checked, as plain text. At most 200 characters, no line breaks."}
@@ -70,7 +71,7 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 		Name:  "propose_setup",
 		Title: "Propose a project setup",
 		Description: setupRule + " Propose, in one link, the steps that put a project on a host: create the project in the org (project_name), " +
-			"give it access to the host (access), add it and its image patterns to the host's policy allowlist (allow_project, images, edge), " +
+			"give it access to the host (access), add it and its image patterns to the host's policy allowlist (allow_project, images, edge), turn the host's edge on so its routes go live (edge_on), " +
 			"and assign it a name on a verified domain of the org (domain_id, domain_pattern). Every step only adds; none removes anything. " +
 			"For several projects on one host give projects (up to 16) instead of project_id or project_name: one link, one Approve, and one change to the host's policy for all of them. " +
 			"For the same access or policy on several hosts, pass host_ids (up to 16) and post the one link. " +
@@ -92,6 +93,7 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 			"hosts for a request with several (host_id and name; each host step then has host, and one host that fails does not hold back the others), " +
 			"and each step's state: proposed, already, done, skipped (the person unticked it), failed (with error_code and message; the person can tap Approve again), " +
 			"or needs_root (the host's root must add the lines in detail.snippet to runner.toml; nothing was done). " +
+			"A host_edge step that is done has detail.edge: status applied means the addresses are served; pending means the host has not started the edge yet, with the reason in detail. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getSetupRequestSchema),
@@ -159,6 +161,7 @@ type proposeSetupArgs struct {
 	Images        []string           `json:"images"`
 	AllowProject  bool               `json:"allow_project"`
 	Edge          bool               `json:"edge"`
+	EdgeOn        bool               `json:"edge_on"`
 	DomainID      *string            `json:"domain_id"`
 	DomainPattern *string            `json:"domain_pattern"`
 	Reason        *string            `json:"reason"`
@@ -175,8 +178,8 @@ func (a proposeSetupArgs) validate() error {
 		return err
 	}
 	policy := len(a.Images) > 0 || a.AllowProject || a.Edge
-	if (a.Access != nil || policy) && a.HostID == nil && a.HostIDs == nil {
-		return errors.New("access, images, allow_project and edge need host_id or host_ids")
+	if (a.Access != nil || policy || a.EdgeOn) && a.HostID == nil && a.HostIDs == nil {
+		return errors.New("access, images, allow_project, edge and edge_on need host_id or host_ids")
 	}
 	if a.Access != nil && *a.Access != "deploy" && *a.Access != "metrics" {
 		return errors.New("access must be deploy or metrics")
@@ -279,6 +282,9 @@ func (a proposeSetupArgs) body() map[string]any {
 		}
 		body["policy"] = map[string]any{"project": a.AllowProject, "images": images, "edge": a.Edge}
 	}
+	if a.EdgeOn {
+		body["edge_on"] = true
+	}
 	if a.DomainID != nil {
 		domain := map[string]any{"domain_id": *a.DomainID}
 		if a.DomainPattern != nil {
@@ -346,8 +352,9 @@ func proposeSetup(ctx context.Context, api *apiclient.Client, raw json.RawMessag
 
 // setupStepNames is the closed set of steps and states the API sends.
 var (
-	setupStepNames  = map[string]bool{"create_project": true, "host_access": true, "domain": true, "host_policy": true}
+	setupStepNames  = map[string]bool{"create_project": true, "host_access": true, "domain": true, "host_policy": true, "host_edge": true}
 	setupStepStates = map[string]bool{"proposed": true, "already": true, "done": true, "skipped": true, "failed": true, "needs_root": true}
+	setupEdgeStatus = map[string]bool{"off": true, "pending": true, "applied": true, "error": true}
 	setupStates     = map[string]bool{"pending": true, "approved": true, "declined": true, "expired": true}
 )
 
@@ -422,10 +429,55 @@ func projectSetupSteps(raw json.RawMessage) ([]map[string]any, bool) {
 				detail[key] = x
 			}
 		}
+		if edge, ok := st.Detail["edge"].(map[string]any); ok && st.Step == "host_edge" {
+			view, ok := projectSetupEdge(edge)
+			if !ok {
+				return nil, false
+			}
+			detail["edge"] = view
+		}
 		row["detail"] = detail
 		out = append(out, row)
 	}
 	return out, true
+}
+
+// projectSetupEdge allowlists the state of the host's edge that a host_edge
+// step carries (api-v1 v1.111).
+func projectSetupEdge(edge map[string]any) (map[string]any, bool) {
+	enabled, isBool := edge["enabled"].(bool)
+	status, _ := edge["status"].(string)
+	if !isBool || !setupEdgeStatus[status] {
+		return nil, false
+	}
+	out := map[string]any{"enabled": enabled, "status": status, "detail": nil}
+	if text, ok := edge["detail"].(string); ok {
+		out["detail"] = publicString(text)
+	}
+	return out, true
+}
+
+// edgeSentence says what the host's edge does after a done host_edge step,
+// empty when the step has no state.
+func edgeSentence(st map[string]any) string {
+	detail, _ := st["detail"].(map[string]any)
+	edge, ok := detail["edge"].(map[string]any)
+	if !ok || st["state"] != "done" {
+		return ""
+	}
+	reason := ""
+	if text, ok := edge["detail"].(string); ok && text != "" {
+		reason = ": " + text
+	}
+	switch edge["status"] {
+	case "applied":
+		return fmt.Sprintf(" %s: the edge is on and serves the host's addresses.", st["id"])
+	case "pending":
+		return fmt.Sprintf(" %s: the edge is on, but the host has not started it yet%s.", st["id"], reason)
+	case "error":
+		return fmt.Sprintf(" %s: the host could not start the edge%s.", st["id"], reason)
+	}
+	return fmt.Sprintf(" %s: the edge is off now%s.", st["id"], reason)
 }
 
 // stepList is "create_project proposed, host_access already", by step id.
@@ -520,6 +572,8 @@ func (v setupRequestView) summary() string {
 	fmt.Fprintf(&b, "Setup request: %s. Steps: %s.", v.state, stepList(v.steps))
 	for _, st := range v.steps {
 		switch st["state"] {
+		case "done":
+			b.WriteString(edgeSentence(st))
 		case "failed":
 			fmt.Fprintf(&b, " %s failed: %v", st["id"], st["message"])
 			if v.state == "pending" {

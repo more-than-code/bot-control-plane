@@ -124,6 +124,20 @@ One default-model thread, one pull request (API, MCP, page), after the approval 
 - **A second tap** on the same page once the host has loaded its policy: simple, but the person has to come back to the page.
 - **Fold it into the policy step** ("allow and start"): the page could no longer show, or let the person untick, the start by itself.
 
+## As built
+
+Choices made while building (2026-12-27); none changes D1 to D5:
+
+- **A policy allowed in the same Approve.** The switch goes on ahead of the host's report only when the policy step that adds the line has just run in the same Approve call. A stored `done` on a later try does not count: then the host's own report does, so a policy change the host rolled back is refused with its reason.
+- **The waiting sentence** ("waiting for the host to load its new policy") is worked out at each read from the running policy change. When that change does not hold, the edge stays `pending` with the host page's sentence for an edge that is not allowed.
+- **`detail.edge` is null** when the host is gone or its edge cannot be read. The Approve that has already run still answers.
+- **A switch that is on already.** Its step is `already`. The policy step that adds the line then says that the edge starts, with the same level, touches and address list as the edge's own row.
+- **Several hosts** (`docs/spec-setup-several-hosts.md`): one edge step per host, last, each with its own address list. An offline host keeps its policy step and its edge step on the link for another try.
+- **Lines only the host's root can add.** The edge step is sent with them and stays on the link. The title and the button do not count it, because this Approve cannot start it.
+- **The order of the reasons** a row cannot run: the host was removed, a port is taken, the policy.
+- **The address list** is read again after Approve. More than 3 fold into one line with the count, and how many belong to other projects. A list of more than 1000 reads "Could not be read" rather than showing a part.
+- **MCP:** a `done` edge step says in `get_setup_request` whether the host serves, waits or failed, with the reason.
+
 ## Decisions for Joe
 
 - **D1. One more step in the setup link, not a link of its own.** Recommended: yes.
