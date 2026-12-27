@@ -1,14 +1,34 @@
 /**
- * Reports about Deploybot itself (api-v1 v1.115, docs/spec-support-agent.md), for the kit's `ReportCard`,
+ * Reports about Deploybot itself (api-v1 v1.115, docs/spec-support-agent.md; pictures v1.119, docs/spec-report-pictures.md), for the kit's `ReportCard`,
  * `ReportAdditionCard` and `ReportList`. The API redacts, limits and sends them.
  */
 import type { ReportAdditionStatus, ReportDraft, ReportStatus } from '@more-than-code/product-kit-web/report-card';
 import type { SentReport, SentReportPage } from '@more-than-code/product-kit-web/report-panel';
-import { ApiError, apiCall } from './api';
+import { ApiError, apiCall, type CallInit } from './api';
 import { latestVersion } from './changelog-entries';
 import { displayText, isRecord } from './shape';
 
 const REPORTS_PATH = '/v1/reports';
+
+/** The API's limit of one picture, and the types it takes. */
+const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+/** A phone may take long to send pictures, and the API passes them on before it answers. */
+const PICTURES_TIMEOUT_MS = 240_000;
+
+/** False for a file the API would refuse. */
+export function takesPicture(file: Blob): boolean {
+	return PICTURE_TYPES.includes(file.type) && file.size > 0 && file.size <= PICTURE_MAX_BYTES;
+}
+
+/** The call's body: JSON, or with pictures a form whose first part, `name`, is that JSON. */
+function reportCall(name: string, body: object, pictures: Blob[]): CallInit {
+	if (!pictures.length) return { method: 'POST', body };
+	const form = new FormData();
+	form.append(name, JSON.stringify(body));
+	for (const picture of pictures) form.append('picture', picture, 'picture'); // never the file's own name
+	return { method: 'POST', form, timeoutMs: PICTURES_TIMEOUT_MS };
+}
 
 /** Text of several lines: each line as `displayText` shows it, with the line breaks kept. */
 function displayLines(value: string, max: number): string {
@@ -39,23 +59,21 @@ export function reportPages(fetchFn: typeof fetch): (last?: SentReport) => Promi
 }
 
 /** Sends one. `id` stays the same for every try of one report, so a retry files nothing twice; `from` is the page the person was on. */
-export async function sendReport(id: string, report: ReportDraft, from: string): Promise<Extract<ReportStatus, 'sent' | 'failed' | 'limited'>> {
+export async function sendReport(id: string, report: ReportDraft, from: string, pictures: Blob[] = []): Promise<Extract<ReportStatus, 'sent' | 'failed' | 'limited'>> {
 	const version = latestVersion();
 	try {
-		await apiCall(fetch, REPORTS_PATH, {
-			method: 'POST',
-			body: { report_id: id, ...report, client: 'web', route: from.slice(0, 500), ...(version ? { app_version: `v${version}` } : {}) }
-		});
+		const body = { report_id: id, ...report, client: 'web', route: from.slice(0, 500), ...(version ? { app_version: `v${version}` } : {}) };
+		await apiCall(fetch, REPORTS_PATH, reportCall('report', body, pictures));
 		return 'sent';
 	} catch (err) {
 		return err instanceof ApiError && err.code === 'rate_limited' ? 'limited' : 'failed';
 	}
 }
 
-/** Adds a note to a report. One that takes no more offers to send the note as a new report. */
-export async function addToReport(reportId: string, additionId: string, note: string): Promise<Exclude<ReportAdditionStatus, 'draft' | 'sending'>> {
+/** Adds a note, pictures or both to a report. One that takes no more offers to send the note as a new report. */
+export async function addToReport(reportId: string, additionId: string, note: string, pictures: Blob[] = []): Promise<Exclude<ReportAdditionStatus, 'draft' | 'sending'>> {
 	try {
-		await apiCall(fetch, `${REPORTS_PATH}/${encodeURIComponent(reportId)}/additions`, { method: 'POST', body: { addition_id: additionId, note } });
+		await apiCall(fetch, `${REPORTS_PATH}/${encodeURIComponent(reportId)}/additions`, reportCall('addition', { addition_id: additionId, note }, pictures));
 		return 'sent';
 	} catch (err) {
 		const code = err instanceof ApiError ? err.code : '';

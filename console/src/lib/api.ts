@@ -26,6 +26,8 @@ export type CallInit = {
 	body?: unknown;
 	/** A body already serialized as JSON (shared page code passes `JSON.stringify(...)`). */
 	json?: string;
+	/** Sent as multipart/form-data, in place of JSON. */
+	form?: FormData;
 	timeoutMs?: number;
 	signal?: AbortSignal;
 };
@@ -73,8 +75,10 @@ async function sendCall(fetchFn: Fetch, path: string, init: CallInit): Promise<u
 	if (!target) throw new ApiError(400, 'bad_request', 'The API request was rejected.');
 	const method = init.method ?? 'GET';
 	const headers: Record<string, string> = { accept: 'application/json' };
-	let body: string | undefined;
-	if (init.json !== undefined) {
+	let body: string | FormData | undefined;
+	if (init.form) {
+		body = init.form; // the browser writes the content type, with the boundary
+	} else if (init.json !== undefined) {
 		headers['content-type'] = 'application/json';
 		body = init.json;
 	} else if (init.body !== undefined) {

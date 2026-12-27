@@ -67,13 +67,14 @@ type FeedbackOptions struct {
 // Feedback sends the reports. A nil one is a server without BOT_FEEDBACK_URL.
 type Feedback struct {
 	connection *connect.Service
-	send       func(context.Context, feedback.From, feedback.Report) (feedback.Saved, error)
-	add        func(context.Context, string, feedback.Addition) (time.Time, error)
+	send       func(context.Context, feedback.From, feedback.Report, [][]byte) (feedback.Saved, error)
+	add        func(context.Context, string, feedback.Addition, [][]byte) (time.Time, error)
 	remove     func(ctx context.Context, userID, reportID string) error
 	// draftSecret makes the ids of the reports agents send.
 	draftSecret []byte
-	slots       chan struct{}
-	sending     sync.Map // by user id
+	slots       chan struct{} // reports of text
+	forms       chan struct{} // reports with pictures
+	sending     sync.Map      // by user id
 }
 
 type reportLanguage struct{}
@@ -96,7 +97,7 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 	if o.intake == "" {
 		o.intake = o.URL
 	}
-	sender, err := feedback.New(feedback.Config[Tx]{
+	config := feedback.Config[Tx]{
 		Store: reports, Product: "deploybot", URL: o.intake, Area: "user-report", ProductLimit: reportsPerServer,
 		Token: func(ctx context.Context) (string, string, error) {
 			t, err := conn.Token(ctx)
@@ -124,17 +125,31 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 			return jsjson.NewObject("language", language), nil
 		},
 		Log: o.Log, Now: o.Now,
-	})
+	}
+	sender, err := feedback.New(config)
 	if err != nil {
 		return nil, err
+	}
+	config.Timeout = reportFormPush
+	large, err := feedback.New(config)
+	if err != nil {
+		return nil, err
+	}
+	sized := func(pictures [][]byte) *feedback.Sender[Tx] {
+		if len(pictures) > 0 {
+			return large
+		}
+		return sender
 	}
 	mac := hmac.New(sha256.New, []byte(o.SealKey))
 	mac.Write([]byte("deploybot report draft id"))
 	return &Feedback{
 		connection: conn,
-		send:       sender.Send,
-		add: func(ctx context.Context, userID string, a feedback.Addition) (time.Time, error) {
-			return sender.Add(ctx, userID, a, nil)
+		send: func(ctx context.Context, from feedback.From, r feedback.Report, pictures [][]byte) (feedback.Saved, error) {
+			return sized(pictures).SendWithPictures(ctx, from, r, pictures)
+		},
+		add: func(ctx context.Context, userID string, a feedback.Addition, pictures [][]byte) (time.Time, error) {
+			return sized(pictures).Add(ctx, userID, a, pictures)
 		},
 		remove: func(ctx context.Context, userID, reportID string) error {
 			_, err := sender.Delete(ctx, userID, reportID)
@@ -146,6 +161,7 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 		},
 		draftSecret: mac.Sum(nil),
 		slots:       make(chan struct{}, reportSends),
+		forms:       make(chan struct{}, reportForms),
 	}, nil
 }
 
@@ -184,15 +200,15 @@ func (s *Server) startReport(w http.ResponseWriter, r *http.Request, p principal
 		s.failReport(w, feedback.ErrUnavailable)
 		return nil, false
 	}
-	if _, busy := f.sending.LoadOrStore(p.User.ID, true); busy {
-		writeCode(w, "conflict", msgReportsBusy)
+	leave, ok := s.enterReport(w, p.User.ID)
+	if !ok {
 		return nil, false
 	}
 	select {
 	case f.slots <- struct{}{}:
-		return func() { <-f.slots; f.sending.Delete(p.User.ID) }, true
+		return func() { <-f.slots; leave() }, true
 	case <-r.Context().Done():
-		f.sending.Delete(p.User.ID)
+		leave()
 		return nil, false
 	}
 }
@@ -222,7 +238,7 @@ func viewReport(r store.SentReport) reportView {
 	return reportView{ID: r.ID, Kind: r.Kind, Title: r.Title, Details: r.Details, CreatedAt: r.CreatedAt}
 }
 
-// handleReportSend is POST /v1/reports. The answer holds the text as it was
+// handleReportSend is POST /v1/reports, with pictures since v1.119. The answer holds the text as it was
 // sent, after redaction.
 func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
@@ -233,12 +249,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, nil, nil, nil, "", err)
 		return
 	}
-	// The body first: a slow one must not hold a place.
-	body, ok := reportBody(w, r)
-	if !ok {
-		return
-	}
-	done, ok := s.startReport(w, r, p)
+	body, pictures, done, ok := s.reportInput(w, r, p, "report")
 	if !ok {
 		return
 	}
@@ -262,7 +273,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithValue(r.Context(), reportLanguage{}, language)
 	saved, err := s.Feedback.send(ctx, feedback.From{
 		UserID: userID, Reporter: role, Source: reportSource(report.Client), DailyLimit: reportsPerPerson,
-	}, report)
+	}, report, pictures)
 	if err == nil && saved.Deleted {
 		err = feedback.ErrGone
 	}
@@ -380,12 +391,7 @@ func (s *Server) handleReportAdd(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// The body first: a slow one must not hold a place.
-	body, ok := reportBody(w, r)
-	if !ok {
-		return
-	}
-	done, ok := s.startReport(w, r, p)
+	body, pictures, done, ok := s.reportInput(w, r, p, "addition")
 	if !ok {
 		return
 	}
@@ -396,7 +402,7 @@ func (s *Server) handleReportAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	addition.ReportID = id
-	at, err := s.Feedback.add(r.Context(), p.User.ID.String(), addition)
+	at, err := s.Feedback.add(r.Context(), p.User.ID.String(), addition, pictures)
 	if err != nil {
 		s.failReport(w, err)
 		return
