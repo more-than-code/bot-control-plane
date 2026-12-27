@@ -40,7 +40,8 @@ type notification struct {
 	// served the release.
 	DateOnly *bool `json:"date_only,omitempty"`
 	// Provider and Label are on sign-in method items only (api-v1 v1.97), so
-	// the console can word them in the reader's language.
+	// the console can word them in the reader's language. On items about a
+	// saved server setting (v1.118) Label is its group.
 	Provider string `json:"provider,omitempty"`
 	Label    string `json:"label,omitempty"`
 	// Project, Person and Until are on items about a protected project only
@@ -195,6 +196,10 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	if err != nil {
 		return nil, err
 	}
+	settings, err := s.serverSettingsNotices(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	open = append(pinned, open...)
 	releases := s.releaseNotices(s.now())
 	s.dateReleasesByFirstServed(ctx, releases)
@@ -203,6 +208,7 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	rest = append(rest, passkeys...)
 	rest = append(rest, accounts...)
 	rest = append(rest, protection...)
+	rest = append(rest, settings...)
 	// Stable on equal at: releases dated the same day keep the CHANGELOG
 	// order (newest first; key order would put 0.2.37 above 0.2.38), then
 	// hosts in their list order.

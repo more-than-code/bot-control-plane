@@ -147,6 +147,7 @@ TRUNCATE TABLE
     app.passkey_removals,
     app.report_additions,
     app.reports,
+    app.server_settings,
     app.hosts,
     app.project_members,
     app.sessions,
