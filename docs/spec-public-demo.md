@@ -1,6 +1,6 @@
 # A public demo anyone can try
 
-**Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), of which only the first two are approved.** What Rev 2 describes has no api-v1 change and no migration.
+**Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), all approved by Joe the same day.** What Rev 2 describes has no api-v1 change and no migration.
 
 Rev 2, 2026-12-25. Rev 1 was **approved by Joe on 2026-12-25** (decision card in the project thread, "Approve as written"). Rev 2 takes in the review of PR 247 (`/mnt/project-files/public-demo/review-pr247.md` in the project files): D5 and the outbound rule changed what Joe approved, and **Joe approved both on 2026-12-25** (decision card "Yes, both changes"); the rest are corrections. Defect Drainer `DEF-20261225-public-try-the-demo-deploy-on-a-demo-vm-0fy2` (requirement, P2). Tier 3: a new user-visible flow that strangers reach from the internet. Design notes with the reasoning: <https://claude.ai/artifact/8rNV8ktrEdE73aRf5CXJfk>.
 
@@ -166,7 +166,7 @@ About US$50 a month: the VM (2 vCPU, 4 GB) about US$39 in Australia East by a th
 
 ## Addition of 2026-12-27: a waiting line, 10 minutes, and the real console
 
-Rev 3. It takes in the security review of PR 318 ([review comments](https://github.com/more-than-code/bot-control-plane/pull/318#issuecomment-8110834271)). Where an approved part differs from the text above, it wins. **Part A was approved by Joe on 2026-12-27** (decision card "Approve the waiting line and 10 minute visits for the demo's first version?", answer "Yes, in the first version"). **Part B is not approved yet.** They are two separate requirements, built separately:
+Rev 3. It takes in the security review of PR 318 ([review comments](https://github.com/more-than-code/bot-control-plane/pull/318#issuecomment-8110834271)). Where an approved part differs from the text above, it wins. **Part A was approved by Joe on 2026-12-27** (decision card "Approve the waiting line and 10 minute visits for the demo's first version?", answer "Yes, in the first version"). **So was Part B** (decision card "Approve letting demo visitors see their own project in the real console?", answer "Yes, view only"); it is built after the first version opens. They are two separate requirements, built separately:
 
 - **Part A**, the waiting line and the 10 minute visit: `DEF-20261227-public-demo-10-minutes-a-visit-and-a-wai-eprp`. Tier 3 as a user-visible flow; only `demo/` changes.
 - **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.117, migration 0073).
