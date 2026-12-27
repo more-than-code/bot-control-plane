@@ -1,6 +1,6 @@
 # A passkey check before handing over ownership (api-v1 v1.109)
 
-Rev 2, 2026-12-26. DD `DEF-20261226-handing-over-ownership-gets-around-the-p-58iv`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no MCP change. **Approved by Joe on 2026-12-26** (decision card "Approve, admins too": Q1 A). No code yet.
+Rev 2, 2026-12-26. DD `DEF-20261226-handing-over-ownership-gets-around-the-p-58iv`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no MCP change. **Approved by Joe on 2026-12-26** (decision card "Approve, admins too": Q1 A). Implemented on dev.
 
 Direction from Joe, 2026-12-26 (decision card "Should Deploybot ask for the passkey before someone hands ownership of a project or organization to another person?"): "Yes, ask for the passkey", described there as "Making someone an owner needs the passkey first."
 
@@ -71,6 +71,7 @@ It reuses `ConfirmAction` with its passkey option, `PasskeyStep` and `PasskeyNot
 ## What this does not stop
 
 - A stolen session of a person who has **no** passkey can add a first one and then pass. Not new: it applies to every passkey step since v1.81.
+- A stolen session can ask to remove all passkeys ("I lost my passkeys"), wait 24 hours, or 7 days for someone who can change a protected project, add its own and then pass. The bell and an email tell the person, who can cancel it during that time (`docs/spec-protected-projects.md`).
 - A stolen session inside the 5 minutes after the person used their passkey passes too, as for deleting. Protecting the project does not change that.
 - An admin invite made before the release still works until it expires or is revoked.
 - On a project that is not marked Protected, a stolen session can still deploy and edit. Marking it Protected is the answer to that (`docs/spec-protected-projects.md`).

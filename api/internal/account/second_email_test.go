@@ -173,7 +173,7 @@ func TestSecondEmailIsTheOwn(t *testing.T) {
 	id := f.byGoogle(ownEmail)
 	n := f.sent()
 	f.must(f.ask(id, ownEmail))
-	f.wantMails(n, map[string]string{ownEmail: "Reset your Deploybot password"})
+	f.wantMails(n, map[string]string{ownEmail: "Add a password to your Deploybot account"})
 }
 
 // Who may finish, and what voids the link (7, 17).

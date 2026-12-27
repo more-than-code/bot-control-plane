@@ -64,6 +64,8 @@ func phrase(code string) string {
 		return "this link belongs to another account"
 	case "rate_limited":
 		return "rate limited"
+	case "sign_ups_full":
+		return "too many sign-ups right now"
 	case "not_implemented":
 		return "not implemented"
 	case "registry_unavailable":
@@ -83,7 +85,7 @@ func statusFor(code string) int {
 		return http.StatusBadRequest
 	case "unauthorized", "invalid_token", "invalid_credentials", "wrong_password":
 		return http.StatusUnauthorized
-	case "rate_limited":
+	case "rate_limited", "sign_ups_full":
 		return http.StatusTooManyRequests
 	case "forbidden", "step_up_required", "project_protected", "email_unverified", "proof_needed", "wrong_account":
 		return http.StatusForbidden

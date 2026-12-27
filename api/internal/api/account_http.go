@@ -78,6 +78,19 @@ func (s *Server) answerAccount(w http.ResponseWriter, err error) {
 	writeOK(w, http.StatusOK, map[string]any{})
 }
 
+// answerSignUp is answerAccount for the two requests that count as sign-ups.
+// When the whole server's sign-ups are used up it says so, and not that this
+// person tried too often.
+func (s *Server) answerSignUp(w http.ResponseWriter, err error) {
+	var limited *kit.RateLimited
+	if errors.As(err, &limited) && limited.Everyone {
+		setRetryAfter(w, limited.RetryAfter)
+		writeCode(w, "sign_ups_full", "too many sign-ups right now")
+		return
+	}
+	s.answerAccount(w, err)
+}
+
 func (s *Server) answerEmail(w http.ResponseWriter, email string, err error) {
 	if err != nil {
 		s.failAccount(w, err)
@@ -133,7 +146,7 @@ func (s *Server) handleAccountRegister(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid name")
 		return
 	}
-	s.answerAccount(w, svc.Register(r.Context(), body.Email, body.Name, s.clientIP(r), body.Language))
+	s.answerSignUp(w, svc.Register(r.Context(), body.Email, body.Name, s.clientIP(r), body.Language))
 }
 
 // accountLanguage is the language of the page that asks for a mail (api-v1
@@ -189,7 +202,7 @@ func (s *Server) handleAccountResend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.answerAccount(w, svc.Resend(r.Context(), body.Email, s.clientIP(r), body.Language))
+	s.answerSignUp(w, svc.Resend(r.Context(), body.Email, s.clientIP(r), body.Language))
 }
 
 // handleAccountSignIn is POST /auth/signin/password.

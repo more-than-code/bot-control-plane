@@ -97,6 +97,45 @@ func TestTakenAddressTellsTheOwner(t *testing.T) {
 	}
 }
 
+// "Forgot your password?" for an account without one says so, and how its
+// owner signs in; one with a password gets the usual text (DD i97b).
+func TestResetMailSaysNoPasswordYet(t *testing.T) {
+	github := kit.Identity{Provider: "github", Subject: "7", Label: "octocat"}
+	for name, c := range map[string]struct {
+		password        bool
+		language, want  string
+		subject, button string
+	}{
+		"English":     {language: "en", subject: "Add a password to your Deploybot account", want: "has no password yet. You sign in to it with Google or GitHub.", button: "Choose a password"},
+		"Simplified":  {language: "zh-CN", subject: "为你的 Deploybot 账户添加密码", want: "还没有密码，登录方式是 Google 或 GitHub。", button: "设置密码"},
+		"Traditional": {language: "zh-TW", subject: "為你的 Deploybot 帳號新增密碼", want: "還沒有密碼，登入方式是 Google 或 GitHub。", button: "設定密碼"},
+		"password":    {password: true, language: "en", subject: "Reset your Deploybot password", want: "Open this link to choose a new password.", button: "Choose a new password"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 0)
+			if c.password {
+				f.signUp("ann@example.com")
+			}
+			u, err := f.svc.SignInWithIdentity(f.ctx, gmail("g-1", "ann@example.com"))
+			f.must(err)
+			f.must(f.svc.AddIdentity(f.ctx, u.ID, kit.AddData(u.ID.String()), github))
+			f.svc.Wait() // the notice about GitHub goes out first
+			f.must(f.svc.Forgot(f.ctx, "ann@example.com", ip, c.language))
+			f.svc.Wait()
+			m, ok := f.mail.Last()
+			if !ok || m.Subject != c.subject || !strings.Contains(m.Text, c.want) || !strings.Contains(m.HTML, c.want) ||
+				!strings.Contains(m.HTML, ">"+c.button+"</a>") || !strings.Contains(m.Text, "\n"+origin+"/reset#dbl_") {
+				t.Fatalf("%q\n%s\n%s", m.Subject, m.Text, m.HTML)
+			}
+			all := m.Subject + m.Text + m.HTML
+			if strings.Contains(all, "{ways}") || strings.Contains(all, "octocat") ||
+				regexp.MustCompile(`\p{Han}`).MatchString(all) != (c.language != "en") {
+				t.Fatal(all)
+			}
+		})
+	}
+}
+
 // Three a day to one address, and none to an account that may not be mailed (4, 5).
 func TestTakenAddressMailsAreFew(t *testing.T) {
 	f := newFixture(t, 0)
