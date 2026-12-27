@@ -105,6 +105,9 @@ func (s *Server) handlePasskeyPrompt(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "unknown action or target")
 		return
 	}
+	if (purpose == purposeFeedbackConnect || purpose == purposeFeedbackDisconnect) && !s.requireServerOwner(w, r, p) {
+		return
+	}
 	s.startPrompt(w, r, p, purpose, nil)
 }
 
@@ -120,6 +123,10 @@ func accountPurpose(action, target string) (string, bool) {
 		return purposeMethodAdd + target, knownProvider(target)
 	case "remove_sign_in_method":
 		return purposeMethodRemove + target, knownProvider(target)
+	case "connect_feedback":
+		return purposeFeedbackConnect, target == ""
+	case "disconnect_feedback":
+		return purposeFeedbackDisconnect, target == ""
 	}
 	return "", false
 }

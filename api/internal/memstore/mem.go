@@ -14,6 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/feedback/feedbacktest"
+	"github.com/more-than-code/product-kit/server/oauth/connect/connecttest"
 )
 
 var dummyHash = make([]byte, 32)
@@ -138,6 +140,9 @@ type Mem struct {
 	problemEmailsOff map[uuid.UUID]bool
 	problemEmails    map[problemEmailKey]store.ProblemEmail
 	languages        map[uuid.UUID]string // api-v1 v1.106; see language.go
+	// reports and connection are api-v1 v1.115; see reports.go.
+	reports    feedbacktest.MemStore
+	connection connecttest.MemStore
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.

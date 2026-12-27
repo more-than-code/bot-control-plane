@@ -31,6 +31,7 @@ const (
 	whySignIn   = "signs a person in or out of their own account; a session alone changes nothing protected"
 	whyAccount  = "the caller's own account"
 	whyPrompt   = "asks for its own single-use passkey prompt when the account has a passkey (D13, D14)"
+	whyReport   = "a report about Deploybot itself: it changes no project, organization or host (docs/spec-support-agent.md)"
 	whyRead     = "a read that uses POST"
 	whyExtra    = "an extra backup or a test of one: it adds and never changes (spec, What is guarded)"
 	whyProposal = "a proposal: it changes nothing until the person approves it, and that asks (D8)"
@@ -58,6 +59,11 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/auth/device/{user_code}/deny":                   whyAccount,
 	"POST /v1/server-settings/challenge":                      "keeps its own fresh prompt (D12)",
 	"POST /v1/server-settings/read":                           "keeps its own fresh prompt (D12)",
+	"POST /v1/reports":                                        whyReport,
+	"POST /v1/reports/{id}/additions":                         whyReport,
+	"DELETE /v1/reports/{id}":                                 whyReport,
+	"POST /v1/feedback-connection/connect":                    "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
+	"DELETE /v1/feedback-connection":                          "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
 	"POST /v1/me/notifications/read":                          whyAccount,
 	"PUT /v1/me/language":                                     whyAccount,
 	"PUT /v1/me/problem-emails":                               whyAccount,
