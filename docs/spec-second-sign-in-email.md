@@ -1,8 +1,10 @@
 # A second email with a password, as one more way in (api-v1 v1.112, migration 0068)
 
+**Approved by Joe on 2026-12-27** (decision card in the project thread, "Approve as written" on "Approve the spec for adding a second sign-in email (PR 305)?", answered after rev 2 and its security review were posted).
+
 Rev 2, 2026-12-27, answers the security review of rev 1 (comment on PR 305): D12 to D15 are new, a notice after a password reset through the second address, a reserve so that a full day's share never silences a notice, what happens to an unconfirmed registration, and how a waiting link is voided. D1 to D11 and Q1 are unchanged.
 
-Rev 1, 2026-12-27. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261227-add-a-second-email-with-a-password-to-a-k3jk` (requirement, P3). Tier 3: sign-in, a migration, new routes, a new console page and new emails. bot-control-plane only; no agent-protocol change, no bot-agent PR, no MCP tool.
+Rev 1, 2026-12-27. Defect Drainer `DEF-20261227-add-a-second-email-with-a-password-to-a-k3jk` (requirement, P3). Tier 3: sign-in, a migration, new routes, a new console page and new emails. bot-control-plane only; no agent-protocol change, no bot-agent PR, no MCP tool.
 
 Asked by Joe, 2026-12-26 (voice, as project memory `github-sign-in` records it): a signed-in person can add another sign-in method, a different email address included, when no account uses it yet; "They want to bind." His rules, the same day:
 
@@ -260,7 +262,7 @@ Both ship in the same release: the mails link to a page the console must have.
 
 ## Open for Joe
 
-- Q1: approve as written, with D5 (one passkey question, at the request) and D8 (keep the share at 10 changes a day).
+- Q1: approve as written, with D5 (one passkey question, at the request) and D8 (keep the share at 10 changes a day). **Answered 2026-12-27: approved as written.**
 
 ## Numbers
 
