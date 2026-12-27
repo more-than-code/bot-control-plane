@@ -4,6 +4,7 @@
 - Stuck? Help opens an AI assistant that looks at your hosts, projects and deploys and says what is wrong. It changes nothing. Your chats are private, and deleted after 30 days.
 - On a host's page, Agent upgrades is now one line that you open to see the list. It opens by itself when the last upgrade went wrong.
 - The Network and Disk IO charts on a host's page show in every time range; the one-hour range said "No data". A host that doesn't report disk reads and writes now says so. MCP: `query_metrics` gives rates at short steps too.
+- Your reports in Help and feedback show their line breaks, not two odd characters. The reports you sent arrived as you wrote them.
 - For whoever runs the server: the assistant is off until you set a Claude API key (`api/README.md`, "The support agent"). Migration 0072: migrate, then the API. Rolling back: the API first, then the 0072 down file, which deletes the chats.
 
 ## v0.2.65 — 2026-12-27
