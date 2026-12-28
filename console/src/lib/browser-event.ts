@@ -64,6 +64,7 @@ export function browserEvent(input: EventInput): BrowserEvent {
 			projects: list<Project>(input.data.projects),
 			orgs: list<Org>(input.data.orgs),
 			sessionUnavailable: false,
+			demo: input.data.demo != null,
 			api: browserTransport(fetchFn, pageUrl)
 		},
 		// The browser never reads the HttpOnly session cookie; nothing to redact, nothing to set.

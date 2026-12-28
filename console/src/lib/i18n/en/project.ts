@@ -171,5 +171,13 @@ export default {
 	github_note_forbidden: 'Only an owner or admin of this project can connect GitHub.',
 	github_note_denied: 'GitHub sign-in was cancelled. Nothing was changed.',
 	github_note_off: 'GitHub is not configured on this server.',
-	github_note_revoke_failed: 'Disconnected here; also revoke Deploybot in your GitHub settings.'
+	github_note_revoke_failed: 'Disconnected here; also revoke Deploybot in your GitHub settings.',
+
+	demo_view_only: 'View only. This is your demo project in the real console.',
+	demo_ends_in: 'Your demo ends in {time}.',
+	demo_last_minutes: 'Less than 2 minutes left.',
+	demo_back: 'Back to the demo',
+	demo_history: 'Address and history',
+	demo_history_of: 'Address and history of {name}',
+	demo_history_help: 'What you did on the demo page, newest first.'
 };

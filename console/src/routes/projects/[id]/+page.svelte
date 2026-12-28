@@ -119,7 +119,7 @@
 		return sectionMessage ?? data.catalogMessage ?? null;
 	});
 
-	const tabs = $derived(
+	const allTabs = $derived(
 		data.project
 			? [
 					{ key: 'hosts', label: t('host_list'), href: `/projects/${data.project.id}?tab=hosts` },
@@ -133,6 +133,7 @@
 				]
 			: []
 	);
+	const tabs = $derived(data.demo ? allTabs.filter((tab) => tab.key === 'catalog') : allTabs);
 </script>
 
 <svelte:head>

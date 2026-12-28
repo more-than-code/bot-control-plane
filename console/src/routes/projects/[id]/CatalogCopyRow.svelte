@@ -146,6 +146,7 @@
 		})
 	);
 	let requests = $state<Record<MenuKey, number>>({
+		history: 0,
 		deploy: 0,
 		edit: 0,
 		permissions: 0,
@@ -209,7 +210,11 @@
 		<div class="flex min-w-0 flex-wrap items-center gap-x-2">
 			<!-- Screen readers hear which entry this service belongs to. -->
 			<span class="sr-only">{copyOfText(copy.catalog_entry ?? '')}</span>
-			<a class="text-primary min-w-0 truncate underline-offset-4 hover:underline" href="/hosts/{copy.host_id}">{copy.host_name}</a>
+			{#if page.data.demo}
+				<span class="min-w-0 truncate">{copy.host_name}</span>
+			{:else}
+				<a class="text-primary min-w-0 truncate underline-offset-4 hover:underline" href="/hosts/{copy.host_id}">{copy.host_name}</a>
+			{/if}
 			<span class="sm:hidden" data-phone-status>
 				<RuntimeBadge
 					status={badgeTone}

@@ -316,7 +316,7 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(Object.hasOwn(data, 'authEnabled'), false);
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
 		// spec-header-org-project-bell §3.1: the Projects link and org switcher became HeaderNav.
-		assert.match(layout, /\{#if data\.user\}\s*<HeaderNav /);
+		assert.match(layout, /\{#if hasAccount\}\s*<HeaderNav /);
 		assert.equal(layout.includes('aria-label="Primary"'), false);
 		const nav = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		assert.match(nav, /aria-label=\{t\('shell_nav'\)\}/);
