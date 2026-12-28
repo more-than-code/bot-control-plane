@@ -164,16 +164,16 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('the keys that can be saved, with their actions, in three languages', async () => {
 		const answer = withKeys(EDIT, EDIT, { ...EDIT, set: true, origin: 'console' });
 		const html = shown(answer);
-		assert.match(text(html), /Keys you can save here Robot check Not set Asks people .* Nothing is saved yet\. Set Agent release webhook Set .* Saved here and in use\. Replace Clear/);
+		assert.match(text(html), /What you can save here Robot check Not set Asks people .* Nothing is saved yet\. Set Agent release webhook Set .* Saved here and in use\. Replace Clear/);
 		assert.match(html, /href="\/server-settings\?set=robot-check"[^>]*aria-label="Set: Robot check"|aria-label="Set: Robot check"[^>]*href="\/server-settings\?set=robot-check"/);
 		const host = text(shown(withKeys({}, { set: true, origin: 'host' }, { set: true, origin: 'host', pending: 'unused', reason: 'host' })));
 		assert.match(host, /Robot check Set on the host .*take it out of that file.*What you saved here is not used/);
 		assert.doesNotMatch(host, /Replace|Clear/);
 		assert.equal(text(shown(ANSWER)), '');
 		await i18n.setLocale('zh-CN');
-		assert.match(text(shown(answer)), /可以在这里保存的密钥 机器人验证 未设置.*Agent 发布 webhook 已设置.*替换 清除/);
+		assert.match(text(shown(answer)), /可以在这里保存的设置 机器人验证 未设置.*Agent 发布 webhook 已设置.*替换 清除/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(shown(answer)), /可以在這裡儲存的金鑰 機器人驗證 未設定.*Agent 發行 webhook 已設定.*取代 清除/);
+		assert.match(text(shown(answer)), /可以在這裡儲存的設定 機器人驗證 未設定.*Agent 發行 webhook 已設定.*取代 清除/);
 	});
 
 	test('a row says when its value was saved here', () => {

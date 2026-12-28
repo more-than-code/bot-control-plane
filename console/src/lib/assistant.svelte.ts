@@ -2,7 +2,7 @@
  * The support agent's panel (docs/spec-support-agent.md, D12): one for the whole console, so a chat goes on from page to
  * page. The root layout shows it; `openHelp` in `$lib/help` opens it. Its code is loaded the first time it opens.
  */
-import type { ChatMessage, ChatSession } from '@more-than-code/product-kit-web/chat';
+import type { ChatActions, ChatMessage, ChatSession } from '@more-than-code/product-kit-web/chat';
 import type { ReportStatus } from '@more-than-code/product-kit-web/report-card';
 import type { Component } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
@@ -38,6 +38,10 @@ class Assistant {
 	/** Null until it opens the first time. */
 	Panel = $state.raw<Component | null>(null);
 	session = $state.raw<ChatSession | null>(null);
+	/** The changes prepared in this chat, beside its session. */
+	actions = $state.raw<ChatActions | null>(null);
+	/** The assistant may prepare changes for this account (api-v1 v1.124). */
+	mayChange = $state(false);
 	chatId = $state('');
 	topic = $state<HelpTopic>();
 	/** By the call that proposed it, so a card keeps its state while the panel is closed. */
@@ -50,7 +54,8 @@ class Assistant {
 	}
 
 	/** Null: signed out, or the server has no agent for this account. The next person must not find the last one's chat. */
-	forAccount(account: string | null): void {
+	forAccount(account: string | null, mayChange = false): void {
+		this.mayChange = account !== null && mayChange;
 		if (account === this.#account) return;
 		this.#drop();
 		this.#account = account;
@@ -59,6 +64,7 @@ class Assistant {
 	#drop(): void {
 		this.session?.stop();
 		this.session = null;
+		this.actions = null;
 		this.open = false;
 		this.chatId = '';
 		this.reports.clear();
@@ -66,7 +72,7 @@ class Assistant {
 
 	async #start(id: string, messages: ChatMessage[]): Promise<void> {
 		const account = this.#account;
-		const [{ startSession }, { default: Panel }] = await Promise.all([import('./assistant-session'), import('$lib/components/AssistantPanel.svelte')]);
+		const [{ startSession }, { startActions }, { default: Panel }] = await Promise.all([import('./assistant-session'), import('./assistant-actions'), import('$lib/components/AssistantPanel.svelte')]);
 		if (account === null || account !== this.#account) return;
 		const next = startSession(id, messages, () => (this.changes += 1));
 		if (this.session) {
@@ -76,6 +82,7 @@ class Assistant {
 		this.reports.clear();
 		this.Panel = Panel as Component;
 		this.session = next;
+		this.actions = startActions(next, id, () => this.session === next);
 		this.chatId = id;
 	}
 

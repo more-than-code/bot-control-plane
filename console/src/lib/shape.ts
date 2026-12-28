@@ -222,7 +222,7 @@ export function parseProblemEmails(value: unknown): ProblemEmails | null {
  * The session. A project or org that does not parse (an unknown role, a bad id) is left out: one bad
  * item must not sign the user out of everything. A missing `orgs` (an API before v1.24) is no orgs.
  */
-export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null; mcpUrl: string | null; problemEmails: ProblemEmails | null; language: string | null; owner: boolean; reports: boolean; assistant: boolean } | null {
+export function parseMe(payload: unknown): { user: User; projects: Project[]; orgs: Org[]; agentServerUrl: string | null; mcpUrl: string | null; problemEmails: ProblemEmails | null; language: string | null; owner: boolean; reports: boolean; assistant: boolean; assistantActions: boolean } | null {
 	if (!isRecord(payload)) return null;
 	const user = parseUser(payload.user);
 	if (!user || !Array.isArray(payload.projects)) return null;
@@ -234,7 +234,7 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	const agentServerUrl = typeof payload.agent_server_url === 'string' ? acceptedServerUrl(payload.agent_server_url) : null;
 	// api-v1 v1.108: the MCP address. Missing, empty or not safe in a shell command is null.
 	const mcpUrl = typeof payload.mcp_url === 'string' ? acceptedMcpUrl(payload.mcp_url) : null;
-	return { user, projects, orgs, agentServerUrl, mcpUrl, problemEmails: parseProblemEmails(payload.problem_emails), language: text(payload.language, 10) || null, owner: payload.owner === true, reports: isRecord(payload.reports) && payload.reports.available === true, assistant: isRecord(payload.assistant) && payload.assistant.available === true };
+	return { user, projects, orgs, agentServerUrl, mcpUrl, problemEmails: parseProblemEmails(payload.problem_emails), language: text(payload.language, 10) || null, owner: payload.owner === true, reports: isRecord(payload.reports) && payload.reports.available === true, assistant: isRecord(payload.assistant) && payload.assistant.available === true, assistantActions: isRecord(payload.assistant) && payload.assistant.available === true && payload.assistant.actions === true };
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0);

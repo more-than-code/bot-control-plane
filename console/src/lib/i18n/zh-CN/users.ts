@@ -75,6 +75,7 @@ export default {
 	uact_via_console: '通过控制台',
 	uact_via_agent: '通过 AI agent',
 	uact_via_both: '通过控制台和 AI agent',
+	uact_via_assistant: '通过助手',
 	ownact_title: '你的动态',
 	ownact_about: '你最近 30 天的操作，只有你自己能看到。',
 	ownact_loading: '正在加载你的动态',

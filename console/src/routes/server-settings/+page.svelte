@@ -117,13 +117,13 @@
 	<title>{t(group ? keyText('form', group) : 'srvset_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group ? 'srvkeys_only_you' : 'srvset_about')} />
+<PageHeader title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group === 'assistant-actions' ? 'srvkeys_only_you_setting' : group ? 'srvkeys_only_you' : 'srvset_about')} />
 {#if group}
-	{#key `${group} ${visits}`}<KeysForm {group} onlost={lost} onsaved={(next) => changed(next, t('srvkeys_saved_now'))} />{/key}
+	{#key `${group} ${visits}`}<KeysForm {group} onlost={lost} onsaved={(next) => changed(next, t(group === 'assistant-actions' ? 'srvkeys_actions_saved_now' : 'srvkeys_saved_now'))} />{/key}
 {:else if list}
 	<div class="grid gap-6">
 		{#if done}<div id="keys-done" tabindex="-1" class="outline-none"><Notice tone="success">{done}</Notice></div>{/if}
-		<SavedKeys {list} onlost={lost} oncleared={(next) => changed(next, t('srvkeys_cleared_now'))} />
+		<SavedKeys {list} onlost={lost} oncleared={(next, id) => changed(next, t(id === 'assistant-actions' ? 'srvkeys_actions_cleared_now' : 'srvkeys_cleared_now'))} />
 		<SettingsList {list} />
 	</div>
 {:else}
