@@ -196,6 +196,10 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	if err != nil {
 		return nil, err
 	}
+	passed, err := s.passedNotices(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	settings, err := s.serverSettingsNotices(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -208,6 +212,7 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	rest = append(rest, passkeys...)
 	rest = append(rest, accounts...)
 	rest = append(rest, protection...)
+	rest = append(rest, passed...)
 	rest = append(rest, settings...)
 	// Stable on equal at: releases dated the same day keep the CHANGELOG
 	// order (newest first; key order would put 0.2.37 above 0.2.38), then

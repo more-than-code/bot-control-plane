@@ -26,7 +26,7 @@ func (s *Server) handleProjectServices(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, projectID, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, projectID, authz.CapProjectView); err != nil {
 		s.deny(w, r, p, idPtr(projectID), nil, nil, "", err)
 		return
 	}

@@ -344,7 +344,7 @@ func (s *Server) handleProjectRoutes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, projectID, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, projectID, authz.CapProjectView); err != nil {
 		s.writeAuth(w, err)
 		return
 	}
@@ -353,12 +353,32 @@ func (s *Server) handleProjectRoutes(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.writeRoutes(w, r, p, projectID, routes)
+}
+
+// writeRoutes answers routes. A visibility viewer gets the names of those
+// whose entry they may see.
+func (s *Server) writeRoutes(w http.ResponseWriter, r *http.Request, p principal, projectID uuid.UUID, routes []store.Route) {
 	items, err := s.routeItems(r.Context(), projectID, routes)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"items": items})
+	st, err := s.callerStanding(r.Context(), projectID, p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !st.limited() {
+		writeOK(w, http.StatusOK, map[string]any{"items": items})
+		return
+	}
+	visible, err := s.visibleNames(r.Context(), projectID, st)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]any{"items": limitRoutes(items, visible)})
 }
 
 // entryRoutes is the entry's routes, sorted by hostname and path.
@@ -381,7 +401,7 @@ func (s *Server) handleEntryRoutes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, projectID, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, projectID, authz.CapProjectView); err != nil {
 		s.writeAuth(w, err)
 		return
 	}
@@ -394,12 +414,7 @@ func (s *Server) handleEntryRoutes(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	items, err := s.routeItems(r.Context(), projectID, routes)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	writeOK(w, http.StatusOK, map[string]any{"items": items})
+	s.writeRoutes(w, r, p, projectID, routes)
 }
 
 func routesRequestHash(projectID uuid.UUID, entry string, routes []routeBody) []byte {

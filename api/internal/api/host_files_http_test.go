@@ -80,10 +80,10 @@ func newHFCast(t *testing.T, programs map[string]any) *hfCast {
 	viewer := w.user("viewer@ex.com", "Viewer")
 	sc := w.scene(owner, projAdmin, viewer, w.user("spare@ex.com", "Spare"), w.user("extra@ex.com", "Extra"))
 	ctx := context.Background()
-	if _, err := w.mem.AddOrgMember(ctx, sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddOrgMember(ctx, sc.project.OrgID, orgMember.ID, store.OrgRoleMember, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, sc.project.OrgID, orgMember.ID, store.OrgRoleMember, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	c := &hfCast{
@@ -351,7 +351,7 @@ func TestHostFilesWhoMay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherProj, err := c.w.mem.CreateProject(context.Background(), other.ID, c.owner.ID, "OP", "op", c.w.now)
+	otherProj, err := seedProject(context.Background(), c.w.mem, other.ID, c.owner.ID, "OP", "op", c.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

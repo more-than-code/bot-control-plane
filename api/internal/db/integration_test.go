@@ -158,6 +158,7 @@ TRUNCATE TABLE
     app.sessions,
     app.user_identities,
     app.projects,
+    app.org_adoption,
     app.org_members,
     app.org_handles,
     app.orgs,

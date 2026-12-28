@@ -28,6 +28,7 @@ import (
 	"github.com/more-than-code/product-kit/server/httpx"
 	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/mail"
+	"github.com/more-than-code/product-kit/server/project"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/safefetch"
 )
@@ -319,6 +320,7 @@ func contractRoutes() []route {
 		{"PATCH /v1/orgs/{id}", false, (*Server).handleOrgPatch, delegatedDeny},
 		// api-v1 v1.85: the unique name, org owner only.
 		{"PUT /v1/orgs/{id}/handle", false, (*Server).handleOrgHandlePut, delegatedDeny},
+		{"POST /v1/orgs/{id}/convert", false, (*Server).handleOrgConvert, delegatedDeny},
 		{"DELETE /v1/orgs/{id}", false, (*Server).handleOrgDelete, delegatedDeny},
 		{"GET /v1/orgs/{id}/members", false, (*Server).handleOrgMemberList, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/members", false, (*Server).handleOrgMemberAdd, delegatedDeny},
@@ -356,6 +358,8 @@ func contractRoutes() []route {
 		{"GET /v1/projects/{id}", false, (*Server).handleProjectGet, delegatedAllow},
 		{"PATCH /v1/projects/{id}", false, (*Server).handleProjectPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}", false, (*Server).handleProjectDelete, delegatedDeny},
+		{"PUT /v1/projects/{id}/visibility", false, (*Server).handleProjectVisibility, delegatedDeny},
+		{"GET /v1/projects/{id}/member-candidates", false, (*Server).handleMemberCandidates, delegatedDenyRead},
 		{"GET /v1/projects/{id}/members", false, (*Server).handleMemberList, delegatedAllow},
 		// Protected projects (api-v1 v1.103): agents ask, the person unlocks.
 		{"POST /v1/projects/{id}/protection/challenge", false, (*Server).handleProtectionChallenge, delegatedDeny},
@@ -664,7 +668,7 @@ func (s *Server) lookup(ctx context.Context, userID, projectID uuid.UUID) (authz
 	if err != nil {
 		return authz.ProjectFacts{}, err
 	}
-	return authz.ProjectFacts{Found: true, MemberRole: pa.MemberRole, OrgRole: pa.OrgRole}, nil
+	return projectFacts(pa), nil
 }
 
 type principal struct {
@@ -898,6 +902,11 @@ func (s *Server) writeErr(w http.ResponseWriter, err error, log bool) {
 	case errors.Is(err, store.ErrInvalid):
 		writeCode(w, "bad_request", "bad request")
 	default:
+		// The kit's rules about people refuse with codes of their own (api-v1 v1.126).
+		if status, code, ok := project.Status(err); ok {
+			write(w, status, code, "", nil)
+			return
+		}
 		if log {
 			s.logErr(err)
 		} else {
@@ -912,10 +921,11 @@ func (s *Server) ownerErr(w http.ResponseWriter, r *http.Request, p principal, p
 }
 
 // ownerRefusal maps ErrOwner (the owner's role cannot change, and the owner
-// cannot be removed) to an audited forbidden for a project or an org.
+// cannot be removed), and the kit's own refusal of the caller, to an audited forbidden for a project or an org.
 // Anything else goes to fail.
 func (s *Server) ownerRefusal(w http.ResponseWriter, r *http.Request, p principal, orgID, projectID *uuid.UUID, action string, err error) {
-	if errors.Is(err, store.ErrOwner) {
+	_, code, _ := project.Status(err)
+	if errors.Is(err, store.ErrOwner) || code == project.CodeForbidden {
 		s.denyRow(w, r, p, orgID, projectID, nil, nil, action, nil, &authz.Denied{Code: "forbidden"})
 		return
 	}

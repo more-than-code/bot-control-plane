@@ -123,10 +123,15 @@ type Project struct {
 	Name  string    `json:"name"`
 	Slug  string    `json:"slug"`
 	Role  string    `json:"role"`
-	// Via is "member" when Role is the caller's project membership, or "org"
-	// when the caller reaches the project only as an org owner or admin
-	// (Role is then "admin"). Empty when the row was not loaded for a caller.
+	// Via is where Role comes from (api-v1 v1.126): "member" for a role on
+	// the project, also one marked outside, "org" for an org owner or admin
+	// (Role is then "admin"), "visibility" for an org member whom only the
+	// project's visibility lets in (Role is then "viewer", reading only).
+	// Empty when the row was not loaded for a caller.
 	Via string `json:"via,omitempty"`
+	// Visibility is api-v1 v1.126: what the project gives every member of its
+	// organization, project.Private or project.OrgView of the kit.
+	Visibility string `json:"visibility"`
 	// Protected is api-v1 v1.103: a change to the project needs a passkey
 	// check, or for an agent an unlock.
 	Protected bool `json:"protected"`
@@ -146,11 +151,15 @@ type Org struct {
 	Name string    `json:"name"`
 	Slug string    `json:"slug"`
 	// Handle is the unique name (api-v1 v1.85), nil until the owner picks one.
-	Handle    *string    `json:"handle"`
-	Role      string     `json:"role"`
-	CreatedBy uuid.UUID  `json:"-"`
-	CreatedAt time.Time  `json:"created_at"`
-	DeletedAt *time.Time `json:"-"`
+	Handle *string `json:"handle"`
+	Role   string  `json:"role"`
+	// Personal marks the caller's account (api-v1 v1.126): the organization
+	// that is one person's alone. PersonalOf is that person, nil for any other.
+	Personal   bool       `json:"personal"`
+	PersonalOf *uuid.UUID `json:"-"`
+	CreatedBy  uuid.UUID  `json:"-"`
+	CreatedAt  time.Time  `json:"created_at"`
+	DeletedAt  *time.Time `json:"-"`
 	// ACMEEmail is the org's ACME contact (api-v1 v1.35 item 5), set by the
 	// API on org reads for owners and admins only ("" when unset).
 	ACMEEmail *string `json:"acme_email,omitempty"`
@@ -159,8 +168,10 @@ type Org struct {
 // OrgMember is one org membership.
 type OrgMember struct {
 	UserID uuid.UUID `json:"user_id"`
-	Email  string    `json:"email"`
-	Name   string    `json:"name"`
+	// Email is left out of an answer to someone who may not see it (api-v1
+	// v1.126).
+	Email string `json:"email,omitempty"`
+	Name  string `json:"name"`
 	// AvatarURL is their picture as in User (api-v1 v1.123), left out of an
 	// answer to an AI agent.
 	AvatarURL *string   `json:"avatar_url,omitempty"`
@@ -171,21 +182,31 @@ type OrgMember struct {
 // ProjectAccess is the caller's standing in a project: their membership role
 // ("" when not a member) and their role in the project's org ("" when not an
 // org member). The project exists and is not deleted.
+//
+// MemberRole is only a role that counts (api-v1 v1.126): the person is in the
+// project's organization, or the role is marked Outside and they are not.
 type ProjectAccess struct {
 	OrgID      uuid.UUID
 	MemberRole string
 	OrgRole    string
+	Outside    bool
+	Visibility string
 }
 
 type Member struct {
 	UserID uuid.UUID `json:"user_id"`
-	Email  string    `json:"email"`
-	Name   string    `json:"name"`
+	// Email is left out of an answer to someone who may not see it (api-v1
+	// v1.126).
+	Email string `json:"email,omitempty"`
+	Name  string `json:"name"`
 	// AvatarURL is their picture as in User (api-v1 v1.123), left out of an
 	// answer to an AI agent.
 	AvatarURL *string   `json:"avatar_url,omitempty"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
+	// Outside marks a role that counts without the organization (api-v1
+	// v1.126). Only the operator of the database sets it.
+	Outside bool `json:"outside"`
 }
 
 // TokenGrant is the host access a join token applies at enrolment (v1.24 item 5).
@@ -228,18 +249,29 @@ func InviteUsable(inv Invite, at time.Time) bool {
 
 // InviteLookup is the read-only preview of an invite. Role is the invite's
 // role, not the caller's current membership role.
+//
+// JoinsOrg is true when accepting also makes the caller a member of the
+// project's organization (api-v1 v1.126).
 type InviteLookup struct {
 	ProjectID     uuid.UUID
 	ProjectName   string
+	OrgID         uuid.UUID
+	OrgName       string
 	Role          string
 	AlreadyMember bool
+	JoinsOrg      bool
 }
 
-// InviteAccept is the result of joining, or of already being a member.
+// InviteAccept is the result of joining, or of already being a member. Before
+// is the caller's role on the project until now, "" for none. When Role is
+// the same as Before nothing changed and no use was counted.
 type InviteAccept struct {
 	InviteID  uuid.UUID
 	ProjectID uuid.UUID
+	OrgID     uuid.UUID
 	Role      string
+	Before    string
+	JoinedOrg bool
 }
 
 type Host struct {
@@ -592,7 +624,8 @@ type Store interface {
 	// CreateOrg creates an org owned by ownerID. The slug is baseSlug, made
 	// unique. uniqueName is its handle, already checked by the kit's
 	// handle.Service, or "" for none; when it is taken nothing is made and the
-	// error is handle.ErrUnavailable.
+	// error is handle.ErrUnavailable. Someone who owns kitorg.MaxOwned orgs gets
+	// kitorg.ErrLimit.
 	CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (Org, error)
 	// OrgHandles is the storage of unique org names (migration 0052).
 	OrgHandles() handle.Store
@@ -607,24 +640,33 @@ type Store interface {
 	// host credential of the org in one transaction. It returns the host ids.
 	DeleteOrg(ctx context.Context, id uuid.UUID, at time.Time) ([]uuid.UUID, error)
 	ListOrgMembers(ctx context.Context, orgID uuid.UUID, limit int, cursor *Cursor) ([]OrgMember, *Cursor, error)
-	// AddOrgMember adds admin or member. An existing member is ErrConflict.
+	// AddOrgMember adds admin or member. An existing member is ErrConflict, an
+	// account kitorg.ErrPersonal. Project roles the person still has in the org
+	// end first (spec-personal-spaces, "Nothing old comes back").
 	AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (OrgMember, error)
-	// UpdateOrgMemberRole changes admin or member. The owner is ErrOwner.
-	UpdateOrgMemberRole(ctx context.Context, orgID, userID uuid.UUID, role string) (OrgMember, error)
-	// RemoveOrgMember removes a member. The owner is ErrOwner.
-	RemoveOrgMember(ctx context.Context, orgID, userID uuid.UUID) error
+	// UpdateOrgMemberRole changes admin or member. The owner is ErrOwner. A
+	// member who no longer manages the org loses their open invite links in it.
+	UpdateOrgMemberRole(ctx context.Context, orgID, userID uuid.UUID, role string, at time.Time) (OrgMember, error)
+	// RemoveOrgMember removes a member with all their project roles in the org
+	// and their open invite links. The owner is ErrOwner. It returns the
+	// projects whose ownership passed to the org's owner.
+	RemoveOrgMember(ctx context.Context, orgID, userID uuid.UUID, at time.Time) (OrgRemoval, error)
 	// TransferOrgOwnership makes newOwner (an org member) the owner and the old owner an admin.
 	TransferOrgOwnership(ctx context.Context, orgID, newOwner uuid.UUID) error
 
 	// CreateProject creates a project in orgID with ownerID as project owner.
 	CreateProject(ctx context.Context, orgID, ownerID uuid.UUID, name, baseSlug string, at time.Time) (Project, error)
-	// ListProjects returns the projects the user can reach: memberships (via
-	// "member") and every project of an org they own or administer (via "org",
-	// role "admin"). A membership wins over org reach.
-	ListProjects(ctx context.Context, userID uuid.UUID, limit int, cursor *Cursor) ([]Project, *Cursor, error)
+	// ListAllProjects returns the projects the user has a role in: a role on
+	// the project (via "member") or as owner or admin of its org (via "org",
+	// role "admin"). Most callers read further without another check, so it
+	// never lists a project that only its visibility opens.
 	ListAllProjects(ctx context.Context, userID uuid.UUID) ([]Project, error)
 	// ListOrgProjects is ListAllProjects limited to one org.
 	ListOrgProjects(ctx context.Context, orgID, userID uuid.UUID) ([]Project, error)
+	// ListVisibleProjects also lists the projects that only their visibility
+	// opens (via "visibility"), paged, in every org or in orgID. Only the three
+	// project list routes may call it (TestVisibleProjectsCallers).
+	ListVisibleProjects(ctx context.Context, userID uuid.UUID, orgID *uuid.UUID, limit int, cursor *Cursor) ([]Project, *Cursor, error)
 	GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 	// Role returns ErrNotFound when the user is not a member or the project is deleted or missing.
 	// It is membership only; ProjectAccess also reports the org role.
@@ -638,11 +680,7 @@ type Store interface {
 	// its invites, catalog and secrets, in one transaction.
 	DeleteProject(ctx context.Context, id uuid.UUID, at time.Time) error
 
-	ListMembers(ctx context.Context, projectID uuid.UUID, limit int, cursor *Cursor) ([]Member, *Cursor, error)
-	AddMember(ctx context.Context, projectID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (Member, error)
-	UpdateMemberRole(ctx context.Context, projectID, userID uuid.UUID, role string) (Member, error)
-	RemoveMember(ctx context.Context, projectID, userID uuid.UUID) error
-	TransferOwnership(ctx context.Context, projectID, newOwner uuid.UUID) error
+	ProjectPeopleStore
 
 	// CreateJoinToken creates an org token. A grant whose project is not a live
 	// project of orgID is ErrNotFound.
@@ -664,10 +702,12 @@ type Store interface {
 	ListInvites(ctx context.Context, projectID uuid.UUID, limit int, cursor *Cursor) ([]Invite, *Cursor, error)
 	// RevokeInvite sets revoked_at. A second call keeps the original time. Another project's invite is ErrNotFound.
 	RevokeInvite(ctx context.Context, projectID, inviteID uuid.UUID, at time.Time) error
-	// LookupInvite does not change state. An unknown digest, or an expired, revoked, used-up, or deleted-project invite, is ErrNotFound.
+	// LookupInvite does not change state. An unknown digest, or an expired, revoked, used-up, or deleted-project invite, is ErrNotFound,
+	// and so is one whose maker may no longer invite (api-v1 v1.126).
 	LookupInvite(ctx context.Context, tokenHash []byte, userID uuid.UUID, at time.Time) (InviteLookup, error)
-	// AcceptInvite locks the invite and either returns the caller's current role or inserts one membership and increments uses.
-	// Those two outcomes never both happen. Unknown and unusable tokens are ErrNotFound.
+	// AcceptInvite makes the caller a member of the project's org, if they are not in it, and gives them the invite's
+	// role on the project. Someone with a role keeps the higher one. A use is counted when anything changed.
+	// Unknown and unusable tokens are ErrNotFound.
 	AcceptInvite(ctx context.Context, tokenHash []byte, userID uuid.UUID, at time.Time) (InviteAccept, error)
 
 	GetHost(ctx context.Context, id uuid.UUID) (Host, error)

@@ -58,7 +58,7 @@ func (f *viewFX) name(t *testing.T, clients ...string) {
 
 func (f *viewFX) newProject(t *testing.T, owner uuid.UUID, slug string) store.Project {
 	t.Helper()
-	p, err := f.mem.CreateProject(context.Background(), f.mem.PersonalOrg(owner), owner, slug, slug, f.clk.Now())
+	p, err := seedProject(context.Background(), f.mem, f.mem.PersonalOrg(owner), owner, slug, slug, f.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestProjectViewEnds(t *testing.T) {
 		f := newViewFX(t)
 		boss := f.user(t, "boss@example.com")
 		p := f.newProject(t, boss.ID, "shared")
-		if _, err := f.mem.AddMember(context.Background(), p.ID, f.owner, "admin", boss.ID, f.clk.Now()); err != nil {
+		if _, err := seedMember(context.Background(), f.mem, p.ID, f.owner, "admin", boss.ID, f.clk.Now()); err != nil {
 			t.Fatal(err)
 		}
 		f.project = p
@@ -306,7 +306,7 @@ func TestProjectViewEnds(t *testing.T) {
 		if got := read(f, tok); got != http.StatusOK {
 			t.Fatalf("before: %d", got)
 		}
-		if err := f.mem.RemoveMember(context.Background(), p.ID, f.owner); err != nil {
+		if err := f.mem.RemoveMember(context.Background(), p.ID, f.owner, f.owner); err != nil {
 			t.Fatal(err)
 		}
 		if got := read(f, tok); got != http.StatusNotFound {

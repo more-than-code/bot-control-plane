@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
@@ -67,20 +66,6 @@ func (s *Server) projectAccess(ctx context.Context, projectID, userID uuid.UUID)
 	if viewed != projectID || (pa.MemberRole == "" && !store.OrgAdmin(pa.OrgRole)) {
 		return store.ProjectAccess{}, store.ErrNotFound
 	}
-	return store.ProjectAccess{MemberRole: authz.RoleViewer}, nil
-}
-
-// entryGrants is the entry's grants that may count for the caller. The ones
-// to a person do not count for a project_view token, which is only a viewer.
-func (s *Server) entryGrants(ctx context.Context, entryID uuid.UUID) ([]store.CatalogGrant, error) {
-	grants, err := s.Store.ListCatalogGrants(ctx, entryID)
-	if err != nil {
-		return nil, err
-	}
-	if _, ok := viewedProject(ctx); ok {
-		grants = slices.DeleteFunc(slices.Clone(grants), func(g store.CatalogGrant) bool {
-			return !strings.HasPrefix(g.Subject, "role:")
-		})
-	}
-	return grants, nil
+	// Without the person's organization the role counts as an outside one.
+	return store.ProjectAccess{MemberRole: authz.RoleViewer, Outside: true}, nil
 }

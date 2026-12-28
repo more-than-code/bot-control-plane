@@ -275,7 +275,7 @@ func (s *Server) handleOrgMemberList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	orgID, _, ok := s.orgGate(w, r, p, orgNeedMember, "")
+	orgID, role, ok := s.orgGate(w, r, p, orgNeedMember, "")
 	if !ok {
 		return
 	}
@@ -291,6 +291,14 @@ func (s *Server) handleOrgMemberList(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	// Emails are for the owner and admins, and one's own (api-v1 v1.126).
+	if !store.OrgAdmin(role) {
+		for i := range items {
+			if items[i].UserID != p.User.ID {
+				items[i].Email = ""
+			}
+		}
 	}
 	writeList(w, items, next)
 }
@@ -377,7 +385,7 @@ func (s *Server) handleOrgMemberPatch(w http.ResponseWriter, r *http.Request) {
 	if body.Role == store.OrgRoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgMemberUpdate}, msgAdminRoleStepUp) {
 		return
 	}
-	member, err := s.Store.UpdateOrgMemberRole(r.Context(), orgID, userID, body.Role)
+	member, err := s.Store.UpdateOrgMemberRole(r.Context(), orgID, userID, body.Role, s.now())
 	if err != nil {
 		s.orgOwnerErr(w, r, p, orgID, audit.ActionOrgMemberUpdate, err)
 		return
@@ -411,7 +419,18 @@ func (s *Server) handleOrgMemberDelete(w http.ResponseWriter, r *http.Request) {
 		s.denyRow(w, r, p, idPtr(orgID), nil, nil, nil, audit.ActionOrgMemberRemove, nil, &authz.Denied{Code: "forbidden"})
 		return
 	}
-	if err := s.Store.RemoveOrgMember(r.Context(), orgID, userID); err != nil {
+	// Leaving ends every project role in the organization, so a protected
+	// project asks as it does when they are removed from it (api-v1 v1.126).
+	theirs, err := s.protectedRoles(r.Context(), orgID, userID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !s.orgProjectsChangeAllowed(w, r, p, orgID, audit.ActionOrgMemberRemove, theirs...) {
+		return
+	}
+	removed, err := s.Store.RemoveOrgMember(r.Context(), orgID, userID, s.now())
+	if err != nil {
 		s.orgOwnerErr(w, r, p, orgID, audit.ActionOrgMemberRemove, err)
 		return
 	}
@@ -420,6 +439,7 @@ func (s *Server) handleOrgMemberDelete(w http.ResponseWriter, r *http.Request) {
 		Action: audit.ActionOrgMemberRemove,
 		Detail: map[string]any{"user_id": userID.String()},
 	})
+	s.auditPassed(r.Context(), p, orgID, userID, removed)
 	writeOK(w, http.StatusOK, nil)
 }
 
@@ -476,7 +496,8 @@ func (s *Server) handleOrgProjects(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := s.Store.ListOrgProjects(r.Context(), orgID, p.User.ID)
+	// The route is not paged, so every page is read here.
+	items, err := s.visibleProjects(r.Context(), p.User.ID, &orgID)
 	if err != nil {
 		s.fail(w, err)
 		return

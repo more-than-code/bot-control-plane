@@ -448,7 +448,7 @@ WHERE project_id = $1::uuid AND role = 'viewer'
 func assertInviteAcceptExistingMember(t *testing.T, d *DB, ctx context.Context, at time.Time) {
 	t.Helper()
 	owner, project, member, inv, hash := inviteMemberFixture(t, d, ctx, "invite-kept", at)
-	if _, err := d.AddMember(ctx, project.ID, member.ID, "admin", owner.ID, at); err != nil {
+	if _, err := seedMember(ctx, d, project.ID, member.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
 	got, err := d.AcceptInvite(ctx, hash, member.ID, at)
@@ -458,14 +458,10 @@ func assertInviteAcceptExistingMember(t *testing.T, d *DB, ctx context.Context, 
 	assertInviteKeptAdmin(t, d, ctx, inv, project.ID, member.ID, got)
 }
 
-// assertInviteAcceptConflictingMember covers the accept whose membership
-// insert conflicts. AcceptInvite looks up the member, then checks that the
-// user exists, then inserts. This holds AccessExclusive on app.users so the
-// existence check waits, and it does not insert the admin row until pg_locks
-// shows that wait. The lookup has already finished by then, so its snapshot
-// has no membership. Committing the admin row makes the insert conflict.
-// The result is the current admin role, uses stays 0, and the membership
-// stays admin. Without ON CONFLICT DO NOTHING the insert is a unique violation.
+// assertInviteAcceptConflictingMember accepts while another change gives the
+// person a higher role. Every change of a membership locks the organization
+// first, so AcceptInvite waits for it, and then reads the role that change
+// left: the person stays admin and the link is not used.
 func assertInviteAcceptConflictingMember(t *testing.T, d *DB, ctx context.Context, at time.Time) {
 	t.Helper()
 	owner, project, member, inv, hash := inviteMemberFixture(t, d, ctx, "invite-race", at)
@@ -478,13 +474,7 @@ func assertInviteAcceptConflictingMember(t *testing.T, d *DB, ctx context.Contex
 	if _, err := tx.Exec(ctx, `SET LOCAL ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, `LOCK TABLE app.users IN ACCESS EXCLUSIVE MODE`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '0'`); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM app.orgs WHERE id = $1::uuid FOR UPDATE`, project.OrgID.String()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -498,13 +488,13 @@ func assertInviteAcceptConflictingMember(t *testing.T, d *DB, ctx context.Contex
 	for {
 		select {
 		case res := <-done:
-			t.Fatalf("accept returned before the user lookup blocked: %+v err=%v", res.got, res.err)
+			t.Fatalf("accept did not wait for the organization: %+v err=%v", res.got, res.err)
 		default:
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("timed out waiting for AcceptInvite to block on app.users")
+			t.Fatal("timed out waiting for AcceptInvite to block on the organization")
 		}
-		waiting, err := userLookupWaiting(ctx, tx)
+		waiting, err := blocksAnother(ctx, tx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -514,6 +504,12 @@ func assertInviteAcceptConflictingMember(t *testing.T, d *DB, ctx context.Contex
 		time.Sleep(5 * time.Millisecond)
 	}
 
+	if _, err := tx.Exec(ctx, `
+INSERT INTO app.org_members (org_id, user_id, role, added_by, added_at)
+VALUES ($1::uuid, $2::uuid, 'member', $3::uuid, $4)
+`, project.OrgID.String(), member.ID.String(), owner.ID.String(), at); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO app.project_members (project_id, user_id, role, added_by, created_at)
 VALUES ($1::uuid, $2::uuid, 'admin', $3::uuid, $4)
@@ -582,18 +578,11 @@ SELECT role FROM app.project_members WHERE project_id = $1::uuid AND user_id = $
 	}
 }
 
-func userLookupWaiting(ctx context.Context, tx pgx.Tx) (bool, error) {
+// blocksAnother says whether a session waits for a lock tx holds.
+func blocksAnother(ctx context.Context, tx pgx.Tx) (bool, error) {
 	var waiting bool
 	err := tx.QueryRow(ctx, `
-SELECT EXISTS (
-    SELECT 1 FROM pg_locks
-    WHERE locktype = 'relation'
-      AND relation = 'app.users'::regclass
-      AND mode = 'AccessShareLock'
-      AND NOT granted
-      AND pid IS DISTINCT FROM pg_backend_pid()
-)
-`).Scan(&waiting)
+SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))`).Scan(&waiting)
 	return waiting, err
 }
 

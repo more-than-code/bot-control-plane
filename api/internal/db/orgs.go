@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/handle"
+	kitorg "github.com/more-than-code/product-kit/server/org"
 )
 
 // createOrgTx inserts an org with ownerID as its owner. The slug is
@@ -63,11 +64,16 @@ func (d *DB) CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug, u
 	}
 	defer tx.Rollback(ctx)
 	var exists bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app.users WHERE id = $1::uuid)`, ownerID.String()).Scan(&exists); err != nil {
+	// The lock makes two creates of one person count each other.
+	if err := tx.QueryRow(ctx, `SELECT true FROM app.users WHERE id = $1::uuid FOR UPDATE`, ownerID.String()).Scan(&exists); err != nil {
 		return store.Org{}, mapErr(err)
 	}
-	if !exists {
-		return store.Org{}, store.ErrNotFound
+	owned, err := ownedOrgs(ctx, tx, ownerID)
+	if err != nil {
+		return store.Org{}, err
+	}
+	if owned >= kitorg.MaxOwned {
+		return store.Org{}, kitorg.ErrLimit
 	}
 	o, err := createOrgTx(ctx, tx, ownerID, name, baseSlug, uniqueName, at)
 	if errors.Is(err, handle.ErrUnavailable) {
@@ -82,12 +88,25 @@ func (d *DB) CreateOrg(ctx context.Context, ownerID uuid.UUID, name, baseSlug, u
 	return o, nil
 }
 
+// ownedOrgs is how many live organizations the person owns.
+func ownedOrgs(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (int, error) {
+	var n int
+	err := tx.QueryRow(ctx, `
+SELECT count(*) FROM app.org_members m
+JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
+WHERE m.user_id = $1::uuid AND m.role = 'owner'`, userID.String()).Scan(&n)
+	return n, mapErr(err)
+}
+
+const orgCols = `o.created_by::text, o.created_at, ` + currentHandle + `, o.personal_of`
+
 func scanOrg(row pgx.Row) (store.Org, error) {
 	var o store.Org
 	var id, createdBy string
-	if err := row.Scan(&id, &o.Name, &o.Slug, &o.Role, &createdBy, &o.CreatedAt, &o.Handle); err != nil {
+	if err := row.Scan(&id, &o.Name, &o.Slug, &o.Role, &createdBy, &o.CreatedAt, &o.Handle, &o.PersonalOf); err != nil {
 		return store.Org{}, mapErr(err)
 	}
+	o.Personal = o.PersonalOf != nil
 	var err error
 	if o.ID, err = parseID(id); err != nil {
 		return store.Org{}, err
@@ -100,7 +119,7 @@ func scanOrg(row pgx.Row) (store.Org, error) {
 
 func (d *DB) GetOrg(ctx context.Context, id uuid.UUID) (store.Org, error) {
 	return scanOrg(d.pool.QueryRow(ctx, `
-SELECT o.id::text, o.name, o.slug, ''::text, o.created_by::text, o.created_at, `+currentHandle+`
+SELECT o.id::text, o.name, o.slug, ''::text, `+orgCols+`
 FROM app.orgs o WHERE o.id = $1::uuid AND o.deleted_at IS NULL
 `, id.String()))
 }
@@ -120,11 +139,11 @@ WHERE m.org_id = $1::uuid AND m.user_id = $2::uuid
 
 func (d *DB) ListUserOrgs(ctx context.Context, userID uuid.UUID) ([]store.Org, error) {
 	rows, err := d.pool.Query(ctx, `
-SELECT o.id::text, o.name, o.slug, m.role, o.created_by::text, o.created_at, `+currentHandle+`
+SELECT o.id::text, o.name, o.slug, m.role, `+orgCols+`
 FROM app.org_members m
 JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
 WHERE m.user_id = $1::uuid
-ORDER BY o.created_at, o.id
+ORDER BY o.personal_of IS NULL, o.created_at, o.id
 `, userID.String())
 	if err != nil {
 		return nil, mapErr(err)
@@ -145,7 +164,7 @@ func (d *DB) RenameOrg(ctx context.Context, id uuid.UUID, name string) (store.Or
 	return scanOrg(d.pool.QueryRow(ctx, `
 UPDATE app.orgs o SET name = $2
 WHERE o.id = $1::uuid AND o.deleted_at IS NULL
-RETURNING o.id::text, o.name, o.slug, ''::text, o.created_by::text, o.created_at, `+currentHandle+`
+RETURNING o.id::text, o.name, o.slug, ''::text, `+orgCols+`
 `, id.String(), name))
 }
 
@@ -294,26 +313,37 @@ func (d *DB) AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role str
 	if role != store.OrgRoleAdmin && role != store.OrgRoleMember {
 		return store.OrgMember{}, store.ErrInvalid
 	}
-	if err := d.liveOrg(ctx, d.pool, orgID); err != nil {
+	err := d.onOrg(ctx, orgID, func(tx pgx.Tx, o lockedOrg) error {
+		current, err := orgRoleTx(ctx, tx, orgID, userID)
+		if err != nil {
+			return err
+		}
+		if current != "" {
+			return store.ErrConflict
+		}
+		return joinOrgTx(ctx, tx, o, userID, role, addedBy, at)
+	})
+	if err != nil {
 		return store.OrgMember{}, err
 	}
-	var exists bool
-	if err := d.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app.users WHERE id = $1::uuid)`, userID.String()).Scan(&exists); err != nil {
-		return store.OrgMember{}, mapErr(err)
-	}
-	if !exists {
-		return store.OrgMember{}, store.ErrNotFound
-	}
-	if err := exec(ctx, d.pool, `
-INSERT INTO app.org_members (org_id, user_id, role, added_by, added_at)
-VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5)
-`, orgID.String(), userID.String(), role, addedBy.String(), at); err != nil {
-		if isUnique(err) {
-			return store.OrgMember{}, store.ErrConflict
-		}
-		return store.OrgMember{}, mapErr(err)
-	}
 	return d.orgMember(ctx, orgID, userID)
+}
+
+// onOrg runs fn with the live organization locked, and commits.
+func (d *DB) onOrg(ctx context.Context, orgID uuid.UUID, fn func(tx pgx.Tx, o lockedOrg) error) error {
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	o, err := lockOrg(ctx, tx, orgID)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx, o); err != nil {
+		return err
+	}
+	return mapErr(tx.Commit(ctx))
 }
 
 func (d *DB) orgMember(ctx context.Context, orgID, userID uuid.UUID) (store.OrgMember, error) {
@@ -324,85 +354,80 @@ WHERE m.org_id = $1::uuid AND m.user_id = $2::uuid
 `, orgID.String(), userID.String()))
 }
 
-// memberRole locks and returns the member's role. A missing org or
-// member is ErrNotFound.
+// memberRole is the role of a member of the locked organization, or
+// ErrNotFound.
 func memberRole(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID) (string, error) {
-	var role string
-	err := tx.QueryRow(ctx, `
-SELECT m.role FROM app.org_members m
-JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
-WHERE m.org_id = $1::uuid AND m.user_id = $2::uuid
-FOR UPDATE OF m
-`, orgID.String(), userID.String()).Scan(&role)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", store.ErrNotFound
+	role, err := orgRoleTx(ctx, tx, orgID, userID)
+	if err == nil && role == "" {
+		err = store.ErrNotFound
 	}
-	return role, mapErr(err)
+	return role, err
 }
 
-func (d *DB) UpdateOrgMemberRole(ctx context.Context, orgID, userID uuid.UUID, role string) (store.OrgMember, error) {
+func setOrgRole(ctx context.Context, tx pgx.Tx, orgID, userID uuid.UUID, role string) error {
+	return mapErr(exec(ctx, tx, `UPDATE app.org_members SET role = $3 WHERE org_id = $1::uuid AND user_id = $2::uuid`, orgID.String(), userID.String(), role))
+}
+
+func (d *DB) UpdateOrgMemberRole(ctx context.Context, orgID, userID uuid.UUID, role string, at time.Time) (store.OrgMember, error) {
 	if role != store.OrgRoleAdmin && role != store.OrgRoleMember {
 		return store.OrgMember{}, store.ErrInvalid
 	}
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return store.OrgMember{}, mapErr(err)
-	}
-	defer tx.Rollback(ctx)
-	current, err := memberRole(ctx, tx, orgID, userID)
+	err := d.onOrg(ctx, orgID, func(tx pgx.Tx, _ lockedOrg) error {
+		current, err := memberRole(ctx, tx, orgID, userID)
+		if err != nil {
+			return err
+		}
+		if current == store.OrgRoleOwner {
+			return store.ErrOwner
+		}
+		if role == store.OrgRoleMember {
+			// Or a later promotion would bring an old link back.
+			if err := revokeInvites(ctx, tx, orgID, userID, at); err != nil {
+				return err
+			}
+		}
+		return setOrgRole(ctx, tx, orgID, userID, role)
+	})
 	if err != nil {
 		return store.OrgMember{}, err
-	}
-	if current == store.OrgRoleOwner {
-		return store.OrgMember{}, store.ErrOwner
-	}
-	if err := exec(ctx, tx, `UPDATE app.org_members SET role = $3 WHERE org_id = $1::uuid AND user_id = $2::uuid`, orgID.String(), userID.String(), role); err != nil {
-		return store.OrgMember{}, mapErr(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return store.OrgMember{}, mapErr(err)
 	}
 	return d.orgMember(ctx, orgID, userID)
 }
 
-func (d *DB) RemoveOrgMember(ctx context.Context, orgID, userID uuid.UUID) error {
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return mapErr(err)
-	}
-	defer tx.Rollback(ctx)
-	current, err := memberRole(ctx, tx, orgID, userID)
-	if err != nil {
-		return err
-	}
-	if current == store.OrgRoleOwner {
-		return store.ErrOwner
-	}
-	if err := exec(ctx, tx, `DELETE FROM app.org_members WHERE org_id = $1::uuid AND user_id = $2::uuid`, orgID.String(), userID.String()); err != nil {
-		return mapErr(err)
-	}
-	return mapErr(tx.Commit(ctx))
+func (d *DB) RemoveOrgMember(ctx context.Context, orgID, userID uuid.UUID, at time.Time) (store.OrgRemoval, error) {
+	var out store.OrgRemoval
+	err := d.onOrg(ctx, orgID, func(tx pgx.Tx, _ lockedOrg) error {
+		current, err := memberRole(ctx, tx, orgID, userID)
+		if err != nil {
+			return err
+		}
+		if current == store.OrgRoleOwner {
+			return store.ErrOwner
+		}
+		if err := revokeInvites(ctx, tx, orgID, userID, at); err != nil {
+			return err
+		}
+		if out, err = endRoles(ctx, tx, orgID, nil, userID, at); err != nil {
+			return err
+		}
+		return mapErr(exec(ctx, tx, `DELETE FROM app.org_members WHERE org_id = $1::uuid AND user_id = $2::uuid`, orgID.String(), userID.String()))
+	})
+	return out, err
 }
 
 func (d *DB) TransferOrgOwnership(ctx context.Context, orgID, newOwner uuid.UUID) error {
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return mapErr(err)
-	}
-	defer tx.Rollback(ctx)
-	current, err := memberRole(ctx, tx, orgID, newOwner)
-	if err != nil {
-		return err
-	}
-	if current == store.OrgRoleOwner {
-		return nil
-	}
-	// The one-owner index is checked per statement: demote first.
-	if err := exec(ctx, tx, `UPDATE app.org_members SET role = 'admin' WHERE org_id = $1::uuid AND role = 'owner'`, orgID.String()); err != nil {
-		return mapErr(err)
-	}
-	if err := exec(ctx, tx, `UPDATE app.org_members SET role = 'owner' WHERE org_id = $1::uuid AND user_id = $2::uuid`, orgID.String(), newOwner.String()); err != nil {
-		return mapErr(err)
-	}
-	return mapErr(tx.Commit(ctx))
+	return d.onOrg(ctx, orgID, func(tx pgx.Tx, o lockedOrg) error {
+		if o.personalOf != nil {
+			return kitorg.ErrPersonal
+		}
+		current, err := memberRole(ctx, tx, orgID, newOwner)
+		if err != nil || current == store.OrgRoleOwner {
+			return err
+		}
+		// The one-owner index is checked per statement: demote first.
+		if err := exec(ctx, tx, `UPDATE app.org_members SET role = 'admin' WHERE org_id = $1::uuid AND role = 'owner'`, orgID.String()); err != nil {
+			return mapErr(err)
+		}
+		return setOrgRole(ctx, tx, orgID, newOwner, store.OrgRoleOwner)
+	})
 }

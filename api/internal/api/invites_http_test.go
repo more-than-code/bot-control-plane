@@ -87,7 +87,7 @@ func (f *inviteFix) session(userID uuid.UUID, kind string) string {
 
 func (f *inviteFix) project(owner store.User, name, slug string) store.Project {
 	f.t.Helper()
-	p, err := f.mem.CreateProject(context.Background(), f.mem.PersonalOrg(owner.ID), owner.ID, name, slug, f.now)
+	p, err := seedProject(context.Background(), f.mem, f.mem.PersonalOrg(owner.ID), owner.ID, name, slug, f.now)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -301,10 +301,10 @@ func TestInviteAdminAuthz(t *testing.T) {
 	viewer := f.user("viewer@example.com", "Viewer")
 	outsider := f.user("out@example.com", "Out")
 	p := f.project(owner, "Lab", "lab")
-	if _, err := f.mem.AddMember(context.Background(), p.ID, admin.ID, "admin", owner.ID, f.now); err != nil {
+	if _, err := seedMember(context.Background(), f.mem, p.ID, admin.ID, "admin", owner.ID, f.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.mem.AddMember(context.Background(), p.ID, viewer.ID, "viewer", owner.ID, f.now); err != nil {
+	if _, err := seedMember(context.Background(), f.mem, p.ID, viewer.ID, "viewer", owner.ID, f.now); err != nil {
 		t.Fatal(err)
 	}
 	ownerTok := f.session(owner.ID, store.KindConsole)
@@ -321,9 +321,14 @@ func TestInviteAdminAuthz(t *testing.T) {
 	created := decodeInvite(t, raw)
 	del := path + "/" + created.ID
 
+	// A link brings people into the organization, so a project admin makes
+	// none (api-v1 v1.126). They see and revoke the project's links.
 	status, raw = f.do(adminTok, http.MethodPost, path, `{"role":"admin"}`)
-	if status != http.StatusCreated {
-		t.Fatalf("admin create %d %s", status, raw)
+	if status != http.StatusForbidden {
+		t.Fatalf("project admin create %d %s", status, raw)
+	}
+	if status, raw = f.do(adminTok, http.MethodGet, path, ""); status != http.StatusOK {
+		t.Fatalf("project admin list %d %s", status, raw)
 	}
 
 	for _, call := range []struct{ method, url string }{
@@ -615,7 +620,8 @@ func TestInviteAcceptKeepsExistingRole(t *testing.T) {
 			accepts++
 		}
 	}
-	if accepts != before+1 {
+	// Nothing changed, so there is no use and no audit row (api-v1 v1.126).
+	if accepts != before {
 		t.Fatalf("accept audits %d", accepts)
 	}
 	role, err := f.mem.Role(context.Background(), p.ID, owner.ID)

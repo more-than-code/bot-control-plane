@@ -23,7 +23,10 @@ func (s *Server) projectOrgAdmin(w http.ResponseWriter, r *http.Request, p princ
 		s.fail(w, err)
 		return uuid.Nil, false
 	}
-	facts := authz.ProjectFacts{Found: err == nil, MemberRole: pa.MemberRole, OrgRole: pa.OrgRole}
+	facts := authz.ProjectFacts{}
+	if err == nil {
+		facts = projectFacts(pa)
+	}
 	var denied error
 	switch {
 	case !authz.Reaches(facts):
@@ -202,7 +205,7 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, "", err)
 		return
 	}
@@ -217,6 +220,17 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 	items, next, err := s.Store.ListHosts(r.Context(), id, limit, cur)
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	st, err := s.callerStanding(r.Context(), id, p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if st.limited() {
+		writeList(w, limitedEach(items, func(h store.Host) limitedHost {
+			return limitedHost{h.ID, h.Name, s.hostStatus(h), true}
+		}), next)
 		return
 	}
 	viewer, err := s.Store.GetProject(r.Context(), id)

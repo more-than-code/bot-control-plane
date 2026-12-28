@@ -20,7 +20,7 @@ const amendSentinel = "sentinel-SECRET-value-4b2d"
 func sharedGuest(t *testing.T, w *world, sc scene, owner store.User) (string, uuid.UUID) {
 	t.Helper()
 	guestUser := w.user("guest@ex.com", "Guest")
-	guest, err := w.mem.CreateProject(context.Background(), w.mem.PersonalOrg(guestUser.ID), guestUser.ID, "Guest", "guest", w.now)
+	guest, err := seedProject(context.Background(), w.mem, w.mem.PersonalOrg(guestUser.ID), guestUser.ID, "Guest", "guest", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

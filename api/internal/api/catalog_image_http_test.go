@@ -1281,7 +1281,7 @@ func TestImagePlainEnvNotRedacted(t *testing.T) {
 	w.srv.Secrets = testBox(t)
 	owner := w.user("owner@ex.com", "Owner")
 	ctx := context.Background()
-	project, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Mohi Guide", plain, w.now)
+	project, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Mohi Guide", plain, w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -125,7 +125,7 @@ func TestUserActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.CreateProject(ctx, orgs[0].ID, mira.ID, "shop", "shop", w.now); err != nil {
+	if _, err := seedProject(ctx, w.mem, orgs[0].ID, mira.ID, "shop", "shop", w.now); err != nil {
 		t.Fatal(err)
 	}
 	act := func(action, decision, code string, days int) {

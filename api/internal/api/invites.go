@@ -12,6 +12,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/project"
 )
 
 const (
@@ -36,7 +37,18 @@ func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionInviteCreate, err)
 		return
 	}
-	if !s.projectChangeAllowed(w, r, p, audit.ActionInviteCreate, id) {
+	// A link brings new people into the organization, so its owner and admins
+	// make it, and any protected project there asks (api-v1 v1.126).
+	pa, err := s.Store.ProjectAccess(r.Context(), id, p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !store.OrgAdmin(pa.OrgRole) {
+		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionInviteCreate, &authz.Denied{Code: "forbidden"})
+		return
+	}
+	if !s.projectChangeAllowed(w, r, p, audit.ActionInviteCreate, id) || !s.orgChangeAllowed(w, r, p, pa.OrgID, audit.ActionInviteCreate) {
 		return
 	}
 	var body struct {
@@ -85,6 +97,10 @@ func (s *Server) handleInviteCreate(w http.ResponseWriter, r *http.Request) {
 	expiresAt := now.Add(time.Duration(sec) * time.Second)
 	inv, err := s.Store.CreateInvite(r.Context(), id, hash, body.Role, p.User.ID, expiresAt, now, uses)
 	if err != nil {
+		if _, _, ok := project.Status(err); ok {
+			s.ownerErr(w, r, p, idPtr(id), audit.ActionInviteCreate, err)
+			return
+		}
 		s.failInvite(w, err)
 		return
 	}
@@ -209,11 +225,15 @@ func (s *Server) handleInviteLookup(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, struct {
 		ProjectID     uuid.UUID `json:"project_id"`
 		ProjectName   string    `json:"project_name"`
+		OrgName       string    `json:"org_name"`
+		JoinsOrg      bool      `json:"joins_org"`
 		Role          string    `json:"role"`
 		AlreadyMember bool      `json:"already_member"`
 	}{
 		ProjectID:     look.ProjectID,
 		ProjectName:   look.ProjectName,
+		OrgName:       look.OrgName,
+		JoinsOrg:      look.JoinsOrg,
 		Role:          look.Role,
 		AlreadyMember: look.AlreadyMember,
 	})
@@ -250,14 +270,25 @@ func (s *Server) handleInviteAccept(w http.ResponseWriter, r *http.Request) {
 		s.failInvite(w, err)
 		return
 	}
-	s.auditOK(r.Context(), p, store.AuditRow{
-		ProjectID: idPtr(res.ProjectID),
-		Action:    audit.ActionInviteAccept,
-		Detail: map[string]any{
-			"invite_id": res.InviteID.String(),
-			"user_id":   p.User.ID.String(),
-		},
-	})
+	if res.JoinedOrg {
+		s.auditOK(r.Context(), p, store.AuditRow{
+			OrgID:  idPtr(res.OrgID),
+			Action: audit.ActionOrgMemberAdd,
+			Detail: map[string]any{"invite_id": res.InviteID.String(), "user_id": p.User.ID.String(), "role": store.OrgRoleMember},
+		})
+	}
+	if res.Role != res.Before {
+		s.auditOK(r.Context(), p, store.AuditRow{
+			ProjectID: idPtr(res.ProjectID),
+			Action:    audit.ActionInviteAccept,
+			Detail: map[string]any{
+				"invite_id": res.InviteID.String(),
+				"user_id":   p.User.ID.String(),
+				"role":      res.Role,
+				"before":    res.Before,
+			},
+		})
+	}
 	writeOK(w, http.StatusOK, struct {
 		ProjectID uuid.UUID `json:"project_id"`
 		Role      string    `json:"role"`

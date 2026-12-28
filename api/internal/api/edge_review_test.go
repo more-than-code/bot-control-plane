@@ -44,7 +44,7 @@ func TestRouteUpstreamBinding(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusBadRequest, "bad_request", "program prog declares no port; add one to route it")
 
 	// Another project on the same host listens on 5432.
-	other, err := w.mem.CreateProject(ctx, c.sc.project.OrgID, c.owner.ID, "Other", "other", w.now)
+	other, err := seedProject(ctx, w.mem, c.sc.project.OrgID, c.owner.ID, "Other", "other", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestEdgeReservedNames(t *testing.T) {
 	w := c.w
 	status, env := w.do(c.tok, http.MethodPost, "/v1/projects", `{"name":"Edge"}`)
 	mustHTTP(t, status, env, http.StatusBadRequest, "bad_request", msgReservedProject)
-	project, err := w.mem.CreateProject(context.Background(), c.sc.project.OrgID, c.owner.ID, "Deploybot", "deploybot", w.now)
+	project, err := seedProject(context.Background(), w.mem, c.sc.project.OrgID, c.owner.ID, "Deploybot", "deploybot", w.now)
 	if err != nil || project.Slug != "deploybot" {
 		t.Fatalf("project %#v %v", project, err)
 	}

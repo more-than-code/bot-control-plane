@@ -68,6 +68,9 @@ func (p parity) org(userID uuid.UUID) uuid.UUID {
 	}
 	for _, o := range orgs {
 		if o.Role == store.OrgRoleOwner {
+			if _, err := openOrg(p.ctx, p.st, o.ID); err != nil {
+				p.t.Fatal(err)
+			}
 			return o.ID
 		}
 	}
@@ -77,7 +80,7 @@ func (p parity) org(userID uuid.UUID) uuid.UUID {
 
 func (p parity) project(orgID, owner uuid.UUID, slug string) store.Project {
 	p.t.Helper()
-	pr, err := p.st.CreateProject(p.ctx, orgID, owner, slug, slug+"-"+p.tag, p.at)
+	pr, err := seedProject(p.ctx, p.st, orgID, owner, slug, slug+"-"+p.tag, p.at)
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -143,7 +146,7 @@ func TestParityOrgs(t *testing.T) {
 		if err := p.st.TransferOrgOwnership(p.ctx, org, outside.ID); !errors.Is(err, store.ErrNotFound) {
 			p.t.Fatalf("transfer to a non-member %v", err)
 		}
-		if _, err := p.st.UpdateOrgMemberRole(p.ctx, org, owner.ID, "member"); !errors.Is(err, store.ErrOwner) {
+		if _, err := p.st.UpdateOrgMemberRole(p.ctx, org, owner.ID, "member", time.Now()); !errors.Is(err, store.ErrOwner) {
 			p.t.Fatalf("demote owner %v", err)
 		}
 		if err := p.st.TransferOrgOwnership(p.ctx, org, admin.ID); err != nil {
@@ -152,7 +155,7 @@ func TestParityOrgs(t *testing.T) {
 		if r, _ := p.st.OrgRole(p.ctx, org, owner.ID); r != "admin" {
 			p.t.Fatalf("old owner %q", r)
 		}
-		if err := p.st.RemoveOrgMember(p.ctx, org, owner.ID); err != nil {
+		if _, err := p.st.RemoveOrgMember(p.ctx, org, owner.ID, time.Now()); err != nil {
 			p.t.Fatal(err)
 		}
 		if _, err := p.st.OrgRole(p.ctx, org, owner.ID); !errors.Is(err, store.ErrNotFound) {
@@ -209,7 +212,7 @@ func TestParityTokensAndEnrolment(t *testing.T) {
 		if _, err := p.st.CreateJoinToken(p.ctx, org, hash2, nil, nil, admin.ID, p.at.Add(time.Hour), p.at); err != nil {
 			p.t.Fatal(err)
 		}
-		if _, err := p.st.UpdateOrgMemberRole(p.ctx, org, admin.ID, "member"); err != nil {
+		if _, err := p.st.UpdateOrgMemberRole(p.ctx, org, admin.ID, "member", time.Now()); err != nil {
 			p.t.Fatal(err)
 		}
 		_, cred, _ := secret.NewToken()

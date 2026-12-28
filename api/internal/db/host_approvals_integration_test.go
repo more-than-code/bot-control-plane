@@ -307,7 +307,8 @@ func TestParityHostApprovals(t *testing.T) {
 		// The limit of open requests, one per org.
 		for i := range store.MaxOpenRequests + 1 {
 			slug := "ha" + string(rune('a'+i)) + "-" + p.tag
-			o, err := p.st.CreateOrg(p.ctx, owner.ID, slug, slug, "", p.at)
+			// A new owner each time: one person owns only so many.
+			o, err := p.st.CreateOrg(p.ctx, p.user(slug).ID, slug, slug, "", p.at)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -264,7 +264,7 @@ func TestHostRenameKeepsAgent(t *testing.T) {
 func TestEnrolFreesRevokedName(t *testing.T) {
 	w := newWorld(t)
 	owner := w.user("owner@ex.com", "Owner")
-	project, err := w.mem.CreateProject(context.Background(), w.mem.PersonalOrg(owner.ID), owner.ID, "Lab", "lab", w.now)
+	project, err := seedProject(context.Background(), w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Lab", "lab", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

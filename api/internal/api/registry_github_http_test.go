@@ -249,7 +249,7 @@ func TestGitHubCallbackStateRules(t *testing.T) {
 	// The caller lost admin between start and callback.
 	adminState := startGitHub(t, f.w, f.admin, f.project)
 	admin := f.w.user("admin@ex.com", "Admin")
-	if _, err := f.w.mem.UpdateMemberRole(context.Background(), f.sc.project.ID, admin.ID, "viewer"); err != nil {
+	if _, err := seedRole(context.Background(), f.w.mem, f.sc.project.ID, admin.ID, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	status, env, _ = mustCall(t, f.w, f.admin, http.MethodPost, cb, callbackBody("good-code", adminState))

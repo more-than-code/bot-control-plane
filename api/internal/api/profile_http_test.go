@@ -239,7 +239,7 @@ func TestMemberPictures(t *testing.T) {
 	ctx := context.Background()
 	owner, admin, viewer := w.user("o@ex.com", "O"), w.user("a@ex.com", "A"), w.user("v@ex.com", "V")
 	sc := w.scene(owner, admin, viewer, w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
-	if _, err := w.mem.AddOrgMember(ctx, sc.project.OrgID, viewer.ID, "member", owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, sc.project.OrgID, viewer.ID, "member", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.mem.PutAvatar(ctx, viewer.ID, store.Avatar{ContentType: "image/png", Data: []byte("x"), Version: "0123456789abcdef"}, w.now); err != nil {
@@ -332,7 +332,7 @@ func TestOwnActivity(t *testing.T) {
 		t.Fatalf("somebody else sees %s", got)
 	}
 	// Who left the project keeps the line, without the name.
-	if err := w.mem.RemoveMember(ctx, sc.project.ID, admin.ID); err != nil {
+	if err := w.mem.RemoveMember(ctx, sc.project.ID, admin.ID, admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := days(tok); got != with("") {

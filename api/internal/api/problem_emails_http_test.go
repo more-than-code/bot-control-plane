@@ -132,7 +132,7 @@ func TestProblemEmailWho(t *testing.T) {
 		"no console address": {func(_ *testing.T, s *mailScene) { s.w.srv.ConsoleOrigin = "" }, 0},
 		"an admin too, not a member": {func(t *testing.T, s *mailScene) {
 			for email, role := range map[string]string{"admin@ex.com": "admin", "member@ex.com": "member"} {
-				if _, err := s.w.mem.AddOrgMember(ctx, s.w.mem.PersonalOrg(s.owner.ID), s.w.user(email, role).ID, role, s.owner.ID, s.at); err != nil {
+				if _, err := seedOrgMember(ctx, s.w.mem, s.w.mem.PersonalOrg(s.owner.ID), s.w.user(email, role).ID, role, s.owner.ID, s.at); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -301,7 +301,7 @@ func TestProblemEmailLanguage(t *testing.T) {
 	s := newMailScene(t)
 	for email, language := range map[string]string{"cn@ex.com": "zh-CN", "tw@ex.com": "zh-TW"} {
 		u := s.w.user(email, "admin")
-		if _, err := s.w.mem.AddOrgMember(ctx, s.w.mem.PersonalOrg(s.owner.ID), u.ID, "admin", s.owner.ID, s.at); err != nil {
+		if _, err := seedOrgMember(ctx, s.w.mem, s.w.mem.PersonalOrg(s.owner.ID), u.ID, "admin", s.owner.ID, s.at); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.w.mem.SetUserLanguage(ctx, u.ID, language); err != nil {

@@ -84,30 +84,30 @@ func newAccessFixture(t *testing.T) *accessFixture {
 	outsider := w.user("outsider@ex.com", "Outsider")
 	sc := w.scene(owner, admin, viewer, spare, extra)
 	org := sc.project.OrgID
-	if _, err := w.mem.AddOrgMember(ctx, org, admin.ID, "admin", owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, org, admin.ID, "admin", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddOrgMember(ctx, org, orgMember.ID, "member", owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, org, orgMember.ID, "member", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	metrics, err := w.mem.CreateProject(ctx, org, metricsViewer.ID, "Metrics", "metrics", w.now)
+	metrics, err := seedProject(ctx, w.mem, org, metricsViewer.ID, "Metrics", "metrics", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.UpdateMemberRole(ctx, metrics.ID, metricsViewer.ID, "viewer"); err == nil {
+	if _, err := seedRole(ctx, w.mem, metrics.ID, metricsViewer.ID, "viewer"); err == nil {
 		t.Fatal("owner demoted")
 	}
-	if _, err := w.mem.AddMember(ctx, metrics.ID, metricsAdmin.ID, "admin", metricsViewer.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, metrics.ID, metricsAdmin.ID, "admin", metricsViewer.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	deploy, err := w.mem.CreateProject(ctx, org, deployOwner.ID, "Deploy", "deploy", w.now)
+	deploy, err := seedProject(ctx, w.mem, org, deployOwner.ID, "Deploy", "deploy", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, deploy.ID, deployAdmin.ID, "admin", deployOwner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, deploy.ID, deployAdmin.ID, "admin", deployOwner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, deploy.ID, deployViewer.ID, "viewer", deployOwner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, deploy.ID, deployViewer.ID, "viewer", deployOwner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := w.mem.PutHostAccess(ctx, sc.host.ID, metrics.ID, "metrics", owner.ID, w.now); err != nil {
@@ -329,7 +329,7 @@ func TestAccessWritesAndLeave(t *testing.T) {
 	fx := newAccessFixture(t)
 	ctx := context.Background()
 	other := fx.w.user("away@ex.com", "Away")
-	away, err := fx.w.mem.CreateProject(ctx, fx.w.mem.PersonalOrg(other.ID), other.ID, "Away", "away", fx.w.now)
+	away, err := seedProject(ctx, fx.w.mem, fx.w.mem.PersonalOrg(other.ID), other.ID, "Away", "away", fx.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

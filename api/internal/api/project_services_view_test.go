@@ -13,7 +13,7 @@ import (
 func TestProjectServiceView(t *testing.T) {
 	w := newWorld(t)
 	owner := w.user("view-owner@ex.com", "Owner")
-	project, err := w.mem.CreateProject(context.Background(), w.mem.PersonalOrg(owner.ID), owner.ID, "View", "viewproj", w.now)
+	project, err := seedProject(context.Background(), w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "View", "viewproj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestProjectServiceView(t *testing.T) {
 func TestProjectServiceStatusGoneLast(t *testing.T) {
 	w := newWorld(t)
 	owner := w.user("status-owner@ex.com", "Owner")
-	project, err := w.mem.CreateProject(context.Background(), w.mem.PersonalOrg(owner.ID), owner.ID, "Status", "statusproj", w.now)
+	project, err := seedProject(context.Background(), w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Status", "statusproj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,11 +156,11 @@ func TestProjectServiceViewFilters(t *testing.T) {
 	ctx := context.Background()
 	homeUser := w.user("view-filter-home@ex.com", "Home")
 	guestUser := w.user("view-filter-guest@ex.com", "Guest")
-	home, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(homeUser.ID), homeUser.ID, "Home", "viewfilter", w.now)
+	home, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(homeUser.ID), homeUser.ID, "Home", "viewfilter", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	guest, err := w.mem.CreateProject(ctx, home.OrgID, guestUser.ID, "Guest", "viewguest", w.now)
+	guest, err := seedProject(ctx, w.mem, home.OrgID, guestUser.ID, "Guest", "viewguest", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestProjectServicesRevokedHost(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	owner := w.user("revoke-rows@ex.com", "Owner")
-	project, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Revoke", "revokerows", w.now)
+	project, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Revoke", "revokerows", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,11 +352,11 @@ func TestProjectDeleteMarksHostRowsGone(t *testing.T) {
 	ctx := context.Background()
 	owner := w.user("delgone@ex.com", "Owner")
 	otherUser := w.user("delother@ex.com", "Other")
-	project, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Del", "delgone", w.now)
+	project, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Del", "delgone", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(otherUser.ID), otherUser.ID, "Other", "delother", w.now)
+	other, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(otherUser.ID), otherUser.ID, "Other", "delother", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

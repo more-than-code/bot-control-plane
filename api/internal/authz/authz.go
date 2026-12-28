@@ -12,7 +12,12 @@ import (
 const (
 	// CapSession is any signed-in user. It is not a project capability.
 	// Project routes use the capabilities below, which follow design §2.
-	CapSession      = "session"
+	CapSession = "session"
+	// CapProjectView is what everyone who can open the project may read
+	// (api-v1 v1.126), also a member of its organization without a role on it
+	// when the organization can view it. The routes that ask for it limit
+	// their answer for such a viewer. Everything else asks for more.
+	CapProjectView  = "project_view"
 	CapRead         = "read"
 	CapProbe        = "probe"
 	CapJoinToken    = "join_token"
@@ -36,13 +41,17 @@ const (
 )
 
 // ProjectFacts is the caller's standing in one project. MemberRole is their
-// project role ("" when not a member). OrgRole is their role in the
-// project's org ("" when not an org member). Found is false when the
-// project does not exist or is deleted.
+// project role when it counts ("" for none). OrgRole is their role in the
+// project's org ("" when not an org member). Outside is a role of someone who
+// is not in the org: it manages no people. Visible is an org member to whom
+// only the project's visibility shows it. Found is false when the project
+// does not exist or is deleted.
 type ProjectFacts struct {
 	Found      bool
 	MemberRole string
 	OrgRole    string
+	Outside    bool
+	Visible    bool
 }
 
 // Lookup loads the caller's standing in a project.
@@ -72,7 +81,7 @@ func Allows(role, capability string) bool {
 	switch capability {
 	case CapSession:
 		return role == RoleOwner || role == RoleAdmin || role == RoleViewer
-	case CapRead, CapProbe:
+	case CapProjectView, CapRead, CapProbe:
 		return role == RoleOwner || role == RoleAdmin || role == RoleViewer
 	case CapJoinToken, CapMembers, CapHealthWrite, CapAuditRead, CapCatalogEdit, CapSecretReveal:
 		return role == RoleOwner || role == RoleAdmin
@@ -99,6 +108,12 @@ func AllowsProject(f ProjectFacts, capability string) bool {
 		// D2: the project role only; the org rule below does not extend it.
 		return f.MemberRole != "" && Allows(f.MemberRole, capability)
 	}
+	if capability == CapProjectView {
+		return Reaches(f)
+	}
+	if capability == CapMembers && f.Outside {
+		return false
+	}
 	if f.MemberRole != "" && Allows(f.MemberRole, capability) {
 		return true
 	}
@@ -108,16 +123,17 @@ func AllowsProject(f ProjectFacts, capability string) bool {
 	return f.OrgRole == role.Owner && capability == CapProjectWrite
 }
 
-// Reaches reports whether the caller sees the project at all: a member, or
-// an org owner or admin of its org. An org member without a project role does not.
+// Reaches reports whether the caller sees the project at all: a member, an
+// org owner or admin of its org, or an org member who may view it.
 func Reaches(f ProjectFacts) bool {
-	return f.Found && (f.MemberRole != "" || orgAdminRole(f.OrgRole))
+	return f.Found && (f.MemberRole != "" || orgAdminRole(f.OrgRole) || f.Visible)
 }
 
 // AllCapabilities is every capability Authorize understands, for tests.
 func AllCapabilities() []string {
 	return []string{
 		CapSession,
+		CapProjectView,
 		CapRead,
 		CapProbe,
 		CapJoinToken,

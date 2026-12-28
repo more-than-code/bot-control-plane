@@ -117,6 +117,8 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/database-requests/{request_id}/decline",
 	"POST /v1/projects/{id}/protection/challenge",
 	"PUT /v1/projects/{id}/protection",
+	"POST /v1/orgs/{id}/convert",
+	"PUT /v1/projects/{id}/visibility",
 	"DELETE /v1/projects/{id}/unlock",
 	"POST /v1/unlock-requests/{request_id}/challenge",
 	"POST /v1/unlock-requests/{request_id}/approve",
@@ -158,7 +160,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	spare := w.user("spare@ex.com", "Spare")
 	extra := w.user("extra@ex.com", "Extra")
 	sc := w.scene(owner, admin, w.user("viewer@ex.com", "Viewer"), spare, extra)
-	other, err := w.mem.CreateProject(ctx, sc.host.OrgID, owner.ID, "Other", "other", w.now)
+	other, err := seedProject(ctx, w.mem, sc.host.OrgID, owner.ID, "Other", "other", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +178,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	tok := tokenKind(t, w, owner.ID, store.KindDelegated)
 	project := sc.project.ID.String()
 	host := sc.host.ID.String()
-	if _, err := w.mem.AddOrgMember(ctx, sc.project.OrgID, spare.ID, "member", owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, sc.project.OrgID, spare.ID, "member", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	org := "/v1/orgs/" + sc.project.OrgID.String()
@@ -574,6 +576,8 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/database-requests/{request_id}/decline", http.MethodPost, "/v1/database-requests/" + strings.Repeat("A", 43) + "/decline", "", backupSnap},
 		{"POST /v1/projects/{id}/protection/challenge", http.MethodPost, "/v1/projects/" + project + "/protection/challenge", `{"protected":true}`, protectSnap},
 		{"PUT /v1/projects/{id}/protection", http.MethodPut, "/v1/projects/" + project + "/protection", `{"protected":true}`, protectSnap},
+		{"POST /v1/orgs/{id}/convert", http.MethodPost, org + "/convert", `{}`, orgSnap},
+		{"PUT /v1/projects/{id}/visibility", http.MethodPut, "/v1/projects/" + project + "/visibility", `{"visibility":"org_view"}`, func(t *testing.T) string { return projectRow(t, w, sc.project.ID) }},
 		{"DELETE /v1/projects/{id}/unlock", http.MethodDelete, "/v1/projects/" + project + "/unlock", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/challenge", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/challenge", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/approve", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/approve", "", protectSnap},
@@ -619,7 +623,7 @@ func TestDelegatedDenyUnknownProject(t *testing.T) {
 	owner := w.user("owner@ex.com", "Owner")
 	extra := w.user("extra@ex.com", "Extra")
 	sc := w.scene(owner, w.user("admin@ex.com", "Admin"), w.user("viewer@ex.com", "Viewer"), w.user("spare@ex.com", "Spare"), extra)
-	foreign, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(extra.ID), extra.ID, "Foreign", "foreign", w.now)
+	foreign, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(extra.ID), extra.ID, "Foreign", "foreign", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

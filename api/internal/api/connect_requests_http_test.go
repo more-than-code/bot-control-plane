@@ -196,7 +196,7 @@ func TestConnectRequestReadAccess(t *testing.T) {
 	}
 	// A creator who no longer reaches the project gets not_found.
 	adminID := f.create(t, f.admin, f.project, "")
-	if err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admID); err != nil {
+	if err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admID, f.admID); err != nil {
 		t.Fatal(err)
 	}
 	status, env, _ := mustCall(t, f.w, f.admin, http.MethodGet, crPath(adminID), "")
@@ -242,7 +242,7 @@ func TestConnectRequestPage(t *testing.T) {
 		t.Fatalf("github login %v", l)
 	}
 	adminID := f.create(t, f.admin, f.project, "")
-	if _, err := f.w.mem.UpdateMemberRole(context.Background(), f.sc.project.ID, f.admID, "viewer"); err != nil {
+	if _, err := seedRole(context.Background(), f.w.mem, f.sc.project.ID, f.admID, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	status, env, _ = mustCall(t, f.w, f.admin, http.MethodGet, crPath(adminID)+"/page", "")
@@ -254,7 +254,7 @@ func TestConnectRequestContinueAndConnect(t *testing.T) {
 	id := f.create(t, f.del, f.project, crReason)
 	// Another of the owner's requests, in another project, and the admin's
 	// request in this one: neither is touched by the connect.
-	other, err := f.w.mem.CreateProject(context.Background(), f.w.mem.PersonalOrg(f.ownID), f.ownID, "Other", "other", f.w.now)
+	other, err := seedProject(context.Background(), f.w.mem, f.w.mem.PersonalOrg(f.ownID), f.ownID, "Other", "other", f.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func TestConnectRequestStartChecks(t *testing.T) {
 	path := githubStartPath(f.project)
 	body := func(id string) string { return `{"connect_request_id":"` + id + `"}` }
 	adminID := f.create(t, f.admin, f.project, "")
-	other, err := f.w.mem.CreateProject(context.Background(), f.w.mem.PersonalOrg(f.ownID), f.ownID, "Other", "other", f.w.now)
+	other, err := seedProject(context.Background(), f.w.mem, f.w.mem.PersonalOrg(f.ownID), f.ownID, "Other", "other", f.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,14 +430,14 @@ func TestConnectRequestReplaceAndCap(t *testing.T) {
 	// The cap: 20 open (one per project), the 21st refused, a replace at the cap allowed.
 	projects := []string{f.project}
 	for i := 1; i < store.MaxOpenRequests; i++ {
-		p, err := f.w.mem.CreateProject(context.Background(), f.w.mem.PersonalOrg(f.ownID), f.ownID, fmt.Sprintf("P%d", i), fmt.Sprintf("p%d", i), f.w.now)
+		p, err := seedProject(context.Background(), f.w.mem, f.w.mem.PersonalOrg(f.ownID), f.ownID, fmt.Sprintf("P%d", i), fmt.Sprintf("p%d", i), f.w.now)
 		if err != nil {
 			t.Fatal(err)
 		}
 		projects = append(projects, p.ID.String())
 		f.create(t, f.owner, p.ID.String(), "")
 	}
-	extra, err := f.w.mem.CreateProject(context.Background(), f.w.mem.PersonalOrg(f.ownID), f.ownID, "Over", "over", f.w.now)
+	extra, err := seedProject(context.Background(), f.w.mem, f.w.mem.PersonalOrg(f.ownID), f.ownID, "Over", "over", f.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

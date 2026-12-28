@@ -116,17 +116,17 @@ type scene struct {
 func (w *world) scene(owner, admin, viewer, spare, extra store.User) scene {
 	w.t.Helper()
 	ctx := context.Background()
-	p, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
+	p, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, p.ID, admin.ID, "admin", owner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, p.ID, admin.ID, "admin", owner.ID, w.now); err != nil {
 		w.t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, p.ID, viewer.ID, "viewer", owner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, p.ID, viewer.ID, "viewer", owner.ID, w.now); err != nil {
 		w.t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, p.ID, spare.ID, "viewer", owner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, p.ID, spare.ID, "viewer", owner.ID, w.now); err != nil {
 		w.t.Fatal(err)
 	}
 	joinPlain, joinHash, err := secret.NewToken()
