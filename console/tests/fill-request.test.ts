@@ -211,7 +211,7 @@ describe('value request fill page', () => {
 		// use:enhance reloads the page data: the request is now filled, and only the saved notice shows.
 		installFetch(() => envelope(page({ state: 'filled' })));
 		const html = htmlOf(data(await load(fillEvent() as never)), result);
-		assert.match(html, /Saved\. You can close this tab\./);
+		assert.match(html, /STRIPE_API_KEY is saved in the shared env set services\. You can close this tab\./);
 		assert.equal(html.includes('already used'), false);
 		assert.equal(html.includes('<form'), false);
 	});
