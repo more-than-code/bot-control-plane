@@ -295,7 +295,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 // readReport reads the form's body, or an agent's draft, which has no id, page
 // or client of its own.
 func (s *Server) readReport(p principal, userID string, body any) (feedback.Report, error) {
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		draft, err := feedback.ReadDraft(body)
 		if err != nil {
 			return feedback.Report{}, err

@@ -130,14 +130,15 @@ type assistantWorld struct {
 	person store.User // owns the project, not the server
 	tok    string
 	member store.User
+	viewer store.User
 	sc     scene
 }
 
 func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantWorld {
 	t.Helper()
 	aw := &assistantWorld{reportWorld: newReportWorld(t), claude: newFakeClaude(t), log: &bytes.Buffer{}}
-	aw.person, aw.member = aw.user("owner@ex.com", "Owner"), aw.user("a@ex.com", "A")
-	aw.sc = aw.scene(aw.person, aw.member, aw.user("v@ex.com", "V"), aw.user("s@ex.com", "S"), aw.user("e@ex.com", "E"))
+	aw.person, aw.member, aw.viewer = aw.user("owner@ex.com", "Owner"), aw.user("a@ex.com", "A"), aw.user("v@ex.com", "V")
+	aw.sc = aw.scene(aw.person, aw.member, aw.viewer, aw.user("s@ex.com", "S"), aw.user("e@ex.com", "E"))
 	aw.tok = aw.token(aw.person.ID)
 	log := slog.New(slog.NewTextHandler(aw.log, nil))
 	aw.srv.Log = log
@@ -626,7 +627,7 @@ func TestAssistantSettings(t *testing.T) {
 			t.Errorf("%d dollars: %v", usd, err)
 		}
 	}
-	prompt := assistantPrompt()
+	prompt := assistantPrompt(false)
 	if n := len(prompt); n > 60_000 || !strings.Contains(prompt, "## How the safety model works") || !strings.Contains(prompt, "## v") {
 		t.Errorf("a prompt of %d bytes", n)
 	}

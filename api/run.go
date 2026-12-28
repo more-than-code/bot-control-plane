@@ -451,7 +451,7 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	if err != nil {
 		return nil, err
 	}
-	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Log: log, Now: now}, pool)
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Actions: cfg.AssistantActions, Log: log, Now: now}, pool)
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {

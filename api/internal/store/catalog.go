@@ -309,6 +309,9 @@ type CatalogConfirmation struct {
 	// They are nil for program actions. They are not secrets.
 	ImageDigest *string
 	ImageForce  *bool
+	// Via is audit.ViaAssistant on a plan of the console's assistant, else
+	// audit.ViaMCP. Every plan table has it (api-v1 v1.124).
+	Via string
 }
 
 // ServiceConfirmation is a single-use delegated health-check replacement.
@@ -328,6 +331,7 @@ type ServiceConfirmation struct {
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
 	UsedAt         *time.Time
+	Via            string // as CatalogConfirmation.Via
 }
 
 // CatalogWriteConfirmation is a single-use delegated catalog create, update,
@@ -353,6 +357,7 @@ type CatalogWriteConfirmation struct {
 	ExpiresAt      time.Time
 	UsedAt         *time.Time
 	HostID         *uuid.UUID
+	Via            string // as CatalogConfirmation.Via
 }
 
 // SameJSON reports whether a and b are the same JSON value.

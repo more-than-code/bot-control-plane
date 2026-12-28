@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -27,10 +28,10 @@ DELETE FROM app.catalog_write_confirmations WHERE expires_at < $1
 	if err := exec(ctx, tx, `
 INSERT INTO app.catalog_write_confirmations (
     token_hash, user_id, project_id, action, entry_name, base_spec_hash,
-    body, request_hash, idempotency_key, created_at, expires_at, host_id
-) VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::uuid)
+    body, request_hash, idempotency_key, created_at, expires_at, host_id, via
+) VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::uuid, $13)
 `, hash, c.UserID.String(), c.ProjectID.String(), c.Action, c.EntryName,
-		nullText(c.BaseSpecHash), nullJSON(c.Body), c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt, optID(c.HostID)); err != nil {
+		nullText(c.BaseSpecHash), nullJSON(c.Body), c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt, optID(c.HostID), audit.PlanVia(c.Via)); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
@@ -38,7 +39,7 @@ INSERT INTO app.catalog_write_confirmations (
 
 const catalogWriteConfirmationCols = `
 SELECT user_id::text, project_id::text, action, entry_name, base_spec_hash,
-       body, request_hash, idempotency_key, created_at, expires_at, used_at, host_id::text
+       body, request_hash, idempotency_key, created_at, expires_at, used_at, host_id::text, via
 FROM app.catalog_write_confirmations
 WHERE token_hash = $1`
 
@@ -51,7 +52,7 @@ func scanCatalogWriteConfirmation(row pgx.Row) (store.CatalogWriteConfirmation, 
 	var userID, projectID string
 	var base, hostID *string
 	err := row.Scan(&userID, &projectID, &c.Action, &c.EntryName, &base,
-		&c.Body, &c.RequestHash, &c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &hostID)
+		&c.Body, &c.RequestHash, &c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &hostID, &c.Via)
 	if err != nil {
 		return store.CatalogWriteConfirmation{}, mapErr(err)
 	}

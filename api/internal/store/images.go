@@ -317,6 +317,7 @@ type EnvSetConfirmation struct {
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
 	UsedAt         *time.Time
+	Via            string // as CatalogConfirmation.Via
 }
 
 // Registry sources (api-v1 v1.29 item 5).
