@@ -69,7 +69,7 @@
 		deployLog?: { hostId: string; deployId: string } | null;
 		/** The Deploy drawer opened for `deployLog` closed. */
 		onDeployLogClosed?: () => void;
-		/** A `catalog.key` link's private key of this entry: open Edit on it. */
+		/** A `catalog.key` link's key of this entry: open Edit on it. */
 		linkedKey?: string | null;
 		/** The Edit drawer opened for `linkedKey` closed. */
 		onLinkedKeyClosed?: () => void;
@@ -126,7 +126,7 @@
 		});
 	});
 
-	// A new `catalog.key` link opens Edit on that private key, once per link.
+	// A new `catalog.key` link opens Edit on that key, once per link.
 	let keySeen: string | null = null;
 	$effect(() => {
 		const key = linkedKey;

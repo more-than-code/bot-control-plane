@@ -6,7 +6,7 @@
 	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
-	import { t } from '$lib/i18n';
+	import { t, type TextKey } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalView } from '@more-than-code/product-kit-web/approval';
@@ -49,8 +49,11 @@
 	const request = $derived(data.request);
 	// A private set (`@<entry>`, api-v1 v1.33 item 6) is named by its entry.
 	const subject = $derived(request ? fillSubject(request.set, request.entry) : null);
-	// A rotation (api-v1 v1.33 item 3): the key already has a secret value that this save replaces.
+	// api-v1 v1.128: the value is saved as readable text. The page says who can read it, and hides nothing while typing.
+	const plain = $derived(request?.plain === true);
+	// A rotation (api-v1 v1.33 item 3): the key already has a value that this save replaces.
 	const replacing = $derived(request?.replace === true && data.view === 'form');
+	const about = $derived<TextKey>(plain ? (replacing ? 'fill_plain_about_replace' : 'fill_plain_about') : replacing ? 'fill_about_replace' : 'fill_about');
 	const saved = $derived(form != null && 'saved' in form && form.saved === true);
 	// Where the value is now: right after the save, and when a used link is opened again.
 	const savedHref = $derived(request && (saved || request.state === 'filled') ? savedValueHref(request) : null);
@@ -99,7 +102,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('fill_title')} · Deploybot</title>
+	<title>{t(plain ? 'fill_plain_title' : 'fill_title')} · Deploybot</title>
 </svelte:head>
 
 {#snippet facts(request: NonNullable<typeof data.request>)}
@@ -120,8 +123,8 @@
 
 <PageBody>
 	<PageHeader
-		title={replacing && request ? t('fill_title_replace', { key: request.key }) : t('fill_title')}
-		subtitle={t(replacing ? 'fill_about_replace' : 'fill_about')}
+		title={replacing && request ? t('fill_title_replace', { key: request.key }) : t(plain ? 'fill_plain_title' : 'fill_title')}
+		subtitle={t(about)}
 	/>
 	<div id="fill-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
@@ -141,7 +144,7 @@
 	</div>
 
 	{#if showForm && request}
-		{@const impact = actImpact('value')}
+		{@const impact = actImpact(plain ? 'plain' : 'value')}
 		<ApprovalView class="mt-4" {impact}>
 			<ApprovalGlance {impact} who={valueWho(data, request)} />
 			{@render facts(request)}
@@ -157,7 +160,20 @@
 
 	{#if showForm && request}
 		<form method="POST" action="?/save" class="mt-6 grid gap-4" use:enhance>
-			<p class="text-muted-foreground text-sm">{t(FILL_TEXT.safety)}</p>
+			{#if plain}
+				<div data-plain-notice>
+					<Notice tone="warning">
+						<div class="grid gap-1 whitespace-normal">
+							<p class="font-medium">{t('fill_plain_notice')}</p>
+							<p>{subject && request.set === '' ? t('fill_plain_readers_entry', { name: subject.name }) : t('fill_plain_readers_set')}</p>
+							<p>{t('fill_plain_not_secret')}</p>
+						</div>
+					</Notice>
+				</div>
+				<Input type="hidden" name="plain" value="1" />
+			{:else}
+				<p class="text-muted-foreground text-sm">{t(FILL_TEXT.safety)}</p>
+			{/if}
 			{#if asked}
 				<p class="text-sm" data-generate-asked>{t(FILL_TEXT.generateAsked)}</p>
 			{/if}
@@ -165,16 +181,18 @@
 				<p class="text-sm font-medium" data-replace-note>{t(FILL_TEXT.replaceNote)}</p>
 			{/if}
 			<Input type="hidden" name="source" value={source} />
-			<ValueSourceFields
-				idOf={(part) => `fill-${part}`}
-				{source}
-				{kind}
-				{onSource}
-				onKind={(next) => (kind = next)}
-				typeLabel={t('fill_type_or_paste')}
-				kindAdvanced={asked != null}
-				passwordLength={askedLength}
-			/>
+			{#if !plain}
+				<ValueSourceFields
+					idOf={(part) => `fill-${part}`}
+					{source}
+					{kind}
+					{onSource}
+					onKind={(next) => (kind = next)}
+					typeLabel={t('fill_type_or_paste')}
+					kindAdvanced={asked != null}
+					passwordLength={askedLength}
+				/>
+			{/if}
 			{#if source === 'generate'}
 				<Input type="hidden" name="kind" value={kind} />
 				{#if askedLength != null}
@@ -187,11 +205,11 @@
 						<Input
 							id="fill-value"
 							name="value"
-							type={valueInput.type}
-							autocomplete={valueInput.autocomplete}
+							type={plain ? 'text' : valueInput.type}
+							autocomplete={plain ? 'off' : valueInput.autocomplete}
 							spellcheck="false"
 							required
-							class="min-w-0 flex-1 font-mono {valueInput.maskClass}"
+							class="min-w-0 flex-1 font-mono {plain ? '' : valueInput.maskClass}"
 							aria-describedby={lineBreak ? 'fill-value-hint fill-value-error' : 'fill-value-hint'}
 							aria-invalid={lineBreak || undefined}
 							onpaste={(event) => onValueInsert(event, event.clipboardData?.getData('text'))}
@@ -199,16 +217,18 @@
 							oninput={() => (lineBreak = false)}
 							{...PASSWORD_MANAGER_IGNORE}
 						/>
-						<Button
-							type="button"
-							variant="outline"
-							size="icon"
-							aria-label={t('fill_show_value')}
-							aria-pressed={shown}
-							onclick={() => (shown = !shown)}
-						>
-							{#if shown}<EyeOff />{:else}<Eye />{/if}
-						</Button>
+						{#if !plain}
+							<Button
+								type="button"
+								variant="outline"
+								size="icon"
+								aria-label={t('fill_show_value')}
+								aria-pressed={shown}
+								onclick={() => (shown = !shown)}
+							>
+								{#if shown}<EyeOff />{:else}<Eye />{/if}
+							</Button>
+						{/if}
 					</div>
 					<p id="fill-value-hint" class="text-muted-foreground text-sm">{t(FILL_TEXT.lineBreakHint)}</p>
 					{#if lineBreak}
@@ -217,7 +237,7 @@
 				</div>
 			{/if}
 			<div class="flex flex-wrap gap-2">
-				<Button type="submit">{t(replacing ? 'fill_replace_button' : 'common_save')}</Button>
+				<Button type="submit">{t(replacing ? 'fill_replace_button' : plain ? 'fill_plain_save' : 'common_save')}</Button>
 				<!-- Submits the empty decline form below, so a typed value is never posted with a decline. -->
 				<Button type="submit" variant="outline" form="fill-decline">{t('req_decline')}</Button>
 			</div>

@@ -64,7 +64,7 @@ These stay in view although the kit would allow leaving them out:
 1. `@more-than-code/product-kit-web` v0.82.0 in `console/` and `demo/web/`, with the three Traditional Chinese kit texts.
 2. `ApprovalView` around the parts of each waiting page: setup, unlock, copy, database, restore, move, remove, connect, fill, fill-file, enroll (both) and device. The consent page gets it from the kit's card. The form stays right after it.
 3. The moved sentences in English, Simplified and Traditional Chinese.
-4. The fill page is also changed by PR 367 and by the work on plain values (DD eny8, PR 365). Here it gets only the wrapper. A link that saves a readable value must say so in a row that happens; that belongs to eny8.
+4. The fill page gets only the wrapper; its fields come from PR 367 and PR 365 (DD eny8). For a value that is not a secret, the compact view keeps that it is saved as readable text, that it will not be hidden and who can read it.
 
 ## Acceptance
 

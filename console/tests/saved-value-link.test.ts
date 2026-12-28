@@ -25,8 +25,12 @@ describe('link to a saved value', () => {
 		}
 	});
 
-	test('no link when the set does not say where the value is', () => {
-		assert.equal(savedValueHref({ project_id: PROJECT.id, set: '', entry: 'web', key: 'TOKEN' }), null);
+	test("an entry's plain value opens its own env in the same drawer; no link when no place is named (api-v1 v1.128)", () => {
+		assert.equal(savedValueHref({ project_id: PROJECT.id, set: '', entry: 'web', key: 'CLIENT_ID' }), `/projects/${PROJECT.id}?tab=catalog&catalog.q=web&catalog.key=CLIENT_ID`);
+		assert.equal(savedValueHref({ project_id: PROJECT.id, set: '', entry: '', key: 'CLIENT_ID' }), null);
+		const dialog = source('routes/projects/[id]/CatalogImageDialog.svelte');
+		assert.match(dialog, /Object\.hasOwn\(entry\.spec\.env, linkedKey\)/);
+		assert.match(dialog, /linkedKey=\{checksRead \? inlineKey : null\}/);
 	});
 
 	test('a malformed link is ignored, and closing the drawer drops only catalog.key', () => {

@@ -343,7 +343,7 @@ func TestGetEnvValueRequest(t *testing.T) {
 	if calls := seen(); len(calls) != 1 || calls[0].Method != http.MethodGet || calls[0].Path != "/v1/value-requests/"+vrID {
 		t.Fatalf("calls %#v", calls)
 	}
-	if out["state"] != "pending" || len(out) != 7 {
+	if out["state"] != "pending" || out["plain"] != false || len(out) != 8 {
 		t.Fatalf("structured %v", out)
 	}
 	res, text, _ = callVR(t, cs, "get_env_value_request", map[string]any{"request_id": "../x"})
@@ -484,5 +484,82 @@ func TestRequestEnvValueGenerate(t *testing.T) {
 	_, text, _ := callVR(t, cs, "request_env_value", vrArgs)
 	if strings.Contains(text, "opens on Generate") {
 		t.Fatalf("text %s", text)
+	}
+}
+
+// TestRequestEnvValuePlain is api-v1 v1.128 (DD eny8): plain goes to the API,
+// the result says the value will be readable and by whom, and generate with
+// plain never reaches the API.
+func TestRequestEnvValuePlain(t *testing.T) {
+	cs, seen := vrSession(t, nil, createdReply)
+	for _, tc := range []struct{ place, name, path, subject, readers string }{
+		{"set", "services", "/env-sets/services/value-requests", "for services.GITHUB_CLIENT_ID is pending", "project owners and admins can read it in the console"},
+		{"entry", "api", "/catalog/api/value-requests", "for GITHUB_CLIENT_ID in the env of entry api is pending", "everyone who can open the entry can read it, and so can their AI apps"},
+	} {
+		res, text, _ := callVR(t, cs, "request_env_value", map[string]any{"project_id": vrProject, tc.place: tc.name, "key": "GITHUB_CLIENT_ID", "plain": true})
+		calls := seen()
+		last := calls[len(calls)-1]
+		if res.IsError || last.Path != "/v1/projects/"+vrProject+tc.path || last.Body != `{"key":"GITHUB_CLIENT_ID","plain":true}` {
+			t.Fatalf("%s: %s %+v", tc.place, text, last)
+		}
+		for _, want := range []string{vrURL + "\n" + valueRule, tc.subject, "saved as readable text", tc.readers, "ask again without plain"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: missing %q in %s", tc.place, want, text)
+			}
+		}
+	}
+	before := len(seen())
+	res, text, _ := callVR(t, cs, "request_env_value", map[string]any{"project_id": vrProject, "set": "services", "key": "K", "plain": true, "generate": map[string]any{}})
+	if !res.IsError || text != "bad_request: a generated value is secret: give plain or generate, not both" || len(seen()) != before {
+		t.Fatalf("%v %s", res.IsError, text)
+	}
+	// Without plain nothing new is sent.
+	if _, text, _ = callVR(t, cs, "request_env_value", map[string]any{"project_id": vrProject, "set": "services", "key": "K"}); strings.Contains(text, "readable") || seen()[before].Body != `{"key":"K"}` {
+		t.Fatalf("%s %+v", text, seen()[before])
+	}
+}
+
+// The API's refusals of a plain request reach the agent as they are.
+func TestRequestEnvValuePlainRefusals(t *testing.T) {
+	for want, status := range map[string]int{
+		"conflict: DB_PASSWORD is a secret; ask for it without plain":            http.StatusConflict,
+		"bad_request: DB_PASSWORD looks like a secret; ask for it without plain": http.StatusBadRequest,
+		"bad_request: edit the program's environment in the console":             http.StatusBadRequest,
+	} {
+		code, msg, _ := strings.Cut(want, ": ")
+		cs, _ := vrSession(t, nil, func(*http.Request) (int, string) {
+			return status, `{"code":"` + code + `","msg":"` + msg + `","payload":null}`
+		})
+		res, text, _ := callVR(t, cs, "request_env_value", map[string]any{"project_id": vrProject, "entry": "api", "key": "DB_PASSWORD", "plain": true})
+		if !res.IsError || text != want {
+			t.Errorf("%v %q, want %q", res.IsError, text, want)
+		}
+	}
+}
+
+func TestGetEnvValueRequestPlain(t *testing.T) {
+	reply := func(place, state string) func(*http.Request) (int, string) {
+		return func(*http.Request) (int, string) {
+			return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"request_id":"` + vrID + `","project_id":"` + vrProject + `",` + place + `,"key":"CLIENT_ID","state":"` + state + `","expires_at":"e","created_at":"c","generate":null}}`
+		}
+	}
+	for _, tc := range []struct{ place, state, want string }{
+		{`"set":"","entry":"api","plain":true`, "filled", "CLIENT_ID in the env of entry api: filled. The value is saved as readable text; get_catalog_entry shows it."},
+		{`"set":"","entry":"api","plain":true`, "pending", "CLIENT_ID in the env of entry api: pending. The person has not entered the value yet."},
+		{`"set":"svc","plain":true`, "filled", "svc.CLIENT_ID: filled. The value is saved as readable text; you will not see it here."},
+		{`"set":"@api","plain":false`, "filled", "@api.CLIENT_ID: filled. The value is set; you will not see it."},
+	} {
+		cs, _ := vrSession(t, nil, reply(tc.place, tc.state))
+		res, text, out := callVR(t, cs, "get_env_value_request", map[string]any{"request_id": vrID})
+		if res.IsError || text != tc.want || out["plain"] != strings.Contains(tc.place, "true") || (out["entry"] == "api") != strings.Contains(tc.place, "entry") {
+			t.Errorf("%s: %s %v", tc.place, text, out)
+		}
+	}
+	// A place that is neither is not passed on.
+	for _, place := range []string{`"set":""`, `"set":"","entry":"api"`, `"set":"svc","entry":"api","plain":true`, `"set":"","entry":"../x","plain":true`} {
+		cs, _ := vrSession(t, nil, reply(place, "pending"))
+		if res, text, _ := callVR(t, cs, "get_env_value_request", map[string]any{"request_id": vrID}); !res.IsError {
+			t.Errorf("%s: %s", place, text)
+		}
 	}
 }
