@@ -38,7 +38,10 @@ type AssistantMessage struct {
 	// Parts is what the page shows, as the AI SDK's message parts.
 	Parts json.RawMessage
 	// Ended is how an answer ended (package agent's words), "" on a question.
-	Ended     string
+	Ended string
+	// FollowUp is set on a question that the person did not type: Text is the
+	// program's note about this action's end.
+	FollowUp  *uuid.UUID
 	CreatedAt time.Time
 }
 
@@ -92,6 +95,8 @@ type AssistantAction struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	DecidedAt *time.Time
+	// FollowedUpAt is when the assistant was told how it ended.
+	FollowedUpAt *time.Time
 }
 
 // AssistantActionEnd is how a running action goes on. State ActionWaiting puts
@@ -121,6 +126,10 @@ type AssistantStore interface {
 	// EndAssistantAction ends a running action. It is ErrNotFound when the
 	// action is not running or gone.
 	EndAssistantAction(ctx context.Context, id uuid.UUID, end AssistantActionEnd) error
+	// FollowUpAssistantAction marks the person's action, which was carried out
+	// or failed, as followed up. Of several calls one wins; the others get
+	// ErrConflict.
+	FollowUpAssistantAction(ctx context.Context, userID, id uuid.UUID, at time.Time) error
 	// EmailConfirmed says whether the account's address is proven. It is false
 	// for an account that does not exist.
 	EmailConfirmed(ctx context.Context, userID uuid.UUID) (bool, error)

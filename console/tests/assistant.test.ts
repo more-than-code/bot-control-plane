@@ -164,10 +164,12 @@ describe('the support agent', { concurrency: false }, () => {
 		installFetch(() => envelope({ chat: {}, messages: [
 			{ id: TURN + '-user', role: 'user', parts: [{ type: 'text', text: 'Why?' }] },
 			{ id: TURN + '-assistant', role: 'assistant', ended: 'stopped', parts: [{ type: 'text', text: 'Be' }, { type: 'text' }, 7] },
-			{ id: 'x', role: 'system', parts: [] }
+			{ id: 'x', role: 'system', parts: [] },
+			{ id: CHAT + '-user', role: 'user', follow_up: TURN, parts: [] }
 		] }));
 		const messages = await readChat(CHAT);
-		assert.deepEqual(messages.map((message) => [message.role, message.parts.length, message.metadata?.end]), [['user', 1, undefined], ['assistant', 1, 'stopped']]);
+		assert.deepEqual(messages.map((message) => [message.role, message.parts.length, message.metadata?.end]), [['user', 1, undefined], ['assistant', 1, 'stopped'], ['user', 0, undefined]]);
+		assert.deepEqual(messages.map((message) => message.metadata?.followUp), [undefined, undefined, TURN]);
 		assert.deepEqual([turnOf(messages[1]), turnOf({ id: TURN })], [TURN, TURN]);
 		calls = installFetch(() => envelope(null, 404, 'not_found', 'x'));
 		assert.equal(await deleteChat(CHAT), true);

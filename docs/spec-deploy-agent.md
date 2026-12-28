@@ -284,4 +284,13 @@ Set "The assistant may prepare changes" to Off: the assistant is the read-only o
 - Each confirm writes `assistant_action.confirm`, because the API has no audit row for restarting, stopping or running an image entry.
 - The setting is read each time it is asked for, so turning it off stops waiting cards at once. The host's value wins over the saved one, `off` included.
 - What the model read is still not kept between turns, so the answer's cleaning needs no more than step 1's.
-- The follow-up turn (D13) waits for Product Kit's `server/v0.75.0` and comes in a pull request of its own.
+
+## As built, step 2 (follow-up turn)
+
+- `POST /v1/assistant/chats/{id}/turns` takes `action_id` in place of `text`. `404` for an action that is not the person's own in that chat, `409` for one that has not ended by a confirm, `400` with both.
+- `204`, with no model call, when there is nothing to add: the action was followed up before, three follow-ups came since the person last typed, or the setting was turned off. The page then shows nothing.
+- An action is marked as followed up once the turn has passed every limit, so one that a limit held back can be asked for again. `retry` replaces the answer of the chat's last turn, as for a typed one, and is still the same follow-up in the count of three.
+- The note is Product Kit's (`guardrail.FollowUp`, `server/v0.76.0`). Its own words are one of a fixed list for each outcome. The ids, the names of the entry and the host, and the reason are its data part.
+- A version change names no host. In the follow-up after one, a card can be for the same entry on a host that it was deployed to before; without that, "change the version, then deploy it" would need a second message. A version change can follow any change of the same entry, since it runs nothing.
+- The chat's read marks the note with `follow_up`, the action's id, and does not give the page its text.
+- A cancelled change needs no note of its own: what the model reads of each earlier card says what became of it.
