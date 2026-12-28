@@ -210,14 +210,32 @@ func (aw *assistantWorld) chatOf(t *testing.T, chat string, messages int) []stor
 
 func TestAssistantKeepsTheGuardrail(t *testing.T) {
 	perCall := int64(13_000)
+	start := func(tb testing.TB, p guardrailtest.Parts) (aw *assistantWorld, tok, chat string) {
+		aw = newAssistantWorld(tb.(*testing.T), func(o *AssistantOptions) {
+			o.counts, o.meter, o.model, o.tools, o.Now, o.Actions = p.Counts, p.Meter, p.Model, p.Tools, nil, "on"
+		})
+		aw.srv.Now = nil // the kit's parts run on the real clock
+		return aw, aw.token(aw.person.ID), uuid.NewString()
+	}
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: assistantRules(3, perCall),
+		FollowUp: func(tb testing.TB, p guardrailtest.Parts, text string) (int, string) {
+			aw, tok, chat := start(tb, p)
+			a := store.AssistantAction{ID: uuid.New(), UserID: aw.person.ID, ChatID: uuid.MustParse(chat), ProjectID: aw.sc.project.ID, Entry: "web", Kind: changeStop,
+				State: store.ActionWaiting, PlanTable: store.PlanCatalog, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
+			if err := errors.Join(aw.mem.StartAssistantChat(tb.Context(), a.UserID, a.ChatID, "chat", a.CreatedAt), aw.mem.PutAssistantAction(tb.Context(), a)); err != nil {
+				tb.Fatal(err)
+			}
+			if _, err := aw.mem.ClaimAssistantAction(tb.Context(), a.UserID, a.ID, a.CreatedAt); err != nil {
+				tb.Fatal(err)
+			}
+			if err := aw.mem.EndAssistantAction(tb.Context(), a.ID, store.AssistantActionEnd{State: store.ActionFailed, Outcome: "failed", Detail: text}); err != nil {
+				tb.Fatal(err)
+			}
+			return aw.ask(tb, tok, chat, assistantTurnBody{ActionID: a.ID.String()})
+		},
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
-			aw := newAssistantWorld(tb.(*testing.T), func(o *AssistantOptions) {
-				o.counts, o.meter, o.model, o.tools, o.Now = p.Counts, p.Meter, p.Model, p.Tools, nil
-			})
-			aw.srv.Now = nil // the kit's parts run on the real clock
-			tok, chat := aw.token(aw.person.ID), uuid.NewString()
+			aw, tok, chat := start(tb, p)
 			return func(text string) (int, string) { return aw.ask(tb, tok, chat, assistantTurnBody{Text: text}) }
 		},
 	})

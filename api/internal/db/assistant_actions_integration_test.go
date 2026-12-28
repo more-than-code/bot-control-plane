@@ -228,6 +228,32 @@ func assistantActions(p parity) {
 	if err := st.EndAssistantAction(ctx, fourth.ID, store.AssistantActionEnd{State: store.ActionDone}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("ended twice: %v", err)
 	}
+	// Told to the assistant once, of several calls at once, and only when ended.
+	for _, c := range []struct {
+		user, id uuid.UUID
+		want     error
+	}{{other, fourth.ID, store.ErrNotFound}, {mine, uuid.New(), store.ErrNotFound}, {mine, fifth.ID, store.ErrConflict}, {mine, second.ID, store.ErrConflict}} {
+		if err := st.FollowUpAssistantAction(ctx, c.user, c.id, p.at); !errors.Is(err, c.want) {
+			t.Fatalf("followed up: %v, want %v", err, c.want)
+		}
+	}
+	won, lost = 0, 0
+	for range 4 {
+		wg.Go(func() {
+			err := st.FollowUpAssistantAction(ctx, mine, fourth.ID, p.at.Add(9*time.Second))
+			mu.Lock()
+			defer mu.Unlock()
+			if err == nil {
+				won++
+			} else if errors.Is(err, store.ErrConflict) {
+				lost++
+			}
+		})
+	}
+	wg.Wait()
+	if got := state(fourth, store.ActionFailed, false); won != 1 || lost != 3 || got.FollowedUpAt == nil || !got.FollowedUpAt.Equal(p.at.Add(9*time.Second)) {
+		t.Fatalf("%d followed it up, %d refused, at %v", won, lost, got.FollowedUpAt)
+	}
 	if err := st.SetAssistantActionDeploy(ctx, fifth.ID, deploy); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("a deploy on a waiting action: %v", err)
 	}

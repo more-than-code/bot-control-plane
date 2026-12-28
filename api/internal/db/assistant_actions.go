@@ -22,7 +22,7 @@ var spendPlan = map[string]string{
 }
 
 const assistantActionCols = `id::text, user_id::text, chat_id::text, kind, level, project_id::text, project_name, host_id::text, host_name, entry,
-       changes::text, plan, plan_table, plan_hash, idempotency_key, state, outcome, detail, deploy_id::text, created_at, expires_at, decided_at`
+       changes::text, plan, plan_table, plan_hash, idempotency_key, state, outcome, detail, deploy_id::text, created_at, expires_at, decided_at, followed_up_at`
 
 func scanAssistantAction(row pgx.Row) (store.AssistantAction, error) {
 	var a store.AssistantAction
@@ -30,7 +30,7 @@ func scanAssistantAction(row pgx.Row) (store.AssistantAction, error) {
 	var host, deploy *string
 	if err := row.Scan(&id, &user, &chat, &a.Kind, &a.Level, &project, &a.ProjectName, &host, &a.HostName, &a.Entry,
 		&changes, &a.Plan, &a.PlanTable, &a.PlanHash, &a.IdempotencyKey, &a.State, &a.Outcome, &a.Detail, &deploy,
-		&a.CreatedAt, &a.ExpiresAt, &a.DecidedAt); err != nil {
+		&a.CreatedAt, &a.ExpiresAt, &a.DecidedAt, &a.FollowedUpAt); err != nil {
 		return store.AssistantAction{}, mapErr(err)
 	}
 	a.Changes = json.RawMessage(changes)
@@ -134,14 +134,14 @@ UPDATE app.assistant_actions SET state = 'running', decided_at = $3
 WHERE user_id = $1::uuid AND id = $2::uuid AND state = 'waiting' AND expires_at > $3
 RETURNING `+assistantActionCols, userID.String(), id.String(), at))
 	if errors.Is(err, store.ErrNotFound) {
-		return store.AssistantAction{}, d.notWaiting(ctx, userID, id)
+		return store.AssistantAction{}, d.lostAction(ctx, userID, id)
 	}
 	return a, err
 }
 
-// notWaiting is ErrNotFound when the person has no such action, else
-// ErrConflict.
-func (d *DB) notWaiting(ctx context.Context, userID, id uuid.UUID) error {
+// lostAction is why a change of state found no row: ErrNotFound when the person
+// has no such action, else ErrConflict.
+func (d *DB) lostAction(ctx context.Context, userID, id uuid.UUID) error {
 	if _, err := d.GetAssistantAction(ctx, userID, id); err != nil {
 		return err
 	}
@@ -156,12 +156,25 @@ func (d *DB) CancelAssistantAction(ctx context.Context, userID, id uuid.UUID, at
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	err = endWaiting(ctx, tx, store.ActionCancelled, at, `user_id = $3::uuid AND id = $4::uuid`, userID.String(), id.String())
 	if errors.Is(err, store.ErrNotFound) {
-		return d.notWaiting(ctx, userID, id)
+		return d.lostAction(ctx, userID, id)
 	}
 	if err != nil {
 		return err
 	}
 	return mapErr(tx.Commit(ctx))
+}
+
+func (d *DB) FollowUpAssistantAction(ctx context.Context, userID, id uuid.UUID, at time.Time) error {
+	tag, err := d.pool.Exec(ctx, `
+UPDATE app.assistant_actions SET followed_up_at = $3
+WHERE user_id = $1::uuid AND id = $2::uuid AND state IN ('done', 'failed') AND followed_up_at IS NULL`, userID.String(), id.String(), at)
+	if err != nil {
+		return mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return d.lostAction(ctx, userID, id)
+	}
+	return nil
 }
 
 func (d *DB) SetAssistantActionDeploy(ctx context.Context, id, deployID uuid.UUID) error {

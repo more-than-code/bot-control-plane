@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
@@ -228,6 +229,9 @@ func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change p
 	if t.prepared {
 		return nil, errAssistantOneCard
 	}
+	if err := t.mayFollow(ctx, in, change); err != nil {
+		return nil, err
+	}
 	if err := t.s.limitAssistantActions(ctx, t.p.User.ID); err != nil {
 		return nil, err
 	}
@@ -306,6 +310,12 @@ func actionNote(id uuid.UUID) string { return "[Card " + id.String() + "]" }
 
 var actionNoteForm = regexp.MustCompile(`\[Card ([0-9a-f-]{36})\]`)
 
+// noteName is a name inside a note. Without square brackets it cannot end the
+// note and begin another.
+func noteName(name string) string {
+	return strings.NewReplacer("[", "(", "]", ")").Replace(foreignText(name))
+}
+
 // actionNotes is an answer for the model, with each card's note saying in the
 // program's words what became of it.
 func (s *Server) actionNotes(text string, actions map[uuid.UUID]store.AssistantAction) string {
@@ -315,9 +325,9 @@ func (s *Server) actionNotes(text string, actions map[uuid.UUID]store.AssistantA
 		if !ok {
 			return "[A card was shown]"
 		}
-		what := a.Kind + " of " + foreignText(a.Entry)
+		what := a.Kind + " of " + noteName(a.Entry)
 		if a.HostName != "" {
-			what += " on " + a.HostName
+			what += " on " + noteName(a.HostName)
 		}
 		return "[A card was shown: " + what + ". " + map[string]string{
 			store.ActionWaiting:   "The person has not decided. Nothing has changed.",
