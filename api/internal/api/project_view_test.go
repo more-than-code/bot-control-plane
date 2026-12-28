@@ -306,7 +306,7 @@ func TestProjectViewEnds(t *testing.T) {
 		if got := read(f, tok); got != http.StatusOK {
 			t.Fatalf("before: %d", got)
 		}
-		if err := f.mem.RemoveMember(context.Background(), p.ID, f.owner, f.owner); err != nil {
+		if _, err := f.mem.RemoveMember(context.Background(), p.ID, f.owner, f.owner); err != nil {
 			t.Fatal(err)
 		}
 		if got := read(f, tok); got != http.StatusNotFound {

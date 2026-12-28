@@ -253,6 +253,41 @@ func TestVisibilityAnswers(t *testing.T) {
 		t.Errorf("hosts %s", text(t, hosts))
 	}
 
+	// What runs, of the entries for viewers only, and no name, port or check.
+	if err := f.mem.SetHostPrograms(ctx, f.sc.host.ID, &store.HostPrograms{Enabled: true, RunAs: []string{"joe"}, Projects: []string{f.sc.project.Slug}}); err != nil {
+		t.Fatal(err)
+	}
+	unit, account := "secret-unit.service", "secretuser"
+	found := []store.Discovered{{Name: "loose", Kind: "process", OwnerUser: &account}}
+	for _, name := range []string{"web", "hidden"} {
+		found = append(found, store.Discovered{Name: name, Kind: "process", Ports: []int{8443}, SystemdUnit: &unit, OwnerUser: &account,
+			Owner: &store.DiscoveredOwner{Kind: "image", Project: f.sc.project.Slug, Entry: name}})
+	}
+	if err := f.mem.UpsertDiscovered(ctx, f.sc.host.ID, found, f.now, true, true); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]int{"": 1, "?include=health_checks": 1, "?q=web": 1, "?q=hidden": 0, "?q=" + account: 0} {
+		code, env := f.as("plain", http.MethodGet, f.base+"/services"+q, "")
+		p := answerOf(t, env)
+		rows := p["items"].([]any)
+		if code != http.StatusOK || len(rows) != want || p["total"] != float64(want) {
+			t.Errorf("services %q: %d %s", q, code, text(t, p))
+			continue
+		}
+		for _, r := range rows {
+			row := r.(map[string]any)
+			if got := strings.Join(keys(row), ","); got != "catalog_entry,gone_at,health,host_id,host_name,host_status,id,kind,last_seen_at,limited,project_id" || row["catalog_entry"] != "web" {
+				t.Errorf("service %s: %v", got, row)
+			}
+			if got := strings.Join(keys(row["health"].(map[string]any)), ","); got != "status" {
+				t.Errorf("health %s", got)
+			}
+		}
+	}
+	if _, env := f.as("view", http.MethodGet, f.base+"/services", ""); !strings.Contains(text(t, env.Payload), "8443") {
+		t.Errorf("a project viewer reads less than before: %s", text(t, env.Payload))
+	}
+
 	// The lists show the project, and nothing else of theirs changes.
 	for path, want := range map[string]bool{"/v1/projects": true, "/v1/orgs/" + f.sc.project.OrgID.String() + "/projects": true, "/v1/me": true,
 		"/v1/problems": false, "/v1/me/notifications": false, "/v1/hosts": false} {
@@ -538,4 +573,79 @@ func TestProtectedProjectGuardsTheOrganization(t *testing.T) {
 	}
 	code, env := f.as("boss", http.MethodPost, path+"/members", `{"user_id":"`+f.who["plain"].ID.String()+`","role":"viewer"}`)
 	f.want("a member of the organization, on the other project", 201, "ok", code, env)
+}
+
+// A role from before does not count when its holder joins the organization:
+// the project they owned passes on, and both people and the audit log hear it.
+func TestOwnershipPassedIsAudited(t *testing.T) {
+	for what, join := range map[string]func(f *spaceFX) (int, envelope){
+		"by address": func(f *spaceFX) (int, envelope) {
+			return f.as("boss", http.MethodPost, f.base+"/members", `{"email":"stranger@ex.com","role":"viewer"}`)
+		},
+		"to the organization": func(f *spaceFX) (int, envelope) {
+			return f.as("boss", http.MethodPost, "/v1/orgs/"+f.sc.project.OrgID.String()+"/members", `{"email":"stranger@ex.com","role":"member"}`)
+		},
+		"by a link": func(f *spaceFX) (int, envelope) {
+			_, env := f.as("boss", http.MethodPost, f.base+"/invites", `{"role":"viewer","max_uses":5}`)
+			return f.as("stranger", http.MethodPost, "/v1/invites/accept", `{"token":"`+answerOf(f.t, env)["token"].(string)+`"}`)
+		},
+		"removed": func(f *spaceFX) (int, envelope) {
+			f.mem.PutOrgMember(f.sc.project.OrgID, f.who["stranger"].ID, store.OrgRoleMember, f.now)
+			f.mem.SetOutside(f.sc.project.ID, f.who["stranger"].ID, "owner")
+			return f.as("boss", http.MethodDelete, f.base+"/members/"+f.who["stranger"].ID.String(), "")
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			f := newSpaceFX(t)
+			f.t, f.srv.ConsoleOrigin = t, "http://console.test"
+			f.mem.LeaveRole(f.sc.project.ID, f.who["boss"].ID, "viewer")
+			f.mem.LeaveRole(f.sc.project.ID, f.who["stranger"].ID, "owner")
+			if code, env := join(f); code >= 300 {
+				t.Fatalf("%d %s", code, env.Code)
+			}
+			var detail map[string]string
+			for _, row := range f.mem.AllAudits() {
+				if row.Action == audit.ActionProjectPassed {
+					if detail != nil {
+						t.Error("audited twice")
+					}
+					if err := json.Unmarshal([]byte(text(t, row.Detail)), &detail); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if detail["from"] != f.who["stranger"].ID.String() || detail["to"] != f.who["boss"].ID.String() {
+				t.Errorf("audit %v", detail)
+			}
+			if _, env := f.as("boss", http.MethodGet, "/v1/me/notifications", ""); !strings.Contains(text(t, env.Payload), "project_received") {
+				t.Error("the new owner has no notice")
+			}
+		})
+	}
+}
+
+// An outside person who takes the same role by a link joins the organization,
+// and the project's audit log says that they accepted.
+func TestOutsidePersonAcceptsTheSameRole(t *testing.T) {
+	f := newSpaceFX(t)
+	f.srv.ConsoleOrigin = "http://console.test"
+	f.mem.SetOutside(f.sc.project.ID, f.who["outside"].ID, "viewer")
+	_, env := f.as("boss", http.MethodPost, f.base+"/invites", `{"role":"viewer","max_uses":5}`)
+	code, env := f.as("outside", http.MethodPost, "/v1/invites/accept", `{"token":"`+answerOf(t, env)["token"].(string)+`"}`)
+	f.want("accept", 200, "ok", code, env)
+	if n := countAction(auditRows(t, f.world, f.sc.project.ID), audit.ActionInviteAccept); n != 1 {
+		t.Errorf("%d rows for the accepted link", n)
+	}
+}
+
+// An account is not an organization to delete.
+func TestAccountIsNotDeleted(t *testing.T) {
+	f := newSpaceFX(t)
+	id := f.mem.AccountOf(f.who["plain"].ID).String()
+	code, env := f.as("plain", http.MethodDelete, "/v1/orgs/"+id, `{"confirm_name":"x"}`)
+	f.want("delete an account", 409, "personal_org", code, env)
+	code, _ = f.as("boss", http.MethodDelete, "/v1/orgs/"+id, `{"confirm_name":"x"}`)
+	if code != http.StatusNotFound {
+		t.Errorf("somebody else's account: %d", code)
+	}
 }

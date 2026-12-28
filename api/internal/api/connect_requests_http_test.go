@@ -196,7 +196,7 @@ func TestConnectRequestReadAccess(t *testing.T) {
 	}
 	// A creator who no longer reaches the project gets not_found.
 	adminID := f.create(t, f.admin, f.project, "")
-	if err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admID, f.admID); err != nil {
+	if _, err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admID, f.admID); err != nil {
 		t.Fatal(err)
 	}
 	status, env, _ := mustCall(t, f.w, f.admin, http.MethodGet, crPath(adminID), "")

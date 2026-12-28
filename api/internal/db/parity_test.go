@@ -137,10 +137,10 @@ func TestParityOrgs(t *testing.T) {
 			p.t.Fatalf("slug suffix %q %v", second.Slug, err)
 		}
 		org := first.ID
-		if _, err := p.st.AddOrgMember(p.ctx, org, outside.ID, "owner", owner.ID, p.at); !errors.Is(err, store.ErrInvalid) {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, outside.ID, "owner", owner.ID, p.at); !errors.Is(err, store.ErrInvalid) {
 			p.t.Fatalf("owner role %v", err)
 		}
-		if _, err := p.st.AddOrgMember(p.ctx, org, admin.ID, "admin", owner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, admin.ID, "admin", owner.ID, p.at); err != nil {
 			p.t.Fatal(err)
 		}
 		if err := p.st.TransferOrgOwnership(p.ctx, org, outside.ID); !errors.Is(err, store.ErrNotFound) {
@@ -205,7 +205,7 @@ func TestParityTokensAndEnrolment(t *testing.T) {
 			p.t.Fatalf("project tokens %d %v", len(scoped), err)
 		}
 		// Creator demoted (review A7): the token stops working.
-		if _, err := p.st.AddOrgMember(p.ctx, org, admin.ID, "admin", owner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, admin.ID, "admin", owner.ID, p.at); err != nil {
 			p.t.Fatal(err)
 		}
 		_, hash2, _ := secret.NewToken()

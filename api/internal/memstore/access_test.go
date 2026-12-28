@@ -277,16 +277,16 @@ func TestOrgMembersAndReach(t *testing.T) {
 	if _, err := seedMember(ctx, mem, p.ID, outside.ID, "viewer", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, admin.ID, "admin", owner.ID, at); err != nil {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, admin.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "member", owner.ID, at); err != nil {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "member", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "admin", owner.ID, at); !errors.Is(err, store.ErrConflict) {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "admin", owner.ID, at); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("duplicate %v", err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, outside.ID, "owner", owner.ID, at); !errors.Is(err, store.ErrInvalid) {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, outside.ID, "owner", owner.ID, at); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("owner role %v", err)
 	}
 	list, err := mem.ListOrgProjects(ctx, org.ID, admin.ID)
@@ -509,7 +509,7 @@ func TestTokenCreatorMustStayAdmin(t *testing.T) {
 	owner := mustUser(t, mem, "a7-owner@ex.com", at)
 	admin := mustUser(t, mem, "a7-admin@ex.com", at)
 	org := mem.PersonalOrg(owner.ID)
-	if _, err := mem.AddOrgMember(ctx, org, admin.ID, "admin", owner.ID, at); err != nil {
+	if _, _, err := mem.AddOrgMember(ctx, org, admin.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
 	_, hash, _ := secret.NewToken()

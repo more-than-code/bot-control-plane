@@ -167,7 +167,7 @@ SELECT EXISTS (SELECT 1 FROM app.users WHERE id = $1::uuid AND disabled_at IS NU
 			}
 		}
 		if target.person.OrgRole == "" {
-			if err := joinOrgTx(ctx, p, p.org, userID, orgRole, inv.CreatedBy, at); err != nil {
+			if out.Removed, err = joinOrgTx(ctx, p, p.org, userID, orgRole, inv.CreatedBy, at); err != nil {
 				return err
 			}
 			out.JoinedOrg = true
@@ -176,7 +176,9 @@ SELECT EXISTS (SELECT 1 FROM app.users WHERE id = $1::uuid AND disabled_at IS NU
 			err = mapErr(exec(ctx, p, `
 UPDATE app.project_members SET role = $3 WHERE project_id = $1::uuid AND user_id = $2::uuid`, p.id.String(), userID.String(), role))
 		} else {
-			err = p.give(ctx, userID, role, inv.CreatedBy, at)
+			var removed store.OrgRemoval
+			removed, err = p.give(ctx, userID, role, inv.CreatedBy, at)
+			out.Removed = out.Removed.And(removed)
 		}
 		if err != nil {
 			return err

@@ -71,7 +71,8 @@ func seedOrgMember(ctx context.Context, st store.Store, orgID, userID uuid.UUID,
 	had, err := st.OrgRole(ctx, orgID, userID)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return st.AddOrgMember(ctx, orgID, userID, role, by, at)
+		member, _, err := st.AddOrgMember(ctx, orgID, userID, role, by, at)
+		return member, err
 	case err != nil:
 		return store.OrgMember{}, err
 	case had == role:

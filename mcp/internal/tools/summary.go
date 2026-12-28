@@ -303,6 +303,7 @@ func summarizeServices(payload json.RawMessage, project bool) string {
 			Name        string `json:"name"`
 			DisplayName string `json:"display_name"`
 			OwnerUser   string `json:"owner_user"`
+			Entry       string `json:"catalog_entry"`
 			HostName    string `json:"host_name"`
 			Health      struct {
 				Status string  `json:"status"`
@@ -338,6 +339,9 @@ func summarizeServices(payload json.RawMessage, project bool) string {
 		status := summaryField(s.Health.Status)
 		if status == "" {
 			status = "unknown"
+		}
+		if s.Name == "" { // an answer marked limited (api-v1 v1.126)
+			s.Name = s.Entry
 		}
 		line := serviceLabel(s.DisplayName, s.Name, s.OwnerUser) + " " + status
 		if s.Health.Source != nil && *s.Health.Source == "docker" {

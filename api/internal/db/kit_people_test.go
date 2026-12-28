@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -85,7 +86,8 @@ func (k *kitPeople) SetRole(ctx context.Context, actorID, projectID, personID, r
 }
 
 func (k *kitPeople) Remove(ctx context.Context, actorID, projectID, personID string) error {
-	return kitErr(k.st.RemoveMember(ctx, kitID(projectID), kitID(personID), kitID(actorID)))
+	_, err := k.st.RemoveMember(ctx, kitID(projectID), kitID(personID), kitID(actorID))
+	return kitErr(err)
 }
 
 func (k *kitPeople) SetVisibility(ctx context.Context, actorID, projectID, visibility string) error {
@@ -232,7 +234,7 @@ func eachKitStore(t *testing.T, f func(t *testing.T, k *kitPeople)) {
 			case "org":
 				_, err = d.pool.Exec(ctx, `INSERT INTO app.org_members (org_id, user_id, role, added_by, added_at) VALUES ($1, $2, $3, $2, now())`, r.org, r.user, r.role)
 			case "outside":
-				_, err = d.pool.Exec(ctx, `INSERT INTO app.project_members (project_id, user_id, role, added_by, created_at, outside) VALUES ($1, $2, $3, $2, now(), true)`, r.project, r.user, r.role)
+				_, err = d.pool.Exec(ctx, `INSERT INTO app.project_members (project_id, user_id, role, added_by, created_at, outside) VALUES ($1, $2, $3, $2, now(), true) ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role, outside = true`, r.project, r.user, r.role)
 			case "invite":
 				_, err = d.pool.Exec(ctx, `INSERT INTO app.invites (id, project_id, token_hash, role, created_by, created_at, expires_at, max_uses)
 VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now() + interval '1 hour', 5)`, r.project, r.hash, r.role, r.user)
@@ -259,5 +261,127 @@ func TestKitConvertContract(t *testing.T) {
 				return role, err
 			},
 		}, k.st.OrgConverter(""))
+	})
+}
+
+// An owner whose role does not count loses the project to the organization's
+// owner when they join or are removed, and the store says so for the audit row.
+func TestOwnershipPassesOnJoinAndRemoval(t *testing.T) {
+	eachKitStore(t, func(t *testing.T, k *kitPeople) {
+		ctx, at := t.Context(), time.Now().UTC().Truncate(time.Microsecond)
+		p := parity{t: t, st: k.users, ctx: ctx, at: at, tag: newTag()}
+		boss, them := p.user("boss"), p.user("them")
+		org := p.org(boss.ID)
+		if _, err := openOrg(ctx, k.users, org); err != nil {
+			t.Fatal(err)
+		}
+		project := p.project(org, boss.ID, "pass").ID
+		left := func() {
+			t.Helper()
+			for _, r := range []kitRow{{user: boss.ID, role: "viewer"}, {user: them.ID, role: "owner"}} {
+				r.kind, r.project = "outside", project
+				if err := k.raw(r); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		passed := func(what string, got store.OrgRemoval, err error) {
+			t.Helper()
+			if err != nil || got.NewOwner != boss.ID || len(got.Passed) != 1 || got.Passed[0] != project {
+				t.Errorf("%s: %+v, %v", what, got, err)
+			}
+			if pa, err := k.st.ProjectAccess(ctx, project, boss.ID); err != nil || pa.MemberRole != "owner" {
+				t.Errorf("%s: the organization's owner is %q on the project, %v", what, pa.MemberRole, err)
+			}
+		}
+		leave := func() {
+			t.Helper()
+			if _, err := k.st.RemoveOrgMember(ctx, org, them.ID, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		left()
+		added, err := k.st.AddPerson(ctx, project, them.ID, "viewer", boss.ID, at)
+		passed("added by address", added.Removed, err)
+		if added.Role != "viewer" || !added.JoinedOrg {
+			t.Errorf("added %+v", added)
+		}
+		leave()
+
+		left()
+		_, removed, err := k.st.AddOrgMember(ctx, org, them.ID, store.OrgRoleMember, boss.ID, at)
+		passed("added to the organization", removed, err)
+
+		left() // now in the organization, with a role marked outside
+		removed, err = k.st.RemoveMember(ctx, project, them.ID, boss.ID)
+		passed("removed", removed, err)
+		leave()
+
+		left()
+		_, hash, err := secret.NewToken()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := k.raw(kitRow{kind: "invite", project: project, user: boss.ID, role: "viewer", hash: hash}); err != nil {
+			t.Fatal(err)
+		}
+		res, err := k.st.AcceptInvite(ctx, hash, them.ID, at)
+		passed("a link", res.Removed, err)
+
+		// The organization's owner, whose own role was marked outside.
+		if err := k.raw(kitRow{kind: "outside", project: project, user: boss.ID, role: "owner"}); err != nil {
+			t.Fatal(err)
+		}
+		if added, err := k.st.AddPerson(ctx, project, boss.ID, "admin", boss.ID, at); err != nil || added.Role != "owner" {
+			t.Errorf("the organization's owner again: %+v, %v", added, err)
+		}
+	})
+}
+
+// Entries keeps to what those catalog entries run, and the search reads the
+// entry and the host only.
+func TestParityServicesOfEntries(t *testing.T) {
+	runParity(t, func(p parity) {
+		owner := p.user("se")
+		org := p.org(owner.ID)
+		app := p.project(org, owner.ID, "sapp")
+		host := p.enroll(org, &store.TokenGrant{ProjectID: app.ID, Level: "deploy"}, owner.ID, "s")
+		if err := p.st.SetHostPrograms(p.ctx, host.ID, &store.HostPrograms{Enabled: true, RunAs: []string{"joe"}, Projects: []string{app.Slug}}); err != nil {
+			p.t.Fatal(err)
+		}
+		account := "zebra"
+		found := []store.Discovered{{Name: "loose", Kind: "process", OwnerUser: &account}}
+		for _, name := range []string{"web", "worker"} {
+			spec, hash, display := catalogSpec(p.t, "pnpm run dev")
+			if _, err := p.st.CreateCatalogEntry(p.ctx, app.ID, store.CatalogWrite{Name: name, Spec: spec, SpecHash: hash, CommandDisplay: display, Actor: owner.ID, At: p.at}); err != nil {
+				p.t.Fatal(err)
+			}
+			found = append(found, store.Discovered{Name: name, Kind: "process", OwnerUser: &account, Owner: &store.DiscoveredOwner{Kind: "program", Project: app.Slug, Entry: name}})
+		}
+		if err := p.st.UpsertDiscovered(p.ctx, host.ID, found, p.at, true, false); err != nil {
+			p.t.Fatal(err)
+		}
+		for _, c := range []struct {
+			q       string
+			entries []string
+			want    string
+		}{
+			{"", []string{"web"}, "web"}, {"", []string{}, ""}, {"", []string{"web", "worker"}, "web,worker"},
+			{"WE", []string{"web", "worker"}, "web"}, {host.Name, []string{"web"}, "web"},
+			{account, []string{"web"}, ""}, {"process", []string{"web"}, ""}, {account, nil, "web,worker"},
+		} {
+			page, err := p.st.ListProjectServices(p.ctx, app.ID, store.ServiceListQuery{Q: c.q, Entries: c.entries, Sort: "name", Dir: "asc", View: "all", Limit: 50}, p.at)
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			var got []string
+			for _, s := range page.Items {
+				got = append(got, s.Name)
+			}
+			if g := strings.Join(got, ","); g != c.want || page.Total != len(got) {
+				p.t.Errorf("q %q in %v: %q of %d, want %q", c.q, c.entries, g, page.Total, c.want)
+			}
+		}
 	})
 }

@@ -25,7 +25,7 @@ func newRoleWorld(t *testing.T) *guardWorld {
 	if _, err := g.mem.SetProjectProtected(ctx, g.sc.project.ID, false, g.now); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.mem.RemoveMember(ctx, g.sc.project.ID, g.extra.ID, g.extra.ID); err != nil && !errors.Is(err, project.ErrNotFound) {
+	if _, err := g.mem.RemoveMember(ctx, g.sc.project.ID, g.extra.ID, g.extra.ID); err != nil && !errors.Is(err, project.ErrNotFound) {
 		t.Fatal(err)
 	}
 	if _, err := seedOrgMember(ctx, g.mem, g.sc.project.OrgID, g.extra.ID, store.OrgRoleAdmin, g.owner.ID, g.now); err != nil {

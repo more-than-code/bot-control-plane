@@ -109,7 +109,7 @@ func assertFactsChain(t *testing.T, d *DB, ctx context.Context) {
 		u    store.User
 		role string
 	}{{admin, "admin"}, {member, "member"}} {
-		if _, err := d.AddOrgMember(ctx, org, m.u.ID, m.role, owner.ID, f.at); err != nil {
+		if _, _, err := d.AddOrgMember(ctx, org, m.u.ID, m.role, owner.ID, f.at); err != nil {
 			t.Fatal(err)
 		}
 	}

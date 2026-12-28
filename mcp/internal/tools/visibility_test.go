@@ -33,6 +33,10 @@ func TestLimitedAnswers(t *testing.T) {
 			}
 		}
 	}
+	const service = `{"items":[{"catalog_entry":"web","host_name":"pi","health":{"status":"up"},"gone_at":null,"limited":true}],"total":1}`
+	if got := summarizeServices(json.RawMessage(service), true); !strings.Contains(got, "web") {
+		t.Errorf("services %q", got)
+	}
 	if got := summarizeRoutes("1 routes", []routeRow{{Entry: "web", Hostname: "a.example.com", PathPrefix: "/"}}); got != "1 routes: https://a.example.com/ → web" {
 		t.Errorf("routes %q", got)
 	}

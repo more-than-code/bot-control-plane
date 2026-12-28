@@ -198,7 +198,7 @@ VALUES ($1::uuid, $2::uuid, 'org-other-svc', 'owned', 'process', '{}', $3, $3, $
 	if _, err := seedOrgMember(ctx, d, org, guest.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.AddOrgMember(ctx, org, guest.ID, "member", owner.ID, at); !errors.Is(err, store.ErrConflict) {
+	if _, _, err := d.AddOrgMember(ctx, org, guest.ID, "member", owner.ID, at); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("duplicate member %v", err)
 	}
 	reach, err := d.ListOrgProjects(ctx, org, guest.ID)

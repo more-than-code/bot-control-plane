@@ -44,6 +44,24 @@ func (s *Server) handleProjectServices(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid include")
 		return
 	}
+	st, err := s.callerStanding(r.Context(), projectID, p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if st.limited() {
+		visible, err := s.visibleNames(r.Context(), projectID, st)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		q.Entries = []string{}
+		for name, ok := range visible {
+			if ok {
+				q.Entries = append(q.Entries, name)
+			}
+		}
+	}
 	page, err := s.Store.ListProjectServices(r.Context(), projectID, q, s.now())
 	if err != nil {
 		if errors.Is(err, store.ErrInvalid) {
@@ -61,7 +79,9 @@ func (s *Server) handleProjectServices(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	var items any = nonNilSlice(page.Items)
-	if withChecks {
+	if st.limited() {
+		items = limitedEach(page.Items, limitService)
+	} else if withChecks {
 		rows, err := s.projectServicesWithChecks(r, page.Items)
 		if err != nil {
 			s.fail(w, err)

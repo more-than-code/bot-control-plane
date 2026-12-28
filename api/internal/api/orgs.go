@@ -12,6 +12,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/handle"
+	kitorg "github.com/more-than-code/product-kit/server/org"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
@@ -243,6 +244,13 @@ func (s *Server) handleOrgDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if org, err := s.Store.GetOrg(r.Context(), orgID); err != nil {
+		s.fail(w, err)
+		return
+	} else if org.PersonalOf != nil {
+		s.refusePeople(w, r, p, idPtr(orgID), nil, audit.ActionOrgDelete, kitorg.ErrPersonal)
+		return
+	}
 	// api-v1 v1.96: every project goes with it, so it asks as a project does.
 	row := store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionOrgDelete}
 	protected, err := s.Store.OrgHasProtectedProject(r.Context(), orgID)
@@ -343,7 +351,7 @@ func (s *Server) handleOrgMemberAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	member, err := s.Store.AddOrgMember(r.Context(), orgID, user.ID, body.Role, p.User.ID, s.now())
+	member, removed, err := s.Store.AddOrgMember(r.Context(), orgID, user.ID, body.Role, p.User.ID, s.now())
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -353,6 +361,7 @@ func (s *Server) handleOrgMemberAdd(w http.ResponseWriter, r *http.Request) {
 		Action: audit.ActionOrgMemberAdd,
 		Detail: map[string]any{"user_id": user.ID.String(), "role": body.Role},
 	})
+	s.auditPassed(r.Context(), p, orgID, user.ID, removed)
 	writeOK(w, http.StatusCreated, member)
 }
 

@@ -272,6 +272,7 @@ type InviteAccept struct {
 	Role      string
 	Before    string
 	JoinedOrg bool
+	Removed   OrgRemoval
 }
 
 type Host struct {
@@ -412,6 +413,9 @@ type ServiceListQuery struct {
 	Limit  int
 	Offset int
 	View   string
+	// Entries, when not nil, keeps only what runs of these catalog entries of
+	// the project, and Q then matches only the entry's and the host's name.
+	Entries []string
 }
 
 // ServicePage is one page of a project services list. Total counts every
@@ -643,7 +647,7 @@ type Store interface {
 	// AddOrgMember adds admin or member. An existing member is ErrConflict, an
 	// account kitorg.ErrPersonal. Project roles the person still has in the org
 	// end first (spec-personal-spaces, "Nothing old comes back").
-	AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (OrgMember, error)
+	AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (OrgMember, OrgRemoval, error)
 	// UpdateOrgMemberRole changes admin or member. The owner is ErrOwner. A
 	// member who no longer manages the org loses their open invite links in it.
 	UpdateOrgMemberRole(ctx context.Context, orgID, userID uuid.UUID, role string, at time.Time) (OrgMember, error)

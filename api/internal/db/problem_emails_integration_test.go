@@ -131,7 +131,7 @@ func checkProblemEmails(p parity) {
 	other, err := p.st.CreateOrg(p.ctx, owner.ID, "Mail2", "mail2-"+p.tag, "", p.at)
 	must(err)
 	for id, role := range map[uuid.UUID]string{admin.ID: "admin", member.ID: "member", off.ID: "admin", gone.ID: "admin", unproven: "admin"} {
-		_, err := p.st.AddOrgMember(p.ctx, org.ID, id, role, owner.ID, p.at)
+		_, _, err := p.st.AddOrgMember(p.ctx, org.ID, id, role, owner.ID, p.at)
 		must(err)
 	}
 	// No code path disables a user yet, so only the database can hold one.

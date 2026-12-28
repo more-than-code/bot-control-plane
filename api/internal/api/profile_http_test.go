@@ -332,7 +332,7 @@ func TestOwnActivity(t *testing.T) {
 		t.Fatalf("somebody else sees %s", got)
 	}
 	// Who left the project keeps the line, without the name.
-	if err := w.mem.RemoveMember(ctx, sc.project.ID, admin.ID, admin.ID); err != nil {
+	if _, err := w.mem.RemoveMember(ctx, sc.project.ID, admin.ID, admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := days(tok); got != with("") {

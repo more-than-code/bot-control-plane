@@ -184,6 +184,34 @@ type limitedHost struct {
 	Limited bool      `json:"limited"`
 }
 
+// limitedService is one place where an entry runs: how it is named on the
+// host, its ports and its checks are left out.
+type limitedService struct {
+	ID           uuid.UUID     `json:"id"`
+	ProjectID    *uuid.UUID    `json:"project_id"`
+	CatalogEntry *string       `json:"catalog_entry"`
+	Kind         string        `json:"kind"`
+	HostID       uuid.UUID     `json:"host_id"`
+	HostName     string        `json:"host_name"`
+	HostStatus   string        `json:"host_status"`
+	Health       limitedHealth `json:"health"`
+	LastSeenAt   time.Time     `json:"last_seen_at"`
+	GoneAt       *time.Time    `json:"gone_at"`
+	Limited      bool          `json:"limited"`
+}
+
+type limitedHealth struct {
+	Status string `json:"status"`
+}
+
+func limitService(v store.ProjectService) limitedService {
+	return limitedService{
+		ID: v.ID, ProjectID: v.ProjectID, CatalogEntry: v.CatalogEntry, Kind: v.Kind,
+		HostID: v.HostID, HostName: v.HostName, HostStatus: v.HostStatus,
+		Health: limitedHealth{v.Health.Status}, LastSeenAt: v.LastSeenAt, GoneAt: v.GoneAt, Limited: true,
+	}
+}
+
 type limitedKey struct{}
 
 // withLimitedStatus marks a request whose status answer names the state only.

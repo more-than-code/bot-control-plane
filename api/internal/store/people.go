@@ -56,12 +56,21 @@ func (a ProjectAccess) Standing() (role, via string) {
 	return "", ""
 }
 
-// OrgRemoval is what removing a person from an organization ended.
+// OrgRemoval is what ending a person's roles in an organization passed on.
+// Joining ends the roles an older server left behind, so it can pass some too.
 type OrgRemoval struct {
 	// Passed are the projects they owned, now owned by NewOwner, the
 	// organization's owner.
 	Passed   []uuid.UUID
 	NewOwner uuid.UUID
+}
+
+// And is both removals in the same organization.
+func (r OrgRemoval) And(o OrgRemoval) OrgRemoval {
+	if len(o.Passed) == 0 {
+		return r
+	}
+	return OrgRemoval{Passed: append(r.Passed, o.Passed...), NewOwner: o.NewOwner}
 }
 
 // Candidate is a member of the organization without a role on the project.
@@ -76,6 +85,7 @@ type Candidate struct {
 type PersonAdded struct {
 	Member
 	JoinedOrg bool
+	Removed   OrgRemoval
 }
 
 // ProjectPeopleStore changes who is on a project. Every change is one
@@ -89,12 +99,12 @@ type ProjectPeopleStore interface {
 	// ListMemberCandidates pages by user id.
 	ListMemberCandidates(ctx context.Context, projectID uuid.UUID, limit int, cursor *Cursor) ([]Candidate, *Cursor, error)
 	// AddMember gives a member of the organization a role on the project.
-	AddMember(ctx context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (Member, error)
+	AddMember(ctx context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (PersonAdded, error)
 	// AddPerson does the same for anybody, for an owner or admin of the
 	// organization: a person who is not in it joins it as member.
 	AddPerson(ctx context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (PersonAdded, error)
 	UpdateMemberRole(ctx context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID) (Member, error)
-	RemoveMember(ctx context.Context, projectID, userID, actorID uuid.UUID) error
+	RemoveMember(ctx context.Context, projectID, userID, actorID uuid.UUID) (OrgRemoval, error)
 	// TransferOwnership makes newOwner, a person whose role counts and is not
 	// marked outside, the owner, and the old owner an admin. In an account it
 	// is kitorg.ErrPersonal.

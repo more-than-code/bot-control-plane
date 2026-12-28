@@ -666,7 +666,7 @@ func checkNamed(t *testing.T, checks []readinessCheck, name string) readinessChe
 func TestFileRequestReadAfterRemoval(t *testing.T) {
 	f := newFRFixture(t)
 	id := f.create(t, f.adminT, "conf.txt", "")
-	if err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID, f.admin.ID); err != nil {
+	if _, err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID, f.admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	status, env := f.call(t, f.adminT, http.MethodGet, frReqPath(id), "")

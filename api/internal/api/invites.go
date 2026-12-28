@@ -277,7 +277,8 @@ func (s *Server) handleInviteAccept(w http.ResponseWriter, r *http.Request) {
 			Detail: map[string]any{"invite_id": res.InviteID.String(), "user_id": p.User.ID.String(), "role": store.OrgRoleMember},
 		})
 	}
-	if res.Role != res.Before {
+	s.auditPassed(r.Context(), p, res.OrgID, p.User.ID, res.Removed)
+	if res.Role != res.Before || res.JoinedOrg {
 		s.auditOK(r.Context(), p, store.AuditRow{
 			ProjectID: idPtr(res.ProjectID),
 			Action:    audit.ActionInviteAccept,

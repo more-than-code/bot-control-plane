@@ -61,6 +61,9 @@ func (s *Server) protectedRoles(ctx context.Context, orgID, userID uuid.UUID) ([
 // auditPassed records the projects that went to the organization's owner
 // because theirs left it. The two people read it in the bell.
 func (s *Server) auditPassed(ctx context.Context, p principal, orgID, from uuid.UUID, removed store.OrgRemoval) {
+	if removed.NewOwner == from {
+		return // the organization's owner had a role that did not count, and keeps the project
+	}
 	for _, id := range removed.Passed {
 		name := ""
 		if project, err := s.Store.GetProject(ctx, id); err == nil {

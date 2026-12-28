@@ -169,7 +169,7 @@ func TestParityOrgHandleOnOrgs(t *testing.T) {
 		}
 
 		// A transfer moves no name and no date: the new owner has the same limit.
-		if _, err := p.st.AddOrgMember(p.ctx, org.ID, next.ID, store.OrgRoleAdmin, owner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org.ID, next.ID, store.OrgRoleAdmin, owner.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.st.OrgHandles().Rename(p.ctx, next.ID.String(), org.ID.String(), "third-"+p.tag); !errors.Is(err, handle.ErrNotOwner) {

@@ -177,7 +177,7 @@ func TestParityProtection(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := p.st.AddOrgMember(p.ctx, org, orgAdmin.ID, "admin", owner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, orgAdmin.ID, "admin", owner.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 		spec, specHash, display := catalogSpec(t, "pnpm run dev")
@@ -540,7 +540,7 @@ func TestParityProtectionAudit(t *testing.T) {
 		t := p.t
 		orgOwner, owner, admin := p.user("pao"), p.user("pap"), p.user("paa")
 		org := p.org(orgOwner.ID)
-		if _, err := p.st.AddOrgMember(p.ctx, org, owner.ID, "member", orgOwner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, owner.ID, "member", orgOwner.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 		proj := p.project(org, owner.ID, "pap")

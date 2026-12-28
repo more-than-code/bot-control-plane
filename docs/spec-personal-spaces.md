@@ -60,7 +60,7 @@ The highest role wins, as the access check already decides it today. On a tie th
 | an entry's deployments | time, version and outcome. The free-text reason is left out |
 | routes | host name and path |
 | an entry's logs | only if the entry gives `role:viewer` logs. Logs can hold whatever an application prints; saved secrets are hidden in them as today. The visibility dialog says that logs are included |
-| project services | as a viewer |
+| project services | only what the entries above run, and of each only `id`, `project_id`, the entry, `kind`, the host's `id`, name and status, `health` with its status only, last seen and gone, with `limited: true`. The names on the host, ports, checks and everything found or declared by hand are left out, also from the search and the total |
 | project hosts | `id`, `name` and `status` only: no specs, policy, versions or edge state |
 
 - Everything else answers `forbidden`: problems and their notices, readiness, databases, unlock and copy requests, and every write. Env sets and files are for project admins today and stay so.

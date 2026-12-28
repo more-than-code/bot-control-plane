@@ -137,13 +137,13 @@ func (m *Mem) endRolesLocked(orgID uuid.UUID, projectID *uuid.UUID, userID uuid.
 	return out
 }
 
-func (m *Mem) joinOrgLocked(o store.Org, userID uuid.UUID, role string, by uuid.UUID, at time.Time) error {
+func (m *Mem) joinOrgLocked(o store.Org, userID uuid.UUID, role string, by uuid.UUID, at time.Time) (store.OrgRemoval, error) {
 	if err := (kitorg.Facts{AccountOf: accountOf(o)}).Join(role); err != nil {
-		return err
+		return store.OrgRemoval{}, err
 	}
-	m.endRolesLocked(o.ID, nil, userID, at)
+	removed := m.endRolesLocked(o.ID, nil, userID, at)
 	m.orgMembers[orgMemberKey(o.ID, userID)] = orgMemberRec{OrgID: o.ID, UserID: userID, Role: role, AddedBy: by, AddedAt: at}
-	return nil
+	return removed, nil
 }
 
 func (m *Mem) revokeInvitesLocked(orgID, makerID uuid.UUID, at time.Time) {
@@ -155,11 +155,12 @@ func (m *Mem) revokeInvitesLocked(orgID, makerID uuid.UUID, at time.Time) {
 	}
 }
 
-func (m *Mem) giveLocked(p store.Project, userID uuid.UUID, role string, by uuid.UUID, at time.Time) store.Member {
-	m.endRolesLocked(p.OrgID, &p.ID, userID, at)
-	rec := memberRec{ProjectID: p.ID, UserID: userID, Role: role, AddedBy: by, CreatedAt: at}
-	m.members[memberKey(p.ID, userID)] = rec
-	return m.memberLocked(rec)
+func (m *Mem) giveLocked(p store.Project, userID uuid.UUID, role string, by uuid.UUID, at time.Time) (store.Member, store.OrgRemoval) {
+	removed := m.endRolesLocked(p.OrgID, &p.ID, userID, at)
+	if removed.NewOwner != userID {
+		m.members[memberKey(p.ID, userID)] = memberRec{ProjectID: p.ID, UserID: userID, Role: role, AddedBy: by, CreatedAt: at}
+	}
+	return m.memberLocked(m.members[memberKey(p.ID, userID)]), removed
 }
 
 func (m *Mem) memberLocked(rec memberRec) store.Member {
@@ -211,20 +212,22 @@ func (m *Mem) ListMemberCandidates(_ context.Context, projectID uuid.UUID, limit
 	return out, next, nil
 }
 
-func (m *Mem) AddMember(_ context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (store.Member, error) {
+func (m *Mem) AddMember(_ context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (store.PersonAdded, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var out store.PersonAdded
 	f, p, err := m.factsLocked(projectID, actorID, userID)
 	if err != nil {
-		return store.Member{}, err
+		return out, err
 	}
 	if err := f.Add(role); err != nil {
-		return store.Member{}, err
+		return out, err
 	}
 	if err := offeredRole(role); err != nil {
-		return store.Member{}, err
+		return out, err
 	}
-	return m.giveLocked(p, userID, role, actorID, at), nil
+	out.Member, out.Removed = m.giveLocked(p, userID, role, actorID, at)
+	return out, nil
 }
 
 func (m *Mem) AddPerson(_ context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (store.PersonAdded, error) {
@@ -245,14 +248,15 @@ func (m *Mem) AddPerson(_ context.Context, projectID, userID uuid.UUID, role str
 	}
 	var out store.PersonAdded
 	if f.Target.OrgRole == "" {
-		if err := m.joinOrgLocked(m.orgs[p.OrgID], userID, store.OrgRoleMember, actorID, at); err != nil {
+		if out.Removed, err = m.joinOrgLocked(m.orgs[p.OrgID], userID, store.OrgRoleMember, actorID, at); err != nil {
 			return out, err
 		}
 		out.JoinedOrg = true
 	} else if _, has := m.countedLocked(projectID, userID); has {
 		return out, project.ErrAlready
 	}
-	out.Member = m.giveLocked(p, userID, role, actorID, at)
+	member, removed := m.giveLocked(p, userID, role, actorID, at)
+	out.Member, out.Removed = member, out.Removed.And(removed)
 	return out, nil
 }
 
@@ -279,21 +283,20 @@ func (m *Mem) UpdateMemberRole(_ context.Context, projectID, userID uuid.UUID, r
 	return m.memberLocked(rec), nil
 }
 
-func (m *Mem) RemoveMember(_ context.Context, projectID, userID, actorID uuid.UUID) error {
+func (m *Mem) RemoveMember(_ context.Context, projectID, userID, actorID uuid.UUID) (store.OrgRemoval, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	f, p, err := m.factsLocked(projectID, actorID, userID)
 	if err != nil {
-		return err
+		return store.OrgRemoval{}, err
 	}
 	if err := f.Remove(); err != nil {
-		return err
+		return store.OrgRemoval{}, err
 	}
 	if rec, ok := m.countedLocked(projectID, userID); ok && rec.Role == storeRoleOwner {
-		return store.ErrOwner
+		return store.OrgRemoval{}, store.ErrOwner
 	}
-	m.endRolesLocked(p.OrgID, &projectID, userID, time.Now().UTC())
-	return nil
+	return m.endRolesLocked(p.OrgID, &projectID, userID, time.Now().UTC()), nil
 }
 
 func (m *Mem) SetProjectVisibility(_ context.Context, projectID uuid.UUID, visibility string, actorID uuid.UUID) (store.Project, error) {

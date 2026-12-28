@@ -198,14 +198,15 @@ VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5)`, projectID.String(), userID.Strin
 // project roles they still have there end first: they were left by an older
 // server or marked outside, and must not count now (spec, "Nothing old comes
 // back").
-func joinOrgTx(ctx context.Context, tx pgx.Tx, o lockedOrg, userID uuid.UUID, role string, by uuid.UUID, at time.Time) error {
+func joinOrgTx(ctx context.Context, tx pgx.Tx, o lockedOrg, userID uuid.UUID, role string, by uuid.UUID, at time.Time) (store.OrgRemoval, error) {
 	if err := (kitorg.Facts{AccountOf: o.accountOf()}).Join(role); err != nil {
-		return err
+		return store.OrgRemoval{}, err
 	}
-	if _, err := endRoles(ctx, tx, o.id, nil, userID, at); err != nil {
-		return err
+	removed, err := endRoles(ctx, tx, o.id, nil, userID, at)
+	if err != nil {
+		return removed, err
 	}
-	return mapErr(exec(ctx, tx, `
+	return removed, mapErr(exec(ctx, tx, `
 INSERT INTO app.org_members (org_id, user_id, role, added_by, added_at)
 VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5)`, o.id.String(), userID.String(), role, by.String(), at))
 }
@@ -320,12 +321,14 @@ SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND deleted_at IS 
 }
 
 // give makes role the person's one row on the project. They have none that
-// counts, so what an earlier role left behind goes first.
-func (p projectTx) give(ctx context.Context, userID uuid.UUID, role string, by uuid.UUID, at time.Time) error {
-	if _, err := endRoles(ctx, p, p.org.id, &p.id, userID, at); err != nil {
-		return err
+// counts, so what an earlier role left behind goes first. When that made them
+// the project's owner again, as the organization's owner, they stay it.
+func (p projectTx) give(ctx context.Context, userID uuid.UUID, role string, by uuid.UUID, at time.Time) (store.OrgRemoval, error) {
+	removed, err := endRoles(ctx, p, p.org.id, &p.id, userID, at)
+	if err != nil || removed.NewOwner == userID {
+		return removed, err
 	}
-	return insertRole(ctx, p, p.id, userID, role, by, at)
+	return removed, insertRole(ctx, p, p.id, userID, role, by, at)
 }
 
 // offered refuses a role Deploybot does not give: the kit also knows member.
@@ -336,8 +339,8 @@ func offered(role string) error {
 	return nil
 }
 
-func (d *DB) AddMember(ctx context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (store.Member, error) {
-	var out store.Member
+func (d *DB) AddMember(ctx context.Context, projectID, userID uuid.UUID, role string, actorID uuid.UUID, at time.Time) (store.PersonAdded, error) {
+	var out store.PersonAdded
 	err := d.onProject(ctx, projectID, func(p projectTx) error {
 		f, _, err := p.facts(ctx, actorID, userID)
 		if err != nil {
@@ -349,10 +352,10 @@ func (d *DB) AddMember(ctx context.Context, projectID, userID uuid.UUID, role st
 		if err := offered(role); err != nil {
 			return err
 		}
-		if err := p.give(ctx, userID, role, actorID, at); err != nil {
+		if out.Removed, err = p.give(ctx, userID, role, actorID, at); err != nil {
 			return err
 		}
-		out, err = p.member(ctx, userID)
+		out.Member, err = p.member(ctx, userID)
 		return err
 	})
 	return out, err
@@ -372,16 +375,18 @@ func (d *DB) AddPerson(ctx context.Context, projectID, userID uuid.UUID, role st
 			return err
 		}
 		if target.person.OrgRole == "" {
-			if err := joinOrgTx(ctx, p, p.org, userID, store.OrgRoleMember, actorID, at); err != nil {
+			if out.Removed, err = joinOrgTx(ctx, p, p.org, userID, store.OrgRoleMember, actorID, at); err != nil {
 				return err
 			}
 			out.JoinedOrg = true
 		} else if target.counts() {
 			return project.ErrAlready
 		}
-		if err := p.give(ctx, userID, role, actorID, at); err != nil {
+		removed, err := p.give(ctx, userID, role, actorID, at)
+		if err != nil {
 			return err
 		}
+		out.Removed = out.Removed.And(removed)
 		out.Member, err = p.member(ctx, userID)
 		return err
 	})
@@ -414,8 +419,9 @@ UPDATE app.project_members SET role = $3 WHERE project_id = $1::uuid AND user_id
 	return out, err
 }
 
-func (d *DB) RemoveMember(ctx context.Context, projectID, userID, actorID uuid.UUID) error {
-	return d.onProject(ctx, projectID, func(p projectTx) error {
+func (d *DB) RemoveMember(ctx context.Context, projectID, userID, actorID uuid.UUID) (store.OrgRemoval, error) {
+	var out store.OrgRemoval
+	err := d.onProject(ctx, projectID, func(p projectTx) error {
 		f, target, err := p.facts(ctx, actorID, userID)
 		if err != nil {
 			return err
@@ -427,9 +433,10 @@ func (d *DB) RemoveMember(ctx context.Context, projectID, userID, actorID uuid.U
 			return store.ErrOwner
 		}
 		// The time only marks a passed ownership, from a row that does not count.
-		_, err = endRoles(ctx, p, p.org.id, &p.id, userID, time.Now().UTC())
+		out, err = endRoles(ctx, p, p.org.id, &p.id, userID, time.Now().UTC())
 		return err
 	})
+	return out, err
 }
 
 func (d *DB) SetProjectVisibility(ctx context.Context, projectID uuid.UUID, visibility string, actorID uuid.UUID) (store.Project, error) {

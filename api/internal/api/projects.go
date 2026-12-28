@@ -343,7 +343,6 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var userID uuid.UUID
-	var orgID uuid.UUID
 	joins := false
 	if body.UserID != nil {
 		var err error
@@ -357,7 +356,6 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		orgID = pa.OrgID
 		if !store.OrgAdmin(pa.OrgRole) {
 			// The same for every address, so none can be tested here.
 			s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberAdd, &authz.Denied{Code: "forbidden"})
@@ -387,10 +385,15 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 	if body.Role == authz.RoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionMemberAdd}, msgAdminRoleStepUp) {
 		return
 	}
+	target, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	var added store.PersonAdded
-	var err error
-	if body.UserID != nil {
-		added.Member, err = s.Store.AddMember(r.Context(), id, userID, body.Role, p.User.ID, s.now())
+	if !joins {
+		// Refused when they left the organization since it was asked above.
+		added, err = s.Store.AddMember(r.Context(), id, userID, body.Role, p.User.ID, s.now())
 	} else {
 		added, err = s.Store.AddPerson(r.Context(), id, userID, body.Role, p.User.ID, s.now())
 	}
@@ -400,7 +403,7 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if added.JoinedOrg {
 		s.auditOK(r.Context(), p, store.AuditRow{
-			OrgID:  idPtr(orgID),
+			OrgID:  idPtr(target.OrgID),
 			Action: audit.ActionOrgMemberAdd,
 			Detail: map[string]any{"user_id": userID.String(), "role": store.OrgRoleMember, "project_id": id.String()},
 		})
@@ -408,8 +411,9 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(id),
 		Action:    audit.ActionMemberAdd,
-		Detail:    map[string]any{"user_id": userID.String(), "role": body.Role},
+		Detail:    map[string]any{"user_id": userID.String(), "role": added.Role},
 	})
+	s.auditPassed(r.Context(), p, target.OrgID, userID, added.Removed)
 	writeOK(w, http.StatusCreated, added.Member)
 }
 
@@ -483,7 +487,13 @@ func (s *Server) handleMemberDelete(w http.ResponseWriter, r *http.Request) {
 	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberRemove, id) {
 		return
 	}
-	if err := s.Store.RemoveMember(r.Context(), id, userID, p.User.ID); err != nil {
+	target, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	removed, err := s.Store.RemoveMember(r.Context(), id, userID, p.User.ID)
+	if err != nil {
 		s.ownerErr(w, r, p, idPtr(id), audit.ActionMemberRemove, err)
 		return
 	}
@@ -492,6 +502,7 @@ func (s *Server) handleMemberDelete(w http.ResponseWriter, r *http.Request) {
 		Action:    audit.ActionMemberRemove,
 		Detail:    map[string]any{"user_id": userID.String()},
 	})
+	s.auditPassed(r.Context(), p, target.OrgID, userID, removed)
 	writeOK(w, http.StatusOK, nil)
 }
 

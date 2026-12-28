@@ -694,7 +694,7 @@ func TestValueRequestUnblocksDeploy(t *testing.T) {
 func TestValueRequestReadAfterRemoval(t *testing.T) {
 	f := newVRFixture(t)
 	id := f.create(t, f.adminT, "PH", "")
-	if err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID, f.admin.ID); err != nil {
+	if _, err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID, f.admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	status, env := f.call(t, f.adminT, http.MethodGet, reqPath(id), "")

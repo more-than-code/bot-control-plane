@@ -121,7 +121,7 @@ func (m *Mem) AcceptInvite(_ context.Context, tokenHash []byte, userID uuid.UUID
 		}
 	}
 	if f.Target.OrgRole == "" {
-		if err := m.joinOrgLocked(m.orgs[p.OrgID], userID, orgRole, inv.CreatedBy, at); err != nil {
+		if out.Removed, err = m.joinOrgLocked(m.orgs[p.OrgID], userID, orgRole, inv.CreatedBy, at); err != nil {
 			return store.InviteAccept{}, err
 		}
 		out.JoinedOrg = true
@@ -130,7 +130,8 @@ func (m *Mem) AcceptInvite(_ context.Context, tokenHash []byte, userID uuid.UUID
 		rec.Role = role
 		m.members[memberKey(p.ID, userID)] = rec
 	} else {
-		m.giveLocked(p, userID, role, inv.CreatedBy, at)
+		_, removed := m.giveLocked(p, userID, role, inv.CreatedBy, at)
+		out.Removed = out.Removed.And(removed)
 	}
 	inv.Uses++
 	m.invites[inv.ID] = inv

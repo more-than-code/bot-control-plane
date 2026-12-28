@@ -215,27 +215,28 @@ func (m *Mem) ListOrgMembers(_ context.Context, orgID uuid.UUID, limit int, curs
 	return out, next, nil
 }
 
-func (m *Mem) AddOrgMember(_ context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (store.OrgMember, error) {
+func (m *Mem) AddOrgMember(_ context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (store.OrgMember, store.OrgRemoval, error) {
 	if role != store.OrgRoleAdmin && role != store.OrgRoleMember {
-		return store.OrgMember{}, store.ErrInvalid
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrInvalid
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	o, ok := m.liveOrgLocked(orgID)
 	if !ok {
-		return store.OrgMember{}, store.ErrNotFound
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrNotFound
 	}
 	if _, ok := m.users[userID]; !ok {
-		return store.OrgMember{}, store.ErrNotFound
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrNotFound
 	}
 	key := orgMemberKey(orgID, userID)
 	if _, exists := m.orgMembers[key]; exists {
-		return store.OrgMember{}, store.ErrConflict
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrConflict
 	}
-	if err := m.joinOrgLocked(o, userID, role, addedBy, at); err != nil {
-		return store.OrgMember{}, err
+	removed, err := m.joinOrgLocked(o, userID, role, addedBy, at)
+	if err != nil {
+		return store.OrgMember{}, store.OrgRemoval{}, err
 	}
-	return m.orgMemberLocked(m.orgMembers[key]), nil
+	return m.orgMemberLocked(m.orgMembers[key]), removed, nil
 }
 
 func (m *Mem) UpdateOrgMemberRole(_ context.Context, orgID, userID uuid.UUID, role string, at time.Time) (store.OrgMember, error) {

@@ -309,9 +309,10 @@ LIMIT $4
 	return cutPage(items, lim, func(m store.OrgMember) time.Time { return m.AddedAt }, func(m store.OrgMember) string { return m.UserID.String() })
 }
 
-func (d *DB) AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (store.OrgMember, error) {
+func (d *DB) AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (store.OrgMember, store.OrgRemoval, error) {
+	var removed store.OrgRemoval
 	if role != store.OrgRoleAdmin && role != store.OrgRoleMember {
-		return store.OrgMember{}, store.ErrInvalid
+		return store.OrgMember{}, removed, store.ErrInvalid
 	}
 	err := d.onOrg(ctx, orgID, func(tx pgx.Tx, o lockedOrg) error {
 		current, err := orgRoleTx(ctx, tx, orgID, userID)
@@ -321,12 +322,14 @@ func (d *DB) AddOrgMember(ctx context.Context, orgID, userID uuid.UUID, role str
 		if current != "" {
 			return store.ErrConflict
 		}
-		return joinOrgTx(ctx, tx, o, userID, role, addedBy, at)
+		removed, err = joinOrgTx(ctx, tx, o, userID, role, addedBy, at)
+		return err
 	})
 	if err != nil {
-		return store.OrgMember{}, err
+		return store.OrgMember{}, store.OrgRemoval{}, err
 	}
-	return d.orgMember(ctx, orgID, userID)
+	member, err := d.orgMember(ctx, orgID, userID)
+	return member, removed, err
 }
 
 // onOrg runs fn with the live organization locked, and commits.
