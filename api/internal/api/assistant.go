@@ -190,6 +190,9 @@ func (s *Server) assistantFor(ctx context.Context, p principal) bool {
 type assistantTurnBody struct {
 	TurnID string `json:"turn_id"`
 	Text   string `json:"text"`
+	// ActionID, in place of Text, asks for the turn that follows the end of an
+	// action (assistant_follow_up.go).
+	ActionID string `json:"action_id"`
 	// Retry asks the last question again: its first answer is replaced.
 	Retry bool `json:"retry"`
 	// Page is the address of the page the person is on, without the origin.
@@ -230,9 +233,24 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 		body.Text = clipText(redactReport(body.Text), assistantMessageChars)
 	}
 	t := &assistantTurn{s: s, p: p, chat: chatID, id: turnID, page: body.Page, at: s.now().UTC()}
+	if body.ActionID != "" {
+		if body.Text != "" {
+			writeCode(w, "bad_request", "send text or action_id, not both")
+			return
+		}
+		if t.followUp, err = s.endedAction(r.Context(), p, chatID, body.ActionID); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	history, err := t.history(r.Context(), body)
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	t.mayPrepare = s.mayPrepare(r.Context(), p)
+	if t.nothingToAdd() {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	trusted, err := s.assistantTrusted(r.Context(), p.User.ID)
@@ -242,16 +260,15 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, done := s.Assistant.turns.Start(context.WithoutCancel(r.Context()), p.User.ID.String(), turnID.String())
 	defer done()
-	t.mayPrepare = s.mayPrepare(ctx, p)
 	tools := s.Assistant.tools
 	if tools == nil {
 		tools = t.tools()
 	}
 	out, err := s.Assistant.guard.Run(ctx, guardrail.Turn{
-		Person: p.User.ID.String(), Trusted: trusted, Text: body.Text, History: history, System: assistantPrompt(t.mayPrepare), Tools: tools,
+		Person: p.User.ID.String(), Trusted: trusted, Text: body.Text, FollowUp: t.note(), History: history,
+		System: assistantPrompt(t.mayPrepare), Tools: tools,
 		Model: func(ctx context.Context, prep guardrail.Prepared) (agent.Model, error) {
-			// The chat is made here, past every limit, so a refused message leaves none.
-			if err := s.Store.StartAssistantChat(ctx, p.User.ID, chatID, assistantChatTitle(prep.Text), t.at); err != nil {
+			if err := t.begin(ctx, prep.Text); err != nil {
 				return nil, err
 			}
 			model, err := s.Assistant.model(ctx, prep)
@@ -277,7 +294,23 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 	if out.Err != nil {
 		s.logger().Error("the assistant's answer failed", "why", support.ErrorKind(out.Err))
 	}
-	t.save(ctx, out)
+	if t.begun {
+		t.save(ctx, out)
+	}
+}
+
+// begin runs once every limit has passed, so that a refused message leaves no
+// chat, and a refused follow-up can be asked for again.
+func (t *assistantTurn) begin(ctx context.Context, text string) error {
+	var err error
+	switch {
+	case t.followUp == nil:
+		err = t.s.Store.StartAssistantChat(ctx, t.p.User.ID, t.chat, assistantChatTitle(text), t.at)
+	case t.replaces == uuid.Nil:
+		err = t.s.Store.FollowUpAssistantAction(ctx, t.p.User.ID, t.followUp.ID, t.at)
+	}
+	t.begun = err == nil
+	return err
 }
 
 // refuseAssistant answers a turn that did not start.
@@ -334,6 +367,11 @@ type assistantTurn struct {
 	// mayPrepare says that the turn has the tools that prepare a change, and
 	// prepared that one card is on the screen.
 	mayPrepare, prepared bool
+	// followUp is the action whose end this turn tells of, and inRow how many
+	// such turns came since the person last typed.
+	followUp *store.AssistantAction
+	inRow    int
+	begun    bool
 }
 
 // history is the chat so far from the store, without the turn this one asks
@@ -349,7 +387,7 @@ func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]
 	if n := len(stored); n > 0 {
 		last := stored[n-1].TurnID
 		for _, m := range stored {
-			if m.TurnID == last && m.Role == store.AssistantRoleUser && (last == t.id || body.Retry && m.Text == body.Text) {
+			if m.TurnID == last && m.Role == store.AssistantRoleUser && t.asksAgain(m, body) {
 				t.replaces = last
 			}
 		}
@@ -361,8 +399,14 @@ func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]
 	var out []guardrail.Message
 	for _, m := range stored {
 		if m.TurnID != t.replaces {
-			if m.Role == store.AssistantRoleAgent {
+			switch {
+			case m.Role == store.AssistantRoleAgent:
 				m.Text = t.s.actionNotes(m.Text, actions)
+			case m.FollowUp != nil:
+				m.Role = guardrail.RoleNote
+				t.inRow++
+			default:
+				t.inRow = 0
 			}
 			out = append(out, guardrail.Message{Role: m.Role, Text: m.Text})
 		}
@@ -375,10 +419,15 @@ func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]
 func (t *assistantTurn) save(ctx context.Context, out guardrail.Outcome) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), assistantSaveTime)
 	defer cancel()
-	question, _ := json.Marshal([]uiPart{{Type: "text", Text: out.Text}})
+	asked := store.AssistantMessage{TurnID: t.id, Role: store.AssistantRoleUser, Text: out.Text, Parts: json.RawMessage("[]"), CreatedAt: t.at}
+	if t.followUp != nil {
+		asked.FollowUp = &t.followUp.ID // the page shows nothing for it
+	} else {
+		asked.Parts, _ = json.Marshal([]uiPart{{Type: "text", Text: out.Text}})
+	}
 	parts, text := t.parts(t.out.Chunks())
 	err := t.s.Store.SaveAssistantTurn(ctx, t.p.User.ID, t.chat, t.replaces, []store.AssistantMessage{
-		{TurnID: t.id, Role: store.AssistantRoleUser, Text: out.Text, Parts: question, CreatedAt: t.at},
+		asked,
 		{TurnID: t.id, Role: store.AssistantRoleAgent, Text: text, Parts: parts, Ended: out.End, CreatedAt: t.s.now().UTC()},
 	})
 	// Not found: the person deleted the chat meanwhile, and nothing is kept.
@@ -526,11 +575,13 @@ type assistantChatView struct {
 }
 
 type assistantMessageView struct {
-	ID        string          `json:"id"`
-	Role      string          `json:"role"`
-	Parts     json.RawMessage `json:"parts"`
-	Ended     string          `json:"ended,omitempty"`
-	CreatedAt time.Time       `json:"created_at"`
+	ID    string          `json:"id"`
+	Role  string          `json:"role"`
+	Parts json.RawMessage `json:"parts"`
+	Ended string          `json:"ended,omitempty"`
+	// FollowUp marks a question that the person did not type, by its action.
+	FollowUp  *uuid.UUID `json:"follow_up,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 func assistantChatOf(c store.AssistantChat) assistantChatView {
@@ -588,7 +639,7 @@ func (s *Server) handleAssistantChat(w http.ResponseWriter, r *http.Request) {
 	messages := make([]assistantMessageView, len(stored))
 	for i, m := range stored {
 		m.Parts = s.withActions(r.Context(), m.Parts, actions)
-		messages[i] = assistantMessageView{ID: m.TurnID.String() + "-" + m.Role, Role: m.Role, Parts: m.Parts, Ended: m.Ended, CreatedAt: m.CreatedAt.UTC()}
+		messages[i] = assistantMessageView{ID: m.TurnID.String() + "-" + m.Role, Role: m.Role, Parts: m.Parts, Ended: m.Ended, FollowUp: m.FollowUp, CreatedAt: m.CreatedAt.UTC()}
 	}
 	writeOK(w, http.StatusOK, map[string]any{"chat": assistantChatOf(chat), "messages": messages})
 }

@@ -32,7 +32,9 @@ function parseMessage(value: unknown): ChatMessage | null {
 	if (!isRecord(value) || typeof value.id !== 'string' || (value.role !== 'user' && value.role !== 'assistant') || !Array.isArray(value.parts)) return null;
 	const parts = value.parts.filter((part) => isRecord(part) && typeof part.type === 'string' && (part.type !== 'text' || typeof part.text === 'string'));
 	const end = typeof value.ended === 'string' && ENDS.includes(value.ended) ? (value.ended as ChatEnd) : undefined;
-	return { id: value.id, role: value.role, parts: parts as ChatMessage['parts'], ...(end ? { metadata: { end } } : {}) };
+	// A note of the program's, not the person's words: the chat shows nothing for it.
+	const followUp = value.role === 'user' && typeof value.follow_up === 'string' ? value.follow_up : undefined;
+	return { id: value.id, role: value.role, parts: parts as ChatMessage['parts'], ...(end || followUp ? { metadata: { ...(end && { end }), ...(followUp && { followUp }) } } : {}) };
 }
 
 /** One chat's messages, to go on with it. */
