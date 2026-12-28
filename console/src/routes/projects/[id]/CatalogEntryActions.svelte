@@ -38,7 +38,9 @@
 		onEditRequestUsed,
 		onCloned,
 		deployLog = null,
-		onDeployLogClosed
+		onDeployLogClosed,
+		linkedKey = null,
+		onLinkedKeyClosed
 	}: {
 		entry: CatalogEntry;
 		canOwner: boolean;
@@ -67,6 +69,10 @@
 		deployLog?: { hostId: string; deployId: string } | null;
 		/** The Deploy drawer opened for `deployLog` closed. */
 		onDeployLogClosed?: () => void;
+		/** A `catalog.key` link's private key of this entry: open Edit on it. */
+		linkedKey?: string | null;
+		/** The Edit drawer opened for `linkedKey` closed. */
+		onLinkedKeyClosed?: () => void;
 	} = $props();
 
 	const canEdit = $derived(canOwner || canAdmin);
@@ -118,6 +124,15 @@
 			logRequest = { hostId: link.hostId, deployId: link.deployId, n: (logRequest?.n ?? 0) + 1 };
 			requests.deploy += 1;
 		});
+	});
+
+	// A new `catalog.key` link opens Edit on that private key, once per link.
+	let keySeen: string | null = null;
+	$effect(() => {
+		const key = linkedKey;
+		if (key === keySeen) return;
+		keySeen = key;
+		if (key != null) untrack(() => (requests.edit += 1));
 	});
 
 	function cloneClosed(name: string | null) {
@@ -205,6 +220,8 @@
 				revealed={imageEditor?.mode === 'edit' && imageEditor.name === entry.name}
 				editor={imageEditor?.mode === 'edit' && imageEditor.name === entry.name ? imageEditor : null}
 				onSaved={onImageSaved}
+				{linkedKey}
+				onClosed={linkedKey ? onLinkedKeyClosed : undefined}
 				disabled={rowBusy}
 				openRequest={requests.edit}
 				fallbackFocusId={menuId}

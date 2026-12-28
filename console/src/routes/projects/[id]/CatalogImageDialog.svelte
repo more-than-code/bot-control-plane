@@ -41,7 +41,9 @@
 		onSaved,
 		disabled = false,
 		openRequest = 0,
-		fallbackFocusId = null
+		fallbackFocusId = null,
+		linkedKey = null,
+		onClosed
 	}: {
 		mode: 'create' | 'edit';
 		entry?: ImageEntry | null;
@@ -63,6 +65,10 @@
 		openRequest?: number;
 		/** Where focus goes when it closes and its own trigger is hidden (the menu button). */
 		fallbackFocusId?: string | null;
+		/** A `catalog.key` link's private key: the drawer lists the secrets first and points at it. */
+		linkedKey?: string | null;
+		/** The drawer has closed. */
+		onClosed?: () => void;
 	} = $props();
 
 	let open = $state(untrack(() => revealed));
@@ -151,6 +157,7 @@
 		if (!isOpen) {
 			closeWait?.();
 			closeWait = null;
+			onClosed?.();
 		}
 	}
 
@@ -263,8 +270,10 @@
 		{#if mode === 'edit' && entry}
 			<!-- The entry checks (no host): what this entry still needs before a deploy (api-v1 v1.29). -->
 			<div bind:this={readinessBand} class="max-h-[35dvh] shrink-0 overflow-y-auto border-b px-4 pb-3">
+				<!-- A link's key comes first, so the checks loading above it cannot push it out of view. -->
+				{#if linkedKey}<PrivateKeys entry={entry.name} collapsed={readinessCollapsed} {linkedKey} />{/if}
 				<ReadinessList entry={entry.name} collapsed={readinessCollapsed} privateKeysId="private-keys-{entry.name}" refreshKey={routesSaved} />
-				<PrivateKeys entry={entry.name} collapsed={readinessCollapsed} />
+				{#if !linkedKey}<PrivateKeys entry={entry.name} collapsed={readinessCollapsed} />{/if}
 				<EntryRoutes {entry} collapsed={readinessCollapsed} onSaved={() => (routesSaved += 1)} />
 			</div>
 		{/if}
