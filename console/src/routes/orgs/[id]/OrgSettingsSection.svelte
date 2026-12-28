@@ -114,6 +114,7 @@
 				message={t('oset_delete_confirm', { name: org.name })}
 				typeToConfirm={{ name: 'confirm', expected: org.name, label: t('psettings_type_name', { name: org.name }) }}
 				passkeyNeeds={t('oset_delete_passkey')}
+				passkeyIfSet
 			/>
 		</Card.Content>
 	</Card.Root>

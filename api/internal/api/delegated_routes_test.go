@@ -73,6 +73,9 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/me/notifications/read",
 	"PUT /v1/me/problem-emails",
 	"PUT /v1/me/language",
+	"PUT /v1/me/profile",
+	"PUT /v1/me/avatar",
+	"DELETE /v1/me/avatar",
 	"POST /v1/server-settings/challenge",
 	"POST /v1/server-settings/read",
 	"POST /v1/server-settings/save",
@@ -268,6 +271,16 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return fmt.Sprint(len(chats))
+	}
+	if err := w.mem.PutAvatar(ctx, owner.ID, store.Avatar{ContentType: "image/png", Data: []byte("x"), Version: "0123456789abcdef"}, w.now); err != nil {
+		t.Fatal(err)
+	}
+	profileSnap := func(t *testing.T) string {
+		u, err := w.mem.GetUser(ctx, owner.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Name + " " + u.AvatarURL
 	}
 	passkeySnap := func(t *testing.T) string {
 		t.Helper()
@@ -499,6 +512,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return language
 		}},
+		{"PUT /v1/me/profile", http.MethodPut, "/v1/me/profile", `{"name":"Agent"}`, profileSnap},
+		{"PUT /v1/me/avatar", http.MethodPut, "/v1/me/avatar", "picture", profileSnap},
+		{"DELETE /v1/me/avatar", http.MethodDelete, "/v1/me/avatar", "", profileSnap},
 		{"POST /v1/server-settings/challenge", http.MethodPost, "/v1/server-settings/challenge", "", passkeySnap},
 		{"POST /v1/server-settings/read", http.MethodPost, "/v1/server-settings/read", `{"credential":{}}`, passkeySnap},
 		{"POST /v1/server-settings/save", http.MethodPost, "/v1/server-settings/save", `{"credential":{},"values":{"BOT_API_AGENT_RELEASE_WEBHOOK_SECRET":"x"}}`, passkeySnap},

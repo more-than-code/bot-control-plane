@@ -550,6 +550,7 @@ var assistantPages = []struct{ name, route, tab string }{
 	{"help_and_feedback", "/account/help", ""},
 	{"connected_apps", "/account/apps", ""},
 	{"passkeys", "/account/passkeys", ""},
+	{"profile", "/account/profile", ""},
 	{"sign_in_methods", "/account/sign-in", ""},
 	{"whats_new", "/whats-new", ""},
 }

@@ -204,6 +204,7 @@
 				message={t('psettings_delete_confirm', { name: project.name })}
 				typeToConfirm={{ name: 'confirm', expected: project.name, label: t('psettings_type_name', { name: project.name }) }}
 				passkeyNeeds={t('psettings_delete_passkey')}
+				passkeyIfSet
 			/>
 		</Card.Content>
 	</Card.Root>

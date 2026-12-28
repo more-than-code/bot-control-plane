@@ -170,6 +170,9 @@ var activityKinds = map[string]string{
 	audit.ActionAccountIdentityLinked:   kindAccountChanged,
 	audit.ActionAccountIdentityRemoved:  kindAccountChanged,
 	audit.ActionSessionSignOutAll:       kindAccountChanged,
+	audit.ActionProfileName:             kindAccountChanged,
+	audit.ActionProfilePicture:          kindAccountChanged,
+	audit.ActionProfilePictureRemove:    kindAccountChanged,
 
 	audit.ActionReportSend:          kindReportSent,
 	audit.ActionReportAdd:           kindReportSent,

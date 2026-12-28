@@ -10,6 +10,8 @@ import { tableUrl } from '../src/lib/table-url.ts';
 import ProjectsPage from '../src/routes/projects/+page.svelte';
 import HostAccessEditor from '../src/lib/components/HostAccessEditor.svelte';
 import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
+import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
+import { parseMember, parseOrgMember } from '../src/lib/shape.ts';
 import OrgProjectsSection from '../src/routes/orgs/[id]/OrgProjectsSection.svelte';
 import type { OrgMember } from '../src/lib/api-types';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -181,6 +183,28 @@ describe('the kit table', () => {
 		assert.match(body, /aria-label="Members"/);
 		assert.ok(body.indexOf('Ada') < body.indexOf('Mia') && body.indexOf('Mia') < body.indexOf('Olu'), 'admin, member, owner');
 		assert.match(body, /id="org-member-role-u1"/);
+	});
+
+	test('both member lists show a picture or a letter before each name, and the email address beside it', () => {
+		const id = '00000000-0000-4000-8000-000000000002';
+		const picture = `/v1/users/${id}/avatar?v=0123456789abcdef`;
+		const row = { user_id: id, email: 'mia@example.com', name: 'Mia', role: 'viewer', created_at: '2026-12-01T00:00:00Z' };
+		const project = parseMember({ ...row, avatar_url: picture })!;
+		const org = parseOrgMember({ ...row, role: 'member', added_at: row.created_at, avatar_url: picture })!;
+		const lists = (own: string | null | undefined) => [
+			render(MembersSection as never, { props: { members: [{ ...project, avatar_url: own }], omitted: 0, truncated: false, canAdmin: false, canOwner: false, currentUserId: null, message: null } as never }).body,
+			render(OrgMembersSection, { props: { members: [{ ...org, avatar_url: own }], omitted: 0, truncated: false, canAdmin: false, canOwner: false, currentUserId: null, message: null } }).body
+		];
+		setPageUrl('http://console.example/orgs/o1?tab=members');
+		assert.deepEqual([project.avatar_url, org.avatar_url], [picture, picture]);
+		for (const body of lists(picture)) {
+			assert.match(body, new RegExp(`<img src="${picture.replace('?', '\\?')}" alt=""`));
+			assert.match(body, /Mia[\s\S]*mia@example\.com/);
+		}
+		// No picture, one of an older API, or another site's address without https: the letter.
+		for (const none of [null, undefined, '//evil.example/a.png']) for (const body of lists(none)) assert.match(body, /<span aria-hidden="true" data-slot="avatar"[^>]*>M<\/span>/);
+		// An odd value loses the picture, not the member.
+		assert.equal(parseMember({ ...row, avatar_url: 7 })?.avatar_url, null);
 	});
 
 	test('org projects match a search in projects.q on name or slug', () => {

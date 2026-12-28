@@ -50,17 +50,17 @@ func pageLimit(limit int) int {
 
 func (d *DB) GetUser(ctx context.Context, id uuid.UUID) (store.User, error) {
 	return scanUser(d.pool.QueryRow(ctx, `
-SELECT id::text, email, name, avatar_url, disabled_at, created_at
-FROM app.users
-WHERE id = $1::uuid
+SELECT `+userCols+`
+FROM app.users u
+WHERE u.id = $1::uuid
 `, id.String()))
 }
 
 func (d *DB) UserByEmail(ctx context.Context, email string) (store.User, error) {
 	return scanUser(d.pool.QueryRow(ctx, `
-SELECT id::text, email, name, avatar_url, disabled_at, created_at
-FROM app.users
-WHERE email = $1 AND email_verified
+SELECT `+userCols+`
+FROM app.users u
+WHERE u.email = $1 AND u.email_verified
 `, email))
 }
 
@@ -142,7 +142,7 @@ func (d *DB) GetSession(ctx context.Context, tokenHash []byte, now time.Time) (s
 	err := d.pool.QueryRow(ctx, `
 SELECT s.id::text, s.user_id::text, s.kind, s.created_at, s.expires_at, s.last_seen_at, s.token_hash,
        s.audience, s.client_id, s.grant_id::text, s.code_id::text, s.rotated_at, g.revoked_at,
-       u.id::text, u.email, u.name, u.avatar_url, u.disabled_at, u.created_at
+       `+userCols+`
 FROM app.sessions s
 JOIN app.users u ON u.id = s.user_id
 LEFT JOIN app.oauth_grants g ON g.id = s.grant_id

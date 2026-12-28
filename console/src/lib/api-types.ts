@@ -19,6 +19,8 @@ export type OrgMember = {
 	user_id: string;
 	email: string;
 	name: string;
+	/** Their picture (api-v1 v1.123), for the kit's `Avatar`. */
+	avatar_url?: string | null;
 	role: OrgRole;
 	added_at: string;
 };
@@ -52,6 +54,8 @@ export type Member = {
 	user_id: string;
 	email: string;
 	name: string;
+	/** Their picture (api-v1 v1.123), for the kit's `Avatar`. */
+	avatar_url?: string | null;
 	role: Role;
 	created_at: string;
 	/** For the project's owners only (api-v1 v1.103). */

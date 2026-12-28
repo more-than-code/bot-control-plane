@@ -104,7 +104,7 @@ func TestAlertSettingsTools(t *testing.T) {
 	if last := calls[len(calls)-1]; last.Path != "/v1/hosts/"+asHost+"/metrics" {
 		t.Fatalf("metrics %#v", last)
 	}
-	if q, _ := metricsQuery.Load().(string); q != "m=disk&path=%2Fdata" {
+	if q, _ := metricsQuery.Load().(string); q != "m=disk&path=%2Fdata&step=19" {
 		t.Fatalf("metrics query %q", q)
 	}
 	if res, _, _ := callVR(t, cs, "query_metrics", map[string]any{"host_id": asHost, "metric": "cpu", "path": "/data"}); !res.IsError {

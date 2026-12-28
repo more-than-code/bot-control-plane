@@ -292,6 +292,8 @@ func (m *Mem) deleteAccountLocked(id uuid.UUID) {
 	delete(m.byEmail, m.users[id].Email)
 	delete(m.users, id)
 	delete(m.secrets, id)
+	delete(m.avatars, id)
+	delete(m.profileEdits, id)
 	for key, l := range m.accountLinks {
 		if l.UserID == id.String() {
 			delete(m.accountLinks, key)
@@ -469,10 +471,10 @@ func (m *Mem) RecordSignIn(_ context.Context, userID uuid.UUID, in account.Ident
 	ident.LastLoginAt = at
 	m.idents[id] = ident
 	user := m.users[userID]
-	if in.Name != "" {
+	if in.Name != "" && !m.profileEdits[userID].name {
 		user.Name = in.Name
 	}
-	if in.Picture != "" {
+	if in.Picture != "" && !m.profileEdits[userID].avatar {
 		user.AvatarURL = in.Picture
 	}
 	m.users[userID] = user

@@ -239,6 +239,7 @@ func (m *Mem) ListMembers(_ context.Context, projectID uuid.UUID, limit int, cur
 			UserID:    mem.UserID,
 			Email:     u.Email,
 			Name:      u.Name,
+			AvatarURL: &u.AvatarURL,
 			Role:      mem.Role,
 			CreatedAt: mem.CreatedAt,
 		})
@@ -262,7 +263,7 @@ func (m *Mem) AddMember(_ context.Context, projectID, userID uuid.UUID, role str
 		return store.Member{}, store.ErrConflict
 	}
 	m.members[key] = memberRec{ProjectID: projectID, UserID: userID, Role: role, AddedBy: addedBy, CreatedAt: at}
-	return store.Member{UserID: userID, Email: u.Email, Name: u.Name, Role: role, CreatedAt: at}, nil
+	return store.Member{UserID: userID, Email: u.Email, Name: u.Name, AvatarURL: &u.AvatarURL, Role: role, CreatedAt: at}, nil
 }
 
 func (m *Mem) UpdateMemberRole(_ context.Context, projectID, userID uuid.UUID, role string) (store.Member, error) {
@@ -279,7 +280,7 @@ func (m *Mem) UpdateMemberRole(_ context.Context, projectID, userID uuid.UUID, r
 	mem.Role = role
 	m.members[key] = mem
 	u := m.users[userID]
-	return store.Member{UserID: userID, Email: u.Email, Name: u.Name, Role: role, CreatedAt: mem.CreatedAt}, nil
+	return store.Member{UserID: userID, Email: u.Email, Name: u.Name, AvatarURL: &u.AvatarURL, Role: role, CreatedAt: mem.CreatedAt}, nil
 }
 
 func (m *Mem) RemoveMember(_ context.Context, projectID, userID uuid.UUID) error {

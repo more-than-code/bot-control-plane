@@ -183,6 +183,9 @@ func (w *world) do(token, method, path, body string) (int, envelope) {
 	}
 	defer res.Body.Close()
 	var env envelope
+	if res.StatusCode == http.StatusNoContent {
+		return res.StatusCode, env
+	}
 	if err := json.NewDecoder(res.Body).Decode(&env); err != nil {
 		w.t.Fatal(err)
 	}

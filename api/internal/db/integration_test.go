@@ -152,6 +152,7 @@ TRUNCATE TABLE
     app.assistant_chats,
     app.ai_usage,
     app.server_settings,
+    app.user_avatars,
     app.hosts,
     app.project_members,
     app.sessions,

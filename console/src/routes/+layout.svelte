@@ -10,6 +10,7 @@
 	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
+	import CircleUser from '@lucide/svelte/icons/circle-user';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Inbox from '@lucide/svelte/icons/inbox';
@@ -76,6 +77,7 @@
 	}
 
 	const accountLinks: AccountLink[] = $derived([
+		{ href: '/account/profile', label: t('shell_profile'), icon: CircleUser },
 		{ href: '/account/sign-in', label: t('shell_sign_in_methods'), icon: LogIn },
 		{ href: '/account/passkeys', label: t('shell_passkeys'), icon: KeyRound },
 		// Hidden where the server sends no emails; the page then says so.
@@ -133,7 +135,7 @@
 	{/snippet}
 	{#snippet account()}
 		{#if data.user}
-			<AccountMenu user={data.user} links={accountLinks} extra={accountExtra} {theme} {i18n} onsignout={signOut} />
+			<AccountMenu user={{ ...data.user, detail: data.user.email }} links={accountLinks} extra={accountExtra} {theme} {i18n} onsignout={signOut} />
 		{/if}
 	{/snippet}
 	{#snippet footer()}

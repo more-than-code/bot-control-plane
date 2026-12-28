@@ -68,6 +68,12 @@ func phrase(code string) string {
 		return "the account has another second email"
 	case "wrong_account":
 		return "this link belongs to another account"
+	case "invalid_name":
+		return "a name is 1 to 100 characters on one line, without hidden characters"
+	case "invalid_picture":
+		return "a picture is a still, square PNG, JPEG or WebP of at most 512 by 512 pixels"
+	case "picture_too_large":
+		return "a picture is at most 256 KiB"
 	case "rate_limited":
 		return "rate limited"
 	case "sign_ups_full":
@@ -87,7 +93,7 @@ func statusFor(code string) int {
 	switch code {
 	case "ok":
 		return http.StatusOK
-	case "bad_request", "authorization_pending", "slow_down", "expired_token", "access_denied", "weak_password", "invalid_input", "validation":
+	case "bad_request", "authorization_pending", "slow_down", "expired_token", "access_denied", "weak_password", "invalid_input", "validation", "invalid_name", "invalid_picture":
 		return http.StatusBadRequest
 	case "unauthorized", "invalid_token", "invalid_credentials", "wrong_password":
 		return http.StatusUnauthorized
@@ -97,6 +103,8 @@ func statusFor(code string) int {
 		return http.StatusForbidden
 	case "not_found":
 		return http.StatusNotFound
+	case "picture_too_large":
+		return http.StatusRequestEntityTooLarge
 	case "gone":
 		return http.StatusGone
 	case "conflict", "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method",
