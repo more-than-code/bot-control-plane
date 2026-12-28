@@ -2254,15 +2254,27 @@ func secretForms(values []string) []secretForm {
 // envSecretForms are the forms of env-set secrets (api-v1 v1.125). An agent
 // puts a value's preview in its place before the lines leave the host, and the
 // preview of a long value is its first four characters, so it is a form too.
+//
+// A value has no line break. A private key in one has \n written out, or stands
+// in JSON, and a program prints its lines, so those are forms as for a secret
+// file (DD 6g2c).
 func envSecretForms(values []string) []secretForm {
 	out := secretForms(values)
 	for _, value := range values {
+		out = append(out, secretForms(secretFilePieces(value))...)
+		if strings.Contains(value, `\n`) {
+			out = append(out, secretForms(trimmedSecretLines(writtenBreaks.Replace(value)))...)
+		}
 		if preview := catalog.SecretPreview(value); preview != catalog.SecretPreview("") {
 			out = append(out, secretForm(preview))
 		}
 	}
 	return mergeSecretForms(out)
 }
+
+var plainHTML = strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">")
+
+var writtenBreaks = strings.NewReplacer(`\r`, "", `\n`, "\n")
 
 func expandForms(value string) []secretForm {
 	if len(value) < secretRedactMin {
@@ -2277,7 +2289,9 @@ func expandForms(value string) []secretForm {
 	}
 	quoted, err := json.Marshal(value)
 	if err == nil && len(quoted) >= 2 {
-		out = append(out, secretForm(quoted[1:len(quoted)-1]))
+		body := string(quoted[1 : len(quoted)-1])
+		// json.Marshal escapes &, < and >; most other programs do not.
+		out = append(out, secretForm(body), secretForm(plainHTML.Replace(body)))
 	}
 	return out
 }

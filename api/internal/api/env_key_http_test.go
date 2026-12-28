@@ -394,6 +394,46 @@ func TestEnvSecretForms(t *testing.T) {
 	}
 }
 
+// An env value has no line break, so a private key is saved with \n written out,
+// or inside JSON. A program that reads it prints its lines (DD 6g2c).
+func TestEnvSecretOfSeveralLines(t *testing.T) {
+	const first, second, last = "-----BEGIN A TEST KEY-----", "MIIfirstLineOfTheKey0123456789", "endOfTheKey0123456789=="
+	const key = first + `\n` + second + `\r\n` + last + `\n`
+	account := `{"type":"x","key":"` + second + `\n` + last + `"}`
+	w := newWorld(t)
+	w.srv.Secrets = testBox(t)
+	owner := w.user("owner@ex.com", "Owner")
+	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
+	tok := w.token(owner.ID)
+	project := sc.project.ID.String()
+	status, env, _ := putKey(t, w, tok, project, "svc", "TLS_KEY", key, nil)
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	createImage(t, w, tok, sc.project.ID, "web", `{"kind":"service","image":"nginx","env_sets":["svc"]}`)
+	lines := []string{"TLS_KEY=" + first, second, "  " + last, "started"}
+	conn := helloAgent(t, w, sc.host, sc.credPlain, sc.credID, allowImages(), nil)
+	watchTasks(t, conn, func(msg map[string]any) map[string]any {
+		return map[string]any{
+			"v": 1, "type": "task_result", "task_id": msg["task_id"], "state": "succeeded",
+			"payload": map[string]any{"container": "web", "lines": lines, "truncated": false},
+		}
+	})
+	status, env, raw := postImage(t, w, tok, project, "web", "logs", sc.host.ID.String(), "", nil)
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+	assertPreviewLines(t, "logs", env, raw, []string{"TLS_KEY=[REDACTED]", "[REDACTED]", "  [REDACTED]", "started"}, []string{first, second, last})
+
+	for _, c := range []struct{ name, value, line, want string }{
+		{"the whole value", key, "x " + key, "x [REDACTED]"},
+		{"a line in base64", key, base64.StdEncoding.EncodeToString([]byte(second)), "[REDACTED]"},
+		{"a line of a string in a JSON value", account, "key " + second, "key [REDACTED]"},
+		{"a line under 16 bytes stays", `listen 8080\n` + second, "listen 8080", "listen 8080"},
+		{"JSON that does not escape HTML", `a"b&c<d>0123`, `{"v":"a\"b&c<d>0123"}`, `{"v":"[REDACTED]"}`},
+	} {
+		if got := redactExact(c.line, envSecretForms([]string{c.value})); got != c.want {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
+
 func putKey(t *testing.T, w *world, tok, project, set, key, value string, secret *bool) (int, envelope, string) {
 	t.Helper()
 	body := map[string]any{"value": value}
