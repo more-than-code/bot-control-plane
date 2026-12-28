@@ -2,6 +2,7 @@ package demo
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -42,6 +43,9 @@ const (
 	chatCallTokens = 60_000
 
 	chatDeadline = 2 * time.Minute
+	// chatHurry is how long the last words of an answer may take once its
+	// conversation is over, so that a slow page gives its place back.
+	chatHurry = 5 * time.Second
 
 	chatRefusal = "I can only help with this demo and with Deploybot."
 	chatFailed  = "The chat can't answer right now. The buttons still work."
@@ -137,14 +141,25 @@ func newChat(kind chatKind, cfg config, parts chatParts, log *slog.Logger) (*cha
 	if err != nil {
 		return nil, err
 	}
-	return &chat{chatKind: kind, name: rules.Name, guard: guard, turns: &turns.Registry{Store: turns.NewMemoryStore()}, model: parts.model, tools: parts.tools}, nil
+	return &chat{chatKind: kind, name: rules.Name, guard: guard, turns: &turns.Registry{Store: hereOnly{}}, model: parts.model, tools: parts.tools}, nil
 }
 
+// hereOnly keeps no stops: the demo is one process, where the registry stops a
+// running turn at once, and a stop for any other turn leaves nothing behind.
+type hereOnly struct{}
+
+func (hereOnly) RecordStop(context.Context, string, string) error { return nil }
+
+func (hereOnly) Stopped(context.Context, string, string) (bool, error) { return false, nil }
+
 // talk is one conversation: a visit's, or one of the page /ask. id stands for
-// the visitor in the counts, so their secret stays where it is kept.
+// the visitor in the counts, so their secret stays where it is kept. end stops
+// its running turn.
 type talk struct {
 	id       string
 	started  time.Time
+	over     context.Context
+	end      context.CancelFunc
 	mu       sync.Mutex
 	messages []said
 }
@@ -152,6 +167,11 @@ type talk struct {
 type said struct {
 	turn string
 	guardrail.Message
+}
+
+func openTalk(now time.Time) *talk {
+	over, end := context.WithCancel(context.Background())
+	return &talk{id: rand.Text(), started: now, over: over, end: end}
 }
 
 // talkOf is the conversation of the session's own seat, or nil.
@@ -169,23 +189,30 @@ func (p *pool) talkOf(token string) *talk {
 func (t *talk) before(turn, text string, retry bool) []guardrail.Message {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if n := len(t.messages); n >= 2 {
-		if last := t.messages[n-2]; last.turn == turn || retry && last.Text == text {
-			t.messages = t.messages[:n-2]
-		}
-	}
-	out := make([]guardrail.Message, len(t.messages))
-	for i, m := range t.messages {
+	earlier := t.earlier(turn, text, retry)
+	out := make([]guardrail.Message, len(earlier))
+	for i, m := range earlier {
 		out[i] = m.Message
 	}
 	return out
 }
 
-// keep adds a question and its answer, and forgets what no turn reads any more.
-func (t *talk) keep(turn, question, answer string) {
+// earlier needs t.mu.
+func (t *talk) earlier(turn, text string, retry bool) []said {
+	if n := len(t.messages); n >= 2 {
+		if last := t.messages[n-2]; last.turn == turn || retry && last.Text == text {
+			return t.messages[:n-2]
+		}
+	}
+	return t.messages
+}
+
+// keep adds a question and its answer, in place of the last ones when it was
+// asked again, and forgets what no turn reads any more.
+func (t *talk) keep(turn, question, answer string, retry bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.messages = append(t.messages,
+	t.messages = append(t.earlier(turn, question, retry),
 		said{turn, guardrail.Message{Role: guardrail.RoleUser, Text: question}},
 		said{turn, guardrail.Message{Role: guardrail.RoleAssistant, Text: answer}})
 	if more := len(t.messages) - chatHistory; more > 0 {
@@ -238,7 +265,13 @@ func (s *server) turn(w http.ResponseWriter, r *http.Request, c *chat, talkOf fu
 	if tools == nil {
 		tools = toolsOf()
 	}
-	ctx, done := c.turns.Start(context.WithoutCancel(r.Context()), t.id, body.Turn)
+	parent, end := context.WithCancelCause(context.WithoutCancel(r.Context()))
+	defer end(nil)
+	defer context.AfterFunc(t.over, func() {
+		end(turns.ErrStopped)
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatHurry))
+	})()
+	ctx, done := c.turns.Start(parent, t.id, body.Turn)
 	defer done()
 	var stream *uistream.Writer
 	out, err := c.guard.Run(ctx, guardrail.Turn{
@@ -270,7 +303,9 @@ func (s *server) turn(w http.ResponseWriter, r *http.Request, c *chat, talkOf fu
 	case out.Err != nil:
 		s.log.Error("a chat answer failed", "chat", c.name, "why", support.ErrorKind(out.Err))
 	}
-	t.keep(body.Turn, out.Text, stream.Text())
+	if out.End != guardrail.EndRefused { // the model never reads a question off its topics
+		t.keep(body.Turn, out.Text, stream.Text(), body.Retry)
+	}
 }
 
 // chatStop is POST /demo/chat/{turn}/stop. It answers the same for a turn that

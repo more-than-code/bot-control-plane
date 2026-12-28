@@ -43,7 +43,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 | `POST /demo/session` | `{"turnstile": "…"}` takes a seat (200, the seat) or, when none is free or others wait, a place in line (202, `{line}`), and sets the session cookie (HttpOnly, SameSite=Strict). When it is the visitor's turn, the same call with an empty `turnstile` takes the seat held for them. |
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
 | `POST /demo/chat` | `{"turn_id": "<uuid>", "text": "…", "retry"?: true}`: one message, answered as the AI SDK's UI message stream (`text/event-stream`). Only within a visit. A proxy in front must not buffer it. |
-| `POST /demo/chat/{turn_id}/stop` | Ends the visitor's running answer. |
+| `POST /demo/chat/{turn_id}/stop` | Ends the visitor's running answer. For any other turn it does nothing. |
 | `POST /demo/ask/start` | `{"turnstile": "…"}` opens a conversation at `/ask` and sets its cookie (HttpOnly, SameSite=Strict). It ends the browser's old one. |
 | `POST /demo/ask`, `POST /demo/ask/{turn_id}/stop` | As the two of `/demo/chat`, within such a conversation. |
 | `POST /demo/end` | Ends the session and resets the seat, or leaves the line. |
@@ -65,7 +65,7 @@ First come, first served (`line.go`). A free seat is held for the first in line 
 Product Kit's guardrail runs every message under the rules in `chat.go`: a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
 
 - Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no text a visitor types reaches Deploybot.
-- A conversation lives in memory with the seat and goes when the visit ends. The log never holds a message; a failed model call is logged by its status only.
+- A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.
 - What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
 - What was spent is counted in memory, so a restart starts the day's US$2 again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
 - To turn it off, clear `DEMO_CHAT_API_KEY` and deploy the entry again.

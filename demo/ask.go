@@ -1,7 +1,6 @@
 package demo
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"log/slog"
 	"net/http"
@@ -106,7 +105,7 @@ type asks struct {
 }
 
 type asked struct {
-	talk
+	*talk
 	used time.Time
 	gone *time.Timer
 }
@@ -141,7 +140,7 @@ func (a *asks) start(old string) string {
 		a.drop(quiet)
 	}
 	now := time.Now()
-	t := &asked{talk: talk{id: rand.Text(), started: now}, used: now}
+	t := &asked{talk: openTalk(now), used: now}
 	t.gone = time.AfterFunc(a.life, func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -157,6 +156,7 @@ func (a *asks) start(old string) string {
 func (a *asks) drop(key sessionKey) {
 	if t := a.talks[key]; t != nil {
 		t.gone.Stop()
+		t.end()
 		delete(a.talks, key)
 	}
 }
@@ -171,7 +171,7 @@ func (a *asks) of(token string) *talk {
 	}
 	t.used = time.Now()
 	t.gone.Reset(a.life)
-	return &t.talk
+	return t.talk
 }
 
 // framed lets the page's own policy say who may show it in a frame; the older
