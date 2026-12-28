@@ -60,6 +60,10 @@ func (s *Server) catalogAct(w http.ResponseWriter, r *http.Request, p principal,
 		s.fail(w, err)
 		return
 	}
+	if st.limited() && len(held) == 0 {
+		s.noActions(w, st)
+		return
+	}
 	if action == "status" && st.limited() {
 		r = withLimitedStatus(r)
 	}

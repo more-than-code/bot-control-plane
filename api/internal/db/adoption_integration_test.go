@@ -318,6 +318,21 @@ func TestAdoptionListAgrees(t *testing.T) {
 		t.Fatalf("the demo account joined: %v", err)
 	}
 
+	// What demo/deploybot.go checkAccount asks of the demo account at its start.
+	seats, _, err := api.ListVisibleProjects(ctx, s.user["demo"], nil, 200, nil)
+	if err != nil || len(seats) != 12 {
+		t.Fatalf("the demo account has %d projects, %v", len(seats), err)
+	}
+	orgs, err := api.ListUserOrgs(ctx, s.user["demo"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range seats {
+		if p.Role != "admin" || p.Via != store.ViaMember || slices.ContainsFunc(orgs, func(o store.Org) bool { return o.ID == p.OrgID }) {
+			t.Fatalf("the demo account on %s: %s via %s", p.Slug, p.Role, p.Via)
+		}
+	}
+
 	// The emails: each half once.
 	mails := func() (out []store.AdoptionMail) {
 		all, err := api.ListAdoptionMails(ctx)

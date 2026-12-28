@@ -877,6 +877,10 @@ func (s *Server) imageEntry(w http.ResponseWriter, r *http.Request, projectID uu
 		s.fail(w, err)
 		return store.CatalogEntry{}, standing{}, nil, false
 	}
+	if st.limited() && len(held) == 0 {
+		s.noActions(w, st)
+		return store.CatalogEntry{}, standing{}, nil, false
+	}
 	return entry, st, held, true
 }
 

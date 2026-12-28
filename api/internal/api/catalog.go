@@ -635,11 +635,21 @@ func (s *Server) visibleEntry(w http.ResponseWriter, r *http.Request, p principa
 		return store.CatalogEntry{}, standing{}, false
 	}
 	if len(held) == 0 {
-		writeCode(w, "forbidden", "forbidden")
+		s.noActions(w, st)
 		return store.CatalogEntry{}, standing{}, false
 	}
 	entry.MyActions = myActions(held)
 	return entry, st, true
+}
+
+// noActions refuses an entry that gives the caller nothing. A visibility
+// viewer does not learn that there is one by that name.
+func (s *Server) noActions(w http.ResponseWriter, st standing) {
+	if st.limited() {
+		s.fail(w, store.ErrNotFound)
+		return
+	}
+	writeCode(w, "forbidden", "forbidden")
 }
 
 func (s *Server) catalogByName(r *http.Request, projectID uuid.UUID, name string) (store.CatalogEntry, error) {

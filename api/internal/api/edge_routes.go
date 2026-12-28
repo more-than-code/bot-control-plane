@@ -409,6 +409,22 @@ func (s *Server) handleEntryRoutes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	st, err := s.callerStanding(r.Context(), projectID, p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if st.limited() {
+		held, err := s.held(r.Context(), st, entry.Kind, entry.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if len(held) == 0 {
+			s.noActions(w, st)
+			return
+		}
+	}
 	routes, err := s.entryRoutes(r.Context(), projectID, entry.ID)
 	if err != nil {
 		s.fail(w, err)

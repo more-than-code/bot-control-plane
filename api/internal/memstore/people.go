@@ -50,6 +50,22 @@ func (m *Mem) LeaveRole(projectID, userID uuid.UUID, role string) {
 	m.members[memberKey(projectID, userID)] = rec
 }
 
+// PutOrgMember and PutInvite write one row past every rule, as rows from an
+// older server. They are test helpers.
+func (m *Mem) PutOrgMember(orgID, userID uuid.UUID, role string, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.orgMembers[orgMemberKey(orgID, userID)] = orgMemberRec{OrgID: orgID, UserID: userID, Role: role, AddedBy: userID, AddedAt: at}
+}
+
+func (m *Mem) PutInvite(projectID uuid.UUID, hash []byte, role string, by uuid.UUID, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv := store.Invite{ID: uuid.New(), ProjectID: projectID, Role: role, CreatedBy: by, CreatedAt: at, ExpiresAt: at.Add(time.Hour), MaxUses: 5}
+	m.invites[inv.ID] = inviteRec{Invite: inv, hash: cloneBytes(hash)}
+	m.inviteByHash[hashKey(hash)] = inv.ID
+}
+
 // MakeOrg turns the person's account into an ordinary organization without a
 // unique name. It is a test helper.
 func (m *Mem) MakeOrg(orgID uuid.UUID) {
