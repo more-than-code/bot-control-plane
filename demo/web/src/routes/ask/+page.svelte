@@ -57,6 +57,7 @@
 	{#if on}
 		<Chat
 			{session}
+			closeTo={SITE_URL}
 			intro={t('intro')}
 			placeholder={t('placeholder')}
 			{notice}
