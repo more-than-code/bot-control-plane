@@ -85,7 +85,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, p princip
 // when they own or administer the project's org. ErrNotFound when the
 // project does not reach them.
 func (s *Server) callerRole(ctx context.Context, projectID, userID uuid.UUID) (string, error) {
-	pa, err := s.Store.ProjectAccess(ctx, projectID, userID)
+	pa, err := s.projectAccess(ctx, projectID, userID)
 	if err != nil {
 		return "", err
 	}
@@ -102,7 +102,7 @@ func (s *Server) callerRole(ctx context.Context, projectID, userID uuid.UUID) (s
 // withCallerRole sets role and via for the caller (api-v1 v1.24 item 1): a
 // membership wins; an org owner or admin without one is admin via org.
 func (s *Server) withCallerRole(r *http.Request, project store.Project, userID uuid.UUID) (store.Project, error) {
-	pa, err := s.Store.ProjectAccess(r.Context(), project.ID, userID)
+	pa, err := s.projectAccess(r.Context(), project.ID, userID)
 	if err != nil {
 		return project, err
 	}

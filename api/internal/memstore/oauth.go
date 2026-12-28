@@ -379,11 +379,30 @@ func (m *Mem) RotateRefresh(_ context.Context, in store.RotateRefresh) (store.Se
 }
 
 func (m *Mem) IssueDelegated(_ context.Context, in store.IssueDelegated) (store.Session, error) {
+	return m.issueFromSubject(in.SubjectHash, in.SubjectAudience, "", store.BoundSession{
+		TokenHash: in.TokenHash, Kind: store.KindDelegated, ExpiresAt: in.ExpiresAt, At: in.At, Audience: in.Audience,
+	})
+}
+
+func (m *Mem) IssueProjectView(_ context.Context, in store.IssueProjectView) (store.Session, error) {
+	if in.ClientID == "" {
+		return store.Session{}, store.ErrInvalid
+	}
+	return m.issueFromSubject(in.SubjectHash, in.SubjectAudience, in.ClientID, store.BoundSession{
+		TokenHash: in.TokenHash, Kind: store.KindProjectView, ExpiresAt: in.ExpiresAt, At: in.At, Audience: in.Audience,
+		ProjectID: &in.ProjectID,
+	})
+}
+
+// issueFromSubject checks that the subject is a live mcp_access
+// session for audience, of onlyClient when that is set, and inserts out for
+// the subject's user, grant and client.
+func (m *Mem) issueFromSubject(subject []byte, subjectAudience, onlyClient string, out store.BoundSession) (store.Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	id, ok := m.sessionByHash[hashKey(in.SubjectHash)]
+	id, ok := m.sessionByHash[hashKey(subject)]
 	if !ok {
-		secret.Equal(in.SubjectHash, dummyHash)
+		secret.Equal(subject, dummyHash)
 		return store.Session{}, store.ErrUnauthorized
 	}
 	rec := m.sessions[id]
@@ -394,17 +413,15 @@ func (m *Mem) IssueDelegated(_ context.Context, in store.IssueDelegated) (store.
 			revoked = true
 		}
 	}
-	if !secret.Equal(in.SubjectHash, rec.hash) || rec.Kind != store.KindMCPAccess || rec.Audience != in.SubjectAudience ||
-		!in.At.Before(rec.ExpiresAt) || rec.RotatedAt != nil || revoked || user.DisabledAt != nil || rec.GrantID == nil || rec.ClientID == "" {
+	if !secret.Equal(subject, rec.hash) || rec.Kind != store.KindMCPAccess || rec.Audience != subjectAudience ||
+		!out.At.Before(rec.ExpiresAt) || rec.RotatedAt != nil || revoked || user.DisabledAt != nil || rec.GrantID == nil || rec.ClientID == "" ||
+		(onlyClient != "" && rec.ClientID != onlyClient) {
 		return store.Session{}, store.ErrUnauthorized
 	}
 	grantID := *rec.GrantID
-	sess := m.insertBoundLocked(store.BoundSession{
-		UserID: rec.UserID, TokenHash: in.TokenHash, Kind: store.KindDelegated,
-		ExpiresAt: in.ExpiresAt, At: in.At, Audience: in.Audience,
-		GrantID: &grantID, ClientID: rec.ClientID,
-	})
-	m.touchFamilyLocked(grantID, rec.ClientID, in.At)
+	out.UserID, out.GrantID, out.ClientID = rec.UserID, &grantID, rec.ClientID
+	sess := m.insertBoundLocked(out)
+	m.touchFamilyLocked(grantID, rec.ClientID, out.At)
 	return sess, nil
 }
 
@@ -491,6 +508,10 @@ func (m *Mem) insertBoundLocked(in store.BoundSession) store.Session {
 	if in.CodeID != nil {
 		id := *in.CodeID
 		sess.CodeID = &id
+	}
+	if in.ProjectID != nil {
+		id := *in.ProjectID
+		sess.ProjectID = &id
 	}
 	m.sessions[sess.ID] = sessionRec{Session: sess, hash: cloneBytes(in.TokenHash)}
 	m.sessionByHash[hashKey(in.TokenHash)] = sess.ID

@@ -60,6 +60,7 @@ const (
 	ActionOAuthAuthorize           = "oauth.authorize"
 	ActionOAuthTokenRevoke         = "oauth.token_revoke"
 	ActionOAuthRefreshReuse        = "oauth.refresh_reuse"
+	ActionOAuthProjectView         = "oauth.project_view"
 	ActionCatalogCreate            = "catalog.create"
 	ActionCatalogUpdate            = "catalog.update"
 	ActionCatalogDelete            = "catalog.delete"

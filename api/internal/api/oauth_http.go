@@ -118,6 +118,16 @@ func (s *Server) handleOAuthToken(w http.ResponseWriter, r *http.Request) {
 		s.writeOAuthResult(w, err)
 		return
 	}
+	if v := tok.ProjectView; v != nil {
+		s.Audit.Record(r.Context(), store.AuditRow{
+			ActorUserID: idPtr(v.UserID),
+			Via:         audit.ViaMCP,
+			ProjectID:   v.ProjectID,
+			Action:      audit.ActionOAuthProjectView,
+			Decision:    audit.DecisionAllowed,
+			Detail:      map[string]any{"client_id": v.ClientID},
+		})
+	}
 	raw, err := json.Marshal(tok)
 	if err != nil {
 		writeOAuthError(w, http.StatusInternalServerError, "server_error", "server error", "")

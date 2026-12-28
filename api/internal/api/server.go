@@ -608,6 +608,16 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 			// credential when there is no Authorization header.
 			cred, fromCookie := s.credential(r)
 			sess, user, err := s.Auth.Authenticate(r.Context(), cred)
+			if errors.Is(err, store.ErrUnauthorized) && !fromCookie {
+				// oauth-v1 v1.7: the few reads that take a project_view token.
+				if ctx, view, viewer, ok := s.projectView(r, rt.pattern); ok {
+					if id, idErr := uuid.Parse(r.PathValue("id")); idErr != nil || id != *view.ProjectID {
+						writeCode(sw, "not_found", "not found")
+						return
+					}
+					r, sess, user, err = r.WithContext(ctx), view, viewer, nil
+				}
+			}
 			if err != nil || (fromCookie && sess.Kind != store.KindConsole) {
 				writeCode(sw, "unauthorized", "unauthorized")
 				return
@@ -632,6 +642,9 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 }
 
 func (s *Server) hostLookup(ctx context.Context, userID, hostID uuid.UUID) (authz.Relation, error) {
+	if _, ok := viewedProject(ctx); ok {
+		return authz.Relation{}, nil // a project_view token has no host role
+	}
 	facts, err := s.Store.HostFacts(ctx, userID, hostID)
 	if err != nil {
 		return authz.Relation{}, err
@@ -644,7 +657,7 @@ func (s *Server) hostLookup(ctx context.Context, userID, hostID uuid.UUID) (auth
 }
 
 func (s *Server) lookup(ctx context.Context, userID, projectID uuid.UUID) (authz.ProjectFacts, error) {
-	pa, err := s.Store.ProjectAccess(ctx, projectID, userID)
+	pa, err := s.projectAccess(ctx, projectID, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return authz.ProjectFacts{}, nil
 	}
@@ -744,7 +757,7 @@ func mutating(method string) bool {
 
 func viaKind(kind string) string {
 	switch kind {
-	case store.KindLegacyMCP, store.KindMCPAccess, store.KindMCPRefresh, store.KindDelegated:
+	case store.KindLegacyMCP, store.KindMCPAccess, store.KindMCPRefresh, store.KindDelegated, store.KindProjectView:
 		return audit.ViaMCP
 	default:
 		return audit.ViaConsole
