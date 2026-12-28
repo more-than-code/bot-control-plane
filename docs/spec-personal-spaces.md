@@ -1,6 +1,6 @@
 # Your account, organization membership and project visibility (api-v1 v1.126, migration 0078)
 
-Rev 2, 2026-12-28 (after an independent security review). DD `DEF-20261228-adopt-the-kit-s-personal-space-organizat-gf71`. Tier 3: who can see what, an API contract, a migration and user-visible flows. No agent-protocol change. **Waits for Joe's approval. The code also waits for the Product Kit release that holds the shared part** (`DEF-20261228-organizations-personal-space-project-inv-azy8`, "the kit design" below).
+Rev 2, 2026-12-28 (after an independent security review). DD `DEF-20261228-adopt-the-kit-s-personal-space-organizat-gf71`. Tier 3: who can see what, an API contract, a migration and user-visible flows. No agent-protocol change. **Approved by Joe on 2026-12-28** (decision card "Approve as recommended"). **The code waits for the Product Kit release that holds the shared part** (`DEF-20261228-organizations-personal-space-project-inv-azy8`, "the kit design" below).
 
 Direction from Joe, 2026-12-28: "To borrow the concept from GitHub: 1. let user create account level project? 2. for a project under an org, must invite to a org member first, but could set project visiblity and member's permissions to projects?" Then: "let Kit do it, you adopt it". The same day he approved the kit design with its recommended choices, as recorded on azy8. That design settles the model. This spec settles what it means in Deploybot.
 
@@ -11,7 +11,9 @@ Direction from Joe, 2026-12-28: "To borrow the concept from GitHub: 1. let user 
 - A project can't be opened to the whole organization. Each person has to be added.
 - Removing someone from an organization leaves them in its projects.
 
-## Questions for Joe
+## Decisions by Joe
+
+Joe took the recommended answer to all three on 2026-12-28.
 
 | # | Question | Recommended | Otherwise |
 |---|---|---|---|
