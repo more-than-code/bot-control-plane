@@ -17,7 +17,7 @@ import (
 // field counts as a secret in the tests below, so a new one is a secret until
 // someone writes it here.
 var shownFields = []string{
-	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "ProblemsOff", "ServerHost", "FeedbackURL",
+	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "AccountsAdoptionApproved", "ProblemsOff", "ServerHost", "FeedbackURL",
 	"AssistantModel", "AssistantDayBudget", "AssistantTrialOff", "AssistantActions",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap", "TurnstileSiteKey",

@@ -12,6 +12,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/org"
+	"github.com/more-than-code/product-kit/server/project"
 )
 
 type envelope struct {
@@ -58,6 +60,22 @@ func phrase(code string) string {
 		return "sign in again or give the password"
 	case "wrong_password":
 		return "wrong password"
+	case org.CodePersonal:
+		return "this is one person's own account: turn it into an organization to share it"
+	case org.CodeNotAccount:
+		return "this is an organization already"
+	case org.CodeLimit:
+		return "you own as many organizations as one person can"
+	case org.CodeLastOwner:
+		return "an organization needs an owner"
+	case project.CodeNotMember:
+		return "this person has no role on the project"
+	case project.CodeNotInOrg:
+		return "this person is not in the project's organization"
+	case project.CodeAlready:
+		return "this person has a role on the project already"
+	case project.CodeInvite:
+		return "this link cannot be used: it was revoked, has expired or was used up"
 	case "last_method":
 		return "the only way to sign in"
 	case "has_password":
@@ -101,14 +119,15 @@ func statusFor(code string) int {
 		return http.StatusTooManyRequests
 	case "forbidden", "step_up_required", "project_protected", "email_unverified", "proof_needed", "wrong_account", "human_check_needed", "human_check_failed":
 		return http.StatusForbidden
-	case "not_found":
+	case "not_found", project.CodeNotMember, project.CodeInvite:
 		return http.StatusNotFound
 	case "picture_too_large":
 		return http.StatusRequestEntityTooLarge
 	case "gone":
 		return http.StatusGone
 	case "conflict", "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method",
-		"has_password", "email_taken", "identity_conflict":
+		"has_password", "email_taken", "identity_conflict",
+		org.CodePersonal, org.CodeNotAccount, org.CodeLimit, org.CodeLastOwner, project.CodeNotInOrg, project.CodeAlready:
 		return http.StatusConflict
 	case "unavailable", "host_offline", "human_check_unavailable":
 		return http.StatusServiceUnavailable

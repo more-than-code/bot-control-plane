@@ -95,6 +95,7 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/orgs/{id}",
 		"PATCH /v1/orgs/{id}",
 		"PUT /v1/orgs/{id}/handle",
+		"POST /v1/orgs/{id}/convert",
 		"DELETE /v1/orgs/{id}",
 		"GET /v1/orgs/{id}/members",
 		"POST /v1/orgs/{id}/members",
@@ -126,6 +127,8 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/projects/{id}",
 		"PATCH /v1/projects/{id}",
 		"DELETE /v1/projects/{id}",
+		"PUT /v1/projects/{id}/visibility",
+		"GET /v1/projects/{id}/member-candidates",
 		"GET /v1/projects/{id}/members",
 		"POST /v1/projects/{id}/protection/challenge",
 		"PUT /v1/projects/{id}/protection",
@@ -434,7 +437,7 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
-		if ok && (sel.Sel.Name == "Authorize" || sel.Sel.Name == "AuthorizeHost" || sel.Sel.Name == "AuthorizeAccessRemove" || sel.Sel.Name == "gateHost" || sel.Sel.Name == "orgGate" || sel.Sel.Name == "projectOrgAdmin" || sel.Sel.Name == "fileProject" || sel.Sel.Name == "hostFileGate" || sel.Sel.Name == "enrollCaller") {
+		if ok && (sel.Sel.Name == "Authorize" || sel.Sel.Name == "AuthorizeHost" || sel.Sel.Name == "AuthorizeAccessRemove" || sel.Sel.Name == "gateHost" || sel.Sel.Name == "orgGate" || sel.Sel.Name == "projectOrgAdmin" || sel.Sel.Name == "fileProject" || sel.Sel.Name == "hostFileGate" || sel.Sel.Name == "enrollCaller" || sel.Sel.Name == "catalogRead") {
 			found = true
 		}
 		// loadOwnRequest (requests.go) calls authz.Authorize for every request handler.

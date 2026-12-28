@@ -44,10 +44,11 @@ type Mem struct {
 	codeByHash    map[string]uuid.UUID
 	oauthGrants   map[uuid.UUID]store.OAuthGrant
 
-	orgs       map[uuid.UUID]store.Org
-	orgBySlug  map[string]uuid.UUID
-	orgHandles map[string]orgHandleRec
-	orgMembers map[string]orgMemberRec
+	orgs          map[uuid.UUID]store.Org
+	orgBySlug     map[string]uuid.UUID
+	orgHandles    map[string]orgHandleRec
+	orgMembers    map[string]orgMemberRec
+	adoptionMails []store.AdoptionMail
 
 	projects map[uuid.UUID]store.Project
 	bySlug   map[string]uuid.UUID
@@ -186,6 +187,7 @@ type memberRec struct {
 	Role      string
 	AddedBy   uuid.UUID
 	CreatedAt time.Time
+	Outside   bool
 }
 
 type orgMemberRec struct {

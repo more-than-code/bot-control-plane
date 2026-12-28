@@ -300,7 +300,7 @@ func TestReporterRole(t *testing.T) {
 	sc := w.scene(owner, admin, viewer, w.user("spare@ex.com", "Spare"), w.user("extra@ex.com", "Extra"))
 	alone := w.user("alone@ex.com", "Alone")
 	orgAdmin := w.user("orgadmin@ex.com", "Org admin")
-	if _, err := w.mem.AddOrgMember(t.Context(), sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(t.Context(), w.mem, sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	for who, want := range map[uuid.UUID]string{owner.ID: roleOrgOwner, orgAdmin.ID: roleOrgAdmin, viewer.ID: roleProjectMember, alone.ID: roleNewUser} {

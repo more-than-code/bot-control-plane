@@ -314,13 +314,13 @@ func TestDelegatedCatalogConfirmBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The org owner also holds project_write (v1.24 item 2): move that too.
-	if _, err := c.w.mem.AddOrgMember(context.Background(), c.sc.project.OrgID, c.admin.ID, "member", c.owner.ID, c.w.now); err != nil {
+	if _, err := seedOrgMember(context.Background(), c.w.mem, c.sc.project.OrgID, c.admin.ID, "member", c.owner.ID, c.w.now); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.w.mem.TransferOrgOwnership(context.Background(), c.sc.project.OrgID, c.admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.w.mem.RemoveOrgMember(context.Background(), c.sc.project.OrgID, c.owner.ID); err != nil {
+	if _, err := c.w.mem.UpdateOrgMemberRole(context.Background(), c.sc.project.OrgID, c.owner.ID, "member", c.w.now); err != nil {
 		t.Fatal(err)
 	}
 	status, env = c.w.do(c.tok, http.MethodPost, "/v1/confirmations/"+id, confirmBody("own-1"))

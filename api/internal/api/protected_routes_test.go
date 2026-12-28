@@ -97,7 +97,6 @@ var unguardedRoutes = map[string]string{
 	"PATCH /v1/orgs/{id}":                                     whyOrg,
 	"PUT /v1/orgs/{id}/handle":                                whyOrg,
 	"DELETE /v1/orgs/{id}":                                    whyOwnCheck,
-	"DELETE /v1/orgs/{id}/members/{user_id}":                  whyCloses,
 	"POST /v1/orgs/{id}/projects":                             whyNew,
 	"DELETE /v1/orgs/{id}/join-tokens/{token_id}":             whyCloses,
 	"POST /v1/orgs/{id}/domains":                              whyNew,
@@ -209,9 +208,9 @@ func newGuardWorld(t *testing.T) *guardWorld {
 	pid, org := g.sc.project.ID, g.sc.project.OrgID
 	tok, project := w.token(g.owner.ID), pid.String()
 	var err error
-	g.other, err = w.mem.CreateProject(ctx, org, g.owner.ID, "Other", "other", w.now)
+	g.other, err = seedProject(ctx, w.mem, org, g.owner.ID, "Other", "other", w.now)
 	must(err)
-	_, err = w.mem.AddOrgMember(ctx, org, g.admin.ID, store.OrgRoleMember, g.owner.ID, w.now)
+	_, err = seedOrgMember(ctx, w.mem, org, g.admin.ID, store.OrgRoleMember, g.owner.ID, w.now)
 	must(err)
 	w.mem.SetServiceProject(g.sc.svc.ID, pid)
 	setPrograms(t, w, g.sc.host.ID, &store.HostPrograms{
@@ -389,6 +388,7 @@ var guardCases = []guardCase{
 	{pattern: "POST /v1/projects/{id}/members", path: "{P}/members", body: `{"email":"e@ex.com","role":"viewer"}`, open: 201},
 	{pattern: "PATCH /v1/projects/{id}/members/{user_id}", path: "{P}/members/{viewer}", body: `{"role":"admin"}`, open: 200},
 	{pattern: "DELETE /v1/projects/{id}/members/{user_id}", path: "{P}/members/{spare}", open: 200},
+	{pattern: "PUT /v1/projects/{id}/visibility", path: "{P}/visibility", body: `{"visibility":"org_view"}`, open: 200},
 	{pattern: "POST /v1/projects/{id}/transfer-ownership", path: "{P}/transfer-ownership", body: `{"user_id":"{admin}"}`, open: 200},
 	{pattern: "POST /v1/projects/{id}/join-tokens", path: "{P}/join-tokens", body: `{}`, open: 201},
 	{pattern: "DELETE /v1/projects/{id}/join-tokens/{token_id}", path: "{P}/join-tokens/{join}", open: 200},
@@ -457,6 +457,8 @@ var guardCases = []guardCase{
 	// The organization around it.
 	{pattern: "POST /v1/orgs/{id}/members", path: "{O}/members", body: `{"email":"e@ex.com","role":"member"}`, open: 201},
 	{pattern: "PATCH /v1/orgs/{id}/members/{user_id}", path: "{O}/members/{admin}", body: `{"role":"admin"}`, open: 200},
+	{pattern: "DELETE /v1/orgs/{id}/members/{user_id}", path: "{O}/members/{spare}", open: 200},
+	{pattern: "POST /v1/orgs/{id}/convert", path: "{O}/convert", body: `{"handle":"proj-team"}`, open: 409},
 	{pattern: "POST /v1/orgs/{id}/transfer-ownership", path: "{O}/transfer-ownership", body: `{"user_id":"{admin}"}`, open: 200},
 	{pattern: "POST /v1/orgs/{id}/join-tokens", path: "{O}/join-tokens", body: `{"grant":{"project_id":"{project}","level":"deploy"}}`, open: 201},
 	{pattern: "PUT /v1/orgs/{id}/domains/{domain_id}/assignments", path: "{O}/domains/{domain}/assignments", body: `{"assignments":[{"project_id":"{other}","pattern":"@"}]}`, open: 200},

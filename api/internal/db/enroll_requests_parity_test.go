@@ -42,7 +42,7 @@ func TestParityEnrollRequests(t *testing.T) {
 	runParity(t, func(p parity) {
 		owner, member := p.user("eo"), p.user("em")
 		org := p.org(owner.ID)
-		if _, err := p.st.AddOrgMember(p.ctx, org, member.ID, store.OrgRoleMember, owner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, member.ID, store.OrgRoleMember, owner.ID, p.at); err != nil {
 			p.t.Fatal(err)
 		}
 		pr := p.project(org, owner.ID, "en-"+p.tag)

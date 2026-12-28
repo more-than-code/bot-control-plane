@@ -297,7 +297,7 @@ func TestHostProjectsExposure(t *testing.T) {
 	owner := w.user("owner@ex.com", "Owner")
 	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	guestUser := w.user("guest@ex.com", "Guest")
-	guest, err := w.mem.CreateProject(context.Background(), sc.project.OrgID, guestUser.ID, "Guest", "guest", w.now)
+	guest, err := seedProject(context.Background(), w.mem, sc.project.OrgID, guestUser.ID, "Guest", "guest", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

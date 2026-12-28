@@ -213,7 +213,14 @@ AND (
     )
 )
 AND ` + hostPred
-	if q.Q != "" {
+	if q.Entries != nil {
+		args = append(args, q.Entries)
+		where += fmt.Sprintf("\nAND s.source = 'owned' AND s.catalog_entry = ANY($%d::text[])", len(args))
+	}
+	if q.Q != "" && q.Entries != nil {
+		args = append(args, likeContains(q.Q))
+		where += fmt.Sprintf("\nAND (s.catalog_entry ILIKE $%[1]d ESCAPE '\\' OR h.name ILIKE $%[1]d ESCAPE '\\')", len(args))
+	} else if q.Q != "" {
 		args = append(args, likeContains(q.Q))
 		p := fmt.Sprintf("$%d", len(args))
 		where += fmt.Sprintf(`

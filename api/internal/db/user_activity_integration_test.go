@@ -99,7 +99,7 @@ func checkUserActivity(p parity) {
 	must(err)
 	org := p.org(mira.ID)
 	shop, gone := p.project(org, mira.ID, "shop"), p.project(org, mira.ID, "gone")
-	_, err = p.st.AddMember(p.ctx, shop.ID, mate.ID, "viewer", mira.ID, p.at)
+	_, err = seedMember(p.ctx, p.st, shop.ID, mate.ID, "viewer", mira.ID, p.at)
 	must(err)
 	host := p.enroll(org, &store.TokenGrant{ProjectID: shop.ID, Level: "deploy"}, mira.ID, "ua")
 	entry := func(project uuid.UUID, name string) store.CatalogEntry {

@@ -375,7 +375,7 @@ func TestSetupEdgeGuard(t *testing.T) {
 	setPrograms(t, g.world, g.sc.host.ID, &store.HostPrograms{Edge: &store.HostEdgePolicy{Enabled: true}})
 	agent, _ := g.connect(t, g.owner.ID, "claude", g.at)
 	c := &setupCast{hfCast: &hfCast{w: g.world, sc: g.sc}, org: "/v1/orgs/" + g.sc.project.OrgID.String()}
-	other, err := g.mem.CreateProject(context.Background(), g.sc.project.OrgID, g.owner.ID, "Other", "other", g.now)
+	other, err := seedProject(context.Background(), g.mem, g.sc.project.OrgID, g.owner.ID, "Other", "other", g.now)
 	if err != nil {
 		t.Fatal(err)
 	}

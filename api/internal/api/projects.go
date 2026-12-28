@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"unicode"
@@ -32,29 +33,54 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// api-v1 v1.24 item 3: kept for one release; the project goes into the
-	// caller's only org where they are owner or admin.
 	orgs, err := s.Store.ListUserOrgs(r.Context(), p.User.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	orgID := uuid.Nil
-	for _, o := range orgs {
-		if !store.OrgAdmin(o.Role) {
-			continue
-		}
-		if orgID != uuid.Nil {
-			writeCode(w, "bad_request", "choose an organization")
-			return
-		}
-		orgID = o.ID
+	orgID, err := s.defaultOrg(r.Context(), p.User.ID, orgs)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	if orgID == uuid.Nil {
 		writeCode(w, "bad_request", "choose an organization")
 		return
 	}
 	s.createProject(w, r, p, orgID, name)
+}
+
+// defaultOrg is where a project without org_id goes: the caller's only
+// ordinary organization as owner or admin while their account is empty, their
+// account when there is none, and uuid.Nil otherwise (api-v1 v1.24 item 3,
+// v1.126).
+func (s *Server) defaultOrg(ctx context.Context, userID uuid.UUID, orgs []store.Org) (uuid.UUID, error) {
+	var account, only uuid.UUID
+	ordinary := 0
+	for _, o := range orgs {
+		switch {
+		case !store.OrgAdmin(o.Role):
+		case o.Personal:
+			account = o.ID
+		default:
+			only = o.ID
+			ordinary++
+		}
+	}
+	if ordinary == 0 {
+		return account, nil
+	}
+	if ordinary > 1 {
+		return uuid.Nil, nil
+	}
+	if account == uuid.Nil {
+		return only, nil
+	}
+	inAccount, err := s.Store.ListOrgProjects(ctx, account, userID)
+	if err != nil || len(inAccount) > 0 {
+		return uuid.Nil, err
+	}
+	return only, nil
 }
 
 // createProject creates the project in orgID with the caller as owner.
@@ -80,41 +106,6 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, p princip
 	writeOK(w, http.StatusCreated, project)
 }
 
-// callerRole is the caller's effective project role for catalog grants and
-// actions (api-v1 v1.24 item 2, D-1): their membership role, raised to admin
-// when they own or administer the project's org. ErrNotFound when the
-// project does not reach them.
-func (s *Server) callerRole(ctx context.Context, projectID, userID uuid.UUID) (string, error) {
-	pa, err := s.projectAccess(ctx, projectID, userID)
-	if err != nil {
-		return "", err
-	}
-	role := pa.MemberRole
-	if store.OrgAdmin(pa.OrgRole) && role != authz.RoleOwner {
-		role = authz.RoleAdmin
-	}
-	if role == "" {
-		return "", store.ErrNotFound
-	}
-	return role, nil
-}
-
-// withCallerRole sets role and via for the caller (api-v1 v1.24 item 1): a
-// membership wins; an org owner or admin without one is admin via org.
-func (s *Server) withCallerRole(r *http.Request, project store.Project, userID uuid.UUID) (store.Project, error) {
-	pa, err := s.projectAccess(r.Context(), project.ID, userID)
-	if err != nil {
-		return project, err
-	}
-	switch {
-	case pa.MemberRole != "":
-		project.Role, project.Via = pa.MemberRole, "member"
-	case store.OrgAdmin(pa.OrgRole):
-		project.Role, project.Via = authz.RoleAdmin, "org"
-	}
-	return project, nil
-}
-
 func (s *Server) handleProjectList(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
 	if !ok {
@@ -132,7 +123,7 @@ func (s *Server) handleProjectList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, next, err := s.Store.ListProjects(r.Context(), p.User.ID, limit, cur)
+	items, next, err := s.Store.ListVisibleProjects(r.Context(), p.User.ID, nil, limit, cur)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -149,7 +140,7 @@ func (s *Server) handleProjectGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, "", err)
 		return
 	}
@@ -163,10 +154,12 @@ func (s *Server) handleProjectGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	unlock, err := s.projectUnlock(r.Context(), project)
-	if err != nil {
-		s.fail(w, err)
-		return
+	var unlock *projectUnlock
+	if project.Via != store.ViaVisibility {
+		if unlock, err = s.projectUnlock(r.Context(), project); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	writeOK(w, http.StatusOK, struct {
 		store.Project
@@ -273,7 +266,7 @@ func (s *Server) handleMemberList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, "", err)
 		return
 	}
@@ -289,6 +282,14 @@ func (s *Server) handleMemberList(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	// Emails are for those who manage the project's people, and one's own (api-v1 v1.126).
+	if authz.Authorize(r.Context(), p.User.ID, id, authz.CapMembers) != nil {
+		for i := range items {
+			if items[i].UserID != p.User.ID {
+				items[i].Email = ""
+			}
+		}
 	}
 	if p.agent() {
 		for i := range items {
@@ -323,41 +324,97 @@ func (s *Server) handleMemberAdd(w http.ResponseWriter, r *http.Request) {
 	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberAdd, id) {
 		return
 	}
+	// email or user_id: only an owner or admin of the organization brings in
+	// people by email, who then join it (api-v1 v1.126).
 	var body struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
+		Email  string  `json:"email"`
+		UserID *string `json:"user_id"`
+		Role   string  `json:"role"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(body.Email))
-	if email == "" || len(email) > 320 || strings.ContainsAny(email, " \t\r\n") {
-		writeCode(w, "bad_request", "invalid email")
+	if body.UserID != nil && body.Email != "" {
+		writeCode(w, "bad_request", "send email or user_id, not both")
 		return
 	}
 	if body.Role != authz.RoleAdmin && body.Role != authz.RoleViewer {
 		writeCode(w, "bad_request", "invalid role")
 		return
 	}
+	var userID uuid.UUID
+	joins := false
+	if body.UserID != nil {
+		var err error
+		if userID, err = uuid.Parse(*body.UserID); err != nil {
+			writeCode(w, "bad_request", "invalid id")
+			return
+		}
+	} else {
+		pa, err := s.Store.ProjectAccess(r.Context(), id, p.User.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !store.OrgAdmin(pa.OrgRole) {
+			// The same for every address, so none can be tested here.
+			s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionMemberAdd, &authz.Denied{Code: "forbidden"})
+			return
+		}
+		email := strings.ToLower(strings.TrimSpace(body.Email))
+		if email == "" || len(email) > 320 || strings.ContainsAny(email, " \t\r\n") {
+			writeCode(w, "bad_request", "invalid email")
+			return
+		}
+		user, err := s.Store.UserByEmail(r.Context(), email)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		userID = user.ID
+		role, err := s.Store.OrgRole(r.Context(), pa.OrgID, userID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, err)
+			return
+		}
+		// A new member is a step closer to every project of the organization.
+		if joins = role == ""; joins && !s.orgChangeAllowed(w, r, p, pa.OrgID, audit.ActionMemberAdd) {
+			return
+		}
+	}
 	if body.Role == authz.RoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionMemberAdd}, msgAdminRoleStepUp) {
 		return
 	}
-	user, err := s.Store.UserByEmail(r.Context(), email)
+	target, err := s.Store.GetProject(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	member, err := s.Store.AddMember(r.Context(), id, user.ID, body.Role, p.User.ID, s.now())
+	var added store.PersonAdded
+	if !joins {
+		// Refused when they left the organization since it was asked above.
+		added, err = s.Store.AddMember(r.Context(), id, userID, body.Role, p.User.ID, s.now())
+	} else {
+		added, err = s.Store.AddPerson(r.Context(), id, userID, body.Role, p.User.ID, s.now())
+	}
 	if err != nil {
-		s.fail(w, err)
+		s.ownerErr(w, r, p, idPtr(id), audit.ActionMemberAdd, err)
 		return
+	}
+	if added.JoinedOrg {
+		s.auditOK(r.Context(), p, store.AuditRow{
+			OrgID:  idPtr(target.OrgID),
+			Action: audit.ActionOrgMemberAdd,
+			Detail: map[string]any{"user_id": userID.String(), "role": store.OrgRoleMember, "project_id": id.String()},
+		})
 	}
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(id),
 		Action:    audit.ActionMemberAdd,
-		Detail:    map[string]any{"user_id": user.ID.String(), "role": body.Role},
+		Detail:    map[string]any{"user_id": userID.String(), "role": added.Role},
 	})
-	writeOK(w, http.StatusCreated, member)
+	s.auditPassed(r.Context(), p, target.OrgID, userID, added.Removed)
+	writeOK(w, http.StatusCreated, added.Member)
 }
 
 func (s *Server) handleMemberPatch(w http.ResponseWriter, r *http.Request) {
@@ -393,7 +450,7 @@ func (s *Server) handleMemberPatch(w http.ResponseWriter, r *http.Request) {
 	if body.Role == authz.RoleAdmin && !s.passkeyChecked(w, r, p, store.AuditRow{ProjectID: idPtr(id), Action: audit.ActionMemberUpdate}, msgAdminRoleStepUp) {
 		return
 	}
-	member, err := s.Store.UpdateMemberRole(r.Context(), id, userID, body.Role)
+	member, err := s.Store.UpdateMemberRole(r.Context(), id, userID, body.Role, p.User.ID)
 	if err != nil {
 		s.ownerErr(w, r, p, idPtr(id), audit.ActionMemberUpdate, err)
 		return
@@ -430,7 +487,13 @@ func (s *Server) handleMemberDelete(w http.ResponseWriter, r *http.Request) {
 	if !s.projectChangeAllowed(w, r, p, audit.ActionMemberRemove, id) {
 		return
 	}
-	if err := s.Store.RemoveMember(r.Context(), id, userID); err != nil {
+	target, err := s.Store.GetProject(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	removed, err := s.Store.RemoveMember(r.Context(), id, userID, p.User.ID)
+	if err != nil {
 		s.ownerErr(w, r, p, idPtr(id), audit.ActionMemberRemove, err)
 		return
 	}
@@ -439,6 +502,7 @@ func (s *Server) handleMemberDelete(w http.ResponseWriter, r *http.Request) {
 		Action:    audit.ActionMemberRemove,
 		Detail:    map[string]any{"user_id": userID.String()},
 	})
+	s.auditPassed(r.Context(), p, target.OrgID, userID, removed)
 	writeOK(w, http.StatusOK, nil)
 }
 

@@ -48,7 +48,7 @@ func TestOrgRoutes(t *testing.T) {
 	// Org admin acts as project admin: add a member to a project they are not in.
 	code, env = fx.do(actOwnerAdmin, http.MethodPost, "/v1/projects/"+fx.deploy.ID.String()+"/members", `{"email":"outsider@ex.com","role":"viewer"}`)
 	assertHTTP(t, code, env, http.StatusCreated)
-	// The outside collaborator now reaches deploy as a member, without being in the org.
+	// The outside collaborator now reaches deploy as a member, and is in the org.
 	code, env = fx.do(actNone, http.MethodGet, "/v1/projects/"+fx.deploy.ID.String(), "")
 	assertHTTP(t, code, env, http.StatusOK)
 	if p := objectPayload(t, env); p["role"] != "viewer" || p["via"] != "member" || p["org_id"] != fx.home.OrgID.String() {
@@ -68,10 +68,14 @@ func TestOrgRoutes(t *testing.T) {
 	code, env = fx.do(actOwnerAdmin, http.MethodPost, org+"/members", `{"email":"metrics-admin@ex.com","role":"owner"}`)
 	assertHTTP(t, code, env, http.StatusBadRequest)
 	code, env = fx.do(actOwnerAdmin, http.MethodPost, org+"/members", `{"email":"metrics-admin@ex.com","role":"member"}`)
+	assertHTTP(t, code, env, http.StatusConflict) // in the org already, through the project
+	fx.w.user("fresh@ex.com", "Fresh")
+	code, env = fx.do(actOwnerAdmin, http.MethodPost, org+"/members", `{"email":"fresh@ex.com","role":"member"}`)
 	assertHTTP(t, code, env, http.StatusCreated)
 	code, env = fx.do(actOwnerAdmin, http.MethodGet, org+"/members", "")
 	assertHTTP(t, code, env, http.StatusOK)
-	if len(listItems(t, env)) != 3 {
+	// Everyone with a project, the outsider added above and the new member.
+	if len(listItems(t, env)) != 11 {
 		t.Fatalf("members %v", listItems(t, env))
 	}
 	// Transfer: owner only.
@@ -83,6 +87,16 @@ func TestOrgRoutes(t *testing.T) {
 	if p := objectPayload(t, env); p["org_id"] != fx.home.OrgID.String() || p["role"] != "owner" {
 		t.Fatalf("created %#v", p)
 	}
+	// One organization and an empty account: the organization. A project in
+	// the account makes it a choice.
+	code, env = fx.do(actOwnerAdmin, http.MethodPost, "/v1/projects", `{"name":"Only org"}`)
+	assertHTTP(t, code, env, http.StatusCreated)
+	if p := objectPayload(t, env); p["org_id"] != fx.home.OrgID.String() {
+		t.Fatalf("created %#v", p)
+	}
+	account := fx.w.mem.AccountOf(fx.users[actOwnerAdmin].ID).String()
+	code, env = fx.do(actOwnerAdmin, http.MethodPost, "/v1/orgs/"+account+"/projects", `{"name":"Own"}`)
+	assertHTTP(t, code, env, http.StatusCreated)
 	code, env = fx.do(actOwnerAdmin, http.MethodPost, "/v1/projects", `{"name":"Which"}`)
 	if code != http.StatusBadRequest || env.Msg != "choose an organization" {
 		t.Fatalf("two admin orgs %d %s", code, env.Msg)
@@ -96,7 +110,7 @@ func TestOrgRoutes(t *testing.T) {
 		t.Fatal("no org audit rows")
 	}
 	code, env = fx.do(actMetricsViewer, http.MethodGet, org+"/audit", "")
-	assertHTTP(t, code, env, http.StatusNotFound)
+	assertHTTP(t, code, env, http.StatusForbidden)
 }
 
 // TestOrgJoinTokenGrant is acceptance 3: an org token with a grant enrols a
@@ -106,7 +120,7 @@ func TestOrgJoinTokenGrant(t *testing.T) {
 	org := "/v1/orgs/" + fx.home.OrgID.String()
 	body := `{"grant":{"project_id":"` + fx.metrics.ID.String() + `","level":"deploy"}}`
 	code, env := fx.do(actMetricsAdmin, http.MethodPost, org+"/join-tokens", body)
-	assertHTTP(t, code, env, http.StatusNotFound)
+	assertHTTP(t, code, env, http.StatusForbidden)
 	code, env = fx.do(actOwnerAdmin, http.MethodPost, org+"/join-tokens", `{"grant":{"project_id":"`+fx.metrics.ID.String()+`","level":"owner"}}`)
 	assertHTTP(t, code, env, http.StatusBadRequest)
 	code, env = fx.do(actOwnerAdmin, http.MethodPost, org+"/join-tokens", body)
@@ -134,7 +148,7 @@ func TestOrgJoinTokenGrant(t *testing.T) {
 	}
 	// Project-scoped shorthand: home admin who is not an org admin is refused.
 	homeAdmin := fx.w.user("home-admin@ex.com", "HomeAdmin")
-	if _, err := fx.w.mem.AddMember(context.Background(), fx.home.ID, homeAdmin.ID, "admin", fx.users[actOwnerOwner].ID, fx.w.now); err != nil {
+	if _, err := seedMember(context.Background(), fx.w.mem, fx.home.ID, homeAdmin.ID, "admin", fx.users[actOwnerOwner].ID, fx.w.now); err != nil {
 		t.Fatal(err)
 	}
 	code, env = fx.w.do(fx.w.token(homeAdmin.ID), http.MethodPost, "/v1/projects/"+fx.home.ID.String()+"/join-tokens", `{}`)

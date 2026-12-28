@@ -77,6 +77,12 @@ var settingEntries = []settingEntry{
 	{name: "BOT_API_CONSOLE_EMBED", group: groupServer, def: "off", plain: func(c Config) string { return onOff(c.ConsoleEmbed) }},
 	{name: "BOT_API_TRUSTED_PROXY", group: groupServer, plain: func(c Config) string { return c.TrustedProxy }},
 	{name: "BOT_API_DEVICE_VERIFICATION_URI", group: groupServer, plain: func(c Config) string { return c.DeviceVerificationURI }},
+	{name: "BOT_API_ACCOUNTS_ADOPTION", group: groupServer, plain: func(c Config) string {
+		if c.AccountsAdoptionApproved {
+			return "approved"
+		}
+		return ""
+	}},
 	{name: "BOT_API_PROBLEMS", group: groupServer, def: "on", plain: func(c Config) string { return onOff(!c.ProblemsOff) }},
 	{name: "BOT_API_SERVER_HOST", group: groupServer, plain: func(c Config) string {
 		if c.ServerHost == uuid.Nil {

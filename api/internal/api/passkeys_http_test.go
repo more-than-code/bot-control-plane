@@ -165,7 +165,7 @@ func TestRevealAgain(t *testing.T) {
 	viewer := w.user("v@ex.com", "V")
 	sc := w.scene(owner, admin, viewer, w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	orgAdmin := w.user("oa@ex.com", "OrgAdmin")
-	if _, err := w.mem.AddOrgMember(ctx, sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	tok := w.token(owner.ID)
@@ -539,7 +539,7 @@ func TestEnvKeysCanReveal(t *testing.T) {
 	owner := w.user("owner@ex.com", "Owner")
 	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	orgAdmin := w.user("oa@ex.com", "OrgAdmin")
-	if _, err := w.mem.AddOrgMember(ctx, sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, sc.project.OrgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	tok := w.token(owner.ID)

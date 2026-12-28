@@ -29,7 +29,7 @@ func (m *Mem) HostFacts(_ context.Context, userID, hostID uuid.UUID) (store.Host
 		if !ok || p.DeletedAt != nil {
 			continue
 		}
-		mem, ok := m.members[memberKey(a.ProjectID, userID)]
+		mem, ok := m.countedLocked(a.ProjectID, userID)
 		if !ok {
 			continue
 		}

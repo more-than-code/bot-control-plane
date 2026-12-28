@@ -90,7 +90,7 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
 		return "", false, mapErr(err)
 	}
 	if n.Verified {
-		if err := ensureOrg(ctx, tx, id, n.Name, n.Email, at); err != nil {
+		if err := ensureAccount(ctx, tx, id, at); err != nil {
 			return "", false, err
 		}
 	}
@@ -108,24 +108,6 @@ INSERT INTO app.user_identities (
     id, user_id, provider, provider_subject, label, email, email_verified, created_at, last_login_at
 ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $6 <> '', $7, $7)
 `, uuid.New().String(), userID.String(), provider, subject, label, email, at)
-}
-
-// ensureOrg gives the user a personal org when they are in none (D-8).
-func ensureOrg(ctx context.Context, tx pgx.Tx, userID uuid.UUID, name, email string, at time.Time) error {
-	var inOrg bool
-	if err := tx.QueryRow(ctx, `
-SELECT EXISTS (
-    SELECT 1 FROM app.org_members m JOIN app.orgs o ON o.id = m.org_id AND o.deleted_at IS NULL
-    WHERE m.user_id = $1::uuid
-)
-`, userID.String()).Scan(&inOrg); err != nil {
-		return mapErr(err)
-	}
-	if inOrg {
-		return nil
-	}
-	_, err := createOrgTx(ctx, tx, userID, store.PersonalOrgName(name, email), store.PersonalOrgSlug(userID), "", at)
-	return mapErr(err)
 }
 
 func (a accountStore) IssueLink(ctx context.Context, l account.NewLink) error {
@@ -241,7 +223,7 @@ SELECT email, name, email_verified FROM app.users WHERE id = $1::uuid FOR UPDATE
 
 // step runs fn on the locked user in one transaction. When fn returns true
 // and has set u.verified on an unproven account, the step has just proven it:
-// the personal org is created in the same transaction and the hook runs after
+// the account is created in the same transaction and the hook runs after
 // the commit. A missing user, or fn returning false, changes nothing and is
 // false.
 func (a accountStore) step(ctx context.Context, userID string, fn func(tx pgx.Tx, u *lockedUser) (bool, error)) (bool, error) {
@@ -261,7 +243,7 @@ func (a accountStore) step(ctx context.Context, userID string, fn func(tx pgx.Tx
 	}
 	proven := u.verified && !was
 	if proven {
-		if err := ensureOrg(ctx, tx, u.id, u.name, u.email, a.h.Now()); err != nil {
+		if err := ensureAccount(ctx, tx, u.id, a.h.Now()); err != nil {
 			return false, err
 		}
 	}
@@ -583,8 +565,8 @@ RETURNING `+userCols, userID.String(), id.Name, id.Picture, email, id.EmailVerif
 	if err != nil {
 		return store.User{}, err
 	}
-	// D-8 for users from before orgs who own no project (review B16).
-	if err := ensureOrg(ctx, tx, user.ID, user.Name, user.Email, at); err != nil {
+	// Someone from before accounts, or whom an older server signed up.
+	if err := ensureAccount(ctx, tx, user.ID, at); err != nil {
 		return store.User{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {

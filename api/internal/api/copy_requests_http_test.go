@@ -53,12 +53,12 @@ func newCPFixture(t *testing.T) *cpFixture {
 	owner, admin, viewer := w.user("owner@ex.com", "Owner"), w.user("admin@ex.com", "Admin"), w.user("viewer@ex.com", "Viewer")
 	sc := w.scene(owner, admin, viewer, w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	ctx := context.Background()
-	dest, err := w.mem.CreateProject(ctx, sc.project.OrgID, owner.ID, "Dest", "dest", w.now)
+	dest, err := seedProject(ctx, w.mem, sc.project.OrgID, owner.ID, "Dest", "dest", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for user, role := range map[uuid.UUID]string{admin.ID: "admin", viewer.ID: "viewer"} {
-		if _, err := w.mem.AddMember(ctx, dest.ID, user, role, owner.ID, w.now); err != nil {
+		if _, err := seedMember(ctx, w.mem, dest.ID, user, role, owner.ID, w.now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -328,7 +328,7 @@ func TestCopyRequestCreateRefusals(t *testing.T) {
 	ctx := context.Background()
 	src, dst := f.source.ID.String(), f.dest.ID.String()
 	stranger := f.user("x@ex.com", "X")
-	theirs, err := f.mem.CreateProject(ctx, f.mem.PersonalOrg(stranger.ID), stranger.ID, "Theirs", "theirs", f.now)
+	theirs, err := seedProject(ctx, f.mem, f.mem.PersonalOrg(stranger.ID), stranger.ID, "Theirs", "theirs", f.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,13 +336,13 @@ func TestCopyRequestCreateRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.mem.CreateProject(ctx, otherOrg.ID, f.owner.ID, "Second", "second", f.now)
+	second, err := seedProject(ctx, f.mem, otherOrg.ID, f.owner.ID, "Second", "second", f.now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// An organization admin with no project role reaches both projects.
 	orgAdmin := f.user("oa@ex.com", "OrgAdmin")
-	if _, err := f.mem.AddOrgMember(ctx, f.source.OrgID, orgAdmin.ID, store.OrgRoleAdmin, f.owner.ID, f.now); err != nil {
+	if _, err := seedOrgMember(ctx, f.mem, f.source.OrgID, orgAdmin.ID, store.OrgRoleAdmin, f.owner.ID, f.now); err != nil {
 		t.Fatal(err)
 	}
 	many := make([]string, maxCopyKeys+1)
@@ -511,7 +511,7 @@ func TestCopyRequestOwnership(t *testing.T) {
 			f := newCPFixture(t)
 			tok := f.token(f.admin.ID)
 			id := f.create(tok, "ID")
-			if _, err := f.mem.UpdateMemberRole(ctx, project(f), f.admin.ID, "viewer"); err != nil {
+			if _, err := seedRole(ctx, f.mem, project(f), f.admin.ID, "viewer"); err != nil {
 				t.Fatal(err)
 			}
 			gone(f, tok, id)

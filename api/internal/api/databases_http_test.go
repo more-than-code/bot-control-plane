@@ -344,7 +344,7 @@ func TestBackupStorage(t *testing.T) {
 	if objectPayload(t, env)["storage"] != nil {
 		t.Fatal("a storage before one is set")
 	}
-	if status, env := f.call(f.viewer, http.MethodGet, f.orgPath(), ""); status != http.StatusNotFound {
+	if status, env := f.call(f.viewer, http.MethodGet, f.orgPath(), ""); status != http.StatusForbidden {
 		t.Fatal(status, env)
 	}
 	unchecked := f.token(f.owner.ID)

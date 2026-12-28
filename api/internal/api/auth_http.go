@@ -52,7 +52,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	projects, err := s.Store.ListAllProjects(r.Context(), p.User.ID)
+	projects, err := s.visibleProjects(r.Context(), p.User.ID, nil)
 	if err != nil {
 		s.fail(w, err)
 		return
