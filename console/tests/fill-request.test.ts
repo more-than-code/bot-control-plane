@@ -60,6 +60,23 @@ describe('value request fill page', () => {
 		globalThis.fetch = originalFetch;
 	});
 
+	test('the page says who gets the value, and links to it once it is saved (DD 8vxp)', () => {
+		for (const [over, place, saved, view, href] of [
+			[{}, 'Every catalog entry that uses this set gets it.', 'STRIPE_API_KEY is saved in the shared env set services.', 'View it in Settings', 'tab=settings&amp;env.set=services&amp;env.key=STRIPE_API_KEY&amp;env.do=view#env-sets'],
+			[{ set: '@web', entry: 'web' }, 'No other entry gets it.', 'STRIPE_API_KEY is saved for the catalog entry web only.', 'View it in web', 'tab=catalog&amp;catalog.q=web&amp;catalog.key=STRIPE_API_KEY']
+		] as const) {
+			const pending = htmlOf({ view: 'form', request: parseFillRequest(page(over), ID), message: null });
+			assert.ok(pending.includes(place));
+			assert.equal(pending.includes('data-saved-link'), false);
+			const filled = { view: 'used', request: parseFillRequest(page({ ...over, state: 'filled' }), ID), message: null };
+			const after = htmlOf(filled, { saved: true, revealPending: false });
+			assert.ok(after.includes(saved) && after.includes(view) && after.includes(href));
+			// Opened again later, the used link still leads there; a declined one does not.
+			assert.ok(htmlOf(filled).includes(href));
+			assert.equal(htmlOf({ ...filled, request: parseFillRequest(page({ ...over, state: 'declined' }), ID) }).includes('data-saved-link'), false);
+		}
+	});
+
 	test('ids, shapes and bodies fail closed', () => {
 		assert.equal(ID.length, 43);
 		assert.equal(isValueRequestId(ID), true);
@@ -194,7 +211,7 @@ describe('value request fill page', () => {
 		// use:enhance reloads the page data: the request is now filled, and only the saved notice shows.
 		installFetch(() => envelope(page({ state: 'filled' })));
 		const html = htmlOf(data(await load(fillEvent() as never)), result);
-		assert.match(html, /Saved\. You can close this tab\./);
+		assert.match(html, /STRIPE_API_KEY is saved in the shared env set services\. You can close this tab\./);
 		assert.equal(html.includes('already used'), false);
 		assert.equal(html.includes('<form'), false);
 	});

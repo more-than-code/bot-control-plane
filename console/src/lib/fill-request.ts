@@ -94,13 +94,19 @@ export function parseFillGenerate(value: unknown): FillGenerate | null {
 	return { kind, length };
 }
 
+/** How the page names a request's place, before and after the save. */
+type FillSubject = { label: TextKey; name: string; /** Who gets the value, and where it is kept. */ place: TextKey; saved: TextKey; view: TextKey };
+
+const SHARED_SET = { label: 'fill_env_set', place: 'fill_place_set', saved: 'fill_saved_set', view: 'fill_view_set' } as const satisfies Omit<FillSubject, 'name'>;
+const ONE_ENTRY = { label: 'fill_entry', place: 'fill_place_entry', saved: 'fill_saved_entry', view: 'fill_view_entry' } as const satisfies Omit<FillSubject, 'name'>;
+
 /**
  * What the page names the request's place by: a shared env set by its name, an entry-private set `@<entry>`
  * (api-v1 v1.33 item 6) by its entry.
  */
-export function fillSubject(set: string, entry = ''): { label: 'fill_env_set' | 'fill_entry'; name: string } {
-	if (entry !== '') return { label: 'fill_entry', name: entry };
-	return PRIVATE_SET_NAME.test(set) ? { label: 'fill_entry', name: set.slice(1) } : { label: 'fill_env_set', name: set };
+export function fillSubject(set: string, entry = ''): FillSubject {
+	if (entry !== '') return { ...ONE_ENTRY, name: entry };
+	return PRIVATE_SET_NAME.test(set) ? { ...ONE_ENTRY, name: set.slice(1) } : { ...SHARED_SET, name: set };
 }
 
 /** The view for a loaded request. */

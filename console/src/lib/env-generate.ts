@@ -161,8 +161,11 @@ export function regenerateAnswer(result: { type: string; data?: unknown }, key: 
 	return { ok: false, message: regenerateFailedText(key) };
 }
 
-/** The env-key deep link an agent sends (api-v1 v1.54): `env.set`, `env.key` and `env.do` on project Settings. */
-export type EnvKeyLink = { set: string; key: string; action: 'reveal' | 'regenerate' };
+/**
+ * The env-key deep link on project Settings: `env.set`, `env.key` and `env.do`. An agent sends `reveal` or `regenerate`
+ * (api-v1 v1.54); the fill page links with `view` after a save (`$lib/saved-value-link`).
+ */
+export type EnvKeyLink = { set: string; key: string; action: 'reveal' | 'regenerate' | 'view' };
 
 const LINK_SET = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const LINK_KEY = /^[A-Z_][A-Z0-9_]{0,63}$/;
@@ -175,7 +178,7 @@ export function envKeyLink(params: URLSearchParams): EnvKeyLink | null {
 	const set = params.get('env.set') ?? '';
 	const key = params.get('env.key') ?? '';
 	const action = params.get('env.do');
-	if (!LINK_SET.test(set) || !LINK_KEY.test(key) || (action !== 'reveal' && action !== 'regenerate')) return null;
+	if (!LINK_SET.test(set) || !LINK_KEY.test(key) || (action !== 'reveal' && action !== 'regenerate' && action !== 'view')) return null;
 	return { set, key, action };
 }
 
@@ -190,9 +193,11 @@ export function envLinkNote(
 	const row = keys.find((item) => item.key === link.key);
 	if (!row) return { tone: 'error', available: false, text: t('envset_link_gone', { key: link.key, set: link.set }) };
 	const actions = envRowActions(row);
-	if (link.action === 'reveal') {
+	if (link.action === 'view' && row.needs_value) return { tone: 'info', available: true, text: t('envset_link_needs_value', { key: link.key }) };
+	if (link.action !== 'regenerate') {
 		if (actions.revealOnce) return { tone: 'info', available: true, text: t('envset_link_reveal', { key: link.key }) };
 		if (actions.showValue) return { tone: 'info', available: true, text: t('envset_link_show', { key: link.key }) };
+		if (link.action === 'view') return { tone: 'info', available: true, text: t('envset_link_here', { key: link.key }) };
 		return { tone: 'error', available: false, text: t('envset_link_no_reveal', { key: link.key }) };
 	}
 	if (actions.regenerate) return { tone: 'info', available: true, text: t('envset_link_regenerate', { key: link.key }) };
