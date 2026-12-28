@@ -48,6 +48,8 @@ type config struct {
 	// chatKey is the chat's own Claude API key. Without it there is no chat.
 	chatKey   string
 	ChatModel string
+	// AskOff closes the chat of the page /ask alone.
+	AskOff bool
 }
 
 // image is the full reference of a version, always by digest.
@@ -114,6 +116,13 @@ func configFrom(getenv func(string) string) (config, error) {
 		Open:      get("DEMO_OPEN") == "true",
 		chatKey:   get("DEMO_CHAT_API_KEY"),
 		ChatModel: get("DEMO_CHAT_MODEL"),
+	}
+	switch get("DEMO_ASK") {
+	case "", "on":
+	case "off":
+		cfg.AskOff = true
+	default:
+		bad = append(bad, errors.New("DEMO_ASK must be on or off"))
 	}
 	if cfg.ChatModel == "" {
 		cfg.ChatModel = defaultModel

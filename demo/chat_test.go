@@ -99,12 +99,15 @@ var lastTurn struct {
 	n int
 }
 
-func (v *visitor) say(text string) reply {
+func nextTurn() string {
 	lastTurn.Lock()
+	defer lastTurn.Unlock()
 	lastTurn.n++
-	n := lastTurn.n
-	lastTurn.Unlock()
-	raw, _ := json.Marshal(map[string]string{"turn_id": turnID(n), "text": text})
+	return turnID(lastTurn.n)
+}
+
+func (v *visitor) say(text string) reply {
+	raw, _ := json.Marshal(map[string]string{"turn_id": nextTurn(), "text": text})
 	return v.do("POST", "/demo/chat", string(raw), nil)
 }
 
@@ -337,7 +340,7 @@ func TestChatPromptAndSettings(t *testing.T) {
 	cfg := testConfig()
 	withChat(&cfg)
 	cfg.ChatModel = "made-up"
-	if _, err := newChat(cfg, chatParts{}, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
+	if _, err := newChat(visitChat, cfg, chatParts{}, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
 		t.Errorf("%v", err)
 	}
 }
