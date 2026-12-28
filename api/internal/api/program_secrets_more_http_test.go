@@ -168,7 +168,7 @@ func TestProgramSecretsPrecedenceAndShortActions(t *testing.T) {
 		t.Fatalf("an entry without sets sent secret_keys to a new agent: %#v", plain)
 	}
 
-	want := "got " + catalog.SecretPreview(progSecret)
+	want := "got [REDACTED]"
 	for i, action := range []string{"stop", "restart", "status"} {
 		status, env, raw := postImageLike(t, w, tok, project, "mix", action, host, "short-"+action)
 		mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
@@ -202,7 +202,7 @@ func TestProgramSecretsErrorEnvelope(t *testing.T) {
 	})
 	status, env, raw := postImageLike(t, w, tok, project, "gh", "run", sc.host.ID.String(), "err-1")
 	mustHTTP(t, status, env, http.StatusInternalServerError, "error", "start_failed")
-	if strings.Contains(raw, progSecret) || !strings.Contains(raw, catalog.SecretPreview(progSecret)) {
+	if strings.Contains(raw, progSecret) || strings.Contains(raw, catalog.SecretPreview(progSecret)) || !strings.Contains(raw, "[REDACTED]") {
 		t.Fatalf("error envelope %s", raw)
 	}
 }

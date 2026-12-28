@@ -319,7 +319,7 @@ func TestEnvKeyRoles(t *testing.T) {
 	assertSecretKey(t, objectPayload(t, env), catalog.SecretPreview("admin-secret-value"))
 }
 
-func TestEnvSecretPreviewRedaction(t *testing.T) {
+func TestEnvSecretRedactionShowsNoPreview(t *testing.T) {
 	const long = "abcdefghij0123456789"
 	const short = "abcd1234"
 	const fileSecret = "file-secret-piece-xyz"
@@ -337,16 +337,18 @@ func TestEnvSecretPreviewRedaction(t *testing.T) {
 	programs := allowImages()
 	programs["files"] = true
 	b64 := base64.StdEncoding.EncodeToString([]byte(long))
-	lines := []string{"long " + long, "b64 " + b64, "short " + short, "file " + fileSecret, "reg " + reg}
+	// The last line is what an agent sends: it has put the preview in already.
+	lines := []string{"long " + long, "b64 " + b64, "short " + short, "file " + fileSecret, "reg " + reg, "agent " + catalog.SecretPreview(long)}
 	want := []string{
-		"long " + catalog.SecretPreview(long),
-		"b64 " + catalog.SecretPreview(long),
-		"short " + catalog.SecretPreview(short),
+		"long [REDACTED]",
+		"b64 [REDACTED]",
+		"short [REDACTED]",
 		"file [REDACTED]",
 		"reg [REDACTED]",
+		"agent [REDACTED]",
 	}
-	if catalog.SecretPreview(long) != "abcd…" || catalog.SecretPreview(short) != "••••" {
-		t.Fatalf("previews %q %q", catalog.SecretPreview(long), catalog.SecretPreview(short))
+	if catalog.SecretPreview(long) != "abcd…" {
+		t.Fatalf("preview %q", catalog.SecretPreview(long))
 	}
 	conn := helloAgent(t, w, sc.host, sc.credPlain, sc.credID, programs, nil)
 	log := watchTasks(t, conn, func(msg map[string]any) map[string]any {
@@ -364,32 +366,31 @@ func TestEnvSecretPreviewRedaction(t *testing.T) {
 	host := sc.host.ID.String()
 	status, env, raw := postImage(t, w, tok, project, "web", "deploy", host, "prev-1", nil)
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
-	assertPreviewLines(t, "deploy", env, raw, want, []string{long, short, fileSecret, reg, b64})
+	assertPreviewLines(t, "deploy", env, raw, want, []string{long, short, fileSecret, reg, b64, catalog.SecretPreview(long)})
 	status, env, raw = postImage(t, w, tok, project, "web", "logs", host, "", nil)
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
-	assertPreviewLines(t, "logs", env, raw, want, []string{long, short, fileSecret, reg, b64})
+	assertPreviewLines(t, "logs", env, raw, want, []string{long, short, fileSecret, reg, b64, catalog.SecretPreview(long)})
 	if log.count() != 2 {
 		t.Fatalf("tasks %d", log.count())
 	}
 }
 
-func TestEnvPreviewForms(t *testing.T) {
+func TestEnvSecretForms(t *testing.T) {
 	v := "ab\"cd-0123456789"
 	raw, err := json.Marshal(v)
 	if err != nil || len(raw) < 2 {
 		t.Fatal(err)
 	}
 	inner := string(raw[1 : len(raw)-1])
-	forms := envValueForms([]string{v})
-	preview := catalog.SecretPreview(v)
-	for _, form := range []string{v, inner, base64.StdEncoding.EncodeToString([]byte(v))} {
-		if got := redactExact("x "+form, forms); got != "x "+preview {
-			t.Fatalf("form %q redacted to %q, want %q", form, got, "x "+preview)
+	forms := envSecretForms([]string{v})
+	for _, form := range []string{v, inner, base64.StdEncoding.EncodeToString([]byte(v)), catalog.SecretPreview(v)} {
+		if got := redactExact("x "+form, forms); got != "x [REDACTED]" {
+			t.Fatalf("form %q redacted to %q", form, got)
 		}
 	}
-	both := mergeSecretForms(envValueForms([]string{v}), redactedValueForms([]string{v}))
-	if got := redactExact("x "+v, both); got != "x [REDACTED]" {
-		t.Fatalf("collision %q", got)
+	// The marker of a short value says nothing about it and stays.
+	if got := redactExact("x "+catalog.SecretPreview(""), envSecretForms([]string{"abcd1234"})); got != "x "+catalog.SecretPreview("") {
+		t.Fatalf("short value's marker %q", got)
 	}
 }
 

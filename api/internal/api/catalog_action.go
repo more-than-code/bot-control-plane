@@ -673,11 +673,11 @@ func (s *Server) dispatchProgram(ctx context.Context, projectID uuid.UUID, host 
 			return agentws.LiveResult{}, forms, &agentws.CallError{Code: "bad_request", Msg: reasonProgramEnvTooLarge}
 		}
 	} else if refs.Any() && s.Secrets != nil {
-		typed, generated, failed := s.redactEnvValues(ctx, projectID, refs)
+		values, failed := s.redactEnvValues(ctx, projectID, refs)
 		if failed {
 			s.logger().Error("decrypt failed")
 		}
-		forms = envSecretForms(typed, generated)
+		forms = envSecretForms(values)
 	}
 	res, err := s.Hub.Program(ctx, host, kind, spec)
 	return res, forms, err
