@@ -33,19 +33,20 @@ import (
 const (
 	microUSD = 1_000_000
 
-	assistantMessages     = 30 // one person, a day
+	assistantMessages     = 40 // one person, a day
 	assistantMessageChars = 2000
 	assistantReplyTokens  = 1000
-	assistantToolCalls    = 6
-	assistantToolChars    = 6000
+	assistantToolCalls    = 8
+	assistantToolChars    = 6000 // a result with log lines has limits of its own
 	assistantHistory      = 20
 	assistantHistoryChars = 16_000
 	assistantRunning      = 20 // replies at once, over all people
-	assistantPersonDay    = microUSD / 10
-	assistantPerson30Days = microUSD / 2
+	assistantPersonDay    = microUSD / 5
+	assistantPerson30Days = microUSD
 	// assistantCallTokens is more than the longest input of one call: the
-	// prompt with its facts, the history, the message and six tool results.
-	assistantCallTokens = 80_000
+	// prompt with its facts, the history, the message and eight tool results, two
+	// of them with log lines.
+	assistantCallTokens = 100_000
 
 	assistantDeadline  = 2 * time.Minute
 	assistantSaveTime  = 10 * time.Second
@@ -100,11 +101,11 @@ func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
 	day := int64(dayUSD) * microUSD
 	return guardrail.Rules{
 		Name:            "support",
-		Topics:          []string{"using Deploybot", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot", "reporting a problem or an idea about Deploybot"},
+		Topics:          []string{"using Deploybot", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "reporting a problem or an idea about Deploybot"},
 		Refusal:         assistantRefusal,
 		Tools:           assistantToolNames(),
 		MaxToolCalls:    assistantToolCalls,
-		MaxToolChars:    assistantToolChars,
+		MaxToolChars:    assistantLogChars + assistantLogHead,
 		MaxMessageChars: assistantMessageChars,
 		MessagesPerDay:  assistantMessages,
 		MaxReplyTokens:  assistantReplyTokens,
@@ -247,7 +248,11 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 			if err := s.Store.StartAssistantChat(ctx, p.User.ID, chatID, assistantChatTitle(prep.Text), t.at); err != nil {
 				return nil, err
 			}
-			return s.Assistant.model(ctx, prep)
+			model, err := s.Assistant.model(ctx, prep)
+			if err != nil {
+				return nil, err
+			}
+			return cleanModel{Model: model, turn: t}, nil
 		},
 		Open: func() *uistream.Writer {
 			t.out = uistream.New(w)
@@ -316,6 +321,10 @@ type assistantTurn struct {
 	page     string
 	at       time.Time
 	out      *uistream.Writer
+	// logReads counts the turn's log reads, and forms are the saved secrets of
+	// the entries it read. A turn's tools run one after another.
+	logReads int
+	forms    []secretForm
 }
 
 // history is the chat so far from the store, without the turn this one asks
@@ -351,7 +360,7 @@ func (t *assistantTurn) save(ctx context.Context, out guardrail.Outcome) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), assistantSaveTime)
 	defer cancel()
 	question, _ := json.Marshal([]uiPart{{Type: "text", Text: out.Text}})
-	parts, text := assistantParts(t.out.Chunks())
+	parts, text := t.parts(t.out.Chunks())
 	err := t.s.Store.SaveAssistantTurn(ctx, t.p.User.ID, t.chat, t.replaces, []store.AssistantMessage{
 		{TurnID: t.id, Role: store.AssistantRoleUser, Text: out.Text, Parts: question, CreatedAt: t.at},
 		{TurnID: t.id, Role: store.AssistantRoleAgent, Text: text, Parts: parts, Ended: out.End, CreatedAt: t.s.now().UTC()},
@@ -377,18 +386,18 @@ type uiPart struct {
 	Output     any             `json:"output,omitempty"`
 }
 
-// assistantParts is what is kept of an answer: its text without secrets in
-// known shapes, and its cards. What the agent looked up is not kept. text is
-// the answer as a later turn gives it to the model, with a note for each card.
-func assistantParts(chunks []any) (parts json.RawMessage, text string) {
+// parts is what is kept of an answer: its text without secrets, and its cards.
+// What the agent looked up is not kept. text is the answer as a later turn
+// gives it to the model, with a note for each card.
+func (t *assistantTurn) parts(chunks []any) (parts json.RawMessage, text string) {
 	list := []uiPart{}
 	var said []string
 	names := map[string]string{}
 	var open strings.Builder
 	flush := func() {
-		if t := strings.TrimSpace(cleanText(open.String())); t != "" {
-			list = append(list, uiPart{Type: "text", Text: t})
-			said = append(said, t)
+		if text := strings.TrimSpace(t.clean(open.String())); text != "" {
+			list = append(list, uiPart{Type: "text", Text: text})
+			said = append(said, text)
 		}
 		open.Reset()
 	}
@@ -405,7 +414,7 @@ func assistantParts(chunks []any) (parts json.RawMessage, text string) {
 		case uistream.ToolInputAvailable:
 			names[c.ToolCallID] = c.ToolName
 		case uistream.ToolOutputAvailable:
-			if card, note := assistantCard(names[c.ToolCallID], c.Output); card != nil {
+			if card, note := t.card(names[c.ToolCallID], c.Output); card != nil {
 				flush()
 				list = append(list, uiPart{Type: "tool-" + names[c.ToolCallID], ToolCallID: c.ToolCallID, State: "output-available", Input: json.RawMessage("{}"), Output: card})
 				said = append(said, note)
@@ -420,9 +429,9 @@ func assistantParts(chunks []any) (parts json.RawMessage, text string) {
 	return raw, strings.Join(said, "\n\n")
 }
 
-// assistantCard is a tool's result when the page shows it as a card, with the
+// card is a tool's result when the page shows it as a card, with the
 // note a later turn reads in its place.
-func assistantCard(tool string, output any) (card any, note string) {
+func (t *assistantTurn) card(tool string, output any) (card any, note string) {
 	raw, err := json.Marshal(output)
 	if err != nil {
 		return nil, ""
@@ -433,7 +442,7 @@ func assistantCard(tool string, output any) (card any, note string) {
 		if json.Unmarshal(raw, &got) != nil || got.Report == nil {
 			return nil, ""
 		}
-		got.Report.Title, got.Report.Details = cleanText(got.Report.Title), cleanText(got.Report.Details)
+		got.Report.Title, got.Report.Details = t.clean(got.Report.Title), t.clean(got.Report.Details)
 		return got, "[A report card was shown: " + got.Report.Title + "]"
 	case toolLinkPage:
 		var got pageLink

@@ -115,6 +115,10 @@ const (
 	// ActionAssistantChatDelete is a person deleting a chat with the support
 	// agent (api-v1 v1.116). Detail: chat, its id.
 	ActionAssistantChatDelete = "assistant_chat.delete"
+	// ActionAssistantLogsRead is the support agent reading an entry's log lines
+	// from a host for the person in its chat. Detail: entry and chat, its id;
+	// never a line.
+	ActionAssistantLogsRead = "assistant_chat.logs_read"
 	// Accounts (api-v1 v1.84). The rows carry no project or org; the bell
 	// reads the person's own. Detail never holds a password, a token or an
 	// address typed on a failed attempt.
