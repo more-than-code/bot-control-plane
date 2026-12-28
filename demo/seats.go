@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
 const seatCount = 12
@@ -82,8 +84,8 @@ type seat struct {
 	address string // the visitor's, as a limit counts it
 	ends    time.Time
 
-	talk  *talk  // the visitor's chat
-	visit *visit // what the console keeps for the visitor; nil without the console
+	talk  *visitorchat.Conversation // the visitor's chat
+	visit *visit                    // what the console keeps for the visitor; nil without the console
 
 	act     *action
 	lastAct time.Time
@@ -205,7 +207,7 @@ func (p *pool) setReady(ready bool) {
 func (s *seat) release(now time.Time) {
 	s.state, s.resetAt, s.retry = dirty, now, 0
 	if s.talk != nil {
-		s.talk.end()
+		s.talk.End()
 	}
 	s.key, s.address, s.ends, s.talk, s.visit = sessionKey{}, "", time.Time{}, nil, nil
 }

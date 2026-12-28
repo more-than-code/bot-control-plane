@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/agent"
 )
 
 // app is a whole demo app against the fake Deploybot, over HTTP on both sides.
@@ -27,7 +29,6 @@ type app struct {
 	f     *fakeDeploybot
 	human error  // what the human check answers; nil passes
 	asked string // the action of the last human check
-	asks  *asks
 	logs  syncBuffer
 }
 
@@ -78,27 +79,25 @@ func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config
 	bot := newDeploybot(cfg, g)
 	a.pool = newPool(cfg, bot, times, log)
 	joined := make(chan struct{}, 1)
-	talk, err := newChat(visitChat, cfg, parts, log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.asks, err = newAsks(cfg, parts, askLife, log); err != nil {
-		t.Fatal(err)
-	}
-	var view *console
-	if cfg.Console {
-		a.pool.project = bot.projectID
-		view = newConsole(cfg, a.pool, g, consoleBuild)
-	}
-	srv, err := newServer(cfg, a.pool, g, func(_ context.Context, token, action string) (bool, error) {
+	human := func(_ context.Context, token, action string) (bool, error) {
 		a.asked = action
 		if a.human == errNotHuman {
 			return false, nil
 		}
 		return token == "pass", a.human
-	}, func() { joined <- struct{}{} }, talk, a.asks, view, log)
+	}
+	chat, asks := parts.chats(t, cfg, human, log)
+	var view *console
+	if cfg.Console {
+		a.pool.project = bot.projectID
+		view = newConsole(cfg, a.pool, g, consoleBuild)
+	}
+	srv, err := newServer(cfg, a.pool, g, human, func() { joined <- struct{}{} }, chat, asks, view, log)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if parts.tools != nil {
+		srv.tools = func(string) []agent.Tool { return parts.tools }
 	}
 	a.web = srv.handler()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -508,7 +507,11 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, nil, nil, nil, quiet)
+	chat, asks, err := newChats(cfg, nil, quiet)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, chat, asks, nil, quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}
