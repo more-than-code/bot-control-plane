@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -18,6 +19,7 @@ type serviceConfirmationRec struct {
 func (m *Mem) PutServiceConfirmation(_ context.Context, hash []byte, c store.ServiceConfirmation) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	c.Via = audit.PlanVia(c.Via)
 	key := hashKey(hash)
 	if _, ok := m.serviceConfirmations[key]; ok {
 		return store.ErrConflict

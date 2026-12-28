@@ -8,6 +8,7 @@ package demo
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -20,8 +21,9 @@ import (
 // accountEvery is how often the demo looks whether its account is signed in.
 const accountEvery = 15 * time.Second
 
-// Run is `deploybot-server demo`. It takes no arguments and returns the exit code.
-func Run(ctx context.Context, args []string) int {
+// Run is `deploybot-server demo`. It takes no arguments and returns the exit
+// code. consoleFiles is the console's build.
+func Run(ctx context.Context, args []string, consoleFiles fs.FS) int {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if len(args) != 0 {
 		log.Error("demo takes no arguments")
@@ -34,27 +36,37 @@ func Run(ctx context.Context, args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := serve(ctx, cfg, log); err != nil {
+	if err := serve(ctx, cfg, consoleFiles, log); err != nil {
 		log.Error("server", "err", err)
 		return 1
 	}
 	return 0
 }
 
-func serve(ctx context.Context, cfg config, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger) error {
 	g, err := openGrant(cfg, log)
 	if err != nil {
 		return err
 	}
 	bot := newDeploybot(cfg, g)
 	p := newPool(cfg, bot, liveTiming, log)
+	human := newTurnstile(cfg).human
+	chat, asks, err := newChats(cfg, human, log)
+	if err != nil {
+		return err
+	}
+	var view *console
+	if cfg.Console {
+		p.project = bot.projectID
+		view = newConsole(cfg, p, g, consoleFiles)
+	}
 	joined := make(chan struct{}, 1)
-	srv, err := newServer(cfg, p, g, newTurnstile(cfg).human, func() {
+	srv, err := newServer(cfg, p, g, human, func() {
 		select {
 		case joined <- struct{}{}:
 		default:
 		}
-	}, log)
+	}, chat, asks, view, log)
 	if err != nil {
 		return err
 	}
@@ -82,7 +94,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		defer cancel()
 		_ = web.Shutdown(end)
 	}()
-	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open)
+	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open, "chat", chat.On(), "ask", asks.On(), "console", view != nil)
 	err = web.ListenAndServe()
 	stop()
 	<-stopped

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
 const seatCount = 12
@@ -82,6 +84,9 @@ type seat struct {
 	address string // the visitor's, as a limit counts it
 	ends    time.Time
 
+	talk  *visitorchat.Conversation // the visitor's chat
+	visit *visit                    // what the console keeps for the visitor; nil without the console
+
 	act     *action
 	lastAct time.Time
 	seen
@@ -92,6 +97,7 @@ type seen struct {
 	image             version // stored in the catalog entry, "" when not known
 	current, previous version // the version that runs or is stopped, and the good one before it
 	container         string  // the container's state, "" before the first read
+	last              entryStatus
 	health            string
 	healthAt          time.Time
 	changedAt         time.Time // when the last change of the container ended
@@ -128,6 +134,9 @@ type pool struct {
 	cfg  config
 	time timing
 	log  *slog.Logger
+
+	// project is the id of a seat's project. Nil turns the console off.
+	project func(slug string) string
 
 	changes, reads chan struct{}
 
@@ -197,7 +206,10 @@ func (p *pool) setReady(ready bool) {
 // once the call it is in has ended.
 func (s *seat) release(now time.Time) {
 	s.state, s.resetAt, s.retry = dirty, now, 0
-	s.key, s.address, s.ends = sessionKey{}, "", time.Time{}
+	if s.talk != nil {
+		s.talk.End()
+	}
+	s.key, s.address, s.ends, s.talk, s.visit = sessionKey{}, "", time.Time{}, nil, nil
 }
 
 // step does the most urgent thing a seat needs and returns how long the seat
@@ -423,7 +435,7 @@ func (p *pool) look(ctx context.Context, s *seat) {
 	p.mu.Lock()
 	s.statusAt = now
 	if err == nil {
-		s.container, s.checkedAt = st.State, now
+		s.container, s.last, s.checkedAt = st.State, st, now
 		if v := p.cfg.versionOf(st.Digest); v != "" && st.State != "missing" {
 			s.current = v
 		} else {
@@ -582,6 +594,7 @@ type panel struct {
 	Action    *action    `json:"action"`
 	Lines     []string   `json:"lines"`
 	CheckedAt *time.Time `json:"checked_at"`
+	Console   string     `json:"console,omitempty"` // the seat's project in the console, when it is on
 }
 
 func (p *pool) panel(token string) *panel {
@@ -597,6 +610,9 @@ func (p *pool) panel(token string) *panel {
 	}
 	if s.container == "running" {
 		out.Health = s.healthNow()
+	}
+	if s.visit != nil {
+		out.Console = consolePrefix + s.visit.project
 	}
 	if s.act != nil {
 		a := *s.act

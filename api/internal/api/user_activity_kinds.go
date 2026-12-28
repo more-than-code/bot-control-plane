@@ -183,6 +183,9 @@ var activityKinds = map[string]string{
 
 	// Reads and checks.
 	audit.ActionReportLookup:           kindLeftOut,
+	audit.ActionAssistantLogsRead:      kindLeftOut,
+	audit.ActionAssistantActionConfirm: kindLeftOut, // the change has its own row, as from the console
+	audit.ActionAssistantActionCancel:  kindLeftOut,
 	audit.ActionSnapshot:               kindLeftOut,
 	audit.ActionProbe:                  kindLeftOut,
 	audit.ActionHostDockerUsage:        kindLeftOut,
@@ -219,6 +222,7 @@ var activityKinds = map[string]string{
 	audit.ActionServiceOwnerTakeover:          kindLeftOut,
 	audit.ActionServiceOwnerRenamed:           kindLeftOut,
 	audit.ActionOAuthRegister:                 kindLeftOut,
+	audit.ActionOAuthProjectView:              kindLeftOut,
 	audit.ActionOAuthRefreshReuse:             kindLeftOut,
 	audit.ActionConsoleCSRFDenied:             kindLeftOut,
 	audit.ActionMemberPasskeyAdded:            kindLeftOut,

@@ -163,7 +163,7 @@ describe('the Catalog & services table', () => {
 		const html = view();
 		const at = html.indexOf(`data-copy="web ${PI1}"`);
 		const row = html.slice(at, html.indexOf('</tr>', at));
-		assert.match(row, /<span class="sr-only">Copy of web on <\/span>\s*<a[^>]*>pi1<\/a>/);
+		assert.match(row, /<span class="sr-only">Copy of web on <\/span>(?:\s|<!--.*?-->)*<a[^>]*>pi1<\/a>/);
 		assert.match(row, /<span class="sr-only">Label <\/span>/);
 		// The nested table has a real header, so each cell is read with its column name.
 		const table = html.slice(html.lastIndexOf('<table', at), at);

@@ -88,6 +88,17 @@ Every write route checks the kit's CSRF header (`writecheck`) and the session co
 - Product facts come from deploybot-site's `static/llms.txt`, copied in at build time, so the chat claims nothing the site does not.
 - Log lines and tool results reach the model as untrusted data.
 
+**Differences in the build of step 2** (2026-12-28; the limits above are as approved):
+
+- No `list_versions` and no `health_history` tool. The three versions are in the prompt, and `status` gives the health. Fewer tools, the same abilities.
+- Beside the 20 messages of a visit, an address gets 60 messages a day over all its visits, so that one person cannot use up the day's US$2.
+- What was spent is counted in memory, as everything of the demo is: a restart starts the day again. The workspace's monthly limit holds.
+- The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. `POST /demo/chat/{turn_id}/stop` ends a running answer.
+- An action asked for in the chat waits up to 40 seconds for its result; after that the answer says that the work goes on.
+- The console's assistant and this chat share the facts and the model's wiring (package `support/`). The console's tools are not in this process.
+- The monthly limit of the workspace is US$70, not 50 (`docs/spec-support-agent.md`, D16).
+- Not measured yet: the cost and the delay of real conversations. Both are recorded here before the chat is turned on.
+
 **Cost.** Haiku 5.5 is US$0.10 per million input tokens and US$0.50 per million output tokens (Anthropic's price list on 2026-12-25, for prompts up to 100K tokens). A full session is estimated at 25 model calls of about 7,000 tokens in and 250 out: about 2 cents before caching. The build measures real sessions before the link goes live and records the number here.
 
 **The key** is entered through Deploybot's secret link into the demo entry's env set. It is never logged, and never sent to the browser or the demo VM.
@@ -169,7 +180,7 @@ About US$50 a month: the VM (2 vCPU, 4 GB) about US$39 in Australia East by a th
 Rev 3. It takes in the security review of PR 318 ([review comments](https://github.com/more-than-code/bot-control-plane/pull/318#issuecomment-8110834271)). Where an approved part differs from the text above, it wins. **Part A was approved by Joe on 2026-12-27** (decision card "Approve the waiting line and 10 minute visits for the demo's first version?", answer "Yes, in the first version"). **So was Part B** (decision card "Approve letting demo visitors see their own project in the real console?", answer "Yes, view only"); it is built after the first version opens. They are two separate requirements, built separately:
 
 - **Part A**, the waiting line and the 10 minute visit: `DEF-20261227-public-demo-10-minutes-a-visit-and-a-wai-eprp`. Tier 3 as a user-visible flow; only `demo/` changes.
-- **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.117, migration 0073).
+- **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.127, migration 0079; the numbers first reserved here, v1.117 and 0073, stayed unused).
 
 Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
@@ -208,6 +219,8 @@ Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
 "Create your account" opens `https://console.deploybot.dev/signup`. "Go again" joins the line; with nobody waiting it starts at once. A visitor who pressed **End demo** sees the same page with "Your demo has ended". A screen reader hears the two-minute warning and the end, not every second.
 
+**For now** (2026-12-28) the demo page and the console show the countdown in the kit's plain notice; the strip replaces it once the kit has it.
+
 **Product Kit.** The strip is the kit's to build, and the kit does not have it (`DEF-20261227-announcement-banner-for-the-app-shell-do-u5s7`, on hold with the announcements). A note there asks for what the countdown needs: the plain strip without the announcement rules (a calm and a warning look, text that changes, one action, no close button). The announcement feature itself stays on hold. Until the kit releases it, the visit keeps today's "7:32 left" beside the title, and the two-minute warning uses the kit's `notice`, which is in use here. So Part A does not wait for the kit.
 
 **Routes of the demo app** (its own, not api-v1):
@@ -244,6 +257,8 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 
 ### Part B: your own project in the real console
 
+Changed while building the demo app (2026-12-28), none of it something a visitor may do or see: the demo page's files stay under `/_app`, services come from the demo app's own copy, and the bell's reads are refused, since the console does not ask for them in the demo. `DEMO_CONSOLE` is off unless it is `true`.
+
 **What the visitor gets.** A button **Open in the console** on the demo page. It opens the real Deploybot console, in a new tab, at the visitor's own project: the app, its state, health, address, logs and deploy history, following what the visitor does on the demo page. The same countdown strip is on top, with "View only" and a way back. When the visit ends, the console closes with it.
 
 **The provided login.** Each of the 12 spots is its own login, made for the visitor when they start and gone when they leave. One visitor holds it, so nobody else is in that spot at the same time, and it is empty for the next. There is no user name or password to type: a password shown to one visitor would still work for them, and anyone they send it to, after their turn.
@@ -258,19 +273,19 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 
 **How a page is served**
 
-1. The console build is already in the server image. The demo app serves it for `/projects/{id}` only, and only to a browser whose cookie holds a seat of that project; anything else goes to the demo's start page. Both builds use `/_app` for their files, so the demo page's build moves to `/_demo` (`kit.appDir`). Each page keeps its own content security policy; the console's has no outside script.
+1. The console build is already in the server image. The demo app serves it for `/projects/{id}` only, and only to a browser whose cookie holds a seat of that project; anything else goes to the demo's start page. Both builds use `/_app` for their files; the demo app looks in the demo page's build first and then in the console's. File names there carry a hash of their content, so two different files never share a name. Each page keeps its own content security policy; the console's has no outside script.
 2. The console asks `/v1/…` on its own origin, as always. The demo app answers only this list, by exact method and path, with the seat's project and the one entry of that project; the ids in the path must match and are never passed on as typed:
 
 | Request | Answer |
 |---|---|
 | `GET /v1/me` | Made up by the demo app: "Demo visitor", no email, no organization, one project with the role `viewer`, and `demo` (below) |
 | `GET /v1/projects/{id}` | From the API, listed fields only |
-| `GET /v1/projects/{id}/hosts` | From the API: id, name and status only. No policy, access, machine data or other projects |
-| `GET /v1/projects/{id}/catalog`, `…/services`, `…/routes` | From the API, listed fields only, `my_actions` = `logs`, `status` |
+| `GET /v1/projects/{id}/hosts` | The demo's one host. From the API: id, name and status only. No policy, access, machine data or other projects |
+| `GET /v1/projects/{id}/catalog`, `…/routes` | From the API, listed fields only, `my_actions` = `logs`, `status` |
+| `GET /v1/projects/{id}/services` | From the demo app's copy that the demo page uses, so both pages say the same |
 | `GET …/catalog/{name}/deploys`, `…/deploys/{deploy_id}` | From the API; who deployed is always "Deploybot Demo" |
 | `POST …/catalog/{name}/status`, `…/logs` | From the demo app's copy that the demo page uses, so the console adds no load on the host |
-| The bell's reads | Made up, empty |
-| Everything else, every write included | 404 `not_found`, and never reaches the API |
+| Everything else, the bell's reads and every write included | 404 `not_found`, and never reaches the API |
 
    Answers are **built from listed fields**, never the API's answer with some removed: a field added to the API later stays out until someone adds it here. User ids are replaced by one fixed id. Reads are kept for 5 seconds **per visit**, not per project: the copy belongs to the seat's session and is dropped when it ends, so the next visitor never gets it. They count toward the 120 requests a minute per address.
 3. `demo` in `/v1/me` is `{"ends_in_seconds", "back_url"}`. With it the console shows the strip, hides the account menu, the bell, search and the tabs of B3, and shows links to pages it can't open as plain text. The real API never sends it. `back_url` must be a path on the page's own origin, starting with one `/`; anything else is ignored, and so is all of `demo` when the console is not on the demo's origin. The console learns that from a `meta` tag the demo app puts in the page it serves (no script, so the page's policy stays as it is), not from `/v1/me`.
@@ -280,7 +295,7 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 
 - A client **named in a server setting** may exchange its own live `mcp_access` token for a `project_view` token for one named project. The setting, `BOT_API_PROJECT_VIEW_CLIENTS`, is empty by default and on us1 holds the demo's client id, which is not a secret. Anyone can register a client, so without this list every agent would get a new door to the API. The user's role in that project is checked when the token is made.
 - The token holds one project, is always the role `viewer` whatever the user's role, has no organization or host role, lasts 5 minutes, can't be refreshed or exchanged again, and ends with the grant.
-- **Refused wherever a session is read, except on the marked reads.** The token is stored under a hash of its own (the hash of `project_view:` and the token), which only the marked routes look up. Every other reader hashes the bare token and finds nothing: the rest of `/v1`, the console's cookie and `/auth`, `/oauth`, the device routes, the agent socket, the MCP server, and **any older server version**. This matters because today's code takes a kind it doesn't know for a full console session. It is accepted as a bearer only, never as a cookie.
+- **Refused wherever a session is read, except on the marked reads.** The token is stored under a hash of its own (SHA-512/256 of `project_view:` and the token), which only the marked routes look up. Every other reader takes the SHA-256 of what it was sent and finds nothing: the rest of `/v1`, the console's cookie and `/auth`, `/oauth`, the device routes, the agent socket, the MCP server, and **any older server version**. This matters because today's code takes a kind it doesn't know for a full console session. It is accepted as a bearer only, never as a cookie. (Corrected while building, 2026-12-28: the approved text said "the hash of `project_view:` and the token". With the usual SHA-256, whoever holds the token could send `project_view:` and the token as the bearer, and an older server would have found the session. With another hash function nothing can be sent that matches.)
 - `route()` makes that lookup before the handler, only for a marked route. A mark is allowed only on a route that a delegated session may already read and that carries a project id, which must be the token's own. So it can never read more than an agent of the same person can today.
 - Each exchange writes one audit row with the client and the project, never the token.
 
@@ -291,9 +306,9 @@ The browser never gets this token. Like the rest of the demo's keys it stays in 
 | Contract | Before | After |
 |---|---|---|
 | oauth-v1 v1.7, §4.3 | Exchange only for `bot-mcp-server`; other clients get `unauthorized_client` | Also a client named in `BOT_API_PROJECT_VIEW_CLIENTS`, with `client_id`, `scope=project_view`, `project_id`, `resource` = the API's origin, and a `subject_token` issued to that same client. Someone else's token, a project without a role, or an ended grant: `invalid_grant`. Any other client, or a call without the scope: `unauthorized_client`, as today. Counted in the per-IP limit |
-| api-v1 v1.117 | Kinds `console` and `api_delegated` | Also `project_view`, only on the reads above that go to the API (project, hosts, catalog, services, routes, and the two deploy reads). For another project `not_found`. Everywhere else `invalid_token`, as for a token that does not exist |
-| api-v1 v1.117, `/v1/me` | | `demo` is a reserved field that only the demo app sends |
-| Migration 0073 | `sessions_kind_chk` with five kinds | A sixth, `project_view`, and `app.sessions.project_id` (null; deleted with the project), required for that kind and forbidden for the others |
+| api-v1 v1.127 | Kinds `console` and `api_delegated` | Also `project_view`, only on the reads above that go to the API (project, hosts, catalog, services, routes, and the two deploy reads). For another project `not_found`. Everywhere else the answer for a token that does not exist, which is `unauthorized` |
+| api-v1 v1.127, `/v1/me` | | `demo` is a reserved field that only the demo app sends |
+| Migration 0079 | `sessions_kind_chk` with five kinds | A sixth, `project_view`, and `app.sessions.project_id` (null; deleted with the project), required for that kind and forbidden for the others |
 
 Existing clients see no difference. The build reads the numbers again before it starts.
 
@@ -317,7 +332,7 @@ Existing clients see no difference. The build reads the numbers again before it 
 - *Filling the console from MCP answers.* No contract change, but a second copy of the API's shapes to keep in step.
 - *Letting the visitor act in the console.* Possible later, one control at a time, if visitors ask.
 
-**Order and rollback.** Part B comes after the first version is open and does not hold it up. Its strip needs the kit's release (u5s7), as no local copy is allowed. Pull requests: the token (contracts, migration, API); the console's demo mode; the demo app. `DEMO_CONSOLE=false` in the demo's env set turns the button and the pages off. Rolling back the API: put the older one back, then run the down file, which deletes the sessions of that kind and the column. An older API can't find such a token, so no order or wait is needed for safety; turning the demo's console off first only avoids errors there.
+**Order and rollback.** Part B comes after the first version is open and does not hold it up. Its strip needs the kit's release (u5s7), as no local copy is allowed. Pull requests: the token (contracts, migration, API); the console's demo mode; the demo app. Taking `DEMO_CONSOLE=true` out of the demo's env set turns the button and the pages off. Rolling back the API: put the older one back, then run the down file, which deletes the sessions of that kind and the column. An older API can't find such a token, so no order or wait is needed for safety; turning the demo's console off first only avoids errors there.
 
 **Acceptance, Part B**
 

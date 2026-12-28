@@ -60,6 +60,7 @@ const (
 	ActionOAuthAuthorize           = "oauth.authorize"
 	ActionOAuthTokenRevoke         = "oauth.token_revoke"
 	ActionOAuthRefreshReuse        = "oauth.refresh_reuse"
+	ActionOAuthProjectView         = "oauth.project_view"
 	ActionCatalogCreate            = "catalog.create"
 	ActionCatalogUpdate            = "catalog.update"
 	ActionCatalogDelete            = "catalog.delete"
@@ -114,6 +115,14 @@ const (
 	// ActionAssistantChatDelete is a person deleting a chat with the support
 	// agent (api-v1 v1.116). Detail: chat, its id.
 	ActionAssistantChatDelete = "assistant_chat.delete"
+	// ActionAssistantLogsRead is the support agent reading an entry's log lines
+	// from a host for the person in its chat. Detail: entry and chat, its id;
+	// never a line.
+	ActionAssistantLogsRead = "assistant_chat.logs_read"
+	// api-v1 v1.124: a person confirms or cancels a change the assistant
+	// prepared. A confirmed change also has the rows of the change itself.
+	ActionAssistantActionConfirm = "assistant_action.confirm"
+	ActionAssistantActionCancel  = "assistant_action.cancel"
 	// Accounts (api-v1 v1.84). The rows carry no project or org; the bell
 	// reads the person's own. Detail never holds a password, a token or an
 	// address typed on a failed attempt.
@@ -235,6 +244,9 @@ const (
 	ViaMCP     = "mcp"
 	ViaAgent   = "agent"
 	ViaSystem  = "system"
+	// ViaAssistant is what a person did, or was refused, with the console's
+	// assistant (api-v1 v1.124).
+	ViaAssistant = "assistant"
 
 	DecisionAllowed = "allowed"
 	DecisionDenied  = "denied"
@@ -280,6 +292,17 @@ func (w Writer) Record(ctx context.Context, row store.AuditRow) {
 		detail["via"] = mark.via
 		detail[mark.via] = mark.ref
 		row.Detail = detail
+	}
+	if mark, ok := ctx.Value(assistantKey{}).(assistantMark); ok {
+		detail := make(map[string]any, len(row.Detail)+2)
+		for k, v := range row.Detail {
+			detail[k] = v
+		}
+		detail["chat"] = mark.chat
+		if mark.action != "" {
+			detail["chat_action"] = mark.action
+		}
+		row.Via, row.Detail = ViaAssistant, detail
 	}
 	if ref := unlockRef(ctx); ref != "" {
 		detail := make(map[string]any, len(row.Detail)+1)

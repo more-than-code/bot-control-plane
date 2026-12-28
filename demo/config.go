@@ -13,6 +13,7 @@ import (
 
 const (
 	defaultListen = "127.0.0.1:8092"
+	defaultModel  = "claude-haiku-5-5"
 	// imageRepo is the only repository a seat ever runs. It is fixed here so
 	// that a setting can choose a version of our image and never another image.
 	imageRepo = "ghcr.io/more-than-code/deploybot-demo-app"
@@ -44,6 +45,13 @@ type config struct {
 	turnstileKey  string
 	Proxies       []netip.Prefix
 	Open          bool
+	// chatKey is the chat's own Claude API key. Without it there is no chat.
+	chatKey   string
+	ChatModel string
+	// AskOff closes the chat of the page /ask alone.
+	AskOff bool
+	// Console shows visitors their own project in the real console, view only.
+	Console bool
 }
 
 // image is the full reference of a version, always by digest.
@@ -106,8 +114,22 @@ func configFrom(getenv func(string) string) (config, error) {
 		TokenFile:     some("DEMO_TOKEN_FILE"),
 		TurnstileSite: some("DEMO_TURNSTILE_SITE_KEY"),
 		turnstileKey:  some("DEMO_TURNSTILE_SECRET"),
-		// Only the exact word opens the demo, so a typo keeps it closed.
-		Open: get("DEMO_OPEN") == "true",
+		// Only the exact word opens the demo, so a typo keeps it closed; the
+		// same goes for the console.
+		Open:      get("DEMO_OPEN") == "true",
+		Console:   get("DEMO_CONSOLE") == "true",
+		chatKey:   get("DEMO_CHAT_API_KEY"),
+		ChatModel: get("DEMO_CHAT_MODEL"),
+	}
+	switch get("DEMO_ASK") {
+	case "", "on":
+	case "off":
+		cfg.AskOff = true
+	default:
+		bad = append(bad, errors.New("DEMO_ASK must be on or off"))
+	}
+	if cfg.ChatModel == "" {
+		cfg.ChatModel = defaultModel
 	}
 	if cfg.Listen == "" {
 		cfg.Listen = defaultListen

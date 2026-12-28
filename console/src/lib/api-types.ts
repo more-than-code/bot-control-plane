@@ -477,7 +477,8 @@ export type ImageDeploy = {
 	finished_at: string | null;
 	/** Null only for automatic actions (`via` agent). */
 	by: string | null;
-	via: 'console' | 'mcp' | 'agent';
+	/** `assistant`: the person confirmed a change that the console's assistant prepared (api-v1 v1.124). */
+	via: 'console' | 'mcp' | 'agent' | 'assistant';
 	/** The running row's latest end (api-v1 v1.42); null on every finished row and from older APIs. */
 	ends_by: string | null;
 	/** Why it did not succeed (api-v1 v1.47); null on a success, a running row and from older APIs. */

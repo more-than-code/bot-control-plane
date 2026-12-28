@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -186,6 +187,20 @@ func (s *Server) settingViews(ctx context.Context) ([]settingView, error) {
 		if saved {
 			v.Origin = "console"
 		}
+		if g.ID == config.SavedAssistantActions {
+			// Read as it is needed (assistantActions), so what is saved is what runs.
+			v.Set, v.Value, v.Default = false, "", config.AssistantActionsOff
+			if saved {
+				values, reason := openSaved(now, s.Secrets, g)
+				if reason != "" || g.Check(values) != nil {
+					v.Pending, v.Reason = "unused", cmp.Or(reason, unusedInvalid)
+				} else {
+					v.Set, v.Value, v.Default = true, values[v.Name], ""
+				}
+			}
+			out = append(out, v)
+			continue
+		}
 		if s.Saved.changed(g, now) {
 			v.Pending = "restart"
 		} else if s.Saved != nil && s.Saved.unused[g.ID] != "" {
@@ -228,7 +243,7 @@ func (s *Server) settingsRefusal(purpose string, g config.SavedGroup) (code, msg
 		return "unavailable", errSecretsKey.Error()
 	case g.ID == config.SavedRobotCheck && !s.emailSignInOn():
 		return "unavailable", msgSavedNeedsEmail
-	case g.ID == config.SavedSupportAgent && !s.ConsoleEmbed:
+	case (g.ID == config.SavedSupportAgent || g.ID == config.SavedAssistantActions) && !s.ConsoleEmbed:
 		return "unavailable", msgSavedNeedsConsole
 	}
 	return "", ""
@@ -470,6 +485,7 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 			config.SavedRobotCheck:          "robot check keys",
 			config.SavedAgentReleaseWebhook: "agent release webhook secret",
 			config.SavedSupportAgent:        "Help assistant key",
+			config.SavedAssistantActions:    "who the assistant may prepare changes for",
 		}[d.Group]
 		if row.Decision != audit.DecisionAllowed || name == "" {
 			continue
@@ -486,6 +502,9 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 		n.Detail = "It takes effect when the server restarts. If this was not you, remove passkeys you do not know and sign out everywhere."
 		if d.Group == config.SavedSupportAgent && row.Action == audit.ActionServerSettingsSave {
 			n.Detail = "It takes effect when the server restarts. If this was not you, clear the key, remove passkeys you do not know and sign out everywhere."
+		}
+		if d.Group == config.SavedAssistantActions {
+			n.Detail = "It is in effect now. If this was not you, turn it off, remove passkeys you do not know and sign out everywhere."
 		}
 		out = append(out, n)
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -38,6 +39,10 @@ type deps struct {
 	migrate func(ctx context.Context, url, orgMappingFile string) error
 	serve   func(addr string, h http.Handler, stop func()) error
 }
+
+// ConsoleFiles is the console's build, for the public demo, which shows a
+// visitor their own project in it.
+func ConsoleFiles() fs.FS { return consoleui.Files() }
 
 // Run is the API server's former main. args are the arguments after the
 // program name or subcommand. It returns the process exit code.
@@ -446,7 +451,7 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	if err != nil {
 		return nil, err
 	}
-	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Log: log, Now: now}, pool)
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Actions: cfg.AssistantActions, Log: log, Now: now}, pool)
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {

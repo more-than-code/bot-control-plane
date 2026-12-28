@@ -79,6 +79,7 @@ export default {
 	uact_via_console: 'in the console',
 	uact_via_agent: 'through their AI agent',
 	uact_via_both: 'in the console and through their AI agent',
+	uact_via_assistant: 'with the assistant',
 	ownact_title: 'Your activity',
 	ownact_about: 'What you did in the last 30 days. Only you see this.',
 	ownact_loading: 'Loading your activity',

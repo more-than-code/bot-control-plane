@@ -53,7 +53,7 @@ func (s *Server) handleEnvSetCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetCreate, id) {
 		return
 	}
-	delegated := p.Session.Kind == store.KindDelegated
+	delegated := p.agent()
 	if !delegated && !requireConsole(w, p) {
 		return
 	}
@@ -345,18 +345,13 @@ func (s *Server) issueEnvSetCreate(w http.ResponseWriter, r *http.Request, p pri
 	expires := now.Add(store.ConfirmationTTL)
 	row := store.EnvSetConfirmation{
 		UserID: p.User.ID, ProjectID: projectID, SetName: name, Body: planBody,
-		RequestHash: reqHash, IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires,
+		RequestHash: reqHash, IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires, Via: audit.Via(r.Context(), audit.ViaMCP),
 	}
 	if err := s.Store.PutEnvSetConfirmation(r.Context(), tokenHash, row); err != nil {
 		s.failClaimed(w, r, p.User.ID, key, err)
 		return
 	}
-	payload := map[string]any{
-		"confirmation_id": plain,
-		"plan":            envSetCreatePlan(name, keys),
-		"expires_at":      expires.Format(time.RFC3339),
-	}
-	out := envelopeRaw("ok", "ok", payload)
+	out := planAnswer(r.Context(), store.PlanEnvSet, tokenHash, plain, envSetCreatePlan(name, keys), expires)
 	s.finishIdempotency(r.Context(), p.User.ID, key, http.StatusAccepted, out)
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(projectID),
@@ -380,7 +375,7 @@ func (s *Server) confirmEnvSetCreate(w http.ResponseWriter, r *http.Request, p p
 		s.fail(w, err)
 		return
 	}
-	if confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, s.now()) {
+	if planHidden(w, r, c.Via) || confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, s.now()) {
 		return
 	}
 	if key != c.IdempotencyKey {
@@ -430,7 +425,7 @@ func (s *Server) confirmEnvSetCreate(w http.ResponseWriter, r *http.Request, p p
 	// A delegated session only ever sees the item 5 names-only shape, here
 	// and in the stored answer an idempotent replay returns.
 	var payload any = set
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		payload = namesOnly(set)
 	}
 	out := envelopeRaw("ok", "ok", payload)

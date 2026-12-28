@@ -23,6 +23,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/guardrail/guardrailtest"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
 	"github.com/more-than-code/product-kit/server/usage"
 )
 
@@ -129,19 +130,20 @@ type assistantWorld struct {
 	person store.User // owns the project, not the server
 	tok    string
 	member store.User
+	viewer store.User
 	sc     scene
 }
 
 func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantWorld {
 	t.Helper()
 	aw := &assistantWorld{reportWorld: newReportWorld(t), claude: newFakeClaude(t), log: &bytes.Buffer{}}
-	aw.person, aw.member = aw.user("owner@ex.com", "Owner"), aw.user("a@ex.com", "A")
-	aw.sc = aw.scene(aw.person, aw.member, aw.user("v@ex.com", "V"), aw.user("s@ex.com", "S"), aw.user("e@ex.com", "E"))
+	aw.person, aw.member, aw.viewer = aw.user("owner@ex.com", "Owner"), aw.user("a@ex.com", "A"), aw.user("v@ex.com", "V")
+	aw.sc = aw.scene(aw.person, aw.member, aw.viewer, aw.user("s@ex.com", "S"), aw.user("e@ex.com", "E"))
 	aw.tok = aw.token(aw.person.ID)
 	log := slog.New(slog.NewTextHandler(aw.log, nil))
 	aw.srv.Log = log
 	client := sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(testAssistantKey), option.WithBaseURL(aw.claude.URL), option.WithMaxRetries(0))
-	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: claudeModel(client, testAssistantModel)}
+	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: anthropic.TurnModel(client, testAssistantModel, assistantRefusal)}
 	if change != nil {
 		change(&o)
 	}
@@ -207,15 +209,33 @@ func (aw *assistantWorld) chatOf(t *testing.T, chat string, messages int) []stor
 }
 
 func TestAssistantKeepsTheGuardrail(t *testing.T) {
-	perCall := int64(10_500)
+	perCall := int64(13_000)
+	start := func(tb testing.TB, p guardrailtest.Parts) (aw *assistantWorld, tok, chat string) {
+		aw = newAssistantWorld(tb.(*testing.T), func(o *AssistantOptions) {
+			o.counts, o.meter, o.model, o.tools, o.Now, o.Actions = p.Counts, p.Meter, p.Model, p.Tools, nil, "on"
+		})
+		aw.srv.Now = nil // the kit's parts run on the real clock
+		return aw, aw.token(aw.person.ID), uuid.NewString()
+	}
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: assistantRules(3, perCall),
+		FollowUp: func(tb testing.TB, p guardrailtest.Parts, text string) (int, string) {
+			aw, tok, chat := start(tb, p)
+			a := store.AssistantAction{ID: uuid.New(), UserID: aw.person.ID, ChatID: uuid.MustParse(chat), ProjectID: aw.sc.project.ID, Entry: "web", Kind: changeStop,
+				State: store.ActionWaiting, PlanTable: store.PlanCatalog, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
+			if err := errors.Join(aw.mem.StartAssistantChat(tb.Context(), a.UserID, a.ChatID, "chat", a.CreatedAt), aw.mem.PutAssistantAction(tb.Context(), a)); err != nil {
+				tb.Fatal(err)
+			}
+			if _, err := aw.mem.ClaimAssistantAction(tb.Context(), a.UserID, a.ID, a.CreatedAt); err != nil {
+				tb.Fatal(err)
+			}
+			if err := aw.mem.EndAssistantAction(tb.Context(), a.ID, store.AssistantActionEnd{State: store.ActionFailed, Outcome: "failed", Detail: text}); err != nil {
+				tb.Fatal(err)
+			}
+			return aw.ask(tb, tok, chat, assistantTurnBody{ActionID: a.ID.String()})
+		},
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
-			aw := newAssistantWorld(tb.(*testing.T), func(o *AssistantOptions) {
-				o.counts, o.meter, o.model, o.tools, o.Now = p.Counts, p.Meter, p.Model, p.Tools, nil
-			})
-			aw.srv.Now = nil // the kit's parts run on the real clock
-			tok, chat := aw.token(aw.person.ID), uuid.NewString()
+			aw, tok, chat := start(tb, p)
 			return func(text string) (int, string) { return aw.ask(tb, tok, chat, assistantTurnBody{Text: text}) }
 		},
 	})
@@ -516,7 +536,7 @@ func TestAssistantLimits(t *testing.T) {
 	aw.call(t, aw.tok, http.MethodPost, path, body("  "), 400, guardrail.CodeEmpty)
 	aw.call(t, aw.tok, http.MethodPost, path, body(strings.Repeat("字", 2001)), 413, guardrail.CodeTooLong)
 	aw.call(t, aw.tok, http.MethodPost, path, `{"turn_id":"x","text":"hi"}`, 400, "bad_request")
-	spend(aw.person.ID.String(), 95_000)
+	spend(aw.person.ID.String(), 195_000)
 	got := aw.call(t, aw.tok, http.MethodPost, path, body("hi"), 429, guardrail.CodeSpend)
 	if at, err := time.Parse(time.RFC3339, got["resets_at"].(string)); err != nil || !at.After(aw.at) || at.Sub(aw.at) > 24*time.Hour {
 		t.Errorf("resets at %v", got)
@@ -625,7 +645,7 @@ func TestAssistantSettings(t *testing.T) {
 			t.Errorf("%d dollars: %v", usd, err)
 		}
 	}
-	prompt := assistantPrompt()
+	prompt := assistantPrompt(false)
 	if n := len(prompt); n > 60_000 || !strings.Contains(prompt, "## How the safety model works") || !strings.Contains(prompt, "## v") {
 		t.Errorf("a prompt of %d bytes", n)
 	}

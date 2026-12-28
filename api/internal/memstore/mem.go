@@ -148,10 +148,11 @@ type Mem struct {
 	reports    feedbacktest.MemStore
 	connection connecttest.MemStore
 	// assistant, assistantStops and aiUsage are api-v1 v1.116; see assistant.go.
-	assistant      map[assistantKey]*assistantRec
-	assistantStops *turns.MemoryStore
-	aiUsage        usagetest.MemStore
-	serverSettings map[string][]byte // api-v1 v1.118; see server_settings.go
+	assistant        map[assistantKey]*assistantRec
+	assistantActions []*store.AssistantAction
+	assistantStops   *turns.MemoryStore
+	aiUsage          usagetest.MemStore
+	serverSettings   map[string][]byte // api-v1 v1.118; see server_settings.go
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.
@@ -392,6 +393,10 @@ func cloneSession(s store.Session) store.Session {
 	if s.CodeID != nil {
 		id := *s.CodeID
 		s.CodeID = &id
+	}
+	if s.ProjectID != nil {
+		id := *s.ProjectID
+		s.ProjectID = &id
 	}
 	if s.RotatedAt != nil {
 		t := *s.RotatedAt

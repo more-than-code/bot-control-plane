@@ -30,7 +30,20 @@ const TOOLS: Record<string, TextKey> = {
 	deploy_history: 'assist_tool_deploys',
 	list_problems: 'assist_tool_problems',
 	check_readiness: 'assist_tool_readiness',
-	propose_report: 'assist_tool_report'
+	get_entry: 'assist_tool_entry',
+	entry_status: 'assist_tool_entry',
+	entry_logs: 'assist_tool_logs',
+	deploy_detail: 'assist_tool_deploys',
+	health_history: 'assist_tool_health',
+	list_image_versions: 'assist_tool_versions',
+	list_routes: 'assist_tool_routes',
+	propose_report: 'assist_tool_report',
+	prepare_deploy: 'assist_tool_prepare',
+	prepare_rollback: 'assist_tool_prepare',
+	prepare_restart: 'assist_tool_prepare',
+	prepare_stop: 'assist_tool_prepare',
+	prepare_run: 'assist_tool_prepare',
+	prepare_image_version: 'assist_tool_prepare'
 };
 
 export function toolText(tool: string): string | undefined {

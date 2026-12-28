@@ -18,11 +18,11 @@ import (
 // someone writes it here.
 var shownFields = []string{
 	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "ProblemsOff", "ServerHost", "FeedbackURL",
-	"AssistantModel", "AssistantDayBudget", "AssistantTrialOff",
+	"AssistantModel", "AssistantDayBudget", "AssistantTrialOff", "AssistantActions",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap", "TurnstileSiteKey",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",
-	"MCPResource", "AgentWSURL", "LatestAgentVersion", "AgentReleaseCheckOff", "EnrollApprovalOff", "EnrollRequestTTL", "EdgeTLSIssuer",
+	"MCPResource", "ProjectViewClients", "AgentWSURL", "LatestAgentVersion", "AgentReleaseCheckOff", "EnrollApprovalOff", "EnrollRequestTTL", "EdgeTLSIssuer",
 }
 
 // notListed are the fields the running server does not use (see settingEntries).

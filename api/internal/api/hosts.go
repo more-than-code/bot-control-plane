@@ -229,7 +229,7 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	orgAdmin = orgAdmin && p.Session.Kind != store.KindDelegated
+	orgAdmin = orgAdmin && !p.agent()
 	for i := range items {
 		items[i].Status = s.hostStatus(items[i])
 		items[i] = projectsView(items[i], id, viewer.Slug, orgAdmin)
@@ -248,6 +248,9 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 
 // isOrgAdmin reports whether the user owns or administers the org.
 func (s *Server) isOrgAdmin(r *http.Request, orgID, userID uuid.UUID) (bool, error) {
+	if _, ok := viewedProject(r.Context()); ok {
+		return false, nil // a project_view token has no organization role
+	}
 	role, err := s.Store.OrgRole(r.Context(), orgID, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
@@ -281,7 +284,7 @@ func (s *Server) hostRead(r *http.Request, p principal, rel authz.Relation, host
 	host = withAccessLevel(host, authz.HighestLevel(rel.Access))
 	host.Status = s.hostStatus(host)
 	// A delegated (MCP) session never gets access or the allowlist (review A5).
-	orgView := rel.OrgAdmin() && p.Session.Kind != store.KindDelegated
+	orgView := rel.OrgAdmin() && !p.agent()
 	if orgView {
 		access, err := s.Store.ListHostAccess(r.Context(), host.ID)
 		if err != nil {

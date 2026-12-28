@@ -172,5 +172,13 @@ export default {
 	github_note_forbidden: '只有這個專案的擁有者或管理員可以連結 GitHub。',
 	github_note_denied: 'GitHub 登入已取消。沒有任何變更。',
 	github_note_off: '這台伺服器上沒有設定 GitHub。',
-	github_note_revoke_failed: '這裡已中斷連結；請同時在你的 GitHub 設定中撤銷 Deploybot 的授權。'
+	github_note_revoke_failed: '這裡已中斷連結；請同時在你的 GitHub 設定中撤銷 Deploybot 的授權。',
+
+	demo_view_only: '僅供檢視。這是真實主控台中你的示範專案。',
+	demo_ends_in: '示範將在 {time} 後結束。',
+	demo_last_minutes: '剩餘不到 2 分鐘。',
+	demo_back: '返回示範頁面',
+	demo_history: '位址和歷程記錄',
+	demo_history_of: '{name} 的位址和歷程記錄',
+	demo_history_help: '你在示範頁面上的操作，最新的在最前。'
 } satisfies Partial<Record<keyof typeof en, string>>;

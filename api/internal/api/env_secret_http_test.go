@@ -325,7 +325,7 @@ func TestEnvKeysSecretDeploy(t *testing.T) {
 	if envMap["LONG"] != plainLong || envMap["STAY"] != plainStay {
 		t.Fatal("container env changed")
 	}
-	assertPreviewLines(t, "secret deploy", env, raw, []string{"value " + catalog.SecretPreview(plainLong)}, []string{plainLong})
+	assertPreviewLines(t, "secret deploy", env, raw, []string{"value [REDACTED]"}, []string{plainLong})
 }
 
 // sealFailStore makes the second seal of MakeEnvKeysSecret fail with the

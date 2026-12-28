@@ -23,6 +23,7 @@
 	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
 	import { Toaster } from '@more-than-code/product-kit-web/sonner';
 	import { createTheme, ThemeSwitch } from '@more-than-code/product-kit-web/theme';
+	import DemoStrip from '$lib/components/DemoStrip.svelte';
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
 	import DesktopNotifySwitch from '$lib/components/DesktopNotifySwitch.svelte';
 	import { browserPrefs } from '$lib/desktop-notify';
@@ -64,11 +65,15 @@
 	// A dialog anchored to the bottom of a phone screen stays above the on-screen keyboard.
 	onMount(() => watchKeyboard());
 
+	/** Signed in with an account; the public demo's visitor ($lib/demo) has none. */
+	const hasAccount = $derived(data.user != null && !data.demo);
+
 	// The emails to this person come in the console's language (docs/spec-email-language.md).
 	const keepLanguage = languageKeeper((language) => apiCall(fetch, '/v1/me/language', { method: 'PUT', body: { language } }));
-	$effect(() => keepLanguage(data.user != null, data.language ?? null, i18n.locale));
+	// The demo's visitor has no account to save it on.
+	$effect(() => keepLanguage(hasAccount, data.language ?? null, i18n.locale));
 
-	$effect.pre(() => assistant.forAccount(data.assistant ? (data.user?.id ?? null) : null));
+	$effect.pre(() => assistant.forAccount(data.assistant ? (data.user?.id ?? null) : null, data.assistantActions));
 
 	/** Sign out from the account menu: the same client action as the `/signout` form, then sign-in. */
 	async function signOut() {
@@ -104,7 +109,7 @@
 	);
 	// A page that asks for one decision stands alone, with only the logo (docs/spec-approve-pages.md).
 	const bare = $derived(isBareRoute(page.route.id));
-	const menus = $derived(data.user != null && !bare);
+	const menus = $derived(hasAccount && !bare);
 </script>
 
 <!-- The kit's frame (product-kit web/v0.6.0): Deploybot has no page navigation. Below sm the header is one row that
@@ -112,18 +117,18 @@
 <AppShell width="wide" {bare} pathname={page.url.pathname}>
 	{#snippet brand()}
 		<!-- With the menus, below md the mark stands for the lockup, so the org and project names have room from 640 px. -->
-		<a class={cn('shrink-0 max-sm:flex max-sm:min-h-11 max-sm:items-center', menus && 'max-sm:size-11')} href="/projects" aria-label="Deploybot">
+		<svelte:element this={data.demo ? 'span' : 'a'} class={cn('shrink-0 max-sm:flex max-sm:min-h-11 max-sm:items-center', menus && 'max-sm:size-11')} href={data.demo ? undefined : '/projects'} role={data.demo ? 'img' : undefined} aria-label="Deploybot">
 			{#if menus}<img src="/brand/favicon.svg" alt="" class="size-7 md:hidden" />{/if}
 			<img src="/brand/lockup-light.svg" alt="" class={cn('h-7 w-auto dark:hidden', menus && 'max-md:hidden')} />
 			<img src="/brand/lockup-dark.svg" alt="" class={cn('hidden h-7 w-auto dark:block', menus && 'max-md:dark:hidden')} />
-		</a>
+		</svelte:element>
 	{/snippet}
 	{#snippet context()}
-		{#if data.user}<HeaderNav orgs={data.orgs ?? []} projects={data.projects ?? []} {pageOrgId} />{/if}
+		{#if hasAccount}<HeaderNav orgs={data.orgs ?? []} projects={data.projects ?? []} {pageOrgId} />{/if}
 	{/snippet}
 	{#snippet actions()}
 		<!-- Signed out there is no bell or account menu, so the theme switch takes the right edge itself. -->
-		{#if data.user}
+		{#if hasAccount}
 			{#if data.assistant}
 				<Button variant="ghost" size="sm" class="max-lg:size-8 max-lg:px-0 max-sm:size-11" aria-label={t('assist_help')} aria-expanded={assistant.open} onclick={() => (assistant.open ? (assistant.open = false) : void openHelp())}>
 					<MessageCircle class="max-sm:size-5" aria-hidden="true" /><span class="max-lg:hidden">{t('assist_help')}</span>
@@ -134,7 +139,7 @@
 		{/if}
 	{/snippet}
 	{#snippet account()}
-		{#if data.user}
+		{#if data.user && hasAccount}
 			<AccountMenu user={{ ...data.user, detail: data.user.email }} links={accountLinks} extra={accountExtra} {theme} {i18n} onsignout={signOut} />
 		{/if}
 	{/snippet}
@@ -147,12 +152,13 @@
 			]}
 		/>
 	{/snippet}
+	{#if data.demo}<DemoStrip demo={data.demo} projectIds={(data.projects ?? []).map((project) => project.id)} />{/if}
 	{@render children()}
 </AppShell>
 {#snippet accountExtra(where: 'menu' | 'sheet')}
 	<DesktopNotifySwitch {where} />
 {/snippet}
-{#if data.user}<PasskeyGate />{/if}
+{#if hasAccount}<PasskeyGate />{/if}
 {#if menus && assistant.session && assistant.Panel}
 	{@const Panel = assistant.Panel}
 	<Panel />

@@ -13,14 +13,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/feedback"
 )
 
-// The support agent's tools (docs/spec-support-agent.md, D13 and D14). Each
-// lookup runs the GET handler the console uses, as the same person, and passes
-// on only the fields named here. None of them changes anything.
+// The support agent's tools (docs/spec-support-agent.md, D13 and D14, and
+// docs/spec-deploy-agent.md). Each lookup runs the route the console uses, for the
+// same person, and passes on only the fields named here. What reads log lines is
+// in assistant_logs.go, and what prepares a change in assistant_prepare.go.
 
 const (
 	toolLinkPage = "link_page"
@@ -34,6 +36,7 @@ var (
 	errAssistantMissing = errors.New("not found: the id or name is wrong, or this person cannot see it")
 	errAssistantDenied  = errors.New("this person's role does not allow reading this")
 	errAssistantRead    = errors.New("this could not be read right now")
+	errAssistantAway    = errors.New("the host or the registry did not answer, so this could not be read right now")
 	errAssistantReports = errors.New("reports cannot be sent from here right now: tell the person to write to support@deploybot.dev")
 )
 
@@ -63,28 +66,78 @@ func (m *memoryResponse) Write(b []byte) (int, error) {
 	return m.body.Write(b)
 }
 
-type assistantHandler func(*Server, http.ResponseWriter, *http.Request)
+// answer is the API's envelope as an in-process call reads it.
+type answer struct {
+	Code    string          `json:"code"`
+	Msg     string          `json:"msg"`
+	Payload json.RawMessage `json:"payload"`
+}
 
-// read runs a GET handler as the turn's person: ctx carries who they are and
-// the permission checks, as on their own request. path holds the values of the
-// route's {names} and dst takes the payload. A refusal becomes one of the fixed
-// errors above: the handler's own words stay here.
-func (t *assistantTurn) read(ctx context.Context, h assistantHandler, path map[string]string, query url.Values, dst any) error {
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, "/?"+query.Encode(), nil)
-	if err != nil {
-		return errAssistantRead
+func (m *memoryResponse) envelope() (answer, bool) {
+	var a answer
+	return a, json.Unmarshal(m.body.Bytes(), &a) == nil
+}
+
+// asAssistant is ctx with the assistant acting for the turn's person: an
+// agent's session, with every audit row it causes marked. action is the id of
+// the change being prepared, or "".
+func (t *assistantTurn) asAssistant(ctx context.Context, action string) (context.Context, principal) {
+	p := principal{User: t.p.User, Session: store.Session{UserID: t.p.User.ID, Kind: store.KindAssistant}}
+	return audit.WithAssistant(withPrincipal(ctx, p), t.chat.String(), action), p
+}
+
+// dispatch runs one route of the API as the assistant acting for the turn's
+// person. It is the only way from a tool to a handler, and refuses what the
+// route's wrapper refuses to an AI app. ctx carries the permission checks, as on
+// the person's own request. pattern is the route as contractRoutes lists it, path
+// holds the values of its {names}, and body is nil for a GET.
+func (t *assistantTurn) dispatch(ctx context.Context, action, pattern string, path map[string]string, query url.Values, body any) (answer, int, error) {
+	routes := contractRoutes()
+	i := slices.IndexFunc(routes, func(rt route) bool { return rt.pattern == pattern })
+	if i < 0 || routes[i].public {
+		return answer{}, 0, errAssistantDenied
 	}
+	ctx, p := t.asAssistant(ctx, action)
+	method, _, _ := strings.Cut(pattern, " ")
+	if routes[i].refusesAgent(method) {
+		code := "forbidden"
+		t.s.auditOK(ctx, p, store.AuditRow{Action: audit.ActionDelegatedDenied, Decision: audit.DecisionDenied, ErrorCode: &code, Detail: map[string]any{"route": pattern}})
+		return answer{}, 0, errAssistantDenied
+	}
+	var sent bytes.Buffer
+	if body != nil && json.NewEncoder(&sent).Encode(body) != nil {
+		return answer{}, 0, errAssistantRead
+	}
+	r, err := http.NewRequestWithContext(ctx, method, "/?"+query.Encode(), &sent)
+	if err != nil {
+		return answer{}, 0, errAssistantRead
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Pattern = pattern
 	for name, value := range path {
 		r.SetPathValue(name, value)
 	}
 	w := &memoryResponse{header: http.Header{}}
-	h(t.s, w, r)
-	var env struct {
-		Code    string          `json:"code"`
-		Payload json.RawMessage `json:"payload"`
+	routes[i].fn(t.s, w, r)
+	env, ok := w.envelope()
+	if !ok {
+		return answer{}, 0, errAssistantRead
 	}
-	if json.Unmarshal(w.body.Bytes(), &env) != nil {
-		return errAssistantRead
+	return env, w.status, nil
+}
+
+// read is dispatch for a route that changes nothing: dst takes the payload. A
+// refusal becomes one of the fixed errors above: the handler's own words stay
+// here.
+func (t *assistantTurn) read(ctx context.Context, pattern string, path map[string]string, query url.Values, body, dst any) error {
+	// A route that decides for itself (delegatedHandler) answers an agent with a
+	// plan, which only prepare may ask for.
+	if !slices.ContainsFunc(contractRoutes(), func(rt route) bool { return rt.pattern == pattern && rt.delegated == delegatedAllow }) {
+		return errAssistantDenied
+	}
+	env, _, err := t.dispatch(ctx, "", pattern, path, query, body)
+	if err != nil {
+		return err
 	}
 	switch env.Code {
 	case "ok":
@@ -98,6 +151,8 @@ func (t *assistantTurn) read(ctx context.Context, h assistantHandler, path map[s
 		return errAssistantDenied
 	case "bad_request":
 		return errAssistantInput
+	case "unavailable", "timeout":
+		return errAssistantAway
 	}
 	return errAssistantRead
 }
@@ -107,10 +162,13 @@ type assistantInput struct {
 	ProjectID string `json:"project_id"`
 	OrgID     string `json:"org_id"`
 	HostID    string `json:"host_id"`
+	ServiceID string `json:"service_id"`
+	DeployID  string `json:"deploy_id"`
 	Entry     string `json:"entry"`
 	Query     string `json:"query"`
 	Page      string `json:"page"`
 	ID        string `json:"id"`
+	Version   string `json:"version"`
 }
 
 // uuidIn is the id as the model gave it, or false.
@@ -123,7 +181,9 @@ func (in assistantInput) matches(names ...string) bool {
 
 // foreignText is a text or a name that a program or another person wrote, as
 // D13 lets the agent have it.
-func foreignText(s string) string { return clipText(cleanText(s), assistantText) }
+func foreignText(s string) string {
+	return clipText(cleanText(logPreview.ReplaceAllString(s, "…")), assistantText)
+}
 
 // listed is rows cut to the most a tool returns.
 func listed[T any](t *assistantTurn, rows []T, more bool) assistantRead {
@@ -138,6 +198,8 @@ const (
 	propOrg     = `"org_id":{"type":"string","description":"An organization's id, from list_projects."}`
 	propHost    = `"host_id":{"type":"string","description":"A host's id, from list_hosts."}`
 	propEntry   = `"entry":{"type":"string","description":"The name of a catalog entry, from list_services."}`
+	propService = `"service_id":{"type":"string","description":"A service's id, from list_services."}`
+	propDeploy  = `"deploy_id":{"type":"string","description":"A deploy's id, from deploy_history."}`
 	propQuery   = `"query":{"type":"string","description":"Only the rows whose name holds this text."}`
 )
 
@@ -151,27 +213,44 @@ type assistantToolSpec struct {
 	run               func(*assistantTurn, context.Context, assistantInput) (any, error)
 }
 
-// assistantReads are the lookups, in the order the model sees them.
-var assistantReads = []assistantToolSpec{
-	{"list_projects", "The person's organizations and projects, with their ids and the person's role in each. Start here to find an id.",
-		objectSchema(""), (*assistantTurn).listProjects},
-	{"current_page", "The console page the person has open: what kind of page, and the project, host or organization it shows. Use it when they say \"this\" or \"here\".",
-		objectSchema(""), (*assistantTurn).currentPage},
-	{"list_hosts", "The hosts of a project, or of an organization the person owns or administers: online or not, last seen, agent version and system. Give one of the two ids.",
-		objectSchema("", propProject, propOrg, propQuery), (*assistantTurn).listHosts},
-	{"list_services", "A project's catalog entries (what it may deploy) with their image and last deploy, and the services seen on its hosts with their state and health.",
-		objectSchema(`"project_id"`, propProject, propQuery), (*assistantTurn).listServices},
-	{"deploy_history", "The newest deploys of one catalog entry on one host: when, how it ended and why it failed.",
-		objectSchema(`"project_id","entry","host_id"`, propProject, propEntry, propHost), (*assistantTurn).deployHistory},
-	{"list_problems", "The open problems of a project, or of an organization the person owns or administers. Give one of the two ids.",
-		objectSchema("", propProject, propOrg), (*assistantTurn).listProblems},
-	{"check_readiness", "Whether a catalog entry can be deployed, check by check: ok, or missing. Give the host when it is about one host.",
-		objectSchema(`"project_id","entry"`, propProject, propEntry, propHost), (*assistantTurn).checkReadiness},
+// assistantReads are the lookups, in the order the model sees them. A function,
+// since a tool finds its route in contractRoutes, which leads back here.
+func assistantReads() []assistantToolSpec {
+	return []assistantToolSpec{
+		{"list_projects", "The person's organizations and projects, with their ids and the person's role in each. Start here to find an id.",
+			objectSchema(""), (*assistantTurn).listProjects},
+		{"current_page", "The console page the person has open: what kind of page, and the project, host or organization it shows. Use it when they say \"this\" or \"here\".",
+			objectSchema(""), (*assistantTurn).currentPage},
+		{"list_hosts", "The hosts of a project, or of an organization the person owns or administers: online or not, last seen, agent version and system. Give one of the two ids.",
+			objectSchema("", propProject, propOrg, propQuery), (*assistantTurn).listHosts},
+		{"list_services", "A project's catalog entries (what it may deploy) with their image and last deploy, and the services seen on its hosts with their state and health.",
+			objectSchema(`"project_id"`, propProject, propQuery), (*assistantTurn).listServices},
+		{"deploy_history", "The newest deploys of one catalog entry on one host: when, how it ended, which version it was and why it failed.",
+			objectSchema(`"project_id","entry","host_id"`, propProject, propEntry, propHost), (*assistantTurn).deployHistory},
+		{"list_problems", "The open problems of a project, or of an organization the person owns or administers. Give one of the two ids.",
+			objectSchema("", propProject, propOrg), (*assistantTurn).listProblems},
+		{"check_readiness", "Whether a catalog entry can be deployed, check by check: ok, or missing. Give the host when it is about one host.",
+			objectSchema(`"project_id","entry"`, propProject, propEntry, propHost), (*assistantTurn).checkReadiness},
+		{"get_entry", "The settings of one catalog entry: its image and version, ports, the names of its env sets, whether it has a health check, and the hosts it was seen on.",
+			objectSchema(`"project_id","entry"`, propProject, propEntry), (*assistantTurn).getEntry},
+		{"entry_status", "How one catalog entry runs on one host now: its state, running since when, how often it restarted, the image version, and how its last deploy ended. Asks the host.",
+			objectSchema(`"project_id","entry","host_id"`, propProject, propEntry, propHost), (*assistantTurn).entryStatus},
+		{toolEntryLogs, "The newest log lines of one catalog entry on one host. Asks the host. Use it only when status, deploys and health do not answer the question. Together with deploy_detail at most twice in one answer.",
+			objectSchema(`"project_id","entry","host_id"`, propProject, propEntry, propHost), (*assistantTurn).entryLogs},
+		{toolDeployDetail, "One deploy: how it ended, why, and the last log lines kept with it. Use it to say why a deploy failed. Together with entry_logs at most twice in one answer.",
+			objectSchema(`"project_id","entry","host_id","deploy_id"`, propProject, propEntry, propHost, propDeploy), (*assistantTurn).deployDetail},
+		{"health_history", "The health checks of one service in the last 24 hours, newest first. Checks in a row with the same result are one row, with how many they were.",
+			objectSchema(`"service_id"`, propService), (*assistantTurn).healthHistory},
+		{"list_image_versions", "The newest versions (tags) of a catalog entry's image in its registry.",
+			objectSchema(`"project_id","entry"`, propProject, propEntry), (*assistantTurn).listImageVersions},
+		{"list_routes", "The web addresses of a project, and the entry and port each leads to.",
+			objectSchema(`"project_id"`, propProject), (*assistantTurn).listRoutes},
+	}
 }
 
 func assistantToolNames() []string {
 	var names []string
-	for _, spec := range assistantReads {
+	for _, spec := range slices.Concat(assistantReads(), assistantPrepares()) {
 		names = append(names, spec.name)
 	}
 	return append(names, toolLinkPage, feedback.ToolPropose)
@@ -192,13 +271,20 @@ func (t *assistantTurn) tools() []agent.Tool {
 				}
 				return spec.run(t, ctx, in)
 			},
+			ModelOutput: assistantModelText,
 		})
 	}
-	for _, spec := range assistantReads {
+	for _, spec := range assistantReads() {
 		add(spec, nil)
 	}
 	// A card ends the answer only below a text: a card alone says nothing.
 	answered := func() bool { return t.out != nil && t.out.Text() != "" }
+	if t.mayPrepare {
+		for _, spec := range assistantPrepares() {
+			add(spec, func(any) bool { return answered() })
+			out[len(out)-1].ModelOutput = func(agent.Call, any) string { return cardOnScreen }
+		}
+	}
 	add(assistantToolSpec{toolLinkPage, "Shows a button that opens one console page. Write your answer first and call this last.",
 		objectSchema(`"page"`, `"page":{"type":"string","enum":["`+strings.Join(assistantPageNames(), `","`)+`"]}`,
 			`"id":{"type":"string","description":"The id of the project, host or organization, for a page whose name starts with project, host or organization."}`),
@@ -221,7 +307,7 @@ func (t *assistantTurn) tools() []agent.Tool {
 		}
 		v, err := propose(ctx, raw)
 		if p, ok := v.(feedback.Proposal); ok && p.Report != nil {
-			p.Report.Title, p.Report.Details = cleanText(p.Report.Title), cleanText(p.Report.Details)
+			p.Report.Title, p.Report.Details = t.clean(p.Report.Title), t.clean(p.Report.Details)
 		}
 		return v, err
 	}
@@ -230,6 +316,28 @@ func (t *assistantTurn) tools() []agent.Tool {
 		return p.Report != nil && answered()
 	}
 	return append(out, report)
+}
+
+// assistantModelText is a result as the model gets it. The kit has one limit for
+// every tool, the one for log lines; any other result keeps its own.
+func assistantModelText(_ agent.Call, output any) string {
+	if log, ok := output.(assistantLog); ok {
+		return log.text()
+	}
+	raw, err := jsonPlain(output)
+	if err != nil {
+		return "The result could not be read."
+	}
+	return clipText(raw, assistantToolChars)
+}
+
+// jsonPlain is v as JSON with <, > and & as they are.
+func jsonPlain(v any) (string, error) {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(v)
+	return strings.TrimSpace(b.String()), err
 }
 
 func schemaMap(raw json.RawMessage) map[string]any {
@@ -279,20 +387,20 @@ type assistantHost struct {
 	Arch         string     `json:"arch"`
 }
 
-// scope is the handler and path of a list that takes a project or an
+// scope is the route and path of a list that takes a project or an
 // organization.
-func (in assistantInput) scope(project, org assistantHandler) (assistantHandler, map[string]string, error) {
+func (in assistantInput) scope(project, org string) (pattern string, path map[string]string, err error) {
 	switch {
 	case uuidIn(in.ProjectID) && in.OrgID == "":
 		return project, map[string]string{"id": in.ProjectID}, nil
 	case uuidIn(in.OrgID) && in.ProjectID == "":
 		return org, map[string]string{"id": in.OrgID}, nil
 	}
-	return nil, nil, errAssistantInput
+	return "", nil, errAssistantInput
 }
 
 func (t *assistantTurn) listHosts(ctx context.Context, in assistantInput) (any, error) {
-	h, path, err := in.scope((*Server).handleHostList, (*Server).handleOrgHosts)
+	pattern, path, err := in.scope("GET /v1/projects/{id}/hosts", "GET /v1/orgs/{id}/hosts")
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +408,7 @@ func (t *assistantTurn) listHosts(ctx context.Context, in assistantInput) (any, 
 		Items []assistantHost `json:"items"`
 		Next  *string         `json:"next_cursor"`
 	}
-	if err := t.read(ctx, h, path, url.Values{"limit": {"200"}}, &got); err != nil {
+	if err := t.read(ctx, pattern, path, url.Values{"limit": {"200"}}, nil, &got); err != nil {
 		return nil, err
 	}
 	rows := slices.DeleteFunc(got.Items, func(h assistantHost) bool { return !in.matches(h.Name) })
@@ -319,9 +427,11 @@ type assistantEntry struct {
 }
 
 type assistantService struct {
+	ID            string     `json:"id"`
 	Name          string     `json:"name"`
 	Kind          string     `json:"kind"`
 	Entry         *string    `json:"entry,omitempty"`
+	HostID        string     `json:"host_id"`
 	Host          string     `json:"host"`
 	HostStatus    string     `json:"host_status"`
 	Health        string     `json:"health"`
@@ -342,7 +452,7 @@ func (t *assistantTurn) listServices(ctx context.Context, in assistantInput) (an
 			} `json:"spec"`
 		} `json:"items"`
 	}
-	if err := t.read(ctx, (*Server).handleCatalogList, path, nil, &catalog); err != nil {
+	if err := t.read(ctx, "GET /v1/projects/{id}/catalog", path, nil, nil, &catalog); err != nil {
 		return nil, err
 	}
 	var entries []assistantEntry
@@ -352,12 +462,27 @@ func (t *assistantTurn) listServices(ctx context.Context, in assistantInput) (an
 			entries = append(entries, e.assistantEntry)
 		}
 	}
+	services, more, err := t.services(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		Entries  assistantRead `json:"catalog_entries"`
+		Services assistantRead `json:"services"`
+	}{listed(t, entries, false), listed(t, services, more)}, nil
+}
+
+// services are the services seen on the hosts of the project that match the
+// query, and whether there are more than one page holds.
+func (t *assistantTurn) services(ctx context.Context, in assistantInput) ([]assistantService, bool, error) {
 	var seen struct {
 		Items []struct {
+			ID          string  `json:"id"`
 			Name        string  `json:"name"`
 			DisplayName *string `json:"display_name"`
 			Kind        string  `json:"kind"`
 			Entry       *string `json:"catalog_entry"`
+			HostID      string  `json:"host_id"`
 			HostName    string  `json:"host_name"`
 			HostStatus  string  `json:"host_status"`
 			Health      struct {
@@ -368,49 +493,65 @@ func (t *assistantTurn) listServices(ctx context.Context, in assistantInput) (an
 		} `json:"items"`
 		Next *string `json:"next_cursor"`
 	}
-	if err := t.read(ctx, (*Server).handleProjectServices, path, url.Values{"limit": {"100"}}, &seen); err != nil {
-		return nil, err
+	if err := t.read(ctx, "GET /v1/projects/{id}/services", map[string]string{"id": in.ProjectID}, url.Values{"limit": {"100"}}, nil, &seen); err != nil {
+		return nil, false, err
 	}
 	var services []assistantService
 	for _, v := range seen.Items {
 		if v.DisplayName != nil && *v.DisplayName != "" {
 			v.Name = *v.DisplayName
 		}
-		if in.matches(v.Name, v.HostName) {
+		if in.matches(v.Name, v.HostName) && (in.Entry == "" || v.Entry != nil && *v.Entry == in.Entry) {
 			if v.Entry != nil {
 				*v.Entry = foreignText(*v.Entry)
 			}
-			services = append(services, assistantService{Name: foreignText(v.Name), Kind: foreignText(v.Kind), Entry: v.Entry, Host: foreignText(v.HostName), HostStatus: v.HostStatus,
+			services = append(services, assistantService{ID: v.ID, Name: foreignText(v.Name), Kind: foreignText(v.Kind), Entry: v.Entry,
+				HostID: v.HostID, Host: foreignText(v.HostName), HostStatus: v.HostStatus,
 				Health: v.Health.Status, LastCheckedAt: v.Health.LastCheckedAt, GoneAt: v.GoneAt})
 		}
 	}
-	return struct {
-		Entries  assistantRead `json:"catalog_entries"`
-		Services assistantRead `json:"services"`
-	}{listed(t, entries, false), listed(t, services, seen.Next != nil)}, nil
+	return services, seen.Next != nil, nil
 }
 
 type assistantDeploy struct {
+	ID         string     `json:"id"`
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 	Outcome    string     `json:"outcome"`
-	Reason     string     `json:"reason,omitempty"`
+	// Version is the image's digest.
+	Version string `json:"version,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
-func (t *assistantTurn) deployHistory(ctx context.Context, in assistantInput) (any, error) {
+// routeEntry is a catalog entry's route.
+const routeEntry = "GET /v1/projects/{id}/catalog/{name}"
+
+// entryOnHost is the path of a tool about one entry on one host.
+func (in assistantInput) entryOnHost() (map[string]string, error) {
 	if !uuidIn(in.ProjectID) || !uuidIn(in.HostID) || in.Entry == "" {
 		return nil, errAssistantInput
 	}
-	var got struct {
-		Items []assistantDeploy `json:"items"`
-	}
-	path := map[string]string{"id": in.ProjectID, "name": in.Entry}
-	if err := t.read(ctx, (*Server).handleCatalogDeploys, path, url.Values{"host_id": {in.HostID}}, &got); err != nil {
+	return map[string]string{"id": in.ProjectID, "name": in.Entry}, nil
+}
+
+func (t *assistantTurn) deployHistory(ctx context.Context, in assistantInput) (any, error) {
+	path, err := in.entryOnHost()
+	if err != nil {
 		return nil, err
 	}
-	rows := got.Items[:min(len(got.Items), 10)]
-	for i := range rows {
-		rows[i].Reason = foreignText(rows[i].Reason)
+	var got struct {
+		Items []struct {
+			assistantDeploy
+			Digest string `json:"digest"`
+		} `json:"items"`
+	}
+	if err := t.read(ctx, routeEntry+"/deploys", path, url.Values{"host_id": {in.HostID}}, nil, &got); err != nil {
+		return nil, err
+	}
+	rows := []assistantDeploy{}
+	for _, d := range got.Items[:min(len(got.Items), 10)] {
+		d.Reason, d.Version = foreignText(d.Reason), foreignText(d.Digest)
+		rows = append(rows, d.assistantDeploy)
 	}
 	return listed(t, rows, len(got.Items) > len(rows)), nil
 }
@@ -426,14 +567,14 @@ type assistantProblem struct {
 }
 
 func (t *assistantTurn) listProblems(ctx context.Context, in assistantInput) (any, error) {
-	h, path, err := in.scope((*Server).handleProjectProblems, (*Server).handleOrgProblems)
+	pattern, path, err := in.scope("GET /v1/projects/{id}/problems", "GET /v1/orgs/{id}/problems")
 	if err != nil {
 		return nil, err
 	}
 	var got struct {
 		Items []assistantProblem `json:"items"`
 	}
-	if err := t.read(ctx, h, path, nil, &got); err != nil {
+	if err := t.read(ctx, pattern, path, nil, nil, &got); err != nil {
 		return nil, err
 	}
 	for i, p := range got.Items {
@@ -465,7 +606,7 @@ func (t *assistantTurn) checkReadiness(ctx context.Context, in assistantInput) (
 		Checks []assistantCheck `json:"checks"`
 	}
 	// The checks' messages name env sets, keys and files, so they stay here.
-	if err := t.read(ctx, (*Server).handleReadiness, map[string]string{"id": in.ProjectID, "name": in.Entry}, query, &got); err != nil {
+	if err := t.read(ctx, routeEntry+"/readiness", map[string]string{"id": in.ProjectID, "name": in.Entry}, query, nil, &got); err != nil {
 		return nil, err
 	}
 	return got, nil
@@ -475,11 +616,212 @@ func (t *assistantTurn) checkReadiness(ctx context.Context, in assistantInput) (
 // the read that proves the person may see it.
 var assistantThing = map[string]struct {
 	kind string
-	get  assistantHandler
+	get  string
 }{
-	"/projects/{id}": {"project", (*Server).handleProjectGet},
-	"/hosts/{id}":    {"host", (*Server).handleHostGet},
-	"/orgs/{id}":     {"organization", (*Server).handleOrgGet},
+	"/projects/{id}": {"project", "GET /v1/projects/{id}"},
+	"/hosts/{id}":    {"host", "GET /v1/hosts/{id}"},
+	"/orgs/{id}":     {"organization", "GET /v1/orgs/{id}"},
+}
+
+type assistantEntryDetail struct {
+	Name           string              `json:"name"`
+	Kind           string              `json:"kind"`
+	Image          string              `json:"image,omitempty"`
+	Ports          []assistantPort     `json:"ports,omitempty"`
+	EnvSets        []string            `json:"env_sets,omitempty"`
+	HasHealthCheck bool                `json:"has_health_check"`
+	LastDeployedAt *time.Time          `json:"last_deployed_at"`
+	Hosts          []assistantSeenHost `json:"seen_on_hosts"`
+}
+
+type assistantPort struct {
+	Host      int `json:"host"`
+	Container int `json:"container"`
+}
+
+type assistantSeenHost struct {
+	HostID    string `json:"host_id"`
+	Host      string `json:"host"`
+	ServiceID string `json:"service_id"`
+}
+
+// getEntry names an entry's env sets and says that it has a health check. Its
+// command, files, volumes and env keys stay here.
+func (t *assistantTurn) getEntry(ctx context.Context, in assistantInput) (any, error) {
+	if !uuidIn(in.ProjectID) || in.Entry == "" {
+		return nil, errAssistantInput
+	}
+	var got struct {
+		Name           string     `json:"name"`
+		Kind           string     `json:"kind"`
+		LastDeployedAt *time.Time `json:"last_deployed_at"`
+		Spec           struct {
+			Image       string          `json:"image"`
+			Ports       []assistantPort `json:"ports"`
+			EnvSets     []string        `json:"env_sets"`
+			Healthcheck json.RawMessage `json:"healthcheck"`
+		} `json:"spec"`
+	}
+	if err := t.read(ctx, routeEntry, map[string]string{"id": in.ProjectID, "name": in.Entry}, nil, nil, &got); err != nil {
+		return nil, err
+	}
+	services, _, err := t.services(ctx, assistantInput{ProjectID: in.ProjectID, Entry: got.Name})
+	if err != nil {
+		return nil, err
+	}
+	out := assistantEntryDetail{Name: foreignText(got.Name), Kind: got.Kind, Image: foreignText(got.Spec.Image), Ports: got.Spec.Ports,
+		HasHealthCheck: len(got.Spec.Healthcheck) > 0 && string(got.Spec.Healthcheck) != "null", LastDeployedAt: got.LastDeployedAt, Hosts: []assistantSeenHost{}}
+	for _, set := range got.Spec.EnvSets {
+		out.EnvSets = append(out.EnvSets, foreignText(set))
+	}
+	for _, v := range services {
+		if v.GoneAt == nil {
+			out.Hosts = append(out.Hosts, assistantSeenHost{HostID: v.HostID, Host: v.Host, ServiceID: v.ID})
+		}
+	}
+	return out, nil
+}
+
+type assistantStatus struct {
+	Now          time.Time        `json:"now"`
+	State        string           `json:"state"`
+	RunningSince string           `json:"running_since,omitempty"`
+	Restarts     int              `json:"restarts"`
+	ExitCode     *int             `json:"exit_code,omitempty"`
+	ImageDigest  string           `json:"image_digest,omitempty"`
+	LastDeploy   *assistantDeploy `json:"last_deploy,omitempty"`
+}
+
+func (t *assistantTurn) entryStatus(ctx context.Context, in assistantInput) (any, error) {
+	path, err := in.entryOnHost()
+	if err != nil {
+		return nil, err
+	}
+	var got struct {
+		State     string  `json:"state"`
+		Unit      string  `json:"active_state"` // a program's
+		StartedAt *string `json:"started_at"`
+		Restarts  int     `json:"restart_count"`
+		ExitCode  *int    `json:"exit_code"`
+		Digest    *string `json:"digest"`
+	}
+	if err := t.read(ctx, routeEntryStatus, path, nil, map[string]string{"host_id": in.HostID}, &got); err != nil {
+		return nil, err
+	}
+	if got.State == "" {
+		got.State = got.Unit
+	}
+	out := assistantStatus{Now: t.s.now().UTC().Truncate(time.Second), State: foreignText(got.State), Restarts: got.Restarts, ExitCode: got.ExitCode}
+	if got.StartedAt != nil && (got.State == "running" || got.State == "active") {
+		out.RunningSince = foreignText(*got.StartedAt)
+	}
+	if got.Digest != nil {
+		out.ImageDigest = foreignText(*got.Digest)
+	}
+	// Only an image entry has deploys; without them the state is the answer.
+	if deploys, err := t.deployHistory(ctx, in); err == nil {
+		if rows := deploys.(assistantRead).Items.([]assistantDeploy); len(rows) > 0 {
+			out.LastDeploy = &rows[0]
+		}
+	}
+	return out, nil
+}
+
+// assistantHealth is one or more checks in a row with one result.
+type assistantHealth struct {
+	From       time.Time `json:"from"`
+	To         time.Time `json:"to"`
+	Checks     int       `json:"checks"`
+	Protocol   string    `json:"protocol"`
+	Port       *int      `json:"port,omitempty"`
+	Result     string    `json:"result"`
+	HTTPStatus *int      `json:"http_status,omitempty"`
+}
+
+func (t *assistantTurn) healthHistory(ctx context.Context, in assistantInput) (any, error) {
+	if !uuidIn(in.ServiceID) {
+		return nil, errAssistantInput
+	}
+	var got struct {
+		Items []store.HealthPoint `json:"items"`
+	}
+	if err := t.read(ctx, "GET /v1/services/{id}/health", map[string]string{"id": in.ServiceID}, nil, nil, &got); err != nil {
+		return nil, err
+	}
+	// Newest first, as the route answers. A service can have several checks,
+	// whose results come mixed.
+	var rows []*assistantHealth
+	last := map[uuid.UUID]*assistantHealth{}
+	same := func(a, b *int) bool { return a == b || a != nil && b != nil && *a == *b }
+	for _, p := range got.Items {
+		var check uuid.UUID
+		if p.CheckID != nil {
+			check = *p.CheckID
+		}
+		if row := last[check]; row != nil && row.Result == p.Result && same(row.HTTPStatus, p.HTTPStatus) {
+			row.From, row.Checks = p.T, row.Checks+1
+			continue
+		}
+		last[check] = &assistantHealth{From: p.T, To: p.T, Checks: 1, Protocol: foreignText(p.Protocol), Port: p.Port, Result: foreignText(p.Result), HTTPStatus: p.HTTPStatus}
+		rows = append(rows, last[check])
+	}
+	return listed(t, rows, false), nil
+}
+
+// assistantTags is how many versions of an image the agent gets.
+const assistantTags = 20
+
+func (t *assistantTurn) listImageVersions(ctx context.Context, in assistantInput) (any, error) {
+	if !uuidIn(in.ProjectID) || in.Entry == "" {
+		return nil, errAssistantInput
+	}
+	var entry struct {
+		Spec struct {
+			Image string `json:"image"`
+		} `json:"spec"`
+	}
+	if err := t.read(ctx, routeEntry, map[string]string{"id": in.ProjectID, "name": in.Entry}, nil, nil, &entry); err != nil {
+		return nil, err
+	}
+	if entry.Spec.Image == "" {
+		return nil, errAssistantInput // a program has no image
+	}
+	var got tagsPayload
+	if err := t.read(ctx, "GET /v1/projects/{id}/image-tags", map[string]string{"id": in.ProjectID}, url.Values{"image": {entry.Spec.Image}}, nil, &got); err != nil {
+		return nil, err
+	}
+	rows := got.Items[:min(len(got.Items), assistantTags)]
+	for i := range rows {
+		rows[i].Tag = foreignText(rows[i].Tag)
+	}
+	return struct {
+		assistantRead
+		// Order is "time" when the newest is first. Some registries do not say
+		// when a version was made; then it is "name".
+		Order string `json:"order"`
+	}{listed(t, rows, got.Truncated || len(got.Items) > len(rows)), got.Order}, nil
+}
+
+type assistantRoute struct {
+	Hostname string `json:"hostname"`
+	Entry    string `json:"entry"`
+	Port     int    `json:"port"`
+}
+
+func (t *assistantTurn) listRoutes(ctx context.Context, in assistantInput) (any, error) {
+	if !uuidIn(in.ProjectID) {
+		return nil, errAssistantInput
+	}
+	var got struct {
+		Items []assistantRoute `json:"items"`
+	}
+	if err := t.read(ctx, "GET /v1/projects/{id}/routes", map[string]string{"id": in.ProjectID}, nil, nil, &got); err != nil {
+		return nil, err
+	}
+	for i, v := range got.Items {
+		got.Items[i].Hostname, got.Items[i].Entry = foreignText(v.Hostname), foreignText(v.Entry)
+	}
+	return listed(t, got.Items, false), nil
 }
 
 var assistantTab = regexp.MustCompile(`^[a-z_-]{1,20}$`)
@@ -491,7 +833,7 @@ func (t *assistantTurn) thing(ctx context.Context, route, id string) (assistantN
 	if !uuidIn(id) {
 		return got, errAssistantInput
 	}
-	err := t.read(ctx, assistantThing[route].get, map[string]string{"id": id}, nil, &got)
+	err := t.read(ctx, assistantThing[route].get, map[string]string{"id": id}, nil, nil, &got)
 	return assistantNamed{ID: got.ID, Name: foreignText(got.Name)}, err
 }
 

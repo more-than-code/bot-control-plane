@@ -23,7 +23,8 @@ test('app.html links the brand icons and manifest, and each file ships in static
 
 test('the header shows the lockup for each theme and names the link Deploybot', () => {
 	const layout = read('src/routes/+layout.svelte');
-	assert.match(layout, /<a class=\{cn\('shrink-0 [^']*', [^}]*\)\} href="\/projects" aria-label="Deploybot">/);
+	// A link to the projects, except for the public demo's visitor, who has only one (tests/demo.test.ts renders both).
+	assert.match(layout, /<svelte:element this=\{data\.demo \? 'span' : 'a'\} class=\{cn\('shrink-0 [^']*', [^}]*\)\} href=\{data\.demo \? undefined : '\/projects'\} role=\{[^}]*\} aria-label="Deploybot">/);
 	assert.match(layout, /src="\/brand\/lockup-light\.svg" alt="" class=\{cn\('h-7 w-auto dark:hidden', menus && 'max-md:hidden'\)\}/);
 	assert.match(layout, /src="\/brand\/lockup-dark\.svg" alt="" class=\{cn\('hidden h-7 w-auto dark:block', menus && 'max-md:dark:hidden'\)\}/);
 	// With the menus, below md the mark stands for the lockup (spec-console-phone §3.2); signed out and on an approve page it stays.

@@ -14,9 +14,11 @@ import (
 // Why the support agent has no tool for something MCP can do (D13 and D14 of
 // docs/spec-support-agent.md).
 const (
-	gapChange  = "the support agent changes nothing: it shows a button to the console page"
+	gapChange  = "not prepared as a card so far: the assistant shows a button to the console page (docs/spec-deploy-agent.md, D5 and D6)"
+	gapConfirm = "only the person confirms: no tool of the assistant carries out a change"
+	gapSetup   = "setting up something new or a host's agent, which the assistant leaves to the console (D6)"
 	gapRequest = "a request to approve something is made and read by the person's own AI agent"
-	gapSecret  = "it names files, env sets, logins or logs, which the support agent never reads"
+	gapSecret  = "it names files, env sets' keys or logins, which the support agent never reads"
 	gapDeep    = "more detail than troubleshooting has needed so far"
 	gapStorage = "databases are not in the support agent's first version"
 )
@@ -26,23 +28,37 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "see the organizations and projects", Agent: []string{"list_projects"}, MCP: []string{"list_projects", "list_orgs"}, Note: "one call for both"},
 		{Action: "see the hosts", Agent: []string{"list_hosts"}, MCP: []string{"list_hosts"}},
 		{Action: "see the services and catalog entries", Agent: []string{"list_services"}, MCP: []string{"list_services", "list_catalog"}, Note: "one call for both, without the rest of an entry's spec"},
-		{Action: "see the deploys", Agent: []string{"deploy_history"}, MCP: []string{"deploy_history"}, Note: "without the end of the log"},
+		{Action: "see the deploys", Agent: []string{"deploy_history"}, MCP: []string{"deploy_history"}, Note: "deploy_detail has the end of the log"},
+		{Action: "see one deploy with its log", Agent: []string{toolDeployDetail}, MCP: []string{"deploy_history"}},
+		{Action: "read a catalog entry", Agent: []string{"get_entry"}, MCP: []string{"get_catalog_entry"}, Note: "without its command, files, volumes and env keys"},
+		{Action: "see how an entry runs", Agent: []string{"entry_status"}, MCP: []string{"entry_status"}},
+		{Action: "read an entry's log", Agent: []string{toolEntryLogs}, MCP: []string{"entry_logs"}, Note: "60 lines, twice in an answer at most"},
+		{Action: "see the health checks' results", Agent: []string{"health_history"}, MCP: []string{"service_health_history"}},
+		{Action: "see an image's versions", Agent: []string{"list_image_versions"}, MCP: []string{"list_image_tags"}},
+		{Action: "see the web addresses", Agent: []string{"list_routes"}, MCP: []string{"list_routes"}, Note: "hostname, entry and port"},
 		{Action: "see the problems", Agent: []string{"list_problems"}, MCP: []string{"list_problems"}},
 		{Action: "check readiness", Agent: []string{"check_readiness"}, MCP: []string{"check_readiness"}, Note: "each check's name and result, not its message, which names env keys and files"},
 		{Action: "report a problem", Agent: []string{feedback.ToolPropose}, MCP: []string{feedback.ToolSend}, Note: "the person sends the card"},
+		{Action: "deploy", Agent: []string{"prepare_deploy"}, MCP: []string{"deploy_entry"}, Note: "a card the person confirms, as the next five; without force"},
+		{Action: "roll back", Agent: []string{"prepare_rollback"}, MCP: []string{"rollback_entry"}, Note: "by the id of a deploy, not a digest"},
+		{Action: "restart", Agent: []string{"prepare_restart"}, MCP: []string{"restart_entry"}},
+		{Action: "stop", Agent: []string{"prepare_stop"}, MCP: []string{"stop_entry"}},
+		{Action: "run", Agent: []string{"prepare_run"}, MCP: []string{"run_entry"}},
+		{Action: "change an entry's version", Agent: []string{"prepare_image_version"}, MCP: []string{"set_entry_image"}, Note: "the tag or digest, never the repository"},
 		{Action: "see the open page", Agent: []string{"current_page"}, Gap: "only the console has a page open"},
 		{Action: "open a page", Agent: []string{toolLinkPage}, Gap: "MCP results carry console_url"},
 		{Action: "see what is new", MCP: []string{"whats_new"}, Gap: "the newest releases are in the support agent's prompt"},
 	}
 	for gap, tools := range map[string]string{
-		gapChange: `add_domain verify_domain set_alert_settings confirm create_org create_project deploy_entry rollback_entry run_entry stop_entry restart_entry remove_entry
-			create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry set_entry_image create_env_set update_env_set delete_env_set
-			set_routes set_health_checks upgrade_agent`,
+		gapConfirm: `confirm`,
+		gapSetup:   `add_domain verify_domain set_alert_settings create_org create_project upgrade_agent`,
+		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
+			set_routes set_health_checks`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
 			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request`,
-		gapSecret: `get_catalog_entry entry_logs list_env_sets check_host image_access`,
-		gapDeep: `get_alert_settings entry_status get_health_checks service_health_history host_disk_usage host_snapshot list_domains list_image_tags list_processes
-			probe_service query_metrics host_policy_snippet shared_network_snippet list_routes`,
+		gapSecret: `list_env_sets check_host image_access`,
+		gapDeep: `get_alert_settings get_health_checks host_disk_usage host_snapshot list_domains list_processes
+			probe_service query_metrics host_policy_snippet shared_network_snippet`,
 		gapStorage: `list_databases list_database_backups run_database_backup run_restore_test request_database_setup request_restore request_database_move get_database_request`,
 	} {
 		for _, name := range strings.Fields(tools) {
@@ -77,7 +93,7 @@ func TestAssistantToolParity(t *testing.T) {
 	for _, p := range toolparity.Check(assistantParity, assistantToolNames(), mcp) {
 		t.Error(p)
 	}
-	if s := assistantToolNames(); len(s) != len((&assistantTurn{}).tools()) {
+	if s := assistantToolNames(); len(s) != len((&assistantTurn{mayPrepare: true}).tools()) {
 		t.Error("the rules and the turn do not list the same tools")
 	}
 }

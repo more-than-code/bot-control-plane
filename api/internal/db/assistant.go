@@ -71,7 +71,7 @@ SELECT `+assistantChatCols+` FROM app.assistant_chats c WHERE c.user_id = $1::uu
 		return store.AssistantChat{}, nil, err
 	}
 	rows, err := d.pool.Query(ctx, `
-SELECT turn_id::text, role, body, parts::text, ended, created_at FROM app.assistant_messages
+SELECT turn_id::text, role, body, parts::text, ended, follow_up::text, created_at FROM app.assistant_messages
 WHERE user_id = $1::uuid AND chat_id = $2::uuid ORDER BY seq DESC LIMIT $3`, userID.String(), chatID.String(), limit)
 	if err != nil {
 		return store.AssistantChat{}, nil, mapErr(err)
@@ -81,10 +81,14 @@ WHERE user_id = $1::uuid AND chat_id = $2::uuid ORDER BY seq DESC LIMIT $3`, use
 	for rows.Next() {
 		var m store.AssistantMessage
 		var turn, parts string
-		if err := rows.Scan(&turn, &m.Role, &m.Text, &parts, &m.Ended, &m.CreatedAt); err != nil {
+		var followUp *string
+		if err := rows.Scan(&turn, &m.Role, &m.Text, &parts, &m.Ended, &followUp, &m.CreatedAt); err != nil {
 			return store.AssistantChat{}, nil, mapErr(err)
 		}
 		if m.TurnID, err = uuid.Parse(turn); err != nil {
+			return store.AssistantChat{}, nil, err
+		}
+		if m.FollowUp, err = parseOptID(followUp); err != nil {
 			return store.AssistantChat{}, nil, err
 		}
 		m.Parts = json.RawMessage(parts)
@@ -121,10 +125,10 @@ func (d *DB) SaveAssistantTurn(ctx context.Context, userID, chatID, replaces uui
 	}
 	for _, m := range messages {
 		if err := exec(ctx, tx, `
-INSERT INTO app.assistant_messages (user_id, chat_id, seq, turn_id, role, body, parts, ended, created_at)
-SELECT $1::uuid, $2::uuid, COALESCE(max(seq), 0) + 1, $3::uuid, $4, $5, $6::text::jsonb, $7, $8
+INSERT INTO app.assistant_messages (user_id, chat_id, seq, turn_id, role, body, parts, ended, follow_up, created_at)
+SELECT $1::uuid, $2::uuid, COALESCE(max(seq), 0) + 1, $3::uuid, $4, $5, $6::text::jsonb, $7, $8::uuid, $9
 FROM app.assistant_messages WHERE user_id = $1::uuid AND chat_id = $2::uuid`,
-			user, chat, m.TurnID.String(), m.Role, m.Text, string(m.Parts), m.Ended, m.CreatedAt); err != nil {
+			user, chat, m.TurnID.String(), m.Role, m.Text, string(m.Parts), m.Ended, optUUID(m.FollowUp), m.CreatedAt); err != nil {
 			return mapErr(err)
 		}
 	}
@@ -148,6 +152,7 @@ func (d *DB) PruneAssistant(ctx context.Context, messages, stops, usage time.Tim
 		before time.Time
 	}{
 		{`DELETE FROM app.assistant_messages WHERE created_at < $1`, messages},
+		{`DELETE FROM app.assistant_actions WHERE created_at < $1`, messages},
 		{`DELETE FROM app.assistant_chats c WHERE c.updated_at < $1
   AND NOT EXISTS (SELECT 1 FROM app.assistant_messages m WHERE m.user_id = c.user_id AND m.chat_id = c.id)`, messages},
 		{`DELETE FROM app.assistant_turn_stops WHERE stopped_at < $1`, stops},

@@ -7,7 +7,6 @@
 	import { t, textParts } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { toastRoutesSaved } from '$lib/success-toast';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { Textarea } from '@more-than-code/product-kit-web/textarea';
@@ -19,8 +18,6 @@
 		routeDraftOf,
 		routePorts,
 		routesFromDrafts,
-		routeStateBadge,
-		routeUrl,
 		ROUTES_MAX,
 		type EdgePlan,
 		type RouteDraft
@@ -33,6 +30,7 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import FieldsPost from './FieldsPost.svelte';
+	import RouteList from './RouteList.svelte';
 
 	/**
 	 * Public addresses of one entry (api-v1 v1.35 item 3): its routes `hostname[/path] → port`, with their state. Edit
@@ -317,18 +315,7 @@
 		{:else if routes.length === 0}
 			<p class="text-muted-foreground text-sm">{t('route_none')}</p>
 		{:else if !collapsed}
-			<ul class="grid min-w-0 gap-0.5 text-sm">
-				{#each routes as route (routeUrl(route))}
-					{@const badge = routeStateBadge(route.state)}
-					<li class="flex min-w-0 flex-wrap items-center gap-x-2 break-words" data-route={routeUrl(route)}>
-						<span class="font-mono break-all">{routeUrl(route)}</span>
-						<span class="text-muted-foreground">{t('route_to_port', { port: route.port })}</span>
-						<StatusBadge status={badge.status} text={badge.text} />
-						{#if route.client_ip_from === 'cloudflare'}<span class="text-muted-foreground">{t('route_behind')}</span>{/if}
-						{#if route.no_store_paths.length > 0}<span class="text-muted-foreground">{t('route_no_store_list', { paths: route.no_store_paths.join(', ') })}</span>{/if}
-					</li>
-				{/each}
-			</ul>
+			<RouteList {routes} />
 			{#if routes.some((route) => route.state === 'pending')}
 				<p class="text-muted-foreground text-sm">{t('route_pending_help')}</p>
 			{/if}

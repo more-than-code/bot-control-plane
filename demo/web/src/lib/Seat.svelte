@@ -2,18 +2,22 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { csrfFetch } from '@more-than-code/product-kit-web';
+	import { Chat, ChatSession } from '@more-than-code/product-kit-web/chat';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { CHAT_MAX_LENGTH, CHAT_NOTICE, CHAT_PATH, chatLinks, problemText, STARTERS, stopPath, toolText } from '$lib/chat';
 	import { SIGNUP_URL } from '$lib/site';
 	import {
-		act, actionText, appStatus, clock, isBusy, isDeployed, isUp, nextStep, refusalText, VERSION_NAMES,
+		act, actionText, appStatus, clock, CSRF_HEADER, isBusy, isDeployed, isUp, nextStep, refusalText, VERSION_NAMES,
 		type ActionName, type Seat, type Version
 	} from '$lib/demo';
 
-	/** The visitor's own seat: what to try next, the buttons, and the live panel. */
-	let { seat, secondsLeft, sawRecovery, onchange, onend }: {
+	/** The visitor's own seat: what to try next, the buttons, the chat and the live panel. */
+	let { seat, chat, secondsLeft, sawRecovery, onchange, onend }: {
 		seat: Seat;
+		chat: boolean;
 		secondsLeft: number;
 		sawRecovery: boolean;
 		onchange: () => Promise<void>;
@@ -23,6 +27,9 @@
 	let sending = $state(false);
 	let problem = $state('');
 	let log = $state<HTMLElement>();
+
+	// The server keeps the conversation with the visit, so a turn carries only the new message.
+	const session = new ChatSession({ url: CHAT_PATH, stopUrl: stopPath, fetch: csrfFetch(CSRF_HEADER), onend: () => void onchange() });
 
 	const status = $derived(appStatus(seat));
 	const last = $derived(actionText(seat));
@@ -102,10 +109,38 @@
 		</Card.Content>
 	</Card.Root>
 
+	{#if chat}
+		<Card.Root class="gap-0 overflow-hidden pb-0 lg:row-span-2">
+			<Card.Header>
+				<Card.Title>Or ask the assistant</Card.Title>
+				<Card.Description>It can press the buttons for you.</Card.Description>
+			</Card.Header>
+			<div class="h-[32rem] max-h-[75dvh]">
+				<Chat
+					{session}
+					placeholder="Ask, or say what to do"
+					notice={CHAT_NOTICE}
+					starters={STARTERS}
+					maxLength={CHAT_MAX_LENGTH}
+					toolLabel={toolText}
+					links={chatLinks(seat.address)}
+					{problemText}
+				/>
+			</div>
+		</Card.Root>
+	{/if}
+
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>On the server</Card.Title>
 			<Card.Description>Live, read by Deploybot every few seconds.</Card.Description>
+			{#if seat.console}
+				<Card.Action>
+					<Button variant="outline" size="sm" href={seat.console} target="_blank" data-sveltekit-reload>
+						Open in the console<ExternalLink aria-hidden="true" /><span class="sr-only">(opens a new tab)</span>
+					</Button>
+				</Card.Action>
+			{/if}
 		</Card.Header>
 		<Card.Content class="space-y-4">
 			<dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 text-sm">

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -21,18 +22,20 @@ import (
 )
 
 const (
-	accessTTL     = time.Hour
-	codeTTL       = 60 * time.Second
-	requestTTL    = 5 * time.Minute
-	delegatedTTL  = 5 * time.Minute
-	grantRemember = 30 * 24 * time.Hour
-	clientIdle    = 30 * 24 * time.Hour
+	accessTTL      = time.Hour
+	codeTTL        = 60 * time.Second
+	requestTTL     = 5 * time.Minute
+	delegatedTTL   = 5 * time.Minute
+	projectViewTTL = 5 * time.Minute
+	grantRemember  = 30 * 24 * time.Hour
+	clientIdle     = 30 * 24 * time.Hour
 
 	grantAuthorizationCode = "authorization_code"
 	grantRefreshToken      = "refresh_token"
 	grantTokenExchange     = "urn:ietf:params:oauth:grant-type:token-exchange"
 	subjectAccessToken     = "urn:ietf:params:oauth:token-type:access_token"
 	scopeDeploybot         = "deploybot"
+	scopeProjectView       = "project_view"
 )
 
 // OAuthError is an RFC 6749 token or registration error.
@@ -113,6 +116,8 @@ type TokenResponse struct {
 	RefreshToken    string `json:"refresh_token,omitempty"`
 	Scope           string `json:"scope,omitempty"`
 	IssuedTokenType string `json:"issued_token_type,omitempty"`
+	// ProjectView is the session of a project_view exchange, for its audit row.
+	ProjectView *store.Session `json:"-"`
 }
 
 // AuthorizeOutcome is either an HTML page or a redirect. Location is unset for a page.
@@ -546,6 +551,9 @@ func (s *Service) grantRefresh(ctx context.Context, client store.OAuthClient, co
 }
 
 func (s *Service) grantExchange(ctx context.Context, client store.OAuthClient, confidential bool, form url.Values) (TokenResponse, error) {
+	if !confidential && form.Get("scope") == scopeProjectView && slices.Contains(s.cfg.ProjectViewClients, client.ID) {
+		return s.grantProjectView(ctx, client, form)
+	}
 	if !confidential || client.ID != store.ClientMCP {
 		return TokenResponse{}, oauthErr(http.StatusBadRequest, "unauthorized_client", "unauthorized client", "")
 	}
@@ -581,6 +589,67 @@ func (s *Service) grantExchange(ctx context.Context, client store.OAuthClient, c
 		ExpiresIn:       int(delegatedTTL / time.Second),
 		IssuedTokenType: subjectAccessToken,
 	}, nil
+}
+
+// grantProjectView gives a client named in BOT_API_PROJECT_VIEW_CLIENTS a
+// view-only token for one project (oauth-v1 v1.7), for its own live access
+// token. The user must reach the project now, and is checked again on each use.
+func (s *Service) grantProjectView(ctx context.Context, client store.OAuthClient, form url.Values) (TokenResponse, error) {
+	projectID, err := uuid.Parse(form.Get("project_id"))
+	if err != nil || form.Get("subject_token") == "" || form.Get("subject_token_type") != subjectAccessToken {
+		return TokenResponse{}, oauthErr(http.StatusBadRequest, "invalid_request", "invalid request", "")
+	}
+	issuer := strings.TrimRight(s.cfg.PublicOrigin, "/")
+	if form.Get("resource") == "" || form.Get("resource") != issuer {
+		return TokenResponse{}, oauthErr(http.StatusBadRequest, "invalid_target", "invalid target", "")
+	}
+	plain, _, err := secret.NewToken()
+	if err != nil {
+		return TokenResponse{}, err
+	}
+	now := s.now()
+	subject := secret.Hash(form.Get("subject_token"))
+	sess, err := s.projectViewSession(ctx, store.IssueProjectView{
+		SubjectHash:     subject,
+		TokenHash:       secret.ProjectViewHash(plain),
+		ClientID:        client.ID,
+		ProjectID:       projectID,
+		Audience:        issuer,
+		SubjectAudience: s.cfg.MCPResource,
+		ExpiresAt:       now.Add(projectViewTTL),
+		At:              now,
+	})
+	if err != nil {
+		if errors.Is(err, store.ErrUnauthorized) || errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrInvalid) {
+			return TokenResponse{}, oauthErr(http.StatusBadRequest, "invalid_grant", "invalid grant", "")
+		}
+		return TokenResponse{}, err
+	}
+	return TokenResponse{
+		AccessToken:     plain,
+		TokenType:       "Bearer",
+		ExpiresIn:       int(projectViewTTL / time.Second),
+		Scope:           scopeProjectView,
+		IssuedTokenType: subjectAccessToken,
+		ProjectView:     &sess,
+	}, nil
+}
+
+// projectViewSession checks that the subject's user reaches the project and
+// stores the session. ErrNotFound when they do not.
+func (s *Service) projectViewSession(ctx context.Context, in store.IssueProjectView) (store.Session, error) {
+	_, user, err := s.st.GetSession(ctx, in.SubjectHash, in.At)
+	if err != nil {
+		return store.Session{}, err
+	}
+	pa, err := s.st.ProjectAccess(ctx, in.ProjectID, user.ID)
+	if err != nil {
+		return store.Session{}, err
+	}
+	if pa.MemberRole == "" && !store.OrgAdmin(pa.OrgRole) {
+		return store.Session{}, store.ErrNotFound
+	}
+	return s.st.IssueProjectView(ctx, in)
 }
 
 // Revoke revokes the grant family of an mcp_access or mcp_refresh token.

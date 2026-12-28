@@ -55,6 +55,7 @@ func TestAssistantAsAPIRole(t *testing.T) {
 		return parity{t: t, st: api, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: newTag()}
 	}
 	t.Run("chats", func(t *testing.T) { assistantChats(p(t)) })
+	t.Run("actions", func(t *testing.T) { assistantActions(p(t)) })
 	t.Run("usage", func(t *testing.T) {
 		usagetest.Run(t, func(t *testing.T) usage.Store {
 			if _, err := owner.pool.Exec(ctx, `DELETE FROM app.ai_usage`); err != nil {
@@ -156,10 +157,16 @@ func assistantChats(p parity) {
 	}
 	must(st.SaveAssistantTurn(ctx, mine, first, uuid.Nil, assistantTurn(turn, "q1", "a1", "finish", p.at.Add(2*time.Minute))))
 	must(st.SaveAssistantTurn(ctx, mine, first, uuid.Nil, assistantTurn(failed, "q2", "", "error", p.at.Add(3*time.Minute))))
-	must(st.SaveAssistantTurn(ctx, mine, first, failed, assistantTurn(again, "q2", "a2", "finish", p.at.Add(4*time.Minute))))
+	action := uuid.New()
+	retried := assistantTurn(again, "q2", "a2", "finish", p.at.Add(4*time.Minute))
+	retried[0].FollowUp = &action
+	must(st.SaveAssistantTurn(ctx, mine, first, failed, retried))
 	chat, msgs, err := st.GetAssistantChat(ctx, mine, first, 10)
 	if err != nil || chat.ID != first || chat.Title != "First" || !chat.CreatedAt.Equal(p.at) || !chat.UpdatedAt.Equal(p.at.Add(4*time.Minute+time.Second)) || len(msgs) != 4 {
 		t.Fatalf("%+v %+v %v", chat, msgs, err)
+	}
+	if f := msgs[2].FollowUp; f == nil || *f != action || msgs[0].FollowUp != nil || msgs[3].FollowUp != nil {
+		t.Fatalf("follow-ups %v %v %v", msgs[0].FollowUp, f, msgs[3].FollowUp)
 	}
 	last := msgs[3]
 	var parts []map[string]string
@@ -252,6 +259,8 @@ WHERE table_schema = 'app' AND table_name IN ('assistant_chats', 'assistant_mess
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0077 builds on these tables.
+	dropAssistantActions(t, ctx, conn)
 	body, err := migrations.FS.ReadFile("0072_assistant.down.sql")
 	if err != nil {
 		t.Fatal(err)

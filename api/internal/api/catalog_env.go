@@ -32,7 +32,7 @@ func (s *Server) handleEnvSetList(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
-	delegated := p.Session.Kind == store.KindDelegated
+	delegated := p.agent()
 	if !delegated && !requireConsole(w, p) {
 		return
 	}
@@ -93,7 +93,7 @@ func (s *Server) handleEnvSetGet(w http.ResponseWriter, r *http.Request) {
 		s.writeAuth(w, err)
 		return
 	}
-	delegated := p.Session.Kind == store.KindDelegated
+	delegated := p.agent()
 	if !delegated && !requireConsole(w, p) {
 		return
 	}
@@ -268,7 +268,7 @@ func (s *Server) handleEnvSetDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// api-v1 v1.33 item 2: a delegated session gets a plan to confirm.
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		s.issueEnvSetDelete(w, r, p, id, name)
 		return
 	}

@@ -24,12 +24,14 @@ export type Seat = {
 	action: Action | null;
 	lines: string[];
 	checked_at: string | null;
+	/** The visitor's project in the real console, view only; missing when that is off. */
+	console?: string;
 };
 
 /** The visitor's place in line. `offer_seconds` is null until it is their turn. */
 export type Line = { place: number; about_seconds: number; offer_seconds: number | null };
 
-export type DemoState = { open: boolean; free: boolean; site_key: string; seat: Seat | null; line: Line | null };
+export type DemoState = { open: boolean; free: boolean; site_key: string; seat: Seat | null; line: Line | null; chat: boolean; ask: boolean };
 
 /** Why a visit is over: the time ran out, or the visitor (or a restart) ended it earlier. */
 export type Ended = 'time' | 'early';
@@ -43,7 +45,7 @@ export class Refused extends Error {
 	}
 }
 
-const CSRF_HEADER = 'X-Deploybot-Demo';
+export const CSRF_HEADER = 'X-Deploybot-Demo';
 
 async function answer<T>(request: Promise<Response>): Promise<T> {
 	let res: Response;

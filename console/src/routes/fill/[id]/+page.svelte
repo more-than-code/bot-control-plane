@@ -12,7 +12,7 @@
 	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import ValueSourceFields from '$lib/components/ValueSourceFields.svelte';
@@ -20,6 +20,7 @@
 	import { valueWho } from '$lib/approval-who';
 	import type { GenerateKind } from '$lib/env-generate';
 	import { FILL_TEXT, fillSubject, lineBreakCheck, type FillSource } from '$lib/fill-request';
+	import { savedValueHref } from '$lib/saved-value-link';
 	import EnvRevealDialog from '../../projects/[id]/EnvRevealDialog.svelte';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
@@ -51,6 +52,8 @@
 	// A rotation (api-v1 v1.33 item 3): the key already has a secret value that this save replaces.
 	const replacing = $derived(request?.replace === true && data.view === 'form');
 	const saved = $derived(form != null && 'saved' in form && form.saved === true);
+	// Where the value is now: right after the save, and when a used link is opened again.
+	const savedHref = $derived(request && (saved || request.state === 'filled') ? savedValueHref(request) : null);
 	const generated = $derived(saved && form != null && 'revealPending' in form && form.revealPending === true);
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
 	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
@@ -113,16 +116,22 @@
 			<Notice tone="info">{problem}</Notice>
 		{/if}
 		{#if saved}
-			<Notice tone="success">{t(FILL_TEXT.saved)}</Notice>
+			<Notice tone="success">{request && subject ? t(subject.saved, { key: request.key, name: subject.name }) : t(FILL_TEXT.saved)}</Notice>
 		{:else if declined}
 			<Notice tone="info">{t(FILL_TEXT.declined)}</Notice>
+		{/if}
+		{#if savedHref && subject}
+			<a class={buttonVariants({ variant: 'outline', class: 'h-auto min-h-11 w-fit max-w-full whitespace-normal wrap-anywhere' })} href={savedHref} data-saved-link>{t(subject.view, { name: subject.name })}</a>
 		{/if}
 	</div>
 
 	{#if request && data.view === 'form' && !closed}
 		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
 			<dt class="text-muted-foreground">{subject ? t(subject.label) : ''}</dt>
-			<dd class="font-mono break-all" data-fill-subject>{subject?.name}</dd>
+			<dd class="min-w-0">
+				<span class="font-mono break-all" data-fill-subject>{subject?.name}</span>
+				{#if subject}<p class="text-muted-foreground" data-fill-place>{t(subject.place)}</p>{/if}
+			</dd>
 			<dt class="text-muted-foreground">{t('editor_key')}</dt>
 			<dd class="font-mono break-all">{request.key}</dd>
 			<dt class="text-muted-foreground">{t('invite_expires')}</dt>

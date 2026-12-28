@@ -30,10 +30,10 @@ func newTurnstile(cfg config) *turnstile {
 	return &turnstile{url: turnstileURL, secret: cfg.turnstileKey, host: u.Hostname(), client: &http.Client{Timeout: 10 * time.Second}}
 }
 
-// human reports whether token is a fresh pass of this page's own widget. An
+// human reports whether token is a fresh pass of this page's own widget for action. An
 // error means Cloudflare could not be asked; nobody gets in then. The
 // visitor's address is not sent.
-func (t *turnstile) human(ctx context.Context, token string) (bool, error) {
+func (t *turnstile) human(ctx context.Context, token, action string) (bool, error) {
 	if token == "" || len(token) > maxHumanToken {
 		return false, nil
 	}
@@ -56,5 +56,5 @@ func (t *turnstile) human(ctx context.Context, token string) (bool, error) {
 	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&out) != nil {
 		return false, errors.New("turnstile answer was not usable")
 	}
-	return out.Success && strings.EqualFold(out.Hostname, t.host) && out.Action == turnstileAction, nil
+	return out.Success && strings.EqualFold(out.Hostname, t.host) && out.Action == action, nil
 }

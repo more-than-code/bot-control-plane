@@ -230,17 +230,17 @@ describe('G: private sets, used_by, env_pairs', () => {
 	});
 
 	test('the fill page names a private set by its entry', () => {
-		assert.deepEqual(fillSubject('@serve'), { label: 'fill_entry', name: 'serve' });
-		assert.deepEqual(fillSubject('services'), { label: 'fill_env_set', name: 'services' });
+		assert.partialDeepStrictEqual(fillSubject('@serve'), { label: 'fill_entry', name: 'serve' });
+		assert.partialDeepStrictEqual(fillSubject('services'), { label: 'fill_env_set', name: 'services' });
 		const request = parseFillRequest(fill('@serve'), ID);
 		assert.equal(request?.set, '@serve');
 		assert.equal(parseFillRequest(fill('@Bad'), ID), null);
 		assert.equal(parseFillRequest(fill('@'), ID), null);
 		const html = render(FillPage, { props: { data: { ...SHELL, view: 'form', request, message: null }, form: null } as never }).body;
-		assert.match(html, /<dt[^>]*>Entry<\/dt>\s*<dd[^>]*data-fill-subject[^>]*>serve<\/dd>/);
-		assert.equal(html.includes('>Env set<'), false);
+		assert.match(html, /<dt[^>]*>Catalog entry<\/dt>\s*<dd[^>]*><span[^>]*data-fill-subject[^>]*>serve<\/span>/);
+		assert.equal(html.includes('>Shared env set<'), false);
 		const shared = render(FillPage, { props: { data: { ...SHELL, view: 'form', request: parseFillRequest(fill('services'), ID), message: null }, form: null } as never }).body;
-		assert.match(shared, /<dt[^>]*>Env set<\/dt>\s*<dd[^>]*data-fill-subject[^>]*>services<\/dd>/);
+		assert.match(shared, /<dt[^>]*>Shared env set<\/dt>\s*<dd[^>]*><span[^>]*data-fill-subject[^>]*>services<\/span>/);
 	});
 
 	test('env-set lists skip private sets without counting them; used_by is kept when well formed', () => {
@@ -515,10 +515,10 @@ describe('rotation and entry on the value fill page (v1.33 items 3 and 6)', () =
 	});
 
 	test('the entry field wins over the @ name; the @ name is the fallback', () => {
-		assert.deepEqual(fillSubject('@serve', 'web'), { label: 'fill_entry', name: 'web' });
-		assert.deepEqual(fillSubject('@serve', ''), { label: 'fill_entry', name: 'serve' });
+		assert.partialDeepStrictEqual(fillSubject('@serve', 'web'), { label: 'fill_entry', name: 'web' });
+		assert.partialDeepStrictEqual(fillSubject('@serve', ''), { label: 'fill_entry', name: 'serve' });
 		const html = page(parseFillRequest({ ...base, set: '@serve', entry: 'web' }, ID));
-		assert.match(html, /data-fill-subject[^>]*>web<\/dd>/);
+		assert.match(html, /data-fill-subject[^>]*>web<\/span>/);
 	});
 
 	test('a rotation says Replace the value of KEY, warns, and the button reads Replace value', () => {
