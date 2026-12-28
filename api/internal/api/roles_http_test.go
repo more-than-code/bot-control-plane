@@ -39,8 +39,10 @@ func TestRoleEnforcementHTTP(t *testing.T) {
 			func(scene) string { return `{"name":"Renamed"}` }, 200, 403, 403, false},
 		{"delete project", http.MethodDelete, func(s scene) string { return "/v1/projects/" + s.project.ID.String() },
 			func(scene) string { return "" }, 200, 403, 403, false},
-		{"add member", http.MethodPost, func(s scene) string { return "/v1/projects/" + s.project.ID.String() + "/members" },
-			func(s scene) string { return `{"email":"` + s.extra.Email + `","role":"viewer"}` }, 201, 201, 403, false},
+		// By address needs an admin of the organization (api-v1 v1.126); a
+		// project admin adds people who are in it, by id.
+		{"add member by address", http.MethodPost, func(s scene) string { return "/v1/projects/" + s.project.ID.String() + "/members" },
+			func(s scene) string { return `{"email":"` + s.extra.Email + `","role":"viewer"}` }, 201, 403, 403, false},
 		{"change role", http.MethodPatch, func(s scene) string {
 			return "/v1/projects/" + s.project.ID.String() + "/members/" + s.spare.ID.String()
 		}, func(scene) string { return `{"role":"admin"}` }, 200, 200, 403, false},

@@ -45,6 +45,8 @@ const (
 // (docs/spec-signup-taken-address.md). No kind can use another's share, so a
 // robot at the sign-up form stops neither a reset nor an alert.
 type Shares struct {
+	// HostProblems also holds, as at most a third of it, the emails that tell
+	// people they joined an organization at the first start of api-v1 v1.126.
 	SignUps, Resets, Changes, Protection, HostProblems int
 	// ProtectionAlarms is not a share: it is the most alarms about protected
 	// projects and passkeys that go out past Protection, on top of the total.

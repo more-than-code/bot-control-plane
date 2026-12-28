@@ -108,9 +108,9 @@ DELETE FROM app.schema_migrations WHERE name = '0005_mcp_oauth.sql';
 
 ## Project invites
 
-An owner or admin creates a link with `POST /v1/projects/{id}/invites`. The body is `role` (`admin` or `viewer`), optional `expires_in_sec` (3600–2592000, default 604800), and optional `max_uses` (1–50, default 1). The 201 response is the invite plus `token` and `url`. Those two fields are not returned again. `url` is `<BOT_API_CONSOLE_ORIGIN>/invite/<token>`. A trailing slash on the origin is removed. If the origin is empty, create returns 500 and does not store a token. `GET /v1/projects/{id}/invites` lists every invite for that project, newest first, including expired, revoked, and used-up rows. `DELETE /v1/projects/{id}/invites/{invite_id}` sets `revoked_at`. A second delete keeps the original timestamp. An invite that belongs to another project is `not_found`.
+The organization's owner or admin creates a link with `POST /v1/projects/{id}/invites` (since api-v1 v1.126; a project admin can still list and revoke links). The body is `role` (`admin` or `viewer`), optional `expires_in_sec` (3600–2592000, default 604800), and optional `max_uses` (1–50, default 1). The 201 response is the invite plus `token` and `url`. Those two fields are not returned again. `url` is `<BOT_API_CONSOLE_ORIGIN>/invite/<token>`. A trailing slash on the origin is removed. If the origin is empty, create returns 500 and does not store a token. `GET /v1/projects/{id}/invites` lists every invite for that project, newest first, including expired, revoked, and used-up rows. `DELETE /v1/projects/{id}/invites/{invite_id}` sets `revoked_at`. A second delete keeps the original timestamp. An invite that belongs to another project is `not_found`.
 
-`POST /v1/invites/lookup` and `POST /v1/invites/accept` take `{"token":"..."}`. Both require a console session. Any other session kind is 401 `unauthorized`. Lookup and accept share a limit of 30 requests a minute per user and 60 a minute per source IP. Past either limit the response is 429 `rate_limited`. Lookup does not change the invite or the membership. An unknown, malformed, expired, revoked, or used-up token is `not_found`, and those responses are the same body. Accept runs in one transaction. Someone who is already a member gets their current role, and `uses` stays unchanged. Anyone else is added with the invite's role and `uses` increases by one. Concurrent accepts never go past `max_uses`.
+`POST /v1/invites/lookup` and `POST /v1/invites/accept` take `{"token":"..."}`. Both require a console session. Any other session kind is 401 `unauthorized`. Lookup and accept share a limit of 30 requests a minute per user and 60 a minute per source IP. Past either limit the response is 429 `rate_limited`. Lookup does not change the invite or the membership. An unknown, malformed, expired, revoked, or used-up token is `not_found`, and those responses are the same body. Accept runs in one transaction. Someone new joins the organization as `member` and the project with the invite's role. Someone already in the project keeps the higher of the two roles: a raised role counts as a use and is audited, no change leaves `uses` as it is. A link stops working when its maker is no longer owner or admin of the organization, or is disabled. Concurrent accepts never go past `max_uses`.
 
 The plaintext token is not stored, not logged, and not written into audit detail. Audit actions are `invite.create`, `invite.revoke`, and `invite.accept`. Deleting a project deletes its invites. Contract: `../docs/contracts/api-v1.md` (v1.5). Behaviour: `docs/spec-project-invites.md`.
 
@@ -613,6 +613,19 @@ docker exec deploybot-api deploybot-server unprotect <organization-name>/<projec
 It turns protection off for that one project, audits it, tells the owners and prints `protection is off for …`. It works while the API is unhealthy, as long as the container runs and reaches the database; when it does not run, start the command from the same image with the same env file. It gives nobody a session and changes no passkey. Everyone who can use Docker on that host can run it, so whoever is in the host's `docker` group is part of the lock. No HTTP route does the same.
 
 `0063_protected_projects.down.sql` (hand-run) forgets every protection and unlock. An older API ignores the column, so rolling back removes the protection.
+
+## Your account and organization members
+
+api-v1 v1.126 (spec `../docs/spec-personal-spaces.md`; migration 0078). The first start of this version puts everyone who has a role on a project into that project's organization, turns unused sign-up organizations into their owner's account and gives everyone else with a confirmed email a new, empty one. It happens once, in one transaction, before the server answers a request. When there is anybody or anything to move, the server refuses to start until that is approved, and changes nothing.
+
+1. Read the list: run `migrations/hand/0078_personal_spaces_list.sql` against the database, before or after migration 0078. It only reads. It shows who joins which organization, which invite links end and what becomes an account, by name and never by email.
+2. Set `BOT_API_ACCOUNTS_ADOPTION=approved` (empty or exactly that; anything else stops the server), migrate, and start the new version. The log says how many people, links and accounts changed.
+3. Run the list again. It must show nobody who still joins (step 2) and no link that still ends (step 3).
+4. The people who joined, and each organization's owner, get one email. These emails use at most a part of the day's mail allowance, so they can take more than a day.
+
+Later starts skip all this, and the setting can go.
+
+**Rolling back:** stop the new version, run `migrations/hand/0078_personal_spaces_undo.sql`, then start the older one, also when a failed health check has already brought it back. Without it, the older version shows the people who joined every member's email address. Going forward again needs the approval again, joins people again whom an owner removed in between (the list shows them first), and emails nobody twice. `migrations/0078_personal_spaces.down.sql` also removes the columns.
 
 ## License
 

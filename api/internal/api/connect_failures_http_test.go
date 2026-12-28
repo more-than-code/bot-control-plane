@@ -139,7 +139,7 @@ func TestConnectFailureForbidden(t *testing.T) {
 	f := newCRFixture(t)
 	id := f.create(t, f.admin, f.project, "")
 	state := f.start(t, f.admin, f.project, id)
-	if _, err := f.w.mem.UpdateMemberRole(context.Background(), f.sc.project.ID, f.admID, "viewer"); err != nil {
+	if _, err := seedRole(context.Background(), f.w.mem, f.sc.project.ID, f.admID, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	status, env, _ := mustCall(t, f.w, f.admin, http.MethodPost, crCallback, callbackBody("good-code", state))

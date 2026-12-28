@@ -35,7 +35,7 @@ func newResScene(t *testing.T) *resScene {
 	w := newWorld(t)
 	set := problemClock(w)
 	owner := w.user("owner@ex.com", "Owner")
-	p, err := w.mem.CreateProject(context.Background(), w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
+	p, err := seedProject(context.Background(), w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

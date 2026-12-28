@@ -178,7 +178,7 @@ func (m *Mem) activityAgentsLocked(out *store.UserActivity) {
 func (m *Mem) activityProjectsLocked(out *store.UserActivity) {
 	projects := []store.Project{}
 	for _, p := range m.projects {
-		_, member := m.members[memberKey(p.ID, out.User.ID)]
+		_, member := m.countedLocked(p.ID, out.User.ID)
 		if p.DeletedAt == nil && member || p.DeletedAt != nil && p.CreatedBy == out.User.ID {
 			projects = append(projects, p)
 		}
@@ -187,7 +187,8 @@ func (m *Mem) activityProjectsLocked(out *store.UserActivity) {
 		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(b.ID.String(), a.ID.String()))
 	})
 	for _, p := range projects {
-		row := store.UserProject{Name: p.Name, Org: m.orgs[p.OrgID].Name, Role: m.members[memberKey(p.ID, out.User.ID)].Role, MadeAt: p.CreatedAt, Deleted: p.DeletedAt != nil}
+		rec, _ := m.countedLocked(p.ID, out.User.ID)
+		row := store.UserProject{Name: p.Name, Org: m.orgs[p.OrgID].Name, Role: rec.Role, MadeAt: p.CreatedAt, Deleted: p.DeletedAt != nil}
 		for _, a := range m.access {
 			if h := m.hosts[a.HostID]; a.ProjectID == p.ID && h.RevokedAt == nil && h.ArchivedAt == nil {
 				row.Hosts++

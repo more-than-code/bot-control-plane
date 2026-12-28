@@ -384,21 +384,21 @@ func TestDelegatedHealthShareRules(t *testing.T) {
 	deployOwner := w.user("deploy-owner@ex.com", "DO")
 	deployAdmin := w.user("deploy-admin@ex.com", "DA")
 	deployViewer := w.user("deploy-viewer@ex.com", "DV")
-	metrics, err := w.mem.CreateProject(ctx, sc.host.OrgID, metricsOwner.ID, "Metrics", "hcmetrics", w.now)
+	metrics, err := seedProject(ctx, w.mem, sc.host.OrgID, metricsOwner.ID, "Metrics", "hcmetrics", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deploy, err := w.mem.CreateProject(ctx, sc.host.OrgID, deployOwner.ID, "Deploy", "hcdeploy", w.now)
+	deploy, err := seedProject(ctx, w.mem, sc.host.OrgID, deployOwner.ID, "Deploy", "hcdeploy", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, metrics.ID, metricsAdmin.ID, "admin", metricsOwner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, metrics.ID, metricsAdmin.ID, "admin", metricsOwner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, deploy.ID, deployAdmin.ID, "admin", deployOwner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, deploy.ID, deployAdmin.ID, "admin", deployOwner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, deploy.ID, deployViewer.ID, "viewer", deployOwner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, deploy.ID, deployViewer.ID, "viewer", deployOwner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := w.grant(ctx, sc.host.ID, metrics.ID, "metrics", owner.ID, w.now); err != nil {

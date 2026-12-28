@@ -106,6 +106,28 @@ func TestProblemsSwitch(t *testing.T) {
 	}
 }
 
+// api-v1 v1.126: only the exact word approves the move of people.
+func TestAccountsAdoptionSwitch(t *testing.T) {
+	base := map[string]string{
+		"BOT_API_LISTEN": ":8090", "DATABASE_URL": "postgres://x", "BOT_API_GOOGLE_CLIENT_ID": "id",
+		"BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_DEVICE_VERIFICATION_URI": "http://127.0.0.1/device",
+		"BOT_API_AGENT_WS_URL": "ws://127.0.0.1/agent/v1/ws", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/cb",
+	}
+	for val, want := range map[string]string{"": "no", " approved ": "yes", "approved": "yes", "yes": "error", "Approved": "error"} {
+		base["BOT_API_ACCOUNTS_ADOPTION"] = val
+		cfg, err := FromEnv(func(k string) string { return base[k] }, false)
+		if want == "error" {
+			if err == nil || err.Error() != "BOT_API_ACCOUNTS_ADOPTION must be empty or approved" {
+				t.Fatalf("%q: %v", val, err)
+			}
+			continue
+		}
+		if err != nil || cfg.AccountsAdoptionApproved != (want == "yes") {
+			t.Fatalf("%q: %v %v", val, cfg.AccountsAdoptionApproved, err)
+		}
+	}
+}
+
 // api-v1 v1.43 item 4: BOT_API_GITHUB_REFRESH=off stops GitHub token refresh.
 func TestGitHubRefreshSwitch(t *testing.T) {
 	base := map[string]string{

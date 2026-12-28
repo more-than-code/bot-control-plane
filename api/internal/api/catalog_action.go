@@ -45,7 +45,7 @@ func (s *Server) catalogAct(w http.ResponseWriter, r *http.Request, p principal,
 	if !ok {
 		return
 	}
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
+	st, err := s.callerStanding(r.Context(), projectID, p.User.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -55,12 +55,18 @@ func (s *Server) catalogAct(w http.ResponseWriter, r *http.Request, p principal,
 		s.fail(w, err)
 		return
 	}
-	grants, err := s.Store.ListCatalogGrants(r.Context(), entry.ID)
+	held, err := s.held(r.Context(), st, entry.Kind, entry.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	held := heldActions(entry.Kind, role, p.User.ID, grants)
+	if st.limited() && len(held) == 0 {
+		s.noActions(w, st)
+		return
+	}
+	if action == "status" && st.limited() {
+		r = withLimitedStatus(r)
+	}
 	if !allowsAction(held, action) {
 		if entry.Kind == "image" {
 			writeCode(w, "forbidden", "forbidden")
@@ -196,7 +202,7 @@ func (s *Server) confirmPlan(w http.ResponseWriter, r *http.Request, p principal
 		writeCode(w, "conflict", "idempotency_key does not match the request that issued this confirmation")
 		return
 	}
-	role, err := s.callerRole(r.Context(), c.ProjectID, p.User.ID)
+	st, err := s.callerStanding(r.Context(), c.ProjectID, p.User.ID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeCode(w, "not_found", "not found")
@@ -210,12 +216,12 @@ func (s *Server) confirmPlan(w http.ResponseWriter, r *http.Request, p principal
 		s.fail(w, err)
 		return
 	}
-	grants, err := s.Store.ListCatalogGrants(r.Context(), entry.ID)
+	held, err := s.held(r.Context(), st, entry.Kind, entry.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if entry.ID != c.EntryID || !allowsAction(heldActions(entry.Kind, role, p.User.ID, grants), grantForAction(entry.Kind, c.Action)) {
+	if entry.ID != c.EntryID || !allowsAction(held, grantForAction(entry.Kind, c.Action)) {
 		if entry.Kind == "image" {
 			s.imageDeny(w, r, p, c.ProjectID, c.HostID, "", entry.Name, c.Action, "forbidden", "forbidden")
 			return
@@ -623,6 +629,9 @@ func (s *Server) performProgram(w http.ResponseWriter, r *http.Request, p princi
 		taskID = idPtr(res.TaskID)
 	}
 	status, body, _ := liveEnvelopeForms(res, callErr, forms)
+	if limitedStatus(ctx) {
+		status, body = limitProgramStatus(res, callErr)
+	}
 	if key != "" {
 		s.finishIdempotency(r.Context(), p.User.ID, key, status, body)
 	}

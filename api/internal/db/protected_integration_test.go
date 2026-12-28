@@ -173,11 +173,11 @@ func TestParityProtection(t *testing.T) {
 			id   uuid.UUID
 			role string
 		}{{admin.ID, "admin"}, {runner.ID, "viewer"}, {viewer.ID, "viewer"}} {
-			if _, err := p.st.AddMember(p.ctx, proj.ID, m.id, m.role, owner.ID, p.at); err != nil {
+			if _, err := seedMember(p.ctx, p.st, proj.ID, m.id, m.role, owner.ID, p.at); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := p.st.AddOrgMember(p.ctx, org, orgAdmin.ID, "admin", owner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, orgAdmin.ID, "admin", owner.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 		spec, specHash, display := catalogSpec(t, "pnpm run dev")
@@ -262,7 +262,8 @@ func TestParityProtection(t *testing.T) {
 		if has, err := p.st.OrgHasProtectedProject(p.ctx, org); has || err != nil {
 			t.Fatalf("org before %v %v", has, err)
 		}
-		want := store.ProtectionRevokes{Invites: 1, JoinTokens: 1}
+		// Links of the other projects count too: they lead into the organization.
+		want := store.ProtectionRevokes{Invites: 2, JoinTokens: 1}
 		if n, err := p.st.CountProtectionRevokes(p.ctx, proj.ID, p.at); n != want || err != nil {
 			t.Fatalf("count %#v %v", n, err)
 		}
@@ -272,8 +273,8 @@ func TestParityProtection(t *testing.T) {
 		if c := p.protect(proj.ID, true); c.Changed {
 			t.Fatal("on twice")
 		}
-		if n, _ := p.st.CountProtectionRevokes(p.ctx, other.ID, p.at); n != want {
-			t.Fatalf("the other project's links went too: %#v", n)
+		if n, _ := p.st.CountProtectionRevokes(p.ctx, other.ID, p.at); n != (store.ProtectionRevokes{JoinTokens: 1}) {
+			t.Fatalf("the other project's join token went too, or its invite link stayed: %#v", n)
 		}
 		for id, revoked := range map[uuid.UUID]bool{mine: true, spent: false} {
 			list, _, err := p.st.ListInvites(p.ctx, proj.ID, 50, nil)
@@ -286,7 +287,10 @@ func TestParityProtection(t *testing.T) {
 				}
 			}
 		}
-		_ = theirs
+		links, _, err := p.st.ListInvites(p.ctx, other.ID, 50, nil)
+		if err != nil || len(links) != 1 || links[0].ID != theirs || links[0].RevokedAt == nil {
+			t.Fatalf("the other project's link %+v %v", links, err)
+		}
 		if c, _ := p.st.GetCatalogWriteConfirmation(p.ctx, planMine); c.UsedAt == nil {
 			t.Fatal("plan not voided")
 		}
@@ -519,7 +523,7 @@ func TestParityProtectedRemovalHold(t *testing.T) {
 			t.Fatalf("late %#v %v", r, err)
 		}
 		p.protect(proj.ID, true)
-		if _, err := p.st.AddMember(p.ctx, proj.ID, late.ID, "admin", owner.ID, p.at); err != nil {
+		if _, err := seedMember(p.ctx, p.st, proj.ID, late.ID, "admin", owner.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 		effective(late.ID, store.ProtectedRemovalHold)
@@ -536,11 +540,11 @@ func TestParityProtectionAudit(t *testing.T) {
 		t := p.t
 		orgOwner, owner, admin := p.user("pao"), p.user("pap"), p.user("paa")
 		org := p.org(orgOwner.ID)
-		if _, err := p.st.AddOrgMember(p.ctx, org, owner.ID, "member", orgOwner.ID, p.at); err != nil {
+		if _, _, err := p.st.AddOrgMember(p.ctx, org, owner.ID, "member", orgOwner.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 		proj := p.project(org, owner.ID, "pap")
-		if _, err := p.st.AddMember(p.ctx, proj.ID, admin.ID, "admin", owner.ID, p.at); err != nil {
+		if _, err := seedMember(p.ctx, p.st, proj.ID, admin.ID, "admin", owner.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 		for i, r := range []struct{ action, decision string }{{"x.on", "allowed"}, {"x.on", "denied"}, {"x.other", "allowed"}, {"x.off", "allowed"}} {

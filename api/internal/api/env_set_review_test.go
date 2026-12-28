@@ -267,7 +267,7 @@ func TestEnvSetCreateEdges(t *testing.T) {
 	status, env, _ = mustCall(t, w, adminTok, http.MethodPost, envSetsPath(project), `{"name":"demoted","keys":[{"key":"A"}],"idempotency_key":"dm-1"}`)
 	mustHTTP(t, status, env, http.StatusAccepted, "ok", "ok")
 	planID, _ := objectPayload(t, env)["confirmation_id"].(string)
-	if _, err := w.mem.UpdateMemberRole(t.Context(), sc.project.ID, admin, "viewer"); err != nil {
+	if _, err := seedRole(t.Context(), w.mem, sc.project.ID, admin, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	status, env, _ = mustCall(t, w, adminTok, http.MethodPost, "/v1/confirmations/"+planID, confirmBody("dm-1"))

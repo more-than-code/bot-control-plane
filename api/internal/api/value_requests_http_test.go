@@ -510,7 +510,7 @@ func TestValueRequestRoleAndSetGone(t *testing.T) {
 	f := newVRFixture(t)
 	// The admin asks, then is demoted: their own request is not_found to fill.
 	id := f.create(t, f.adminT, "PH", "")
-	if _, err := f.w.mem.UpdateMemberRole(context.Background(), f.sc.project.ID, f.admin.ID, "viewer"); err != nil {
+	if _, err := seedRole(context.Background(), f.w.mem, f.sc.project.ID, f.admin.ID, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	status, env := f.call(t, f.adminT, http.MethodPost, reqPath(id)+"/fill", `{"value":"`+vrSecret+`"}`)
@@ -567,7 +567,7 @@ func TestValueRequestReviewCases(t *testing.T) {
 			mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
 		}
 		// The creator demoted to viewer still reads the state but cannot decline.
-		if _, err := f.w.mem.UpdateMemberRole(ctx, f.sc.project.ID, f.admin.ID, "viewer"); err != nil {
+		if _, err := seedRole(ctx, f.w.mem, f.sc.project.ID, f.admin.ID, "viewer"); err != nil {
 			t.Fatal(err)
 		}
 		status, env := f.call(t, f.adminT, http.MethodGet, reqPath(id), "")
@@ -694,7 +694,7 @@ func TestValueRequestUnblocksDeploy(t *testing.T) {
 func TestValueRequestReadAfterRemoval(t *testing.T) {
 	f := newVRFixture(t)
 	id := f.create(t, f.adminT, "PH", "")
-	if err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID); err != nil {
+	if _, err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID, f.admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	status, env := f.call(t, f.adminT, http.MethodGet, reqPath(id), "")

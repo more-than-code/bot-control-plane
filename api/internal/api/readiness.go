@@ -179,7 +179,7 @@ func (s *Server) handleReadiness(w http.ResponseWriter, r *http.Request) {
 		}
 		hostID = &id
 	}
-	entry, grants, ok := s.imageEntry(w, r, projectID, p)
+	entry, st, held, ok := s.imageEntry(w, r, projectID, p)
 	if !ok {
 		return
 	}
@@ -187,7 +187,7 @@ func (s *Server) handleReadiness(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.readinessAllowed(r, p, projectID, entry, grants, hostID != nil && level == authz.LevelDeploy) {
+	if !readinessAllowed(st, held, entry, hostID != nil && level == authz.LevelDeploy) {
 		writeCode(w, "forbidden", "forbidden")
 		return
 	}
@@ -369,19 +369,15 @@ func (s *Server) writeReadiness(w http.ResponseWriter, r *http.Request, p princi
 // readinessAllowed: an owner or admin always; another member only with a
 // host the project may deploy to and the entry's deploy action (image) or
 // run action (program) granted to them.
-func (s *Server) readinessAllowed(r *http.Request, p principal, projectID uuid.UUID, entry store.CatalogEntry, grants []store.CatalogGrant, deployHost bool) bool {
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
-	if err != nil {
-		return false
-	}
-	if role == authz.RoleOwner || role == authz.RoleAdmin {
+func readinessAllowed(st standing, held map[string]bool, entry store.CatalogEntry, deployHost bool) bool {
+	if st.role == authz.RoleOwner || st.role == authz.RoleAdmin {
 		return true
 	}
 	action := "deploy"
 	if entry.Kind != "image" {
 		action = "run"
 	}
-	return deployHost && allowsAction(heldActions(entry.Kind, role, p.User.ID, grants), action)
+	return deployHost && allowsAction(held, action)
 }
 
 // checkEnv adds env_sets, env_values and env_refs.

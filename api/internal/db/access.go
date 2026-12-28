@@ -35,7 +35,7 @@ WHERE h.id = $2::uuid
 SELECT a.project_id::text, a.level, m.role
 FROM app.host_access a
 JOIN app.projects p ON p.id = a.project_id AND p.deleted_at IS NULL
-JOIN app.project_members m ON m.project_id = a.project_id AND m.user_id = $1::uuid
+JOIN app.project_members m ON m.project_id = a.project_id AND m.user_id = $1::uuid AND `+roleCounts+`
 WHERE a.host_id = $2::uuid
 ORDER BY a.project_id
 `, userID.String(), hostID.String())

@@ -187,7 +187,8 @@ func TestParityRemovalRequests(t *testing.T) {
 		org := p.org(owner.ID)
 		newOrg := func(slug string) uuid.UUID {
 			t.Helper()
-			o, err := p.st.CreateOrg(p.ctx, owner.ID, slug, slug+"-"+p.tag, "", p.at)
+			// A new owner each time: one person owns only so many.
+			o, err := p.st.CreateOrg(p.ctx, p.user(slug).ID, slug, slug+"-"+p.tag, "", p.at)
 			if err != nil {
 				t.Fatal(err)
 			}

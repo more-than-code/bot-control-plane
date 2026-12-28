@@ -334,11 +334,11 @@ func TestRestoreFromAnotherProject(t *testing.T) {
 	stranger := f.user("x@ex.com", "X")
 	other := func(orgID uuid.UUID, slug string) store.Project {
 		t.Helper()
-		p, err := f.mem.CreateProject(ctx, orgID, f.owner.ID, slug, slug, f.at)
+		p, err := seedProject(ctx, f.mem, orgID, f.owner.ID, slug, slug, f.at)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.mem.AddMember(ctx, p.ID, f.reader.ID, "admin", f.owner.ID, f.at); err != nil {
+		if _, err := seedMember(ctx, f.mem, p.ID, f.reader.ID, "admin", f.owner.ID, f.at); err != nil {
 			t.Fatal(err)
 		}
 		copied := home

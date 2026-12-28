@@ -91,7 +91,7 @@ func TestAgentDomainRoles(t *testing.T) {
 	ctx := context.Background()
 	admin, member, outsider := w.user("orgadmin@ex.com", "OrgAdmin"), w.user("member@ex.com", "Member"), w.user("out@ex.com", "Out")
 	for user, role := range map[*store.User]string{&admin: "admin", &member: "member"} {
-		if _, err := w.mem.AddOrgMember(ctx, c.sc.project.OrgID, user.ID, role, c.owner.ID, w.now); err != nil {
+		if _, err := seedOrgMember(ctx, w.mem, c.sc.project.OrgID, user.ID, role, c.owner.ID, w.now); err != nil {
 			t.Fatal(err)
 		}
 	}

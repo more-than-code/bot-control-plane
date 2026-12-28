@@ -185,7 +185,7 @@ func TestDomainsFlow(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusNotFound, "not_found", "not found")
 
 	// Assignments: projects of the org only, pattern @ or *.
-	otherProject, err := w.mem.CreateProject(context.Background(), w.mem.PersonalOrg(other.ID), other.ID, "Theirs", "theirs", w.now)
+	otherProject, err := seedProject(context.Background(), w.mem, w.mem.PersonalOrg(other.ID), other.ID, "Theirs", "theirs", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

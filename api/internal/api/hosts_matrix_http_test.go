@@ -147,8 +147,8 @@ func TestAccessRemovalByActor(t *testing.T) {
 	}
 }
 
-// TestOrgJoinTokensByActor: org admin+ only; an org member is 403; anyone
-// outside the org is 404, a deploy-project owner too.
+// TestOrgJoinTokensByActor: org admin+ only; an org member is 403, whatever
+// project they own; anyone outside the org is 404.
 func TestOrgJoinTokensByActor(t *testing.T) {
 	const no, miss = http.StatusForbidden, http.StatusNotFound
 	fx := newAccessFixture(t)
@@ -162,10 +162,10 @@ func TestOrgJoinTokensByActor(t *testing.T) {
 		switch actor {
 		case actOwnerOwner, actOwnerAdmin:
 			return admin
-		case actOrgMember:
-			return no
-		default:
+		case actNone:
 			return miss
+		default:
+			return no
 		}
 	}
 	for _, actor := range append(append([]string{}, accessActors...), actDeployOwner) {
@@ -187,20 +187,20 @@ func TestOrgJoinTokensByActor(t *testing.T) {
 	}
 	code, env = fx.do(actOwnerAdmin, http.MethodDelete, org+"/join-tokens/"+tokenID, "")
 	assertHTTP(t, code, env, http.StatusOK)
-	// The deploy-project owner (not in the org) reaches its project but not
-	// the org: project tokens are 403, org routes 404.
+	// The deploy project's owner is a plain member of the org: they see it and
+	// its people, but not its hosts, and make no tokens.
 	code, env = fx.do(actDeployOwner, http.MethodPost, "/v1/projects/"+fx.deploy.ID.String()+"/join-tokens", `{}`)
 	assertHTTP(t, code, env, http.StatusForbidden)
-	for _, path := range []string{org, org + "/hosts", org + "/members"} {
+	for path, want := range map[string]int{org: http.StatusOK, org + "/members": http.StatusOK, org + "/hosts": http.StatusForbidden} {
 		code, env = fx.do(actDeployOwner, http.MethodGet, path, "")
-		assertHTTP(t, code, env, http.StatusNotFound)
+		assertHTTP(t, code, env, want)
 	}
 	// An org member may not list the org's hosts.
 	code, env = fx.do(actOrgMember, http.MethodGet, org+"/hosts", "")
 	assertHTTP(t, code, env, http.StatusForbidden)
 	// A grant naming another org's project is 404.
 	other := fx.w.user("other-org@ex.com", "Other")
-	away, err := fx.w.mem.CreateProject(context.Background(), fx.w.mem.PersonalOrg(other.ID), other.ID, "Away", "away", fx.w.now)
+	away, err := seedProject(context.Background(), fx.w.mem, fx.w.mem.PersonalOrg(other.ID), other.ID, "Away", "away", fx.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -121,15 +121,7 @@ func (s *Server) handleCatalogRemove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
-	p, id, ok := s.catalogProject(w, r)
-	if !ok {
-		return
-	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
-		s.writeAuth(w, err)
-		return
-	}
-	p, projectID, ok := s.catalogRead(w, r)
+	p, projectID, ok := s.catalogRead(w, r, authz.CapProjectView)
 	if !ok {
 		return
 	}
@@ -137,7 +129,7 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entry, grants, ok := s.imageEntry(w, r, projectID, p)
+	entry, st, held, ok := s.imageEntry(w, r, projectID, p)
 	if !ok {
 		return
 	}
@@ -145,12 +137,7 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "kind must be image")
 		return
 	}
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if len(heldActions(entry.Kind, role, p.User.ID, grants)) == 0 {
+	if len(held) == 0 {
 		writeCode(w, "forbidden", "forbidden")
 		return
 	}
@@ -177,6 +164,10 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if st.limited() {
+		writeOK(w, http.StatusOK, map[string]any{"items": limitedEach(items, limitDeploy)})
+		return
+	}
 	img, err := catalog.ParseStored(entry.ImageRaw)
 	if err != nil {
 		s.fail(w, err)
@@ -191,7 +182,7 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) imageMutate(w http.ResponseWriter, r *http.Request, action string) {
-	p, projectID, ok := s.catalogRead(w, r)
+	p, projectID, ok := s.catalogRead(w, r, authz.CapRead)
 	if !ok {
 		return
 	}
@@ -199,16 +190,11 @@ func (s *Server) imageMutate(w http.ResponseWriter, r *http.Request, action stri
 	if !ok {
 		return
 	}
-	entry, grants, ok := s.imageEntry(w, r, projectID, p)
+	entry, _, held, ok := s.imageEntry(w, r, projectID, p)
 	if !ok {
 		return
 	}
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if !allowsAction(heldActions(entry.Kind, role, p.User.ID, grants), "deploy") {
+	if !allowsAction(held, "deploy") {
 		s.imageDeny(w, r, p, projectID, body.HostID, "", entry.Name, action, "forbidden", "forbidden")
 		return
 	}
@@ -596,6 +582,10 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	}
 	res, callErr := s.Hub.ImageWithID(ctx, host, imageKind(action), spec, timeout, taskID)
 	got := takeImage(action, res, callErr, forms)
+	if limitedStatus(ctx) && got.request {
+		s.imageFail(ctx, w, p.User.ID, "", &agentws.CallError{Code: got.code}, nil)
+		return
+	}
 	// api-v1 v1.50 item 9: a deploy or rollback result the agent sent (and
 	// keeps until acked) is acked only after its row is written.
 	ackStored := func() {
@@ -660,6 +650,10 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	}
 	if action == "logs" {
 		s.imageDone(w, p.User.ID, "", got.logs)
+		return
+	}
+	if limitedStatus(ctx) {
+		s.imageDone(w, p.User.ID, "", limitStatus(got.status))
 		return
 	}
 	if action == "run" || action == "stop" || action == "restart" || action == "status" {
@@ -851,30 +845,41 @@ func (s *Server) imageBody(w http.ResponseWriter, r *http.Request, action string
 	}
 }
 
-func (s *Server) catalogRead(w http.ResponseWriter, r *http.Request) (principal, uuid.UUID, bool) {
+// catalogRead is a request about an entry by someone with capability in its
+// project.
+func (s *Server) catalogRead(w http.ResponseWriter, r *http.Request, capability string) (principal, uuid.UUID, bool) {
 	p, id, ok := s.catalogProject(w, r)
 	if !ok {
 		return principal{}, uuid.Nil, false
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, capability); err != nil {
 		s.writeAuth(w, err)
 		return principal{}, uuid.Nil, false
 	}
 	return p, id, true
 }
 
-func (s *Server) imageEntry(w http.ResponseWriter, r *http.Request, projectID uuid.UUID, _ principal) (store.CatalogEntry, []store.CatalogGrant, bool) {
+func (s *Server) imageEntry(w http.ResponseWriter, r *http.Request, projectID uuid.UUID, p principal) (store.CatalogEntry, standing, map[string]bool, bool) {
 	entry, err := s.catalogByName(r, projectID, r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
-		return store.CatalogEntry{}, nil, false
+		return store.CatalogEntry{}, standing{}, nil, false
 	}
-	grants, err := s.entryGrants(r.Context(), entry.ID)
+	st, err := s.callerStanding(r.Context(), projectID, p.User.ID)
 	if err != nil {
 		s.fail(w, err)
-		return store.CatalogEntry{}, nil, false
+		return store.CatalogEntry{}, standing{}, nil, false
 	}
-	return entry, grants, true
+	held, err := s.held(r.Context(), st, entry.Kind, entry.ID)
+	if err != nil {
+		s.fail(w, err)
+		return store.CatalogEntry{}, standing{}, nil, false
+	}
+	if st.limited() && len(held) == 0 {
+		s.noActions(w, st)
+		return store.CatalogEntry{}, standing{}, nil, false
+	}
+	return entry, st, held, true
 }
 
 func (s *Server) digestAllowed(w http.ResponseWriter, r *http.Request, entryID, hostID uuid.UUID, digest string) bool {

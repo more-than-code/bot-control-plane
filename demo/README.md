@@ -93,7 +93,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 
 ## The demo account
 
-An admin of the 12 seat projects, and of nothing else. Someone signed in as that account opens `/demo/connect` once and approves on Deploybot's consent page. The server then checks with `list_projects` that the account is an admin of exactly the 12 seat projects (`demo-s01` to `demo-s12`) as their member, and is not in the organization that owns them. It keeps the grant only then, so nobody else can connect an account of their own. It makes the same check at every start, and gives out no seat before it passes.
+An admin of the 12 seat projects, and of nothing else. Someone signed in as that account opens `/demo/connect` once and approves on Deploybot's consent page. The server then checks with `list_projects` that the account is an admin of exactly the 12 seat projects (`demo-s01` to `demo-s12`) as their member, and is not in the organization that owns them (api-v1 v1.126 marks these twelve roles as outside, in migration 0078; adding the account to that organization ends the mark and the demo's sign-in, and only the database's operator can set it again). It keeps the grant only then, so nobody else can connect an account of their own. It makes the same check at every start, and gives out no seat before it passes.
 
 It calls these MCP tools and no others: `list_projects`, `list_services`, `set_entry_image`, `deploy_entry`, `confirm`, `entry_status`, `entry_logs`, `restart_entry`, `rollback_entry`, `stop_entry`, `remove_entry`. The project always comes from the seat and the image is always one of the three digests; no text a visitor sends reaches Deploybot.
 
