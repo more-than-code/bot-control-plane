@@ -124,6 +124,20 @@ func (m *Mem) CancelAssistantAction(_ context.Context, userID, id uuid.UUID, at 
 	return nil
 }
 
+func (m *Mem) FollowUpAssistantAction(_ context.Context, userID, id uuid.UUID, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assistantActionLocked(id)
+	if a == nil || a.UserID != userID {
+		return store.ErrNotFound
+	}
+	if a.State != store.ActionDone && a.State != store.ActionFailed || a.FollowedUpAt != nil {
+		return store.ErrConflict
+	}
+	a.FollowedUpAt = &at
+	return nil
+}
+
 func (m *Mem) SetAssistantActionDeploy(_ context.Context, id, deployID uuid.UUID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
