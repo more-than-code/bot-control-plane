@@ -1,6 +1,6 @@
 # Your account, organization membership and project visibility (api-v1 v1.126, migration 0078)
 
-Rev 3, 2026-12-28 (after two independent security reviews). DD `DEF-20261228-adopt-the-kit-s-personal-space-organizat-gf71`. Tier 3: who can see what, an API contract, a migration and user-visible flows. No agent-protocol change. **Approved by Joe on 2026-12-28** (decision card "Approve as recommended", on rev 2; rev 3 keeps his three choices). **The code waits for the Product Kit release that holds the shared part** (`DEF-20261228-organizations-personal-space-project-inv-azy8`, "the kit design" below).
+Rev 4, 2026-12-28 (after two independent security reviews; rev 4 takes over what Product Kit built, see "Matching the kit"). DD `DEF-20261228-adopt-the-kit-s-personal-space-organizat-gf71`. Tier 3: who can see what, an API contract, a migration and user-visible flows. No agent-protocol change. **Approved by Joe on 2026-12-28** (decision card "Approve as recommended", on rev 2; revs 3 and 4 keep his three choices). **The code waits for the Product Kit release that holds the shared part** (`DEF-20261228-organizations-personal-space-project-inv-azy8`, "the kit design" below).
 
 Direction from Joe, 2026-12-28: "To borrow the concept from GitHub: 1. let user create account level project? 2. for a project under an org, must invite to a org member first, but could set project visiblity and member's permissions to projects?" Then: "let Kit do it, you adopt it". The same day he approved the kit design with its recommended choices, as recorded on azy8. That design settles the model. This spec settles what it means in Deploybot.
 
@@ -25,7 +25,7 @@ Joe took the recommended answer to all three on 2026-12-28.
 
 | # | Decision | Source |
 |---|---|---|
-| D1 | A project role counts only while the person is in the project's organization, or when that role is marked outside. | kit design |
+| D1 | A project role counts only while the person is in the project's organization, or, for someone who is not in it, when that role is marked outside. | kit design |
 | D2 | Leaving or being removed from an organization ends all project roles in it, in one transaction. | kit design |
 | D3 | Only owners and admins of the organization bring in new people. A project admin adds people who are already in the organization. | kit design, choice 2 |
 | D4 | Visibility is **Private** (default) or **Organization can view**. "Organization can work" is left out: Deploybot has no role between viewer and admin. | kit design, choice 4 |
@@ -44,7 +44,7 @@ A person's standing on a project has a role and a source. The kit's `server/proj
 | `org`: owner or admin of the organization | admin | no |
 | `member`: a role on the project and in the organization | owner, admin or viewer | the organization part is new |
 | `visibility`: in the organization, project set to Organization can view | viewer, reading only | new |
-| `outside`: a role marked outside | that role | new; the demo account only |
+| `outside`: a role marked outside, and not in the organization | that role | new; the demo account only |
 | none | the project answers `not_found` | no |
 
 The highest role wins, as the access check already decides it today. On a tie the project role is named as the source. One answer changes: an organization owner or admin who is also a project viewer reads `viewer` via `member` today and will read `admin` via `org`, which is what they can already do. An outside role is also reported as `member`, because the demo server checks for that.
@@ -70,9 +70,17 @@ The highest role wins, as the access check already decides it today. On a tie th
 - They don't count as someone who can change the project (protected projects, passkey rules, notices).
 - They have no standing on any host: `HostFacts` ignores visibility, so the host page, its processes and metrics and the single-service routes answer `not_found`.
 
-**An outside person** keeps what their role allows, except managing people: adding, removing or changing others, invite links, the list of people to add, and visibility answer `forbidden`. They may still leave. Nobody can remove their role through the product or the API (`409 outside_member`), because it could not be put back there; that is done by hand in the database. For the same reason they can't be joined to that organization, by email or by link.
+**An outside person** keeps what their role allows, except managing people: adding, removing or changing others, invite links, the list of people to add, and visibility answer `forbidden`. They may still leave. Nobody can change their role. The people who may remove any other person can remove them too, since an owner must always be able to end someone's access. An organization owner or admin can bring them into the organization, by email or by link: they are then an ordinary member with the one role they were given, and their marked roles in that organization are gone. Neither can be undone in the product, because only the database's operator can set the mark. The dialogs say so. For the demo account it means that the demo's sign-in stops until the marks are set again by hand.
 
 Every query that reads `app.project_members` for access or for a list gets the rule of D1 from one shared SQL fragment: `reachSQL`, `ProjectAccess`, `Role`, `HostFacts`, `changesProject`, `ListProjectChangers`, `ListChangeableProtected`, `ListProtectionAudit`, `ListMembers`, `TransferOwnership` and the user-activity query. A test fails when a new query names the table without the fragment or a listed exception, and when anything but the three list routes calls the functions that include visibility.
+
+### Matching the kit
+
+The kit's `server/project` and `server/org` decide; Deploybot's tables, SQL and routes follow (product-kit PR 318, not released yet). Three places where the two differ:
+
+- **The project role `owner` (Q3).** The kit knows admin, member and viewer. Deploybot gives it `admin` for an owner, so the kit's rules see an admin. Deploybot's own store keeps what the kit can't know: an owner's role is never changed or removed by the kit's calls (refused as today, "hand it over first"), accepting a link never turns an owner into an admin, and there is exactly one owner. The people panel must show the role as "Owner", offer no role change or removal on that row, and hold Deploybot's hand-over button. That needs two additions to the kit's panel, asked for on azy8: a product can name a role for a row, and can add its own action to it. If the kit doesn't take them, this spec comes back before the console part is built.
+- **Agents.** The kit names tools for changing people, visibility and accounts. Deploybot offers none of them: these are the person's steps.
+- **Codes.** Refusals use the kit's codes, so that its page parts show the right sentence: `personal_org`, `not_personal_org`, `not_in_org`, `already_project_member`, `not_project_member`, `invite_invalid`, `invalid_input`, `last_owner`, `org_limit`. This holds only for the routes in the two tables below; the others keep theirs.
 
 ## API (api-v1 v1.126)
 
@@ -82,9 +90,9 @@ All three are refused to MCP sessions, and each write is audited, a refused one 
 
 | Route | Who | Answer |
 |---|---|---|
-| `PUT /v1/projects/{id}/visibility` `{"visibility":"private"\|"org_view"}` | project owner or admin, org owner or admin | `Project`. In an account: `409 personal_account`. |
+| `PUT /v1/projects/{id}/visibility` `{"visibility":"private"\|"org_view"}` | project owner or admin, org owner or admin | `Project`. In an account: `409 personal_org`. |
 | `GET /v1/projects/{id}/member-candidates` | the same people | Members of the organization with no role on the project: `user_id`, `name`, picture. Paginated, no emails. In an account the list is empty. |
-| `POST /v1/orgs/{id}/convert` `{"name"}` | the account's person | The organization and the new account. `409 not_personal` for an ordinary one. |
+| `POST /v1/orgs/{id}/convert` `{"handle","name"}` | the account's person | The organization and the new account. The kit's rule asks for a unique name (`handle`) here. `name` is the name shown, and is the `handle` when left out. `409 not_personal_org` for an ordinary one, the refusals of `PUT /v1/orgs/{id}/handle` for the unique name. |
 
 `convert` counts against the same limits as creating an organization, or it would be a way around them. It and `visibility` go through the guard of protected projects.
 
@@ -97,15 +105,15 @@ All three are refused to MCP sessions, and each write is audited, a refused one 
 | `Project.via` | `member`, `org` | also `visibility` |
 | `GET /v1/orgs/{id}/members` | emails for every member | `email` only for the owner and admins, and one's own; the field is left out otherwise |
 | `GET /v1/projects/{id}/members` | emails for every viewer | `email` only for project owner and admins, org owner and admins, and one's own. Each member gains `outside` |
-| `POST /v1/projects/{id}/members` | `{"email","role"}`, project admins and up | Org owner or admin: `{"email","role"}`; a person not in the organization joins it as `member` in the same transaction. Anyone who may add people: `{"user_id","role"}`, only for someone already in the organization. Otherwise a `user_id` seen in some list would be enough to pull that person into an organization of one's own and read their email there. Project owner or admin: with `email` they get `forbidden`, the same for every address, so the route can't be used to test addresses. An unknown id and one outside the organization both answer `not_found`. |
+| `POST /v1/projects/{id}/members` | `{"email","role"}`, project admins and up | Org owner or admin: `{"email","role"}`; a person not in the organization joins it as `member` in the same transaction. Anyone who may add people: `{"user_id","role"}`, only for someone already in the organization. Otherwise a `user_id` seen in some list would be enough to pull that person into an organization of one's own and read their email there. Project owner or admin: with `email` they get `forbidden`, the same for every address, so the route can't be used to test addresses. An unknown id and one outside the organization both answer `409 not_in_org`. Someone who has a role already: `409 already_project_member` (today `conflict`). |
 | `POST /v1/projects/{id}/invites` | project admins and up | org owner and admins. See "Joining and protected projects" |
 | `GET`, `DELETE` of invites | project admins and up | unchanged, so a project admin can still see and stop links |
 | `POST /v1/invites/lookup` | project and role | also the organization's name and whether accepting joins it |
-| `POST /v1/invites/accept` | adds the project role | joins the organization as `member`, then the project, in one transaction. `not_found` if the link's maker is not owner or admin of the organization, or their account is disabled |
+| `POST /v1/invites/accept` | adds the project role | joins the organization as `member`, then the project, in one transaction. Someone already in the project keeps the higher of their role and the link's (today: keeps theirs). `404 invite_invalid` for a link that can't be used, also if its maker is not owner or admin of the organization, or their account is disabled |
 | `DELETE /v1/orgs/{id}/members/{user_id}` | leaves project roles | ends them (D2), and revokes the person's open invite links in the organization. Needs an unlock when the person holds a role in a protected project, as removing them from that project does today |
 | `PATCH /v1/orgs/{id}/members/{user_id}` to `member` | keeps their links | revokes their open invite links in the organization, so a later promotion doesn't bring an old link back |
 | `POST /v1/projects/{id}/transfer-ownership` | to a project member | only to one whose role counts (D1), not to an outside person |
-| Adding a member, an invite, handing over or deleting, on an account | allowed | `409 personal_account` |
+| Adding a member, an invite, handing over or deleting, on an account | allowed | `409 personal_org` |
 | `POST /v1/projects` without `org_id` | the caller's only organization as owner or admin | the only such ordinary organization while the account is empty; the account if there is none; otherwise `choose an organization`, as today |
 | `GET /v1/me` | — | the account comes first in `orgs`. Someone with a confirmed email and no account gets it at sign-in. |
 
@@ -121,13 +129,13 @@ MCP: `list_orgs` shows `personal`, `list_projects` shows `visibility` and the ne
 
 ### At the same moment
 
-Everything that creates or ends membership takes its locks in one order: the organization's row, then the `org_members` rows it depends on (the person's, and for a link its maker's), then the project's rows. That is: creating a project, adding a person, changing a role, making and accepting a link, handing over a project or an organization, removing and demoting a member, and `convert`. So a removal and a handover, or a demotion and an accepted link, happen one after the other, and the second sees the first.
+Everything that creates or ends membership takes its locks in one order: the organization's row, then the `org_members` rows it depends on (the person's, and for a link its maker's), then the project's rows. `convert` locks the person's own row before all of these, as the kit does. That is: creating a project, adding a person, changing a role, making and accepting a link, handing over a project or an organization, removing and demoting a member, and `convert`. So a removal and a handover, or a demotion and an accepted link, happen one after the other, and the second sees the first.
 
 ### Nothing old comes back
 
 Rights that ended must not return when a person is added again:
 
-- **Joining an organization** first deletes the person's project rows in it that don't count (an older server can leave some), in the same transaction, then sets the one role being given. Such a row can't lock its person out, and it can't make them admin of another project unseen. Step 2 of the adoption is the one exception: it keeps those roles on purpose.
+- **Joining an organization** first deletes the person's project rows in it, left over from an older server or marked outside, in the same transaction, then sets the one role being given. If a deleted row was a project's owner, the ownership passes to the organization's owner, as when somebody leaves. The server can't write the mark, so it never clears one in place: it deletes the row and writes a new one. Such a row can't lock its person out, and it can't make them admin of another project unseen. Step 2 of the adoption is the one exception: it keeps those roles on purpose.
 - **Ending a project role**, by removal from the project or from the organization, deletes the person's `user:<id>` grants on that project's entries. Giving someone a project role they didn't have deletes any that are left from before. Today those grants stay and would give a returning viewer their old run and deploy rights.
 
 ## Migration 0078
@@ -154,7 +162,7 @@ The migration itself changes one thing in the data:
 
 Every project stays Private.
 
-**Undo, before an older server runs again:** a statement in the release notes takes back the `joined` memberships that are still plain members, and removes the `done` row, so that the new server does steps 2 to 5 again when it returns. Doing them again skips accounts that exist and emails nobody twice. Project roles were never touched, so these people keep their projects on the older server. The **down file**, also run by hand, does this too, marks the `account_made` organizations that are still empty as deleted (the audit log points at them, so the rows stay), restores the grants and drops the columns. Revoked links stay revoked.
+**Undo, before an older server runs again:** a statement in the release notes takes back the `joined` memberships that are still plain members, and removes the `done` row, so that the new server does steps 2 to 5 again when it returns. That run also joins again anyone an owner removed from an organization on the older server in between, because removal there leaves the project roles; the release notes say so, and the list query shows these people first. Doing them again skips accounts that exist and emails nobody twice. Project roles were never touched, so these people keep their projects on the older server. The **down file**, also run by hand, does this too, marks the `account_made` organizations that are still empty as deleted (the audit log points at them, so the rows stay), restores the grants and drops the columns. Revoked links stay revoked.
 
 ### Before the release: the list Joe sees
 
@@ -170,7 +178,7 @@ The people panel, the visibility control, the member list and the "make it an or
 
 - **Menu:** "Your account" first, then the organizations. A project's organization is always in the menu. The plain-text name stays only for an outside person.
 - **Project, Members:** the visibility control on top, then Add. An organization admin picks someone or types an address, and the dialog says that a new person also joins the organization. A project admin picks from the organization, with a line saying to ask an organization admin for someone new. Outside people carry the label "Outside".
-- **Project in Your account:** Add opens the dialog of Q1, which lists what comes along and asks for a name. It also says that people added to a project can open the page of the server it runs on, and see every process there with its command line, those of the other projects too.
+- **Project in Your account:** Add opens the dialog of Q1, which lists what comes along and asks for a unique name. It also says that people added to a project can open the page of the server it runs on, and see every process there with its command line, those of the other projects too.
 - **Add, in a project with a server:** the same sentence, in short. This is today's rule for every project member; until now nothing said so.
 - **Visibility dialog:** opening the project includes its logs, everyone who joins the organization later, also through a link, and the AI agents that members have connected. The changelog says the same.
 - **Invite page:** says which organization the person joins before they accept.
@@ -195,7 +203,7 @@ The people panel, the visibility control, the member list and the "make it an or
 - The kit's contract tests for `server/project` and `server/org` run against Postgres and the memory store.
 - Access: every row of "Who can do what" against every project, entry, host and service route, on both stores. Cases that must fail: a visibility viewer with a `role:viewer` grant to deploy, one with an old `user:` grant, the same person on the host page, in the bell and in the problem list, any route off the list, the full host object, an entry's command line, a deployment's reason, the other users of the project lists (image versions, host check, assistant budget), an organization admin showing a secret, a leftover project role without membership.
 - Emails: each list as org owner, org admin, plain member, project admin, project viewer, visibility viewer and outside person.
-- People: adding by address and by id in each role; the same refusal for a known and an unknown address; a `user_id` from outside the organization, by its owner; links whose maker was demoted, removed or promoted again; each way in to an organization with a protected project; two uses of one link at once; adding, accepting and handing over during a removal; rows that don't count and old `user:` grants, after the person is added to the same and to another project; a link of a disabled maker; joining an outside person.
+- People: adding by address and by id in each role; the same refusal for a known and an unknown address; a `user_id` from outside the organization, by its owner; links whose maker was demoted, removed or promoted again; each way in to an organization with a protected project; two uses of one link at once; adding, accepting and handing over during a removal; an outside person who is removed, and one who joins by email and by link, with their marked roles on other projects gone; an owner's role against every call of the kit's store, a leftover owner row included; rows that don't count and old `user:` grants, after the person is added to the same and to another project; a link of a disabled maker.
 - Leaving: roles gone in all projects of that organization and in no other; ownership passes; a protected project asks for an unlock.
 - `deploybot_api` can't write `outside`, and can do everything else the new code does (`TestPersonalSpacesAsAPIRole`).
 - Migration up, down and up on data with each case of steps 1 to 5, a renamed, a shared and a deleted sign-up organization, a handed-over one, a person in no organization, a removed member who still has a project role, and an unconfirmed sign-up (its later clean-up and an email change to its address must still work). The down file runs on data with audit rows. A server start that fails half-way changes nothing, and two servers starting at once do the steps once. After the first start, a comparison of who reaches which project gives the same set as before.
