@@ -151,9 +151,9 @@ func TestConsoleShowsOnlyTheVisitorsProject(t *testing.T) {
 		t.Errorf("before the first deploy: %v", got)
 	}
 	want(t, me.do("POST", "/demo/action", `{"action":"deploy","version":"v1"}`, nil), 202, "")
-	a.until("version 1 runs", func() bool {
+	a.until("version 1 runs and its log is read", func() bool {
 		s := me.seat()
-		return s["container"] == "running" && s["version"] == "v1" && s["action"].(map[string]any)["state"] == "done"
+		return len(s["lines"].([]any)) > 0 && s["container"] == "running" && s["version"] == "v1" && s["action"].(map[string]any)["state"] == "done"
 	})
 
 	base := viewPath + id
