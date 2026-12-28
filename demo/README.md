@@ -25,7 +25,7 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_MCP_ORIGIN` | Origin of the Deploybot MCP server; `/mcp` is added. |
 | `DEMO_HOST_ID` | Id of the demo server in Deploybot. |
 | `DEMO_IMAGE_V1`, `DEMO_IMAGE_V2`, `DEMO_IMAGE_BROKEN` | The three images, as `sha256:…` digests. The repository is fixed in the code. |
-| `DEMO_TOKEN_FILE` | Path of the grant file on a volume. Written with mode 0600; each new grant is saved before it is used. |
+| `DEMO_TOKEN_FILE` | Path of the grant file on a volume. Written with mode 0600; each new grant is saved before it is used. On the hosted demo it is `/home/nonroot/grant.json`, set in the env set: the agent refuses an entry whose own `env` has a name with `TOKEN` in it (`bad_spec`). |
 | `DEMO_TURNSTILE_SITE_KEY`, `DEMO_TURNSTILE_SECRET` | Cloudflare Turnstile. The secret goes in through Deploybot's secret link. |
 | `DEMO_TRUSTED_PROXIES` | Address ranges of the proxy in front, required. In a bridge network this is the network's gateway; Docker's default ranges, `172.16.0.0/12,192.168.0.0/16`, cover it. If it is wrong, every visitor looks like one address and only one seat can be taken. |
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |

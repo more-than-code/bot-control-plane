@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- No server yet? First steps now links to the public demo at demo.deploybot.dev: deploy a sample app to a real server for 10 minutes, without an account.
+
 ## v0.2.67 — 2026-12-28
 - No passkey? You can now delete a project or an organization by typing its name. If you have a passkey, or a project is protected, Deploybot still asks for it.
 - Profile, first in the account menu: change your name and picture, and see what you did in the last 30 days. Your picture shows beside your name in member lists.
