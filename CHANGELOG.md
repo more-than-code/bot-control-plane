@@ -2,6 +2,7 @@
 
 ## Unreleased
 - When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now they showed the first four characters of a long one. The env set page keeps its short preview.
+- For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The chat".
 
 ## v0.2.67 — 2026-12-28
 - No passkey? You can now delete a project or an organization by typing its name. If you have a passkey, or a project is protected, Deploybot still asks for it.

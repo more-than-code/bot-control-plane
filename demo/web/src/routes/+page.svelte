@@ -72,7 +72,7 @@
 <PageBody width={demo?.seat ? 'wide' : 'page'} class="space-y-6">
 	{#if problem}<ErrorState message={problem} onretry={refresh} />{/if}
 	{#if demo?.seat}
-		<Seat seat={demo.seat} secondsLeft={(endsAt - now) / 1000} {sawRecovery} onchange={refresh} onend={end} />
+		<Seat seat={demo.seat} chat={demo.chat} secondsLeft={(endsAt - now) / 1000} {sawRecovery} onchange={refresh} onend={end} />
 	{:else if demo?.line}
 		<WaitingRoom line={demo.line} offerLeft={(offerEndsAt - now) / 1000} onchange={refresh} onleave={end} />
 	{:else if demo}

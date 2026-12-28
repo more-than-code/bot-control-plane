@@ -52,14 +52,15 @@ type server struct {
 	limits *ratelimit.Limiter
 	who    clientip.Resolver
 	log    *slog.Logger
+	chat   *chat // nil without the chat's key
 }
 
-func newServer(cfg config, p *pool, g *grant, human func(context.Context, string) (bool, error), joined func(), log *slog.Logger) (*server, error) {
+func newServer(cfg config, p *pool, g *grant, human func(context.Context, string) (bool, error), joined func(), c *chat, log *slog.Logger) (*server, error) {
 	limits, err := ratelimit.New(ratelimit.NewMemStore(0), nil)
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, log: log}, nil
+	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, log: log}, nil
 }
 
 // headerCSP adds to the page's own <meta> policy, which holds the script
@@ -72,6 +73,8 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /demo/session", s.write(s.newSession))
 	mux.HandleFunc("POST /demo/action", s.write(s.action))
 	mux.HandleFunc("POST /demo/end", s.write(s.end))
+	mux.HandleFunc("POST /demo/chat", s.write(s.chatTurn))
+	mux.HandleFunc("POST /demo/chat/{turn}/stop", s.write(s.chatStop))
 	mux.HandleFunc("GET /demo/connect", s.connect)
 	mux.HandleFunc("GET /demo/callback", s.callback)
 	mux.Handle("/demo/", http.NotFoundHandler())
@@ -139,11 +142,12 @@ type stateAnswer struct {
 	SiteKey string      `json:"site_key"`
 	Seat    *panel      `json:"seat"`
 	Line    *waitingFor `json:"line"`
+	Chat    bool        `json:"chat"` // whether a seat comes with the chat
 }
 
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	token := cookie(r, sessionCookie)
-	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token)}
+	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token), Chat: s.chat != nil}
 	out.Open, out.Free = s.pool.open()
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

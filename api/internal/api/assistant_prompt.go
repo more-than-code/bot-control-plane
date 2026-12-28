@@ -1,19 +1,12 @@
 package api
 
 import (
-	_ "embed"
 	"strings"
 	"sync"
 
 	changelog "github.com/more-than-code/bot-control-plane"
+	"github.com/more-than-code/bot-control-plane/support"
 )
-
-// assistantFacts is deploybot.dev's llms.txt, what Deploybot tells other AI
-// agents about itself: a copy of static/llms.txt in the repository
-// deploybot-site. Copy it again when that file changes.
-//
-//go:embed assistant_facts/llms.txt
-var assistantFacts string
 
 // assistantReleases is how many of the newest releases the agent knows.
 const assistantReleases = 3
@@ -60,6 +53,6 @@ var assistantPrompt = sync.OnceValue(func() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("# Facts: what Deploybot is\n\n")
-	b.WriteString(strings.TrimSpace(assistantFacts))
+	b.WriteString(support.Facts())
 	return b.String()
 })

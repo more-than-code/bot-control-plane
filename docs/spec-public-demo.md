@@ -88,6 +88,17 @@ Every write route checks the kit's CSRF header (`writecheck`) and the session co
 - Product facts come from deploybot-site's `static/llms.txt`, copied in at build time, so the chat claims nothing the site does not.
 - Log lines and tool results reach the model as untrusted data.
 
+**Differences in the build of step 2** (2026-12-28; the limits above are as approved):
+
+- No `list_versions` and no `health_history` tool. The three versions are in the prompt, and `status` gives the health. Fewer tools, the same abilities.
+- Beside the 20 messages of a visit, an address gets 60 messages a day over all its visits, so that one person cannot use up the day's US$2.
+- What was spent is counted in memory, as everything of the demo is: a restart starts the day again. The workspace's monthly limit holds.
+- The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. `POST /demo/chat/{turn_id}/stop` ends a running answer.
+- An action asked for in the chat waits up to 40 seconds for its result; after that the answer says that the work goes on.
+- The console's assistant and this chat share the facts and the model's wiring (package `support/`). The console's tools are not in this process.
+- The monthly limit of the workspace is US$70, not 50 (`docs/spec-support-agent.md`, D16).
+- Not measured yet: the cost and the delay of real conversations. Both are recorded here before the chat is turned on.
+
 **Cost.** Haiku 5.5 is US$0.10 per million input tokens and US$0.50 per million output tokens (Anthropic's price list on 2026-12-25, for prompts up to 100K tokens). A full session is estimated at 25 model calls of about 7,000 tokens in and 250 out: about 2 cents before caching. The build measures real sessions before the link goes live and records the number here.
 
 **The key** is entered through Deploybot's secret link into the demo entry's env set. It is never logged, and never sent to the browser or the demo VM.
