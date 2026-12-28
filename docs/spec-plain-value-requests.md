@@ -1,6 +1,6 @@
 # A fill link can save a plain value (api-v1 v1.128, migration 0080)
 
-Rev 1, 2026-12-28. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261228-a-one-time-fill-link-can-t-save-a-plain-eny8` (requirement). Tier 3: an API contract, an MCP tool's arguments, a migration and a user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change. Builds on value requests (api-v1 v1.28, v1.33, v1.78) and the page design in `docs/spec-approval-effects.md`.
+Rev 1, 2026-12-28. **Approved by Joe on 2026-12-28** (21:20Z, decision card in the project thread: "Approve as recommended", so D1 and D2 as recommended). Defect Drainer `DEF-20261228-a-one-time-fill-link-can-t-save-a-plain-eny8` (requirement). Tier 3: an API contract, an MCP tool's arguments, a migration and a user-visible flow. bot-control-plane only; bot-agent and the agent protocol do not change. Builds on value requests (api-v1 v1.28, v1.33, v1.78) and the page design in `docs/spec-approval-effects.md`.
 
 Joe's words, 2026-12-28, as the item records them:
 
