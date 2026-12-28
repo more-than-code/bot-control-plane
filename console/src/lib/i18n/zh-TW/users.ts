@@ -75,6 +75,7 @@ export default {
 	uact_via_console: '透過主控台',
 	uact_via_agent: '透過 AI agent',
 	uact_via_both: '透過主控台和 AI agent',
+	uact_via_assistant: '透過助理',
 	ownact_title: '你的動態',
 	ownact_about: '你最近 30 天的操作，只有你自己看得到。',
 	ownact_loading: '正在載入你的動態',

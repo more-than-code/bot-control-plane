@@ -294,3 +294,13 @@ Set "The assistant may prepare changes" to Off: the assistant is the read-only o
 - A version change names no host. In the follow-up after one, a card can be for the same entry on a host that it was deployed to before; without that, "change the version, then deploy it" would need a second message. A version change can follow any change of the same entry, since it runs nothing.
 - The chat's read marks the note with `follow_up`, the action's id, and does not give the page its text.
 - A cancelled change needs no note of its own: what the model reads of each earlier card says what became of it.
+
+## As built, step 2 (console)
+
+- The card is Product Kit's `ChatAction` with `ChatActions` (`web/v0.79.0`); `console/src/lib/assistant-actions.ts` only turns the API's action into its record and sends Confirm and Cancel.
+- The level's word and what a change touches come from a table by kind in the console: a version change is low, deploy, restart and run are medium, roll back and stop are high. The API's level can only raise it.
+- An action with a kind, level, state or changed field that the console cannot read shows no card, because a card must not leave a change out.
+- The names of the project, the service and the host are in rows of their own, and the title names the service.
+- A protected project: the card says so, and Confirm opens the console's own passkey question. That needs two presses, because Safari opens its prompt only straight from one.
+- A deploy that still runs after the API's 50 seconds is asked after every 3 seconds, for at most 20 minutes and while its chat is open.
+- The owner's choice (off, owner, on) is on the Server settings page beside the keys, saved with the passkey, and works at once.

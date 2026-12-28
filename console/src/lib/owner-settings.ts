@@ -106,7 +106,8 @@ async function settingsCall(step: 'read' | 'save' | 'clear', body: object, signa
 export const KEY_GROUPS = {
 	'robot-check': ['BOT_API_TURNSTILE_SITE_KEY', 'BOT_API_TURNSTILE_SECRET_KEY'],
 	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'],
-	'support-agent': ['BOT_ASSISTANT_API_KEY']
+	'support-agent': ['BOT_ASSISTANT_API_KEY'],
+	'assistant-actions': ['BOT_ASSISTANT_ACTIONS']
 } as const;
 export type KeyGroupId = keyof typeof KEY_GROUPS;
 export const KEY_GROUP_IDS = Object.keys(KEY_GROUPS) as KeyGroupId[];
@@ -119,11 +120,21 @@ export function keyGroupOf(value: string | null): KeyGroupId | null {
 	return oneOf(value, KEY_GROUP_IDS);
 }
 
-const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent' } as const satisfies Record<KeyGroupId, string>;
+const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent', 'assistant-actions': 'assistant_actions' } as const satisfies Record<KeyGroupId, string>;
 type KeyWord = (typeof KEY_WORDS)[KeyGroupId];
 /** The text of a group: `srvkeys_name_robot_check` and the like. */
 export function keyText<K extends 'name' | 'about' | 'form' | 'from' | 'clear'>(kind: K, group: KeyGroupId): `srvkeys_${K}_${KeyWord}` {
 	return `srvkeys_${kind}_${KEY_WORDS[group]}`;
+}
+
+/** Who the assistant may prepare changes for (api-v1 v1.124): a choice, not a key, and in effect at once. */
+export const ACTION_CHOICES = ['off', 'owner', 'on'] as const;
+export type ActionChoice = (typeof ACTION_CHOICES)[number];
+
+/** The choice that is in effect, on the host or saved here; `off` when neither says one. */
+export function actionChoice(list: ServerSettings): ActionChoice {
+	const row = list.settings.find((setting) => setting.name === KEY_GROUPS['assistant-actions'][0]);
+	return oneOf(row?.value, ACTION_CHOICES) ?? 'off';
 }
 
 export type KeyState = 'host' | 'host_unused' | 'set' | 'saved' | 'cleared' | 'unreadable' | 'invalid' | 'none';
@@ -176,7 +187,7 @@ export function keysRefusal(err: unknown, group: KeyGroupId, step: 'prepare' | '
 	if (err.code === 'forbidden') return 'srvset_refused';
 	const robot = group === 'robot-check';
 	if (err.code === 'unavailable' && step === 'prepare') return robot ? 'srvkeys_off_robot' : 'srvkeys_off';
-	if (step !== 'save' || group === 'agent-release-webhook') return null;
+	if (step !== 'save' || group === 'agent-release-webhook' || group === 'assistant-actions') return null;
 	if (err.code === 'unavailable') return robot ? 'srvkeys_not_asked' : 'srvkeys_claude_not_asked';
 	if (err.code === 'validation') return robot ? 'srvkeys_not_accepted' : 'srvkeys_claude_not_accepted';
 	return null;
