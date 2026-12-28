@@ -67,7 +67,7 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	}
 	items := []store.CatalogEntry{}
 	for _, entry := range entries {
-		grants, err := s.Store.ListCatalogGrants(r.Context(), entry.ID)
+		grants, err := s.entryGrants(r.Context(), entry.ID)
 		if err != nil {
 			s.fail(w, err)
 			return

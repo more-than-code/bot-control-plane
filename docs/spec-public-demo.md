@@ -180,7 +180,7 @@ About US$50 a month: the VM (2 vCPU, 4 GB) about US$39 in Australia East by a th
 Rev 3. It takes in the security review of PR 318 ([review comments](https://github.com/more-than-code/bot-control-plane/pull/318#issuecomment-8110834271)). Where an approved part differs from the text above, it wins. **Part A was approved by Joe on 2026-12-27** (decision card "Approve the waiting line and 10 minute visits for the demo's first version?", answer "Yes, in the first version"). **So was Part B** (decision card "Approve letting demo visitors see their own project in the real console?", answer "Yes, view only"); it is built after the first version opens. They are two separate requirements, built separately:
 
 - **Part A**, the waiting line and the 10 minute visit: `DEF-20261227-public-demo-10-minutes-a-visit-and-a-wai-eprp`. Tier 3 as a user-visible flow; only `demo/` changes.
-- **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.117, migration 0073).
+- **Part B**, the visitor's own project in the real console: `DEF-20261227-public-demo-visitors-see-their-own-proje-p1ld`. Tier 3: a new kind of token (oauth-v1 v1.7, api-v1 v1.127, migration 0079; the numbers first reserved here, v1.117 and 0073, stayed unused).
 
 Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
@@ -291,7 +291,7 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 
 - A client **named in a server setting** may exchange its own live `mcp_access` token for a `project_view` token for one named project. The setting, `BOT_API_PROJECT_VIEW_CLIENTS`, is empty by default and on us1 holds the demo's client id, which is not a secret. Anyone can register a client, so without this list every agent would get a new door to the API. The user's role in that project is checked when the token is made.
 - The token holds one project, is always the role `viewer` whatever the user's role, has no organization or host role, lasts 5 minutes, can't be refreshed or exchanged again, and ends with the grant.
-- **Refused wherever a session is read, except on the marked reads.** The token is stored under a hash of its own (the hash of `project_view:` and the token), which only the marked routes look up. Every other reader hashes the bare token and finds nothing: the rest of `/v1`, the console's cookie and `/auth`, `/oauth`, the device routes, the agent socket, the MCP server, and **any older server version**. This matters because today's code takes a kind it doesn't know for a full console session. It is accepted as a bearer only, never as a cookie.
+- **Refused wherever a session is read, except on the marked reads.** The token is stored under a hash of its own (SHA-512/256 of `project_view:` and the token), which only the marked routes look up. Every other reader takes the SHA-256 of what it was sent and finds nothing: the rest of `/v1`, the console's cookie and `/auth`, `/oauth`, the device routes, the agent socket, the MCP server, and **any older server version**. This matters because today's code takes a kind it doesn't know for a full console session. It is accepted as a bearer only, never as a cookie. (Corrected while building, 2026-12-28: the approved text said "the hash of `project_view:` and the token". With the usual SHA-256, whoever holds the token could send `project_view:` and the token as the bearer, and an older server would have found the session. With another hash function nothing can be sent that matches.)
 - `route()` makes that lookup before the handler, only for a marked route. A mark is allowed only on a route that a delegated session may already read and that carries a project id, which must be the token's own. So it can never read more than an agent of the same person can today.
 - Each exchange writes one audit row with the client and the project, never the token.
 
@@ -302,9 +302,9 @@ The browser never gets this token. Like the rest of the demo's keys it stays in 
 | Contract | Before | After |
 |---|---|---|
 | oauth-v1 v1.7, §4.3 | Exchange only for `bot-mcp-server`; other clients get `unauthorized_client` | Also a client named in `BOT_API_PROJECT_VIEW_CLIENTS`, with `client_id`, `scope=project_view`, `project_id`, `resource` = the API's origin, and a `subject_token` issued to that same client. Someone else's token, a project without a role, or an ended grant: `invalid_grant`. Any other client, or a call without the scope: `unauthorized_client`, as today. Counted in the per-IP limit |
-| api-v1 v1.117 | Kinds `console` and `api_delegated` | Also `project_view`, only on the reads above that go to the API (project, hosts, catalog, services, routes, and the two deploy reads). For another project `not_found`. Everywhere else `invalid_token`, as for a token that does not exist |
-| api-v1 v1.117, `/v1/me` | | `demo` is a reserved field that only the demo app sends |
-| Migration 0073 | `sessions_kind_chk` with five kinds | A sixth, `project_view`, and `app.sessions.project_id` (null; deleted with the project), required for that kind and forbidden for the others |
+| api-v1 v1.127 | Kinds `console` and `api_delegated` | Also `project_view`, only on the reads above that go to the API (project, hosts, catalog, services, routes, and the two deploy reads). For another project `not_found`. Everywhere else the answer for a token that does not exist, which is `unauthorized` |
+| api-v1 v1.127, `/v1/me` | | `demo` is a reserved field that only the demo app sends |
+| Migration 0079 | `sessions_kind_chk` with five kinds | A sixth, `project_view`, and `app.sessions.project_id` (null; deleted with the project), required for that kind and forbidden for the others |
 
 Existing clients see no difference. The build reads the numbers again before it starts.
 

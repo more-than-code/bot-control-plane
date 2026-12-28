@@ -248,6 +248,9 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 
 // isOrgAdmin reports whether the user owns or administers the org.
 func (s *Server) isOrgAdmin(r *http.Request, orgID, userID uuid.UUID) (bool, error) {
+	if _, ok := viewedProject(r.Context()); ok {
+		return false, nil // a project_view token has no organization role
+	}
 	role, err := s.Store.OrgRole(r.Context(), orgID, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil

@@ -6,6 +6,7 @@ package secret
 
 import (
 	"crypto/rand"
+	"crypto/sha512"
 
 	"github.com/more-than-code/product-kit/server/token"
 )
@@ -20,6 +21,15 @@ func NewToken() (plain string, hash []byte, err error) {
 
 // Hash is the SHA-256 of the plaintext token string the client presents.
 func Hash(plain string) []byte { return token.Hash(plain) }
+
+// ProjectViewHash is the stored digest of a project_view token (oauth-v1 v1.7).
+// It is another hash function than Hash on purpose: no bearer, cookie or form
+// value a client can send has this as its SHA-256, so every lookup by Hash,
+// also in an older server, finds nothing.
+func ProjectViewHash(plain string) []byte {
+	sum := sha512.Sum512_256([]byte("project_view:" + plain))
+	return sum[:]
+}
 
 // Equal compares two digests in constant time. Empty values and length
 // mismatches fail.

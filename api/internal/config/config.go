@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/product-kit/server/clientip"
@@ -35,8 +36,12 @@ type Config struct {
 	PublicOrigin          string
 	TrustedProxy          string
 	MCPResource           string
-	ConsoleOrigin         string
-	MCPClientSecretFile   string
+	// ProjectViewClients is BOT_API_PROJECT_VIEW_CLIENTS: the ids of the OAuth
+	// clients that may ask for a view-only token of one project (oauth-v1
+	// v1.7), separated by commas. Empty means none.
+	ProjectViewClients  []string
+	ConsoleOrigin       string
+	MCPClientSecretFile string
 	// SecretsKeyFile is optional. Empty means env-set and registry writes
 	// that need the key are unavailable. The file contents are not stored here.
 	SecretsKeyFile string
@@ -166,6 +171,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		PublicOrigin:                  strings.TrimSpace(getenv("BOT_API_PUBLIC_ORIGIN")),
 		TrustedProxy:                  strings.TrimSpace(getenv("BOT_API_TRUSTED_PROXY")),
 		MCPResource:                   strings.TrimSpace(getenv("BOT_API_MCP_RESOURCE")),
+		ProjectViewClients:            strings.FieldsFunc(getenv("BOT_API_PROJECT_VIEW_CLIENTS"), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }),
 		ConsoleOrigin:                 strings.TrimSpace(getenv("BOT_API_CONSOLE_ORIGIN")),
 		MCPClientSecretFile:           strings.TrimSpace(getenv("BOT_API_MCP_CLIENT_SECRET_FILE")),
 		SecretsKeyFile:                strings.TrimSpace(getenv("BOT_SECRETS_KEY_FILE")),

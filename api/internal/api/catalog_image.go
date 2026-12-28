@@ -871,7 +871,7 @@ func (s *Server) imageEntry(w http.ResponseWriter, r *http.Request, projectID uu
 		s.fail(w, err)
 		return store.CatalogEntry{}, nil, false
 	}
-	grants, err := s.Store.ListCatalogGrants(r.Context(), entry.ID)
+	grants, err := s.entryGrants(r.Context(), entry.ID)
 	if err != nil {
 		s.fail(w, err)
 		return store.CatalogEntry{}, nil, false

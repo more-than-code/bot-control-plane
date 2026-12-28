@@ -15,6 +15,7 @@ const (
 	KindMCPAccess   = "mcp_access"
 	KindMCPRefresh  = "mcp_refresh"
 	KindDelegated   = "api_delegated"
+	KindProjectView = "project_view"
 	GrantKindOAuth  = "oauth"
 	GrantKindDevice = "device"
 	ClientPublic    = "public"
@@ -130,6 +131,19 @@ type IssueDelegated struct {
 	At              time.Time
 }
 
+// IssueProjectView is the exchange for a view-only token of one project
+// (oauth-v1 v1.7). The subject must be ClientID's own.
+type IssueProjectView struct {
+	SubjectHash     []byte
+	TokenHash       []byte
+	ClientID        string
+	ProjectID       uuid.UUID
+	Audience        string
+	SubjectAudience string
+	ExpiresAt       time.Time
+	At              time.Time
+}
+
 // IssueDevice is the device-flow session: mcp_access, no refresh token.
 type IssueDevice struct {
 	UserID    uuid.UUID
@@ -150,6 +164,7 @@ type BoundSession struct {
 	GrantID   *uuid.UUID
 	ClientID  string
 	CodeID    *uuid.UUID
+	ProjectID *uuid.UUID // only for KindProjectView
 }
 
 // RevokeResult is the outcome of a revocation attempt.
