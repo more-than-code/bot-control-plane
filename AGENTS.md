@@ -75,7 +75,7 @@ From the bot-control-plane root: `go build ./... && go vet ./... && go test ./..
 
 ## Public demo (`demo/`)
 
-Strangers use it, and it holds a sign-in to the live API. It calls only the MCP tools `demo/README.md` lists, with the project from the seat and the image from the three pinned digests; no text from a visitor goes to Deploybot. `demo/web` keeps the console's `app.css`, brand files, packages and lockfile unchanged (`demo/web/tests/parity.test.ts`): copy a change over in the same pull request. The chat's tools are the page's buttons, status and log and nothing else (`demo/chat_tools.go`); its limits are in `demo/chat.go`.
+Strangers use it, and it holds a sign-in to the live API. It calls only the MCP tools `demo/README.md` lists, with the project from the seat and the image from the three pinned digests; no text from a visitor goes to Deploybot. `demo/web` keeps the console's `app.css`, brand files, packages and lockfile unchanged (`demo/web/tests/parity.test.ts`): copy a change over in the same pull request. The chat's tools are the page's buttons, status and log and nothing else (`demo/chat_tools.go`); its limits are in `demo/chat.go`. The page `/ask`, the support chat that deploybot.dev shows in a frame, has no tools and its own limits (`demo/ask.go`); no other page may be framed.
 
 ## Console (`console/` in bot-control-plane)
 
