@@ -21,9 +21,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
-	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/guardrail/guardrailtest"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
 	"github.com/more-than-code/product-kit/server/usage"
 )
 
@@ -142,7 +142,7 @@ func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantW
 	log := slog.New(slog.NewTextHandler(aw.log, nil))
 	aw.srv.Log = log
 	client := sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(testAssistantKey), option.WithBaseURL(aw.claude.URL), option.WithMaxRetries(0))
-	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: support.Model(client, testAssistantModel, assistantRefusal)}
+	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: anthropic.TurnModel(client, testAssistantModel, assistantRefusal)}
 	if change != nil {
 		change(&o)
 	}
