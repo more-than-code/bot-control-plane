@@ -350,7 +350,8 @@ export const load = async (event: RequestEvent) => {
 	const role = uiRole(localsRole, project.role);
 	const canAdmin = roleAtLeast(role, 'admin');
 	const canOwner = roleAtLeast(role, 'owner');
-	const tab = tabOf(event.url.searchParams.get('tab'), canAdmin);
+	const demo = event.locals.demo === true;
+	const tab = demo ? 'catalog' : tabOf(event.url.searchParams.get('tab'), canAdmin);
 	// Hosts belong to the org: only its owners and admins add hosts or revoke credentials.
 	const orgId = project.org_id;
 	const canOrgAdmin = isOrgAdmin(event.locals.orgs, orgId);
@@ -376,7 +377,7 @@ export const load = async (event: RequestEvent) => {
 			: Promise.resolve(noCopies);
 	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers, steps] = await Promise.all([
 		hostsLoad,
-		tab === 'members' || tab === 'catalog' ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
+		tab === 'members' || (tab === 'catalog' && !demo) ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
 		tab === 'members' && canAdmin ? loadList(event, `/v1/projects/${id}/invites`, parseInvite) : emptyList<Invite>(),
 		copiesLoad,
 		catalogRead,

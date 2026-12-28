@@ -219,6 +219,8 @@ Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
 "Create your account" opens `https://console.deploybot.dev/signup`. "Go again" joins the line; with nobody waiting it starts at once. A visitor who pressed **End demo** sees the same page with "Your demo has ended". A screen reader hears the two-minute warning and the end, not every second.
 
+**For now** (2026-12-28) the demo page and the console show the countdown in the kit's plain notice; the strip replaces it once the kit has it.
+
 **Product Kit.** The strip is the kit's to build, and the kit does not have it (`DEF-20261227-announcement-banner-for-the-app-shell-do-u5s7`, on hold with the announcements). A note there asks for what the countdown needs: the plain strip without the announcement rules (a calm and a warning look, text that changes, one action, no close button). The announcement feature itself stays on hold. Until the kit releases it, the visit keeps today's "7:32 left" beside the title, and the two-minute warning uses the kit's `notice`, which is in use here. So Part A does not wait for the kit.
 
 **Routes of the demo app** (its own, not api-v1):

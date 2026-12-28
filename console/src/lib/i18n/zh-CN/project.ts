@@ -172,5 +172,13 @@ export default {
 	github_note_forbidden: '只有这个项目的所有者或管理员可以连接 GitHub。',
 	github_note_denied: 'GitHub 登录已取消。没有任何更改。',
 	github_note_off: '这台服务器上没有配置 GitHub。',
-	github_note_revoke_failed: '这里已断开连接；请同时在你的 GitHub 设置中撤销 Deploybot 的授权。'
+	github_note_revoke_failed: '这里已断开连接；请同时在你的 GitHub 设置中撤销 Deploybot 的授权。',
+
+	demo_view_only: '仅供查看。这是真实控制台中你的演示项目。',
+	demo_ends_in: '演示将在 {time} 后结束。',
+	demo_last_minutes: '剩余不到 2 分钟。',
+	demo_back: '返回演示页面',
+	demo_history: '地址和历史记录',
+	demo_history_of: '{name} 的地址和历史记录',
+	demo_history_help: '你在演示页面上的操作，最新的在最前。'
 } satisfies Partial<Record<keyof typeof en, string>>;

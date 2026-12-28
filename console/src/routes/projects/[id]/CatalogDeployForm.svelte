@@ -7,8 +7,7 @@
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import { t, textLang, textParts } from '$lib/i18n';
-	import LocalTime from '$lib/components/LocalTime.svelte';
+	import { t, textLang } from '$lib/i18n';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
@@ -38,12 +37,13 @@
 		runningRow,
 		shortDigest
 	} from '$lib/image-spec';
-	import { formatClock } from '$lib/format';
 	import { timeZoneSource } from '$lib/time-zone';
 	import type { DeployLogState, ImageDeployState } from '$lib/project-action';
-	import { canShowLog, deployLogNote, outcomeText } from '$lib/deploy-log';
+	import { outcomeText } from '$lib/deploy-log';
 	import { serviceLogsHref } from '$lib/service-label';
 	import { onPlainClick } from '$lib/url';
+	import DeployHistory from './DeployHistory.svelte';
+	import DeployLog from './DeployLog.svelte';
 	import FlightStatus from './FlightStatus.svelte';
 	import ReadinessList from './ReadinessList.svelte';
 
@@ -668,30 +668,7 @@
 							<Notice tone="error"><MessageText text={logView.message} /></Notice>
 						</div>
 					{:else if logView?.deploy}
-						<p class="flex flex-wrap items-center gap-2 text-sm" role="status">
-							<StatusBadge status={logView.deploy.outcome} />
-							{#if logView.deploy.outcome !== 'auto_failed'}
-								<span class="font-mono">{shortDigest(logView.deploy.digest) ?? t('deploy_no_digest')}</span>
-							{/if}
-							<span class="text-muted-foreground"><LocalTime iso={logView.deploy.finished_at ?? logView.deploy.started_at} /></span>
-							{#if logView.deploy.via === 'agent'}
-								<span class="text-muted-foreground">{t('deploy_by_agent')}</span>
-							{/if}
-							{#if logView.deploy.reason}
-								<span class="w-full break-words" lang={textLang(logView.deploy.reason)}>{logView.deploy.reason}</span>
-							{/if}
-						</p>
-						{#if deployLogNote(logView.lines)}
-							<p class="text-muted-foreground text-sm">{deployLogNote(logView.lines)}</p>
-						{:else}
-							<!-- Like the deploy result's log: half the screen at most, scrolling inside. -->
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<pre
-								role="region"
-								tabindex="0"
-								aria-label={t('deploy_stored_log')}
-								class="bg-muted h-[min(50dvh,32rem)] min-h-40 shrink-0 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap contain-size focus-visible:ring-3 focus-visible:ring-ring">{(logView.lines ?? []).join('\n')}</pre>
-						{/if}
+						<DeployLog deploy={logView.deploy} lines={logView.lines} />
 					{/if}
 				</div>
 			{:else}
@@ -713,33 +690,7 @@
 			{#if notice === 'empty'}
 				<p class="text-muted-foreground text-sm">{t('deploy_none')}</p>
 			{:else if notice === 'list'}
-				<ul class="grid gap-2">
-					{#each history as item (item.id)}
-						<li class="flex flex-wrap items-center gap-2 text-sm">
-							<StatusBadge status={item.outcome} />
-							{#if item.outcome === 'in_flight'}
-								<span class="text-muted-foreground">{#each textParts('deploy_since') as part, index (index)}{#if part.name}<LocalTime iso={item.started_at} />{:else}{part.text}{/if}{/each}</span>
-								{#if formatClock(item.ends_by, zones?.current) !== ''}
-									<span class="text-muted-foreground">{t('deploy_ends_by', { time: formatClock(item.ends_by, zones?.current) })}</span>
-								{/if}
-							{:else}
-								{#if item.outcome !== 'auto_failed'}
-									<span class="font-mono">{shortDigest(item.digest) ?? t('deploy_no_digest')}</span>
-								{/if}
-								<span class="text-muted-foreground"><LocalTime iso={item.finished_at ?? item.started_at} /></span>
-							{/if}
-							{#if item.via === 'agent'}
-								<span class="text-muted-foreground">{t('deploy_by_agent')}</span>
-							{/if}
-							{#if canShowLog(item)}
-								<Button type="button" variant="link" size="sm" class="h-auto p-0" data-show-log onclick={() => showLog(item.id)}>{t('deploy_show_log')}</Button>
-							{/if}
-							{#if item.reason}
-								<span class="text-muted-foreground w-full break-words" lang={textLang(item.reason)}>{item.reason}</span>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<DeployHistory items={history} onShowLog={showLog} />
 			{:else if notice === 'no-hosts'}
 				<p class="text-muted-foreground text-sm">{t('deploy_no_hosts')}</p>
 			{:else if notice === 'loading'}
