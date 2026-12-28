@@ -22,7 +22,7 @@ Where the buttons end on the built pages, in px, with the same made-up requests:
 | Four changes | 2568 | 1506 | | Secret value | 1538 | 1145 |
 | Unlock | 1850 | 1001 | | File | 1740 | 1307 |
 | Remove one host | 1451 | 1046 | | One host by code | 1630 | 1306 |
-| Copy two values | 1948 | 1151 | | Two hosts | 2184 | 1464 |
+| Copy two values | 1948 | 1151 | | Two hosts | 2184 | 1496 |
 | New backups | 2128 | 1280 | | Device sign-in | 1178 | 913 |
 | Backups, schedule off | 2064 | 1391 | | App consent | 1450 | 1077 |
 | Restore | 1848 | 1556 | | Move / rehearsal | 1834 / 1726 | 1502 / 1394 |
@@ -57,6 +57,7 @@ These stay in view although the kit would allow leaving them out:
 - Restore: the backup, a different source, what is replaced, and the schemas that are removed. Move: both databases and the schemas.
 - Setup: the list of changes with its boxes, and every address that goes live with the edge.
 - Unlock: the code, and that the app chose its name itself. When the person may only decline, the app's details too.
+- Several hosts: which app asked.
 - One host by code: name, system, address and code. The rows move above the fields, as on the page for several hosts.
 
 ## Build

@@ -105,9 +105,9 @@ test('new hosts: the machine and its code, and when a project can deploy there',
 	checkCompact('one', () => draw(EnrollPage, { request: host, code: host.user_code }),
 		[/Approve only a host you are setting up right now\./, /pi9/, /linux arm64/, /203\.0\.113\.9/, /BCDF-GHJK/, /1 host joins “Home Lab” No project gets access\./], [/Asked/, /0\.2\.26/]);
 	const machine = { hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: '0.2.26', remote_addr: '203.0.113.9', created_at: AT, new_name: 'pi9', name_taken: false, unlike: null, unlike_minutes: 0 };
-	const request = { state: 'pending', org_id: ORG.id, org_name: 'Home Lab', grant: { project_id: PROJECT.id, level: 'deploy' }, projects: [{ id: PROJECT.id, name: 'Lab' }], asked_by: null, reason: 'Because', expires_at: AT, items: [{ code: 'BCDF-GHJK', state: 'waiting', host: null, error: null, can_run: true, why: null, machine }] };
+	const request = { state: 'pending', org_id: ORG.id, org_name: 'Home Lab', grant: { project_id: PROJECT.id, level: 'deploy' }, projects: [{ id: PROJECT.id, name: 'Lab' }], asked_by: { name: 'Claude', host: 'claude.ai' }, reason: 'Because', expires_at: AT, items: [{ code: 'BCDF-GHJK', state: 'waiting', host: null, error: null, can_run: true, why: null, machine }] };
 	checkCompact('several', () => draw(HostsPage, { view: 'form', request }),
-		[/its deploys, with their secrets, can go there when the host allows it/, /203\.0\.113\.9/, /BCDF-GHJK/, /Approve only machines you or your agent set up/], [story, /Expires/]);
+		[/its deploys, with their secrets, can go there when the host allows it/, /Asked by Claude/, /203\.0\.113\.9/, /BCDF-GHJK/, /Approve only machines you or your agent set up/], [story, /Expires/]);
 });
 
 test('app sign-in: what the app can do and cannot do, and the code', () => {

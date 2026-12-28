@@ -109,15 +109,15 @@
 			<ApprovalView class="mt-4" {impact}>
 				<ApprovalGlance {impact} who={hostApprovalWho(data, request, project?.name ?? null)} {story} />
 				<ApprovalEffects title={t('appr_does')} effects={hostEffects(posted.length, request.org_name, project && { name: project.name, level })} />
-				<ApprovalMore>
-					<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-						<dt class="text-muted-foreground">{t('enrolls_asked_by')}</dt>
-						<!-- The connection gave itself this name: plain text. -->
-						<dd class="wrap-anywhere" translate="no">{askedBy(request)}</dd>
+				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+					<dt class="text-muted-foreground">{t('enrolls_asked_by')}</dt>
+					<!-- The connection gave itself this name: plain text. -->
+					<dd class="wrap-anywhere" translate="no">{askedBy(request)}</dd>
+					<ApprovalMore>
 						<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 						<dd><LocalTime iso={request.expires_at} /></dd>
-					</dl>
-				</ApprovalMore>
+					</ApprovalMore>
+				</dl>
 				<ApprovalClaim text={request.reason} />
 			</ApprovalView>
 		{:else if request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} />{/if}
