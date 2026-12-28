@@ -264,7 +264,12 @@ func TestStoppingKeepsTheNewRefreshToken(t *testing.T) {
 			ctx, stop := context.WithCancel(t.Context())
 			defer stop()
 			f.onRotate = func(string) {
-				stop()
+				// A taken port stops the demo by itself. A stop from here too
+				// could come before the demo listens, and then it never sees
+				// that the port is taken.
+				if name == "stopped" {
+					stop()
+				}
 				time.Sleep(200 * time.Millisecond)
 			}
 			err := serve(ctx, cfg, consoleBuild, quiet)
