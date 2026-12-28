@@ -223,7 +223,7 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 			}
 			return fail
 		}
-		return keepFixedLinked(fail, "conflict", fixed, entryURL(api, in.ProjectID, in.Entry))
+		return keepFixedLinked(fail, "conflict", fixed, entryKeyURL(api, in.ProjectID, in.Entry, in.Key))
 	}
 	created, ok := valueRequestKind.parseCreated(payload)
 	if !ok {

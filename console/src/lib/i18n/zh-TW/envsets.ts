@@ -103,6 +103,8 @@ export default {
 	envset_link_regenerate: '此連結指向 {key}：準備好後，請使用該列的「重新產生」。',
 	envset_link_no_regenerate: '此連結要求重新產生 {key}，但只有由 Deploybot 產生值的金鑰才能重新產生。請使用「編輯」變更它。',
 	envset_link_no_set: '此連結指向環境變數集 {set}，但此專案中沒有該集合。',
+	envset_link_here: '{key} 已儲存在這裡。',
+	envset_link_needs_value: '{key} 在這裡，但還需要一個值。',
 
 	secrets_loading: '正在載入金鑰',
 	secrets_failed: '無法讀取此項目的金鑰：{message}',
@@ -112,6 +114,7 @@ export default {
 	secrets_plain: '一般',
 	secrets_needs_value: '需要值',
 	secrets_not_shown: '已產生，尚未顯示',
+	secrets_link_gone: '此連結指向 {key}，但 {entry} 已沒有這個鍵。',
 
 	passkey_add: '新增通行金鑰',
 	passkey_confirm: '用通行金鑰確認',

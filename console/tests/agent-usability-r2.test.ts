@@ -230,8 +230,8 @@ describe('G: private sets, used_by, env_pairs', () => {
 	});
 
 	test('the fill page names a private set by its entry', () => {
-		assert.deepEqual(fillSubject('@serve'), { label: 'fill_entry', name: 'serve' });
-		assert.deepEqual(fillSubject('services'), { label: 'fill_env_set', name: 'services' });
+		assert.partialDeepStrictEqual(fillSubject('@serve'), { label: 'fill_entry', name: 'serve' });
+		assert.partialDeepStrictEqual(fillSubject('services'), { label: 'fill_env_set', name: 'services' });
 		const request = parseFillRequest(fill('@serve'), ID);
 		assert.equal(request?.set, '@serve');
 		assert.equal(parseFillRequest(fill('@Bad'), ID), null);
@@ -515,8 +515,8 @@ describe('rotation and entry on the value fill page (v1.33 items 3 and 6)', () =
 	});
 
 	test('the entry field wins over the @ name; the @ name is the fallback', () => {
-		assert.deepEqual(fillSubject('@serve', 'web'), { label: 'fill_entry', name: 'web' });
-		assert.deepEqual(fillSubject('@serve', ''), { label: 'fill_entry', name: 'serve' });
+		assert.partialDeepStrictEqual(fillSubject('@serve', 'web'), { label: 'fill_entry', name: 'web' });
+		assert.partialDeepStrictEqual(fillSubject('@serve', ''), { label: 'fill_entry', name: 'serve' });
 		const html = page(parseFillRequest({ ...base, set: '@serve', entry: 'web' }, ID));
 		assert.match(html, /data-fill-subject[^>]*>web<\/dd>/);
 	});

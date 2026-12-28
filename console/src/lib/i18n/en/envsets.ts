@@ -102,6 +102,8 @@ export default {
 	envset_link_regenerate: 'This link points at {key}: use Regenerate on its row when you are ready.',
 	envset_link_no_regenerate: 'This link asks to regenerate {key}, but Regenerate is offered only on a secret whose value Deploybot generated. Use Edit to change it.',
 	envset_link_no_set: 'This link points at env set {set}, which this project does not have.',
+	envset_link_here: '{key} is saved here.',
+	envset_link_needs_value: '{key} is here, but it still needs a value.',
 
 	secrets_loading: 'Loading secrets',
 	secrets_failed: 'Secrets for this entry could not be read: {message}',
@@ -111,6 +113,7 @@ export default {
 	secrets_plain: 'plain',
 	secrets_needs_value: 'needs a value',
 	secrets_not_shown: 'generated, not shown yet',
+	secrets_link_gone: 'This link points at {key}, which {entry} does not have any more.',
 
 	passkey_add: 'Add a passkey',
 	passkey_confirm: 'Confirm with passkey',
