@@ -1862,7 +1862,7 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 
 1. `POST /v1/assistant/actions/{id}/confirm` runs the person's own waiting action and answers `200` with the action, also when the API or the host refused the change (`state`, `outcome`, `detail`). `404 not_found` for anyone else's, `403 step_up_required` on a protected project without a recent passkey check, `403 forbidden` when the setting no longer allows this person, `409 conflict` with the action as it is now when it no longer waits.
 2. `POST /v1/assistant/actions/{id}/cancel` answers `204` and spends the plan. Both routes take a console session only; a delegated session is refused.
-3. A chat's cards may carry the action: `id`, `kind`, `project`, `entry`, `host`, `changes` (`field`, `from`, `to`), `plan`, `level`, `state`, `outcome`, `detail`, `expires_at`.
+3. A chat's cards may carry the action: `id`, `kind`, `project_id`, `project`, `host_id` (null when no host is named), `host`, `entry`, `changes` (`field`, `from`, `to`), `plan`, `level`, `passkey` (true while a waiting action's project is protected, so Confirm will ask for the passkey), `state`, `outcome`, `detail`, `started_at` (when the person confirmed it, or null), `expires_at`.
 4. The turn route takes `action_id` in place of `text` for the turn that follows a confirmed change, and answers `204` when there is nothing to add. A stored message may have `follow_up`, the action's id.
 5. `GET /v1/me`: `assistant` gains `"actions": true` when this person may have changes prepared. The setting is `BOT_ASSISTANT_ACTIONS` (`off` by default, `owner`, `on`), on the host or saved on the Server settings page.
 6. `via` in deploy history and the activity lists may be `assistant`. `POST /v1/confirmations/{confirmation_id}` answers `not_found` for a plan the assistant made.
@@ -1870,7 +1870,7 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 ## v1.125 a saved secret in a log line shows nothing of itself (2026-12-28, spec `docs/spec-log-secret-marker.md`; Defect Drainer DEF dlh9 and 6g2c; amends v1.13 item 9, v1.22 item 6 and the redaction part of v1.27 item 2; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #353, #358); released in v0.2.68)
 
 1. An env-set secret, or a value that references one, in log lines, stored log tails, status text, error strings and program results is replaced by `[REDACTED]` instead of `preview(v)`. A four-character preview an agent put there is replaced too. `preview` of a key on the env set routes is unchanged.
-2. The lines, and the strings in a JSON value, of 16 to 4096 bytes in an env-set secret are replaced as those of a secret file are.
+2. The lines, and the strings in a JSON value, of 16 to 4096 bytes in an env-set secret are replaced as those of a secret file are. When the env-set secrets of one entry have more than 2,048 such parts, every log line, status text and error string of that entry reads `[REDACTED]`.
 
 ## v1.127 a view-only token for one project (2026-12-28, approved spec `docs/spec-public-demo.md` part B, Joe; Defect Drainer DEF p1ld; additive; migration 0079; oauth-v1 v1.7; no agent-protocol change; implemented on bot-control-plane `dev` (PR #357); released in v0.2.68)
 
