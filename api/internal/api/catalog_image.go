@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -935,7 +936,7 @@ func (s *Server) imageTask(ctx context.Context, projectID uuid.UUID, host store.
 		files, fileSecrets, err := s.resolveFiles(ctx, projectID, img)
 		other := append([]string{}, fileSecrets...)
 		other = append(other, secretValues(nil, nil, reg)...)
-		forms := mergeSecretForms(merged.forms(), redactedValueForms(other))
+		forms := mergeSecretForms(merged.forms(), secretForms(other))
 		if err != nil {
 			return nil, forms, err
 		}
@@ -1008,8 +1009,8 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 		if merged, err := s.mergeImageEnv(ctx, projectID, img); err == nil {
 			envForms = merged.forms()
 		} else {
-			typed, generated, envFailed := s.redactEnvValues(ctx, projectID, img.EnvRefs())
-			envForms = envSecretForms(typed, generated)
+			values, envFailed := s.redactEnvValues(ctx, projectID, img.EnvRefs())
+			envForms = envSecretForms(values)
 			failed = envFailed
 		}
 		reg, err := s.registryAuth(ctx, projectID, img.RegistryHost, refreshNever)
@@ -1031,18 +1032,16 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 	if retiredFailed {
 		s.logger().Error("could not open a retired value")
 	}
-	return mergeSecretForms(envForms, retired, redactedValueForms(other)), failed || retiredFailed
+	return mergeSecretForms(envForms, retired, secretForms(other)), failed || retiredFailed
 }
 
 // redactEnvValues returns secret env values whose winning material opened.
 // Precedence matches mergeEnv. A later set, secret_env, or inline env
 // replaces an earlier key. A winning secret that does not decrypt is omitted.
 // A store error skips that set and keeps values already opened. Deploy still
-// uses mergeEnv, which fails closed. Values are split into typed and
-// generated ones, whose replacement is four bullets (v1.27 item 2).
-func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs) ([]string, []string, bool) {
+// uses mergeEnv, which fails closed.
+func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs) ([]string, bool) {
 	out := map[string]string{}
-	gen := map[string]bool{}
 	failed := false
 	for _, set := range refs.Sets {
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
@@ -1063,7 +1062,6 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 				continue
 			}
 			out[m.Key] = val
-			gen[m.Key] = m.Generated
 		}
 	}
 	for key, ref := range refs.Secret {
@@ -1097,7 +1095,6 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 				break
 			}
 			out[key] = val
-			gen[key] = m.Generated
 			break
 		}
 		if !found {
@@ -1108,15 +1105,7 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 	for key := range refs.Inline {
 		delete(out, key)
 	}
-	var typed, generated []string
-	for key, val := range out {
-		if gen[key] {
-			generated = append(generated, val)
-		} else {
-			typed = append(typed, val)
-		}
-	}
-	return typed, generated, failed
+	return slices.Collect(maps.Values(out)), failed
 }
 
 // envMerge is the merged env of one image task or program Run.
@@ -1124,34 +1113,16 @@ type envMerge struct {
 	env map[string]string
 	// secretKeys is sorted and never nil.
 	secretKeys []string
-	// generated marks secret keys whose value is, or references, an
-	// API-generated value. Their replacement in task output is four
-	// bullets, never a preview (v1.27 item 2).
-	generated map[string]bool
 }
 
 // forms is the redaction set for the merged secret values.
 func (m envMerge) forms() []secretForm {
-	var typed, generated []string
-	for _, key := range m.secretKeys {
-		if m.generated[key] {
-			generated = append(generated, m.env[key])
-		} else {
-			typed = append(typed, m.env[key])
-		}
-	}
-	return envSecretForms(typed, generated)
-}
-
-// envSecretForms redacts typed secrets with their preview and generated
-// ones with four bullets. A form in both groups keeps the bullets.
-func envSecretForms(typed, generated []string) []secretForm {
-	return mergeSecretForms(valueForms(generated, catalog.SecretPreview("")), envValueForms(typed))
+	return envSecretForms(secretValues(m.env, m.secretKeys, nil))
 }
 
 // mergeImageEnv is mergeEnv followed by one pass of ${KEY} references
-// (api-v1 v1.27 item 7). secretKeys and generated then also cover the keys
-// whose value references a secret or generated key. A bad reference is a
+// (api-v1 v1.27 item 7). secretKeys then also covers the keys whose value
+// references a secret key. A bad reference is a
 // *catalog.RefError (see refCall). Program env stays literal: program Runs
 // call mergeEnv.
 func (s *Server) mergeImageEnv(ctx context.Context, projectID uuid.UUID, img catalog.Image) (envMerge, error) {
@@ -1174,7 +1145,7 @@ func (s *Server) mergeImageEnv(ctx context.Context, projectID uuid.UUID, img cat
 	if err != nil {
 		return envMerge{}, err
 	}
-	return newEnvMerge(resolved.Env, resolved.Spread(secret), resolved.Spread(merged.generated)), nil
+	return newEnvMerge(resolved.Env, resolved.Spread(secret)), nil
 }
 
 // mergeEnv resolves env sets in order, then secret_env, then inline env,
@@ -1194,7 +1165,6 @@ func (s *Server) mergeEnv(ctx context.Context, projectID uuid.UUID, refs catalog
 func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs, tolerant bool) (envMerge, error) {
 	out := map[string]string{}
 	secret := map[string]bool{}
-	generated := map[string]bool{}
 	material := func(set string) ([]store.EnvMaterial, bool, error) {
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
 		if tolerant && errors.Is(err, store.ErrNotFound) {
@@ -1223,7 +1193,6 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 			}
 			out[m.Key] = val
 			secret[m.Key] = m.IsSecret
-			generated[m.Key] = m.Generated
 		}
 	}
 	for key, ref := range refs.Secret {
@@ -1249,7 +1218,6 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 			}
 			out[key] = val
 			secret[key] = m.IsSecret
-			generated[key] = m.Generated
 			found = true
 			break
 		}
@@ -1260,9 +1228,8 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 	for key, val := range refs.Inline {
 		out[key] = val
 		secret[key] = false
-		generated[key] = false
 	}
-	return newEnvMerge(out, secret, generated), nil
+	return newEnvMerge(out, secret), nil
 }
 
 // unfilledReason is the api-v1 v1.27 item 6 refusal for an entry whose env
@@ -1319,8 +1286,8 @@ func needsValueMsg(key, set string) string {
 	return fmt.Sprintf("env %s in set %s has no value yet; set it in the console", key, set)
 }
 
-// newEnvMerge builds an envMerge from the merged env and its per-key flags.
-func newEnvMerge(env map[string]string, secret, generated map[string]bool) envMerge {
+// newEnvMerge builds an envMerge from the merged env and which keys are secret.
+func newEnvMerge(env map[string]string, secret map[string]bool) envMerge {
 	keys := make([]string, 0)
 	for key, isSecret := range secret {
 		if isSecret {
@@ -1328,7 +1295,7 @@ func newEnvMerge(env map[string]string, secret, generated map[string]bool) envMe
 		}
 	}
 	sort.Strings(keys)
-	return envMerge{env: env, secretKeys: keys, generated: generated}
+	return envMerge{env: env, secretKeys: keys}
 }
 
 func secretValues(env map[string]string, keys []string, reg any) []string {
@@ -2270,103 +2237,73 @@ func redactLines(lines []string, forms []secretForm) []string {
 	return out
 }
 
-// secretForm is one exact string and the text that replaces it.
-// An env-set secret uses catalog.SecretPreview. A registry token or a
-// secret-file piece uses redactedMarker. Forms are longest-first.
-// The same form from both sources keeps redactedMarker.
-type secretForm struct {
-	form string
-	with string
-}
+// secretForm is one exact string that redactExact replaces with
+// redactedMarker. A set of them is longest-first, each form once.
+type secretForm string
 
+// secretForms are the forms of a registry token, a secret-file piece or any
+// other value that never had a preview.
 func secretForms(values []string) []secretForm {
-	return redactedValueForms(values)
-}
-
-func envValueForms(values []string) []secretForm {
-	return valueForms(values, "")
-}
-
-func redactedValueForms(values []string) []secretForm {
-	return valueForms(values, redactedMarker)
-}
-
-func valueForms(values []string, with string) []secretForm {
 	var out []secretForm
 	for _, value := range values {
-		repl := with
-		if repl == "" {
-			repl = catalog.SecretPreview(value)
-		}
-		out = append(out, expandForms(value, repl)...)
+		out = append(out, expandForms(value)...)
 	}
 	return mergeSecretForms(out)
 }
 
-func expandForms(value, with string) []secretForm {
+// envSecretForms are the forms of env-set secrets (api-v1 v1.125). An agent
+// puts a value's preview in its place before the lines leave the host, and the
+// preview of a long value is its first four characters, so it is a form too.
+func envSecretForms(values []string) []secretForm {
+	out := secretForms(values)
+	for _, value := range values {
+		if preview := catalog.SecretPreview(value); preview != catalog.SecretPreview("") {
+			out = append(out, secretForm(preview))
+		}
+	}
+	return mergeSecretForms(out)
+}
+
+func expandForms(value string) []secretForm {
 	if len(value) < secretRedactMin {
 		return nil
 	}
-	var out []secretForm
-	add := func(form string) {
-		if len(form) < secretRedactMin {
-			return
-		}
-		out = append(out, secretForm{form: form, with: with})
+	out := []secretForm{
+		secretForm(value),
+		secretForm(base64.StdEncoding.EncodeToString([]byte(value))),
+		secretForm(base64.RawStdEncoding.EncodeToString([]byte(value))),
+		secretForm(base64.URLEncoding.EncodeToString([]byte(value))),
+		secretForm(base64.RawURLEncoding.EncodeToString([]byte(value))),
 	}
-	add(value)
-	add(base64.StdEncoding.EncodeToString([]byte(value)))
-	add(base64.RawStdEncoding.EncodeToString([]byte(value)))
-	add(base64.URLEncoding.EncodeToString([]byte(value)))
-	add(base64.RawURLEncoding.EncodeToString([]byte(value)))
 	quoted, err := json.Marshal(value)
 	if err == nil && len(quoted) >= 2 {
-		add(string(quoted[1 : len(quoted)-1]))
+		out = append(out, secretForm(quoted[1:len(quoted)-1]))
 	}
 	return out
 }
 
 func mergeSecretForms(groups ...[]secretForm) []secretForm {
-	with := map[string]string{}
-	order := []string{}
+	seen := map[secretForm]bool{}
+	out := []secretForm{}
 	for _, group := range groups {
-		for _, item := range group {
-			if len(item.form) < secretRedactMin {
+		for _, form := range group {
+			if len(form) < secretRedactMin || seen[form] {
 				continue
 			}
-			prev, ok := with[item.form]
-			if !ok {
-				with[item.form] = item.with
-				order = append(order, item.form)
-				continue
-			}
-			if prev != redactedMarker && item.with == redactedMarker {
-				with[item.form] = redactedMarker
-			}
+			seen[form] = true
+			out = append(out, form)
 		}
 	}
-	sort.Slice(order, func(i, j int) bool { return len(order[i]) > len(order[j]) })
-	out := make([]secretForm, 0, len(order))
-	for _, form := range order {
-		out = append(out, secretForm{form: form, with: with[form]})
-	}
+	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
 }
 
-// redactExact replaces each secret form, then applies the keyword rule.
-// Env-set secrets use their preview. Registry tokens and secret-file pieces
-// use [REDACTED], the marker the agent writes. A different case makes Logs
-// and the deploy tail disagree.
+// redactExact replaces each secret form with [REDACTED], the marker the agent
+// writes for a registry token, then applies the keyword rule. A different case
+// makes Logs and the deploy tail disagree.
 func redactExact(s string, forms []secretForm) string {
-	for _, item := range forms {
-		if item.form == "" {
-			continue
-		}
-		repl := item.with
-		if repl == "" {
-			repl = redactedMarker
-		}
-		s = strings.ReplaceAll(s, item.form, repl)
+	for _, form := range forms {
+		s = strings.ReplaceAll(s, string(form), redactedMarker)
 	}
 	return ingest.RedactCmdline(s)
 }
@@ -2379,8 +2316,7 @@ func redactText(s *string, forms []secretForm) *string {
 	return &out
 }
 
-// redactStatus runs after statusTextOK. Preview markers are not ASCII, so
-// they must not be applied before that check.
+// redactStatus runs after statusTextOK, which checks the agent's own text.
 func redactStatus(st imageStatusBody, forms []secretForm) imageStatusBody {
 	st.Container = redactText(st.Container, forms)
 	st.State = redactExact(st.State, forms)
