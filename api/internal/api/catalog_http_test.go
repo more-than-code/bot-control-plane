@@ -1035,6 +1035,17 @@ func (l *taskLog) count() int {
 	return len(l.tasks)
 }
 
+// kinds is the kind of each task, in the order the host got them.
+func (l *taskLog) kinds() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make([]string, len(l.tasks))
+	for i, task := range l.tasks {
+		out[i], _ = task["kind"].(string)
+	}
+	return out
+}
+
 func (l *taskLog) raw(i int) map[string]any {
 	l.mu.Lock()
 	defer l.mu.Unlock()
