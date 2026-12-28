@@ -29,6 +29,7 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_TURNSTILE_SITE_KEY`, `DEMO_TURNSTILE_SECRET` | Cloudflare Turnstile. The secret goes in through Deploybot's secret link. |
 | `DEMO_TRUSTED_PROXIES` | Address ranges of the proxy in front, required. In a bridge network this is the network's gateway; Docker's default ranges, `172.16.0.0/12,192.168.0.0/16`, cover it. If it is wrong, every visitor looks like one address and only one seat can be taken. |
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
+| `DEMO_CONSOLE` | `true` shows visitors their own project in the real console ("The visitor's console" below). Anything else turns the button and the pages off. The API must name the demo account's client in `BOT_API_PROJECT_VIEW_CLIENTS` first. |
 | `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
 | `DEMO_ASK` | `off` closes the chat of `/ask` alone. Default `on`. |
@@ -39,7 +40,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 
 | Route | Answer |
 |---|---|
-| `GET /demo/state` | `{open, free, site_key, seat, line, chat, ask}`. `chat` says whether a visit comes with the chat, `ask` whether `/ask` has its own. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, and when it was read. |
+| `GET /demo/state` | `{open, free, site_key, seat, line, chat, ask}`. `chat` says whether a visit comes with the chat, `ask` whether `/ask` has its own. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, when it was read, and `console`, the path of their project in the console, when that is on. |
 | `POST /demo/session` | `{"turnstile": "…"}` takes a seat (200, the seat) or, when none is free or others wait, a place in line (202, `{line}`), and sets the session cookie (HttpOnly, SameSite=Strict). When it is the visitor's turn, the same call with an empty `turnstile` takes the seat held for them. |
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
 | `POST /demo/chat` | `{"turn_id": "<uuid>", "text": "…", "retry"?: true}`: one message, answered as the AI SDK's UI message stream (`text/event-stream`). Only within a visit. A proxy in front must not buffer it. |
@@ -50,6 +51,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 | `GET /demo/connect`, `GET /demo/callback` | Sign the demo account in (below). |
 | `GET /health` | The process's own health. |
 | `GET /ask` | The support chat's page, `?lang=zh-CN` or `zh-TW` for Chinese. The only page that can be shown in a frame, and only by `https://deploybot.dev`. |
+| `GET /projects/{id}`, `/v1/…` | The visitor's console (below), when `DEMO_CONSOLE` is on. |
 | anything else | The page. |
 
 Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`; from the chat `chat_off`, `chat_failed`, and the kit's `message_empty`, `message_too_long`, `chat_busy`, `chat_full`, `chat_limit` and `chat_resting`, the last two with `resetsAt` and `Retry-After`.
@@ -69,6 +71,15 @@ Product Kit's guardrail runs every message under the rules in `chat.go`: a topic
 - What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
 - What was spent is counted in memory, so a restart starts the day's US$2 again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
 - To turn it off, clear `DEMO_CHAT_API_KEY` and deploy the entry again.
+
+## The visitor's console
+
+**Open in the console** shows a visitor their own project in the real console, view only (`console.go`, spec Part B). This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` to the browser whose session holds that seat. Anyone else goes to the start page.
+
+- Of `/v1` it answers `me`, the project, its hosts, catalog, services and routes, the deploys of the entry `app` with their logs, and the entry's status and log lines. Every other path or method is 404 and never reaches the API. Answers have the API's form, `{code, msg, payload}`.
+- Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
+- `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
+- The page's build and the console's both use `/_app/`; a file the page does not have comes from the console's.
 
 ## The landing page's chat
 

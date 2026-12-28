@@ -267,7 +267,7 @@ func TestStoppingKeepsTheNewRefreshToken(t *testing.T) {
 				stop()
 				time.Sleep(200 * time.Millisecond)
 			}
-			err := serve(ctx, cfg, quiet)
+			err := serve(ctx, cfg, consoleBuild, quiet)
 			if (err != nil) != (listen != "127.0.0.1:0") {
 				t.Fatalf("serve: %v", err)
 			}

@@ -134,6 +134,13 @@
 		<Card.Header>
 			<Card.Title>On the server</Card.Title>
 			<Card.Description>Live, read by Deploybot every few seconds.</Card.Description>
+			{#if seat.console}
+				<Card.Action>
+					<Button variant="outline" size="sm" href={seat.console} target="_blank" data-sveltekit-reload>
+						Open in the console<ExternalLink aria-hidden="true" /><span class="sr-only">(opens a new tab)</span>
+					</Button>
+				</Card.Action>
+			{/if}
 		</Card.Header>
 		<Card.Content class="space-y-4">
 			<dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 text-sm">

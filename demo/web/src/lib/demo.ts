@@ -24,6 +24,8 @@ export type Seat = {
 	action: Action | null;
 	lines: string[];
 	checked_at: string | null;
+	/** The visitor's project in the real console, view only; missing when that is off. */
+	console?: string;
 };
 
 /** The visitor's place in line. `offer_seconds` is null until it is their turn. */

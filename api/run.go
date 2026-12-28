@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -38,6 +39,10 @@ type deps struct {
 	migrate func(ctx context.Context, url, orgMappingFile string) error
 	serve   func(addr string, h http.Handler, stop func()) error
 }
+
+// ConsoleFiles is the console's build, for the public demo, which shows a
+// visitor their own project in it.
+func ConsoleFiles() fs.FS { return consoleui.Files() }
 
 // Run is the API server's former main. args are the arguments after the
 // program name or subcommand. It returns the process exit code.

@@ -168,6 +168,23 @@ func TestProjectViewRefusedElsewhere(t *testing.T) {
 			t.Errorf("%s with the cookie: %d", rt.pattern, rec.Code)
 		}
 	}
+	// The console host's browser routes know no view token either.
+	browser := f.srv.browserRoutes()
+	if len(browser) < 13 {
+		t.Fatalf("only %d browser routes", len(browser))
+	}
+	for pattern := range browser {
+		method, path, _ := strings.Cut(pattern, " ")
+		unknown := send(method, path, "", sessionCookie+"="+strings.Repeat("u", 43))
+		for name, got := range map[string]*httptest.ResponseRecorder{
+			"cookie": send(method, path, "", sessionCookie+"="+tok),
+			"bearer": send(method, path, tok, sessionCookie+"="+strings.Repeat("u", 43)),
+		} {
+			if got.Code != unknown.Code || got.Body.String() != unknown.Body.String() {
+				t.Errorf("%s as %s: %d %s, an unknown token gets %d", pattern, name, got.Code, got.Body.String(), unknown.Code)
+			}
+		}
+	}
 	if walked < 150 {
 		t.Fatalf("walked only %d routes", walked)
 	}
