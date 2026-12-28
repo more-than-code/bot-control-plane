@@ -19,7 +19,8 @@
 		refreshKey = null,
 		collapsed = false,
 		privateKeysId = null,
-		onOpenEntry
+		onOpenEntry,
+		onChecked
 	}: {
 		entry: string;
 		hostId?: string | null;
@@ -34,6 +35,8 @@
 		privateKeysId?: string | null;
 		/** Passed to ReadinessView: opens the entry's Edit drawer for a private-set fix. */
 		onOpenEntry?: () => void;
+		/** The checks were read, or could not be. */
+		onChecked?: () => void;
 	} = $props();
 
 	const readinessAction = $derived(catalogActionUrl(page.url, 'catalogReadiness', project));
@@ -72,6 +75,7 @@
 		result = (data.readiness as Readiness | null | undefined) ?? null;
 		githubConnect = data.readinessGitHub === true;
 		message = result ? null : typeof data.readinessMessage === 'string' ? data.readinessMessage : t('ready_failed');
+		onChecked?.();
 	}
 </script>
 

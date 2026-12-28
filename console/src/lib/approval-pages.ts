@@ -15,10 +15,11 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
+	plain: { severity: 'medium', touches: [], kind: 'appr_plain_kind', why: 'appr_plain_why' },
 	file: { severity: 'medium', touches: ['secrets'], kind: 'req_type_file', why: 'appr_file_why' },
 	github: { severity: 'medium', touches: ['secrets'], kind: 'appr_github_kind', why: 'appr_github_why' },
 	copy: { severity: 'medium', touches: ['secrets'], kind: 'appr_copy_kind', why: 'appr_copy_why' },
@@ -59,14 +60,17 @@ function rows(changes: Row, writes: Row, starts: Row, lasts: Row): ApprovalEffec
 
 const deploysNothing = (): Row => [null, t('appr_deploys_nothing')];
 
-export function valueEffects(request: { key: string; replace: boolean }): ApprovalEffect[] {
+/** A plain value of one entry (`set` is '') is changed in that entry's form, every other value in Settings. */
+export function valueEffects(request: { key: string; replace: boolean; plain: boolean; set: string }): ApprovalEffect[] {
+	const { key, plain, replace } = request;
+	const change: Row = plain
+		? [t(replace ? 'appr_plain_replaced' : 'appr_plain_new'), t(replace ? 'appr_plain_replaced_detail' : 'appr_plain_new_detail', { key }), 1]
+		: [t(replace ? 'appr_value_replaced' : 'appr_value_new'), t(replace ? 'appr_value_replaced_detail' : 'appr_value_new_detail', { key }), 1];
 	return rows(
-		request.replace
-			? [t('appr_value_replaced'), t('appr_value_replaced_detail', { key: request.key }), 1]
-			: [t('appr_value_new'), t('appr_value_new_detail', { key: request.key }), 1],
+		change,
 		[null, t('appr_next_deploy')],
 		deploysNothing(),
-		[t('appr_until_replaced'), t('appr_project_admin')]
+		[t('appr_until_replaced'), t(plain && request.set === '' ? 'appr_entry_admin' : 'appr_project_admin')]
 	);
 }
 
