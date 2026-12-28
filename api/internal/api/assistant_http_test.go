@@ -208,7 +208,7 @@ func (aw *assistantWorld) chatOf(t *testing.T, chat string, messages int) []stor
 }
 
 func TestAssistantKeepsTheGuardrail(t *testing.T) {
-	perCall := int64(10_500)
+	perCall := int64(13_000)
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: assistantRules(3, perCall),
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
@@ -517,7 +517,7 @@ func TestAssistantLimits(t *testing.T) {
 	aw.call(t, aw.tok, http.MethodPost, path, body("  "), 400, guardrail.CodeEmpty)
 	aw.call(t, aw.tok, http.MethodPost, path, body(strings.Repeat("字", 2001)), 413, guardrail.CodeTooLong)
 	aw.call(t, aw.tok, http.MethodPost, path, `{"turn_id":"x","text":"hi"}`, 400, "bad_request")
-	spend(aw.person.ID.String(), 95_000)
+	spend(aw.person.ID.String(), 195_000)
 	got := aw.call(t, aw.tok, http.MethodPost, path, body("hi"), 429, guardrail.CodeSpend)
 	if at, err := time.Parse(time.RFC3339, got["resets_at"].(string)); err != nil || !at.After(aw.at) || at.Sub(aw.at) > 24*time.Hour {
 		t.Errorf("resets at %v", got)

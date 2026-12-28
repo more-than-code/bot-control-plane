@@ -139,7 +139,7 @@ describe('the support agent', { concurrency: false }, () => {
 	test("the API's refusals reach the person in the console's words", async () => {
 		const resets = new Date(Date.now() + 1500).toISOString(); // short: the kit's timer holds the test process
 		for (const [status, code, kind, words] of [
-			[429, 'chat_limit', 'limit', /today's 30 messages/],
+			[429, 'chat_limit', 'limit', /today's 40 messages/],
 			[429, 'chat_resting', 'limit', /resting/],
 			[429, 'chat_full', 'limit', /busy with other people/],
 			[409, 'chat_busy', 'busy', undefined],
@@ -190,6 +190,7 @@ describe('the support agent', { concurrency: false }, () => {
 		assert.equal(proposedReport({ report: { kind: 'defect', title: 'T' } }), null);
 		assert.equal(proposedReport(null), null);
 		assert.equal(toolText('deploy_history'), 'Looking at your deploys');
+		assert.equal(toolText('entry_logs'), 'Reading the log');
 		assert.equal(toolText('constructor'), undefined);
 	});
 

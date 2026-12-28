@@ -183,6 +183,7 @@ var activityKinds = map[string]string{
 
 	// Reads and checks.
 	audit.ActionReportLookup:           kindLeftOut,
+	audit.ActionAssistantLogsRead:      kindLeftOut,
 	audit.ActionSnapshot:               kindLeftOut,
 	audit.ActionProbe:                  kindLeftOut,
 	audit.ActionHostDockerUsage:        kindLeftOut,

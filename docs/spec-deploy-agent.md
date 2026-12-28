@@ -253,3 +253,18 @@ From the security review of rev 1 (comment on PR 350). None of it changes what J
 ## Rollback
 
 Set "The assistant may prepare changes" to Off: the assistant is the read-only one again at the next message, and waiting cards can no longer be confirmed (D12 is checked at Confirm). Or roll the server back: the table and the new column are unused by older versions, and they show a row whose `via` is `assistant` under that word. The migration's down script is needed only to take the schema back; it rewrites those rows to `console` first. Step 1 has no data and rolls back with the image.
+
+## As built, step 1
+
+- The tools are `get_entry`, `entry_status`, `entry_logs`, `deploy_detail`, `health_history`, `list_image_versions` and `list_routes`. `list_services` now gives ids of services and hosts, and `deploy_history` ids of deploys, since the new tools need them.
+- `assistantCallTokens` is **100,000** (was 80,000): two more results of 6,000 characters became two of 12,000, and seven more tools are described. One call on the default model is held at US$0.013.
+- "At most 2 log reads in a turn" counts `entry_logs` and `deploy_detail` together: both give log lines.
+- The kit has one limit for the size of every tool's result. It is set for log lines; the other results are cut to 6,000 characters by the API.
+- D8 says that the logs action writes an audit row. It does not: the contract says that reading logs and status is not audited, for a person or an AI app. The assistant's log read from a host writes a row of its own, `assistant_chat.logs_read` (project, host, entry, the chat's id). Its `via` is `console` until step 2's migration allows `assistant`.
+- When one of the entry's saved secrets cannot be opened, the assistant gets no lines. The console and an AI app get them with the secrets that open taken out, as before.
+- A host can still show the first four characters of a program's replaced secret (DD `cxgc`, a fix in bot-agent). The assistant's log lines and deploy reasons lose the four characters before any "…", so program logs need not wait for it. A word such as "Loading…" is cut too.
+- A private key in an env value (DD `6g2c`) is hidden line by line for everyone since the same release; its limits are in `docs/spec-log-secret-marker.md`.
+- After a log read, the answer's words are held until the model call ends, then cleaned and shown together: a secret can lie across two pieces of a stream.
+- "One dispatch function": every tool reaches a handler through `assistantTurn.read`, which finds the route in `contractRoutes` and runs it only when its policy is `delegatedAllow`. That is stricter than the wrapper, and enough for reading. The assistant's principal, with its session kind and `via`, comes with step 2, where a handler has to tell the assistant from the person.
+- Health checks in a row with one result are one row with their number, so a day of checks fits.
+- Some registries do not say when a version was made. Then the versions are in the order of their names, and the tool says so.
