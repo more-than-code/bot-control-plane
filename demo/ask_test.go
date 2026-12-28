@@ -1,17 +1,17 @@
 package demo
 
 import (
+	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/guardrail/guardrailtest"
 	"github.com/more-than-code/product-kit/server/usage"
-	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
 func (v *visitor) begin() reply {
@@ -33,19 +33,18 @@ func newQuestions(t *testing.T, s *script) (*app, *visitor) {
 }
 
 func TestAskKeepsTheGuardrailsRules(t *testing.T) {
-	prices, err := price.New(price.Claude())
+	settings, err := askConfig(testConfig(), nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
-	perCall, _ := chatCallPrice(prices, defaultModel)
-	rules := askRules(perCall)
+	rules := settings.Rules
 	if len(rules.Tools) != 0 || rules.MessagesPerConversation != 10 || rules.Spend.Day != 1_000_000 {
 		t.Fatalf("%+v", rules)
 	}
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: rules,
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
-			a := newChatApp(tb.(*testing.T), fastTiming, chatParts{counts: p.Counts, meter: p.Meter, ask: p.Ask, model: p.Model, tools: p.Tools}, closed)
+			a := newChatApp(tb.(*testing.T), fastTiming, partsOf(p), closed)
 			me := &visitor{a: a, address: "198.51.100.1"}
 			want(tb.(*testing.T), me.begin(), 200, "")
 			return func(text string) (int, string) {
@@ -122,20 +121,28 @@ func TestAskLimitsOfOneAddress(t *testing.T) {
 	}
 }
 
-func TestAskAndTheDemosChatHaveTheirOwnBudgets(t *testing.T) {
-	s, store := &script{}, &spent{}
-	prices, err := price.New(price.Claude())
-	if err != nil {
-		t.Fatal(err)
+// askSpent is a day on which /ask has used up its budget and a visit's chat
+// nothing.
+type askSpent struct{}
+
+func (askSpent) Record(context.Context, usage.Row) error { return nil }
+
+func (askSpent) SpentSince(context.Context, string, time.Time) (int64, error) { return 0, nil }
+
+func (askSpent) GroupSpentSince(_ context.Context, plan string, _ time.Time) (int64, error) {
+	if plan == "ask" {
+		return askDay, nil
 	}
-	a := newChatApp(t, fastTiming, chatParts{ask: ask("yes"), model: s.model, meter: &usage.Meter{Store: store, Prices: prices, Log: quiet}}, withChat)
+	return 0, nil
+}
+
+func TestAskAndTheDemosChatHaveTheirOwnBudgets(t *testing.T) {
+	s := &script{}
+	a := newChatApp(t, fastTiming, chatParts{ask: ask("yes"), model: s.model, spent: askSpent{}}, withChat)
 	a.ready()
 	me := &visitor{a: a, address: "198.51.100.1"}
 	want(t, me.join(), 200, "")
 	want(t, me.begin(), 200, "")
-	if err := store.Record(t.Context(), usage.Row{Account: guardrail.VisitorAccount, Plan: "ask", CostMicroUSD: askDay, At: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
 	want(t, me.question("Hello"), 429, guardrail.CodeSpend)
 	want(t, me.say("Hello"), 200, "")
 }
@@ -157,7 +164,7 @@ func TestOnlyAskCanBeFramedAndOnlyByTheSite(t *testing.T) {
 	a := newApp(t, fastTiming, nil)
 	me := &visitor{a: a, address: "198.51.100.1"}
 	r := me.do("GET", "/ask?lang=zh-CN", "", nil)
-	if got := r.header.Get("Content-Security-Policy"); r.status != 200 || got != askCSP || !strings.Contains(got, "frame-ancestors https://deploybot.dev") || r.header.Get("X-Frame-Options") != "" {
+	if got := r.header.Values("Content-Security-Policy"); r.status != 200 || !slices.Equal(got, []string{"frame-ancestors https://deploybot.dev", "base-uri 'self'; object-src 'none'"}) || r.header.Get("X-Frame-Options") != "" {
 		t.Errorf("%d %v", r.status, r.header)
 	}
 	for _, path := range []string{"/", "/ask/", "/ask/x", "/ASK", "/asks", "/demo/state", "/health", "/%61sk/"} {
@@ -166,53 +173,6 @@ func TestOnlyAskCanBeFramedAndOnlyByTheSite(t *testing.T) {
 			t.Errorf("%s: %v", path, h)
 		}
 	}
-}
-
-func TestAskForgetsConversations(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		cfg := testConfig()
-		withChat(&cfg)
-		a, err := newAsks(cfg, chatParts{}, askLife, quiet)
-		if err != nil {
-			t.Fatal(err)
-		}
-		held := func() int {
-			synctest.Wait()
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			return len(a.talks)
-		}
-		token := a.start("")
-		time.Sleep(askLife - time.Second)
-		if a.of(token) == nil {
-			t.Fatal("gone too early")
-		}
-		time.Sleep(askLife - time.Second)
-		if held() != 1 {
-			t.Fatal("a message did not keep the conversation")
-		}
-		time.Sleep(2 * time.Second)
-		if held() != 0 || a.of(token) != nil {
-			t.Fatal("still held after its time")
-		}
-
-		first, second := a.start(""), ""
-		for i := range askTalks - 1 {
-			time.Sleep(time.Millisecond)
-			if next := a.start(""); i == 0 {
-				second = next
-			}
-		}
-		a.of(first)
-		a.start("")
-		if held() != askTalks || a.of(first) == nil || a.of(second) != nil {
-			t.Fatal("the quietest conversation should have made room")
-		}
-		time.Sleep(2 * askLife)
-		if held() != 0 {
-			t.Fatal("timers left over")
-		}
-	})
 }
 
 func TestAskPromptAndSetting(t *testing.T) {

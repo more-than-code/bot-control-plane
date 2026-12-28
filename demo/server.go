@@ -14,9 +14,11 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/clientip"
 	"github.com/more-than-code/product-kit/server/httpx"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/visitorchat"
 	"github.com/more-than-code/product-kit/server/webui"
 	"github.com/more-than-code/product-kit/server/writecheck"
 
@@ -52,17 +54,18 @@ type server struct {
 	limits *ratelimit.Limiter
 	who    clientip.Resolver
 	log    *slog.Logger
-	chat   *chat    // nil without the chat's key
-	asks   *asks    // nil when the page /ask has no chat
-	view   *console // nil without the console
+	chat   *visitorchat.Chat // of a visit
+	tools  func(session string) []agent.Tool
+	asks   *visitorchat.Page // of the page /ask
+	view   *console          // nil without the console
 }
 
-func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *chat, a *asks, v *console, log *slog.Logger) (*server, error) {
+func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *visitorchat.Chat, a *visitorchat.Page, v *console, log *slog.Logger) (*server, error) {
 	limits, err := ratelimit.New(ratelimit.NewMemStore(0), nil)
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, asks: a, view: v, log: log}, nil
+	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, tools: func(session string) []agent.Tool { return seatTools(p, session) }, asks: a, view: v, log: log}, nil
 }
 
 // headerCSP adds to the page's own <meta> policy, which holds the script
@@ -75,11 +78,10 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /demo/session", s.write(s.newSession))
 	mux.HandleFunc("POST /demo/action", s.write(s.action))
 	mux.HandleFunc("POST /demo/end", s.write(s.end))
-	mux.HandleFunc("POST /demo/chat", s.write(s.chatTurn))
-	mux.HandleFunc("POST /demo/chat/{turn}/stop", s.write(s.chatStop))
-	mux.HandleFunc("POST /demo/ask/start", s.write(s.askStart))
-	mux.HandleFunc("POST /demo/ask", s.write(s.askTurn))
-	mux.HandleFunc("POST /demo/ask/{turn}/stop", s.write(s.askStop))
+	// The kit's chats make the same write check themselves.
+	mux.HandleFunc("POST /demo/chat", s.chatTurn)
+	mux.HandleFunc("POST /demo/chat/{turn}/stop", s.chatStop)
+	s.asks.Mount(mux, "/demo/ask")
 	mux.HandleFunc("GET /demo/connect", s.connect)
 	mux.HandleFunc("GET /demo/callback", s.callback)
 	mux.Handle("/demo/", http.NotFoundHandler())
@@ -99,7 +101,7 @@ func (s *server) handler() http.Handler {
 		outer.Handle("/v1/", limited)
 	}
 	outer.Handle("/", s.pageWith(headerCSP))
-	outer.Handle("GET "+askPath, framed(s.pageWith(askCSP)))
+	outer.Handle("GET "+askPath, s.asks.Framed(s.pageWith(headerCSP)))
 	// same-origin, not no-referrer: under no-referrer a fetch POST sends
 	// Origin: null, which the write check refuses.
 	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/", "/v1/", consolePrefix}}.Wrap(outer)
@@ -168,7 +170,7 @@ type stateAnswer struct {
 
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	token := cookie(r, sessionCookie)
-	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token), Chat: s.chat != nil, Ask: s.asks != nil}
+	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token), Chat: s.chat.On(), Ask: s.asks.On()}
 	out.Open, out.Free = s.pool.open()
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

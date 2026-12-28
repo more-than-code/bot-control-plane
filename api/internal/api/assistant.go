@@ -154,7 +154,7 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	}}}
 	if a.model == nil {
 		// Nothing comes from the environment: only this key and this address.
-		a.model = support.Model(support.Client(o.APIKey), o.Model, assistantRefusal)
+		a.model = anthropic.TurnModel(support.Client(o.APIKey), o.Model, assistantRefusal)
 	}
 	return a, nil
 }

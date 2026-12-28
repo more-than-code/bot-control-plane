@@ -50,11 +50,8 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	}
 	bot := newDeploybot(cfg, g)
 	p := newPool(cfg, bot, liveTiming, log)
-	talk, err := newChat(visitChat, cfg, chatParts{}, log)
-	if err != nil {
-		return err
-	}
-	questions, err := newAsks(cfg, chatParts{}, askLife, log)
+	human := newTurnstile(cfg).human
+	chat, asks, err := newChats(cfg, human, log)
 	if err != nil {
 		return err
 	}
@@ -64,12 +61,12 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 		view = newConsole(cfg, p, g, consoleFiles)
 	}
 	joined := make(chan struct{}, 1)
-	srv, err := newServer(cfg, p, g, newTurnstile(cfg).human, func() {
+	srv, err := newServer(cfg, p, g, human, func() {
 		select {
 		case joined <- struct{}{}:
 		default:
 		}
-	}, talk, questions, view, log)
+	}, chat, asks, view, log)
 	if err != nil {
 		return err
 	}
@@ -97,7 +94,7 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 		defer cancel()
 		_ = web.Shutdown(end)
 	}()
-	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open, "chat", talk != nil, "ask", questions != nil, "console", view != nil)
+	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open, "chat", chat.On(), "ask", asks.On(), "console", view != nil)
 	err = web.ListenAndServe()
 	stop()
 	<-stopped
