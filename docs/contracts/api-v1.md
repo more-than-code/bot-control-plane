@@ -1844,3 +1844,16 @@ Principle (DD `DEF-20261123-design-principle-privileged-steps-are-do-exut`): no 
 ## v1.120 the support agent's key among the saved settings (2026-12-27, approved spec `docs/spec-server-keys-in-console.md` rev 3, Joe; Defect Drainer DEF sppq; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #333); released in v0.2.66)
 
 1. `POST /v1/server-settings/challenge`, `save` and `clear` take the group `support-agent` with `BOT_ASSISTANT_API_KEY`. For it the challenge also answers `mail` and `trial`.
+
+## v1.122 deleting without a passkey when the person has none (2026-12-27, approved spec `docs/spec-delete-without-passkey.md`, Joe "Yes, organizations and projects"; Defect Drainer DEF b3lk; relaxes v1.96; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #344); released in v0.2.67)
+
+1. `DELETE /v1/orgs/{id}` and `DELETE /v1/projects/{id}` ask for the passkey check of v1.96 (`403 step_up_required`) only from someone who has a passkey, or when the project, or one in the organization, is protected (v1.103). Anyone else deletes with the typed name alone, also on a server without a console origin.
+2. The audit detail of such a delete says `"passkey":"none"`. Requests and success answers do not change; delegated sessions are still refused.
+
+## v1.123 a person's own profile (2026-12-27, approved spec `docs/spec-profile-page.md` rev 2, Joe "Approve as written"; Defect Drainer DEF 2429; additive; migration 0076; no agent-protocol change; implemented on bot-control-plane `dev` (PR #347); released in v0.2.67)
+
+1. `PUT /v1/me/profile` (`{"name"}`, answers the user), `PUT /v1/me/avatar` (the picture itself, PNG, JPEG or WebP, square, at most 512 × 512 and 256 KiB; answers `{"avatar_url"}`) and `DELETE /v1/me/avatar` (`204`). 20 saved changes an hour an account, then `rate_limited`.
+2. `GET /v1/users/{id}/avatar`: an uploaded picture's bytes, for any signed-in console session; one `404` for no picture and no account. `GET /v1/me/activity`: the caller's own last 30 days, in the shape of `GET /v1/users/{id}/activity` (v1.113).
+3. All five are refused to delegated sessions. No MCP tool.
+4. `avatar_url` may now be a path on the API's own origin (`/v1/users/{id}/avatar?v=…`), and organization and project members carry it; a delegated session does not get it in the project's list.
+5. New codes `invalid_name`, `invalid_picture` and `picture_too_large` (413). After a person edits the name or the picture, a Google or GitHub sign-in leaves that one alone.
