@@ -212,6 +212,7 @@ type EdgeConfirmation struct {
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
 	UsedAt         *time.Time
+	Via            string // as CatalogConfirmation.Via
 }
 
 // EdgeStore is the persistence of domains, routes and host edges. Every

@@ -37,6 +37,7 @@ const (
 	assistantMessageChars = 2000
 	assistantReplyTokens  = 1000
 	assistantToolCalls    = 8
+	assistantPreparedDay  = 30   // prepared changes of one person in 24 hours
 	assistantToolChars    = 6000 // a result with log lines has limits of its own
 	assistantHistory      = 20
 	assistantHistoryChars = 16_000
@@ -76,8 +77,11 @@ type AssistantOptions struct {
 	// OpenToAll is BOT_ASSISTANT_TRIAL=off. Without it only the server's owner
 	// has the agent.
 	OpenToAll bool
-	Log       *slog.Logger
-	Now       func() time.Time
+	// Actions is BOT_ASSISTANT_ACTIONS on the host: off, owner, on, or "" for
+	// the value saved in the console.
+	Actions string
+	Log     *slog.Logger
+	Now     func() time.Time
 
 	// Tests put these in place of the parts made here.
 	counts ratelimit.Store
@@ -95,13 +99,14 @@ type Assistant struct {
 	tools     []agent.Tool
 	stops     lazyLimiter
 	openToAll bool
+	actions   string
 }
 
 func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
 	day := int64(dayUSD) * microUSD
 	return guardrail.Rules{
 		Name:            "support",
-		Topics:          []string{"using Deploybot", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "reporting a problem or an idea about Deploybot"},
+		Topics:          []string{"using Deploybot", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "reporting a problem or an idea about Deploybot"},
 		Refusal:         assistantRefusal,
 		Tools:           assistantToolNames(),
 		MaxToolCalls:    assistantToolCalls,
@@ -149,7 +154,7 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	if err != nil {
 		return nil, err
 	}
-	a := &Assistant{guard: guard, openToAll: o.OpenToAll, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
+	a := &Assistant{guard: guard, openToAll: o.OpenToAll, actions: o.Actions, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
 		o.Log.Error("could not read whether an assistant turn was stopped")
 	}}}
 	if a.model == nil {
@@ -237,12 +242,13 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, done := s.Assistant.turns.Start(context.WithoutCancel(r.Context()), p.User.ID.String(), turnID.String())
 	defer done()
+	t.mayPrepare = s.mayPrepare(ctx, p)
 	tools := s.Assistant.tools
 	if tools == nil {
 		tools = t.tools()
 	}
 	out, err := s.Assistant.guard.Run(ctx, guardrail.Turn{
-		Person: p.User.ID.String(), Trusted: trusted, Text: body.Text, History: history, System: assistantPrompt(), Tools: tools,
+		Person: p.User.ID.String(), Trusted: trusted, Text: body.Text, History: history, System: assistantPrompt(t.mayPrepare), Tools: tools,
 		Model: func(ctx context.Context, prep guardrail.Prepared) (agent.Model, error) {
 			// The chat is made here, past every limit, so a refused message leaves none.
 			if err := s.Store.StartAssistantChat(ctx, p.User.ID, chatID, assistantChatTitle(prep.Text), t.at); err != nil {
@@ -325,6 +331,9 @@ type assistantTurn struct {
 	// the entries it read. A turn's tools run one after another.
 	logReads int
 	forms    []secretForm
+	// mayPrepare says that the turn has the tools that prepare a change, and
+	// prepared that one card is on the screen.
+	mayPrepare, prepared bool
 }
 
 // history is the chat so far from the store, without the turn this one asks
@@ -345,9 +354,16 @@ func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]
 			}
 		}
 	}
+	actions, err := t.s.chatActions(ctx, t.p.User.ID, t.chat)
+	if err != nil {
+		return nil, err
+	}
 	var out []guardrail.Message
 	for _, m := range stored {
 		if m.TurnID != t.replaces {
+			if m.Role == store.AssistantRoleAgent {
+				m.Text = t.s.actionNotes(m.Text, actions)
+			}
 			out = append(out, guardrail.Message{Role: m.Role, Text: m.Text})
 		}
 	}
@@ -451,6 +467,14 @@ func (t *assistantTurn) card(tool string, output any) (card any, note string) {
 		}
 		got.Name = cleanText(got.Name)
 		return got, "[A button to the page " + got.Page + " was shown]"
+	}
+	if isPrepareTool(tool) {
+		var got assistantActionView
+		if json.Unmarshal(raw, &got) != nil || got.ID == uuid.Nil {
+			return nil, ""
+		}
+		// What it says comes from the action itself, each time (withActions).
+		return map[string]string{"id": got.ID.String()}, actionNote(got.ID)
 	}
 	return nil, ""
 }
@@ -556,8 +580,14 @@ func (s *Server) handleAssistantChat(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	actions, err := s.chatActions(r.Context(), p.User.ID, id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	messages := make([]assistantMessageView, len(stored))
 	for i, m := range stored {
+		m.Parts = s.withActions(r.Context(), m.Parts, actions)
 		messages[i] = assistantMessageView{ID: m.TurnID.String() + "-" + m.Role, Role: m.Role, Parts: m.Parts, Ended: m.Ended, CreatedAt: m.CreatedAt.UTC()}
 	}
 	writeOK(w, http.StatusOK, map[string]any{"chat": assistantChatOf(chat), "messages": messages})

@@ -41,6 +41,8 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/assistant/chats",
 		"GET /v1/assistant/chats/{id}",
 		"DELETE /v1/assistant/chats/{id}",
+		"POST /v1/assistant/actions/{id}/confirm",
+		"POST /v1/assistant/actions/{id}/cancel",
 		"POST /v1/reports",
 		"GET /v1/reports",
 		"POST /v1/reports/{id}/additions",
@@ -446,6 +448,10 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// request (v1.101), and loadOwnHostApproval (host_approvals.go) for a
 		// host approval request (v1.104).
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnHostApproval" || sel.Sel.Name == "loadOwnCopy") {
+			found = true
+		}
+		// actionOf (assistant_actions.go) lets only the caller's own card through.
+		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "actionOf" {
 			found = true
 		}
 		// databaseCaller and storageWriter (databases.go, backup_storage.go)

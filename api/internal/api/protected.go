@@ -86,6 +86,11 @@ func (s *Server) guard(ctx context.Context, p principal, unlocks ...uuid.UUID) e
 		}
 		return nil
 	}
+	if p.Session.Kind == store.KindAssistant && planning(ctx) {
+		// Only a plan is made here. The guard runs when the person confirms it
+		// (docs/spec-deploy-agent.md, "Protected projects").
+		return nil
+	}
 	if p.Session.Kind == store.KindDelegated && p.Session.GrantID != nil {
 		for _, id := range unlocks {
 			open, err := s.Store.OpenUnlock(ctx, id, s.now())

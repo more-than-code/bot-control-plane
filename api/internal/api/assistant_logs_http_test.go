@@ -309,7 +309,7 @@ func TestAssistantReadsOnlyWhatAnAIAppMay(t *testing.T) {
 			t.Errorf("%s: %v", rt.pattern, err)
 		}
 	}
-	for _, name := range []string{"assistant_tools.go", "assistant_logs.go"} {
+	for _, name := range []string{"assistant_tools.go", "assistant_logs.go", "assistant_prepare.go"} {
 		raw, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

@@ -197,7 +197,7 @@ func (s *Server) handleHealthPut(w http.ResponseWriter, r *http.Request) {
 		}
 		inputs = append(inputs, item)
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		s.issueHealthConfirmation(w, r, p, svc, host, inputs, body.Key)
 		return
 	}

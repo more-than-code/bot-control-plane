@@ -258,6 +258,8 @@ func contractRoutes() []route {
 		{"GET /v1/assistant/chats", false, (*Server).handleAssistantChats, delegatedDenyRead},
 		{"GET /v1/assistant/chats/{id}", false, (*Server).handleAssistantChat, delegatedDenyRead},
 		{"DELETE /v1/assistant/chats/{id}", false, (*Server).handleAssistantChatDelete, delegatedDeny},
+		{"POST /v1/assistant/actions/{id}/confirm", false, (*Server).handleAssistantActionConfirm, delegatedDeny},
+		{"POST /v1/assistant/actions/{id}/cancel", false, (*Server).handleAssistantActionCancel, delegatedDeny},
 		{"POST /v1/reports", false, (*Server).handleReportSend, delegatedAllow},
 		{"GET /v1/reports", false, (*Server).handleReportList, delegatedDenyRead},
 		{"POST /v1/reports/{id}/additions", false, (*Server).handleReportAdd, delegatedDeny},
@@ -579,6 +581,11 @@ func (s *Server) Handler() http.Handler {
 	return s.withConsole(mux)
 }
 
+// refusesAgent says whether an agent's session is refused before the handler.
+func (rt route) refusesAgent(method string) bool {
+	return mutating(method) && rt.delegated == delegatedDeny || rt.delegated == delegatedDenyRead
+}
+
 func (s *Server) route(mux *http.ServeMux, rt route) {
 	// The kit's access log wraps the route's handler directly, so it reads the
 	// pattern the mux matched; the panic answer below is Deploybot's envelope.
@@ -599,8 +606,7 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 		// Public routes have no delegated principal. A mutating deny route
 		// refuses api_delegated before the handler, so the answer does not
 		// depend on whether the path id exists.
-		refuse := (mutating(r.Method) && rt.delegated == delegatedDeny) || rt.delegated == delegatedDenyRead
-		if !rt.public && refuse && s.rejectDelegated(sw, r, rt.pattern) {
+		if !rt.public && rt.refusesAgent(r.Method) && s.rejectDelegated(sw, r, rt.pattern) {
 			return
 		}
 		if !rt.public {
@@ -671,6 +677,16 @@ type principal struct {
 	User    store.User
 	Session store.Session
 }
+
+// agentKind says whether a session of this kind is an agent's: an AI app's, or
+// the console's assistant. Ask it, never for one of the kinds, so that a check
+// cannot forget the other (docs/spec-deploy-agent.md, "The assistant's
+// principal"; TestAgentKindIsAskedInOnePlace).
+func agentKind(kind string) bool {
+	return kind == store.KindDelegated || kind == store.KindAssistant
+}
+
+func (p principal) agent() bool { return agentKind(p.Session.Kind) }
 
 type principalKey struct{}
 
@@ -759,6 +775,8 @@ func viaKind(kind string) string {
 	switch kind {
 	case store.KindLegacyMCP, store.KindMCPAccess, store.KindMCPRefresh, store.KindDelegated, store.KindProjectView:
 		return audit.ViaMCP
+	case store.KindAssistant:
+		return audit.ViaAssistant
 	default:
 		return audit.ViaConsole
 	}
@@ -794,7 +812,7 @@ func (s *Server) rejectDelegated(w http.ResponseWriter, r *http.Request, pattern
 	if err != nil {
 		return false
 	}
-	if sess.Kind != store.KindDelegated {
+	if !agentKind(sess.Kind) {
 		return false
 	}
 	code := "forbidden"

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/jsjson"
 	"github.com/more-than-code/product-kit/server/ratelimit"
@@ -56,7 +55,7 @@ func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal
 		done, ok = s.startReport(w, r, p)
 		return body, nil, done, ok
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		s.failReport(w, &feedback.Invalid{Code: feedback.CodeInvalidBody})
 		return nil, nil, nil, false
 	}

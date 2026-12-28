@@ -1,0 +1,150 @@
+package memstore
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+)
+
+// Changes the assistant prepared (api-v1 v1.124), as db/assistant_actions.go.
+
+func (m *Mem) dropAssistantActionsLocked(drop func(*store.AssistantAction) bool) {
+	m.assistantActions = slices.DeleteFunc(m.assistantActions, drop)
+}
+
+func (m *Mem) assistantActionLocked(id uuid.UUID) *store.AssistantAction {
+	i := slices.IndexFunc(m.assistantActions, func(a *store.AssistantAction) bool { return a.ID == id })
+	if i < 0 {
+		return nil
+	}
+	return m.assistantActions[i]
+}
+
+func (m *Mem) spendPlanLocked(a *store.AssistantAction, at time.Time) {
+	key := hashKey(a.PlanHash)
+	switch a.PlanTable {
+	case store.PlanCatalog:
+		if c, ok := m.confirmations[key]; ok && c.row.UsedAt == nil {
+			c.row.UsedAt = &at
+			m.confirmations[key] = c
+		}
+	case store.PlanCatalogWrite:
+		if c, ok := m.catalogWriteConfirmations[key]; ok && c.row.UsedAt == nil {
+			c.row.UsedAt = &at
+			m.catalogWriteConfirmations[key] = c
+		}
+	}
+}
+
+func (m *Mem) PutAssistantAction(_ context.Context, a store.AssistantAction) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.assistant[assistantKey{a.UserID, a.ChatID}] == nil {
+		return store.ErrNotFound
+	}
+	if m.assistantActionLocked(a.ID) != nil {
+		return store.ErrConflict
+	}
+	at := a.CreatedAt
+	for _, old := range m.assistantActions {
+		if old.UserID == a.UserID && old.ChatID == a.ChatID && old.State == store.ActionWaiting {
+			old.State, old.DecidedAt = store.ActionWithdrawn, &at
+			m.spendPlanLocked(old, at)
+		}
+	}
+	a.State, a.Outcome, a.Detail, a.DeployID, a.DecidedAt = store.ActionWaiting, "", "", nil, nil
+	a.Changes, a.PlanHash = slices.Clone(a.Changes), slices.Clone(a.PlanHash)
+	m.assistantActions = append(m.assistantActions, &a)
+	return nil
+}
+
+func (m *Mem) GetAssistantAction(_ context.Context, userID, id uuid.UUID) (store.AssistantAction, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assistantActionLocked(id)
+	if a == nil || a.UserID != userID {
+		return store.AssistantAction{}, store.ErrNotFound
+	}
+	return *a, nil
+}
+
+func (m *Mem) ListAssistantActions(_ context.Context, userID, chatID uuid.UUID) ([]store.AssistantAction, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []store.AssistantAction
+	for _, a := range m.assistantActions {
+		if a.UserID == userID && a.ChatID == chatID {
+			out = append(out, *a)
+		}
+	}
+	return out, nil
+}
+
+func (m *Mem) CountAssistantActions(_ context.Context, userID uuid.UUID, since time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, a := range m.assistantActions {
+		if a.UserID == userID && !a.CreatedAt.Before(since) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *Mem) ClaimAssistantAction(_ context.Context, userID, id uuid.UUID, at time.Time) (store.AssistantAction, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assistantActionLocked(id)
+	if a == nil || a.UserID != userID {
+		return store.AssistantAction{}, store.ErrNotFound
+	}
+	if a.State != store.ActionWaiting || !a.ExpiresAt.After(at) {
+		return store.AssistantAction{}, store.ErrConflict
+	}
+	a.State, a.DecidedAt = store.ActionRunning, &at
+	return *a, nil
+}
+
+func (m *Mem) CancelAssistantAction(_ context.Context, userID, id uuid.UUID, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assistantActionLocked(id)
+	if a == nil || a.UserID != userID {
+		return store.ErrNotFound
+	}
+	if a.State != store.ActionWaiting {
+		return store.ErrConflict
+	}
+	a.State, a.DecidedAt = store.ActionCancelled, &at
+	m.spendPlanLocked(a, at)
+	return nil
+}
+
+func (m *Mem) SetAssistantActionDeploy(_ context.Context, id, deployID uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assistantActionLocked(id)
+	if a == nil || a.State != store.ActionRunning {
+		return store.ErrNotFound
+	}
+	a.DeployID = &deployID
+	return nil
+}
+
+func (m *Mem) EndAssistantAction(_ context.Context, id uuid.UUID, end store.AssistantActionEnd) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assistantActionLocked(id)
+	if a == nil || a.State != store.ActionRunning {
+		return store.ErrNotFound
+	}
+	a.State, a.Outcome, a.Detail = end.State, end.Outcome, end.Detail
+	if end.State == store.ActionWaiting {
+		a.DecidedAt = nil
+	}
+	return nil
+}
