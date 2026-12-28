@@ -294,6 +294,7 @@ Set "The assistant may prepare changes" to Off: the assistant is the read-only o
 - A version change names no host. In the follow-up after one, a card can be for the same entry on a host that it was deployed to before; without that, "change the version, then deploy it" would need a second message. A version change can follow any change of the same entry, since it runs nothing.
 - The chat's read marks the note with `follow_up`, the action's id, and does not give the page its text.
 - A cancelled change needs no note of its own: what the model reads of each earlier card says what became of it.
+- A message is kept only when its turn reached the model. The kit's two checks that refuse before that (blocked patterns, the topic check) are off for this assistant; a person who switches one on decides then if a refused message stays in the chat.
 
 ## As built, step 2 (console)
 
