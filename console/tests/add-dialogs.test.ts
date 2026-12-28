@@ -186,6 +186,7 @@ test('each list keeps its action above it (DD btv3)', () => {
 	const project = strip(render(MembersSection, { props: membersProps({ invites }) as never }).body);
 	before(project, 'Add people', USER.name);
 	before(project, 'Invite link', 'aria-label="Pending invites"');
+	assert.equal(project.includes(USER.id), false, 'who made a link shows by name');
 	assert.ok(project.indexOf('Invite link') > project.indexOf('Add people'), 'the invite button sits with its own list');
 
 	const orgMembers = [{ user_id: USER.id, email: USER.email, name: USER.name, role: 'owner', added_at: '2026-10-13T00:00:00Z' }];

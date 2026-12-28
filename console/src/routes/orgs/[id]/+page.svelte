@@ -122,6 +122,7 @@
 			message={sectionMessage ?? hostsMessage ?? data.projects.message}
 			{accessFailure}
 			{renameFailure}
+			personal={data.org.personal}
 		/>
 	{:else if scope === 'members'}
 		<OrgMembersSection
@@ -155,6 +156,7 @@
 			stepUp={action?.stepUp === true}
 			orgId={data.org.id}
 			orgName={name}
+			personal={data.org.personal}
 		/>
 		<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} handleError={action?.field === 'handle' ? action.handleError : null} />
 	{/if}

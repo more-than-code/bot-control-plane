@@ -144,6 +144,11 @@
 		if (!canOwner || person.you || person.fixedRole || person.source === 'outside' || !person.own) return [];
 		return [{ key: 'transfer', label: t('member_transfer'), icon: UserCog, onselect: () => void transferTo(person) }];
 	}
+	/** Who made a link: a member of the project, or an owner or admin of its organization. */
+	const makerName = (id: string) => {
+		const maker = [...members, ...orgMembers].find((row) => row.user_id === id);
+		return maker?.name || maker?.email || t('common_na');
+	};
 	const personName = (person: ProjectPerson) => person.name || person.email || '';
 
 	let open = $state(untrack(() => inviteMessage != null || inviteUrl != null));
@@ -369,7 +374,7 @@
 			{#if column.key === 'role'}
 				{roleName(invite.role)}
 			{:else if column.key === 'created_by'}
-				{invite.created_by}
+				{makerName(invite.created_by)}
 			{:else if column.key === 'expires'}
 				<LocalTime iso={invite.expires_at} />
 			{:else if column.key === 'uses'}

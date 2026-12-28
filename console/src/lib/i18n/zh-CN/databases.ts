@@ -229,6 +229,7 @@ export default {
 
 	bstore_title: '备份存储',
 	bstore_about: '一个 S3 存储桶，存放此组织所有项目的数据库备份。备份在发送前已加密。',
+	bstore_about_account: '一个 S3 存储桶，存放你账户中所有项目的数据库备份。备份在发送前已加密。',
 	bstore_none: '尚未设置。设置之前，数据库备份会一直等待。',
 	bstore_set: '设置存储',
 	bstore_change: '更改存储',
