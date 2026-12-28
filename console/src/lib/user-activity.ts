@@ -129,13 +129,15 @@ export function dayEntry({ day, events }: ActivityDay): { text: string; outcome?
 	return { text: sentences(text), outcome, time: formatUtcDay(day) };
 }
 
-/** How it was done: in the console, through an agent, or both. `own` speaks to the person who did it. */
+/** How it was done: in the console, through an agent, or both, and with the console's assistant. `own` speaks to the person who did it. */
 export function viaText(via: string[], own = false): string {
 	const agent = via.includes('mcp');
 	const byHand = via.includes('console');
-	if (agent && byHand) return t(own ? 'ownact_via_both' : 'uact_via_both');
-	if (agent) return t(own ? 'ownact_via_agent' : 'uact_via_agent');
-	return byHand ? t('uact_via_console') : '';
+	const ways = [
+		...(agent && byHand ? [t(own ? 'ownact_via_both' : 'uact_via_both')] : agent ? [t(own ? 'ownact_via_agent' : 'uact_via_agent')] : byHand ? [t('uact_via_console')] : []),
+		...(via.includes('assistant') ? [t('uact_via_assistant')] : [])
+	];
+	return ways.join(t('common_list_separator'));
 }
 
 /** What was done, as a sentence. */

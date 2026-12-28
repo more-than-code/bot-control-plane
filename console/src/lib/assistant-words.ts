@@ -37,7 +37,13 @@ const TOOLS: Record<string, TextKey> = {
 	health_history: 'assist_tool_health',
 	list_image_versions: 'assist_tool_versions',
 	list_routes: 'assist_tool_routes',
-	propose_report: 'assist_tool_report'
+	propose_report: 'assist_tool_report',
+	prepare_deploy: 'assist_tool_prepare',
+	prepare_rollback: 'assist_tool_prepare',
+	prepare_restart: 'assist_tool_prepare',
+	prepare_stop: 'assist_tool_prepare',
+	prepare_run: 'assist_tool_prepare',
+	prepare_image_version: 'assist_tool_prepare'
 };
 
 export function toolText(tool: string): string | undefined {
