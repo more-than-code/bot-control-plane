@@ -126,9 +126,10 @@ function changesRow(steps: SetupStep[], request: SetupRequest): ApprovalEffect {
 		.map(([name, key]) => t(key, { count: count(name) }));
 	// Inside a list an English part starts small: "One new project, one permission".
 	const headline = parts.map((part, index) => (index === 0 ? part : part.charAt(0).toLowerCase() + part.slice(1))).join(t('common_list_separator'));
-	const seen = steps.some((step) => step.step === 'host_access' && step.level === 'metrics') ? [t('appr_metrics_detail')] : [];
+	const gives = (level: string) => steps.some((step) => step.step === 'host_access' && step.level === level);
+	const means = [...(gives('deploy') ? [t('appr_deploy_means')] : []), ...(gives('metrics') ? [t('appr_metrics_detail')] : [])];
 	const detail = steps.length === 1 ? oneChange(steps[0], request) : [t('appr_listed')];
-	return { ...row, headline, detail: sentences([...detail, ...seen]), mark: steps.length };
+	return { ...row, headline, detail: sentences([...detail, ...means]), mark: steps.length };
 }
 
 function oneChange(step: SetupStep, request: SetupRequest): string[] {

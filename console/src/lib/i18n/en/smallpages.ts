@@ -296,7 +296,7 @@ export default {
 
 	grant_title: 'Allow access?',
 	grant_lead: '{name} wants to use Deploybot as you.',
-	grant_about: "It acts as you, with your role in each of your {n} projects (as an organization admin, that includes your organization's projects). It cannot change organizations, members or host access, or approve a new host.",
+	grant_about: "It acts as you, with your role in each of your {n} projects (as an organization admin, that includes your organization's projects). It can deploy, restart and stop services there. It cannot change organizations, members or host access, or approve a new host.",
 	grant_unavailable: "This request can't be used",
 	grant_expired: 'This sign-in request has expired or was already used.',
 	grant_refused: 'This console will not open that address.',

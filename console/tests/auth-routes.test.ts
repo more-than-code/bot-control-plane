@@ -446,7 +446,7 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(t('device_expired'), 'This code has expired. Start sign-in on the device again.');
 		const page = readFileSync(new URL('../src/routes/device/+page.svelte', import.meta.url), 'utf8');
 		assert.match(page, /status === 'expired' \? t\(`device_\$\{status\}`\)/);
-		assert.match(page, /data\.device\.status === 'pending'/);
+		assert.match(page, /data\.device\.status !== 'pending'/);
 	});
 
 	test('the copies load reads health checks with the list in one call (api-v1 v1.18)', async () => {

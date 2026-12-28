@@ -8,7 +8,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -57,7 +57,6 @@
 
 <PageBody>
 	<PageHeader title={request ? removalTitle(request) : t('remove_title')} subtitle={t('remove_about')} />
-	{#if open && request}<ApprovalGlance impact={actImpact('removal')} who={removalWho(data, request)} />{/if}
 	<div id="remove-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -75,13 +74,19 @@
 
 	{#if request && (open || data.view === 'approved')}
 		{#if open}
-			<ApprovalEffects class="mt-6" title={t('appr_does')} effects={removalEffects(posted.length)} />
-			<dl class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-				<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-				<dd><LocalTime iso={request.expires_at} /></dd>
-			</dl>
-		{/if}
-		{#if open || request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} />{/if}
+			{@const impact = actImpact('removal')}
+			<ApprovalView class="mt-4" {impact}>
+				<ApprovalGlance {impact} who={removalWho(data, request)} />
+				<ApprovalEffects title={t('appr_does')} effects={removalEffects(posted.length)} />
+				<ApprovalMore>
+					<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+						<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+						<dd><LocalTime iso={request.expires_at} /></dd>
+					</dl>
+				</ApprovalMore>
+				<ApprovalClaim text={request.reason} />
+			</ApprovalView>
+		{:else if request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} />{/if}
 
 		<ul class="mt-6 grid" aria-label={t('remove_hosts')}>
 			{#each request.items as item (item.id)}

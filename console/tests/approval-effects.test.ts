@@ -11,7 +11,7 @@ import { setupStory, type SetupStatus } from '../src/lib/setup-story.ts';
 import { load } from '../src/lib/setup-page.ts';
 import { actingSteps, approveLabel, parseSetupRequest, SETUP_STEPS, settledSteps, setupTitle, tickedAtLoad, type SetupRequest } from '../src/lib/setup-request.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 
 const ORG = '11111111-2222-4333-8444-555555555555';
 const HOST = '22222222-3333-4444-8555-666666666666';
@@ -84,7 +84,7 @@ describe('the title, the rows and the button', () => {
 		assert.equal(setupTitle(r.steps, r), 'Let project “Lab” deploy to host “us1”');
 		assert.equal(approveLabel(r.steps), 'Give Deploy access');
 		assert.deepEqual(rows(r), [
-			['One permission', 'Project “Lab” gets Deploy access to host “us1”. Now: no access.'],
+			['One permission', 'Project “Lab” gets Deploy access to host “us1”. Now: no access. With Deploy access, members and their AI agents can deploy, restart, stop and remove the project\'s containers there, and read their logs.'],
 			[null, 'The policy file (runner.toml) and its allow lists stay as they are.'],
 			[null, 'Approve downloads nothing and starts no program.'],
 			['Until someone removes it', "An organization owner or admin can undo it: access on the host's Policy tab."]
@@ -285,13 +285,13 @@ describe('the whole story', () => {
 
 	test('the strip stays on the page in its new state; records alone and no note draw none', () => {
 		const r = request([access('deploy')]);
-		assert.deepEqual(marks(page(r, { after: allows('lab') })), ['asked done', 'act waiting', 'next locked', 'claim locked']);
+		assert.deepEqual(marks(inFull(() => page(r, { after: allows('lab') }))), ['asked done', 'act waiting', 'next locked', 'claim locked']);
 		const done = request([{ ...access('deploy'), state: 'done' }], { state: 'approved' });
 		const html = page(done, { view: 'approved', after: allows('lab') });
 		assert.deepEqual(marks(html), ['asked done', 'act done', 'next done', 'claim open']);
 		assert.match(html, /Deploybot starts nothing by itself\./);
 		assert.deepEqual(marks(page(request([access('deploy')], { state: 'expired' }), { view: 'expired' })), ['asked done', 'act stopped', 'next impossible']);
-		assert.deepEqual(marks(page(request([create], { project_id: null, reason: '' }))), []);
+		assert.deepEqual(marks(inFull(() => page(request([create], { project_id: null, reason: '' })))), []);
 	});
 });
 
@@ -301,7 +301,7 @@ describe('the page', () => {
 	});
 
 	test('one step: the parts in the approved order, no checkbox, and the note only in its own section', () => {
-		const html = page(request([access('deploy')]), { after: { policy: null, projects: {} } });
+		const html = inFull(() => page(request([access('deploy')]), { after: { policy: null, projects: {} } }));
 		const order = ['approval-level', 'approval-who', 'approval-touches', 'approval-story', 'approval-effects', 'id="setup-after"', 'approval-claim', '?/approve'].map((part) => html.indexOf(part));
 		assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), String(order));
 		assert.equal(html.includes('role="checkbox"'), false);
@@ -312,7 +312,7 @@ describe('the page', () => {
 		assert.match(html, /data-step="claim"[\s\S]*border-dashed[\s\S]*Install test/);
 		assert.match(text(html), /This link works until 27 Dec 2026/);
 		assert.match(html, /Give Deploy access</);
-		assert.match(text(page(request([access('deploy')], { reason: '' }))), /No reason was given/);
+		assert.match(text(inFull(() => page(request([access('deploy')], { reason: '' })))), /No reason was given/);
 	});
 
 	test('a single step that cannot run says why and offers nothing to approve', () => {

@@ -7,7 +7,7 @@
 	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Textarea } from '@more-than-code/product-kit-web/textarea';
@@ -103,9 +103,21 @@
 	<title>{t('filereq_title')} · Deploybot</title>
 </svelte:head>
 
+{#snippet facts(request: NonNullable<typeof data.request>)}
+	<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+		<dt class="text-muted-foreground">{t('req_type_file')}</dt>
+		<dd class="font-mono break-all">{request.name}</dd>
+		<dt class="text-muted-foreground">{t('value_kind')}</dt>
+		<dd>{t(request.secret ? 'filereq_secret_stored' : 'envset_plain')}</dd>
+		<ApprovalMore>
+			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+			<dd><LocalTime iso={request.expires_at} /></dd>
+		</ApprovalMore>
+	</dl>
+{/snippet}
+
 <PageBody>
 	<PageHeader title={t('filereq_title')} subtitle={t('filereq_about')} />
-	{#if canDecline && request}<ApprovalGlance impact={actImpact('file')} who={fileWho(data, request)} />{/if}
 	<div id="fill-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<div id="fill-error">
@@ -122,17 +134,19 @@
 		{/if}
 	</div>
 
-	{#if request && data.view === 'form' && !closed}
-		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-			<dt class="text-muted-foreground">{t('req_type_file')}</dt>
-			<dd class="font-mono break-all">{request.name}</dd>
-			<dt class="text-muted-foreground">{t('value_kind')}</dt>
-			<dd>{t(request.secret ? 'filereq_secret_stored' : 'envset_plain')}</dd>
-			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-			<dd><LocalTime iso={request.expires_at} /></dd>
-		</dl>
-		{#if showForm}<ApprovalEffects class="mt-6" title={t('appr_does_save')} effects={fileEffects(request.name, secretFile)} />{/if}
-		<ApprovalClaim class="mt-6" text={request.reason} />
+	{#if canDecline && request}
+		{@const impact = actImpact('file')}
+		<ApprovalView class="mt-4" {impact}>
+			<ApprovalGlance {impact} who={fileWho(data, request)} />
+			{@render facts(request)}
+			{#if showForm}<ApprovalEffects title={t('appr_does_save')} effects={fileEffects(request.name, secretFile)} />{/if}
+			<ApprovalClaim text={request.reason} />
+		</ApprovalView>
+	{:else if request && data.view === 'form' && !closed}
+		<div class="mt-4 grid gap-6">
+			{@render facts(request)}
+			<ApprovalClaim text={request.reason} />
+		</div>
 	{/if}
 
 	{#if showForm && request}

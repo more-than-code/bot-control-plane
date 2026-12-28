@@ -89,7 +89,18 @@ export async function loadSetupAfter(event: RequestEvent, request: SetupRequest)
 }
 
 /** One line: a bold label, a sentence, and names in code style (images) with what follows them. */
-export type AfterRow = { key: string; label: string; text?: string; code?: string[]; then?: string };
+export type AfterRow = {
+	key: string;
+	label: string;
+	text?: string;
+	code?: string[];
+	then?: string;
+	/** Also in the compact view: a limit, a fact that could not be read, or how new the project is. */
+	keep?: boolean;
+};
+
+/** A fact Deploybot could not read never waits behind "Show everything". */
+const unread = () => ({ text: t('appr_after_unread'), keep: true });
 
 type Ticked = Record<string, boolean>;
 
@@ -149,8 +160,8 @@ export function hostRefuses(deploying: SetupProject[], acting: SetupStep[], afte
 /** The most catalog entries a page spells out. */
 const ENTRIES_SHOWN = 5;
 
-function catalogText(entries: Entry[] | null): Pick<AfterRow, 'text' | 'code' | 'then'> {
-	if (!entries) return { text: t('appr_after_unread') };
+function catalogText(entries: Entry[] | null): Pick<AfterRow, 'text' | 'code' | 'then' | 'keep'> {
+	if (!entries) return unread();
 	if (entries.length === 0) return { text: t('appr_after_catalog_none') };
 	const shown = entries.slice(0, ENTRIES_SHOWN).map((entry) =>
 		entry.image ? t('appr_after_entry', { name: entry.name, image: entry.image }) : t('appr_after_entry_program', { name: entry.name })
@@ -160,8 +171,8 @@ function catalogText(entries: Entry[] | null): Pick<AfterRow, 'text' | 'code' | 
 }
 
 function imagesRow(policy: PolicyFacts | null, added: string[], row: Pick<AfterRow, 'key' | 'label'> = { key: 'images', label: t('appr_after_images') }): AfterRow {
-	if (!policy) return { ...row, text: t('appr_after_unread') };
-	if (!policy.images) return { ...row, text: t('appr_after_images_root') };
+	if (!policy) return { ...row, ...unread() };
+	if (!policy.images) return { ...row, text: t('appr_after_images_root'), keep: true };
 	const now = policy.images;
 	const fresh = added.filter((pattern) => !now.includes(pattern));
 	if (now.length + fresh.length === 0) return { ...row, text: t('appr_after_images_none') };
@@ -184,7 +195,7 @@ function imageRows(places: Place[], acting: SetupStep[], request: SetupRequest, 
 
 /** The hosts that will not run a project yet, although it has the access. */
 function blockedRow(refused: Refusal[], projects: SetupProject[], managed: boolean, several: boolean): AfterRow {
-	const row = { key: 'blocked', label: t('appr_after_blocked') };
+	const row = { key: 'blocked', label: t('appr_after_blocked'), keep: true };
 	const quoted = (names: string[]) => names.map((name) => t('appr_quoted', { name })).join(t('common_list_separator'));
 	if (several) return { ...row, text: t('appr_after_blocked_hosts', { count: refused.length, hosts: quoted(refused.map(({ host }) => host?.name ?? '')) }) };
 	const blocked = refused[0].projects;
@@ -202,14 +213,14 @@ const DAY_MS = 86_400_000;
 function projectRows(project: SetupProject, after: SetupAfter, deploys: boolean, createdAt: string | null, now: number): AfterRow[] {
 	const facts = project.project_id ? after.projects[project.project_id] : undefined;
 	const members = facts?.members ?? null;
-	const who = !project.project_id ? t('appr_after_who_new') : members == null ? t('appr_after_unread') : t('appr_after_who_members', { count: members });
-	const rows: AfterRow[] = [{ key: 'who', label: t('appr_after_who'), text: who }];
+	const who = !project.project_id ? { text: t('appr_after_who_new') } : members == null ? unread() : { text: t('appr_after_who_members', { count: members }) };
+	const rows: AfterRow[] = [{ key: 'who', label: t('appr_after_who'), ...who }];
 	if (deploys) {
 		const catalog = project.project_id ? catalogText(facts?.entries ?? null) : { text: t('appr_after_catalog_new') };
 		rows.push({ key: 'catalog', label: t('appr_after_catalog'), ...catalog });
 	}
 	if (createdAt && now - Date.parse(createdAt) < DAY_MS) {
-		rows.push({ key: 'created', label: t('appr_after_project'), text: t('appr_after_created', { ago: formatAgo(createdAt, now) }) });
+		rows.push({ key: 'created', label: t('appr_after_project'), text: t('appr_after_created', { ago: formatAgo(createdAt, now) }), keep: true });
 	}
 	return rows;
 }
@@ -219,7 +230,7 @@ function eachRow(project: SetupProject, after: SetupAfter): AfterRow {
 	const row = { key: `project:${project.key}`, label: t('appr_after_each', { project: project.name }) };
 	if (!project.project_id) return { ...row, text: t('appr_after_each_new') };
 	const facts = after.projects[project.project_id];
-	if (!facts || facts.members == null || !facts.entries) return { ...row, text: t('appr_after_unread') };
+	if (!facts || facts.members == null || !facts.entries) return { ...row, ...unread() };
 	return {
 		...row,
 		text: t('appr_after_each_now', { members: t('appr_after_members', { count: facts.members }), entries: t('appr_after_entries', { count: facts.entries.length }) })

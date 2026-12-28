@@ -12,7 +12,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalMore, ApprovalStory, ApprovalTouches, ApprovalView, ApprovalWho } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
@@ -49,6 +49,7 @@
 		waitsForHost,
 		waitsForProject,
 		wideWarning,
+		type SetupRequest,
 		type SetupStep,
 		type SeveralHost
 	} from '$lib/setup-request';
@@ -326,16 +327,119 @@
 	</section>
 {/snippet}
 
+<!-- What the request changes: the rows, the steps with their boxes, and the edge's addresses. -->
+{#snippet changes(request: SetupRequest)}
+	{#if effects}<ApprovalEffects class={open ? '' : 'mt-6'} title={t('appr_does')} {effects} />{/if}
+
+	{#if listed}<h2 class="mt-6 text-sm font-medium">{t('setup_steps')}</h2>{/if}
+	{#if listed && grouped}
+		<div class="mt-3 grid gap-6">
+			{#each stepGroups(request.steps) as group (group.step)}
+				{@const on = choosable(group.steps).filter((step) => ticked[step.id] === true).length}
+				{#if group.step === 'host_policy' || group.step === 'host_edge'}
+					{#each group.steps as step (step.id)}
+						<section class="grid min-w-0 gap-1 border-b pb-4 text-sm" aria-label={stepSentence(step, request)} data-setup-group={group.step}>
+							{@render stepRow(step, stepSentence(step, request), step.step === 'host_policy' ? severalPolicyFacts(step) : [], request.hosts.find((host) => host.id === step.host))}
+						</section>
+					{/each}
+				{:else}
+					<section class="grid min-w-0 gap-1 border-b pb-4 text-sm" aria-label={groupSentence(group, request)} data-setup-group={group.step}>
+						<h2 class="font-medium wrap-anywhere">{@render allBox(group.steps, groupSentence(group, request), group.steps[0])}</h2>
+						{#if group.step === 'domain'}
+							<p class="text-muted-foreground break-words">{domainFact(group.steps[0])}</p>
+						{/if}
+						{#snippet list()}
+							<ul class="grid min-w-0 gap-1 ps-6">
+								{#each group.steps as step (step.id)}
+									<li class="grid min-w-0 gap-1">{@render stepRow(step, rowSentence(step, request), rowFacts(step))}</li>
+								{/each}
+							</ul>
+						{/snippet}
+						{#if group.step === 'host_access' && onHosts}
+							<ul class="grid min-w-0 gap-3 ps-6">
+								{#each hostsOfSteps(group.steps, request) as host (host.id)}
+									{@const steps = group.steps.filter((step) => step.host === host.id)}
+									<li class="grid min-w-0 gap-1" data-setup-host={host.id}>
+										{#if several}
+											<div class="font-medium wrap-anywhere">{@render allBox(steps, t('setup_row_host', { host: host.name }), null)}</div>
+											<div class="text-muted-foreground grid gap-1 break-words">{@render hostLines(host)}</div>
+											<ul class="grid min-w-0 gap-1 ps-6">
+												{#each steps as step (step.id)}
+													<li class="grid min-w-0 gap-1">{@render stepRow(step, rowSentence(step, request), rowFacts(step))}</li>
+												{/each}
+											</ul>
+										{:else}
+											{@render stepRow(steps[0], t('setup_row_host', { host: host.name }), rowFacts(steps[0]), host)}
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{:else if foldsRows(group.steps)}
+							{@const n = group.steps.length}
+							{#if open && on > 0 && group.steps.some(waits)}<p class="text-muted-foreground">{t(SETUP_TEXT.noProjectSeveral)}</p>{/if}
+							{#if stepResult(group.steps[0])}<p>{stepResult(group.steps[0])}</p>{/if}
+							{@render fold(open && on < n ? t('setup_fold_ticked', { n, on }) : t('setup_fold', { n }), list)}
+						{:else}
+							{@render list()}
+						{/if}
+					</section>
+				{/if}
+			{/each}
+		</div>
+	{:else if listed}
+		<ol class="mt-3 grid gap-4" aria-label={t('setup_steps')}>
+			{#each request.steps as step (step.id)}
+				<li class="grid min-w-0 gap-1 border-b pb-4 text-sm">{@render stepRow(step, stepSentence(step, request), stepFacts(step, request))}</li>
+			{/each}
+		</ol>
+	{/if}
+
+	{#each addresses as found, index (index)}{@render liveOn(found)}{/each}
+{/snippet}
+
+<!-- What it makes possible. A line the person must see (`keep`) stays in the compact view; the rest comes with "Show everything". -->
+{#snippet afterThat(after: NonNullable<ReturnType<typeof setupAfter>>)}
+	<section class="mt-2 text-sm" aria-labelledby="setup-after">
+		<h2 id="setup-after" class="font-medium wrap-anywhere">{after.title}</h2>
+		<dl class="mt-1 divide-y">
+			{#each after.rows as row (row.key)}
+				{#if row.keep}{@render afterRow(row)}{:else}<ApprovalMore>{@render afterRow(row)}</ApprovalMore>{/if}
+			{/each}
+		</dl>
+		{#if after.each.length > 0}
+			{#snippet each()}<dl class="divide-y">{#each after?.each ?? [] as row (row.key)}{@render afterRow(row)}{/each}</dl>{/snippet}
+			{@render fold(t('appr_after_fold', { n: after.each.length }), each)}
+		{/if}
+		{#if after.images.length > 0}
+			{#snippet images()}<dl class="divide-y">{#each after?.images ?? [] as row (row.key)}{@render afterRow(row)}{/each}</dl>{/snippet}
+			{@render fold(t('appr_after_images_fold', { n: after.images.length }), images)}
+		{/if}
+		<p class="text-muted-foreground mt-1 text-xs">{t('appr_after_source')}</p>
+	</section>
+{/snippet}
+
+{#snippet waiting_view(request: SetupRequest)}
+	<ApprovalView class="mt-4" impact={impact ?? { severity: 'low' }}>
+		{#if impact}<ApprovalLevel {impact} />{/if}
+		<ApprovalWho who={setupWho(data, { ...request, hosts: hostsOfSteps(sent, request) })} />
+		{#if impact}<ApprovalTouches {impact} />{/if}
+		{#if story}<ApprovalStory {story} status="pending" />{/if}
+		{@render changes(request)}
+		{#if after}
+			{#if [...after.rows, ...after.each, ...after.images].some((row) => row.keep)}{@render afterThat(after)}{:else}<ApprovalMore>{@render afterThat(after)}</ApprovalMore>{/if}
+		{/if}
+		<ApprovalClaim text={request.reason} />
+		<ApprovalMore>
+			<p class="text-muted-foreground text-sm">
+				{#each textParts('appr_link_until') as part, index (index)}{#if part.name}<LocalTime iso={request.expires_at} />{:else}{part.text}{/if}{/each}
+				{#if boxes}{t('appr_untick')}{/if}
+			</p>
+		</ApprovalMore>
+	</ApprovalView>
+{/snippet}
+
 <PageBody>
 	<PageHeader {title} subtitle={t('setup_about')} />
-	{#if open && request}
-		<div class="grid gap-4">
-			{#if impact}<ApprovalLevel {impact} />{/if}
-			<ApprovalWho who={setupWho(data, { ...request, hosts: hostsOfSteps(sent, request) })} />
-			{#if impact}<ApprovalTouches {impact} />{/if}
-			{#if story}<ApprovalStory {story} status="pending" />{/if}
-		</div>
-	{/if}
 	<div id="setup-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -379,99 +483,11 @@
 				{/if}
 			</dl>
 		{/if}
-		{#if effects}<ApprovalEffects class="mt-6" title={t('appr_does')} {effects} />{/if}
-
-		{#if listed}<h2 class="mt-6 text-sm font-medium">{t('setup_steps')}</h2>{/if}
-		{#if listed && grouped}
-			<div class="mt-3 grid gap-6">
-				{#each stepGroups(request.steps) as group (group.step)}
-					{@const on = choosable(group.steps).filter((step) => ticked[step.id] === true).length}
-					{#if group.step === 'host_policy' || group.step === 'host_edge'}
-						{#each group.steps as step (step.id)}
-							<section class="grid min-w-0 gap-1 border-b pb-4 text-sm" aria-label={stepSentence(step, request)} data-setup-group={group.step}>
-								{@render stepRow(step, stepSentence(step, request), step.step === 'host_policy' ? severalPolicyFacts(step) : [], request.hosts.find((host) => host.id === step.host))}
-							</section>
-						{/each}
-					{:else}
-						<section class="grid min-w-0 gap-1 border-b pb-4 text-sm" aria-label={groupSentence(group, request)} data-setup-group={group.step}>
-							<h2 class="font-medium wrap-anywhere">{@render allBox(group.steps, groupSentence(group, request), group.steps[0])}</h2>
-							{#if group.step === 'domain'}
-								<p class="text-muted-foreground break-words">{domainFact(group.steps[0])}</p>
-							{/if}
-							{#snippet list()}
-								<ul class="grid min-w-0 gap-1 ps-6">
-									{#each group.steps as step (step.id)}
-										<li class="grid min-w-0 gap-1">{@render stepRow(step, rowSentence(step, request), rowFacts(step))}</li>
-									{/each}
-								</ul>
-							{/snippet}
-							{#if group.step === 'host_access' && onHosts}
-								<ul class="grid min-w-0 gap-3 ps-6">
-									{#each hostsOfSteps(group.steps, request) as host (host.id)}
-										{@const steps = group.steps.filter((step) => step.host === host.id)}
-										<li class="grid min-w-0 gap-1" data-setup-host={host.id}>
-											{#if several}
-												<div class="font-medium wrap-anywhere">{@render allBox(steps, t('setup_row_host', { host: host.name }), null)}</div>
-												<div class="text-muted-foreground grid gap-1 break-words">{@render hostLines(host)}</div>
-												<ul class="grid min-w-0 gap-1 ps-6">
-													{#each steps as step (step.id)}
-														<li class="grid min-w-0 gap-1">{@render stepRow(step, rowSentence(step, request), rowFacts(step))}</li>
-													{/each}
-												</ul>
-											{:else}
-												{@render stepRow(steps[0], t('setup_row_host', { host: host.name }), rowFacts(steps[0]), host)}
-											{/if}
-										</li>
-									{/each}
-								</ul>
-							{:else if foldsRows(group.steps)}
-								{@const n = group.steps.length}
-								{#if open && on > 0 && group.steps.some(waits)}<p class="text-muted-foreground">{t(SETUP_TEXT.noProjectSeveral)}</p>{/if}
-								{#if stepResult(group.steps[0])}<p>{stepResult(group.steps[0])}</p>{/if}
-								{@render fold(open && on < n ? t('setup_fold_ticked', { n, on }) : t('setup_fold', { n }), list)}
-							{:else}
-								{@render list()}
-							{/if}
-						</section>
-					{/if}
-				{/each}
-			</div>
-		{:else if listed}
-			<ol class="mt-3 grid gap-4" aria-label={t('setup_steps')}>
-				{#each request.steps as step (step.id)}
-					<li class="grid min-w-0 gap-1 border-b pb-4 text-sm">{@render stepRow(step, stepSentence(step, request), stepFacts(step, request))}</li>
-				{/each}
-			</ol>
-		{/if}
-
-		{#each addresses as found, index (index)}{@render liveOn(found)}{/each}
-
-		{#if after}
-			<section class="mt-6 text-sm" aria-labelledby="setup-after">
-				<h2 id="setup-after" class="font-medium wrap-anywhere">{after.title}</h2>
-				<dl class="mt-1 divide-y">
-					{#each after.rows as row (row.key)}{@render afterRow(row)}{/each}
-				</dl>
-				{#if after.each.length > 0}
-					{#snippet each()}<dl class="divide-y">{#each after?.each ?? [] as row (row.key)}{@render afterRow(row)}{/each}</dl>{/snippet}
-					{@render fold(t('appr_after_fold', { n: after.each.length }), each)}
-				{/if}
-				{#if after.images.length > 0}
-					{#snippet images()}<dl class="divide-y">{#each after?.images ?? [] as row (row.key)}{@render afterRow(row)}{/each}</dl>{/snippet}
-					{@render fold(t('appr_after_images_fold', { n: after.images.length }), images)}
-				{/if}
-				<p class="text-muted-foreground mt-1 text-xs">{t('appr_after_source')}</p>
-			</section>
-		{/if}
-		<ApprovalClaim class="mt-6" text={request.reason} />
+		{#if open}{@render waiting_view(request)}{:else}{@render changes(request)}{/if}
 	{/if}
 
 	{#if open && request}
-		<div class="mt-6 grid gap-4">
-			<p class="text-muted-foreground text-sm">
-				{#each textParts('appr_link_until') as part, index (index)}{#if part.name}<LocalTime iso={request.expires_at} />{:else}{part.text}{/if}{/each}
-				{#if boxes}{t('appr_untick')}{/if}
-			</p>
+		<div class="mt-4 grid gap-4">
 			{#if cause}
 				<p class="text-sm wrap-anywhere" data-passkey-cause>{sentences([t('setup_passkey_note'), cause])}</p>
 			{/if}

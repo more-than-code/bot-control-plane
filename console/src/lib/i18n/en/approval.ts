@@ -43,6 +43,7 @@ export default {
 	appr_edge_detail: "The edge's switch for this host: on.",
 	appr_no_records: 'No permission, project or name changes.',
 	appr_deploy_detail: 'Project “{project}” gets Deploy access to host “{host}”.',
+	appr_deploy_means: "With Deploy access, members and their AI agents can deploy, restart, stop and remove the project's containers there, and read their logs.",
 	appr_metrics_gets: 'Project “{project}” gets Metrics access to host “{host}”.',
 	appr_metrics_detail: "With Metrics access, members and their AI agents can read the host's charts and its process list with command lines, which can hold secrets.",
 	appr_create_detail: 'An empty project in organization “{org}”. You become its first member.',

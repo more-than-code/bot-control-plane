@@ -9,7 +9,7 @@
 	import { t, type TextKey } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
@@ -105,12 +105,27 @@
 	<title>{t(plain ? 'fill_plain_title' : 'fill_title')} · Deploybot</title>
 </svelte:head>
 
+{#snippet facts(request: NonNullable<typeof data.request>)}
+	<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+		<dt class="text-muted-foreground">{subject ? t(subject.label) : ''}</dt>
+		<dd class="min-w-0">
+			<span class="font-mono break-all" data-fill-subject>{subject?.name}</span>
+			{#if subject}<p class="text-muted-foreground" data-fill-place>{t(subject.place)}</p>{/if}
+		</dd>
+		<dt class="text-muted-foreground">{t('editor_key')}</dt>
+		<dd class="font-mono break-all">{request.key}</dd>
+		<ApprovalMore>
+			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+			<dd><LocalTime iso={request.expires_at} /></dd>
+		</ApprovalMore>
+	</dl>
+{/snippet}
+
 <PageBody>
 	<PageHeader
 		title={replacing && request ? t('fill_title_replace', { key: request.key }) : t(plain ? 'fill_plain_title' : 'fill_title')}
 		subtitle={t(about)}
 	/>
-	{#if showForm && request}<ApprovalGlance impact={actImpact(plain ? 'plain' : 'value')} who={valueWho(data, request)} />{/if}
 	<div id="fill-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -128,20 +143,19 @@
 		{/if}
 	</div>
 
-	{#if request && data.view === 'form' && !closed}
-		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-			<dt class="text-muted-foreground">{subject ? t(subject.label) : ''}</dt>
-			<dd class="min-w-0">
-				<span class="font-mono break-all" data-fill-subject>{subject?.name}</span>
-				{#if subject}<p class="text-muted-foreground" data-fill-place>{t(subject.place)}</p>{/if}
-			</dd>
-			<dt class="text-muted-foreground">{t('editor_key')}</dt>
-			<dd class="font-mono break-all">{request.key}</dd>
-			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-			<dd><LocalTime iso={request.expires_at} /></dd>
-		</dl>
-		{#if showForm}<ApprovalEffects class="mt-6" title={t('appr_does_save')} effects={valueEffects(request)} />{/if}
-		<ApprovalClaim class="mt-6" text={request.reason} />
+	{#if showForm && request}
+		{@const impact = actImpact(plain ? 'plain' : 'value')}
+		<ApprovalView class="mt-4" {impact}>
+			<ApprovalGlance {impact} who={valueWho(data, request)} />
+			{@render facts(request)}
+			<ApprovalEffects title={t('appr_does_save')} effects={valueEffects(request)} />
+			<ApprovalClaim text={request.reason} />
+		</ApprovalView>
+	{:else if request && data.view === 'form' && !closed}
+		<div class="mt-4 grid gap-6">
+			{@render facts(request)}
+			<ApprovalClaim text={request.reason} />
+		</div>
 	{/if}
 
 	{#if showForm && request}

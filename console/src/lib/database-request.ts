@@ -77,8 +77,8 @@ function hostText(name: string, settings: DatabaseSettings): string {
 	return name || t('dbreq_host_unseen', { id: settings.host_id.slice(0, 8) });
 }
 
-/** A row of the page: what it will be, and what it is now when that differs. */
-export type SettingRow = { key: string; label: string; value: string; was: string | null };
+/** A row of the page: what it will be, and what it is now when that differs. `said`: the rows of "What approving does" name it, so the compact view leaves it out. */
+export type SettingRow = { key: string; label: string; value: string; was: string | null; said: boolean };
 
 export function settingRows(request: DatabaseRequest): SettingRow[] {
 	const list = (items: readonly string[]) => items.join(t('common_list_separator'));
@@ -91,9 +91,13 @@ export function settingRows(request: DatabaseRequest): SettingRow[] {
 		['keep', t('db_keep'), keepText(settings.keep)],
 		['test', t('db_test'), testText(settings.test)]
 	];
+	const { schedule, test } = request.settings;
+	// `databaseEffects` names these, and only while a schedule runs.
+	const named = schedule.every === 'off' ? [] : ['schedule', ...(request.host_name ? ['host'] : []), ...(test === 'weekly' ? ['test'] : [])];
 	const now = request.current ? rows(request.current, request.current_host_name) : null;
 	return rows(request.settings, request.host_name).map(([key, label, value], index) => {
-		const was = now?.[index][2] ?? null;
-		return { key, label, value, was: was === value ? null : was };
+		const before = now?.[index][2] ?? null;
+		const was = before === value ? null : before;
+		return { key, label, value, was, said: was === null && named.includes(key) };
 	});
 }

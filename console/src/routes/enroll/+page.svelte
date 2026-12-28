@@ -9,7 +9,7 @@
 	import { t, textParts } from '$lib/i18n';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import { ApprovalEffects } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalEffects, ApprovalMore, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { actionUrl } from '$lib/url';
@@ -53,38 +53,52 @@
 	<title>{t('enroll_page')} · Deploybot</title>
 </svelte:head>
 
+<!-- The machine that asks. Its name and code are what the person compares with their terminal. -->
+{#snippet machine(request: NonNullable<typeof data.request>)}
+	<Card.Root>
+		<Card.Content class="grid gap-3">
+			<p class="font-medium">{t('enroll_warning')}</p>
+			<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+				<dt class="text-muted-foreground">{t('enroll_host_name')}</dt>
+				<dd class="font-mono break-all">{request.hostname}</dd>
+				<dt class="text-muted-foreground">{t('enroll_system')}</dt>
+				<dd>{request.os} {request.arch}</dd>
+				<ApprovalMore>
+					<dt class="text-muted-foreground">{t('enroll_agent')}</dt>
+					<dd>{request.agent_version || t('status_unknown')}</dd>
+				</ApprovalMore>
+				<dt class="text-muted-foreground">{t('enroll_from')}</dt>
+				<dd class="font-mono break-all">{request.remote_addr}</dd>
+				<ApprovalMore>
+					<dt class="text-muted-foreground">{t('enroll_asked')}</dt>
+					<dd>{#if request.created_at}<LocalTime iso={request.created_at} />{/if}</dd>
+				</ApprovalMore>
+				<dt class="text-muted-foreground">{t('enroll_code')}</dt>
+				<dd class="font-mono">{#each textParts('enroll_code_expires', { code: request.user_code }) as part, index (index)}{#if part.name}<LocalTime iso={request.expires_at} />{:else}{part.text}{/if}{/each}</dd>
+			</dl>
+		</Card.Content>
+	</Card.Root>
+{/snippet}
+
 <PageBody>
 	<PageHeader title={t('enroll_title')} />
-	{#if data.request?.status === 'pending' && adminOrgs.length > 0}<div class="mb-4"><ApprovalGlance impact={actImpact('host')} {who} /></div>{/if}
 	{#if message}
 		<Notice tone="error"><MessageText text={message} /></Notice>
 	{/if}
 
 	{#if data.request && data.request.status === 'pending'}
 		{@const request = data.request}
-		<Card.Root class="mb-4">
-			<Card.Content class="grid gap-3">
-				<p class="font-medium">{t('enroll_warning')}</p>
-				<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-					<dt class="text-muted-foreground">{t('enroll_host_name')}</dt>
-					<dd class="font-mono break-all">{request.hostname}</dd>
-					<dt class="text-muted-foreground">{t('enroll_system')}</dt>
-					<dd>{request.os} {request.arch}</dd>
-					<dt class="text-muted-foreground">{t('enroll_agent')}</dt>
-					<dd>{request.agent_version || t('status_unknown')}</dd>
-					<dt class="text-muted-foreground">{t('enroll_from')}</dt>
-					<dd class="font-mono break-all">{request.remote_addr}</dd>
-					<dt class="text-muted-foreground">{t('enroll_asked')}</dt>
-					<dd>{#if request.created_at}<LocalTime iso={request.created_at} />{/if}</dd>
-					<dt class="text-muted-foreground">{t('enroll_code')}</dt>
-					<dd class="font-mono">{#each textParts('enroll_code_expires', { code: request.user_code }) as part, index (index)}{#if part.name}<LocalTime iso={request.expires_at} />{:else}{part.text}{/if}{/each}</dd>
-				</dl>
-			</Card.Content>
-		</Card.Root>
 		{#if adminOrgs.length === 0}
+			<div class="mb-4">{@render machine(request)}</div>
 			<Notice tone="error">{t('enroll_admin_only')}</Notice>
 		{:else}
-			<form method="POST" action={actionUrl('approve', { code: data.code || undefined })} use:enhance class="mb-4 grid gap-3">
+			{@const impact = actImpact('host')}
+			<ApprovalView class={message ? 'mt-4' : ''} {impact}>
+				<ApprovalGlance {impact} {who} />
+				{@render machine(request)}
+				<ApprovalEffects title={t('appr_does')} {effects} />
+			</ApprovalView>
+			<form method="POST" action={actionUrl('approve', { code: data.code || undefined })} use:enhance class="my-4 grid gap-3">
 				<Input type="hidden" name="code" value={data.code} />
 				<Label class="grid gap-1.5" for="enroll-org">
 					{t('common_organization')}
@@ -129,7 +143,6 @@
 						</Select.Root>
 					</Label>
 				{/if}
-				<ApprovalEffects class="my-2" title={t('appr_does')} {effects} />
 				<div>
 					<Button type="submit" disabled={!chosenOrg}>{t('enroll_approve')}</Button>
 				</div>
