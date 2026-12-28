@@ -752,7 +752,7 @@ func (s *Server) runTask(in runInput, now time.Time) (backupTaskFrame, error) {
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
-	merged := newEnvMerge(env, secret, nil)
+	merged := newEnvMerge(env, secret)
 	task := map[string]any{
 		"project": in.db.ProjectSlug, "entry": store.BackupEntryPrefix + in.db.Name, "spec": spec, "env": env,
 		// The image is public: a project's own registry login could only

@@ -828,8 +828,8 @@ func TestEnvHashGate(t *testing.T) {
 }
 
 // TestGeneratedRedaction: a generated value echoed by the agent is replaced
-// by four bullets, never by a preview that shows its first characters, and
-// so is a value that references it (v1.27 item 2).
+// by [REDACTED], never by a preview that shows its first characters, and so
+// is a value that references it (v1.27 item 2, v1.125).
 func TestGeneratedRedaction(t *testing.T) {
 	w, sc, tok, log := refsWorld(t, allowImages())
 	project := sc.project.ID.String()
@@ -848,12 +848,12 @@ func TestGeneratedRedaction(t *testing.T) {
 		}
 	}
 	// The API_KEY line is caught by the keyword redaction first; URL is not.
-	if !strings.Contains(raw, "env URL="+bullets) {
-		t.Fatalf("generated values not bulleted: %s", raw)
+	if !strings.Contains(raw, "env URL=[REDACTED]") {
+		t.Fatalf("generated values not redacted: %s", raw)
 	}
 	status, env, raw = postImage(t, w, tok, project, "web", "logs", host, "", nil)
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
-	if strings.Contains(raw, value[:4]) || !strings.Contains(raw, "env URL="+bullets) {
+	if strings.Contains(raw, value[:4]) || !strings.Contains(raw, "env URL=[REDACTED]") {
 		t.Fatalf("logs show the generated value: %s", raw)
 	}
 }
@@ -893,8 +893,8 @@ func TestProgramEnvSetsStayLiteral(t *testing.T) {
 	if prog.env["URL"] != "postgres://u:${PW}@db/x" {
 		t.Fatalf("program env resolved a reference: %q", prog.env["URL"])
 	}
-	if strings.Join(prog.secretKeys, ",") != "PW" || !prog.generated["PW"] || prog.generated["URL"] {
-		t.Fatalf("program flags %v %v", prog.secretKeys, prog.generated)
+	if strings.Join(prog.secretKeys, ",") != "PW" {
+		t.Fatalf("program secrets %v", prog.secretKeys)
 	}
 
 	img, err := w.srv.mergeImageEnv(ctx, sc.project.ID, catalog.Image{EnvSets: refs.Sets, Env: refs.Inline})
@@ -904,12 +904,10 @@ func TestProgramEnvSetsStayLiteral(t *testing.T) {
 	if img.env["URL"] != "postgres://u:"+img.env["PW"]+"@db/x" || len(img.env["PW"]) != 32 {
 		t.Fatal("image env did not resolve the reference")
 	}
-	if strings.Join(img.secretKeys, ",") != "PW,URL" || !img.generated["URL"] {
-		t.Fatalf("image flags %v %v", img.secretKeys, img.generated)
+	if strings.Join(img.secretKeys, ",") != "PW,URL" {
+		t.Fatalf("image secrets %v", img.secretKeys)
 	}
-	for _, f := range prog.forms() {
-		if f.with != catalog.SecretPreview("") {
-			t.Fatalf("generated program value redacted as %q", f.with)
-		}
+	if got := redactExact("x "+catalog.SecretPreview(prog.env["PW"]), prog.forms()); got != "x [REDACTED]" {
+		t.Fatalf("generated program value's preview shown as %q", got)
 	}
 }
