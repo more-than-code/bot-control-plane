@@ -237,10 +237,10 @@ describe('G: private sets, used_by, env_pairs', () => {
 		assert.equal(parseFillRequest(fill('@Bad'), ID), null);
 		assert.equal(parseFillRequest(fill('@'), ID), null);
 		const html = render(FillPage, { props: { data: { ...SHELL, view: 'form', request, message: null }, form: null } as never }).body;
-		assert.match(html, /<dt[^>]*>Entry<\/dt>\s*<dd[^>]*data-fill-subject[^>]*>serve<\/dd>/);
-		assert.equal(html.includes('>Env set<'), false);
+		assert.match(html, /<dt[^>]*>Catalog entry<\/dt>\s*<dd[^>]*><span[^>]*data-fill-subject[^>]*>serve<\/span>/);
+		assert.equal(html.includes('>Shared env set<'), false);
 		const shared = render(FillPage, { props: { data: { ...SHELL, view: 'form', request: parseFillRequest(fill('services'), ID), message: null }, form: null } as never }).body;
-		assert.match(shared, /<dt[^>]*>Env set<\/dt>\s*<dd[^>]*data-fill-subject[^>]*>services<\/dd>/);
+		assert.match(shared, /<dt[^>]*>Shared env set<\/dt>\s*<dd[^>]*><span[^>]*data-fill-subject[^>]*>services<\/span>/);
 	});
 
 	test('env-set lists skip private sets without counting them; used_by is kept when well formed', () => {
@@ -518,7 +518,7 @@ describe('rotation and entry on the value fill page (v1.33 items 3 and 6)', () =
 		assert.partialDeepStrictEqual(fillSubject('@serve', 'web'), { label: 'fill_entry', name: 'web' });
 		assert.partialDeepStrictEqual(fillSubject('@serve', ''), { label: 'fill_entry', name: 'serve' });
 		const html = page(parseFillRequest({ ...base, set: '@serve', entry: 'web' }, ID));
-		assert.match(html, /data-fill-subject[^>]*>web<\/dd>/);
+		assert.match(html, /data-fill-subject[^>]*>web<\/span>/);
 	});
 
 	test('a rotation says Replace the value of KEY, warns, and the button reads Replace value', () => {
