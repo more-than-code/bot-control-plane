@@ -229,6 +229,7 @@ export default {
 
 	bstore_title: '備份儲存空間',
 	bstore_about: '一個 S3 儲存貯體，存放此組織所有專案的資料庫備份。備份在傳送前已加密。',
+	bstore_about_account: '一個 S3 儲存貯體，存放你帳號中所有專案的資料庫備份。備份在傳送前已加密。',
 	bstore_none: '尚未設定。設定之前，資料庫備份會一直等待。',
 	bstore_set: '設定儲存空間',
 	bstore_change: '變更儲存空間',

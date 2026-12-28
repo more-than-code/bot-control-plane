@@ -20,7 +20,8 @@
 		removeMessage = null,
 		stepUp = false,
 		orgId,
-		orgName
+		orgName,
+		personal = false
 	}: {
 		storage: BackupStorage | null;
 		/** The storage could not be read. */
@@ -31,6 +32,8 @@
 		stepUp?: boolean;
 		orgId: string;
 		orgName: string;
+		/** The person's own account (api-v1 v1.126). */
+		personal?: boolean;
 	} = $props();
 
 	let saved = false;
@@ -44,7 +47,7 @@
 <Card.Root id="backup-storage" class="mb-4 scroll-mt-4">
 	<Card.Header class="max-sm:has-data-[slot=card-action]:grid-cols-1">
 		<Card.Title>{t('bstore_title')}</Card.Title>
-		<Card.Description>{t('bstore_about')}</Card.Description>
+		<Card.Description>{t(personal ? 'bstore_about_account' : 'bstore_about')}</Card.Description>
 		{#if message == null}
 			<Card.Action class="flex flex-wrap gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start">
 				<FormDialog

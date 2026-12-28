@@ -227,6 +227,7 @@ export default {
 
 	bstore_title: 'Backup storage',
 	bstore_about: 'One S3 bucket for the database backups of every project in this organization. Copies are encrypted before they are sent there.',
+	bstore_about_account: 'One S3 bucket for the database backups of every project in your account. Copies are encrypted before they are sent there.',
 	bstore_none: 'Not set up. Database backups wait until it is.',
 	bstore_set: 'Set up storage',
 	bstore_change: 'Change storage',

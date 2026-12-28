@@ -58,6 +58,8 @@ describe('the account', () => {
 		assert.match(plain(html), /Your account .*Only you can be in it/);
 		assert.equal(html.includes('?tab=members'), false);
 		assert.doesNotMatch(plain(html), /Delete organization|Rename organization|Ada's org/);
+		assert.doesNotMatch(plain(html), /[Tt]his organization/, 'every card speaks of the account');
+		assert.match(plain(html), /every project in your account/);
 		assert.match(plain(html), /[Tt]urn .*into an organization/);
 	});
 });

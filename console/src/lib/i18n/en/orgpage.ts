@@ -35,6 +35,7 @@ export default {
 	oset_handle_owner_only: 'Only the owner can set the unique name.',
 	oset_retention: 'Metrics retention',
 	oset_retention_about: "Only relevant if this organization owns the host that runs this Deploybot server. Deploybot then checks every hour that its database deletes metrics older than 7 days, and tells this organization's owners and admins in the bell if it doesn't.",
+	oset_retention_about_account: 'Only relevant if your account owns the host that runs this Deploybot server. Deploybot then checks every hour that its database deletes metrics older than 7 days, and tells you in the bell if it doesn\'t.',
 	oset_retention_fix: "The problem's detail names the affected tables. Old metrics that are not deleted can fill the database host's disk. The fix is on that host: check TimescaleDB's retention jobs ({jobs}), its worker limit ({workers}), and that the job owner can connect. The problem clears itself within an hour of the jobs succeeding again.",
 	oset_delete: 'Delete organization',
 	oset_delete_about: "Deleting the organization revokes every host's credential and deletes its projects.",

@@ -110,7 +110,7 @@
 	<Card.Header>
 		<Card.Title>{t('oset_retention')}</Card.Title>
 		<Card.Description>
-			{t('oset_retention_about')}
+			{t(org.personal ? 'oset_retention_about_account' : 'oset_retention_about')}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="text-sm">
