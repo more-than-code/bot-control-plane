@@ -192,7 +192,8 @@ describe('project services', { concurrency: false }, () => {
 			hosts: ['catalog', 'hosts'],
 			// Catalog & services: the entries, their running copies, the hosts they run on, and members for Permissions.
 			catalog: ['catalog', 'hosts', 'members', 'services'],
-			members: ['invites', 'members'],
+			// Members shows the kit's people panel: who else is in the organization, who can be added, and whether there is a server.
+			members: ['hosts', 'invites', 'member-candidates', 'members'],
 			// Settings reads the catalog for each card's "Used by" note (api-v1 v1.29), and the hosts for Networks (H2).
 			settings: ['catalog', 'env-sets', 'files', 'hosts', 'members', 'registries']
 		};
@@ -204,14 +205,14 @@ describe('project services', { concurrency: false }, () => {
 			assert.equal(data.tab, tab);
 			const sections = calls
 				.map((call) => call.url.pathname)
-				.filter((path) => path !== `/v1/projects/${id}`)
+				.filter((path) => path.startsWith(`/v1/projects/${id}/`))
 				.map((path) => path.slice(`/v1/projects/${id}/`.length))
 				.sort();
 			assert.deepEqual(sections, want, tab);
 			overlap[tab] = maxInFlight;
 		}
 		assert.equal(overlap.catalog, 4);
-		assert.equal(overlap.members, 2);
+		assert.equal(overlap.members, 5);
 		assert.equal(overlap.hosts, 2);
 	});
 

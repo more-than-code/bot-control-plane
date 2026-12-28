@@ -14,6 +14,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | project | 项目 | 專案 |
 | demo (the public one) | 演示 | 示範 |
 | organization | 组织 | 組織 |
+| Your account (the person's own place for projects) | 你的账户 | 你的帳號 |
+| can view (a project open to its organization) | 可查看 | 可檢視 |
+| Outside (in a project, not in its organization) | 外部 | 外部 |
 | unique name (of an organization) | 唯一名称 | 唯一名稱 |
 | member | 成员 | 成員 |
 | Profile (the page) | 个人资料 | 個人資料 |

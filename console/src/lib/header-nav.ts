@@ -5,23 +5,24 @@
  */
 import type { OrgRole } from './api-types';
 import { t } from './i18n';
+import { byOrg, orgName, projectOrgName } from './org-name';
 
-export type NavOrg = { id: string; name: string; role: OrgRole };
+export type NavOrg = { id: string; name: string; role: OrgRole; /** "Your account" (api-v1 v1.126). */ personal?: boolean };
 export type NavProject = { id: string; name: string; org_id: string | null; org_name: string | null; protected?: boolean };
 
 export type NavLink = { id: string; name: string; href: string; current: boolean; /** A protected project (api-v1 v1.103). */ protected?: boolean; /** The project's org, where the menu holds several orgs' projects. */ orgName?: string | null };
 
 export type HeaderNav = {
 	/**
-	 * The current org. `menu` false: the caller is not in it (a project-only member), so it is plain text from
+	 * The current org. `menu` false: the caller is not in it (someone from outside in one project), so it is plain text from
 	 * the project's `org_name`. Null when there is none to show (no orgs, an older API without `org_name`, or `allOrgs`).
 	 */
 	org: { id: string; name: string; menu: boolean } | null;
 	/** The page belongs to no org (`/projects`, `/requests`, the account pages): the header says "All organizations". */
 	allOrgs: boolean;
-	/** The caller's orgs, sorted by name. */
+	/** "Your account", then the caller's organizations by name. */
 	orgs: NavLink[];
-	/** "Organization settings" for owners and admins, "Organization" for members; null outside the caller's orgs. */
+	/** "Organization settings" for owners and admins, "Organization" for members; "Account settings" for the account; null outside the caller's orgs. */
 	orgPage: { label: string; href: string } | null;
 	/** The trigger text: the open project's name, "Select a project" or "All projects". */
 	projectLabel: string;
@@ -61,7 +62,7 @@ export function headerNav(input: {
 	projects: readonly NavProject[];
 	pageOrgId?: string | null;
 }): HeaderNav {
-	const orgs = [...input.orgs].sort(byName);
+	const orgs = [...input.orgs].sort(byOrg);
 	const projectId = segment(input.path, 'projects');
 	const project = projectId ? (input.projects.find((item) => item.id === projectId) ?? null) : null;
 	const pathOrgId = segment(input.path, 'orgs');
@@ -77,7 +78,7 @@ export function headerNav(input: {
 
 	const member = orgId ? (orgs.find((org) => org.id === orgId) ?? null) : null;
 	let org: HeaderNav['org'] = null;
-	if (member) org = { id: member.id, name: member.name, menu: true };
+	if (member) org = { id: member.id, name: orgName(member), menu: true };
 	else if (project?.org_id && project.org_name) org = { id: project.org_id, name: project.org_name, menu: false };
 
 	let projectLabel: string;
@@ -91,14 +92,14 @@ export function headerNav(input: {
 		allOrgs,
 		orgs: orgs.map((item) => ({
 			id: item.id,
-			name: item.name,
+			name: orgName(item),
 			// Members land on the Projects tab; owners and admins on the org page (its default tab).
 			href: isAdmin(item.role) ? `/orgs/${item.id}` : `/orgs/${item.id}?tab=projects`,
 			current: item.id === member?.id
 		})),
 		orgPage: member
 			? isAdmin(member.role)
-				? { label: t('shell_org_settings'), href: `/orgs/${member.id}?tab=settings` }
+				? { label: t(member.personal ? 'shell_account_settings' : 'shell_org_settings'), href: `/orgs/${member.id}?tab=settings` }
 				: { label: t('common_organization'), href: `/orgs/${member.id}` }
 			: null,
 		projectLabel,
@@ -109,9 +110,9 @@ export function headerNav(input: {
 			href: `/projects/${item.id}`,
 			current: item.id === project?.id,
 			protected: item.protected === true,
-			...(allOrgs ? { orgName: item.org_name } : {})
+			...(allOrgs ? { orgName: projectOrgName(item, orgs) } : {})
 		})),
-		createOrgs: orgs.filter((item) => (allOrgs || item.id === member?.id) && isAdmin(item.role)).map(({ id, name }) => ({ id, name }))
+		createOrgs: orgs.filter((item) => (allOrgs || item.id === member?.id) && isAdmin(item.role)).map((item) => ({ id: item.id, name: orgName(item) }))
 	};
 }
 

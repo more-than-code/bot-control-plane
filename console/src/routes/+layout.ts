@@ -18,7 +18,7 @@ export const prerender = false;
 
 export type ShellData = {
 	user: { id: string; name: string; email: string; avatarUrl: string | null } | null;
-	orgs: Array<{ id: string; name: string; role: Org['role'] }>;
+	orgs: Array<{ id: string; name: string; role: Org['role']; personal?: boolean; /** The unique name, which the account keeps when it becomes an organization. */ handle?: string | null }>;
 	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role']; via: Project['via']; protected?: boolean; created_at: string }>;
 	timeZone: string;
 	whatsNew: { version: string | null } | null;
@@ -75,7 +75,7 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		error(503, 'Sign-in is temporarily unavailable.');
 	}
 	const user = { id: me.user.id, name: me.user.name, email: me.user.email, avatarUrl: avatarSrc(me.user.avatar_url) };
-	const orgs = me.orgs.map((org) => ({ id: org.id, name: org.name, role: org.role }));
+	const orgs = me.orgs.map((org) => ({ id: org.id, name: org.name, role: org.role, personal: org.personal === true, handle: org.handle }));
 	const projects = me.projects.map((project) => ({
 		id: project.id,
 		name: project.name,

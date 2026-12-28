@@ -14,6 +14,7 @@ import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
 import { parseMember, parseOrgMember } from '../src/lib/shape.ts';
 import OrgProjectsSection from '../src/routes/orgs/[id]/OrgProjectsSection.svelte';
 import type { OrgMember } from '../src/lib/api-types';
+import { PROJECT } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -25,7 +26,6 @@ const CONVERTED: Array<[string, string]> = [
 	['src/routes/account/apps/+page.svelte', 'apps'],
 	['src/lib/components/HostAccessEditor.svelte', 'tableId'],
 	['src/routes/projects/[id]/HostsSection.svelte', 'hosts'],
-	['src/routes/projects/[id]/MembersSection.svelte', 'members'],
 	['src/routes/projects/[id]/MembersSection.svelte', 'invites'],
 	['src/routes/projects/[id]/NetworksCard.svelte', 'networks'],
 	['src/routes/hosts/[id]/CheckTab.svelte', 'check-look'],
@@ -130,7 +130,7 @@ describe('the kit table', () => {
 			via: index === 0 ? 'org' : undefined,
 			created_at: '2026-12-01T00:00:00Z'
 		}));
-		const data = { projects, projectOrgs: [], orgNames: { 'org-1': 'Acme' }, omitted: 0, truncated: false, message: null, askOrgAdmin: false };
+		const data = { orgs: [{ id: 'org-1', name: 'Acme' }], projects, projectOrgs: [], omitted: 0, truncated: false, message: null, askOrgAdmin: false };
 		setPageUrl('http://console.example/projects');
 		const first = render(ProjectsPage, { props: { data, form: null } as never }).body;
 		assert.match(first, /aria-label="Projects"/);
@@ -177,7 +177,7 @@ describe('the kit table', () => {
 			{ user_id: 'u2', email: 'o@example.com', name: 'Olu', role: 'owner', added_at: at },
 			{ user_id: 'u3', email: 'a@example.com', name: 'Ada', role: 'admin', added_at: at }
 		];
-		const props = { members, omitted: 0, truncated: false, canAdmin: true, canOwner: false, currentUserId: 'u2', message: null };
+		const props = { members, omitted: 0, truncated: false, canAdmin: true, canOwner: false, currentUserId: 'u2', orgId: 'o1', orgName: 'Acme', message: null };
 		setPageUrl('http://console.example/orgs/o1?tab=members&members.sort=role');
 		const body = render(OrgMembersSection, { props }).body;
 		assert.match(body, /aria-label="Members"/);
@@ -192,8 +192,8 @@ describe('the kit table', () => {
 		const project = parseMember({ ...row, avatar_url: picture })!;
 		const org = parseOrgMember({ ...row, role: 'member', added_at: row.created_at, avatar_url: picture })!;
 		const lists = (own: string | null | undefined) => [
-			render(MembersSection as never, { props: { members: [{ ...project, avatar_url: own }], omitted: 0, truncated: false, canAdmin: false, canOwner: false, currentUserId: null, message: null } as never }).body,
-			render(OrgMembersSection, { props: { members: [{ ...org, avatar_url: own }], omitted: 0, truncated: false, canAdmin: false, canOwner: false, currentUserId: null, message: null } }).body
+			render(MembersSection as never, { props: { project: PROJECT, canOrgAdmin: false, members: [{ ...project, avatar_url: own }], omitted: 0, truncated: false, canAdmin: false, canOwner: false, currentUserId: null, message: null } as never }).body,
+			render(OrgMembersSection, { props: { orgId: 'o1', orgName: 'Acme', members: [{ ...org, avatar_url: own }], omitted: 0, truncated: false, canAdmin: true, canOwner: false, currentUserId: null, message: null } }).body
 		];
 		setPageUrl('http://console.example/orgs/o1?tab=members');
 		assert.deepEqual([project.avatar_url, org.avatar_url], [picture, picture]);
@@ -230,8 +230,7 @@ describe('stacked rows on the kit table', () => {
 	});
 
 	test('a member row leaves the Role field out where the role select already shows it', () => {
-		for (const file of ['src/routes/projects/[id]/MembersSection.svelte', 'src/routes/orgs/[id]/OrgMembersSection.svelte'])
-			assert.match(read(file), /value: \(member\) => \(canAdmin && member\.role !== 'owner' \? '' : (member\.role|roleName\(member\.role\))\)/, file);
+		assert.match(read('src/routes/orgs/[id]/OrgMembersSection.svelte'), /value: \(member\) => \(canAdmin && member\.role !== 'owner' \? '' : roleName\(member\.role\)\)/);
 	});
 
 	test('Processes rows are titled by the process name, not the PID', () => {

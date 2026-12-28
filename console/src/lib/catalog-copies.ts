@@ -1,4 +1,4 @@
-import type { CatalogEntry, Host, ProjectServiceRow } from './api-types';
+import type { CatalogEntry, Health, Host, ProjectServiceRow } from './api-types';
 import { formatUptime } from './format';
 import { t } from './i18n';
 import { serviceHostReachable } from './host-view';
@@ -38,13 +38,13 @@ export function byHostName(a: string, b: string): number {
  * The copies of each listed entry: owned rows of this project whose `catalog_entry` names that entry, in
  * host-name order. Discovered rows, another project's rows, and rows of entries not listed are left out.
  */
-export function groupCopies(
-	rows: readonly ProjectServiceRow[],
+export function groupCopies<Row extends Pick<ProjectServiceRow, 'id' | 'source' | 'project_id' | 'catalog_entry' | 'host_name'>>(
+	rows: readonly Row[],
 	projectId: string,
 	entries: readonly { name: string }[]
-): Record<string, ProjectServiceRow[]> {
+): Record<string, Row[]> {
 	const names = new Set(entries.map((entry) => entry.name));
-	const groups: Record<string, ProjectServiceRow[]> = {};
+	const groups: Record<string, Row[]> = {};
 	for (const row of rows) {
 		if (row.source !== 'owned' || row.project_id !== projectId || row.catalog_entry == null) continue;
 		if (!names.has(row.catalog_entry)) continue;
@@ -176,7 +176,7 @@ export function copyStateText(state: Exclude<CopyState, 'loading'>): string {
  *    `stopped` when gone, rule 1).
  */
 export function copyState(
-	copy: Pick<ProjectServiceRow, 'kind' | 'gone_at' | 'health'>,
+	copy: Pick<ProjectServiceRow, 'kind' | 'gone_at'> & { health: Pick<Health, 'status'> | null },
 	runtime: { state: string } | null | undefined
 ): CopyState {
 	if (runtime === null) return 'loading';

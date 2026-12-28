@@ -110,6 +110,8 @@ function lookupBody(overrides: Record<string, unknown> = {}): Record<string, unk
 
 function memberProps(extra: Record<string, unknown> = {}) {
 	return {
+		project: PROJECT,
+		canOrgAdmin: true,
 		members: [],
 		omitted: 0,
 		truncated: false,
@@ -350,7 +352,7 @@ describe('project invite links', { concurrency: false }, () => {
 			}).body
 		);
 		const source = readFileSync(new URL('../src/routes/projects/[id]/MembersSection.svelte', import.meta.url), 'utf8');
-		assert.match(source, /\{t\('invite_once', \{ role: roleName\(inviteRole\) \}\)\}/);
+		assert.match(source, /\{t\('invite_once', \{ role: roleName\(inviteRole\), org: organization \}\)\}/);
 		assert.match(source, /<CopyButton value=\{shownUrl\} label=\{t\('invite_copy'\)\} \/>/);
 		assert.match(source, /actionUrlFrom\(page\.url, 'createInvite'\)/);
 		assert.match(shown, /aria-expanded="true"/);

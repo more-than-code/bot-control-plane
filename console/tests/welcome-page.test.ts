@@ -12,12 +12,12 @@ import { setPageUrl } from './stubs/app-state.ts';
 
 const MCP = 'https://mcp.example/mcp';
 const EMPTY = {
+	orgs: [{ id: 'o1', name: 'Lab org' }],
 	projects: [] as unknown[],
 	omitted: 0,
 	truncated: false,
 	message: null as string | null,
 	projectOrgs: [{ id: 'o1', name: 'Lab org' }],
-	orgNames: {},
 	askOrgAdmin: false,
 	mcpUrl: MCP as string | null | undefined,
 	problemEmails: { available: true, on: true }

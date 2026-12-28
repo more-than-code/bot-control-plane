@@ -520,5 +520,7 @@ export default {
 	srvkeys_actions_now: 'In effect: {who}.',
 	srvkeys_actions_at_once: 'It takes effect at once, without a restart.',
 	srvkeys_actions_saved_now: 'Saved. In effect now.',
-	srvkeys_actions_cleared_now: 'Cleared. The assistant no longer prepares changes.'
+	srvkeys_actions_cleared_now: 'Cleared. The assistant no longer prepares changes.',
+
+	join_org: 'You also join the organization {org}. Its members see your name, and its owners and admins see your email.'
 };

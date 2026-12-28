@@ -18,14 +18,14 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import * as Select from '@more-than-code/product-kit-web/select';
 	import { actImpact, hostEffects, requestStory } from '$lib/approval-pages';
-	import { hostApprovalWho } from '$lib/approval-who';
+	import { hostApprovalWho, requestOrgName } from '$lib/approval-who';
 	import type { SetupStatus } from '$lib/setup-story';
 	import { askedBy, HOST_APPROVAL_TEXT, hostApprovalTitle, itemFacts, itemName, itemNotes, proposedGrant, resultText, tickedAtLoad } from '$lib/host-approval';
 	import { t } from '$lib/i18n';
 
 	let { data, form } = $props();
 
-	const request = $derived(data.request);
+	const request = $derived(data.request && { ...data.request, org_name: requestOrgName(data, data.request) });
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
 	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
 	const open = $derived(data.view === 'form' && request != null && !declined);

@@ -56,14 +56,14 @@
 	import { hostFacts, passkeyCause, startsTicked, unlikeOthers } from '$lib/setup-hosts';
 	import { setupAfter, type AfterRow } from '$lib/setup-after';
 	import { setupStory, type SetupStatus } from '$lib/setup-story';
-	import { setupWho } from '$lib/approval-who';
+	import { requestOrgName, setupWho } from '$lib/approval-who';
 	import { edgeAddresses, edgeResult, type EdgeAddresses } from '$lib/setup-edge';
 	import { routeUrl } from '$lib/edge-routes';
 	import { singleRefresh } from '$lib/page-refresh';
 
 	let { data, form } = $props();
 
-	const request = $derived(data.request);
+	const request = $derived(data.request && { ...data.request, org_name: requestOrgName(data, data.request) });
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
 	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
 	// An Approve or Decline the API refused for good (approved, declined, expired, not found): the buttons go.

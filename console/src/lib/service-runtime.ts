@@ -12,6 +12,7 @@ import {
 	type ServiceEntryRef
 } from '$lib/service-actions';
 import { parseImageStatus } from '$lib/shape';
+import { viewedRuntime } from '$lib/viewed-project';
 
 /** A status read that takes longer leaves the copy's state unknown. */
 const STATUS_TIMEOUT_MS = 8_000;
@@ -65,7 +66,9 @@ async function containerRuntime(event: RequestEvent, projectId: string, entry: s
 			STATUS_TIMEOUT_MS
 		);
 		const status = parseImageStatus(payload);
-		return status ? runtimeFromImageStatus(status) : UNKNOWN_RUNTIME;
+		if (status) return runtimeFromImageStatus(status);
+		// Someone who only views the project gets the state alone (api-v1 v1.126).
+		return viewedRuntime(payload) ?? UNKNOWN_RUNTIME;
 	} catch {
 		return UNKNOWN_RUNTIME;
 	}

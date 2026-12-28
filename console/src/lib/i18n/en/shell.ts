@@ -68,5 +68,12 @@ export default {
 	bell_key_help: 'It takes effect when the server restarts. If this was not you, remove passkeys you do not know and sign out everywhere.',
 	bell_key_claude_help: 'It takes effect when the server restarts. If this was not you, clear the key, remove passkeys you do not know and sign out everywhere.',
 	bell_email_removed: 'Second email removed: {email}',
-	bell_email_removed_help: 'Your other sessions were signed out. Your password stays. If this was not you, reset it.'
+	bell_email_removed_help: 'Your other sessions were signed out. Your password stays. If this was not you, reset it.',
+
+	shell_your_account: 'Your account',
+	shell_account_settings: 'Account settings',
+	bell_received: 'You now own {project}',
+	bell_received_help: "Its owner left the organization, so it passed to you as the organization's owner.",
+	bell_passed: 'You no longer own {project}',
+	bell_passed_help: "You left its organization, so it passed to the organization's owner."
 };

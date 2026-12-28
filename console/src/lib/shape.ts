@@ -103,7 +103,7 @@ export function text(value: unknown, max: number): string | null {
 	return value;
 }
 
-function optionalText(value: unknown, max: number): string | null | undefined {
+export function optionalText(value: unknown, max: number): string | null | undefined {
 	if (value == null) return null;
 	const parsed = text(value, max);
 	return parsed === null ? undefined : parsed;
@@ -142,7 +142,7 @@ function optionalNumber(value: unknown): number | null | undefined {
 	return value;
 }
 
-function timestamp(value: unknown): string | null {
+export function timestamp(value: unknown): string | null {
 	return text(value, 64);
 }
 
@@ -176,11 +176,13 @@ export function parseProject(value: unknown): Project | null {
 	const org_id = value.org_id == null ? null : text(value.org_id, 36);
 	if (org_id === null && value.org_id != null) return null;
 	if (org_id !== null && !isUuid(org_id)) return null;
-	if (value.via != null && value.via !== 'member' && value.via !== 'org') return null;
-	const via = value.via === 'org' ? 'org' : 'member';
+	if (value.via != null && value.via !== 'member' && value.via !== 'org' && value.via !== 'visibility') return null;
+	const via = value.via ?? 'member';
+	// Private unless the API says otherwise.
+	const visibility = value.visibility === 'org_view' ? 'org_view' : 'private';
 	// api-v1 v1.37 item 4: header text only, so a missing or odd name is no name, not a lost project.
 	const org_name = text(value.org_name, 80) || null;
-	return { id, name, slug, role: value.role, created_at, org_id, via, org_name, protected: value.protected === true, unlock: parseUnlock(value.unlock) };
+	return { id, name, slug, role: value.role, created_at, org_id, via, visibility, org_name, protected: value.protected === true, unlock: parseUnlock(value.unlock) };
 }
 
 /** The agent slug grammar (api-v1 v1.24 item 1). */
@@ -197,16 +199,21 @@ export function parseOrg(value: unknown): Org | null {
 	if (!id || !isUuid(id) || !name || !slug || !ORG_SLUG.test(slug) || !created_at || !isOrgRole(value.role)) return null;
 	// Missing (an older API) or odd is no unique name, not a lost organization.
 	const handle = text(value.handle, 39);
-	return { id, name, slug, handle: handle && ORG_HANDLE.test(handle) ? handle : null, role: value.role, created_at };
+	return { id, name, slug, handle: handle && ORG_HANDLE.test(handle) ? handle : null, role: value.role, personal: value.personal === true, created_at };
+}
+
+/** An email the API may leave out (api-v1 v1.126): null when it did, undefined when it is odd. */
+function memberEmail(value: unknown): string | null | undefined {
+	return value == null ? null : text(value, 254) || undefined;
 }
 
 export function parseOrgMember(value: unknown): OrgMember | null {
 	if (!isRecord(value)) return null;
 	const user_id = text(value.user_id, 36);
-	const email = text(value.email, 254);
+	const email = memberEmail(value.email);
 	const name = text(value.name, 200);
 	const added_at = timestamp(value.added_at);
-	if (!user_id || !isUuid(user_id) || !email || name === null || !added_at || !isOrgRole(value.role)) return null;
+	if (!user_id || !isUuid(user_id) || email === undefined || name === null || !added_at || !isOrgRole(value.role)) return null;
 	return { user_id, email, name, avatar_url: memberPicture(value.avatar_url), role: value.role, added_at };
 }
 
@@ -361,12 +368,12 @@ const memberPicture = (value: unknown) => optionalText(value, 2000) || null;
 export function parseMember(value: unknown): Member | null {
 	if (!isRecord(value)) return null;
 	const user_id = text(value.user_id, 36);
-	const email = text(value.email, 254);
+	const email = memberEmail(value.email);
 	const name = text(value.name, 200);
 	const created_at = timestamp(value.created_at);
-	if (!user_id || !isUuid(user_id) || !email || name === null || !created_at || !isRole(value.role)) return null;
+	if (!user_id || !isUuid(user_id) || email === undefined || name === null || !created_at || !isRole(value.role)) return null;
 	const seen = typeof value.has_passkey === 'boolean' ? { has_passkey: value.has_passkey, can_change: value.can_change === true } : {};
-	return { user_id, email, name, avatar_url: memberPicture(value.avatar_url), role: value.role, created_at, ...seen };
+	return { user_id, email, name, avatar_url: memberPicture(value.avatar_url), role: value.role, created_at, outside: value.outside === true, ...seen };
 }
 
 /**
@@ -379,7 +386,7 @@ export function parseChangers(payload: unknown): Changer[] | null {
 	const out: Changer[] = [];
 	for (const raw of list.raw) {
 		const member = parseMember(raw);
-		if (member?.can_change) out.push({ user_id: member.user_id, email: member.email, name: member.name, role: member.role, org: false, has_passkey: member.has_passkey === true });
+		if (member?.can_change && member.email) out.push({ user_id: member.user_id, email: member.email, name: member.name, role: member.role, org: false, has_passkey: member.has_passkey === true });
 	}
 	for (const raw of payload.org_admins) {
 		if (!isRecord(raw) || !isOrgRole(raw.org_role)) continue;
@@ -395,6 +402,7 @@ export function parseChangers(payload: unknown): Changer[] | null {
 }
 
 const HOST_STATUS = new Set<HostStatus>(['online', 'offline', 'asleep', 'revoked']);
+export const isHostStatus = (value: unknown): value is HostStatus => typeof value === 'string' && HOST_STATUS.has(value as HostStatus);
 
 /** api-v1 v1.110. An odd field is null and never fails the host. */
 function parseHostSpecs(value: unknown): HostSpecs | null {
@@ -740,7 +748,7 @@ export function parseInviteLookup(value: unknown): InviteLookup | null {
 	const role = inviteRole(value.role);
 	if (!project_id || !isUuid(project_id) || !project_name || !role) return null;
 	if (typeof value.already_member !== 'boolean') return null;
-	return { project_id, project_name, role, already_member: value.already_member };
+	return { project_id, project_name, role, already_member: value.already_member, org_name: text(value.org_name, 80) || null, joins_org: value.joins_org === true };
 }
 
 /** Accept can return the caller's current role, including owner. The redirect uses only the id. */
@@ -845,7 +853,7 @@ function containerNameOf(value: unknown): string | null | undefined {
 }
 
 /** Missing or null is no digest. Anything that is not `sha256:` plus 64 hex digits drops the row. */
-function imageDigestOf(value: unknown): string | null | undefined {
+export function imageDigestOf(value: unknown): string | null | undefined {
 	if (value == null) return null;
 	if (typeof value !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(value)) return undefined;
 	return value;
@@ -1436,6 +1444,7 @@ const IMAGE_OUTCOMES = new Set<ImageOutcome>([
 	'auto_failed',
 	'refused'
 ]);
+export const isImageOutcome = (value: unknown): value is ImageOutcome => typeof value === 'string' && IMAGE_OUTCOMES.has(value as ImageOutcome);
 
 const IMAGE_STATES = new Set<ImageState>(['running', 'exited', 'created', 'paused', 'restarting', 'dead', 'missing', 'unknown']);
 
