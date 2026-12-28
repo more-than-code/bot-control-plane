@@ -17,10 +17,24 @@ const (
 	SavedRobotCheck          = "robot-check"
 	SavedAgentReleaseWebhook = "agent-release-webhook"
 	SavedSupportAgent        = "support-agent"
+	SavedAssistantActions    = "assistant-actions"
 )
 
 // AssistantAPIKeyName is the support agent's model key.
 const AssistantAPIKeyName = "BOT_ASSISTANT_API_KEY"
+
+// AssistantActionsName is who the support agent may prepare changes for
+// (api-v1 v1.124, docs/spec-deploy-agent.md, D12), and its values.
+const (
+	AssistantActionsName  = "BOT_ASSISTANT_ACTIONS"
+	AssistantActionsOff   = "off"
+	AssistantActionsOwner = "owner"
+	AssistantActionsOn    = "on"
+)
+
+func validAssistantActions(v string) bool {
+	return v == AssistantActionsOff || v == AssistantActionsOwner || v == AssistantActionsOn
+}
 
 // maxSavedValue is the longest saved value, in bytes.
 const maxSavedValue = 512
@@ -36,6 +50,7 @@ var SavedGroups = []SavedGroup{
 	{SavedRobotCheck, []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY"}},
 	{SavedAgentReleaseWebhook, []string{agentReleaseWebhookName}},
 	{SavedSupportAgent, []string{AssistantAPIKeyName}},
+	{SavedAssistantActions, []string{AssistantActionsName}},
 }
 
 // FindSavedGroup is the group with id.
@@ -81,6 +96,9 @@ func (g SavedGroup) Check(values map[string]string) error {
 		_, err := LoadAgentReleaseWebhookSecret(values[agentReleaseWebhookName], "")
 		return err
 	}
+	if g.ID == SavedAssistantActions && !validAssistantActions(values[AssistantActionsName]) {
+		return errors.New(AssistantActionsName + " must be off, owner or on")
+	}
 	return nil
 }
 
@@ -95,7 +113,8 @@ func (c Config) Sets(g SavedGroup) bool {
 }
 
 // WithSaved is c with the saved values in place. The caller has checked them
-// and that the host does not set their groups.
+// and that the host does not set their groups. AssistantActions is not among
+// them: it is read where it is used, so a change needs no restart.
 func (c Config) WithSaved(values map[string]string) Config {
 	for name, v := range values {
 		switch name {

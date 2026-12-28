@@ -182,7 +182,7 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 	if !decodeRaw(w, raw, &body) {
 		return
 	}
-	if p.Session.Kind == store.KindDelegated && body.Kind != "image" {
+	if p.agent() && body.Kind != "image" {
 		s.forbidProgram(w, r, p, id, audit.ActionCatalogCreate)
 		return
 	}
@@ -330,7 +330,7 @@ func (s *Server) handleCatalogPut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if p.Session.Kind == store.KindDelegated && (body.Kind != "image" || existing.Kind != "image") {
+	if p.agent() && (body.Kind != "image" || existing.Kind != "image") {
 		s.forbidProgram(w, r, p, id, audit.ActionCatalogUpdate)
 		return
 	}
@@ -395,7 +395,7 @@ func (s *Server) handleCatalogDelete(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "not_found", "not found")
 		return
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		s.issueCatalogDelete(w, r, p, id, name)
 		return
 	}

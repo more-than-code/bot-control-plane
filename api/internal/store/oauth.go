@@ -10,11 +10,14 @@ const (
 	ClientDevice = "deploybot-cli"
 	ClientMCP    = "bot-mcp-server"
 
-	KindConsole     = "console"
-	KindLegacyMCP   = "mcp"
-	KindMCPAccess   = "mcp_access"
-	KindMCPRefresh  = "mcp_refresh"
-	KindDelegated   = "api_delegated"
+	KindConsole    = "console"
+	KindLegacyMCP  = "mcp"
+	KindMCPAccess  = "mcp_access"
+	KindMCPRefresh = "mcp_refresh"
+	KindDelegated  = "api_delegated"
+	// KindAssistant is the console's assistant acting for a person (api-v1
+	// v1.124). It lives for one tool call and is never a stored session.
+	KindAssistant   = "assistant"
 	KindProjectView = "project_view"
 	GrantKindOAuth  = "oauth"
 	GrantKindDevice = "device"

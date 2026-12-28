@@ -13,15 +13,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/feedback"
 )
 
 // The support agent's tools (docs/spec-support-agent.md, D13 and D14, and
-// docs/spec-deploy-agent.md, step 1). Each lookup runs the route the console
-// uses, as the same person, and passes on only the fields named here. None of
-// them changes anything. What reads log lines is in assistant_logs.go.
+// docs/spec-deploy-agent.md). Each lookup runs the route the console uses, for the
+// same person, and passes on only the fields named here. What reads log lines is
+// in assistant_logs.go, and what prepares a change in assistant_prepare.go.
 
 const (
 	toolLinkPage = "link_page"
@@ -65,27 +66,51 @@ func (m *memoryResponse) Write(b []byte) (int, error) {
 	return m.body.Write(b)
 }
 
-// read runs one route of the API as the turn's person: ctx carries who they are
-// and the permission checks, as on their own request. It is the only way from a
-// tool to a handler. pattern is the route as contractRoutes lists it, path holds
-// the values of its {names}, body is nil for a GET, and dst takes the payload. A
-// refusal becomes one of the fixed errors above: the handler's own words stay here.
-func (t *assistantTurn) read(ctx context.Context, pattern string, path map[string]string, query url.Values, body, dst any) error {
+// answer is the API's envelope as an in-process call reads it.
+type answer struct {
+	Code    string          `json:"code"`
+	Msg     string          `json:"msg"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+func (m *memoryResponse) envelope() (answer, bool) {
+	var a answer
+	return a, json.Unmarshal(m.body.Bytes(), &a) == nil
+}
+
+// asAssistant is ctx with the assistant acting for the turn's person: an
+// agent's session, with every audit row it causes marked. action is the id of
+// the change being prepared, or "".
+func (t *assistantTurn) asAssistant(ctx context.Context, action string) (context.Context, principal) {
+	p := principal{User: t.p.User, Session: store.Session{UserID: t.p.User.ID, Kind: store.KindAssistant}}
+	return audit.WithAssistant(withPrincipal(ctx, p), t.chat.String(), action), p
+}
+
+// dispatch runs one route of the API as the assistant acting for the turn's
+// person. It is the only way from a tool to a handler, and refuses what the
+// route's wrapper refuses to an AI app. ctx carries the permission checks, as on
+// the person's own request. pattern is the route as contractRoutes lists it, path
+// holds the values of its {names}, and body is nil for a GET.
+func (t *assistantTurn) dispatch(ctx context.Context, action, pattern string, path map[string]string, query url.Values, body any) (answer, int, error) {
 	routes := contractRoutes()
 	i := slices.IndexFunc(routes, func(rt route) bool { return rt.pattern == pattern })
-	// A tool may use what an AI app may, and of that only a read: a route that
-	// decides for itself (delegatedHandler) answers an AI app with a plan.
-	if i < 0 || routes[i].public || routes[i].delegated != delegatedAllow {
-		return errAssistantDenied
+	if i < 0 || routes[i].public {
+		return answer{}, 0, errAssistantDenied
 	}
+	ctx, p := t.asAssistant(ctx, action)
 	method, _, _ := strings.Cut(pattern, " ")
+	if routes[i].refusesAgent(method) {
+		code := "forbidden"
+		t.s.auditOK(ctx, p, store.AuditRow{Action: audit.ActionDelegatedDenied, Decision: audit.DecisionDenied, ErrorCode: &code, Detail: map[string]any{"route": pattern}})
+		return answer{}, 0, errAssistantDenied
+	}
 	var sent bytes.Buffer
 	if body != nil && json.NewEncoder(&sent).Encode(body) != nil {
-		return errAssistantRead
+		return answer{}, 0, errAssistantRead
 	}
 	r, err := http.NewRequestWithContext(ctx, method, "/?"+query.Encode(), &sent)
 	if err != nil {
-		return errAssistantRead
+		return answer{}, 0, errAssistantRead
 	}
 	r.Header.Set("Content-Type", "application/json")
 	r.Pattern = pattern
@@ -94,12 +119,25 @@ func (t *assistantTurn) read(ctx context.Context, pattern string, path map[strin
 	}
 	w := &memoryResponse{header: http.Header{}}
 	routes[i].fn(t.s, w, r)
-	var env struct {
-		Code    string          `json:"code"`
-		Payload json.RawMessage `json:"payload"`
+	env, ok := w.envelope()
+	if !ok {
+		return answer{}, 0, errAssistantRead
 	}
-	if json.Unmarshal(w.body.Bytes(), &env) != nil {
-		return errAssistantRead
+	return env, w.status, nil
+}
+
+// read is dispatch for a route that changes nothing: dst takes the payload. A
+// refusal becomes one of the fixed errors above: the handler's own words stay
+// here.
+func (t *assistantTurn) read(ctx context.Context, pattern string, path map[string]string, query url.Values, body, dst any) error {
+	// A route that decides for itself (delegatedHandler) answers an agent with a
+	// plan, which only prepare may ask for.
+	if !slices.ContainsFunc(contractRoutes(), func(rt route) bool { return rt.pattern == pattern && rt.delegated == delegatedAllow }) {
+		return errAssistantDenied
+	}
+	env, _, err := t.dispatch(ctx, "", pattern, path, query, body)
+	if err != nil {
+		return err
 	}
 	switch env.Code {
 	case "ok":
@@ -130,6 +168,7 @@ type assistantInput struct {
 	Query     string `json:"query"`
 	Page      string `json:"page"`
 	ID        string `json:"id"`
+	Version   string `json:"version"`
 }
 
 // uuidIn is the id as the model gave it, or false.
@@ -142,7 +181,9 @@ func (in assistantInput) matches(names ...string) bool {
 
 // foreignText is a text or a name that a program or another person wrote, as
 // D13 lets the agent have it.
-func foreignText(s string) string { return clipText(cleanText(s), assistantText) }
+func foreignText(s string) string {
+	return clipText(cleanText(logPreview.ReplaceAllString(s, "…")), assistantText)
+}
 
 // listed is rows cut to the most a tool returns.
 func listed[T any](t *assistantTurn, rows []T, more bool) assistantRead {
@@ -184,7 +225,7 @@ func assistantReads() []assistantToolSpec {
 			objectSchema("", propProject, propOrg, propQuery), (*assistantTurn).listHosts},
 		{"list_services", "A project's catalog entries (what it may deploy) with their image and last deploy, and the services seen on its hosts with their state and health.",
 			objectSchema(`"project_id"`, propProject, propQuery), (*assistantTurn).listServices},
-		{"deploy_history", "The newest deploys of one catalog entry on one host: when, how it ended and why it failed.",
+		{"deploy_history", "The newest deploys of one catalog entry on one host: when, how it ended, which version it was and why it failed.",
 			objectSchema(`"project_id","entry","host_id"`, propProject, propEntry, propHost), (*assistantTurn).deployHistory},
 		{"list_problems", "The open problems of a project, or of an organization the person owns or administers. Give one of the two ids.",
 			objectSchema("", propProject, propOrg), (*assistantTurn).listProblems},
@@ -209,7 +250,7 @@ func assistantReads() []assistantToolSpec {
 
 func assistantToolNames() []string {
 	var names []string
-	for _, spec := range assistantReads() {
+	for _, spec := range slices.Concat(assistantReads(), assistantPrepares()) {
 		names = append(names, spec.name)
 	}
 	return append(names, toolLinkPage, feedback.ToolPropose)
@@ -238,6 +279,12 @@ func (t *assistantTurn) tools() []agent.Tool {
 	}
 	// A card ends the answer only below a text: a card alone says nothing.
 	answered := func() bool { return t.out != nil && t.out.Text() != "" }
+	if t.mayPrepare {
+		for _, spec := range assistantPrepares() {
+			add(spec, func(any) bool { return answered() })
+			out[len(out)-1].ModelOutput = func(agent.Call, any) string { return cardOnScreen }
+		}
+	}
 	add(assistantToolSpec{toolLinkPage, "Shows a button that opens one console page. Write your answer first and call this last.",
 		objectSchema(`"page"`, `"page":{"type":"string","enum":["`+strings.Join(assistantPageNames(), `","`)+`"]}`,
 			`"id":{"type":"string","description":"The id of the project, host or organization, for a page whose name starts with project, host or organization."}`),
@@ -471,7 +518,9 @@ type assistantDeploy struct {
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 	Outcome    string     `json:"outcome"`
-	Reason     string     `json:"reason,omitempty"`
+	// Version is the image's digest.
+	Version string `json:"version,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // routeEntry is a catalog entry's route.
@@ -491,14 +540,18 @@ func (t *assistantTurn) deployHistory(ctx context.Context, in assistantInput) (a
 		return nil, err
 	}
 	var got struct {
-		Items []assistantDeploy `json:"items"`
+		Items []struct {
+			assistantDeploy
+			Digest string `json:"digest"`
+		} `json:"items"`
 	}
 	if err := t.read(ctx, routeEntry+"/deploys", path, url.Values{"host_id": {in.HostID}}, nil, &got); err != nil {
 		return nil, err
 	}
-	rows := got.Items[:min(len(got.Items), 10)]
-	for i := range rows {
-		rows[i].Reason = foreignText(rows[i].Reason)
+	rows := []assistantDeploy{}
+	for _, d := range got.Items[:min(len(got.Items), 10)] {
+		d.Reason, d.Version = foreignText(d.Reason), foreignText(d.Digest)
+		rows = append(rows, d.assistantDeploy)
 	}
 	return listed(t, rows, len(got.Items) > len(rows)), nil
 }

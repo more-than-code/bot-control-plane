@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -693,7 +694,7 @@ ORDER BY 1, 2
 
 const edgeConfirmationSelect = `
 SELECT user_id::text, kind, project_id::text, entry_id::text, org_id::text, domain_id::text,
-       body, request_hash, idempotency_key, created_at, expires_at, used_at
+       body, request_hash, idempotency_key, created_at, expires_at, used_at, via
 FROM app.edge_confirmations
 WHERE token_hash = $1`
 
@@ -702,7 +703,7 @@ func scanEdgeConfirmation(row pgx.Row) (store.EdgeConfirmation, error) {
 	var user string
 	var project, entry, org, domain *string
 	if err := row.Scan(&user, &c.Kind, &project, &entry, &org, &domain, &c.Body, &c.RequestHash,
-		&c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt); err != nil {
+		&c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &c.Via); err != nil {
 		return store.EdgeConfirmation{}, mapErr(err)
 	}
 	var err error
@@ -733,10 +734,10 @@ func (d *DB) PutEdgeConfirmation(ctx context.Context, hash []byte, c store.EdgeC
 	if err := exec(ctx, tx, `
 INSERT INTO app.edge_confirmations (
     token_hash, user_id, kind, project_id, entry_id, org_id, domain_id, body,
-    request_hash, idempotency_key, created_at, expires_at
-) VALUES ($1, $2::uuid, $3, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::jsonb, $9, $10, $11, $12)
+    request_hash, idempotency_key, created_at, expires_at, via
+) VALUES ($1, $2::uuid, $3, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::jsonb, $9, $10, $11, $12, $13)
 `, hash, c.UserID.String(), c.Kind, optUUID(c.ProjectID), optUUID(c.EntryID), optUUID(c.OrgID), optUUID(c.DomainID),
-		string(c.Body), c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt); err != nil {
+		string(c.Body), c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt, audit.PlanVia(c.Via)); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
