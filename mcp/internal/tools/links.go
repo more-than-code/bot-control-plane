@@ -65,6 +65,19 @@ func entryURL(api *apiclient.Client, projectID, entry string) string {
 	return api.ConsoleURL("/projects/" + projectID + "?tab=catalog&catalog.q=" + url.QueryEscape(entry))
 }
 
+// entryKeyURL opens an entry's Edit drawer on one of its private keys. The
+// link only points at the key; the person uses the button there.
+func entryKeyURL(api *apiclient.Client, projectID, entry, key string) string {
+	if !envKeyPattern.MatchString(key) {
+		return entryURL(api, projectID, entry)
+	}
+	link := entryURL(api, projectID, entry)
+	if link == "" {
+		return ""
+	}
+	return link + "&catalog.key=" + key
+}
+
 // hostURL is the host page; tab picks a tab (empty for Overview) and anchor a
 // section on it. Edge and Access live on the Policy tab.
 func hostURL(api *apiclient.Client, hostID, tab, anchor string) string {
@@ -180,7 +193,7 @@ func fixURL(api *apiclient.Client, fix map[string]any, projectID string) string 
 		return projectSettingsURL(api, projectID, "env-sets")
 	case "fill_value":
 		if strings.HasPrefix(str("set"), "@") {
-			return entryURL(api, projectID, str("set")[1:])
+			return entryKeyURL(api, projectID, str("set")[1:], str("key"))
 		}
 		return projectSettingsURL(api, projectID, "env-sets")
 	case "add_file":
