@@ -104,3 +104,14 @@ func (m *Mem) AllSessions() int {
 	defer m.mu.Unlock()
 	return len(m.sessions)
 }
+
+// IdempotencyBodies returns every answer kept for a repeated request.
+func (m *Mem) IdempotencyBodies() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, rec := range m.idempotency {
+		out = append(out, string(rec.Body))
+	}
+	return out
+}

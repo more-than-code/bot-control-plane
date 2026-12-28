@@ -116,9 +116,14 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		// Help and feedback takes reports (api-v1 v1.115).
 		me["reports"] = map[string]bool{"available": true}
 	}
-	if p.Session.Kind != store.KindDelegated && s.assistantFor(r.Context(), p) {
+	if !p.agent() && s.assistantFor(r.Context(), p) {
 		// The Help button opens the support agent (api-v1 v1.116).
-		me["assistant"] = map[string]bool{"available": true}
+		assistant := map[string]bool{"available": true}
+		if s.mayPrepare(r.Context(), p) {
+			// It may prepare changes for this person (api-v1 v1.124).
+			assistant["actions"] = true
+		}
+		me["assistant"] = assistant
 	}
 	writeOK(w, http.StatusOK, me)
 }

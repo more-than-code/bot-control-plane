@@ -174,7 +174,7 @@ func (s *Server) handleDomainList(w http.ResponseWriter, r *http.Request) {
 // domainAgentAllowed takes one of a delegated caller's domain calls. It
 // writes the refusal itself. Any other session is not limited.
 func (s *Server) domainAgentAllowed(w http.ResponseWriter, r *http.Request, p principal) bool {
-	if p.Session.Kind != store.KindDelegated {
+	if !p.agent() {
 		return true
 	}
 	ok, wait := s.domainLimits.allow(r.Context(), s.now, domainAgentRule, p.User.ID.String())
@@ -219,7 +219,7 @@ func (s *Server) handleDomainCreate(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", msgDomainName)
 		return
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		full, err := s.pendingDomainsFull(r.Context(), orgID)
 		if err != nil {
 			s.fail(w, err)

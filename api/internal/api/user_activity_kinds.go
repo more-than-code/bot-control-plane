@@ -187,6 +187,8 @@ var activityKinds = map[string]string{
 	// Reads and checks.
 	audit.ActionReportLookup:           kindLeftOut,
 	audit.ActionAssistantLogsRead:      kindLeftOut,
+	audit.ActionAssistantActionConfirm: kindLeftOut, // the change has its own row, as from the console
+	audit.ActionAssistantActionCancel:  kindLeftOut,
 	audit.ActionSnapshot:               kindLeftOut,
 	audit.ActionProbe:                  kindLeftOut,
 	audit.ActionHostDockerUsage:        kindLeftOut,

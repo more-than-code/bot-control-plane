@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -29,16 +30,16 @@ func (d *DB) PutServiceConfirmation(ctx context.Context, hash []byte, c store.Se
 	err = exec(ctx, d.pool, `
 INSERT INTO app.service_confirmations (
     token_hash, user_id, project_id, service_id, action,
-    request_hash, current_hash, checks, idempotency_key, created_at, expires_at
-) VALUES ($1, $2::uuid, CAST($3 AS uuid), $4::uuid, $5, $6, $7, $8::jsonb, $9, $10, $11)
+    request_hash, current_hash, checks, idempotency_key, created_at, expires_at, via
+) VALUES ($1, $2::uuid, CAST($3 AS uuid), $4::uuid, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
 `, hash, c.UserID.String(), optID(c.ProjectID), c.ServiceID.String(), c.Action,
-		c.RequestHash, c.CurrentHash, raw, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt)
+		c.RequestHash, c.CurrentHash, raw, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt, audit.PlanVia(c.Via))
 	return mapErr(err)
 }
 
 const serviceConfirmationCols = `
 SELECT user_id::text, project_id::text, service_id::text, action,
-       request_hash, current_hash, checks, idempotency_key, created_at, expires_at, used_at
+       request_hash, current_hash, checks, idempotency_key, created_at, expires_at, used_at, via
 FROM app.service_confirmations
 WHERE token_hash = $1`
 
@@ -52,7 +53,7 @@ func scanServiceConfirmation(row pgx.Row) (store.ServiceConfirmation, error) {
 	var projectID *string
 	var raw []byte
 	err := row.Scan(&userID, &projectID, &serviceID, &c.Action,
-		&c.RequestHash, &c.CurrentHash, &raw, &c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt)
+		&c.RequestHash, &c.CurrentHash, &raw, &c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &c.Via)
 	if err != nil {
 		return store.ServiceConfirmation{}, mapErr(err)
 	}

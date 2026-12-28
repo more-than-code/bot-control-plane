@@ -44,18 +44,13 @@ func (s *Server) issueHealthConfirmation(w http.ResponseWriter, r *http.Request,
 	row := store.ServiceConfirmation{
 		UserID: p.User.ID, ProjectID: svc.ProjectID, ServiceID: svc.ID, Action: healthConfirmAction,
 		RequestHash: reqHash, CurrentHash: store.HealthSetHash(store.HealthCheckInputs(current)), Checks: inputs,
-		IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires,
+		IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires, Via: audit.Via(r.Context(), audit.ViaMCP),
 	}
 	if err := s.Store.PutServiceConfirmation(r.Context(), tokenHash, row); err != nil {
 		s.failClaimed(w, r, p.User.ID, key, err)
 		return
 	}
-	payload := map[string]any{
-		"confirmation_id": plain,
-		"plan":            healthPlan(serviceLabel(svc), host.Name, inputs),
-		"expires_at":      expires.Format(time.RFC3339),
-	}
-	body := envelopeRaw("ok", "ok", payload)
+	body := planAnswer(r.Context(), store.PlanService, tokenHash, plain, healthPlan(serviceLabel(svc), host.Name, inputs), expires)
 	s.finishIdempotency(r.Context(), p.User.ID, key, http.StatusAccepted, body)
 	s.auditOK(r.Context(), p, store.AuditRow{
 		OrgID:     idPtr(host.OrgID),
@@ -89,7 +84,7 @@ func (s *Server) confirmServiceHealth(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	now := s.now()
-	if confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, now) {
+	if planHidden(w, r, c.Via) || confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, now) {
 		return
 	}
 	if key != c.IdempotencyKey {

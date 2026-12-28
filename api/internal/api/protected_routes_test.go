@@ -67,6 +67,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/assistant/chats/{id}/turns":                     whyAssistant,
 	"POST /v1/assistant/turns/{id}/stop":                      whyAssistant,
 	"DELETE /v1/assistant/chats/{id}":                         whyAssistant,
+	"POST /v1/assistant/actions/{id}/cancel":                  "takes back a card of the person's own chat; nothing was changed",
 	"DELETE /v1/reports/{id}":                                 whyReport,
 	"POST /v1/feedback-connection/connect":                    "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
 	"DELETE /v1/feedback-connection":                          "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
@@ -467,6 +468,7 @@ var guardCases = []guardCase{
 // guardedElsewhere are guarded routes whose own test proves it.
 var guardedElsewhere = map[string]string{
 	"POST /v1/confirmations/{confirmation_id}": "TestProtectedConfirmations",
+	"POST /v1/assistant/actions/{id}/confirm":  "TestAssistantChangesAProtectedProject",
 }
 
 var consoleRoute = regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+ /[^"]*)"`)

@@ -205,7 +205,7 @@ FROM app.image_deploys d
 JOIN app.catalog_entries e ON e.id = d.entry_id
 WHERE e.project_id = $1::uuid
   AND d.entry_id = ANY(CAST($2 AS uuid[]))
-  AND d.via IN ('console', 'mcp')
+  AND d.via IN ('console', 'mcp', 'assistant')
   AND d.outcome <> 'refused'
 GROUP BY d.entry_id
 `, projectID.String(), imageIDs)
@@ -225,7 +225,7 @@ JOIN app.audit_log a
   ON a.project_id = e.project_id
  AND a.action = $3
  AND a.decision = $4
- AND a.via IN ('console', 'mcp')
+ AND a.via IN ('console', 'mcp', 'assistant')
  AND a.detail->>'entry' = e.name
  AND a.at >= e.created_at
 WHERE e.project_id = $1::uuid AND e.id = ANY(CAST($2 AS uuid[]))
@@ -309,10 +309,10 @@ func (d *DB) PutConfirmation(ctx context.Context, hash []byte, c store.CatalogCo
 	err := exec(ctx, d.pool, `
 INSERT INTO app.catalog_confirmations (
     token_hash, user_id, project_id, entry_id, entry_name, host_id, action, spec_hash,
-    idempotency_key, request_hash, created_at, expires_at, image_digest, image_force
-) VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, $7, $8, $9, $10, $11, $12, $13, $14)
+    idempotency_key, request_hash, created_at, expires_at, image_digest, image_force, via
+) VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 `, hash, c.UserID.String(), c.ProjectID.String(), c.EntryID.String(), c.EntryName, c.HostID.String(),
-		c.Action, c.SpecHash, c.IdempotencyKey, c.RequestHash, c.CreatedAt, c.ExpiresAt, c.ImageDigest, c.ImageForce)
+		c.Action, c.SpecHash, c.IdempotencyKey, c.RequestHash, c.CreatedAt, c.ExpiresAt, c.ImageDigest, c.ImageForce, audit.PlanVia(c.Via))
 	return mapErr(err)
 }
 
@@ -321,11 +321,11 @@ func (d *DB) GetConfirmation(ctx context.Context, hash []byte) (store.CatalogCon
 	var userID, projectID, entryID, hostID string
 	err := d.pool.QueryRow(ctx, `
 SELECT user_id::text, project_id::text, entry_id::text, entry_name, host_id::text, action, spec_hash,
-       idempotency_key, request_hash, created_at, expires_at, used_at, image_digest, image_force
+       idempotency_key, request_hash, created_at, expires_at, used_at, image_digest, image_force, via
 FROM app.catalog_confirmations
 WHERE token_hash = $1
 `, hash).Scan(&userID, &projectID, &entryID, &c.EntryName, &hostID, &c.Action, &c.SpecHash,
-		&c.IdempotencyKey, &c.RequestHash, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &c.ImageDigest, &c.ImageForce)
+		&c.IdempotencyKey, &c.RequestHash, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &c.ImageDigest, &c.ImageForce, &c.Via)
 	if err != nil {
 		return store.CatalogConfirmation{}, mapErr(err)
 	}

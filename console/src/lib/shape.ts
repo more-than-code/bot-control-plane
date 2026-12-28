@@ -1767,7 +1767,7 @@ export function parseImageDeploy(value: unknown): ImageDeploy | null {
 	if (!spec_hash || !SPEC_HASH.test(spec_hash) || !started_at || finished_at === undefined) return null;
 	if (digest === undefined || exit_code === undefined) return null;
 	if (typeof value.outcome !== 'string' || !IMAGE_OUTCOMES.has(value.outcome as ImageOutcome)) return null;
-	if (value.via !== 'console' && value.via !== 'mcp' && value.via !== 'agent') return null;
+	if (value.via !== 'console' && value.via !== 'mcp' && value.via !== 'agent' && value.via !== 'assistant') return null;
 	// api-v1 v1.42: only a running row has ends_by, and it has no finish time.
 	const ends_by = value.ends_by == null ? null : timestamp(value.ends_by);
 	if (value.ends_by != null && !ends_by) return null;

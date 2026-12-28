@@ -197,7 +197,7 @@ func (s *Server) handleUnlockRequestCreate(w http.ResponseWriter, r *http.Reques
 		s.deny(w, r, p, idPtr(id), nil, nil, audit.ActionUnlockRequest, err)
 		return
 	}
-	if p.Session.Kind != store.KindDelegated || p.Session.GrantID == nil {
+	if !p.agent() || p.Session.GrantID == nil {
 		writeCode(w, "forbidden", msgUnlockGrant)
 		return
 	}

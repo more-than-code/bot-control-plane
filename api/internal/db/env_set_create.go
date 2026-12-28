@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -29,10 +30,10 @@ DELETE FROM app.env_set_confirmations WHERE expires_at < $1
 	if err := exec(ctx, tx, `
 INSERT INTO app.env_set_confirmations (
     token_hash, user_id, project_id, set_name, body, request_hash,
-    idempotency_key, created_at, expires_at
-) VALUES ($1, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7, $8, $9)
+    idempotency_key, created_at, expires_at, via
+) VALUES ($1, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7, $8, $9, $10)
 `, hash, c.UserID.String(), c.ProjectID.String(), c.SetName, string(c.Body),
-		c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt); err != nil {
+		c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt, audit.PlanVia(c.Via)); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
@@ -40,7 +41,7 @@ INSERT INTO app.env_set_confirmations (
 
 const envSetConfirmationCols = `
 SELECT user_id::text, project_id::text, set_name, body, request_hash,
-       idempotency_key, created_at, expires_at, used_at
+       idempotency_key, created_at, expires_at, used_at, via
 FROM app.env_set_confirmations
 WHERE token_hash = $1`
 
@@ -52,7 +53,7 @@ func scanEnvSetConfirmation(row pgx.Row) (store.EnvSetConfirmation, error) {
 	var c store.EnvSetConfirmation
 	var userID, projectID string
 	if err := row.Scan(&userID, &projectID, &c.SetName, &c.Body, &c.RequestHash,
-		&c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt); err != nil {
+		&c.IdempotencyKey, &c.CreatedAt, &c.ExpiresAt, &c.UsedAt, &c.Via); err != nil {
 		return store.EnvSetConfirmation{}, mapErr(err)
 	}
 	var err error

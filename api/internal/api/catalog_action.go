@@ -108,7 +108,7 @@ func (s *Server) catalogAct(w http.ResponseWriter, r *http.Request, p principal,
 		if !s.claimOrReplay(w, r, p.User.ID, key, hash) {
 			return
 		}
-		if p.Session.Kind == store.KindDelegated {
+		if p.agent() {
 			s.issueConfirmation(w, r, p, projectID, host, entry, action, key, hash, "", nil, nil)
 			return
 		}
@@ -175,24 +175,29 @@ func (s *Server) handleConfirmation(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid idempotency_key")
 		return
 	}
-	token := r.PathValue("confirmation_id")
-	hash := secret.Hash(token)
+	s.confirmPlan(w, r, p, secret.Hash(r.PathValue("confirmation_id")), body.Key)
+}
+
+// confirmPlan carries out the plan with this token hash, from whichever table
+// holds it. The assistant's plans come here only from the confirm route of
+// their action (planHidden).
+func (s *Server) confirmPlan(w http.ResponseWriter, r *http.Request, p principal, hash []byte, key string) {
 	c, err := s.Store.GetConfirmation(r.Context(), hash)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			// v1.10: catalog plans win when both tables could match. They cannot:
 			// each id is a fresh 32-byte token. A miss falls through.
-			s.confirmServiceHealth(w, r, p, hash, body.Key)
+			s.confirmServiceHealth(w, r, p, hash, key)
 			return
 		}
 		s.fail(w, err)
 		return
 	}
 	now := s.now()
-	if confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, now) {
+	if planHidden(w, r, c.Via) || confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, now) {
 		return
 	}
-	if body.Key != c.IdempotencyKey {
+	if key != c.IdempotencyKey {
 		// The confirm call reuses the key of the request that returned the 202.
 		writeCode(w, "conflict", "idempotency_key does not match the request that issued this confirmation")
 		return
@@ -228,7 +233,7 @@ func (s *Server) handleConfirmation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if entry.Kind == "image" {
-		s.confirmImage(w, r, p, c, entry)
+		s.confirmImage(w, r, p, hash, c, entry)
 		return
 	}
 	host, ok := s.programHost(w, r, p, c.ProjectID, c.HostID, entry, c.Action, false)
@@ -585,6 +590,7 @@ func (s *Server) issueConfirmation(w http.ResponseWriter, r *http.Request, p pri
 		ExpiresAt:      expires,
 		ImageDigest:    confirmationDigest(imageDigest),
 		ImageForce:     imageForce,
+		Via:            audit.Via(r.Context(), audit.ViaMCP),
 	}); err != nil {
 		s.failClaimed(w, r, p.User.ID, key, err)
 		return
@@ -603,12 +609,7 @@ func (s *Server) issueConfirmation(w http.ResponseWriter, r *http.Request, p pri
 			plan += hostNetworkPlan(action)
 		}
 	}
-	payload := map[string]any{
-		"confirmation_id": plain,
-		"plan":            plan,
-		"expires_at":      expires.Format(time.RFC3339),
-	}
-	body := envelopeRaw("ok", "ok", payload)
+	body := planAnswer(r.Context(), store.PlanCatalog, tokenHash, plain, plan, expires)
 	s.finishIdempotency(r.Context(), p.User.ID, key, http.StatusAccepted, body)
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(projectID),

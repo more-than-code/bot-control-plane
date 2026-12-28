@@ -148,6 +148,7 @@ TRUNCATE TABLE
     app.report_additions,
     app.reports,
     app.assistant_messages,
+    app.assistant_actions,
     app.assistant_turn_stops,
     app.assistant_chats,
     app.ai_usage,

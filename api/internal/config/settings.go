@@ -94,6 +94,9 @@ var settingEntries = []settingEntry{
 	{name: "BOT_ASSISTANT_API_KEY", group: groupServer, secret: func(c Config) (bool, bool) { return c.AssistantAPIKey != "", c.AssistantAPIKeyFile != "" }},
 	{name: "BOT_ASSISTANT_MODEL", group: groupServer, def: DefaultAssistantModel, plain: func(c Config) string { return c.AssistantModel }},
 	{name: "BOT_ASSISTANT_DAY_BUDGET_USD", group: groupServer, def: strconv.Itoa(DefaultAssistantDayBudget), plain: func(c Config) string { return strconv.Itoa(c.AssistantDayBudget) }},
+	// No default here: an "off" on the host must count as set, over a value
+	// saved in the console.
+	{name: AssistantActionsName, group: groupServer, plain: func(c Config) string { return c.AssistantActions }},
 	{name: "BOT_ASSISTANT_TRIAL", group: groupServer, def: "on", plain: func(c Config) string { return onOff(!c.AssistantTrialOff) }},
 
 	// Both addresses hold a password.

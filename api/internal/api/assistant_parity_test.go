@@ -14,7 +14,9 @@ import (
 // Why the support agent has no tool for something MCP can do (D13 and D14 of
 // docs/spec-support-agent.md).
 const (
-	gapChange  = "the support agent changes nothing: it shows a button to the console page"
+	gapChange  = "not prepared as a card so far: the assistant shows a button to the console page (docs/spec-deploy-agent.md, D5 and D6)"
+	gapConfirm = "only the person confirms: no tool of the assistant carries out a change"
+	gapSetup   = "setting up something new or a host's agent, which the assistant leaves to the console (D6)"
 	gapRequest = "a request to approve something is made and read by the person's own AI agent"
 	gapSecret  = "it names files, env sets' keys or logins, which the support agent never reads"
 	gapDeep    = "more detail than troubleshooting has needed so far"
@@ -37,14 +39,21 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "see the problems", Agent: []string{"list_problems"}, MCP: []string{"list_problems"}},
 		{Action: "check readiness", Agent: []string{"check_readiness"}, MCP: []string{"check_readiness"}, Note: "each check's name and result, not its message, which names env keys and files"},
 		{Action: "report a problem", Agent: []string{feedback.ToolPropose}, MCP: []string{feedback.ToolSend}, Note: "the person sends the card"},
+		{Action: "deploy", Agent: []string{"prepare_deploy"}, MCP: []string{"deploy_entry"}, Note: "a card the person confirms, as the next five; without force"},
+		{Action: "roll back", Agent: []string{"prepare_rollback"}, MCP: []string{"rollback_entry"}, Note: "by the id of a deploy, not a digest"},
+		{Action: "restart", Agent: []string{"prepare_restart"}, MCP: []string{"restart_entry"}},
+		{Action: "stop", Agent: []string{"prepare_stop"}, MCP: []string{"stop_entry"}},
+		{Action: "run", Agent: []string{"prepare_run"}, MCP: []string{"run_entry"}},
+		{Action: "change an entry's version", Agent: []string{"prepare_image_version"}, MCP: []string{"set_entry_image"}, Note: "the tag or digest, never the repository"},
 		{Action: "see the open page", Agent: []string{"current_page"}, Gap: "only the console has a page open"},
 		{Action: "open a page", Agent: []string{toolLinkPage}, Gap: "MCP results carry console_url"},
 		{Action: "see what is new", MCP: []string{"whats_new"}, Gap: "the newest releases are in the support agent's prompt"},
 	}
 	for gap, tools := range map[string]string{
-		gapChange: `add_domain verify_domain set_alert_settings confirm create_org create_project deploy_entry rollback_entry run_entry stop_entry restart_entry remove_entry
-			create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry set_entry_image create_env_set update_env_set delete_env_set
-			set_routes set_health_checks upgrade_agent`,
+		gapConfirm: `confirm`,
+		gapSetup:   `add_domain verify_domain set_alert_settings create_org create_project upgrade_agent`,
+		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
+			set_routes set_health_checks`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
 			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request`,
 		gapSecret: `list_env_sets check_host image_access`,
@@ -84,7 +93,7 @@ func TestAssistantToolParity(t *testing.T) {
 	for _, p := range toolparity.Check(assistantParity, assistantToolNames(), mcp) {
 		t.Error(p)
 	}
-	if s := assistantToolNames(); len(s) != len((&assistantTurn{}).tools()) {
+	if s := assistantToolNames(); len(s) != len((&assistantTurn{mayPrepare: true}).tools()) {
 		t.Error("the rules and the turn do not list the same tools")
 	}
 }

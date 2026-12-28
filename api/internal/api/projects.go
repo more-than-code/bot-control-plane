@@ -291,7 +291,7 @@ func (s *Server) handleMemberList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		for i := range items {
 			items[i].AvatarURL = nil // pictures are for the console (docs/spec-profile-page.md D9)
 		}

@@ -592,15 +592,12 @@ func (s *Server) issueEdgePlan(w http.ResponseWriter, r *http.Request, p princip
 	now := s.now().UTC()
 	expires := now.Add(store.ConfirmationTTL)
 	c.UserID, c.RequestHash, c.IdempotencyKey, c.CreatedAt, c.ExpiresAt = p.User.ID, reqHash, key, now, expires
+	c.Via = audit.Via(r.Context(), audit.ViaMCP)
 	if err := s.Store.PutEdgeConfirmation(r.Context(), tokenHash, c); err != nil {
 		s.failClaimed(w, r, p.User.ID, key, err)
 		return
 	}
-	out := envelopeRaw("ok", "ok", map[string]any{
-		"confirmation_id": plain,
-		"plan":            plan,
-		"expires_at":      expires.Format(time.RFC3339),
-	})
+	out := planAnswer(r.Context(), store.PlanEdge, tokenHash, plain, plan, expires)
 	s.finishIdempotency(r.Context(), p.User.ID, key, http.StatusAccepted, out)
 	s.auditOK(r.Context(), p, row)
 	writeJSON(w, http.StatusAccepted, out)
@@ -618,7 +615,7 @@ func (s *Server) confirmEdge(w http.ResponseWriter, r *http.Request, p principal
 		s.fail(w, err)
 		return
 	}
-	if confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, s.now()) {
+	if planHidden(w, r, c.Via) || confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, s.now()) {
 		return
 	}
 	if key != c.IdempotencyKey {

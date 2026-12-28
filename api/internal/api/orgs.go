@@ -67,7 +67,7 @@ var (
 // before the write, so a refused body costs nothing. It writes the refusal
 // itself. Any other session is not limited.
 func (s *Server) agentCreateAllowed(w http.ResponseWriter, r *http.Request, p principal, rule ratelimit.Rule) bool {
-	if p.Session.Kind != store.KindDelegated {
+	if !p.agent() {
 		return true
 	}
 	ok, wait := s.createLimits.allow(r.Context(), s.now, rule, p.User.ID.String())
@@ -551,7 +551,7 @@ func (s *Server) handleOrgHosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A delegated (MCP) session never gets access or the allowlist (review A5).
-	delegated := p.Session.Kind == store.KindDelegated
+	delegated := p.agent()
 	for i := range items {
 		items[i] = withAccessLevel(items[i], "")
 		items[i].Status = s.hostStatus(items[i])

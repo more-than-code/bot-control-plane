@@ -22,7 +22,6 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/ingest"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
-	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -291,7 +290,7 @@ func (s *Server) imageMutate(w http.ResponseWriter, r *http.Request, action stri
 	if !s.claimOrReplay(w, r, p.User.ID, body.Key, hash) {
 		return
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		if !s.envRefsOK(w, r, p, projectID, host, entry, img, action, body.Key) {
 			return
 		}
@@ -377,7 +376,7 @@ func (s *Server) finishImageShort(w http.ResponseWriter, r *http.Request, p prin
 		if !s.claimOrReplay(w, r, p.User.ID, key, hash) {
 			return
 		}
-		if p.Session.Kind == store.KindDelegated {
+		if p.agent() {
 			s.issueConfirmation(w, r, p, projectID, host, entry, action, key, hash, "", nil, nil)
 			return
 		}
@@ -385,7 +384,7 @@ func (s *Server) finishImageShort(w http.ResponseWriter, r *http.Request, p prin
 	s.performImage(w, r, p, projectID, host, entry, img, action, false, "", lines, key, nil)
 }
 
-func (s *Server) confirmImage(w http.ResponseWriter, r *http.Request, p principal, c store.CatalogConfirmation, entry store.CatalogEntry) {
+func (s *Server) confirmImage(w http.ResponseWriter, r *http.Request, p principal, hash []byte, c store.CatalogConfirmation, entry store.CatalogEntry) {
 	host, ok := s.programHost(w, r, p, c.ProjectID, c.HostID, entry, c.Action, true)
 	if !ok {
 		return
@@ -462,16 +461,20 @@ func (s *Server) confirmImage(w http.ResponseWriter, r *http.Request, p principa
 	if !s.confirmEnvRefsOK(w, r, p, c, host, entry, img) {
 		return
 	}
-	if err := s.Store.MarkConfirmationUsed(r.Context(), secretHash(r), p.User.ID, s.now()); err != nil {
+	if err := s.Store.MarkConfirmationUsed(r.Context(), hash, p.User.ID, s.now()); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			s.catalogConfirmationLost(w, r, p, secretHash(r))
+			s.catalogConfirmationLost(w, r, p, hash)
 			return
 		}
 		s.fail(w, err)
 		return
 	}
 	force := c.ImageForce != nil && *c.ImageForce
-	s.performImage(w, r, p, c.ProjectID, host, entry, img, c.Action, force, digest, 0, c.IdempotencyKey, secretHash(r))
+	plan := hash
+	if audit.ByAssistant(r.Context()) {
+		plan = nil // a refused card has ended, so its plan stays used
+	}
+	s.performImage(w, r, p, c.ProjectID, host, entry, img, c.Action, force, digest, 0, c.IdempotencyKey, plan)
 }
 
 // keptPlanTTL is how long a refused deploy or rollback plan stays usable
@@ -502,12 +505,6 @@ func (s *Server) reopenPlan(plan []byte, userID uuid.UUID) string {
 	return fmt.Sprintf(msgPlanKept, expires.UTC().Format("15:04"))
 }
 
-// secretHash is the confirmation token hash already checked by the caller.
-// confirmImage receives the request so it can mark that row used.
-func secretHash(r *http.Request) []byte {
-	return secret.Hash(r.PathValue("confirmation_id"))
-}
-
 // plan is the hash of the confirmation being performed, or nil for a
 // console action: a deploy or rollback the host refused reopens it (api-v1
 // v1.55 item 2).
@@ -527,7 +524,7 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	if mutate {
 		at := s.now()
 		until := at.Add(time.Duration(wait+staleGraceSec) * time.Second)
-		row, err := s.Store.BeginImageOp(ctx, entry.ID, host.ID, entry.SpecHash, p.User.ID, viaKind(p.Session.Kind), at, until)
+		row, err := s.Store.BeginImageOp(ctx, entry.ID, host.ID, entry.SpecHash, p.User.ID, audit.Via(ctx, viaKind(p.Session.Kind)), at, until)
 		var running *store.ImageOpRunning
 		if errors.As(err, &running) {
 			s.imageRunning(w, p.User.ID, key, entry.Name, host.Name, running)
@@ -544,6 +541,7 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 			return
 		}
 		opID = row.ID
+		deployStarted(ctx, opID)
 		hold = true
 		defer func() {
 			if hold {
@@ -748,7 +746,7 @@ func (s *Server) writeImage(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	final := draft.finish(img.SecretEnv, names)
 	hash := catalog.ImageHash(img, digestMap(names, img))
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		s.issueCatalogImage(w, r, p, projectID, name, img, draft, final, key, replace)
 		return
 	}
@@ -2482,7 +2480,15 @@ func (s *Server) recordAudit(ctx context.Context, row store.AuditRow) {
 		_ = write(ctx)
 		return
 	}
-	_ = s.settle(write)
+	_ = s.settle(func(c context.Context) error {
+		if ctx != nil {
+			// The time is new; the marks on the row stay (audit.WithAssistant).
+			var cancel context.CancelFunc
+			c, cancel = context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+			defer cancel()
+		}
+		return write(c)
+	})
 }
 
 func (s *Server) imageDone(w http.ResponseWriter, userID uuid.UUID, key string, payload any) {

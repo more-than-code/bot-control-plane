@@ -114,8 +114,12 @@ func TestServerSettings(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 	for i, s := range got.Payload.Settings {
-		if s != w.srv.Settings[i] {
-			t.Fatalf("%v, want %v", s, w.srv.Settings[i])
+		want := w.srv.Settings[i]
+		if want.Name == config.AssistantActionsName {
+			want.Default = config.AssistantActionsOff // read live (settingViews)
+		}
+		if s != want {
+			t.Fatalf("%v, want %v", s, want)
 		}
 	}
 	// This world has a secrets key and no mail, whatever the settings say.
