@@ -1,6 +1,6 @@
 # Deploy agent: the console's assistant prepares a change, the person confirms it (api-v1 v1.124, migration 0077)
 
-Rev 1, 2026-12-28. **Not approved.** Waits for Joe. Defect Drainer `DEF-20261228-deploy-agent-a-console-chat-that-deploys-256m` (requirement, P2). Tier 3: a contract version, a migration, a user-visible flow, and a model that prepares changes to running services. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No agent-protocol change and no bot-agent PR.
+Rev 1, 2026-12-28. **Approved by Joe on 2026-12-28** (project chat, "Then go ahead", after asking whether the cards are adopted from Product Kit and hearing that they will be; read as the decision card's recommended answer, "Approve all three steps", and that reading was told to Joe). An independent security review comes before any code of step 2; a finding that changes what Joe approved goes back to Joe. Defect Drainer `DEF-20261228-deploy-agent-a-console-chat-that-deploys-256m` (requirement, P2). Tier 3: a contract version, a migration, a user-visible flow, and a model that prepares changes to running services. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No agent-protocol change and no bot-agent PR.
 
 Direction from Joe:
 
