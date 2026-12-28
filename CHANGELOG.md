@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- A one-time link can now save a value that is not a secret, such as an OAuth client ID, in a shared env set or in one catalog entry. The page says that the value will not be hidden and who can read it, and refuses one that looks like a password, a token or a key. MCP: `request_env_value` takes `plain`.
+- Migration 0080: migrate, then the API, then MCP. Rolling back: the API first; it can stay. Its down file deletes the requests for plain values, not the saved values.
+
 ## v0.2.68 — 2026-12-29
 - When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now the start of a long one showed, and a private key showed line by line.
 - The page where you enter a value for an agent says if it goes to a shared env set or to one catalog entry. After you save, a link opens the key where it is kept. MCP: links to an entry's own secret open on that secret.
