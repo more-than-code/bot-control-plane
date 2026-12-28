@@ -33,7 +33,7 @@ func TestFixURL(t *testing.T) {
 		{map[string]any{"action": "connect_github", "registry": "ghcr.io"}, "https://console.example/projects/" + lnProject + "?tab=settings#registries"},
 		{map[string]any{"action": "add_registry_login", "registry": "quay.io"}, "https://console.example/projects/" + lnProject + "?tab=settings#registries"},
 		{map[string]any{"action": "create_env_set", "set": "web"}, "https://console.example/projects/" + lnProject + "?tab=settings#env-sets"},
-		{map[string]any{"action": "fill_value", "set": "@web", "key": "K"}, "https://console.example/projects/" + lnProject + "?tab=catalog&catalog.q=web"},
+		{map[string]any{"action": "fill_value", "set": "@web", "key": "K"}, "https://console.example/projects/" + lnProject + "?tab=catalog&catalog.q=web&catalog.key=K"},
 		{map[string]any{"action": "add_file", "name": "tls.pem"}, "https://console.example/projects/" + lnProject + "?tab=settings#files"},
 		{map[string]any{"action": "grant_deploy_access", "host_id": lnHost}, "https://console.example/hosts/" + lnHost + "?tab=policy#access"},
 		{map[string]any{"action": "host_policy_snippet", "host_id": lnHost, "image_pattern": "ghcr.io/kea-studio/marketing-os-prototype"},
@@ -245,10 +245,10 @@ func TestEnvKeyLinks(t *testing.T) {
 	if keys[2].RevealURL != "" || keys[3].RevealURL != "" {
 		t.Fatalf("plain key or placeholder got reveal_url: %+v", keys)
 	}
-	if sets[1].Keys[0].RevealURL != base+"tab=catalog&catalog.q=web" {
+	if sets[1].Keys[0].RevealURL != base+"tab=catalog&catalog.q=web&catalog.key=KEY" {
 		t.Fatalf("private reveal_url %q", sets[1].Keys[0].RevealURL)
 	}
-	if sets[1].Keys[0].ConsoleURL != base+"tab=catalog&catalog.q=web" {
+	if sets[1].Keys[0].ConsoleURL != base+"tab=catalog&catalog.q=web&catalog.key=KEY" {
 		t.Fatalf("private %q", sets[1].Keys[0].ConsoleURL)
 	}
 	text := summarizeEnvSets(sets)
