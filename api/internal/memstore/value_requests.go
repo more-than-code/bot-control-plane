@@ -39,6 +39,9 @@ func (m *Mem) CreateValueRequest(_ context.Context, hash []byte, in store.ValueR
 		if e.Kind != "image" {
 			return store.ErrInvalid
 		}
+		if err := m.entryKeyNotSecretLocked(e, in.Key); err != nil {
+			return err
+		}
 	} else {
 		if _, ok := m.envSets[envKey(in.ProjectID, in.Set)]; !ok {
 			return store.ErrNotFound
@@ -164,6 +167,9 @@ func (m *Mem) FillEntryValueRequest(_ context.Context, hash []byte, userID uuid.
 	if e.SpecHash != base {
 		return "", store.CatalogEntry{}, store.ErrConflict
 	}
+	if err := m.entryKeyNotSecretLocked(e, req.Key); err != nil {
+		return "", store.CatalogEntry{}, err
+	}
 	old, entry, err := m.replaceCatalogEntryLocked(req.ProjectID, e.Name, in)
 	if err != nil {
 		return "", store.CatalogEntry{}, err
@@ -173,6 +179,22 @@ func (m *Mem) FillEntryValueRequest(_ context.Context, hash []byte, userID uuid.
 	req.DoneAt = &done
 	m.valueRequests[hashKey(hash)] = req
 	return old, entry, nil
+}
+
+// entryKeyNotSecretLocked is the db store's entryKeyNotSecret.
+func (m *Mem) entryKeyNotSecretLocked(e store.CatalogEntry, key string) error {
+	img, err := catalog.ParseStored(e.ImageRaw)
+	if err != nil {
+		return err
+	}
+	for _, set := range img.EnvSets {
+		for _, v := range m.envValues[envKey(e.ProjectID, set)] {
+			if v.Key == key && v.IsSecret {
+				return store.ErrKeySecret
+			}
+		}
+	}
+	return nil
 }
 
 func (m *Mem) DeclineValueRequest(_ context.Context, hash []byte, userID uuid.UUID, at time.Time) error {

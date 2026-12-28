@@ -63,6 +63,9 @@ func (d *DB) CreateValueRequest(ctx context.Context, hash []byte, in store.Value
 		if kind != "image" {
 			return store.ErrInvalid
 		}
+		if err := entryKeyNotSecret(ctx, tx, in.EntryID, in.Key); err != nil {
+			return err
+		}
 	} else {
 		set = in.Set
 		if err := lockEnvSet(ctx, tx, in.ProjectID, in.Set); err != nil {
@@ -179,6 +182,9 @@ func (d *DB) FillEntryValueRequest(ctx context.Context, hash []byte, userID uuid
 	if current != base {
 		return "", store.CatalogEntry{}, store.ErrConflict
 	}
+	if err := entryKeyNotSecret(ctx, tx, req.EntryID, req.Key); err != nil {
+		return "", store.CatalogEntry{}, err
+	}
 	old, entry, err := replaceCatalogEntry(ctx, tx, req.ProjectID, name, in)
 	if err != nil {
 		return "", store.CatalogEntry{}, err
@@ -290,6 +296,26 @@ FOR UPDATE
 		return true, store.ErrKeyExists
 	}
 	return true, nil
+}
+
+// entryKeyNotSecret is ErrKeySecret when a set in the entry's env_sets holds
+// key as a secret, a placeholder included: a plain value in the entry's own
+// env would take its place (api-v1 v1.128 rule 2).
+func entryKeyNotSecret(ctx context.Context, tx pgx.Tx, entryID uuid.UUID, key string) error {
+	var secret bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (
+  SELECT 1 FROM app.catalog_entries e
+  JOIN app.env_values v ON v.project_id = e.project_id AND v.key = $2 AND v.is_secret
+  WHERE e.id = $1::uuid AND COALESCE(e.spec->'env_sets', '[]'::jsonb) ? v.set_name
+)
+`, entryID.String(), key).Scan(&secret); err != nil {
+		return mapErr(err)
+	}
+	if secret {
+		return store.ErrKeySecret
+	}
+	return nil
 }
 
 // lockRequestEntry locks an entry a value request is for and returns its

@@ -64,7 +64,7 @@ What differs from a secret link, all of it visible: the title, the kind in the b
 ## Rules
 
 1. **The agent asks for plain; secret stays the default (D1).** Without `plain`, everything works as today. A link's kind is fixed when it is made: a secret link cannot be turned into a plain one on the page or in the fill call.
-2. **A secret never becomes plain.** A key that is secret, a secret placeholder included, is refused: `conflict` `<KEY> is a secret; ask for it without plain`. For an entry this also covers a key in its `secret_env`. Checked when asking and again under the lock when saving.
+2. **A secret never becomes plain.** A key that is secret, a secret placeholder included, is refused: `conflict` `<KEY> is a secret; ask for it without plain`. For an entry this also covers a key in its `secret_env` and a key that is secret in a set its `env_sets` names. Checked when asking and again under the lock when saving.
 3. **A name that looks like a secret is refused** when asking, with the rule that inline `env` already has (v1.39 item 4: password, token, secret, credential, api key, private key; names ending in `_FILE`, `_PATH` or `_DIR` are exempt): `bad_request` `<KEY> looks like a secret; ask for it without plain`.
 4. **A value that is clearly a secret is refused** when saving, and nothing is saved: a private key header, an address with a password in it (`postgres://user:password@…`), or a known token form (GitHub, GitLab, Slack, Stripe secret, npm, Docker, Deploybot). `bad_request` `this looks like a secret, so it was not saved as plain; decline and ask the agent for a secret link`. The link stays open. Public forms pass: Stripe publishable keys, JWTs such as a Supabase anon key, a Sentry DSN. This catches known forms only. It cannot tell a GitHub OAuth client secret (40 plain characters) from an ID; there the key's name and the notice are what protects the person.
 5. **A plain value can be replaced.** If the key already holds a plain value, the page says "Replace the value of KEY" and the button "Replace value". It does not show the old value. Without `plain`, a plain key with a value is refused as today.
@@ -127,7 +127,7 @@ The first sentence of the tool ("Secret values are never sent through this tool"
 
 1. Set and entry: ask, fill, read back in the console; a viewer reads the entry's value, and does not read the set's. MCP reads the entry's and not the set's.
 2. Without `plain`, every existing value request test passes unchanged.
-3. Refused when asking and when saving: a secret key, a secret placeholder, a `secret_env` key, a key that became secret after the link was made. Refused when asking: a secret-looking name, `generate` with `plain`, a program, a reserved name.
+3. Refused when asking and when saving: a secret key, a secret placeholder, a `secret_env` key, a secret key of a set in the entry's `env_sets`, a key that became secret after the link was made. Refused when asking: a secret-looking name, `generate` with `plain`, a program, a reserved name.
 4. Each refused value form leaves the store and the request untouched, and appears in no audit row, log line or answer. Each public form passes.
 5. An entry changed between load and save is not overwritten; a plan made before the save is refused at confirm; two saves of one link write once; deleting the entry removes its request without a deadlock.
 6. Both stores behave the same (parity test); the store code runs as `deploybot_api`; migration up, down and up.

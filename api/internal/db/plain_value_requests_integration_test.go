@@ -298,6 +298,48 @@ func TestParityPlainValueRequests(t *testing.T) {
 			t.Fatalf("became secret: %v", err)
 		}
 
+		// An entry that uses the set: its secret keys and placeholders are
+		// refused at create and at fill, its plain keys are not.
+		if _, _, err := p.st.PutEnvKey(p.ctx, proj.ID, "sec", store.EnvKeyPut{Key: "OPEN", Plain: "v", Secret: &no}, owner.ID, p.at); err != nil {
+			t.Fatal(err)
+		}
+		img, err := catalog.BuildImage("uses", []byte(`{"kind":"service","image":"nginx","env_sets":["svc","sec"]}`), catalog.SetKeys{"svc": nil, "sec": nil}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		uses, err := p.st.CreateCatalogEntry(p.ctx, proj.ID, store.CatalogWrite{Name: "uses", Kind: "image", ImageRaw: []byte(catalog.SpecJSON(img)),
+			SpecHash: catalog.ImageHash(img, nil), CommandDisplay: img.Image, Actor: owner.ID, At: p.at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inUses := func(key string) func(*store.ValueRequest) {
+			return func(r *store.ValueRequest) { r.EntryID, r.Key = uses.ID, key }
+		}
+		for _, key := range []string{"S", "SPH"} {
+			if _, err := create(inUses(key)); !errors.Is(err, store.ErrKeySecret) {
+				t.Fatalf("%s, secret in a set of the entry: %v", key, err)
+			}
+			must(inEntry(key)) // an entry that does not use the set
+		}
+		h = must(inUses("TURNED"))
+		if _, _, err := p.st.PutEnvKey(p.ctx, proj.ID, "sec", store.EnvKeyPut{Key: "TURNED", Nonce: make([]byte, 12), Ciphertext: make([]byte, 17), KeyVersion: 1}, owner.ID, p.at); err != nil {
+			t.Fatal(err)
+		}
+		// The write rehashed the entry; a save reads it as it is now.
+		if uses, err = p.st.GetCatalogEntry(p.ctx, proj.ID, "uses"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := p.st.FillEntryValueRequest(p.ctx, h, owner.ID, uses.SpecHash, withEnv(t, uses, "TURNED", "v", owner.ID, p.at)); !errors.Is(err, store.ErrKeySecret) || state(h) != store.RequestPending {
+			t.Fatalf("became secret in a set of the entry: %v", err)
+		}
+		if got, err := p.st.GetCatalogEntry(p.ctx, proj.ID, "uses"); err != nil || got.SpecHash != uses.SpecHash {
+			t.Fatalf("a refused fill changed the entry: %v", err)
+		}
+		h = must(inUses("OPEN"))
+		if _, _, err := p.st.FillEntryValueRequest(p.ctx, h, owner.ID, uses.SpecHash, withEnv(t, uses, "OPEN", "own", owner.ID, p.at)); err != nil || state(h) != store.RequestFilled {
+			t.Fatalf("a plain key of the set: %v", err)
+		}
+
 		// In an entry. A second ask for the same key replaces the first; one
 		// for another place does not.
 		first := must(inEntry("CLIENT_ID"))

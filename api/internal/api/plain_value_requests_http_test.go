@@ -213,6 +213,8 @@ func TestPlainRequestRefusedWhenAsking(t *testing.T) {
 		{"a secret name", set, `{"key":"DB_PASSWORD","plain":true}`, 400, "DB_PASSWORD looks like a secret; ask for it without plain"},
 		{"generate", set, `{"key":"NEW","plain":true,"generate":{}}`, 400, msgPlainGenerate},
 		{"a secret of the entry", f.entryPath(), `{"key":"PRIV","plain":true}`, 409, "PRIV is a secret; ask for it without plain"},
+		{"a secret of a set the entry uses", f.entryPath(), `{"key":"HAS","plain":true}`, 409, "HAS is a secret; ask for it without plain"},
+		{"a secret placeholder of that set", f.entryPath(), `{"key":"SPH","plain":true}`, 409, "SPH is a secret; ask for it without plain"},
 		{"a secret name, entry", f.entryPath(), `{"key":"API_KEY","plain":true}`, 400, "API_KEY looks like a secret; ask for it without plain"},
 		{"generate, entry", f.entryPath(), `{"key":"NEW","plain":true,"generate":{}}`, 400, msgPlainGenerate},
 		{"a reserved name", f.entryPath(), `{"key":"PATH","plain":true}`, 400, "PATH is reserved"},
@@ -228,7 +230,9 @@ func TestPlainRequestRefusedWhenAsking(t *testing.T) {
 	if stored(f.w.mem) != before {
 		t.Fatal("a refused request changed something")
 	}
-	// A path name is not a secret's name, and viewers cannot ask.
+	// A plain key of that set may be overridden. A path name is not a secret's
+	// name, and viewers cannot ask.
+	f.ask(t, f.entryPath(), `{"key":"PLAIN","plain":true}`)
 	f.ask(t, f.entryPath(), `{"key":"APP_KEY_FILE","plain":true}`)
 	status, env := f.call(t, f.viewerT, http.MethodPost, f.entryPath()+"/value-requests", `{"key":"MODE","plain":true}`)
 	mustHTTP(t, status, env, http.StatusForbidden, "forbidden", "forbidden")
@@ -310,6 +314,19 @@ func TestPlainRequestKeyBecameSecret(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	if snap := envSnap(t, f.w, f.sc.project.ID, "svc"); strings.Contains(snap, plainClientID) {
 		t.Fatalf("a secret link saved plain: %s", snap)
+	}
+}
+
+// The same for a key that became a secret only in a set the entry uses.
+func TestPlainRequestKeyBecameSecretInASet(t *testing.T) {
+	f := newPlainFixture(t)
+	id := f.ask(t, f.entryPath(), `{"key":"LATER","plain":true}`)
+	putKey(t, f.w, f.tok, f.project, "svc", "LATER", "a-secret-value", nil)
+	before := stored(f.w.mem)
+	status, env := f.save(t, id, plainClientID)
+	mustHTTP(t, status, env, http.StatusConflict, "conflict", "LATER is a secret; ask for it without plain")
+	if _, has := f.entryEnv(t, f.tok)["LATER"]; has || stored(f.w.mem) != before {
+		t.Fatal("changed")
 	}
 }
 

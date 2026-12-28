@@ -478,6 +478,10 @@ func (s *Server) fillPlainValue(w http.ResponseWriter, r *http.Request, p princi
 			writeCode(w, "conflict", msgEntryChanged)
 			return
 		}
+		if errors.Is(err, store.ErrKeySecret) {
+			writeCode(w, "conflict", keyIsSecretMsg(req.Key))
+			return
+		}
 		if !s.requestWriteErr(w, err, "") {
 			return
 		}
