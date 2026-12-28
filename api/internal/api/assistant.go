@@ -10,12 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	sdk "github.com/anthropics/anthropic-sdk-go/v2"
-	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/guardrail"
@@ -154,39 +153,15 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	}}}
 	if a.model == nil {
 		// Nothing comes from the environment: only this key and this address.
-		a.model = claudeModel(claudeClient(o.APIKey), o.Model)
+		a.model = support.Model(support.Client(o.APIKey), o.Model, assistantRefusal)
 	}
 	return a, nil
-}
-
-// claudeClient calls Anthropic's own address with this key, whatever the
-// environment says.
-func claudeClient(key string) sdk.Client {
-	return sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(key))
 }
 
 // SupportKeyCheck asks Anthropic whether a key can use model, with no message.
 func SupportKeyCheck(model string) func(context.Context, string) error {
 	return func(ctx context.Context, key string) error {
-		return anthropic.CheckKey(ctx, claudeClient(key), model)
-	}
-}
-
-func claudeModel(client sdk.Client, id string) func(context.Context, guardrail.Prepared) (agent.Model, error) {
-	return func(_ context.Context, p guardrail.Prepared) (agent.Model, error) {
-		m := &anthropic.Model{
-			Client: client, ModelID: id, System: p.System, Effort: sdk.OutputConfigEffortLow, MaxTokens: p.MaxTokens, RefusalText: assistantRefusal,
-		}
-		for _, h := range p.History {
-			block := sdk.NewTextBlock(h.Text)
-			if h.Role == guardrail.RoleAssistant {
-				m.Messages = append(m.Messages, sdk.NewAssistantMessage(block))
-			} else {
-				m.Messages = append(m.Messages, sdk.NewUserMessage(block))
-			}
-		}
-		m.Messages = append(m.Messages, sdk.NewUserMessage(sdk.NewTextBlock(p.Text)))
-		return m, nil
+		return anthropic.CheckKey(ctx, support.Client(key), model)
 	}
 }
 
@@ -289,7 +264,7 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Err != nil {
-		s.logger().Error("the assistant's answer failed", "why", modelError(out.Err))
+		s.logger().Error("the assistant's answer failed", "why", support.ErrorKind(out.Err))
 	}
 	t.save(ctx, out)
 }
@@ -307,19 +282,6 @@ func (s *Server) refuseAssistant(w http.ResponseWriter, err error) {
 		payload = map[string]string{"resets_at": limit.ResetsAt.UTC().Format(time.RFC3339)}
 	}
 	write(w, limit.Status(), limit.Code, strings.ReplaceAll(limit.Code, "_", " "), payload)
-}
-
-// modelError is what may be logged of a failed model call: the provider's
-// status, never its message, which can hold what the person wrote.
-func modelError(err error) any {
-	var api *sdk.Error
-	if errors.As(err, &api) {
-		return api.StatusCode
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "deadline"
-	}
-	return "other"
 }
 
 // assistantTrusted is whether the turn may use the part of the day's budget

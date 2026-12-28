@@ -1,0 +1,316 @@
+package demo
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/more-than-code/bot-control-plane/support"
+	"github.com/more-than-code/product-kit/server/agent"
+	"github.com/more-than-code/product-kit/server/clientip"
+	"github.com/more-than-code/product-kit/server/guardrail"
+	"github.com/more-than-code/product-kit/server/httpx"
+	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/turns"
+	"github.com/more-than-code/product-kit/server/uistream"
+	"github.com/more-than-code/product-kit/server/usage"
+	"github.com/more-than-code/product-kit/server/usage/price"
+)
+
+// The chat of a visit (docs/spec-public-demo.md, "The chat"): the visitor asks
+// about Deploybot or tells it what to do with their own seat. Product Kit's
+// guardrail runs each turn under the rules below. Nothing of it is stored: a
+// conversation lives in memory with the seat and goes with it.
+
+const (
+	microUSD = 1_000_000
+
+	chatMessages     = 20 // in one visit
+	chatMessageChars = 500
+	chatReplyTokens  = 600
+	chatToolCalls    = 6
+	chatToolChars    = 4000
+	chatHistory      = 20
+	chatHistoryChars = 12_000
+	chatRunning      = seatCount
+	chatDay          = 2 * microUSD
+	// chatCallTokens is more than the longest input of one call: the prompt
+	// with its facts, the history, the message and six tool results.
+	chatCallTokens = 60_000
+
+	chatDeadline = 2 * time.Minute
+
+	chatRefusal = "I can only help with this demo and with Deploybot."
+	chatFailed  = "The chat can't answer right now. The buttons still work."
+)
+
+// chatRule bounds one address over all its visits, so that nobody uses up the
+// day's budget alone.
+var chatRule = ratelimit.Rule{Kind: "chat-day", Window: 24 * time.Hour, Limit: 60}
+
+// chatRules are Deploybot's rules for the kit's guardrail. perCall is the price
+// of the dearest model call.
+func chatRules(perCall int64) guardrail.Rules {
+	return guardrail.Rules{
+		Name:                    "demo",
+		Visitors:                true,
+		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log"},
+		Refusal:                 chatRefusal,
+		Tools:                   chatToolNames(),
+		MaxToolCalls:            chatToolCalls,
+		MaxToolChars:            chatToolChars,
+		MaxMessageChars:         chatMessageChars,
+		MessagesPerConversation: chatMessages,
+		MaxReplyTokens:          chatReplyTokens,
+		MaxHistory:              chatHistory,
+		MaxHistoryChars:         chatHistoryChars,
+		MaxRunning:              chatRunning,
+		Spend:                   guardrail.Spend{Day: chatDay, PerCall: perCall},
+	}
+}
+
+type chat struct {
+	guard *guardrail.Guard
+	turns *turns.Registry
+	model func(context.Context, guardrail.Prepared) (agent.Model, error)
+	tools []agent.Tool // in place of a turn's own; tests only
+}
+
+// chatParts are what a test puts in place of the parts newChat makes.
+type chatParts struct {
+	counts ratelimit.Store
+	meter  *usage.Meter
+	ask    func(context.Context, guardrail.Question) (guardrail.Answer, error)
+	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
+	tools  []agent.Tool
+}
+
+func chatCallPrice(prices *price.Table, model string) (int64, bool) {
+	return prices.Cost(model, price.Counts{CacheWrite5m: chatCallTokens, Output: chatReplyTokens}, time.Now())
+}
+
+// newChat returns nil when the chat has no key. Its error names a setting and
+// holds no secret.
+func newChat(cfg config, parts chatParts, log *slog.Logger) (*chat, error) {
+	if cfg.chatKey == "" {
+		return nil, nil
+	}
+	prices, err := price.New(price.Claude())
+	if err != nil {
+		return nil, err
+	}
+	perCall, known := chatCallPrice(prices, cfg.ChatModel)
+	if !known {
+		return nil, errors.New("DEMO_CHAT_MODEL is not a model with a known price")
+	}
+	client := support.Client(cfg.chatKey)
+	if parts.counts == nil {
+		parts.counts = ratelimit.NewMemStore(0)
+	}
+	if parts.meter == nil {
+		parts.meter = &usage.Meter{Store: &spent{}, Prices: prices, Log: log}
+	}
+	if parts.ask == nil {
+		parts.ask = support.Ask(client, cfg.ChatModel)
+	}
+	if parts.model == nil {
+		parts.model = support.Model(client, cfg.ChatModel, chatRefusal)
+	}
+	guard, err := guardrail.New(guardrail.Config{Rules: chatRules(perCall), Counts: parts.counts, Meter: parts.meter, Ask: parts.ask, Log: log})
+	if err != nil {
+		return nil, err
+	}
+	return &chat{guard: guard, turns: &turns.Registry{Store: turns.NewMemoryStore()}, model: parts.model, tools: parts.tools}, nil
+}
+
+// talk is one visit's conversation. id stands for the visitor in the counts,
+// so their secret does not leave the pool. messages is guarded by pool.mu.
+type talk struct {
+	id       string
+	started  time.Time
+	messages []said
+}
+
+type said struct {
+	turn string
+	guardrail.Message
+}
+
+// talkOf is the conversation of the session's own seat, or nil.
+func (p *pool) talkOf(token string) *talk {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if s := p.find(token); s != nil {
+		return s.talk
+	}
+	return nil
+}
+
+// before is the conversation up to this question. A question that is asked
+// again takes the place of the last one.
+func (p *pool) before(t *talk, turn, text string, retry bool) []guardrail.Message {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n := len(t.messages); n >= 2 {
+		if last := t.messages[n-2]; last.turn == turn || retry && last.Text == text {
+			t.messages = t.messages[:n-2]
+		}
+	}
+	out := make([]guardrail.Message, len(t.messages))
+	for i, m := range t.messages {
+		out[i] = m.Message
+	}
+	return out
+}
+
+// keep adds a question and its answer, and forgets what no turn reads any more.
+func (p *pool) keep(t *talk, turn, question, answer string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	t.messages = append(t.messages,
+		said{turn, guardrail.Message{Role: guardrail.RoleUser, Text: question}},
+		said{turn, guardrail.Message{Role: guardrail.RoleAssistant, Text: answer}})
+	if more := len(t.messages) - chatHistory; more > 0 {
+		t.messages = append([]said(nil), t.messages[more:]...)
+	}
+}
+
+// chatTurn is POST /demo/chat: one message and its streamed answer. The turn
+// goes on when the page closes.
+func (s *server) chatTurn(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Turn  string `json:"turn_id"`
+		Text  string `json:"text"`
+		Retry bool   `json:"retry"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if !turns.IsTurnID(body.Turn) {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", nil)
+		return
+	}
+	if s.chat == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "chat_off", nil)
+		return
+	}
+	token := cookie(r, sessionCookie)
+	t := s.pool.talkOf(token)
+	if t == nil {
+		s.refuse(w, errNoAccess, 0)
+		return
+	}
+	ok, retry, err := s.limits.Allow(r.Context(), chatRule, clientip.Key(s.who.Addr(r)))
+	if err != nil {
+		s.tooMany(w, 0, err)
+		return
+	}
+	if !ok {
+		now := time.Now()
+		(&guardrail.Refused{Code: guardrail.CodeMessages, ResetsAt: now.Add(retry)}).Write(w, now)
+		return
+	}
+	history := s.pool.before(t, body.Turn, body.Text, body.Retry)
+	tools := s.chat.tools
+	if tools == nil {
+		tools = seatTools(s.pool, token)
+	}
+	ctx, done := s.chat.turns.Start(context.WithoutCancel(r.Context()), t.id, body.Turn)
+	defer done()
+	var stream *uistream.Writer
+	out, err := s.chat.guard.Run(ctx, guardrail.Turn{
+		Person: t.id, Conversation: t.id, Started: t.started,
+		Text: body.Text, History: history, System: chatPrompt(), Tools: tools, Model: s.chat.model,
+		Open: func() *uistream.Writer {
+			// An answer takes longer than the server's write timeout.
+			if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatDeadline + 30*time.Second)); err != nil {
+				s.log.Warn("a long answer may be cut off", "err", err)
+			}
+			stream = uistream.New(w)
+			return stream
+		},
+		Options: agent.Options{
+			Deadline: chatDeadline, MessageID: body.Turn, ErrorText: chatFailed,
+			OnToolPanic: func(tool string, _ any, _ []byte) { s.log.Error("panic in a chat tool", "tool", tool) },
+		},
+		CallSite: "demo", Action: "chat_turn", RunKey: body.Turn,
+	})
+	var limit *guardrail.Refused
+	switch {
+	case errors.As(err, &limit):
+		limit.Write(w, time.Now())
+		return
+	case err != nil:
+		s.log.Error("a chat turn could not start", "why", support.ErrorKind(err))
+		httpx.WriteError(w, http.StatusServiceUnavailable, "chat_failed", nil)
+		return
+	case out.Err != nil:
+		s.log.Error("a chat answer failed", "why", support.ErrorKind(out.Err))
+	}
+	s.pool.keep(t, body.Turn, out.Text, stream.Text())
+}
+
+// chatStop is POST /demo/chat/{turn}/stop. It answers the same for a turn that
+// has ended or never was.
+func (s *server) chatStop(w http.ResponseWriter, r *http.Request) {
+	t := s.pool.talkOf(cookie(r, sessionCookie))
+	if s.chat == nil || t == nil {
+		s.refuse(w, errNoAccess, 0)
+		return
+	}
+	if _, err := s.chat.turns.Stop(r.Context(), t.id, r.PathValue("turn")); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", nil)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, struct{}{})
+}
+
+// spent is what the chat's model calls cost, in memory: the demo has no
+// database. A restart starts the day's budget again; the monthly limit of the
+// key's own Claude Console workspace holds either way.
+type spent struct {
+	mu   sync.Mutex
+	rows []cost
+}
+
+type cost struct {
+	account, plan string
+	micro         int64
+	at            time.Time
+}
+
+// spentKeep is longer than any window the guardrail asks a visitors' chat about.
+const spentKeep = 48 * time.Hour
+
+func (s *spent) Record(_ context.Context, r usage.Row) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := 0
+	for old < len(s.rows) && r.At.Sub(s.rows[old].at) > spentKeep {
+		old++
+	}
+	s.rows = append(s.rows[old:], cost{r.Account, r.Plan, r.CostMicroUSD, r.At})
+	return nil
+}
+
+func (s *spent) SpentSince(_ context.Context, account string, since time.Time) (int64, error) {
+	return s.sum(since, func(c cost) bool { return c.account == account }), nil
+}
+
+func (s *spent) GroupSpentSince(_ context.Context, plan string, since time.Time) (int64, error) {
+	return s.sum(since, func(c cost) bool { return c.plan == plan }), nil
+}
+
+func (s *spent) sum(since time.Time, of func(cost) bool) (total int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.rows {
+		if of(c) && !c.at.Before(since) {
+			total += c.micro
+		}
+	}
+	return total
+}

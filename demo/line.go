@@ -110,6 +110,7 @@ func (p *pool) claim(token string) (string, error) {
 func (p *pool) seatFor(s *seat, address string, now time.Time) (token string) {
 	token, key := newToken()
 	s.state, s.key, s.address, s.ends = taken, key, address, now.Add(p.time.session)
+	s.talk = &talk{id: rand.Text(), started: now}
 	s.poke()
 	return token
 }

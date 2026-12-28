@@ -48,13 +48,17 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	bot := newDeploybot(cfg, g)
 	p := newPool(cfg, bot, liveTiming, log)
+	talk, err := newChat(cfg, chatParts{}, log)
+	if err != nil {
+		return err
+	}
 	joined := make(chan struct{}, 1)
 	srv, err := newServer(cfg, p, g, newTurnstile(cfg).human, func() {
 		select {
 		case joined <- struct{}{}:
 		default:
 		}
-	}, log)
+	}, talk, log)
 	if err != nil {
 		return err
 	}
@@ -82,7 +86,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		defer cancel()
 		_ = web.Shutdown(end)
 	}()
-	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open)
+	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open, "chat", talk != nil)
 	err = web.ListenAndServe()
 	stop()
 	<-stopped
