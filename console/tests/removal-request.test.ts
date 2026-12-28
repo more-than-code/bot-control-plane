@@ -7,7 +7,7 @@ import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src
 import { actions, load } from '../src/lib/removal-page.ts';
 import { agoText, parseRemovalRequest, removalTitle } from '../src/lib/removal-request.ts';
 import RemovePage from '../src/routes/remove/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // api-v1 v1.101, docs/spec-removal-requests.md.
@@ -116,7 +116,7 @@ describe('the removal page', () => {
 		const loaded = await load(removeEvent());
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['GET', `/v1/removal-requests/${ID}/page`]]);
 		assert.equal(loaded.view, 'form');
-		const body = html(loaded);
+		const body = inFull(() => html(loaded));
 		const said = text(body);
 		assert.match(said, /^Remove 5 hosts from “Home Lab” /);
 		assert.match(said, /Approving for Home Lab Organization Who it affects Every project that uses these hosts\. You approve as Owner of “Home Lab”/);
