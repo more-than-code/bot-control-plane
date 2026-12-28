@@ -18,7 +18,9 @@ WITH person AS (
     WHERE o.deleted_at IS NULL
 ), role AS (
     SELECT m.user_id, m.project_id, m.role, p.org_id, p.name AS project, p.slug,
-           EXISTS (SELECT 1 FROM app.org_members c WHERE c.org_id = p.org_id AND c.user_id = m.user_id) AS in_org
+           EXISTS (SELECT 1 FROM app.org_members c WHERE c.org_id = p.org_id AND c.user_id = m.user_id) AS in_org,
+           -- The mark is a column of migration 0078, so it is read in a way that also works before.
+           COALESCE((to_jsonb(m)->>'outside')::boolean, false) AS marked
     FROM app.project_members m
     JOIN app.projects p ON p.id = m.project_id AND p.deleted_at IS NULL
     JOIN org o ON o.id = p.org_id
@@ -27,8 +29,8 @@ WITH person AS (
     WHERE NOT r.in_org AND r.role = 'admin' AND r.slug ~ '^demo-s(0[1-9]|1[0-2])$'
     GROUP BY r.user_id, r.org_id HAVING count(*) = 12
 ), outside AS (
-    SELECT r.* FROM role r JOIN demo d ON d.user_id = r.user_id AND d.org_id = r.org_id
-    WHERE r.slug ~ '^demo-s(0[1-9]|1[0-2])$'
+    SELECT r.* FROM role r LEFT JOIN demo d ON d.user_id = r.user_id AND d.org_id = r.org_id
+    WHERE NOT r.in_org AND (r.marked OR (d.user_id IS NOT NULL AND r.slug ~ '^demo-s(0[1-9]|1[0-2])$'))
 ), joins AS (
     SELECT r.user_id, r.org_id, string_agg(r.project || ' (' || r.role || ')', ', ' ORDER BY r.project) AS projects,
            EXISTS (
@@ -62,7 +64,7 @@ WITH person AS (
     FROM org o JOIN person u ON u.id = o.created_by AND u.email_verified
     WHERE o.slug = 'u-' || left(replace(u.id::text, '-', ''), 12)
 ), line AS (
-    SELECT 1 AS step, 'stays outside' AS what, u.name AS who, o.name AS org, count(*) || ' demo projects' AS detail
+    SELECT 1 AS step, 'stays outside' AS what, u.name AS who, o.name AS org, 'projects: ' || count(*) AS detail
     FROM outside x JOIN person u ON u.id = x.user_id JOIN org o ON o.id = x.org_id GROUP BY x.user_id, x.org_id, u.name, o.name
     UNION ALL
     SELECT 2, CASE WHEN j.returned THEN 'joins, was removed before' ELSE 'joins' END, u.name, o.name, j.projects

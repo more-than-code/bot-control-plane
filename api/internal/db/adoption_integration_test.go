@@ -92,7 +92,7 @@ func newAdoptScene(t *testing.T, ctx context.Context, d *DB) *adoptScene {
 	t.Helper()
 	s := &adoptScene{t: t, ctx: ctx, d: d, tag: "a" + uuid.NewString()[:6] + "-", at: time.Now().UTC().Truncate(time.Microsecond),
 		user: map[string]uuid.UUID{}, org: map[string]uuid.UUID{}}
-	for _, n := range []string{"alone", "boss", "lead", "guest", "removed", "renamed", "handle", "linked", "giver", "taker", "deleter", "nowhere", "demoboss", "demo", "unconfirmed"} {
+	for _, n := range []string{"alone", "boss", "lead", "guest", "removed", "renamed", "handle", "linked", "giver", "taker", "deleter", "nowhere", "demoboss", "demo", "marked", "unconfirmed"} {
 		s.person(n)
 	}
 	s.project("alone", s.tag+"own", "alone:owner")
@@ -118,6 +118,9 @@ func newAdoptScene(t *testing.T, ctx context.Context, d *DB) *adoptScene {
 	s.exec(`UPDATE app.orgs SET deleted_at = $2 WHERE id = $1`, s.org["nowhere"], s.at)
 	s.exec(`UPDATE app.users SET email_verified = false WHERE id = $1`, s.user["unconfirmed"])
 	s.exec(`UPDATE app.orgs SET deleted_at = $2 WHERE id = $1`, s.org["unconfirmed"], s.at)
+
+	// A mark the operator set on another project counts like the demo's.
+	s.exec(`UPDATE app.project_members SET outside = true WHERE project_id = $1 AND user_id = $2`, s.project("boss", s.tag+"marked", "boss:owner", "marked:viewer"), s.user["marked"])
 
 	// The demo account is admin of all twelve and in no organization of theirs.
 	s.exec(`UPDATE app.projects SET slug = slug || '-' || left(id::text, 8) WHERE slug ~ $1`, demoSlugs)
@@ -244,7 +247,7 @@ func TestAdoptionListAgrees(t *testing.T) {
 		}
 	}
 	for key, want := range map[string]string{
-		"1 demo": "stays outside: 12 demo projects;", "2 guest": "joins: second (owner), shared (viewer);",
+		"1 demo": "stays outside: projects: 12;", "1 marked": "stays outside: projects: 1;", "2 marked": "", "2 guest": "joins: second (owner), shared (viewer);",
 		"2 removed": "joins, was removed before: shared (admin);", "2 demo": "", "2 lead": "",
 		"3 lead": "invite link ends: shared (viewer);", "3 guest": "invite link ends: shared (viewer);", "3 boss": "", "3 linked": "",
 		"4 alone": "becomes the account: ;", "4 guest": "becomes the account: ;", "4 boss": "", "4 giver": "", "4 deleter": "",
@@ -296,7 +299,7 @@ func TestAdoptionListAgrees(t *testing.T) {
 	if both[0] != want || both[1] != (store.Adoption{}) {
 		t.Fatalf("two starts: %+v and %+v, want %+v and nothing", both[0], both[1], want)
 	}
-	if left := runHandFile(t, ctx, d, "0078_personal_spaces_list.sql"); listCount(left, "2") != 0 || listCount(left, "3") != 0 || listCount(left, "1") != 1 {
+	if left := runHandFile(t, ctx, d, "0078_personal_spaces_list.sql"); listCount(left, "2") != 0 || listCount(left, "3") != 0 || listCount(left, "1") != listCount(list, "1") {
 		t.Fatalf("after the start the list still has %d to join, %d links, %d outside", listCount(left, "2"), listCount(left, "3"), listCount(left, "1"))
 	}
 	if now := s.reachNow(api); !slices.Equal(now, before) {
