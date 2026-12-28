@@ -136,6 +136,7 @@ var settingEntries = []settingEntry{
 
 	{name: "BOT_API_MCP_CLIENT_SECRET", group: groupAgents, secret: func(c Config) (bool, bool) { return c.MCPClientSecret != "", c.MCPClientSecretFile != "" }},
 	{name: "BOT_API_MCP_RESOURCE", group: groupAgents, plain: func(c Config) string { return c.MCPResource }},
+	{name: "BOT_API_PROJECT_VIEW_CLIENTS", group: groupAgents, plain: func(c Config) string { return strings.Join(c.ProjectViewClients, ", ") }},
 	{name: "BOT_API_AGENT_WS_URL", group: groupAgents, plain: func(c Config) string { return c.AgentWSURL }},
 	{name: "BOT_API_LATEST_AGENT_VERSION", group: groupAgents, plain: func(c Config) string { return c.LatestAgentVersion }},
 	{name: "BOT_API_AGENT_RELEASE_CHECK", group: groupAgents, def: "on", plain: func(c Config) string { return onOff(!c.AgentReleaseCheckOff) }},

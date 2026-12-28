@@ -393,6 +393,10 @@ func cloneSession(s store.Session) store.Session {
 		id := *s.CodeID
 		s.CodeID = &id
 	}
+	if s.ProjectID != nil {
+		id := *s.ProjectID
+		s.ProjectID = &id
+	}
 	if s.RotatedAt != nil {
 		t := *s.RotatedAt
 		s.RotatedAt = &t

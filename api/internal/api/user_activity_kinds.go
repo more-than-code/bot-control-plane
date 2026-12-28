@@ -219,6 +219,7 @@ var activityKinds = map[string]string{
 	audit.ActionServiceOwnerTakeover:          kindLeftOut,
 	audit.ActionServiceOwnerRenamed:           kindLeftOut,
 	audit.ActionOAuthRegister:                 kindLeftOut,
+	audit.ActionOAuthProjectView:              kindLeftOut,
 	audit.ActionOAuthRefreshReuse:             kindLeftOut,
 	audit.ActionConsoleCSRFDenied:             kindLeftOut,
 	audit.ActionMemberPasskeyAdded:            kindLeftOut,

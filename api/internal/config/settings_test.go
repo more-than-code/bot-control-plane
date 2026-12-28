@@ -22,7 +22,7 @@ var shownFields = []string{
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap", "TurnstileSiteKey",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",
-	"MCPResource", "AgentWSURL", "LatestAgentVersion", "AgentReleaseCheckOff", "EnrollApprovalOff", "EnrollRequestTTL", "EdgeTLSIssuer",
+	"MCPResource", "ProjectViewClients", "AgentWSURL", "LatestAgentVersion", "AgentReleaseCheckOff", "EnrollApprovalOff", "EnrollRequestTTL", "EdgeTLSIssuer",
 }
 
 // notListed are the fields the running server does not use (see settingEntries).

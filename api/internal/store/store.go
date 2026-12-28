@@ -114,6 +114,7 @@ type Session struct {
 	ClientID   string     `json:"-"`
 	CodeID     *uuid.UUID `json:"-"`
 	RotatedAt  *time.Time `json:"-"`
+	ProjectID  *uuid.UUID `json:"-"` // the one project of a KindProjectView session
 }
 
 type Project struct {
@@ -817,6 +818,9 @@ type Store interface {
 	// IssueDelegated checks the subject under a lock and inserts an api_delegated session.
 	// A subject that fails the oauth-v1 §4.3 rules returns ErrUnauthorized.
 	IssueDelegated(ctx context.Context, in IssueDelegated) (Session, error)
+	// IssueProjectView does the same for a project_view session. It does not
+	// look at the user's role in the project.
+	IssueProjectView(ctx context.Context, in IssueProjectView) (Session, error)
 	// IssueDeviceAccess opens a device grant family and inserts an mcp_access session.
 	IssueDeviceAccess(ctx context.Context, in IssueDevice) (Session, error)
 	// RevokeTokenFamily revokes the grant family of an mcp_access or mcp_refresh token.

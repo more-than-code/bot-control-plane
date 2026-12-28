@@ -137,11 +137,11 @@ func (d *DB) GetSession(ctx context.Context, tokenHash []byte, now time.Time) (s
 	var user store.User
 	var sessID, userID, userText string
 	var stored []byte
-	var audience, clientID, grantText, codeText *string
+	var audience, clientID, grantText, codeText, projectText *string
 	var grantRevoked *time.Time
 	err := d.pool.QueryRow(ctx, `
 SELECT s.id::text, s.user_id::text, s.kind, s.created_at, s.expires_at, s.last_seen_at, s.token_hash,
-       s.audience, s.client_id, s.grant_id::text, s.code_id::text, s.rotated_at, g.revoked_at,
+       s.audience, s.client_id, s.grant_id::text, s.code_id::text, s.rotated_at, s.project_id::text, g.revoked_at,
        `+userCols+`
 FROM app.sessions s
 JOIN app.users u ON u.id = s.user_id
@@ -149,7 +149,7 @@ LEFT JOIN app.oauth_grants g ON g.id = s.grant_id
 WHERE s.token_hash = $1
 `, tokenHash).Scan(
 		&sessID, &userID, &sess.Kind, &sess.CreatedAt, &sess.ExpiresAt, &sess.LastSeenAt, &stored,
-		&audience, &clientID, &grantText, &codeText, &sess.RotatedAt, &grantRevoked,
+		&audience, &clientID, &grantText, &codeText, &sess.RotatedAt, &projectText, &grantRevoked,
 		&userText, &user.Email, &user.Name, &user.AvatarURL, &user.DisabledAt, &user.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -173,6 +173,9 @@ WHERE s.token_hash = $1
 		return store.Session{}, store.User{}, err
 	}
 	if sess.CodeID, err = parseOptID(codeText); err != nil {
+		return store.Session{}, store.User{}, err
+	}
+	if sess.ProjectID, err = parseOptID(projectText); err != nil {
 		return store.Session{}, store.User{}, err
 	}
 	if audience != nil {
