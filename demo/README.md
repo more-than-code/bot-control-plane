@@ -64,7 +64,7 @@ First come, first served (`line.go`). A free seat is held for the first in line 
 
 ## The chat
 
-Product Kit's guardrail runs every message under the rules in `chat.go`: a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
+Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
 
 - Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no text a visitor types reaches Deploybot.
 - A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.

@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"slices"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
 // maxWaiting is how many visitors can wait, about half an hour's worth.
@@ -110,7 +112,7 @@ func (p *pool) claim(token string) (string, error) {
 func (p *pool) seatFor(s *seat, address string, now time.Time) (token string) {
 	token, key := newToken()
 	s.state, s.key, s.address, s.ends = taken, key, address, now.Add(p.time.session)
-	s.talk = openTalk(now)
+	s.talk = visitorchat.NewConversation()
 	if p.project != nil {
 		s.visit = &visit{slug: s.slug, project: p.project(s.slug), began: now, kept: map[string]keptAnswer{}}
 	}
