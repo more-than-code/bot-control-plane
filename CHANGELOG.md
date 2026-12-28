@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Approval pages are much shorter on a phone: they open with only what you need to decide. Show everything brings back the full page, and this device remembers it.
+- Approval pages are much shorter on a phone. Show everything opens the full page, and the device remembers it.
 - A one-time link can now save a value that is not a secret, such as an OAuth client ID, in a shared env set or in one catalog entry. The page says that the value will not be hidden and who can read it, and refuses one that looks like a password, a token or a key. MCP: `request_env_value` takes `plain`.
 - Migration 0080: migrate, then the API, then MCP. Rolling back: the API first; it can stay. Its down file deletes the requests for plain values, not the saved values.
 
