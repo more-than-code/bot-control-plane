@@ -105,6 +105,7 @@ SELECT protected FROM app.projects WHERE id = $1::uuid AND deleted_at IS NULL FO
 		}
 		out.Revoked.JoinTokens = int(tag.RowsAffected())
 		for _, q := range []string{
+			`UPDATE app.assistant_actions SET state = 'withdrawn', decided_at = $2 WHERE state = 'waiting' AND project_id = $1::uuid`,
 			`UPDATE app.catalog_confirmations SET used_at = $2 WHERE used_at IS NULL AND project_id = $1::uuid`,
 			`UPDATE app.service_confirmations SET used_at = $2 WHERE used_at IS NULL AND project_id = $1::uuid`,
 			`UPDATE app.catalog_write_confirmations SET used_at = $2 WHERE used_at IS NULL AND project_id = $1::uuid`,

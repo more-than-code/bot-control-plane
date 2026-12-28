@@ -148,6 +148,7 @@ func (d *DB) PruneAssistant(ctx context.Context, messages, stops, usage time.Tim
 		before time.Time
 	}{
 		{`DELETE FROM app.assistant_messages WHERE created_at < $1`, messages},
+		{`DELETE FROM app.assistant_actions WHERE created_at < $1`, messages},
 		{`DELETE FROM app.assistant_chats c WHERE c.updated_at < $1
   AND NOT EXISTS (SELECT 1 FROM app.assistant_messages m WHERE m.user_id = c.user_id AND m.chat_id = c.id)`, messages},
 		{`DELETE FROM app.assistant_turn_stops WHERE stopped_at < $1`, stops},

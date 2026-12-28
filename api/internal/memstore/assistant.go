@@ -100,6 +100,7 @@ func (m *Mem) DeleteAssistantChat(_ context.Context, userID, chatID uuid.UUID) e
 		return store.ErrNotFound
 	}
 	delete(m.assistant, key)
+	m.dropAssistantActionsLocked(func(a *store.AssistantAction) bool { return a.UserID == userID && a.ChatID == chatID })
 	return nil
 }
 
@@ -113,6 +114,9 @@ func (m *Mem) PruneAssistant(_ context.Context, messages, _, _ time.Time) error 
 			delete(m.assistant, key)
 		}
 	}
+	m.dropAssistantActionsLocked(func(a *store.AssistantAction) bool {
+		return a.CreatedAt.Before(messages) || m.assistant[assistantKey{a.UserID, a.ChatID}] == nil
+	})
 	return nil
 }
 

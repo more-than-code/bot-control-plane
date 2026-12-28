@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -30,6 +31,7 @@ func cloneEnvSetConfirmation(c store.EnvSetConfirmation) store.EnvSetConfirmatio
 func (m *Mem) PutEnvSetConfirmation(_ context.Context, hash []byte, c store.EnvSetConfirmation) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	c.Via = audit.PlanVia(c.Via)
 	for key, rec := range m.envSetConfirmations {
 		if rec.row.ExpiresAt.Before(c.CreatedAt.Add(-store.RequestKeep)) {
 			delete(m.envSetConfirmations, key)

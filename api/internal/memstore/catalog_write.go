@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -18,6 +19,7 @@ type catalogWriteConfirmationRec struct {
 func (m *Mem) PutCatalogWriteConfirmation(_ context.Context, hash []byte, c store.CatalogWriteConfirmation) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	c.Via = audit.PlanVia(c.Via)
 	for key, rec := range m.catalogWriteConfirmations {
 		if rec.row.ExpiresAt.Before(c.CreatedAt.Add(-store.RequestKeep)) {
 			delete(m.catalogWriteConfirmations, key)

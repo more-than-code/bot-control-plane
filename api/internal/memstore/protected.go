@@ -72,6 +72,11 @@ func (m *Mem) voidConfirmationsLocked(projectID uuid.UUID, at time.Time) {
 			*used = &at
 		}
 	}
+	for _, a := range m.assistantActions {
+		if a.ProjectID == projectID && a.State == store.ActionWaiting {
+			a.State, a.DecidedAt = store.ActionWithdrawn, &at
+		}
+	}
 	for k, c := range m.confirmations {
 		if c.row.ProjectID == projectID {
 			void(&c.row.UsedAt)

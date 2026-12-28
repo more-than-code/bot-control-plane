@@ -86,8 +86,8 @@ func (t *assistantTurn) entryLogs(ctx context.Context, in assistantInput) (any, 
 	}
 	// The API audits no log read of a person or an AI app; this one a model chose.
 	project, host := uuid.MustParse(in.ProjectID), uuid.MustParse(in.HostID)
-	t.s.auditOK(ctx, t.p, store.AuditRow{ProjectID: &project, HostID: &host, Action: audit.ActionAssistantLogsRead,
-		Detail: map[string]any{"entry": in.Entry, "chat": t.chat.String()}})
+	marked, p := t.asAssistant(ctx, "")
+	t.s.auditOK(marked, p, store.AuditRow{ProjectID: &project, HostID: &host, Action: audit.ActionAssistantLogsRead, Detail: map[string]any{"entry": in.Entry}})
 	return t.log(ctx, in, nil, got.Lines, got.Truncated)
 }
 

@@ -165,7 +165,7 @@ func (s *Server) handleEnvSetPatch(w http.ResponseWriter, r *http.Request) {
 	if !s.projectChangeAllowed(w, r, p, audit.ActionEnvSetUpdate, id) {
 		return
 	}
-	if p.Session.Kind != store.KindDelegated && !requireConsole(w, p) {
+	if !p.agent() && !requireConsole(w, p) {
 		return
 	}
 	name, ok := envSetName(w, r)
@@ -448,18 +448,13 @@ func (s *Server) issueEnvSetChange(w http.ResponseWriter, r *http.Request, p pri
 	expires := now.Add(store.ConfirmationTTL)
 	row := store.EnvSetConfirmation{
 		UserID: p.User.ID, ProjectID: projectID, SetName: name, Body: body,
-		RequestHash: reqHash, IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires,
+		RequestHash: reqHash, IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires, Via: audit.Via(r.Context(), audit.ViaMCP),
 	}
 	if err := s.Store.PutEnvSetConfirmation(r.Context(), tokenHash, row); err != nil {
 		s.failClaimed(w, r, p.User.ID, key, err)
 		return
 	}
-	payload := map[string]any{
-		"confirmation_id": plain,
-		"plan":            text,
-		"expires_at":      expires.Format(time.RFC3339),
-	}
-	out := envelopeRaw("ok", "ok", payload)
+	out := planAnswer(r.Context(), store.PlanEnvSet, tokenHash, plain, text, expires)
 	s.finishIdempotency(r.Context(), p.User.ID, key, http.StatusAccepted, out)
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(projectID),
@@ -588,7 +583,7 @@ func (s *Server) confirmEnvSetChange(w http.ResponseWriter, r *http.Request, p p
 			Via:       viaKind(p.Session.Kind),
 			Detail:    envChangeAuditDetail(c.SetName, plan),
 		})
-		if p.Session.Kind == store.KindDelegated {
+		if p.agent() {
 			payload = namesOnly(set)
 		} else {
 			filled, ok := s.withPreviews(w, r, c.ProjectID, set)

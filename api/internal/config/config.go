@@ -132,10 +132,14 @@ type Config struct {
 	// AssistantDayBudget is BOT_ASSISTANT_DAY_BUDGET_USD, the most it may cost
 	// this server in 24 hours, in whole US dollars. AssistantTrialOff is
 	// BOT_ASSISTANT_TRIAL=off: until then only the server's owner has the agent.
+	// AssistantActions is BOT_ASSISTANT_ACTIONS (api-v1 v1.124): who the agent
+	// may prepare changes for, off, owner or on. Empty leaves it to the value
+	// saved in the console, which the API reads as it is needed.
 	AssistantAPIKey     string
 	AssistantAPIKeyFile string
 	AssistantModel      string
 	AssistantDayBudget  int
+	AssistantActions    string
 	AssistantTrialOff   bool
 }
 
@@ -227,6 +231,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	assistantTrial := strings.TrimSpace(getenv("BOT_ASSISTANT_TRIAL"))
 	cfg.AssistantTrialOff = assistantTrial == "off"
+	cfg.AssistantActions = strings.TrimSpace(getenv(AssistantActionsName))
 	problems := strings.TrimSpace(getenv("BOT_API_PROBLEMS"))
 	cfg.ProblemsOff = problems == "off"
 	githubRefresh := strings.TrimSpace(getenv("BOT_API_GITHUB_REFRESH"))
@@ -349,6 +354,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	// api-v1 v1.116.
 	if cfg.AssistantConfigured() && !cfg.ConsoleEmbed {
 		return Config{}, fmt.Errorf("BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on: the support agent is in the console")
+	}
+	if cfg.AssistantActions != "" && !validAssistantActions(cfg.AssistantActions) {
+		return Config{}, fmt.Errorf("BOT_ASSISTANT_ACTIONS must be off, owner or on")
 	}
 	if assistantTrial != "" && assistantTrial != "on" && assistantTrial != "off" {
 		return Config{}, fmt.Errorf("BOT_ASSISTANT_TRIAL must be on or off")

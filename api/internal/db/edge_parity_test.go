@@ -424,6 +424,8 @@ func TestDomainsEdgeRoutesMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0077 changed what this takes down.
+	dropAssistantActions(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0023_domains_edge_routes.down.sql")
 	if err != nil {
 		t.Fatal(err)

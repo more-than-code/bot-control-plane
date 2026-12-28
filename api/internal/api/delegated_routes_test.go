@@ -128,6 +128,8 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/assistant/chats/{id}/turns",
 	"POST /v1/assistant/turns/{id}/stop",
 	"DELETE /v1/assistant/chats/{id}",
+	"POST /v1/assistant/actions/{id}/confirm",
+	"POST /v1/assistant/actions/{id}/cancel",
 }
 
 var delegatedAllowPatterns = []string{
@@ -585,6 +587,8 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/assistant/chats/{id}/turns", http.MethodPost, "/v1/assistant/chats/" + uuid.NewString() + "/turns", `{}`, assistantSnap},
 		{"POST /v1/assistant/turns/{id}/stop", http.MethodPost, "/v1/assistant/turns/" + uuid.NewString() + "/stop", "", assistantSnap},
 		{"DELETE /v1/assistant/chats/{id}", http.MethodDelete, "/v1/assistant/chats/" + uuid.NewString(), "", assistantSnap},
+		{"POST /v1/assistant/actions/{id}/confirm", http.MethodPost, "/v1/assistant/actions/" + uuid.NewString() + "/confirm", "", assistantSnap},
+		{"POST /v1/assistant/actions/{id}/cancel", http.MethodPost, "/v1/assistant/actions/" + uuid.NewString() + "/cancel", "", assistantSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

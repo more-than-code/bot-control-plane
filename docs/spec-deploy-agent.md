@@ -151,10 +151,11 @@ No new error codes.
 
 ## Data (migration 0077)
 
-- `app.assistant_actions`: id, chat, user, project, host, entry, kind, which plan table and row it points at, the plan's fields and sentence, level, the idempotency key, state, outcome, detail, whether it was followed up, created, expires, decided. No key of any kind. Deleted with its chat. Explicit grants for `deploybot_api`, and a test that runs the store code as that role.
-- The three plan tables (`catalog_confirmations`, `service_confirmations`, `catalog_write_confirmations`) gain `via`, so the change that runs later knows it was prepared by the assistant, and the general confirm route can refuse it.
+- `app.assistant_actions`: id, chat, user, project and host (id, and the name as it was), entry, kind, which plan table and row it points at, the changed fields and the sentence, level, the idempotency key, state (`waiting`, `running`, `done`, `failed`, `cancelled`, `withdrawn`; expired is a waiting one past its time), outcome, detail, the deploy it started, when it was followed up, created, expires, decided. No key of any kind. Deleted with its chat. Explicit grants for `deploybot_api`, and a test that runs the store code as that role.
+- The five plan tables (`catalog_confirmations`, `catalog_write_confirmations`, `service_confirmations`, `env_set_confirmations`, `edge_confirmations`; rev 2 named only the first three, and step 3 reaches the other two) gain `via`, so the change that runs later knows it was prepared by the assistant, and the general confirm route can refuse it.
+- `assistant_messages` gains `follow_up`, the action whose end a stored message tells the assistant about.
 - `audit_log_via_chk` and `image_deploys_via_chk` gain the value `assistant`, and `sessions_kind_chk` is not touched: the assistant's principal is made in memory for a turn and is never a stored session. Audit rows of a prepared, a refused and a confirmed change carry `assistant` and the chat's and the action's id; deploy history and the Activity lists show "with the assistant".
-- Down: drops the table and the column, and narrows the checks after rewriting `assistant` rows to `console` (the person did press the button there). It joins the down-and-forget test helpers.
+- Down: drops the table and the columns, and narrows the checks after rewriting `assistant` rows to `console` (the person did press the button there). It joins the down-and-forget test helpers.
 
 ## Settings
 
@@ -268,3 +269,19 @@ Set "The assistant may prepare changes" to Off: the assistant is the read-only o
 - "One dispatch function": every tool reaches a handler through `assistantTurn.read`, which finds the route in `contractRoutes` and runs it only when its policy is `delegatedAllow`. That is stricter than the wrapper, and enough for reading. The assistant's principal, with its session kind and `via`, comes with step 2, where a handler has to tell the assistant from the person.
 - Health checks in a row with one result are one row with their number, so a day of checks fits.
 - Some registries do not say when a version was made. Then the versions are in the order of their names, and the tool says so.
+
+## As built, step 2 (server)
+
+- Confirm answers `200` with the action whenever the change was tried, also when the API or the host refused it: the reason is in `state`, `outcome` and `detail`, so the card shows one shape. `conflict` is only for a card that no longer waits, and carries the action as it is now. When the entry changed since the plan, the action ends as `failed`, `changed`.
+- Outcomes are the deploy's own (`succeeded`, `unchanged`, `failed`, `rolled_back`, `rollback_failed`, `image_unavailable`) and `refused`, `not_allowed`, `changed`, `busy`, `unavailable`, `unknown` (no answer: it may have happened) and `error`.
+- A deploy's id is kept with the action before anything goes to the host, so a deploy that ends after the page's 50 seconds, or after a restart of the API, still ends its card.
+- `via` is on five plan tables, not three ("Data").
+- `prepare_rollback` takes the id of an earlier deploy, not a digest: the server reads the digest. `deploy_history` shows the model each deploy's version.
+- `prepare_image_version` sends the entry's stored settings with only the image replaced, and then compares the plan's stored settings with the entry: anything else that differs, and no card is shown.
+- The rows of a card are the image or the version. Rows for an entry's other settings come with `prepare_entry` (step 3).
+- A tool can prepare a deploy only as the API plans it. There is no way to ask for `force`: a refusal by the readiness check is told in words.
+- The plan can be made on a protected project only while the tool that asks for it runs (a value in the call's context) and only for the assistant's principal.
+- Each confirm writes `assistant_action.confirm`, because the API has no audit row for restarting, stopping or running an image entry.
+- The setting is read each time it is asked for, so turning it off stops waiting cards at once. The host's value wins over the saved one, `off` included.
+- What the model read is still not kept between turns, so the answer's cleaning needs no more than step 1's.
+- The follow-up turn (D13) waits for Product Kit's `server/v0.75.0` and comes in a pull request of its own.

@@ -667,3 +667,35 @@ func TestSaveSupportAgentKeyRefusals(t *testing.T) {
 	*answer = nil
 	k.ok(settingsSave, saveBody(k.saveCheck("support-agent"), values, ""))
 }
+
+// Who the assistant may prepare changes for (api-v1 v1.124) is in effect at
+// once, and the host's value wins, "off" too.
+func TestSaveAssistantActions(t *testing.T) {
+	k := newKeysWorld(t)
+	const name, group = config.AssistantActionsName, config.SavedAssistantActions
+	k.srv.ConsoleEmbed, k.host.ConsoleEmbed = true, true
+	value := func(want, origin string) {
+		t.Helper()
+		got := k.list()[name]
+		if got.Value != want || got.Origin != origin || got.Pending != "" || got.Set != (want != "") {
+			t.Fatalf("%+v, want %q from %q", got, want, origin)
+		}
+	}
+	value("", "")
+	k.refused("another word", k.tok, settingsSave, saveBody(k.saveCheck(group), map[string]string{name: "everyone"}, ""), http.StatusBadRequest, "validation")
+	k.ok(settingsSave, saveBody(k.saveCheck(group), map[string]string{name: "owner"}, ""))
+	value("owner", "console")
+	k.restart()
+	value("owner", "console")
+	k.ok(settingsClear, `{"credential":`+k.check(`{"purpose":"clear","group":"`+group+`"}`)+`,"group":"`+group+`"}`)
+	value("", "")
+	if notices, err := k.srv.serverSettingsNotices(context.Background(), k.owner.ID); err != nil || len(notices) != 2 {
+		t.Fatalf("%d notices %v", len(notices), err)
+	}
+	k.host.AssistantActions = "off"
+	k.restart()
+	value("off", "host")
+	if k.list()[name].Editable {
+		t.Fatal("the console can change what the host sets")
+	}
+}

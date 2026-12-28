@@ -55,6 +55,7 @@ func TestAssistantAsAPIRole(t *testing.T) {
 		return parity{t: t, st: api, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: newTag()}
 	}
 	t.Run("chats", func(t *testing.T) { assistantChats(p(t)) })
+	t.Run("actions", func(t *testing.T) { assistantActions(p(t)) })
 	t.Run("usage", func(t *testing.T) {
 		usagetest.Run(t, func(t *testing.T) usage.Store {
 			if _, err := owner.pool.Exec(ctx, `DELETE FROM app.ai_usage`); err != nil {
@@ -252,6 +253,8 @@ WHERE table_schema = 'app' AND table_name IN ('assistant_chats', 'assistant_mess
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0077 builds on these tables.
+	dropAssistantActions(t, ctx, conn)
 	body, err := migrations.FS.ReadFile("0072_assistant.down.sql")
 	if err != nil {
 		t.Fatal(err)
