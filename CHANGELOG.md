@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.2.69 — 2026-12-29
 - Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.
 - A person in a project is now a member of its organization too. Owners and admins of the organization bring in new people and make invite links; a project admin adds people who are already members.
 - A project can be opened to its whole organization, for reading only. That includes logs an entry shows to viewers, people who join later, and members' AI agents. Every project starts private.
-- Email addresses in member lists are now shown to owners and admins only. Leaving an organization ends every role in its projects.
-- MCP: `list_orgs` marks your own account; `list_projects` shows who can see a project.
-- Whoever runs a server: this version moves people at its first start, and waits for `BOT_API_ACCOUNTS_ADOPTION=approved`. First read the list of who moves. Migration 0078: migrate, then the API. Rolling back: run the undo file before an older server starts, or it shows new members everyone's email. More: `api/README.md`, "Your account and organization members".
-- Approval pages are much shorter on a phone. Show everything opens the full page, and the device remembers it. A one-time link can now save a value that is not a secret, such as an OAuth client ID, in a shared env set or in one catalog entry. The page says that the value will not be hidden and who can read it, and refuses one that looks like a password, a token or a key. MCP: `request_env_value` takes `plain`.
-- Migration 0080: migrate, then the API, then MCP. Rolling back: the API first; it can stay. Its down file deletes the requests for plain values, not the saved values.
+- Email addresses in member lists are now shown to owners and admins only. Leaving an organization ends every role in its projects. MCP: `list_orgs` marks your own account; `list_projects` shows who can see a project.
+- Approval pages are much shorter on a phone. Show everything opens the full page, and the device remembers it.
+- A one-time link can now save a value that is not a secret, such as an OAuth client ID. The page says who can read it, and refuses one that looks like a password, a token or a key. MCP: `request_env_value` takes `plain`.
+- Whoever runs a server: this version moves people at its first start and waits for `BOT_API_ACCOUNTS_ADOPTION=approved`. Read the list of who moves first. Rolling back: run the undo file before an older server starts. More: `api/README.md`, "Your account and organization members".
+- Migrations 0078 and 0080: migrate, then the API, then MCP. Rolling back: the undo file above, then the API; both can stay. No bot-agent release is needed.
 
 ## v0.2.68 — 2026-12-29
 - When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now the start of a long one showed, and a private key showed line by line.
