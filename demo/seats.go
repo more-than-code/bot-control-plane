@@ -82,6 +82,8 @@ type seat struct {
 	address string // the visitor's, as a limit counts it
 	ends    time.Time
 
+	talk *talk // the visitor's chat
+
 	act     *action
 	lastAct time.Time
 	seen
@@ -197,7 +199,7 @@ func (p *pool) setReady(ready bool) {
 // once the call it is in has ended.
 func (s *seat) release(now time.Time) {
 	s.state, s.resetAt, s.retry = dirty, now, 0
-	s.key, s.address, s.ends = sessionKey{}, "", time.Time{}
+	s.key, s.address, s.ends, s.talk = sessionKey{}, "", time.Time{}, nil
 }
 
 // step does the most urgent thing a seat needs and returns how long the seat

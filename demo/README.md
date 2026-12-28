@@ -1,16 +1,16 @@
 # Public demo
 
-`deploybot-server demo` serves the page where anyone can try Deploybot (`demo.deploybot.dev`): a visitor gets one of 12 seats on a demo server for 10 minutes, or waits in line for one, and deploys, breaks and rolls back a small app of ours with buttons. Design and reasons: [`docs/spec-public-demo.md`](../docs/spec-public-demo.md). This is step 1, without the chat.
+`deploybot-server demo` serves the page where anyone can try Deploybot (`demo.deploybot.dev`): a visitor gets one of 12 seats on a demo server for 10 minutes, or waits in line for one, and deploys, breaks and rolls back a small app of ours with buttons or by asking the assistant in the page's chat. Design and reasons: [`docs/spec-public-demo.md`](../docs/spec-public-demo.md).
 
 | Path | What it is |
 |---|---|
-| `*.go` | The server: seats, limits, sign-in of the demo account, and the calls to Deploybot. |
+| `*.go` | The server: seats, limits, sign-in of the demo account, the chat (`chat*.go`), and the calls to Deploybot. |
 | `web/` | The page (SvelteKit static app on Product Kit's shell). `webui/` embeds its build into the binary. |
 | `app/` | The sample app visitors deploy, `cmd/deploybot-demo-app`, image `ghcr.io/more-than-code/deploybot-demo-app` in the versions `v1`, `v2` and `broken` (`docs/containers.md`, "Demo app image"). |
 | `setup/` | `demo-vm.sh`, run once as root on the demo server: host policy, firewall and Docker's resolver. |
 | `entries/` | The two catalog entries of the setup: a seat's (`seat.json`) and this server's (`demo.json`). |
 
-The server keeps nothing but one file, the demo account's OAuth grant. Seats and the waiting line live in memory: a restart ends every session, resets every seat and empties the line.
+The server keeps nothing but one file, the demo account's OAuth grant. Seats and the waiting line live in memory: a restart ends every session with its chat, resets every seat and empties the line.
 
 ## Settings
 
@@ -29,6 +29,8 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_TURNSTILE_SITE_KEY`, `DEMO_TURNSTILE_SECRET` | Cloudflare Turnstile. The secret goes in through Deploybot's secret link. |
 | `DEMO_TRUSTED_PROXIES` | Address ranges of the proxy in front, required. In a bridge network this is the network's gateway; Docker's default ranges, `172.16.0.0/12,192.168.0.0/16`, cover it. If it is wrong, every visitor looks like one address and only one seat can be taken. |
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
+| `DEMO_CHAT_API_KEY` | The chat's own Claude API key, a secret in the env set. Without it the page has no chat and the buttons work as before. |
+| `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
 
 ## Routes
 
@@ -36,21 +38,33 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 
 | Route | Answer |
 |---|---|
-| `GET /demo/state` | `{open, free, site_key, seat, line}`. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, and when it was read. |
+| `GET /demo/state` | `{open, free, site_key, seat, line, chat}`. `chat` says whether a visit comes with the chat. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, and when it was read. |
 | `POST /demo/session` | `{"turnstile": "…"}` takes a seat (200, the seat) or, when none is free or others wait, a place in line (202, `{line}`), and sets the session cookie (HttpOnly, SameSite=Strict). When it is the visitor's turn, the same call with an empty `turnstile` takes the seat held for them. |
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
+| `POST /demo/chat` | `{"turn_id": "<uuid>", "text": "…", "retry"?: true}`: one message, answered as the AI SDK's UI message stream (`text/event-stream`). Only within a visit. A proxy in front must not buffer it. |
+| `POST /demo/chat/{turn_id}/stop` | Ends the visitor's running answer. |
 | `POST /demo/end` | Ends the session and resets the seat, or leaves the line. |
 | `GET /demo/connect`, `GET /demo/callback` | Sign the demo account in (below). |
 | `GET /health` | The process's own health. |
 | anything else | The page. |
 
-Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`.
+Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`; from the chat `chat_off`, `chat_failed`, and the kit's `message_empty`, `message_too_long`, `chat_busy`, `chat_full`, `chat_limit` and `chat_resting`, the last two with `resetsAt` and `Retry-After`.
 
 Limits: one seat or place in line per address, 10 sessions a day per address, 90 new sessions an hour in all (whoever is in line already still gets theirs), 20 joins of the line an hour per address, 36 places in line, one action in 5 seconds per seat, 120 requests a minute per address.
 
 ## The waiting line
 
 First come, first served (`line.go`). A free seat is held for the first in line for 60 seconds. A place whose page has not asked for its state for 90 seconds is given up; a hidden tab keeps asking every 15 seconds, which browsers may slow to once a minute. The jokes in the waiting room are in `web/src/lib/waiting.ts`.
+
+## The chat
+
+Product Kit's guardrail runs every message under the rules in `chat.go`: a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
+
+- Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no text a visitor types reaches Deploybot.
+- A conversation lives in memory with the seat and goes when the visit ends. The log never holds a message; a failed model call is logged by its status only.
+- What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
+- What was spent is counted in memory, so a restart starts the day's US$2 again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
+- To turn it off, clear `DEMO_CHAT_API_KEY` and deploy the entry again.
 
 ## The demo account
 
@@ -65,7 +79,7 @@ Three changes and four reads run at once across all seats, because the agent on 
 Joe's or Ops' part is "One-time setup" in the spec. The entries:
 
 - **Each seat project** has one entry named `app`, from `entries/seat.json` with the digest of `v1`, on its own host port (18101 to 18112), and a route from its address to that port.
-- **This server** has one entry from `entries/demo.json` with the digest of the release that holds it. It has a bridge network, not the host's, so the page that strangers reach can't reach the host's loopback services. Its settings come from an env set; `DEMO_TURNSTILE_SECRET` is a secret in it.
+- **This server** has one entry from `entries/demo.json` with the digest of the release that holds it. It has a bridge network, not the host's, so the page that strangers reach can't reach the host's loopback services. Its settings come from an env set; `DEMO_TURNSTILE_SECRET` and `DEMO_CHAT_API_KEY` are secrets in it.
 
 ## Work on it
 

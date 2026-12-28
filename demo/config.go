@@ -13,6 +13,7 @@ import (
 
 const (
 	defaultListen = "127.0.0.1:8092"
+	defaultModel  = "claude-haiku-5-5"
 	// imageRepo is the only repository a seat ever runs. It is fixed here so
 	// that a setting can choose a version of our image and never another image.
 	imageRepo = "ghcr.io/more-than-code/deploybot-demo-app"
@@ -44,6 +45,9 @@ type config struct {
 	turnstileKey  string
 	Proxies       []netip.Prefix
 	Open          bool
+	// chatKey is the chat's own Claude API key. Without it there is no chat.
+	chatKey   string
+	ChatModel string
 }
 
 // image is the full reference of a version, always by digest.
@@ -107,7 +111,12 @@ func configFrom(getenv func(string) string) (config, error) {
 		TurnstileSite: some("DEMO_TURNSTILE_SITE_KEY"),
 		turnstileKey:  some("DEMO_TURNSTILE_SECRET"),
 		// Only the exact word opens the demo, so a typo keeps it closed.
-		Open: get("DEMO_OPEN") == "true",
+		Open:      get("DEMO_OPEN") == "true",
+		chatKey:   get("DEMO_CHAT_API_KEY"),
+		ChatModel: get("DEMO_CHAT_MODEL"),
+	}
+	if cfg.ChatModel == "" {
+		cfg.ChatModel = defaultModel
 	}
 	if cfg.Listen == "" {
 		cfg.Listen = defaultListen

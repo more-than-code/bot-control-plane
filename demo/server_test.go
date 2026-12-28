@@ -54,6 +54,10 @@ var fastTiming = timing{
 }
 
 func newApp(t *testing.T, times timing, change func(*config)) *app {
+	return newChatApp(t, times, chatParts{}, change)
+}
+
+func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config)) *app {
 	t.Helper()
 	a := &app{t: t, f: newFakeDeploybot(t)}
 	cfg := hosted(t, a.f)
@@ -72,12 +76,16 @@ func newApp(t *testing.T, times timing, change func(*config)) *app {
 	bot := newDeploybot(cfg, g)
 	a.pool = newPool(cfg, bot, times, log)
 	joined := make(chan struct{}, 1)
+	talk, err := newChat(cfg, parts, log)
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv, err := newServer(cfg, a.pool, g, func(_ context.Context, token string) (bool, error) {
 		if a.human == errNotHuman {
 			return false, nil
 		}
 		return token == "pass", a.human
-	}, func() { joined <- struct{}{} }, log)
+	}, func() { joined <- struct{}{} }, talk, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +120,7 @@ type visitor struct {
 }
 
 type reply struct {
+	text   string
 	status int
 	header http.Header
 	body   map[string]any
@@ -135,7 +144,7 @@ func (v *visitor) do(method, path, body string, change func(*http.Request)) repl
 	}
 	w := httptest.NewRecorder()
 	v.a.web.ServeHTTP(w, r)
-	out := reply{status: w.Code, header: w.Header(), body: map[string]any{}}
+	out := reply{text: w.Body.String(), status: w.Code, header: w.Header(), body: map[string]any{}}
 	_ = json.Unmarshal(w.Body.Bytes(), &out.body)
 	for _, c := range w.Result().Cookies() {
 		if c.Name == sessionCookie {
@@ -481,7 +490,7 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, quiet)
+	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, nil, quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}

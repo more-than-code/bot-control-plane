@@ -60,3 +60,15 @@ func TestOnlyTheWordTrueOpensTheDemo(t *testing.T) {
 		}
 	}
 }
+
+func TestTheChatIsOffWithoutItsKey(t *testing.T) {
+	env := goodEnv()
+	cfg, err := configFrom(func(k string) string { return env[k] })
+	if err != nil || cfg.chatKey != "" || cfg.ChatModel != defaultModel {
+		t.Fatalf("%q %v", cfg.ChatModel, err)
+	}
+	env["DEMO_CHAT_API_KEY"], env["DEMO_CHAT_MODEL"] = " a-key\n", "another"
+	if cfg, err = configFrom(func(k string) string { return env[k] }); err != nil || cfg.chatKey != "a-key" || cfg.ChatModel != "another" {
+		t.Fatal(err)
+	}
+}
