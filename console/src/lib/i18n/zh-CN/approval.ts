@@ -36,6 +36,7 @@ export default {
 	appr_edge_detail: '这台主机的边缘开关：开启。',
 	appr_no_records: '权限、项目和名称都没有更改。',
 	appr_deploy_detail: '项目“{project}”获得对主机“{host}”的部署权限。',
+	appr_deploy_means: '有了部署权限，成员和他们的 AI agent 可以在那里部署、重启、停止和移除项目的容器，并读取其日志。',
 	appr_metrics_gets: '项目“{project}”获得对主机“{host}”的监控权限。',
 	appr_metrics_detail: '有了监控权限，成员和他们的 AI agent 可以查看主机的图表和进程列表，包括可能含有密钥的命令行。',
 	appr_create_detail: '组织“{org}”中的一个空项目。你会成为它的第一个成员。',

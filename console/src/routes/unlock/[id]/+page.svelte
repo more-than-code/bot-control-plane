@@ -2,7 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
-	import { ApprovalClaim, ApprovalEffects, ApprovalStory } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalStory, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
@@ -83,7 +83,6 @@
 
 <PageBody>
 	<PageHeader title={request ? unlockTitle(request) : t('unlock_title')} subtitle={t('unlock_about')} />
-	{#if open && request}<ApprovalGlance impact={actImpact('unlock')} who={unlockWho(data, request)} {story} />{/if}
 	<div id="unlock-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message || data.message}
 			<Notice tone="error"><MessageText text={message || (data.message ?? '')} /></Notice>
@@ -105,20 +104,26 @@
 	{#if story && status && !open}<ApprovalStory class="mt-4" {story} {status} />{/if}
 
 	{#if request && open}
-		{#if mayApprove}<ApprovalEffects class="mt-6" title={t('appr_does')} effects={unlockEffects(request)} />{/if}
-		<dl class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-			<!-- The app chose its name: Svelte escapes it, and it is never a link. -->
-			<dt class="text-muted-foreground">{t('unlock_app')}</dt>
-			<dd class="break-words" translate="no">{request.client.name}</dd>
-			<dt class="text-muted-foreground">{t('unlock_connected')}</dt>
-			<dd><LocalTime iso={request.client.connected_at} /></dd>
-			<dt class="text-muted-foreground">{t('unlock_last_used')}</dt>
-			<dd>{#if request.client.last_used_at}<LocalTime iso={request.client.last_used_at} />{:else}{t('unlock_never_used')}{/if}</dd>
-			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-			<dd><LocalTime iso={request.expires_at} /></dd>
-		</dl>
-		<p class="text-muted-foreground mt-2 text-sm">{t('unlock_own_words')}</p>
-		<ApprovalClaim class="mt-6" text={request.reason} />
+		{@const impact = actImpact('unlock')}
+		<ApprovalView class="mt-4" {impact}>
+			<ApprovalGlance {impact} who={unlockWho(data, request)} {story} />
+			{#if mayApprove}<ApprovalEffects title={t('appr_does')} effects={unlockEffects(request)} />{/if}
+			<ApprovalMore>
+				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+					<!-- The app chose its name: Svelte escapes it, and it is never a link. -->
+					<dt class="text-muted-foreground">{t('unlock_app')}</dt>
+					<dd class="break-words" translate="no">{request.client.name}</dd>
+					<dt class="text-muted-foreground">{t('unlock_connected')}</dt>
+					<dd><LocalTime iso={request.client.connected_at} /></dd>
+					<dt class="text-muted-foreground">{t('unlock_last_used')}</dt>
+					<dd>{#if request.client.last_used_at}<LocalTime iso={request.client.last_used_at} />{:else}{t('unlock_never_used')}{/if}</dd>
+					<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+					<dd><LocalTime iso={request.expires_at} /></dd>
+				</dl>
+			</ApprovalMore>
+			<p class="text-muted-foreground text-sm">{t('unlock_own_words')}</p>
+			<ApprovalClaim text={request.reason} />
+		</ApprovalView>
 		<section class="mt-6" aria-labelledby="unlock-code-label">
 			<h2 id="unlock-code-label" class="text-sm font-medium">{t('unlock_code')}</h2>
 			<p class="mt-1 font-mono text-2xl tracking-wider" translate="no">{request.code}</p>

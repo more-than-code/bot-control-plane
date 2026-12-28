@@ -36,6 +36,7 @@ export default {
 	appr_edge_detail: '這台主機的邊緣開關：開啟。',
 	appr_no_records: '權限、專案和名稱都沒有變更。',
 	appr_deploy_detail: '專案「{project}」取得對主機「{host}」的部署權限。',
+	appr_deploy_means: '有了部署權限，成員和他們的 AI agent 可以在那裡部署、重新啟動、停止和移除專案的容器，並讀取其日誌。',
 	appr_metrics_gets: '專案「{project}」取得對主機「{host}」的監控權限。',
 	appr_metrics_detail: '有了監控權限，成員和他們的 AI agent 可以檢視主機的圖表和處理程序清單，包括可能含有金鑰的命令列。',
 	appr_create_detail: '組織「{org}」中的一個空專案。你會成為它的第一位成員。',
