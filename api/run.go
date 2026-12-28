@@ -151,6 +151,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	defer pool.Close()
+	// Before any request is answered (api-v1 v1.126).
+	if err := adoptAccounts(ctx, pool, cfg.AccountsAdoptionApproved, time.Now().UTC(), slog.Default()); err != nil {
+		return err
+	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
 	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, pool) }, slog.Default())
 	cfg = cfg.WithSaved(fromConsole)
@@ -290,6 +294,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	go srv.RunImageOpSweep(ctx)
 	go srv.RunDatabaseSweep(ctx)
 	go srv.RunDomainChecks(ctx)
+	go srv.RunAdoptionMails(ctx)
 	startBackground(ctx, cfg, log, func() { hub.SetDeployHook(srv.DeployHook) }, srv.RunProblems, srv.RunGitHubRefresh)
 	if cfg.ServerHost == uuid.Nil && !cfg.ProblemsOff {
 		log.Info("metrics retention check is off: BOT_API_SERVER_HOST is not set")
@@ -308,6 +313,26 @@ func enrollConfig(cfg config.Config) agentws.EnrollConfig {
 		out.VerificationURI = strings.TrimRight(cfg.ConsoleOrigin, "/") + "/enroll"
 	}
 	return out
+}
+
+// adoptAccounts moves the people of a server older than api-v1 v1.126 to
+// accounts and organization membership, once (docs/spec-personal-spaces.md).
+// When there is anyone to move and the operator has not said yes, the server
+// does not start and nothing has changed.
+func adoptAccounts(ctx context.Context, st store.AdoptionStore, approved bool, at time.Time, log *slog.Logger) error {
+	a, err := st.AdoptAccounts(ctx, approved, at)
+	counts := []any{"people_joined", a.Joined, "links_revoked", a.Links, "accounts_marked", a.Marked, "accounts_made", a.Opened}
+	if errors.Is(err, store.ErrAdoptionNeedsYes) {
+		log.Error("this version moves people into their projects' organizations at its first start; nothing has changed yet: run api/migrations/hand/0078_personal_spaces_list.sql to see whom, then set BOT_API_ACCOUNTS_ADOPTION=approved", counts...)
+		return errors.New("BOT_API_ACCOUNTS_ADOPTION=approved is needed for the first start of this version")
+	}
+	if err != nil {
+		return err
+	}
+	if a.Ran {
+		log.Info("people and accounts moved to api-v1 v1.126", counts...)
+	}
+	return nil
 }
 
 // startBackground starts the problem detectors (startProblems) and the
