@@ -34,7 +34,7 @@ const database = (over: Partial<DatabaseRequest> = {}, settings: Partial<Databas
 
 test('each act has the level and the touches of the approved table', () => {
 	const table: Record<Act, [string, string]> = {
-		value: ['medium', 'secrets'], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
+		value: ['medium', 'secrets'], plain: ['medium', ''], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
 		database: ['medium', 'programs,data'], restore: ['high', 'programs,data'], rehearsal: ['medium', 'programs,data'], move: ['high', 'programs,data'], unlock: ['medium', 'access'],
 		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access']
 	};
@@ -47,12 +47,16 @@ test('each act has the level and the touches of the approved table', () => {
 describe('the four rows', () => {
 	test('a value, a file, a login and a copy change records only', () => {
 		const login = { project_name: 'Lab', current_login: null } as ConnectRequest;
-		for (const effects of [valueEffects({ key: 'K', replace: false }), fileEffects('a.conf', true), githubEffects(login), copyEffects(copy, 2)]) {
+		const value = { key: 'K', replace: false, plain: false, set: 'app' };
+		for (const effects of [valueEffects(value), valueEffects({ ...value, plain: true }), fileEffects('a.conf', true), githubEffects(login), copyEffects(copy, 2)]) {
 			assert.deepEqual(effects.map((effect) => effect.key), ['changes', 'writes', 'starts', 'lasts']);
 			assert.deepEqual([effects[1].headline, effects[2].headline], [null, null]);
 			for (const effect of effects) assert.ok(effect.detail, `${effect.key} says a sentence, for Nothing too`);
 		}
-		assert.match(said(valueEffects({ key: 'K', replace: true })), /is replaced K, stored encrypted\. The old value cannot be recovered\./);
+		assert.match(said(valueEffects({ ...value, replace: true })), /is replaced K, stored encrypted\. The old value cannot be recovered\./);
+		// api-v1 v1.128: a plain value is never said to be encrypted, and an entry's own is changed in the entry.
+		assert.match(said(valueEffects({ ...value, plain: true })), /^One new plain value K, saved as readable text, not encrypted\..*in the project's Settings\.$/);
+		assert.match(said(valueEffects({ ...value, plain: true, replace: true, set: '' })), /^One plain value is replaced .*The old value cannot be recovered\..*in the entry's Edit form\.$/);
 		assert.match(said(fileEffects('a.conf', false)), /a\.conf, stored as a plain file, not encrypted\./);
 		assert.match(said(githubEffects({ ...login, current_login: { source: 'github', username: 'octo' } })), /^The GitHub login is replaced/);
 	});
