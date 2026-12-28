@@ -9,7 +9,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalClaim, ApprovalEffects, ApprovalStory } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalStory, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -86,7 +86,6 @@
 
 <PageBody>
 	<PageHeader title={request ? hostApprovalTitle(request) : t('enrolls_title')} subtitle={t('remove_about')} />
-	{#if open && request}<ApprovalGlance impact={actImpact('host')} who={hostApprovalWho(data, request, project?.name ?? null)} {story} />{/if}
 	<div id="enroll-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -106,16 +105,22 @@
 
 	{#if request && (open || data.view === 'approved')}
 		{#if open}
-			<ApprovalEffects class="mt-6" title={t('appr_does')} effects={hostEffects(posted.length, request.org_name, project && { name: project.name, level })} />
-			<dl class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-				<dt class="text-muted-foreground">{t('enrolls_asked_by')}</dt>
-				<!-- The connection gave itself this name: plain text. -->
-				<dd class="wrap-anywhere" translate="no">{askedBy(request)}</dd>
-				<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-				<dd><LocalTime iso={request.expires_at} /></dd>
-			</dl>
-		{/if}
-		{#if open || request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} />{/if}
+			{@const impact = actImpact('host')}
+			<ApprovalView class="mt-4" {impact}>
+				<ApprovalGlance {impact} who={hostApprovalWho(data, request, project?.name ?? null)} {story} />
+				<ApprovalEffects title={t('appr_does')} effects={hostEffects(posted.length, request.org_name, project && { name: project.name, level })} />
+				<ApprovalMore>
+					<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+						<dt class="text-muted-foreground">{t('enrolls_asked_by')}</dt>
+						<!-- The connection gave itself this name: plain text. -->
+						<dd class="wrap-anywhere" translate="no">{askedBy(request)}</dd>
+						<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+						<dd><LocalTime iso={request.expires_at} /></dd>
+					</dl>
+				</ApprovalMore>
+				<ApprovalClaim text={request.reason} />
+			</ApprovalView>
+		{:else if request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} />{/if}
 
 		{#if open}
 			<div class="mt-6 grid gap-3">

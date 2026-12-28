@@ -9,7 +9,7 @@ import type { CopyRequest } from '../src/lib/copy-request.ts';
 import type { DatabaseRequest } from '../src/lib/database-request.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import CopyPage from '../src/routes/copy/[id]/+page.svelte';
-import { SHELL } from './harness.ts';
+import { inFull, SHELL } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const lit = (act: Act) => {
@@ -68,7 +68,8 @@ describe('the four rows', () => {
 		assert.match(said(databaseEffects(database())), /One database with backups shop, .* The backup program: Every hour It runs on us1 .* tests that a copy can be restored/);
 		assert.doesNotMatch(said(databaseEffects(database({}, { test: 'off' }))), /restored/);
 		const off = databaseEffects(database({}, { schedule: { every: 'off', at: '', day: '' } }));
-		assert.deepEqual([off[2].headline, off[2].detail], [null, 'The schedule is off, so a backup runs only when someone starts it.']);
+		assert.deepEqual([off[2].headline, off[2].detail], [null, 'No backup starts by itself.']);
+		assert.match(off[0].detail ?? '', /The schedule is off, so a backup runs only when someone starts it\./);
 		assert.match(said(databaseEffects(database({ needs_passkey: true, host_name: '' }))), /Older copies are deleted sooner, and cannot be recovered\..* It runs on the host /);
 	});
 
@@ -82,14 +83,14 @@ describe('the four rows', () => {
 	test('an unlock says what the app may do, and for how long', () => {
 		const effects = unlockEffects({ project_name: 'Lab', minutes: 30, client: { name: 'Claude', connected_at: '', last_used_at: null, new: false } });
 		assert.deepEqual(head(effects), ['“Claude” can change “Lab”', null, null, '30 minutes']);
-		assert.match(said(effects), /deploy, stop and edit in this project without asking again\..*Then the project is locked again\./);
+		assert.match(said(effects), /deploy, restart, stop and edit in this project without asking again\..*Then the project is locked again\./);
 	});
 
 	test('a new host says who gets access; an app acts as the person', () => {
 		assert.match(said(hostEffects(1, null, null)), /^1 host joins the organization you choose No project gets access\./);
-		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'deploy' })), /“Lab” gets Deploy access: its deploys, with their secrets, can go there\./);
+		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'deploy' })), /“Lab” gets Deploy access: its deploys, with their secrets, can go there when the host allows it\./);
 		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'metrics' })), /“Lab” gets Metrics access/);
-		assert.match(said(appEffects('Claude')), /^“Claude” can act as you With your project roles/);
+		assert.match(said(appEffects('Claude')), /^“Claude” can act as you With your project roles, it can deploy, restart and stop services\./);
 	});
 });
 
@@ -110,7 +111,7 @@ describe('the whole story', () => {
 	};
 
 	test('a copy page: level, who, touches, story, rows, note, then the button that names the act', () => {
-		const html = page({});
+		const html = inFull(() => page({}));
 		const at = ['approval-level', 'approval-who', 'approval-touches', 'approval-story', 'approval-effects', 'approval-claim'].map((slot) => html.indexOf(`data-slot="${slot}`));
 		assert.ok(at.every((place, index) => place > (at[index - 1] ?? 0)), at.join());
 		assert.match(text(html), /Copy 2 values Decline/);

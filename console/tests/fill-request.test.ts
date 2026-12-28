@@ -7,7 +7,7 @@ import { FILL_TEXT as FILL_KEYS, fillBody, fillView, isValueRequestId, lineBreak
 import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { said, UNEXPECTED } from './said.ts';
 
 const FILL_TEXT = said(FILL_KEYS);
@@ -147,7 +147,7 @@ describe('value request fill page', () => {
 		const loaded = data(await load(fillEvent() as never));
 		assert.equal(loaded.view, 'form');
 		assert.equal(calls.length, 1);
-		const html = htmlOf(loaded);
+		const html = inFull(() => htmlOf(loaded));
 		assert.match(html, /Enter a value/);
 		assert.match(html, /Lab/);
 		assert.match(html, /services/);

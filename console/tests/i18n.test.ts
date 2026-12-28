@@ -76,7 +76,7 @@ import { assignmentsFromForm } from '../src/lib/actions/edge-actions.ts';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
-import { SHELL } from './harness.ts';
+import { inFull, SHELL } from './harness.ts';
 
 const NOW = Date.parse('2026-12-22T09:00:00Z');
 const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -181,7 +181,7 @@ describe('the console in Simplified Chinese', () => {
 describe('add a host, approve it and the org\'s hosts, in both Chinese scripts', () => {
 	const request = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: '2026-12-22T09:15:00Z', hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
 	const orgs = [{ id: 'o1', name: 'Lab', role: 'owner' }];
-	const enroll = (data: object) => text(render(EnrollPage, { props: { data: { ...SHELL, request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body);
+	const enroll = (data: object) => text(inFull(() => render(EnrollPage, { props: { data: { ...SHELL, request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body));
 
 	test('the guide keeps commands as they are, and translates the rest', async () => {
 		setPageUrl('http://console.example/orgs/o1?tab=hosts');

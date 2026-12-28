@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import type { Org, Project, User } from '$lib/api-types';
 import type { ActionResult, RequestEvent } from '@sveltejs/kit';
 import type { ClientAction } from '$lib/action-result';
@@ -279,4 +280,39 @@ export function runLayoutLoad<T>(load: (event: never) => T, url: string): T {
 /** `/v1/me` as the API answers it for USER with PROJECT in ORG. */
 export function meEnvelope(): Response {
 	return envelope({ user: USER, projects: [PROJECT], orgs: [ORG] });
+}
+
+/** Renders with "Show everything" chosen on this device: the approval pages open compact without it. */
+export function inFull<T>(draw: () => T): T {
+	const saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+	const store = { getItem: (key: string) => (key === 'product-kit.approval-view' ? 'full' : null) };
+	Object.defineProperty(globalThis, 'localStorage', { value: store, configurable: true, writable: true });
+	try {
+		return draw();
+	} finally {
+		if (saved) Object.defineProperty(globalThis, 'localStorage', saved);
+		else delete (globalThis as { localStorage?: unknown }).localStorage;
+	}
+}
+
+/**
+ * An approval page that waits, compact and in full (docs/spec-approval-compact.md): every fact a person needs before
+ * approving is in both, and what the compact view leaves out comes back with "Show everything".
+ */
+export function checkCompact(name: string, draw: () => string, needed: RegExp[], left: RegExp[] = []): void {
+	const said = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+	const compact = draw();
+	const full = inFull(draw);
+	assert.equal(compact.match(/data-slot="approval-view-toggle"/g)?.length, 1, `${name}: one switch`);
+	assert.ok(compact.indexOf('approval-effects') < compact.indexOf('approval-view-toggle'), `${name}: the switch ends the view`);
+	assert.match(said(compact), /Show everything/, name);
+	assert.match(said(full), /Show less/, name);
+	for (const fact of needed) {
+		assert.match(said(compact), fact, `${name}, compact`);
+		assert.match(said(full), fact, `${name}, in full`);
+	}
+	for (const fact of left) {
+		assert.doesNotMatch(said(compact), fact, `${name}, compact`);
+		assert.match(said(full), fact, `${name}, in full`);
+	}
 }

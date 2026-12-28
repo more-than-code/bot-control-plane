@@ -2,7 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { onMount, tick } from 'svelte';
-	import { ApprovalClaim, ApprovalEffects } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -115,10 +115,7 @@
 
 <PageBody>
 	<PageHeader title={request ? t('restore_title_name', { name: request.name, project: request.project_name }) : t('restore_title')} subtitle={t('restore_about')} />
-	{#if open && request}
-		{#if !ready}<div class="mb-4" data-problems>{@render problems(request)}</div>{/if}
-		<ApprovalGlance impact={actImpact('restore')} who={restoreWho(data, request)} />
-	{/if}
+	{#if open && request && !ready}<div data-problems>{@render problems(request)}</div>{/if}
 	<div id="restore-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -141,33 +138,38 @@
 	{/if}
 
 	{#if open && request}
-		{#if ready && request.backup}
-			<ApprovalEffects class="mt-6" title={t('appr_does')} effects={restoreEffects(request.name)} />
-			<div class="mt-4"><Notice tone="warning">{t('restore_warning', { name: request.name })} <LocalTime iso={request.backup.created_at} /></Notice></div>
-		{/if}
-		<dl class="mt-6 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
-			{#if request.backup}
-				<dt class="text-muted-foreground">{t('restore_backup')}</dt>
-				<dd class="wrap-anywhere">
-					<LocalTime iso={request.backup.created_at} /> <span class="font-medium">· {formatAgo(request.backup.created_at)}</span>
-					<span class="text-muted-foreground block">{backupText(request.backup)}</span>
-					{#if !fromItself(request)}
-						<span class="block font-medium">{t('restore_from', { name: request.from_database, project: fromProject(request) })}</span>
-					{/if}
-				</dd>
+		{@const impact = actImpact('restore')}
+		<ApprovalView class="mt-4" {impact}>
+			<ApprovalGlance {impact} who={restoreWho(data, request)} />
+			{#if ready && request.backup}
+				<ApprovalEffects title={t('appr_does')} effects={restoreEffects(request.name)} />
+				<Notice tone="warning">{t('restore_warning', { name: request.name })} <LocalTime iso={request.backup.created_at} /></Notice>
 			{/if}
-			{#if request.target}
-				<dt class="text-muted-foreground">{t('restore_replaces')}</dt>
-				<dd class="wrap-anywhere">
-					<span class="font-mono">{request.name}</span>{request.host_name ? ` · ${request.host_name}` : ''} · <span class="font-mono">{request.target.url_ref}</span>
-					{#if removes}<span class="block font-medium">{removes}</span>{/if}
-				</dd>
-			{/if}
-			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-			<dd><LocalTime iso={request.expires_at} /></dd>
-		</dl>
-		<ApprovalClaim class="mt-6" text={request.reason} />
-
+			<dl class="grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
+				{#if request.backup}
+					<dt class="text-muted-foreground">{t('restore_backup')}</dt>
+					<dd class="wrap-anywhere">
+						<LocalTime iso={request.backup.created_at} /> <span class="font-medium">· {formatAgo(request.backup.created_at)}</span>
+						<span class="text-muted-foreground block">{backupText(request.backup)}</span>
+						{#if !fromItself(request)}
+							<span class="block font-medium">{t('restore_from', { name: request.from_database, project: fromProject(request) })}</span>
+						{/if}
+					</dd>
+				{/if}
+				{#if request.target}
+					<dt class="text-muted-foreground">{t('restore_replaces')}</dt>
+					<dd class="wrap-anywhere">
+						<span class="font-mono">{request.name}</span>{request.host_name ? ` · ${request.host_name}` : ''} · <span class="font-mono">{request.target.url_ref}</span>
+						{#if removes}<span class="block font-medium">{removes}</span>{/if}
+					</dd>
+				{/if}
+				<ApprovalMore>
+					<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+					<dd><LocalTime iso={request.expires_at} /></dd>
+				</ApprovalMore>
+			</dl>
+			<ApprovalClaim text={request.reason} />
+		</ApprovalView>
 
 		<form id="restore-form" method="POST" action="?/approve" class="mt-6 grid gap-4" use:enhance={approve}>
 			{#if ready}

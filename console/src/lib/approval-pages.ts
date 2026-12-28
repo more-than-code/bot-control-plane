@@ -3,7 +3,7 @@ import type { ConnectRequest } from './connect-request';
 import type { CopyRequest } from './copy-request';
 import { scheduleText } from './database-shape';
 import type { DatabaseRequest } from './database-request';
-import type { Impact, Touch } from './approval-effects';
+import { sentences, type Impact, type Touch } from './approval-effects';
 import { t, type TextKey } from './i18n';
 import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
@@ -106,11 +106,11 @@ export function databaseEffects(request: DatabaseRequest): ApprovalEffect[] {
 	const host = host_name || t('net_the_host');
 	const scheduled = settings.schedule.every !== 'off';
 	return rows(
-		[t(request.current ? 'appr_db_changed' : 'appr_db_new'), t(request.needs_passkey ? 'appr_db_shorter' : 'appr_db_detail', { name }), 1],
+		[t(request.current ? 'appr_db_changed' : 'appr_db_new'), sentences([t('appr_db_detail', { name }), t('appr_db_copies'), ...(request.needs_passkey ? [t('appr_db_shorter')] : []), ...(scheduled ? [] : [t('appr_db_off')])]), 1],
 		[null, t('appr_db_writes')],
 		scheduled
 			? [t('appr_db_runs', { schedule: scheduleText(settings.schedule) }), t(settings.test === 'weekly' ? 'appr_db_runs_test' : 'appr_db_runs_detail', { host })]
-			: [null, t('appr_db_off')],
+			: [null, t('appr_db_by_hand')],
 		[t('appr_db_until'), t('appr_db_undo')]
 	);
 }

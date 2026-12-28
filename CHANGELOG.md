@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Approval pages are much shorter on a phone: they open with only what you need to decide. Show everything brings back the full page, and this device remembers it.
 - No server yet? First steps links to demo.deploybot.dev: deploy a sample app to a real server, no account needed.
 - When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now the start of a long one showed, and a private key showed line by line.
 - The page where you enter a value for an agent says if it goes to a shared env set or to one catalog entry. After you save, a link opens the key where it is kept. MCP: links to an entry's own secret open on that secret.

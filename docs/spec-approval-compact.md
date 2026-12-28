@@ -1,10 +1,10 @@
 # Approval pages open compact
 
-Rev 1, 2026-12-28. **Waits for Joe's approval.** Defect Drainer `DEF-20261228-approval-pages-are-too-long-on-a-phone-o-fe2j` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change, no MCP change. The view itself is Product Kit's (`web/v0.82.0`, "Compact by default"); this spec says how Deploybot's pages use it.
+Rev 2, 2026-12-28. **Approved by Joe on 2026-12-28** (decision card "Approve the compact approval pages as shown in the pictures?": "Approve as shown"); rev 2 adds the measurements of the built pages. Defect Drainer `DEF-20261228-approval-pages-are-too-long-on-a-phone-o-fe2j` (requirement). Tier 3: a user-visible flow on every approval page. Console only: no api-v1 change, no migration, no agent change, no MCP change. The view itself is Product Kit's (`web/v0.82.0`, "Compact by default"); this spec says how Deploybot's pages use it.
 
 ![The pages today and compact, on a phone](images/approval-compact.png)
 
-The pictures come from a throwaway try-out with made-up data. It is not in this pull request.
+The pictures come from the try-out Joe saw, with made-up data.
 
 ## Problem
 
@@ -14,7 +14,18 @@ On a phone of 390 by 844 the Decline button of a one-permission request ends 192
 
 A decision that waits opens compact. "Show everything", a row on the page above the form, brings back today's page. The choice stays on that device for all approval pages until "Show less". Once a request is answered, its page looks as it does today.
 
-In the try-out the buttons end at 841 px for one permission, 1001 for an unlock, 1046 for one host's removal and 1506 for four changes.
+Where the buttons end on the built pages, in px, with the same made-up requests:
+
+| Page | Today | Compact | | Page | Today | Compact |
+|---|---|---|---|---|---|---|
+| One permission | 1929 | 841 | | GitHub login | 1734 | 1005 |
+| Four changes | 2568 | 1506 | | Secret value | 1538 | 1145 |
+| Unlock | 1850 | 1001 | | File | 1740 | 1307 |
+| Remove one host | 1451 | 1046 | | One host by code | 1630 | 1306 |
+| Copy two values | 1948 | 1151 | | Two hosts | 2184 | 1464 |
+| New backups | 2128 | 1280 | | Device sign-in | 1178 | 913 |
+| Backups, schedule off | 2064 | 1391 | | App consent | 1450 | 1077 |
+| Restore | 1848 | 1556 | | Move / rehearsal | 1834 / 1726 | 1502 / 1394 |
 
 | Always shown | Behind "Show everything" |
 |---|---|

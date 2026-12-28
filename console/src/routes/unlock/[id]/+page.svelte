@@ -81,6 +81,20 @@
 	<title>{t('unlock_title')} · Deploybot</title>
 </svelte:head>
 
+{#snippet app(request: NonNullable<typeof data.request>)}
+	<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+		<!-- The app chose its name: Svelte escapes it, and it is never a link. -->
+		<dt class="text-muted-foreground">{t('unlock_app')}</dt>
+		<dd class="break-words" translate="no">{request.client.name}</dd>
+		<dt class="text-muted-foreground">{t('unlock_connected')}</dt>
+		<dd><LocalTime iso={request.client.connected_at} /></dd>
+		<dt class="text-muted-foreground">{t('unlock_last_used')}</dt>
+		<dd>{#if request.client.last_used_at}<LocalTime iso={request.client.last_used_at} />{:else}{t('unlock_never_used')}{/if}</dd>
+		<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+		<dd><LocalTime iso={request.expires_at} /></dd>
+	</dl>
+{/snippet}
+
 <PageBody>
 	<PageHeader title={request ? unlockTitle(request) : t('unlock_title')} subtitle={t('unlock_about')} />
 	<div id="unlock-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
@@ -108,19 +122,8 @@
 		<ApprovalView class="mt-4" {impact}>
 			<ApprovalGlance {impact} who={unlockWho(data, request)} {story} />
 			{#if mayApprove}<ApprovalEffects title={t('appr_does')} effects={unlockEffects(request)} />{/if}
-			<ApprovalMore>
-				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-					<!-- The app chose its name: Svelte escapes it, and it is never a link. -->
-					<dt class="text-muted-foreground">{t('unlock_app')}</dt>
-					<dd class="break-words" translate="no">{request.client.name}</dd>
-					<dt class="text-muted-foreground">{t('unlock_connected')}</dt>
-					<dd><LocalTime iso={request.client.connected_at} /></dd>
-					<dt class="text-muted-foreground">{t('unlock_last_used')}</dt>
-					<dd>{#if request.client.last_used_at}<LocalTime iso={request.client.last_used_at} />{:else}{t('unlock_never_used')}{/if}</dd>
-					<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-					<dd><LocalTime iso={request.expires_at} /></dd>
-				</dl>
-			</ApprovalMore>
+			<!-- Who may only decline has these facts to go by; the rows are not shown to them. -->
+			{#if mayApprove}<ApprovalMore>{@render app(request)}</ApprovalMore>{:else}{@render app(request)}{/if}
 			<p class="text-muted-foreground text-sm">{t('unlock_own_words')}</p>
 			<ApprovalClaim text={request.reason} />
 		</ApprovalView>
