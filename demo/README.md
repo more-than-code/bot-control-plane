@@ -88,6 +88,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Its rules are in `ask.go`: no tools, 10 messages of 500 characters in a conversation, 20 messages and 5 new conversations a day per address, 10 answers at once, and US$1 a day of its own, counted in memory like the other chat's.
 - The human check comes before the first question, under its own name (`ask`), so a pass for one page is worth nothing on the other.
 - A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
+- Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.
 - Its words are in `web/src/lib/ask/`, in English, Simplified and Traditional Chinese, with the terms of `console/docs/i18n-terms.md`.
 
 ## The demo account
