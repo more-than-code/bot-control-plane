@@ -85,6 +85,7 @@
 		editor = null,
 		tagsAction = null,
 		digestAction = null,
+		linkedKey = null,
 		onSettled,
 		cancel
 	}: {
@@ -110,6 +111,8 @@
 		tagsAction?: string | null;
 		/** `?/catalogImageDigest`. Without it a picked tag is not pinned. */
 		digestAction?: string | null;
+		/** A `catalog.key` link's key in the entry's own `env`: its row says so and takes focus once. */
+		linkedKey?: string | null;
 		onSettled?: (outcome: DialogOutcome, name: string) => void | Promise<void>;
 		cancel?: Snippet;
 	} = $props();
@@ -271,6 +274,20 @@
 		if (token === untrack(() => focusedError)) return;
 		focusedError = token;
 		void tick().then(() => focusError());
+	});
+
+	// As in PrivateKeys: the note is fixed when the link is followed, and focus goes to it, never to a field or a button.
+	let linkNote = $state<string | null>(null);
+	$effect(() => {
+		if (!browser || linkedKey == null || linkedKey === untrack(() => linkNote)) return;
+		linkNote = linkedKey;
+		void tick().then(() =>
+			requestAnimationFrame(() => {
+				const note = document.getElementById(`${fieldId}-env-link`);
+				note?.scrollIntoView({ block: 'center' });
+				note?.focus();
+			})
+		);
 	});
 
 	function optionsFor(current: string): string[] {
@@ -590,6 +607,11 @@
 					<Input id="{fieldId}-env-value-{index}" name="env_value" bind:value={draft.env[index].value} maxlength={4096} placeholder={t('editor_value')} spellcheck="false" aria-invalid={invalid('env')} aria-describedby={withNote(hints.length > 0 ? `${fieldId}-env-refs-${index}` : null, 'env')} />
 					<Button type="button" variant="outline" aria-label={t('editor_remove_env', { n: index + 1 })} onclick={() => (draft.env = draft.env.filter((_, item) => item !== index))}>{t('common_remove')}</Button>
 				</div>
+				{#if linkNote != null && row.key === linkNote}
+					<div id="{fieldId}-env-link" tabindex="-1" class="min-w-0 rounded-md break-words outline-none focus-visible:ring-3 focus-visible:ring-ring" data-key-link>
+						<Notice tone="info">{t('envset_link_here', { key: linkNote })}</Notice>
+					</div>
+				{/if}
 				{#if note}
 					{@render overrideNote(`${fieldId}-env-note-${index}`, note)}
 				{/if}

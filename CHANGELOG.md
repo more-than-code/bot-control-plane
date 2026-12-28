@@ -4,9 +4,11 @@
 - No server yet? First steps links to demo.deploybot.dev: deploy a sample app to a real server, no account needed.
 - When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now the start of a long one showed, and a private key showed line by line.
 - The page where you enter a value for an agent says if it goes to a shared env set or to one catalog entry. After you save, a link opens the key where it is kept. MCP: links to an entry's own secret open on that secret.
+- A one-time link can now save a value that is not a secret, such as an OAuth client ID, in a shared env set or in one catalog entry. The page says that the value will not be hidden and who can read it, and refuses one that looks like a password, a token or a key. MCP: `request_env_value` takes `plain`.
 - For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The chat".
 - Public demo: Open in the console shows a visitor their own demo project in the real console, view only, until the visit ends. For whoever runs it: off until `BOT_API_PROJECT_VIEW_CLIENTS` names the demo's client on the API and the demo has `DEMO_CONSOLE=true`. More: `demo/README.md`, "The visitor's console".
 - Migration 0079: migrate, then the API. Rolling back: the API first; it can stay.
+- Migration 0080: migrate, then the API, then MCP. Rolling back: the API first; it can stay. Its down file deletes the requests for plain values, not the saved values.
 
 ## v0.2.67 — 2026-12-28
 - No passkey? You can now delete a project or an organization by typing its name. If you have a passkey, or a project is protected, Deploybot still asks for it.
