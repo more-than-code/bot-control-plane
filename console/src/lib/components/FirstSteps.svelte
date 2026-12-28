@@ -58,6 +58,9 @@
 		await tick();
 		heading?.focus();
 	}
+	/** The public demo on Deploybot's own server (demo/README.md): a way to try it before there is a server. */
+	const DEMO_URL = 'https://demo.deploybot.dev/';
+	const SERVER_QUESTION = 1;
 	const mcpUrl = $derived((page.data.mcpUrl as string | null | undefined) ?? null);
 	const answers = $derived([
 		[t('steps_q_installs'), t('steps_a_installs')],
@@ -143,7 +146,12 @@
 					{#each answers as [question, answer], index (index)}
 						<details name="before-server" open={index === 0}>
 							<summary class="cursor-pointer py-3 text-sm font-medium">{question}</summary>
-							<p class="text-muted-foreground pb-3 text-sm">{answer}</p>
+							<div class="text-muted-foreground pb-3 text-sm">
+								<p>{answer}</p>
+								{#if index === SERVER_QUESTION}
+									<p class="mt-2"><a class="text-primary underline-offset-4 hover:underline max-sm:inline-block max-sm:py-3" href={DEMO_URL} rel="noopener noreferrer" target="_blank">{t('steps_demo')}<span class="sr-only">{' '}{t('addhost_new_tab')}</span></a></p>
+								{/if}
+							</div>
 						</details>
 					{/each}
 				</div>

@@ -50,6 +50,7 @@ export default {
 	steps_a_installs: 'One small open source program, bot-agent, which runs without root rights. To start your containers it has a helper that runs as root and does only what a list on your server allows.',
 	steps_q_server: 'What kind of server do I need?',
 	steps_a_server: 'Any Linux server with Docker: a small cloud server, a mini PC or a Raspberry Pi at home. No server yet? Your project stays here until you have one.',
+	steps_demo: 'Try the public demo first',
 	steps_q_ports: 'Do I have to open ports?',
 	steps_a_ports: 'No. Your server calls Deploybot, never the other way round. It works behind a home router too.',
 	steps_q_can: 'What can Deploybot do there?',

@@ -52,6 +52,7 @@ export default {
 	steps_a_installs: '一個小型開源程式 bot-agent，它執行時沒有 root 權限。為了啟動你的容器，它有一個以 root 身分執行的輔助程式，只會做你伺服器上的清單所允許的事。',
 	steps_q_server: '需要什麼樣的伺服器？',
 	steps_a_server: '任何裝有 Docker 的 Linux 伺服器：小型雲端伺服器、迷你主機，或家裡的樹莓派。還沒有伺服器？你的專案會一直在這裡等你。',
+	steps_demo: '先試用公開示範（英文）',
 	steps_q_ports: '需要開放連接埠嗎？',
 	steps_a_ports: '不需要。總是你的伺服器主動連線到 Deploybot，不會反過來。在家用路由器後面也能用。',
 	steps_q_can: 'Deploybot 能在上面做什麼？',
