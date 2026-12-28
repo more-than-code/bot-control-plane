@@ -4,6 +4,7 @@
 - No server yet? First steps links to demo.deploybot.dev: deploy a sample app to a real server, no account needed.
 - When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now the start of a long one showed, and a private key showed line by line.
 - For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The chat".
+- Public demo: Open in the console shows a visitor their own demo project in the real console, view only, until the visit ends. For whoever runs it: off until `BOT_API_PROJECT_VIEW_CLIENTS` names the demo's client on the API and the demo has `DEMO_CONSOLE=true`. More: `demo/README.md`, "The visitor's console".
 - Migration 0079: migrate, then the API. Rolling back: the API first; it can stay.
 
 ## v0.2.67 — 2026-12-28

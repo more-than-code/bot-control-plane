@@ -50,6 +50,8 @@ type config struct {
 	ChatModel string
 	// AskOff closes the chat of the page /ask alone.
 	AskOff bool
+	// Console shows visitors their own project in the real console, view only.
+	Console bool
 }
 
 // image is the full reference of a version, always by digest.
@@ -112,8 +114,10 @@ func configFrom(getenv func(string) string) (config, error) {
 		TokenFile:     some("DEMO_TOKEN_FILE"),
 		TurnstileSite: some("DEMO_TURNSTILE_SITE_KEY"),
 		turnstileKey:  some("DEMO_TURNSTILE_SECRET"),
-		// Only the exact word opens the demo, so a typo keeps it closed.
+		// Only the exact word opens the demo, so a typo keeps it closed; the
+		// same goes for the console.
 		Open:      get("DEMO_OPEN") == "true",
+		Console:   get("DEMO_CONSOLE") == "true",
 		chatKey:   get("DEMO_CHAT_API_KEY"),
 		ChatModel: get("DEMO_CHAT_MODEL"),
 	}

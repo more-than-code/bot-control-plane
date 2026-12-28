@@ -346,7 +346,7 @@ func TestChatGivesItsPlaceBackWhenTheVisitEnds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv, err := newServer(cfg, nil, nil, nil, nil, c, nil, quiet)
+		srv, err := newServer(cfg, nil, nil, nil, nil, c, nil, nil, quiet)
 		if err != nil {
 			t.Fatal(err)
 		}

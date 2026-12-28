@@ -257,6 +257,8 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 
 ### Part B: your own project in the real console
 
+Changed while building the demo app (2026-12-28), none of it something a visitor may do or see: the demo page's files stay under `/_app`, services come from the demo app's own copy, and the bell's reads are refused, since the console does not ask for them in the demo. `DEMO_CONSOLE` is off unless it is `true`.
+
 **What the visitor gets.** A button **Open in the console** on the demo page. It opens the real Deploybot console, in a new tab, at the visitor's own project: the app, its state, health, address, logs and deploy history, following what the visitor does on the demo page. The same countdown strip is on top, with "View only" and a way back. When the visit ends, the console closes with it.
 
 **The provided login.** Each of the 12 spots is its own login, made for the visitor when they start and gone when they leave. One visitor holds it, so nobody else is in that spot at the same time, and it is empty for the next. There is no user name or password to type: a password shown to one visitor would still work for them, and anyone they send it to, after their turn.
@@ -271,19 +273,19 @@ The line lives in memory beside the seats. A restart empties it; the page then s
 
 **How a page is served**
 
-1. The console build is already in the server image. The demo app serves it for `/projects/{id}` only, and only to a browser whose cookie holds a seat of that project; anything else goes to the demo's start page. Both builds use `/_app` for their files, so the demo page's build moves to `/_demo` (`kit.appDir`). Each page keeps its own content security policy; the console's has no outside script.
+1. The console build is already in the server image. The demo app serves it for `/projects/{id}` only, and only to a browser whose cookie holds a seat of that project; anything else goes to the demo's start page. Both builds use `/_app` for their files; the demo app looks in the demo page's build first and then in the console's. File names there carry a hash of their content, so two different files never share a name. Each page keeps its own content security policy; the console's has no outside script.
 2. The console asks `/v1/…` on its own origin, as always. The demo app answers only this list, by exact method and path, with the seat's project and the one entry of that project; the ids in the path must match and are never passed on as typed:
 
 | Request | Answer |
 |---|---|
 | `GET /v1/me` | Made up by the demo app: "Demo visitor", no email, no organization, one project with the role `viewer`, and `demo` (below) |
 | `GET /v1/projects/{id}` | From the API, listed fields only |
-| `GET /v1/projects/{id}/hosts` | From the API: id, name and status only. No policy, access, machine data or other projects |
-| `GET /v1/projects/{id}/catalog`, `…/services`, `…/routes` | From the API, listed fields only, `my_actions` = `logs`, `status` |
+| `GET /v1/projects/{id}/hosts` | The demo's one host. From the API: id, name and status only. No policy, access, machine data or other projects |
+| `GET /v1/projects/{id}/catalog`, `…/routes` | From the API, listed fields only, `my_actions` = `logs`, `status` |
+| `GET /v1/projects/{id}/services` | From the demo app's copy that the demo page uses, so both pages say the same |
 | `GET …/catalog/{name}/deploys`, `…/deploys/{deploy_id}` | From the API; who deployed is always "Deploybot Demo" |
 | `POST …/catalog/{name}/status`, `…/logs` | From the demo app's copy that the demo page uses, so the console adds no load on the host |
-| The bell's reads | Made up, empty |
-| Everything else, every write included | 404 `not_found`, and never reaches the API |
+| Everything else, the bell's reads and every write included | 404 `not_found`, and never reaches the API |
 
    Answers are **built from listed fields**, never the API's answer with some removed: a field added to the API later stays out until someone adds it here. User ids are replaced by one fixed id. Reads are kept for 5 seconds **per visit**, not per project: the copy belongs to the seat's session and is dropped when it ends, so the next visitor never gets it. They count toward the 120 requests a minute per address.
 3. `demo` in `/v1/me` is `{"ends_in_seconds", "back_url"}`. With it the console shows the strip, hides the account menu, the bell, search and the tabs of B3, and shows links to pages it can't open as plain text. The real API never sends it. `back_url` must be a path on the page's own origin, starting with one `/`; anything else is ignored, and so is all of `demo` when the console is not on the demo's origin. The console learns that from a `meta` tag the demo app puts in the page it serves (no script, so the page's policy stays as it is), not from `/v1/me`.
@@ -330,7 +332,7 @@ Existing clients see no difference. The build reads the numbers again before it 
 - *Filling the console from MCP answers.* No contract change, but a second copy of the API's shapes to keep in step.
 - *Letting the visitor act in the console.* Possible later, one control at a time, if visitors ask.
 
-**Order and rollback.** Part B comes after the first version is open and does not hold it up. Its strip needs the kit's release (u5s7), as no local copy is allowed. Pull requests: the token (contracts, migration, API); the console's demo mode; the demo app. `DEMO_CONSOLE=false` in the demo's env set turns the button and the pages off. Rolling back the API: put the older one back, then run the down file, which deletes the sessions of that kind and the column. An older API can't find such a token, so no order or wait is needed for safety; turning the demo's console off first only avoids errors there.
+**Order and rollback.** Part B comes after the first version is open and does not hold it up. Its strip needs the kit's release (u5s7), as no local copy is allowed. Pull requests: the token (contracts, migration, API); the console's demo mode; the demo app. Taking `DEMO_CONSOLE=true` out of the demo's env set turns the button and the pages off. Rolling back the API: put the older one back, then run the down file, which deletes the sessions of that kind and the column. An older API can't find such a token, so no order or wait is needed for safety; turning the demo's console off first only avoids errors there.
 
 **Acceptance, Part B**
 

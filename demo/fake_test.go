@@ -160,7 +160,7 @@ func (f *fakeBot) status(_ context.Context, slug string) (entryStatus, error) {
 	defer f.mu.Unlock()
 	f.note(slug, "entry_status")
 	b := f.boxes[slug]
-	return entryStatus{State: b.state, Digest: b.container}, nil
+	return entryStatus{State: b.state, Digest: b.container, Container: slug + "-app", Ports: []int{18101}}, nil
 }
 
 func (f *fakeBot) logs(_ context.Context, slug string) ([]string, error) {
@@ -209,6 +209,7 @@ type fakeDeploybot struct {
 	plans    map[string]func() confirmed
 	tools    []string // every tool called
 	onRotate func(newRefresh string)
+	view     view
 }
 
 func newFakeDeploybot(t *testing.T) *fakeDeploybot {
@@ -222,6 +223,7 @@ func newFakeDeploybot(t *testing.T) *fakeDeploybot {
 		_, _ = io.WriteString(w, `{"client_id":"client-1"}`)
 	})
 	mux.HandleFunc("POST /oauth/token", f.token)
+	mux.HandleFunc(viewPath, f.read)
 	mux.HandleFunc("POST /oauth/revoke", func(_ http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -256,6 +258,9 @@ func (f *fakeDeploybot) token(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch r.FormValue("grant_type") {
+	case "urn:ietf:params:oauth:grant-type:token-exchange":
+		f.exchange(w, r)
+		return
 	case "authorization_code":
 		if r.FormValue("code") != "good-code" || r.FormValue("code_verifier") == "" || r.FormValue("resource") != f.URL+"/mcp" {
 			w.WriteHeader(http.StatusBadRequest)

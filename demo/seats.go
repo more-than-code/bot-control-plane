@@ -82,7 +82,8 @@ type seat struct {
 	address string // the visitor's, as a limit counts it
 	ends    time.Time
 
-	talk *talk // the visitor's chat
+	talk  *talk  // the visitor's chat
+	visit *visit // what the console keeps for the visitor; nil without the console
 
 	act     *action
 	lastAct time.Time
@@ -94,6 +95,7 @@ type seen struct {
 	image             version // stored in the catalog entry, "" when not known
 	current, previous version // the version that runs or is stopped, and the good one before it
 	container         string  // the container's state, "" before the first read
+	last              entryStatus
 	health            string
 	healthAt          time.Time
 	changedAt         time.Time // when the last change of the container ended
@@ -130,6 +132,9 @@ type pool struct {
 	cfg  config
 	time timing
 	log  *slog.Logger
+
+	// project is the id of a seat's project. Nil turns the console off.
+	project func(slug string) string
 
 	changes, reads chan struct{}
 
@@ -202,7 +207,7 @@ func (s *seat) release(now time.Time) {
 	if s.talk != nil {
 		s.talk.end()
 	}
-	s.key, s.address, s.ends, s.talk = sessionKey{}, "", time.Time{}, nil
+	s.key, s.address, s.ends, s.talk, s.visit = sessionKey{}, "", time.Time{}, nil, nil
 }
 
 // step does the most urgent thing a seat needs and returns how long the seat
@@ -428,7 +433,7 @@ func (p *pool) look(ctx context.Context, s *seat) {
 	p.mu.Lock()
 	s.statusAt = now
 	if err == nil {
-		s.container, s.checkedAt = st.State, now
+		s.container, s.last, s.checkedAt = st.State, st, now
 		if v := p.cfg.versionOf(st.Digest); v != "" && st.State != "missing" {
 			s.current = v
 		} else {
@@ -587,6 +592,7 @@ type panel struct {
 	Action    *action    `json:"action"`
 	Lines     []string   `json:"lines"`
 	CheckedAt *time.Time `json:"checked_at"`
+	Console   string     `json:"console,omitempty"` // the seat's project in the console, when it is on
 }
 
 func (p *pool) panel(token string) *panel {
@@ -602,6 +608,9 @@ func (p *pool) panel(token string) *panel {
 	}
 	if s.container == "running" {
 		out.Health = s.healthNow()
+	}
+	if s.visit != nil {
+		out.Console = consolePrefix + s.visit.project
 	}
 	if s.act != nil {
 		a := *s.act

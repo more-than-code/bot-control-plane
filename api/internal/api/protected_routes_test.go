@@ -475,11 +475,15 @@ func TestEveryChangingRouteIsGuardedOrNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	patterns := Patterns()
-	found := consoleRoute.FindAllStringSubmatch(string(src), -1)
-	if len(found) < 10 {
-		t.Fatalf("console.go: %d routes read", len(found))
+	browser := (&Server{}).browserRoutes()
+	if len(browser) < 13 {
+		t.Fatalf("console.go: %d browser routes", len(browser))
 	}
-	for _, m := range found {
+	for p := range browser {
+		patterns = append(patterns, p)
+	}
+	// A route registered beside that table counts too.
+	for _, m := range consoleRoute.FindAllStringSubmatch(string(src), -1) {
 		patterns = append(patterns, m[1])
 	}
 	placed := map[string]int{}

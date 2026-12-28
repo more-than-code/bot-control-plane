@@ -52,16 +52,17 @@ type server struct {
 	limits *ratelimit.Limiter
 	who    clientip.Resolver
 	log    *slog.Logger
-	chat   *chat // nil without the chat's key
-	asks   *asks // nil when the page /ask has no chat
+	chat   *chat    // nil without the chat's key
+	asks   *asks    // nil when the page /ask has no chat
+	view   *console // nil without the console
 }
 
-func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *chat, a *asks, log *slog.Logger) (*server, error) {
+func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *chat, a *asks, v *console, log *slog.Logger) (*server, error) {
 	limits, err := ratelimit.New(ratelimit.NewMemStore(0), nil)
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, asks: a, log: log}, nil
+	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, asks: a, view: v, log: log}, nil
 }
 
 // headerCSP adds to the page's own <meta> policy, which holds the script
@@ -82,24 +83,34 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /demo/connect", s.connect)
 	mux.HandleFunc("GET /demo/callback", s.callback)
 	mux.Handle("/demo/", http.NotFoundHandler())
+	outer := http.NewServeMux()
+	if s.view != nil {
+		s.view.register(mux, outer)
+	}
 	limited := ratelimit.PerIP(s.limits, requestRule, s.who, func(w http.ResponseWriter, _ *http.Request, _ time.Duration) {
 		httpx.WriteError(w, http.StatusTooManyRequests, "rate_limited", nil)
 	})(httpx.AccessLog(s.log, httpx.LogOptions{})(mux))
 
-	outer := http.NewServeMux()
 	outer.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	outer.Handle("/demo/", limited)
-	outer.Handle("/", pageWith(headerCSP))
-	outer.Handle("GET "+askPath, framed(pageWith(askCSP)))
+	if s.view != nil {
+		outer.Handle("/v1/", limited)
+	}
+	outer.Handle("/", s.pageWith(headerCSP))
+	outer.Handle("GET "+askPath, framed(s.pageWith(askCSP)))
 	// same-origin, not no-referrer: under no-referrer a fetch POST sends
 	// Origin: null, which the write check refuses.
-	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/"}}.Wrap(outer)
+	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/", "/v1/", consolePrefix}}.Wrap(outer)
 }
 
-func pageWith(csp string) http.Handler {
-	return webui.Handler(page.Files(), webui.Options{
+func (s *server) pageWith(csp string) http.Handler {
+	files := page.Files()
+	if s.view != nil {
+		files = bothBuilds{files, s.view.files}
+	}
+	return webui.Handler(files, webui.Options{
 		Header: http.Header{"Content-Security-Policy": {csp}},
 		Pages:  []string{"200.html", "index.html"},
 	})

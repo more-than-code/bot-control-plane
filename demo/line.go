@@ -111,6 +111,9 @@ func (p *pool) seatFor(s *seat, address string, now time.Time) (token string) {
 	token, key := newToken()
 	s.state, s.key, s.address, s.ends = taken, key, address, now.Add(p.time.session)
 	s.talk = openTalk(now)
+	if p.project != nil {
+		s.visit = &visit{slug: s.slug, project: p.project(s.slug), began: now, kept: map[string]keptAnswer{}}
+	}
 	s.poke()
 	return token
 }

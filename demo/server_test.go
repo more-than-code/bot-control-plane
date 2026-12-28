@@ -85,13 +85,18 @@ func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config
 	if a.asks, err = newAsks(cfg, parts, askLife, log); err != nil {
 		t.Fatal(err)
 	}
+	var view *console
+	if cfg.Console {
+		a.pool.project = bot.projectID
+		view = newConsole(cfg, a.pool, g, consoleBuild)
+	}
 	srv, err := newServer(cfg, a.pool, g, func(_ context.Context, token, action string) (bool, error) {
 		a.asked = action
 		if a.human == errNotHuman {
 			return false, nil
 		}
 		return token == "pass", a.human
-	}, func() { joined <- struct{}{} }, talk, a.asks, log)
+	}, func() { joined <- struct{}{} }, talk, a.asks, view, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +508,7 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, nil, nil, quiet)
+	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, nil, nil, nil, quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}
