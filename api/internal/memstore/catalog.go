@@ -555,6 +555,11 @@ func (m *Mem) deleteEntryLocked(id uuid.UUID) {
 	m.dropEntryEdgeLocked(id)
 	m.deleteDeploysLocked(id)
 	m.dropEntryProblemsLocked(id)
+	for key, r := range m.valueRequests {
+		if r.EntryID == id {
+			delete(m.valueRequests, key)
+		}
+	}
 	for key, rec := range m.confirmations {
 		if rec.row.EntryID == id {
 			delete(m.confirmations, key)

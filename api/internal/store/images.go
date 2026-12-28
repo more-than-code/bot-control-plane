@@ -166,6 +166,9 @@ type EnvKeyPut struct {
 	Regenerate bool
 }
 
+// PlainWrite reports a put that says its value is not a secret.
+func (p EnvKeyPut) PlainWrite() bool { return p.Secret != nil && !*p.Secret }
+
 // EnvSet is one project env set.
 type EnvSet struct {
 	Name      string    `json:"name"`

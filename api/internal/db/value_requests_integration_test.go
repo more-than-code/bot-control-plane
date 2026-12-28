@@ -114,8 +114,9 @@ func TestValueRequestsMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
-	// 0047 changes this table: take it down first and forget it, so
-	// Migrate applies 0018 and then 0047 again.
+	// 0080 and 0047 change this table: take them down first and forget them,
+	// so Migrate applies 0018 and then both again.
+	dropPlainValueRequests(t, ctx, conn)
 	dropValueRequestGenerate(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0018_env_value_requests.down.sql")
 	if err != nil {
@@ -179,7 +180,7 @@ func restoreValueRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.env_value_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('0018_env_value_requests.sql', '`+generateMigration+`')`); err != nil {
+	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('0018_env_value_requests.sql', '`+generateMigration+`', '`+plainRequestMigration+`')`); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)
@@ -569,6 +570,32 @@ func TestValueRequestsAsAPIRole(t *testing.T) {
 	}
 	if _, err := api.FillValueRequest(ctx, second, owner.ID, at, store.EnvKeyPut{Key: "TOKEN", Nonce: nonce, Ciphertext: ciphertext, KeyVersion: seal.KeyVersion}); err != nil {
 		t.Fatalf("fill as deploybot_api: %v", err)
+	}
+	// api-v1 v1.128: a plain value in the set and in an entry's own env.
+	no := false
+	plain := plainRequest(owner.ID, home.ID, at)
+	plain.Set = "svc"
+	_, plainHash, _ := secret.NewToken()
+	if err := api.CreateValueRequest(ctx, plainHash, plain); err != nil {
+		t.Fatalf("create plain as deploybot_api: %v", err)
+	}
+	if _, err := api.FillValueRequest(ctx, plainHash, owner.ID, at, store.EnvKeyPut{Key: plain.Key, Plain: "v", Secret: &no}); err != nil {
+		t.Fatalf("fill plain as deploybot_api: %v", err)
+	}
+	entry, err := d.CreateCatalogEntry(ctx, home.ID, dbImageWrite(t, "web", `{"kind":"service","image":"nginx"}`, owner.ID, at))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain.Set, plain.EntryID = "", entry.ID
+	_, plainHash, _ = secret.NewToken()
+	if err := api.CreateValueRequest(ctx, plainHash, plain); err != nil {
+		t.Fatalf("create for an entry as deploybot_api: %v", err)
+	}
+	if _, err := api.ListOpenRequests(ctx, owner.ID, at, 10); err != nil {
+		t.Fatalf("list as deploybot_api: %v", err)
+	}
+	if _, _, err := api.FillEntryValueRequest(ctx, plainHash, owner.ID, entry.SpecHash, withEnv(t, entry, plain.Key, "v", owner.ID, at)); err != nil {
+		t.Fatalf("fill an entry as deploybot_api: %v", err)
 	}
 	other := create("OTHER", at)
 	if err := api.DeclineValueRequest(ctx, other, owner.ID, at); err != nil {

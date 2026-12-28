@@ -15,7 +15,8 @@ import (
 func (m *Mem) CreateValueRequest(_ context.Context, hash []byte, in store.ValueRequest) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !catalog.ValidEnvSetName(in.Set) {
+	forEntry := in.EntryID != uuid.Nil
+	if forEntry && (!in.Plain || in.Set != "") || !forEntry && !catalog.ValidEnvSetName(in.Set) || in.Plain && in.Generate != nil {
 		return store.ErrInvalid
 	}
 	if err := catalog.ValidateEnvKey(in.Key); err != nil {
@@ -30,17 +31,27 @@ func (m *Mem) CreateValueRequest(_ context.Context, hash []byte, in store.ValueR
 	if !m.projectAliveLocked(in.ProjectID) {
 		return store.ErrNotFound
 	}
-	if _, ok := m.envSets[envKey(in.ProjectID, in.Set)]; !ok {
-		return store.ErrNotFound
-	}
-	if _, err := m.keyOpenLocked(in.ProjectID, in.Set, in.Key); err != nil {
-		return err
+	if forEntry {
+		e, ok := m.entries[in.EntryID]
+		if !ok || e.ProjectID != in.ProjectID {
+			return store.ErrNotFound
+		}
+		if e.Kind != "image" {
+			return store.ErrInvalid
+		}
+	} else {
+		if _, ok := m.envSets[envKey(in.ProjectID, in.Set)]; !ok {
+			return store.ErrNotFound
+		}
+		if _, err := m.keyOpenLocked(in.ProjectID, in.Set, in.Key, in.Plain); err != nil {
+			return err
+		}
 	}
 	pruneRequestsLocked(m.valueRequests, in.CreatedAt)
 	// At most one open request per user and key (api-v1 v1.28 rev 3): the
 	// one this replaces is not counted, and expires only if the create succeeds.
 	open, replaced := openRequestsLocked(m.valueRequests, in.UserID, in.CreatedAt, func(r store.ValueRequest) bool {
-		return r.ProjectID == in.ProjectID && r.Set == in.Set && r.Key == in.Key
+		return r.ProjectID == in.ProjectID && r.Set == in.Set && r.EntryID == in.EntryID && r.Key == in.Key
 	})
 	if open >= store.MaxOpenRequests {
 		return store.ErrTooManyRequests
@@ -58,6 +69,7 @@ func (m *Mem) CreateValueRequest(_ context.Context, hash []byte, in store.ValueR
 	}
 	in.State = store.RequestPending
 	in.DoneAt = nil
+	in.Entry = ""
 	m.valueRequests[hashKey(hash)] = in
 	return nil
 }
@@ -70,6 +82,9 @@ func (m *Mem) GetValueRequest(_ context.Context, hash []byte) (store.ValueReques
 		return store.ValueRequest{}, store.ErrNotFound
 	}
 	r.Generate = copyGenerate(r.Generate)
+	if r.EntryID != uuid.Nil {
+		r.Entry = m.entries[r.EntryID].Name
+	}
 	return r, nil
 }
 
@@ -80,7 +95,7 @@ func (m *Mem) FillValueRequest(_ context.Context, hash []byte, userID uuid.UUID,
 	if err != nil {
 		return store.EnvKey{}, err
 	}
-	if in.Key != req.Key {
+	if in.Key != req.Key || req.EntryID != uuid.Nil || in.PlainWrite() != req.Plain {
 		return store.EnvKey{}, store.ErrInvalid
 	}
 	id := envKey(req.ProjectID, req.Set)
@@ -88,13 +103,14 @@ func (m *Mem) FillValueRequest(_ context.Context, hash []byte, userID uuid.UUID,
 	if !ok {
 		return store.EnvKey{}, store.ErrNotFound
 	}
-	idx, err := m.keyOpenLocked(req.ProjectID, req.Set, req.Key)
+	idx, err := m.keyOpenLocked(req.ProjectID, req.Set, req.Key, req.Plain)
 	if err != nil {
 		return store.EnvKey{}, err
 	}
-	// A secret key that is not a placeholder is a rotation (v1.33 item 3).
-	replaced := idx >= 0 && m.envValues[id][idx].IsSecret && !m.envValues[id][idx].NeedsValue
-	// Written secret whatever a placeholder was, as in the Postgres store.
+	// A key that is not a placeholder gets a new value (v1.33 item 3, v1.128).
+	replaced := idx >= 0 && !m.envValues[id][idx].NeedsValue
+	// Written secret whatever a placeholder was, unless the request is a
+	// plain one, as in the Postgres store.
 	row := envValueRec{
 		Key:           req.Key,
 		IsSecret:      true,
@@ -103,6 +119,9 @@ func (m *Mem) FillValueRequest(_ context.Context, hash []byte, userID uuid.UUID,
 		KeyVersion:    in.KeyVersion,
 		RevealPending: in.Generated,
 		Generated:     in.Generated,
+	}
+	if req.Plain {
+		row = envValueRec{Key: req.Key, Plain: in.Plain}
 	}
 	values := append([]envValueRec(nil), m.envValues[id]...)
 	if idx < 0 {
@@ -119,7 +138,41 @@ func (m *Mem) FillValueRequest(_ context.Context, hash []byte, userID uuid.UUID,
 	req.State = store.RequestFilled
 	req.DoneAt = &done
 	m.valueRequests[hashKey(hash)] = req
+	if req.Plain {
+		return store.EnvKey{Key: req.Key, Replaced: replaced}, nil
+	}
 	return store.EnvKey{Key: req.Key, IsSecret: true, RevealPending: in.Generated, Generated: in.Generated, Replaced: replaced}, nil
+}
+
+func (m *Mem) FillEntryValueRequest(_ context.Context, hash []byte, userID uuid.UUID, base string, in store.CatalogWrite) (string, store.CatalogEntry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	req, err := m.openRequestLocked(hash, userID, in.At)
+	if err != nil {
+		return "", store.CatalogEntry{}, err
+	}
+	if req.EntryID == uuid.Nil || in.Kind != "image" {
+		return "", store.CatalogEntry{}, store.ErrInvalid
+	}
+	e, ok := m.entries[req.EntryID]
+	if !ok {
+		return "", store.CatalogEntry{}, store.ErrNotFound
+	}
+	if e.Kind != "image" || e.Name != in.Name {
+		return "", store.CatalogEntry{}, store.ErrInvalid
+	}
+	if e.SpecHash != base {
+		return "", store.CatalogEntry{}, store.ErrConflict
+	}
+	old, entry, err := m.replaceCatalogEntryLocked(req.ProjectID, e.Name, in)
+	if err != nil {
+		return "", store.CatalogEntry{}, err
+	}
+	done := in.At
+	req.State = store.RequestFilled
+	req.DoneAt = &done
+	m.valueRequests[hashKey(hash)] = req
+	return old, entry, nil
 }
 
 func (m *Mem) DeclineValueRequest(_ context.Context, hash []byte, userID uuid.UUID, at time.Time) error {
@@ -182,13 +235,17 @@ func (m *Mem) openRequestLocked(hash []byte, userID uuid.UUID, at time.Time) (st
 
 // keyOpenLocked returns the key's index in the set, -1 when absent. A plain
 // key with a value is ErrKeyExists; a secret key with a value may be
-// replaced (api-v1 v1.33 item 3).
-func (m *Mem) keyOpenLocked(projectID uuid.UUID, set, key string) (int, error) {
+// replaced (api-v1 v1.33 item 3). For a plain request (v1.128) a plain value
+// may be replaced and a secret key is ErrKeySecret.
+func (m *Mem) keyOpenLocked(projectID uuid.UUID, set, key string, plain bool) (int, error) {
 	for i, v := range m.envValues[envKey(projectID, set)] {
 		if v.Key != key {
 			continue
 		}
-		if !v.NeedsValue && !v.IsSecret {
+		if plain && v.IsSecret {
+			return i, store.ErrKeySecret
+		}
+		if !plain && !v.NeedsValue && !v.IsSecret {
 			return i, store.ErrKeyExists
 		}
 		return i, nil
