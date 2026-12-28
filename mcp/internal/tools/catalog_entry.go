@@ -236,6 +236,15 @@ func projectFullCatalogEntry(raw json.RawMessage) (json.RawMessage, string, erro
 	if name == "" {
 		return nil, "", errCatalogEntryShape
 	}
+	if row["limited"] == true { // open for reading only (api-v1 v1.126)
+		entry := projectLimitedEntry(row)
+		entry["last_deployed_at"] = lastDeployedAt(row)
+		body, err := json.Marshal(entry)
+		if err != nil {
+			return nil, "", errCatalogEntryShape
+		}
+		return body, "catalog entry " + summaryField(name) + " (reading only: its settings are shown to members of the project)", nil
+	}
 	out := map[string]any{
 		"name":             name,
 		"kind":             replaceControls(stringField(row, "kind")),

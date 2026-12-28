@@ -382,6 +382,10 @@ type routeRow struct {
 func summarizeRoutes(head string, rows []routeRow) string {
 	parts := make([]string, 0, len(rows))
 	for _, r := range rows {
+		if r.Port == 0 { // an answer marked limited (api-v1 v1.126)
+			parts = append(parts, fmt.Sprintf("https://%s%s → %s", summaryField(r.Hostname), summaryField(r.PathPrefix), summaryField(r.Entry)))
+			continue
+		}
 		parts = append(parts, fmt.Sprintf("https://%s%s → %s port %d (%s)", summaryField(r.Hostname), summaryField(r.PathPrefix), summaryField(r.Entry), r.Port, summaryField(r.State)))
 	}
 	return withPreview(head, parts)
