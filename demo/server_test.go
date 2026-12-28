@@ -25,7 +25,9 @@ type app struct {
 	pool  *pool
 	bot   *fakeBot
 	f     *fakeDeploybot
-	human error // what the human check answers; nil passes
+	human error  // what the human check answers; nil passes
+	asked string // the action of the last human check
+	asks  *asks
 	logs  syncBuffer
 }
 
@@ -76,16 +78,20 @@ func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config
 	bot := newDeploybot(cfg, g)
 	a.pool = newPool(cfg, bot, times, log)
 	joined := make(chan struct{}, 1)
-	talk, err := newChat(cfg, parts, log)
+	talk, err := newChat(visitChat, cfg, parts, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := newServer(cfg, a.pool, g, func(_ context.Context, token string) (bool, error) {
+	if a.asks, err = newAsks(cfg, parts, askLife, log); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := newServer(cfg, a.pool, g, func(_ context.Context, token, action string) (bool, error) {
+		a.asked = action
 		if a.human == errNotHuman {
 			return false, nil
 		}
 		return token == "pass", a.human
-	}, func() { joined <- struct{}{} }, talk, log)
+	}, func() { joined <- struct{}{} }, talk, a.asks, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +123,7 @@ type visitor struct {
 	a       *app
 	address string
 	cookie  string
+	ask     string // the cookie of the page /ask
 }
 
 type reply struct {
@@ -139,6 +146,9 @@ func (v *visitor) do(method, path, body string, change func(*http.Request)) repl
 	if v.cookie != "" {
 		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: v.cookie})
 	}
+	if v.ask != "" {
+		r.AddCookie(&http.Cookie{Name: askCookie, Value: v.ask})
+	}
 	if change != nil {
 		change(r)
 	}
@@ -147,6 +157,9 @@ func (v *visitor) do(method, path, body string, change func(*http.Request)) repl
 	out := reply{text: w.Body.String(), status: w.Code, header: w.Header(), body: map[string]any{}}
 	_ = json.Unmarshal(w.Body.Bytes(), &out.body)
 	for _, c := range w.Result().Cookies() {
+		if c.Name == askCookie {
+			v.ask = c.Value
+		}
 		if c.Name == sessionCookie {
 			v.cookie = c.Value
 			if c.MaxAge < 0 {
@@ -490,7 +503,7 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, nil, quiet)
+	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, nil, nil, quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -535,7 +548,7 @@ func TestHumanCheck(t *testing.T) {
 		{"trouble", `{"success":true,"hostname":"demo.example.com","action":"demo"}`, 500, false, true},
 	} {
 		answer, status = tt.answer, tt.status
-		ok, err := check.human(context.Background(), "token")
+		ok, err := check.human(context.Background(), "token", turnstileAction)
 		if ok != tt.ok || (err != nil) != tt.err {
 			t.Errorf("%s: %v %v", tt.name, ok, err)
 		}
@@ -544,7 +557,7 @@ func TestHumanCheck(t *testing.T) {
 		t.Errorf("sent %v", sent)
 	}
 	sent = nil
-	if ok, err := check.human(context.Background(), strings.Repeat("x", maxHumanToken+1)); ok || err != nil || sent != nil {
+	if ok, err := check.human(context.Background(), strings.Repeat("x", maxHumanToken+1), turnstileAction); ok || err != nil || sent != nil {
 		t.Error("a token that is too long was asked about")
 	}
 }

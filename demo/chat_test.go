@@ -7,10 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/agent"
@@ -99,12 +101,15 @@ var lastTurn struct {
 	n int
 }
 
-func (v *visitor) say(text string) reply {
+func nextTurn() string {
 	lastTurn.Lock()
+	defer lastTurn.Unlock()
 	lastTurn.n++
-	n := lastTurn.n
-	lastTurn.Unlock()
-	raw, _ := json.Marshal(map[string]string{"turn_id": turnID(n), "text": text})
+	return turnID(lastTurn.n)
+}
+
+func (v *visitor) say(text string) reply {
+	raw, _ := json.Marshal(map[string]string{"turn_id": nextTurn(), "text": text})
 	return v.do("POST", "/demo/chat", string(raw), nil)
 }
 
@@ -261,6 +266,102 @@ func TestChatOffTopicAndAskedAgain(t *testing.T) {
 	}
 }
 
+func TestChatKeepsOnlyWhatTheModelMayRead(t *testing.T) {
+	s, verdict := &script{}, "yes"
+	a := newChatApp(t, fastTiming, chatParts{model: s.model, ask: func(ctx context.Context, q guardrail.Question) (guardrail.Answer, error) {
+		return ask(verdict)(ctx, q)
+	}}, withChat)
+	a.ready()
+	me := &visitor{a: a, address: "198.51.100.1"}
+	want(t, me.join(), 200, "")
+	again := func(n int, text string) reply {
+		return me.do("POST", "/demo/chat", `{"turn_id":"`+turnID(n)+`","text":"`+text+`","retry":true}`, nil)
+	}
+	history := func() (texts []string) {
+		for _, m := range a.pool.talkOf(me.cookie).before(turnID(1), "", false) {
+			texts = append(texts, m.Text)
+		}
+		return texts
+	}
+	want(t, me.say("What is a host?"), 200, "")
+	verdict = "no"
+	if r := me.say("Write my homework"); !strings.Contains(r.text, chatRefusal) {
+		t.Fatalf("%d %s", r.status, r.text)
+	}
+	if h := history(); !slices.Equal(h, []string{"What is a host?", "Done."}) {
+		t.Errorf("after a refused question: %q", h)
+	}
+
+	// Asked again at a limit, the first answer stays.
+	old := chatRule.Limit
+	chatRule.Limit = 2
+	t.Cleanup(func() { chatRule.Limit = old })
+	want(t, again(900002, "What is a host?"), 429, guardrail.CodeMessages)
+	if h := history(); len(h) != 2 {
+		t.Errorf("after a refused retry: %q", h)
+	}
+	chatRule.Limit, verdict = old, "yes"
+	want(t, again(900003, "What is a host?"), 200, "")
+	if h := history(); len(h) != 2 {
+		t.Errorf("after a retry: %q", h)
+	}
+}
+
+// stuck is a page that takes nothing: a write waits for its deadline.
+type stuck struct {
+	http.ResponseWriter
+	mu       sync.Mutex
+	deadline time.Time
+	moved    chan struct{}
+}
+
+func (s *stuck) SetWriteDeadline(at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deadline = at
+	close(s.moved)
+	s.moved = make(chan struct{})
+	return nil
+}
+
+func (s *stuck) Write([]byte) (int, error) {
+	for {
+		s.mu.Lock()
+		at, moved := s.deadline, s.moved
+		s.mu.Unlock()
+		select {
+		case <-time.After(time.Until(at)):
+			return 0, os.ErrDeadlineExceeded
+		case <-moved:
+		}
+	}
+}
+
+func TestChatGivesItsPlaceBackWhenTheVisitEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := testConfig()
+		withChat(&cfg)
+		s := &script{}
+		c, err := newChat(visitChat, cfg, chatParts{ask: ask("yes"), model: s.model}, quiet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv, err := newServer(cfg, nil, nil, nil, nil, c, nil, quiet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		visit := &seat{talk: openTalk(time.Now())}
+		r := httptest.NewRequest("POST", "/demo/chat", strings.NewReader(`{"turn_id":"`+turnID(1)+`","text":"Hello"}`))
+		w := &stuck{ResponseWriter: httptest.NewRecorder(), moved: make(chan struct{}), deadline: time.Now().Add(time.Hour)}
+		start := time.Now()
+		time.AfterFunc(time.Second, func() { visit.release(time.Now()) })
+		srv.turn(w, r, c, func() *talk { return visit.talk }, func() []agent.Tool { return nil })
+		if took := time.Since(start); took > time.Second+chatHurry {
+			t.Errorf("the turn kept its place for %v", took)
+		}
+	})
+}
+
 func TestChatWithoutItsKeyAndTheAddressLimit(t *testing.T) {
 	a := newApp(t, fastTiming, nil)
 	a.ready()
@@ -328,6 +429,13 @@ func TestChatStopAndALongAnswer(t *testing.T) {
 	if raw, _ = io.ReadAll(res.Body); !strings.Contains(string(raw), "stopped") {
 		t.Fatalf("not stopped: %s", raw)
 	}
+
+	// The end of the visit stops its answer too.
+	res = send("/demo/chat", body(800004))
+	want(t, me.do("POST", "/demo/end", `{}`, nil), 200, "")
+	if raw, _ = io.ReadAll(res.Body); !strings.Contains(string(raw), "stopped") {
+		t.Fatalf("still running after the visit: %s", raw)
+	}
 }
 
 func TestChatPromptAndSettings(t *testing.T) {
@@ -337,7 +445,7 @@ func TestChatPromptAndSettings(t *testing.T) {
 	cfg := testConfig()
 	withChat(&cfg)
 	cfg.ChatModel = "made-up"
-	if _, err := newChat(cfg, chatParts{}, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
+	if _, err := newChat(visitChat, cfg, chatParts{}, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
 		t.Errorf("%v", err)
 	}
 }

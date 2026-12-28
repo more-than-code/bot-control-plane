@@ -199,6 +199,9 @@ func (p *pool) setReady(ready bool) {
 // once the call it is in has ended.
 func (s *seat) release(now time.Time) {
 	s.state, s.resetAt, s.retry = dirty, now, 0
+	if s.talk != nil {
+		s.talk.end()
+	}
 	s.key, s.address, s.ends, s.talk = sessionKey{}, "", time.Time{}, nil
 }
 

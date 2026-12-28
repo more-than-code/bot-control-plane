@@ -1,10 +1,10 @@
 # Public demo
 
-`deploybot-server demo` serves the page where anyone can try Deploybot (`demo.deploybot.dev`): a visitor gets one of 12 seats on a demo server for 10 minutes, or waits in line for one, and deploys, breaks and rolls back a small app of ours with buttons or by asking the assistant in the page's chat. Design and reasons: [`docs/spec-public-demo.md`](../docs/spec-public-demo.md).
+`deploybot-server demo` serves the page where anyone can try Deploybot (`demo.deploybot.dev`): a visitor gets one of 12 seats on a demo server for 10 minutes, or waits in line for one, and deploys, breaks and rolls back a small app of ours with buttons or by asking the assistant in the page's chat. Its page `/ask` is the support chat that deploybot.dev shows in a frame ("The landing page's chat" below). Design and reasons: [`docs/spec-public-demo.md`](../docs/spec-public-demo.md).
 
 | Path | What it is |
 |---|---|
-| `*.go` | The server: seats, limits, sign-in of the demo account, the chat (`chat*.go`), and the calls to Deploybot. |
+| `*.go` | The server: seats, limits, sign-in of the demo account, the two chats (`chat*.go`, `ask.go`), and the calls to Deploybot. |
 | `web/` | The page (SvelteKit static app on Product Kit's shell). `webui/` embeds its build into the binary. |
 | `app/` | The sample app visitors deploy, `cmd/deploybot-demo-app`, image `ghcr.io/more-than-code/deploybot-demo-app` in the versions `v1`, `v2` and `broken` (`docs/containers.md`, "Demo app image"). |
 | `setup/` | `demo-vm.sh`, run once as root on the demo server: host policy, firewall and Docker's resolver. |
@@ -29,8 +29,9 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_TURNSTILE_SITE_KEY`, `DEMO_TURNSTILE_SECRET` | Cloudflare Turnstile. The secret goes in through Deploybot's secret link. |
 | `DEMO_TRUSTED_PROXIES` | Address ranges of the proxy in front, required. In a bridge network this is the network's gateway; Docker's default ranges, `172.16.0.0/12,192.168.0.0/16`, cover it. If it is wrong, every visitor looks like one address and only one seat can be taken. |
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
-| `DEMO_CHAT_API_KEY` | The chat's own Claude API key, a secret in the env set. Without it the page has no chat and the buttons work as before. |
+| `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
+| `DEMO_ASK` | `off` closes the chat of `/ask` alone. Default `on`. |
 
 ## Routes
 
@@ -38,14 +39,17 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 
 | Route | Answer |
 |---|---|
-| `GET /demo/state` | `{open, free, site_key, seat, line, chat}`. `chat` says whether a visit comes with the chat. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, and when it was read. |
+| `GET /demo/state` | `{open, free, site_key, seat, line, chat, ask}`. `chat` says whether a visit comes with the chat, `ask` whether `/ask` has its own. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, and when it was read. |
 | `POST /demo/session` | `{"turnstile": "…"}` takes a seat (200, the seat) or, when none is free or others wait, a place in line (202, `{line}`), and sets the session cookie (HttpOnly, SameSite=Strict). When it is the visitor's turn, the same call with an empty `turnstile` takes the seat held for them. |
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
 | `POST /demo/chat` | `{"turn_id": "<uuid>", "text": "…", "retry"?: true}`: one message, answered as the AI SDK's UI message stream (`text/event-stream`). Only within a visit. A proxy in front must not buffer it. |
-| `POST /demo/chat/{turn_id}/stop` | Ends the visitor's running answer. |
+| `POST /demo/chat/{turn_id}/stop` | Ends the visitor's running answer. For any other turn it does nothing. |
+| `POST /demo/ask/start` | `{"turnstile": "…"}` opens a conversation at `/ask` and sets its cookie (HttpOnly, SameSite=Strict). It ends the browser's old one. |
+| `POST /demo/ask`, `POST /demo/ask/{turn_id}/stop` | As the two of `/demo/chat`, within such a conversation. |
 | `POST /demo/end` | Ends the session and resets the seat, or leaves the line. |
 | `GET /demo/connect`, `GET /demo/callback` | Sign the demo account in (below). |
 | `GET /health` | The process's own health. |
+| `GET /ask` | The support chat's page, `?lang=zh-CN` or `zh-TW` for Chinese. The only page that can be shown in a frame, and only by `https://deploybot.dev`. |
 | anything else | The page. |
 
 Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`; from the chat `chat_off`, `chat_failed`, and the kit's `message_empty`, `message_too_long`, `chat_busy`, `chat_full`, `chat_limit` and `chat_resting`, the last two with `resetsAt` and `Retry-After`.
@@ -61,10 +65,19 @@ First come, first served (`line.go`). A free seat is held for the first in line 
 Product Kit's guardrail runs every message under the rules in `chat.go`: a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
 
 - Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no text a visitor types reaches Deploybot.
-- A conversation lives in memory with the seat and goes when the visit ends. The log never holds a message; a failed model call is logged by its status only.
+- A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.
 - What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
 - What was spent is counted in memory, so a restart starts the day's US$2 again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
 - To turn it off, clear `DEMO_CHAT_API_KEY` and deploy the entry again.
+
+## The landing page's chat
+
+`/ask` answers questions about Deploybot for visitors of deploybot.dev, who open it there with a button (`docs/spec-site-chat.md` in deploybot-site). It works while the demo is closed, and a visit and a conversation here know nothing of each other.
+
+- Its rules are in `ask.go`: no tools, 10 messages of 500 characters in a conversation, 20 messages and 5 new conversations a day per address, 10 answers at once, and US$1 a day of its own, counted in memory like the other chat's.
+- The human check comes before the first question, under its own name (`ask`), so a pass for one page is worth nothing on the other.
+- A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
+- Its words are in `web/src/lib/ask/`, in English, Simplified and Traditional Chinese, with the terms of `console/docs/i18n-terms.md`.
 
 ## The demo account
 
@@ -89,4 +102,4 @@ cd demo/web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm
 scripts/build-console-embed.sh    # puts both pages into the embed folders before `go build`
 ```
 
-`demo/web` uses the console's `app.css`, brand files, packages and lockfile as they are; a test compares them, so a change there is copied here in the same pull request. The page is in English only.
+`demo/web` uses the console's `app.css`, brand files, packages and lockfile as they are; a test compares them, so a change there is copied here in the same pull request. The demo's page is in English only; `/ask` has three languages.

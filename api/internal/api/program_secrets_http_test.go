@@ -169,7 +169,7 @@ func TestProgramSecretsRun(t *testing.T) {
 		t.Fatalf("run response leaked the value: %s", raw)
 	}
 	lines := stringList(objectPayload(t, env)["lines"])
-	want := "got " + catalog.SecretPreview(progSecret) + " and " + catalog.SecretPreview(progSecret)
+	want := "got [REDACTED] and [REDACTED]"
 	if len(lines) != 1 || lines[0] != want {
 		t.Fatalf("lines %#v", lines)
 	}

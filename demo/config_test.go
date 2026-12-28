@@ -37,7 +37,7 @@ func TestConfigNamesWhatIsWrong(t *testing.T) {
 	for name, value := range map[string]string{
 		"DEMO_PUBLIC_ORIGIN": "http://demo.example.com", "DEMO_API_ORIGIN": "https://api.example.com/v1", "DEMO_MCP_ORIGIN": "",
 		"DEMO_SEAT_DOMAIN": "https://demo.example.com", "DEMO_HOST_ID": "host", "DEMO_IMAGE_V1": "v1",
-		"DEMO_IMAGE_V2": digestOf("1"), "DEMO_TOKEN_FILE": "", "DEMO_TURNSTILE_SECRET": "", "DEMO_TRUSTED_PROXIES": "",
+		"DEMO_IMAGE_V2": digestOf("1"), "DEMO_TOKEN_FILE": "", "DEMO_TURNSTILE_SECRET": "", "DEMO_TRUSTED_PROXIES": "", "DEMO_ASK": "no",
 	} {
 		env := goodEnv()
 		env[name] = value
