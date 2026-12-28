@@ -22,10 +22,23 @@ Amends api-v1 v1.13 item 9, v1.22 item 6 and the redaction sentence of v1.27 ite
 
 The API knows the values, so it also knows what an agent's preview of each looks like and replaces that too. This works on every host at once, whatever its agent's version.
 
+## A private key in an env value (DD 6g2c)
+
+An env value holds no line break (`invalid env value`). A private key is saved in one anyway: on one line with `\n` written out, or inside JSON, such as a cloud service account's key file. A program that reads it prints it line by line, and no line is the whole value, so every line was shown.
+
+The API now matches the parts of an env secret by the rule for secret files (agent-protocol v1.5): each line of 16 to 4096 bytes, where a written-out `\n` ends a line too, and each string of 16 to 4096 bytes in a JSON value, with its lines. It also matches a value printed as JSON by a program that leaves `&`, `<` and `>` as they are. Every host has this at once, whatever its agent's version.
+
+Every part is looked for in every line of a log, so the parts are bounded: each has one form, itself, and the env secrets of one entry may have 2,048 parts, about 40 private keys. Above that the whole text reads `[REDACTED]`. Without a bound, one person's own project could make each read of its logs cost more than half a minute.
+
+A string in a JSON secret that is no secret itself, such as an address, is hidden from the logs too.
+
 ## Limits
 
+- A line of a key, or a string in a JSON value, under 16 bytes stays, such as a key's short last line.
+- Not matched: one line of a key in base64, a value inside a longer base64 string (a Basic auth header; the keyword rule covers `Authorization:`), in hex or in URL encoding, the decoded text of a value saved in base64, and a value that the log driver or a line's cap splits over two lines.
+- A program entry (not a container) can still show the four-character preview of a secret replaced since it last ran: its host puts the preview in, and the API keeps replaced values for containers only. The fix is in bot-agent, DD `DEF-20261228-program-logs-can-still-show-four-charact-cxgc`.
+- Database run log tails, audit details and notification reasons stored before this release are not masked again when read.
 - Values under 6 bytes are still not matched: masking them would blank ordinary words. The keyword rule (`password=...`) covers the usual case.
-- A value printed in another encoding than base64 or JSON is not matched, as before.
 - A stored log tail that already holds the preview of a value that no running copy uses any more keeps it: the API no longer has that value.
 
 ## Choices
