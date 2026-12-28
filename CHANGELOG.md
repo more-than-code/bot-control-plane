@@ -5,6 +5,12 @@
 - When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now the start of a long one showed, and a private key showed line by line.
 - For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The chat".
 - Public demo: Open in the console shows a visitor their own demo project in the real console, view only, until the visit ends. For whoever runs it: off until `BOT_API_PROJECT_VIEW_CLIENTS` names the demo's client on the API and the demo has `DEMO_CONSOLE=true`. More: `demo/README.md`, "The visitor's console".
+- Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.
+- A person in a project is now a member of its organization too. Owners and admins of the organization bring in new people and make invite links; a project admin adds people who are already members.
+- A project can be opened to its whole organization, for reading only. That includes logs an entry shows to viewers, people who join later, and members' AI agents. Every project starts private.
+- Email addresses in member lists are now shown to owners and admins only. Leaving an organization ends every role in its projects.
+- MCP: `list_orgs` marks your own account; `list_projects` shows who can see a project.
+- Whoever runs a server: this version moves people at its first start, and waits for `BOT_API_ACCOUNTS_ADOPTION=approved`. First read the list of who moves. Migration 0078: migrate, then the API. Rolling back: run the undo file before an older server starts, or it shows new members everyone's email. More: `api/README.md`, "Your account and organization members".
 - Migration 0079: migrate, then the API. Rolling back: the API first; it can stay.
 
 ## v0.2.67 — 2026-12-28
