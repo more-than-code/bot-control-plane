@@ -60,6 +60,9 @@ export function parseNotification(value: unknown): Notification | null {
 		// api-v1 v1.118: the label is the group's id; the console words the row from it.
 		return { key, kind: value.kind, title, detail, href, at, read: value.read, label: line(value.label, 100) || undefined };
 	}
+	if (value.kind === 'project_received' || value.kind === 'project_passed') {
+		return { key, kind: value.kind, title, detail, href, at, read: value.read, project: line(value.project, 200) || undefined };
+	}
 	if (PROTECTION_KINDS.has(value.kind)) {
 		// api-v1 v1.103: the console words the row from these; without them it shows the API's English.
 		const until = line(value.until, 64);

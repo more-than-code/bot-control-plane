@@ -28,6 +28,6 @@ test('the host, project and org pages show the note under their tabs', () => {
 	for (const path of ['../src/routes/hosts/[id]/+page.svelte', '../src/routes/projects/[id]/+page.svelte', '../src/routes/orgs/[id]/+page.svelte']) {
 		const source = readFileSync(new URL(path, import.meta.url), 'utf8');
 		assert.match(source, /refusedTabNote\('(host|project|org)', page\.url\.searchParams\.get\('tab'\)/, path);
-		assert.match(source, /<Tabs [^>]*\/>\n\t\{#if refusedNote\}\n\t\t<div [^>]*data-refused-tab><Notice tone="info">\{refusedNote\}<\/Notice><\/div>/, path);
+		assert.match(source, /<Tabs [^>]*\/>\n(?:\t\{#if viewing\}\n.*\n)?\t\{(?:#|:else )if refusedNote\}\n\t\t<div [^>]*data-refused-tab><Notice tone="info">\{refusedNote\}<\/Notice><\/div>/, path);
 	}
 });

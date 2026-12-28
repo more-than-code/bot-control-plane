@@ -70,5 +70,12 @@ export default {
 	bell_key_help: '伺服器重新啟動後生效。如果不是你本人操作，請移除你不認識的通行金鑰，並在所有裝置上登出。',
 	bell_key_claude_help: '伺服器重新啟動後生效。如果不是你本人操作，請清除這個金鑰，移除你不認識的通行金鑰，並在所有裝置上登出。',
 	bell_email_removed: '已移除第二個電子郵件：{email}',
-	bell_email_removed_help: '你的其他工作階段已登出。你的密碼保留不變。如果不是你本人操作，請重設密碼。'
+	bell_email_removed_help: '你的其他工作階段已登出。你的密碼保留不變。如果不是你本人操作，請重設密碼。',
+
+	shell_your_account: '你的帳號',
+	shell_account_settings: '帳號設定',
+	bell_received: '你現在擁有 {project}',
+	bell_received_help: '它的擁有者離開了組織，所以它轉給了身為組織擁有者的你。',
+	bell_passed: '你不再擁有 {project}',
+	bell_passed_help: '你離開了它所屬的組織，所以它轉給了組織的擁有者。'
 } satisfies Partial<Record<keyof typeof en, string>>;

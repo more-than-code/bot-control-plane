@@ -7,6 +7,7 @@
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t, textParts } from '$lib/i18n';
+	import { orgName } from '$lib/org-name';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { ApprovalEffects, ApprovalMore, ApprovalView } from '@more-than-code/product-kit-web/approval';
@@ -25,7 +26,7 @@
 	const message = $derived(form?.message || data.message);
 
 	// api-v1 v1.70: only orgs the user owns or administers can take a host.
-	const adminOrgs = $derived(data.orgs.filter((org) => org.role === 'owner' || org.role === 'admin'));
+	const adminOrgs = $derived(data.orgs.filter((org) => org.role === 'owner' || org.role === 'admin').map((org) => ({ id: org.id, name: orgName(org) })));
 	let orgId = $state('');
 	let projectId = $state('');
 	let level = $state('deploy');

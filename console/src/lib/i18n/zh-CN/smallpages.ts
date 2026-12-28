@@ -516,5 +516,7 @@ export default {
 	srvkeys_actions_now: '当前生效：{who}。',
 	srvkeys_actions_at_once: '立即生效，无需重启。',
 	srvkeys_actions_saved_now: '已保存。现已生效。',
-	srvkeys_actions_cleared_now: '已清除。助手不再准备更改。'
+	srvkeys_actions_cleared_now: '已清除。助手不再准备更改。',
+
+	join_org: '你也会加入组织 {org}。它的成员会看到你的姓名，所有者和管理员会看到你的邮箱。'
 } satisfies Partial<Record<keyof typeof en, string>>;

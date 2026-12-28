@@ -7,7 +7,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Project } from '$lib/api-types';
 	import { t } from '$lib/i18n';
-	import { roleName } from '$lib/roles';
+	import { projectRoleText } from '$lib/roles';
 	import { CELL_LINK } from '$lib/table-cells';
 	import { tableUrl } from '$lib/table-url';
 
@@ -30,7 +30,7 @@
 	const columns = $derived<Column<Project>[]>([
 		{ key: 'name', label: t('common_name'), sortable: true, value: (project) => project.name, class: 'whitespace-normal break-words' },
 		{ key: 'slug', label: t('oproj_slug'), sortable: true, value: (project) => project.slug, class: 'whitespace-normal break-words' },
-		{ key: 'role', label: t('oproj_your_role'), searchable: false, value: (project) => roleName(project.role) },
+		{ key: 'role', label: t('oproj_your_role'), searchable: false, value: projectRoleText },
 		{ key: 'created', label: t('oproj_created'), sortable: true, searchable: false, value: (project) => project.created_at }
 	]);
 	const table = tableUrl('projects');
@@ -78,7 +78,7 @@
 		{:else if column.key === 'slug'}
 			{project.slug}
 		{:else if column.key === 'role'}
-			{project.via === 'org' ? t('oproj_role_org', { role: roleName(project.role) }) : roleName(project.role)}
+			{projectRoleText(project)}
 		{:else}
 			<LocalTime iso={project.created_at} />
 		{/if}

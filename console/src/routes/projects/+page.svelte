@@ -6,7 +6,8 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
-	import { roleName } from '$lib/roles';
+	import { orgName } from '$lib/org-name';
+	import { projectRoleText } from '$lib/roles';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import type { Project } from '$lib/api-types';
@@ -51,7 +52,7 @@
 	{#if data.askOrgAdmin}
 		<p class="text-muted-foreground text-sm">{t('projects_ask_admin')}</p>
 	{:else}
-		<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.projectOrgs} />
+		<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.projectOrgs.map((org) => ({ id: org.id, name: orgName(org) }))} />
 	{/if}
 {/snippet}
 
@@ -92,13 +93,14 @@
 			{:else if column.key === 'slug'}
 				{project.slug}
 			{:else if column.key === 'org'}
-				{#if project.org_id && data.orgNames[project.org_id]}
-					<a class={CELL_LINK} href="/orgs/{project.org_id}">{data.orgNames[project.org_id]}</a>
+				{@const org = data.orgs.find((item) => item.id === project.org_id)}
+				{#if org}
+					<a class={CELL_LINK} href="/orgs/{org.id}">{orgName(org)}</a>
 				{:else}
-					{t('common_na')}
+					{project.org_name || t('common_na')}
 				{/if}
 			{:else if column.key === 'role'}
-				{project.via === 'org' ? t('oproj_role_org', { role: roleName(project.role) }) : roleName(project.role)}
+				{projectRoleText(project)}
 			{:else}
 				<LocalTime iso={project.created_at} />
 			{/if}

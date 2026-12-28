@@ -20,6 +20,7 @@
 	import { comparedText, databaseBusy, keepText, leftOut, networkText, scheduleText, sizeText, testText, type Database, type Noted } from '$lib/database-shape';
 	import { enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
+	import { projectOrgName } from '$lib/org-name';
 	import type { ProjectActionData } from '$lib/project-action';
 	import { toastBackupStarted, toastDatabaseSaved, toastTestStarted } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
@@ -51,6 +52,7 @@
 		project: { id: string; slug: string; org_id: string | null; org_name?: string | null };
 	} = $props();
 
+	const organization = $derived(projectOrgName(project, page.data.orgs ?? []));
 	// Every database waits for the same storage, so it is said once.
 	const noStorage = $derived(databases.some((database) => database.missing.some((item) => item.code === 'storage')));
 	const own = (database: Database) => database.missing.filter((item) => item.code !== 'storage');
@@ -120,7 +122,7 @@
 	{/if}
 	{#if noStorage}
 		<Notice tone="warning">
-			{t('db_no_storage', { organization: project.org_name || t('common_organization') })}
+			{t('db_no_storage', { organization: organization || t('common_organization') })}
 			{#if canOrgAdmin && project.org_id}
 				<a class="underline underline-offset-3" href="/orgs/{project.org_id}?tab=settings#backup-storage">{t('db_no_storage_link')}</a>
 			{:else}

@@ -31,7 +31,8 @@
 				>{:else}{part.text}{/if}{/each}
 	</p>
 {:else if state.view === 'join' && state.projectName && state.role}
-	<p class="mb-4">{t('join_role', { role: roleName(state.role) })}</p>
+	<p class="mb-4 break-words">{t('join_role', { role: roleName(state.role) })}</p>
+	{#if state.joins}<p class="mb-4 break-words">{t('join_org', { org: state.joins })}</p>{/if}
 	<form method="POST" action="?/accept" use:enhance>
 		<Button type="submit">{t('join_button')}</Button>
 	</form>

@@ -16,7 +16,7 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { actImpact, removalEffects } from '$lib/approval-pages';
-	import { removalWho } from '$lib/approval-who';
+	import { removalWho, requestOrgName } from '$lib/approval-who';
 	import { t } from '$lib/i18n';
 	import { blockedText, canTick, hostFacts, REMOVAL_TEXT, removalTitle, resultText, tickedAtLoad } from '$lib/removal-request';
 	import { timeZoneSource } from '$lib/time-zone';
@@ -24,7 +24,7 @@
 	let { data, form } = $props();
 
 	const zones = timeZoneSource();
-	const request = $derived(data.request);
+	const request = $derived(data.request && { ...data.request, org_name: requestOrgName(data, data.request) });
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
 	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
 	const open = $derived(data.view === 'form' && request != null && !declined);

@@ -401,7 +401,7 @@ async function loadEdge(event: RequestEvent, hostId: string): Promise<{ edge: Ho
  */
 async function loadAccess(event: RequestEvent, host: Host, reads: boolean): Promise<AccessData> {
 	const org = event.locals.orgs.find((item) => item.id === host.org_id) ?? null;
-	const orgView = org ? { id: org.id, name: org.name, role: org.role } : null;
+	const orgView = org ? { id: org.id, name: org.name, role: org.role, personal: org.personal === true } : null;
 	if (!org || !isOrgAdmin(event.locals.orgs, host.org_id)) return { org: orgView, ...noAccess };
 	if (!reads) return { org: orgView, ...noAccess, canManageAccess: true };
 	const edgeRead = loadEdge(event, host.id);

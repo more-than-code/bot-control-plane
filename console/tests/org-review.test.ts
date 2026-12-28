@@ -345,7 +345,7 @@ describe('rendered visibility (item 30)', () => {
 			{ user_id: USER.id, email: USER.email, name: USER.name, role: 'member', added_at: ORG.created_at }
 		];
 		const rows = labels(
-			render(OrgMembersSection, { props: { members, omitted: 0, truncated: false, canAdmin: false, canOwner: false, currentUserId: USER.id, message: null } }).body
+			render(OrgMembersSection, { props: { orgId: ORG.id, orgName: ORG.name, members, omitted: 0, truncated: false, canAdmin: false, canOwner: false, currentUserId: USER.id, message: null } }).body
 		);
 		assert.equal(rows.includes('Leave organization'), true);
 		assert.equal(rows.some((label) => label.includes('owner@example.com')), false);

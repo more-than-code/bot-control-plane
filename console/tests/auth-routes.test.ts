@@ -245,27 +245,6 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.doesNotMatch(settings, /hidden=\{[\s\S]*?project\.name/);
 	});
 
-	test('remove member keeps the members table query', async () => {
-		installFetch(() => envelope(null));
-		const userId = '00000000-0000-4000-8000-0000000000aa';
-		await assert.rejects(
-			async () => {
-				await projectActions.removeMember(
-					fakeEvent({
-						url: `http://console.example/projects/${PROJECT.id}?tab=members&members.q=ada&members.page=2&confirm=remove-member-${userId}&/removeMember`,
-						session: TOKEN,
-						user: USER,
-						params: { id: PROJECT.id },
-						form: { user_id: userId }
-					}).event as never
-				);
-			},
-			(err: unknown) =>
-				isRedirect(err) &&
-				err.location === `/projects/${PROJECT.id}?tab=members&members.q=ada&members.page=2`
-		);
-	});
-
 	test('probe posts only check_id and a snapshot result drops the session token', async () => {
 		const calls = installFetch((call) => {
 			if (call.url.pathname.endsWith('/probe')) return envelope({ service: 'api', protocol: 'http', port: 8080, path: '/health', result: 'up', http_status: 200, latency_ms: 3, checked_at: '2026-10-13T00:00:00Z' });

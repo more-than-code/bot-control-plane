@@ -20,9 +20,6 @@ import type { HostPolicySnippet, ImageAccessResult, Readiness } from '$lib/setti
 
 export type ProjectScope = 'hosts' | 'catalog' | 'databases' | 'members' | 'settings';
 
-/** The dialog form an action result belongs to. Its message shows in that dialog, not on the page. */
-export type ActionField = 'addMember';
-
 /** Catalog actions on a copy row. A container's status is the row's badge tooltip, not an action. */
 export type CatalogRunKind = 'run' | 'stop' | 'restart' | 'logs';
 
@@ -118,8 +115,6 @@ export type DeployLogState = {
 
 export type ProjectActionData = Partial<DatabaseFailure> & {
 	scope: ProjectScope;
-	/** Set by addMember. */
-	field?: ActionField;
 	message?: string;
 	confirmHostId?: string;
 	probe?: ProbeView;

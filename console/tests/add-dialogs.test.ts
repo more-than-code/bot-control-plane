@@ -4,7 +4,6 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { Member } from '../src/lib/api-types.ts';
 import { restoreFocusTo } from '../src/lib/dialog-focus.ts';
-import AddMemberForm from '../src/routes/projects/[id]/AddMemberForm.svelte';
 import MembersSection from '../src/routes/projects/[id]/MembersSection.svelte';
 import OrgMembersSection from '../src/routes/orgs/[id]/OrgMembersSection.svelte';
 import ProjectFileForm from '../src/routes/projects/[id]/ProjectFileForm.svelte';
@@ -33,7 +32,7 @@ const noop = () => {};
 const MEMBERS: Member[] = [{ user_id: USER.id, email: USER.email, name: USER.name, role: 'owner', created_at: '2026-10-13T00:00:00Z' }];
 
 function membersProps(extra: Record<string, unknown> = {}) {
-	return { members: MEMBERS, omitted: 0, truncated: false, canAdmin: true, canOwner: true, currentUserId: USER.id, message: null, ...extra };
+	return { project: PROJECT, canOrgAdmin: true, members: MEMBERS, omitted: 0, truncated: false, canAdmin: true, canOwner: true, currentUserId: USER.id, message: null, ...extra };
 }
 
 test('Settings: Add env set, Add file and Add registry are matching dialog triggers', () => {
@@ -71,7 +70,7 @@ test('Settings: a save failure forces only its own dialog open', () => {
 	assert.match(trigger(other, 'add-registry'), /aria-expanded="false"/);
 });
 
-test('the registry, file and member forms keep their fields and actions and show Cancel', () => {
+test('the registry and file forms keep their fields and actions and show Cancel', () => {
 	const registry = render(RegistryForm, { props: { action: '?/saveRegistry', onSaved: noop, onSettled: noop, cancel } }).body;
 	assert.match(registry, /<form\b[^>]*method="POST"[^>]*action="\?\/saveRegistry"/);
 	assert.deepEqual(inputNames(registry), ['host', 'username', 'token']);
@@ -84,40 +83,22 @@ test('the registry, file and member forms keep their fields and actions and show
 	assert.match(file, /<form\b[^>]*method="POST"[^>]*action="\?\/saveProjectFile"/);
 	assert.deepEqual(inputNames(file), ['name', 'content', 'secret']);
 
-	const member = render(AddMemberForm, { props: { action: '?/addMember', onAdded: noop, onSettled: noop, cancel } }).body;
-	assert.match(member, /<form\b[^>]*method="POST"[^>]*action="\?\/addMember"/);
-	assert.deepEqual(inputNames(member), ['email', 'role']);
-	assert.equal(member.includes('id="add-member-error"'), false);
-	const memberFailed = render(AddMemberForm, { props: { action: '?/addMember', error: 'No such user.', onAdded: noop, onSettled: noop } }).body;
-	assert.match(memberFailed, /id="add-member-error"[^>]*tabindex="-1"/);
-	assert.match(memberFailed, /aria-describedby="add-member-error"/);
-
 	// Cancel sits next to the submit button in every form.
 	for (const [html, submit] of [
 		[registry, 'Add registry'],
-		[file, 'Add file'],
-		[member, 'Add member']
+		[file, 'Add file']
 	] as const) {
 		const row = strip(html).match(/<div class="flex flex-wrap items-center gap-2">([\s\S]*?)<\/div>\s*<\/form>/)?.[1] ?? '';
 		assert.match(row, new RegExp(`${submit}<\\/button>\\s*<button type="button" data-test="cancel">Cancel<\\/button>`), submit);
 	}
 });
 
-test('Members: Add member is a dialog trigger; its failure opens the dialog and stays off the page notice', () => {
+test('Members: Add people is there for whoever manages the project, and a failed change shows on the page', () => {
 	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=members`);
-	const html = render(MembersSection, { props: membersProps() }).body;
-	const button = trigger(html, 'add-member');
-	assert.match(button, /aria-haspopup="dialog"/);
-	assert.match(button, /aria-expanded="false"/);
-	assert.equal(html.includes('addMember'), false);
-	assert.equal(html.includes('name="email"'), false);
-	assert.equal(render(MembersSection, { props: membersProps({ canAdmin: false, canOwner: false }) }).body.includes('id="add-member"'), false);
+	const body = (extra: Record<string, unknown> = {}) => strip(render(MembersSection, { props: membersProps(extra) }).body);
+	assert.match(body(), /Add people/);
+	assert.doesNotMatch(body({ canAdmin: false, canOwner: false, canOrgAdmin: false }), /Add people/);
 
-	const failed = render(MembersSection, { props: membersProps({ addMemberMessage: 'No such user.' }) }).body;
-	assert.match(trigger(failed, 'add-member'), /aria-expanded="true"/);
-	assert.equal(failed.includes('No such user.'), false, 'the message is only in the dialog');
-
-	// Through the page: an addMember failure goes to the dialog, a changeRole failure to the page notice.
 	const data = {
 		project: PROJECT,
 		userId: USER.id,
@@ -131,12 +112,12 @@ test('Members: Add member is a dialog trigger; its failure opens the dialog and 
 		membersMessage: null,
 		invites: []
 	};
-	const add = render(ProjectPage, { props: { data: data as never, form: { scope: 'members', field: 'addMember', message: 'No such user.' } as never } }).body;
-	assert.equal(add.includes('No such user.'), false);
-	assert.match(trigger(add, 'add-member'), /aria-expanded="true"/);
-	const role = render(ProjectPage, { props: { data: data as never, form: { scope: 'members', message: 'Choose admin or viewer.' } as never } }).body;
-	assert.match(role, /Choose admin or viewer\./);
-	assert.match(trigger(role, 'add-member'), /aria-expanded="false"/);
+	const failed = render(ProjectPage, { props: { data: data as never, form: { scope: 'members', message: 'Choose another member.' } as never } }).body;
+	assert.match(failed, /Choose another member\./);
+	assert.match(failed, /Add people/, 'the list stays below it');
+	const unread = render(ProjectPage, { props: { data: { ...data, membersMessage: 'The API is unavailable.' } as never, form: null } }).body;
+	assert.match(unread, /The API is unavailable\./);
+	assert.doesNotMatch(unread, /Add people/);
 });
 
 test('Hosts: a section message shows in the page notice', () => {
@@ -203,10 +184,9 @@ test('each list keeps its action above it (DD btv3)', () => {
 	setPageUrl(`http://console.example/projects/${PROJECT.id}?tab=members`);
 	const invites = [{ id: 'inv-1', role: 'viewer', created_by: USER.id, expires_at: '2099-01-01T00:00:00Z', max_uses: 1, uses: 0, revoked_at: null, created_at: '2026-10-13T00:00:00Z' }];
 	const project = strip(render(MembersSection, { props: membersProps({ invites }) as never }).body);
-	before(project, 'id="add-member"', 'aria-label="Members"');
+	before(project, 'Add people', USER.name);
 	before(project, 'Invite link', 'aria-label="Pending invites"');
-	assert.ok(project.indexOf('Invite link') > project.indexOf('aria-label="Members"'), 'the invite button sits with its own list');
-	assert.ok(project.indexOf('Transfer ownership') > project.indexOf('aria-label="Pending invites"'), 'Transfer ownership stays last');
+	assert.ok(project.indexOf('Invite link') > project.indexOf('Add people'), 'the invite button sits with its own list');
 
 	const orgMembers = [{ user_id: USER.id, email: USER.email, name: USER.name, role: 'owner', added_at: '2026-10-13T00:00:00Z' }];
 	const org = strip(render(OrgMembersSection, { props: membersProps({ members: orgMembers }) as never }).body);
