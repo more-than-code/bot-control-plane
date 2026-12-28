@@ -9,9 +9,9 @@ export function startSession(id: string, messages: ChatMessage[], onend: () => v
 		url: `${CHATS_PATH}/${id}/turns`,
 		stopUrl: (turn) => `/v1/assistant/turns/${turn}/stop`,
 		fetch: csrfFetch(CSRF_HEADER),
-		body: ({ turnId, text, retry }) => ({
+		body: ({ turnId, text, followUp, retry }) => ({
 			turn_id: turnId,
-			text,
+			...(followUp ? { action_id: followUp } : { text }),
 			...(retry ? { retry } : {}),
 			page: (location.pathname + location.search).slice(0, 500)
 		}),

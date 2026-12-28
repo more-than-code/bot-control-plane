@@ -369,6 +369,7 @@ src/lib/help.ts              openHelp: from a page where somebody can get stuck 
 src/lib/assistant.svelte.ts  the support agent's one panel: which chat, whose account, sent report cards (api-v1 v1.116)
 src/lib/assistant-session.ts the kit's ChatSession on the API's routes; loaded with the panel when it first opens
 src/lib/assistant-chats.ts   past chats, and what the console accepts of the agent's cards
+src/lib/assistant-actions.ts the changes it prepares (api-v1 v1.124): the API's action as the kit's ChatAction card, the level and touches of each kind, Confirm, Cancel, and asking after one that still runs
 src/lib/assistant-words.ts   its starters, lookup and page names, limits, and the sites an answer may link to
 src/lib/components/AssistantPanel.svelte  the kit's ChatPanel with the console's words and cards
 src/lib/components/AssistantChats.svelte  Ask the assistant and My chats, on Help and feedback
