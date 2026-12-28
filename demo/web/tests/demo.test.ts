@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aboutText, LINE_MS, waitingLine, WAITING_LINES } from '../src/lib/waiting.ts';
+import { chatLinks, problemText, STARTERS, CHAT_MAX_LENGTH, toolText } from '../src/lib/chat.ts';
 import { act, actionText, appStatus, clock, isUp, nextStep, readState, Refused, refusalText, type Action, type Seat } from '../src/lib/demo.ts';
 
 const seat = (over: Partial<Seat> = {}): Seat => ({
@@ -82,4 +83,16 @@ test('the wait is rounded up to minutes', () => {
 test('the refusals of the line have words of their own', () => {
 	assert.match(refusalText(new Refused('line_full')), /full/);
 	assert.match(refusalText(new Refused('no_place')), /Join the line again/);
+});
+
+test('the chat has a word for each of its tools and each refusal', () => {
+	for (const tool of ['deploy', 'restart', 'rollback', 'stop', 'remove', 'status', 'logs']) assert.ok(toolText(tool), tool);
+	assert.equal(toolText('constructor'), undefined);
+	for (const code of ['chat_limit', 'chat_resting', 'chat_full', 'rate_limited', 'no_session']) assert.match(problemText({ kind: 'limit', code }) ?? '', /\.$/, code);
+	assert.equal(problemText({ kind: 'failed' }), undefined);
+	assert.ok(STARTERS.every((text) => text.length <= CHAT_MAX_LENGTH));
+});
+
+test('an answer may link to the site, the sign-up page and the visitor\'s own app only', () => {
+	assert.deepEqual(chatLinks('https://s01.demo.example.com'), ['https://deploybot.dev', 'https://console.deploybot.dev/signup', 'https://s01.demo.example.com']);
 });
