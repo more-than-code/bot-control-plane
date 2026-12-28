@@ -28,12 +28,14 @@ An env value holds no line break (`invalid env value`). A private key is saved i
 
 The API now matches the parts of an env secret by the rule for secret files (agent-protocol v1.5): each line of 16 to 4096 bytes, where a written-out `\n` ends a line too, and each string of 16 to 4096 bytes in a JSON value, with its lines. It also matches a value printed as JSON by a program that leaves `&`, `<` and `>` as they are. Every host has this at once, whatever its agent's version.
 
+Every part is looked for in every line of a log, so the parts are bounded: each has one form, itself, and the env secrets of one entry may have 2,048 parts, about 40 private keys. Above that the whole text reads `[REDACTED]`. Without a bound, one person's own project could make each read of its logs cost more than half a minute.
+
 A string in a JSON secret that is no secret itself, such as an address, is hidden from the logs too.
 
 ## Limits
 
 - A line of a key, or a string in a JSON value, under 16 bytes stays, such as a key's short last line.
-- Not matched: a value inside a longer base64 string (a Basic auth header; the keyword rule covers `Authorization:`), in hex or in URL encoding, the decoded text of a value saved in base64, and a value that the log driver or a line's cap splits over two lines.
+- Not matched: one line of a key in base64, a value inside a longer base64 string (a Basic auth header; the keyword rule covers `Authorization:`), in hex or in URL encoding, the decoded text of a value saved in base64, and a value that the log driver or a line's cap splits over two lines.
 - A program entry (not a container) can still show the four-character preview of a secret replaced since it last ran: its host puts the preview in, and the API keeps replaced values for containers only. The fix is in bot-agent, DD `DEF-20261228-program-logs-can-still-show-four-charact-cxgc`.
 - Database run log tails, audit details and notification reasons stored before this release are not masked again when read.
 - Values under 6 bytes are still not matched: masking them would blank ordinary words. The keyword rule (`password=...`) covers the usual case.

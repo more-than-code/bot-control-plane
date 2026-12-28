@@ -2257,24 +2257,42 @@ func secretForms(values []string) []secretForm {
 //
 // A value has no line break. A private key in one has \n written out, or stands
 // in JSON, and a program prints its lines, so those are forms as for a secret
-// file (DD 6g2c).
+// file (DD 6g2c). Every form is looked for in every line, so a value's parts
+// have one form each, and values with too many parts hide the whole text.
 func envSecretForms(values []string) []secretForm {
 	out := secretForms(values)
+	parts := map[string]bool{}
 	for _, value := range values {
-		out = append(out, secretForms(secretFilePieces(value))...)
-		if strings.Contains(value, `\n`) {
-			out = append(out, secretForms(trimmedSecretLines(writtenBreaks.Replace(value)))...)
-		}
 		if preview := catalog.SecretPreview(value); preview != catalog.SecretPreview("") {
 			out = append(out, secretForm(preview))
+		}
+		pieces := secretFilePieces(value)
+		if strings.Contains(value, `\n`) {
+			pieces = append(pieces, trimmedSecretLines(writtenBreaks.Replace(value))...)
+		}
+		for _, piece := range pieces {
+			if piece == value || parts[piece] {
+				continue
+			}
+			if parts[piece] = true; len(parts) > envPartsMax {
+				return []secretForm{hideAll}
+			}
+			out = append(out, secretForm(piece))
 		}
 	}
 	return mergeSecretForms(out)
 }
 
-var plainHTML = strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">")
+// envPartsMax is the parts of one entry's env secrets that are looked for: about
+// 40 private keys.
+const envPartsMax = 2048
+
+// hideAll is the only form of a set that hides the whole text.
+const hideAll secretForm = "\x00hide all"
 
 var writtenBreaks = strings.NewReplacer(`\r`, "", `\n`, "\n")
+
+var plainHTML = strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">")
 
 func expandForms(value string) []secretForm {
 	if len(value) < secretRedactMin {
@@ -2291,7 +2309,10 @@ func expandForms(value string) []secretForm {
 	if err == nil && len(quoted) >= 2 {
 		body := string(quoted[1 : len(quoted)-1])
 		// json.Marshal escapes &, < and >; most other programs do not.
-		out = append(out, secretForm(body), secretForm(plainHTML.Replace(body)))
+		out = append(out, secretForm(body))
+		if strings.ContainsAny(value, "&<>") {
+			out = append(out, secretForm(plainHTML.Replace(body)))
+		}
 	}
 	return out
 }
@@ -2301,6 +2322,9 @@ func mergeSecretForms(groups ...[]secretForm) []secretForm {
 	out := []secretForm{}
 	for _, group := range groups {
 		for _, form := range group {
+			if form == hideAll {
+				return []secretForm{hideAll}
+			}
 			if len(form) < secretRedactMin || seen[form] {
 				continue
 			}
@@ -2316,6 +2340,9 @@ func mergeSecretForms(groups ...[]secretForm) []secretForm {
 // writes for a registry token, then applies the keyword rule. A different case
 // makes Logs and the deploy tail disagree.
 func redactExact(s string, forms []secretForm) string {
+	if s != "" && len(forms) == 1 && forms[0] == hideAll {
+		return redactedMarker
+	}
 	for _, form := range forms {
 		s = strings.ReplaceAll(s, string(form), redactedMarker)
 	}

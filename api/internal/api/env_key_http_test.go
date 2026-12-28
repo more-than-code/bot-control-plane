@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -423,7 +424,6 @@ func TestEnvSecretOfSeveralLines(t *testing.T) {
 
 	for _, c := range []struct{ name, value, line, want string }{
 		{"the whole value", key, "x " + key, "x [REDACTED]"},
-		{"a line in base64", key, base64.StdEncoding.EncodeToString([]byte(second)), "[REDACTED]"},
 		{"a line of a string in a JSON value", account, "key " + second, "key [REDACTED]"},
 		{"a line under 16 bytes stays", `listen 8080\n` + second, "listen 8080", "listen 8080"},
 		{"JSON that does not escape HTML", `a"b&c<d>0123`, `{"v":"a\"b&c<d>0123"}`, `{"v":"[REDACTED]"}`},
@@ -431,6 +431,38 @@ func TestEnvSecretOfSeveralLines(t *testing.T) {
 		if got := redactExact(c.line, envSecretForms([]string{c.value})); got != c.want {
 			t.Errorf("%s: %q", c.name, got)
 		}
+	}
+}
+
+// Every form is looked for in every line of a log, so the number of forms is
+// the cost of a read: it stays bounded at the most an entry can have.
+func TestEnvSecretFormsAreBounded(t *testing.T) {
+	part := func(i int) string { return fmt.Sprintf("%017d", i) }
+	value := func(from, n int) string {
+		parts := make([]string, n)
+		for i := range parts {
+			parts[i] = part(from + i)
+		}
+		return strings.Join(parts, `\n`)
+	}
+	// 8 sets of 256 keys, each value about 4096 bytes.
+	var values []string
+	for i := range 8 * 256 {
+		values = append(values, value(i*215, 215))
+	}
+	forms := envSecretForms(values)
+	if len(forms) != 1 || redactExact("up "+part(7), forms) != "[REDACTED]" || redactExact("", forms) != "" {
+		t.Fatalf("%d forms, %q", len(forms), redactExact("up", forms))
+	}
+	if merged := mergeSecretForms(secretForms([]string{"another"}), forms); len(merged) != 1 || redactExact("up", merged) != "[REDACTED]" {
+		t.Errorf("merged with others: %d forms", len(merged))
+	}
+	forms = envSecretForms([]string{value(0, envPartsMax)})
+	if len(forms) < envPartsMax || len(forms) > envPartsMax+8 {
+		t.Errorf("%d forms for %d parts", len(forms), envPartsMax)
+	}
+	if got := redactExact("up "+part(envPartsMax-1), forms); got != "up [REDACTED]" {
+		t.Errorf("%q", got)
 	}
 }
 
