@@ -416,11 +416,15 @@ func TestWhoTheAssistantPreparesFor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !has() {
-		t.Error("on: no tools")
+	me := func() bool {
+		_, _, raw := pkCall(t, aw.world, aw.tok, http.MethodGet, "/v1/me", "")
+		return strings.Contains(raw, `"actions":true`)
+	}
+	if !has() || !me() {
+		t.Error("on: no tools, or /v1/me does not say so")
 	}
 	aw.srv.Assistant.actions = ""
-	if has() {
+	if has() || me() {
 		t.Error("nothing set: the tools are there")
 	}
 	if status, code, _, raw := aw.press(t, aw.tok, "confirm", a.ID); status != http.StatusForbidden || code != "forbidden" {
