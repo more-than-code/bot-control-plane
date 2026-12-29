@@ -109,7 +109,7 @@ systemd reads `$` in a command line itself, so the relay doubles every `$` befor
 
 Tried on 2026-12-29 on Debian 12 (systemd 252, OpenSSH 9.2): output and exit code come back; a command with a child in the background and one started with `setsid` was gone after its own limit, after the guard was closed, after the connection was killed and at the end time.
 
-Tried again with the program itself (`relay/realhost_test.go`). `TimeoutStopSec=2` was added because a command that ignores the first signal to stop otherwise runs on for up to 90 seconds. A silent network ends the session on the host after 26 seconds with the two `ClientAlive` values below; the ones first written here (10 and 3) took 81.
+Tried again with the program itself (`relay/realhost_test.go`). `TimeoutStopSec=2` was added because a command that ignores the first signal to stop otherwise runs on for up to 90 seconds. A silent network ends the session on the host after about half a minute (26 and 31 seconds in two runs) with the two `ClientAlive` values below; the ones first written here (10 and 3) took 81.
 
 **It goes to sleep.** With no session for 60 minutes, and never sooner than 15 minutes after the start, the relay powers the server off. It asks for that by making a file that systemd watches, and can ask for nothing else as root. The person starts it again in Google Cloud.
 
