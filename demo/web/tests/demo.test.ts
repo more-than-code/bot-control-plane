@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aboutMinutes, LINE_MS, waitingLine, WAITING_LINES } from '../src/lib/waiting.ts';
 import { chatLinks, problemKey, toolKey } from '../src/lib/chat.ts';
-import { act, actionText, appStatus, clock, isUp, nextStep, readState, Refused, refusalKey, type Action, type Seat } from '../src/lib/demo.ts';
+import { act, actionText, appStatus, clock, endedOf, isUp, nextStep, readState, Refused, refusalKey, type Action, type Seat } from '../src/lib/demo.ts';
 import en from '../src/lib/i18n/en.ts';
 import zhCN from '../src/lib/i18n/zh-CN.ts';
 import zhTW from '../src/lib/i18n/zh-TW.ts';
@@ -18,6 +18,11 @@ const seat = (over: Partial<Seat> = {}): Seat => ({
 	action: null, lines: [], checked_at: null, ...over
 });
 const did = (action: Action['action'], state: Action['state'], version?: Action['version']): Action => ({ action, state, version });
+
+test('the console says how the visit ended, in one of two words', () => {
+	const of = (query: string) => endedOf(new URLSearchParams(query));
+	assert.deepEqual(['ended=time', 'ended=early', 'lang=en&ended=early', 'ended=1', 'ended=', ''].map(of), ['time', 'early', 'early', null, null, null]);
+});
 
 test('the story leads from version 1 to the recovery', () => {
 	assert.deepEqual(nextStep(seat(), false).suggest, { action: 'deploy', version: 'v1' });
