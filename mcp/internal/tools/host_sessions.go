@@ -86,7 +86,7 @@ func registerHostSessions(server *mcp.Server, api *apiclient.Client) {
 		Title: "Ask to run commands on a host",
 		Description: hostSessionRule + " Ask to run commands as root on one host over the organization's SSH relay, for example when its agent does not start. " +
 			"Prefer the other tools for what they can do (entry_logs, check_host, host_snapshot, deploy_entry): this one is for what they cannot. " +
-			"list_hosts with org_id shows in ssh_access whether the relay reaches a host: ready, asleep (the person starts the relay's server first), off or none. " +
+			"list_hosts with org_id shows in ssh_access whether the relay reaches a host: ready, asleep (the person starts the relay's server first), off or none (no relay is set up for it, so do not ask). " +
 			"The link is valid for one hour, so ask when the person is there. The result has the link alone on its first line, then request_id, session_key, code and expires_at. " +
 			"Post the link and the code together: the person approves it only when the page shows the same code. Never post session_key or put it in a command or a file; it lets whoever holds it use the session. " +
 			"Needs an owner or admin of the host's organization. Check the outcome with get_host_session, then use run_host_command.",

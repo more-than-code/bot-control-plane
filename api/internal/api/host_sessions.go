@@ -53,6 +53,7 @@ const (
 	msgSessionMinutes = "minutes must be 15 to 120"
 	msgSessionKey     = "the session key is missing or wrong; only the answer to the request held it"
 	msgSessionNotOpen = "the session is not open"
+	msgNoRelay        = "commands on a host are not available: this organization has no SSH relay, and one cannot be set up in the console yet"
 	msgNotOnRelay     = "this host is not set up for the relay, or it was turned off. The owner sets it up on the organization's Relay page"
 	msgHostRenamed    = "the host's name or address changed since the relay was set up; the owner puts a new file on the relay"
 	msgRelayAsleep    = "the relay is asleep; start its server in Google Cloud, it connects within a minute"
@@ -86,6 +87,9 @@ func relayHostAddress(h store.RelayHost) string {
 // relayProblem is why the relay cannot open a session on the host now: a code
 // and its message, or "" twice. conn is nil while the relay sleeps.
 func relayProblem(relay store.Relay, host store.Host, conn *relayConn) (code, msg string) {
+	if relay.ID == uuid.Nil {
+		return "host_not_on_relay", msgNoRelay
+	}
 	entry, ok := relay.Host(host.ID)
 	if !ok || entry.OffAt != nil {
 		return "host_not_on_relay", msgNotOnRelay

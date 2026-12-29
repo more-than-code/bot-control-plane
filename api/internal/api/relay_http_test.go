@@ -493,6 +493,9 @@ func TestHostSessionRequest(t *testing.T) {
 	path := f.hostPath("/session-requests")
 	f.want(f.agent, http.MethodPost, path, `{"reason":"r"}`, 409, "host_not_on_relay")
 	f.reach("none")
+	if code, msg := relayProblem(store.Relay{}, f.sc.host, nil); code != "host_not_on_relay" || msg != msgNoRelay {
+		t.Fatal(code, msg)
+	}
 	f.put("")
 	f.reach("asleep")
 	for _, body := range []string{`{}`, `{"reason":"a\nb"}`, `{"reason":"r","minutes":14}`, `{"reason":"r","minutes":121}`, `{"reason":"` + strings.Repeat("x", 201) + `"}`} {
