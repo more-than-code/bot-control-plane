@@ -1,5 +1,5 @@
-// The support agent in Help (docs/spec-support-agent.md, step 2; api-v1 v1.116). The chat screen is the kit's, tested
-// there; here is what the console sends, which answers it takes, and who sees Help.
+// The assistant (docs/spec-support-agent.md, step 2; api-v1 v1.116). The chat screen is the kit's, tested
+// there; here is what the console sends, which answers it takes, and who sees it.
 import assert from 'node:assert/strict';
 import { after, afterEach, describe, test } from 'node:test';
 import { Chat } from '@more-than-code/product-kit-web/chat';
@@ -51,14 +51,17 @@ describe('the support agent', { concurrency: false }, () => {
 		for (const value of [undefined, null, true, { available: 'yes' }]) assert.equal(parseMe({ ...me, assistant: value })?.assistant, false);
 	});
 
-	test('Help is in the header only where there is an agent, and not on a page that asks for one decision', () => {
+	test('the assistant is in the header only where there is an agent, and not on a page that asks for one decision', () => {
 		const show = (data: object, route = '/projects') => {
 			setPageUrl('http://console.example' + route);
 			setRouteId(route);
 			return render(RootLayout as never, { props: { data: { ...DATA, ...data }, children: createRawSnippet(() => ({ render: () => '<p>page</p>' })) } as never }).body;
 		};
-		const button = /<button[^>]*aria-label="Help"/;
-		assert.match(show({ assistant: true }), button);
+		const button = /<button[^>]*title="Assistant"[^>]*aria-label="Assistant"[^>]*>([\s\S]*?)<\/button>/;
+		// An icon without a word, as large as the bell's: with any size class, a kit button no longer sizes it.
+		const inside = show({ assistant: true }).match(button)?.[1] ?? '';
+		assert.match(inside, /<svg[^>]*class="size-4 max-sm:size-5"/);
+		assert.equal(text(inside), '');
 		assert.doesNotMatch(show({ assistant: false }), button);
 		assert.doesNotMatch(show({}), button);
 		assert.doesNotMatch(show({ assistant: true, user: null }), button);
@@ -203,14 +206,15 @@ describe('the support agent', { concurrency: false }, () => {
 		assert.doesNotMatch(body, /<img|evil\.example\/p\.png/);
 	});
 
-	test('the help page starts a chat and lists the chats, only where there is an agent', async () => {
+	test('the help page has the form first and the chats last, only where there is an agent, and no second way to the assistant', async () => {
 		setPageUrl('http://console.example/account/help');
 		const show = (on: boolean) => text(render(HelpPage as never, { props: { data: { reports: true, assistant: on } } as never }).body);
-		assert.match(show(true), /Ask the assistant.*My chats.*Only you can read them.*Send a report/);
-		assert.doesNotMatch(show(false), /Ask the assistant|My chats/);
+		assert.match(show(true), /Send a report.*My reports.*My chats.*Only you can read them/);
+		assert.doesNotMatch(show(true), /Ask the assistant/);
+		assert.doesNotMatch(show(false), /My chats/);
 		await i18n.setLocale('zh-CN');
-		assert.match(show(true), /询问助手.*我的对话.*发送反馈/);
+		assert.match(show(true), /发送反馈.*我的对话/);
 		await i18n.setLocale('zh-TW');
-		assert.match(show(true), /詢問助理.*我的對話.*傳送意見回饋/);
+		assert.match(show(true), /傳送意見回饋.*我的對話/);
 	});
 });

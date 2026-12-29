@@ -12,7 +12,6 @@
 	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
 	import CircleUser from '@lucide/svelte/icons/circle-user';
 	import LogIn from '@lucide/svelte/icons/log-in';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import ServerCog from '@lucide/svelte/icons/server-cog';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -23,6 +22,7 @@
 	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
 	import { Toaster } from '@more-than-code/product-kit-web/sonner';
 	import { createTheme, ThemeSwitch } from '@more-than-code/product-kit-web/theme';
+	import AssistantIcon from '$lib/components/AssistantIcon.svelte';
 	import DemoStrip from '$lib/components/DemoStrip.svelte';
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
 	import DesktopNotifySwitch from '$lib/components/DesktopNotifySwitch.svelte';
@@ -130,8 +130,8 @@
 		<!-- Signed out there is no bell or account menu, so the theme switch takes the right edge itself. -->
 		{#if hasAccount}
 			{#if data.assistant}
-				<Button variant="ghost" size="sm" class="max-lg:size-8 max-lg:px-0 max-sm:size-11" aria-label={t('assist_help')} aria-expanded={assistant.open} onclick={() => (assistant.open ? (assistant.open = false) : void openHelp())}>
-					<MessageCircle class="max-sm:size-5" aria-hidden="true" /><span class="max-lg:hidden">{t('assist_help')}</span>
+				<Button variant="ghost" size="icon" title={t('assist_name')} aria-label={t('assist_name')} aria-expanded={assistant.open} onclick={() => (assistant.open ? (assistant.open = false) : void openHelp())}>
+					<AssistantIcon class="size-4 max-sm:size-5" />
 				</Button>
 			{/if}
 			<NotificationsBell />

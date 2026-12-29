@@ -117,7 +117,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		me["reports"] = map[string]bool{"available": true}
 	}
 	if !p.agent() && s.assistantFor(r.Context(), p) {
-		// The Help button opens the support agent (api-v1 v1.116).
+		// The assistant button opens the support agent (api-v1 v1.116).
 		assistant := map[string]bool{"available": true}
 		if s.mayPrepare(r.Context(), p) {
 			// It may prepare changes for this person (api-v1 v1.124).

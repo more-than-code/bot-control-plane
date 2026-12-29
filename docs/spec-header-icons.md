@@ -1,6 +1,6 @@
 # Header with icons only, one way to the assistant, and a short Help page
 
-Rev 1, 2026-12-29. **Waits for Joe.** Defect Drainer: `DEF-20261229-console-header-one-row-of-icons-and-assi-rfsg` (here), `DEF-20261229-shared-frame-icon-only-header-with-an-as-c24x` and `DEF-20261229-account-menu-an-option-to-show-only-the-6unw` (Product Kit). Tier 3: a user-visible flow. Console only: no api-v1 change, no migration, no MCP change, no bot-agent change.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card in the project thread: "Approve, robot face in a bubble", so D1 = a). Step 1 is built in the same pull request. Defect Drainer: `DEF-20261229-console-header-one-row-of-icons-and-assi-rfsg` (here), `DEF-20261229-shared-frame-icon-only-header-with-an-as-c24x` and `DEF-20261229-account-menu-an-option-to-show-only-the-6unw` (Product Kit). Tier 3: a user-visible flow. Console only: no api-v1 change, no migration, no MCP change, no bot-agent change.
 
 ## What Joe asked for (2026-12-29)
 
@@ -36,6 +36,8 @@ Pictures, made with the real console and made-up data: `docs/images/header-icons
 
 The master logo does not change (`console/docs/brand.md`; it gets a line for this variant).
 
+**Decided (Joe, 2026-12-29): a.**
+
 ## Who owns what
 
 | Product Kit | Deploybot |
@@ -51,7 +53,7 @@ What the kit should settle: on a phone, whether the My chats button can sit besi
 
 ## Steps
 
-1. **Deploybot, after Joe's yes, no kit release needed:** the robot icon, "Assistant" instead of "Help", no word beside it and the bell's size; "Ask the assistant" and its sentence removed; the list of chats moved below the report form and My reports until step 3, so the form is in the first view at once.
+1. **Deploybot, after Joe's yes, no kit release needed:** the robot icon, "Assistant" instead of "Help", no word beside it and the bell's size; the texts that say "the assistant in Help" (Server settings, two emails to the owner, one API message) say "the assistant"; "Ask the assistant" and its sentence removed; the list of chats moved below the report form and My reports until step 3, so the form is in the first view at once.
 2. **Product Kit:** builds its column of the table and releases it.
 3. **Deploybot adopts that release:** the account picture alone, My chats on its own page, the two links in the panel. Nothing of the kit's column is built here before.
 

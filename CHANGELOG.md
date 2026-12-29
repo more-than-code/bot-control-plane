@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Help in the header is now Assistant, with a robot icon of its own and no label: it answers questions and, where the server's owner allows it, prepares changes for you to confirm. Help and feedback shows the report form first and your chats below it.
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads: nothing a run does is kept. For owners and admins, with a passkey.
 - An AI agent can read one database for 30 minutes after you allow it. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.
 - A database can have a second login that can only read. Reads and agents use it. Agents never read through a superuser. MCP: `request_database_setup` takes `read_url_ref`.

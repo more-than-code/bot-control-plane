@@ -242,7 +242,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('the support agent’s key: its form, its row, its refusals and its bell', async () => {
 		setPageUrl(`${PAGE}?set=support-agent`);
 		const form = text(render(SettingsPage as never, { props: { data: {} } as never }).body);
-		assert.match(form, /Save the Help assistant’s key .*Claude API key .*Chats go to the Claude account this key belongs to/);
+		assert.match(form, /Save the assistant’s key .*Claude API key .*Chats go to the Claude account this key belongs to/);
 		// Who gets the agent and whether an email follows are said once the API said so.
 		assert.doesNotMatch(form, /only you, the owner|everyone who uses this server|You get an email|sends no email/);
 		for (const [answer, facts] of [[{ mail: true, trial: false }, { mail: true, trial: false }], [{}, { mail: null, trial: null }]] as const) {
@@ -252,7 +252,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		}
 
 		const row = (key: object) => text(shown({ features: [], settings: [{ name: 'BOT_ASSISTANT_API_KEY', group: 'server', secret: true, set: false, ...key }] }));
-		assert.match(row(EDIT), /Help assistant Not set The AI assistant in Help answers with a Claude API key of yours/);
+		assert.match(row(EDIT), /Assistant Not set The AI assistant answers with a Claude API key of yours/);
 		assert.match(row({ ...EDIT, origin: 'console', pending: 'unused', reason: 'invalid' }), /The assistant cannot start with it\. Check BOT_ASSISTANT_MODEL/);
 
 		const said = (status: number, code: string, step: 'prepare' | 'save') => keysRefusal(new ApiError(status, code, 'raw'), 'support-agent', step);
@@ -261,7 +261,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.equal(said(503, 'unavailable', 'prepare'), 'srvkeys_off');
 
 		const bell = (kind: string) => bellRows([parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-27T00:00:00Z', read: false, label: 'support-agent' })!], 'UTC')[0];
-		assert.equal(bell('server_setting_saved')?.title, 'Saved in Server settings: Help assistant');
+		assert.equal(bell('server_setting_saved')?.title, 'Saved in Server settings: Assistant');
 		assert.match(JSON.stringify(bell('server_setting_saved')), /clear the key, remove passkeys you do not know/);
 		assert.doesNotMatch(JSON.stringify(bell('server_setting_cleared')), /clear the key/);
 	});
