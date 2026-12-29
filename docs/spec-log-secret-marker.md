@@ -28,9 +28,15 @@ An env value holds no line break (`invalid env value`). A private key is saved i
 
 The API now matches the parts of an env secret by the rule for secret files (agent-protocol v1.5): each line of 16 to 4096 bytes, where a written-out `\n` ends a line too, and each string of 16 to 4096 bytes in a JSON value, with its lines. It also matches a value printed as JSON by a program that leaves `&`, `<` and `>` as they are. Every host has this at once, whatever its agent's version.
 
-Every part is looked for in every line of a log, so the parts are bounded: each has one form, itself, and the env secrets of one entry may have 2,048 parts, about 40 private keys. Above that the whole text reads `[REDACTED]`. Without a bound, one person's own project could make each read of its logs cost more than half a minute.
+The parts are bounded: each has one form, itself, and the env secrets of one entry may have 2,048 parts, about 40 private keys. Above that the whole text reads `[REDACTED]`.
 
 A string in a JSON secret that is no secret itself, such as an address, is hidden from the logs too.
+
+## Many secrets (api-v1 v1.137, DD 924n)
+
+All forms are looked for in one pass over the text (`hideForms`), so the time of a read hardly depends on how many there are. Secrets that overlap in a line become one `[REDACTED]`.
+
+One set of forms is made of at most 8,192 different values and 4 MiB of them, where each line of a secret file counts as a value. Above either, the whole text reads `[REDACTED]`, as for the parts of env secrets. Sixteen private key files have about 500 lines, and a deploy task holds less than 1 MiB. The same holds for what an agent reads of a database (api-v1 v1.129), where the values are the whole project's, and for the commands and outputs of a host session (v1.135) when one project of the organization is above them.
 
 ## Limits
 

@@ -200,10 +200,7 @@ func (s *Server) entrySecretForms(ctx context.Context, projectID uuid.UUID, name
 // clean is cleanText that also takes out the saved secrets of the entries whose
 // log lines the turn has read.
 func (t *assistantTurn) clean(s string) string {
-	for _, form := range t.forms {
-		s = strings.ReplaceAll(s, string(form), redactedMarker)
-	}
-	return cleanText(s)
+	return cleanText(hideForms(s, t.forms))
 }
 
 // cleanModel is a turn's model whose words pass through the turn's clean before
