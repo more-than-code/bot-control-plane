@@ -38,7 +38,7 @@ export default {
 	help_note_sent: '已补充，谢谢。',
 	help_note_limited: '你今天已达到上限，请明天再试。',
 	help_note_closed: '这条反馈不能再补充内容。你可以把它作为新的反馈发送。',
-	help_note_new: '新建反馈',
+	help_note_new: '作为新反馈发送',
 	help_delete: '删除',
 	help_delete_title: '要删除“{title}”吗？',
 	help_delete_message: '这条反馈的内容和图片会从这里和我们的问题列表中删除，无法恢复。',

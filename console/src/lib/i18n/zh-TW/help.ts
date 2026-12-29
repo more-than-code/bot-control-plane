@@ -38,7 +38,7 @@ export default {
 	help_note_sent: '已補充，謝謝。',
 	help_note_limited: '你今天已達到上限，請明天再試。',
 	help_note_closed: '這則意見回饋不能再補充內容。你可以把它當作新的意見回饋傳送。',
-	help_note_new: '新增意見回饋',
+	help_note_new: '作為新的意見回饋傳送',
 	help_delete: '刪除',
 	help_delete_title: '要刪除「{title}」嗎？',
 	help_delete_message: '這則意見回饋的內容和圖片會從這裡和我們的問題清單中刪除，無法復原。',
