@@ -15,8 +15,8 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import type { Invite, InviteRole, Member, OrgMember, Project } from '$lib/api-types';
-	import { projectOrgName } from '$lib/org-name';
-	import { addMember, candidatePeople, convertAccount, inviteMember, projectPeople, refusalText, removeMember, setMemberRole, setVisibility, type Candidate } from '$lib/project-people';
+	import { orgInWords, projectOrgName } from '$lib/org-name';
+	import { addMember, candidatePeople, convertAccount, convertNote, inviteMember, projectPeople, refusalText, removeMember, setMemberRole, setVisibility, type Candidate } from '$lib/project-people';
 	import { formDialogOutcome, nextFormDialog, nextInviteSecret, type DialogOutcome } from '$lib/dialog-open';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
@@ -87,7 +87,7 @@
 
 	const org = $derived(page.data.orgs?.find((item: { id: string }) => item.id === project.org_id) ?? null);
 	const personal = $derived(org?.personal === true);
-	const organization = $derived(projectOrgName(project, page.data.orgs ?? []) ?? t('common_organization'));
+	const organization = $derived(projectOrgName(project, page.data.orgs ?? [], orgInWords) ?? t('common_organization'));
 	const people = $derived(projectPeople(members, orgMembers, currentUserId, t('people_owner')));
 	/** Someone from outside the organization keeps their role's rights, but manages nobody. */
 	const manages = $derived(canAdmin && !members.some((member) => member.user_id === currentUserId && member.outside));
@@ -100,7 +100,7 @@
 						await convertAccount(org.id, handle);
 						await invalidateAll();
 					},
-					note: t('people_server_note')
+					note: convertNote(org.handle)
 				}
 			: null
 	);

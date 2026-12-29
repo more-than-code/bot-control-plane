@@ -103,7 +103,9 @@ export default {
 	leaving_passes: '{owner} becomes the owner of: {projects}.',
 	leaving_unread: 'Not every project could be checked, so there may be more.',
 	leaving_none: 'No project role ends.',
-	account_share: 'Work with other people',
-	account_share_about: 'Nobody else can be in your account. To share its projects, make it an organization. You then get a new, empty account.',
+	account_username: 'Username',
+	account_username_about: 'What your account is called. First come, first served, organizations included.',
+	account_username_none: 'You signed up with GitHub and have no username here yet. Until you pick one, your account goes by your email address.',
+	account_username_goes: 'Your username {name} goes to the organization, even if you give it another name. Your new account goes by your email address.',
 	account_no_delete: 'Your account cannot be deleted here.'
 };

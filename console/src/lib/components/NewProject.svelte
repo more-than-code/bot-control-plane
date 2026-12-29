@@ -127,13 +127,13 @@
 			{#if orgs.length === 1}
 				<Input type="hidden" name="org_id" value={orgId} />
 			{:else if orgs.length > 1}
-				<Label class="grid gap-1.5" for="project-org">
+				<Label class="grid min-w-0 gap-1.5" for="project-org">
 					{t('common_organization')}
 					<Select.Root type="single" name="org_id" bind:value={orgId} required>
-						<Select.Trigger id="project-org" class="w-full">{orgName ?? t('shell_choose_org')}</Select.Trigger>
-						<Select.Content>
+						<Select.Trigger id="project-org" class="w-full min-w-0"><span class="truncate">{orgName ?? t('shell_choose_org')}</span></Select.Trigger>
+						<Select.Content class="max-w-[calc(100vw-2rem)]">
 							{#each orgs as org (org.id)}
-								<Select.Item value={org.id} label={org.name}>{org.name}</Select.Item>
+								<Select.Item value={org.id} label={org.name}><span class="min-w-0 break-words whitespace-normal">{org.name}</span></Select.Item>
 							{/each}
 						</Select.Content>
 					</Select.Root>
