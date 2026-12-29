@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Your AI agent now finds the best way by itself. The new tool `how_to` tells it which Deploybot tools reach your goal, before it gives you steps to do by hand or takes over your screen or browser. It works with any agent that uses MCP.
+- When you need a password, for an app or another service, your agent has Deploybot make a strong one and sends you the link to copy it.
+
 ## v0.2.74 — 2026-12-30
 - The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.
 - A host's page has a tab, SSH access: who can get in, the sessions so far, each with its log, and Turn off.

@@ -32,6 +32,7 @@ internal/tools/       one file per tool; schemas and handlers
 | Tool | Args | API |
 |---|---|---|
 | `list_orgs` | — | GET `/v1/me` (orgs and `agent_server_url`) |
+| `how_to` | `topic?` | none: the recommended way to a goal, from this build (`how_to.go`): `goal`, `steps`, `person`, `avoid`, `rules`; without `topic`, the `topics` |
 | `list_projects` | — | GET `/v1/me` (projects with `org_id`, `via`, `protected` since v1.103 and `visibility` since v1.126) |
 | `create_org` | `name`, `handle?` | GET `/v1/me`, then POST `/v1/orgs` (api-v1 v1.99): `id`, `name`, `handle`, `already`, `console_url`. An organization the person already owns with the same `handle` (or the same `name` when none is given) comes back with `already: true` and nothing is made; two calls at the same moment can still make two. `rate_limited` carries a console link to the New organization form filled in (`newOrgURL`). |
 | `create_project` | `org_id`, `name` | GET, then POST `/v1/orgs/{id}/projects` (api-v1 v1.99; org owner or admin): `id`, `name`, `slug`, `org_id`, `already`. A project of the org that already has the name's slug comes back with `already: true` and nothing is made; the API itself would number the slug (`demo-s01-2`). |

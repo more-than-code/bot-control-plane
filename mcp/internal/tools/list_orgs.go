@@ -17,7 +17,7 @@ func registerListOrgs(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "list_orgs",
 		Title:       "List organizations",
-		Description: "List the organizations the signed-in user belongs to (id, name, handle, slug, role, personal). personal true is the person's own account, where projects are theirs alone until they turn it into an organization, on a project's Members tab in the console. name is free text that several organizations can share; handle is the unique name, or null when its owner has not picked one. An organization owns hosts and contains projects; its owners and admins act as admin on every project in it and can list all of its hosts with list_hosts org_id. Also returns enrol_server_url, this Deploybot server's address for hosts: when you run or hand over the bot-agent enrol command (install.sh enroll --approve), put exactly this value in --server and never another. Reads the caller's profile from stored API data. Read-only: create_org makes a new organization; its name, members, host approval and host access are managed in the console. Does not contact any host.",
+		Description: "List the organizations the signed-in user belongs to (id, name, handle, slug, role, personal). personal true is the person's own account, where projects are theirs alone until they turn it into an organization, on a project's Members tab in the console. name is free text that several organizations can share; handle is the unique name, or null when its owner has not picked one. An organization owns hosts and contains projects; its owners and admins act as admin on every project in it and can list all of its hosts with list_hosts org_id. Also returns enrol_server_url, this Deploybot server's address for hosts: when you run or hand over the bot-agent enrol command (install.sh enroll --approve), put exactly this value in --server and never another. Reads the caller's profile from stored API data. Read-only: create_org makes a new organization; its name, members, host approval and host access are managed in the console. best_way names the tool to call when you do not know the best way (how_to). Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listOrgsSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -40,7 +40,7 @@ func registerListOrgs(server *mcp.Server, api *apiclient.Client) {
 		if server := enrolServerURL(payload); server != "" {
 			summary += "\nEnrol server URL (from this Deploybot server): " + server
 		}
-		return present(orgs, summary)
+		return present(withHowTo(orgs), summary)
 	})
 }
 

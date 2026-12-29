@@ -24,7 +24,7 @@ func TestWhatsNewDescription(t *testing.T) {
 	}
 }
 
-func TestInstructionsNameVersionAndThreeItems(t *testing.T) {
+func TestInstructionsNameVersionAndNewestItems(t *testing.T) {
 	latest, ok := changelog.Latest()
 	if !ok {
 		t.Fatal("changelog did not parse")
@@ -37,8 +37,8 @@ func TestInstructionsNameVersionAndThreeItems(t *testing.T) {
 		t.Fatalf("instructions start %q", got)
 	}
 	items := latest.Items
-	if len(items) > 3 {
-		items = items[:3]
+	if len(items) > instructionsItems {
+		items = items[:instructionsItems]
 	}
 	parts := make([]string, len(items))
 	for i, item := range items {
@@ -48,8 +48,8 @@ func TestInstructionsNameVersionAndThreeItems(t *testing.T) {
 	if !strings.HasSuffix(got, want) {
 		t.Fatalf("instructions\n got %q\nwant suffix %q", got, want)
 	}
-	if len(latest.Items) > 3 && strings.Contains(got, strings.TrimRight(latest.Items[3], ".")) {
-		t.Fatal("instructions carry more than 3 items")
+	if len(latest.Items) > instructionsItems && strings.Contains(got, strings.TrimRight(latest.Items[instructionsItems], ".")) {
+		t.Fatalf("instructions carry more than %d items", instructionsItems)
 	}
 }
 
@@ -68,9 +68,9 @@ func TestUnreleasedInstructionsFitTheCap(t *testing.T) {
 	if len(rs) == 0 || rs[0].Version != release.Unreleased {
 		return
 	}
-	got := instructionsFor("0.99.99", "2099-12-31", release.Highlights(rs[0], 3))
+	got := instructionsFor("0.99.99", "2099-12-31", release.Highlights(rs[0], instructionsItems))
 	if n := utf8.RuneCountInString(got); n > instructionsRunes {
-		t.Fatalf("released as it stands, the instructions would be %d runes (cap %d): shorten the first three Unreleased bullets in CHANGELOG.md", n, instructionsRunes)
+		t.Fatalf("released as it stands, the instructions would be %d runes (cap %d): shorten the first %d Unreleased bullets in CHANGELOG.md", n, instructionsRunes, instructionsItems)
 	}
 }
 

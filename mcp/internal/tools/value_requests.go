@@ -58,7 +58,7 @@ const requestEnvValueSchema = `{
     "generate": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional. For a secret Deploybot can create (a webhook secret, a signing key, a session secret): the fill page opens on Generate with this kind, and the person only saves (and copies it once if another system needs the same value). {} means hex (64 hex characters). Leave it out for a value a third party issues, such as an API key.",
+      "description": "Optional. For a secret Deploybot can create (a webhook secret, a signing key, a session secret, a password for another service): the fill page opens on Generate with this kind, and the person only saves (and copies it once if another system needs the same value). {} means hex (64 hex characters). Leave it out for a value a third party issues, such as an API key.",
       "properties": {
         "kind": {"type": "string", "enum": ["hex", "base64url", "password"], "description": "hex (default), or base64url or password when the consumer asks for that."},
         "length": {"type": "integer", "minimum": 16, "maximum": 64, "description": "Only for kind password."}
@@ -80,7 +80,7 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 	addElicitingTool(server, &mcp.Tool{
 		Name:  "request_env_value",
 		Title: "Request an env value",
-		Description: valueRule + " Ask the signed-in person to enter one env value in the Deploybot console. " +
+		Description: valueRule + " For a value only the person has or a third party issues. When Deploybot can make the value itself, also a password the person will paste into another service, let it: generate here, or in create_env_set or update_env_set, and never ask the person to invent one. Ask the signed-in person to enter one env value in the Deploybot console. " +
 			"Deploybot makes a one-time link, valid for 15 minutes, that only that person can use; they type or paste the value " +
 			"(or let Deploybot generate one) in their own browser, and it is stored encrypted as a secret. You get the link, never the value. " +
 			"For a secret Deploybot can create (webhook secret, signing key, session secret) pass generate, so the page opens on Generate: {} is hex, or base64url or password when the consumer asks for it; leave generate out for a value a third party issues (an API key). " +
