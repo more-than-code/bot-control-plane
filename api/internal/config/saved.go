@@ -20,6 +20,7 @@ const (
 	SavedAgentReleaseWebhook = "agent-release-webhook"
 	SavedSupportAgent        = "support-agent"
 	SavedAssistantActions    = "assistant-actions"
+	SavedReportPictures      = "report-pictures"
 	SavedVisitorChats        = "visitor-chats"
 )
 
@@ -59,6 +60,7 @@ var SavedGroups = []SavedGroup{
 	{SavedAgentReleaseWebhook, []string{agentReleaseWebhookName}},
 	{SavedSupportAgent, []string{AssistantAPIKeyName}},
 	{SavedAssistantActions, []string{AssistantActionsName}},
+	{SavedReportPictures, []string{FilesProjectName, FilesKeyName, FilesEmailName, FilesPasswordName}},
 	{SavedVisitorChats, []string{VisitorChatsDayName}},
 }
 
@@ -105,6 +107,9 @@ func (g SavedGroup) Check(values map[string]string) error {
 		_, err := LoadAgentReleaseWebhookSecret(values[agentReleaseWebhookName], "")
 		return err
 	}
+	if g.ID == SavedReportPictures {
+		return checkFiles(values[FilesProjectName], values[FilesKeyName], values[FilesEmailName])
+	}
 	if g.ID == SavedAssistantActions && !validAssistantActions(values[AssistantActionsName]) {
 		return errors.New(AssistantActionsName + " must be off, owner or on")
 	}
@@ -141,6 +146,14 @@ func (c Config) WithSaved(values map[string]string) Config {
 			c.AgentReleaseWebhookSecret = v
 		case AssistantAPIKeyName:
 			c.AssistantAPIKey = v
+		case FilesProjectName:
+			c.FilesProject = v
+		case FilesKeyName:
+			c.FilesKey = v
+		case FilesEmailName:
+			c.FilesEmail = v
+		case FilesPasswordName:
+			c.FilesPassword = v
 		}
 	}
 	return c

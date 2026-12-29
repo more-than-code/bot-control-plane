@@ -21,6 +21,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
+	"github.com/more-than-code/product-kit/server/storage"
 	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
@@ -48,6 +49,11 @@ const (
 	msgSupportKeyRefused       = "Anthropic did not accept this key; check it, and the billing and spending limit of its account"
 	msgSupportKeyNoModel       = "this key cannot use the assistant's model"
 	msgSupportKeyUnavailable   = "Anthropic could not be asked about this key; nothing was saved"
+	msgSavedNeedsReports       = "pictures of reports need the reports, which are off on this server"
+	msgFilesSignIn             = "Supabase did not accept this account; check the email and the password"
+	msgFilesRole               = "the account's role is not deploybot_storage; run the setup of the storage first"
+	msgFilesRefused            = "the account signs in, but it cannot use the bucket deploybot-reports; check the setup of the storage"
+	msgFilesUnavailable        = "Supabase could not be asked about this account; nothing was saved"
 	msgRobotCheckRefused       = "Cloudflare did not accept these keys"
 	msgRobotCheckUnavailable   = "Cloudflare could not be asked about these keys; nothing was saved"
 	settingsNonceLen           = 12
@@ -251,6 +257,8 @@ func (s *Server) settingsRefusal(purpose string, g config.SavedGroup) (code, msg
 		return "unavailable", msgSavedNeedsEmail
 	case (g.ID == config.SavedSupportAgent || g.ID == config.SavedAssistantActions) && !s.ConsoleEmbed:
 		return "unavailable", msgSavedNeedsConsole
+	case g.ID == config.SavedReportPictures && s.Feedback == nil:
+		return "unavailable", msgSavedNeedsReports
 	}
 	return "", ""
 }
@@ -383,6 +391,12 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
+	if g.ID == config.SavedReportPictures {
+		if code, msg := s.proveReportFiles(r.Context(), body.Values); code != "" {
+			refuse(code, msg)
+			return
+		}
+	}
 	if err := s.Store.SaveServerSettings(r.Context(), sealed, p.User.ID, s.now()); err != nil {
 		s.fail(w, err)
 		return
@@ -452,6 +466,28 @@ func (s *Server) proveSupportKey(ctx context.Context, key string) (code, msg str
 	}
 	s.logger().Warn("the assistant's key could not be checked", "err", err)
 	return "unavailable", msgSupportKeyUnavailable
+}
+
+// proveReportFiles signs in to the storage with the settings and tries it.
+func (s *Server) proveReportFiles(ctx context.Context, values map[string]string) (code, msg string) {
+	if s.CheckReportFiles == nil {
+		return "unavailable", msgFilesUnavailable
+	}
+	err := s.CheckReportFiles(ctx, values)
+	if err == nil {
+		return "", ""
+	}
+	s.logger().Warn("the storage of the report pictures could not be used", "err", err)
+	var answer *storage.Error
+	switch {
+	case errors.Is(err, storage.ErrSignIn):
+		return "validation", msgFilesSignIn
+	case errors.Is(err, storage.ErrRole):
+		return "validation", msgFilesRole
+	case !errors.As(err, &answer), answer.Status >= 400 && answer.Status < 500 && answer.Status != http.StatusTooManyRequests:
+		return "validation", msgFilesRefused
+	}
+	return "unavailable", msgFilesUnavailable
 }
 
 // handleServerSettingsClear is POST /v1/server-settings/clear.
@@ -530,6 +566,7 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 			config.SavedAgentReleaseWebhook: "agent release webhook secret",
 			config.SavedSupportAgent:        "assistant key",
 			config.SavedAssistantActions:    "who the assistant may prepare changes for",
+			config.SavedReportPictures:      "report pictures",
 			config.SavedVisitorChats:        "daily limit of the visitors' chats",
 		}[d.Group]
 		if row.Decision != audit.DecisionAllowed || name == "" {
