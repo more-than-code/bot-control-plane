@@ -60,7 +60,9 @@ const (
 
 	msgAssistantOff     = "the assistant is not available"
 	assistantFailedText = "The assistant can't answer right now. Try again later, or send a report from Help and feedback."
-	assistantRefusal    = "I can only help with using Deploybot."
+	// In two languages: the kit has the model answer with one fixed line,
+	// whatever language the person writes in.
+	assistantRefusal = "I can only help with using Deploybot. 我只能回答与使用 Deploybot 有关的问题。"
 )
 
 // assistantStopRule bounds the stop button, whose every use writes a row.
@@ -106,7 +108,7 @@ func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
 	day := int64(dayUSD) * microUSD
 	return guardrail.Rules{
 		Name:            "support",
-		Topics:          []string{"using Deploybot", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "reporting a problem or an idea about Deploybot"},
+		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "reporting a problem or an idea about Deploybot"},
 		Refusal:         assistantRefusal,
 		Tools:           assistantToolNames(),
 		MaxToolCalls:    assistantToolCalls,

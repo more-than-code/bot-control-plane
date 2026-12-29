@@ -6,6 +6,7 @@
 - A database can have a second login that can only read. Reads and agents use it. Agents never read through a superuser. MCP: `request_database_setup` takes `read_url_ref`.
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
+- The chats for visitors answer questions that leave out the name Deploybot, such as "Do I need Kubernetes?". When a chat can't help with something, it says so in English and Chinese.
 
 ## v0.2.69 — 2026-12-29
 - Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.
