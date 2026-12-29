@@ -145,6 +145,7 @@
 						keepLate={t('chat_keep_late')}
 						starters={STARTERS.map((key) => t(key))}
 						maxLength={CHAT_MAX_LENGTH}
+						dictation
 						toolLabel={(tool) => {
 							const key = toolKey(tool);
 							return key && t(key);
