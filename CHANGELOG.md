@@ -2,6 +2,7 @@
 
 ## Unreleased
 - The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
+- Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
