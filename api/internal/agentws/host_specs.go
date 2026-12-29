@@ -2,17 +2,23 @@ package agentws
 
 import (
 	"encoding/json"
+	"regexp"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
-// Bounds of hello.specs (agent-protocol v1.39).
+// Bounds of hello.specs (agent-protocol v1.39 and v1.41).
 const (
 	maxSpecText = 128
 	maxSpecCPUs = 4096
 	maxSpecMHz  = 100_000
+)
+
+var (
+	specProvider = regexp.MustCompile(`^(aws|gcp|azure|alibaba|other)$`)
+	specRegion   = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
 )
 
 // storeSpecs keeps the specs of a hello. A hello without them, or with
@@ -42,6 +48,8 @@ func parseSpecs(raw json.RawMessage) (store.HostSpecs, bool) {
 		MemoryBytes: specNumber[int64](all["memory_bytes"], 1<<62),
 		OSName:      specText(all["os_name"]),
 		Kernel:      specText(all["kernel"]),
+		Provider:    specCode(all["provider"], specProvider),
+		Region:      specCode(all["region"], specRegion),
 	}, true
 }
 
@@ -57,6 +65,15 @@ func specText(raw json.RawMessage) *string {
 		if !unicode.IsPrint(r) || r == utf8.RuneError {
 			return nil
 		}
+	}
+	return s
+}
+
+// specCode is a text of exactly this form.
+func specCode(raw json.RawMessage, form *regexp.Regexp) *string {
+	s := specText(raw)
+	if s == nil || !form.MatchString(*s) {
+		return nil
 	}
 	return s
 }
