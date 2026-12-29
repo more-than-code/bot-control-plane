@@ -193,6 +193,8 @@ type Server struct {
 	protectionMails protectionMails
 	// unlockLimits counts the unlock requests per person (unlockRequestRule).
 	unlockLimits lazyLimiter
+	// sqlLimits counts the SQL requests per person (sqlRequestRule).
+	sqlLimits lazyLimiter
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
@@ -460,6 +462,23 @@ func contractRoutes() []route {
 		{"GET /v1/database-requests/{request_id}/page", false, (*Server).handleDatabaseRequestPage, delegatedDenyRead},
 		{"POST /v1/database-requests/{request_id}/approve", false, (*Server).handleDatabaseRequestApprove, delegatedDeny},
 		{"POST /v1/database-requests/{request_id}/decline", false, (*Server).handleDatabaseRequestDecline, delegatedDeny},
+		// api-v1 v1.129 SQL runs: a person runs SQL after a passkey check, an
+		// agent reads one database while the person's access is open; its page
+		// and answers are console only. The job routes are the container's, with
+		// its one-time token.
+		{"POST /v1/projects/{id}/databases/{name}/sql", false, (*Server).handleSQLRun, delegatedHandler},
+		{"GET /v1/projects/{id}/databases/{name}/sql-runs", false, (*Server).handleSQLRunList, delegatedAllow},
+		{"GET /v1/projects/{id}/databases/{name}/tables", false, (*Server).handleSQLTables, delegatedAllow},
+		{"GET /v1/sql-runs/{run_id}", false, (*Server).handleSQLRunGet, delegatedAllow},
+		{"POST /v1/projects/{id}/sql-requests", false, (*Server).handleSQLRequestCreate, delegatedAllow},
+		{"GET /v1/sql-requests/{request_id}", false, (*Server).handleSQLRequestGet, delegatedAllow},
+		{"GET /v1/sql-requests/{request_id}/page", false, (*Server).handleSQLRequestPage, delegatedDenyRead},
+		{"POST /v1/sql-requests/{request_id}/challenge", false, (*Server).handleSQLRequestChallenge, delegatedDeny},
+		{"POST /v1/sql-requests/{request_id}/approve", false, (*Server).handleSQLRequestApprove, delegatedDeny},
+		{"POST /v1/sql-requests/{request_id}/decline", false, (*Server).handleSQLRequestDecline, delegatedDeny},
+		{"POST /v1/sql-requests/{request_id}/end", false, (*Server).handleSQLRequestEnd, delegatedDeny},
+		{"GET /v1/sql-jobs/current", true, (*Server).handleSQLJobGet, delegatedDenyRead},
+		{"PUT /v1/sql-jobs/current", true, (*Server).handleSQLJobPut, delegatedDeny},
 		{"GET /v1/projects/{id}/registries", false, (*Server).handleRegistryList, delegatedAllow},
 		{"PUT /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryPut, delegatedHandler},
 		{"DELETE /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryDelete, delegatedHandler},

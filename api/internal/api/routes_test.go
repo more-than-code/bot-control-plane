@@ -214,6 +214,19 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/database-requests/{request_id}/page",
 		"POST /v1/database-requests/{request_id}/approve",
 		"POST /v1/database-requests/{request_id}/decline",
+		"POST /v1/projects/{id}/databases/{name}/sql",
+		"GET /v1/projects/{id}/databases/{name}/sql-runs",
+		"GET /v1/projects/{id}/databases/{name}/tables",
+		"GET /v1/sql-runs/{run_id}",
+		"POST /v1/projects/{id}/sql-requests",
+		"GET /v1/sql-requests/{request_id}",
+		"GET /v1/sql-requests/{request_id}/page",
+		"POST /v1/sql-requests/{request_id}/challenge",
+		"POST /v1/sql-requests/{request_id}/approve",
+		"POST /v1/sql-requests/{request_id}/decline",
+		"POST /v1/sql-requests/{request_id}/end",
+		"GET /v1/sql-jobs/current",
+		"PUT /v1/sql-jobs/current",
 		"GET /v1/projects/{id}/registries",
 		"PUT /v1/projects/{id}/registries/{host}",
 		"DELETE /v1/projects/{id}/registries/{host}",
@@ -323,6 +336,13 @@ func TestRouteTable(t *testing.T) {
 		if pattern == "POST /hooks/github/agent-release" {
 			if rec.Code != http.StatusNotFound {
 				t.Fatalf("%s without a secret: %d", pattern, rec.Code)
+			}
+			continue
+		}
+		// A SQL job route is 404 without its one-time token (TestSQLJobToken).
+		if strings.HasSuffix(pattern, " /v1/sql-jobs/current") {
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("%s without a token: %d", pattern, rec.Code)
 			}
 			continue
 		}
