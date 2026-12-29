@@ -128,6 +128,7 @@ describe('control sizes and tabs (§3.4, §3.5)', () => {
 		assert.match(block, /button:not\(\[role='switch'\], \[role='checkbox'\], \[data-slot='radio-group-item'\], \[data-cut-text\]\),[\s\S]*?\{\s*min-height: 2\.75rem;/);
 		assert.match(block, /input:not\(\[type='checkbox'\], \[type='radio'\], \[type='hidden'\], \[type='file'\]\)/);
 		assert.match(block, /\[class~='size-7'\][\s\S]*?\{\s*min-width: 2\.75rem;/);
+		assert.match(block, /\[data-slot='chat-keep'\] button \{\s*min-height: 0;/);
 		assert.equal((css.match(/@media \(max-width/g) ?? []).length, 1);
 	});
 
