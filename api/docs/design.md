@@ -629,7 +629,7 @@ Spec `docs/spec-visitor-questions.md`. `api/visitor_chats.go` has the routes and
 - Chats are listed by day and their random id, never by order of arrival. Search words travel in a body, so no address or log has them.
 - The summary comes from the kit (`visitorchat/chatsummary`), which checks each item and does the counting. A row claims its week before the model is asked, and the mail is marked before it is sent, so a restart makes and sends nothing twice. It is due for 48 hours. Its cost is metered apart from people's daily budget, and its email comes from the share of the emails about host problems (`account.Shares`).
 
-## SSH relay (api-v1 v1.135)
+## SSH relay (api-v1 v1.135 and v1.139)
 
 Spec `../../docs/spec-ssh-relay.md`, DD w45f. Code: `api/relay_ws.go` (the relay's connection), `host_sessions.go` (requests, approval, commands, the watcher, masking), `relay_http.go` (setup and SSH access), `store/relay.go`, and the messages and terms both ends share in `../../relay/wire`.
 
@@ -641,3 +641,4 @@ Spec `../../docs/spec-ssh-relay.md`, DD w45f. Code: `api/relay_ws.go` (the relay
 - **A relay's answer is input from outside**: reasons are matched against a list, outputs become valid text, and a message about a session that is not its own is dropped.
 - **Masking** takes the saved secrets of all projects of the organization, read when a command starts. The output so far is masked as a whole each time, also where a secret is cut or still being printed.
 - **Commands are stored before they are sent**, so one without an answer ends as `unknown`: it may have run. No log line or audit row has the text of a command or an output.
+- **The list of an organization's hosts says where a session can be asked for** (`ssh_access`, v1.139): `ready`, `asleep`, `off`, or `none`, also for the host that runs Deploybot. It is a hint for the agent; the request checks again.
