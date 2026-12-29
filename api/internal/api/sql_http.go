@@ -318,7 +318,11 @@ type sqlStatementView struct {
 }
 
 // viewSQLRun hides forms in what an agent reads; a person's own view has none.
-func viewSQLRun(run store.SQLRun, forms []secretForm) sqlRunView {
+func viewSQLRun(run store.SQLRun, veil sqlVeil) sqlRunView {
+	if veil.fullLogin && run.Login == store.SQLLoginFull {
+		run.Message = ""
+	}
+	forms := veil.forms
 	v := sqlRunView{
 		ID: run.ID, Kind: run.Kind, SQL: maskSQL(run.SQL, forms), Via: run.Via, State: run.State, Wait: note(run.Wait, runWaits), Reason: sqlReason(run.Reason),
 		Login: run.Login, Privileged: run.Privileged, Unguarded: run.Unguarded, ByName: run.UserName, ByEmail: run.UserEmail, ClientName: run.ClientName,
@@ -382,9 +386,9 @@ func (s *Server) handleSQLRunGet(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, r, p, idPtr(db.ProjectID), nil, nil, audit.ActionSQLRun, err)
 		return
 	}
-	var forms []secretForm
+	var veil sqlVeil
 	if p.agent() {
-		if forms, ok = s.agentReads(w, r, p, db); !ok {
+		if veil, ok = s.agentReads(w, r, p, db); !ok {
 			return
 		}
 	}
@@ -396,7 +400,7 @@ func (s *Server) handleSQLRunGet(w http.ResponseWriter, r *http.Request) {
 		// RowsGone: the run gave rows, and they were read before or not in
 		// time, or another sign-in of the person started the run.
 		RowsGone bool `json:"rows_gone"`
-	}{sqlRunView: viewSQLRun(run, forms), Results: []sqlResultView{}, Tables: []backup.SQLTable{}}
+	}{sqlRunView: viewSQLRun(run, veil), Results: []sqlResultView{}, Tables: []backup.SQLTable{}}
 	if run.FinishedAt != nil {
 		var rows *sqlRows
 		// The passkey check was made in one sign-in, so only that one gets the
@@ -409,7 +413,7 @@ func (s *Server) handleSQLRunGet(w http.ResponseWriter, r *http.Request) {
 		}
 		out.RowsGone = rows == nil && (len(run.Statements) > 0 || run.Kind == backup.QueryTables && run.Reason == "")
 		if rows != nil {
-			maskSQLRows(rows, forms)
+			maskSQLRows(rows, veil.forms)
 			for _, st := range rows.Statements {
 				v := sqlResultView{Columns: nonNilStrings(st.Columns), Rows: st.Rows}
 				if v.Rows == nil {
@@ -426,23 +430,45 @@ func (s *Server) handleSQLRunGet(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, out)
 }
 
+// sqlVeil is what an agent does not see of a run. The zero value hides nothing.
+type sqlVeil struct {
+	forms []secretForm
+	// fullLogin: a run through the full login shows an error without its
+	// message. It is set for Deploybot's own database, and while the full
+	// login cannot be read to tell.
+	fullLogin bool
+}
+
+func (s *Server) sqlVeil(ctx context.Context, db store.Database) (v sqlVeil, err error) {
+	if v.forms, err = s.projectSecretForms(ctx, db.ProjectID); err != nil {
+		return v, err
+	}
+	_, reason, err := s.databaseURL(ctx, db)
+	if err != nil {
+		return v, err
+	}
+	own, err := s.isOwnDatabase(ctx, db)
+	v.fullLogin = own || reason != ""
+	return v, err
+}
+
 // agentReads checks that the connection may read about db now, and is what to
 // hide from it. It writes the refusal.
-func (s *Server) agentReads(w http.ResponseWriter, r *http.Request, p principal, db store.Database) ([]secretForm, bool) {
+func (s *Server) agentReads(w http.ResponseWriter, r *http.Request, p principal, db store.Database) (sqlVeil, bool) {
 	_, seen, _, err := s.sqlSeen(r.Context(), db, false)
 	if err != nil {
 		s.fail(w, err)
-		return nil, false
+		return sqlVeil{}, false
 	}
 	if _, ok := s.sqlAccess(w, r, p, db, seen); !ok {
-		return nil, false
+		return sqlVeil{}, false
 	}
-	forms, err := s.projectSecretForms(r.Context(), db.ProjectID)
+	veil, err := s.sqlVeil(r.Context(), db)
 	if err != nil {
 		s.fail(w, err)
-		return nil, false
+		return sqlVeil{}, false
 	}
-	return forms, true
+	return veil, true
 }
 
 type sqlLoginView struct {
@@ -477,10 +503,10 @@ func (s *Server) handleSQLRunList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var forms []secretForm
+	var veil sqlVeil
 	var grant *uuid.UUID
 	if p.agent() {
-		if forms, ok = s.agentReads(w, r, p, db); !ok {
+		if veil, ok = s.agentReads(w, r, p, db); !ok {
 			return
 		}
 		grant = p.Session.GrantID
@@ -492,7 +518,7 @@ func (s *Server) handleSQLRunList(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]sqlRunView, len(runs))
 	for i, run := range runs {
-		items[i] = viewSQLRun(run, forms)
+		items[i] = viewSQLRun(run, veil)
 	}
 	if p.agent() {
 		writeOK(w, http.StatusOK, map[string]any{"items": items})

@@ -292,27 +292,17 @@ func (s *Server) viewSQLAnswer(ctx context.Context, p principal, id string, req 
 	if err != nil {
 		return v, err
 	}
-	var forms []secretForm
+	var veil sqlVeil
 	if p.agent() {
-		if forms, err = s.projectSecretForms(ctx, req.ProjectID); err != nil {
+		db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
+		if err != nil {
 			return v, err
 		}
-		// In Deploybot's own database an agent gets the code and the statement.
-		if run.Message != "" {
-			db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
-			if err != nil {
-				return v, err
-			}
-			own, err := s.isOwnDatabase(ctx, db)
-			if err != nil {
-				return v, err
-			}
-			if own {
-				run.Message = ""
-			}
+		if veil, err = s.sqlVeil(ctx, db); err != nil {
+			return v, err
 		}
 	}
-	view := viewSQLRun(run, forms)
+	view := viewSQLRun(run, veil)
 	v.Run = &view
 	return v, nil
 }

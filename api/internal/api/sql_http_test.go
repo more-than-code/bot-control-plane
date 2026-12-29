@@ -704,6 +704,22 @@ func TestSQLProposalOwnDatabase(t *testing.T) {
 				t.Errorf("own %v, agent %v: %v", own, tok == agent, got)
 			}
 		}
+		// The history of the same connection, which may read by now.
+		f.answers(nil)
+		yes := true
+		putKey(t, f.world, f.tok, f.sc.project.ID.String(), "db", "READ", "postgres://reader:x@127.0.0.1:5432/shop", &yes)
+		f.put(`,"read_url_ref":"db.READ"`)
+		f.approve(f.request(agent))
+		for tok, hidden := range map[string]bool{agent: own, f.tok: false} {
+			items := f.want(tok, http.MethodGet, f.path("/shop/sql-runs"), "", 200, "ok")["items"].([]any)
+			if len(items) != 1 {
+				t.Fatalf("own %v, agent %v: history %v", own, tok == agent, items)
+			}
+			got := items[0].(map[string]any)["error"].(map[string]any)
+			if got["code"] != "22P02" || (got["message"] == "") != hidden {
+				t.Errorf("own %v, agent %v: history %v", own, tok == agent, got)
+			}
+		}
 	}
 }
 
