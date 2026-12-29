@@ -379,6 +379,7 @@ The picture is a sketch: its charts are made up, and the console's own component
 | C10 | Why not the real console's Deploy drawer | It deploys the image that the entry names, and choosing another image is the entry's edit form, with commands, ports, variables and files. That form can't be limited safely to three versions. So the demo has a small form of its own, made of the same Product Kit pieces and put in the same place. |
 | C11 | What stays closed | New entries, editing an entry, images by name, addresses, permissions, settings, and every action on the host. They are not shown. |
 | C12 | Is "Back to the demo" needed | **No, once the console can do everything the demo page can** (Joe asked on 2026-12-29; his answer to this proposal is open). The demo page is still open in its own tab. The strip then shows the time left, **Create your account** (a new tab, as on the demo page) and a small **End demo**, which asks first and uses the demo page's own `POST /demo/end`. Until then the link stays and must work: today it does nothing (`DEF-20261229-back-to-the-demo-does-nothing-in-the-dem-to59`). |
+| C13 | Keeping visitors' chats | `docs/spec-visitor-questions.md` (#395, approved by Joe on 2026-12-29) keeps them for 30 days. The console's panel shows the same notice and the same button "Don't keep this chat" as the demo page, from Product Kit's chat screen, and the choice covers both pages. Whichever of the two is merged second adds them to the panel; until then, a chat that this panel showed is not kept. |
 
 **Where the data comes from.** The view-only token gets no new read.
 
@@ -417,7 +418,7 @@ The picture is a sketch: its charts are made up, and the console's own component
 2. A deploy on the demo page shows in the host's charts within two minutes.
 3. No answer holds an address, kernel version, policy, another project's name, a person or a secret's value. The marker test of Part B covers the new answers.
 4. Another host's id, an unknown `m` and an odd range are refused or replaced by a listed range, without a call to the API.
-5. "Deploy version 2" typed in the console's chat deploys the visitor's own app, and the open page shows it without a reload. Messages sent on both pages count together. When the visit ends, the chat ends on both.
+5. "Deploy version 2" typed in the console's chat deploys the visitor's own app, and the open page shows it without a reload. Messages sent on both pages count together. When the visit ends, the chat ends on both. While chats are kept, both pages show the notice and the button, and a "no" on one counts on both.
 6. Each of the five actions works from the console and shows on the demo page, and the broken version is put back by itself, as on the demo page. Two actions at once: one runs. An unknown action or version is refused.
 7. "Back to the demo" opens the demo page for as long as it is there. After C12, "End demo" ends the visit on both pages, and "Create your account" leaves the visit running.
 8. No request goes to the signed-in assistant's routes, and `/v1` still answers no write.
