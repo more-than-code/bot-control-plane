@@ -2,6 +2,7 @@
 
 ## Unreleased
 - My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
+- The chats for visitors take plain questions more reliably, such as "How do I start?" and "What is a protected project?". Some were refused by chance.
 - Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 
 ## v0.2.72 — 2026-12-30
