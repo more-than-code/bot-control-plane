@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import type { Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { UserList } from '@more-than-code/product-kit-web/users';
+	import { accountTrail } from '$lib/account-trail';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { formatDay } from '$lib/format';
 	import { t } from '$lib/i18n';
@@ -37,7 +39,9 @@
 	{/if}
 {/snippet}
 
-<PageHeader title={t('shell_users')} subtitle={t('shell_users_about')} />
+<PageHeader title={t('shell_users')} subtitle={t('shell_users_about')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_users') })} />{/snippet}
+</PageHeader>
 {#if data.list}
 	<UserList
 		users={data.list.users}

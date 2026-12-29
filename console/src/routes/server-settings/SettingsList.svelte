@@ -2,7 +2,7 @@
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { t, type TextKey } from '$lib/i18n';
-	import { SETTING_GROUPS, type ServerSetting, type ServerSettings } from '$lib/owner-settings';
+	import { settingGroups, type ServerSetting, type ServerSettings } from '$lib/owner-settings';
 
 	/** What is on, then one table per group. View only. The keys that can be saved stand above it (`SavedKeys`). */
 	let { list }: { list: ServerSettings } = $props();
@@ -18,7 +18,7 @@
 		{ key: 'name', label: t('srvset_setting'), class: 'sm:w-96 whitespace-normal' },
 		{ key: 'state', label: t('srvset_state'), class: 'whitespace-normal' }
 	]);
-	const groups = $derived(SETTING_GROUPS.map((id) => ({ id, rows: list.settings.filter((row) => row.group === id) })).filter((group) => group.rows.length > 0));
+	const groups = $derived(settingGroups(list));
 </script>
 
 {#snippet value(text: string)}
@@ -26,7 +26,7 @@
 {/snippet}
 
 <div class="grid gap-6">
-	<section class="grid gap-2">
+	<section id="features" class="grid gap-2">
 		<h2 class="text-base font-medium">{t('srvset_features')}</h2>
 		<ul class="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
 			{#each list.features as feature (feature.id)}
@@ -38,7 +38,7 @@
 		</ul>
 	</section>
 	{#each groups as group (group.id)}
-		<section class="grid gap-2">
+		<section id={group.id} class="grid gap-2">
 			<h2 class="text-base font-medium">{t(`srvset_group_${group.id}`)}</h2>
 			<DataTable rows={group.rows} {columns} label={t(`srvset_group_${group.id}`)} empty="" rowKey={(row) => row.name}>
 				{#snippet cell(row, column)}

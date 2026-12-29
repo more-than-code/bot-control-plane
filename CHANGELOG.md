@@ -10,6 +10,7 @@
 - Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub.
 - Turning your account into an organization is now offered only where you share a project: on its Members tab.
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
+- Pages below a main page show where they are above the title, such as Account menu › Users. On a phone it is one link back. For whoever runs the server: Server settings lists its sections, so you can jump to one.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
 
 ## v0.2.69 — 2026-12-29

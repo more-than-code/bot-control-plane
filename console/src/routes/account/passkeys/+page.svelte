@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import * as AlertDialog from '@more-than-code/product-kit-web/alert-dialog';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -10,6 +11,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
+	import { accountTrail } from '$lib/account-trail';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { apiCall, failureMessage } from '$lib/api';
@@ -179,7 +181,9 @@
 	<title>{t('shell_passkeys')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('shell_passkeys')} />
+<PageHeader title={t('shell_passkeys')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_passkeys') })} />{/snippet}
+</PageHeader>
 <div class="grid gap-4">
 	<p class="text-muted-foreground max-w-prose text-sm">
 		{t('pkpage_about')}
