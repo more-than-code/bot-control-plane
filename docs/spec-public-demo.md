@@ -1,5 +1,7 @@
 # A public demo anyone can try
 
+**Rev 4, 2026-12-29, adds Part C, more tabs in the visitor's console. It waits for Joe's approval.**
+
 **Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), all approved by Joe the same day.** What Rev 2 describes has no api-v1 change and no migration.
 
 Rev 2, 2026-12-25. Rev 1 was **approved by Joe on 2026-12-25** (decision card in the project thread, "Approve as written"). Rev 2 takes in the review of PR 247 (`/mnt/project-files/public-demo/review-pr247.md` in the project files): D5 and the outbound rule changed what Joe approved, and **Joe approved both on 2026-12-25** (decision card "Yes, both changes"); the rest are corrections. Defect Drainer `DEF-20261225-public-try-the-demo-deploy-on-a-demo-vm-0fy2` (requirement, P2). Tier 3: a new user-visible flow that strangers reach from the internet. Design notes with the reasoning: <https://claude.ai/artifact/8rNV8ktrEdE73aRf5CXJfk>.
@@ -345,6 +347,68 @@ Existing clients see no difference. The build reads the numbers again before it 
 7. Phone check at 390 by 844, light and dark, in all three languages.
 
 **Tests, Part B:** the route table test (4) that fails when a new route is marked without a project id; the route walk over every registered route, not only `/v1`; the code of the release before, which looks up the bare hash, finds no session; exchange by a client not in the setting and with an empty setting, with another client's token, an ended grant, a refresh token and no role; the migration up, down and up; the marker test (5); the list by method and path; a seat that ends between two requests; the console's demo mode, and `demo` with an outside or `javascript:` address (ignored).
+
+### Part C: more of the real console
+
+Rev 1, 2026-12-29. **Waiting for Joe's approval.** Defect Drainer `DEF-20261229-demo-open-the-hosts-and-settings-tabs-in-srkn` (requirement). Tier 3: a user-visible flow. It changes B3; the rest of Part B stays. No contract version and no migration.
+
+Joe, 2026-12-29: "Apart from the host tab added into that console for demo, any tab else like settings, so to make it more realistic."
+
+![The Hosts and Settings tabs in the visitor's console](images/demo-console-tabs.png)
+
+The picture is a sketch: its charts are made up, and the console's own components are used.
+
+**What the visitor gets.** Three tabs, as in the real console: **Hosts**, **Catalog & services** and **Settings**. All are view only, and the button on the demo page still opens Catalog & services.
+
+- **Hosts** lists the demo's server. Its name opens the host's own page: what it is, where it runs, and its charts for the last hour, 6 hours, 24 hours or 7 days. A visitor's own deploy shows in the charts.
+- **Settings** shows the app's variables, one of them a secret whose value stays hidden, and that protection is off.
+
+| # | Question | Proposal |
+|---|---|---|
+| C1 | Which project tabs | Hosts and Settings join Catalog & services. **Members** stays closed: it is about real people, and a made-up list shows nothing useful. **Databases** stays closed: it would need a real database and backups for every seat, or invented ones. |
+| C2 | Which part of the host's page | **Overview** only, without buttons (snapshot, disk check, agent upgrade), alerts, policy, networks and agent version. The other tabs cover the whole server, so they would show other visitors' apps. |
+| C3 | Is what Settings shows real | **Yes.** Each of the 12 seat projects gets an env set `app` that its app really receives: `APP_ENV` = `demo`, `LOG_LEVEL` = `info`, and `API_KEY`, a random value Deploybot makes, which opens nothing. The sample app does not use them yet. |
+| C4 | Files, registry logins, networks, rename, delete | Not shown. They would be empty cards or buttons that do nothing. |
+| C5 | Settings for a viewer | The real console shows Settings to a project's admins only. The demo shows a view-only version, with the line "In a project of your own you can change all of this." |
+
+**Where the data comes from.** The view-only token gets no new read.
+
+| Request | Answer by the demo app |
+|---|---|
+| `GET /v1/projects/{id}/hosts` | As today, plus when the host was last seen |
+| `GET /v1/hosts/{id}`, only the demo's host | Id, name, state, last seen, and the listed specs of the demo page's server card (`docs/spec-host-provider.md`), so never the address, kernel version or policy |
+| `GET /v1/hosts/{id}/metrics` | CPU, memory, disk, disk IO, network, load and temperature. `m` must be one of these; the demo app turns `from` and `to` into one of the four ranges and never passes them on. Only the server's own totals, no per-app figures |
+| `GET /v1/hosts/{id}/disks` | The main disk and its size |
+| `GET /v1/projects/{id}/env-sets` | From a fixed list in the demo app, the same file the seats are set up from. It says that `API_KEY` is a secret with a value. The demo app never holds that value |
+
+- Host readings come through `list_hosts` and `query_metrics`, the two MCP reads that `docs/spec-host-provider.md` already gives the demo server, with its own fixed host. They are kept for 30 seconds and shared by all visitors, since they are the same for everyone, and are read only while someone looks. The host itself is never asked.
+- Everything else stays 404 and never reaches the API, writes included. Every answer still needs the seat's cookie.
+- When a reading fails, the chart says so, as in the real console.
+
+**Console.** In demo mode only: `demoMove` also lets the demo's host page through, the two tabs show, and the parts named in C2 and C4 are left out, not shown as errors. Tabs of the host's page other than Overview are not listed, and a typed address for one opens Overview. The real console does not change. New texts in English, Simplified and Traditional Chinese.
+
+**Setup, once.** An agent makes the env set in the 12 seat projects and adds it to their entry `app`, over MCP, after Joe's yes. It asks nothing of the VM. This comes before the new demo version, so that Settings is true from its first minute. `demo/entries/seat.json` holds the same.
+
+**Order.** After the server card of `docs/spec-host-provider.md`, which brings the readings and Product Kit's host card. Settings does not need it and can go first. Two pull requests: the console's demo mode with Settings, then Hosts. They go out with a normal server release.
+
+**Rollback.** The older server image. The env sets do no harm.
+
+**Alternatives**
+
+- *Give the view-only token more reads.* Its rule is project reads only; host pages are outside it, and the demo server can read these figures without it.
+- *Let the visitor change a variable and see it in the app.* The most convincing of all, but it lets a stranger's text into Deploybot. A choice between fixed values would be safe; worth a look if visitors open Settings often.
+- *Members with only "Demo visitor" in it.* Easy, but it teaches nothing.
+
+**Acceptance, Part C**
+
+1. From the demo page a visitor opens Hosts, the host's page and Settings, with no error and no dead button, at 390 by 844 and on a computer, in light and dark, in all three languages.
+2. A deploy on the demo page shows in the host's charts within two minutes.
+3. No answer holds an address, kernel version, policy, another project's name, a person or a secret's value. The marker test of Part B covers the new answers.
+4. Another host's id, an unknown `m` and an odd range are refused or replaced by a listed range, without a call to the API.
+5. What Settings lists is what the seat's entry really has.
+6. The real console looks and works as before.
+
+**Tests, Part C:** the list by method and path; the marker test; one shared read for many visitors, none without one; a seat that ends between two requests; the fixed list equal to `demo/entries/seat.json`; the console's tabs and moves with and without demo mode.
 
 ## Open questions for the build
 
