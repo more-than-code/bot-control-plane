@@ -1961,7 +1961,7 @@ Off until the server's owner makes a key; without one nothing is kept.
 12. `GET /relay/v1/ws` is for the relay's program only: a WebSocket, with an identity token of its own server as `Authorization: Bearer`, made for this address with a random `?n=`, at most five minutes old and used once; `401` for any other caller, 20 attempts a minute per address, one connection per relay (`conflict`). The messages are in `relay/wire/`.
 13. Audit actions `relay.set`, `relay.delete`, `relay.host_off`, `relay.connect`, `host_session.request`, `host_session.approve`, `host_session.decline`, `host_session.open`, `host_session.fail`, `host_session.end`, `host_session.command`, none with the text of a command, its output or the reason. No MCP tool yet.
 
-## v1.137 many secrets in one entry (2026-12-29, `docs/spec-log-secret-marker.md`, "Many secrets"; Defect Drainer DEF 924n; no route or field changes; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #417); released in v0.2.72)
+## v1.137 many secrets in one entry (2026-12-29, `docs/spec-log-secret-marker.md`, "Many secrets"; Defect Drainer DEF 924n; no route or field changes; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #418); released in v0.2.72)
 
 1. When the secret values of one entry, with each line of a secret file counted as one, are more than 8,192 or 4 MiB, every log line, status text and error string of that entry reads `[REDACTED]`.
 2. The same holds for what an agent reads of a database (v1.129), where the values are the whole project's, and for the commands and outputs of a host session (v1.135) when those of one project of the organization are above either number.
@@ -1970,7 +1970,7 @@ v1.136 is claimed by a change that is not released yet.
 
 ## v1.138 the visitors' chats' daily limit on Server settings (2026-12-29, approved spec `docs/spec-visitor-chat-limit-page.md` rev 1, Joe "Approve the design"; Defect Drainer DEF 1q3q; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #432); released in v0.2.72)
 
-1. `POST /v1/visitor-chats/spending`, for the demo server only, with the key of v1.133 as `Authorization: Bearer`: `{"amount","spent","least","resets_at"}`, the first three in micro-USD, whole numbers from 0. It answers `{"amount"}`, the amount saved on the page, or null. Any other key is `404`; unknown fields are refused. The API keeps the last report in memory only.
+1. `POST /v1/visitor-chats/spending`, for the demo server only, with the key of v1.133 as `Authorization: Bearer`: `{"amount","spent","least","resets_at"}`, the first three in micro-USD, whole numbers from 0. It answers `{"amount"}`, the amount saved on the page, or null. Any other key is `404`; unknown fields are refused. At most 240 calls an hour (`rate_limited`). The API keeps the last report in memory only.
 2. `challenge`, `save` and `clear` of `/v1/server-settings` take the group `visitor-chats`. An amount that is not in US dollars, or is below the smallest that the demo server reported, is `validation`; 0 stops the answers.
 3. The answers of `/v1/server-settings/read`, `save` and `clear`, and of `challenge` for this group, gain `visitor_chats`: `key`, `connected`, `saved`, `in_use`, `spent`, `least`, `resets_at`, `reported_at`.
 4. The notices about this group carry `amount_from` and `amount_to`, in micro-USD.
