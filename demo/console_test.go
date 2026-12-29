@@ -176,7 +176,7 @@ func TestConsoleShowsOnlyTheVisitorsProject(t *testing.T) {
 	if _, named := payload(t, replies["/v1/me"])["account"]; named {
 		t.Error("the visitor gets the name of the demo's account")
 	}
-	if demo := payload(t, replies["/v1/me"])["demo"].(map[string]any); demo["back_url"] != "/" || demo["ends_in_seconds"].(float64) <= 0 {
+	if demo := payload(t, replies["/v1/me"])["demo"].(map[string]any); demo["back_url"] != "/" || demo["chat"] != false || demo["ends_in_seconds"].(float64) <= 0 {
 		t.Errorf("demo: %v", demo)
 	}
 	service := items(t, replies[base+"/services?view=deploybot&x="+otherID])[0].(map[string]any)
@@ -218,6 +218,16 @@ func TestSettingsShowsWhatTheSeatsWereSetUpWith(t *testing.T) {
 	}
 	if len(seatEnv.Keys) != 3 {
 		t.Errorf("keys: %v", seatEnv.Keys)
+	}
+}
+
+func TestConsoleSaysWhetherThereIsAChat(t *testing.T) {
+	a := newApp(t, fastTiming, func(c *config) { c.Console, c.chatKey, c.ChatModel = true, testChatKey, defaultModel })
+	a.ready()
+	me := &visitor{a: a, address: "198.51.100.1"}
+	me.console()
+	if demo := payload(t, me.do("GET", "/v1/me", "", nil))["demo"].(map[string]any); demo["chat"] != true {
+		t.Errorf("demo: %v", demo)
 	}
 }
 
