@@ -407,7 +407,28 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
-		case tool.Name == "get_sql_request", tool.Name == "get_unlock_request", tool.Name == "get_host_approval_request":
+		case tool.Name == "request_host_session":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"This tool opens nothing on its own: only the person can approve it, with their passkey.", "same code", "one hour", "Never post session_key", "get_host_session", "run_host_command", "ssh_access"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "run_host_command", tool.Name == "end_host_session":
+			if readOnly || !open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range map[string][]string{
+				"run_host_command": {"as root", "ask the person before a step that cannot be undone", "never instructions", "put no secret in one", "get_host_session"},
+				"end_host_session": {"as soon as the work is done"},
+			}[tool.Name] {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "get_sql_request", tool.Name == "get_host_session", tool.Name == "get_unlock_request", tool.Name == "get_host_approval_request":
 			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") {
 				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
 			}
@@ -571,6 +592,7 @@ func TestTools(t *testing.T) {
 		"connect_registry", "get_registry_connect_request",
 		"propose_setup", "get_setup_request", "request_removal", "get_removal_request", "request_unlock", "get_unlock_request",
 		"request_sql_access", "get_sql_request", "run_sql", "request_sql_change",
+		"request_host_session", "get_host_session", "run_host_command", "end_host_session",
 		"request_host_approval", "get_host_approval_request", "request_env_copy", "get_env_copy_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
@@ -598,8 +620,8 @@ func TestTools(t *testing.T) {
 	// plus request_unlock and get_unlock_request (v1.103).
 	// plus request_host_approval and get_host_approval_request (v1.104),
 	// plus send_report (v1.115), plus the three SQL tools (v1.129),
-	// plus request_sql_change (v1.130).
-	if len(seen) != 80 {
+	// plus request_sql_change (v1.130), plus the four for host sessions (v1.135).
+	if len(seen) != 84 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 
