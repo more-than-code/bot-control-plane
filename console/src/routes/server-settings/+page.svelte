@@ -1,34 +1,66 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
+	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import { SettingsGroup, SettingsRow } from '@more-than-code/product-kit-web/settings';
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import { accountTrail } from '$lib/account-trail';
 	import { t } from '$lib/i18n';
-	import { KEY_SECTIONS, keyGroupOf, keyText, sectionHref, sectionName, SECTIONS } from '$lib/owner-settings';
-	import { sectionState } from '$lib/limit-words';
+	import { hasSavedKeys, keyGroupOf, keyText, sectionHref, settingGroups, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { settingsVisit } from '$lib/settings-visit.svelte';
 	import KeysForm from './KeysForm.svelte';
+	import LimitRows from './LimitRows.svelte';
 	import OpenSettings from './OpenSettings.svelte';
+	import SavedKeys from './SavedKeys.svelte';
+	import SettingsList from './SettingsList.svelte';
 
 	const visit = settingsVisit();
+	const list = $derived(visit.list);
 	/** A link to one key's form (`?set=robot-check`) opens it without the list: the form asks for its own passkey. */
 	const group = $derived(keyGroupOf(page.url.searchParams.get('set')));
-	/** Links from before the sections. */
-	const old = $derived(page.url.hash === '#visitor-key' ? '#visitor-key' : page.url.searchParams.get('set') === 'visitor-chats' ? '' : null);
+	/** The visitors' amount is a limit now, so a link to its old form leads to its page. */
+	const moved = $derived(page.url.searchParams.get('set') === 'visitor-chats');
+	/** The sidebar's entries, in the page's order. */
+	const sections = $derived(
+		list
+			? [
+					...(hasSavedKeys(list) ? [{ id: 'keys', label: t('srvkeys_title') }] : []),
+					{ id: 'limits', label: t('srvlimits_counts') },
+					{ id: 'features', label: t('srvset_features') },
+					...settingGroups(list).map(({ id }) => ({ id, label: t(`srvset_group_${id}`) }))
+				]
+			: []
+	);
 
 	let mounted = $state(false);
 	onMount(() => {
 		mounted = true;
+		return () => (visit.done = '');
 	});
 	$effect(() => {
 		if (!mounted) return;
-		if (old != null) void goto(sectionHref('visitor-chats') + old, { replaceState: true });
-		else if (group) visit.stop();
+		if (moved) void goto(sectionHref('visitor-chats'), { replaceState: true });
+		else if (group) {
+			visit.stop();
+			visit.done = '';
+		}
 		else visit.start();
 	});
+
+	/** After a save or a clear; the assistant's choice counts at once, a key after a restart. */
+	async function changed(next: ServerSettings, id: KeyGroupId, step: 'saved' | 'cleared') {
+		visit.changed(next, t(id === 'assistant-actions' ? `srvkeys_actions_${step}_now` : `srvkeys_${step}_now`));
+		if (group) await goto('/server-settings', { replaceState: true });
+		await tick();
+		document.getElementById('keys-done')?.focus();
+	}
+
+	/** A key made or removed changes what the limit's row says, without a new read of the list. */
+	function visitorKey(on: boolean) {
+		if (list?.visitorChats) visit.list = { ...list, visitorChats: { key: on, now: on ? list.visitorChats.now : null } };
+	}
 </script>
 
 <svelte:head>
@@ -36,30 +68,19 @@
 </svelte:head>
 
 <!-- A link opens a form without the list, so the form itself says what the setting is for and where it belongs. -->
-{#snippet before()}
-	<Breadcrumbs
-		items={accountTrail(
-			...(group ? [{ label: t('srvset_title'), href: '/server-settings' }, { label: t(sectionName(KEY_SECTIONS[group])), href: sectionHref(KEY_SECTIONS[group]) }, { label: t(keyText('name', group)) }] : [{ label: t('srvset_title') }])
-		)}
-	/>
-{/snippet}
+{#snippet before()}<Breadcrumbs items={accountTrail(...(group ? [{ label: t('srvset_title'), href: '/server-settings' }, { label: t(keyText('name', group)) }] : [{ label: t('srvset_title') }]))} />{/snippet}
 <PageHeader {before} title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group ? keyText('about', group) : 'srvset_about')} />
 {#if group}
-	{#key group}
-		<KeysForm
-			{group}
-			onlost={visit.lost}
-			onsaved={(list) => {
-				visit.changed(list, t(group === 'assistant-actions' ? 'srvkeys_actions_saved_now' : 'srvkeys_saved_now'));
-				void goto(sectionHref(KEY_SECTIONS[group]), { replaceState: true });
-			}}
-		/>
-	{/key}
-{:else if visit.list}
-	{@const list = visit.list}
-	<SettingsGroup kind="product" title={t('srvset_sections')} class="max-w-3xl">
-		{#each SECTIONS as id (id)}<SettingsRow title={t(sectionName(id))} description={sectionState(list, id)} href={sectionHref(id)} />{/each}
-	</SettingsGroup>
-{:else if old == null}
+	{#key group}<KeysForm {group} onlost={visit.lost} onsaved={(next) => changed(next, group, 'saved')} />{/key}
+{:else if list}
+	<div class="grid grid-cols-[minmax(0,1fr)] gap-6">
+		{#if visit.done}<div id="keys-done" tabindex="-1" class="outline-none"><Notice tone="success">{visit.done}</Notice></div>{/if}
+		<SectionNav {sections} class="grid gap-6">
+			<SavedKeys {list} onlost={visit.lost} oncleared={(next, id) => changed(next, id, 'cleared')} onvisitorkey={visitorKey} />
+			<LimitRows {list} />
+			<SettingsList {list} />
+		</SectionNav>
+	</div>
+{:else if !moved}
 	<OpenSettings {visit} says={t('srvset_asks')} />
 {/if}

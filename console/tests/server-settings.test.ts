@@ -1,5 +1,5 @@
 // The Server settings pages (docs/spec-server-settings-page.md, docs/spec-settings-sections.md): who gets them, the
-// passkey check in front of them, the sections with their limits, and what a row shows. The menu item is in phone.test.ts.
+// passkey check in front of them, the main page's sections, the limits, and what a row shows. The menu item is in phone.test.ts.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, afterEach, describe, test } from 'node:test';
@@ -9,8 +9,8 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, dollars, filesFromLink, keyGroupOf, keyProblem, keysRefusal, keyState, LIMIT_SECTIONS, loadSection, parseServerSettings, prepareLimits, prepareSettings, readSettings, saveKeys, saveLimits, SECTIONS, sectionKeys, valuesToSave, viewOnly, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
-import { limitGroups, limitWords, sectionState } from '../src/lib/limit-words.ts';
+import { clearKeys, dollars, filesFromLink, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, loadSection, parseServerSettings, prepareLimits, prepareSettings, readSettings, saveKeys, saveLimits, SECTIONS, settingGroups, valuesToSave, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
+import { limitGroups, limitState, limitWords } from '../src/lib/limit-words.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
 import SavedKeys from '../src/routes/server-settings/SavedKeys.svelte';
@@ -32,12 +32,12 @@ const ANSWER = {
 		{ id: 'email_sign_in', on: false }
 	],
 	settings: [
-		{ name: 'BOT_API_RESEND_API_KEY', section: 'email', secret: true, set: true, source: 'file' },
-		{ name: 'BOT_SECRETS_KEY', section: 'secrets', secret: true, set: true, source: 'value' },
-		{ name: 'DATABASE_URL', section: 'server', secret: true, set: false },
-		{ name: 'BOT_API_MAIL_FROM', section: 'email', secret: false, set: true, value: 'Deploybot <no-reply@example.com>' },
-		{ name: 'BOT_API_MAIL_REPLY_TO', section: 'email', secret: false, set: false },
-		{ name: 'BOT_API_ENROLL_REQUEST_TTL', section: 'hosts', secret: false, set: false, default: '15' }
+		{ name: 'BOT_API_RESEND_API_KEY', group: 'mail', secret: true, set: true, source: 'file' },
+		{ name: 'BOT_SECRETS_KEY', group: 'secrets', secret: true, set: true, source: 'value' },
+		{ name: 'DATABASE_URL', group: 'database', secret: true, set: false },
+		{ name: 'BOT_API_MAIL_FROM', group: 'mail', secret: false, set: true, value: 'Deploybot <no-reply@example.com>' },
+		{ name: 'BOT_API_MAIL_REPLY_TO', group: 'mail', secret: false, set: false },
+		{ name: 'BOT_API_ENROLL_REQUEST_TTL', group: 'agents', secret: false, set: false, default: '15' }
 	]
 };
 
@@ -110,10 +110,10 @@ describe('the Server settings page', { concurrency: false }, () => {
 		const list = parseServerSettings({
 			features: [],
 			settings: [
-				{ name: 'A_KEY', section: 'email', secret: true, set: true, source: 'value', value: 'leak', default: 'leak' },
-				{ name: 'B_KEY', section: 'email', set: true, value: 'leak' },
-				{ name: 'C', section: 'other', secret: false, set: true, value: 'x' },
-				{ name: '<b>', section: 'email', secret: false, set: true, value: 'x' }
+				{ name: 'A_KEY', group: 'mail', secret: true, set: true, source: 'value', value: 'leak', default: 'leak' },
+				{ name: 'B_KEY', group: 'mail', set: true, value: 'leak' },
+				{ name: 'C', group: 'other', secret: false, set: true, value: 'x' },
+				{ name: '<b>', group: 'mail', secret: false, set: true, value: 'x' }
 			]
 		});
 		assert.deepEqual(list?.settings.map((row) => row.name), ['A_KEY', 'B_KEY']);
@@ -124,24 +124,23 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('before the check the page has no list and no setting, and says it will ask', async () => {
 		setPageUrl(PAGE);
 		const html = page();
-		assert.match(text(html), /Server settings Everything about this server, section by section\. Only you see these pages\..*ask for your passkey when you open them/);
+		assert.match(text(html), /Server settings What this server read when it started\. Only you see this page\..*asks for your passkey each time you open it/);
 		assert.doesNotMatch(html, /BOT_|<table/);
 	});
 
-	test('what only the server’s file changes, in three languages, with nothing to change it', async () => {
-		const html = (section: SectionId) => render(SettingsList as never, { props: { rows: viewOnly(parseServerSettings(ANSWER)!, section) } as never }).body;
-		assert.match(text(html('email')), /Set on the server only These are changed in a protected file.*BOT_API_RESEND_API_KEY .*Set from a file.*BOT_API_MAIL_FROM .*Deploybot &lt;no-reply@example\.com>.*BOT_API_MAIL_REPLY_TO .*Not set/);
-		assert.match(text(html('server')), /DATABASE_URL .*Not set/);
-		assert.match(text(html('secrets')), /BOT_SECRETS_KEY .*Set as a value/);
-		assert.match(text(html('hosts')), /BOT_API_ENROLL_REQUEST_TTL .*Default 15/);
-		assert.doesNotMatch(html('email'), /<(form|button|input|a)\b/);
+	test('the rows and the features in three languages, with nothing to change a setting', async () => {
+		const show = () => render(SettingsList as never, { props: { list: parseServerSettings(ANSWER) } as never }).body;
+		const html = text(show());
+		assert.match(html, /Features Google sign-in On Email sign-in Off/);
+		assert.match(html, /Database .*DATABASE_URL .*Not set.*Email .*BOT_API_RESEND_API_KEY .*Set from a file.*BOT_API_MAIL_FROM .*Deploybot &lt;no-reply@example\.com>.*BOT_API_MAIL_REPLY_TO .*Not set.*Secrets and logins .*BOT_SECRETS_KEY .*Set as a value.*Agents and hosts .*BOT_API_ENROLL_REQUEST_TTL .*Default 15/);
+		assert.doesNotMatch(show(), /<(form|button|input|a)\b/);
 		await i18n.setLocale('zh-CN');
-		assert.match(text(html('email')), /只能在服务器上更改 .*BOT_API_RESEND_API_KEY .*已设置 来自文件/);
+		assert.match(text(show()), /功能 .*邮件 .*BOT_API_RESEND_API_KEY .*已设置 来自文件/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html('hosts')), /只能在伺服器上變更 .*預設 15/);
+		assert.match(text(show()), /資料庫 .*預設 15/);
 	});
 
-	// ---- Sections and their limits (api-v1 v1.142, docs/spec-settings-sections.md) ----
+	// ---- The main page and the limits (api-v1 v1.142, docs/spec-settings-sections.md) ----
 
 	const limit = (key: string, section: SectionId, kind: string, value: string, more: object = {}) => ({ key, section, kind, editable: true, value, default: value, source: 'default', env: key.toUpperCase(), min: '0', max: '1000', zero: true, ...more });
 	const FULL = {
@@ -154,9 +153,9 @@ describe('the Server settings page', { concurrency: false }, () => {
 		],
 		settings: [
 			...ANSWER.settings,
-			{ name: 'BOT_ASSISTANT_API_KEY', section: 'assistant', secret: true, set: true, origin: 'console', editable: true },
-			{ name: 'BOT_FEEDBACK_URL', section: 'reports', secret: false, set: true, value: 'https://dd.example' },
-			{ name: 'BOT_API_AGENT_RELEASE_WEBHOOK_SECRET', section: 'hosts', secret: true, set: false, editable: true }
+			{ name: 'BOT_ASSISTANT_API_KEY', group: 'server', secret: true, set: true, origin: 'console', editable: true },
+			{ name: 'BOT_FEEDBACK_URL', group: 'server', secret: false, set: true, value: 'https://dd.example' },
+			{ name: 'BOT_API_AGENT_RELEASE_WEBHOOK_SECRET', group: 'agents', secret: true, set: false, editable: true }
 		],
 		sections: [
 			{ id: 'visitor-chats', limits: [limit('visitor_chats_day_usd', 'visitor-chats', 'usd', '5', { effect: 'elsewhere' })] },
@@ -168,53 +167,63 @@ describe('the Server settings page', { concurrency: false }, () => {
 		visitor_chats: { key: true, connected: true, spent: 420_000, resets_at: '2026-12-30T00:00:00Z' }
 	};
 
-	test('the main page has one entry a section, with what it is now', async () => {
+	test('the main page has everything on it, in the order of its sidebar', async () => {
 		setPageUrl(PAGE);
 		const html = page(FULL);
-		assert.deepEqual([...html.matchAll(/href="\/server-settings\/([\w-]+)"/g)].map((match) => match[1]), [...SECTIONS]);
+		const list = parseServerSettings(FULL)!;
+		assert.deepEqual(settingGroups(list).map((group) => group.id), ['server', 'database', 'mail', 'secrets', 'agents']);
+		const drawn = [...html.matchAll(/<section id="([\w-]+)"/g)].map((match) => match[1]);
+		assert.deepEqual(drawn, ['keys', 'limits', 'features', 'server', 'database', 'mail', 'secrets', 'agents']);
+		const sidebar = html.slice(0, html.indexOf('<section id="keys"'));
+		assert.deepEqual([...new Set([...sidebar.matchAll(/<a\b[^>]*href="#([\w-]+)"/g)].map((match) => match[1]))], drawn);
 		const said = text(html);
-		for (const row of ['Visitors’ chats US$5.00 a day · US$0.42 spent today', 'Assistant US$20.00 a day · US$1.23 spent today', 'Email Sending email: On · At most 90 emails a day', 'Sign-in Google sign-in: On · GitHub sign-in: Off', 'Hosts and agents Agent release webhook: Off', 'Server and database At most 4 backups by hand an hour · 40 SQL runs an hour']) assert.ok(said.includes(row), `${row} in ${said}`);
-		assert.match(said, /Reports about Deploybot At most 100 reports a day/);
-		// No setting's value and no form: those are one press further.
-		assert.doesNotMatch(html, /BOT_|<table|<input/);
-		const state = (more: object, id: SectionId) => sectionState(parseServerSettings({ ...FULL, ...more })!, id);
+		for (const row of ['Visitors’ chats US$5.00 a day · US$0.42 spent today Change', 'Assistant US$20.00 a day · US$1.23 spent today Change', 'Email At most 90 emails a day', 'Reports about Deploybot At most 100 reports a day', 'Server and database At most 4 backups by hand an hour · 40 SQL runs an hour', 'BOT_API_MAIL_FROM Deploybot &lt;no-reply@example.com>']) assert.ok(said.includes(row), `${row} in ${said}`);
+		assert.deepEqual([...html.matchAll(/href="\/server-settings\/([\w-]+)"/g)].map((match) => match[1]), [...SECTIONS]);
+		assert.doesNotMatch(html, /<input/);
+		const state = (more: object, id: SectionId) => limitState(parseServerSettings({ ...FULL, ...more })!, id);
 		assert.equal(state({ visitor_chats: { key: false, connected: false } }, 'visitor-chats'), 'The demo server is not connected');
 		assert.equal(state({ visitor_chats: { key: true, connected: false } }, 'visitor-chats'), 'US$5.00 a day');
 		assert.equal(state({ settings: [] }, 'assistant'), 'Off');
 		assert.equal(state({ settings: [] }, 'reports'), 'Off');
 		await i18n.setLocale('zh-CN');
-		assert.match(text(page(FULL)), /访客对话 每天 US\$5\.00 · 今天已花费 US\$0\.42/);
+		assert.match(text(page(FULL)), /访客对话 每天 US\$5\.00 · 今天已花费 US\$0\.42 更改/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(page(FULL)), /訪客對話 每天 US\$5\.00 · 今天已花費 US\$0\.42/);
+		assert.match(text(page(FULL)), /訪客對話 每天 US\$5\.00 · 今天已花費 US\$0\.42 變更/);
 	});
 
-	test('links from before the sections lead to theirs, and ask nothing on the way', () => {
-		for (const old of ['?set=visitor-chats', '#visitor-key']) {
-			setPageUrl(PAGE + old);
-			assert.doesNotMatch(text(page()), /ask for your passkey/, old);
-		}
+	test('no key to save or to show: no such section', () => {
+		const list = parseServerSettings(ANSWER)!;
+		assert.equal(hasSavedKeys(list), false);
+		setPageUrl(PAGE);
+		assert.doesNotMatch(page(ANSWER), /id="keys"|href="#keys"/);
 	});
 
-	test('an unknown section is not found', async () => {
+	test('the link to the visitors’ amount leads to its page, and asks nothing on the way', () => {
+		setPageUrl(`${PAGE}?set=visitor-chats`);
+		assert.doesNotMatch(text(page()), /asks for your passkey/);
+		setPageUrl(`${PAGE}#visitor-key`);
+		assert.match(text(page()), /asks for your passkey/);
+	});
+
+	test('only a part with limits has a page of its own', async () => {
 		const open = (section: string) => (loadSectionPage as unknown as (event: object) => Promise<unknown>)({ params: { section }, parent: async () => ({}) });
 		for (const id of SECTIONS) assert.deepEqual(await open(id), { section: id });
-		for (const id of ['mail', '__proto__', 'Email']) await assert.rejects(open(id), (err) => isHttpError(err) && err.status === 404);
+		for (const id of ['sign-in', '__proto__', 'Email']) await assert.rejects(open(id), (err) => isRedirect(err) && err.location === '/server-settings');
 	});
 
-	test('a section says its state and its limits, then its keys, then what the server’s file has', async () => {
+	test('a page of limits says what was spent, and has no key and no other setting', async () => {
 		setPageUrl(`${PAGE}/assistant`);
 		const html = text(page(FULL, 'assistant'));
-		assert.match(html, /Assistant The AI assistant in this console.*Spent today: US\$1\.23\. It starts again at .*Spending caps, in US dollars .*Everyone together, a day .*A third is kept for people.*Limits .*Messages of one person, a day .*No limit on messages.*What you can save here Assistant Set/);
-		// The limits are drawn by the kit alone, never again as a plain row.
-		assert.doesNotMatch(html, /BOT_API_RESEND|Set on the server only/);
+		assert.match(html, /Assistant What the AI assistant in this console may cost.*Spent today: US\$1\.23\. It starts again at .*Spending caps, in US dollars .*Everyone together, a day .*A third is kept for people.*Limits .*Messages of one person, a day .*No limit on messages/);
+		assert.doesNotMatch(html, /BOT_API_RESEND|What you can save here/);
 		setPageUrl(`${PAGE}/visitor-chats`);
-		const chats = text(page(FULL, 'visitor-chats'));
-		assert.match(chats, /Both chats together, a day .*30 days would cost US\$150\.00.*Visitor questions/);
-		assert.match(text(page({ ...FULL, visitor_chats: { key: false, connected: false } }, 'visitor-chats')), /first make the key for the demo server.*Make a key/);
+		const chats = (more: object) => page({ ...FULL, visitor_chats: { ...FULL.visitor_chats, ...more } }, 'visitor-chats');
+		assert.match(text(chats({})), /US\$0\.42.*Both chats together, a day .*30 days would cost US\$150\.00/);
+		assert.match(text(chats({ connected: false })), /has not reported for a while/);
+		assert.doesNotMatch(text(chats({ connected: false })), /US\$0\.42/);
+		assert.match(chats({ key: false, connected: false }), /first make the key for the demo server[\s\S]*href="\/server-settings#visitor-key"/);
 		setPageUrl(`${PAGE}/server`);
-		assert.match(text(page(FULL, 'server')), /Server and database .*Limits .*Backups by hand of one database, an hour .*SQL runs on one database, an hour .*How long copies stay .*Backups made by hand .*never the newest three.*DATABASE_URL/);
-		setPageUrl(`${PAGE}/secrets`);
-		assert.match(text(page(undefined, 'secrets')), /ask for your passkey/);
+		assert.match(text(page(FULL, 'server')), /Server and database .*Limits .*Backups by hand of one database, an hour .*SQL runs on one database, an hour .*How long copies stay .*Backups made by hand .*never the newest three/);
 		await i18n.setLocale('zh-TW');
 		setPageUrl(`${PAGE}/email`);
 		assert.match(text(page(FULL, 'email')), /電子郵件 .*每天的全部電子郵件 .*寄給同一人的兩封問題郵件之間/);
@@ -240,7 +249,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 			if (call.url.pathname.endsWith('/save')) return envelope(FULL);
 			return envelope({ section: FULL.sections.find((one) => one.id === body.section), ...(body.changes ? { options: { challenge: 'AQID' } } : {}) });
 		});
-		for (const id of LIMIT_SECTIONS) assert.equal((await loadSection(id)).section.id, id);
+		for (const id of SECTIONS) assert.equal((await loadSection(id)).section.id, id);
 		assert.equal(prompts.length, 0);
 		calls.length = 0;
 		await prepareLimits('email', changes);
@@ -269,13 +278,13 @@ describe('the Server settings page', { concurrency: false }, () => {
 	const withKeys = (site: object, secret: object, hook: object) => ({
 		features: [],
 		settings: [
-			{ name: SITE, section: 'sign-in', secret: false, set: false, ...site },
-			{ name: SECRET, section: 'sign-in', secret: true, set: false, ...secret },
-			{ name: HOOK, section: 'hosts', secret: true, set: false, ...hook }
+			{ name: SITE, group: 'sign_in', secret: false, set: false, ...site },
+			{ name: SECRET, group: 'sign_in', secret: true, set: false, ...secret },
+			{ name: HOOK, group: 'agents', secret: true, set: false, ...hook }
 		]
 	});
 	const EDIT = { editable: true };
-	const shown = (answer: unknown, section: SectionId) => render(SavedKeys as never, { props: { list: parseServerSettings(answer), section, oncleared: () => {}, onvisitorkey: () => {}, onlost: () => false } as never }).body;
+	const shown = (answer: unknown) => render(SavedKeys as never, { props: { list: parseServerSettings(answer), oncleared: () => {}, onvisitorkey: () => {}, onlost: () => false } as never }).body;
 
 	test('what a group says, from its settings', () => {
 		const state = (site: object, secret: object, group: KeyGroupId = 'robot-check') => keyState(parseServerSettings(withKeys(site, secret, {}))!, group);
@@ -296,22 +305,25 @@ describe('the Server settings page', { concurrency: false }, () => {
 
 	test('the keys that can be saved, with their actions, in three languages', async () => {
 		const answer = withKeys(EDIT, EDIT, { ...EDIT, set: true, origin: 'console' });
-		const html = shown(answer, 'sign-in');
-		assert.match(text(html), /What you can save here Robot check Not set Asks people .* Nothing is saved yet\. Set$/);
-		assert.match(text(shown(answer, 'hosts')), /What you can save here Agent release webhook Set .* Saved here and in use\. Replace Clear/);
+		const html = shown(answer);
+		assert.match(text(html), /What you can save here Robot check Not set Asks people .* Nothing is saved yet\. Set Agent release webhook Set .* Saved here and in use\. Replace Clear/);
 		assert.match(html, /href="\/server-settings\?set=robot-check"[^>]*aria-label="Set: Robot check"|aria-label="Set: Robot check"[^>]*href="\/server-settings\?set=robot-check"/);
-		const onHost = withKeys({}, { set: true, origin: 'host' }, { set: true, origin: 'host', pending: 'unused', reason: 'host' });
-		const host = `${text(shown(onHost, 'sign-in'))} ${text(shown(onHost, 'hosts'))}`;
+		const host = text(shown(withKeys({}, { set: true, origin: 'host' }, { set: true, origin: 'host', pending: 'unused', reason: 'host' })));
 		assert.match(host, /Robot check Set on the host .*take it out of that file.*What you saved here is not used/);
 		assert.doesNotMatch(host, /Replace|Clear/);
-		assert.equal(text(shown(ANSWER, 'sign-in')), '');
-		assert.deepEqual(SECTIONS.flatMap((section) => sectionKeys(parseServerSettings(answer)!, section)), ['robot-check', 'agent-release-webhook']);
-		// What is a card above is no row below.
-		assert.deepEqual(viewOnly(parseServerSettings(answer)!, 'sign-in'), []);
+		assert.equal(text(shown(ANSWER)), '');
 		await i18n.setLocale('zh-CN');
-		assert.match(text(shown(answer, 'sign-in')), /可以在这里保存的设置 机器人验证 未设置/);
+		assert.match(text(shown(answer)), /可以在这里保存的设置 机器人验证 未设置/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(shown(answer, 'hosts')), /可以在這裡儲存的設定 Agent 發行 webhook 已設定.*取代 清除/);
+		assert.match(text(shown(answer)), /可以在這裡儲存的設定 .*Agent 發行 webhook 已設定.*取代 清除/);
+	});
+
+	test('a row says when its value was saved here', () => {
+		const show = (row: object) => text(render(SettingsList as never, { props: { list: parseServerSettings(withKeys(row, {}, {})) } as never }).body);
+		const saved = { ...EDIT, set: true, value: 'site', origin: 'console' };
+		assert.match(show(saved), /BOT_API_TURNSTILE_SITE_KEY site saved here/);
+		assert.match(show({ ...saved, pending: 'restart' }), /site changes when the server restarts/);
+		assert.match(show({ ...saved, pending: 'unused', reason: 'invalid' }), /site saved here, but not in use/);
 	});
 
 	test('a link opens the form alone, and asks the API nothing before it shows', () => {
@@ -321,13 +333,13 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(text(html), /Save the robot check keys Asks people to show they are not a robot/);
 		assert.match(html, /id="BOT_API_TURNSTILE_SITE_KEY"/);
 		assert.match(text(html), /Site key .*Secret key .*Cloudflare’s box appears here once you enter the site key/);
-		assert.doesNotMatch(text(html), /ask for your passkey when you open/);
+		assert.doesNotMatch(text(html), /asks for your passkey each time/);
 		setPageUrl(`${PAGE}?set=agent-release-webhook`);
 		assert.match(text(page()), /Save the agent release webhook secret .*Webhook secret/);
 		// An unknown name opens the page as usual.
 		assert.equal(keyGroupOf('mail'), null);
 		setPageUrl(`${PAGE}?set=mail`);
-		assert.match(text(page()), /ask for your passkey when you open/);
+		assert.match(text(page()), /asks for your passkey each time/);
 		assert.equal(calls.length, 0);
 	});
 
@@ -348,14 +360,13 @@ describe('the Server settings page', { concurrency: false }, () => {
 		]);
 	});
 
-	test('a form opened by its link says what the setting is for, and leads back to its section (DD mkqy)', async () => {
+	test('a form opened by its link says what the setting is for, and leads back to Server settings (DD mkqy)', async () => {
 		const about = { 'robot-check': 'Asks people to show', 'agent-release-webhook': 'GitHub tells this server', 'support-agent': 'The AI assistant answers', 'assistant-actions': 'The assistant can prepare a deploy, a rollback, a restart and the like. Nothing happens until the person presses Confirm.', 'report-pictures': 'Keeps small, encrypted copies of the pictures people send' };
 		for (const [group, says] of Object.entries(about)) {
 			setPageUrl(`${PAGE}?set=${group}`);
 			const html = page();
 			assert.ok(text(html).includes(says), group);
 			assert.match(html, /<a data-slot="breadcrumb-link"[^>]*href="\/server-settings"[^>]*>[\s\S]*?Server settings/, group);
-			assert.match(html, /<a data-slot="breadcrumb-link"[^>]*href="\/server-settings\/(sign-in|hosts|assistant|reports)"/, group);
 			assert.match(text(html), /Only you, the owner, can (save|change) it/, group);
 		}
 		setPageUrl(PAGE);
@@ -398,7 +409,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 			assert.deepEqual({ mail, trial }, facts);
 		}
 
-		const row = (key: object) => text(shown({ features: [], settings: [{ name: 'BOT_ASSISTANT_API_KEY', section: 'assistant', secret: true, set: false, ...key }] }, 'assistant'));
+		const row = (key: object) => text(shown({ features: [], settings: [{ name: 'BOT_ASSISTANT_API_KEY', group: 'server', secret: true, set: false, ...key }] }));
 		assert.match(row(EDIT), /Assistant Not set The AI assistant answers with a Claude API key of yours/);
 		assert.match(row({ ...EDIT, origin: 'console', pending: 'unused', reason: 'invalid' }), /The assistant cannot start with it\. Check BOT_ASSISTANT_MODEL/);
 
@@ -454,15 +465,11 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.equal(bell('report_pictures_full'), '存放反馈图片的空间已满');
 	});
 
-	test('the visitors’ chats: the key and what was spent, or why neither is known (DD 1q3q)', () => {
-		setPageUrl(`${PAGE}/visitor-chats`);
-		const html = (more: object) => page({ ...FULL, visitor_chats: { ...FULL.visitor_chats, ...more } }, 'visitor-chats');
-		assert.match(text(html({})), /US\$0\.42/);
-		assert.match(html({}), /id="visitor-key"[\s\S]*New key[\s\S]*Remove key/);
-		assert.match(text(html({ connected: false })), /has not reported for a while/);
-		assert.doesNotMatch(text(html({ connected: false })), /US\$0\.42/);
-		assert.match(html({ key: false, connected: false }), /id="visitor-key"[\s\S]*Make a key/);
-		assert.doesNotMatch(html({ key: false, connected: false }), /Remove key|New key/);
+	test('the key for the demo server stands with the keys (DD 1q3q)', () => {
+		const key = (on: boolean) => shown({ ...FULL, visitor_chats: { key: on, connected: false } });
+		assert.match(key(true), /id="visitor-key"[\s\S]*New key[\s\S]*Remove key/);
+		assert.match(key(false), /id="visitor-key"[\s\S]*Make a key/);
+		assert.doesNotMatch(key(false), /Remove key|New key/);
 	});
 
 	test('an amount in dollars is shown with its cents', () => {

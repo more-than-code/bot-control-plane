@@ -1,6 +1,6 @@
 # Server settings in sections, with limits the owner can change (api-v1 v1.142)
 
-Rev 3, 2026-12-29 (an email when a limit is raised: "Rev 3" at the end; Rev 2: what the build changed). Rev 1 was **approved by Joe on 2026-12-29, 11:42Z, on a card: "Approve as written"**. Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
+Rev 4, 2026-12-29 (the main page is one page with its sidebar again: "Rev 4" at the end, which replaces "What Joe gets", D3's part about the main page, and "Addresses"; Rev 3: an email when a limit is raised; Rev 2: what the build changed). Rev 1 was **approved by Joe on 2026-12-29, 11:42Z, on a card: "Approve as written"**. Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
 
 Joe, 2026-12-29 (dictated): caps have "many moving parts", so an "environment setting is not that practical"; they should be "baked into server settings", where "the primary page, there is an entry, but the secondary page show all the details under this section". And: "You can let product kit design it, since maybe other products also need this kind of fine-grained control." On the kit's design Joe chose "Build it, saved value wins". That approved the kit's part; this spec was approved after it.
 
@@ -147,3 +147,13 @@ Joe, 2026-12-29, on the card "Send you an email when a limit is raised on Server
 - One email for each Save that raises at least one limit, to the owner, in the owner's language, with the old and new value of each raised limit and a link to its section. Limits lowered in the same Save are not in it; the bell shows all.
 - Raised means a larger amount or count, as the page marks it, and 0 messages a day, which is no limit. Removing a saved value counts too when what applies then is larger. A longer time for copies no schedule made counts too, since deleted data then stays longer. The two waits between emails about problems never send one.
 - It is one of the alarms that may go out past the share of the day's emails (`spec-signup-taken-address.md`). The Save stands whether or not the email could be sent.
+
+## Rev 4: one main page with its sidebar again
+
+Joe, 2026-12-29, after seeing v0.2.74: "This is wrong. We should keep previous design, where sidebar is in place, only have secondary detail page for lengthy section with repetitive or similar rows", and "Primary page should have useful info" at a glance. Then: "revert to previous design first", and "the subindex between sections in the sidebar is needed". Defect Drainer `DEF-20261229-server-settings-one-page-with-the-sideba-lwjf`. Console only, no contract change.
+
+- `/server-settings` is the page from before v0.2.74: the sidebar that lists the sections, jumps to them and marks the one in view; the keys that can be saved; the features; and the tables by group. It asks for the passkey each time it opens, as before.
+- New on it is the section "Limits": a row for each part of the server that has limits, with what it is now ("US$5.00 a day · US$0.42 spent today") and Change. It takes the place of the row for the visitors' amount.
+- Change opens `/server-settings/<section>` for `visitor-chats`, `assistant`, `email`, `reports` and `server`: only the limits of that part and what was spent. Links from the bell and from the email about a raised limit go there, still without a passkey to look and with one to save (D3).
+- `sign-in`, `hosts` and `secrets` have no page any more; their address leads to the main page. `?set=visitor-chats` leads to the visitors' limits, `#visitor-key` to that key on the main page, and `?set=` with the other groups opens that key's form and returns to the main page.
+- A further change of how the main page looks is not part of this.
