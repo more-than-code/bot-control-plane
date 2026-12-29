@@ -312,7 +312,7 @@ A run lasts at most 30 minutes, so 2 hours are enough. The clean-up of a failed 
 
 **How long deleted data can stay:** a copy lives for its `keep` time plus those 8 days. Deploybot's own database keeps daily copies for 14 days (22 in all), inside the 30 days the Privacy Policy promises. Copies made by hand are kept 30 days whatever the setting (DD `zqi1`), so none is made of that database until this is fixed.
 
-### Contract diff (api-v1 v1.139, migration 0085)
+### Contract diff (api-v1 v1.141, migration 0085)
 
 - `PUT /v1/orgs/{id}/backup-storage`: new optional `kind`, `s3` (default, all fields as today) or `supabase` with `url`, `publishable_key`, `email`, `password`, `role`, `bucket` and `recovery_key`. `url` must be `https://<project>.supabase.co` exactly, so it cannot point at an internal address. Before anything is stored, Deploybot signs in, checks that the token is for `role`, and writes, reads and deletes a small file. A service key, and the roles Supabase itself makes (`anon`, `authenticated`, `service_role` and the like), are refused.
 - `GET` of the same route: adds `kind`; for `supabase` also `url`, `publishable_key`, `email` and `role`. The password is sealed and never returned, like the S3 secret today. Both writes keep the passkey check and stay refused to agents.
