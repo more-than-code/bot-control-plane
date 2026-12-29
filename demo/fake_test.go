@@ -210,6 +210,9 @@ type fakeDeploybot struct {
 	tools    []string // every tool called
 	onRotate func(newRefresh string)
 	view     view
+	hosts    string            // what list_hosts answers, "" for a refusal
+	disks    string            // what host_disk_usage answers
+	metrics  map[string]string // what query_metrics answers, by metric
 }
 
 func newFakeDeploybot(t *testing.T) *fakeDeploybot {
@@ -233,7 +236,7 @@ func newFakeDeploybot(t *testing.T) *fakeDeploybot {
 	server := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, nil)
 	for _, name := range []string{
 		"list_projects", "set_entry_image", "deploy_entry", "confirm", "entry_status", "entry_logs",
-		"restart_entry", "rollback_entry", "stop_entry", "remove_entry", "list_services",
+		"restart_entry", "rollback_entry", "stop_entry", "remove_entry", "list_services", "list_hosts", "query_metrics", "host_disk_usage",
 	} {
 		server.AddTool(&mcp.Tool{Name: name, InputSchema: json.RawMessage(`{"type":"object"}`)}, f.tool)
 	}
@@ -296,6 +299,7 @@ func (f *fakeDeploybot) tool(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		Digest  string `json:"digest"`
 		Key     string `json:"idempotency_key"`
 		Plan    string `json:"confirmation_id"`
+		Metric  string `json:"metric"`
 	}
 	if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
 		return nil, err
@@ -340,6 +344,14 @@ func (f *fakeDeploybot) tool(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		return answer(run())
 	case "list_services":
 		return answer(map[string]any{"items": []any{}})
+	case "list_hosts", "query_metrics", "host_disk_usage":
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		text := map[string]string{"list_hosts": f.hosts, "query_metrics": f.metrics[in.Metric], "host_disk_usage": f.disks}[name]
+		if text == "" || (name == "list_hosts" && slug == "") || (name != "list_hosts" && in.Host != f.bot.cfg.HostID) {
+			return refuse("not_found: no such host")
+		}
+		return answer(json.RawMessage(text))
 	}
 	if slug == "" || in.Entry != entryName {
 		return refuse("not_found: no such project")

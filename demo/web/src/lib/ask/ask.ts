@@ -4,6 +4,7 @@ import type en from './en.ts';
 
 export const ASK_PATH = '/demo/ask';
 export const START_PATH = `${ASK_PATH}/start`;
+const CONVERSATION_PATH = `${ASK_PATH}/conversation`;
 export const askStopPath = (turn: string) => `${ASK_PATH}/${turn}/stop`;
 /** The server's name for this page's human check. */
 export const ASK_ACTION = 'ask';
@@ -40,11 +41,22 @@ const refusal = (code: string) => Response.json({ error: code }, { status: 403 }
 
 /**
  * The chat's `fetch`: before the first question it asks for the human check and opens a conversation. A conversation
- * that the server no longer has starts with a new check. `pass` rejects when the check cannot be shown.
+ * that the server no longer has starts with a new check, and one that a reloaded page reads back goes on without one.
+ * `pass` rejects when the check cannot be shown. `keepFields` is the session's: what the page says about keeping.
  */
-export function askFetch(send: typeof fetch, pass: (signal?: AbortSignal | null) => Promise<string>): typeof fetch {
+export function askFetch(
+	send: typeof fetch,
+	pass: (signal?: AbortSignal | null) => Promise<string>,
+	keepFields: () => object
+): typeof fetch {
 	let open = false;
 	return async (input, init) => {
+		if (input === CONVERSATION_PATH) {
+			const answer = await send(input, init);
+			const read = answer.ok ? await answer.clone().json().catch(() => null) : null;
+			if (read?.messages?.length > 0) open = true;
+			return answer;
+		}
 		if (input !== ASK_PATH) return send(input, init);
 		if (!open) {
 			let turnstile: string;
@@ -57,7 +69,7 @@ export function askFetch(send: typeof fetch, pass: (signal?: AbortSignal | null)
 			const started = await send(START_PATH, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ turnstile }),
+				body: JSON.stringify({ turnstile, ...keepFields() }),
 				signal: init?.signal
 			});
 			if (!started.ok) return started;

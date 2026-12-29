@@ -88,10 +88,10 @@ var askPrompt = sync.OnceValue(func() string { return askInstructions + support.
 
 var askChat = chatKind{rules: askRules, perAddress: askPerAddress, prompt: askPrompt, failed: askFailed}
 
-// askConfig is the page's settings for the kit, which keeps its conversations,
-// in memory only.
-func askConfig(cfg config, human personCheck, log *slog.Logger) (visitorchat.PageConfig, error) {
-	c, err := chatConfig(askChat, cfg, log)
+// askConfig is the page's settings for the kit, which holds its conversations
+// in memory (keep.go: what happens to an ended one).
+func askConfig(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.PageConfig, error) {
+	c, err := chatConfig(askChat, cfg, keep, log)
 	c.Off = c.Off || cfg.AskOff
 	return visitorchat.PageConfig{
 		Config: c, Site: askSite, Cookie: askCookie, HumanCheck: human, Action: askAction, StartsPerAddress: askStarts,

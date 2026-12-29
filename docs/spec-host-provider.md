@@ -70,6 +70,7 @@ The picture is a sketch. The card itself is Product Kit's (`DEF-20261229-host-ca
 ## Demo
 
 - The demo server calls two more MCP tools, `list_hosts` and `query_metrics`, both reads, with its own fixed project and host. Specs are read every 10 minutes; load every 30 seconds, and only while someone is visiting. Both come from what Deploybot has stored, so the host gets no extra work.
+- The disk's size is in neither of these answers, so the demo also calls `host_disk_usage`, once a day. It reads stored figures only: the tool's Docker part is refused to the demo account, which leaves one refused entry in the audit log a day. (Added after rev 1; Joe, 2026-12-29, decision card, "Yes, add the disk reading".)
 - `GET /demo/state` gains `host`, or null: `provider`, `region`, `place`, `cpus`, `cpu_model`, `cpu_mhz`, `memory_bytes`, `disk_bytes`, `os_name`, `online`, and `cpu_percent`, `memory_percent`, `disk_percent` during a visit. It is built from these listed fields; the name, address, kernel, id and policy never leave the demo server.
 - When it can't be read, the card and the line are left out, and the demo works as before.
 - The visitor's view of the console keeps its Hosts tab closed, as decided in `docs/spec-public-demo.md`, B3.

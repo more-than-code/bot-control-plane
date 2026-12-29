@@ -28,6 +28,16 @@ type SentReport struct {
 	ItemID    string
 	CreatedAt time.Time
 	Deleted   bool
+	// Additions are what the person added later, oldest first. Only
+	// ListReports fills them.
+	Additions []ReportAddition
+}
+
+// ReportAddition is a note a person added to a report, redacted, or "" when
+// only pictures were added.
+type ReportAddition struct {
+	Note      string
+	CreatedAt time.Time
 }
 
 // FoundReport is a report with who sent it, for the server's owner only.
@@ -43,7 +53,8 @@ type ReportStore interface {
 	// GetReport is the user's report, deleted or not, or ErrNotFound.
 	GetReport(ctx context.Context, userID uuid.UUID, id string) (SentReport, error)
 	// ListReports is the user's reports that are not deleted, newest first,
-	// at most limit, and the cursor of the next page or nil.
+	// at most limit, with their additions, and the cursor of the next page or
+	// nil.
 	ListReports(ctx context.Context, userID uuid.UUID, limit int, cursor *Cursor) ([]SentReport, *Cursor, error)
 	// ReportsByCode is every report with this code, newest first. Codes are
 	// Defect Drainer's: almost always one.

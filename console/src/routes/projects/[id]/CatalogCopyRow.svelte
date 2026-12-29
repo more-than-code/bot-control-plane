@@ -158,7 +158,10 @@
 		logs: 0,
 		digest: 0,
 		health: 0,
-		rename: 0
+		rename: 0,
+		rollback: 0,
+		stop: 0,
+		remove: 0
 	});
 
 	function onMenu(key: MenuKey) {

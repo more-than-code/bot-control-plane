@@ -30,6 +30,8 @@ type UserListStore interface {
 	// IsServerOwner says whether the account owns this server. It is false
 	// for an account that does not exist.
 	IsServerOwner(ctx context.Context, userID uuid.UUID) (bool, error)
+	// ServerOwner is the account that owns this server, or ErrNotFound.
+	ServerOwner(ctx context.Context) (User, error)
 	// ListUsers is the newest accounts, at most limit, and how many there are
 	// in all. now decides which sessions are still valid. Failed deploys and
 	// refused actions in Progress are those since problemsSince.

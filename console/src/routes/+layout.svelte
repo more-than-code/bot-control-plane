@@ -6,6 +6,7 @@
 	import { apiCall } from '$lib/api';
 	import { languageKeeper } from '$lib/account-language';
 	import AppWindow from '@lucide/svelte/icons/app-window';
+	import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import Mail from '@lucide/svelte/icons/mail';
 	import KeyRound from '@lucide/svelte/icons/key-round';
@@ -94,7 +95,8 @@
 			? [
 					{ href: '/users', label: t('shell_users'), icon: UsersIcon },
 					{ href: '/server-settings', label: t('srvset_title'), icon: ServerCog },
-					{ href: '/feedback-connection', label: t('fbconn_title'), icon: MessagesSquare }
+					{ href: '/feedback-connection', label: t('fbconn_title'), icon: MessagesSquare },
+					{ href: '/visitor-questions', label: t('visitq_title'), icon: MessageCircleQuestion }
 				]
 			: []),
 		...(data.whatsNew
