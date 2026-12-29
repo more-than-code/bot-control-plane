@@ -114,6 +114,7 @@
 				limitedText={asNew ? t('help_limited') : t('help_note_limited')}
 				closedText={t('help_note_closed')}
 				newReportLabel={t('help_note_new')}
+				dictation
 				{...pictureProps(pictures)}
 				onsend={(note) => void add(note, reload)}
 				onnewreport={(note) => void addAsNew(report, note, reload)}
