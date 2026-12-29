@@ -503,6 +503,13 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnHostApproval" || sel.Sel.Name == "loadOwnCopy") {
 			found = true
 		}
+		// loadOwnHostSession and openHostSessionRequest (host_sessions.go) check
+		// that the requester is still owner or admin of the organization;
+		// relayOwner and sshAccessHost (relay_http.go) are orgGate and gateHost
+		// (v1.135).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost") {
+			found = true
+		}
 		// actionOf (assistant_actions.go) lets only the caller's own card through.
 		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "actionOf" {
 			found = true
