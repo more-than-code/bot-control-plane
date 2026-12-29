@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The assistants can say what Deploybot costs: it is free to use, and you bring your own server.
 - Help in the header is now Assistant, with a robot icon. The header's right side is icons only, your picture without your name. Help and feedback starts with the report form, and your chats have a page of their own.
 - For whoever runs the server: a form of Server settings opened by its link now says what the setting does, and leads back to the page it belongs to.
 - Run SQL on a project's database from its Databases tab, whoever hosts it, with a passkey. It only reads until you allow changes: try them first, undone, then run and keep.
