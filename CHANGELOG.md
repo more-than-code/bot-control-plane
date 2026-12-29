@@ -2,12 +2,12 @@
 
 ## Unreleased
 - My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
+- On deploybot.dev, a link in the assistant's answer opens that page while the chat stays open beside it, and you can speak your question where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
 - Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 
 ## v0.2.72 — 2026-12-30
 - The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both. When it is used up, they say when they are back.
 - The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
-- On deploybot.dev, a link in the assistant's answer opens that page while the chat stays open beside it, and you can speak your question where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
 - Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 - For whoever runs a demo: the visitors' daily amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars. With a key made on Visitor questions, the owner sees today's spending and changes the amount on Server settings, with a passkey.
 - For whoever runs a server: what one person may use of the assistant is now a setting: cost a day and in 30 days, messages and prepared changes a day, and answers at once. The values stay as they were. Names: `api/README.md`, "The assistant".
