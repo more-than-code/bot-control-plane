@@ -50,7 +50,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 | `POST /demo/end` | Ends the session and resets the seat, or leaves the line. |
 | `GET /demo/connect`, `GET /demo/callback` | Sign the demo account in (below). |
 | `GET /health` | The process's own health. |
-| `GET /ask` | The support chat's page, `?lang=zh-CN` or `zh-TW` for Chinese. The only page that can be shown in a frame, and only by `https://deploybot.dev`. |
+| `GET /ask` | The assistant's page for deploybot.dev, `?lang=zh-CN` or `zh-TW` for Chinese. The only page that can be shown in a frame, and only by `https://deploybot.dev`. |
 | `GET /projects/{id}`, `/v1/…` | The visitor's console (below), when `DEMO_CONSOLE` is on. |
 | anything else | The page. |
 
@@ -62,7 +62,7 @@ Limits: one seat or place in line per address, 10 sessions a day per address, 90
 
 First come, first served (`line.go`). A free seat is held for the first in line for 60 seconds. A place whose page has not asked for its state for 90 seconds is given up; a hidden tab keeps asking every 15 seconds, which browsers may slow to once a minute. The jokes in the waiting room are the `wait_` texts of `web/src/lib/i18n/`, in the order of `web/src/lib/waiting.ts`.
 
-## The chat
+## The demo's assistant
 
 Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
 
@@ -81,7 +81,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
 - The page's build and the console's both use `/_app/`; a file the page does not have comes from the console's.
 
-## The landing page's chat
+## The landing page's assistant
 
 `/ask` answers questions about Deploybot for visitors of deploybot.dev, who open it there with a button (`docs/spec-site-chat.md` in deploybot-site). It works while the demo is closed, and a visit and a conversation here know nothing of each other.
 

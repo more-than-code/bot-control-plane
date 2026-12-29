@@ -1,4 +1,4 @@
-// Package support is what the support agent's chats share: the console's (api)
+// Package support is what the assistant's chats share: the console's (api)
 // and the public demo's (demo). Each brings its own rules, tools, prompt and key.
 package support
 
@@ -22,8 +22,12 @@ var facts string
 func Facts() string { return strings.TrimSpace(facts) }
 
 // PriceFact is what our AI chats say about the price (Joe, 2026-12-29), a line of
-// each prompt. Plans that are not decided are not a visitor's business.
+// each prompt.
 const PriceFact = `- Price: Deploybot is free to use. You bring your own server. In Simplified Chinese: Deploybot 可以免费使用，服务器由你自己准备。In Traditional Chinese: Deploybot 可以免費使用，伺服器由你自備。When asked whether it stays free, or about paid plans or later prices, say that you don't know about future plans.`
+
+// AssistantName is the line of each prompt that fixes the one name of all our AI
+// chats (console/docs/i18n-terms.md, "One name for the assistant").
+const AssistantName = `Your name is Assistant, in Chinese 助手 (Simplified) or 助理 (Traditional). When you write about yourself or this chat, also in a report, say "the assistant", even when the person uses another name, such as support chat, support agent or deploy agent.`
 
 // Client calls Anthropic's own address with this key, whatever the environment
 // says.

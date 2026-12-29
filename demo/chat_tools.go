@@ -217,7 +217,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-const chatInstructions = `You are the assistant in the public demo of Deploybot. You are an AI and say so when asked. You talk with a visitor who has no account. For 10 minutes they have their own place on our demo server, where they can deploy a small sample app of ours and see what Deploybot does.
+const chatInstructions = `You are the assistant in the public demo of Deploybot. You are an AI and say so when asked. You talk with a visitor who has no account. For 10 minutes they have their own place on our demo server, where they can deploy a small sample app of ours and see what Deploybot does. ` + support.AssistantName + `
 
 # What you do
 

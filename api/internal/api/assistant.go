@@ -26,7 +26,7 @@ import (
 	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
-// The support agent (api-v1 v1.116, docs/spec-support-agent.md, step 2).
+// The assistant (api-v1 v1.116, docs/spec-support-agent.md, step 2).
 // Product Kit's guardrail runs each turn under the rules below; this file is
 // what Deploybot decides: who may ask, the limits and what is kept.
 
@@ -68,7 +68,7 @@ const (
 // assistantStopRule bounds the stop button, whose every use writes a row.
 var assistantStopRule = ratelimit.Rule{Kind: "assistant-stop", Window: time.Hour, Limit: 60}
 
-// AssistantOptions are the settings of the support agent.
+// AssistantOptions are the settings of the assistant.
 type AssistantOptions struct {
 	// APIKey is BOT_ASSISTANT_API_KEY. It goes into the model client only.
 	APIKey string
@@ -92,7 +92,7 @@ type AssistantOptions struct {
 	tools  []agent.Tool
 }
 
-// Assistant is the support agent. A nil one is a server without its key.
+// Assistant is the console's assistant. A nil one is a server without its key.
 type Assistant struct {
 	guard *guardrail.Guard
 	turns *turns.Registry
@@ -374,6 +374,10 @@ type assistantTurn struct {
 	followUp *store.AssistantAction
 	inRow    int
 	begun    bool
+	// links are the pages this turn's buttons open, and reported says that its
+	// report card is on the screen: each is shown once.
+	links    []string
+	reported bool
 }
 
 // history is the chat so far from the store, without the turn this one asks

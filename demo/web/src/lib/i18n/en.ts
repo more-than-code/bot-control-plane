@@ -138,8 +138,8 @@ export default {
 	chat_tool_status: 'Looking at the app',
 	chat_tool_logs: 'Reading the log',
 	chat_problem_chat_limit: 'You have used all your messages. The buttons still work.',
-	chat_problem_chat_resting: 'The chat has done its work for today. The buttons still work.',
-	chat_problem_chat_full: 'The chat is busy with other visitors. Try again in a moment.',
+	chat_problem_chat_resting: 'The assistant has done its work for today. The buttons still work.',
+	chat_problem_chat_full: 'The assistant is busy with other visitors. Try again in a moment.',
 	chat_problem_rate_limited: 'That was too fast. Wait a minute and try again.',
 	chat_problem_no_session: 'Your demo has ended.'
 } as const;
