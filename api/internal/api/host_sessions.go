@@ -1067,11 +1067,18 @@ func maskCutEnd(text string, forms []secretForm) string {
 // maskCutStart is maskHostText for a text that may start inside a secret.
 func maskCutStart(text string, forms []secretForm) string {
 	part := 0
-	for _, form := range forms {
-		for n := min(len(form)-1, len(text)); n > part && n >= secretRedactMin; n-- {
-			if strings.HasPrefix(text, string(form)[len(form)-n:]) {
-				part = n
-				break
+	if len(text) >= secretRedactMin {
+		start := text[:secretRedactMin]
+		for _, form := range forms {
+			end := form.text[1:]
+			for at := strings.Index(end, start); at >= 0 && len(end)-at > part; {
+				end = end[at:]
+				if strings.HasPrefix(text, end) {
+					part = len(end)
+					break
+				}
+				end = end[1:]
+				at = strings.Index(end, start)
 			}
 		}
 	}
