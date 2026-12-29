@@ -148,8 +148,8 @@ export function unlockWho(me: Me, request: { project_id: string; project_name: s
 }
 
 /** The database an AI agent asks to read (api-v1 v1.129). */
-export function sqlWho(me: Me, request: { project_id: string; project_name: string; database: string }): Who {
-	return forProject(me, request, t('who_sql', { database: request.database, project: request.project_name }));
+export function sqlWho(me: Me, request: { kind: 'access' | 'change'; project_id: string; project_name: string; database: string }): Who {
+	return forProject(me, request, t(request.kind === 'change' ? 'who_sqlchg' : 'who_sql', { database: request.database, project: request.project_name }));
 }
 
 /** An app or device that will act as the person: `/device` and `/oauth/consent`. */

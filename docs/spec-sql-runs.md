@@ -245,3 +245,10 @@ Where the build is more exact than the text above, or differs:
 - Approving uses `POST /v1/sql-requests/{id}/challenge` for a passkey check made for that request, as an unlock does, and the page shows a code that the chat must show too.
 - The first request for a login lists its tables once (the run behind Show tables) to learn what kind of login it is, and forgets the list.
 - `deploybot_query` is in `api/migrations/deploybot_query.sql.example`, applied by hand. Its list also leaves out names people gave to things (projects, hosts, organizations, entries).
+
+## Build notes (step 2, 2026-12-29)
+
+- Keeping a change on the SQL page uses the prompt of `/v1/me/passkey-prompt` (action `sql_change`, target `<project_id>/<database>`), and approving a proposal uses the request's own challenge.
+- An agent never gets the rows of a change, also not while it has an open read access: `get_sql_request` gives the state, the rows affected and the masked error.
+- A change whose container read its statements and never gave a valid answer ends as `unknown`, not as failed without a trace: it may stand. The page and the tool say so.
+- A proposal with a character that cannot be seen (a control or zero-width character, a mark that turns the text's direction) is refused, so that the statements the person reads are the statements that run.

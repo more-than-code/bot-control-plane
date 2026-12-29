@@ -16,7 +16,7 @@
 </script>
 
 <span class="grid min-w-0 justify-items-start gap-1 wrap-anywhere">
-	{#if !text}<StatusBadge status={going ? 'in_flight' : run.state} text={run.state === 'succeeded' ? t('sql_ok') : t(`db_state_${run.state}`)} />{/if}
+	{#if !text}<StatusBadge status={going ? 'in_flight' : run.state} text={run.state === 'succeeded' ? t(run.kind === 'try' ? 'sql_ok_try' : run.kind === 'change' ? 'sql_ok_change' : 'sql_ok') : t(`db_state_${run.state}`)} />{/if}
 	{#if why}<span><MessageText text={why.msg} /></span>{/if}
 	{#if run.error?.message}
 		<!-- Postgres's own words, which can repeat what the statement or the data says: plain text. -->

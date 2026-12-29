@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
@@ -31,6 +32,7 @@ const (
 
 	msgSQLKind        = "kind must be access or change"
 	msgSQLNoText      = "sql goes with kind change only"
+	msgSQLHidden      = "the statements hold a character that cannot be seen, such as a zero-width space; write it as an escape, so that the person reads what runs"
 	msgSQLReason      = "say why in reason: at most 200 characters of plain text"
 	msgSQLPrivileged  = "the database's login can reach outside the database (a superuser, or one that may run programs or use files on the database server), so no agent reads through it. Ask the person to add a login that can only read as read_url_ref in the database's settings, then ask again"
 	msgSQLProbeSlow   = "the check of the login is still going; the first one on a host also fetches a program. Ask again in a minute"
@@ -89,6 +91,10 @@ func (s *Server) handleSQLRequestCreate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if change {
+		if !sqlReadable(body.SQL) {
+			writeCode(w, "bad_request", msgSQLHidden)
+			return
+		}
 		if _, err := backup.CheckSQL(backup.QueryChange, body.SQL); err != nil {
 			writeCode(w, "bad_request", sqlTextProblem(backup.QueryChange, err))
 			return
@@ -150,6 +156,18 @@ func (s *Server) handleSQLRequestCreate(w http.ResponseWriter, r *http.Request) 
 	writeOK(w, http.StatusCreated, map[string]any{
 		"request_id": plain, "url": prefix + plain, "code": unlockCode(hash), "expires_at": expires.UTC(),
 	})
+}
+
+// sqlReadable reports whether a proposed text reads as it runs: no control
+// characters but tabs and line breaks, no text direction marks and no
+// zero-width characters.
+func sqlReadable(text string) bool {
+	for _, r := range text {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) && r != '\t' && r != '\n' && r != '\r' {
+			return false
+		}
+	}
+	return true
 }
 
 // sqlLoginForAgents checks that agents may read db through the login that

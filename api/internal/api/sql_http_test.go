@@ -604,7 +604,12 @@ func TestSQLProposal(t *testing.T) {
 		b, _ := json.Marshal(map[string]string{"kind": "change", "database": "shop", "sql": sql, "reason": "old rows"})
 		return "/v1/sql-requests/" + f.want(agent, http.MethodPost, f.requests(), string(b), 201, "ok")["request_id"].(string)
 	}
-	text := "delete from orders where note = '" + bkPassword + "'"
+	// The person must see what runs: no text that hides or turns a part of it.
+	for _, hidden := range []string{"delete from orders -- \u202e", "delete from ord\u200bers", "delete from orders\x1b[2K"} {
+		b, _ := json.Marshal(map[string]string{"kind": "change", "database": "shop", "sql": hidden, "reason": "old rows"})
+		f.want(agent, http.MethodPost, f.requests(), string(b), 400, "bad_request")
+	}
+	text := "delete from orders\n\twhere note = '" + bkPassword + "'"
 	path := propose(text)
 	page := f.want(f.tok, http.MethodGet, path+"/page", "", 200, "ok")
 	if page["sql"] != text || page["kind"] != "change" || page["login"].(map[string]any)["which"] != "full" || page["run"] != nil {
