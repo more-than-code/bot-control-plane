@@ -17,6 +17,7 @@
 - The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
 - The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
 - The console of the public demo has a Hosts tab: the server the demo runs on, what it is, and its charts for the last hour up to 7 days. Your own deploy shows in them.
+- Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 - Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
 
 ## v0.2.70 — 2026-12-29

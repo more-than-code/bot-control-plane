@@ -434,8 +434,7 @@ func TestEnvSecretOfSeveralLines(t *testing.T) {
 	}
 }
 
-// Every form is looked for in every line of a log, so the number of forms is
-// the cost of a read: it stays bounded at the most an entry can have.
+// The number of forms stays bounded at the most an entry can have.
 func TestEnvSecretFormsAreBounded(t *testing.T) {
 	part := func(i int) string { return fmt.Sprintf("%017d", i) }
 	value := func(from, n int) string {
