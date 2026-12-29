@@ -41,11 +41,16 @@ type Query struct {
 	// RefusePrivileged stops the run before its first statement when the
 	// login is privileged. The API sets it for an agent's run.
 	RefusePrivileged bool `json:"refuse_privileged,omitempty"`
+	// RefuseDeploybot stops the run before its first statement in the
+	// database of a Deploybot. The API sets it for an agent's run that uses
+	// the database's full login.
+	RefuseDeploybot bool `json:"refuse_deploybot,omitempty"`
 }
 
 // Reasons of an Answer, besides ReasonConnect, ReasonLogin, ReasonVersion,
-// ReasonDatabase, ReasonTimeout (the run's limit), ReasonStopped and
-// ReasonUnknown (the connection was lost at the commit).
+// ReasonDatabase, ReasonTimeout (the run's limit), ReasonStopped,
+// ReasonDeploybot (RefuseDeploybot; no statement was sent) and ReasonUnknown
+// (the connection was lost at the commit).
 const (
 	ReasonTextEmpty        Reason = "empty"       // the text holds no statement
 	ReasonTextLong         Reason = "too_long"    // over MaxSQLChars
@@ -63,7 +68,7 @@ const (
 
 var answerReasons = map[Reason]bool{
 	"": true, ReasonConnect: true, ReasonLogin: true, ReasonVersion: true, ReasonDatabase: true, ReasonTimeout: true,
-	ReasonStopped: true, ReasonUnknown: true, ReasonTextEmpty: true, ReasonTextLong: true, ReasonTextMany: true,
+	ReasonStopped: true, ReasonDeploybot: true, ReasonUnknown: true, ReasonTextEmpty: true, ReasonTextLong: true, ReasonTextMany: true,
 	ReasonNotAllowed: true, ReasonPrivileged: true, ReasonFailed: true, ReasonStatementTimeout: true,
 	ReasonRowTooBig: true, ReasonLost: true, ReasonEnded: true,
 }
@@ -149,7 +154,8 @@ func (a Answer) valid(q Query) bool {
 		a.Unguarded && q.Kind != QueryTry,
 		a.Kept != (q.Kind == QueryChange && a.Reason == ""),
 		q.RefusePrivileged && a.Privileged && a.Reason != ReasonPrivileged,
-		a.Reason == ReasonPrivileged && len(a.Statements) > 0,
+		a.Reason == ReasonDeploybot && !q.RefuseDeploybot,
+		(a.Reason == ReasonPrivileged || a.Reason == ReasonDeploybot) && len(a.Statements)+len(a.Tables) > 0,
 		q.Kind != QueryTables && (a.Tables != nil || a.TablesCut):
 		return false
 	}

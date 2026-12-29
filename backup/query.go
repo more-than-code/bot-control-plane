@@ -128,7 +128,7 @@ func (j job) answer(ctx context.Context, q Query) Answer {
 	}
 	r := &sqlRun{conn: conn, limits: j.sql, kind: q.Kind, rowsLeft: MaxAnswerRows, bytesLeft: MaxAnswerBytes}
 	defer r.close()
-	if err := r.open(ctx, q.RefusePrivileged); err != nil {
+	if err := r.open(ctx, q); err != nil {
 		r.fail(ctx, err, 0)
 		return r.a
 	}
@@ -201,6 +201,11 @@ const privilegedSQL = `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r
 WHERE (r.rolsuper OR r.rolname OPERATOR(pg_catalog.=) ANY (ARRAY['pg_execute_server_program', 'pg_write_server_files', 'pg_read_server_files']::pg_catalog.name[]))
   AND pg_catalog.pg_has_role(session_user, r.oid, 'MEMBER'))`
 
+// deploybotSQL is holdsDeploybot for a login that may not see every table.
+const deploybotSQL = `SELECT pg_catalog.count(*) OPERATOR(pg_catalog.=) 2 FROM pg_catalog.pg_class c, pg_catalog.pg_namespace n
+WHERE n.oid OPERATOR(pg_catalog.=) c.relnamespace AND n.nspname OPERATOR(pg_catalog.=) 'app'
+  AND c.relname OPERATOR(pg_catalog.=) ANY (ARRAY['instance', 'database_runs']::pg_catalog.name[])`
+
 // guardSQL makes a commit fail: a deferred trigger waits for it. This is the
 // third lock of a try, after the list of keywords and sameTransaction.
 var guardSQL = []string{
@@ -211,7 +216,7 @@ var guardSQL = []string{
 }
 
 // open starts the transaction and reads what kind of login this is.
-func (r *sqlRun) open(ctx context.Context, refusePrivileged bool) error {
+func (r *sqlRun) open(ctx context.Context, q Query) error {
 	if v, _ := strconv.Atoi(strings.SplitN(r.conn.ParameterStatus("server_version"), ".", 2)[0]); v > 0 && v < minMajor {
 		return failure{reason: ReasonVersion, code: strconv.Itoa(v)}
 	}
@@ -234,8 +239,17 @@ func (r *sqlRun) open(ctx context.Context, refusePrivileged bool) error {
 	if err != nil {
 		return dbFailure(err)
 	}
-	if r.a.Privileged = string(got[0]) != "f"; r.a.Privileged && refusePrivileged {
+	if r.a.Privileged = string(got[0]) != "f"; r.a.Privileged && q.RefusePrivileged {
 		return errPrivileged
+	}
+	if q.RefuseDeploybot {
+		got, err := r.own(ctx, deploybotSQL)
+		if err != nil {
+			return dbFailure(err)
+		}
+		if string(got[0]) != "f" {
+			return failure{reason: ReasonDeploybot}
+		}
 	}
 	if r.kind == QueryTry {
 		if err := r.guard(ctx); err != nil {

@@ -390,6 +390,35 @@ func TestPrivilegedLogins(t *testing.T) {
 	}
 }
 
+// TestDeploybotDatabase: an agent's run through the full login stops there,
+// also when that login may see neither table.
+func TestDeploybotDatabase(t *testing.T) {
+	t.Parallel()
+	w, s, admin, _ := accounts(t)
+	run := func(user string, want Reason) {
+		t.Helper()
+		w.url = s.url(user, "accounts")
+		for _, q := range []Query{{Kind: QueryRead, SQL: "select 1"}, {Kind: QueryTables}} {
+			if a, _, _ := w.run(t.Context(), q); a.Reason != "" {
+				t.Errorf("%s, a person's %s: %+v", user, q.Kind, a)
+			}
+			q.RefuseDeploybot = true
+			if a, _, _ := w.run(t.Context(), q); a.Reason != want || want != "" && len(a.Statements)+len(a.Tables) > 0 {
+				t.Errorf("%s, an agent's %s: %+v, want %q", user, q.Kind, a, want)
+			}
+		}
+	}
+	if _, err := admin.Exec(t.Context(), `CREATE SCHEMA IF NOT EXISTS app; CREATE TABLE app.instance (id int)`); err != nil {
+		t.Fatal(err)
+	}
+	run("reader", "")
+	if _, err := admin.Exec(t.Context(), `CREATE TABLE app.database_runs (id int); REVOKE ALL ON SCHEMA app FROM PUBLIC`); err != nil {
+		t.Fatal(err)
+	}
+	run("reader", ReasonDeploybot)
+	run("postgres", ReasonDeploybot)
+}
+
 func TestTimeLimits(t *testing.T) {
 	t.Parallel()
 	w, s, admin, same := accounts(t)
@@ -546,6 +575,7 @@ func TestParseAnswerChecksTheShape(t *testing.T) {
 		"kept read":             {`{"v":1,"kept":true,"statements":[{"ms":1}]}`, read},
 		"message without cause": {`{"v":1,"reason":"timeout","message":"x"}`, read},
 		"tables in a read":      {`{"v":1,"statements":[{"ms":1}],"tables":[{"schema":"a","name":"b","columns":[]}]}`, read},
+		"deploybot unasked":     {`{"v":1,"reason":"deploybot"}`, Query{Kind: QueryRead, SQL: "select 1"}},
 		"privileged agent":      {`{"v":1,"privileged":true,"statements":[{"ms":1}]}`, Query{Kind: QueryRead, SQL: "select 1", RefusePrivileged: true}},
 		"change not kept":       {`{"v":1,"statements":[{"ms":1}]}`, Query{Kind: QueryChange, SQL: "select 1"}},
 		"negative count":        {`{"v":1,"statements":[{"affected":-1,"ms":1}]}`, read},
