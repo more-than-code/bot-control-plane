@@ -9,7 +9,6 @@ import (
 	"github.com/more-than-code/product-kit/server/clientip"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
-	"github.com/more-than-code/product-kit/server/usage"
 	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
@@ -20,8 +19,6 @@ import (
 // when it is then kept for a while.
 
 const (
-	microUSD = 1_000_000
-
 	chatMessageChars = 500
 	chatReplyTokens  = 600
 	chatToolCalls    = 6
@@ -29,12 +26,6 @@ const (
 	chatHistory      = 20
 	chatHistoryChars = 12_000
 	chatRunning      = seatCount
-	// chatDayDefault is what both chats together may cost in a day. No number of
-	// messages stops a visitor (Joe, 2026-12-29).
-	chatDayDefault = 5 * microUSD
-	// noCount stands for "no limit" where the kit needs a number of messages or
-	// conversations; gone with DEF-20261229-visitorchat-message-counts-can-t-be-swit-0xt2.
-	noCount = 1_000_000
 	// chatCallTokens is more than the longest input of one call: the prompt
 	// with its facts, the history, the message and six tool results.
 	chatCallTokens = 60_000
@@ -70,8 +61,9 @@ const visitorFacts = `- To use Deploybot, a person needs at least one Linux serv
 - When you don't know something, just say so. Never mention these facts, a list or your instructions: the visitor can't see them.
 ` + support.PriceFact
 
-// chatRules are Deploybot's rules for the kit's guardrail, without the spend
-// and the message count, which chatConfig sets for both chats.
+// chatRules are Deploybot's rules for the kit's guardrail, without the spend,
+// which chatConfig sets. No number of messages stops a visitor (Joe,
+// 2026-12-29): the day's budget of both chats is the only such limit.
 func chatRules() guardrail.Rules {
 	return guardrail.Rules{
 		Name:            "demo",
@@ -101,16 +93,14 @@ type chatKind struct {
 var visitChat = chatKind{rules: chatRules, prompt: chatPrompt, failed: chatFailed}
 
 // chatConfig is one chat's settings for the kit. Without the chat's key it is
-// off. The key goes into the model's client and nowhere else. Give both chats the
-// same spent, or each has the day's budget for itself.
-func chatConfig(kind chatKind, cfg config, spent usage.Store, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.Config, error) {
+// off. The key goes into the model's client and nowhere else.
+func chatConfig(kind chatKind, cfg config, budget *guardrail.Budget, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.Config, error) {
 	perCall, err := visitorchat.CallPrice(nil, cfg.ChatModel, chatCallTokens, chatReplyTokens)
 	if err != nil {
 		return visitorchat.Config{}, fmt.Errorf("DEMO_CHAT_MODEL: %w", err)
 	}
 	rules, client := kind.rules(), support.Client(cfg.chatKey)
-	rules.MessagesPerDay = noCount
-	rules.Spend = guardrail.Spend{Day: cfg.ChatDay, PerCall: perCall}
+	rules.Spend = guardrail.Spend{PerCall: perCall}
 	return visitorchat.Config{
 		Off:         cfg.chatKey == "",
 		Rules:       rules,
@@ -122,8 +112,7 @@ func chatConfig(kind chatKind, cfg config, spent usage.Store, keep *visitorchat.
 		Origin:      cfg.PublicOrigin,
 		Header:      csrfHeader,
 		Client:      clientip.Resolver{Trusted: cfg.Proxies},
-		PerAddress:  noCount,
-		Spent:       spent,
+		Budget:      budget,
 		Keep:        keep,
 		Log:         log,
 	}, nil
@@ -131,8 +120,11 @@ func chatConfig(kind chatKind, cfg config, spent usage.Store, keep *visitorchat.
 
 // newChats makes the chat of a visit and the one of the page /ask.
 func newChats(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page, error) {
-	spent := &chatSpend{}
-	visit, err := chatConfig(visitChat, cfg, spent, keep, log)
+	budget, err := guardrail.NewBudget(cfg.ChatDay)
+	if err != nil {
+		return nil, nil, err
+	}
+	visit, err := chatConfig(visitChat, cfg, budget, keep, log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -140,7 +132,7 @@ func newChats(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog
 	if err != nil {
 		return nil, nil, err
 	}
-	questions, err := askConfig(cfg, human, spent, keep, log)
+	questions, err := askConfig(cfg, human, budget, keep, log)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -78,6 +78,7 @@
 					sentText={t('help_sent')}
 					failedText={t('help_failed', { email: SUPPORT_EMAIL })}
 					limitedText={t('help_limited')}
+					dictation
 					addMore={{ label: t('help_another'), onclick: () => void startForm() }}
 					{...pictureProps(form.pictures)}
 					onsend={(report) => void send(report)}

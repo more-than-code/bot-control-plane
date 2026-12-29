@@ -19,7 +19,7 @@ func digestOf(c string) string { return "sha256:" + strings.Repeat(c, 64) }
 
 func testConfig() config {
 	return config{
-		ChatModel: defaultModel, ChatDay: chatDayDefault, PublicOrigin: "https://demo.example.com", SeatDomain: "demo.example.com",
+		ChatModel: defaultModel, ChatDay: 5_000_000, PublicOrigin: "https://demo.example.com", SeatDomain: "demo.example.com",
 		HostID:        "11111111-1111-4111-8111-111111111111",
 		Digests:       map[version]string{v1: digestOf("1"), v2: digestOf("2"), broken: digestOf("b")},
 		TurnstileSite: "site-key", turnstileKey: "turnstile-test", Open: true,

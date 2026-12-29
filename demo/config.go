@@ -3,19 +3,20 @@ package demo
 import (
 	"errors"
 	"fmt"
-	"math"
 	"net/netip"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/more-than-code/product-kit/server/clientip"
+	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
 const (
 	defaultListen = "127.0.0.1:8092"
 	defaultModel  = "claude-haiku-5-5"
+	// defaultChatDay is DEMO_CHAT_DAY_USD when it is not set.
+	defaultChatDay = "5"
 	// imageRepo is the only repository a seat ever runs. It is fixed here so
 	// that a setting can choose a version of our image and never another image.
 	imageRepo = "ghcr.io/more-than-code/deploybot-demo-app"
@@ -77,7 +78,6 @@ func (c config) versionOf(digest string) version {
 var (
 	digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	uuidPattern   = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-	amountPattern = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,2})?$`)
 	domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 )
 
@@ -140,11 +140,6 @@ func configFrom(getenv func(string) string) (config, error) {
 	if cfg.ChatModel == "" {
 		cfg.ChatModel = defaultModel
 	}
-	if cfg.ChatDay = chatDayDefault; get("DEMO_CHAT_DAY_USD") != "" {
-		if cfg.ChatDay = dollars(get("DEMO_CHAT_DAY_USD")); cfg.ChatDay == 0 {
-			bad = append(bad, errors.New("DEMO_CHAT_DAY_USD must be an amount from 0.10 to 100, such as 5 or 2.50"))
-		}
-	}
 	if cfg.Listen == "" {
 		cfg.Listen = defaultListen
 	}
@@ -158,16 +153,14 @@ func configFrom(getenv func(string) string) (config, error) {
 		bad = append(bad, errors.New("DEMO_TRUSTED_PROXIES is missing or not valid"))
 	}
 	cfg.Proxies = proxies
-	return cfg, errors.Join(bad...)
-}
-
-// dollars reads an amount from 0.10 to 100 in micro-USD, or 0 for anything else.
-func dollars(raw string) int64 {
-	n, err := strconv.ParseFloat(raw, 64)
-	if err != nil || !amountPattern.MatchString(raw) || n < 0.1 || n > 100 {
-		return 0
+	day := get("DEMO_CHAT_DAY_USD")
+	if day == "" {
+		day = defaultChatDay
 	}
-	return int64(math.Round(n * microUSD))
+	if cfg.ChatDay, err = price.ParseUSD(day); err != nil {
+		bad = append(bad, errors.New("DEMO_CHAT_DAY_USD must be an amount in US dollars, such as 5 or 2.50"))
+	}
+	return cfg, errors.Join(bad...)
 }
 
 // parseOrigin accepts https://host[:port], and http only on loopback for

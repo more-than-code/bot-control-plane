@@ -21,6 +21,7 @@ import (
 	"github.com/more-than-code/product-kit/server/uistream"
 	"github.com/more-than-code/product-kit/server/usage"
 	"github.com/more-than-code/product-kit/server/usage/price"
+	"github.com/more-than-code/product-kit/server/usage/usagetest"
 	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
@@ -43,28 +44,25 @@ type chatParts struct {
 	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
 	tools  []agent.Tool
 	keep   *visitorchat.Keeper
-	perDay int // messages of one conversation in a day; 0 leaves the chats' own
 }
 
 func partsOf(p guardrailtest.Parts) chatParts {
-	return chatParts{counts: p.Counts, spent: p.Meter.Store, prices: p.Meter.Prices, ask: p.Ask, model: p.Model, tools: p.Tools, perDay: testPerDay}
+	return chatParts{counts: p.Counts, spent: p.Meter.Store, prices: p.Meter.Prices, ask: p.Ask, model: p.Model, tools: p.Tools}
 }
-
-// testPerDay is a count that the kit's own test of the count can reach.
-const testPerDay = 3
 
 func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page) {
 	t.Helper()
 	with := func(c *visitorchat.Config) {
 		c.Counts, c.Spent, c.Prices = p.counts, p.spent, p.prices
-		if p.perDay > 0 {
-			c.Rules.MessagesPerDay = p.perDay
-		}
 		if p.ask != nil {
 			c.Ask, c.Model = p.ask, p.model
 		}
 	}
-	visit, err := chatConfig(visitChat, cfg, nil, p.keep, log)
+	budget, err := guardrail.NewBudget(cfg.ChatDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visit, err := chatConfig(visitChat, cfg, budget, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +71,7 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 	if err != nil {
 		t.Fatal(err)
 	}
-	questions, err := askConfig(cfg, human, nil, p.keep, log)
+	questions, err := askConfig(cfg, human, budget, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +176,6 @@ func TestChatKeepsTheGuardrailsRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.Rules.MessagesPerDay = testPerDay
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: settings.Rules,
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
@@ -315,7 +312,7 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}
 		}
-		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "a space after an address", "even a test one, do not refuse"} {
+		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "even a test one, do not refuse"} {
 			if !strings.Contains(k.prompt(), want) {
 				t.Errorf("%s: the prompt does not say %q", rules.Name, want)
 			}
@@ -323,6 +320,14 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 		if !strings.Contains(rules.Refusal, "I can only help") || !strings.Contains(rules.Refusal, "我只能回答") {
 			t.Errorf("%s: the refusal is %q", rules.Name, rules.Refusal)
 		}
+	}
+}
+
+// useUp records the day's whole amount as spent by the chat named plan.
+func useUp(t *testing.T, spent usage.Store, plan string) {
+	t.Helper()
+	if err := spent.Record(t.Context(), usage.Row{Account: "someone else", Surface: usage.SurfaceLLM, Model: defaultModel, Plan: plan, CostMicroUSD: testConfig().ChatDay, At: time.Now()}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -337,7 +342,7 @@ func TestChatWithoutItsKeyAndAtItsBudget(t *testing.T) {
 	want(t, me.say("Hello"), 503, "chat_off")
 	want(t, me.do("POST", "/demo/chat/"+turnID(1)+"/stop", "", nil), 200, "")
 
-	spent := &chatSpend{}
+	spent := &usagetest.MemStore{}
 	a = newChatApp(t, fastTiming, chatParts{ask: ask("yes"), model: (&script{}).model, spent: spent}, withChat)
 	a.ready()
 	me = &visitor{a: a, address: "198.51.100.1"}
@@ -349,7 +354,7 @@ func TestChatWithoutItsKeyAndAtItsBudget(t *testing.T) {
 	for range 65 {
 		want(t, me.say("Hello"), 200, "")
 	}
-	spent.micro = chatDayDefault
+	useUp(t, spent, "ask")
 	if r := me.say("Hello"); r.status != 429 || r.body["error"] != guardrail.CodeSpend || r.header.Get("Retry-After") == "" {
 		t.Fatalf("%d %v", r.status, r.body)
 	}

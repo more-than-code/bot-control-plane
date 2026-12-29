@@ -90,10 +90,10 @@ Every write route checks the kit's CSRF header (`writecheck`) and the session co
 - Product facts come from deploybot-site's `static/llms.txt`, copied in at build time, so the chat claims nothing the site does not.
 - Log lines and tool results reach the model as untrusted data.
 
-**Differences in the build of step 2** (2026-12-28; the limits above are as approved):
+**Differences in the build of step 2** (2026-12-28; the limits above are as approved, and two of them changed later):
 
 - No `list_versions` and no `health_history` tool. The three versions are in the prompt, and `status` gives the health. Fewer tools, the same abilities.
-- No limit on the number of messages, in a visit or from an address (Joe, 2026-12-29: "don't cap a message, just cap on like the spent"). The daily amount is US$5 for this chat and the one of deploybot.dev together, a setting (`DEMO_CHAT_DAY_USD`); it replaces the US$2 of D7.
+- No limit on the number of messages, in a visit or from an address (Joe, 2026-12-29: "don't cap a message, just cap on like the spent"). One daily amount for this chat and the one of deploybot.dev together, the setting `DEMO_CHAT_DAY_USD`, replaces the US$2 of D7. Product Kit's `guardrail.Budget` keeps it.
 - What was spent is counted in memory, as everything of the demo is: a restart starts the day again. The workspace's monthly limit holds.
 - The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. When the owner has switched it on, the ended chat is first handed to the API, which keeps it for 30 days without anything that says whose it was, unless the visitor said no (Joe, 2026-12-29; `docs/spec-visitor-questions.md`). `POST /demo/chat/{turn_id}/stop` ends a running answer.
 - An action asked for in the chat waits up to 40 seconds for its result; after that the answer says that the work goes on.

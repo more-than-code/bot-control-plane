@@ -74,11 +74,11 @@ func TestTheChatIsOffWithoutItsKey(t *testing.T) {
 }
 
 func TestTheChatsBudgetIsASetting(t *testing.T) {
-	for value, want := range map[string]int64{"": 5_000_000, "5": 5_000_000, "2.50": 2_500_000, "100": 100_000_000, "0": -1, "0.05": -1, "101": -1, "-5": -1, "1e1": -1, "NaN": -1, "$5": -1} {
+	for value, want := range map[string]int64{"": 5_000_000, "2.50": 2_500_000, "$7": 7_000_000, "0": 0, "-5": -1, "1e1": -1, "2,50": -1} {
 		env := goodEnv()
 		env["DEMO_CHAT_DAY_USD"] = value
 		cfg, err := configFrom(func(k string) string { return env[k] })
-		if want < 0 && err == nil || want > 0 && (err != nil || cfg.ChatDay != want) {
+		if want < 0 && err == nil || want >= 0 && (err != nil || cfg.ChatDay != want) {
 			t.Errorf("%q: %d %v", value, cfg.ChatDay, err)
 		}
 	}

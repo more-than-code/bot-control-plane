@@ -22,6 +22,7 @@
 		intro={t('demo_chat_intro')}
 		starters={DEMO_STARTERS.map((key) => t(key))}
 		maxLength={DEMO_CHAT_MAX_LENGTH}
+		dictation
 		toolLabel={(tool) => {
 			const key = demoToolKey(tool);
 			return key && t(key);

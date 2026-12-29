@@ -7,7 +7,6 @@ import (
 
 	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/guardrail"
-	"github.com/more-than-code/product-kit/server/usage"
 	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
@@ -84,11 +83,11 @@ var askChat = chatKind{rules: askRules, prompt: askPrompt, failed: askFailed}
 
 // askConfig is the page's settings for the kit, which holds its conversations
 // in memory (keep.go: what happens to an ended one).
-func askConfig(cfg config, human personCheck, spent usage.Store, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.PageConfig, error) {
-	c, err := chatConfig(askChat, cfg, spent, keep, log)
+func askConfig(cfg config, human personCheck, budget *guardrail.Budget, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.PageConfig, error) {
+	c, err := chatConfig(askChat, cfg, budget, keep, log)
 	c.Off = c.Off || cfg.AskOff
 	return visitorchat.PageConfig{
-		Config: c, Site: askSite, Cookie: askCookie, HumanCheck: human, Action: askAction, StartsPerAddress: noCount,
+		Config: c, Site: askSite, Cookie: askCookie, HumanCheck: human, Action: askAction,
 	}, err
 }
 

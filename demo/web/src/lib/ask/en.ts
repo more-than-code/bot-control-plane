@@ -14,9 +14,8 @@ export default {
 	problem_check_failed: 'The check that you are a person did not pass. Try again.',
 	problem_check_missing: 'The check that you are a person did not load. You can write to support@deploybot.dev.',
 	problem_unavailable: 'The check that you are a person could not be made. Try again in a minute.',
-	problem_chat_limit: 'That is today\'s limit of questions from your network. Come back tomorrow, or write to support@deploybot.dev.',
-	problem_rate_limited: 'That is today\'s limit of questions from your network. Come back tomorrow, or write to support@deploybot.dev.',
-	problem_chat_resting: 'The assistant has used up its budget for today. You can write to support@deploybot.dev.',
+	problem_rate_limited: 'That was too fast. Wait a minute and try again.',
+	problem_chat_resting: 'Today\'s budget for answers is used up. You can write to support@deploybot.dev.',
 	problem_chat_full: 'Many people are asking right now. Try again in a moment.',
 	problem_chat_off: 'The assistant is off right now. You can write to support@deploybot.dev.',
 	problem_no_session: 'This chat was quiet for a while and has ended. Send your question again to start a new one.'
