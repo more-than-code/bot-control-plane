@@ -69,9 +69,9 @@ var assistantRefusals = map[string]string{
 // assistantStopRule bounds the stop button, whose every use writes a row.
 var assistantStopRule = ratelimit.Rule{Kind: "assistant-stop", Window: time.Hour, Limit: 60}
 
-// AssistantLimits are what the assistant may cost and how much it does, as they
-// were at the start: the kit's guard takes them once. How many changes a person
-// may have prepared is read when one is (roomForAction).
+// AssistantLimits are what the assistant may cost and how much it does. The
+// kit's guard keeps a copy, so a change is passed on (LimitsChanged). How many
+// changes a person may have prepared is read when one is (roomForAction).
 type AssistantLimits struct {
 	// Day is BOT_ASSISTANT_DAY_BUDGET_USD, over all people, in micro-USD.
 	Day int64
@@ -90,6 +90,25 @@ func AssistantLimitsOf(v settings.Values) AssistantLimits {
 	return AssistantLimits{Day: limits.USD(v, limits.AssistantDay), PersonMessages: limits.Count(v, limits.AssistantPersonMessages),
 		PersonDay: limits.USD(v, limits.AssistantPersonDay), Person30Days: limits.USD(v, limits.AssistantPerson30Days),
 		Running: limits.Count(v, limits.AssistantRunning)}
+}
+
+// guard is the limits as the kit's guard takes them, all of them: one left out
+// would be no limit. A third of the day is kept for people with a project.
+func (l AssistantLimits) guard() guardrail.Limits {
+	return guardrail.Limits{Day: l.Day, KeepForTrusted: l.Day / 3, PersonDay: l.PersonDay, Person30Days: l.Person30Days,
+		MessagesPerDay: l.PersonMessages, MaxRunning: l.Running}
+}
+
+// LimitsChanged passes changed limits on to the assistant, which counts with
+// them from the next message. Package limits allows no value that the guard
+// would refuse; should one come, the old limits stay in use.
+func (s *Server) LimitsChanged(v settings.Values) {
+	if s.Assistant == nil {
+		return
+	}
+	if err := s.Assistant.guard.SetLimits(AssistantLimitsOf(v).guard()); err != nil {
+		s.logger().Error("the assistant keeps its old limits", "err", err)
+	}
 }
 
 // AssistantOptions are the settings of the assistant.
@@ -134,7 +153,8 @@ type Assistant struct {
 // assistantGroup is the name the assistant's costs are counted under.
 const assistantGroup = "support"
 
-func assistantRules(l AssistantLimits, perCall int64) guardrail.Rules {
+func assistantRules(o AssistantLimits, perCall int64) guardrail.Rules {
+	l := o.guard()
 	return guardrail.Rules{
 		Name:            assistantGroup,
 		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "finding or opening a page of the console, the documentation or Deploybot's website", "reporting a problem or an idea about Deploybot"},
@@ -144,13 +164,13 @@ func assistantRules(l AssistantLimits, perCall int64) guardrail.Rules {
 		MaxToolCalls:    assistantToolCalls,
 		MaxToolChars:    assistantLogChars + assistantLogHead,
 		MaxMessageChars: assistantMessageChars,
-		MessagesPerDay:  l.PersonMessages,
+		MessagesPerDay:  l.MessagesPerDay,
 		MaxReplyTokens:  assistantReplyTokens,
 		MaxHistory:      assistantHistory,
 		MaxHistoryChars: assistantHistoryChars,
-		MaxRunning:      l.Running,
+		MaxRunning:      l.MaxRunning,
 		Spend: guardrail.Spend{
-			Day: l.Day, KeepForTrusted: l.Day / 3, PersonDay: l.PersonDay, Person30Days: l.Person30Days, PerCall: perCall,
+			Day: l.Day, KeepForTrusted: l.KeepForTrusted, PersonDay: l.PersonDay, Person30Days: l.Person30Days, PerCall: perCall,
 		},
 	}
 }
