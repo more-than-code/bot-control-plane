@@ -6,7 +6,7 @@ import { render } from 'svelte/server';
 import type { Notification } from '../src/lib/api-types.ts';
 import NotificationsBell from '../src/lib/components/NotificationsBell.svelte';
 import { forcePhone, phone, SHEET_ROW } from '@more-than-code/product-kit-web';
-import { stripScrollBy } from '../src/lib/phone.ts';
+import Tabs from '../src/lib/components/Tabs.svelte';
 import RootLayout from '../src/routes/+layout.svelte';
 import { USER } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
@@ -132,19 +132,37 @@ describe('control sizes and tabs (§3.4, §3.5)', () => {
 		assert.equal((css.match(/@media \(max-width/g) ?? []).length, 1);
 	});
 
-	test('tabs stay on one row below sm and scroll sideways; from sm they wrap as before', () => {
-		const source = read('src/lib/components/Tabs.svelte');
-		const nav = /<nav[\s\S]*?class="([^"]*)"/.exec(source)?.[1] ?? '';
-		for (const want of ['flex', 'overflow-x-auto', 'sm:inline-flex', 'sm:flex-wrap']) assert.ok(nav.split(' ').includes(want), `${want} in ${nav}`);
-		assert.equal(nav.split(' ').includes('flex-wrap'), false, nav);
-		assert.match(source, /class="inline-flex shrink-0 [^"]*whitespace-nowrap max-sm:min-h-11 /);
-		// The current tab is scrolled into view when the row opens: only the row moves, never the page.
-		assert.doesNotMatch(source, /scrollIntoView\(/);
-		assert.match(source, /nav\.scrollLeft \+= stripScrollBy\(nav\.getBoundingClientRect\(\), tab\.getBoundingClientRect\(\)\);/);
-		const strip = { left: 16, right: 374 };
-		assert.equal(stripScrollBy(strip, { left: 100, right: 200 }), 0);
-		assert.equal(stripScrollBy(strip, { left: 330, right: 430 }), 56);
-		assert.equal(stripScrollBy(strip, { left: -40, right: 60 }), -56);
+	describe('a page\'s tabs in the kit\'s bottom bar', () => {
+		const keys = ['overview', 'processes', 'services', 'check', 'files', 'policy', 'ssh'];
+		const bar = (count: number, current: string) => {
+			const items = keys.slice(0, count).map((key) => ({ key, label: `The ${key} tab`, short: key, href: `?tab=${key}` }));
+			const html = render(Tabs, { props: { items, current, label: 'Host pages' } }).body;
+			const at = html.indexOf('data-slot="app-nav-bar"');
+			return at < 0 ? null : html.slice(at, html.indexOf('</nav>', at));
+		};
+		const links = (html: string | null) => [...(html ?? '').matchAll(/<a href="\?tab=(\w+)"/g)].map((match) => match[1]);
+
+		test('up to five tabs all show; past five the first four and More', () => {
+			assert.deepEqual(links(bar(5, 'overview')), keys.slice(0, 5));
+			assert.doesNotMatch(bar(5, 'overview') ?? '', /More/);
+			assert.deepEqual(links(bar(7, 'overview')), keys.slice(0, 4));
+			assert.match(bar(7, 'overview') ?? '', /More/);
+		});
+
+		test('one tab is current, and More when the page is in its sheet', () => {
+			assert.match(bar(7, 'services') ?? '', /<a href="\?tab=services" aria-current="page"/);
+			assert.equal((bar(7, 'services') ?? '').match(/aria-current="page"/g)?.length, 1);
+			const more = bar(7, 'ssh') ?? '';
+			assert.equal(more.match(/aria-current="page"/g)?.length, 1);
+			assert.match(more, /<button[^>]*aria-current="page"/);
+		});
+
+		test('the short label shows, a single tab has no bar, and the page leaves room for it', () => {
+			assert.match(bar(2, 'overview') ?? '', />overview</);
+			assert.equal(bar(1, 'overview'), null);
+			assert.match(read('src/app.css'), /\[data-slot='app-shell'\]:has\(\[data-slot='app-nav-bar'\]\) \{\s*padding-bottom: calc\(3\.5rem \+ env\(safe-area-inset-bottom\)\);/);
+			assert.match(read('src/app.css'), /body:has\(\[data-slot='app-nav-bar'\]\) \[data-sonner-toaster\] \{\s*--mobile-offset-bottom: /);
+		});
 	});
 
 	test('the wide header fits from 640 px: the org and project names shrink', () => {

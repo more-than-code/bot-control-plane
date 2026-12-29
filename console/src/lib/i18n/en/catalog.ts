@@ -1,5 +1,6 @@
 export default {
 	catalog_title: 'Catalog & services',
+	catalog_tab_short: 'Catalog',
 	catalog_name_column: 'Name',
 	catalog_command: 'Command',
 	catalog_services: 'Services',
