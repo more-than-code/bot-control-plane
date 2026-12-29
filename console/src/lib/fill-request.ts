@@ -23,9 +23,14 @@ export type FillRequest = {
 	expires_at: string;
 	/** The agent's note. Plain text only: render it as text, never as HTML or a link. */
 	reason: string;
-	/** Filling replaces a stored secret value (api-v1 v1.33 item 3). Missing (an older API) is false. */
+	/**
+	 * The value is saved as readable text, not as a secret (api-v1 v1.128). The agent asked for it; the page only says so.
+	 * For an entry's own `env`, `set` is '' and `entry` names the entry. Missing (an older API) is false.
+	 */
+	plain: boolean;
+	/** Filling replaces a stored value (api-v1 v1.33 item 3; a plain one since v1.128). Missing (an older API) is false. */
 	replace: boolean;
-	/** The entry of a private set `@<entry>` (v1.33 item 6), as the API names it. Missing or malformed is ''. */
+	/** The entry of a private set `@<entry>` (v1.33 item 6) or of a plain value, as the API names it. Missing or malformed is ''. */
 	entry: string;
 	/**
 	 * The kind the page opens on (api-v1 v1.78): the agent asked for a generated value. Null when it did not, or the
@@ -52,6 +57,10 @@ export const FILL_TEXT = {
 	replaceNote: 'fill_replace_note',
 	declined: 'req_declined',
 	noValue: 'fill_no_value',
+	noPlainValue: 'fill_no_plain_value',
+	// api-v1 v1.128: the two answers to a plain save that leave the request open.
+	looksSecret: 'fill_looks_secret',
+	entryChanged: 'fill_entry_changed',
 	// api-v1 v1.39 item 3: env values refuse line breaks (v1.6 item 8), so a key file goes through a file request.
 	lineBreak: 'fill_line_break',
 	lineBreakHint: 'fill_line_break_hint',
@@ -74,12 +83,16 @@ export function parseFillRequest(payload: unknown, id: string): FillRequest | nu
 	const expires_at = text(record, 'expires_at', 64);
 	const reason = text(record, 'reason', 1000);
 	if (record.request_id !== id || !project_id || !UUID.test(project_id) || project_name == null) return null;
-	if (!set || !(SET_NAME.test(set) || PRIVATE_SET_NAME.test(set)) || !key || !ENV_KEY.test(key) || !expires_at || reason == null) return null;
-	if (!isRequestState(state)) return null;
-	const replace = record.replace === true;
+	// Fail closed: a plain request read as a secret one would promise an encryption that does not happen.
+	if (record.plain != null && typeof record.plain !== 'boolean') return null;
+	const plain = record.plain === true;
 	const entryName = text(record, 'entry', 48);
 	const entry = entryName != null && SET_NAME.test(entryName) ? entryName : '';
-	return { request_id: id, project_id, project_name, set, key, state, expires_at, reason, replace, entry, generate: parseFillGenerate(record.generate) };
+	const placed = plain ? (set === '' ? entry !== '' : set != null && SET_NAME.test(set)) : set != null && (SET_NAME.test(set) || PRIVATE_SET_NAME.test(set));
+	if (set == null || !placed || !key || !ENV_KEY.test(key) || !expires_at || reason == null) return null;
+	if (!isRequestState(state)) return null;
+	const replace = record.replace === true;
+	return { request_id: id, project_id, project_name, set, key, state, expires_at, reason, plain, replace, entry, generate: plain ? null : parseFillGenerate(record.generate) };
 }
 
 /** The request's `generate` (api-v1 v1.78): a known kind, and a length only for a password, 16–64. */
@@ -94,13 +107,19 @@ export function parseFillGenerate(value: unknown): FillGenerate | null {
 	return { kind, length };
 }
 
+/** How the page names a request's place, before and after the save. */
+type FillSubject = { label: TextKey; name: string; /** Who gets the value, and where it is kept. */ place: TextKey; saved: TextKey; view: TextKey };
+
+const SHARED_SET = { label: 'fill_env_set', place: 'fill_place_set', saved: 'fill_saved_set', view: 'fill_view_set' } as const satisfies Omit<FillSubject, 'name'>;
+const ONE_ENTRY = { label: 'fill_entry', place: 'fill_place_entry', saved: 'fill_saved_entry', view: 'fill_view_entry' } as const satisfies Omit<FillSubject, 'name'>;
+
 /**
  * What the page names the request's place by: a shared env set by its name, an entry-private set `@<entry>`
- * (api-v1 v1.33 item 6) by its entry.
+ * (api-v1 v1.33 item 6) and an entry's plain value (v1.128, no set) by its entry.
  */
-export function fillSubject(set: string, entry = ''): { label: 'fill_env_set' | 'fill_entry'; name: string } {
-	if (entry !== '') return { label: 'fill_entry', name: entry };
-	return PRIVATE_SET_NAME.test(set) ? { label: 'fill_entry', name: set.slice(1) } : { label: 'fill_env_set', name: set };
+export function fillSubject(set: string, entry = ''): FillSubject {
+	if (entry !== '') return { ...ONE_ENTRY, name: entry };
+	return PRIVATE_SET_NAME.test(set) ? { ...ONE_ENTRY, name: set.slice(1) } : { ...SHARED_SET, name: set };
 }
 
 /** The view for a loaded request. */
@@ -134,6 +153,12 @@ export function fillBody(source: string, value: string, kind: string, length = '
  */
 export function lineBreakCheck(text: string | null | undefined): { block: boolean } {
 	return { block: /[\r\n]/.test(text ?? '') };
+}
+
+/** The page's own words for an answer to a plain save that leaves the request open (api-v1 v1.128), or null for any other. */
+export function plainRefusal(message: string): TextKey | null {
+	if (message.startsWith('this looks like a secret')) return FILL_TEXT.looksSecret;
+	return message === 'the entry changed; save again' ? FILL_TEXT.entryChanged : null;
 }
 
 /** Replace a typed value in a message, should one ever come back. */

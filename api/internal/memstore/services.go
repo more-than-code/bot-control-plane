@@ -3,6 +3,7 @@ package memstore
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -309,12 +310,20 @@ func (m *Mem) ListProjectServices(_ context.Context, projectID uuid.UUID, q stor
 		if !m.serviceInViewLocked(svc, host, q.View) {
 			continue
 		}
+		if q.Entries != nil && (svc.Source != "owned" || svc.CatalogEntry == nil || !slices.Contains(q.Entries, *svc.CatalogEntry)) {
+			continue
+		}
 		projectName := ""
 		if p, ok := m.projects[projectID]; ok {
 			projectName = p.Name
 		}
 		row := m.projectRowLocked(svc, host, projectName, now)
-		if !serviceMatches(row, q.Q) {
+		if q.Entries != nil {
+			text := strings.ToLower(q.Q)
+			if !strings.Contains(strings.ToLower(*svc.CatalogEntry), text) && !strings.Contains(strings.ToLower(host.Name), text) {
+				continue
+			}
+		} else if !serviceMatches(row, q.Q) {
 			continue
 		}
 		rows = append(rows, row)

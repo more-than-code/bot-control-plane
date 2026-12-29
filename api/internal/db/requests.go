@@ -23,7 +23,7 @@ type requestTable struct {
 }
 
 var (
-	valueRequestTable = requestTable{name: "app.env_value_requests", lockPrefix: "env_value_requests:", subject: []string{"set_name", "key"}}
+	valueRequestTable = requestTable{name: "app.env_value_requests", lockPrefix: "env_value_requests:", subject: []string{"set_name", "entry_id", "key"}}
 	fileRequestTable  = requestTable{name: "app.file_requests", lockPrefix: "file_requests:", subject: []string{"name"}}
 )
 
@@ -48,13 +48,13 @@ DELETE FROM `+t.name+` WHERE id_hash IN (
 // replaceOpen expires userID's pending, unexpired request for the same
 // project and subject at at (one open request per user and subject), so
 // openCount no longer counts it. A refused create rolls this back too.
-// subject holds one value per t.subject column, in order.
+// subject holds one value per t.subject column, in order; nil is NULL.
 func (t requestTable) replaceOpen(ctx context.Context, tx pgx.Tx, userID, projectID uuid.UUID, at time.Time, subject ...any) error {
 	where := ""
 	args := []any{userID.String(), projectID.String(), at}
 	for i, col := range t.subject {
 		args = append(args, subject[i])
-		where += " AND " + col + " = $" + strconv.Itoa(len(args))
+		where += " AND " + col + " IS NOT DISTINCT FROM $" + strconv.Itoa(len(args))
 	}
 	return mapErr(exec(ctx, tx, `
 UPDATE `+t.name+` SET expires_at = $3

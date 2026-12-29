@@ -98,25 +98,11 @@ func (h orgHandles) Look(_ context.Context, personID, orgID, name string) (handl
 func (h orgHandles) Rename(_ context.Context, personID, orgID, name string) error {
 	h.m.mu.Lock()
 	defer h.m.mu.Unlock()
-	state, current, err := h.m.lookHandleLocked(personID, orgID, name)
-	if err != nil || current {
-		return err
-	}
-	if state == handle.Held {
-		return handle.ErrUnavailable
-	}
 	org, err := uuid.Parse(orgID)
 	if err != nil {
 		return handle.ErrNotOwner
 	}
-	for old, rec := range h.m.orgHandles {
-		if rec.OrgID == org && rec.Current {
-			rec.Current = false
-			h.m.orgHandles[old] = rec
-		}
-	}
-	h.m.orgHandles[name] = orgHandleRec{OrgID: org, Current: true, TakenAt: time.Now()}
-	return nil
+	return h.m.renameHandleLocked(personID, org, name)
 }
 
 func (h orgHandles) Hold(_ context.Context, name string) error {

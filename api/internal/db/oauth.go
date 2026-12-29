@@ -575,6 +575,25 @@ UPDATE app.sessions SET rotated_at = $2, expires_at = $2 WHERE id = $1::uuid
 }
 
 func (d *DB) IssueDelegated(ctx context.Context, in store.IssueDelegated) (store.Session, error) {
+	return d.issueFromSubject(ctx, in.SubjectHash, in.SubjectAudience, "", store.BoundSession{
+		TokenHash: in.TokenHash, Kind: store.KindDelegated, ExpiresAt: in.ExpiresAt, At: in.At, Audience: in.Audience,
+	})
+}
+
+func (d *DB) IssueProjectView(ctx context.Context, in store.IssueProjectView) (store.Session, error) {
+	if in.ClientID == "" {
+		return store.Session{}, store.ErrInvalid
+	}
+	return d.issueFromSubject(ctx, in.SubjectHash, in.SubjectAudience, in.ClientID, store.BoundSession{
+		TokenHash: in.TokenHash, Kind: store.KindProjectView, ExpiresAt: in.ExpiresAt, At: in.At, Audience: in.Audience,
+		ProjectID: &in.ProjectID,
+	})
+}
+
+// issueFromSubject checks under a lock that the subject is a live mcp_access
+// session for audience, of onlyClient when that is set, and inserts out for
+// the subject's user, grant and client.
+func (d *DB) issueFromSubject(ctx context.Context, subject []byte, subjectAudience, onlyClient string, out store.BoundSession) (store.Session, error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return store.Session{}, mapErr(err)
@@ -594,9 +613,9 @@ JOIN app.users u ON u.id = s.user_id
 LEFT JOIN app.oauth_grants g ON g.id = s.grant_id
 WHERE s.token_hash = $1
 FOR UPDATE OF s
-`, in.SubjectHash).Scan(&sessID, &userText, &kind, &expires, &audience, &clientPtr, &grantText, &rotated, &stored, &revoked, &disabled)
+`, subject).Scan(&sessID, &userText, &kind, &expires, &audience, &clientPtr, &grantText, &rotated, &stored, &revoked, &disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
-		secret.Equal(in.SubjectHash, missHash)
+		secret.Equal(subject, missHash)
 		return store.Session{}, store.ErrUnauthorized
 	}
 	if err != nil {
@@ -614,23 +633,21 @@ FOR UPDATE OF s
 	if clientPtr != nil {
 		clientID = *clientPtr
 	}
-	if !secret.Equal(in.SubjectHash, stored) || kind != store.KindMCPAccess || aud != in.SubjectAudience ||
-		!in.At.Before(expires) || rotated != nil || revoked != nil || disabled != nil || grantID == nil || clientID == "" {
+	if !secret.Equal(subject, stored) || kind != store.KindMCPAccess || aud != subjectAudience ||
+		!out.At.Before(expires) || rotated != nil || revoked != nil || disabled != nil || grantID == nil || clientID == "" ||
+		(onlyClient != "" && clientID != onlyClient) {
 		return store.Session{}, store.ErrUnauthorized
 	}
 	uid, err := parseID(userText)
 	if err != nil {
 		return store.Session{}, err
 	}
-	sess, err := insertBound(ctx, tx, store.BoundSession{
-		UserID: uid, TokenHash: in.TokenHash, Kind: store.KindDelegated,
-		ExpiresAt: in.ExpiresAt, At: in.At, Audience: in.Audience,
-		GrantID: grantID, ClientID: clientID,
-	})
+	out.UserID, out.GrantID, out.ClientID = uid, grantID, clientID
+	sess, err := insertBound(ctx, tx, out)
 	if err != nil {
 		return store.Session{}, err
 	}
-	if err := touchFamily(ctx, tx, *grantID, clientID, in.At); err != nil {
+	if err := touchFamily(ctx, tx, *grantID, clientID, out.At); err != nil {
 		return store.Session{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -752,21 +769,21 @@ func insertBound(ctx context.Context, q queryer, in store.BoundSession) (store.S
 	id := uuid.New()
 	var got store.Session
 	var idText, userText string
-	var audience, clientID, grantText, codeText *string
+	var audience, clientID, grantText, codeText, projectText *string
 	err := q.QueryRow(ctx, `
 INSERT INTO app.sessions (
     id, user_id, token_hash, kind, created_at, expires_at, last_seen_at,
-    audience, grant_id, client_id, code_id
+    audience, grant_id, client_id, code_id, project_id
 ) VALUES (
     $1::uuid, $2::uuid, $3, $4, $5, $6, $5,
-    $7, $8::uuid, $9, $10::uuid
+    $7, $8::uuid, $9, $10::uuid, $11::uuid
 )
 RETURNING id::text, user_id::text, kind, created_at, expires_at, last_seen_at,
-          audience, client_id, grant_id::text, code_id::text
+          audience, client_id, grant_id::text, code_id::text, project_id::text
 `, id.String(), in.UserID.String(), in.TokenHash, in.Kind, in.At, in.ExpiresAt,
-		optText(in.Audience), optUUID(in.GrantID), optText(in.ClientID), optUUID(in.CodeID)).Scan(
+		optText(in.Audience), optUUID(in.GrantID), optText(in.ClientID), optUUID(in.CodeID), optUUID(in.ProjectID)).Scan(
 		&idText, &userText, &got.Kind, &got.CreatedAt, &got.ExpiresAt, &got.LastSeenAt,
-		&audience, &clientID, &grantText, &codeText,
+		&audience, &clientID, &grantText, &codeText, &projectText,
 	)
 	if err != nil {
 		return store.Session{}, mapErr(err)
@@ -787,6 +804,9 @@ RETURNING id::text, user_id::text, kind, created_at, expires_at, last_seen_at,
 		return store.Session{}, err
 	}
 	if got.CodeID, err = parseOptID(codeText); err != nil {
+		return store.Session{}, err
+	}
+	if got.ProjectID, err = parseOptID(projectText); err != nil {
 		return store.Session{}, err
 	}
 	return got, nil

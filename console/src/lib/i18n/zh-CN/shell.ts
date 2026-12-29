@@ -1,6 +1,8 @@
 import type en from '../en/shell';
 
 export default {
+	shell_account_menu: '账户菜单',
+	shell_profile: '个人资料',
 	shell_sign_in_methods: '登录方式',
 	shell_passkeys: '通行密钥',
 	shell_emails: '邮件通知',
@@ -69,5 +71,14 @@ export default {
 	bell_key_help: '服务器重启后生效。如果不是你本人操作，请移除你不认识的通行密钥，并在所有设备上退出登录。',
 	bell_key_claude_help: '服务器重启后生效。如果不是你本人操作，请清除这个密钥，移除你不认识的通行密钥，并在所有设备上退出登录。',
 	bell_email_removed: '已移除第二个邮箱：{email}',
-	bell_email_removed_help: '你的其他会话已退出登录。你的密码保留不变。如果不是你本人操作，请重置密码。'
+	bell_email_removed_help: '你的其他会话已退出登录。你的密码保留不变。如果不是你本人操作，请重置密码。',
+
+	shell_your_account: '你的账户',
+	shell_your_account_named: '你的账户（{name}）',
+	shell_you: '你',
+	shell_account_settings: '账户设置',
+	bell_received: '你现在拥有 {project}',
+	bell_received_help: '它的所有者离开了组织，所以它转给了作为组织所有者的你。',
+	bell_passed: '你不再拥有 {project}',
+	bell_passed_help: '你离开了它所属的组织，所以它转给了组织的所有者。'
 } satisfies Partial<Record<keyof typeof en, string>>;

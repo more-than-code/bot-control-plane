@@ -131,7 +131,7 @@ func checkProblemEmails(p parity) {
 	other, err := p.st.CreateOrg(p.ctx, owner.ID, "Mail2", "mail2-"+p.tag, "", p.at)
 	must(err)
 	for id, role := range map[uuid.UUID]string{admin.ID: "admin", member.ID: "member", off.ID: "admin", gone.ID: "admin", unproven: "admin"} {
-		_, err := p.st.AddOrgMember(p.ctx, org.ID, id, role, owner.ID, p.at)
+		_, _, err := p.st.AddOrgMember(p.ctx, org.ID, id, role, owner.ID, p.at)
 		must(err)
 	}
 	// No code path disables a user yet, so only the database can hold one.
@@ -167,7 +167,8 @@ func checkProblemEmails(p parity) {
 		t.Fatalf("two orgs %+v %v", got, err)
 	}
 	// 0051 down deletes unproven sign-ups, and a real one is in no org.
-	must(p.st.RemoveOrgMember(p.ctx, org.ID, unproven))
+	_, err = p.st.RemoveOrgMember(p.ctx, org.ID, unproven, time.Now())
+	must(err)
 	if got, err = p.st.ListProblemRecipients(p.ctx, nil); err != nil || len(got) != 0 {
 		t.Fatalf("no org %+v %v", got, err)
 	}

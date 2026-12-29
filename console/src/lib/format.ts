@@ -1,4 +1,5 @@
 import { i18n, t } from './i18n';
+import { BYTE_UNITS, DECIMAL_BYTE_UNITS, scaled, scaledBytes } from './server-facts';
 
 const TWO = '2-digit';
 const FORMATS = {
@@ -91,8 +92,6 @@ export function formatPercent(value: number | null | undefined): string {
 }
 
 // 1024-based so memory and disk match the kernel totals. Labels stay GB/TB, the same words formatRate uses, not GiB/TiB.
-const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
-
 function byteUnit(bytes: number): { scale: number; label: (typeof BYTE_UNITS)[number] } {
 	let scale = 1;
 	let index = 0;
@@ -103,39 +102,13 @@ function byteUnit(bytes: number): { scale: number; label: (typeof BYTE_UNITS)[nu
 	return { scale, label: BYTE_UNITS[index] };
 }
 
-function formatScaled(amount: number): string {
-	const digits = Math.abs(amount) >= 100 ? 0 : 1;
-	const text = amount.toFixed(digits);
-	return text.endsWith('.0') ? text.slice(0, -2) : text;
-}
-
 /**
  * Decimal bytes, as `docker system df` and `df -H` print them: "12.4 GB" is 12.4 x 1000^3 (Joe 2026-11-24, disk usage).
  * Missing or negative is `n/a`.
  */
 export function formatDecimalBytes(value: number | null | undefined): string {
 	if (value == null || !Number.isFinite(value) || value < 0) return notAvailable();
-	return scaledBytes(value, 1000, ['B', 'kB', 'MB', 'GB', 'TB', 'PB']);
-}
-
-/** A CPU speed: 2200 MHz is "2.2 GHz". */
-export function formatGigahertz(mhz: number): string {
-	return `${formatScaled(mhz / 1000)} GHz`;
-}
-
-/** The largest unit not above value, moved up one when rounding reaches base (999,999 B is "1 MB", not "1000 kB"). */
-function scaledBytes(value: number, base: number, units: readonly string[]): string {
-	let scale = 1;
-	let index = 0;
-	while (value >= scale * base && index < units.length - 1) {
-		scale *= base;
-		index += 1;
-	}
-	if (Number(formatScaled(value / scale)) >= base && index < units.length - 1) {
-		scale *= base;
-		index += 1;
-	}
-	return `${formatScaled(value / scale)} ${units[index]}`;
+	return scaledBytes(value, 1000, DECIMAL_BYTE_UNITS);
 }
 
 export function formatBytes(value: number | null | undefined): string {
@@ -156,8 +129,8 @@ export function formatCapacity(
 	if (!totalOk) return formatPercent(percent);
 	const usedOk = used != null && Number.isFinite(used) && used >= 0;
 	const { scale, label } = byteUnit(total);
-	const usedText = usedOk ? formatScaled(used / scale) : notAvailable();
-	const totalText = formatScaled(total / scale);
+	const usedText = usedOk ? scaled(used / scale) : notAvailable();
+	const totalText = scaled(total / scale);
 	const body = `${usedText} / ${totalText} ${label}`;
 	if (percent == null || !Number.isFinite(percent)) return body;
 	return `${body} (${formatPercent(percent)})`;

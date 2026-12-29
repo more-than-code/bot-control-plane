@@ -14,6 +14,7 @@
 	import { t } from '$lib/i18n';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import type { OrgActionData, OrgScope } from '$lib/org-view';
+	import { orgInWords, orgName } from '$lib/org-name';
 	import { roleName } from '$lib/roles';
 	import { actionUrlFrom } from '$lib/url';
 	import BackupStorageCard from './BackupStorageCard.svelte';
@@ -28,9 +29,11 @@
 	const action = $derived((form ?? null) as OrgActionData | null);
 	const accessFailure = $derived(accessFailureOf(form));
 	const renameFailure = $derived(action?.field === 'renameHost' && action.hostId ? { hostId: action.hostId, message: action.message ?? null } : null);
+	const name = $derived(data.org ? orgName(data.org) : '');
+	const inWords = $derived(data.org ? orgInWords(data.org) : '');
 	const scope = $derived<OrgScope>(action?.scope ?? data.tab ?? 'projects');
 	// A link to an admin-only tab that this role cannot use says so (DD i3pt).
-	const refusedNote = $derived(data.org && !action?.scope ? refusedTabNote('org', page.url.searchParams.get('tab'), scope, data.org.name) : null);
+	const refusedNote = $derived(data.org && !action?.scope ? refusedTabNote('org', page.url.searchParams.get('tab'), scope, name) : null);
 
 	// The Hosts tab re-reads its hosts while open (status, agent version, "Update available"). A read counts only
 	// for the load it started from (`base`, kept raw so it stays that array), so a fresh load or navigation always
@@ -62,7 +65,7 @@
 			? [
 					{ key: 'projects', label: t('shell_projects'), href: `/orgs/${data.org.id}?tab=projects` },
 					...(data.canAdmin ? [{ key: 'hosts', label: t('host_list'), href: `/orgs/${data.org.id}?tab=hosts` }] : []),
-					{ key: 'members', label: t('perm_members'), href: `/orgs/${data.org.id}?tab=members` },
+					...(data.org.personal ? [] : [{ key: 'members', label: t('perm_members'), href: `/orgs/${data.org.id}?tab=members` }]),
 					...(data.canAdmin ? [{ key: 'settings', label: t('project_settings'), href: `/orgs/${data.org.id}?tab=settings` }] : [])
 				]
 			: []
@@ -70,7 +73,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.org ? data.org.name : t('common_organization')} · Deploybot</title>
+	<title>{name || t('common_organization')} · Deploybot</title>
 </svelte:head>
 
 {#if !data.org}
@@ -78,8 +81,10 @@
 	<Notice tone="error"><MessageText text={data.message ?? t('org_unavailable')} /></Notice>
 {:else}
 	<PageHeader
-		title={data.org.name}
-		subtitle={data.org.handle
+		title={name}
+		subtitle={data.org.personal
+			? t('org_subtitle_account')
+			: data.org.handle
 			? t('org_subtitle_handle', { handle: data.org.handle, role: roleName(data.org.role) })
 			: t('org_subtitle', { role: roleName(data.org.role) })}
 	>
@@ -118,6 +123,7 @@
 			message={sectionMessage ?? hostsMessage ?? data.projects.message}
 			{accessFailure}
 			{renameFailure}
+			personal={data.org.personal}
 		/>
 	{:else if scope === 'members'}
 		<OrgMembersSection
@@ -127,6 +133,8 @@
 			canAdmin={data.canAdmin}
 			canOwner={data.canOwner}
 			currentUserId={data.userId}
+			orgId={data.org.id}
+			orgName={inWords}
 			message={sectionMessage ?? data.members.message}
 			addMemberMessage={fieldMessage('addMember')}
 		/>
@@ -148,7 +156,8 @@
 			removeMessage={fieldMessage('removeStorage')}
 			stepUp={action?.stepUp === true}
 			orgId={data.org.id}
-			orgName={data.org.name}
+			orgName={inWords}
+			personal={data.org.personal}
 		/>
 		<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} handleError={action?.field === 'handle' ? action.handleError : null} />
 	{/if}

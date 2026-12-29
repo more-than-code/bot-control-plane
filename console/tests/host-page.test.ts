@@ -255,7 +255,8 @@ describe('host page', { concurrency: false }, () => {
 		const services = readFileSync(new URL('../src/routes/projects/[id]/CatalogCopyRow.svelte', import.meta.url), 'utf8');
 		const processes = readFileSync(new URL('../src/routes/hosts/[id]/ProcessesTab.svelte', import.meta.url), 'utf8');
 		assert.match(hostPage, /PageHeader|Breadcrumbs|aria-label="Breadcrumb"/);
-		assert.match(hostPage, /data\.org\.name/);
+		// The header's switch names the organization, so the trail starts at its Hosts tab, or at Projects without one.
+		assert.match(hostPage, /label: t\('host_list'\), href: `\/orgs\/\$\{data\.org\.id\}\?tab=hosts`/);
 		assert.match(projectPage, /PageHeader|Breadcrumbs/);
 		assert.match(projectPage, /data\.project\.name/);
 		assert.match(services, /serviceDomId\(copy\.id\)/);

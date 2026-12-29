@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import type { ApprovalEffect } from '@more-than-code/product-kit-web/approval';
 import { render } from 'svelte/server';
-import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, unlockEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
+import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, sqlChangeEffects, sqlEffects, unlockEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
 import type { ConnectRequest } from '../src/lib/connect-request.ts';
 import type { CopyRequest } from '../src/lib/copy-request.ts';
 import type { DatabaseRequest } from '../src/lib/database-request.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import CopyPage from '../src/routes/copy/[id]/+page.svelte';
-import { SHELL } from './harness.ts';
+import { inFull, SHELL } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const lit = (act: Act) => {
@@ -28,15 +28,15 @@ const copy: CopyRequest = {
 };
 const database = (over: Partial<DatabaseRequest> = {}, settings: Partial<DatabaseRequest['settings']> = {}): DatabaseRequest => ({
 	state: 'pending', project_id: 'p1', project_name: 'Lab', org_name: 'Acme', host_name: 'us1', current_host_name: '', name: 'shop',
-	settings: { host_id: 'h', url_ref: 'db.URL', network: 'project', networks: [], schemas: ['public'], schedule: { every: 'hourly', at: '', day: '' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'weekly', ...settings },
+	settings: { host_id: 'h', url_ref: 'db.URL', read_url_ref: '', network: 'project', networks: [], schemas: ['public'], schedule: { every: 'hourly', at: '', day: '' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'weekly', ...settings },
 	current: null, missing: [], needs_passkey: false, reason: '', expires_at: AT, ...over
 });
 
 test('each act has the level and the touches of the approved table', () => {
 	const table: Record<Act, [string, string]> = {
-		value: ['medium', 'secrets'], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
+		value: ['medium', 'secrets'], plain: ['medium', ''], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
 		database: ['medium', 'programs,data'], restore: ['high', 'programs,data'], rehearsal: ['medium', 'programs,data'], move: ['high', 'programs,data'], unlock: ['medium', 'access'],
-		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access']
+		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access'], sql: ['medium', 'data'], sqlchange: ['high', 'data']
 	};
 	for (const [act, expected] of Object.entries(table)) {
 		assert.deepEqual(lit(act as Act), expected, act);
@@ -47,12 +47,16 @@ test('each act has the level and the touches of the approved table', () => {
 describe('the four rows', () => {
 	test('a value, a file, a login and a copy change records only', () => {
 		const login = { project_name: 'Lab', current_login: null } as ConnectRequest;
-		for (const effects of [valueEffects({ key: 'K', replace: false }), fileEffects('a.conf', true), githubEffects(login), copyEffects(copy, 2)]) {
+		const value = { key: 'K', replace: false, plain: false, set: 'app' };
+		for (const effects of [valueEffects(value), valueEffects({ ...value, plain: true }), fileEffects('a.conf', true), githubEffects(login), copyEffects(copy, 2)]) {
 			assert.deepEqual(effects.map((effect) => effect.key), ['changes', 'writes', 'starts', 'lasts']);
 			assert.deepEqual([effects[1].headline, effects[2].headline], [null, null]);
 			for (const effect of effects) assert.ok(effect.detail, `${effect.key} says a sentence, for Nothing too`);
 		}
-		assert.match(said(valueEffects({ key: 'K', replace: true })), /is replaced K, stored encrypted\. The old value cannot be recovered\./);
+		assert.match(said(valueEffects({ ...value, replace: true })), /is replaced K, stored encrypted\. The old value cannot be recovered\./);
+		// api-v1 v1.128: a plain value is never said to be encrypted, and an entry's own is changed in the entry.
+		assert.match(said(valueEffects({ ...value, plain: true })), /^One new plain value K, saved as readable text, not encrypted\..*in the project's Settings\.$/);
+		assert.match(said(valueEffects({ ...value, plain: true, replace: true, set: '' })), /^One plain value is replaced .*The old value cannot be recovered\..*in the entry's Edit form\.$/);
 		assert.match(said(fileEffects('a.conf', false)), /a\.conf, stored as a plain file, not encrypted\./);
 		assert.match(said(githubEffects({ ...login, current_login: { source: 'github', username: 'octo' } })), /^The GitHub login is replaced/);
 	});
@@ -68,7 +72,8 @@ describe('the four rows', () => {
 		assert.match(said(databaseEffects(database())), /One database with backups shop, .* The backup program: Every hour It runs on us1 .* tests that a copy can be restored/);
 		assert.doesNotMatch(said(databaseEffects(database({}, { test: 'off' }))), /restored/);
 		const off = databaseEffects(database({}, { schedule: { every: 'off', at: '', day: '' } }));
-		assert.deepEqual([off[2].headline, off[2].detail], [null, 'The schedule is off, so a backup runs only when someone starts it.']);
+		assert.deepEqual([off[2].headline, off[2].detail], [null, 'No backup starts by itself.']);
+		assert.match(off[0].detail ?? '', /The schedule is off, so a backup runs only when someone starts it\./);
 		assert.match(said(databaseEffects(database({ needs_passkey: true, host_name: '' }))), /Older copies are deleted sooner, and cannot be recovered\..* It runs on the host /);
 	});
 
@@ -82,14 +87,26 @@ describe('the four rows', () => {
 	test('an unlock says what the app may do, and for how long', () => {
 		const effects = unlockEffects({ project_name: 'Lab', minutes: 30, client: { name: 'Claude', connected_at: '', last_used_at: null, new: false } });
 		assert.deepEqual(head(effects), ['“Claude” can change “Lab”', null, null, '30 minutes']);
-		assert.match(said(effects), /deploy, stop and edit in this project without asking again\..*Then the project is locked again\./);
+		assert.match(said(effects), /deploy, restart, stop and edit in this project without asking again\..*Then the project is locked again\./);
+	});
+
+	test('reading a database says what it covers, that nothing changes, and for how long', () => {
+		const effects = sqlEffects({ database: 'shop', minutes: 30, client: { name: 'Claude', connected_at: '', last_used_at: null, new: false } });
+		assert.deepEqual(head(effects), ['“Claude” can read shop', null, null, '30 minutes']);
+		assert.match(said(effects), /every table this login can read.*cannot change data/);
+	});
+
+	test('a proposed change says that it runs, that data changes and that nobody can undo it', () => {
+		const effects = sqlChangeEffects({ database: 'shop' });
+		assert.deepEqual(head(effects), ['One run in the SQL history', 'The data in shop can change', 'The statements run once', 'For good']);
+		assert.match(said(effects), /not the rows.*All statements are kept, or none.*cannot undo it/);
 	});
 
 	test('a new host says who gets access; an app acts as the person', () => {
 		assert.match(said(hostEffects(1, null, null)), /^1 host joins the organization you choose No project gets access\./);
-		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'deploy' })), /“Lab” gets Deploy access: its deploys, with their secrets, can go there\./);
+		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'deploy' })), /“Lab” gets Deploy access: its deploys, with their secrets, can go there when the host allows it\./);
 		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'metrics' })), /“Lab” gets Metrics access/);
-		assert.match(said(appEffects('Claude')), /^“Claude” can act as you With your project roles/);
+		assert.match(said(appEffects('Claude')), /^“Claude” can act as you With your project roles, it can deploy, restart and stop services\./);
 	});
 });
 
@@ -110,7 +127,7 @@ describe('the whole story', () => {
 	};
 
 	test('a copy page: level, who, touches, story, rows, note, then the button that names the act', () => {
-		const html = page({});
+		const html = inFull(() => page({}));
 		const at = ['approval-level', 'approval-who', 'approval-touches', 'approval-story', 'approval-effects', 'approval-claim'].map((slot) => html.indexOf(`data-slot="${slot}`));
 		assert.ok(at.every((place, index) => place > (at[index - 1] ?? 0)), at.join());
 		assert.match(text(html), /Copy 2 values Decline/);

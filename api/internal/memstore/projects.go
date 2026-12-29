@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/project"
 )
 
 func (m *Mem) CreateProject(_ context.Context, orgID, ownerID uuid.UUID, name, baseSlug string, at time.Time) (store.Project, error) {
@@ -14,7 +15,7 @@ func (m *Mem) CreateProject(_ context.Context, orgID, ownerID uuid.UUID, name, b
 	if _, ok := m.users[ownerID]; !ok {
 		return store.Project{}, store.ErrNotFound
 	}
-	if _, ok := m.liveOrgLocked(orgID); !ok {
+	if m.orgRoleLocked(orgID, ownerID) == "" {
 		return store.Project{}, store.ErrNotFound
 	}
 	slug, err := store.Unique(baseSlug, 80, func(s string) bool {
@@ -25,14 +26,15 @@ func (m *Mem) CreateProject(_ context.Context, orgID, ownerID uuid.UUID, name, b
 		return store.Project{}, err
 	}
 	p := store.Project{
-		ID:        uuid.New(),
-		OrgID:     orgID,
-		Name:      name,
-		Slug:      slug,
-		Role:      storeRoleOwner,
-		Via:       "member",
-		CreatedBy: ownerID,
-		CreatedAt: at,
+		ID:         uuid.New(),
+		OrgID:      orgID,
+		Name:       name,
+		Slug:       slug,
+		Role:       storeRoleOwner,
+		Via:        store.ViaMember,
+		Visibility: project.Private,
+		CreatedBy:  ownerID,
+		CreatedAt:  at,
 	}
 	stored := p
 	stored.Role, stored.Via = "", ""
@@ -50,44 +52,41 @@ func (m *Mem) CreateProject(_ context.Context, orgID, ownerID uuid.UUID, name, b
 
 const storeRoleOwner = "owner"
 
-// reachableLocked returns the project with the caller's role and via, and
-// whether the caller reaches it (api-v1 v1.24 item 1). A membership wins.
-func (m *Mem) reachableLocked(p store.Project, userID uuid.UUID) (store.Project, bool) {
-	if mem, ok := m.members[memberKey(p.ID, userID)]; ok {
-		p.Role, p.Via = mem.Role, "member"
-		return p, true
-	}
-	if store.OrgAdmin(m.orgRoleLocked(p.OrgID, userID)) {
-		p.Role, p.Via = "admin", "org"
-		return p, true
-	}
-	return p, false
+func (m *Mem) projectAccessLocked(p store.Project, userID uuid.UUID) store.ProjectAccess {
+	rec, _ := m.countedLocked(p.ID, userID)
+	return store.ProjectAccess{OrgID: p.OrgID, MemberRole: rec.Role, Outside: rec.Outside, OrgRole: m.orgRoleLocked(p.OrgID, userID), Visibility: p.Visibility}
 }
 
-func (m *Mem) reachableProjectsLocked(userID uuid.UUID, orgID *uuid.UUID) []store.Project {
+// reachableProjectsLocked is the projects the person has a role in, and with
+// visible also those that only their visibility opens.
+func (m *Mem) reachableProjectsLocked(userID uuid.UUID, orgID *uuid.UUID, visible bool) []store.Project {
 	var items []store.Project
 	for _, p := range m.projects {
 		if p.DeletedAt != nil || (orgID != nil && p.OrgID != *orgID) {
 			continue
 		}
-		if r, ok := m.reachableLocked(p, userID); ok {
-			r.OrgName = m.orgs[p.OrgID].Name
-			items = append(items, r)
+		p.Role, p.Via = m.projectAccessLocked(p, userID).Standing()
+		if p.Role == "" || p.Via == store.ViaVisibility && !visible {
+			continue
 		}
+		p.OrgName = m.orgs[p.OrgID].Name
+		items = append(items, p)
 	}
 	return items
 }
 
-func (m *Mem) ListProjects(_ context.Context, userID uuid.UUID, limit int, cursor *store.Cursor) ([]store.Project, *store.Cursor, error) {
+func (m *Mem) ListVisibleProjects(_ context.Context, userID uuid.UUID, orgID *uuid.UUID, limit int, cursor *store.Cursor) ([]store.Project, *store.Cursor, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out, next := pageProjects(m.reachableProjectsLocked(userID, nil), limit, cursor)
+	out, next := pageProjects(m.reachableProjectsLocked(userID, orgID, true), limit, cursor)
 	return out, next, nil
 }
 
-func (m *Mem) ListAllProjects(ctx context.Context, userID uuid.UUID) ([]store.Project, error) {
-	items, _, err := m.ListProjects(ctx, userID, 10000, nil)
-	return items, err
+func (m *Mem) ListAllProjects(_ context.Context, userID uuid.UUID) ([]store.Project, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out, _ := pageProjects(m.reachableProjectsLocked(userID, nil, false), 10000, nil)
+	return out, nil
 }
 
 func (m *Mem) ListOrgProjects(_ context.Context, orgID, userID uuid.UUID) ([]store.Project, error) {
@@ -96,7 +95,7 @@ func (m *Mem) ListOrgProjects(_ context.Context, orgID, userID uuid.UUID) ([]sto
 	if _, ok := m.liveOrgLocked(orgID); !ok {
 		return nil, store.ErrNotFound
 	}
-	out, _ := pageProjects(m.reachableProjectsLocked(userID, &orgID), 10000, nil)
+	out, _ := pageProjects(m.reachableProjectsLocked(userID, &orgID, false), 10000, nil)
 	if out == nil {
 		out = []store.Project{}
 	}
@@ -120,7 +119,7 @@ func (m *Mem) Role(_ context.Context, projectID, userID uuid.UUID) (string, erro
 	if !ok || p.DeletedAt != nil {
 		return "", store.ErrNotFound
 	}
-	mem, ok := m.members[memberKey(projectID, userID)]
+	mem, ok := m.countedLocked(projectID, userID)
 	if !ok {
 		return "", store.ErrNotFound
 	}
@@ -134,11 +133,7 @@ func (m *Mem) ProjectAccess(_ context.Context, projectID, userID uuid.UUID) (sto
 	if !ok || p.DeletedAt != nil {
 		return store.ProjectAccess{}, store.ErrNotFound
 	}
-	return store.ProjectAccess{
-		OrgID:      p.OrgID,
-		MemberRole: m.members[memberKey(projectID, userID)].Role,
-		OrgRole:    m.orgRoleLocked(p.OrgID, userID),
-	}, nil
+	return m.projectAccessLocked(p, userID), nil
 }
 
 func (m *Mem) RenameProject(_ context.Context, id uuid.UUID, name string) (store.Project, error) {
@@ -221,107 +216,6 @@ func (m *Mem) markHostServicesGoneLocked(hostID uuid.UUID) {
 		s.GoneAt = &gone
 		m.services[id] = s
 	}
-}
-
-func (m *Mem) ListMembers(_ context.Context, projectID uuid.UUID, limit int, cursor *store.Cursor) ([]store.Member, *store.Cursor, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if p, ok := m.projects[projectID]; !ok || p.DeletedAt != nil {
-		return nil, nil, store.ErrNotFound
-	}
-	var items []store.Member
-	for _, mem := range m.members {
-		if mem.ProjectID != projectID {
-			continue
-		}
-		u := m.users[mem.UserID]
-		items = append(items, store.Member{
-			UserID:    mem.UserID,
-			Email:     u.Email,
-			Name:      u.Name,
-			Role:      mem.Role,
-			CreatedAt: mem.CreatedAt,
-		})
-	}
-	out, next := pageBy(items, limit, cursor, func(it store.Member) time.Time { return it.CreatedAt }, func(it store.Member) string { return it.UserID.String() }, false)
-	return out, next, nil
-}
-
-func (m *Mem) AddMember(_ context.Context, projectID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (store.Member, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if p, ok := m.projects[projectID]; !ok || p.DeletedAt != nil {
-		return store.Member{}, store.ErrNotFound
-	}
-	u, ok := m.users[userID]
-	if !ok {
-		return store.Member{}, store.ErrNotFound
-	}
-	key := memberKey(projectID, userID)
-	if _, exists := m.members[key]; exists {
-		return store.Member{}, store.ErrConflict
-	}
-	m.members[key] = memberRec{ProjectID: projectID, UserID: userID, Role: role, AddedBy: addedBy, CreatedAt: at}
-	return store.Member{UserID: userID, Email: u.Email, Name: u.Name, Role: role, CreatedAt: at}, nil
-}
-
-func (m *Mem) UpdateMemberRole(_ context.Context, projectID, userID uuid.UUID, role string) (store.Member, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	key := memberKey(projectID, userID)
-	mem, ok := m.members[key]
-	if !ok {
-		return store.Member{}, store.ErrNotFound
-	}
-	if mem.Role == storeRoleOwner {
-		return store.Member{}, store.ErrOwner
-	}
-	mem.Role = role
-	m.members[key] = mem
-	u := m.users[userID]
-	return store.Member{UserID: userID, Email: u.Email, Name: u.Name, Role: role, CreatedAt: mem.CreatedAt}, nil
-}
-
-func (m *Mem) RemoveMember(_ context.Context, projectID, userID uuid.UUID) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	key := memberKey(projectID, userID)
-	mem, ok := m.members[key]
-	if !ok {
-		return store.ErrNotFound
-	}
-	if mem.Role == storeRoleOwner {
-		return store.ErrOwner
-	}
-	delete(m.members, key)
-	return nil
-}
-
-func (m *Mem) TransferOwnership(_ context.Context, projectID, newOwner uuid.UUID) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	targetKey := memberKey(projectID, newOwner)
-	target, ok := m.members[targetKey]
-	if !ok {
-		return store.ErrNotFound
-	}
-	var ownerKey string
-	for k, mem := range m.members {
-		if mem.ProjectID == projectID && mem.Role == storeRoleOwner {
-			ownerKey = k
-			break
-		}
-	}
-	if ownerKey == "" {
-		return store.ErrState
-	}
-	owner := m.members[ownerKey]
-	owner.Role = "admin"
-	m.members[ownerKey] = owner
-	target = m.members[targetKey]
-	target.Role = storeRoleOwner
-	m.members[targetKey] = target
-	return nil
 }
 
 func pageProjects(items []store.Project, limit int, cursor *store.Cursor) ([]store.Project, *store.Cursor) {

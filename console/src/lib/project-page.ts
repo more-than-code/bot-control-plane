@@ -1,5 +1,5 @@
 import { error, fail, isHttpError, isRedirect, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
-import type { CatalogEntry, Changer, EnvSet, Host, Invite, Member, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
+import type { CatalogEntry, Changer, EnvSet, Host, Invite, Member, OrgMember, ProjectFile, ProjectServiceRow, Registry, ServiceRuntime } from '$lib/api-types';
 import { catalogForCaller } from '$lib/catalog';
 import { COPIES_MAX_PAGES, COPIES_PAGE_LIMIT, groupCopies } from '$lib/catalog-copies';
 import {
@@ -23,8 +23,8 @@ import {
 	type ServiceEntryRef
 } from '$lib/service-actions';
 import { withRuntime } from '$lib/service-runtime';
-import type { ActionField, ProjectScope } from '$lib/project-action';
-import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList } from '$lib/request-api';
+import type { ProjectScope } from '$lib/project-action';
+import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
 import {
 	catalogClone,
 	catalogCreate,
@@ -76,6 +76,8 @@ import { catalogPrivateKeys, catalogReadiness, connectGitHub, githubRefused, hos
 import { githubNoteCode, type GitHubNoteCode, type GitHubRefused } from '$lib/settings-auto';
 import { catalogImageVersionDelete, catalogImageVersions } from '$lib/actions/image-versions';
 import { requireUser } from '$lib/request-api';
+import { parseCandidate, type Candidate } from '$lib/project-people';
+import { parseViewedEntry, parseViewedCopy, parseViewedHost, parseViewedRoute, viewedEntryRef, type ViewedEntry, type ViewedCopy, type ViewedHost, type ViewedRoute } from '$lib/viewed-project';
 import { present } from '$lib/redact';
 import { isOrgAdmin, orgRoleOf, roleAtLeast, uiRole } from '$lib/roles';
 import { removeAccessAction, revokeCredentialAction } from '$lib/actions/access-actions';
@@ -88,13 +90,14 @@ import {
 	parseInvite,
 	parseChangers,
 	parseMember,
+	parseOrgMember,
 	parseProbe,
 	parseProject,
 	parseProjectService,
 	parseService,
 	parseServicePage
 } from '$lib/shape';
-import { cleanDisplayName, cleanEmail, cleanName, cleanRole, isUuid } from '$lib/validate';
+import { cleanDisplayName, cleanName, cleanRole, isUuid } from '$lib/validate';
 import { backTo, servicesTabTarget } from '$lib/url';
 import { t } from '$lib/i18n';
 
@@ -104,8 +107,8 @@ function projectId(params: { id?: string }): string {
 	return params.id;
 }
 
-function invalid(event: RequestEvent, scope: ProjectScope, message: string, field?: ActionField) {
-	return fail(400, present(event, field ? { scope, message, field } : { scope, message }));
+function invalid(event: RequestEvent, scope: ProjectScope, message: string) {
+	return fail(400, present(event, { scope, message }));
 }
 
 function tabOf(value: string | null, canAdmin: boolean): ProjectScope {
@@ -164,9 +167,9 @@ const noCopies: CopiesLoad = {
 	serviceStates: Promise.resolve({})
 };
 
-type CopyRowsRead = {
+type CopyRowsRead<Row = ProjectServiceRow> = {
 	/** Every parsed row of this project, before grouping. */
-	rows: ProjectServiceRow[];
+	rows: Row[];
 	omitted: number;
 	/** Every page was read and every row parsed. */
 	complete: boolean;
@@ -199,8 +202,23 @@ async function readFirstSteps(event: RequestEvent, projectId: string): Promise<F
 	}
 }
 
-async function readCopyRows(event: RequestEvent, projectId: string): Promise<CopyRowsRead> {
-	const rows: ProjectServiceRow[] = [];
+function readCopyRows(event: RequestEvent, projectId: string): Promise<CopyRowsRead> {
+	return readServicePages(event, projectId, (item) => {
+		const row = parseProjectService(item);
+		if (!row) return null;
+		// api-v1 v1.18: checks come with the list row; an older API omits the key.
+		if (!isRecord(item) || !Object.hasOwn(item, 'health_checks')) return { ...row, checks: [], checksMessage: CHECKS_NEED_API };
+		const checks = parseHealthChecks(item.health_checks);
+		return { ...row, checks: checks ?? [], checksMessage: checks ? null : UNREAD_HEALTH_CHECKS };
+	});
+}
+
+async function readServicePages<Row extends { id: string; project_id: string | null }>(
+	event: RequestEvent,
+	projectId: string,
+	parse: (item: unknown) => Row | null
+): Promise<CopyRowsRead<Row>> {
+	const rows: Row[] = [];
 	// Cursor pages can repeat a row (offset paging while services change): keep the first.
 	const seen = new Set<string>();
 	let omitted = 0;
@@ -215,20 +233,14 @@ async function readCopyRows(event: RequestEvent, projectId: string): Promise<Cop
 				// Another project's service on this project's hosts is never a copy here, so it cannot
 				// count as left out (and so cannot hide the "not running yet" rows), even when malformed.
 				if (isRecord(item) && typeof item.project_id === 'string' && item.project_id !== projectId) continue;
-				const row = parseProjectService(item);
+				const row = parse(item);
 				if (!row) {
 					omitted += 1;
 					continue;
 				}
 				if (row.project_id !== projectId || seen.has(row.id)) continue;
 				seen.add(row.id);
-				// api-v1 v1.18: checks come with the list row; an older API omits the key.
-				if (!isRecord(item) || !Object.hasOwn(item, 'health_checks')) {
-					rows.push({ ...row, checks: [], checksMessage: CHECKS_NEED_API });
-					continue;
-				}
-				const checks = parseHealthChecks(item.health_checks);
-				rows.push({ ...row, checks: checks ?? [], checksMessage: checks ? null : UNREAD_HEALTH_CHECKS });
+				rows.push(row);
 			}
 			cursor = page.nextCursor;
 			if (cursor == null) return { rows, omitted, complete: omitted === 0, capped: false, message: null };
@@ -288,7 +300,50 @@ function withDockerChecks(copies: ProjectServiceRow[], catalog: CatalogEntry[]):
 	);
 }
 
+/** What a person sees of a project that is only open to their organization (`$lib/viewed-project`). */
+type Viewed = {
+	hosts: ListLoad<ViewedHost>;
+	entries: ListLoad<ViewedEntry>;
+	routes: ListLoad<ViewedRoute>;
+	/** Running copies by entry name, as on the full tab. */
+	copies: Record<string, ViewedCopy[]>;
+	copiesMessage: string | null;
+	copiesOmitted: number;
+	copiesCapped: boolean;
+	statusCapped: boolean;
+};
+
+/** The hosts and the catalog of such a project. The states stream after the page, as on the full tab. */
+async function loadViewed(event: RequestEvent, id: string, tab: ProjectScope): Promise<{ viewed: Viewed; serviceStates: CopiesLoad['serviceStates'] }> {
+	const catalog = tab === 'catalog';
+	const [hosts, entries, routes, read] = await Promise.all([
+		tab === 'members' ? emptyList<ViewedHost>() : loadList(event, `/v1/projects/${id}/hosts`, parseViewedHost),
+		catalog ? loadList(event, `/v1/projects/${id}/catalog`, parseViewedEntry) : emptyList<ViewedEntry>(),
+		catalog ? loadList(event, `/v1/projects/${id}/routes`, parseViewedRoute) : emptyList<ViewedRoute>(),
+		catalog
+			? readServicePages(event, id, parseViewedCopy)
+			: ({ rows: [], omitted: 0, complete: true, capped: false, message: null } satisfies CopyRowsRead<ViewedCopy>)
+	]);
+	const entryOf = new Map(entries.items.map((entry) => [entry.name, viewedEntryRef(entry)]));
+	const listed = groupCopies(read.rows, id, entries.items);
+	const withState = withRuntime(event, Object.values(listed).flat(), (row) => entryOf.get(row.catalog_entry ?? '') ?? null);
+	return {
+		viewed: {
+			hosts,
+			entries,
+			routes,
+			copies: groupCopies(withState.rows, id, entries.items),
+			copiesMessage: read.message,
+			copiesOmitted: read.omitted,
+			copiesCapped: read.capped,
+			statusCapped: withState.capped
+		},
+		serviceStates: withState.states
+	};
+}
+
 const empty = {
+	viewed: null as Viewed | null,
 	project: null,
 	message: null as string | null,
 	tab: 'hosts' as ProjectScope,
@@ -306,6 +361,10 @@ const empty = {
 	membersTruncated: false,
 	membersMessage: null as string | null,
 	canOrgAdmin: false,
+	orgMembers: [] as OrgMember[],
+	orgMembersMessage: null as string | null,
+	candidates: [] as Candidate[],
+	candidatesMessage: null as string | null,
 	invites: [] as Invite[],
 	invitesOmitted: 0,
 	invitesTruncated: false,
@@ -350,18 +409,50 @@ export const load = async (event: RequestEvent) => {
 	const role = uiRole(localsRole, project.role);
 	const canAdmin = roleAtLeast(role, 'admin');
 	const canOwner = roleAtLeast(role, 'owner');
-	const tab = tabOf(event.url.searchParams.get('tab'), canAdmin);
+	const demo = event.locals.demo === true;
+	if (project.via === 'visibility') {
+		const asked = tabOf(event.url.searchParams.get('tab'), false);
+		const tab = asked === 'databases' ? 'hosts' : asked;
+		const [{ viewed, serviceStates }, people, orgPeople] = await Promise.all([
+			loadViewed(event, id, tab),
+			tab === 'members' ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
+			tab === 'members' && project.org_id ? loadList(event, `/v1/orgs/${project.org_id}/members`, parseOrgMember) : emptyList<OrgMember>()
+		]);
+		return {
+			...present(event, {
+				...empty,
+				project,
+				userId,
+				tab,
+				viewed,
+				members: people.items,
+				membersOmitted: people.omitted,
+				membersTruncated: people.truncated,
+				membersMessage: people.message,
+				orgMembers: orgPeople.items,
+				orgMembersMessage: orgPeople.message
+			}),
+			serviceStates
+		};
+	}
+	const asked = event.url.searchParams.get('tab');
+	// A visitor of the public demo is a viewer with a Settings page to look at.
+	const tab = demo ? (asked === 'settings' ? 'settings' : 'catalog') : tabOf(asked, canAdmin);
 	// Hosts belong to the org: only its owners and admins add hosts or revoke credentials.
 	const orgId = project.org_id;
 	const canOrgAdmin = isOrgAdmin(event.locals.orgs, orgId);
-	const canProtect = canOwner || orgRoleOf(event.locals.orgs, orgId) === 'owner';
+	const orgRole = orgRoleOf(event.locals.orgs, orgId);
+	// In the person's own account there is nobody else to list or to pick (api-v1 v1.126).
+	const shared = orgRole !== null && !event.locals.orgs.some((org) => org.id === orgId && org.personal);
+	const canProtect = canOwner || orgRole === 'owner';
 
 	// Each tab loads only what it shows, and independent calls run together.
 	// The copies on the Catalog & services tab wait for the host list and the catalog, because grouping and
 	// the row actions need both.
 	// Settings reads the hosts for its Networks card (spec-agent-usability-1 H2).
 	const hostsLoad =
-		tab === 'hosts' || tab === 'catalog' || ((tab === 'settings' || tab === 'databases') && canAdmin)
+		// Members says what a person added to a project with a server can see there.
+		tab === 'hosts' || tab === 'catalog' || (tab === 'members' && canAdmin) || ((tab === 'settings' || tab === 'databases') && canAdmin)
 			? loadList(event, `/v1/projects/${id}/hosts`, parseHost)
 			: Promise.resolve(emptyList<Host>());
 	// Settings reads the catalog too: each card's "Used by" note and the refused-login badge (api-v1 v1.29).
@@ -374,20 +465,22 @@ export const load = async (event: RequestEvent) => {
 						: noCopies
 				)
 			: Promise.resolve(noCopies);
-	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers, steps] = await Promise.all([
+	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers, steps, orgPeople, candidateList] = await Promise.all([
 		hostsLoad,
-		tab === 'members' || tab === 'catalog' ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
+		tab === 'members' || (tab === 'catalog' && !demo) ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
 		tab === 'members' && canAdmin ? loadList(event, `/v1/projects/${id}/invites`, parseInvite) : emptyList<Invite>(),
 		copiesLoad,
 		catalogRead,
 		tab === 'settings' && canAdmin ? loadProjectSettings(event, id) : null,
 		tab === 'databases' ? loadDatabases(event, id) : null,
 		// The form's choice of which secret holds the connection URL.
-		tab === 'databases' && canAdmin ? readEnvSets(event, id) : null,
+		(tab === 'databases' && canAdmin) || (tab === 'settings' && demo) ? readEnvSets(event, id) : null,
 		// Settings, Protection: a failure stays in its card.
-		tab === 'settings' && canProtect ? readChangers(event, id) : null,
+		tab === 'settings' && canProtect && !demo ? readChangers(event, id) : null,
 		// First steps, on the Hosts tab. Only a project admin sees every entry, so nobody else is told that none was deployed.
-		tab === 'hosts' && canAdmin ? readFirstSteps(event, id) : null
+		tab === 'hosts' && canAdmin ? readFirstSteps(event, id) : null,
+		tab === 'members' && shared ? loadList(event, `/v1/orgs/${orgId}/members`, parseOrgMember) : emptyList<OrgMember>(),
+		tab === 'members' && shared && canAdmin ? loadList(event, `/v1/projects/${id}/member-candidates`, parseCandidate) : emptyList<Candidate>()
 	]);
 
 	const hosts = hostList.items;
@@ -420,6 +513,7 @@ export const load = async (event: RequestEvent) => {
 	const { serviceStates, ...copyData } = copiesData;
 	return {
 		...present(event, {
+			viewed: null,
 			project,
 			userId,
 			message: null,
@@ -438,6 +532,10 @@ export const load = async (event: RequestEvent) => {
 			membersOmitted,
 			membersTruncated,
 			membersMessage,
+			orgMembers: orgPeople.items,
+			orgMembersMessage: orgPeople.message,
+			candidates: candidateList.items,
+			candidatesMessage: candidateList.message,
 			invites,
 			invitesOmitted,
 			invitesTruncated,
@@ -693,57 +791,6 @@ export const actions: Record<string, Action> = {
 	revokeCredential: revokeCredentialAction('hosts'),
 
 	leaveAccess: removeAccessAction('hosts', { pinToPage: true }),
-
-	addMember: async (event: RequestEvent) => {
-		requireUser(event);
-		const id = projectId(event.params);
-		const form = await event.request.formData();
-		const email = cleanEmail(formText(form, 'email'));
-		const role = cleanRole(formText(form, 'role'));
-		if (!email) return invalid(event, 'members', t('member_bad_email'), 'addMember');
-		if (!role) return invalid(event, 'members', t('member_pick_role'), 'addMember');
-		try {
-			await apiFetch(event, `/v1/projects/${id}/members`, {
-				method: 'POST',
-				body: JSON.stringify({ email, role })
-			});
-			redirect(303, backTo(event.url));
-		} catch (err) {
-			return actionFailure(event, err, 'members', 'addMember');
-		}
-	},
-
-	changeRole: async (event: RequestEvent) => {
-		requireUser(event);
-		const id = projectId(event.params);
-		const form = await event.request.formData();
-		const userId = formText(form, 'user_id');
-		const role = cleanRole(formText(form, 'role'));
-		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
-		if (!role) return invalid(event, 'members', t('member_pick_role'));
-		try {
-			await apiFetch(event, `/v1/projects/${id}/members/${userId}`, {
-				method: 'PATCH',
-				body: JSON.stringify({ role })
-			});
-			redirect(303, backTo(event.url));
-		} catch (err) {
-			return actionFailure(event, err, 'members');
-		}
-	},
-
-	removeMember: async (event: RequestEvent) => {
-		requireUser(event);
-		const id = projectId(event.params);
-		const userId = formText(await event.request.formData(), 'user_id');
-		if (!isUuid(userId)) return invalid(event, 'members', t('member_invalid'));
-		try {
-			await apiFetch(event, `/v1/projects/${id}/members/${userId}`, { method: 'DELETE' });
-			redirect(303, backTo(event.url));
-		} catch (err) {
-			return actionFailure(event, err, 'members');
-		}
-	},
 
 	createInvite: async (event: RequestEvent) => {
 		requireUser(event);

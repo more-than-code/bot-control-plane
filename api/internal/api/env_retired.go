@@ -10,7 +10,7 @@ import (
 
 // retiredForms are the redaction forms of the secret values replaced or
 // removed while a running copy of the entry may still hold them (api-v1
-// v1.74): four bullets for a generated value, the preview for a typed one.
+// v1.74).
 // failed is true when a row does not open or cannot be read, so callers
 // that fail closed withhold as for a current value.
 func (s *Server) retiredForms(ctx context.Context, projectID, entryID uuid.UUID) (forms []secretForm, failed bool) {
@@ -27,20 +27,16 @@ func (s *Server) retiredForms(ctx context.Context, projectID, entryID uuid.UUID)
 	if s.Secrets == nil {
 		return nil, true
 	}
-	var typed, generated []string
+	var values []string
 	for _, r := range rows {
 		plain, err := s.Secrets.Open(seal.EnvAAD(projectID.String(), r.SetName, r.Key), r.Nonce, r.Ciphertext)
 		if err != nil {
 			failed = true
 			continue
 		}
-		if r.Generated {
-			generated = append(generated, string(plain))
-		} else {
-			typed = append(typed, string(plain))
-		}
+		values = append(values, string(plain))
 	}
-	return envSecretForms(typed, generated), failed
+	return envSecretForms(values), failed
 }
 
 // pruneRetired forgets retired values no running copy still holds, after a

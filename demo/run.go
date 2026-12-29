@@ -8,6 +8,7 @@ package demo
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -20,8 +21,9 @@ import (
 // accountEvery is how often the demo looks whether its account is signed in.
 const accountEvery = 15 * time.Second
 
-// Run is `deploybot-server demo`. It takes no arguments and returns the exit code.
-func Run(ctx context.Context, args []string) int {
+// Run is `deploybot-server demo`. It takes no arguments and returns the exit
+// code. consoleFiles is the console's build.
+func Run(ctx context.Context, args []string, consoleFiles fs.FS) int {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if len(args) != 0 {
 		log.Error("demo takes no arguments")
@@ -34,27 +36,42 @@ func Run(ctx context.Context, args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := serve(ctx, cfg, log); err != nil {
+	if err := serve(ctx, cfg, consoleFiles, log); err != nil {
 		log.Error("server", "err", err)
 		return 1
 	}
 	return 0
 }
 
-func serve(ctx context.Context, cfg config, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger) error {
 	g, err := openGrant(cfg, log)
 	if err != nil {
 		return err
 	}
 	bot := newDeploybot(cfg, g)
 	p := newPool(cfg, bot, liveTiming, log)
+	human := newTurnstile(cfg).human
+	kept, err := newHandover(cfg, log)
+	if err != nil {
+		return err
+	}
+	chat, asks, err := newChats(cfg, human, kept.chats(), log)
+	if err != nil {
+		return err
+	}
+	var view *console
+	if cfg.Console {
+		p.project = bot.projectID
+		view = newConsole(cfg, p, g, consoleFiles)
+	}
+	server := newMachine(bot, liveMachineTiming, p.visited, log)
 	joined := make(chan struct{}, 1)
-	srv, err := newServer(cfg, p, g, newTurnstile(cfg).human, func() {
+	srv, err := newServer(cfg, p, g, human, func() {
 		select {
 		case joined <- struct{}{}:
 		default:
 		}
-	}, log)
+	}, chat, asks, view, server, log)
 	if err != nil {
 		return err
 	}
@@ -66,8 +83,9 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	working := make(chan struct{})
 	go func() {
 		defer close(working)
-		work(ctx, g, bot, p, joined, log)
+		work(ctx, g, bot, p, server, joined, log)
 	}()
+	go kept.watch(ctx)
 
 	web := &http.Server{
 		Addr: cfg.Listen, Handler: srv.handler(),
@@ -82,23 +100,25 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 		defer cancel()
 		_ = web.Shutdown(end)
 	}()
-	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open)
+	log.Info("listening", "addr", cfg.Listen, "open", cfg.Open, "chat", chat.On(), "ask", asks.On(), "console", view != nil)
 	err = web.ListenAndServe()
 	stop()
 	<-stopped
 	<-working
+	kept.close()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
 }
 
-// work runs the seats and watches the account until ctx ends. It returns only
-// when both have stopped: a token renewal that is under way has spent the old
+// work runs the seats, reads the demo's server and watches the account until
+// ctx ends. It returns only when all have stopped: a token renewal that is under way has spent the old
 // refresh token, and the grant is lost if the new one is not saved.
-func work(ctx context.Context, g *grant, bot *deploybot, p *pool, joined <-chan struct{}, log *slog.Logger) {
+func work(ctx context.Context, g *grant, bot *deploybot, p *pool, m *machine, joined <-chan struct{}, log *slog.Logger) {
 	var wg sync.WaitGroup
 	wg.Go(func() { p.run(ctx) })
+	wg.Go(func() { m.run(ctx) })
 	wg.Go(func() { watchAccount(ctx, g, bot, p, joined, log) })
 	wg.Wait()
 }

@@ -57,8 +57,8 @@ What Defect Drainer learns about the reporter is the kit's rule, the same for ev
 | D8 | "Already reported? Me too" | Not in this build. It needs Joe to approve a public line per item in Defect Drainer, and tells a little about other people's reports. Added when there are enough users for duplicates. |
 | D9 | Limits | 10 reports a person a day over the form, the agent and MCP together; 50 a day for the whole server; 10 additions a day. The same report sent twice files nothing new. The kit enforces them. |
 | D10 | Secrets | Three layers: the form and the tool say "no passwords, keys or secret values"; the server redacts the text before it is sent or stored (addresses with a password, `key=value` with a secret-like name, token shapes), with the rules the MCP server already uses for logs; and the agent's draft goes through the same redaction. Best effort: a secret that looks like an ordinary word passes, which is why the warning stays. |
-| D11 | One agent or two | One support agent, in two places with two sets of rules and tools: the console (signed in) and the demo page (visitors). Same code, model, screen and guardrail. Which rules and tools a chat gets is fixed by the server process (`deploybot-server demo` registers only the demo's tools, `api` only the console's) and never by a field of the request. The demo keeps its rule that no visitor text goes to Deploybot: its tool arguments are fixed values or ids. Demo chats are not stored. |
-| D12 | Where the agent sits in the console | A **Help** button in the header, on every page, opening the chat in a side panel (the whole screen on a phone), so the person stays on the page they are stuck on. The Help and feedback page starts the same chat. Shown only when the server has a model key. |
+| D11 | One agent or two | One support agent, in two places with two sets of rules and tools: the console (signed in) and the demo page (visitors). Same code, model, screen and guardrail. Which rules and tools a chat gets is fixed by the server process (`deploybot-server demo` registers only the demo's tools, `api` only the console's) and never by a field of the request. The demo keeps its rule that no visitor text goes to Deploybot: its tool arguments are fixed values or ids. Demo chats are not stored, except as `docs/spec-visitor-questions.md` says (Joe, 2026-12-29): an ended chat can be kept for 30 days, once the owner switches it on. |
+| D12 | Where the agent sits in the console | A **Help** button in the header, on every page, opening the chat in a side panel (the whole screen on a phone), so the person stays on the page they are stuck on. The Help and feedback page starts the same chat. Shown only when the server has a model key. Since 2026-12-29 (`docs/spec-header-icons.md`): an icon named Assistant, and the only way in besides First steps. |
 | D13 | What the agent may read | Only what this person can already read, and only the fields listed under "What each tool gives the agent": their organizations and projects, hosts and whether they are online, services and their state, deploy history with the refusal's fixed kind, open problems, the readiness check, and the page they are on. Text that a program or another member wrote (a refusal's free text, a problem's detail) is redacted, cut to 300 characters and passed as data. **Never:** secret values or names, files, env sets, service logs, other people's data, anything owner-only. Logs are left out because they are the output of the person's own programs and can hold anything. |
 | D14 | What the agent may change | Nothing. It explains, and gives a link to the console page where the person acts. Its one outcome is a report card, which sends nothing until the person presses Send. Its reply is shown as plain text with a small fixed set of marks (bold, lists, code): never HTML, never a picture. The only links shown are to this console and to deploybot.dev, and a console link is built by the server from an id a tool returned, not typed by the model. So a reply that was steered cannot carry data out through an address. |
 | D15 | Model, key, who pays | Claude Haiku 5.5 (`claude-haiku-5-5`), a setting. Joe's own key. **The console and the demo each have their own key in their own Claude Console workspace**, so visitors without an account can never use up the budget of signed-in people. Whoever runs a server pays for its chats: on a self-hosted server without a key there is no agent, and step 1 still works. |
@@ -159,13 +159,14 @@ The `deploybot_api` role gets explicit grants, and the kit's contract suites (`f
 | Deploy history | time, outcome and refusal kind from the fixed lists; the free text only as described in D13 |
 | Problems | kind, since when, the host or service it is about; detail as in D13 |
 | Readiness | each check's name and result |
+| The person's own reports (since 2026-12-29; Joe, card "May the assistant see the titles of reports you already sent?", answer "Yes, titles and dates only") | title and date, so it does not draft one again |
 | This page | the route pattern and, after the usual permission check, the id in it |
 
 Everything else a route returns is dropped before the model sees it. Chat text is stored after the D10 redaction, tool results included.
 
 ### Where the data goes
 
-The person's messages and what the tools read for them go to Anthropic's API under Joe's key, to produce the reply. The chat screen says so above the box, before the first message can be sent: "An AI assistant. Your messages and the status of your projects, with the names of your hosts, projects and services, are sent to Anthropic to answer you." Nothing goes to Defect Drainer unless the person sends a report.
+The person's messages and what the tools read for them go to Anthropic's API under Joe's key, to produce the reply. The chat screen says so above the box, before the first message can be sent: "An AI assistant. Your messages and the status of your projects, with the names of your hosts, projects and services, are sent to Anthropic to answer you." (Since then it also names log lines, `spec-deploy-agent.md`, and the titles of the person's reports.) Nothing goes to Defect Drainer unless the person sends a report.
 
 ### Cost
 
@@ -202,13 +203,14 @@ Each agent tool is a read that the same person may already do over MCP, served b
 
 What the build settled or changed, 2026-12-27:
 
+- Since 2026-12-28 `spec-deploy-agent.md` (step 1) goes over this document where the two differ: the agent also reads log lines and more of an entry, and has other limits.
 - A console link is a card: the tool `link_page` takes a page name from a fixed list and an id, checks that the person may see it, and answers with an address the server built. The reply's own text may link only to deploybot.dev.
 - The readiness check gives only each check's name and result; its messages name env sets, keys and files. A problem with a host's file or a registry login gives only its kind and time, because its text names the file or the login.
 - Names are cleaned like other foreign text (D13): the names of projects, organizations, hosts, entries, images and services, and what a host's agent says about its version and system, are redacted and cut to 300 characters.
 - The 30 messages a day are counted in memory, so a restart of the API starts that count again. The money limits are in the database and hold.
 - What a tool read is not stored, only the question, the answer and its cards. A later turn looks it up again.
 - When the workspace's monthly limit in the Claude Console is hit, the chat says "The assistant can't answer right now" and points to Help and feedback, not the "resting" line: the API can't tell the two apart from a failure.
-- Past chats are listed on Help and feedback, each with Open and Delete.
+- Past chats are listed on their own page, `/account/chats`, linked from Help and feedback, each with Open and Delete (since 2026-12-29, `docs/spec-header-icons.md`).
 - A key alone gives the agent to the server's owner only (`BOT_ASSISTANT_TRIAL`, on by default), so real conversations are measured before anyone else has it. `off` opens it to everyone with a confirmed address. No contract change: for the others `GET /v1/me` has no `assistant` and a message is refused with `forbidden`, as for an unconfirmed address. `CHANGELOG.md` tells users about the agent in the release that opens it.
 - Measured cost and overshoot: not measured yet. It needs the key, and is written here before the trial ends.
 
@@ -286,7 +288,7 @@ From the security and privacy review of rev 1 (the review comments on PR 311):
 - D13 and the new field table: free text from a person's projects is redacted, cut and passed as data.
 - D15, D16: two keys and two workspaces; a daily amount per person; part of the day kept for real users; one turn at a time; caps per turn; US$70 a month for the demo's workspace.
 - D4: a report arrives marked and not triaged, and nobody works it before triage.
-- D11: the tool set is fixed by the server process; demo chats are not stored.
+- D11: the tool set is fixed by the server process; demo chats are kept only as `docs/spec-visitor-questions.md` says.
 - Smaller: the notice shows before the first message; the page's line says we can see who sent a report; the route is mapped by the server; the token's scope; `send_report` returns what was sent; the policy's lines.
 
 ## Rollback

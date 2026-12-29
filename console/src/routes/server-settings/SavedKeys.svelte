@@ -7,11 +7,11 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t, type TextKey } from '$lib/i18n';
-	import { clearKeys, KEY_GROUP_IDS, keysRefusal, keyState, keyText, prepareSettings, type KeyGroupId, type KeyState, type ServerSettings } from '$lib/owner-settings';
+	import { actionChoice, clearKeys, KEY_GROUP_IDS, keysRefusal, keyState, keyText, prepareSettings, type KeyGroupId, type KeyState, type ServerSettings } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 
 	/** The keys the owner can save here (api-v1 v1.118): where each one is now, and what can be done. */
-	let { list, oncleared, onlost }: { list: ServerSettings; oncleared: (list: ServerSettings) => void; onlost: (err: unknown) => boolean } = $props();
+	let { list, oncleared, onlost }: { list: ServerSettings; oncleared: (list: ServerSettings, group: KeyGroupId) => void; onlost: (err: unknown) => boolean } = $props();
 
 	const STATES: Record<KeyState, { badge: TextKey; tone: 'success' | 'neutral' | 'warning'; help: TextKey }> = {
 		host: { badge: 'srvkeys_state_host', tone: 'success', help: 'srvkeys_on_host_help' },
@@ -28,8 +28,9 @@
 			const state = keyState(list, id);
 			if (!state) return [];
 			const onHost = state === 'host' || state === 'host_unused';
+			const choice = id === 'assistant-actions' && state !== 'unreadable' && state !== 'invalid' ? t(`srvkeys_actions_${actionChoice(list)}`) : null;
 			const help = state !== 'invalid' ? STATES[state].help : id === 'robot-check' ? 'srvkeys_invalid_robot_help' : id === 'support-agent' ? 'srvkeys_invalid_claude_help' : 'srvkeys_invalid_help';
-			return [{ id, ...STATES[state], help, onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];
+			return [{ id, ...STATES[state], help, choice, onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];
 		})
 	);
 
@@ -56,7 +57,7 @@
 		try {
 			const next = await clearKeys(credential, group);
 			open = false;
-			oncleared(next);
+			oncleared(next, group);
 		} catch (err) {
 			if (onlost(err)) return;
 			const own = keysRefusal(err, group, 'clear');
@@ -69,7 +70,7 @@
 </script>
 
 {#if rows.length > 0}
-	<section class="grid gap-2" aria-labelledby="saved-keys">
+	<section id="keys" class="grid gap-2" aria-labelledby="saved-keys">
 		<h2 id="saved-keys" class="text-base font-medium">{t('srvkeys_title')}</h2>
 		<ul class="divide-y border-y">
 			{#each rows as row (row.id)}
@@ -78,7 +79,8 @@
 					<div class="grid min-w-0 max-w-prose flex-1 basis-72 gap-1 text-sm">
 						<h3 class="flex flex-wrap items-center gap-2 font-medium">{name} <Badge variant="outline" tone={row.tone}>{t(row.badge)}</Badge></h3>
 						<p class="text-muted-foreground">{t(keyText('about', row.id))}</p>
-						<p>{t(row.help)}</p>
+						{#if row.choice}<p>{t('srvkeys_actions_now', { who: row.choice })}</p>{/if}
+						{#if !row.choice || row.onHost}<p>{t(row.help)}</p>{/if}
 					</div>
 					{#if !row.onHost}
 						{@const verb = t(row.saved ? 'srvkeys_replace' : 'srvkeys_set')}

@@ -343,6 +343,8 @@ SELECT token_hash, body::text FROM app.catalog_write_confirmations WHERE entry_n
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0077 changed what this takes down.
+	dropAssistantActions(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0013_catalog_write_confirmations.down.sql")
 	if err != nil {
 		t.Fatal(err)

@@ -283,7 +283,7 @@ type envSetKeyView struct {
 }
 
 // withEnvLinks sets console_url and reveal_url on each secret key with a
-// value. A private set's key links to its entry, where the private keys are.
+// value. A private set's key links to its row in the entry's Edit drawer.
 func withEnvLinks(api *apiclient.Client, projectID string, sets []envSetView) {
 	for i := range sets {
 		for j := range sets[i].Keys {
@@ -292,7 +292,7 @@ func withEnvLinks(api *apiclient.Client, projectID string, sets []envSetView) {
 				continue
 			}
 			if sets[i].Entry != "" {
-				k.ConsoleURL = entryURL(api, projectID, sets[i].Entry)
+				k.ConsoleURL = entryKeyURL(api, projectID, sets[i].Entry, k.Key)
 				k.RevealURL = k.ConsoleURL
 				continue
 			}

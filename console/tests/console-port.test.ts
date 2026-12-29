@@ -82,8 +82,7 @@ describe('ported loads', () => {
 		installFetch(() => envelope({ items: [PROJECT], next_cursor: null }));
 		const data = pageData(await runPageLoad(projectsLoad, { url: 'http://console.example/projects', orgs: [ORG] }));
 		assert.equal(data.projects[0]?.id, PROJECT.id);
-		assert.deepEqual(data.projectOrgs, [{ id: ORG.id, name: ORG.name }]);
-		assert.equal(data.orgNames[ORG.id], ORG.name);
+		assert.deepEqual(data.projectOrgs, [{ id: ORG.id, name: ORG.name, personal: false }]);
 		assert.equal(data.askOrgAdmin, false);
 		assert.equal(data.message, null);
 	});
@@ -106,7 +105,7 @@ describe('shared page code in the browser (spec §12 A7)', () => {
 	test('a shared action runs through $lib/api: fail, redirect and success become action results', async () => {
 		const { actions } = await import('../src/lib/project-page.ts');
 		const { fromEventActions } = await import('../src/lib/browser-event.ts');
-		const client = fromEventActions({ rename: actions.rename!, addMember: actions.addMember! });
+		const client = fromEventActions({ rename: actions.rename!, transfer: actions.transfer! });
 		const url = new URL(`http://console.example/projects/${PROJECT.id}?tab=settings&/rename`);
 		const data = { user: { id: PROJECT.id, name: 'Ada', avatarUrl: null }, orgs: [ORG], projects: [PROJECT] };
 
@@ -128,9 +127,8 @@ describe('shared page code in the browser (spec §12 A7)', () => {
 
 		installFetch(() => envelope(null, 401, 'unauthorized', 'Sign in required.'));
 		const member = new FormData();
-		member.set('email', 'bo@example.com');
-		member.set('role', 'viewer');
-		const signedOut = await client.addMember!({ formData: member, params: { id: PROJECT.id }, url, data });
+		member.set('user_id', PROJECT.id);
+		const signedOut = await client.transfer!({ formData: member, params: { id: PROJECT.id }, url, data });
 		assert.deepEqual(signedOut, { type: 'redirect', status: 303, location: `/signin?next=${encodeURIComponent(`/projects/${PROJECT.id}?tab=settings`)}` });
 	});
 

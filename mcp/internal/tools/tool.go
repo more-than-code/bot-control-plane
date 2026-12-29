@@ -78,6 +78,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerSetupRequests(server, api)
 	registerRemovalRequests(server, api)
 	registerUnlockRequests(server, api)
+	registerSQL(server, api)
 	registerHostApprovals(server, api)
 	registerCopyRequests(server, api)
 	registerDatabases(server, api)
@@ -144,7 +145,8 @@ func mutatingAnnotations(openWorld bool) *mcp.ToolAnnotations {
 // (request_env_value, request_file, connect_registry, propose_setup,
 // request_removal, request_host_approval, request_env_copy,
 // request_database_setup, request_restore, request_database_move,
-// request_unlock). It is destructive because asking again replaces the
+// request_unlock, request_sql_access,
+// request_sql_change). It is destructive because asking again replaces the
 // earlier link (a second request_host_approval is refused instead), and not
 // idempotent because each call makes a new one. It
 // contacts no host.
@@ -732,6 +734,11 @@ func present(payload json.RawMessage, summary string) *mcp.CallToolResult {
 	if note != "" {
 		summary = strings.TrimRight(summary, " ") + " " + note
 	}
+	return presentWhole(out, summary)
+}
+
+// presentWhole is present for a payload its caller bounded and redacted.
+func presentWhole(out json.RawMessage, summary string) *mcp.CallToolResult {
 	content := []mcp.Content{&mcp.TextContent{Text: summary}}
 	if trimmed := bytes.TrimSpace(out); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
 		// The text copy is compact JSON: clients that pass both copies to

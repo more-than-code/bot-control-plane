@@ -1,6 +1,6 @@
 # A passkey check before deleting a project (api-v1 v1.96)
 
-Rev 2, 2026-12-26. DD `DEF-20261225-deleting-a-project-ends-its-database-bac-7r1l`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no new MCP tool. **Approved by Joe on 2026-12-26** (decision card "Approve, include organizations").
+Rev 2, 2026-12-26. DD `DEF-20261225-deleting-a-project-ends-its-database-bac-7r1l`. Tier 3: an API contract and a user-visible flow. No migration, no agent-protocol change, no new MCP tool. **Approved by Joe on 2026-12-26** (decision card "Approve, include organizations"). **Changed by v1.122** (Joe, 2026-12-27, `docs/spec-delete-without-passkey.md`): someone who has no passkey deletes with the typed name alone, unless the project is protected or the organization holds a protected one.
 
 Direction from Joe, 2026-12-26 ("Yes to both", to "Should deleting a project ask for a passkey? I suggest yes, because it also ends the project's database backups"): deleting a project asks for a passkey.
 

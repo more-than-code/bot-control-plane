@@ -20,7 +20,8 @@ const config = {
 				'img-src': ['self', 'data:', 'https://deploybot.dev'],
 				// The film, when no seat is free.
 				'media-src': ['https://deploybot.dev'],
-				'connect-src': ['self'],
+				// The visit counter of deploybot.dev (src/lib/count.ts): requests only, never its script.
+				'connect-src': ['self', 'https://deploybot.goatcounter.com'],
 				'base-uri': ['self'],
 				'object-src': ['none']
 			}

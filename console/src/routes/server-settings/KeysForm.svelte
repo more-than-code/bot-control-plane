@@ -5,12 +5,13 @@
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import * as Select from '@more-than-code/product-kit-web/select';
 	import { page } from '$app/state';
 	import { ApiError, failureMessage } from '$lib/api';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t } from '$lib/i18n';
-	import { KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
+	import { ACTION_CHOICES, KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
@@ -23,7 +24,9 @@
 	// The page draws a new form for another group.
 	const id = untrack(() => group);
 	const robot = id === 'robot-check';
-	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key' } as const;
+	/** A choice in place of a key: who the assistant prepares changes for. */
+	const choice = id === 'assistant-actions';
+	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key', BOT_ASSISTANT_ACTIONS: 'srvkeys_actions_who' } as const;
 	const SITE = 'BOT_API_TURNSTILE_SITE_KEY';
 
 	let values = $state<Record<string, string>>(Object.fromEntries(KEY_GROUPS[id].map((name) => [name, ''])));
@@ -117,19 +120,31 @@
 			{@const masked = name !== SITE}
 			<div class="grid gap-1.5">
 				<Label for={name}>{t(LABELS[name])}</Label>
-				<Input
-					id={name}
-					bind:value={values[name]}
-					type={masked ? secret.type : 'text'}
-					class="font-mono {masked ? secret.maskClass : ''}"
-					autocomplete={masked ? secret.autocomplete : 'off'}
-					autocapitalize="none"
-					spellcheck="false"
-					disabled={busy}
-					aria-invalid={problems[name] ? true : undefined}
-					aria-describedby={problems[name] ? `${name}-problem` : undefined}
-					{...PASSWORD_MANAGER_IGNORE}
-				/>
+				{#if choice}
+					{@const chosen = ACTION_CHOICES.find((one) => one === values[name])}
+					<Select.Root type="single" bind:value={values[name]} disabled={busy}>
+						<Select.Trigger id={name} class="w-full">{chosen ? t(`srvkeys_actions_${chosen}`) : t('srvkeys_actions_pick')}</Select.Trigger>
+						<Select.Content>
+							{#each ACTION_CHOICES as one (one)}
+								<Select.Item value={one} label={t(`srvkeys_actions_${one}`)}>{t(`srvkeys_actions_${one}`)}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{:else}
+					<Input
+						id={name}
+						bind:value={values[name]}
+						type={masked ? secret.type : 'text'}
+						class="font-mono {masked ? secret.maskClass : ''}"
+						autocomplete={masked ? secret.autocomplete : 'off'}
+						autocapitalize="none"
+						spellcheck="false"
+						disabled={busy}
+						aria-invalid={problems[name] ? true : undefined}
+						aria-describedby={problems[name] ? `${name}-problem` : undefined}
+						{...PASSWORD_MANAGER_IGNORE}
+					/>
+				{/if}
 				{#if problems[name]}<p id="{name}-problem" class="text-destructive text-sm">{problems[name]}</p>{/if}
 			</div>
 		{/each}
@@ -147,7 +162,8 @@
 				<p class="text-muted-foreground text-sm">{t('srvkeys_box_first')}</p>
 			{/if}
 		{/if}
-		<p class="text-muted-foreground text-sm">{t('srvkeys_never_shown')}</p>
+		<p class="text-muted-foreground text-sm">{t(choice ? 'srvkeys_actions_at_once' : 'srvkeys_never_shown')}</p>
+		<p class="text-muted-foreground text-sm">{t(choice ? 'srvkeys_only_you_setting' : 'srvkeys_only_you')}</p>
 		{#if id === 'support-agent'}
 			{#if facts.trial != null}<p class="text-sm">{t(facts.trial ? 'srvkeys_claude_trial' : 'srvkeys_claude_open')}</p>{/if}
 			<p class="text-sm">{t('srvkeys_claude_account')}</p>

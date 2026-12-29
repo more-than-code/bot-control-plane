@@ -544,7 +544,7 @@ func TestFileRequestRoleAndProjectGone(t *testing.T) {
 	f := newFRFixture(t)
 	// The admin asks, then is demoted: reads the state, cannot fill or decline.
 	id := f.create(t, f.adminT, "conf.txt", "")
-	if _, err := f.w.mem.UpdateMemberRole(ctx, f.sc.project.ID, f.admin.ID, "viewer"); err != nil {
+	if _, err := seedRole(ctx, f.w.mem, f.sc.project.ID, f.admin.ID, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	status, env := f.call(t, f.adminT, http.MethodGet, frReqPath(id), "")
@@ -666,7 +666,7 @@ func checkNamed(t *testing.T, checks []readinessCheck, name string) readinessChe
 func TestFileRequestReadAfterRemoval(t *testing.T) {
 	f := newFRFixture(t)
 	id := f.create(t, f.adminT, "conf.txt", "")
-	if err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID); err != nil {
+	if _, err := f.w.mem.RemoveMember(context.Background(), f.sc.project.ID, f.admin.ID, f.admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	status, env := f.call(t, f.adminT, http.MethodGet, frReqPath(id), "")

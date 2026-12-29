@@ -42,7 +42,7 @@ func catalogWriteRequestHash(action string, projectID uuid.UUID, name string, sp
 }
 
 func (s *Server) refuseDelegated(w http.ResponseWriter, r *http.Request, p principal, projectID, hostID *uuid.UUID, action string) bool {
-	if p.Session.Kind != store.KindDelegated {
+	if !p.agent() {
 		return false
 	}
 	s.auditDelegatedDenial(r, p, projectID, hostID, action)
@@ -273,18 +273,13 @@ func (s *Server) storeCatalogWritePlan(w http.ResponseWriter, r *http.Request, p
 	row := store.CatalogWriteConfirmation{
 		UserID: p.User.ID, ProjectID: projectID, Action: action, EntryName: name,
 		BaseSpecHash: base, Body: spec, RequestHash: reqHash, IdempotencyKey: key,
-		CreatedAt: now, ExpiresAt: expires,
+		CreatedAt: now, ExpiresAt: expires, Via: audit.Via(r.Context(), audit.ViaMCP),
 	}
 	if err := s.Store.PutCatalogWriteConfirmation(r.Context(), tokenHash, row); err != nil {
 		s.failClaimed(w, r, p.User.ID, key, err)
 		return
 	}
-	payload := map[string]any{
-		"confirmation_id": plain,
-		"plan":            plan,
-		"expires_at":      expires.Format(time.RFC3339),
-	}
-	body := envelopeRaw("ok", "ok", payload)
+	body := planAnswer(r.Context(), store.PlanCatalogWrite, tokenHash, plain, plan, expires)
 	s.finishIdempotency(r.Context(), p.User.ID, key, http.StatusAccepted, body)
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(projectID),
@@ -309,7 +304,7 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 		return
 	}
 	now := s.now()
-	if confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, now) {
+	if planHidden(w, r, c.Via) || confirmationUnusable(w, c.UserID, p.User.ID, c.UsedAt, c.ExpiresAt, now) {
 		return
 	}
 	if key != c.IdempotencyKey {

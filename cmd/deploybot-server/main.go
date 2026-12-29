@@ -41,7 +41,7 @@ func main() {
 	case "mcp":
 		code = mcp.Run(context.Background(), args)
 	case "demo":
-		code = demo.Run(context.Background(), args)
+		code = demo.Run(context.Background(), args, api.ConsoleFiles())
 	case "health":
 		code = health(args, os.Stderr)
 	case "unprotect":

@@ -7,11 +7,14 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { RowMenu } from '@more-than-code/product-kit-web/row-menu';
 	import { t } from '$lib/i18n';
+	import { demoSeat } from '$lib/demo-seat.svelte';
 	import { CATALOG_CELL } from '$lib/catalog-copies';
 	import type { CatalogEditorState, ImageDeployState, ImageEditorState } from '$lib/project-action';
-	import { catalogEntryMenuId, entryMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
+	import { catalogEntryMenuId, demoMenuItems, entryMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
 	import { actionUrlFrom } from '$lib/url';
 	import CatalogDeployDialog from './CatalogDeployDialog.svelte';
+	import DemoActions, { type DemoRequest } from './DemoActions.svelte';
+	import DemoHistoryDialog from './DemoHistoryDialog.svelte';
 	import CatalogEntryDialog from './CatalogEntryDialog.svelte';
 	import CatalogImageDialog from './CatalogImageDialog.svelte';
 	import ImageVersionsDialog from './ImageVersionsDialog.svelte';
@@ -37,7 +40,9 @@
 		onEditRequestUsed,
 		onCloned,
 		deployLog = null,
-		onDeployLogClosed
+		onDeployLogClosed,
+		linkedKey = null,
+		onLinkedKeyClosed
 	}: {
 		entry: CatalogEntry;
 		canOwner: boolean;
@@ -66,14 +71,22 @@
 		deployLog?: { hostId: string; deployId: string } | null;
 		/** The Deploy drawer opened for `deployLog` closed. */
 		onDeployLogClosed?: () => void;
+		/** A `catalog.key` link's key of this entry: open Edit on it. */
+		linkedKey?: string | null;
+		/** The Edit drawer opened for `linkedKey` closed. */
+		onLinkedKeyClosed?: () => void;
 	} = $props();
 
 	const canEdit = $derived(canOwner || canAdmin);
+	/** The public demo's visitor: view only but for the demo's own five actions, so these and the deploys have drawers of their own. */
+	const demo = $derived(page.data.demo != null && entry.kind === 'image');
 	const deploys = $derived(entry.kind === 'image' && entry.my_actions.includes('deploy'));
 	/** api-v1 v1.45: a ghcr.io image's package versions, for owners and admins. */
 	const versionsImage = $derived(entry.kind === 'image' && canEdit ? ghcrRepository(entry.spec.image) : null);
 	const menuItems = $derived(
-		entryMenuItems({ name: entry.name, deploy: deploys, edit: canEdit, owner: canOwner, versions: versionsImage != null })
+		demo
+			? demoMenuItems(entry.name, demoSeat.view)
+			: entryMenuItems({ name: entry.name, deploy: deploys, edit: canEdit, owner: canOwner, versions: versionsImage != null })
 	);
 	let showVersions = $state(false);
 	const menuId = $derived(catalogEntryMenuId(entry.id));
@@ -86,7 +99,9 @@
 	}
 
 	// The ⋯ menu opens Deploy and Edit (below `sm`) and Delete by bumping these counters.
-	let requests = $state({ deploy: 0, edit: 0, delete: 0 });
+	let requests = $state({ history: 0, deploy: 0, edit: 0, delete: 0 });
+
+	let demoRequest = $state.raw<DemoRequest | null>(null);
 
 	// The section asks for this entry's Edit after cloning into it. The row may mount with the request already set
 	// (the reload that shows the new entry), so it starts from 0 rather than from the first value.
@@ -117,12 +132,26 @@
 		});
 	});
 
+	// A new `catalog.key` link opens Edit on that key, once per link.
+	let keySeen: string | null = null;
+	$effect(() => {
+		const key = linkedKey;
+		if (key === keySeen) return;
+		keySeen = key;
+		if (key != null) untrack(() => (requests.edit += 1));
+	});
+
 	function cloneClosed(name: string | null) {
 		showClone = false;
 		if (name) onCloned?.(name);
 	}
 
 	function onMenu(key: MenuKey) {
+		if (demo && key !== 'history') {
+			if (key === 'deploy' || key === 'restart' || key === 'rollback' || key === 'stop' || key === 'remove')
+				demoRequest = { action: key, n: (demoRequest?.n ?? 0) + 1 };
+			return;
+		}
 		if (key === 'permissions') {
 			// The drawer takes focus and closes back to the ⋯ button.
 			onPermissions?.();
@@ -136,7 +165,7 @@
 			showClone = true;
 			return;
 		}
-		if (key === 'deploy' || key === 'edit' || key === 'delete') requests[key] += 1;
+		if (key === 'history' || key === 'deploy' || key === 'edit' || key === 'delete') requests[key] += 1;
 	}
 </script>
 
@@ -145,7 +174,9 @@
      toggles the row. -->
 <fieldset disabled={rowBusy} class={CATALOG_CELL.actionsGroup} data-no-row-toggle>
 	<span class="max-sm:hidden" data-slot-deploy>
-		{#if entry.kind === 'image' && deploys}
+		{#if entry.kind === 'image' && demo}
+			<DemoActions {entry} request={demoRequest} fallbackFocusId={menuId} />
+		{:else if entry.kind === 'image' && deploys}
 			<CatalogDeployDialog
 				{entry}
 				{hosts}
@@ -171,7 +202,9 @@
 		{/if}
 	</span>
 	<span class="max-sm:hidden" data-slot-edit>
-		{#if canEdit && entry.kind === 'program'}
+		{#if entry.kind === 'image' && demo}
+			<DemoHistoryDialog {entry} {projectId} host={hosts[0] ?? null} openRequest={requests.history} fallbackFocusId={menuId} />
+		{:else if canEdit && entry.kind === 'program'}
 			<CatalogEntryDialog
 				mode="edit"
 				{entry}
@@ -200,6 +233,8 @@
 				revealed={imageEditor?.mode === 'edit' && imageEditor.name === entry.name}
 				editor={imageEditor?.mode === 'edit' && imageEditor.name === entry.name ? imageEditor : null}
 				onSaved={onImageSaved}
+				{linkedKey}
+				onClosed={linkedKey ? onLinkedKeyClosed : undefined}
 				disabled={rowBusy}
 				openRequest={requests.edit}
 				fallbackFocusId={menuId}

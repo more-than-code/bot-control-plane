@@ -104,19 +104,19 @@ func newNotificationScene(t *testing.T) notificationScene {
 	member := w.user("member@ex.com", "Member")
 	projOnly := w.user("proj@ex.com", "Proj Only")
 	org := w.mem.PersonalOrg(owner.ID)
-	if _, err := w.mem.AddOrgMember(ctx, org, admin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, org, admin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddOrgMember(ctx, org, member.ID, "member", owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, org, member.ID, "member", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	p, err := w.mem.CreateProject(ctx, org, owner.ID, "Proj", "proj", w.now)
+	p, err := seedProject(ctx, w.mem, org, owner.ID, "Proj", "proj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Project roles do not give host items, deploy access or not.
 	for _, u := range []store.User{member, projOnly} {
-		if _, err := w.mem.AddMember(ctx, p.ID, u.ID, "admin", owner.ID, w.now); err != nil {
+		if _, err := seedMember(ctx, w.mem, p.ID, u.ID, "admin", owner.ID, w.now); err != nil {
 			t.Fatal(err)
 		}
 	}

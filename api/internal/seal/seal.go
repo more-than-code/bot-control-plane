@@ -67,6 +67,11 @@ func DatabaseKeyAAD(projectID, databaseID string) string {
 	return "database-key|" + projectID + "|" + databaseID
 }
 
+// SQLResultAAD binds a ciphertext to the rows of one SQL run (api-v1 v1.129).
+func SQLResultAAD(runID string) string {
+	return "sql-result|" + runID
+}
+
 // ServerSettingAAD binds a ciphertext to one setting of the server saved in the
 // console (api-v1 v1.118).
 func ServerSettingAAD(name string) string {

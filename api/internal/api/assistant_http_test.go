@@ -23,6 +23,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/guardrail/guardrailtest"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
 	"github.com/more-than-code/product-kit/server/usage"
 )
 
@@ -129,19 +130,20 @@ type assistantWorld struct {
 	person store.User // owns the project, not the server
 	tok    string
 	member store.User
+	viewer store.User
 	sc     scene
 }
 
 func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantWorld {
 	t.Helper()
 	aw := &assistantWorld{reportWorld: newReportWorld(t), claude: newFakeClaude(t), log: &bytes.Buffer{}}
-	aw.person, aw.member = aw.user("owner@ex.com", "Owner"), aw.user("a@ex.com", "A")
-	aw.sc = aw.scene(aw.person, aw.member, aw.user("v@ex.com", "V"), aw.user("s@ex.com", "S"), aw.user("e@ex.com", "E"))
+	aw.person, aw.member, aw.viewer = aw.user("owner@ex.com", "Owner"), aw.user("a@ex.com", "A"), aw.user("v@ex.com", "V")
+	aw.sc = aw.scene(aw.person, aw.member, aw.viewer, aw.user("s@ex.com", "S"), aw.user("e@ex.com", "E"))
 	aw.tok = aw.token(aw.person.ID)
 	log := slog.New(slog.NewTextHandler(aw.log, nil))
 	aw.srv.Log = log
 	client := sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(testAssistantKey), option.WithBaseURL(aw.claude.URL), option.WithMaxRetries(0))
-	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: claudeModel(client, testAssistantModel)}
+	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: anthropic.TurnModel(client, testAssistantModel, assistantRefusal)}
 	if change != nil {
 		change(&o)
 	}
@@ -207,15 +209,33 @@ func (aw *assistantWorld) chatOf(t *testing.T, chat string, messages int) []stor
 }
 
 func TestAssistantKeepsTheGuardrail(t *testing.T) {
-	perCall := int64(10_500)
+	perCall := int64(13_000)
+	start := func(tb testing.TB, p guardrailtest.Parts) (aw *assistantWorld, tok, chat string) {
+		aw = newAssistantWorld(tb.(*testing.T), func(o *AssistantOptions) {
+			o.counts, o.meter, o.model, o.tools, o.Now, o.Actions = p.Counts, p.Meter, p.Model, p.Tools, nil, "on"
+		})
+		aw.srv.Now = nil // the kit's parts run on the real clock
+		return aw, aw.token(aw.person.ID), uuid.NewString()
+	}
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: assistantRules(3, perCall),
+		FollowUp: func(tb testing.TB, p guardrailtest.Parts, text string) (int, string) {
+			aw, tok, chat := start(tb, p)
+			a := store.AssistantAction{ID: uuid.New(), UserID: aw.person.ID, ChatID: uuid.MustParse(chat), ProjectID: aw.sc.project.ID, Entry: "web", Kind: changeStop,
+				State: store.ActionWaiting, PlanTable: store.PlanCatalog, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
+			if err := errors.Join(aw.mem.StartAssistantChat(tb.Context(), a.UserID, a.ChatID, "chat", a.CreatedAt), aw.mem.PutAssistantAction(tb.Context(), a)); err != nil {
+				tb.Fatal(err)
+			}
+			if _, err := aw.mem.ClaimAssistantAction(tb.Context(), a.UserID, a.ID, a.CreatedAt); err != nil {
+				tb.Fatal(err)
+			}
+			if err := aw.mem.EndAssistantAction(tb.Context(), a.ID, store.AssistantActionEnd{State: store.ActionFailed, Outcome: "failed", Detail: text}); err != nil {
+				tb.Fatal(err)
+			}
+			return aw.ask(tb, tok, chat, assistantTurnBody{ActionID: a.ID.String()})
+		},
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
-			aw := newAssistantWorld(tb.(*testing.T), func(o *AssistantOptions) {
-				o.counts, o.meter, o.model, o.tools, o.Now = p.Counts, p.Meter, p.Model, p.Tools, nil
-			})
-			aw.srv.Now = nil // the kit's parts run on the real clock
-			tok, chat := aw.token(aw.person.ID), uuid.NewString()
+			aw, tok, chat := start(tb, p)
 			return func(text string) (int, string) { return aw.ask(tb, tok, chat, assistantTurnBody{Text: text}) }
 		},
 	})
@@ -300,6 +320,77 @@ func TestAssistantProposesAReport(t *testing.T) {
 	// The agent sends nothing itself.
 	if page, _, err := aw.mem.ListReports(t.Context(), aw.person.ID, 20, nil); err != nil || len(page) != 0 {
 		t.Errorf("%d reports, %v", len(page), err)
+	}
+}
+
+// DD 6dd6: the assistant drafted a report that the person had already sent.
+func TestAssistantKnowsTheReportsSent(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	aw.connect(t)
+	kept, gone := uuid.NewString(), uuid.NewString()
+	aw.call(t, aw.tok, "POST", "/v1/reports", reportJSON(kept, "Settings button shows twice", "The details stay here."), 201, "ok")
+	aw.call(t, aw.tok, "POST", "/v1/reports", reportJSON(gone, "A deleted one", "Gone."), 201, "ok")
+	aw.call(t, aw.tok, "DELETE", "/v1/reports/"+gone, "", 200, "ok")
+	got, err := aw.use(t, aw.turnOf(t, aw.person), "list_my_reports", `{}`)
+	if err != nil || !strings.Contains(got, "Settings button shows twice") || !strings.Contains(got, `"sent_at":"`) || !strings.Contains(got, `"now":"`) {
+		t.Fatalf("%s %v", got, err)
+	}
+	for _, no := range []string{"The details stay here", "A deleted one", kept} {
+		if strings.Contains(got, no) {
+			t.Errorf("the model gets %q: %s", no, got)
+		}
+	}
+	if got, err := aw.use(t, aw.turnOf(t, aw.member), "list_my_reports", `{}`); err != nil || strings.Contains(got, "Settings button") {
+		t.Errorf("another person's: %s %v", got, err)
+	}
+	if got, err := aw.turnOf(t, aw.person).linkPage(t.Context(), assistantInput{Page: "my_reports"}); err != nil || got != (pageLink{Page: "my_reports", Href: "/account/reports"}) {
+		t.Errorf("no button to My reports: %+v %v", got, err)
+	}
+	if !strings.Contains(assistantPrompt(false), "list_my_reports before you write") {
+		t.Error("the prompt does not say to look first")
+	}
+}
+
+// DD c7s8: the button came before the answer or twice in one step, and the page
+// showed it twice.
+func TestAssistantShowsEachCardOnce(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	aw.connect(t)
+	link := say{tool: "link_page", input: `{"page":"project_settings","id":"` + aw.sc.project.ID.String() + `"}`}
+	wrong := say{tool: "link_page", input: `{"page":"project_settings","id":"home-lab"}`}
+	report := say{tool: "propose_report", input: `{"kind":"defect","title":"Two buttons","details":"One is enough."}`}
+	answer := say{text: "Here are the settings."}
+	for name, c := range map[string]struct {
+		steps []string
+		card  string
+		told  string // what the model reads before its last step
+	}{
+		"button first":      {[]string{claudeStream(link), claudeStream(answer, link)}, "tool-link_page", errAssistantUnanswered.Error()},
+		"button twice":      {[]string{claudeStream(answer, link, link)}, "tool-link_page", ""},
+		"button after miss": {[]string{claudeStream(answer, wrong), claudeStream(link)}, "tool-link_page", "do not write it again"},
+		"report first":      {[]string{claudeStream(report), claudeStream(answer, report)}, "tool-propose_report", errAssistantUnanswered.Error()},
+		"report twice":      {[]string{claudeStream(answer, report, report)}, "tool-propose_report", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := len(aw.claude.requests())
+			aw.claude.script(c.steps...)
+			chat := uuid.NewString()
+			aw.mustAsk(t, chat, "Show me the settings")
+			sent := aw.claude.requests()[before:]
+			if len(sent) != len(c.steps) {
+				t.Fatalf("%d model calls, want %d", len(sent), len(c.steps))
+			}
+			if last := sent[len(sent)-1]; !strings.Contains(last, c.told) {
+				t.Errorf("the model was not told %q", c.told)
+			}
+			parts := string(aw.chatOf(t, chat, 2)[1].Parts)
+			if n := strings.Count(parts, c.card); n != 1 {
+				t.Errorf("%d cards in %s", n, parts)
+			}
+			if n := strings.Count(parts, answer.text); n != 1 || strings.Index(parts, answer.text) > strings.Index(parts, c.card) {
+				t.Errorf("the answer does not stand once above the card: %s", parts)
+			}
+		})
 	}
 }
 
@@ -516,7 +607,7 @@ func TestAssistantLimits(t *testing.T) {
 	aw.call(t, aw.tok, http.MethodPost, path, body("  "), 400, guardrail.CodeEmpty)
 	aw.call(t, aw.tok, http.MethodPost, path, body(strings.Repeat("字", 2001)), 413, guardrail.CodeTooLong)
 	aw.call(t, aw.tok, http.MethodPost, path, `{"turn_id":"x","text":"hi"}`, 400, "bad_request")
-	spend(aw.person.ID.String(), 95_000)
+	spend(aw.person.ID.String(), 195_000)
 	got := aw.call(t, aw.tok, http.MethodPost, path, body("hi"), 429, guardrail.CodeSpend)
 	if at, err := time.Parse(time.RFC3339, got["resets_at"].(string)); err != nil || !at.After(aw.at) || at.Sub(aw.at) > 24*time.Hour {
 		t.Errorf("resets at %v", got)
@@ -625,7 +716,13 @@ func TestAssistantSettings(t *testing.T) {
 			t.Errorf("%d dollars: %v", usd, err)
 		}
 	}
-	prompt := assistantPrompt()
+	prompt := assistantPrompt(false)
+	if !strings.Contains(prompt, "Deploybot is free to use. You bring your own server.") || !strings.Contains(prompt, "don't know about future plans") {
+		t.Error("the prompt does not say what Deploybot costs")
+	}
+	if !strings.Contains(prompt, "Your name is Assistant") || strings.Contains(prompt, "You are Deploybot's support") {
+		t.Error("the prompt has another name for the assistant")
+	}
 	if n := len(prompt); n > 60_000 || !strings.Contains(prompt, "## How the safety model works") || !strings.Contains(prompt, "## v") {
 		t.Errorf("a prompt of %d bytes", n)
 	}

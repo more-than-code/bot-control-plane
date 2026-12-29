@@ -7,7 +7,7 @@ import { FILL_TEXT as FILL_KEYS, fillBody, fillView, isValueRequestId, lineBreak
 import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-page.ts';
 import FillPage from '../src/routes/fill/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { said, UNEXPECTED } from './said.ts';
 
 const FILL_TEXT = said(FILL_KEYS);
@@ -58,6 +58,78 @@ function htmlOf(loaded: unknown, form: unknown = null): string {
 describe('value request fill page', () => {
 	after(() => {
 		globalThis.fetch = originalFetch;
+	});
+
+	test('the page says who gets the value, and links to it once it is saved (DD 8vxp)', () => {
+		for (const [over, place, saved, view, href] of [
+			[{}, 'Every catalog entry that uses this set gets it.', 'STRIPE_API_KEY is saved in the shared env set services.', 'View it in Settings', 'tab=settings&amp;env.set=services&amp;env.key=STRIPE_API_KEY&amp;env.do=view#env-sets'],
+			[{ set: '@web', entry: 'web' }, 'No other entry gets it.', 'STRIPE_API_KEY is saved for the catalog entry web only.', 'View it in web', 'tab=catalog&amp;catalog.q=web&amp;catalog.key=STRIPE_API_KEY']
+		] as const) {
+			const pending = htmlOf({ view: 'form', request: parseFillRequest(page(over), ID), message: null });
+			assert.ok(pending.includes(place));
+			assert.equal(pending.includes('data-saved-link'), false);
+			const filled = { view: 'used', request: parseFillRequest(page({ ...over, state: 'filled' }), ID), message: null };
+			const after = htmlOf(filled, { saved: true, revealPending: false });
+			assert.ok(after.includes(saved) && after.includes(view) && after.includes(href));
+			// Opened again later, the used link still leads there; a declined one does not.
+			assert.ok(htmlOf(filled).includes(href));
+			assert.equal(htmlOf({ ...filled, request: parseFillRequest(page({ ...over, state: 'declined' }), ID) }).includes('data-saved-link'), false);
+		}
+	});
+
+	// api-v1 v1.128 (DD eny8): a value that is not a secret.
+	const plainEntry = { plain: true, set: '', entry: 'web', key: 'CLIENT_ID' };
+	const pendingHtml = (over: Record<string, unknown>) => htmlOf({ view: 'form', request: parseFillRequest(page(over), ID), message: null });
+
+	test('a plain request says that the value is not hidden and who can read it', () => {
+		for (const [over, readers] of [
+			[plainEntry, 'Everyone who can open the entry web can read it, and so can their AI apps.'],
+			[{ plain: true, key: 'CLIENT_ID' }, 'Owners and admins of this project and its organization can read it in Settings.']
+		] as const) {
+			const html = pendingHtml(over);
+			for (const text of ['Enter a plain value', 'a value that is not a secret', 'Plain value', 'This value will not be hidden.', readers, 'press Decline and ask the agent for a secret link', 'Save as plain']) {
+				assert.ok(html.includes(text), text);
+			}
+			// Nothing a secret link promises: no encryption, no masking, no Generate.
+			for (const text of ['stored encrypted', 'The agent never sees it', 'Show value', 'Generate', 'type="password"']) assert.equal(html.includes(text), false, text);
+			assert.match(html.match(/<input[^>]*id="fill-value"[^>]*>/)?.[0] ?? '', /type="text"/);
+		}
+		const secret = pendingHtml({});
+		assert.equal(secret.includes('data-plain-notice'), false);
+		assert.ok(secret.includes('stored encrypted') && secret.includes('Generate'));
+	});
+
+	test('a plain replacement says so, and a plain save links to the entry', () => {
+		const html = pendingHtml({ ...plainEntry, replace: true });
+		for (const text of ['Replace the value of CLIENT_ID', 'replace a value that is not a secret', 'Replace value', "The old value can't be recovered."]) assert.ok(html.includes(text), text);
+		const after = htmlOf({ view: 'used', request: parseFillRequest(page({ ...plainEntry, state: 'filled' }), ID), message: null }, { saved: true, revealPending: false });
+		assert.ok(after.includes('CLIENT_ID is saved for the catalog entry web only.') && after.includes('catalog.q=web&amp;catalog.key=CLIENT_ID'));
+	});
+
+	test('a plain request fails closed on a place or a flag it cannot trust', () => {
+		assert.equal(parseFillRequest(page(), ID)?.plain, false);
+		assert.equal(parseFillRequest(page(plainEntry), ID)?.plain, true);
+		for (const bad of [{ plain: 'true' }, { ...plainEntry, entry: '' }, { ...plainEntry, plain: false }, { ...plainEntry, set: '@web' }]) {
+			assert.equal(parseFillRequest(page(bad), ID), null, JSON.stringify(bad));
+		}
+	});
+
+	test('a plain save that the API refuses for now keeps the form and never echoes the value', async () => {
+		for (const [response, text] of [
+			[envelope(null, 400, 'bad_request', 'this looks like a secret, so it was not saved as plain; decline and ask the agent for a secret link'), FILL_TEXT.looksSecret],
+			[envelope(null, 409, 'conflict', 'the entry changed; save again'), FILL_TEXT.entryChanged]
+		] as const) {
+			installFetch(() => response.clone());
+			const result = await actions.save(fillEvent({ form: { source: 'value', plain: '1', value: SECRET } }) as never);
+			assert.ok(isActionFailure(result));
+			assert.deepEqual(result.data, { message: text });
+			assert.ok(htmlOf({ view: 'form', request: parseFillRequest(page(plainEntry), ID), message: null }, result.data).includes('id="fill-value"'));
+		}
+		const calls = installFetch(() => assert.fail('an empty value is not sent'));
+		const empty = await actions.save(fillEvent({ form: { source: 'value', plain: '1', value: '' } }) as never);
+		assert.ok(isActionFailure(empty));
+		assert.deepEqual(empty.data, { message: 'Enter a value.' });
+		assert.equal(calls.length, 0);
 	});
 
 	test('ids, shapes and bodies fail closed', () => {
@@ -130,7 +202,7 @@ describe('value request fill page', () => {
 		const loaded = data(await load(fillEvent() as never));
 		assert.equal(loaded.view, 'form');
 		assert.equal(calls.length, 1);
-		const html = htmlOf(loaded);
+		const html = inFull(() => htmlOf(loaded));
 		assert.match(html, /Enter a value/);
 		assert.match(html, /Lab/);
 		assert.match(html, /services/);
@@ -194,7 +266,7 @@ describe('value request fill page', () => {
 		// use:enhance reloads the page data: the request is now filled, and only the saved notice shows.
 		installFetch(() => envelope(page({ state: 'filled' })));
 		const html = htmlOf(data(await load(fillEvent() as never)), result);
-		assert.match(html, /Saved\. You can close this tab\./);
+		assert.match(html, /STRIPE_API_KEY is saved in the shared env set services\. You can close this tab\./);
 		assert.equal(html.includes('already used'), false);
 		assert.equal(html.includes('<form'), false);
 	});

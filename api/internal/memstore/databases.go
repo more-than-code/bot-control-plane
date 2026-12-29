@@ -3,6 +3,7 @@ package memstore
 import (
 	"bytes"
 	"context"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -31,6 +32,9 @@ type databaseState struct {
 	runs     map[uuid.UUID]store.DatabaseRun
 	requests map[string]store.DatabaseRequest
 	moves    map[uuid.UUID]store.DatabaseMove
+	// See sql.go.
+	sqlRuns     map[uuid.UUID]store.SQLRun
+	sqlRequests map[string]store.SQLRequest
 }
 
 func (m *Mem) databasesLocked() *databaseState {
@@ -38,7 +42,7 @@ func (m *Mem) databasesLocked() *databaseState {
 		m.databases = &databaseState{
 			storages: map[uuid.UUID]storageRec{}, rows: map[uuid.UUID]databaseRec{},
 			runs: map[uuid.UUID]store.DatabaseRun{}, requests: map[string]store.DatabaseRequest{},
-			moves: map[uuid.UUID]store.DatabaseMove{},
+			moves: map[uuid.UUID]store.DatabaseMove{}, sqlRuns: map[uuid.UUID]store.SQLRun{}, sqlRequests: map[string]store.SQLRequest{},
 		}
 	}
 	return m.databases
@@ -482,9 +486,14 @@ func (m *Mem) PruneDatabases(_ context.Context, before time.Time) error {
 			return mine(r) && (r.Stored || r.Cleanup || r.Holding || r.FinishedAt == nil)
 		}
 		if !m.databaseLocked(rec).Gone || len(m.runsLocked(needed)) > 0 ||
-			len(m.movesLocked(func(v store.DatabaseMove) bool { return moves(v) && (v.State == store.RunRunning || holds(v)) })) > 0 {
+			len(m.movesLocked(func(v store.DatabaseMove) bool { return moves(v) && (v.State == store.RunRunning || holds(v)) })) > 0 ||
+			len(m.sqlRunsLocked(func(r store.SQLRun) bool { return r.DatabaseID == id && (r.Cleanup || r.FinishedAt == nil) })) > 0 {
 			continue
 		}
+		for _, r := range m.sqlRunsLocked(func(r store.SQLRun) bool { return r.DatabaseID == id }) {
+			delete(st.sqlRuns, r.ID)
+		}
+		maps.DeleteFunc(st.sqlRequests, func(_ string, r store.SQLRequest) bool { return r.DatabaseID == id })
 		for _, v := range m.movesLocked(moves) {
 			delete(st.moves, v.ID)
 		}

@@ -10,7 +10,7 @@ import { githubCallback } from '../src/lib/github-callback-page.ts';
 import { actions, load } from '../src/lib/connect-page.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
 import { actions as projectActions } from '../src/lib/project-page.ts';
-import { envelope, fakeEvent, githubReturnItem, installFetch, PROJECT, SHELL, TOKEN, USER, useSessionStorage } from './harness.ts';
+import { envelope, fakeEvent, githubReturnItem, inFull, installFetch, PROJECT, SHELL, TOKEN, USER, useSessionStorage } from './harness.ts';
 import { said, UNEXPECTED } from './said.ts';
 
 const CONNECT_TEXT = said(CONNECT_KEYS);
@@ -116,7 +116,7 @@ describe('connect request page', () => {
 		const loaded = data(await load(connectEvent().event as never));
 		assert.equal(loaded.view, 'form');
 		assert.equal(calls.length, 1);
-		const html = htmlOf(loaded);
+		const html = inFull(() => htmlOf(loaded));
 		assert.match(html, /Connect GitHub/);
 		assert.match(html, /Lab/);
 		assert.match(html, /ghcr\.io/);

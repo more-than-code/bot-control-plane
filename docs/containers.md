@@ -24,7 +24,7 @@ Each entry sets its own Docker healthcheck on its own port, so another process l
 
 ## Secrets
 
-Configuration comes from the environment at run time: the same variables as the units. The secrets (`BOT_SECRETS_KEY`, `BOT_SEAL_KEY`, `BOT_ASSISTANT_API_KEY`, `BOT_API_MCP_CLIENT_SECRET`, `BOT_API_GITHUB_CLIENT_SECRET`, `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET`, `BOT_MCP_CLIENT_SECRET`) can be env values or `*_FILE` paths to mounted 0600 files, never both (`api/README.md`, Deploybot on containers). The robot check's keys and the agent release webhook secret can also be saved in the console by the server's owner, sealed in the database (`api/README.md`, Keys saved in the console); every other key stays on the host.
+Configuration comes from the environment at run time: the same variables as the units. The secrets (`BOT_SECRETS_KEY`, `BOT_SEAL_KEY`, `BOT_ASSISTANT_API_KEY`, `BOT_API_MCP_CLIENT_SECRET`, `BOT_API_GITHUB_CLIENT_SECRET`, `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET`, `BOT_MCP_CLIENT_SECRET`) can be env values or `*_FILE` paths to mounted 0600 files, never both (`api/README.md`, Deploybot on containers). The robot check's keys and the agent release webhook secret, the assistant's key and who the assistant may prepare changes for can also be saved in the console by the server's owner, sealed in the database (`api/README.md`, Keys saved in the console); every other key stays on the host.
 
 - Env values are visible to root on the host (`docker inspect`, `/proc/<pid>/environ`). Put them only in the host-owned env file (`runner.toml` `host_env_files`, root 0600, agent-protocol v1.21 item 4).
 - Never put them in a catalog entry's `env` or in an env set: that would send them through Deploybot itself.
@@ -60,9 +60,9 @@ The release workflow (`.github/workflows/release.yml`) builds the server image f
 
 ## Backup image
 
-`ghcr.io/more-than-code/deploybot-backup` (`build/docker/backup.Dockerfile`) is a separate image with a workflow of its own, `.github/workflows/backup-image.yml`. It holds one Go program (`cmd/deploybot-backup`, package `backup`) and the Postgres 17 and 18 programs from the official Debian images, pinned by digest, and runs as `postgres`, not root. What it does: `docs/spec-database-backup.md`.
+`ghcr.io/more-than-code/deploybot-backup` (`build/docker/backup.Dockerfile`) is a separate image with a workflow of its own, `.github/workflows/backup-image.yml`. It holds one Go program (`cmd/deploybot-backup`, package `backup`) and the Postgres 17 and 18 programs from the official Debian images, pinned by digest, and runs as `postgres`, not root. What it does: `docs/spec-database-backup.md`; its mode `query`, which runs SQL: `docs/spec-sql-runs.md`.
 
-The workflow runs when a change to the image's files is merged into `dev`. It builds the image, checks it with `scripts/check-backup-image.sh` (a real backup, restore test and restore of a Postgres 17 and 18 within the memory a run gets), pushes it for `linux/amd64` and `linux/arm64` under the commit's hash and prints the digest. Nothing uses that image until its digest is committed to the server code, so that is a second pull request. A new Postgres minor version means new base digests in the Dockerfile, then the same two steps. An update of `age` or `pgx` in `go.mod` does not start the workflow: run it by hand after such a merge.
+The workflow runs when a change to the image's files is merged into `dev`. It builds the image, checks it with `scripts/check-backup-image.sh` (a real backup, restore test, restore and SQL run of a Postgres 17 and 18 within the memory a run gets), pushes it for `linux/amd64` and `linux/arm64` under the commit's hash and prints the digest. Nothing uses that image until its digest is committed to the server code, so that is a second pull request. A new Postgres minor version means new base digests in the Dockerfile, then the same two steps. An update of `age` or `pgx` in `go.mod` does not start the workflow: run it by hand after such a merge.
 
 The package is public, so hosts pull it without a login.
 

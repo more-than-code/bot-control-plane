@@ -54,6 +54,10 @@ export type UserProgress = { reached: Step[]; hosts: number; deploysOk: number; 
 export type ActivityEvent = { kind: Kind; count: number; failed: number; via: string[] };
 export type ActivityDay = { day: string; events: ActivityEvent[] };
 
+/** One line of a person's own activity (api-v1 v1.123). `project` is there while the person can open it. */
+export type OwnActivityEvent = { kind: Kind; count: number; via: string[]; project: { id: string; name: string } | null };
+export type OwnActivityDay = { day: string; events: OwnActivityEvent[] };
+
 const known = <T extends string>(set: readonly T[], value: unknown, other: T): T => set.find((item) => item === value) ?? other;
 export const knownKind = (value: unknown): Kind => known(KINDS, value, 'other');
 export const knownOutcome = (value: unknown) => known(OUTCOMES, value, 'failed');
@@ -118,13 +122,33 @@ export function stuck(progress: UserProgress, joinedAt: string, now: number, zon
 /** What was done on one day, what failed after what worked, and how. */
 export function dayEntry({ day, events }: ActivityDay): { text: string; outcome?: string; time: string } {
 	const text = events.flatMap(({ kind, count, failed }) => [
-		...(count > failed ? [t(`uact_did_${kind}`, { count: count - failed })] : []),
+		...(count > failed ? [didText({ kind, count: count - failed })] : []),
 		...(failed > 0 ? [t(`uact_tried_${kind}`, { count: failed })] : [])
 	]);
-	const agent = events.some((event) => event.via.includes('mcp'));
-	const own = events.some((event) => event.via.includes('console'));
-	const outcome = agent && own ? t('uact_via_both') : agent ? t('uact_via_agent') : own ? t('uact_via_console') : undefined;
+	const outcome = viaText(events.flatMap((event) => event.via)) || undefined;
 	return { text: sentences(text), outcome, time: formatUtcDay(day) };
+}
+
+/** How it was done: in the console, through an agent, or both, and with the console's assistant. `own` speaks to the person who did it. */
+export function viaText(via: string[], own = false): string {
+	const agent = via.includes('mcp');
+	const byHand = via.includes('console');
+	const ways = [
+		...(agent && byHand ? [t(own ? 'ownact_via_both' : 'uact_via_both')] : agent ? [t(own ? 'ownact_via_agent' : 'uact_via_agent')] : byHand ? [t('uact_via_console')] : []),
+		...(via.includes('assistant') ? [t('uact_via_assistant')] : [])
+	];
+	return ways.join(t('common_list_separator'));
+}
+
+/** What was done, as a sentence. */
+function didText({ kind, count }: { kind: Kind; count: number }): string {
+	return t(`uact_did_${kind}`, { count });
+}
+
+/** The same said to the person who did it, without the full stop: the project and the way follow on the line. */
+export function ownDidText({ kind, count }: { kind: Kind; count: number }): string {
+	const said = kind === 'account_changed' ? t('ownact_did_account', { count }) : didText({ kind, count });
+	return said.replace(/[.。]$/, '');
 }
 
 /** Whole sentences after each other; Chinese ends in a full-width stop and takes no space. */

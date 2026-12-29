@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -21,7 +22,6 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/ingest"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
-	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -121,15 +121,7 @@ func (s *Server) handleCatalogRemove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
-	p, id, ok := s.catalogProject(w, r)
-	if !ok {
-		return
-	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
-		s.writeAuth(w, err)
-		return
-	}
-	p, projectID, ok := s.catalogRead(w, r)
+	p, projectID, ok := s.catalogRead(w, r, authz.CapProjectView)
 	if !ok {
 		return
 	}
@@ -137,7 +129,7 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entry, grants, ok := s.imageEntry(w, r, projectID, p)
+	entry, st, held, ok := s.imageEntry(w, r, projectID, p)
 	if !ok {
 		return
 	}
@@ -145,12 +137,7 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "kind must be image")
 		return
 	}
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if len(heldActions(entry.Kind, role, p.User.ID, grants)) == 0 {
+	if len(held) == 0 {
 		writeCode(w, "forbidden", "forbidden")
 		return
 	}
@@ -177,6 +164,10 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if st.limited() {
+		writeOK(w, http.StatusOK, map[string]any{"items": limitedEach(items, limitDeploy)})
+		return
+	}
 	img, err := catalog.ParseStored(entry.ImageRaw)
 	if err != nil {
 		s.fail(w, err)
@@ -191,7 +182,7 @@ func (s *Server) handleCatalogDeploys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) imageMutate(w http.ResponseWriter, r *http.Request, action string) {
-	p, projectID, ok := s.catalogRead(w, r)
+	p, projectID, ok := s.catalogRead(w, r, authz.CapRead)
 	if !ok {
 		return
 	}
@@ -199,16 +190,11 @@ func (s *Server) imageMutate(w http.ResponseWriter, r *http.Request, action stri
 	if !ok {
 		return
 	}
-	entry, grants, ok := s.imageEntry(w, r, projectID, p)
+	entry, _, held, ok := s.imageEntry(w, r, projectID, p)
 	if !ok {
 		return
 	}
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if !allowsAction(heldActions(entry.Kind, role, p.User.ID, grants), "deploy") {
+	if !allowsAction(held, "deploy") {
 		s.imageDeny(w, r, p, projectID, body.HostID, "", entry.Name, action, "forbidden", "forbidden")
 		return
 	}
@@ -304,7 +290,7 @@ func (s *Server) imageMutate(w http.ResponseWriter, r *http.Request, action stri
 	if !s.claimOrReplay(w, r, p.User.ID, body.Key, hash) {
 		return
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		if !s.envRefsOK(w, r, p, projectID, host, entry, img, action, body.Key) {
 			return
 		}
@@ -390,7 +376,7 @@ func (s *Server) finishImageShort(w http.ResponseWriter, r *http.Request, p prin
 		if !s.claimOrReplay(w, r, p.User.ID, key, hash) {
 			return
 		}
-		if p.Session.Kind == store.KindDelegated {
+		if p.agent() {
 			s.issueConfirmation(w, r, p, projectID, host, entry, action, key, hash, "", nil, nil)
 			return
 		}
@@ -398,7 +384,7 @@ func (s *Server) finishImageShort(w http.ResponseWriter, r *http.Request, p prin
 	s.performImage(w, r, p, projectID, host, entry, img, action, false, "", lines, key, nil)
 }
 
-func (s *Server) confirmImage(w http.ResponseWriter, r *http.Request, p principal, c store.CatalogConfirmation, entry store.CatalogEntry) {
+func (s *Server) confirmImage(w http.ResponseWriter, r *http.Request, p principal, hash []byte, c store.CatalogConfirmation, entry store.CatalogEntry) {
 	host, ok := s.programHost(w, r, p, c.ProjectID, c.HostID, entry, c.Action, true)
 	if !ok {
 		return
@@ -475,16 +461,20 @@ func (s *Server) confirmImage(w http.ResponseWriter, r *http.Request, p principa
 	if !s.confirmEnvRefsOK(w, r, p, c, host, entry, img) {
 		return
 	}
-	if err := s.Store.MarkConfirmationUsed(r.Context(), secretHash(r), p.User.ID, s.now()); err != nil {
+	if err := s.Store.MarkConfirmationUsed(r.Context(), hash, p.User.ID, s.now()); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			s.catalogConfirmationLost(w, r, p, secretHash(r))
+			s.catalogConfirmationLost(w, r, p, hash)
 			return
 		}
 		s.fail(w, err)
 		return
 	}
 	force := c.ImageForce != nil && *c.ImageForce
-	s.performImage(w, r, p, c.ProjectID, host, entry, img, c.Action, force, digest, 0, c.IdempotencyKey, secretHash(r))
+	plan := hash
+	if audit.ByAssistant(r.Context()) {
+		plan = nil // a refused card has ended, so its plan stays used
+	}
+	s.performImage(w, r, p, c.ProjectID, host, entry, img, c.Action, force, digest, 0, c.IdempotencyKey, plan)
 }
 
 // keptPlanTTL is how long a refused deploy or rollback plan stays usable
@@ -515,12 +505,6 @@ func (s *Server) reopenPlan(plan []byte, userID uuid.UUID) string {
 	return fmt.Sprintf(msgPlanKept, expires.UTC().Format("15:04"))
 }
 
-// secretHash is the confirmation token hash already checked by the caller.
-// confirmImage receives the request so it can mark that row used.
-func secretHash(r *http.Request) []byte {
-	return secret.Hash(r.PathValue("confirmation_id"))
-}
-
 // plan is the hash of the confirmation being performed, or nil for a
 // console action: a deploy or rollback the host refused reopens it (api-v1
 // v1.55 item 2).
@@ -540,7 +524,7 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	if mutate {
 		at := s.now()
 		until := at.Add(time.Duration(wait+staleGraceSec) * time.Second)
-		row, err := s.Store.BeginImageOp(ctx, entry.ID, host.ID, entry.SpecHash, p.User.ID, viaKind(p.Session.Kind), at, until)
+		row, err := s.Store.BeginImageOp(ctx, entry.ID, host.ID, entry.SpecHash, p.User.ID, audit.Via(ctx, viaKind(p.Session.Kind)), at, until)
 		var running *store.ImageOpRunning
 		if errors.As(err, &running) {
 			s.imageRunning(w, p.User.ID, key, entry.Name, host.Name, running)
@@ -557,6 +541,7 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 			return
 		}
 		opID = row.ID
+		deployStarted(ctx, opID)
 		hold = true
 		defer func() {
 			if hold {
@@ -597,6 +582,10 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	}
 	res, callErr := s.Hub.ImageWithID(ctx, host, imageKind(action), spec, timeout, taskID)
 	got := takeImage(action, res, callErr, forms)
+	if limitedStatus(ctx) && got.request {
+		s.imageFail(ctx, w, p.User.ID, "", &agentws.CallError{Code: got.code}, nil)
+		return
+	}
 	// api-v1 v1.50 item 9: a deploy or rollback result the agent sent (and
 	// keeps until acked) is acked only after its row is written.
 	ackStored := func() {
@@ -661,6 +650,10 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	}
 	if action == "logs" {
 		s.imageDone(w, p.User.ID, "", got.logs)
+		return
+	}
+	if limitedStatus(ctx) {
+		s.imageDone(w, p.User.ID, "", limitStatus(got.status))
 		return
 	}
 	if action == "run" || action == "stop" || action == "restart" || action == "status" {
@@ -753,7 +746,7 @@ func (s *Server) writeImage(w http.ResponseWriter, r *http.Request, p principal,
 	}
 	final := draft.finish(img.SecretEnv, names)
 	hash := catalog.ImageHash(img, digestMap(names, img))
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		s.issueCatalogImage(w, r, p, projectID, name, img, draft, final, key, replace)
 		return
 	}
@@ -852,30 +845,41 @@ func (s *Server) imageBody(w http.ResponseWriter, r *http.Request, action string
 	}
 }
 
-func (s *Server) catalogRead(w http.ResponseWriter, r *http.Request) (principal, uuid.UUID, bool) {
+// catalogRead is a request about an entry by someone with capability in its
+// project.
+func (s *Server) catalogRead(w http.ResponseWriter, r *http.Request, capability string) (principal, uuid.UUID, bool) {
 	p, id, ok := s.catalogProject(w, r)
 	if !ok {
 		return principal{}, uuid.Nil, false
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, capability); err != nil {
 		s.writeAuth(w, err)
 		return principal{}, uuid.Nil, false
 	}
 	return p, id, true
 }
 
-func (s *Server) imageEntry(w http.ResponseWriter, r *http.Request, projectID uuid.UUID, _ principal) (store.CatalogEntry, []store.CatalogGrant, bool) {
+func (s *Server) imageEntry(w http.ResponseWriter, r *http.Request, projectID uuid.UUID, p principal) (store.CatalogEntry, standing, map[string]bool, bool) {
 	entry, err := s.catalogByName(r, projectID, r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
-		return store.CatalogEntry{}, nil, false
+		return store.CatalogEntry{}, standing{}, nil, false
 	}
-	grants, err := s.Store.ListCatalogGrants(r.Context(), entry.ID)
+	st, err := s.callerStanding(r.Context(), projectID, p.User.ID)
 	if err != nil {
 		s.fail(w, err)
-		return store.CatalogEntry{}, nil, false
+		return store.CatalogEntry{}, standing{}, nil, false
 	}
-	return entry, grants, true
+	held, err := s.held(r.Context(), st, entry.Kind, entry.ID)
+	if err != nil {
+		s.fail(w, err)
+		return store.CatalogEntry{}, standing{}, nil, false
+	}
+	if st.limited() && len(held) == 0 {
+		s.noActions(w, st)
+		return store.CatalogEntry{}, standing{}, nil, false
+	}
+	return entry, st, held, true
 }
 
 func (s *Server) digestAllowed(w http.ResponseWriter, r *http.Request, entryID, hostID uuid.UUID, digest string) bool {
@@ -935,7 +939,7 @@ func (s *Server) imageTask(ctx context.Context, projectID uuid.UUID, host store.
 		files, fileSecrets, err := s.resolveFiles(ctx, projectID, img)
 		other := append([]string{}, fileSecrets...)
 		other = append(other, secretValues(nil, nil, reg)...)
-		forms := mergeSecretForms(merged.forms(), redactedValueForms(other))
+		forms := mergeSecretForms(merged.forms(), secretForms(other))
 		if err != nil {
 			return nil, forms, err
 		}
@@ -1008,8 +1012,8 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 		if merged, err := s.mergeImageEnv(ctx, projectID, img); err == nil {
 			envForms = merged.forms()
 		} else {
-			typed, generated, envFailed := s.redactEnvValues(ctx, projectID, img.EnvRefs())
-			envForms = envSecretForms(typed, generated)
+			values, envFailed := s.redactEnvValues(ctx, projectID, img.EnvRefs())
+			envForms = envSecretForms(values)
 			failed = envFailed
 		}
 		reg, err := s.registryAuth(ctx, projectID, img.RegistryHost, refreshNever)
@@ -1031,18 +1035,16 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 	if retiredFailed {
 		s.logger().Error("could not open a retired value")
 	}
-	return mergeSecretForms(envForms, retired, redactedValueForms(other)), failed || retiredFailed
+	return mergeSecretForms(envForms, retired, secretForms(other)), failed || retiredFailed
 }
 
 // redactEnvValues returns secret env values whose winning material opened.
 // Precedence matches mergeEnv. A later set, secret_env, or inline env
 // replaces an earlier key. A winning secret that does not decrypt is omitted.
 // A store error skips that set and keeps values already opened. Deploy still
-// uses mergeEnv, which fails closed. Values are split into typed and
-// generated ones, whose replacement is four bullets (v1.27 item 2).
-func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs) ([]string, []string, bool) {
+// uses mergeEnv, which fails closed.
+func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs) ([]string, bool) {
 	out := map[string]string{}
-	gen := map[string]bool{}
 	failed := false
 	for _, set := range refs.Sets {
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
@@ -1063,7 +1065,6 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 				continue
 			}
 			out[m.Key] = val
-			gen[m.Key] = m.Generated
 		}
 	}
 	for key, ref := range refs.Secret {
@@ -1097,7 +1098,6 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 				break
 			}
 			out[key] = val
-			gen[key] = m.Generated
 			break
 		}
 		if !found {
@@ -1108,15 +1108,7 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 	for key := range refs.Inline {
 		delete(out, key)
 	}
-	var typed, generated []string
-	for key, val := range out {
-		if gen[key] {
-			generated = append(generated, val)
-		} else {
-			typed = append(typed, val)
-		}
-	}
-	return typed, generated, failed
+	return slices.Collect(maps.Values(out)), failed
 }
 
 // envMerge is the merged env of one image task or program Run.
@@ -1124,34 +1116,16 @@ type envMerge struct {
 	env map[string]string
 	// secretKeys is sorted and never nil.
 	secretKeys []string
-	// generated marks secret keys whose value is, or references, an
-	// API-generated value. Their replacement in task output is four
-	// bullets, never a preview (v1.27 item 2).
-	generated map[string]bool
 }
 
 // forms is the redaction set for the merged secret values.
 func (m envMerge) forms() []secretForm {
-	var typed, generated []string
-	for _, key := range m.secretKeys {
-		if m.generated[key] {
-			generated = append(generated, m.env[key])
-		} else {
-			typed = append(typed, m.env[key])
-		}
-	}
-	return envSecretForms(typed, generated)
-}
-
-// envSecretForms redacts typed secrets with their preview and generated
-// ones with four bullets. A form in both groups keeps the bullets.
-func envSecretForms(typed, generated []string) []secretForm {
-	return mergeSecretForms(valueForms(generated, catalog.SecretPreview("")), envValueForms(typed))
+	return envSecretForms(secretValues(m.env, m.secretKeys, nil))
 }
 
 // mergeImageEnv is mergeEnv followed by one pass of ${KEY} references
-// (api-v1 v1.27 item 7). secretKeys and generated then also cover the keys
-// whose value references a secret or generated key. A bad reference is a
+// (api-v1 v1.27 item 7). secretKeys then also covers the keys whose value
+// references a secret key. A bad reference is a
 // *catalog.RefError (see refCall). Program env stays literal: program Runs
 // call mergeEnv.
 func (s *Server) mergeImageEnv(ctx context.Context, projectID uuid.UUID, img catalog.Image) (envMerge, error) {
@@ -1174,7 +1148,7 @@ func (s *Server) mergeImageEnv(ctx context.Context, projectID uuid.UUID, img cat
 	if err != nil {
 		return envMerge{}, err
 	}
-	return newEnvMerge(resolved.Env, resolved.Spread(secret), resolved.Spread(merged.generated)), nil
+	return newEnvMerge(resolved.Env, resolved.Spread(secret)), nil
 }
 
 // mergeEnv resolves env sets in order, then secret_env, then inline env,
@@ -1194,7 +1168,6 @@ func (s *Server) mergeEnv(ctx context.Context, projectID uuid.UUID, refs catalog
 func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs, tolerant bool) (envMerge, error) {
 	out := map[string]string{}
 	secret := map[string]bool{}
-	generated := map[string]bool{}
 	material := func(set string) ([]store.EnvMaterial, bool, error) {
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
 		if tolerant && errors.Is(err, store.ErrNotFound) {
@@ -1223,7 +1196,6 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 			}
 			out[m.Key] = val
 			secret[m.Key] = m.IsSecret
-			generated[m.Key] = m.Generated
 		}
 	}
 	for key, ref := range refs.Secret {
@@ -1249,7 +1221,6 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 			}
 			out[key] = val
 			secret[key] = m.IsSecret
-			generated[key] = m.Generated
 			found = true
 			break
 		}
@@ -1260,9 +1231,8 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 	for key, val := range refs.Inline {
 		out[key] = val
 		secret[key] = false
-		generated[key] = false
 	}
-	return newEnvMerge(out, secret, generated), nil
+	return newEnvMerge(out, secret), nil
 }
 
 // unfilledReason is the api-v1 v1.27 item 6 refusal for an entry whose env
@@ -1319,8 +1289,8 @@ func needsValueMsg(key, set string) string {
 	return fmt.Sprintf("env %s in set %s has no value yet; set it in the console", key, set)
 }
 
-// newEnvMerge builds an envMerge from the merged env and its per-key flags.
-func newEnvMerge(env map[string]string, secret, generated map[string]bool) envMerge {
+// newEnvMerge builds an envMerge from the merged env and which keys are secret.
+func newEnvMerge(env map[string]string, secret map[string]bool) envMerge {
 	keys := make([]string, 0)
 	for key, isSecret := range secret {
 		if isSecret {
@@ -1328,7 +1298,7 @@ func newEnvMerge(env map[string]string, secret, generated map[string]bool) envMe
 		}
 	}
 	sort.Strings(keys)
-	return envMerge{env: env, secretKeys: keys, generated: generated}
+	return envMerge{env: env, secretKeys: keys}
 }
 
 func secretValues(env map[string]string, keys []string, reg any) []string {
@@ -2270,103 +2240,114 @@ func redactLines(lines []string, forms []secretForm) []string {
 	return out
 }
 
-// secretForm is one exact string and the text that replaces it.
-// An env-set secret uses catalog.SecretPreview. A registry token or a
-// secret-file piece uses redactedMarker. Forms are longest-first.
-// The same form from both sources keeps redactedMarker.
-type secretForm struct {
-	form string
-	with string
-}
+// secretForm is one exact string that redactExact replaces with
+// redactedMarker. A set of them is longest-first, each form once.
+type secretForm string
 
+// secretForms are the forms of a registry token, a secret-file piece or any
+// other value that never had a preview.
 func secretForms(values []string) []secretForm {
-	return redactedValueForms(values)
-}
-
-func envValueForms(values []string) []secretForm {
-	return valueForms(values, "")
-}
-
-func redactedValueForms(values []string) []secretForm {
-	return valueForms(values, redactedMarker)
-}
-
-func valueForms(values []string, with string) []secretForm {
 	var out []secretForm
 	for _, value := range values {
-		repl := with
-		if repl == "" {
-			repl = catalog.SecretPreview(value)
-		}
-		out = append(out, expandForms(value, repl)...)
+		out = append(out, expandForms(value)...)
 	}
 	return mergeSecretForms(out)
 }
 
-func expandForms(value, with string) []secretForm {
+// envSecretForms are the forms of env-set secrets (api-v1 v1.125). An agent
+// puts a value's preview in its place before the lines leave the host, and the
+// preview of a long value is its first four characters, so it is a form too.
+//
+// A value has no line break. A private key in one has \n written out, or stands
+// in JSON, and a program prints its lines, so those are forms as for a secret
+// file (DD 6g2c). Every form is looked for in every line, so a value's parts
+// have one form each, and values with too many parts hide the whole text.
+func envSecretForms(values []string) []secretForm {
+	out := secretForms(values)
+	parts := map[string]bool{}
+	for _, value := range values {
+		if preview := catalog.SecretPreview(value); preview != catalog.SecretPreview("") {
+			out = append(out, secretForm(preview))
+		}
+		pieces := secretFilePieces(value)
+		if strings.Contains(value, `\n`) {
+			pieces = append(pieces, trimmedSecretLines(writtenBreaks.Replace(value))...)
+		}
+		for _, piece := range pieces {
+			if piece == value || parts[piece] {
+				continue
+			}
+			if parts[piece] = true; len(parts) > envPartsMax {
+				return []secretForm{hideAll}
+			}
+			out = append(out, secretForm(piece))
+		}
+	}
+	return mergeSecretForms(out)
+}
+
+// envPartsMax is the parts of one entry's env secrets that are looked for: about
+// 40 private keys.
+const envPartsMax = 2048
+
+// hideAll is the only form of a set that hides the whole text.
+const hideAll secretForm = "\x00hide all"
+
+var writtenBreaks = strings.NewReplacer(`\r`, "", `\n`, "\n")
+
+var plainHTML = strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">")
+
+func expandForms(value string) []secretForm {
 	if len(value) < secretRedactMin {
 		return nil
 	}
-	var out []secretForm
-	add := func(form string) {
-		if len(form) < secretRedactMin {
-			return
-		}
-		out = append(out, secretForm{form: form, with: with})
+	out := []secretForm{
+		secretForm(value),
+		secretForm(base64.StdEncoding.EncodeToString([]byte(value))),
+		secretForm(base64.RawStdEncoding.EncodeToString([]byte(value))),
+		secretForm(base64.URLEncoding.EncodeToString([]byte(value))),
+		secretForm(base64.RawURLEncoding.EncodeToString([]byte(value))),
 	}
-	add(value)
-	add(base64.StdEncoding.EncodeToString([]byte(value)))
-	add(base64.RawStdEncoding.EncodeToString([]byte(value)))
-	add(base64.URLEncoding.EncodeToString([]byte(value)))
-	add(base64.RawURLEncoding.EncodeToString([]byte(value)))
 	quoted, err := json.Marshal(value)
 	if err == nil && len(quoted) >= 2 {
-		add(string(quoted[1 : len(quoted)-1]))
+		body := string(quoted[1 : len(quoted)-1])
+		// json.Marshal escapes &, < and >; most other programs do not.
+		out = append(out, secretForm(body))
+		if strings.ContainsAny(value, "&<>") {
+			out = append(out, secretForm(plainHTML.Replace(body)))
+		}
 	}
 	return out
 }
 
 func mergeSecretForms(groups ...[]secretForm) []secretForm {
-	with := map[string]string{}
-	order := []string{}
+	seen := map[secretForm]bool{}
+	out := []secretForm{}
 	for _, group := range groups {
-		for _, item := range group {
-			if len(item.form) < secretRedactMin {
+		for _, form := range group {
+			if form == hideAll {
+				return []secretForm{hideAll}
+			}
+			if len(form) < secretRedactMin || seen[form] {
 				continue
 			}
-			prev, ok := with[item.form]
-			if !ok {
-				with[item.form] = item.with
-				order = append(order, item.form)
-				continue
-			}
-			if prev != redactedMarker && item.with == redactedMarker {
-				with[item.form] = redactedMarker
-			}
+			seen[form] = true
+			out = append(out, form)
 		}
 	}
-	sort.Slice(order, func(i, j int) bool { return len(order[i]) > len(order[j]) })
-	out := make([]secretForm, 0, len(order))
-	for _, form := range order {
-		out = append(out, secretForm{form: form, with: with[form]})
-	}
+	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
 }
 
-// redactExact replaces each secret form, then applies the keyword rule.
-// Env-set secrets use their preview. Registry tokens and secret-file pieces
-// use [REDACTED], the marker the agent writes. A different case makes Logs
-// and the deploy tail disagree.
+// redactExact replaces each secret form with [REDACTED], the marker the agent
+// writes for a registry token, then applies the keyword rule. A different case
+// makes Logs and the deploy tail disagree.
 func redactExact(s string, forms []secretForm) string {
-	for _, item := range forms {
-		if item.form == "" {
-			continue
-		}
-		repl := item.with
-		if repl == "" {
-			repl = redactedMarker
-		}
-		s = strings.ReplaceAll(s, item.form, repl)
+	if s != "" && len(forms) == 1 && forms[0] == hideAll {
+		return redactedMarker
+	}
+	for _, form := range forms {
+		s = strings.ReplaceAll(s, string(form), redactedMarker)
 	}
 	return ingest.RedactCmdline(s)
 }
@@ -2379,8 +2360,7 @@ func redactText(s *string, forms []secretForm) *string {
 	return &out
 }
 
-// redactStatus runs after statusTextOK. Preview markers are not ASCII, so
-// they must not be applied before that check.
+// redactStatus runs after statusTextOK, which checks the agent's own text.
 func redactStatus(st imageStatusBody, forms []secretForm) imageStatusBody {
 	st.Container = redactText(st.Container, forms)
 	st.State = redactExact(st.State, forms)
@@ -2500,7 +2480,15 @@ func (s *Server) recordAudit(ctx context.Context, row store.AuditRow) {
 		_ = write(ctx)
 		return
 	}
-	_ = s.settle(write)
+	_ = s.settle(func(c context.Context) error {
+		if ctx != nil {
+			// The time is new; the marks on the row stay (audit.WithAssistant).
+			var cancel context.CancelFunc
+			c, cancel = context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+			defer cancel()
+		}
+		return write(c)
+	})
 }
 
 func (s *Server) imageDone(w http.ResponseWriter, userID uuid.UUID, key string, payload any) {

@@ -614,7 +614,7 @@ func TestHelloProgramsAndOwnedIngest(t *testing.T) {
 	owner := w.user("owner@ex.com", "Owner")
 	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	appOwner := w.user("app@ex.com", "App")
-	app, err := w.mem.CreateProject(ctx, sc.host.OrgID, appOwner.ID, "App", "appproj", w.now)
+	app, err := seedProject(ctx, w.mem, sc.host.OrgID, appOwner.ID, "App", "appproj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1033,6 +1033,17 @@ func (l *taskLog) count() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return len(l.tasks)
+}
+
+// kinds is the kind of each task, in the order the host got them.
+func (l *taskLog) kinds() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make([]string, len(l.tasks))
+	for i, task := range l.tasks {
+		out[i], _ = task["kind"].(string)
+	}
+	return out
 }
 
 func (l *taskLog) raw(i int) map[string]any {

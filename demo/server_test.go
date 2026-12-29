@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/agent"
 )
 
 // app is a whole demo app against the fake Deploybot, over HTTP on both sides.
@@ -25,7 +27,8 @@ type app struct {
 	pool  *pool
 	bot   *fakeBot
 	f     *fakeDeploybot
-	human error // what the human check answers; nil passes
+	human error  // what the human check answers; nil passes
+	asked string // the action of the last human check
 	logs  syncBuffer
 }
 
@@ -54,6 +57,10 @@ var fastTiming = timing{
 }
 
 func newApp(t *testing.T, times timing, change func(*config)) *app {
+	return newChatApp(t, times, chatParts{}, change)
+}
+
+func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config)) *app {
 	t.Helper()
 	a := &app{t: t, f: newFakeDeploybot(t)}
 	cfg := hosted(t, a.f)
@@ -72,19 +79,31 @@ func newApp(t *testing.T, times timing, change func(*config)) *app {
 	bot := newDeploybot(cfg, g)
 	a.pool = newPool(cfg, bot, times, log)
 	joined := make(chan struct{}, 1)
-	srv, err := newServer(cfg, a.pool, g, func(_ context.Context, token string) (bool, error) {
+	human := func(_ context.Context, token, action string) (bool, error) {
+		a.asked = action
 		if a.human == errNotHuman {
 			return false, nil
 		}
 		return token == "pass", a.human
-	}, func() { joined <- struct{}{} }, log)
+	}
+	chat, asks := parts.chats(t, cfg, human, log)
+	var view *console
+	if cfg.Console {
+		a.pool.project = bot.projectID
+		view = newConsole(cfg, a.pool, g, consoleBuild)
+	}
+	runsOn := newMachine(bot, fastMachineTiming, a.pool.visited, log)
+	srv, err := newServer(cfg, a.pool, g, human, func() { joined <- struct{}{} }, chat, asks, view, runsOn, log)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if parts.tools != nil {
+		srv.tools = func(string) []agent.Tool { return parts.tools }
 	}
 	a.web = srv.handler()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); work(ctx, g, bot, a.pool, joined, log) }()
+	go func() { defer close(done); work(ctx, g, bot, a.pool, runsOn, joined, log) }()
 	t.Cleanup(func() { cancel(); <-done })
 	return a
 }
@@ -109,9 +128,11 @@ type visitor struct {
 	a       *app
 	address string
 	cookie  string
+	ask     string // the cookie of the page /ask
 }
 
 type reply struct {
+	text   string
 	status int
 	header http.Header
 	body   map[string]any
@@ -130,14 +151,20 @@ func (v *visitor) do(method, path, body string, change func(*http.Request)) repl
 	if v.cookie != "" {
 		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: v.cookie})
 	}
+	if v.ask != "" {
+		r.AddCookie(&http.Cookie{Name: askCookie, Value: v.ask})
+	}
 	if change != nil {
 		change(r)
 	}
 	w := httptest.NewRecorder()
 	v.a.web.ServeHTTP(w, r)
-	out := reply{status: w.Code, header: w.Header(), body: map[string]any{}}
+	out := reply{text: w.Body.String(), status: w.Code, header: w.Header(), body: map[string]any{}}
 	_ = json.Unmarshal(w.Body.Bytes(), &out.body)
 	for _, c := range w.Result().Cookies() {
+		if c.Name == askCookie {
+			v.ask = c.Value
+		}
 		if c.Name == sessionCookie {
 			v.cookie = c.Value
 			if c.MaxAge < 0 {
@@ -209,8 +236,8 @@ func TestVisitorStoryOverHTTP(t *testing.T) {
 	if me.cookie != "" || me.seat() != nil {
 		t.Fatal("the session outlived End")
 	}
-	// Only the tools the spec names, and list_projects for the account check.
-	allowed := []string{"list_projects", "list_services", "set_entry_image", "deploy_entry", "confirm", "entry_status", "entry_logs", "restart_entry", "rollback_entry", "stop_entry", "remove_entry"}
+	// Only the tools demo/README.md names.
+	allowed := []string{"list_projects", "list_services", "set_entry_image", "deploy_entry", "confirm", "entry_status", "entry_logs", "restart_entry", "rollback_entry", "stop_entry", "remove_entry", "list_hosts", "query_metrics", "host_disk_usage"}
 	a.f.mu.Lock()
 	defer a.f.mu.Unlock()
 	for _, tool := range a.f.tools {
@@ -481,7 +508,11 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, quiet)
+	chat, asks, err := newChats(cfg, nil, nil, quiet)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, chat, asks, nil, newMachine(nil, fastMachineTiming, nil, quiet), quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -526,7 +557,7 @@ func TestHumanCheck(t *testing.T) {
 		{"trouble", `{"success":true,"hostname":"demo.example.com","action":"demo"}`, 500, false, true},
 	} {
 		answer, status = tt.answer, tt.status
-		ok, err := check.human(context.Background(), "token")
+		ok, err := check.human(context.Background(), "token", turnstileAction)
 		if ok != tt.ok || (err != nil) != tt.err {
 			t.Errorf("%s: %v %v", tt.name, ok, err)
 		}
@@ -535,7 +566,7 @@ func TestHumanCheck(t *testing.T) {
 		t.Errorf("sent %v", sent)
 	}
 	sent = nil
-	if ok, err := check.human(context.Background(), strings.Repeat("x", maxHumanToken+1)); ok || err != nil || sent != nil {
+	if ok, err := check.human(context.Background(), strings.Repeat("x", maxHumanToken+1), turnstileAction); ok || err != nil || sent != nil {
 		t.Error("a token that is too long was asked about")
 	}
 }

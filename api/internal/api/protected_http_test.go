@@ -463,7 +463,7 @@ func TestUnlockDeclinedAndExpired(t *testing.T) {
 	helper, _ := g.connect(t, g.admin.ID, "claude", g.at)
 	var asked unlockWire
 	decodePayload(t, g.want(t, helper, "POST", "{P}/unlock-requests", `{"reason":"x"}`, http.StatusCreated, "ok"), &asked)
-	if _, err := g.mem.UpdateMemberRole(context.Background(), g.sc.project.ID, g.admin.ID, "viewer"); err != nil {
+	if _, err := seedRole(context.Background(), g.mem, g.sc.project.ID, g.admin.ID, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	g.want(t, g.token(g.admin.ID), "POST", "/v1/unlock-requests/"+asked.RequestID+"/challenge", "", http.StatusForbidden, "forbidden")
@@ -538,7 +538,7 @@ func TestPasskeyRemovalOnProtectedProject(t *testing.T) {
 		t.Fatal("the admin hears of it as an owner")
 	}
 	// The viewer becomes an admin before the day is over: seven days for them too.
-	if _, err := g.mem.UpdateMemberRole(context.Background(), g.sc.project.ID, g.viewer.ID, "admin"); err != nil {
+	if _, err := seedRole(context.Background(), g.mem, g.sc.project.ID, g.viewer.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	g.advance(25 * time.Hour)

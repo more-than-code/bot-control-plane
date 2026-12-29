@@ -93,8 +93,9 @@ test('the Hosts tab offers Add a host to an org admin only, with no token button
 	assert.match(viewer.replace(/<!--[\s\S]*?-->/g, ''), /No hosts yet\. Ask an org admin to add a host\./);
 
 	const server = readFileSync(new URL('../src/lib/project-page.ts', import.meta.url), 'utf8');
-	// Settings also reads the hosts, for its Networks card (spec-agent-usability-1 H2), and Databases for its form.
-	assert.match(server, /tab === 'hosts' \|\| tab === 'catalog' \|\| \(\(tab === 'settings' \|\| tab === 'databases'\) && canAdmin\)\n/);
+	// Settings also reads the hosts, for its Networks card (spec-agent-usability-1 H2), Databases for its form, and
+	// Members to say what a person added to a project with a server can see there.
+	assert.match(server, /tab === 'hosts' \|\| tab === 'catalog' \|\| \(tab === 'members' && canAdmin\) \|\| \(\(tab === 'settings' \|\| tab === 'databases'\) && canAdmin\)\n/);
 	assert.equal(server.includes('join-tokens'), false);
 });
 

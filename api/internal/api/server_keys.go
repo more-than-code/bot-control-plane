@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,7 +43,7 @@ const (
 	supportKeyNoticeWindow     = 30 * 24 * time.Hour
 	msgSavedOnHost             = "this is set on the host, in the server's own settings file"
 	msgSavedNeedsEmail         = "the robot check needs email sign-in, which is off on this server"
-	msgSavedNeedsConsole       = "the assistant in Help needs the console in this server"
+	msgSavedNeedsConsole       = "the assistant needs the console in this server"
 	msgSupportKeyRefused       = "Anthropic did not accept this key; check it, and the billing and spending limit of its account"
 	msgSupportKeyNoModel       = "this key cannot use the assistant's model"
 	msgSupportKeyUnavailable   = "Anthropic could not be asked about this key; nothing was saved"
@@ -186,6 +187,20 @@ func (s *Server) settingViews(ctx context.Context) ([]settingView, error) {
 		if saved {
 			v.Origin = "console"
 		}
+		if g.ID == config.SavedAssistantActions {
+			// Read as it is needed (assistantActions), so what is saved is what runs.
+			v.Set, v.Value, v.Default = false, "", config.AssistantActionsOff
+			if saved {
+				values, reason := openSaved(now, s.Secrets, g)
+				if reason != "" || g.Check(values) != nil {
+					v.Pending, v.Reason = "unused", cmp.Or(reason, unusedInvalid)
+				} else {
+					v.Set, v.Value, v.Default = true, values[v.Name], ""
+				}
+			}
+			out = append(out, v)
+			continue
+		}
 		if s.Saved.changed(g, now) {
 			v.Pending = "restart"
 		} else if s.Saved != nil && s.Saved.unused[g.ID] != "" {
@@ -228,7 +243,7 @@ func (s *Server) settingsRefusal(purpose string, g config.SavedGroup) (code, msg
 		return "unavailable", errSecretsKey.Error()
 	case g.ID == config.SavedRobotCheck && !s.emailSignInOn():
 		return "unavailable", msgSavedNeedsEmail
-	case g.ID == config.SavedSupportAgent && !s.ConsoleEmbed:
+	case (g.ID == config.SavedSupportAgent || g.ID == config.SavedAssistantActions) && !s.ConsoleEmbed:
 		return "unavailable", msgSavedNeedsConsole
 	}
 	return "", ""
@@ -401,7 +416,7 @@ func (s *Server) proveSupportKey(ctx context.Context, key string) (code, msg str
 	case errors.Is(err, anthropic.ErrModelUnavailable):
 		return "validation", msgSupportKeyNoModel
 	}
-	s.logger().Warn("support agent key could not be checked", "err", err)
+	s.logger().Warn("the assistant's key could not be checked", "err", err)
 	return "unavailable", msgSupportKeyUnavailable
 }
 
@@ -469,7 +484,8 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 		name := map[string]string{
 			config.SavedRobotCheck:          "robot check keys",
 			config.SavedAgentReleaseWebhook: "agent release webhook secret",
-			config.SavedSupportAgent:        "Help assistant key",
+			config.SavedSupportAgent:        "assistant key",
+			config.SavedAssistantActions:    "who the assistant may prepare changes for",
 		}[d.Group]
 		if row.Decision != audit.DecisionAllowed || name == "" {
 			continue
@@ -486,6 +502,9 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 		n.Detail = "It takes effect when the server restarts. If this was not you, remove passkeys you do not know and sign out everywhere."
 		if d.Group == config.SavedSupportAgent && row.Action == audit.ActionServerSettingsSave {
 			n.Detail = "It takes effect when the server restarts. If this was not you, clear the key, remove passkeys you do not know and sign out everywhere."
+		}
+		if d.Group == config.SavedAssistantActions {
+			n.Detail = "It is in effect now. If this was not you, turn it off, remove passkeys you do not know and sign out everywhere."
 		}
 		out = append(out, n)
 	}

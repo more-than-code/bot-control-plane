@@ -6,7 +6,7 @@ import { requireUser } from '$lib/request-api';
 import { requestPage } from '$lib/actions/request-page';
 import { revealFailedText } from '$lib/env-generate';
 import { privateKeyRevealPath, privateSetEntry } from '$lib/private-keys';
-import { FILL_TEXT, fillBody, isValueRequestId, parseFillRequest, withoutValue } from '$lib/fill-request';
+import { FILL_TEXT, fillBody, isValueRequestId, parseFillRequest, plainRefusal, withoutValue } from '$lib/fill-request';
 
 /** In English: a load must not call `t()`, and the page translates it where it shows. */
 const UNEXPECTED = 'The API returned an unexpected response.';
@@ -32,6 +32,8 @@ export const actions: Record<string, Action> = {
 		if (!isValueRequestId(id)) return fail(400, { message: t(FILL_TEXT.invalid) });
 		const form = await event.request.formData();
 		const value = formText(form, 'value');
+		const plain = formText(form, 'plain') === '1';
+		if (plain && value === '') return fail(400, { message: t(FILL_TEXT.noPlainValue) });
 		const parsed = fillBody(formText(form, 'source'), value, formText(form, 'kind'), formText(form, 'length'));
 		if (!parsed.ok) return fail(400, { message: parsed.message });
 		try {
@@ -40,6 +42,9 @@ export const actions: Record<string, Action> = {
 			if (record?.state !== 'filled') return fail(502, { message: UNEXPECTED });
 			return { saved: true as const, revealPending: record.reveal_pending === true };
 		} catch (err) {
+			// These leave the request open, so the form stays for another try.
+			const refusal = err instanceof ApiError ? plainRefusal(err.msg) : null;
+			if (err instanceof ApiError && refusal) return fail(err.status, { message: t(refusal) });
 			return page.failure(err, (message) => withoutValue(message, value));
 		}
 	},

@@ -7,7 +7,7 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalClaim, ApprovalEffects, ApprovalStory } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalStory, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -62,7 +62,6 @@
 
 <PageBody width="narrow">
 	<PageHeader title={t('github_connect')} subtitle={t('ghreq_about')} />
-	{#if showButtons && request}<ApprovalGlance impact={actImpact('github')} who={githubWho(data, request)} {story} />{/if}
 	<div id="connect-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -80,21 +79,22 @@
 
 	{#if story && status && !showButtons}<ApprovalStory class="mt-4" {story} {status} />{/if}
 
-	{#if request && data.view === 'form' && !closed && !declined}
-		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-			<dt class="text-muted-foreground">{t('ready_registry')}</dt>
-			<dd class="font-mono break-all">ghcr.io</dd>
-			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-			<dd><LocalTime iso={request.expires_at} /></dd>
-		</dl>
-		{#if replaces}
-			<p class="mt-3 text-sm break-words">{replaces}</p>
-		{/if}
-		<ApprovalEffects class="mt-6" title={t('appr_does_continue')} effects={githubEffects(request)} />
-		<ApprovalClaim class="mt-6" text={request.reason} />
-	{/if}
-
-	{#if showButtons}
+	{#if showButtons && request}
+		{@const impact = actImpact('github')}
+		<ApprovalView class="mt-4" {impact}>
+			<ApprovalGlance {impact} who={githubWho(data, request)} {story} />
+			<ApprovalEffects title={t('appr_does_continue')} effects={githubEffects(request)} />
+			{#if replaces}<p class="text-sm break-words">{replaces}</p>{/if}
+			<ApprovalMore>
+				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+					<dt class="text-muted-foreground">{t('ready_registry')}</dt>
+					<dd class="font-mono break-all">ghcr.io</dd>
+					<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+					<dd><LocalTime iso={request.expires_at} /></dd>
+				</dl>
+			</ApprovalMore>
+			<ApprovalClaim text={request.reason} />
+		</ApprovalView>
 		<div class="mt-6 grid gap-4">
 			<p class="text-muted-foreground text-sm">{t(CONNECT_TEXT.safety)}</p>
 			<div class="flex flex-wrap gap-2">

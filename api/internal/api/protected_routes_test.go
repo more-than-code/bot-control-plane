@@ -32,11 +32,12 @@ const (
 	whyAccount   = "the caller's own account"
 	whyPrompt    = "asks for its own single-use passkey prompt when the account has a passkey (D13, D14)"
 	whyReport    = "a report about Deploybot itself: it changes no project, organization or host (docs/spec-support-agent.md)"
+	whyVisitors  = "the server owner's visitors' chats (docs/spec-visitor-questions.md); no project"
 	whyRead      = "a read that uses POST"
 	whyExtra     = "an extra backup or a test of one: it adds and never changes (spec, What is guarded)"
 	whyProposal  = "a proposal: it changes nothing until the person approves it, and that asks (D8)"
 	whyDecline   = "declines a proposal: nothing changes"
-	whyOwnCheck  = "asks for the passkey check on every project already"
+	whyOwnCheck  = "asks for the passkey check itself, and on a protected project of everyone (deleteChecked)"
 	whyGone      = "a removed route: it answers 410"
 	whyCloses    = "it only takes rights away, and the lock stays"
 	whyNew       = "it makes something new and empty, which is not protected"
@@ -67,11 +68,21 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/assistant/chats/{id}/turns":                     whyAssistant,
 	"POST /v1/assistant/turns/{id}/stop":                      whyAssistant,
 	"DELETE /v1/assistant/chats/{id}":                         whyAssistant,
+	"POST /v1/assistant/actions/{id}/cancel":                  "takes back a card of the person's own chat; nothing was changed",
 	"DELETE /v1/reports/{id}":                                 whyReport,
 	"POST /v1/feedback-connection/connect":                    "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
 	"DELETE /v1/feedback-connection":                          "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
+	"POST /v1/visitor-chats":                                  "a visitor's ended chat from the demo server, with its own key; no project",
+	"POST /v1/visitor-chats/search":                           whyRead,
+	"DELETE /v1/visitor-chats/{id}":                           whyVisitors,
+	"DELETE /v1/visitor-chats":                                whyVisitors,
+	"POST /v1/visitor-chats/key":                              whyVisitors,
+	"DELETE /v1/visitor-chats/key":                            whyVisitors,
 	"POST /v1/me/notifications/read":                          whyAccount,
 	"PUT /v1/me/language":                                     whyAccount,
+	"PUT /v1/me/profile":                                      whyAccount,
+	"PUT /v1/me/avatar":                                       whyAccount,
+	"DELETE /v1/me/avatar":                                    whyAccount,
 	"PUT /v1/me/problem-emails":                               whyAccount,
 	"POST /v1/me/passkeys/register/begin":                     whyPrompt,
 	"POST /v1/me/passkeys/register/finish":                    whyPrompt,
@@ -93,7 +104,6 @@ var unguardedRoutes = map[string]string{
 	"PATCH /v1/orgs/{id}":                                     whyOrg,
 	"PUT /v1/orgs/{id}/handle":                                whyOrg,
 	"DELETE /v1/orgs/{id}":                                    whyOwnCheck,
-	"DELETE /v1/orgs/{id}/members/{user_id}":                  whyCloses,
 	"POST /v1/orgs/{id}/projects":                             whyNew,
 	"DELETE /v1/orgs/{id}/join-tokens/{token_id}":             whyCloses,
 	"POST /v1/orgs/{id}/domains":                              whyNew,
@@ -107,6 +117,14 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/unlock-requests/{request_id}/challenge":         "asks for its own single-use passkey prompt (D13)",
 	"POST /v1/unlock-requests/{request_id}/approve":           "asks for its own single-use passkey prompt (D13)",
 	"POST /v1/unlock-requests/{request_id}/decline":           whyDecline,
+	"POST /v1/projects/{id}/databases/{name}/sql":             "a read and a try change nothing; a change asks for its own single-use passkey prompt, which is the same lock",
+	"POST /v1/projects/{id}/sql-requests":                     whyProposal,
+	"POST /v1/sql-requests/{request_id}/try":                  "it is rolled back: it changes nothing",
+	"POST /v1/sql-requests/{request_id}/challenge":            "asks for its own single-use passkey prompt",
+	"POST /v1/sql-requests/{request_id}/approve":              "asks for its own single-use passkey prompt; it opens reading, or runs the statements the person was shown",
+	"POST /v1/sql-requests/{request_id}/decline":              whyDecline,
+	"POST /v1/sql-requests/{request_id}/end":                  whyCloses,
+	"PUT /v1/sql-jobs/current":                                "the container of a run, with its one-time token",
 	"POST /v1/invites/lookup":                                 whyRead,
 	"POST /v1/projects/{id}/catalog/parse":                    whyRead,
 	"POST /v1/projects/{id}/catalog/readiness":                whyRead,
@@ -205,9 +223,9 @@ func newGuardWorld(t *testing.T) *guardWorld {
 	pid, org := g.sc.project.ID, g.sc.project.OrgID
 	tok, project := w.token(g.owner.ID), pid.String()
 	var err error
-	g.other, err = w.mem.CreateProject(ctx, org, g.owner.ID, "Other", "other", w.now)
+	g.other, err = seedProject(ctx, w.mem, org, g.owner.ID, "Other", "other", w.now)
 	must(err)
-	_, err = w.mem.AddOrgMember(ctx, org, g.admin.ID, store.OrgRoleMember, g.owner.ID, w.now)
+	_, err = seedOrgMember(ctx, w.mem, org, g.admin.ID, store.OrgRoleMember, g.owner.ID, w.now)
 	must(err)
 	w.mem.SetServiceProject(g.sc.svc.ID, pid)
 	setPrograms(t, w, g.sc.host.ID, &store.HostPrograms{
@@ -385,6 +403,7 @@ var guardCases = []guardCase{
 	{pattern: "POST /v1/projects/{id}/members", path: "{P}/members", body: `{"email":"e@ex.com","role":"viewer"}`, open: 201},
 	{pattern: "PATCH /v1/projects/{id}/members/{user_id}", path: "{P}/members/{viewer}", body: `{"role":"admin"}`, open: 200},
 	{pattern: "DELETE /v1/projects/{id}/members/{user_id}", path: "{P}/members/{spare}", open: 200},
+	{pattern: "PUT /v1/projects/{id}/visibility", path: "{P}/visibility", body: `{"visibility":"org_view"}`, open: 200},
 	{pattern: "POST /v1/projects/{id}/transfer-ownership", path: "{P}/transfer-ownership", body: `{"user_id":"{admin}"}`, open: 200},
 	{pattern: "POST /v1/projects/{id}/join-tokens", path: "{P}/join-tokens", body: `{}`, open: 201},
 	{pattern: "DELETE /v1/projects/{id}/join-tokens/{token_id}", path: "{P}/join-tokens/{join}", open: 200},
@@ -453,6 +472,8 @@ var guardCases = []guardCase{
 	// The organization around it.
 	{pattern: "POST /v1/orgs/{id}/members", path: "{O}/members", body: `{"email":"e@ex.com","role":"member"}`, open: 201},
 	{pattern: "PATCH /v1/orgs/{id}/members/{user_id}", path: "{O}/members/{admin}", body: `{"role":"admin"}`, open: 200},
+	{pattern: "DELETE /v1/orgs/{id}/members/{user_id}", path: "{O}/members/{spare}", open: 200},
+	{pattern: "POST /v1/orgs/{id}/convert", path: "{O}/convert", body: `{"handle":"proj-team"}`, open: 409},
 	{pattern: "POST /v1/orgs/{id}/transfer-ownership", path: "{O}/transfer-ownership", body: `{"user_id":"{admin}"}`, open: 200},
 	{pattern: "POST /v1/orgs/{id}/join-tokens", path: "{O}/join-tokens", body: `{"grant":{"project_id":"{project}","level":"deploy"}}`, open: 201},
 	{pattern: "PUT /v1/orgs/{id}/domains/{domain_id}/assignments", path: "{O}/domains/{domain}/assignments", body: `{"assignments":[{"project_id":"{other}","pattern":"@"}]}`, open: 200},
@@ -462,6 +483,7 @@ var guardCases = []guardCase{
 // guardedElsewhere are guarded routes whose own test proves it.
 var guardedElsewhere = map[string]string{
 	"POST /v1/confirmations/{confirmation_id}": "TestProtectedConfirmations",
+	"POST /v1/assistant/actions/{id}/confirm":  "TestAssistantChangesAProtectedProject",
 }
 
 var consoleRoute = regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+ /[^"]*)"`)
@@ -472,11 +494,15 @@ func TestEveryChangingRouteIsGuardedOrNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	patterns := Patterns()
-	found := consoleRoute.FindAllStringSubmatch(string(src), -1)
-	if len(found) < 10 {
-		t.Fatalf("console.go: %d routes read", len(found))
+	browser := (&Server{}).browserRoutes()
+	if len(browser) < 13 {
+		t.Fatalf("console.go: %d browser routes", len(browser))
 	}
-	for _, m := range found {
+	for p := range browser {
+		patterns = append(patterns, p)
+	}
+	// A route registered beside that table counts too.
+	for _, m := range consoleRoute.FindAllStringSubmatch(string(src), -1) {
 		patterns = append(patterns, m[1])
 	}
 	placed := map[string]int{}

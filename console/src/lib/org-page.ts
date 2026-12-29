@@ -84,11 +84,15 @@ export const load = async (event: RequestEvent) => {
 		return present(event, { ...empty, userId, message: loadFailure(err).message });
 	}
 	if (!org) return present(event, { ...empty, userId, message: 'The API returned an unexpected response.' });
+	// What the account is called comes with the session (api-v1 v1.131), not with this read.
+	if (org.personal) org = { ...org, account: event.locals.orgs.find((item) => item.id === id)?.account ?? null };
 	// Show a control only when the session and the org read agree on the role.
 	const role = uiOrgRole(orgRoleOf(event.locals.orgs, org.id), org.role);
 	const canAdmin = orgRoleAtLeast(role, 'admin');
 	const canOwner = role === 'owner';
-	const tab = orgTabOf(event.url.searchParams.get('tab'), canAdmin);
+	// The account has no member list: a link to it opens its projects, whose Members tab is where sharing starts.
+	const asked = orgTabOf(event.url.searchParams.get('tab'), canAdmin);
+	const tab = org.personal && asked === 'members' ? 'projects' : asked;
 	const [projects, hosts, members, domains, backup] = await Promise.all([
 		tab === 'projects' || tab === 'hosts' || tab === 'settings' ? loadList(event, `/v1/orgs/${id}/projects`, parseProject) : emptyList<Project>(),
 		tab === 'hosts' ? loadList(event, `/v1/orgs/${id}/hosts`, parseHost) : emptyList<Host>(),

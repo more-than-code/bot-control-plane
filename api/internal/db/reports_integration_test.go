@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -148,6 +149,25 @@ func saveReport[Tx any](ctx context.Context, st feedback.Store[Tx], row feedback
 	})
 }
 
+func (p parity) addition(user uuid.UUID, reportID, note string, at time.Time) {
+	p.t.Helper()
+	row := feedback.AdditionRow{UserID: user.String(), Addition: feedback.Addition{ID: uuid.NewString(), ReportID: reportID, Note: note}, CreatedAt: at}
+	var err error
+	switch st := p.st.(type) {
+	case *DB:
+		err = saveAddition(p.ctx, st.FeedbackReports(), row)
+	case *memstore.Mem:
+		err = saveAddition(p.ctx, st.FeedbackReports(), row)
+	}
+	if err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func saveAddition[Tx any](ctx context.Context, st feedback.FollowUpStore[Tx], row feedback.AdditionRow) error {
+	return st.Locked(ctx, row.UserID, func(ctx context.Context, tx Tx) error { return st.SaveAddition(ctx, tx, row) })
+}
+
 func eraseReport[Tx any](ctx context.Context, st feedback.FollowUpStore[Tx], userID, id string) error {
 	return st.Locked(ctx, userID, func(ctx context.Context, tx Tx) error { return st.Erase(ctx, tx, userID, id) })
 }
@@ -164,6 +184,11 @@ func reportReads(p parity) {
 	shared := uuid.NewString()
 	p.report(theirs.ID, shared, code, p.at)
 	p.report(mine.ID, shared, code, p.at.Add(-time.Hour)) // the same id from two people
+	p.addition(mine.ID, ids[1], "first", p.at.Add(time.Minute))
+	p.addition(mine.ID, shared, "", p.at.Add(2*time.Minute)) // pictures only, on the second page
+	p.addition(mine.ID, ids[1], "second", p.at.Add(3*time.Minute))
+	p.addition(mine.ID, ids[2], "deleted below", p.at.Add(4*time.Minute))
+	p.addition(theirs.ID, shared, "not mine", p.at.Add(5*time.Minute))
 
 	got, err := p.st.GetReport(p.ctx, mine.ID, ids[1])
 	if err != nil || got.ID != ids[1] || got.Title != "T "+ids[1] || got.Route != "/hosts/{id}" || got.AppVersion != "v1" ||
@@ -186,6 +211,7 @@ func reportReads(p parity) {
 		p.t.Fatalf("erased %+v %v", got, err)
 	}
 	var seen []string
+	added := map[string][]store.ReportAddition{}
 	var cursor *store.Cursor
 	for range 4 {
 		page, next, err := p.st.ListReports(p.ctx, mine.ID, 2, cursor)
@@ -194,6 +220,9 @@ func reportReads(p parity) {
 		}
 		for _, r := range page {
 			seen = append(seen, r.ID)
+			for _, a := range r.Additions {
+				added[r.ID] = append(added[r.ID], store.ReportAddition{Note: a.Note, CreatedAt: a.CreatedAt.UTC()})
+			}
 		}
 		if cursor = next; next == nil {
 			break
@@ -201,6 +230,12 @@ func reportReads(p parity) {
 	}
 	if want := []string{ids[0], ids[1], ids[3], ids[4], shared}; strings.Join(seen, " ") != strings.Join(want, " ") {
 		p.t.Fatalf("listed %v, want %v", seen, want)
+	}
+	if want := map[string][]store.ReportAddition{
+		ids[1]: {{Note: "first", CreatedAt: p.at.Add(time.Minute)}, {Note: "second", CreatedAt: p.at.Add(3 * time.Minute)}},
+		shared: {{CreatedAt: p.at.Add(2 * time.Minute)}},
+	}; !reflect.DeepEqual(added, want) {
+		p.t.Fatalf("additions %v, want %v", added, want)
 	}
 	found, err := p.st.ReportsByCode(p.ctx, code)
 	if err != nil || len(found) != 2 || found[0].UserEmail != theirs.Email || found[1].UserEmail != mine.Email || found[0].UserName != theirs.Name || found[0].UserID != theirs.ID {

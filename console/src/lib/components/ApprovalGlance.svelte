@@ -5,7 +5,7 @@
 	let { impact, who, story = null }: { impact: ApprovalImpact; who: Who; story?: Story | null } = $props();
 </script>
 
-<div class="grid gap-4">
+<div class="contents">
 	<ApprovalLevel {impact} />
 	<ApprovalWho {who} />
 	<ApprovalTouches {impact} />

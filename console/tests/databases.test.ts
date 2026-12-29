@@ -35,7 +35,7 @@ import BackupStorageForm from '../src/routes/orgs/[id]/BackupStorageForm.svelte'
 import DatabaseForm from '../src/routes/projects/[id]/DatabaseForm.svelte';
 import DatabasesSection from '../src/routes/projects/[id]/DatabasesSection.svelte';
 import { createRawSnippet } from 'svelte';
-import { envelope, fakeEvent, installFetch, ORG, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { checkCompact, envelope, fakeEvent, inFull, installFetch, ORG, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST = '33333333-4444-4555-8666-777777777777';
@@ -50,6 +50,7 @@ const originalFetch = globalThis.fetch;
 const SETTINGS = {
 	host_id: HOST,
 	url_ref: 'app-secrets.DATABASE_URL',
+	read_url_ref: '',
 	network: 'host',
 	networks: [],
 	schemas: ['public'],
@@ -96,6 +97,8 @@ describe('the shapes', () => {
 			{ name: 'Shop' },
 			{ host_id: 'x' },
 			{ url_ref: 'no-key' },
+			{ read_url_ref: 'postgres://x' },
+			{ read_url_ref: undefined },
 			{ network: 'bridge' },
 			{ schemas: [] },
 			{ schedule: { every: 'daily' } },
@@ -225,7 +228,7 @@ describe('the Databases tab', () => {
 	});
 
 	const form = {
-		mode: 'edit', name: 'shop', host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', network: 'project', networks: 'shared-net', schemas: 'public, app public',
+		mode: 'edit', name: 'shop', host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', read_url_ref: 'app-secrets.READ_URL', network: 'project', networks: 'shared-net', schemas: 'public, app public',
 		every: 'weekly', at: '03:30', day: 'monday', hourly_days: '2', daily_days: '31', test: 'off'
 	};
 
@@ -234,7 +237,7 @@ describe('the Databases tab', () => {
 		await assert.rejects(async () => projectActions.saveDatabase(event(form)), (err: unknown) => isRedirect(err));
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['GET', `/v1/projects/${PROJECT.id}/databases/shop`], ['PUT', `/v1/projects/${PROJECT.id}/databases/shop`]]);
 		assert.deepEqual(JSON.parse(calls[1].body ?? ''), {
-			host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', network: 'project', networks: ['shared-net'], schemas: ['public', 'app'],
+			host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', read_url_ref: 'app-secrets.READ_URL', network: 'project', networks: ['shared-net'], schemas: ['public', 'app'],
 			schedule: { every: 'weekly', at: '03:30', day: 'monday' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'off'
 		});
 	});
@@ -261,7 +264,7 @@ describe('the Databases tab', () => {
 
 	test('a wrong value is refused here, and a passkey refusal is passed on', async () => {
 		const calls = installFetch(() => assert.fail('nothing is sent'));
-		for (const over of [{ name: 'Shop' }, { host_id: '' }, { url_ref: 'x' }, { schemas: ' ' }, { at: '3:30' }, { day: '' }, { every: 'yearly' }, { hourly_days: '8' }, { daily_days: '1.5' }]) {
+		for (const over of [{ name: 'Shop' }, { host_id: '' }, { url_ref: 'x' }, { read_url_ref: 'x' }, { schemas: ' ' }, { at: '3:30' }, { day: '' }, { every: 'yearly' }, { hourly_days: '8' }, { daily_days: '1.5' }]) {
 			const refused = await projectActions.saveDatabase(event({ ...form, ...over }));
 			assert.ok(isActionFailure(refused), JSON.stringify(over));
 			assert.equal(refused.status, 400);
@@ -435,7 +438,7 @@ describe('the database request page', () => {
 	test('a new database: the settings, what is still missing, who it affects; the note is text', async () => {
 		installFetch(() => envelope(page({ reason: '<a href="https://evil.test">x</a>', missing: [{ code: 'storage', msg: 'the organization has no backup storage' }] })));
 		const loaded = await requestLoad(event());
-		const body = html(loaded);
+		const body = inFull(() => html(loaded));
 		const said = text(body);
 		assert.match(said, /^Back up shop in “Lab” /);
 		assert.match(said, /Approving for Lab Project in “Home Lab” Who it affects Database shop in “Lab”\. Host us1 reads it, and encrypted copies go to the backup storage of “Home Lab”\. You approve as Owner of “Lab”/);
@@ -452,6 +455,14 @@ describe('the database request page', () => {
 		assert.equal(databaseRequestTitle(request), 'Change the backups of shop in “Lab”');
 		assert.deepEqual(settingRows(request).filter((row) => row.was).map((row) => [row.key, row.was]), [['keep', 'Every copy for 2 days, then one a day for 31 days']]);
 		assert.match(open(over), /<button(?=[^>]*id="database-approve")(?=[^>]*\sdisabled(=|\s|>))/);
+	});
+
+	test('a read login is a row only when there is one, now or after', () => {
+		const read = { ...SETTINGS, read_url_ref: 'app-secrets.READ_URL' };
+		const row = (over: Record<string, unknown>) => settingRows(parseDatabaseRequest(page(over))!).find((item) => item.key === 'read_url');
+		assert.equal(row({}), undefined);
+		assert.deepEqual([row({ settings: read })?.value, row({ settings: read, current: SETTINGS })?.was], ['app-secrets.READ_URL', 'None']);
+		assert.deepEqual([row({ current: read })?.value, row({ current: read })?.was], ['None', 'app-secrets.READ_URL']);
 	});
 
 	test('a change of only the host shows both hosts, also when one has no name', () => {
@@ -503,11 +514,21 @@ describe('the database request page', () => {
 		assert.match(databaseWho(SHELL, request).affects, /^Database shop in “Lab”\. Encrypted copies go/);
 	});
 
+	test('compact: where the copies go, what changes and what the rows do not say stay in view', () => {
+		const needed = [/Encrypted copies go to the organization's backup storage\./, /It runs on us1 in a container of its own.*Once a week/, /connection URL app-secrets\.DATABASE_URL Schemas public Network Host network /, /Kept Every copy for 2 days/];
+		checkCompact('new', () => open(), needed, [/Host that makes the backups us1/, /Schedule Every hour/, /Expires/, /An owner or admin can do that on the project/]);
+		checkCompact('no schedule', () => open({ settings: { ...SETTINGS, schedule: { every: 'off' }, test: 'off' } }), [/The schedule is off, so a backup runs only when someone starts it\./, /Host that makes the backups us1/], [/No backup starts by itself\./]);
+		checkCompact('unseen host', () => open({ host_name: '' }), [/Host that makes the backups a host this project cannot use/]);
+		checkCompact('a change', () => open({ current: { ...SETTINGS, host_id: OTHER_HOST, schedule: { every: 'daily', at: '03:00' }, test: 'off' }, current_host_name: 'pi4', needs_passkey: true }), [
+			/Older copies are deleted sooner, and cannot be recovered\./, /Host that makes the backups us1 Now: pi4/, /Schedule Every hour Now: /, /Restore test .* Now: /
+		]);
+	});
+
 	test('in both Chinese scripts', async () => {
 		await i18n.setLocale('zh-CN');
-		assert.match(text(open()), /备份“Lab”中的 shop .*计划 每小时 保留 全部备份保留 2 天.*开启备份 .*拒绝/);
+		assert.match(text(inFull(() => open())), /备份“Lab”中的 shop .*计划 每小时 保留 全部备份保留 2 天.*开启备份 .*拒绝/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(open()), /備份「Lab」中的 shop .*排程 每小時 保留 全部備份保留 2 天.*開啟備份 .*拒絕/);
+		assert.match(text(inFull(() => open())), /備份「Lab」中的 shop .*排程 每小時 保留 全部備份保留 2 天.*開啟備份 .*拒絕/);
 	});
 });
 
@@ -613,6 +634,11 @@ describe('the restore page', () => {
 		await i18n.setLocale('zh-TW');
 		assert.match(text(html()), /復原「Lab」中的 shop .*在復原結束前停止這些服務.*輸入 shop 以確認/);
 	});
+
+	test('compact: the backup, what is replaced or removed and the safety copy stay in view', () => {
+		checkCompact('restore', () => html(), [/The data in shop is replaced First Deploybot makes a safety copy/, /can only come back from the safety copy/, /The services you tick stop/, /app-secrets\.DATABASE_URL/], [/Expires/]);
+		checkCompact('another source', () => html({ from_database: 'old', from_project: 'Other', from_project_id: RUN, from_slug: 'other' }), [/From old in “Other”/]);
+	});
 });
 
 describe('the move page', () => {
@@ -700,6 +726,12 @@ describe('the move page', () => {
 		assert.match(text(html()), /将 shop 迁移到 shop-new .*停止这些服务.*输入新数据库的名称 shop-new 以确认/);
 		await i18n.setLocale('zh-TW');
 		assert.match(text(html()), /將 shop 遷移到 shop-new .*停止這些服務.*輸入新資料庫的名稱 shop-new 以確認/);
+	});
+
+	test('compact: both databases, the schemas and how to go back stay in view', () => {
+		const sides = [/From shop · .*us1/, /To shop-new · .*us2/, /Schemas public/];
+		checkCompact('move', () => html(), [...sides, /shop-new takes the data of shop/, /they stay stopped until you deploy them with shop-new/, /shop keeps its data, so you can go back/], [/Expires/]);
+		checkCompact('rehearsal', () => html({}, { mode: 'rehearsal' }), [...sides, /No service stops\./, /shop stays the one in use/], [/Expires/, /The copy stays in shop-new/]);
 	});
 });
 

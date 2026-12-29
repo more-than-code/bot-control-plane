@@ -39,12 +39,12 @@ func (m *Mem) CountProtectionRevokes(_ context.Context, projectID uuid.UUID, at 
 	return m.protectionRevokesLocked(projectID, at, false), nil
 }
 
-// protectionRevokesLocked counts the project's open invites and join
-// tokens, and revokes them when revoke is true.
+// protectionRevokesLocked counts the open invites of every project in its
+// organization and the project's join tokens, and revokes them when revoke is true.
 func (m *Mem) protectionRevokesLocked(projectID uuid.UUID, at time.Time, revoke bool) store.ProtectionRevokes {
 	var n store.ProtectionRevokes
 	for id, inv := range m.invites {
-		if inv.ProjectID != projectID || !store.InviteUsable(inv.Invite, at) {
+		if m.projects[inv.ProjectID].OrgID != m.projects[projectID].OrgID || !store.InviteUsable(inv.Invite, at) {
 			continue
 		}
 		n.Invites++
@@ -70,6 +70,11 @@ func (m *Mem) voidConfirmationsLocked(projectID uuid.UUID, at time.Time) {
 	void := func(used **time.Time) {
 		if *used == nil {
 			*used = &at
+		}
+	}
+	for _, a := range m.assistantActions {
+		if a.ProjectID == projectID && a.State == store.ActionWaiting {
+			a.State, a.DecidedAt = store.ActionWithdrawn, &at
 		}
 	}
 	for k, c := range m.confirmations {
@@ -152,7 +157,8 @@ func (m *Mem) changesProjectLocked(p store.Project, userID uuid.UUID) bool {
 	if r := m.orgMembers[orgMemberKey(p.OrgID, userID)].Role; r == store.OrgRoleOwner || r == store.OrgRoleAdmin {
 		return true
 	}
-	role := m.members[memberKey(p.ID, userID)].Role
+	rec, _ := m.countedLocked(p.ID, userID)
+	role := rec.Role
 	if role == "" {
 		return false
 	}
@@ -187,7 +193,8 @@ func (m *Mem) ListProjectChangers(_ context.Context, projectID uuid.UUID) ([]sto
 		if !m.changesProjectLocked(p, id) {
 			continue
 		}
-		c := store.ProjectChanger{UserID: id, Email: u.Email, Name: u.Name, Role: m.members[memberKey(p.ID, id)].Role, HasPasskey: len(m.userPasskeysLocked(id)) > 0}
+		rec, _ := m.countedLocked(p.ID, id)
+		c := store.ProjectChanger{UserID: id, Email: u.Email, Name: u.Name, Role: rec.Role, HasPasskey: len(m.userPasskeysLocked(id)) > 0}
 		if r := m.orgMembers[orgMemberKey(p.OrgID, id)].Role; r == store.OrgRoleOwner || r == store.OrgRoleAdmin {
 			c.OrgRole = r
 		}
@@ -369,7 +376,8 @@ func (m *Mem) ListProtectionAudit(_ context.Context, userID uuid.UUID, actions [
 	m.mu.Lock()
 	owned := map[uuid.UUID]bool{}
 	for id, p := range m.projects {
-		owned[id] = p.DeletedAt == nil && (m.members[memberKey(id, userID)].Role == "owner" ||
+		rec, _ := m.countedLocked(id, userID)
+		owned[id] = p.DeletedAt == nil && (rec.Role == storeRoleOwner ||
 			m.orgMembers[orgMemberKey(p.OrgID, userID)].Role == store.OrgRoleOwner)
 	}
 	m.mu.Unlock()

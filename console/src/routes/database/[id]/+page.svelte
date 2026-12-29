@@ -2,7 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { onMount, tick } from 'svelte';
-	import { ApprovalClaim, ApprovalEffects, ApprovalStory } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalStory, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
@@ -15,7 +15,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
-	import { DATABASE_REQUEST_TEXT, databaseRequestTitle, settingRows } from '$lib/database-request';
+	import { DATABASE_REQUEST_TEXT, databaseRequestTitle, settingRows, type SettingRow } from '$lib/database-request';
 	import { applyAction, enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
@@ -79,9 +79,16 @@
 	<title>{t('dbreq_title')} · Deploybot</title>
 </svelte:head>
 
+{#snippet setting(row: SettingRow)}
+	<dt class="text-muted-foreground">{row.label}</dt>
+	<dd class="wrap-anywhere">
+		{row.value}
+		{#if row.was}<span class="text-muted-foreground block">{t('dbreq_was', { value: row.was })}</span>{/if}
+	</dd>
+{/snippet}
+
 <PageBody>
 	<PageHeader title={request ? databaseRequestTitle(request) : t('dbreq_title')} subtitle={t('dbreq_about')} />
-	{#if open && request}<ApprovalGlance impact={actImpact('database')} who={databaseWho(data, request)} {story} />{/if}
 	<div id="database-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -111,19 +118,21 @@
 	{/if}
 
 	{#if open && request}
-		<ApprovalEffects class="mt-6" title={t('appr_does')} effects={databaseEffects(request)} />
-		<dl class="mt-6 grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
-			{#each settingRows(request) as row (row.key)}
-				<dt class="text-muted-foreground">{row.label}</dt>
-				<dd class="wrap-anywhere">
-					{row.value}
-					{#if row.was}<span class="text-muted-foreground block">{t('dbreq_was', { value: row.was })}</span>{/if}
-				</dd>
-			{/each}
-			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-			<dd><LocalTime iso={request.expires_at} /></dd>
-		</dl>
-		<ApprovalClaim class="mt-6" text={request.reason} />
+		{@const impact = actImpact('database')}
+		<ApprovalView class="mt-4" {impact}>
+			<ApprovalGlance {impact} who={databaseWho(data, request)} {story} />
+			<ApprovalEffects title={t('appr_does')} effects={databaseEffects(request)} />
+			<dl class="grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
+				{#each settingRows(request) as row (row.key)}
+					{#if row.said}<ApprovalMore>{@render setting(row)}</ApprovalMore>{:else}{@render setting(row)}{/if}
+				{/each}
+				<ApprovalMore>
+					<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+					<dd><LocalTime iso={request.expires_at} /></dd>
+				</ApprovalMore>
+			</dl>
+			<ApprovalClaim text={request.reason} />
+		</ApprovalView>
 		<div class="mt-6 grid gap-4">
 			<p class="text-muted-foreground text-sm">{t('dbreq_safety')}</p>
 			{#if guarded}

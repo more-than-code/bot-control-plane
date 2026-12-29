@@ -14,9 +14,11 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/clientip"
 	"github.com/more-than-code/product-kit/server/httpx"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/visitorchat"
 	"github.com/more-than-code/product-kit/server/webui"
 	"github.com/more-than-code/product-kit/server/writecheck"
 
@@ -47,19 +49,24 @@ type server struct {
 	cfg    config
 	pool   *pool
 	grant  *grant
-	human  func(ctx context.Context, token string) (bool, error)
+	human  func(ctx context.Context, token, action string) (bool, error)
 	joined func() // called after a sign-in finished
 	limits *ratelimit.Limiter
 	who    clientip.Resolver
 	log    *slog.Logger
+	chat   *visitorchat.Chat // of a visit
+	tools  func(session string) []agent.Tool
+	asks   *visitorchat.Page // of the page /ask
+	view   *console          // nil without the console
+	runsOn *machine          // the server the demo runs on
 }
 
-func newServer(cfg config, p *pool, g *grant, human func(context.Context, string) (bool, error), joined func(), log *slog.Logger) (*server, error) {
+func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *visitorchat.Chat, a *visitorchat.Page, v *console, m *machine, log *slog.Logger) (*server, error) {
 	limits, err := ratelimit.New(ratelimit.NewMemStore(0), nil)
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, log: log}, nil
+	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, tools: func(session string) []agent.Tool { return seatTools(p, session) }, asks: a, view: v, runsOn: m, log: log}, nil
 }
 
 // headerCSP adds to the page's own <meta> policy, which holds the script
@@ -72,25 +79,46 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /demo/session", s.write(s.newSession))
 	mux.HandleFunc("POST /demo/action", s.write(s.action))
 	mux.HandleFunc("POST /demo/end", s.write(s.end))
+	// The kit's chats make the same write check themselves.
+	mux.HandleFunc("POST /demo/chat", s.chatTurn)
+	mux.HandleFunc("POST /demo/chat/{turn}/stop", s.chatStop)
+	mux.HandleFunc("GET /demo/chat/conversation", s.chatRead)
+	mux.HandleFunc("POST /demo/chat/forget", s.chatForget)
+	s.asks.Mount(mux, "/demo/ask")
 	mux.HandleFunc("GET /demo/connect", s.connect)
 	mux.HandleFunc("GET /demo/callback", s.callback)
 	mux.Handle("/demo/", http.NotFoundHandler())
+	outer := http.NewServeMux()
+	if s.view != nil {
+		s.view.register(mux, outer)
+	}
 	limited := ratelimit.PerIP(s.limits, requestRule, s.who, func(w http.ResponseWriter, _ *http.Request, _ time.Duration) {
 		httpx.WriteError(w, http.StatusTooManyRequests, "rate_limited", nil)
 	})(httpx.AccessLog(s.log, httpx.LogOptions{})(mux))
 
-	outer := http.NewServeMux()
 	outer.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	outer.Handle("/demo/", limited)
-	outer.Handle("/", webui.Handler(page.Files(), webui.Options{
-		Header: http.Header{"Content-Security-Policy": {headerCSP}},
-		Pages:  []string{"200.html", "index.html"},
-	}))
+	if s.view != nil {
+		outer.Handle("/v1/", limited)
+	}
+	outer.Handle("/", s.pageWith(headerCSP))
+	outer.Handle("GET "+askPath, s.asks.Framed(s.pageWith(headerCSP)))
 	// same-origin, not no-referrer: under no-referrer a fetch POST sends
 	// Origin: null, which the write check refuses.
-	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/"}}.Wrap(outer)
+	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/", "/v1/", consolePrefix}}.Wrap(outer)
+}
+
+func (s *server) pageWith(csp string) http.Handler {
+	files := page.Files()
+	if s.view != nil {
+		files = bothBuilds{files, s.view.files}
+	}
+	return webui.Handler(files, webui.Options{
+		Header: http.Header{"Content-Security-Policy": {csp}},
+		Pages:  []string{"200.html", "index.html"},
+	})
 }
 
 // write lets only the page itself change anything.
@@ -139,12 +167,16 @@ type stateAnswer struct {
 	SiteKey string      `json:"site_key"`
 	Seat    *panel      `json:"seat"`
 	Line    *waitingFor `json:"line"`
+	Chat    bool        `json:"chat"` // whether a seat comes with the chat
+	Ask     bool        `json:"ask"`  // whether the page /ask has its chat
+	Host    *hostCard   `json:"host"` // the server the demo runs on, null when it can't be read
 }
 
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	token := cookie(r, sessionCookie)
-	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token)}
+	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token), Chat: s.chat.On(), Ask: s.asks.On()}
 	out.Open, out.Free = s.pool.open()
+	out.Host = s.runsOn.shown(out.Seat != nil)
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
@@ -198,14 +230,7 @@ func (s *server) newSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ok, err := s.human(r.Context(), body.Turnstile)
-	if err != nil {
-		s.log.Error("the human check could not be made", "err", err)
-		httpx.WriteError(w, http.StatusServiceUnavailable, "unavailable", nil)
-		return
-	}
-	if !ok {
-		httpx.WriteError(w, http.StatusForbidden, "check_failed", nil)
+	if !s.passes(w, r, body.Turnstile, turnstileAction) {
 		return
 	}
 	token, seated, err := s.pool.enter(address)
@@ -231,6 +256,20 @@ func (s *server) newSession(w http.ResponseWriter, r *http.Request) {
 	}
 	setCookie(w, sessionCookie, token, s.pool.time.session, http.SameSiteStrictMode)
 	httpx.WriteJSON(w, http.StatusOK, s.pool.panel(token))
+}
+
+// passes makes the human check for one action of the page, and answers when it
+// did not pass.
+func (s *server) passes(w http.ResponseWriter, r *http.Request, token, action string) bool {
+	ok, err := s.human(r.Context(), token, action)
+	switch {
+	case err != nil:
+		s.log.Error("the human check could not be made", "err", err)
+		httpx.WriteError(w, http.StatusServiceUnavailable, "unavailable", nil)
+	case !ok:
+		httpx.WriteError(w, http.StatusForbidden, "check_failed", nil)
+	}
+	return ok && err == nil
 }
 
 type count struct {

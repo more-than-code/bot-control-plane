@@ -3,6 +3,7 @@ import { apiCall, isSignedOut } from '$lib/api';
 import { avatarSrc } from '@more-than-code/product-kit-web/account-menu';
 import { latestVersion } from '$lib/changelog-entries';
 import { readCookie } from '$lib/cookies';
+import { isDemoPage, parseDemo, type Demo } from '$lib/demo';
 import { startLanguage } from '$lib/i18n';
 import { isPublicPage } from '$lib/public-pages';
 import { signinLocation } from '$lib/safe-next';
@@ -17,7 +18,7 @@ export const prerender = false;
 
 export type ShellData = {
 	user: { id: string; name: string; email: string; avatarUrl: string | null } | null;
-	orgs: Array<{ id: string; name: string; role: Org['role'] }>;
+	orgs: Array<{ id: string; name: string; role: Org['role']; personal?: boolean; /** The unique name, which the account keeps when it becomes an organization. */ handle?: string | null; /** What the account is called (api-v1 v1.131). */ account?: Org['account'] }>;
 	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role']; via: Project['via']; protected?: boolean; created_at: string }>;
 	timeZone: string;
 	whatsNew: { version: string | null } | null;
@@ -33,8 +34,12 @@ export type ShellData = {
 	owner?: boolean;
 	/** The server takes reports about Deploybot (api-v1 v1.115), so Help and feedback shows the form. */
 	reports?: boolean;
-	/** The support agent answers this account (api-v1 v1.116), so the header has Help. */
+	/** The support agent answers this account (api-v1 v1.116), so the header has the assistant. */
 	assistant?: boolean;
+	/** The assistant may prepare changes for this person (api-v1 v1.124). */
+	assistantActions?: boolean;
+	/** The public demo's visitor (`$lib/demo`); never set on the real console. */
+	demo?: Demo | null;
 };
 
 /**
@@ -49,11 +54,19 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 	const path = untrack(() => url.pathname);
 	const pageUrl = untrack(() => new URL(url.href));
 	let me: ReturnType<typeof parseMe>;
+	let demo: Demo | null;
 	try {
-		me = parseMe(await apiCall(fetch, '/v1/me'));
+		const answer = await apiCall(fetch, '/v1/me');
+		me = parseMe(answer);
+		demo = parseDemo(answer, isDemoPage(), performance.now());
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		if (isPublicPage(path)) return signedOut;
+		// The demo app has no sign-in page: its start page says that the visit is over.
+		if (isSignedOut(err) && isDemoPage()) {
+			location.replace('/');
+			return new Promise<never>(() => {});
+		}
 		if (isSignedOut(err)) redirect(303, signinLocation(pageUrl));
 		error(503, 'Sign-in is temporarily unavailable.');
 	}
@@ -62,7 +75,7 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		error(503, 'Sign-in is temporarily unavailable.');
 	}
 	const user = { id: me.user.id, name: me.user.name, email: me.user.email, avatarUrl: avatarSrc(me.user.avatar_url) };
-	const orgs = me.orgs.map((org) => ({ id: org.id, name: org.name, role: org.role }));
+	const orgs = me.orgs.map((org) => ({ id: org.id, name: org.name, role: org.role, personal: org.personal === true, handle: org.handle, account: org.account ?? null }));
 	const projects = me.projects.map((project) => ({
 		id: project.id,
 		name: project.name,
@@ -77,5 +90,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		created_at: project.created_at
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner, reports: me.reports, assistant: me.assistant };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner, reports: me.reports, assistant: me.assistant, assistantActions: me.assistantActions, demo };
 };

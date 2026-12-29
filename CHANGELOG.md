@@ -1,7 +1,57 @@
 # Changelog
 
 ## Unreleased
+- The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
+- The assistant no longer shows the same button, or a report card, twice in one answer.
+- Before the assistant drafts a report, it looks at the titles and dates of the reports you already sent. If you reported the same thing before, it says so and points you to My reports.
+- The chats for visitors say plainly what Deploybot costs, what it promises and how it compares.
+- MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
+- A host's page in the console shows its cloud provider, city and country at the top of Specs, once its bot-agent is updated to a release that reports them.
+- The public demo shows the server you are using: where it runs, how big it is and how busy it is.
+- For whoever runs the server: a page, Visitor questions, shows what people ask the assistant on the website and in the demo, with a weekly summary by email. It is off, and nothing is kept, until you make a key there.
+- My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
+- My reports has a page of its own, with a button near the top of Help and feedback, beside My chats.
+- You can paste a screenshot straight into the form for a report, or into Add more.
+- In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
+- The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
+- The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
+- Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
+
+## v0.2.70 — 2026-12-29
+- Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
+- An AI agent can read one database for 30 minutes after you allow it, and propose a change that you see in full, can try, and approve with your passkey. MCP: `request_sql_access`, `run_sql`, `request_sql_change`, `get_sql_request`.
+- A database can have a second login that can only read, for reads and agents. Agents never read through a superuser. MCP: `read_url_ref` in `request_database_setup`.
+- Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub. Turning it into an organization is offered only where you share a project: on its Members tab.
+- The header's right side is icons only. Help is now Assistant, with a robot icon. Help and feedback starts with the report form, and your chats have a page of their own. Pages below a main page show where they are above the title.
+- The public demo is now in English, Simplified and Traditional Chinese, and starts in your browser's language. Its assistant and the chat for visitors answer more questions, such as "Do I need Kubernetes?" and "What does it cost?" (it is free to use).
+- For whoever runs the server: Server settings lists its sections, and a form opened by its link says what the setting does. The public demo counts visits and a few presses with GoatCounter: no cookies, and never what people type. A demo you run yourself counts nothing.
+- Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
+
+## v0.2.69 — 2026-12-29
+- Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.
+- A person in a project is now a member of its organization too. Owners and admins of the organization bring in new people and make invite links; a project admin adds people who are already members.
+- A project can be opened to its whole organization, for reading only. That includes logs an entry shows to viewers, people who join later, and members' AI agents. Every project starts private.
+- Email addresses in member lists are now shown to owners and admins only. Leaving an organization ends every role in its projects. MCP: `list_orgs` marks your own account; `list_projects` shows who can see a project.
+- Approval pages are much shorter on a phone. Show everything opens the full page, and the device remembers it.
+- A one-time link can now save a value that is not a secret, such as an OAuth client ID. The page says who can read it, and refuses one that looks like a password, a token or a key. MCP: `request_env_value` takes `plain`.
+- Whoever runs a server: this version moves people at its first start and waits for `BOT_API_ACCOUNTS_ADOPTION=approved`. Read the list of who moves first. Rolling back: run the undo file before an older server starts. More: `api/README.md`, "Your account and organization members".
+- Migrations 0078 and 0080: migrate, then the API, then MCP. Rolling back: the undo file above, then the API; both can stay. No bot-agent release is needed.
+
+## v0.2.68 — 2026-12-29
+- When a program prints a saved secret, its logs and deploy errors now show `[REDACTED]`, in the console and to AI agents. Until now the start of a long one showed, and a private key showed line by line.
+- The page where you enter a value for an agent says if it goes to a shared env set or to one catalog entry. After you save, a link opens the key where it is kept. MCP: links to an entry's own secret open on that secret.
+- No server yet? First steps links to demo.deploybot.dev: deploy a sample app to a real server, no account needed.
+- For whoever runs the server: the assistant in the console's Help can read logs, and can prepare a deploy, restart, stop or rollback that you confirm on a card. Both need its Claude API key; changes stay off until you choose who may ask for them, on the Server settings page.
+- For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The chat".
+- For whoever runs the public demo: visitors can open their own demo project in the console, view only. It is off until `BOT_API_PROJECT_VIEW_CLIENTS` names the demo's client on the API and the demo has `DEMO_CONSOLE=true`. More: `demo/README.md`, "The visitor's console".
+- Migrations 0077 and 0079: migrate, then the API. Rolling back: the API first; both can stay. No bot-agent release is needed.
+
+## v0.2.67 — 2026-12-28
+- No passkey? You can now delete a project or an organization by typing its name. If you have a passkey, or a project is protected, Deploybot still asks for it.
+- Profile, first in the account menu: change your name and picture, and see what you did in the last 30 days. Your picture shows beside your name in member lists.
+- The account menu shows the email address of the account you are signed in with, under your name.
 - An agent that asks for a host's numbers over a long time now gets the whole range; the newest part was missing. MCP: `query_metrics` says when a small step leaves out the older part.
+- Migration 0076: migrate, then the API. Rolling back: the API first; it can stay.
 
 ## v0.2.66 — 2026-12-27
 - Charts on a host's page: Network and Disk IO show in every time range, 7 days loads faster, and a tapped range always loads. OpenVZ hosts get Disk IO with the next bot-agent. MCP: `query_metrics` gives rates at short steps too.

@@ -722,7 +722,7 @@ func TestNetworkSnippetNeedsDeployAccess(t *testing.T) {
 	w, sc, _, _ := refsWorld(t, allowImages())
 	ctx := t.Context()
 	outsider := w.user("m@ex.com", "M")
-	other, err := w.mem.CreateProject(ctx, sc.project.OrgID, outsider.ID, "Metrics", "metrics", w.now)
+	other, err := seedProject(ctx, w.mem, sc.project.OrgID, outsider.ID, "Metrics", "metrics", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

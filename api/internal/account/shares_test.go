@@ -426,8 +426,10 @@ func TestEveryEmailHasAShare(t *testing.T) {
 		"internal/account/account.go: s.send(ctx, true, ",                 // the kit's flows: SignUps, Resets
 		"internal/account/methods.go: s.send(ctx, false, ",                // Changes
 		"internal/account/second_email.go: s.send(ctx, true, ",            // Changes, one for up to three mails
+		"internal/api/adoption_emails.go: s.Mail.Send(ctx, msg)",          // HostProblems, at most a third of it
 		"internal/api/problem_emails.go: s.Mail.Send(ctx, msg)",           // HostProblems
 		"internal/api/protection_notices.go: s.Mail.Send(ctx, m)",         // Protection
+		"internal/api/visitor_summary.go: s.Mail.Send(ctx, msg)",          // HostProblems, one a week
 	}
 	call := regexp.MustCompile(`\S*(?:[mM]ail|[sS]ender)\w*\.Send\([^)]*\)|s\.send\(ctx, (?:true|false), `)
 	var got []string

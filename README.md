@@ -15,6 +15,7 @@ The server side of [Deploybot](https://deploybot.dev): the API, the MCP gateway 
 | `demo/` | The public demo: `deploybot-server demo`, its page and the sample app visitors deploy. [README](demo/README.md), [spec](docs/spec-public-demo.md). |
 | `cmd/deploybot/` | The user CLI: `deploybot login`, `deploybot logout`. |
 | `docs/contracts/` | The frozen contracts: `api-v1.md`, `oauth-v1.md`, `agent-protocol-v1.md`. |
+| `docs/ssh-access-security.md` | How SSH sessions that a person approves are protected. The feature is being built and not released yet. [Read it](docs/ssh-access-security.md). |
 
 An organization owns hosts and contains projects. Its owners and admins manage the hosts, join tokens and each project's access to a host (`metrics` or `deploy`), and act as admin on every project in it. A project reaches only the hosts it has access to. The agent knows nothing of organizations: it sees project slugs only.
 

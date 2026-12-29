@@ -39,13 +39,16 @@ function page(view: 'invalid' | 'error' | 'member' | 'join', extra: {
 	projectName?: string | null;
 	projectId?: string | null;
 	role?: 'admin' | 'viewer' | null;
+	/** The organization accepting also joins (api-v1 v1.126); null when the person is in it. */
+	joins?: string | null;
 } = {}) {
 	return {
 		view,
 		message: extra.message ?? null,
 		projectName: extra.projectName ?? null,
 		projectId: extra.projectId ?? null,
-		role: extra.role ?? null
+		role: extra.role ?? null,
+		joins: extra.joins ?? null
 	};
 }
 
@@ -66,7 +69,7 @@ export const load = async (event: LoadEvent) => {
 		if (lookup.already_member) {
 			return present(event, page('member', { projectName: lookup.project_name, projectId: lookup.project_id }));
 		}
-		return present(event, page('join', { projectName: lookup.project_name, role: lookup.role }));
+		return present(event, page('join', { projectName: lookup.project_name, role: lookup.role, joins: lookup.joins_org ? lookup.org_name : null }));
 	} catch (err) {
 		if (isRedirect(err) || isHttpError(err)) throw err;
 		if (err instanceof ApiError && err.code === 'not_found') return present(event, page('invalid'));

@@ -395,7 +395,29 @@ func (s *Service) Authenticate(ctx context.Context, bearer string) (store.Sessio
 	if token == "" {
 		return store.Session{}, store.User{}, store.ErrUnauthorized
 	}
-	return s.st.GetSession(ctx, secret.Hash(token), s.now())
+	sess, user, err := s.st.GetSession(ctx, secret.Hash(token), s.now())
+	if err == nil && sess.Kind == store.KindProjectView {
+		return store.Session{}, store.User{}, store.ErrUnauthorized
+	}
+	return sess, user, err
+}
+
+// AuthenticateProjectView finds the session of a project_view token (oauth-v1
+// v1.7), and of no other kind. Only the routes that take one call it: to
+// Authenticate the same token is unknown.
+func (s *Service) AuthenticateProjectView(ctx context.Context, authorization string) (store.Session, store.User, error) {
+	token, ok := strings.CutPrefix(authorization, "Bearer ")
+	if !ok || token == "" {
+		return store.Session{}, store.User{}, store.ErrUnauthorized
+	}
+	sess, user, err := s.st.GetSession(ctx, secret.ProjectViewHash(token), s.now())
+	if err != nil {
+		return store.Session{}, store.User{}, err
+	}
+	if sess.Kind != store.KindProjectView || sess.ProjectID == nil {
+		return store.Session{}, store.User{}, store.ErrUnauthorized
+	}
+	return sess, user, nil
 }
 
 // SignOut deletes the session.

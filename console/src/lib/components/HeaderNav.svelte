@@ -6,6 +6,7 @@
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import NewOrganization from '$lib/components/NewOrganization.svelte';
 	import NewProject from '$lib/components/NewProject.svelte';
+	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as DropdownMenu from '@more-than-code/product-kit-web/dropdown-menu';
 	import { headerNav, mobileOrgItems, orgTriggerName, projectTriggerName, type NavOrg, type NavProject } from '$lib/header-nav';
@@ -99,6 +100,7 @@
 				<a href={org.href} aria-current={org.current ? 'page' : undefined} {...props}>
 					<Check aria-hidden="true" class={cn('size-4', org.current ? '' : 'invisible')} />
 					<span class="min-w-0 truncate">{org.name}</span>
+					{@render you(org)}
 					{#if org.current}<span class="sr-only"> {t('shell_current')}</span>{/if}
 				</a>
 			{/snippet}
@@ -114,6 +116,11 @@
 			{/snippet}
 		</DropdownMenu.Item>
 	{/if}
+{/snippet}
+
+<!-- The person's own account: its name can look like an organization's. -->
+{#snippet you(item: { you?: boolean })}
+	{#if item.you}<Badge variant="outline" class="shrink-0">{t('shell_you')}</Badge>{/if}
 {/snippet}
 
 <!-- The mark of a protected project (api-v1 v1.103). -->
@@ -149,10 +156,11 @@
 {/snippet}
 
 <!-- One row of the phone sheet: a project or an organization, with a check on the current one. -->
-{#snippet place(item: { name: string; href: string; current: boolean; protected?: boolean; orgName?: string | null })}
+{#snippet place(item: { name: string; href: string; current: boolean; you?: boolean; protected?: boolean; orgName?: string | null })}
 	<a href={item.href} aria-current={item.current ? 'page' : undefined} class={SHEET_ROW} onclick={() => (sheetOpen = false)}>
 		<Check aria-hidden="true" class={cn('size-5 shrink-0', item.current ? 'text-primary' : 'invisible')} />
 		<span class={cn('min-w-0 break-words', item.current && 'font-medium')}>{item.name}</span>
+		{@render you(item)}
 		{@render lock(item)}
 		{@render owner(item)}
 		{#if item.current}<span class="sr-only"> {t('shell_current')}</span>{/if}

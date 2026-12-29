@@ -137,7 +137,7 @@ func TestProblemsHostSweep(t *testing.T) {
 	ctx := context.Background()
 	set := problemClock(w)
 	owner := w.user("owner@ex.com", "Owner")
-	p, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
+	p, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +407,7 @@ func TestProblemsRegistryHourly(t *testing.T) {
 		t.Fatalf("hourly private_ok %+v", got)
 	}
 	// A login whose project is gone: its open problem resolves in the hourly work.
-	other, err := w.mem.CreateProject(ctx, f.sc.project.OrgID, f.sc.project.CreatedBy, "Gone", "gone", w.now)
+	other, err := seedProject(ctx, w.mem, f.sc.project.OrgID, f.sc.project.CreatedBy, "Gone", "gone", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +502,7 @@ func newDeployScene(t *testing.T) deployScene {
 	t.Helper()
 	w := newWorld(t)
 	owner := w.user("owner@ex.com", "Owner")
-	p, err := w.mem.CreateProject(context.Background(), w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
+	p, err := seedProject(context.Background(), w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Proj", "proj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -776,19 +776,19 @@ func newAudienceScene(t *testing.T) audienceScene {
 	orgAdminViewer := w.user("oav@ex.com", "Org Admin Viewer")
 	org := w.mem.PersonalOrg(owner.ID)
 	for _, u := range []uuid.UUID{orgAdmin.ID, orgAdminViewer.ID} {
-		if _, err := w.mem.AddOrgMember(ctx, org, u, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
+		if _, err := seedOrgMember(ctx, w.mem, org, u, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := w.mem.AddOrgMember(ctx, org, orgOnly.ID, store.OrgRoleMember, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, org, orgOnly.ID, store.OrgRoleMember, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	p, err := w.mem.CreateProject(ctx, org, owner.ID, "Proj", "proj", w.now)
+	p, err := seedProject(ctx, w.mem, org, owner.ID, "Proj", "proj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for u, role := range map[uuid.UUID]string{projAdmin.ID: "admin", deployer.ID: "viewer", viewer.ID: "viewer", orgAdminViewer.ID: "viewer"} {
-		if _, err := w.mem.AddMember(ctx, p.ID, u, role, owner.ID, w.now); err != nil {
+		if _, err := seedMember(ctx, w.mem, p.ID, u, role, owner.ID, w.now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -858,9 +858,9 @@ func TestProblemsAudience(t *testing.T) {
 		"org admin": {s.orgAdmin, all, "registry_login,host_offline,deploy", "registry_login,deploy"},
 		// An org admin with a lower explicit project role is still a project admin.
 		"org admin, project viewer": {s.orgAdminViewer, all, "registry_login,host_offline,deploy", "registry_login,deploy"},
-		"project admin":             {s.projAdmin, projectOnly, "not_found", "registry_login,deploy"},
-		"deploy grant member":       {s.deployer, "web deploy failed on pi1", "not_found", "deploy"},
-		"viewer":                    {s.viewer, "", "not_found", ""},
+		"project admin":             {s.projAdmin, projectOnly, "forbidden", "registry_login,deploy"},
+		"deploy grant member":       {s.deployer, "web deploy failed on pi1", "forbidden", "deploy"},
+		"viewer":                    {s.viewer, "", "forbidden", ""},
 		"org member, no role":       {s.orgOnly, "", "forbidden", "not_found"},
 		"outsider":                  {s.outsider, "", "not_found", "not_found"},
 	} {

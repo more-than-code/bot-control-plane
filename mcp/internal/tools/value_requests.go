@@ -35,6 +35,15 @@ var valueRequestKind = requestKind{
 	checkTool: "get_env_value_request",
 }
 
+// plainRequestKind is a request for a value that is not a secret (api-v1
+// v1.128).
+var plainRequestKind = func() requestKind {
+	k := valueRequestKind
+	k.title = "Plain value request"
+	k.doneText = " is filled: the value is saved as readable text."
+	return k
+}()
+
 const requestEnvValueSchema = `{
   "type": "object",
   "additionalProperties": false,
@@ -42,9 +51,10 @@ const requestEnvValueSchema = `{
   "properties": {
     "project_id": {"type": "string", "description": "Project UUID."},
     "set": {"type": "string", "description": "Env set name. The set must exist. Give set or entry, not both."},
-    "entry": {"type": "string", "description": "Catalog entry name, for a key of the entry's private secrets (secret_env KEY: {\"fill\": true}, stored as @<entry>.KEY). Give set or entry, not both."},
-    "key": {"type": "string", "description": "Env key, for example STRIPE_API_KEY. New to the set, a placeholder without a value, or a secret key whose value the person replaces. A plain key with a value is changed with update_env_set."},
+    "entry": {"type": "string", "description": "Catalog entry name, for a key of the entry's private secrets (secret_env KEY: {\"fill\": true}, stored as @<entry>.KEY), or, with plain, for a key of the entry's own env. Give set or entry, not both."},
+    "key": {"type": "string", "description": "Env key, for example STRIPE_API_KEY. New to the set, a placeholder without a value, or a secret key whose value the person replaces. A plain key with a value is changed with update_env_set, or asked for again with plain."},
     "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the fill page, as plain text. At most 200 characters, no line breaks. Never put a value here."},
+    "plain": {"type": "boolean", "description": "Optional, default false: the value is saved as a secret. true saves it as readable text that is not hidden. Use it only for a value its issuer calls public, such as an OAuth client ID. When unsure, leave it out. With set, project owners and admins can read it in the console; with entry, everyone who can open the entry can, and you can too (get_catalog_entry). A secret key, a name that looks like a secret and generate are refused."},
     "generate": {
       "type": "object",
       "additionalProperties": false,
@@ -77,6 +87,8 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 			"The result always has the link as text, alone on its first line, and the call returns at once; show it to the person. " + severalLinks + " " +
 			"Needs owner or admin on the project. Name an env set with set, or an entry with entry for one of its private secrets (secret_env KEY: {\"fill\": true}). " +
 			"The key may be new to the set, a placeholder without a value, or a secret that already has a value: the person then replaces it (a rotation). A plain key with a value is refused; change it with update_env_set. " +
+			"For a value that is not a secret and that only the person has, such as an OAuth client ID, pass plain: it is saved as readable text and the page says who can read it. " +
+			"A value you already know that is not a secret needs no link: set it with update_env_set or update_catalog_entry. For a client ID and its client secret, ask twice, the ID with plain and the secret without, and keep both in the same place. " +
 			"When the value already exists in another project of the organization, call request_env_copy instead, so the person approves a copy and pastes nothing. " +
 			"Asking again for the same key replaces your earlier link, which then stops working. " +
 			"Check the outcome with get_env_value_request. Does not contact any host.",
@@ -123,6 +135,8 @@ type requestEnvValueArgs struct {
 	Reason    *string `json:"reason"`
 	// Generate asks the fill page to open on Generate (api-v1 v1.78).
 	Generate *generateArg `json:"generate"`
+	// Plain asks for a value that is not a secret (api-v1 v1.128).
+	Plain bool `json:"plain"`
 }
 
 type generateArg struct {
@@ -150,6 +164,9 @@ func (a requestEnvValueArgs) validate() error {
 	if a.Reason != nil && !reasonOK(*a.Reason) {
 		return errors.New("reason must be at most 200 characters of plain text")
 	}
+	if a.Plain && a.Generate != nil {
+		return errors.New("a generated value is secret: give plain or generate, not both")
+	}
 	if g := a.Generate; g != nil {
 		switch g.Kind {
 		case "", "hex", "base64url", "password":
@@ -175,8 +192,12 @@ func (a requestEnvValueArgs) generateKind() string {
 }
 
 // setName is the set the request names: the given set, or the entry's
-// private set "@<entry>" (api-v1 v1.33 item 6).
+// private set "@<entry>" (api-v1 v1.33 item 6). A plain request for an entry
+// names no set (v1.128).
 func (a requestEnvValueArgs) setName() string {
+	if a.Plain && a.Entry != "" {
+		return ""
+	}
 	if a.Entry != "" {
 		return "@" + a.Entry
 	}
@@ -184,7 +205,24 @@ func (a requestEnvValueArgs) setName() string {
 }
 
 // subject is how the summaries name the requested key.
-func (a requestEnvValueArgs) subject() string { return a.setName() + "." + a.Key }
+func (a requestEnvValueArgs) subject() string {
+	return valueSubject(a.setName(), a.Entry, a.Key)
+}
+
+func valueSubject(set, entry, key string) string {
+	if set == "" {
+		return key + " in the env of entry " + entry
+	}
+	return set + "." + key
+}
+
+// kind is how the summaries word this request.
+func (a requestEnvValueArgs) kind() requestKind {
+	if a.Plain {
+		return plainRequestKind
+	}
+	return valueRequestKind
+}
 
 // createPath is the v1.28 create route, or the v1.33 item 6 entry route.
 func (a requestEnvValueArgs) createPath() string {
@@ -212,7 +250,14 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 	if in.Generate != nil {
 		body["generate"] = in.Generate
 	}
+	if in.Plain {
+		body["plain"] = true
+	}
 	payload, fail := post(ctx, api, in.createPath(), body)
+	if fail != nil && in.Plain {
+		fail = keepFixedMessage(fail, "conflict", in.Key+" is a secret; ask for it without plain")
+		return keepFixedMessage(fail, "bad_request", in.Key+" looks like a secret; ask for it without plain")
+	}
 	if fail != nil {
 		fixed := in.Key + " already has a value; edit it in the console"
 		if in.Entry == "" {
@@ -223,13 +268,29 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 			}
 			return fail
 		}
-		return keepFixedLinked(fail, "conflict", fixed, entryURL(api, in.ProjectID, in.Entry))
+		return keepFixedLinked(fail, "conflict", fixed, entryKeyURL(api, in.ProjectID, in.Entry, in.Key))
 	}
 	created, ok := valueRequestKind.parseCreated(payload)
 	if !ok {
 		return toolError("error", errStatusShape.Error())
 	}
-	return withGenerateNote(valueRequestKind.result(created, in.subject(), "", elicitNotSupported), in.generateKind())
+	return withPlainNote(withGenerateNote(in.kind().result(created, in.subject(), "", elicitNotSupported), in.generateKind()), in)
+}
+
+// withPlainNote tells the agent that the value will not be hidden and who
+// can read it (api-v1 v1.128).
+func withPlainNote(res *mcp.CallToolResult, in requestEnvValueArgs) *mcp.CallToolResult {
+	if !in.Plain || res.IsError || len(res.Content) == 0 {
+		return res
+	}
+	if text, ok := res.Content[0].(*mcp.TextContent); ok {
+		where := "It will be saved as readable text in env set " + in.Set + ": project owners and admins can read it in the console."
+		if in.Entry != "" {
+			where = "It will be saved as readable text in the env of entry " + in.Entry + ": everyone who can open the entry can read it, and so can their AI apps."
+		}
+		text.Text += " " + where + " If the value is a password, a token or a key, do not use this link: ask again without plain."
+	}
+	return res
 }
 
 // withGenerateNote tells the agent what the person sees when the request
@@ -260,17 +321,19 @@ func requestEnvValueRetry(ctx context.Context, api *apiclient.Client, in request
 	if err != nil {
 		return toolError("error", errStatusShape.Error())
 	}
-	if view.set != in.setName() || view.key != in.Key {
+	if view.set != in.setName() || view.key != in.Key || view.plain != in.Plain || (view.set == "" && view.entry != in.Entry) {
 		return badRequest(errors.New("requestState belongs to another set or key"))
 	}
 	created.ExpiresAt = view.expiresAt
-	return valueRequestKind.result(created, in.subject(), view.state, elicitOutcome(call.responses[fillInputID]))
+	return in.kind().result(created, in.subject(), view.state, elicitOutcome(call.responses[fillInputID]))
 }
 
 type valueRequestView struct {
 	raw       json.RawMessage
 	set       string
+	entry     string // set for an entry's plain value only, with set ""
 	key       string
+	plain     bool
 	state     string
 	expiresAt string
 }
@@ -281,39 +344,55 @@ func projectValueRequest(payload json.RawMessage) (valueRequestView, error) {
 		RequestID string `json:"request_id"`
 		ProjectID string `json:"project_id"`
 		Set       string `json:"set"`
+		Entry     string `json:"entry"`
 		Key       string `json:"key"`
+		Plain     bool   `json:"plain"`
 		State     string `json:"state"`
 		ExpiresAt string `json:"expires_at"`
 		CreatedAt string `json:"created_at"`
 	}
-	if err := json.Unmarshal(payload, &body); err != nil || !valueRequestKind.stateOK(body.State) ||
-		!anySetName(body.Set) || !envKeyPattern.MatchString(body.Key) || !uuidPattern.MatchString(body.ProjectID) {
+	err := json.Unmarshal(payload, &body)
+	// Since api-v1 v1.128 the place is a set or, for a plain value, an entry.
+	placeOK := anySetName(body.Set) && body.Entry == "" || body.Set == "" && body.Plain && requireEntryName(body.Entry) == nil
+	if err != nil || !valueRequestKind.stateOK(body.State) || !placeOK || !envKeyPattern.MatchString(body.Key) || !uuidPattern.MatchString(body.ProjectID) {
 		return valueRequestView{}, errStatusShape
 	}
-	out, err := json.Marshal(map[string]any{
+	view := map[string]any{
 		"request_id": publicString(body.RequestID),
 		"project_id": body.ProjectID,
 		"set":        body.Set,
 		"key":        body.Key,
+		"plain":      body.Plain,
 		"state":      body.State,
 		"expires_at": publicString(body.ExpiresAt),
 		"created_at": publicString(body.CreatedAt),
-	})
+	}
+	if body.Entry != "" {
+		view["entry"] = body.Entry
+	}
+	out, err := json.Marshal(view)
 	if err != nil {
 		return valueRequestView{}, errStatusShape
 	}
-	return valueRequestView{raw: out, set: body.Set, key: body.Key, state: body.State, expiresAt: body.ExpiresAt}, nil
+	return valueRequestView{raw: out, set: body.Set, entry: body.Entry, key: body.Key, plain: body.Plain, state: body.State, expiresAt: body.ExpiresAt}, nil
 }
 
 func (v valueRequestView) summary() string {
+	subject := valueSubject(v.set, v.entry, v.key)
 	switch v.state {
 	case "filled":
-		return fmt.Sprintf("%s.%s: filled. The value is set; you will not see it.", v.set, v.key)
+		switch {
+		case v.entry != "":
+			return subject + ": filled. The value is saved as readable text; get_catalog_entry shows it."
+		case v.plain:
+			return subject + ": filled. The value is saved as readable text; you will not see it here."
+		}
+		return subject + ": filled. The value is set; you will not see it."
 	case "declined":
-		return fmt.Sprintf("%s.%s: declined by the person.", v.set, v.key)
+		return subject + ": declined by the person."
 	case "expired":
-		return fmt.Sprintf("%s.%s: expired without a value. Ask again with request_env_value if it is still needed.", v.set, v.key)
+		return subject + ": expired without a value. Ask again with request_env_value if it is still needed."
 	default:
-		return fmt.Sprintf("%s.%s: pending. The person has not entered the value yet.", v.set, v.key)
+		return subject + ": pending. The person has not entered the value yet."
 	}
 }

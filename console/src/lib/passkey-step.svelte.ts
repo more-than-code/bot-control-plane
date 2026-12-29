@@ -18,6 +18,8 @@ export function passkeyNeed(status: Pick<PasskeyStatus, 'passkeys' | 'checked_un
 export class PasskeyStep {
 	/** Null until `start` has read the account's passkeys. */
 	need = $state<PasskeyNeed | null>(null);
+	/** How many passkeys the account has, or null before `start` has read them. */
+	passkeys = $state<number | null>(null);
 	error = $state('');
 	/** The browser prompt is open. */
 	waiting = $state(false);
@@ -28,6 +30,7 @@ export class PasskeyStep {
 	async start(): Promise<void> {
 		try {
 			const status = await loadPasskeys();
+			this.passkeys = status.passkeys.length;
 			if (status.checked_until != null) this.#checkedUntil = Date.parse(status.checked_until);
 			await this.#prepare(passkeyNeed(status, passkeyUnsupported() == null));
 		} catch (err) {

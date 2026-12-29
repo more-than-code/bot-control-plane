@@ -68,7 +68,7 @@ func registerGetCatalogEntry(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "get_catalog_entry",
 		Title:       "Get a catalog entry",
-		Description: "Read one catalog entry in full. For an image entry it returns the whole spec as update_catalog_entry takes it: image, kind, command, entrypoint, ports, inline env values (plain values only), secret_env as references (\"<set>.<KEY>\"), env set names, volumes and files with their targets, the healthcheck command and timings, logging, health_policy, restart, user, memory and wait times. Secret values and file contents are never returned. A program entry returns name, kind, command_display and my_actions only; programs are edited in the console. console_url is the entry's console page, where the person edits a program, reveals a generated secret or fills a private key; post it rather than describing clicks. To change only the image, use set_entry_image instead of rewriting the spec. Does not contact the host.",
+		Description: "Read one catalog entry in full. For an image entry it returns the whole spec as update_catalog_entry takes it: image, kind, command, entrypoint, ports, inline env values (plain values only), secret_env as references (\"<set>.<KEY>\"), env set names, volumes and files with their targets, the healthcheck command and timings, logging, health_policy, restart, user, memory and wait times. Secret values and file contents are never returned. A program entry returns name, kind, command_display and my_actions only; programs are edited in the console. console_url is the entry's console page, where the person edits a program, or sees and reveals its private keys (request_env_value asks for a private key's value); post it rather than describing clicks. To change only the image, use set_entry_image instead of rewriting the spec. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getCatalogEntrySchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -235,6 +235,15 @@ func projectFullCatalogEntry(raw json.RawMessage) (json.RawMessage, string, erro
 	name := replaceControls(stringField(row, "name"))
 	if name == "" {
 		return nil, "", errCatalogEntryShape
+	}
+	if row["limited"] == true { // open for reading only (api-v1 v1.126)
+		entry := projectLimitedEntry(row)
+		entry["last_deployed_at"] = lastDeployedAt(row)
+		body, err := json.Marshal(entry)
+		if err != nil {
+			return nil, "", errCatalogEntryShape
+		}
+		return body, "catalog entry " + summaryField(name) + " (reading only: its settings are shown to members of the project)", nil
 	}
 	out := map[string]any{
 		"name":             name,

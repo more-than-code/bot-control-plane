@@ -191,7 +191,7 @@ func TestSetupRequestCreateRefusals(t *testing.T) {
 	c := newSetupCast(t, managedPrograms(policyBase))
 	host := c.sc.host.ID.String()
 	ctx := context.Background()
-	other, err := c.w.mem.CreateProject(ctx, c.w.mem.PersonalOrg(c.sc.extra.ID), c.sc.extra.ID, "Foreign", "foreign", c.w.now)
+	other, err := seedProject(ctx, c.w.mem, c.w.mem.PersonalOrg(c.sc.extra.ID), c.sc.extra.ID, "Foreign", "foreign", c.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,8 +225,8 @@ func TestSetupRequestCreateRefusals(t *testing.T) {
 			c.call(t, c.agentTok, http.MethodPost, c.org+"/setup-requests", tc.body, tc.want, tc.code)
 		})
 	}
-	// Only org owners and admins may propose; a project admin outside the org may not.
-	c.call(t, c.projTok, http.MethodPost, c.org+"/setup-requests", `{"project":{"name":"New"}}`, http.StatusNotFound, "not_found")
+	// Only org owners and admins may propose; a project admin who is a plain member may not.
+	c.call(t, c.projTok, http.MethodPost, c.org+"/setup-requests", `{"project":{"name":"New"}}`, http.StatusForbidden, "forbidden")
 	c.call(t, c.memberTok, http.MethodPost, c.org+"/setup-requests", `{"project":{"name":"New"}}`, http.StatusForbidden, "forbidden")
 	// No console address, no link.
 	c.w.srv.ConsoleOrigin = ""
@@ -246,7 +246,7 @@ func TestSetupRequestOnlyRequester(t *testing.T) {
 	adminID := c.w.user("orgadmin@ex.com", "OrgAdmin").ID
 	adminAgent := tokenKind(t, c.w, adminID, store.KindDelegated)
 	aid, _ := c.create(t, adminAgent, `{"project":{"name":"Other"}}`)
-	if _, err := c.w.mem.UpdateOrgMemberRole(context.Background(), c.sc.project.OrgID, adminID, store.OrgRoleMember); err != nil {
+	if _, err := c.w.mem.UpdateOrgMemberRole(context.Background(), c.sc.project.OrgID, adminID, store.OrgRoleMember, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	c.call(t, c.adminTok, http.MethodGet, "/v1/setup-requests/"+aid+"/page", "", http.StatusNotFound, "not_found")
@@ -558,7 +558,7 @@ func TestSetupRequestSeveralFailThenRetry(t *testing.T) {
 func TestSetupRequestSeveralSlugNumbered(t *testing.T) {
 	c := newSetupCast(t, managedPrograms(policyBase))
 	other := c.w.mem.PersonalOrg(c.sc.extra.ID)
-	if _, err := c.w.mem.CreateProject(context.Background(), other, c.sc.extra.ID, "Demo A", "demo-a", c.w.now); err != nil {
+	if _, err := seedProject(context.Background(), c.w.mem, other, c.sc.extra.ID, "Demo A", "demo-a", c.w.now); err != nil {
 		t.Fatal(err)
 	}
 	id, created := c.create(t, c.agentTok, c.several("Demo A", "Demo A 2"))
@@ -578,7 +578,7 @@ func TestSetupRequestSeveralSlugNumbered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	made, err := c.w.mem.CreateProject(context.Background(), c.sc.project.OrgID, c.owner.ID, "Demo A", "demo-a", c.w.now)
+	made, err := seedProject(context.Background(), c.w.mem, c.sc.project.OrgID, c.owner.ID, "Demo A", "demo-a", c.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -620,7 +620,7 @@ func TestSetupRequestSeveralSlugNumbered(t *testing.T) {
 func TestSetupRequestSeveralSlugNumberedInOneApprove(t *testing.T) {
 	c := newSetupCast(t, managedPrograms(policyBase))
 	other := c.w.mem.PersonalOrg(c.sc.extra.ID)
-	if _, err := c.w.mem.CreateProject(context.Background(), other, c.sc.extra.ID, "Demo A", "demo-a", c.w.now); err != nil {
+	if _, err := seedProject(context.Background(), c.w.mem, other, c.sc.extra.ID, "Demo A", "demo-a", c.w.now); err != nil {
 		t.Fatal(err)
 	}
 	id, created := c.create(t, c.agentTok, c.several("Demo A", "Demo A 2"))
@@ -633,7 +633,7 @@ func TestSetupRequestSeveralSlugNumberedInOneApprove(t *testing.T) {
 func TestSetupRequestSeveralRefusals(t *testing.T) {
 	c := newSetupCast(t, managedPrograms(policyBase))
 	host, dom := c.sc.host.ID.String(), c.domain.ID.String()
-	other, err := c.w.mem.CreateProject(context.Background(), c.w.mem.PersonalOrg(c.sc.extra.ID), c.sc.extra.ID, "Foreign", "foreign", c.w.now)
+	other, err := seedProject(context.Background(), c.w.mem, c.w.mem.PersonalOrg(c.sc.extra.ID), c.sc.extra.ID, "Foreign", "foreign", c.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

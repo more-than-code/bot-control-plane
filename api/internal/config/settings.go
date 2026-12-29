@@ -77,6 +77,12 @@ var settingEntries = []settingEntry{
 	{name: "BOT_API_CONSOLE_EMBED", group: groupServer, def: "off", plain: func(c Config) string { return onOff(c.ConsoleEmbed) }},
 	{name: "BOT_API_TRUSTED_PROXY", group: groupServer, plain: func(c Config) string { return c.TrustedProxy }},
 	{name: "BOT_API_DEVICE_VERIFICATION_URI", group: groupServer, plain: func(c Config) string { return c.DeviceVerificationURI }},
+	{name: "BOT_API_ACCOUNTS_ADOPTION", group: groupServer, plain: func(c Config) string {
+		if c.AccountsAdoptionApproved {
+			return "approved"
+		}
+		return ""
+	}},
 	{name: "BOT_API_PROBLEMS", group: groupServer, def: "on", plain: func(c Config) string { return onOff(!c.ProblemsOff) }},
 	{name: "BOT_API_SERVER_HOST", group: groupServer, plain: func(c Config) string {
 		if c.ServerHost == uuid.Nil {
@@ -88,6 +94,9 @@ var settingEntries = []settingEntry{
 	{name: "BOT_ASSISTANT_API_KEY", group: groupServer, secret: func(c Config) (bool, bool) { return c.AssistantAPIKey != "", c.AssistantAPIKeyFile != "" }},
 	{name: "BOT_ASSISTANT_MODEL", group: groupServer, def: DefaultAssistantModel, plain: func(c Config) string { return c.AssistantModel }},
 	{name: "BOT_ASSISTANT_DAY_BUDGET_USD", group: groupServer, def: strconv.Itoa(DefaultAssistantDayBudget), plain: func(c Config) string { return strconv.Itoa(c.AssistantDayBudget) }},
+	// No default here: an "off" on the host must count as set, over a value
+	// saved in the console.
+	{name: AssistantActionsName, group: groupServer, plain: func(c Config) string { return c.AssistantActions }},
 	{name: "BOT_ASSISTANT_TRIAL", group: groupServer, def: "on", plain: func(c Config) string { return onOff(!c.AssistantTrialOff) }},
 
 	// Both addresses hold a password.
@@ -136,6 +145,7 @@ var settingEntries = []settingEntry{
 
 	{name: "BOT_API_MCP_CLIENT_SECRET", group: groupAgents, secret: func(c Config) (bool, bool) { return c.MCPClientSecret != "", c.MCPClientSecretFile != "" }},
 	{name: "BOT_API_MCP_RESOURCE", group: groupAgents, plain: func(c Config) string { return c.MCPResource }},
+	{name: "BOT_API_PROJECT_VIEW_CLIENTS", group: groupAgents, plain: func(c Config) string { return strings.Join(c.ProjectViewClients, ", ") }},
 	{name: "BOT_API_AGENT_WS_URL", group: groupAgents, plain: func(c Config) string { return c.AgentWSURL }},
 	{name: "BOT_API_LATEST_AGENT_VERSION", group: groupAgents, plain: func(c Config) string { return c.LatestAgentVersion }},
 	{name: "BOT_API_AGENT_RELEASE_CHECK", group: groupAgents, def: "on", plain: func(c Config) string { return onOff(!c.AgentReleaseCheckOff) }},

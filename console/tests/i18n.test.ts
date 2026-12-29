@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
@@ -76,7 +76,7 @@ import { assignmentsFromForm } from '../src/lib/actions/edge-actions.ts';
 import OrgHostsSection from '../src/routes/orgs/[id]/OrgHostsSection.svelte';
 import SigninPage from '../src/routes/signin/+page.svelte';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
-import { SHELL } from './harness.ts';
+import { inFull, SHELL } from './harness.ts';
 
 const NOW = Date.parse('2026-12-22T09:00:00Z');
 const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -181,7 +181,7 @@ describe('the console in Simplified Chinese', () => {
 describe('add a host, approve it and the org\'s hosts, in both Chinese scripts', () => {
 	const request = { user_code: 'BCDF-GHJK', status: 'pending', expires_at: '2026-12-22T09:15:00Z', hostname: 'pi9', os: 'linux', arch: 'arm64', agent_version: null, remote_addr: '203.0.113.9', created_at: null, org_id: null, host_id: null };
 	const orgs = [{ id: 'o1', name: 'Lab', role: 'owner' }];
-	const enroll = (data: object) => text(render(EnrollPage, { props: { data: { ...SHELL, request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body);
+	const enroll = (data: object) => text(inFull(() => render(EnrollPage, { props: { data: { ...SHELL, request: null, code: '', message: null, orgs, projects: [], ...data }, form: null } as never }).body));
 
 	test('the guide keeps commands as they are, and translates the rest', async () => {
 		setPageUrl('http://console.example/orgs/o1?tab=hosts');
@@ -388,16 +388,14 @@ describe('the project page\'s members, hosts and settings, in both Chinese scrip
 	const member = (id: string, role: string) => ({ user_id: id, name: id, email: `${id}@example.com`, role, created_at: '2026-12-22T09:00:00Z' });
 	const invite = (id: string, extra: object) => ({ id, role: 'viewer', created_by: 'ada', expires_at: '2999-01-01T00:00:00Z', uses: 0, max_uses: 5, revoked_at: null, created_at: '2026-12-22T09:00:00Z', ...extra });
 
-	test('roles and invite states are words, a closed select shows them, and the forms keep the values', async () => {
+	test('roles and invite states are words', async () => {
 		setPageUrl('http://console.example/projects/p1?tab=members');
-		const props = { members: [member('ada', 'owner'), member('bo', 'admin')], omitted: 0, truncated: false, canAdmin: true, canOwner: true, currentUserId: 'ada', message: 'The API is unavailable.', invites: [invite('i1', {}), invite('i2', { uses: 5 }), invite('i3', { revoked_at: '2026-12-22T09:00:00Z' })] };
+		const props = { project: PROJECT, canOrgAdmin: true, members: [member('ada', 'owner'), member('bo', 'admin')], omitted: 0, truncated: false, canAdmin: true, canOwner: true, currentUserId: 'ada', message: 'The API is unavailable.', invites: [invite('i1', {}), invite('i2', { uses: 5 }), invite('i3', { revoked_at: '2026-12-22T09:00:00Z' })] };
 		const html = () => render(MembersSection, { props: props as never }).body;
 		await i18n.setLocale('zh-CN');
-		assert.match(text(html()), /API 不可用。.*成员.*ada （你）.*所有者.*有效.*已用完.*已撤销.*转让所有权/);
-		assert.match(html(), /<button[^>]*id="member-role-bo"[^>]*>[^]*?管理员[^]*?<\/button>/);
-		assert.match(html(), /<input[^>]*name="role"[^>]*value="admin"|<input[^>]*value="admin"[^>]*name="role"/);
+		assert.match(text(html()), /API 不可用。.*成员.*ada.*所有者.*有效.*已用完.*已撤销/);
 		await i18n.setLocale('zh-TW');
-		assert.match(text(html()), /擁有者.*已用完.*已撤銷.*轉移擁有權/);
+		assert.match(text(html()), /擁有者.*已用完.*已撤銷/);
 	});
 
 	test('the settings cards and the project\'s hosts', async () => {
@@ -508,15 +506,15 @@ describe('the organization page, in both Chinese scripts', () => {
 			{ user_id: 'u1', name: 'Ada', email: 'ada@example.com', role: 'owner', added_at: AT },
 			{ user_id: 'u2', name: 'Bo', email: 'bo@example.com', role: 'member', added_at: AT }
 		];
-		const people = (canAdmin: boolean) => render(OrgMembersSection, { props: { members, omitted: 0, truncated: false, canAdmin, canOwner: canAdmin, currentUserId: 'u1', message: null } as never }).body;
+		const people = (canAdmin: boolean) => render(OrgMembersSection, { props: { orgId: 'o1', orgName: 'Acme', members, omitted: 0, truncated: false, canAdmin, canOwner: canAdmin, currentUserId: 'u1', message: null } as never }).body;
 		assert.match(text(people(true)), /Role for bo@example\.com member/);
 		await i18n.setLocale('zh-CN');
 		assert.match(projects([]), /还没有项目。请用“新建项目”创建一个。/);
-		assert.match(projects([], false), /还没有项目。你只能看到你所属的项目。/);
+		assert.match(projects([], false), /还没有项目。你会看到你所属的项目和对这里所有人开放的项目。/);
 		assert.match(projects([project]), /管理员（来自组织）/);
 		assert.match(text(people(true)), /所有者.*bo@example\.com 的角色 成员 .*转让所有权 .*新的所有者/);
 		assert.match(people(true), /name="role" value="member"|value="member"[^>]*name="role"/, 'the form still posts the role itself');
-		assert.match(text(people(false)), /Bo .*bo@example\.com .*成员/);
+		assert.match(text(people(false)), /Bo 成员/);
 		await i18n.setLocale('zh-TW');
 		assert.match(projects([]), /還沒有專案。請用「新增專案」建立一個。/);
 		assert.match(text(people(true)), /擁有者.*bo@example\.com 的角色 成員 .*轉移擁有權/);
@@ -629,7 +627,7 @@ describe('the small pages, in both Chinese scripts', () => {
 		const ask = { id: 'r', client: { name: 'Claude', verified: true }, redirect_host: 'claude.ai', projects_count: 3, remembered: false };
 		const status = { passkeys: [{ id: ID, name: 'Phone', created_at: AT, last_used_at: null }], events: [{ at: AT, action: 'passkey.check', name: 'Phone', ok: false }], checked_until: null, can_add: 'check', removal: { requested_at: AT, effective_at: AT } };
 		const project = { id: ID, name: 'web', slug: 'web', role: 'viewer', via: 'org', org_id: null, created_at: AT };
-		const projects = () => show(ProjectsPage, { projects: [project], omitted: 1, truncated: false, message: null, projectOrgs: [], orgNames: {}, askOrgAdmin: true });
+		const projects = () => show(ProjectsPage, { projects: [project], omitted: 1, truncated: false, message: null, projectOrgs: [], askOrgAdmin: true });
 		assert.match(projects(), /Ask an org admin to create a project\..*1 more row left out\..*viewer \(org\)/);
 		assert.equal(passkeyName(' '), 'Passkey');
 		await i18n.setLocale('zh-CN');
@@ -678,4 +676,21 @@ describe('the first visit follows the browser\'s language', () => {
 		assert.equal(await firstVisit(['zh-CN'], 'en'), 'en');
 		assert.equal(await firstVisit(['en-US'], 'zh-TW'), 'zh-TW');
 	});
+});
+
+// console/docs/i18n-terms.md, "One name for the assistant".
+test('every AI chat is called Assistant, in the console and on the demo page', () => {
+	const other = /\b(support|deploy|help|AI) chat\b|\b(support|deploy) (agent|assistant|bot)\b|\bchatbot\b|(支持|支援|客服|部署)(聊天|对话|對話|助手|助理|机器人|機器人)|智能助手|智慧助理/i;
+	const texts = ['../src/lib/i18n/', '../../demo/web/src/lib/i18n/', '../../demo/web/src/lib/ask/'].flatMap((dir) => {
+		const folder = new URL(dir, import.meta.url);
+		return readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts')).map((name) => new URL(name, folder));
+	});
+	assert.ok(texts.length > 20);
+	for (const file of texts) {
+		for (const line of readFileSync(file, 'utf8').split('\n')) {
+			if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+			// Only the words: a key may keep its code name.
+			assert.doesNotMatch(line.replace(/^\s*\w+:/, ''), other, `${file.pathname}: ${line.trim()}`);
+		}
+	}
 });

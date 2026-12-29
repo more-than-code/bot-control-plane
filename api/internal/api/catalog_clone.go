@@ -70,7 +70,7 @@ func (s *Server) handleCatalogClone(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	delegated := p.Session.Kind == store.KindDelegated
+	delegated := p.agent()
 	if delegated && source.Kind != "image" {
 		s.forbidProgram(w, r, p, id, audit.ActionCatalogCreate)
 		return

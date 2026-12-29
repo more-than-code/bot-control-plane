@@ -26,7 +26,7 @@ import {
 import { safeNext } from '../src/lib/safe-next.ts';
 import { actions, load } from '../src/lib/fill-file-page.ts';
 import FillFilePage from '../src/routes/fill-file/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { said, UNEXPECTED } from './said.ts';
 
 const FILE_FILL_TEXT = said(FILE_FILL_KEYS);
@@ -193,7 +193,7 @@ describe('file request fill page', () => {
 		const loaded = data(await load(fillEvent() as never));
 		assert.equal(loaded.view, 'form');
 		assert.equal(calls.length, 1);
-		const html = htmlOf(loaded);
+		const html = inFull(() => htmlOf(loaded));
 		assert.match(html, /Add a file/);
 		assert.match(html, /Lab/);
 		assert.match(html, /nginx\.conf/);

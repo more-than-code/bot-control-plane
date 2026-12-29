@@ -23,7 +23,10 @@ func (s *Server) projectOrgAdmin(w http.ResponseWriter, r *http.Request, p princ
 		s.fail(w, err)
 		return uuid.Nil, false
 	}
-	facts := authz.ProjectFacts{Found: err == nil, MemberRole: pa.MemberRole, OrgRole: pa.OrgRole}
+	facts := authz.ProjectFacts{}
+	if err == nil {
+		facts = projectFacts(pa)
+	}
 	var denied error
 	switch {
 	case !authz.Reaches(facts):
@@ -202,7 +205,7 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, "", err)
 		return
 	}
@@ -219,6 +222,17 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	st, err := s.callerStanding(r.Context(), id, p.User.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if st.limited() {
+		writeList(w, limitedEach(items, func(h store.Host) limitedHost {
+			return limitedHost{h.ID, h.Name, s.hostStatus(h), true}
+		}), next)
+		return
+	}
 	viewer, err := s.Store.GetProject(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
@@ -229,7 +243,7 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	orgAdmin = orgAdmin && p.Session.Kind != store.KindDelegated
+	orgAdmin = orgAdmin && !p.agent()
 	for i := range items {
 		items[i].Status = s.hostStatus(items[i])
 		items[i] = projectsView(items[i], id, viewer.Slug, orgAdmin)
@@ -248,6 +262,9 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 
 // isOrgAdmin reports whether the user owns or administers the org.
 func (s *Server) isOrgAdmin(r *http.Request, orgID, userID uuid.UUID) (bool, error) {
+	if _, ok := viewedProject(r.Context()); ok {
+		return false, nil // a project_view token has no organization role
+	}
 	role, err := s.Store.OrgRole(r.Context(), orgID, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
@@ -281,7 +298,7 @@ func (s *Server) hostRead(r *http.Request, p principal, rel authz.Relation, host
 	host = withAccessLevel(host, authz.HighestLevel(rel.Access))
 	host.Status = s.hostStatus(host)
 	// A delegated (MCP) session never gets access or the allowlist (review A5).
-	orgView := rel.OrgAdmin() && p.Session.Kind != store.KindDelegated
+	orgView := rel.OrgAdmin() && !p.agent()
 	if orgView {
 		access, err := s.Store.ListHostAccess(r.Context(), host.ID)
 		if err != nil {

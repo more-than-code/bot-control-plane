@@ -17,7 +17,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
 
-// personalOrg is the user's oldest owned org (a first sign-in creates one, D-8).
+// personalOrg is the user's oldest owned org (a first sign-in creates one,
+// D-8), turned from their account into an ordinary one that others can join.
 func personalOrg(t *testing.T, d *DB, ctx context.Context, userID uuid.UUID) uuid.UUID {
 	t.Helper()
 	orgs, err := d.ListUserOrgs(ctx, userID)
@@ -26,6 +27,9 @@ func personalOrg(t *testing.T, d *DB, ctx context.Context, userID uuid.UUID) uui
 	}
 	for _, o := range orgs {
 		if o.Role == store.OrgRoleOwner {
+			if _, err := d.pool.Exec(ctx, `UPDATE app.orgs SET personal_of = NULL WHERE id = $1`, o.ID); err != nil {
+				t.Fatal(err)
+			}
 			return o.ID
 		}
 	}
@@ -43,7 +47,7 @@ func grantDB(t *testing.T, d *DB, ctx context.Context, hostID, projectID uuid.UU
 // projectIn creates a project in orgID with owner as project owner.
 func projectIn(t *testing.T, d *DB, ctx context.Context, orgID, owner uuid.UUID, name, slug string, at time.Time) store.Project {
 	t.Helper()
-	p, err := d.CreateProject(ctx, orgID, owner, name, slug, at)
+	p, err := seedProject(ctx, d, orgID, owner, name, slug, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +104,7 @@ func orgsIntegration(t *testing.T, d *DB, ctx context.Context, owner store.User,
 	}
 
 	guest := dbUser(t, d, ctx, "org-guest", at)
-	other, err := d.CreateProject(ctx, org, guest.ID, "Other", "org-other", at)
+	other, err := seedProject(ctx, d, org, guest.ID, "Other", "org-other", at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +124,7 @@ func orgsIntegration(t *testing.T, d *DB, ctx context.Context, owner store.User,
 		t.Fatalf("update %+v %v %v", row, created, err)
 	}
 	gfacts, err := d.HostFacts(ctx, guest.ID, host.ID)
-	if err != nil || gfacts.OrgRole != "" || len(gfacts.Access) != 1 || gfacts.Access[0].ProjectID != other.ID {
+	if err != nil || gfacts.OrgRole != "member" || len(gfacts.Access) != 1 || gfacts.Access[0].ProjectID != other.ID {
 		t.Fatalf("guest facts %+v %v", gfacts, err)
 	}
 	listed, next, err := d.ListHosts(ctx, other.ID, 50, nil)
@@ -191,10 +195,10 @@ VALUES ($1::uuid, $2::uuid, 'org-other-svc', 'owned', 'process', '{}', $3, $3, $
 	}
 
 	// Org members, reach and audit.
-	if _, err := d.AddOrgMember(ctx, org, guest.ID, "admin", owner.ID, at); err != nil {
+	if _, err := seedOrgMember(ctx, d, org, guest.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.AddOrgMember(ctx, org, guest.ID, "member", owner.ID, at); !errors.Is(err, store.ErrConflict) {
+	if _, _, err := d.AddOrgMember(ctx, org, guest.ID, "member", owner.ID, at); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("duplicate member %v", err)
 	}
 	reach, err := d.ListOrgProjects(ctx, org, guest.ID)
@@ -214,7 +218,7 @@ VALUES ($1::uuid, $2::uuid, 'org-other-svc', 'owned', 'process', '{}', $3, $3, $
 	if err != nil || pa.MemberRole != "" || pa.OrgRole != "admin" || pa.OrgID != org {
 		t.Fatalf("project access %+v %v", pa, err)
 	}
-	if _, err := d.UpdateOrgMemberRole(ctx, org, owner.ID, "member"); !errors.Is(err, store.ErrOwner) {
+	if _, err := d.UpdateOrgMemberRole(ctx, org, owner.ID, "member", time.Now()); !errors.Is(err, store.ErrOwner) {
 		t.Fatalf("demote owner %v", err)
 	}
 	if err := d.TransferOrgOwnership(ctx, org, guest.ID); err != nil {
@@ -226,7 +230,7 @@ VALUES ($1::uuid, $2::uuid, 'org-other-svc', 'owned', 'process', '{}', $3, $3, $
 	if err := d.TransferOrgOwnership(ctx, org, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.RemoveOrgMember(ctx, org, guest.ID); err != nil {
+	if _, err := d.RemoveOrgMember(ctx, org, guest.ID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.InsertAudit(ctx, store.AuditRow{At: at, Via: "console", OrgID: &org, HostID: &host.ID, Action: "host.access_grant", Decision: "allowed"}); err != nil {
@@ -515,6 +519,8 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0078 is on app.orgs, app.projects and app.audit_log.
+	dropPeopleSchema(t, ctx, conn)
 	// 0023 references app.orgs, which the 0015 down drops: take 0023 down
 	// first (its rows, then its down script). Migrate re-applies it.
 	dropEdgeSchema(t, ctx, conn)
@@ -566,6 +572,8 @@ func dropEdgeSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if n == 0 {
 		return
 	}
+	// 0077 changed what this takes down.
+	dropAssistantActions(t, ctx, conn)
 	for _, table := range []string{"edge_confirmations", "routes", "domain_assignments", "org_domains", "host_edges"} {
 		if _, err := conn.Exec(ctx, `DELETE FROM app.`+table); err != nil {
 			t.Fatalf("clear %s: %v", table, err)

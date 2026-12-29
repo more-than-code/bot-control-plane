@@ -9,7 +9,7 @@ import { actions, load } from '../src/lib/copy-page.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import CopyPage from '../src/routes/copy/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // api-v1 v1.90, docs/spec-secret-copy.md.
@@ -128,7 +128,7 @@ describe('the copy page', () => {
 		const loaded = await load(copyEvent());
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['GET', `/v1/copy-requests/${ID}/page`]]);
 		assert.equal(loaded.view, 'form');
-		const body = html(loaded);
+		const body = inFull(() => html(loaded));
 		const said = text(body);
 		assert.match(said, /^Copy 2 values from “Skill Forge” to “Lab” /);
 		assert.match(said, /Approving for Lab Project in “Home Lab” Who it affects The services in “Lab” that use env set app-secrets\. Its owners and admins will be able to use these values and show them\. You approve as Owner of “Lab”/);

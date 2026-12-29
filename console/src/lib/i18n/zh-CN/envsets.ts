@@ -103,6 +103,8 @@ export default {
 	envset_link_regenerate: '此链接指向 {key}：准备好后，请使用该行的“重新生成”。',
 	envset_link_no_regenerate: '此链接要求重新生成 {key}，但只有由 Deploybot 生成值的密钥才能重新生成。请使用“编辑”更改它。',
 	envset_link_no_set: '此链接指向环境变量集 {set}，但此项目中没有该集合。',
+	envset_link_here: '{key} 已保存在这里。',
+	envset_link_needs_value: '{key} 在这里，但还需要一个值。',
 
 	secrets_loading: '正在加载密钥',
 	secrets_failed: '无法读取此条目的密钥：{message}',
@@ -112,6 +114,7 @@ export default {
 	secrets_plain: '普通',
 	secrets_needs_value: '需要值',
 	secrets_not_shown: '已生成，尚未显示',
+	secrets_link_gone: '此链接指向 {key}，但 {entry} 已没有这个键。',
 
 	passkey_add: '添加通行密钥',
 	passkey_confirm: '用通行密钥确认',

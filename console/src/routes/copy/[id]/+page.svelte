@@ -8,7 +8,7 @@
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { ApprovalClaim, ApprovalEffects, ApprovalStory } from '@more-than-code/product-kit-web/approval';
+	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalStory, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -100,7 +100,6 @@
 
 <PageBody>
 	<PageHeader title={request ? copyTitle(request) : t('envcopy_title')} subtitle={t('envcopy_about')} />
-	{#if open && request}<ApprovalGlance impact={actImpact('copy')} who={copyWho(data, request)} {story} />{/if}
 	<div id="copy-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -123,16 +122,23 @@
 	{#if story && status && !open}<ApprovalStory class="mt-4" {story} {status} />{/if}
 
 	{#if open && request}
-		<dl class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-			{#each [{ label: t('envcopy_from'), place: request.from }, { label: t('envcopy_to'), place: request.to }] as row (row.place.project_id)}
-				<dt class="text-muted-foreground">{row.label}</dt>
-				<dd class="wrap-anywhere">{t('envcopy_place', { project: row.place.project_name, set: row.place.set })}</dd>
-			{/each}
-			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
-			<dd><LocalTime iso={request.expires_at} /></dd>
-		</dl>
-		<ApprovalEffects class="mt-6" title={t('appr_does')} effects={copyEffects(request, posted.length)} />
-		<ApprovalClaim class="mt-6" text={request.reason} />
+		{@const impact = actImpact('copy')}
+		<ApprovalView class="mt-4" {impact}>
+			<ApprovalGlance {impact} who={copyWho(data, request)} {story} />
+			<ApprovalEffects title={t('appr_does')} effects={copyEffects(request, posted.length)} />
+			<!-- The rows name both places. -->
+			<ApprovalMore>
+				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+					{#each [{ label: t('envcopy_from'), place: request.from }, { label: t('envcopy_to'), place: request.to }] as row (row.place.project_id)}
+						<dt class="text-muted-foreground">{row.label}</dt>
+						<dd class="wrap-anywhere">{t('envcopy_place', { project: row.place.project_name, set: row.place.set })}</dd>
+					{/each}
+					<dt class="text-muted-foreground">{t('invite_expires')}</dt>
+					<dd><LocalTime iso={request.expires_at} /></dd>
+				</dl>
+			</ApprovalMore>
+			<ApprovalClaim text={request.reason} />
+		</ApprovalView>
 
 		<!-- What Approve still needs, above the list: the kit's rule for an action (its guard checks it). -->
 		{#if need === 'add'}

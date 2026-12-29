@@ -238,6 +238,25 @@ func viewReport(r store.SentReport) reportView {
 	return reportView{ID: r.ID, Kind: r.Kind, Title: r.Title, Details: r.Details, CreatedAt: r.CreatedAt}
 }
 
+// listedReport is a report in the list, with what was added to it later (v1.134).
+type listedReport struct {
+	reportView
+	Additions []reportAdditionView `json:"additions"`
+}
+
+type reportAdditionView struct {
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func viewListedReport(r store.SentReport) listedReport {
+	out := listedReport{reportView: viewReport(r), Additions: make([]reportAdditionView, 0, len(r.Additions))}
+	for _, a := range r.Additions {
+		out.Additions = append(out.Additions, reportAdditionView{Note: a.Note, CreatedAt: a.CreatedAt})
+	}
+	return out
+}
+
 // handleReportSend is POST /v1/reports, with pictures since v1.119. The answer holds the text as it was
 // sent, after redaction.
 func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
@@ -295,7 +314,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 // readReport reads the form's body, or an agent's draft, which has no id, page
 // or client of its own.
 func (s *Server) readReport(p principal, userID string, body any) (feedback.Report, error) {
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		draft, err := feedback.ReadDraft(body)
 		if err != nil {
 			return feedback.Report{}, err
@@ -360,9 +379,9 @@ func (s *Server) handleReportList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	items := make([]reportView, 0, len(reports))
+	items := make([]listedReport, 0, len(reports))
 	for _, report := range reports {
-		items = append(items, viewReport(report))
+		items = append(items, viewListedReport(report))
 	}
 	writeList(w, items, next)
 }

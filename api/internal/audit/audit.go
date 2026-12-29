@@ -15,18 +15,22 @@ const (
 	ActionProjectRename   = "project.rename"
 	ActionProjectDelete   = "project.delete"
 	ActionProjectTransfer = "project.transfer"
-	ActionMemberAdd       = "member.add"
-	ActionMemberUpdate    = "member.update"
-	ActionMemberRemove    = "member.remove"
-	ActionJoinCreate      = "join_token.create"
-	ActionJoinRevoke      = "join_token.revoke"
-	ActionInviteCreate    = "invite.create"
-	ActionInviteRevoke    = "invite.revoke"
-	ActionInviteAccept    = "invite.accept"
-	ActionHostEnroll      = "host.enroll"
-	ActionHostRevoke      = "host.revoke"
-	ActionHostRename      = "host.rename"
-	ActionHostArchive     = "host.archive"
+	// ActionProjectPassed is a project whose owner left its organization, now
+	// owned by the organization's owner: detail project, from, to (api-v1 v1.126).
+	ActionProjectPassed     = "project.owner_passed"
+	ActionProjectVisibility = "project.visibility"
+	ActionMemberAdd         = "member.add"
+	ActionMemberUpdate      = "member.update"
+	ActionMemberRemove      = "member.remove"
+	ActionJoinCreate        = "join_token.create"
+	ActionJoinRevoke        = "join_token.revoke"
+	ActionInviteCreate      = "invite.create"
+	ActionInviteRevoke      = "invite.revoke"
+	ActionInviteAccept      = "invite.accept"
+	ActionHostEnroll        = "host.enroll"
+	ActionHostRevoke        = "host.revoke"
+	ActionHostRename        = "host.rename"
+	ActionHostArchive       = "host.archive"
 	// api-v1 v1.70: an org owner or admin approved or denied an enrol
 	// request. Detail: user code, hostname, remote address, grant.
 	ActionEnrollApprove = "host.enroll_request.approve"
@@ -36,12 +40,14 @@ const (
 	ActionHostAlertSettings = "host.alert_settings"
 	// api-v1 v1.24 item 8. The old host.share* and catalog approval
 	// actions stay readable in history; nothing writes them now.
-	ActionHostAccessGrant          = "host.access_grant"
-	ActionHostAccessUpdate         = "host.access_update"
-	ActionHostAccessRevoke         = "host.access_revoke"
-	ActionOrgCreate                = "org.create"
-	ActionOrgRename                = "org.rename"
-	ActionOrgHandle                = "org.handle"
+	ActionHostAccessGrant  = "host.access_grant"
+	ActionHostAccessUpdate = "host.access_update"
+	ActionHostAccessRevoke = "host.access_revoke"
+	ActionOrgCreate        = "org.create"
+	ActionOrgRename        = "org.rename"
+	ActionOrgHandle        = "org.handle"
+	// ActionOrgConvert turns an account into an organization (api-v1 v1.126).
+	ActionOrgConvert               = "org.convert"
 	ActionOrgDelete                = "org.delete"
 	ActionOrgTransfer              = "org.transfer"
 	ActionOrgMemberAdd             = "org_member.add"
@@ -60,6 +66,7 @@ const (
 	ActionOAuthAuthorize           = "oauth.authorize"
 	ActionOAuthTokenRevoke         = "oauth.token_revoke"
 	ActionOAuthRefreshReuse        = "oauth.refresh_reuse"
+	ActionOAuthProjectView         = "oauth.project_view"
 	ActionCatalogCreate            = "catalog.create"
 	ActionCatalogUpdate            = "catalog.update"
 	ActionCatalogDelete            = "catalog.delete"
@@ -111,9 +118,23 @@ const (
 	ActionReportLookup       = "report.lookup"
 	ActionFeedbackConnect    = "feedback.connect"
 	ActionFeedbackDisconnect = "feedback.disconnect"
+	// What visitors ask (api-v1 v1.133): the owner deletes one kept chat, or all
+	// with their summaries, and makes or removes the demo server's key. No text.
+	ActionVisitorChatDelete  = "visitor_chat.delete"
+	ActionVisitorChatsDelete = "visitor_chat.delete_all"
+	ActionVisitorKeyMake     = "visitor_key.make"
+	ActionVisitorKeyRemove   = "visitor_key.remove"
 	// ActionAssistantChatDelete is a person deleting a chat with the support
 	// agent (api-v1 v1.116). Detail: chat, its id.
 	ActionAssistantChatDelete = "assistant_chat.delete"
+	// ActionAssistantLogsRead is the support agent reading an entry's log lines
+	// from a host for the person in its chat. Detail: entry and chat, its id;
+	// never a line.
+	ActionAssistantLogsRead = "assistant_chat.logs_read"
+	// api-v1 v1.124: a person confirms or cancels a change the assistant
+	// prepared. A confirmed change also has the rows of the change itself.
+	ActionAssistantActionConfirm = "assistant_action.confirm"
+	ActionAssistantActionCancel  = "assistant_action.cancel"
 	// Accounts (api-v1 v1.84). The rows carry no project or org; the bell
 	// reads the person's own. Detail never holds a password, a token or an
 	// address typed on a failed attempt.
@@ -124,6 +145,11 @@ const (
 	ActionAccountIdentityRemoved = "account.identity_removed"
 	// ActionSessionSignOutAll is Sign out everywhere (api-v1 v1.81).
 	ActionSessionSignOutAll = "session.signout_all"
+	// A person's own name and picture (api-v1 v1.123). Detail never holds
+	// the name.
+	ActionProfileName          = "profile.name"
+	ActionProfilePicture       = "profile.picture"
+	ActionProfilePictureRemove = "profile.picture_remove"
 	// ActionEnvSetKeyRegenerate replaces a secret value with a generated
 	// one (api-v1 v1.54); detail set, key, kind and used_by, never a value.
 	ActionEnvSetKeyRegenerate     = "env_set.key_regenerate"
@@ -230,6 +256,9 @@ const (
 	ViaMCP     = "mcp"
 	ViaAgent   = "agent"
 	ViaSystem  = "system"
+	// ViaAssistant is what a person did, or was refused, with the console's
+	// assistant (api-v1 v1.124).
+	ViaAssistant = "assistant"
 
 	DecisionAllowed = "allowed"
 	DecisionDenied  = "denied"
@@ -275,6 +304,17 @@ func (w Writer) Record(ctx context.Context, row store.AuditRow) {
 		detail["via"] = mark.via
 		detail[mark.via] = mark.ref
 		row.Detail = detail
+	}
+	if mark, ok := ctx.Value(assistantKey{}).(assistantMark); ok {
+		detail := make(map[string]any, len(row.Detail)+2)
+		for k, v := range row.Detail {
+			detail[k] = v
+		}
+		detail["chat"] = mark.chat
+		if mark.action != "" {
+			detail["chat_action"] = mark.action
+		}
+		row.Via, row.Detail = ViaAssistant, detail
 	}
 	if ref := unlockRef(ctx); ref != "" {
 		detail := make(map[string]any, len(row.Detail)+1)

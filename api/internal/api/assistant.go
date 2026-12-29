@@ -10,12 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	sdk "github.com/anthropics/anthropic-sdk-go/v2"
-	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/guardrail"
@@ -27,26 +26,28 @@ import (
 	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
-// The support agent (api-v1 v1.116, docs/spec-support-agent.md, step 2).
+// The assistant (api-v1 v1.116, docs/spec-support-agent.md, step 2).
 // Product Kit's guardrail runs each turn under the rules below; this file is
 // what Deploybot decides: who may ask, the limits and what is kept.
 
 const (
 	microUSD = 1_000_000
 
-	assistantMessages     = 30 // one person, a day
+	assistantMessages     = 40 // one person, a day
 	assistantMessageChars = 2000
 	assistantReplyTokens  = 1000
-	assistantToolCalls    = 6
-	assistantToolChars    = 6000
+	assistantToolCalls    = 8
+	assistantPreparedDay  = 30   // prepared changes of one person in 24 hours
+	assistantToolChars    = 6000 // a result with log lines has limits of its own
 	assistantHistory      = 20
 	assistantHistoryChars = 16_000
 	assistantRunning      = 20 // replies at once, over all people
-	assistantPersonDay    = microUSD / 10
-	assistantPerson30Days = microUSD / 2
+	assistantPersonDay    = microUSD / 5
+	assistantPerson30Days = microUSD
 	// assistantCallTokens is more than the longest input of one call: the
-	// prompt with its facts, the history, the message and six tool results.
-	assistantCallTokens = 80_000
+	// prompt with its facts, the history, the message and eight tool results, two
+	// of them with log lines.
+	assistantCallTokens = 100_000
 
 	assistantDeadline  = 2 * time.Minute
 	assistantSaveTime  = 10 * time.Second
@@ -59,13 +60,15 @@ const (
 
 	msgAssistantOff     = "the assistant is not available"
 	assistantFailedText = "The assistant can't answer right now. Try again later, or send a report from Help and feedback."
-	assistantRefusal    = "I can only help with using Deploybot."
+	// In two languages: the kit has the model answer with one fixed line,
+	// whatever language the person writes in.
+	assistantRefusal = "I can only help with using Deploybot. 我只能回答与使用 Deploybot 有关的问题。"
 )
 
 // assistantStopRule bounds the stop button, whose every use writes a row.
 var assistantStopRule = ratelimit.Rule{Kind: "assistant-stop", Window: time.Hour, Limit: 60}
 
-// AssistantOptions are the settings of the support agent.
+// AssistantOptions are the settings of the assistant.
 type AssistantOptions struct {
 	// APIKey is BOT_ASSISTANT_API_KEY. It goes into the model client only.
 	APIKey string
@@ -76,17 +79,21 @@ type AssistantOptions struct {
 	// OpenToAll is BOT_ASSISTANT_TRIAL=off. Without it only the server's owner
 	// has the agent.
 	OpenToAll bool
-	Log       *slog.Logger
-	Now       func() time.Time
+	// Actions is BOT_ASSISTANT_ACTIONS on the host: off, owner, on, or "" for
+	// the value saved in the console.
+	Actions string
+	Log     *slog.Logger
+	Now     func() time.Time
 
 	// Tests put these in place of the parts made here.
 	counts ratelimit.Store
 	meter  *usage.Meter
 	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
 	tools  []agent.Tool
+	ask    func(context.Context, guardrail.Question) (guardrail.Answer, error)
 }
 
-// Assistant is the support agent. A nil one is a server without its key.
+// Assistant is the console's assistant. A nil one is a server without its key.
 type Assistant struct {
 	guard *guardrail.Guard
 	turns *turns.Registry
@@ -95,17 +102,21 @@ type Assistant struct {
 	tools     []agent.Tool
 	stops     lazyLimiter
 	openToAll bool
+	actions   string
+	// ask makes the weekly summary of what visitors ask (visitor_summary.go).
+	ask   func(context.Context, guardrail.Question) (guardrail.Answer, error)
+	meter *usage.Meter
 }
 
 func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
 	day := int64(dayUSD) * microUSD
 	return guardrail.Rules{
 		Name:            "support",
-		Topics:          []string{"using Deploybot", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot", "reporting a problem or an idea about Deploybot"},
+		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "reporting a problem or an idea about Deploybot"},
 		Refusal:         assistantRefusal,
 		Tools:           assistantToolNames(),
 		MaxToolCalls:    assistantToolCalls,
-		MaxToolChars:    assistantToolChars,
+		MaxToolChars:    assistantLogChars + assistantLogHead,
 		MaxMessageChars: assistantMessageChars,
 		MessagesPerDay:  assistantMessages,
 		MaxReplyTokens:  assistantReplyTokens,
@@ -149,44 +160,23 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	if err != nil {
 		return nil, err
 	}
-	a := &Assistant{guard: guard, openToAll: o.OpenToAll, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
+	a := &Assistant{guard: guard, ask: o.ask, meter: o.meter, openToAll: o.OpenToAll, actions: o.Actions, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
 		o.Log.Error("could not read whether an assistant turn was stopped")
 	}}}
 	if a.model == nil {
 		// Nothing comes from the environment: only this key and this address.
-		a.model = claudeModel(claudeClient(o.APIKey), o.Model)
+		a.model = anthropic.TurnModel(support.Client(o.APIKey), o.Model, assistantRefusal)
+	}
+	if a.ask == nil {
+		a.ask = anthropic.TopicCheck(support.Client(o.APIKey), visitorSummaryModel)
 	}
 	return a, nil
-}
-
-// claudeClient calls Anthropic's own address with this key, whatever the
-// environment says.
-func claudeClient(key string) sdk.Client {
-	return sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(key))
 }
 
 // SupportKeyCheck asks Anthropic whether a key can use model, with no message.
 func SupportKeyCheck(model string) func(context.Context, string) error {
 	return func(ctx context.Context, key string) error {
-		return anthropic.CheckKey(ctx, claudeClient(key), model)
-	}
-}
-
-func claudeModel(client sdk.Client, id string) func(context.Context, guardrail.Prepared) (agent.Model, error) {
-	return func(_ context.Context, p guardrail.Prepared) (agent.Model, error) {
-		m := &anthropic.Model{
-			Client: client, ModelID: id, System: p.System, Effort: sdk.OutputConfigEffortLow, MaxTokens: p.MaxTokens, RefusalText: assistantRefusal,
-		}
-		for _, h := range p.History {
-			block := sdk.NewTextBlock(h.Text)
-			if h.Role == guardrail.RoleAssistant {
-				m.Messages = append(m.Messages, sdk.NewAssistantMessage(block))
-			} else {
-				m.Messages = append(m.Messages, sdk.NewUserMessage(block))
-			}
-		}
-		m.Messages = append(m.Messages, sdk.NewUserMessage(sdk.NewTextBlock(p.Text)))
-		return m, nil
+		return anthropic.CheckKey(ctx, support.Client(key), model)
 	}
 }
 
@@ -209,6 +199,9 @@ func (s *Server) assistantFor(ctx context.Context, p principal) bool {
 type assistantTurnBody struct {
 	TurnID string `json:"turn_id"`
 	Text   string `json:"text"`
+	// ActionID, in place of Text, asks for the turn that follows the end of an
+	// action (assistant_follow_up.go).
+	ActionID string `json:"action_id"`
 	// Retry asks the last question again: its first answer is replaced.
 	Retry bool `json:"retry"`
 	// Page is the address of the page the person is on, without the origin.
@@ -249,9 +242,24 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 		body.Text = clipText(redactReport(body.Text), assistantMessageChars)
 	}
 	t := &assistantTurn{s: s, p: p, chat: chatID, id: turnID, page: body.Page, at: s.now().UTC()}
+	if body.ActionID != "" {
+		if body.Text != "" {
+			writeCode(w, "bad_request", "send text or action_id, not both")
+			return
+		}
+		if t.followUp, err = s.endedAction(r.Context(), p, chatID, body.ActionID); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	history, err := t.history(r.Context(), body)
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	t.mayPrepare = s.mayPrepare(r.Context(), p)
+	if t.nothingToAdd() {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	trusted, err := s.assistantTrusted(r.Context(), p.User.ID)
@@ -266,13 +274,17 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 		tools = t.tools()
 	}
 	out, err := s.Assistant.guard.Run(ctx, guardrail.Turn{
-		Person: p.User.ID.String(), Trusted: trusted, Text: body.Text, History: history, System: assistantPrompt(), Tools: tools,
+		Person: p.User.ID.String(), Trusted: trusted, Text: body.Text, FollowUp: t.note(), History: history,
+		System: assistantPrompt(t.mayPrepare), Tools: tools,
 		Model: func(ctx context.Context, prep guardrail.Prepared) (agent.Model, error) {
-			// The chat is made here, past every limit, so a refused message leaves none.
-			if err := s.Store.StartAssistantChat(ctx, p.User.ID, chatID, assistantChatTitle(prep.Text), t.at); err != nil {
+			if err := t.begin(ctx, prep.Text); err != nil {
 				return nil, err
 			}
-			return s.Assistant.model(ctx, prep)
+			model, err := s.Assistant.model(ctx, prep)
+			if err != nil {
+				return nil, err
+			}
+			return cleanModel{Model: model, turn: t}, nil
 		},
 		Open: func() *uistream.Writer {
 			t.out = uistream.New(w)
@@ -289,9 +301,25 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Err != nil {
-		s.logger().Error("the assistant's answer failed", "why", modelError(out.Err))
+		s.logger().Error("the assistant's answer failed", "why", support.ErrorKind(out.Err))
 	}
-	t.save(ctx, out)
+	if t.begun {
+		t.save(ctx, out)
+	}
+}
+
+// begin runs once every limit has passed, so that a refused message leaves no
+// chat, and a refused follow-up can be asked for again.
+func (t *assistantTurn) begin(ctx context.Context, text string) error {
+	var err error
+	switch {
+	case t.followUp == nil:
+		err = t.s.Store.StartAssistantChat(ctx, t.p.User.ID, t.chat, assistantChatTitle(text), t.at)
+	case t.replaces == uuid.Nil:
+		err = t.s.Store.FollowUpAssistantAction(ctx, t.p.User.ID, t.followUp.ID, t.at)
+	}
+	t.begun = err == nil
+	return err
 }
 
 // refuseAssistant answers a turn that did not start.
@@ -307,19 +335,6 @@ func (s *Server) refuseAssistant(w http.ResponseWriter, err error) {
 		payload = map[string]string{"resets_at": limit.ResetsAt.UTC().Format(time.RFC3339)}
 	}
 	write(w, limit.Status(), limit.Code, strings.ReplaceAll(limit.Code, "_", " "), payload)
-}
-
-// modelError is what may be logged of a failed model call: the provider's
-// status, never its message, which can hold what the person wrote.
-func modelError(err error) any {
-	var api *sdk.Error
-	if errors.As(err, &api) {
-		return api.StatusCode
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "deadline"
-	}
-	return "other"
 }
 
 // assistantTrusted is whether the turn may use the part of the day's budget
@@ -354,6 +369,22 @@ type assistantTurn struct {
 	page     string
 	at       time.Time
 	out      *uistream.Writer
+	// logReads counts the turn's log reads, and forms are the saved secrets of
+	// the entries it read. A turn's tools run one after another.
+	logReads int
+	forms    []secretForm
+	// mayPrepare says that the turn has the tools that prepare a change, and
+	// prepared that one card is on the screen.
+	mayPrepare, prepared bool
+	// followUp is the action whose end this turn tells of, and inRow how many
+	// such turns came since the person last typed.
+	followUp *store.AssistantAction
+	inRow    int
+	begun    bool
+	// links are the pages this turn's buttons open, and reported says that its
+	// report card is on the screen: each is shown once.
+	links    []string
+	reported bool
 }
 
 // history is the chat so far from the store, without the turn this one asks
@@ -369,14 +400,27 @@ func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]
 	if n := len(stored); n > 0 {
 		last := stored[n-1].TurnID
 		for _, m := range stored {
-			if m.TurnID == last && m.Role == store.AssistantRoleUser && (last == t.id || body.Retry && m.Text == body.Text) {
+			if m.TurnID == last && m.Role == store.AssistantRoleUser && t.asksAgain(m, body) {
 				t.replaces = last
 			}
 		}
 	}
+	actions, err := t.s.chatActions(ctx, t.p.User.ID, t.chat)
+	if err != nil {
+		return nil, err
+	}
 	var out []guardrail.Message
 	for _, m := range stored {
 		if m.TurnID != t.replaces {
+			switch {
+			case m.Role == store.AssistantRoleAgent:
+				m.Text = t.s.actionNotes(m.Text, actions)
+			case m.FollowUp != nil:
+				m.Role = guardrail.RoleNote
+				t.inRow++
+			default:
+				t.inRow = 0
+			}
 			out = append(out, guardrail.Message{Role: m.Role, Text: m.Text})
 		}
 	}
@@ -388,10 +432,15 @@ func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]
 func (t *assistantTurn) save(ctx context.Context, out guardrail.Outcome) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), assistantSaveTime)
 	defer cancel()
-	question, _ := json.Marshal([]uiPart{{Type: "text", Text: out.Text}})
-	parts, text := assistantParts(t.out.Chunks())
+	asked := store.AssistantMessage{TurnID: t.id, Role: store.AssistantRoleUser, Text: out.Text, Parts: json.RawMessage("[]"), CreatedAt: t.at}
+	if t.followUp != nil {
+		asked.FollowUp = &t.followUp.ID // the page shows nothing for it
+	} else {
+		asked.Parts, _ = json.Marshal([]uiPart{{Type: "text", Text: out.Text}})
+	}
+	parts, text := t.parts(t.out.Chunks())
 	err := t.s.Store.SaveAssistantTurn(ctx, t.p.User.ID, t.chat, t.replaces, []store.AssistantMessage{
-		{TurnID: t.id, Role: store.AssistantRoleUser, Text: out.Text, Parts: question, CreatedAt: t.at},
+		asked,
 		{TurnID: t.id, Role: store.AssistantRoleAgent, Text: text, Parts: parts, Ended: out.End, CreatedAt: t.s.now().UTC()},
 	})
 	// Not found: the person deleted the chat meanwhile, and nothing is kept.
@@ -415,18 +464,18 @@ type uiPart struct {
 	Output     any             `json:"output,omitempty"`
 }
 
-// assistantParts is what is kept of an answer: its text without secrets in
-// known shapes, and its cards. What the agent looked up is not kept. text is
-// the answer as a later turn gives it to the model, with a note for each card.
-func assistantParts(chunks []any) (parts json.RawMessage, text string) {
+// parts is what is kept of an answer: its text without secrets, and its cards.
+// What the agent looked up is not kept. text is the answer as a later turn
+// gives it to the model, with a note for each card.
+func (t *assistantTurn) parts(chunks []any) (parts json.RawMessage, text string) {
 	list := []uiPart{}
 	var said []string
 	names := map[string]string{}
 	var open strings.Builder
 	flush := func() {
-		if t := strings.TrimSpace(cleanText(open.String())); t != "" {
-			list = append(list, uiPart{Type: "text", Text: t})
-			said = append(said, t)
+		if text := strings.TrimSpace(t.clean(open.String())); text != "" {
+			list = append(list, uiPart{Type: "text", Text: text})
+			said = append(said, text)
 		}
 		open.Reset()
 	}
@@ -443,7 +492,7 @@ func assistantParts(chunks []any) (parts json.RawMessage, text string) {
 		case uistream.ToolInputAvailable:
 			names[c.ToolCallID] = c.ToolName
 		case uistream.ToolOutputAvailable:
-			if card, note := assistantCard(names[c.ToolCallID], c.Output); card != nil {
+			if card, note := t.card(names[c.ToolCallID], c.Output); card != nil {
 				flush()
 				list = append(list, uiPart{Type: "tool-" + names[c.ToolCallID], ToolCallID: c.ToolCallID, State: "output-available", Input: json.RawMessage("{}"), Output: card})
 				said = append(said, note)
@@ -458,9 +507,9 @@ func assistantParts(chunks []any) (parts json.RawMessage, text string) {
 	return raw, strings.Join(said, "\n\n")
 }
 
-// assistantCard is a tool's result when the page shows it as a card, with the
+// card is a tool's result when the page shows it as a card, with the
 // note a later turn reads in its place.
-func assistantCard(tool string, output any) (card any, note string) {
+func (t *assistantTurn) card(tool string, output any) (card any, note string) {
 	raw, err := json.Marshal(output)
 	if err != nil {
 		return nil, ""
@@ -471,7 +520,7 @@ func assistantCard(tool string, output any) (card any, note string) {
 		if json.Unmarshal(raw, &got) != nil || got.Report == nil {
 			return nil, ""
 		}
-		got.Report.Title, got.Report.Details = cleanText(got.Report.Title), cleanText(got.Report.Details)
+		got.Report.Title, got.Report.Details = t.clean(got.Report.Title), t.clean(got.Report.Details)
 		return got, "[A report card was shown: " + got.Report.Title + "]"
 	case toolLinkPage:
 		var got pageLink
@@ -480,6 +529,14 @@ func assistantCard(tool string, output any) (card any, note string) {
 		}
 		got.Name = cleanText(got.Name)
 		return got, "[A button to the page " + got.Page + " was shown]"
+	}
+	if isPrepareTool(tool) {
+		var got assistantActionView
+		if json.Unmarshal(raw, &got) != nil || got.ID == uuid.Nil {
+			return nil, ""
+		}
+		// What it says comes from the action itself, each time (withActions).
+		return map[string]string{"id": got.ID.String()}, actionNote(got.ID)
 	}
 	return nil, ""
 }
@@ -531,11 +588,13 @@ type assistantChatView struct {
 }
 
 type assistantMessageView struct {
-	ID        string          `json:"id"`
-	Role      string          `json:"role"`
-	Parts     json.RawMessage `json:"parts"`
-	Ended     string          `json:"ended,omitempty"`
-	CreatedAt time.Time       `json:"created_at"`
+	ID    string          `json:"id"`
+	Role  string          `json:"role"`
+	Parts json.RawMessage `json:"parts"`
+	Ended string          `json:"ended,omitempty"`
+	// FollowUp marks a question that the person did not type, by its action.
+	FollowUp  *uuid.UUID `json:"follow_up,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 func assistantChatOf(c store.AssistantChat) assistantChatView {
@@ -585,9 +644,15 @@ func (s *Server) handleAssistantChat(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	actions, err := s.chatActions(r.Context(), p.User.ID, id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	messages := make([]assistantMessageView, len(stored))
 	for i, m := range stored {
-		messages[i] = assistantMessageView{ID: m.TurnID.String() + "-" + m.Role, Role: m.Role, Parts: m.Parts, Ended: m.Ended, CreatedAt: m.CreatedAt.UTC()}
+		m.Parts = s.withActions(r.Context(), m.Parts, actions)
+		messages[i] = assistantMessageView{ID: m.TurnID.String() + "-" + m.Role, Role: m.Role, Parts: m.Parts, Ended: m.Ended, FollowUp: m.FollowUp, CreatedAt: m.CreatedAt.UTC()}
 	}
 	writeOK(w, http.StatusOK, map[string]any{"chat": assistantChatOf(chat), "messages": messages})
 }

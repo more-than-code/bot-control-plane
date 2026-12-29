@@ -29,7 +29,7 @@ func registerListCatalog(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "list_catalog",
 		Title:       "List catalog entries",
-		Description: "List catalog entries in a project. Returns name, kind, command_display, last_deployed_at (RFC3339 time of the newest deploy or run by a person or AI agent, or null), and the actions the caller may take. An image entry also returns the image reference, service or job, ports, volume short names, managed file names, env key names, env set names, healthcheck true or false (not the healthcheck command), and logging as max_size_mb and max_files or null, and network (\"host\" when the container runs on the host's network, else null). It does not return env values, file contents, or file targets. Does not return the program spec or its environment. get_catalog_entry returns one image entry's full spec. Does not contact the host.",
+		Description: "List catalog entries in a project. Returns name, kind, command_display, last_deployed_at (RFC3339 time of the newest deploy or run by a person or AI agent, or null), and the actions the caller may take. An image entry also returns the image reference, service or job, ports, volume short names, managed file names, env key names, env set names, healthcheck true or false (not the healthcheck command), and logging as max_size_mb and max_files or null, and network (\"host\" when the container runs on the host's network, else null). It does not return env values, file contents, or file targets. Does not return the program spec or its environment. limited true: the project is only open to its organization for reading, and the settings are left out. get_catalog_entry returns one image entry's full spec. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(listCatalogSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -84,7 +84,9 @@ func projectCatalog(raw json.RawMessage) (json.RawMessage, error) {
 			continue
 		}
 		var entry map[string]any
-		if stringField(row, "kind") == "image" {
+		if row["limited"] == true {
+			entry = projectLimitedEntry(row)
+		} else if stringField(row, "kind") == "image" {
 			entry = projectImageEntry(row)
 		} else {
 			entry = map[string]any{
@@ -102,6 +104,21 @@ func projectCatalog(raw json.RawMessage) (json.RawMessage, error) {
 		return nil, errCatalogShape
 	}
 	return out, nil
+}
+
+// projectLimitedEntry is an entry of a project that only its visibility opens
+// (api-v1 v1.126): the API leaves its settings out, so none are shown as empty.
+func projectLimitedEntry(row map[string]any) map[string]any {
+	entry := map[string]any{
+		"name":       replaceControls(stringField(row, "name")),
+		"kind":       replaceControls(stringField(row, "kind")),
+		"my_actions": stringList(row["my_actions"]),
+		"limited":    true,
+	}
+	if image := stringField(row, "image"); image != "" {
+		entry["image"] = publicString(image)
+	}
+	return entry
 }
 
 // lastDeployedAt keeps the api-v1 v1.21 last_deployed_at string when it is

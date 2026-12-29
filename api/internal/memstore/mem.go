@@ -44,10 +44,11 @@ type Mem struct {
 	codeByHash    map[string]uuid.UUID
 	oauthGrants   map[uuid.UUID]store.OAuthGrant
 
-	orgs       map[uuid.UUID]store.Org
-	orgBySlug  map[string]uuid.UUID
-	orgHandles map[string]orgHandleRec
-	orgMembers map[string]orgMemberRec
+	orgs          map[uuid.UUID]store.Org
+	orgBySlug     map[string]uuid.UUID
+	orgHandles    map[string]orgHandleRec
+	orgMembers    map[string]orgMemberRec
+	adoptionMails []store.AdoptionMail
 
 	projects map[uuid.UUID]store.Project
 	bySlug   map[string]uuid.UUID
@@ -141,15 +142,19 @@ type Mem struct {
 	// problemEmailsOff and problemEmails are api-v1 v1.95; see problem_emails.go.
 	problemEmailsOff map[uuid.UUID]bool
 	problemEmails    map[problemEmailKey]store.ProblemEmail
-	languages        map[uuid.UUID]string // api-v1 v1.106; see language.go
+	languages        map[uuid.UUID]string       // api-v1 v1.106; see language.go
+	avatars          map[uuid.UUID]store.Avatar // api-v1 v1.123; see profile.go
+	profileEdits     map[uuid.UUID]profileEdits
 	// reports and connection are api-v1 v1.115; see reports.go.
 	reports    feedbacktest.MemStore
 	connection connecttest.MemStore
 	// assistant, assistantStops and aiUsage are api-v1 v1.116; see assistant.go.
-	assistant      map[assistantKey]*assistantRec
-	assistantStops *turns.MemoryStore
-	aiUsage        usagetest.MemStore
-	serverSettings map[string][]byte // api-v1 v1.118; see server_settings.go
+	assistant        map[assistantKey]*assistantRec
+	assistantActions []*store.AssistantAction
+	assistantStops   *turns.MemoryStore
+	aiUsage          usagetest.MemStore
+	serverSettings   map[string][]byte // api-v1 v1.118; see server_settings.go
+	visitors         visitorState      // api-v1 v1.133; see visitor_chats.go
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.
@@ -183,6 +188,7 @@ type memberRec struct {
 	Role      string
 	AddedBy   uuid.UUID
 	CreatedAt time.Time
+	Outside   bool
 }
 
 type orgMemberRec struct {
@@ -220,6 +226,8 @@ func New() *Mem {
 		problemEmailsOff:          map[uuid.UUID]bool{},
 		problemEmails:             map[problemEmailKey]store.ProblemEmail{},
 		languages:                 map[uuid.UUID]string{},
+		avatars:                   map[uuid.UUID]store.Avatar{},
+		profileEdits:              map[uuid.UUID]profileEdits{},
 		listenerDays:              map[listenerKey]store.ListenerDay{},
 		alertSettings:             map[uuid.UUID]store.HostAlertSettings{},
 		passkeys:                  map[uuid.UUID]store.Passkey{},
@@ -388,6 +396,10 @@ func cloneSession(s store.Session) store.Session {
 	if s.CodeID != nil {
 		id := *s.CodeID
 		s.CodeID = &id
+	}
+	if s.ProjectID != nil {
+		id := *s.ProjectID
+		s.ProjectID = &id
 	}
 	if s.RotatedAt != nil {
 		t := *s.RotatedAt

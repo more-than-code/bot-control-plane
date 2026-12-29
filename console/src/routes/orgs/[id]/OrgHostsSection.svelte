@@ -32,7 +32,8 @@
 		projects,
 		message,
 		accessFailure = null,
-		renameFailure = null
+		renameFailure = null,
+		personal = false
 	}: {
 		hosts: Host[];
 		omitted: number;
@@ -44,6 +45,8 @@
 		accessFailure?: AccessActionData | null;
 		/** The last failed rename: that host's Rename dialog opens again with the message. */
 		renameFailure?: { hostId: string; message: string | null } | null;
+		/** The person's own account (api-v1 v1.126). */
+		personal?: boolean;
 	} = $props();
 
 	// Revoked hosts after live ones (api-v1 v1.38: a revoked host keeps its name, which a live one may share).
@@ -115,7 +118,7 @@
 	bind:page={() => table.page, (next) => (table.page = next)}
 >
 	{#snippet empty()}
-		{t('host_none_in_org')}
+		{t(personal ? 'host_none_in_account' : 'host_none_in_org')}
 	{/snippet}
 	{#snippet cell(host, column)}
 		{#if column.key === 'name'}
@@ -143,7 +146,7 @@
 					<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
 						<Dialog.Header>
 							<Dialog.Title>{t('host_access_title', { host: hostLabel(host) })}</Dialog.Title>
-							<Dialog.Description>{t('host_access_about')}</Dialog.Description>
+							<Dialog.Description>{t(personal ? 'host_access_about_account' : 'host_access_about')}</Dialog.Description>
 						</Dialog.Header>
 						<HostAccessEditor
 							hostId={host.id}

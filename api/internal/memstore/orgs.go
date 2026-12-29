@@ -8,15 +8,26 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/handle"
+	kitorg "github.com/more-than-code/product-kit/server/org"
 )
 
 func orgMemberKey(org, user uuid.UUID) string {
 	return org.String() + "/" + user.String()
 }
 
-// PersonalOrg returns the oldest org the user owns, or uuid.Nil. It is a
-// test helper: a new proven user gets one org (D-8).
+// PersonalOrg returns the oldest org the user owns, or uuid.Nil, as an
+// ordinary organization that others can join. It is a test helper: a new
+// proven user gets one org (D-8), their account. AccountOf leaves it one.
 func (m *Mem) PersonalOrg(userID uuid.UUID) uuid.UUID {
+	id := m.AccountOf(userID)
+	if id != uuid.Nil {
+		m.MakeOrg(id)
+	}
+	return id
+}
+
+// AccountOf returns the oldest org the user owns, or uuid.Nil. It is a test helper.
+func (m *Mem) AccountOf(userID uuid.UUID) uuid.UUID {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var best store.Org
@@ -33,19 +44,6 @@ func (m *Mem) PersonalOrg(userID uuid.UUID) uuid.UUID {
 		}
 	}
 	return best.ID
-}
-
-// inAnyOrgLocked reports whether the user is a member of a live org.
-func (m *Mem) inAnyOrgLocked(userID uuid.UUID) bool {
-	for _, om := range m.orgMembers {
-		if om.UserID != userID {
-			continue
-		}
-		if _, ok := m.liveOrgLocked(om.OrgID); ok {
-			return true
-		}
-	}
-	return false
 }
 
 func (m *Mem) createOrgLocked(ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (store.Org, error) {
@@ -76,6 +74,9 @@ func (m *Mem) createOrgLocked(ownerID uuid.UUID, name, baseSlug, uniqueName stri
 func (m *Mem) CreateOrg(_ context.Context, ownerID uuid.UUID, name, baseSlug, uniqueName string, at time.Time) (store.Org, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if _, ok := m.users[ownerID]; ok && m.ownedOrgsLocked(ownerID) >= kitorg.MaxOwned {
+		return store.Org{}, kitorg.ErrLimit
+	}
 	return m.createOrgLocked(ownerID, name, baseSlug, uniqueName, at)
 }
 
@@ -131,6 +132,9 @@ func (m *Mem) ListUserOrgs(_ context.Context, userID uuid.UUID) ([]store.Org, er
 		out = append(out, m.withHandleLocked(o))
 	}
 	sort.Slice(out, func(i, j int) bool {
+		if out[i].Personal != out[j].Personal {
+			return out[i].Personal
+		}
 		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
 			return out[i].CreatedAt.Before(out[j].CreatedAt)
 		}
@@ -192,7 +196,7 @@ func (m *Mem) DeleteOrg(_ context.Context, id uuid.UUID, at time.Time) ([]uuid.U
 
 func (m *Mem) orgMemberLocked(rec orgMemberRec) store.OrgMember {
 	u := m.users[rec.UserID]
-	return store.OrgMember{UserID: rec.UserID, Email: u.Email, Name: u.Name, Role: rec.Role, AddedAt: rec.AddedAt}
+	return store.OrgMember{UserID: rec.UserID, Email: u.Email, Name: u.Name, AvatarURL: &u.AvatarURL, Role: rec.Role, AddedAt: rec.AddedAt}
 }
 
 func (m *Mem) ListOrgMembers(_ context.Context, orgID uuid.UUID, limit int, cursor *store.Cursor) ([]store.OrgMember, *store.Cursor, error) {
@@ -211,28 +215,31 @@ func (m *Mem) ListOrgMembers(_ context.Context, orgID uuid.UUID, limit int, curs
 	return out, next, nil
 }
 
-func (m *Mem) AddOrgMember(_ context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (store.OrgMember, error) {
+func (m *Mem) AddOrgMember(_ context.Context, orgID, userID uuid.UUID, role string, addedBy uuid.UUID, at time.Time) (store.OrgMember, store.OrgRemoval, error) {
 	if role != store.OrgRoleAdmin && role != store.OrgRoleMember {
-		return store.OrgMember{}, store.ErrInvalid
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrInvalid
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.liveOrgLocked(orgID); !ok {
-		return store.OrgMember{}, store.ErrNotFound
+	o, ok := m.liveOrgLocked(orgID)
+	if !ok {
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrNotFound
 	}
 	if _, ok := m.users[userID]; !ok {
-		return store.OrgMember{}, store.ErrNotFound
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrNotFound
 	}
 	key := orgMemberKey(orgID, userID)
 	if _, exists := m.orgMembers[key]; exists {
-		return store.OrgMember{}, store.ErrConflict
+		return store.OrgMember{}, store.OrgRemoval{}, store.ErrConflict
 	}
-	rec := orgMemberRec{OrgID: orgID, UserID: userID, Role: role, AddedBy: addedBy, AddedAt: at}
-	m.orgMembers[key] = rec
-	return m.orgMemberLocked(rec), nil
+	removed, err := m.joinOrgLocked(o, userID, role, addedBy, at)
+	if err != nil {
+		return store.OrgMember{}, store.OrgRemoval{}, err
+	}
+	return m.orgMemberLocked(m.orgMembers[key]), removed, nil
 }
 
-func (m *Mem) UpdateOrgMemberRole(_ context.Context, orgID, userID uuid.UUID, role string) (store.OrgMember, error) {
+func (m *Mem) UpdateOrgMemberRole(_ context.Context, orgID, userID uuid.UUID, role string, at time.Time) (store.OrgMember, error) {
 	if role != store.OrgRoleAdmin && role != store.OrgRoleMember {
 		return store.OrgMember{}, store.ErrInvalid
 	}
@@ -246,31 +253,40 @@ func (m *Mem) UpdateOrgMemberRole(_ context.Context, orgID, userID uuid.UUID, ro
 	if rec.Role == store.OrgRoleOwner {
 		return store.OrgMember{}, store.ErrOwner
 	}
+	if role == store.OrgRoleMember {
+		m.revokeInvitesLocked(orgID, userID, at)
+	}
 	rec.Role = role
 	m.orgMembers[key] = rec
 	return m.orgMemberLocked(rec), nil
 }
 
-func (m *Mem) RemoveOrgMember(_ context.Context, orgID, userID uuid.UUID) error {
+func (m *Mem) RemoveOrgMember(_ context.Context, orgID, userID uuid.UUID, at time.Time) (store.OrgRemoval, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	key := orgMemberKey(orgID, userID)
 	rec, ok := m.orgMembers[key]
 	if _, live := m.liveOrgLocked(orgID); !ok || !live {
-		return store.ErrNotFound
+		return store.OrgRemoval{}, store.ErrNotFound
 	}
 	if rec.Role == store.OrgRoleOwner {
-		return store.ErrOwner
+		return store.OrgRemoval{}, store.ErrOwner
 	}
+	m.revokeInvitesLocked(orgID, userID, at)
+	out := m.endRolesLocked(orgID, nil, userID, at)
 	delete(m.orgMembers, key)
-	return nil
+	return out, nil
 }
 
 func (m *Mem) TransferOrgOwnership(_ context.Context, orgID, newOwner uuid.UUID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.liveOrgLocked(orgID); !ok {
+	o, ok := m.liveOrgLocked(orgID)
+	if !ok {
 		return store.ErrNotFound
+	}
+	if o.PersonalOf != nil {
+		return kitorg.ErrPersonal
 	}
 	targetKey := orgMemberKey(orgID, newOwner)
 	target, ok := m.orgMembers[targetKey]

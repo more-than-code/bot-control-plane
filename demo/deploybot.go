@@ -197,6 +197,13 @@ func (d *deploybot) forgetAccount() {
 	d.projects, d.session = nil, nil
 }
 
+// projectID is the id of a seat's project, "" before the account is checked.
+func (d *deploybot) projectID(slug string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.projects[slug]
+}
+
 func (d *deploybot) args(slug string, more map[string]any) map[string]any {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -254,6 +261,12 @@ func (d *deploybot) onHost(ctx context.Context, slug, tool string, more map[stri
 type entryStatus struct {
 	State  string `json:"state"`
 	Digest string `json:"digest"`
+	// The rest is for the console.
+	Container string     `json:"container"`
+	ExitCode  *int       `json:"exit_code"`
+	Restarts  int        `json:"restart_count"`
+	StartedAt *time.Time `json:"started_at"`
+	Ports     []int      `json:"ports"`
 }
 
 func (d *deploybot) status(ctx context.Context, slug string) (entryStatus, error) {

@@ -333,5 +333,6 @@ test('a deploy outcome without an exit code shows no exit text (DD 0hqe)', () =>
 	assert.equal(form.includes('exit none'), false);
 	assert.match(form, /\{#if result\.outcome\.exit_code != null\}\s*<span class="text-sm">\{t\('copy_exit', \{ code: result\.outcome\.exit_code \}\)\}<\/span>/);
 	// The stored log tail of a past deploy opens from the history (Show log, api-v1 v1.67).
-	assert.match(form, /data-show-log onclick=\{\(\) => showLog\(item\.id\)\}>\{t\('deploy_show_log'\)\}</);
+	assert.match(form, /<DeployHistory [^>]*onShowLog=\{/);
+	assert.match(readSource('DeployHistory.svelte'), /data-show-log onclick=\{\(\) => onShowLog\(item\.id\)\}>\{t\('deploy_show_log'\)\}</);
 });

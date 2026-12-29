@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { CATALOG_DEPLOY_PARAM, deployLogRequest, withoutDeployLog } from '$lib/deploy-log';
+	import { CATALOG_KEY_PARAM, savedKeyRequest, withoutSavedKey } from '$lib/saved-value-link';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import { t } from '$lib/i18n';
@@ -368,6 +369,14 @@
 		void goto(withoutDeployLog(page.url), { replaceState: true, keepFocus: true, noScroll: true });
 	}
 
+	// A `catalog.key` link (the fill page after a save, DD 8vxp): open that entry's Edit drawer on the key, as above.
+	const keyLink = $derived(savedKeyRequest(page.url.searchParams));
+
+	function keyLinkClosed() {
+		if (!browser || page.url.searchParams.get(CATALOG_KEY_PARAM) == null) return;
+		void goto(withoutSavedKey(page.url), { replaceState: true, keepFocus: true, noScroll: true });
+	}
+
 	// The Deploy drawer's "View logs" link (`catalog.logs`): highlight that copy and open its Logs once.
 	const logsEntry = $derived(serviceLogsEntry(page.url.searchParams.get(CATALOG_LOGS_PARAM)));
 	/**
@@ -622,6 +631,8 @@
 				onCloned={(name) => cloned(entry.name, name)}
 				deployLog={deployLink?.entry === entry.name ? deployLink : null}
 				onDeployLogClosed={deployLogClosed}
+				linkedKey={keyLink?.entry === entry.name ? keyLink.key : null}
+				onLinkedKeyClosed={keyLinkClosed}
 			/>
 		{:else}
 			<CatalogEntryCell

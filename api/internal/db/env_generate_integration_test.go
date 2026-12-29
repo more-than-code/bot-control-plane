@@ -132,6 +132,8 @@ func TestEnvGenerateMigration(t *testing.T) {
 	}
 	// 0048 (the env_values retire trigger) reads columns the 0017 down drops.
 	dropRetiredSchema(t, ctx, conn)
+	// 0077 changed what this takes down.
+	dropAssistantActions(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0017_env_generate.down.sql")
 	if err != nil {
 		t.Fatal(err)

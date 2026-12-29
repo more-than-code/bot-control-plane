@@ -7,7 +7,7 @@ import { askedBy, itemFacts, itemNotes, parseHostApproval, proposedGrant, result
 import { i18n } from '../src/lib/i18n.ts';
 import { openRequestHref, openRequestSubject, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import EnrollPage from '../src/routes/enroll/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // api-v1 v1.104, docs/spec-host-approval-requests.md.
@@ -146,7 +146,7 @@ describe('the page', () => {
 		const loaded = await load(enrollEvent());
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['GET', `/v1/host-approval-requests/${ID}/page`]]);
 		assert.equal(loaded.view, 'form');
-		const body = html(loaded);
+		const body = inFull(() => html(loaded));
 		const said = text(body);
 		assert.match(said, /^Add 5 hosts to “Home Lab” /);
 		assert.match(said, /Approving for Home Lab Organization Who it affects Everyone in “Lab”\. You approve as Owner of “Home Lab”/);

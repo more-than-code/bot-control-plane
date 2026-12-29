@@ -1,4 +1,5 @@
 import type { RowMenuItem } from '@more-than-code/product-kit-web/row-menu';
+import { demoBlocked, type DemoAction, type DemoSeatView } from './demo';
 import { t } from './i18n';
 
 /**
@@ -6,7 +7,7 @@ import { t } from './i18n';
  * [ ] [⋯] and a copy [Start/Stop] [Restart] [Logs] [⋯]; below `sm` only the ⋯ menu shows, so it then also
  * holds the icon actions (`phoneOnly`). Menu items are in a fixed order, destructive last.
  */
-export type MenuKey = 'deploy' | 'edit' | 'permissions' | 'versions' | 'clone' | 'delete' | 'state' | 'restart' | 'logs' | 'digest' | 'health' | 'rename';
+export type MenuKey = 'history' | 'deploy' | 'edit' | 'permissions' | 'versions' | 'clone' | 'delete' | 'state' | 'restart' | 'logs' | 'digest' | 'health' | 'rename' | 'rollback' | 'stop' | 'remove';
 
 export type MenuItem = {
 	key: MenuKey;
@@ -32,6 +33,22 @@ export function entryMenuItems(input: { name: string; deploy: boolean; edit: boo
 		items.push({ key: 'delete', label: t('menu_delete', { name: input.name }), phoneOnly: false, destructive: true });
 	}
 	return items;
+}
+
+/** The entry row's menu in the public demo's console: the five actions on the demo's app, and its history. */
+export function demoMenuItems(name: string, seat: DemoSeatView | null): MenuItem[] {
+	const item = (key: DemoAction, label: string): MenuItem => {
+		const blocked = demoBlocked(key, seat);
+		return { key, label, phoneOnly: key === 'deploy', destructive: key === 'remove', disabledReason: blocked && t(blocked) };
+	};
+	return [
+		{ key: 'history', label: t('demo_history'), phoneOnly: true },
+		item('deploy', t('menu_deploy', { name })),
+		item('restart', t('run_name_restart', { name })),
+		item('rollback', t('demo_rollback_of', { name })),
+		item('stop', t('run_name_stop', { name })),
+		item('remove', t('demo_remove_of', { name }))
+	];
 }
 
 /** A copy row's menu. `state` is Start or Stop (or a blocked Start with its reason). */

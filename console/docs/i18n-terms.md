@@ -9,12 +9,23 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | English | Simplified (`zh-CN`) | Traditional (`zh-TW`) |
 |---|---|---|
 | host | 主机 | 主機 |
-| assistant (the support agent in Help) | 助手 | 助理 |
+| Assistant (every AI chat of ours: in the console, in the demo, on deploybot.dev) | 助手 | 助理 |
 | chat (with the assistant) | 对话 | 對話 |
 | project | 项目 | 專案 |
+| demo (the public one) | 演示 | 示範 |
+| line (of people waiting for the demo) | 排队 | 排隊 |
+| broken version (in the demo) | 有问题的版本 | 有問題的版本 |
 | organization | 组织 | 組織 |
+| Your account (the person's own place for projects) | 你的账户 | 你的帳號 |
+| You (the mark on the person's own account in the menu) | 你 | 你 |
+| username (of an account) | 用户名 | 使用者名稱 |
+| can view (a project open to its organization) | 可查看 | 可檢視 |
+| Outside (in a project, not in its organization) | 外部 | 外部 |
 | unique name (of an organization) | 唯一名称 | 唯一名稱 |
 | member | 成员 | 成員 |
+| Profile (the page) | 个人资料 | 個人資料 |
+| picture (of a person) | 头像 | 頭像 |
+| activity (what a person did) | 动态 | 動態 |
 | owner | 所有者 | 擁有者 |
 | admin | 管理员 | 管理員 |
 | viewer | 查看者 | 檢視者 |
@@ -62,6 +73,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | memory | 内存 | 記憶體 |
 | specs (of a host) | 配置 | 規格 |
 | kernel | 内核 | 核心 |
+| cloud provider | 云服务商 | 雲端供應商 |
+| location (of a host) | 所在地 | 所在地 |
+| processor | 处理器 | 處理器 |
 | disk | 磁盘 | 磁碟 |
 | mount | 挂载点 | 掛載點 |
 | notification | 通知 | 通知 |
@@ -112,6 +126,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | link (in a mail) | 链接 | 連結 |
 | feedback, report (about Deploybot) | 反馈 | 意見回饋 |
 | code (of a report) | 代码 | 代碼 |
+| Visitor questions (the page) | 访客问题 | 訪客問題 |
+| visitor (of the website or the demo) | 访客 | 訪客 |
+| weekly summary | 每周总结 | 每週總結 |
 | assign (a domain to a project) | 分配 | 指派 |
 | verify (a domain) | 验证 | 驗證 |
 | lapsed (domain) | 已失效 | 已失效 |
@@ -140,6 +157,10 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | schema (of a database) | 模式 | 結構描述 |
 | table, row (of a database) | 表、行 | 資料表、列 |
 | schedule | 计划 | 排程 |
+| statement (of SQL) | 语句 | 陳述式 |
+| column (of a table in a database) | 列 | 欄位 |
+| login (of a database) | 登录名 | 登入身分 |
+| run (SQL) | 运行 | 執行 |
 
 | State | Simplified | Traditional |
 |---|---|---|
@@ -176,6 +197,14 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | Turn on, turn off | 开启、关闭 | 開啟、關閉 |
 | Replace (a saved key) | 替换 | 取代 |
 | Clear (a saved key) | 清除 | 清除 |
+
+## One name for the assistant
+
+Every AI chat of ours has one name, in every text a person can read: **Assistant**, 助手, 助理 (Joe, 2026-12-29). That
+holds for the console, the demo, `/ask` and deploybot.dev, for emails, docs and the Privacy Policy, and for what the
+assistant writes about itself (`support.AssistantName`). Do not write support chat, support agent, deploy chat, deploy
+agent or chatbot. "Chat" (对话, 對話) is one conversation, as in My chats. "AI agent" stays the person's own agent, which
+is something else. Code names such as the setting `support-agent` stay. `tests/i18n.test.ts` checks the texts.
 
 ## Not translated
 

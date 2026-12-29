@@ -73,6 +73,9 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/me/notifications/read",
 	"PUT /v1/me/problem-emails",
 	"PUT /v1/me/language",
+	"PUT /v1/me/profile",
+	"PUT /v1/me/avatar",
+	"DELETE /v1/me/avatar",
 	"POST /v1/server-settings/challenge",
 	"POST /v1/server-settings/read",
 	"POST /v1/server-settings/save",
@@ -114,10 +117,17 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/database-requests/{request_id}/decline",
 	"POST /v1/projects/{id}/protection/challenge",
 	"PUT /v1/projects/{id}/protection",
+	"POST /v1/orgs/{id}/convert",
+	"PUT /v1/projects/{id}/visibility",
 	"DELETE /v1/projects/{id}/unlock",
 	"POST /v1/unlock-requests/{request_id}/challenge",
 	"POST /v1/unlock-requests/{request_id}/approve",
 	"POST /v1/unlock-requests/{request_id}/decline",
+	"POST /v1/sql-requests/{request_id}/try",
+	"POST /v1/sql-requests/{request_id}/challenge",
+	"POST /v1/sql-requests/{request_id}/approve",
+	"POST /v1/sql-requests/{request_id}/decline",
+	"POST /v1/sql-requests/{request_id}/end",
 	"POST /v1/reports/{id}/additions",
 	"DELETE /v1/reports/{id}",
 	"POST /v1/feedback-connection/connect",
@@ -125,6 +135,13 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/assistant/chats/{id}/turns",
 	"POST /v1/assistant/turns/{id}/stop",
 	"DELETE /v1/assistant/chats/{id}",
+	"POST /v1/assistant/actions/{id}/confirm",
+	"POST /v1/assistant/actions/{id}/cancel",
+	"POST /v1/visitor-chats/search",
+	"DELETE /v1/visitor-chats/{id}",
+	"DELETE /v1/visitor-chats",
+	"POST /v1/visitor-chats/key",
+	"DELETE /v1/visitor-chats/key",
 }
 
 var delegatedAllowPatterns = []string{
@@ -144,6 +161,7 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/projects/{id}/databases/{name}/backup",
 	"POST /v1/projects/{id}/databases/{name}/test",
 	"POST /v1/projects/{id}/database-requests",
+	"POST /v1/projects/{id}/sql-requests",
 	"POST /v1/reports",
 }
 
@@ -155,7 +173,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	spare := w.user("spare@ex.com", "Spare")
 	extra := w.user("extra@ex.com", "Extra")
 	sc := w.scene(owner, admin, w.user("viewer@ex.com", "Viewer"), spare, extra)
-	other, err := w.mem.CreateProject(ctx, sc.host.OrgID, owner.ID, "Other", "other", w.now)
+	other, err := seedProject(ctx, w.mem, sc.host.OrgID, owner.ID, "Other", "other", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +191,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 	tok := tokenKind(t, w, owner.ID, store.KindDelegated)
 	project := sc.project.ID.String()
 	host := sc.host.ID.String()
-	if _, err := w.mem.AddOrgMember(ctx, sc.project.OrgID, spare.ID, "member", owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, sc.project.OrgID, spare.ID, "member", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	org := "/v1/orgs/" + sc.project.OrgID.String()
@@ -268,6 +286,16 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			t.Fatal(err)
 		}
 		return fmt.Sprint(len(chats))
+	}
+	if err := w.mem.PutAvatar(ctx, owner.ID, store.Avatar{ContentType: "image/png", Data: []byte("x"), Version: "0123456789abcdef"}, w.now); err != nil {
+		t.Fatal(err)
+	}
+	profileSnap := func(t *testing.T) string {
+		u, err := w.mem.GetUser(ctx, owner.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Name + " " + u.AvatarURL
 	}
 	passkeySnap := func(t *testing.T) string {
 		t.Helper()
@@ -499,6 +527,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return language
 		}},
+		{"PUT /v1/me/profile", http.MethodPut, "/v1/me/profile", `{"name":"Agent"}`, profileSnap},
+		{"PUT /v1/me/avatar", http.MethodPut, "/v1/me/avatar", "picture", profileSnap},
+		{"DELETE /v1/me/avatar", http.MethodDelete, "/v1/me/avatar", "", profileSnap},
 		{"POST /v1/server-settings/challenge", http.MethodPost, "/v1/server-settings/challenge", "", passkeySnap},
 		{"POST /v1/server-settings/read", http.MethodPost, "/v1/server-settings/read", `{"credential":{}}`, passkeySnap},
 		{"POST /v1/server-settings/save", http.MethodPost, "/v1/server-settings/save", `{"credential":{},"values":{"BOT_API_AGENT_RELEASE_WEBHOOK_SECRET":"x"}}`, passkeySnap},
@@ -558,10 +589,17 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/database-requests/{request_id}/decline", http.MethodPost, "/v1/database-requests/" + strings.Repeat("A", 43) + "/decline", "", backupSnap},
 		{"POST /v1/projects/{id}/protection/challenge", http.MethodPost, "/v1/projects/" + project + "/protection/challenge", `{"protected":true}`, protectSnap},
 		{"PUT /v1/projects/{id}/protection", http.MethodPut, "/v1/projects/" + project + "/protection", `{"protected":true}`, protectSnap},
+		{"POST /v1/orgs/{id}/convert", http.MethodPost, org + "/convert", `{}`, orgSnap},
+		{"PUT /v1/projects/{id}/visibility", http.MethodPut, "/v1/projects/" + project + "/visibility", `{"visibility":"org_view"}`, func(t *testing.T) string { return projectRow(t, w, sc.project.ID) }},
 		{"DELETE /v1/projects/{id}/unlock", http.MethodDelete, "/v1/projects/" + project + "/unlock", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/challenge", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/challenge", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/approve", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/approve", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/decline", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/decline", "", protectSnap},
+		{"POST /v1/sql-requests/{request_id}/try", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/try", "", protectSnap},
+		{"POST /v1/sql-requests/{request_id}/challenge", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/challenge", "", protectSnap},
+		{"POST /v1/sql-requests/{request_id}/approve", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/approve", "", protectSnap},
+		{"POST /v1/sql-requests/{request_id}/decline", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/decline", "", protectSnap},
+		{"POST /v1/sql-requests/{request_id}/end", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/end", "", protectSnap},
 		{"POST /v1/reports/{id}/additions", http.MethodPost, "/v1/reports/" + uuid.NewString() + "/additions", `{}`, reportSnap},
 		{"DELETE /v1/reports/{id}", http.MethodDelete, "/v1/reports/" + uuid.NewString(), "", reportSnap},
 		{"POST /v1/feedback-connection/connect", http.MethodPost, "/v1/feedback-connection/connect", `{"credential":{}}`, reportSnap},
@@ -569,6 +607,13 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/assistant/chats/{id}/turns", http.MethodPost, "/v1/assistant/chats/" + uuid.NewString() + "/turns", `{}`, assistantSnap},
 		{"POST /v1/assistant/turns/{id}/stop", http.MethodPost, "/v1/assistant/turns/" + uuid.NewString() + "/stop", "", assistantSnap},
 		{"DELETE /v1/assistant/chats/{id}", http.MethodDelete, "/v1/assistant/chats/" + uuid.NewString(), "", assistantSnap},
+		{"POST /v1/assistant/actions/{id}/confirm", http.MethodPost, "/v1/assistant/actions/" + uuid.NewString() + "/confirm", "", assistantSnap},
+		{"POST /v1/assistant/actions/{id}/cancel", http.MethodPost, "/v1/assistant/actions/" + uuid.NewString() + "/cancel", "", assistantSnap},
+		{"POST /v1/visitor-chats/search", http.MethodPost, "/v1/visitor-chats/search", `{}`, reportSnap},
+		{"DELETE /v1/visitor-chats/{id}", http.MethodDelete, "/v1/visitor-chats/AAAAAAAAAAAAAAAAAAAAAAAAAA", ``, reportSnap},
+		{"DELETE /v1/visitor-chats", http.MethodDelete, "/v1/visitor-chats", `{"credential":{}}`, reportSnap},
+		{"POST /v1/visitor-chats/key", http.MethodPost, "/v1/visitor-chats/key", `{"credential":{}}`, reportSnap},
+		{"DELETE /v1/visitor-chats/key", http.MethodDelete, "/v1/visitor-chats/key", `{"credential":{}}`, reportSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))
@@ -603,7 +648,7 @@ func TestDelegatedDenyUnknownProject(t *testing.T) {
 	owner := w.user("owner@ex.com", "Owner")
 	extra := w.user("extra@ex.com", "Extra")
 	sc := w.scene(owner, w.user("admin@ex.com", "Admin"), w.user("viewer@ex.com", "Viewer"), w.user("spare@ex.com", "Spare"), extra)
-	foreign, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(extra.ID), extra.ID, "Foreign", "foreign", w.now)
+	foreign, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(extra.ID), extra.ID, "Foreign", "foreign", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -38,6 +39,10 @@ type deps struct {
 	migrate func(ctx context.Context, url, orgMappingFile string) error
 	serve   func(addr string, h http.Handler, stop func()) error
 }
+
+// ConsoleFiles is the console's build, for the public demo, which shows a
+// visitor their own project in it.
+func ConsoleFiles() fs.FS { return consoleui.Files() }
 
 // Run is the API server's former main. args are the arguments after the
 // program name or subcommand. It returns the process exit code.
@@ -146,6 +151,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	defer pool.Close()
+	// Before any request is answered (api-v1 v1.126).
+	if err := adoptAccounts(ctx, pool, cfg.AccountsAdoptionApproved, time.Now().UTC(), slog.Default()); err != nil {
+		return err
+	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
 	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, pool) }, slog.Default())
 	cfg = cfg.WithSaved(fromConsole)
@@ -226,7 +235,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	if srv.Assistant != nil {
-		log.Info("support agent ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
+		log.Info("assistant ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -285,6 +294,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	go srv.RunImageOpSweep(ctx)
 	go srv.RunDatabaseSweep(ctx)
 	go srv.RunDomainChecks(ctx)
+	go srv.RunAdoptionMails(ctx)
+	go srv.RunVisitorSummaries(ctx)
 	startBackground(ctx, cfg, log, func() { hub.SetDeployHook(srv.DeployHook) }, srv.RunProblems, srv.RunGitHubRefresh)
 	if cfg.ServerHost == uuid.Nil && !cfg.ProblemsOff {
 		log.Info("metrics retention check is off: BOT_API_SERVER_HOST is not set")
@@ -303,6 +314,26 @@ func enrollConfig(cfg config.Config) agentws.EnrollConfig {
 		out.VerificationURI = strings.TrimRight(cfg.ConsoleOrigin, "/") + "/enroll"
 	}
 	return out
+}
+
+// adoptAccounts moves the people of a server older than api-v1 v1.126 to
+// accounts and organization membership, once (docs/spec-personal-spaces.md).
+// When there is anyone to move and the operator has not said yes, the server
+// does not start and nothing has changed.
+func adoptAccounts(ctx context.Context, st store.AdoptionStore, approved bool, at time.Time, log *slog.Logger) error {
+	a, err := st.AdoptAccounts(ctx, approved, at)
+	counts := []any{"people_joined", a.Joined, "links_revoked", a.Links, "accounts_marked", a.Marked, "accounts_made", a.Opened}
+	if errors.Is(err, store.ErrAdoptionNeedsYes) {
+		log.Error("this version moves people into their projects' organizations at its first start; nothing has changed yet: run api/migrations/hand/0078_personal_spaces_list.sql to see whom, then set BOT_API_ACCOUNTS_ADOPTION=approved", counts...)
+		return errors.New("BOT_API_ACCOUNTS_ADOPTION=approved is needed for the first start of this version")
+	}
+	if err != nil {
+		return err
+	}
+	if a.Ran {
+		log.Info("people and accounts moved to api-v1 v1.126", counts...)
+	}
+	return nil
 }
 
 // startBackground starts the problem detectors (startProblems) and the
@@ -440,13 +471,13 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	}
 	// FromEnv refuses this for the host's key; a key saved in the console reaches it here.
 	if !cfg.ConsoleEmbed {
-		return nil, errors.New("the support agent needs the console in this server")
+		return nil, errors.New("the assistant needs the console in this server")
 	}
 	key, err := config.LoadAssistantAPIKey(cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile)
 	if err != nil {
 		return nil, err
 	}
-	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Log: log, Now: now}, pool)
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Actions: cfg.AssistantActions, Log: log, Now: now}, pool)
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {
@@ -488,6 +519,9 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			// api-v1 v1.116: the support agent's chats are kept for 30 days, also
 			// after it is turned off.
 			srv.SweepAssistant(ctx)
+			// api-v1 v1.133: visitors' chats are kept for 30 days, also after the
+			// key is removed.
+			srv.SweepVisitorChats(ctx)
 		}
 	}
 }

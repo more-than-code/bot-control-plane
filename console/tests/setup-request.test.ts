@@ -6,7 +6,7 @@ import { foldsRows, groupSentence, isSetupRequestId, parseSetupRequest, projects
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 
 // api-v1 v1.76, docs/spec-setup-requests.md.
 
@@ -171,7 +171,7 @@ describe('setup request page', () => {
 		const loaded = data(await load(setupEvent().event as never));
 		assert.equal(loaded.view, 'form');
 		assert.equal(calls.length, 2);
-		const html = htmlOf(loaded);
+		const html = inFull(() => htmlOf(loaded));
 		assert.match(html, /4 changes for project “Tutored Ops” on host “bot-ops-vm”/);
 		assert.match(html, /Create project “Tutored Ops” in organization “Acme”/);
 		assert.match(html, /Assign the name ops\.example\.com to project “Tutored Ops”/);

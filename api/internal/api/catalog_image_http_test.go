@@ -1281,7 +1281,7 @@ func TestImagePlainEnvNotRedacted(t *testing.T) {
 	w.srv.Secrets = testBox(t)
 	owner := w.user("owner@ex.com", "Owner")
 	ctx := context.Background()
-	project, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Mohi Guide", plain, w.now)
+	project, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Mohi Guide", plain, w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1373,7 +1373,7 @@ func assertPlainKept(t *testing.T, env envelope, raw string, logs bool) {
 		}
 	}
 	lines, _ := payload["lines"].([]any)
-	if container != "mohiguide-web" || len(lines) != 2 || lines[0] != "db mohiguide ready" || lines[1] != "key •••• used" || strings.Contains(raw, "s3cret-value-1") || strings.Contains(raw, "[redacted]") {
+	if container != "mohiguide-web" || len(lines) != 2 || lines[0] != "db mohiguide ready" || lines[1] != "key [REDACTED] used" || strings.Contains(raw, "s3cret-value-1") || strings.Contains(raw, "[redacted]") {
 		t.Fatalf("redaction %#v %s", payload, raw)
 	}
 }
@@ -1550,7 +1550,7 @@ func TestImageShortActionsRedactEcho(t *testing.T) {
 				statusBody, _ = payload["status"].(map[string]any)
 			}
 			assertRedactedEcho(t, statusBody["container"])
-			if statusBody["started_at"] != catalog.SecretPreview(envSecret) || statusBody["finished_at"] != "[REDACTED]" {
+			if statusBody["started_at"] != "[REDACTED]" || statusBody["finished_at"] != "[REDACTED]" {
 				t.Fatalf("%s status %#v", action, statusBody)
 			}
 		}
@@ -1624,7 +1624,7 @@ func TestImageErrorStringRedacts(t *testing.T) {
 	if status != http.StatusInternalServerError || env.Code != "error" {
 		t.Fatalf("remove error %d %#v", status, env)
 	}
-	if !strings.Contains(env.Msg, catalog.SecretPreview(longSecret)) || !strings.Contains(env.Msg, catalog.SecretPreview(shortSecret)) || !strings.Contains(env.Msg, "[REDACTED]") {
+	if strings.Contains(env.Msg, catalog.SecretPreview(longSecret)) || strings.Count(env.Msg, "[REDACTED]") != 3 {
 		t.Fatalf("msg %q", env.Msg)
 	}
 	if env.Msg == "internal error" || strings.Contains(env.Msg, longSecret) || strings.Contains(env.Msg, shortSecret) || strings.Contains(env.Msg, token) {
@@ -1719,7 +1719,7 @@ func TestImageHistoryRedactsDigest(t *testing.T) {
 	status, env, raw = mustCall(t, w, tok, http.MethodGet, "/v1/projects/"+project+"/catalog/web/deploys?host_id="+host, "")
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	items := listItems(t, env)
-	want := "sha256:" + catalog.SecretPreview(secret) + strings.Repeat("ab", 24)
+	want := "sha256:[REDACTED]" + strings.Repeat("ab", 24)
 	if len(items) != 1 || items[0]["digest"] != want || strings.Contains(raw, secret) {
 		t.Fatalf("history %#v %s", items, raw)
 	}
@@ -1896,7 +1896,7 @@ func assertRedactedEcho(t *testing.T, container any) {
 	if text == "" || text == secretEcho() {
 		t.Fatalf("container not redacted %#v", container)
 	}
-	if !strings.Contains(text, catalog.SecretPreview(envSecret)) || !strings.Contains(text, "[REDACTED]") {
+	if strings.Contains(text, catalog.SecretPreview(envSecret)) || !strings.Contains(text, "[REDACTED]") {
 		t.Fatalf("container %#v", container)
 	}
 	if strings.Contains(text, envSecret) || strings.Contains(text, regSecret) {

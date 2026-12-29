@@ -281,7 +281,7 @@ func (s *Server) handleServiceRemove(w http.ResponseWriter, r *http.Request) {
 	if !s.claimOrReplay(w, r, p.User.ID, body.Key, hash) {
 		return
 	}
-	if p.Session.Kind == store.KindDelegated {
+	if p.agent() {
 		what := "the container"
 		if prevOnly {
 			what = "the previous copy"
@@ -392,17 +392,13 @@ func (s *Server) storeLeftoverPlan(w http.ResponseWriter, r *http.Request, p pri
 	expires := now.Add(store.ConfirmationTTL)
 	row := store.CatalogWriteConfirmation{
 		UserID: p.User.ID, ProjectID: projectID, Action: "remove_leftover", EntryName: name,
-		RequestHash: reqHash, IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires, HostID: &hostID,
+		RequestHash: reqHash, IdempotencyKey: key, CreatedAt: now, ExpiresAt: expires, Via: audit.Via(r.Context(), audit.ViaMCP), HostID: &hostID,
 	}
 	if err := s.Store.PutCatalogWriteConfirmation(r.Context(), tokenHash, row); err != nil {
 		s.failClaimed(w, r, p.User.ID, key, err)
 		return
 	}
-	body := envelopeRaw("ok", "ok", map[string]any{
-		"confirmation_id": plain,
-		"plan":            plan,
-		"expires_at":      expires.Format(time.RFC3339),
-	})
+	body := planAnswer(r.Context(), store.PlanCatalogWrite, tokenHash, plain, plan, expires)
 	s.finishIdempotency(r.Context(), p.User.ID, key, http.StatusAccepted, body)
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(projectID),

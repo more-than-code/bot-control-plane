@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +30,7 @@ import (
 
 // backupImage is the deploybot-backup image every run uses, always by
 // digest. .github/workflows/backup-image.yml builds it and prints the digest.
-const backupImage = "ghcr.io/more-than-code/deploybot-backup@sha256:ea1c607a06fd8255d8b848eeeb9862b8c43e942c834d0f55b5475590414391ea"
+const backupImage = "ghcr.io/more-than-code/deploybot-backup@sha256:e642dfde60ee8f012d640328d1e692b0b27bfba6dd03157d6bba2822a8f6dc99"
 
 const (
 	backupSweepEvery  = time.Minute
@@ -159,6 +158,8 @@ var runReasons = map[string]string{
 	string(backup.ReasonNotEmpty):        "the new database already holds something in these schemas",
 	string(backup.ReasonUncounted):       "the database does not count its writes (track_counts is off), so a late one would not be noticed",
 	string(backup.ReasonPrepared):        "a prepared transaction is still open in the database",
+	string(backup.ReasonAPI):             "Deploybot could not be reached from the host",
+	string(backup.ReasonAPIRefused):      "Deploybot no longer waited for this run",
 	string(backup.ReasonUnknown):         "the connection was lost at the last moment, so it is not known whether the data was replaced",
 }
 
@@ -270,14 +271,14 @@ func (s *Server) RunDatabaseSweep(ctx context.Context) {
 }
 
 // SweepDatabases is one sweep: queue what is due, settle runs whose result
-// never came, go on with moves, start what can start, remove leftover containers, and once an
+// never came, go on with moves, see to SQL runs, start what can start, remove leftover containers, and once an
 // hour delete the copies of removed databases and old rows. It never waits
 // for a host.
 func (s *Server) SweepDatabases(ctx context.Context) {
 	if s.Secrets == nil || s.Hub == nil {
 		return
 	}
-	for _, step := range []func(context.Context) error{s.queueDue, s.queueTests, s.settleOverdue, s.advanceMoves, s.startQueued, s.sweepHeld, s.sweepRunContainers, s.databaseHousekeeping} {
+	for _, step := range []func(context.Context) error{s.queueDue, s.queueTests, s.settleOverdue, s.advanceMoves, s.sweepSQL, s.startQueued, s.sweepHeld, s.sweepRunContainers, s.databaseHousekeeping} {
 		if err := step(ctx); err != nil {
 			s.logger().Error("database sweep failed", "sqlstate", dbErrCode(err))
 		}
@@ -393,6 +394,12 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 		}
 	case (run.Kind != store.RunBackup || move != nil) && s.now().Sub(run.CreatedAt) > runWaitLimit:
 		return "", reasonRunWaited, nil, nil
+	}
+	if run.Kind == store.RunRestore || move != nil {
+		// It must not replace the data under a query, nor find it connected.
+		if going, err := s.sqlGoing(ctx, db.ID); err != nil || going {
+			return waitHostBusy, "", nil, err
+		}
 	}
 	from, reason, err := s.runSource(ctx, run)
 	if err != nil || reason != "" {
@@ -620,6 +627,9 @@ type backupTaskFrame struct {
 }
 
 func runMemoryMB(run store.DatabaseRun) int {
+	if run.Kind == sqlRunKind {
+		return sqlMemoryMB
+	}
 	if run.Kind == store.RunBackup || run.Kind == store.RunCheck || run.Step == store.StepSettle {
 		return backupMemoryMB
 	}
@@ -675,10 +685,8 @@ func (s *Server) runEnv(in runInput, now time.Time, life time.Duration) (env map
 	}
 	if in.databaseURL != "" {
 		hide(backup.EnvDatabaseURL, in.databaseURL)
-		if u, err := url.Parse(in.databaseURL); err == nil {
-			if password, _ := u.User.Password(); password != "" && !strings.ContainsAny(password, "\r\n\x00") {
-				hide(backup.EnvPassword, password)
-			}
+		if password := urlPassword(in.databaseURL); password != "" {
+			hide(backup.EnvPassword, password)
 		}
 	}
 	if in.run.Step == store.StepSettle {
@@ -743,28 +751,33 @@ func (s *Server) runTask(in runInput, now time.Time) (backupTaskFrame, error) {
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
-	spec, err := storedSpec(img, in.host)
-	if err != nil {
-		return backupTaskFrame{}, err
-	}
 	life := time.Duration(catalog.DeployTimeoutSec(img))*time.Second + backupLinkSpare
 	env, secret, err := s.runEnv(in, now, life)
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
-	merged := newEnvMerge(env, secret, nil)
+	return s.taskFrame(in.db, in.host, img, env, secret)
+}
+
+// taskFrame is the image_deploy task of a run of the backup image.
+func (s *Server) taskFrame(db store.Database, host store.Host, img catalog.Image, env map[string]string, hidden map[string]bool) (backupTaskFrame, error) {
+	spec, err := storedSpec(img, host)
+	if err != nil {
+		return backupTaskFrame{}, err
+	}
+	merged := newEnvMerge(env, hidden)
 	task := map[string]any{
-		"project": in.db.ProjectSlug, "entry": store.BackupEntryPrefix + in.db.Name, "spec": spec, "env": env,
+		"project": db.ProjectSlug, "entry": store.BackupEntryPrefix + db.Name, "spec": spec, "env": env,
 		// The image is public: a project's own registry login could only
 		// make the pull fail.
 		"registry_auth": nil,
 		"force":         true,
 		"spec_hash":     catalog.ImageHash(img, nil),
 	}
-	if in.host.Programs.Files {
+	if host.Programs.Files {
 		task["secret_keys"] = merged.secretKeys
 	}
-	if in.host.Programs.EnvHash {
+	if host.Programs.EnvHash {
 		hash, err := s.Secrets.EnvHash(env)
 		if err != nil {
 			return backupTaskFrame{}, err
@@ -927,6 +940,8 @@ func runMode(run store.DatabaseRun) string {
 		return backup.ModeTest
 	case run.Kind == store.RunCheck:
 		return backup.ModeCheck
+	case run.Kind == sqlRunKind:
+		return backup.ModeQuery
 	}
 	return ""
 }
@@ -1108,21 +1123,26 @@ func (s *Server) runContainer(ctx context.Context, db store.Database, run store.
 // cleanRun removes a run's container and reports whether it is gone. What
 // fails is repeated by the sweep.
 func (s *Server) cleanRun(ctx context.Context, db store.Database, run store.DatabaseRun) bool {
+	if !s.containerGone(ctx, db, run) {
+		return false
+	}
+	err := s.Store.RunCleaned(ctx, run.ID)
+	s.logStoreErr("backup cleanup not stored", run, err)
+	return err == nil
+}
+
+// containerGone removes the container of db's runs from run's host.
+func (s *Server) containerGone(ctx context.Context, db store.Database, run store.DatabaseRun) bool {
 	host, err := s.Store.GetHost(ctx, run.HostID)
 	if err != nil {
 		return false
 	}
-	if host.RevokedAt == nil {
-		res, err := s.runContainer(ctx, db, run, "remove", nil)
-		got := takeStatus(true, res, err, nil)
-		gone := (!got.request && got.outcome == "succeeded") || got.code == "not_found"
-		if !gone {
-			return false
-		}
+	if host.RevokedAt != nil {
+		return true
 	}
-	err = s.Store.RunCleaned(ctx, run.ID)
-	s.logStoreErr("backup cleanup not stored", run, err)
-	return err == nil
+	res, err := s.runContainer(ctx, db, run, "remove", nil)
+	got := takeStatus(true, res, err, nil)
+	return (!got.request && got.outcome == "succeeded") || got.code == "not_found"
 }
 
 // sweepRunContainers repeats removals that failed, never while a run in the
@@ -1177,6 +1197,9 @@ func (s *Server) databaseHousekeeping(ctx context.Context) error {
 		ctx := context.WithoutCancel(ctx)
 		for _, db := range gone {
 			s.deleteOldBackups(ctx, db)
+		}
+		if err := s.Store.PruneSQLRuns(ctx, now.Add(-backupKeepRuns)); err != nil {
+			s.logger().Error("SQL run prune failed", "sqlstate", dbErrCode(err))
 		}
 		if err := s.Store.PruneDatabases(ctx, now.Add(-backupKeepRuns)); err != nil {
 			s.logger().Error("database prune failed", "sqlstate", dbErrCode(err))

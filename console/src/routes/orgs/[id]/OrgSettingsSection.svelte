@@ -40,11 +40,32 @@
 	});
 </script>
 
+{#snippet handleForm(label: string)}
+	<form method="POST" action={actionUrlFrom(page.url, 'setHandle')} class="grid gap-3" use:enhance>
+		<HandleField name="handle" {label} bind:value={handleDraft} current={org.handle} error={handleError} />
+		<div>
+			<Button type="submit">{t('common_save')}</Button>
+		</div>
+	</form>
+{/snippet}
+
 {#if message}
 	<div id={ORG_ERROR_ID} tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
 		<Notice tone="error"><MessageText text={message} /></Notice>
 	</div>
 {/if}
+{#if org.personal}
+	{#if org.account?.github}
+		<!-- api-v1 v1.131: only someone who signed up with GitHub goes by a username. -->
+		<Card.Root class="mb-4">
+			<Card.Header>
+				<Card.Title>{t('account_username')}</Card.Title>
+				<Card.Description>{t(org.handle ? 'account_username_about' : 'account_username_none')}</Card.Description>
+			</Card.Header>
+			<Card.Content>{@render handleForm(t('account_username'))}</Card.Content>
+		</Card.Root>
+	{/if}
+{:else}
 <Card.Root class="mb-4">
 	<Card.Header>
 		<Card.Title>{t('psettings_rename')}</Card.Title>
@@ -69,24 +90,20 @@
 	</Card.Header>
 	<Card.Content>
 		{#if canOwner}
-			<form method="POST" action={actionUrlFrom(page.url, 'setHandle')} class="grid gap-3" use:enhance>
-				<HandleField name="handle" label={t('oset_handle')} bind:value={handleDraft} current={org.handle} error={handleError} />
-				<div>
-					<Button type="submit">{t('common_save')}</Button>
-				</div>
-			</form>
+			{@render handleForm(t('oset_handle'))}
 		{:else}
 			{#if org.handle}<p class="font-mono text-sm break-all">{org.handle}</p>{/if}
 			<p class="text-muted-foreground text-sm">{t('oset_handle_owner_only')}</p>
 		{/if}
 	</Card.Content>
 </Card.Root>
+{/if}
 <!-- api-v1 v1.58: the metrics_retention problem links here (#metrics-retention). -->
 <Card.Root id="metrics-retention" class="mb-4 scroll-mt-4">
 	<Card.Header>
 		<Card.Title>{t('oset_retention')}</Card.Title>
 		<Card.Description>
-			{t('oset_retention_about')}
+			{t(org.personal ? 'oset_retention_about_account' : 'oset_retention_about')}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="text-sm">
@@ -95,7 +112,9 @@
 		</p>
 	</Card.Content>
 </Card.Root>
-{#if canOwner}
+{#if org.personal}
+	<p class="text-muted-foreground text-sm">{t('account_no_delete')}</p>
+{:else if canOwner}
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>{t('catalog_delete')}</Card.Title>
@@ -114,6 +133,7 @@
 				message={t('oset_delete_confirm', { name: org.name })}
 				typeToConfirm={{ name: 'confirm', expected: org.name, label: t('psettings_type_name', { name: org.name }) }}
 				passkeyNeeds={t('oset_delete_passkey')}
+				passkeyIfSet
 			/>
 		</Card.Content>
 	</Card.Root>

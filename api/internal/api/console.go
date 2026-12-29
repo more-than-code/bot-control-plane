@@ -116,23 +116,32 @@ func (s *Server) refuseCSRF(w http.ResponseWriter, r *http.Request, actor *store
 	writeCode(w, "forbidden", "forbidden")
 }
 
+// browserRoutes are the console host's own routes, beside its pages.
+func (s *Server) browserRoutes() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"POST /auth/signin":              s.handleConsoleSignIn,
+		"GET " + auth.GoogleCallbackPath: s.handleConsoleGoogleCallback,
+		"GET " + auth.GitHubCallbackPath: s.handleConsoleGitHubCallback,
+		"POST /auth/signout":             s.handleConsoleSignOut,
+		"GET /auth/methods":              s.handleAuthMethods,
+		"POST /auth/register":            s.handleAccountRegister,
+		"POST /auth/verify":              s.handleAccountVerify,
+		"POST /auth/verify/inspect":      s.handleAccountVerifyInspect,
+		"POST /auth/verify/resend":       s.handleAccountResend,
+		"POST /auth/signin/password":     s.handleAccountSignIn,
+		"POST /auth/forgot":              s.handleAccountForgot,
+		"POST /auth/reset":               s.handleAccountReset,
+		"POST /auth/reset/inspect":       s.handleAccountResetInspect,
+	}
+}
+
 // withConsole wraps the REST mux: console-host requests go to the console
 // handler, all others to api.
 func (s *Server) withConsole(api http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /auth/signin", s.handleConsoleSignIn)
-	mux.HandleFunc("GET "+auth.GoogleCallbackPath, s.handleConsoleGoogleCallback)
-	mux.HandleFunc("GET "+auth.GitHubCallbackPath, s.handleConsoleGitHubCallback)
-	mux.HandleFunc("POST /auth/signout", s.handleConsoleSignOut)
-	mux.HandleFunc("GET /auth/methods", s.handleAuthMethods)
-	mux.HandleFunc("POST /auth/register", s.handleAccountRegister)
-	mux.HandleFunc("POST /auth/verify", s.handleAccountVerify)
-	mux.HandleFunc("POST /auth/verify/inspect", s.handleAccountVerifyInspect)
-	mux.HandleFunc("POST /auth/verify/resend", s.handleAccountResend)
-	mux.HandleFunc("POST /auth/signin/password", s.handleAccountSignIn)
-	mux.HandleFunc("POST /auth/forgot", s.handleAccountForgot)
-	mux.HandleFunc("POST /auth/reset", s.handleAccountReset)
-	mux.HandleFunc("POST /auth/reset/inspect", s.handleAccountResetInspect)
+	for pattern, handle := range s.browserRoutes() {
+		mux.HandleFunc(pattern, handle)
+	}
 	for _, p := range []string{"/v1/", "/oauth/", "/.well-known/", "/hooks/", "/health"} {
 		mux.Handle(p, api)
 	}

@@ -281,7 +281,7 @@ func (m *Mem) CatalogLastDeployed(_ context.Context, projectID uuid.UUID, entrie
 }
 
 func byPersonOrAI(via string) bool {
-	return via == audit.ViaConsole || via == audit.ViaMCP
+	return via == audit.ViaConsole || via == audit.ViaMCP || via == audit.ViaAssistant
 }
 
 func sortEntries(out []store.CatalogEntry) {
@@ -329,6 +329,7 @@ func (m *Mem) ReplaceCatalogGrants(_ context.Context, projectID uuid.UUID, name 
 func (m *Mem) PutConfirmation(_ context.Context, hash []byte, c store.CatalogConfirmation) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	c.Via = audit.PlanVia(c.Via)
 	key := hashKey(hash)
 	if _, ok := m.confirmations[key]; ok {
 		return store.ErrConflict
@@ -554,6 +555,11 @@ func (m *Mem) deleteEntryLocked(id uuid.UUID) {
 	m.dropEntryEdgeLocked(id)
 	m.deleteDeploysLocked(id)
 	m.dropEntryProblemsLocked(id)
+	for key, r := range m.valueRequests {
+		if r.EntryID == id {
+			delete(m.valueRequests, key)
+		}
+	}
 	for key, rec := range m.confirmations {
 		if rec.row.EntryID == id {
 			delete(m.confirmations, key)

@@ -21,6 +21,7 @@
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { page } from '$app/state';
 	import { t } from '$lib/i18n';
+	import { projectOrgName } from '$lib/org-name';
 	import { roleName } from '$lib/roles';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { refusedTabNote } from '$lib/tab-refused';
@@ -31,8 +32,11 @@
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import DatabasesSection from './DatabasesSection.svelte';
 	import MembersSection from './MembersSection.svelte';
+	import DemoSettings from './DemoSettings.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 	import UnlockLine from './UnlockLine.svelte';
+	import ViewedCatalog from './ViewedCatalog.svelte';
+	import ViewedHosts from './ViewedHosts.svelte';
 
 	let { data, form } = $props();
 
@@ -66,7 +70,7 @@
 	let adding = $state(false);
 	const stepsShown = $derived(steps != null || adding);
 	const stepsHost = $derived(connectedHost(hosts));
-	const hostsOpen = $derived(scope === 'hosts' && data.project != null);
+	const hostsOpen = $derived(scope === 'hosts' && data.project != null && !data.viewed);
 	$effect(() => {
 		if (!browser || !hostsOpen || !data.project) return;
 		const path = `/v1/projects/${data.project.id}/hosts`;
@@ -102,10 +106,8 @@
 		});
 	});
 
-	// A dialog form's message (addMember) shows in its dialog, not on the page.
-	const sectionMessage = $derived(action?.scope === scope && !action.field ? (action.message ?? null) : null);
+	const sectionMessage = $derived(action?.scope === scope ? (action.message ?? null) : null);
 	const accessFailure = $derived(accessFailureOf(form));
-	const addMemberMessage = $derived(action?.field === 'addMember' ? (action.message ?? null) : null);
 	const rename = $derived(servicesRenameView(action));
 	const healthEditor = $derived(servicesHealthView(action));
 	const catalogEditor = $derived(action?.scope === 'catalog' ? (action.catalogEditor ?? null) : null);
@@ -119,7 +121,7 @@
 		return sectionMessage ?? data.catalogMessage ?? null;
 	});
 
-	const tabs = $derived(
+	const allTabs = $derived(
 		data.project
 			? [
 					{ key: 'hosts', label: t('host_list'), href: `/projects/${data.project.id}?tab=hosts` },
@@ -127,11 +129,17 @@
 					{ key: 'catalog', label: t('catalog_title'), href: `/projects/${data.project.id}?tab=catalog`, preload: 'off' as const },
 					{ key: 'databases', label: t('db_title'), href: `/projects/${data.project.id}?tab=databases` },
 					{ key: 'members', label: t('perm_members'), href: `/projects/${data.project.id}?tab=members` },
-					...(data.canAdmin
+					...(data.canAdmin || data.demo
 						? [{ key: 'settings', label: t('project_settings'), href: `/projects/${data.project.id}?tab=settings` }]
 						: [])
 				]
 			: []
+	);
+	/** Someone the project is only open to (api-v1 v1.126) has no Databases and no Settings. */
+	const viewing = $derived(data.project?.via === 'visibility');
+	const orgName = $derived((data.project && projectOrgName(data.project, page.data.orgs ?? [])) ?? t('common_organization'));
+	const tabs = $derived(
+		data.demo ? allTabs.filter((tab) => tab.key === 'catalog' || tab.key === 'settings') : viewing ? allTabs.filter((tab) => tab.key !== 'databases') : allTabs
 	);
 </script>
 
@@ -145,7 +153,7 @@
 {:else}
 	<PageHeader
 		title={data.project.name}
-		subtitle={t(data.project.via === 'org' ? 'project_subtitle_org' : 'project_subtitle', { slug: data.project.slug, role: roleName(data.project.role) })}
+		subtitle={viewing ? t('project_subtitle_view', { slug: data.project.slug, org: orgName }) : t(data.project.via === 'org' ? 'project_subtitle_org' : 'project_subtitle', { slug: data.project.slug, role: roleName(data.project.role) })}
 	>
 		{#snippet help()}
 			{#if data.project?.protected}<Badge variant="outline"><ShieldCheck aria-hidden="true" />{t('prot_badge')}</Badge>{/if}
@@ -180,13 +188,21 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	<UnlockLine project={data.project} canLock={data.canAdmin} />
+	{#if !viewing}<UnlockLine project={data.project} canLock={data.canAdmin} />{/if}
 	<Tabs label={t('project_tabs')} current={scope} items={tabs} />
-	{#if refusedNote}
+	{#if viewing}
+		<p class="text-muted-foreground my-4 text-sm break-words" data-viewing>{t('view_about', { org: orgName })}</p>
+	{:else if refusedNote}
 		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}
 
-	{#if scope === 'hosts'}
+	{#if data.viewed && scope === 'hosts'}
+		<ViewedHosts list={data.viewed.hosts} />
+	{:else if data.viewed && scope === 'catalog'}
+		{#key data.project.id}
+			<ViewedCatalog projectId={data.project.id} viewed={data.viewed} serviceStates={data.serviceStates ?? null} />
+		{/key}
+	{:else if scope === 'hosts'}
 		<HostsSection
 			{hosts}
 			omitted={data.hostsOmitted}
@@ -261,6 +277,13 @@
 		/>
 	{:else if scope === 'members'}
 		<MembersSection
+			project={data.project}
+			orgMembers={data.orgMembers}
+			orgMembersMessage={data.orgMembersMessage}
+			candidates={data.candidates}
+			candidatesMessage={data.candidatesMessage}
+			hasHost={(data.hosts ?? []).length > 0}
+			canOrgAdmin={data.canOrgAdmin}
 			members={data.members}
 			omitted={data.membersOmitted}
 			truncated={data.membersTruncated}
@@ -268,7 +291,7 @@
 			canOwner={data.canOwner}
 			currentUserId={data.userId ?? null}
 			message={sectionMessage ?? data.membersMessage}
-			{addMemberMessage}
+			unread={data.membersMessage != null}
 			invites={data.invites}
 			invitesOmitted={data.invitesOmitted}
 			invitesTruncated={data.invitesTruncated}
@@ -277,6 +300,8 @@
 			inviteRole={action?.scope === 'members' ? (action.inviteRole ?? null) : null}
 			inviteMessage={action?.scope === 'members' ? (action.inviteMessage ?? null) : null}
 		/>
+	{:else if scope === 'settings' && data.demo}
+		<DemoSettings project={data.project} envSets={data.envSets ?? []} message={data.envSetsMessage ?? null} />
 	{:else if scope === 'settings'}
 		<SettingsSection
 			project={data.project}

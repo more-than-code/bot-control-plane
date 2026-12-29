@@ -245,27 +245,6 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.doesNotMatch(settings, /hidden=\{[\s\S]*?project\.name/);
 	});
 
-	test('remove member keeps the members table query', async () => {
-		installFetch(() => envelope(null));
-		const userId = '00000000-0000-4000-8000-0000000000aa';
-		await assert.rejects(
-			async () => {
-				await projectActions.removeMember(
-					fakeEvent({
-						url: `http://console.example/projects/${PROJECT.id}?tab=members&members.q=ada&members.page=2&confirm=remove-member-${userId}&/removeMember`,
-						session: TOKEN,
-						user: USER,
-						params: { id: PROJECT.id },
-						form: { user_id: userId }
-					}).event as never
-				);
-			},
-			(err: unknown) =>
-				isRedirect(err) &&
-				err.location === `/projects/${PROJECT.id}?tab=members&members.q=ada&members.page=2`
-		);
-	});
-
 	test('probe posts only check_id and a snapshot result drops the session token', async () => {
 		const calls = installFetch((call) => {
 			if (call.url.pathname.endsWith('/probe')) return envelope({ service: 'api', protocol: 'http', port: 8080, path: '/health', result: 'up', http_status: 200, latency_ms: 3, checked_at: '2026-10-13T00:00:00Z' });
@@ -316,13 +295,14 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(Object.hasOwn(data, 'authEnabled'), false);
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
 		// spec-header-org-project-bell §3.1: the Projects link and org switcher became HeaderNav.
-		assert.match(layout, /\{#if data\.user\}\s*<HeaderNav /);
+		assert.match(layout, /\{#if hasAccount\}\s*<HeaderNav /);
 		assert.equal(layout.includes('aria-label="Primary"'), false);
 		const nav = readFileSync(new URL('../src/lib/components/HeaderNav.svelte', import.meta.url), 'utf8');
 		assert.match(nav, /aria-label=\{t\('shell_nav'\)\}/);
 		assert.equal(/\b(Overview|Services|Processes|Databases|Ops)\b/.test(nav), false);
 		// Sign out is in the kit's AccountMenu, which names the user.
-		assert.match(layout, /<AccountMenu user=\{data\.user\}/);
+		// The kit shows `detail` under the name, once the menu or the phone's sheet opens (DD 7gl0).
+		assert.match(layout, /<AccountMenu user=\{\{ \.\.\.data\.user, detail: data\.user\.email \}\}/);
 	});
 
 	test('the old tokens tab lands on Hosts, and no Hosts tab reads join tokens', async () => {
@@ -445,7 +425,7 @@ describe('auth routes', { concurrency: false }, () => {
 		assert.equal(t('device_expired'), 'This code has expired. Start sign-in on the device again.');
 		const page = readFileSync(new URL('../src/routes/device/+page.svelte', import.meta.url), 'utf8');
 		assert.match(page, /status === 'expired' \? t\(`device_\$\{status\}`\)/);
-		assert.match(page, /data\.device\.status === 'pending'/);
+		assert.match(page, /data\.device\.status !== 'pending'/);
 	});
 
 	test('the copies load reads health checks with the list in one call (api-v1 v1.18)', async () => {

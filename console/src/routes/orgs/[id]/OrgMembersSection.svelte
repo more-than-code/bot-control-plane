@@ -13,11 +13,13 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import type { OrgMember } from '$lib/api-types';
+	import LeavingProjects from './LeavingProjects.svelte';
 	import { roleName } from '$lib/roles';
 	import { toastMemberAdded } from '$lib/success-toast';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Avatar } from '@more-than-code/product-kit-web/account-menu';
 	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -33,6 +35,8 @@
 		canAdmin,
 		canOwner,
 		currentUserId,
+		orgId,
+		orgName,
 		message,
 		addMemberMessage = null
 	}: {
@@ -42,13 +46,20 @@
 		canAdmin: boolean;
 		canOwner: boolean;
 		currentUserId: string | null;
+		orgId: string;
+		orgName: string;
 		message: string | null;
 		addMemberMessage?: string | null;
 	} = $props();
 
+	/** What tells a person apart in a sentence: the email where it may be seen (api-v1 v1.126), else the name. */
+	const who = (member: OrgMember) => member.email ?? member.name;
+	const ownerOf = $derived(members.find((member) => member.role === 'owner'));
+
 	const columns = $derived<Column<OrgMember>[]>([
 		{ key: 'name', label: t('common_name'), sortable: true, value: (member) => member.name, class: 'whitespace-normal break-words' },
-		{ key: 'email', label: t('member_email'), sortable: true, value: (member) => member.email, class: 'whitespace-normal break-words' },
+		// Only the organization's owner and admins see the others' emails.
+		...(canAdmin ? [{ key: 'email', label: t('member_email'), sortable: true, value: (member: OrgMember) => member.email, class: 'whitespace-normal break-words' }] : []),
 		// Blank where the Actions column's role select already shows it: a stacked phone row leaves the field out.
 		{
 			key: 'role',
@@ -162,10 +173,15 @@
 	{#snippet cell(member, column)}
 		{@const self = member.user_id === currentUserId}
 		{#if column.key === 'name'}
-			{member.name}
-			{#if self}
-				<span class="text-muted-foreground text-sm">{t('member_you')}</span>
-			{/if}
+			<span class="flex min-w-0 items-center gap-2">
+				<Avatar name={member.name} src={member.avatar_url} />
+				<span class="min-w-0">
+					{member.name}
+					{#if self}
+						<span class="text-muted-foreground text-sm">{t('member_you')}</span>
+					{/if}
+				</span>
+			</span>
 		{:else if column.key === 'email'}
 			{member.email}
 		{:else if column.key === 'role'}
@@ -178,7 +194,7 @@
 					{#if canAdmin}
 						<form method="POST" action={actionUrlFrom(page.url, 'changeRole')} class="flex flex-wrap items-end gap-2" use:enhance>
 							<Input type="hidden" name="user_id" value={member.user_id} />
-							<Label class="sr-only" for="org-member-role-{member.user_id}">{t('member_role_for', { email: member.email })}</Label>
+							<Label class="sr-only" for="org-member-role-{member.user_id}">{t('member_role_for', { email: who(member) })}</Label>
 							<Select.Root type="single" name="role" items={roles} value={member.role === 'admin' ? 'admin' : 'member'}>
 								<Select.Trigger id="org-member-role-{member.user_id}" class="w-28">
 									<Select.Value />
@@ -188,7 +204,7 @@
 									<Select.Item value="member">{t('role_member')}</Select.Item>
 								</Select.Content>
 							</Select.Root>
-							<RowAction type="submit" label={t('member_change_role', { email: member.email })} icon={UserCog} />
+							<RowAction type="submit" label={t('member_change_role', { email: who(member) })} icon={UserCog} />
 						</form>
 					{/if}
 					{#if canAdmin || self}
@@ -201,10 +217,12 @@
 							confirmLabel={self ? t('omember_leave') : t('common_remove')}
 							icon={self ? Ban : UserMinus}
 							destructive
-							message={self ? t('omember_leave_confirm') : t('omember_remove_confirm', { email: member.email })}
+							message={self ? t('omember_leave_confirm') : t('omember_remove_confirm', { email: who(member) })}
 							hidden={[{ name: 'user_id', value: member.user_id }]}
-							rowLabel={self ? t('omember_leave') : t('member_remove_row', { email: member.email })}
-						/>
+							rowLabel={self ? t('omember_leave') : t('member_remove_row', { email: who(member) })}
+						>
+							{#snippet details()}<LeavingProjects {orgId} userId={member.user_id} {self} owner={ownerOf?.name || ownerOf?.email || orgName} />{/snippet}
+						</ConfirmAction>
 					{/if}
 				</div>
 			{/if}
@@ -231,7 +249,7 @@
 							</Select.Trigger>
 							<Select.Content>
 								{#each successors as member (member.user_id)}
-									<Select.Item value={member.user_id}>{t('member_name_email', { name: member.name, email: member.email })}</Select.Item>
+									<Select.Item value={member.user_id}>{member.email ? t('member_name_email', { name: member.name, email: member.email }) : member.name}</Select.Item>
 								{/each}
 							</Select.Content>
 						</Select.Root>

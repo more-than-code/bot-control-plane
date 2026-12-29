@@ -22,12 +22,14 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
 	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
+	"github.com/more-than-code/bot-control-plane/api/internal/regions"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/httpx"
 	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/mail"
+	"github.com/more-than-code/product-kit/server/project"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/safefetch"
 )
@@ -161,6 +163,12 @@ type Server struct {
 	Feedback *Feedback
 	// Assistant is the support agent (api-v1 v1.116), nil without its key.
 	Assistant *Assistant
+	// visitorLimits counts the visitors' chats handed over (api-v1 v1.133).
+	visitorLimits lazyLimiter
+	// visitorSummaryWait is until when a failed weekly summary is not tried again.
+	visitorSummaryWait time.Time
+	// sitePage reads deploybot.dev's landing page; nil is the real one. Tests only.
+	sitePage func(context.Context) string
 	// ConsoleEmbed is BOT_API_CONSOLE_EMBED=on (api-v1 v1.65): on the
 	// ConsoleOrigin host the API serves ConsoleFiles, the /auth browser
 	// routes and /v1 with the bot_session cookie (console.go).
@@ -192,12 +200,16 @@ type Server struct {
 	protectionMails protectionMails
 	// unlockLimits counts the unlock requests per person (unlockRequestRule).
 	unlockLimits lazyLimiter
+	// sqlLimits counts the SQL requests per person (sqlRequestRule).
+	sqlLimits lazyLimiter
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
 	storageTries lazyLimiter
 	// reportFormLimits counts requests with pictures per person (reportFormRule).
 	reportFormLimits lazyLimiter
+	// profileLimits counts the saved profile changes per person (profileRule).
+	profileLimits lazyLimiter
 	// revealMu makes a take of several reveal units one step (takeReveals).
 	revealMu sync.Mutex
 }
@@ -256,6 +268,8 @@ func contractRoutes() []route {
 		{"GET /v1/assistant/chats", false, (*Server).handleAssistantChats, delegatedDenyRead},
 		{"GET /v1/assistant/chats/{id}", false, (*Server).handleAssistantChat, delegatedDenyRead},
 		{"DELETE /v1/assistant/chats/{id}", false, (*Server).handleAssistantChatDelete, delegatedDeny},
+		{"POST /v1/assistant/actions/{id}/confirm", false, (*Server).handleAssistantActionConfirm, delegatedDeny},
+		{"POST /v1/assistant/actions/{id}/cancel", false, (*Server).handleAssistantActionCancel, delegatedDeny},
 		{"POST /v1/reports", false, (*Server).handleReportSend, delegatedAllow},
 		{"GET /v1/reports", false, (*Server).handleReportList, delegatedDenyRead},
 		{"POST /v1/reports/{id}/additions", false, (*Server).handleReportAdd, delegatedDeny},
@@ -266,6 +280,18 @@ func contractRoutes() []route {
 		{"GET " + feedbackCallbackPath, false, (*Server).handleFeedbackCallback, delegatedDenyRead},
 		{"DELETE /v1/feedback-connection", false, (*Server).handleFeedbackDisconnect, delegatedDeny},
 		{"GET /v1/feedback-connection/reports/{code}", false, (*Server).handleReportLookup, delegatedDenyRead},
+		// api-v1 v1.133: what visitors ask. The first two take only the demo
+		// server's key, so the policy for an agent's session never applies; the
+		// rest is the server's owner's.
+		{"POST /v1/visitor-chats", true, (*Server).handleVisitorChatSave, delegatedAllow},
+		{"GET /v1/visitor-chats/open", true, (*Server).handleVisitorChatsOpen, delegatedAllow},
+		{"POST /v1/visitor-chats/search", false, (*Server).handleVisitorChatSearch, delegatedDeny},
+		{"DELETE /v1/visitor-chats/{id}", false, (*Server).handleVisitorChatDelete, delegatedDeny},
+		{"DELETE /v1/visitor-chats", false, (*Server).handleVisitorChatsDelete, delegatedDeny},
+		{"GET /v1/visitor-chats/summaries", false, (*Server).handleVisitorSummaries, delegatedDenyRead},
+		{"GET /v1/visitor-chats/key", false, (*Server).handleVisitorKeyGet, delegatedDenyRead},
+		{"POST /v1/visitor-chats/key", false, (*Server).handleVisitorKeyMake, delegatedDeny},
+		{"DELETE /v1/visitor-chats/key", false, (*Server).handleVisitorKeyRemove, delegatedDeny},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},
@@ -277,6 +303,12 @@ func contractRoutes() []route {
 		// api-v1 v1.81: passkeys, the passkey check and sign out everywhere, console only.
 		{"PUT /v1/me/problem-emails", false, (*Server).handleProblemEmailsPut, delegatedDeny},
 		{"PUT /v1/me/language", false, (*Server).handleLanguagePut, delegatedDeny},
+		// api-v1 v1.123: the caller's own name, picture and activity, console only.
+		{"PUT /v1/me/profile", false, (*Server).handleProfilePut, delegatedDeny},
+		{"PUT /v1/me/avatar", false, (*Server).handleAvatarPut, delegatedDeny},
+		{"DELETE /v1/me/avatar", false, (*Server).handleAvatarDelete, delegatedDeny},
+		{"GET /v1/me/activity", false, (*Server).handleOwnActivity, delegatedDenyRead},
+		{"GET /v1/users/{id}/avatar", false, (*Server).handleAvatarGet, delegatedDenyRead},
 		{"GET /v1/me/passkeys", false, (*Server).handlePasskeyList, delegatedDenyRead},
 		{"POST /v1/me/passkeys/register/begin", false, (*Server).handlePasskeyRegisterBegin, delegatedDeny},
 		{"POST /v1/me/passkeys/register/finish", false, (*Server).handlePasskeyRegisterFinish, delegatedDeny},
@@ -311,6 +343,7 @@ func contractRoutes() []route {
 		{"PATCH /v1/orgs/{id}", false, (*Server).handleOrgPatch, delegatedDeny},
 		// api-v1 v1.85: the unique name, org owner only.
 		{"PUT /v1/orgs/{id}/handle", false, (*Server).handleOrgHandlePut, delegatedDeny},
+		{"POST /v1/orgs/{id}/convert", false, (*Server).handleOrgConvert, delegatedDeny},
 		{"DELETE /v1/orgs/{id}", false, (*Server).handleOrgDelete, delegatedDeny},
 		{"GET /v1/orgs/{id}/members", false, (*Server).handleOrgMemberList, delegatedDenyRead},
 		{"POST /v1/orgs/{id}/members", false, (*Server).handleOrgMemberAdd, delegatedDeny},
@@ -348,6 +381,8 @@ func contractRoutes() []route {
 		{"GET /v1/projects/{id}", false, (*Server).handleProjectGet, delegatedAllow},
 		{"PATCH /v1/projects/{id}", false, (*Server).handleProjectPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}", false, (*Server).handleProjectDelete, delegatedDeny},
+		{"PUT /v1/projects/{id}/visibility", false, (*Server).handleProjectVisibility, delegatedDeny},
+		{"GET /v1/projects/{id}/member-candidates", false, (*Server).handleMemberCandidates, delegatedDenyRead},
 		{"GET /v1/projects/{id}/members", false, (*Server).handleMemberList, delegatedAllow},
 		// Protected projects (api-v1 v1.103): agents ask, the person unlocks.
 		{"POST /v1/projects/{id}/protection/challenge", false, (*Server).handleProtectionChallenge, delegatedDeny},
@@ -446,6 +481,26 @@ func contractRoutes() []route {
 		{"GET /v1/database-requests/{request_id}/page", false, (*Server).handleDatabaseRequestPage, delegatedDenyRead},
 		{"POST /v1/database-requests/{request_id}/approve", false, (*Server).handleDatabaseRequestApprove, delegatedDeny},
 		{"POST /v1/database-requests/{request_id}/decline", false, (*Server).handleDatabaseRequestDecline, delegatedDeny},
+		// api-v1 v1.129 SQL runs: a person runs SQL after a passkey check, an
+		// agent reads one database while the person's access is open; its page
+		// and answers are console only. The job routes are the container's, with
+		// its one-time token.
+		{"POST /v1/projects/{id}/databases/{name}/sql", false, (*Server).handleSQLRun, delegatedHandler},
+		{"GET /v1/projects/{id}/databases/{name}/sql-runs", false, (*Server).handleSQLRunList, delegatedAllow},
+		{"GET /v1/projects/{id}/databases/{name}/tables", false, (*Server).handleSQLTables, delegatedAllow},
+		{"GET /v1/sql-runs/{run_id}", false, (*Server).handleSQLRunGet, delegatedAllow},
+		{"POST /v1/projects/{id}/sql-requests", false, (*Server).handleSQLRequestCreate, delegatedAllow},
+		{"GET /v1/sql-requests/{request_id}", false, (*Server).handleSQLRequestGet, delegatedAllow},
+		{"GET /v1/sql-requests/{request_id}/page", false, (*Server).handleSQLRequestPage, delegatedDenyRead},
+		{"POST /v1/sql-requests/{request_id}/try", false, (*Server).handleSQLRequestTry, delegatedDeny},
+		{"POST /v1/sql-requests/{request_id}/challenge", false, (*Server).handleSQLRequestChallenge, delegatedDeny},
+		{"POST /v1/sql-requests/{request_id}/approve", false, (*Server).handleSQLRequestApprove, delegatedDeny},
+		{"POST /v1/sql-requests/{request_id}/decline", false, (*Server).handleSQLRequestDecline, delegatedDeny},
+		{"POST /v1/sql-requests/{request_id}/end", false, (*Server).handleSQLRequestEnd, delegatedDeny},
+		// No session reaches these two: only the one-time token of a run's
+		// container, so the policy for an agent's session never applies.
+		{"GET /v1/sql-jobs/current", true, (*Server).handleSQLJobGet, delegatedAllow},
+		{"PUT /v1/sql-jobs/current", true, (*Server).handleSQLJobPut, delegatedAllow},
 		{"GET /v1/projects/{id}/registries", false, (*Server).handleRegistryList, delegatedAllow},
 		{"PUT /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryPut, delegatedHandler},
 		{"DELETE /v1/projects/{id}/registries/{host}", false, (*Server).handleRegistryDelete, delegatedHandler},
@@ -571,6 +626,11 @@ func (s *Server) Handler() http.Handler {
 	return s.withConsole(mux)
 }
 
+// refusesAgent says whether an agent's session is refused before the handler.
+func (rt route) refusesAgent(method string) bool {
+	return mutating(method) && rt.delegated == delegatedDeny || rt.delegated == delegatedDenyRead
+}
+
 func (s *Server) route(mux *http.ServeMux, rt route) {
 	// The kit's access log wraps the route's handler directly, so it reads the
 	// pattern the mux matched; the panic answer below is Deploybot's envelope.
@@ -591,8 +651,7 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 		// Public routes have no delegated principal. A mutating deny route
 		// refuses api_delegated before the handler, so the answer does not
 		// depend on whether the path id exists.
-		refuse := (mutating(r.Method) && rt.delegated == delegatedDeny) || rt.delegated == delegatedDenyRead
-		if !rt.public && refuse && s.rejectDelegated(sw, r, rt.pattern) {
+		if !rt.public && rt.refusesAgent(r.Method) && s.rejectDelegated(sw, r, rt.pattern) {
 			return
 		}
 		if !rt.public {
@@ -600,6 +659,16 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 			// credential when there is no Authorization header.
 			cred, fromCookie := s.credential(r)
 			sess, user, err := s.Auth.Authenticate(r.Context(), cred)
+			if errors.Is(err, store.ErrUnauthorized) && !fromCookie {
+				// oauth-v1 v1.7: the few reads that take a project_view token.
+				if ctx, view, viewer, ok := s.projectView(r, rt.pattern); ok {
+					if id, idErr := uuid.Parse(r.PathValue("id")); idErr != nil || id != *view.ProjectID {
+						writeCode(sw, "not_found", "not found")
+						return
+					}
+					r, sess, user, err = r.WithContext(ctx), view, viewer, nil
+				}
+			}
 			if err != nil || (fromCookie && sess.Kind != store.KindConsole) {
 				writeCode(sw, "unauthorized", "unauthorized")
 				return
@@ -624,6 +693,9 @@ func (s *Server) route(mux *http.ServeMux, rt route) {
 }
 
 func (s *Server) hostLookup(ctx context.Context, userID, hostID uuid.UUID) (authz.Relation, error) {
+	if _, ok := viewedProject(ctx); ok {
+		return authz.Relation{}, nil // a project_view token has no host role
+	}
 	facts, err := s.Store.HostFacts(ctx, userID, hostID)
 	if err != nil {
 		return authz.Relation{}, err
@@ -636,20 +708,30 @@ func (s *Server) hostLookup(ctx context.Context, userID, hostID uuid.UUID) (auth
 }
 
 func (s *Server) lookup(ctx context.Context, userID, projectID uuid.UUID) (authz.ProjectFacts, error) {
-	pa, err := s.Store.ProjectAccess(ctx, projectID, userID)
+	pa, err := s.projectAccess(ctx, projectID, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return authz.ProjectFacts{}, nil
 	}
 	if err != nil {
 		return authz.ProjectFacts{}, err
 	}
-	return authz.ProjectFacts{Found: true, MemberRole: pa.MemberRole, OrgRole: pa.OrgRole}, nil
+	return projectFacts(pa), nil
 }
 
 type principal struct {
 	User    store.User
 	Session store.Session
 }
+
+// agentKind says whether a session of this kind is an agent's: an AI app's, or
+// the console's assistant. Ask it, never for one of the kinds, so that a check
+// cannot forget the other (docs/spec-deploy-agent.md, "The assistant's
+// principal"; TestAgentKindIsAskedInOnePlace).
+func agentKind(kind string) bool {
+	return kind == store.KindDelegated || kind == store.KindAssistant
+}
+
+func (p principal) agent() bool { return agentKind(p.Session.Kind) }
 
 type principalKey struct{}
 
@@ -736,8 +818,10 @@ func mutating(method string) bool {
 
 func viaKind(kind string) string {
 	switch kind {
-	case store.KindLegacyMCP, store.KindMCPAccess, store.KindMCPRefresh, store.KindDelegated:
+	case store.KindLegacyMCP, store.KindMCPAccess, store.KindMCPRefresh, store.KindDelegated, store.KindProjectView:
 		return audit.ViaMCP
+	case store.KindAssistant:
+		return audit.ViaAssistant
 	default:
 		return audit.ViaConsole
 	}
@@ -773,7 +857,7 @@ func (s *Server) rejectDelegated(w http.ResponseWriter, r *http.Request, pattern
 	if err != nil {
 		return false
 	}
-	if sess.Kind != store.KindDelegated {
+	if !agentKind(sess.Kind) {
 		return false
 	}
 	code := "forbidden"
@@ -877,6 +961,11 @@ func (s *Server) writeErr(w http.ResponseWriter, err error, log bool) {
 	case errors.Is(err, store.ErrInvalid):
 		writeCode(w, "bad_request", "bad request")
 	default:
+		// The kit's rules about people refuse with codes of their own (api-v1 v1.126).
+		if status, code, ok := project.Status(err); ok {
+			write(w, status, code, "", nil)
+			return
+		}
 		if log {
 			s.logErr(err)
 		} else {
@@ -891,10 +980,11 @@ func (s *Server) ownerErr(w http.ResponseWriter, r *http.Request, p principal, p
 }
 
 // ownerRefusal maps ErrOwner (the owner's role cannot change, and the owner
-// cannot be removed) to an audited forbidden for a project or an org.
+// cannot be removed), and the kit's own refusal of the caller, to an audited forbidden for a project or an org.
 // Anything else goes to fail.
 func (s *Server) ownerRefusal(w http.ResponseWriter, r *http.Request, p principal, orgID, projectID *uuid.UUID, action string, err error) {
-	if errors.Is(err, store.ErrOwner) {
+	_, code, _ := project.Status(err)
+	if errors.Is(err, store.ErrOwner) || code == project.CodeForbidden {
 		s.denyRow(w, r, p, orgID, projectID, nil, nil, action, nil, &authz.Denied{Code: "forbidden"})
 		return
 	}
@@ -973,6 +1063,12 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil
 		h.Programs = &cp
+	}
+	// api-v1 v1.132: the region's place. A copy, since the store may share it.
+	if h.Specs != nil && h.Specs.Provider != nil && h.Specs.Region != nil {
+		cp := *h.Specs
+		cp.Place = regions.Lookup(*cp.Provider, *cp.Region)
+		h.Specs = &cp
 	}
 	v := hostView{Host: h, AgentUpgradeAllowed: allowed}
 	if last != nil {

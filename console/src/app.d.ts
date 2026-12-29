@@ -10,6 +10,8 @@ declare global {
 			/** The caller's organizations from `/v1/me` (api-v1 v1.24). */
 			orgs: Org[];
 			sessionUnavailable: boolean;
+			/** The public demo's visitor (`$lib/demo`): only the Catalog tab, without the members. */
+			demo?: boolean;
 			/** How shared page code calls the API (`$lib/request-api`); set by `$lib/browser-event`. */
 			api?: ApiTransport;
 		}

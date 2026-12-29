@@ -54,7 +54,7 @@ func redactReport(s string) string {
 // missing here only leaves the page out of a report.
 var reportRoutes = []string{
 	"/", "/add-email", "/projects", "/projects/{id}", "/orgs/{id}", "/hosts/{id}", "/requests", "/whats-new",
-	"/account/apps", "/account/emails", "/account/help", "/account/passkeys", "/account/sign-in",
+	"/account/apps", "/account/chats", "/account/emails", "/account/help", "/account/passkeys", "/account/profile", "/account/reports", "/account/sign-in",
 	"/connect/{id}", "/copy/{id}", "/database/{id}", "/device", "/enroll", "/enroll/{id}", "/fill/{id}", "/fill-file/{id}",
 	"/invite/{id}", "/move/{id}", "/oauth/consent", "/remove/{id}", "/restore/{id}", "/setup/{id}", "/unlock/{id}",
 	"/feedback-connection", "/help/sign-in", "/server-settings", "/users",
