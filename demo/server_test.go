@@ -510,7 +510,7 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	chat, asks, err := newChats(cfg, nil, nil, quiet)
+	chat, asks, err := newChats(cfg, nil, testBudget(a.t, cfg), nil, quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}

@@ -31,9 +31,9 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
 | `DEMO_CONSOLE` | `true` shows visitors their own project in the real console ("The visitor's console" below). Anything else turns the button and the pages off. The API must name the demo account's client in `BOT_API_PROJECT_VIEW_CLIENTS` first. |
 | `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
-| `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept. |
+| `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept, and the console can't show or change the chats' daily limit. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
-| `DEMO_CHAT_DAY_USD` | What both chats together may cost in a UTC day, in US dollars, such as `2.50`. Default `5`. With `0` both rest. |
+| `DEMO_CHAT_DAY_USD` | What both chats together may cost in a UTC day, in US dollars, such as `2.50`. Default `5`. With `0` both rest. An amount saved on the console's Server settings page counts instead (`spending.go`). |
 | `DEMO_ASK` | `off` closes the chat of `/ask` alone. Default `on`. |
 
 ## Routes
@@ -68,7 +68,7 @@ First come, first served (`line.go`). A free seat is held for the first in line 
 
 ## The demo's assistant
 
-Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. A message has at most 500 characters. No number of messages stops a visitor: the limit is on cost, `DEMO_CHAT_DAY_USD` a day for this chat and `/ask` together, kept by Product Kit's `guardrail.Budget`. When it is used up both chats rest until 00:00 UTC and say so, and the buttons go on.
+Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. A message has at most 500 characters. No number of messages stops a visitor: the limit is on cost, `DEMO_CHAT_DAY_USD` a day for this chat and `/ask` together, kept by Product Kit's `guardrail.Budget`. With `DEMO_KEEP_CHATS_KEY` this server tells the API every few minutes what was spent and takes the amount the owner saved on the Server settings page; while the API does not answer, the last amount stays. When it is used up both chats rest until 00:00 UTC and say so, and the buttons go on.
 
 - Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no tool takes a text a visitor types. What happens to an ended chat: "Keeping chats" below.
 - A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.

@@ -73,6 +73,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/feedback-connection/connect":                    "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
 	"DELETE /v1/feedback-connection":                          "the server's own connection for reports, with its own fresh prompt (docs/spec-support-agent.md)",
 	"POST /v1/visitor-chats":                                  "a visitor's ended chat from the demo server, with its own key; no project",
+	"POST /v1/visitor-chats/spending":                         "what the visitors' chats spent, from the demo server with its own key; no project",
 	"POST /v1/visitor-chats/search":                           whyRead,
 	"DELETE /v1/visitor-chats/{id}":                           whyVisitors,
 	"DELETE /v1/visitor-chats":                                whyVisitors,

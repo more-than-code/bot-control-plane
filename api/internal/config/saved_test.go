@@ -15,7 +15,7 @@ func TestSavedGroupsAreTheApprovedOnes(t *testing.T) {
 	for _, g := range SavedGroups {
 		names = append(names, g.Names...)
 	}
-	if want := []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY", "BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", "BOT_ASSISTANT_API_KEY", "BOT_ASSISTANT_ACTIONS"}; !slices.Equal(names, want) {
+	if want := []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY", "BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", "BOT_ASSISTANT_API_KEY", "BOT_ASSISTANT_ACTIONS", "VISITOR_CHATS_DAY_USD"}; !slices.Equal(names, want) {
 		t.Fatalf("settings that can be saved: %v", names)
 	}
 }
@@ -23,7 +23,7 @@ func TestSavedGroupsAreTheApprovedOnes(t *testing.T) {
 func TestWithSavedSetsEveryName(t *testing.T) {
 	for _, g := range SavedGroups {
 		for _, name := range g.Names {
-			if name == AssistantActionsName {
+			if name == AssistantActionsName || name == VisitorChatsDayName {
 				continue // read where it is used, so a change needs no restart
 			}
 			if c := (Config{}).WithSaved(map[string]string{name: "x"}); !c.Sets(g) {
