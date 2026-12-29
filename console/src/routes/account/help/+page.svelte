@@ -13,7 +13,7 @@
 	import { SUPPORT_EMAIL } from '$lib/site-url';
 	import { randomUuid } from '$lib/uuid';
 
-	// Help and feedback (api-v1 v1.115, docs/spec-support-agent.md, step 1; pictures v1.119, docs/spec-report-pictures.md). The form is the kit's; My reports has a page of its own.
+	// Help and feedback (api-v1 v1.115, docs/spec-support-agent.md, step 1; pictures v1.119, docs/spec-report-pictures.md, and their small copies v1.136, docs/spec-report-picture-copies.md). The form is the kit's; My reports has a page of its own.
 	let { data } = $props();
 
 	const EMPTY: ReportDraft = { kind: 'defect', title: '', details: '' };
@@ -30,7 +30,8 @@
 
 	async function send(report: ReportDraft) {
 		status = 'sending';
-		status = await sendReport(form.id, report, from, form.pictures.files);
+		const { id, pictures } = form;
+		status = await sendReport(id, report, from, await pictures.toSend(!!data.reportPictures));
 	}
 
 	async function startForm() {
@@ -71,7 +72,7 @@
 					requirementLabel={t('help_idea')}
 					titleLabel={t('help_field_title')}
 					detailsLabel={t('help_field_details')}
-					hint={t('help_hint')}
+					hint={t('help_hint') + (data.reportPictures ? t('help_hint_copies') : '')}
 					sendLabel={t('help_send')}
 					sendingLabel={t('help_sending')}
 					cancelLabel={t('help_clear')}

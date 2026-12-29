@@ -38,6 +38,7 @@ func TestConfigNamesWhatIsWrong(t *testing.T) {
 		"DEMO_PUBLIC_ORIGIN": "http://demo.example.com", "DEMO_API_ORIGIN": "https://api.example.com/v1", "DEMO_MCP_ORIGIN": "",
 		"DEMO_SEAT_DOMAIN": "https://demo.example.com", "DEMO_HOST_ID": "host", "DEMO_IMAGE_V1": "v1",
 		"DEMO_IMAGE_V2": digestOf("1"), "DEMO_TOKEN_FILE": "", "DEMO_TURNSTILE_SECRET": "", "DEMO_TRUSTED_PROXIES": "", "DEMO_ASK": "no", "DEMO_CHAT_DAY_USD": "five",
+		"DEMO_VISITS_DAY": "-1", "DEMO_VISITS_HOUR": "-90", "DEMO_JOINS_HOUR": "100001",
 	} {
 		env := goodEnv()
 		env[name] = value
@@ -81,5 +82,18 @@ func TestTheChatsBudgetIsASetting(t *testing.T) {
 		if want < 0 && err == nil || want >= 0 && (err != nil || cfg.ChatDay != want) {
 			t.Errorf("%q: %d %v", value, cfg.ChatDay, err)
 		}
+	}
+}
+
+func TestTheLimitsOnVisitsAreSettings(t *testing.T) {
+	env := goodEnv()
+	cfg, err := configFrom(func(k string) string { return env[k] })
+	if err != nil || cfg.VisitsDay != 10 || cfg.VisitsHour != 90 || cfg.JoinsHour != 20 {
+		t.Errorf("unset: %d %d %d %v", cfg.VisitsDay, cfg.VisitsHour, cfg.JoinsHour, err)
+	}
+	env["DEMO_VISITS_DAY"], env["DEMO_VISITS_HOUR"], env["DEMO_JOINS_HOUR"] = "3", " 40 ", "5"
+	cfg, err = configFrom(func(k string) string { return env[k] })
+	if err != nil || cfg.VisitsDay != 3 || cfg.VisitsHour != 40 || cfg.JoinsHour != 5 {
+		t.Errorf("set: %d %d %d %v", cfg.VisitsDay, cfg.VisitsHour, cfg.JoinsHour, err)
 	}
 }

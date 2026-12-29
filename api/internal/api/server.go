@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -109,6 +110,9 @@ type Server struct {
 	// CheckSupportKey asks Anthropic whether a key can use the support agent's
 	// model, before the key is saved. It sends no message.
 	CheckSupportKey func(ctx context.Context, key string) error
+	// CheckReportFiles tries the storage of the report pictures with settings
+	// that are to be saved (api-v1 v1.136): ReportFilesCheck.
+	CheckReportFiles func(ctx context.Context, values map[string]string) error
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):
@@ -162,10 +166,15 @@ type Server struct {
 	// Feedback sends the reports about Deploybot (api-v1 v1.115); nil without
 	// BOT_FEEDBACK_URL.
 	Feedback *Feedback
+	// ReportCopies keeps small copies of the pictures sent (api-v1 v1.136);
+	// nil without the settings of their storage.
+	ReportCopies *ReportCopies
 	// Assistant is the support agent (api-v1 v1.116), nil without its key.
 	Assistant *Assistant
 	// visitorLimits counts the visitors' chats handed over (api-v1 v1.133).
 	visitorLimits lazyLimiter
+	// visitorSpent is the demo server's last report (api-v1 v1.138).
+	visitorSpent atomic.Pointer[visitorSpending]
 	// visitorSummaryWait is until when a failed weekly summary is not tried again.
 	visitorSummaryWait time.Time
 	// sitePage reads deploybot.dev's landing page; nil is the real one. Tests only.
@@ -283,6 +292,7 @@ func contractRoutes() []route {
 		{"POST /v1/reports", false, (*Server).handleReportSend, delegatedAllow},
 		{"GET /v1/reports", false, (*Server).handleReportList, delegatedDenyRead},
 		{"POST /v1/reports/{id}/additions", false, (*Server).handleReportAdd, delegatedDeny},
+		{"GET /v1/reports/{id}/pictures/{picture_id}", false, (*Server).handleReportPicture, delegatedDenyRead},
 		{"DELETE /v1/reports/{id}", false, (*Server).handleReportDelete, delegatedDeny},
 		// The server's owner only: the connection the reports go through.
 		{"GET /v1/feedback-connection", false, (*Server).handleFeedbackConnection, delegatedDenyRead},
@@ -295,6 +305,7 @@ func contractRoutes() []route {
 		// rest is the server's owner's.
 		{"POST /v1/visitor-chats", true, (*Server).handleVisitorChatSave, delegatedAllow},
 		{"GET /v1/visitor-chats/open", true, (*Server).handleVisitorChatsOpen, delegatedAllow},
+		{"POST /v1/visitor-chats/spending", true, (*Server).handleVisitorSpending, delegatedAllow},
 		{"POST /v1/visitor-chats/search", false, (*Server).handleVisitorChatSearch, delegatedDeny},
 		{"DELETE /v1/visitor-chats/{id}", false, (*Server).handleVisitorChatDelete, delegatedDeny},
 		{"DELETE /v1/visitor-chats", false, (*Server).handleVisitorChatsDelete, delegatedDeny},

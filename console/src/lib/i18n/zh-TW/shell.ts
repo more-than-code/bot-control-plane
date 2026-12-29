@@ -70,6 +70,13 @@ export default {
 	bell_key_cleared: '已在伺服器設定中清除：{name}',
 	bell_key_help: '伺服器重新啟動後生效。如果不是你本人操作，請移除你不認識的通行金鑰，並在所有裝置上登出。',
 	bell_key_claude_help: '伺服器重新啟動後生效。如果不是你本人操作，請清除這個金鑰，移除你不認識的通行金鑰，並在所有裝置上登出。',
+	bell_pictures_failing: '意見回饋的圖片未能保留',
+	bell_pictures_failing_help: '存放它們的儲存空間無法使用。意見回饋仍會連同圖片一起送達。請在伺服器設定中檢查「意見回饋的圖片」。',
+	bell_pictures_full: '存放意見回饋圖片的空間已滿',
+	bell_pictures_full_help: '意見回饋仍會連同圖片一起送達，但傳送者在「我的意見回饋」中看不到新的圖片。',
+	bell_day_saved: '訪客對話的每日上限：{amount}',
+	bell_day_from_help: '之前是 {amount}。如果不是你本人操作，請改回來，移除你不認識的通行金鑰，並在所有裝置上登出。',
+	bell_day_help: '如果不是你本人操作，請改回來，移除你不認識的通行金鑰，並在所有裝置上登出。',
 	bell_email_removed: '已移除第二個電子郵件：{email}',
 	bell_email_removed_help: '你的其他工作階段已登出。你的密碼保留不變。如果不是你本人操作，請重設密碼。',
 

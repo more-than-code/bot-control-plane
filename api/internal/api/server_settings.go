@@ -30,6 +30,7 @@ func (s *Server) settingsFeatures() []settingsFeature {
 		{"mail", s.Mail != nil},
 		{"connect_github", s.GitHub != nil},
 		{"stored_secrets", s.Secrets != nil},
+		{"report_pictures", s.ReportCopies.on()},
 	}
 }
 
@@ -82,6 +83,20 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
+	// The form of the visitors' chats' limit is opened by a link too, without
+	// the list, so it gets the amounts here (api-v1 v1.138).
+	var visitors visitorChatsView
+	if group.ID == config.SavedVisitorChats {
+		var err error
+		if visitors, err = s.visitorChatsView(r.Context()); err != nil {
+			s.fail(w, err)
+			return
+		}
+		if body.Purpose == settingsPurposeSave && !visitors.Key {
+			writeCode(w, "unavailable", msgVisitorsNotConnected)
+			return
+		}
+	}
 	if !s.passkeyBeginAllowed(w, r, p) {
 		return
 	}
@@ -103,6 +118,21 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		// What the form says before a save (api-v1 v1.120): whether an email
 		// follows, and whether only the owner has the agent then.
 		payload["mail"], payload["trial"] = s.Mail != nil, s.assistantTrial()
+	}
+	if group.ID == config.SavedReportPictures {
+		// The project saved now, so that the form can say whether a link names
+		// another one (api-v1 v1.136). It is no secret.
+		now, err := s.Store.ServerSettings(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if values, reason := openSaved(now, s.Secrets, group); reason == "" {
+			payload["project"] = values[config.FilesProjectName]
+		}
+	}
+	if group.ID == config.SavedVisitorChats {
+		payload["visitor_chats"] = visitors
 	}
 	writeOK(w, http.StatusOK, payload)
 }

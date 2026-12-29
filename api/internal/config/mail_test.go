@@ -30,6 +30,13 @@ func TestEmailSettings(t *testing.T) {
 	if cfg, err := load(map[string]string{"BOT_API_MAIL_DAILY_CAP": "1000"}); err != nil || cfg.MailDailyCap != 1000 {
 		t.Fatalf("daily cap %d %v", cfg.MailDailyCap, err)
 	}
+	if cfg, err := load(nil); err != nil || cfg.AssistantPersonMessages != 40 || cfg.AssistantPersonChanges != 30 || cfg.AssistantPersonDay != 200_000 || cfg.AssistantPerson30Days != 1_000_000 || cfg.AssistantRunning != 20 {
+		t.Fatalf("the assistant's limits, unset: %v", err)
+	}
+	if cfg, err := load(map[string]string{"BOT_ASSISTANT_PERSON_DAY_MESSAGES": "0", "BOT_ASSISTANT_PERSON_DAY_CHANGES": "5", "BOT_ASSISTANT_PERSON_DAY_USD": "0.35",
+		"BOT_ASSISTANT_PERSON_30_DAYS_USD": "4", "BOT_ASSISTANT_RUNNING": "8"}); err != nil || cfg.AssistantPersonMessages != 0 || cfg.AssistantPersonChanges != 5 || cfg.AssistantPersonDay != 350_000 || cfg.AssistantPerson30Days != 4_000_000 || cfg.AssistantRunning != 8 {
+		t.Fatalf("the assistant's limits, set: %v", err)
+	}
 	// api-v1 v1.107: the check for a person is off, or has both its keys.
 	if cfg, err := load(map[string]string{"BOT_API_TURNSTILE_SITE_KEY": "site", "BOT_API_TURNSTILE_SECRET_KEY_FILE": "/etc/turnstile"}); err != nil || !cfg.HumanCheckConfigured() {
 		t.Fatalf("check for a person: %v", err)
@@ -50,23 +57,33 @@ func TestEmailSettings(t *testing.T) {
 		changes map[string]string
 		names   string
 	}{
-		"no key":              {map[string]string{"BOT_API_RESEND_API_KEY": ""}, "BOT_API_RESEND_API_KEY"},
-		"no salt":             {map[string]string{"BOT_API_ACCOUNT_SALT_FILE": ""}, "BOT_API_GOOGLE_CLIENT_ID"},
-		"no from":             {map[string]string{"BOT_API_MAIL_FROM": ""}, "BOT_API_MAIL_FROM"},
-		"half Google":         {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id"}, "BOT_API_GOOGLE_CLIENT_SECRET"},
-		"no redirect":         {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s"}, "BOT_API_OAUTH_REDIRECT_URIS"},
-		"no method at all":    {none, "BOT_API_GOOGLE_CLIENT_ID"},
-		"console apart":       {map[string]string{"BOT_API_CONSOLE_EMBED": "off"}, "BOT_API_CONSOLE_EMBED=on"},
-		"key twice":           {map[string]string{"BOT_API_RESEND_API_KEY_FILE": "/etc/key"}, "are both set"},
-		"bad sender":          {map[string]string{"BOT_API_MAIL_FROM": "Deploybot"}, "BOT_API_MAIL_FROM"},
-		"bad reply-to":        {map[string]string{"BOT_API_MAIL_REPLY_TO": "a@example.com, b@example.com"}, "BOT_API_MAIL_REPLY_TO"},
-		"reports, no key":     {map[string]string{"BOT_FEEDBACK_URL": "https://dd.example.com"}, "BOT_FEEDBACK_URL needs BOT_SEAL_KEY"},
-		"seal key twice":      {map[string]string{"BOT_SEAL_KEY": "k", "BOT_SEAL_KEY_FILE": "/etc/seal"}, "BOT_SEAL_KEY and BOT_SEAL_KEY_FILE are both set"},
-		"assistant key twice": {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_ASSISTANT_API_KEY_FILE": "/etc/key"}, "BOT_ASSISTANT_API_KEY and BOT_ASSISTANT_API_KEY_FILE are both set"},
-		"assistant budget 0":  {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "0"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100"},
-		"assistant budget":    {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "2.5"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number"},
-		"assistant trial":     {map[string]string{"BOT_ASSISTANT_TRIAL": "no"}, "BOT_ASSISTANT_TRIAL must be on or off"},
-		"assistant actions":   {map[string]string{"BOT_ASSISTANT_ACTIONS": "yes"}, "BOT_ASSISTANT_ACTIONS must be off, owner or on"},
+		"no key":                {map[string]string{"BOT_API_RESEND_API_KEY": ""}, "BOT_API_RESEND_API_KEY"},
+		"no salt":               {map[string]string{"BOT_API_ACCOUNT_SALT_FILE": ""}, "BOT_API_GOOGLE_CLIENT_ID"},
+		"no from":               {map[string]string{"BOT_API_MAIL_FROM": ""}, "BOT_API_MAIL_FROM"},
+		"half Google":           {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id"}, "BOT_API_GOOGLE_CLIENT_SECRET"},
+		"no redirect":           {map[string]string{"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s"}, "BOT_API_OAUTH_REDIRECT_URIS"},
+		"no method at all":      {none, "BOT_API_GOOGLE_CLIENT_ID"},
+		"console apart":         {map[string]string{"BOT_API_CONSOLE_EMBED": "off"}, "BOT_API_CONSOLE_EMBED=on"},
+		"key twice":             {map[string]string{"BOT_API_RESEND_API_KEY_FILE": "/etc/key"}, "are both set"},
+		"bad sender":            {map[string]string{"BOT_API_MAIL_FROM": "Deploybot"}, "BOT_API_MAIL_FROM"},
+		"bad reply-to":          {map[string]string{"BOT_API_MAIL_REPLY_TO": "a@example.com, b@example.com"}, "BOT_API_MAIL_REPLY_TO"},
+		"reports, no key":       {map[string]string{"BOT_FEEDBACK_URL": "https://dd.example.com"}, "BOT_FEEDBACK_URL needs BOT_SEAL_KEY"},
+		"seal key twice":        {map[string]string{"BOT_SEAL_KEY": "k", "BOT_SEAL_KEY_FILE": "/etc/seal"}, "BOT_SEAL_KEY and BOT_SEAL_KEY_FILE are both set"},
+		"assistant key twice":   {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_ASSISTANT_API_KEY_FILE": "/etc/key"}, "BOT_ASSISTANT_API_KEY and BOT_ASSISTANT_API_KEY_FILE are both set"},
+		"assistant budget 0":    {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "0"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100"},
+		"assistant budget":      {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "2.5"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number"},
+		"assistant messages":    {map[string]string{"BOT_ASSISTANT_PERSON_DAY_MESSAGES": "-1"}, "BOT_ASSISTANT_PERSON_DAY_MESSAGES must be a whole number from 0 to 10000"},
+		"assistant changes":     {map[string]string{"BOT_ASSISTANT_PERSON_DAY_CHANGES": "0"}, "BOT_ASSISTANT_PERSON_DAY_CHANGES must be a whole number from 1 to 10000"},
+		"assistant running":     {map[string]string{"BOT_ASSISTANT_RUNNING": "1001"}, "BOT_ASSISTANT_RUNNING must be a whole number from 1 to 1000"},
+		"assistant person":      {map[string]string{"BOT_ASSISTANT_PERSON_DAY_USD": "0"}, "BOT_ASSISTANT_PERSON_DAY_USD must be an amount in US dollars above 0"},
+		"assistant 30 days":     {map[string]string{"BOT_ASSISTANT_PERSON_30_DAYS_USD": "1,50"}, "BOT_ASSISTANT_PERSON_30_DAYS_USD must be an amount in US dollars above 0"},
+		"assistant trial":       {map[string]string{"BOT_ASSISTANT_TRIAL": "no"}, "BOT_ASSISTANT_TRIAL must be on or off"},
+		"assistant actions":     {map[string]string{"BOT_ASSISTANT_ACTIONS": "yes"}, "BOT_ASSISTANT_ACTIONS must be off, owner or on"},
+		"files, no password":    {map[string]string{"BOT_FILES_PROJECT": "abcdefghijabcdefghij", "BOT_FILES_KEY": "sb_publishable_abcdefghij", "BOT_FILES_EMAIL": "f@example.com"}, "BOT_FILES_PASSWORD is missing"},
+		"files, password only":  {map[string]string{"BOT_FILES_PASSWORD": "s3cret-key"}, "BOT_FILES_PROJECT must be"},
+		"files, an address":     {map[string]string{"BOT_FILES_PROJECT": "abcdefghijabcdefghi.", "BOT_FILES_PASSWORD": "s3cret-key"}, "BOT_FILES_PROJECT must be"},
+		"files, password twice": {map[string]string{"BOT_FILES_PASSWORD": "s3cret-key", "BOT_FILES_PASSWORD_FILE": "/etc/key"}, "are both set"},
+		"no space for pictures": {map[string]string{"BOT_REPORT_PICTURES_TOTAL_MB": "0"}, "BOT_REPORT_PICTURES_TOTAL_MB must be a whole number"},
 		"assistant, no console": {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_API_CONSOLE_EMBED": "off", "BOT_API_RESEND_API_KEY": "", "BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_MAIL_FROM": "",
 			"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/callback"}, "BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on"},
 		"cap 0":             {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},

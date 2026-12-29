@@ -13,10 +13,14 @@
 	import { t } from '$lib/i18n';
 	import { challengeFresh, passkeyUnsupported, type Prepared } from '$lib/passkey';
 	import { signinLocation } from '$lib/safe-next';
-	import { hasSavedKeys, keyGroupOf, keyText, prepareSettings, readSettings, settingGroups, type ServerSettings } from '$lib/owner-settings';
+	import { hasSavedKeys, keyGroupOf, keyText, prepareSettings, readSettings, settingGroups, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import KeysForm from './KeysForm.svelte';
 	import SavedKeys from './SavedKeys.svelte';
 	import SettingsList from './SettingsList.svelte';
+
+	/** What a save or clear says: most groups wait for a restart. */
+	const SAID = { 'assistant-actions': ['srvkeys_actions_saved_now', 'srvkeys_actions_cleared_now'], 'visitor-chats': ['srvkeys_day_saved_now', 'srvkeys_day_cleared_now'] } as const;
+	const said = (id: KeyGroupId, cleared: 0 | 1) => t(id === 'assistant-actions' || id === 'visitor-chats' ? SAID[id][cleared] : cleared ? 'srvkeys_cleared_now' : 'srvkeys_saved_now');
 
 	// The list lives here only, never in storage or the URL, and goes when the page is left.
 	let list = $state.raw<ServerSettings | null>(null);
@@ -134,12 +138,12 @@
 {#snippet before()}<Breadcrumbs items={accountTrail(...(group ? [{ label: t('srvset_title'), href: '/server-settings' }, { label: t(keyText('name', group)) }] : [{ label: t('srvset_title') }]))} />{/snippet}
 <PageHeader {before} title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group ? keyText('about', group) : 'srvset_about')} />
 {#if group}
-	{#key `${group} ${visits}`}<KeysForm {group} onlost={lost} onsaved={(next) => changed(next, t(group === 'assistant-actions' ? 'srvkeys_actions_saved_now' : 'srvkeys_saved_now'))} />{/key}
+	{#key `${group} ${visits}`}<KeysForm {group} onlost={lost} onsaved={(next) => changed(next, said(group, 0))} />{/key}
 {:else if list}
 	<div class="grid grid-cols-[minmax(0,1fr)] gap-6">
 		{#if done}<div id="keys-done" tabindex="-1" class="outline-none"><Notice tone="success">{done}</Notice></div>{/if}
 		<SectionNav {sections} class="grid gap-6">
-			<SavedKeys {list} onlost={lost} oncleared={(next, id) => changed(next, t(id === 'assistant-actions' ? 'srvkeys_actions_cleared_now' : 'srvkeys_cleared_now'))} />
+			<SavedKeys {list} onlost={lost} oncleared={(next, id) => changed(next, said(id, 1))} />
 			<SettingsList {list} />
 		</SectionNav>
 	</div>

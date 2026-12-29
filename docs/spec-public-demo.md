@@ -233,7 +233,7 @@ Joe's words, 2026-12-27 (by voice, so some may be misheard):
 | `GET /demo/state` | Gains `line`: null, or `{"place", "about_seconds", "offer_seconds"}`; `offer_seconds` is null until it is the visitor's turn. `free` is false while anyone waits. |
 | `POST /demo/end` | Also leaves the line. |
 
-A place is a random secret in the `__Host-` cookie, as a seat is, and becomes the seat's session when the seat is taken, with a new secret. Joins count against a limit of their own, 20 an hour per address, so joining and leaving can't be used to hammer the human check; a visit counts (A2, A3) when the seat is taken. The limits turn people away only when they join: whoever is in line still gets their seat if the hourly total fills up meanwhile, which the line's length bounds.
+A place is a random secret in the `__Host-` cookie, as a seat is, and becomes the seat's session when the seat is taken, with a new secret. Joins count against a limit of their own for each address (`DEMO_JOINS_HOUR`, a setting since 2026-12-29), so joining and leaving can't be used to hammer the human check; a visit counts (A2, A3) when the seat is taken. The limits turn people away only when they join: whoever is in line still gets their seat if the hourly total fills up meanwhile, which the line's length bounds.
 
 The seats' app addresses are on the same site as the demo page, so SameSite alone does not stop a request from there: every POST of the demo keeps the kit's `writecheck`, which also checks `Origin`.
 

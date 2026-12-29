@@ -349,7 +349,7 @@ func TestLimitsOfSessions(t *testing.T) {
 	a.human = errors.New("no answer")
 	want(t, me.join(), 503, "unavailable")
 	a.human = nil
-	for range dailyRule.Limit - 1 {
+	for range testConfig().VisitsDay - 1 {
 		want(t, me.join(), 200, "")
 		want(t, me.do("POST", "/demo/end", `{}`, nil), 200, "")
 	}
@@ -380,7 +380,7 @@ func TestThirteenthVisitorAndTheHourlyTotal(t *testing.T) {
 	}
 	want(t, late.join(), 202, "")
 	want(t, late.do("POST", "/demo/end", `{}`, nil), 200, "")
-	for i := range hourlyRule.Limit - seatCount {
+	for i := range testConfig().VisitsHour - seatCount {
 		v := all[i%seatCount]
 		want(t, v.do("POST", "/demo/end", `{}`, nil), 200, "")
 		a.until("a free seat", func() bool { _, free := a.pool.open(); return free })
@@ -510,7 +510,7 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	chat, asks, err := newChats(cfg, nil, nil, quiet)
+	chat, asks, err := newChats(cfg, nil, testBudget(a.t, cfg), nil, quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}

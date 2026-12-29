@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/product-kit/server/clientip"
+	"github.com/more-than-code/product-kit/server/usage/price"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 )
@@ -143,14 +144,41 @@ type Config struct {
 	AssistantAPIKeyFile string
 	AssistantModel      string
 	AssistantDayBudget  int
-	AssistantActions    string
-	AssistantTrialOff   bool
+	// What one person may use of the agent: BOT_ASSISTANT_PERSON_DAY_MESSAGES
+	// (0 is no count, the cost alone limits), BOT_ASSISTANT_PERSON_DAY_CHANGES,
+	// BOT_ASSISTANT_PERSON_DAY_USD and BOT_ASSISTANT_PERSON_30_DAYS_USD, the
+	// last two in micro-USD. AssistantRunning is BOT_ASSISTANT_RUNNING, the
+	// answers at once over all people.
+	AssistantPersonMessages int
+	AssistantPersonChanges  int
+	AssistantPersonDay      int64
+	AssistantPerson30Days   int64
+	AssistantRunning        int
+	AssistantActions        string
+	AssistantTrialOff       bool
+	// Where the small copies of the pictures in reports are kept (api-v1
+	// v1.136, files.go): a Supabase project's id and publishable key, and an
+	// account of it (BOT_FILES_PASSWORD or its _FILE form). The space they may
+	// take is in megabytes, for a person and for the whole server.
+	FilesProject       string
+	FilesKey           string
+	FilesEmail         string
+	FilesPassword      string
+	FilesPasswordFile  string
+	PictureSpacePerson int
+	PictureSpaceAll    int
 }
 
 // The support agent's defaults (docs/spec-support-agent.md, D15 and D16).
 const (
 	DefaultAssistantModel     = "claude-haiku-5-5"
 	DefaultAssistantDayBudget = 3
+
+	DefaultAssistantPersonMessages = 40
+	DefaultAssistantPersonChanges  = 30
+	DefaultAssistantPersonDay      = 200_000 // micro-USD
+	DefaultAssistantPerson30Days   = 1_000_000
+	DefaultAssistantRunning        = 20
 )
 
 // AssistantConfigured says whether the support agent has a model key.
@@ -212,6 +240,13 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		AssistantAPIKeyFile:           strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY_FILE")),
 		AssistantModel:                strings.TrimSpace(getenv("BOT_ASSISTANT_MODEL")),
 		AssistantDayBudget:            DefaultAssistantDayBudget,
+		AssistantPersonMessages:       DefaultAssistantPersonMessages,
+		AssistantPersonChanges:        DefaultAssistantPersonChanges,
+		AssistantPersonDay:            DefaultAssistantPersonDay,
+		AssistantPerson30Days:         DefaultAssistantPerson30Days,
+		AssistantRunning:              DefaultAssistantRunning,
+		PictureSpacePerson:            DefaultPictureSpacePerson,
+		PictureSpaceAll:               DefaultPictureSpaceAll,
 	}
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
@@ -376,6 +411,41 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 			return Config{}, fmt.Errorf("BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100")
 		}
 		cfg.AssistantDayBudget = n
+	}
+	if err := cfg.loadFiles(getenv); err != nil {
+		return Config{}, err
+	}
+	for _, l := range []struct {
+		name        string
+		field       *int
+		least, most int
+	}{
+		{"BOT_ASSISTANT_PERSON_DAY_MESSAGES", &cfg.AssistantPersonMessages, 0, 10_000},
+		{"BOT_ASSISTANT_PERSON_DAY_CHANGES", &cfg.AssistantPersonChanges, 1, 10_000},
+		{"BOT_ASSISTANT_RUNNING", &cfg.AssistantRunning, 1, 1000},
+	} {
+		if v := strings.TrimSpace(getenv(l.name)); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < l.least || n > l.most {
+				return Config{}, fmt.Errorf("%s must be a whole number from %d to %d", l.name, l.least, l.most)
+			}
+			*l.field = n
+		}
+	}
+	for _, l := range []struct {
+		name  string
+		field *int64
+	}{
+		{"BOT_ASSISTANT_PERSON_DAY_USD", &cfg.AssistantPersonDay},
+		{"BOT_ASSISTANT_PERSON_30_DAYS_USD", &cfg.AssistantPerson30Days},
+	} {
+		if v := strings.TrimSpace(getenv(l.name)); v != "" {
+			n, err := price.ParseUSD(v)
+			if err != nil || n == 0 {
+				return Config{}, fmt.Errorf("%s must be an amount in US dollars above 0, such as 0.50", l.name)
+			}
+			*l.field = n
+		}
 	}
 	// api-v1 v1.95: the links in mails open the console.
 	if cfg.MailConfigured() {

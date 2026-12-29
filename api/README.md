@@ -503,7 +503,7 @@ api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For t
 
 #### Keys saved in the console
 
-api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). The same owner can save five settings without touching the host, in four groups:
+api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). The same owner can save these settings without touching the host:
 
 | Group | Settings | Link to its form |
 |---|---|---|
@@ -511,11 +511,13 @@ api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). T
 | `agent-release-webhook` | `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` | `https://<console-host>/server-settings?set=agent-release-webhook` |
 | `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
 | `assistant-actions` (v1.124) | `BOT_ASSISTANT_ACTIONS`: `off`, `owner` or `on`; needs `BOT_API_CONSOLE_EMBED=on`. In effect at once, without a restart | `https://<console-host>/server-settings?set=assistant-actions` |
+| `report-pictures` (v1.136) | `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD`, always together; needs the reports (`BOT_FEEDBACK_URL`). See "Report pictures" | `https://<console-host>/server-settings?set=report-pictures&project=…&key=…&email=…`: the form shows these three filled in; the password is always typed |
+| `visitor-chats` (v1.138) | `VISITOR_CHATS_DAY_USD`: what the visitors' chats may cost in a day, in US dollars. Not a setting of the API's environment: the demo server takes it within a few minutes. Needs the key of Visitor questions (below) | `https://<console-host>/server-settings?set=visitor-chats` |
 
 A saved value is used from the API's next start (`BOT_ASSISTANT_ACTIONS` at once). The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
-- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only).
-- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. Answers the body of `read`. Errors: `validation` (400: a name, half a pair, a bad value, or a key that Cloudflare or Anthropic refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, or no answer from Cloudflare or Anthropic). A refused save changes nothing.
+- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only). For `report-pictures` it has `project`, the project saved now or "".
+- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. For `report-pictures` it signs in to the storage and puts, reads and deletes one small file. Answers the body of `read`. Since v1.138 that body, and the challenge's for `visitor-chats`, has `visitor_chats` `{key, connected, saved, in_use, spent, least, resets_at, reported_at}`, amounts in micro-USD. Errors: `validation` (400: a name, half a pair, a bad value, or a key or account that Cloudflare, Anthropic or Supabase refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, the reports off, or no answer from Cloudflare, Anthropic or Supabase). A refused save changes nothing.
 - `POST /v1/server-settings/clear` (`{"credential","group"}`): the same rules. The running API keeps the value until it restarts.
 - `read` and both answers add to a setting `origin` (`host` or `console`: where its value is now), `editable`, and `pending`: `restart` (changed since this process started) or `unused` with a `reason`: `host`, `unreadable` (another secrets key) or `invalid` (the server cannot run with it).
 
@@ -527,7 +529,7 @@ A saved value never stops the start: one that cannot be used is skipped with one
 
 ## Reports about Deploybot
 
-api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`. A report can carry up to 4 pictures (api-v1 v1.119, `../docs/spec-report-pictures.md`): they go straight on to Defect Drainer and are not stored here. One request with pictures is handled at a time: up to 20 MB, which takes about 75 MB of memory on the way. A person can send 30 a day, refused ones included.
+api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`. A report can carry up to 4 pictures (api-v1 v1.119, `../docs/spec-report-pictures.md`): they go straight on to Defect Drainer. Only small copies of them stay here, where they are set up ("Report pictures", below). One request with pictures is handled at a time: up to 20 MB, which takes about 75 MB of memory on the way. A person can send 30 a day, refused ones included.
 
 | Setting | |
 |---|---|
@@ -537,9 +539,10 @@ api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A 
 Then the server's owner connects it once on `/feedback-connection`. Until then, and after Defect Drainer ends the connection, `GET /v1/me` has no `reports` and sending answers `503 reports_unavailable`.
 
 - `POST /v1/reports` (`{"report_id","kind","title","details","client","route"?,"app_version"?}`): `201 {"id","kind","title","details","created_at"}`, the text as it was sent. `kind` is `defect` or `requirement`. The same `report_id` again answers the first report. From an MCP session the body is `{"kind","title","details"}` and the same text on the same day is the same report.
-- `GET /v1/reports?before=<next_cursor>`: the caller's own, 20 a page, without deleted ones.
+- `GET /v1/reports?before=<next_cursor>`: the caller's own, 20 a page, without deleted ones. Each report and each of its `additions` has `pictures`, a list of `{"id"}` (v1.136).
+- `GET /v1/reports/{id}/pictures/{picture_id}` (v1.136): the small copy, a JPEG, for the person who sent it only; `404 not_found`, or `503 unavailable` while the storage does not work. Never for an agent session.
 - `POST /v1/reports/{id}/additions` (`{"addition_id","note"}`): `201 {"id","created_at"}`.
-- `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text here.
+- `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text and its pictures here.
 - Codes, with the text of Defect Drainer's error never passed on: `400 invalid_*`, `404 report_not_found`, `409 report_closed`, `409 report_full`, `410 report_gone`, `429 rate_limited`, `502 report_not_sent`, `503 reports_unavailable`; `409 conflict` while the caller's last report is still being sent.
 - Limits in 24 hours: 10 reports and 10 additions a person (the form and MCP together), 50 reports the server; 5 additions a report. At most 4 are on their way to Defect Drainer at once.
 - Defect Drainer learns the kind, the title and details after redaction, the page as a pattern (`/hosts/{id}`), the console version, the language and a role: `organization owner`, `organization admin` (of an organization that holds one of the person's projects), `project member` or `new user`. Never a name, an email address or an id. It answers with a code such as `7K4Q-M2XD`.
@@ -554,6 +557,59 @@ For the server's owner only, `404 not_found` for anyone else:
 
 `migrations/0071_reports.sql` adds `app.reports`, `app.report_additions` and `app.feedback_connection`. A deleted report keeps its row without its text, for the limits. `0071_reports.down.sql` (hand-run, after the API is rolled back) drops the three.
 
+### Report pictures
+
+api-v1 v1.136 (spec `../docs/spec-report-picture-copies.md`; migration 0084). My reports shows people the pictures they sent. The browser makes a small JPEG copy of each (at most 2,000 px and 500 KB), and the API keeps it, encrypted, in a private bucket of its own in a Supabase project. It is off until these settings are there; reports and their pictures go to Defect Drainer all the same, also while the storage does not work. Code: `internal/api/report_copies.go`, `internal/db/report_pictures.go`.
+
+| Setting | Meaning |
+|---|---|
+| `BOT_FILES_PROJECT` | The Supabase project's id, 20 small letters. The address is `https://<id>.supabase.co`. |
+| `BOT_FILES_KEY` | The project's publishable key (`sb_publishable_…`). |
+| `BOT_FILES_EMAIL`, `BOT_FILES_PASSWORD` or `BOT_FILES_PASSWORD_FILE` | The account the API signs in with. Its role must be `deploybot_storage`. |
+| `BOT_REPORT_PICTURES_PERSON_MB` | The most space one person's copies take, default 50. |
+| `BOT_REPORT_PICTURES_TOTAL_MB` | The most space all copies take, default 2048. Past either limit reports are sent without copies, and past this one the owner gets a notice. |
+
+The first four are set all together or not at all, on the host or in the console ("Keys saved in the console", `report-pictures`). The two limits are read on the host only.
+
+In a multipart `POST /v1/reports` or `…/additions`, `copy` parts follow the `picture` parts: as many as pictures and in their order, or none. Anything else answers `400 invalid_pictures` and nothing is sent. `GET /v1/me` has `reports.pictures: true` while copies are kept, and the console sends them, and says so above Send, only then.
+
+A file's name in the bucket is a random id. Each file has a key of its own, sealed with `BOT_SEAL_KEY` in `app.report_pictures`: without that row a file opens for nobody. A deleted report or account deletes the rows at once and puts the files on the list `app.files_to_delete`; the API deletes them at once and tries every 15 minutes until the storage took them. At its start and once an hour the API puts, reads and deletes a small file. While that fails it keeps, shows and deletes nothing, writes one log line and gives the owner a notice.
+
+**Setting up**, once, as `postgres` in the project's SQL editor. It touches nothing but this bucket and this role:
+
+```sql
+begin;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('deploybot-reports', 'deploybot-reports', false, 1048576, array['application/octet-stream']);
+create role deploybot_storage nologin noinherit;
+grant deploybot_storage to authenticator;
+grant usage on schema storage to deploybot_storage;
+grant select, insert, delete on storage.objects to deploybot_storage;
+grant select on storage.buckets to deploybot_storage;
+create policy deploybot_storage_select on storage.objects for select to deploybot_storage using (bucket_id = 'deploybot-reports');
+create policy deploybot_storage_insert on storage.objects for insert to deploybot_storage with check (bucket_id = 'deploybot-reports');
+create policy deploybot_storage_delete on storage.objects for delete to deploybot_storage using (bucket_id = 'deploybot-reports');
+create policy deploybot_storage_bucket on storage.buckets for select to deploybot_storage using (id = 'deploybot-reports');
+commit;
+```
+
+Then add the account in the dashboard (Authentication, Users, Add user, "Auto Confirm User"), with an address only you receive mail at and a long random password, and give it the role. This has to answer one row:
+
+```sql
+update auth.users set role = 'deploybot_storage' where email = '<the account>' returning email, role;
+```
+
+Email sign-in must be on in the project, and Supabase's own CAPTCHA protection off. After a new password, save the settings again and restart the API. To take the access away at once, delete the account; a token it already has works for up to an hour.
+
+**Cleaning up by hand.** The API never lists the bucket and never deletes a file for lack of a row. So files stay behind, opening for nobody, after the database came back from an older backup, after `BOT_FILES_PROJECT` changed, and after `0084_report_pictures.down.sql`. When nothing in the bucket is needed any more, empty it in the dashboard (Storage, `deploybot-reports`, Empty bucket), and no other bucket. To delete single files, compare the names in the bucket with `app.report_pictures.id` first:
+
+```bash
+curl -fsS -X DELETE "https://<project>.supabase.co/storage/v1/object/deploybot-reports" \
+  -H "Authorization: Bearer $TOKEN" -H "apikey: <publishable key>" -H "Content-Type: application/json" -d '{"prefixes":["<file name>"]}'
+```
+
+`migrations/0084_report_pictures.sql` adds `app.report_pictures` and `app.files_to_delete`. Migrate, then start the API: an older API ignores both. The down file (hand-run, after the API is rolled back) drops them, and with them every key.
+
 ## The assistant
 
 api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A chat in the console's Help that looks at the person's own hosts, projects and deploys, reads a service's newest log lines when it needs them (spec `../docs/spec-deploy-agent.md`, step 1), explains what is wrong, and writes a report the person may send. Product Kit runs the turn (`server/guardrail`, `server/agent`, `server/llm/anthropic`, `server/turns`, `server/usage`). Code: `internal/api/assistant.go` (limits, routes), `assistant_tools.go` (what it may read), `assistant_logs.go` (log lines), `assistant_prompt.go`, `internal/db/assistant.go`.
@@ -561,8 +617,12 @@ api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A 
 | Setting | |
 |---|---|
 | `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE` | A Claude API key (the v1.50 value and file rules), or saved on the Server settings page ("Keys saved in the console"). Empty turns the agent off. Needs `BOT_API_CONSOLE_EMBED=on`. Give it a workspace of its own with a monthly limit. |
-| `BOT_ASSISTANT_MODEL` | Default `claude-haiku-5-5`. A model without a known price, or whose one call costs more than a person's day, refuses startup. |
+| `BOT_ASSISTANT_MODEL` | Default `claude-haiku-5-5`. A model without a known price, or whose one call costs more than one person may spend (below), refuses startup. |
 | `BOT_ASSISTANT_DAY_BUDGET_USD` | The most all chats cost in a UTC day, 1 to 100, default 3. A third is kept for people with a project or a host. |
+| `BOT_ASSISTANT_PERSON_DAY_USD`, `BOT_ASSISTANT_PERSON_30_DAYS_USD` | The most one person's chats cost in a UTC day and in 30 days, in US dollars, such as `0.50`. Default 0.20 and 1. One model call must fit in both, or the server does not start. |
+| `BOT_ASSISTANT_PERSON_DAY_MESSAGES` | Messages of one person in a UTC day, 0 to 10000, default 40. With 0 only the cost limits a person. |
+| `BOT_ASSISTANT_PERSON_DAY_CHANGES` | Changes the assistant prepares for one person in 24 hours, 1 to 10000, default 30. |
+| `BOT_ASSISTANT_RUNNING` | Answers that run at once, over all people, 1 to 1000, default 20. |
 | `BOT_ASSISTANT_TRIAL` | `on` (default) or `off`. While it is on, only the account that owns the server (api-v1 v1.98) has the agent, so a key alone never opens it to everyone. |
 | `BOT_ASSISTANT_ACTIONS` | Who the agent may prepare changes for (api-v1 v1.124, "Changes the assistant prepares"): `off`, `owner` (the account that owns the server) or `on`. Empty leaves it to the value saved on the Server settings page, and to off without one. |
 
@@ -572,7 +632,7 @@ api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A 
 - `GET /v1/assistant/chats` (the caller's newest 50), `GET …/{id}` (`{"chat","messages"}`, the newest 100), `DELETE …/{id}`. These three also work with the agent off.
 - All of them are refused to delegated (MCP) sessions.
 - Refusals before an answer starts: `400 message_empty`, `413 message_too_long`, `409 chat_busy`, `429 chat_full`, `chat_limit` or `chat_resting`, the last three with `Retry-After` and `payload.resets_at`.
-- Limits: 2,000 characters a message, 40 messages and US$0.20 a person a day, US$1 in 30 days, one answer at a time, 8 lookups an answer and 1,000 tokens a model call. The counts of messages are in memory, so a restart of the API starts them again; the costs are in `app.ai_usage` and hold.
+- Limits: the messages, the cost and the answers at once that the settings above allow, 2,000 characters a message, one answer at a time for a person, 8 lookups an answer and 1,000 tokens a model call. The counts of messages are in memory, so a restart of the API starts them again; the costs are in `app.ai_usage` and hold.
 - Its tools read what the caller may read, through the same handlers, and pass on only named fields. A lookup uses only a route that an AI app may use without a plan (`delegatedAllow`). Texts that programs or other people wrote are redacted and cut to 300 characters. It never reads secrets, files or env values, and no tool changes anything: the ones below only prepare a change.
 - Log lines: at most two reads an answer (a service's log from its host, or the end of one deploy's log), each the newest 60 lines of 200 characters, without the entry's saved secrets and anything in the shape of one. When a saved secret cannot be opened it gets no lines. From the first read on, the same secrets are taken out of its words before the page or the database gets them, so those words arrive in one piece. A read from a host is audited as `assistant_chat.logs_read` with the entry and the chat's id, never a line.
 - Kept: the question and the answer after redaction, for 30 days; not what the agent looked up. Nobody but the person can read a chat, the server's owner included. An hourly sweep deletes old ones, also after the agent is turned off.
@@ -588,7 +648,7 @@ api-v1 v1.124 (spec `../docs/spec-deploy-agent.md`, step 2; migration 0077). Ask
 - `POST /v1/assistant/actions/{id}/confirm`: the person's own waiting card, from a console session only. It runs the API's confirm step, with every check made again, as that session. `200` with the action once it was carried out, also when the change was refused or failed (`state`, `outcome`, `detail`); it answers `running` after 50 seconds, and the chat's read says how it ended. `409 conflict` with the action when it was already decided, was replaced or has ended; `403 step_up_required` on a protected project, and the card keeps waiting; `403 forbidden` when the setting no longer allows the caller.
 - `POST /v1/assistant/actions/{id}/cancel`: `204`; the plan can no longer run. It works with the setting off too.
 - After a change has ended, the page asks for one turn that nobody typed: `POST /v1/assistant/chats/{id}/turns` with `{"turn_id","action_id"}`. The model gets a note that the server writes from the action: a fixed sentence for the outcome, and the names and the reason marked as data. `204` when there is nothing to add: it was asked before, three came in a row, or the setting is off. `404` for an action that is not the caller's in that chat, `409` for one that has not ended. It counts as a message. A card in such a turn can only be for the same entry on the same host. Code: `internal/api/assistant_follow_up.go`.
-- One card waits in a chat at a time: a new one takes the older one back. A card lives five minutes, and turning a project's protection on takes its waiting cards back. A person gets 30 prepared changes in 24 hours.
+- One card waits in a chat at a time: a new one takes the older one back. A card lives five minutes, and turning a project's protection on takes its waiting cards back. `BOT_ASSISTANT_PERSON_DAY_CHANGES` limits the prepared changes of a person.
 - The audit rows, the plan's included, have `via` `assistant` and the ids of the chat and the action (`chat`, `chat_action`). Each confirm adds `assistant_action.confirm`, since the API writes no row for restarting, stopping or running an image entry. Deploy history says `assistant` too.
 - `migrations/0077_assistant_actions.sql` adds the table, `via` on the five plan tables and the value `assistant` in two checks. `0077_assistant_actions.down.sql` (hand-run, after the API is rolled back) drops them and turns `assistant` rows into `console`.
 
@@ -649,7 +709,8 @@ api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). v1.130 adds cha
 
 api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key on the console's page Visitor questions.
 
-- **Hand-over**: `POST /v1/visitor-chats {"id","chat","language","turns":[{"question","answer","end"}],"dropped"}` answers `204`, and `GET /v1/visitor-chats/open` answers `204` while chats are kept. Both take only the key, as `Authorization: Bearer`; any other caller gets `404`. `chat` is `ask` or `demo`; `end` is `answered`, `refused`, `stopped` or `failed`. The API sets the day and takes out private details a second time (`support.PrivateText`).
+- **Hand-over**: `POST /v1/visitor-chats {"id","chat","language","turns":[{"question","answer","end"}],"dropped"}` answers `204`, and `GET /v1/visitor-chats/open` answers `204` while chats are kept. These two and the next take only the key, as `Authorization: Bearer`; any other caller gets `404`. `chat` is `ask` or `demo`; `end` is `answered`, `refused`, `stopped` or `failed`. The API sets the day and takes out private details a second time (`support.PrivateText`).
+- **The day's budget** (v1.138, spec `../docs/spec-visitor-chat-limit-page.md`): `POST /v1/visitor-chats/spending {"amount","spent","least","resets_at"}`, with the same key, tells what the chats spent today and answers `{"amount"}`: the one saved on Server settings, or null. The last report is kept in memory and counts for 10 minutes.
 - **Owner**, in the console only, `404` for anyone else and for agents: `POST …/search {"chat","day","words","cursor"}` (20 a page), `DELETE …/{id}`, `GET …/summaries`, `GET …/key`. `POST …/key`, `DELETE …/key` and `DELETE /v1/visitor-chats` (every chat and summary) take `"credential"`, the answer to `POST /v1/me/passkey-prompt` with the action `make_visitor_key`, `remove_visitor_key` or `delete_visitor_chats`. The key is shown once; the database holds its hash.
 - **Limits**: 500 chats a day, 5,000 and 100 MB in all; what is over is refused with `409`. An hourly sweep deletes chats after 30 days and summaries after a year.
 - **Summary**: every Sunday at 19:00 UTC for the week before it, one model call on the assistant's key (`BOT_ASSISTANT_API_KEY`), and one email to the owner. Without that key or without mail that part is left out.

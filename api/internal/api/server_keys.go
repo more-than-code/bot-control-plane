@@ -21,6 +21,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
+	"github.com/more-than-code/product-kit/server/storage"
+	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
 // Saving the server's own keys on the Server settings page (api-v1 v1.118,
@@ -47,6 +49,11 @@ const (
 	msgSupportKeyRefused       = "Anthropic did not accept this key; check it, and the billing and spending limit of its account"
 	msgSupportKeyNoModel       = "this key cannot use the assistant's model"
 	msgSupportKeyUnavailable   = "Anthropic could not be asked about this key; nothing was saved"
+	msgSavedNeedsReports       = "pictures of reports need the reports, which are off on this server"
+	msgFilesSignIn             = "Supabase did not accept this account; check the email and the password"
+	msgFilesRole               = "the account's role is not deploybot_storage; run the setup of the storage first"
+	msgFilesRefused            = "the account signs in, but it cannot use the bucket deploybot-reports; check the setup of the storage"
+	msgFilesUnavailable        = "Supabase could not be asked about this account; nothing was saved"
 	msgRobotCheckRefused       = "Cloudflare did not accept these keys"
 	msgRobotCheckUnavailable   = "Cloudflare could not be asked about these keys; nothing was saved"
 	settingsNonceLen           = 12
@@ -218,7 +225,12 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "settings": views})
+	visitors, err := s.visitorChatsView(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "settings": views, "visitor_chats": visitors})
 }
 
 // settingsPurpose is what a passkey check of the page is for: opening it, or
@@ -245,6 +257,8 @@ func (s *Server) settingsRefusal(purpose string, g config.SavedGroup) (code, msg
 		return "unavailable", msgSavedNeedsEmail
 	case (g.ID == config.SavedSupportAgent || g.ID == config.SavedAssistantActions) && !s.ConsoleEmbed:
 		return "unavailable", msgSavedNeedsConsole
+	case g.ID == config.SavedReportPictures && s.Feedback == nil:
+		return "unavailable", msgSavedNeedsReports
 	}
 	return "", ""
 }
@@ -274,8 +288,18 @@ func (s *Server) finishSettingsCheck(w http.ResponseWriter, r *http.Request, p p
 	return true
 }
 
-func (s *Server) auditSetting(r *http.Request, p principal, action string, g config.SavedGroup, refusal string) {
+// settingChange is what an audit row says of a change beside its group: the
+// amounts before and after, for a setting that is not a secret.
+type settingChange struct {
+	From *int64 `json:"from_micro_usd"`
+	To   *int64 `json:"to_micro_usd"`
+}
+
+func (s *Server) auditSetting(r *http.Request, p principal, action string, g config.SavedGroup, refusal string, change settingChange) {
 	row := store.AuditRow{Action: action, Detail: map[string]any{"group": g.ID, "settings": g.Names}}
+	if g.ID == config.SavedVisitorChats {
+		row.Detail["from_micro_usd"], row.Detail["to_micro_usd"] = change.From, change.To
+	}
 	if refusal != "" {
 		row.Decision, row.ErrorCode = audit.DecisionDenied, &refusal
 	}
@@ -314,7 +338,7 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 		return
 	}
 	refuse := func(code, msg string) {
-		s.auditSetting(r, p, audit.ActionServerSettingsSave, g, code)
+		s.auditSetting(r, p, audit.ActionServerSettingsSave, g, code, settingChange{})
 		writeCode(w, code, msg)
 	}
 	if code, msg := s.settingsRefusal(settingsPurposeSave, g); code != "" {
@@ -327,6 +351,24 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 	if err := g.Check(body.Values); err != nil {
 		refuse("validation", err.Error())
 		return
+	}
+	var change settingChange
+	if g.ID == config.SavedVisitorChats {
+		now, err := s.visitorChatsView(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		amount, _ := price.ParseUSD(body.Values[config.VisitorChatsDayName]) // checked above
+		if !now.Key {
+			refuse("unavailable", msgVisitorsNotConnected)
+			return
+		}
+		if msg := now.tooSmall(amount); msg != "" {
+			refuse("validation", msg)
+			return
+		}
+		change = settingChange{From: now.before(), To: &amount}
 	}
 	sealed := map[string][]byte{}
 	for name, v := range body.Values {
@@ -349,11 +391,17 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
+	if g.ID == config.SavedReportPictures {
+		if code, msg := s.proveReportFiles(r.Context(), body.Values); code != "" {
+			refuse(code, msg)
+			return
+		}
+	}
 	if err := s.Store.SaveServerSettings(r.Context(), sealed, p.User.ID, s.now()); err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.auditSetting(r, p, audit.ActionServerSettingsSave, g, "")
+	s.auditSetting(r, p, audit.ActionServerSettingsSave, g, "", change)
 	if g.ID == config.SavedSupportAgent {
 		s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailSupportKeySaved})
 	}
@@ -420,6 +468,28 @@ func (s *Server) proveSupportKey(ctx context.Context, key string) (code, msg str
 	return "unavailable", msgSupportKeyUnavailable
 }
 
+// proveReportFiles signs in to the storage with the settings and tries it.
+func (s *Server) proveReportFiles(ctx context.Context, values map[string]string) (code, msg string) {
+	if s.CheckReportFiles == nil {
+		return "unavailable", msgFilesUnavailable
+	}
+	err := s.CheckReportFiles(ctx, values)
+	if err == nil {
+		return "", ""
+	}
+	s.logger().Warn("the storage of the report pictures could not be used", "err", err)
+	var answer *storage.Error
+	switch {
+	case errors.Is(err, storage.ErrSignIn):
+		return "validation", msgFilesSignIn
+	case errors.Is(err, storage.ErrRole):
+		return "validation", msgFilesRole
+	case !errors.As(err, &answer), answer.Status >= 400 && answer.Status < 500 && answer.Status != http.StatusTooManyRequests:
+		return "validation", msgFilesRefused
+	}
+	return "unavailable", msgFilesUnavailable
+}
+
 // handleServerSettingsClear is POST /v1/server-settings/clear.
 func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.require(w, r)
@@ -449,9 +519,18 @@ func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if code, msg := s.settingsRefusal(settingsPurposeClear, g); code != "" {
-		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, code)
+		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, code, settingChange{})
 		writeCode(w, code, msg)
 		return
+	}
+	var change settingChange
+	if g.ID == config.SavedVisitorChats {
+		saved, err := s.visitorDay(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		change.From = saved
 	}
 	had, err := s.Store.ClearServerSettings(r.Context(), g.Names)
 	if err != nil {
@@ -459,7 +538,7 @@ func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if had {
-		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, "")
+		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, "", change)
 		if g.ID == config.SavedSupportAgent {
 			s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailSupportKeyCleared})
 		}
@@ -479,6 +558,7 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 	for _, row := range rows {
 		var d struct {
 			Group string `json:"group"`
+			settingChange
 		}
 		_ = json.Unmarshal(row.Detail, &d)
 		name := map[string]string{
@@ -486,6 +566,8 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 			config.SavedAgentReleaseWebhook: "agent release webhook secret",
 			config.SavedSupportAgent:        "assistant key",
 			config.SavedAssistantActions:    "who the assistant may prepare changes for",
+			config.SavedReportPictures:      "report pictures",
+			config.SavedVisitorChats:        "daily limit of the visitors' chats",
 		}[d.Group]
 		if row.Decision != audit.DecisionAllowed || name == "" {
 			continue
@@ -505,6 +587,16 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 		}
 		if d.Group == config.SavedAssistantActions {
 			n.Detail = "It is in effect now. If this was not you, turn it off, remove passkeys you do not know and sign out everywhere."
+		}
+		if d.Group == config.SavedVisitorChats {
+			n.AmountFrom, n.AmountTo = d.From, d.To
+			n.Detail = "The demo server takes it within a few minutes. If this was not you, remove passkeys you do not know and sign out everywhere."
+			if d.To != nil {
+				n.Title += ", " + dollarText(*d.To) + " a day"
+			}
+			if d.From != nil {
+				n.Detail = "It was " + dollarText(*d.From) + " a day. " + n.Detail
+			}
 		}
 		out = append(out, n)
 	}
