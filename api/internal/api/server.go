@@ -473,6 +473,7 @@ func contractRoutes() []route {
 		{"POST /v1/projects/{id}/sql-requests", false, (*Server).handleSQLRequestCreate, delegatedAllow},
 		{"GET /v1/sql-requests/{request_id}", false, (*Server).handleSQLRequestGet, delegatedAllow},
 		{"GET /v1/sql-requests/{request_id}/page", false, (*Server).handleSQLRequestPage, delegatedDenyRead},
+		{"POST /v1/sql-requests/{request_id}/try", false, (*Server).handleSQLRequestTry, delegatedDeny},
 		{"POST /v1/sql-requests/{request_id}/challenge", false, (*Server).handleSQLRequestChallenge, delegatedDeny},
 		{"POST /v1/sql-requests/{request_id}/approve", false, (*Server).handleSQLRequestApprove, delegatedDeny},
 		{"POST /v1/sql-requests/{request_id}/decline", false, (*Server).handleSQLRequestDecline, delegatedDeny},

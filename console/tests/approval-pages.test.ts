@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import type { ApprovalEffect } from '@more-than-code/product-kit-web/approval';
 import { render } from 'svelte/server';
-import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, sqlEffects, unlockEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
+import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, sqlChangeEffects, sqlEffects, unlockEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
 import type { ConnectRequest } from '../src/lib/connect-request.ts';
 import type { CopyRequest } from '../src/lib/copy-request.ts';
 import type { DatabaseRequest } from '../src/lib/database-request.ts';
@@ -36,7 +36,7 @@ test('each act has the level and the touches of the approved table', () => {
 	const table: Record<Act, [string, string]> = {
 		value: ['medium', 'secrets'], plain: ['medium', ''], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
 		database: ['medium', 'programs,data'], restore: ['high', 'programs,data'], rehearsal: ['medium', 'programs,data'], move: ['high', 'programs,data'], unlock: ['medium', 'access'],
-		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access'], sql: ['medium', 'data']
+		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access'], sql: ['medium', 'data'], sqlchange: ['high', 'data']
 	};
 	for (const [act, expected] of Object.entries(table)) {
 		assert.deepEqual(lit(act as Act), expected, act);
@@ -94,6 +94,12 @@ describe('the four rows', () => {
 		const effects = sqlEffects({ database: 'shop', minutes: 30, client: { name: 'Claude', connected_at: '', last_used_at: null, new: false } });
 		assert.deepEqual(head(effects), ['“Claude” can read shop', null, null, '30 minutes']);
 		assert.match(said(effects), /every table this login can read.*cannot change data/);
+	});
+
+	test('a proposed change says that it runs, that data changes and that nobody can undo it', () => {
+		const effects = sqlChangeEffects({ database: 'shop' });
+		assert.deepEqual(head(effects), ['One run in the SQL history', 'The data in shop can change', 'The statements run once', 'For good']);
+		assert.match(said(effects), /not the rows.*All statements are kept, or none.*cannot undo it/);
 	});
 
 	test('a new host says who gets access; an app acts as the person', () => {

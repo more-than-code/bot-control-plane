@@ -1,4 +1,4 @@
-// SQL on a project's database (api-v1 v1.129, docs/spec-sql-runs.md): the SQL page, its shapes and the approval page's.
+// SQL on a project's database (api-v1 v1.129 and v1.130, docs/spec-sql-runs.md): the SQL page, its shapes and the approval page's.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
@@ -6,8 +6,9 @@ import { load } from '../src/lib/sql-request-page.ts';
 import { parseSqlRequest } from '../src/lib/sql-request.ts';
 import { lineAt, parseSqlOutcome, parseSqlOverview, resultText, tableSelect } from '../src/lib/sql-shape.ts';
 import SqlPage from '../src/routes/projects/[id]/databases/[name]/sql/+page.svelte';
-import SqlResultTable from '../src/routes/projects/[id]/databases/[name]/sql/SqlResultTable.svelte';
-import SqlRunState from '../src/routes/projects/[id]/databases/[name]/sql/SqlRunState.svelte';
+import SqlOutcomeView from '../src/lib/components/SqlOutcomeView.svelte';
+import SqlResultTable from '../src/lib/components/SqlResultTable.svelte';
+import SqlRunState from '../src/lib/components/SqlRunState.svelte';
 import { envelope, installFetch, fakeEvent, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
@@ -19,7 +20,7 @@ const run = (over: object = {}) => ({
 	by_name: 'Ada', by_email: 'ada@example.com', client_name: '', created_at: AT, started_at: AT, finished_at: AT, statements: [{ row_count: 1, cut: false, affected: null, ms: 3 }], ...over
 });
 const outcome = (over: object = {}) => run({ results: [{ columns: ['a', 'a'], rows: [['1', null]] }], tables: [], tables_cut: false, rows_gone: false, ...over });
-const overview = (over: object = {}) => ({ items: [run()], login: { which: 'full', ref: 'app.URL', privileged: false }, access: [], blocked: null, ...over });
+const overview = (over: object = {}) => ({ items: [run()], login: { which: 'full', ref: 'app.URL', privileged: false }, change_login: { which: 'full', ref: 'app.URL', privileged: null }, access: [], blocked: null, ...over });
 const text = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 describe('the shapes', () => {
@@ -30,10 +31,10 @@ describe('the shapes', () => {
 	});
 
 	test('anything unexpected fails closed', () => {
-		for (const bad of [{ id: 'x' }, { state: 'paused' }, { statements: [{}] }, { results: [{ columns: ['a'], rows: [['1', '2']] }] }, { results: [{ columns: ['a'], rows: [[1]] }] }, { error: {} }, { rows_gone: undefined }]) {
+		for (const bad of [{ id: 'x' }, { state: 'paused' }, { statements: [{}] }, { results: [{ columns: ['a'], rows: [['1', '2']] }] }, { results: [{ columns: ['a'], rows: [[1]] }] }, { error: {} }, { rows_gone: undefined }, { kind: 'dump' }, { unguarded: undefined }]) {
 			assert.equal(parseSqlOutcome(outcome(bad)), null, JSON.stringify(bad));
 		}
-		for (const bad of [{ login: { which: 'root', ref: 'app.URL', privileged: null } }, { login: { which: 'full', ref: 'postgres://x', privileged: null } }, { access: [{ id: 'x', client_name: 'Claude', until: AT }] }, { items: [{}] }]) {
+		for (const bad of [{ login: { which: 'root', ref: 'app.URL', privileged: null } }, { login: { which: 'full', ref: 'postgres://x', privileged: null } }, { access: [{ id: 'x', client_name: 'Claude', until: AT }] }, { items: [{}] }, { change_login: null }]) {
 			assert.equal(parseSqlOverview(overview(bad)), null, JSON.stringify(bad));
 		}
 	});
@@ -63,6 +64,22 @@ describe('the SQL page', () => {
 		assert.match(html, /select 2 Claude, an AI agent, for Ada/);
 		assert.match(html, /kept for 90 days/);
 		assert.doesNotMatch(html, /superuser/);
+	});
+
+	test('it starts with reading, and the history says what a try and a change did', () => {
+		const html = draw({ items: [run({ kind: 'try', sql: 'delete from a' }), run({ id: '88888888-8888-4888-8888-888888888888', kind: 'change', sql: 'delete from b' })] });
+		assert.match(text(html), /Read only Allow changes/);
+		assert.doesNotMatch(html, /Run and keep/);
+		assert.match(text(html), /delete from a Ada .*?Tried, not kept/);
+		assert.match(text(html), /delete from b Ada .*?Done, changes kept/);
+	});
+
+	test('what a try and a kept change did is said above the rows they touched', () => {
+		const shown = (over: object) => text(render(SqlOutcomeView as never, { props: { outcome: parseSqlOutcome(outcome({ results: [{ columns: [], rows: [] }], statements: [{ row_count: 0, cut: false, affected: 1234, ms: 3 }], ...over })) } as never }).body);
+		assert.match(shown({ kind: 'try' }), /nothing is kept.*Rows changed: 1,234/);
+		assert.match(shown({ kind: 'try', unguarded: true }), /one of the safety checks/);
+		assert.match(shown({ kind: 'change' }), /The changes are kept\..*Rows changed: 1,234/);
+		assert.doesNotMatch(shown({ kind: 'change', state: 'failed', reason: { code: 'unknown', msg: 'nobody saw the end' }, results: [], statements: [] }), /are kept/);
 	});
 
 	test('a privileged login is a danger, and an agent that can read now can be ended by who allowed it', () => {
@@ -96,7 +113,7 @@ describe('the SQL page', () => {
 
 describe('the approval page', () => {
 	const request = {
-		request_id: HANDLE, project_id: PROJECT.id, kind: 'access', database: 'shop', state: 'pending', code: 'ABCD-EFGH', reason: 'why', created_at: AT, expires_at: AT, until: null, ended_at: null,
+		sql: '', run: null, request_id: HANDLE, project_id: PROJECT.id, kind: 'access', database: 'shop', state: 'pending', code: 'ABCD-EFGH', reason: 'why', created_at: AT, expires_at: AT, until: null, ended_at: null,
 		project_name: 'Lab', org_name: 'Acme', login: { which: 'read', ref: 'app.READ', privileged: false }, blocked: '', minutes: 30, client: { name: 'Claude', connected_at: AT, last_used_at: null, new: false }
 	};
 
@@ -104,9 +121,15 @@ describe('the approval page', () => {
 
 	test('fails closed on anything unexpected', () => {
 		assert.ok(parseSqlRequest(request));
-		for (const bad of [{ kind: 'change' }, { state: 'approved' }, { code: 'x' }, { login: null }, { database: 'Shop' }, { client: null }, { blocked: undefined }, { minutes: 0 }]) {
+		for (const bad of [{ kind: 'change' }, { sql: 'select 1' }, { kind: 'other' }, { run: {} }, { state: 'approved' }, { code: 'x' }, { login: null }, { database: 'Shop' }, { client: null }, { blocked: undefined }, { minutes: 0 }]) {
 			assert.equal(parseSqlRequest({ ...request, ...bad }), null, JSON.stringify(bad));
 		}
+	});
+
+	test('a change comes with its statements and what became of them', () => {
+		const change = { ...request, kind: 'change', sql: 'delete from a', state: 'approved', run: run({ kind: 'change' }) };
+		assert.equal(parseSqlRequest(change)?.run?.kind, 'change');
+		assert.equal(parseSqlRequest({ ...change, run: null })?.sql, 'delete from a');
 	});
 
 	test('the load reads the request once, and an unknown one is missing', async () => {

@@ -3,8 +3,9 @@
 ## Unreleased
 - Help in the header is now Assistant, with a robot icon. The header's right side is icons only, your picture without your name. Help and feedback starts with the report form, and your chats have a page of their own.
 - For whoever runs the server: a form of Server settings opened by its link now says what the setting does, and leads back to the page it belongs to.
-- Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads: nothing a run does is kept. For owners and admins, with a passkey.
+- Run SQL on a project's database from its Databases tab, whoever hosts it, with a passkey. It only reads until you allow changes: try them first, undone, then run and keep.
 - An AI agent can read one database for 30 minutes after you allow it. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.
+- An AI agent can propose a change to a database. You see the statements in full, can try them first, and approve them with your passkey to run once. MCP: `request_sql_change`.
 - A database can have a second login that can only read. Reads and agents use it. Agents never read through a superuser. MCP: `request_database_setup` takes `read_url_ref`.
 - Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub.
 - Turning your account into an organization is now offered only where you share a project: on its Members tab.

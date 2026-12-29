@@ -1,12 +1,14 @@
 /**
- * SQL on a project's database (api-v1 v1.129, docs/spec-sql-runs.md): a run, its rows and what the SQL page shows beside
+ * SQL on a project's database (api-v1 v1.129 and v1.130, docs/spec-sql-runs.md): a run, its rows and what the SQL page shows beside
  * them. Rows are whatever stands in the database: text to show, never HTML or a link. Anything unexpected fails closed.
  */
-import { notedOf, oneOf, record, RUN_STATES, time, type Noted } from './database-shape';
+import { notedOf, oneOf, record, RUN_STATES, time, URL_REF, type Noted } from './database-shape';
 import { boundedText, isRequestId, UUID } from './request-shape';
-import { parseSqlLogin, type SqlLogin } from './sql-request';
 
 export const SQL_MAX = 20_000;
+
+/** Which login a run uses. `privileged` is null when nobody looked yet. */
+export type SqlLogin = { which: 'full' | 'read'; ref: string; privileged: boolean | null };
 
 export type SqlStatement = { row_count: number; cut: boolean; affected: number | null; ms: number };
 /** Every value is the text Postgres prints; null is a NULL. */
@@ -15,7 +17,8 @@ export type SqlTable = { schema: string; name: string; columns: string[] };
 
 export type SqlRun = {
 	id: string;
-	kind: 'read' | 'tables';
+	/** A `try` ran and was rolled back, a `change` is kept. */
+	kind: 'read' | 'tables' | 'try' | 'change';
 	sql: string;
 	via: 'console' | 'mcp';
 	state: (typeof RUN_STATES)[number];
@@ -27,6 +30,8 @@ export type SqlRun = {
 	person: string;
 	client_name: string;
 	created_at: string;
+	/** A try without its last guard, because the login may not create temporary tables. */
+	unguarded: boolean;
 	statements: SqlStatement[];
 };
 
@@ -34,7 +39,12 @@ export type SqlOutcome = SqlRun & { results: SqlResult[]; tables: SqlTable[]; ta
 
 /** `id` is '' for an access that someone else allowed: only they can end it here. */
 export type SqlAccess = { id: string; client_name: string; until: string };
-export type SqlOverview = { runs: SqlRun[]; login: SqlLogin; access: SqlAccess[]; blocked: Noted | null };
+export type SqlOverview = { runs: SqlRun[]; login: SqlLogin; change_login: SqlLogin; access: SqlAccess[]; blocked: Noted | null };
+
+/** Whether a run may change data, also when it is rolled back. */
+export function sqlWrites(kind: SqlRun['kind']): boolean {
+	return kind === 'try' || kind === 'change';
+}
 
 function count(value: unknown): number | null {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -72,7 +82,7 @@ export function parseSqlRun(value: unknown): SqlRun | null {
 	const rec = record(value);
 	if (!rec) return null;
 	const id = boundedText(rec, 'id', 36);
-	const kind = oneOf(['read', 'tables'], rec.kind);
+	const kind = oneOf(['read', 'tables', 'try', 'change'], rec.kind);
 	const sql = boundedText(rec, 'sql', 2 * SQL_MAX);
 	const via = oneOf(['console', 'mcp'], rec.via);
 	const state = oneOf(RUN_STATES, rec.state);
@@ -83,8 +93,8 @@ export function parseSqlRun(value: unknown): SqlRun | null {
 	const created_at = time(rec.created_at);
 	const statements = all(rec.statements, statementOf);
 	if (!id || !UUID.test(id) || !kind || sql == null || !via || !state || error === undefined || name == null || email == null) return null;
-	if (client_name == null || !created_at || !statements) return null;
-	return { id, kind, sql, via, state, wait: notedOf(rec.wait), reason: notedOf(rec.reason), error, person: name || email, client_name, created_at, statements };
+	if (client_name == null || !created_at || !statements || typeof rec.unguarded !== 'boolean') return null;
+	return { id, kind, sql, via, state, wait: notedOf(rec.wait), reason: notedOf(rec.reason), error, person: name || email, client_name, created_at, unguarded: rec.unguarded, statements };
 }
 
 function resultOf(value: unknown): SqlResult | null {
@@ -114,6 +124,14 @@ export function parseSqlOutcome(value: unknown): SqlOutcome | null {
 	return { ...run, results, tables, tables_cut: rec.tables_cut, rows_gone: rec.rows_gone };
 }
 
+export function parseSqlLogin(value: unknown): SqlLogin | null {
+	const rec = record(value);
+	const which = oneOf(['full', 'read'], rec?.which);
+	const ref = rec && boundedText(rec, 'ref', 120);
+	if (!rec || !which || !ref || !URL_REF.test(ref) || (rec.privileged !== null && typeof rec.privileged !== 'boolean')) return null;
+	return { which, ref, privileged: rec.privileged };
+}
+
 function accessOf(value: unknown): SqlAccess | null {
 	const rec = record(value);
 	const id = rec && boundedText(rec, 'id', 66);
@@ -127,9 +145,10 @@ export function parseSqlOverview(value: unknown): SqlOverview | null {
 	const rec = record(value);
 	const runs = all(rec?.items, parseSqlRun);
 	const login = parseSqlLogin(rec?.login);
+	const change_login = parseSqlLogin(rec?.change_login);
 	const access = all(rec?.access, accessOf);
-	if (!rec || !runs || !login || !access) return null;
-	return { runs, login, access, blocked: notedOf(rec.blocked) };
+	if (!rec || !runs || !login || !change_login || !access) return null;
+	return { runs, login, change_login, access, blocked: notedOf(rec.blocked) };
 }
 
 /** A result as tab-separated text, for a spreadsheet: a tab or a line break inside a value becomes a space. */

@@ -53,6 +53,10 @@ func (m *Mem) sqlRunsLocked(keep func(store.SQLRun) bool) []store.SQLRun {
 func (m *Mem) QueueSQLRun(_ context.Context, run store.SQLRun) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.queueSQLRunLocked(run)
+}
+
+func (m *Mem) queueSQLRunLocked(run store.SQLRun) error {
 	st := m.databasesLocked()
 	rec, ok := st.rows[run.DatabaseID]
 	if !ok || m.databaseLocked(rec).Gone {
@@ -193,6 +197,9 @@ func (m *Mem) FinishSQLRun(_ context.Context, id uuid.UUID, jobHash []byte, in s
 		ok = sqlJob(jobHash, true, at)
 	}
 	return m.changeSQLRun(id, ok, func(r *store.SQLRun) {
+		if jobHash == nil && r.Kind == "change" && r.JobReadAt != nil {
+			in.Reason = store.SQLUnknown
+		}
 		r.State = store.RunSucceeded
 		if in.Reason != "" {
 			r.State = store.RunFailed
@@ -323,6 +330,28 @@ func (m *Mem) ApproveSQLAccess(_ context.Context, hash []byte, userID uuid.UUID,
 	r.State, r.DoneAt, r.AllowedUntil = store.RequestApproved, &at, &until
 	m.databases.sqlRequests[hashKey(hash)] = r
 	return r, nil
+}
+
+func (m *Mem) ApproveSQLChange(_ context.Context, hash []byte, userID uuid.UUID, run store.SQLRun, at time.Time) (store.SQLRequest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, err := m.answerSQLLocked(hash, userID, at)
+	if err != nil {
+		return store.SQLRequest{}, err
+	}
+	if r.Kind != store.SQLRequestChange || run.DatabaseID != r.DatabaseID {
+		return store.SQLRequest{}, store.ErrInvalid
+	}
+	if err := m.queueSQLRunLocked(run); err != nil {
+		return store.SQLRequest{}, err
+	}
+	r.State, r.DoneAt = store.RequestApproved, &at
+	m.databases.sqlRequests[hashKey(hash)] = r
+	return r, nil
+}
+
+func (m *Mem) SQLRunByRequest(_ context.Context, hash []byte) (store.SQLRun, error) {
+	return m.oneSQLRun(func(r store.SQLRun) bool { return bytes.Equal(r.RequestHash, hash) && r.Kind == "change" })
 }
 
 func (m *Mem) DeclineSQLRequest(_ context.Context, hash []byte, userID uuid.UUID, at time.Time) error {
