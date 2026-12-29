@@ -159,8 +159,7 @@ export default {
 	chat_tool_remove: '正在移除應用程式',
 	chat_tool_status: '正在查看應用程式',
 	chat_tool_logs: '正在讀取日誌',
-	chat_problem_chat_limit: '你的訊息次數已用完。按鈕仍可使用。',
-	chat_problem_chat_resting: '助理今天的額度已用完。按鈕仍可使用。',
+	chat_problem_chat_resting: '助理今天的回答預算已用完。按鈕仍可使用。',
 	chat_problem_chat_full: '助理正忙著回答其他訪客，請稍後再試。',
 	chat_problem_rate_limited: '操作太快了，請過一分鐘再試。',
 	chat_problem_no_session: '你的示範已結束。'

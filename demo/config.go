@@ -9,11 +9,14 @@ import (
 	"strings"
 
 	"github.com/more-than-code/product-kit/server/clientip"
+	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
 const (
 	defaultListen = "127.0.0.1:8092"
 	defaultModel  = "claude-haiku-5-5"
+	// defaultChatDay is DEMO_CHAT_DAY_USD when it is not set.
+	defaultChatDay = "5"
 	// imageRepo is the only repository a seat ever runs. It is fixed here so
 	// that a setting can choose a version of our image and never another image.
 	imageRepo = "ghcr.io/more-than-code/deploybot-demo-app"
@@ -48,6 +51,8 @@ type config struct {
 	// chatKey is the chat's own Claude API key. Without it there is no chat.
 	chatKey   string
 	ChatModel string
+	// ChatDay is what both chats together may cost in a UTC day, in micro-USD.
+	ChatDay int64
 	// keepKey lets this server hand ended chats to the API, and do nothing
 	// else there. Without it no chat is kept.
 	keepKey string
@@ -148,6 +153,13 @@ func configFrom(getenv func(string) string) (config, error) {
 		bad = append(bad, errors.New("DEMO_TRUSTED_PROXIES is missing or not valid"))
 	}
 	cfg.Proxies = proxies
+	day := get("DEMO_CHAT_DAY_USD")
+	if day == "" {
+		day = defaultChatDay
+	}
+	if cfg.ChatDay, err = price.ParseUSD(day); err != nil {
+		bad = append(bad, errors.New("DEMO_CHAT_DAY_USD must be an amount in US dollars, such as 5 or 2.50"))
+	}
 	return cfg, errors.Join(bad...)
 }
 

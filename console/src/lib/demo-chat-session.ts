@@ -26,7 +26,6 @@ export function demoToolKey(name: string): TextKey | undefined {
 }
 
 const PROBLEMS: Record<string, TextKey> = {
-	chat_limit: 'demo_chat_problem_limit',
 	chat_resting: 'demo_chat_problem_resting',
 	chat_full: 'demo_chat_problem_full',
 	rate_limited: 'demo_chat_problem_rate_limited',
