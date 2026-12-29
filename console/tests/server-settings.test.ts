@@ -310,7 +310,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(row({ key: false, connected: false }), /href="#visitor-key"/);
 		assert.doesNotMatch(row({ key: false, connected: false }), /set=visitor-chats/);
 		// The key itself is the row above the limit (docs/spec-visitor-key-on-server-settings.md).
-		assert.match(row({ key: true }), /id="visitor-key"[\s\S]*New key[\s\S]*Remove key[\s\S]*daily limit</);
+		assert.match(row({ key: true }), /id="visitor-key"[\s\S]*New key[\s\S]*Remove key[\s\S]*: daily limit </);
 		assert.match(row({ key: false, connected: false }), /id="visitor-key"[\s\S]*Make a key/);
 		assert.doesNotMatch(row({ key: false, connected: false }), /Remove key|New key/);
 		// An older server does not have it.
