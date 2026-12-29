@@ -1,7 +1,7 @@
 // Package backup is the program in the deploybot-backup image: one short
 // container run that backs up the named schemas of one Postgres database,
 // proves that a backup can be restored, or restores one
-// (docs/spec-database-backup.md). The API builds the run and reads its result
+// (docs/spec-database-backup.md), or runs SQL (docs/spec-sql-runs.md). The API builds the run and reads its result
 // line; this file is what the two share.
 package backup
 
@@ -37,6 +37,11 @@ const (
 	// Moving a database to another one. EnvMarks holds the Result.Marks of an
 	// earlier run, or what EnvMode says about it.
 	EnvMarks = "BACKUP_MARKS"
+
+	// A SQL run (sqlwire.go) reads its statements from the API and puts its
+	// answer there. The task and its log hold neither.
+	EnvAPILink  = "BACKUP_API_LINK"
+	EnvAPIToken = "BACKUP_API_TOKEN" // secret: works for this run only
 )
 
 // Values of EnvMarks that are not marks.
@@ -65,6 +70,10 @@ const (
 	// ModeCheck says whether the schemas are as EnvMarks says and nobody is
 	// connected to the database. It changes nothing.
 	ModeCheck = "check"
+	// ModeQuery runs statements that a person or an agent wrote
+	// (docs/spec-sql-runs.md). Its result line says only that the answer was
+	// delivered.
+	ModeQuery = "query"
 )
 
 // Limits both sides check.
@@ -124,6 +133,10 @@ const (
 	ReasonUncounted Reason = "uncounted"
 	// Prepared transactions wait to be committed; their owners are named.
 	ReasonPrepared Reason = "prepared"
+
+	// A SQL run could not fetch its statements or deliver its answer.
+	ReasonAPI        Reason = "api"         // the API could not be reached or failed
+	ReasonAPIRefused Reason = "api_refused" // the API refused the token
 )
 
 var reasons = map[Reason]bool{
@@ -134,7 +147,7 @@ var reasons = map[Reason]bool{
 	ReasonDownload: true, ReasonDownloadRefused: true, ReasonChecksum: true, ReasonKey: true, ReasonServer: true,
 	ReasonExtension: true, ReasonLoad: true, ReasonRows: true, ReasonDeploybot: true, ReasonOlder: true, ReasonInUse: true,
 	ReasonOwner: true, ReasonRole: true, ReasonDependents: true, ReasonChanged: true, ReasonUnknown: true, ReasonNotEmpty: true,
-	ReasonUncounted: true, ReasonPrepared: true,
+	ReasonUncounted: true, ReasonPrepared: true, ReasonAPI: true, ReasonAPIRefused: true,
 }
 
 // File is one uploaded object as the program wrote it.
@@ -255,7 +268,7 @@ func (r Result) valid() bool {
 	switch r.Mode {
 	case "":
 		return r.Dump.valid() && r.Manifest.valid()
-	case ModeTest, ModeCheck:
+	case ModeTest, ModeCheck, ModeQuery:
 		return r.Dump == nil && r.Manifest == nil
 	case ModeRestore, ModeSettle:
 		return (r.Dump == nil || r.Dump.valid()) && r.Manifest.valid()

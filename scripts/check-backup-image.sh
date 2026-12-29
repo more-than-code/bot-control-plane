@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks a built deploybot-backup image before it is published: it does not run
-# as root, declares no volume, and backs up, tests and restores a Postgres 17
-# and an 18 (started from the image itself) within the memory a run gets
+# as root, declares no volume, and backs up, tests, restores and queries a Postgres
+# 17 and an 18 (started from the image itself) within the memory a run gets
 # (backup/image_test.go). Needs Go. Usage: scripts/check-backup-image.sh IMAGE
 set -euo pipefail
 

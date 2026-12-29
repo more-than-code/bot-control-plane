@@ -159,6 +159,8 @@ var runReasons = map[string]string{
 	string(backup.ReasonNotEmpty):        "the new database already holds something in these schemas",
 	string(backup.ReasonUncounted):       "the database does not count its writes (track_counts is off), so a late one would not be noticed",
 	string(backup.ReasonPrepared):        "a prepared transaction is still open in the database",
+	string(backup.ReasonAPI):             "Deploybot could not be reached from the host",
+	string(backup.ReasonAPIRefused):      "Deploybot no longer waited for this run",
 	string(backup.ReasonUnknown):         "the connection was lost at the last moment, so it is not known whether the data was replaced",
 }
 
