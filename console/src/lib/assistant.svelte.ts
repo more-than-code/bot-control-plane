@@ -42,6 +42,8 @@ class Assistant {
 	actions = $state.raw<ChatActions | null>(null);
 	/** The assistant may prepare changes for this account (api-v1 v1.124). */
 	mayChange = $state(false);
+	/** From the root layout: a page's own `projects` replaces the layout's in `page.data`. */
+	hasProjects = $state(true);
 	chatId = $state('');
 	topic = $state<HelpTopic>();
 	/** By the call that proposed it, so a card keeps its state while the panel is closed. */
@@ -54,7 +56,8 @@ class Assistant {
 	}
 
 	/** Null: signed out, or the server has no agent for this account. The next person must not find the last one's chat. */
-	forAccount(account: string | null, mayChange = false): void {
+	forAccount(account: string | null, mayChange = false, hasProjects = true): void {
+		this.hasProjects = hasProjects;
 		this.mayChange = account !== null && mayChange;
 		if (account === this.#account) return;
 		this.#drop();
