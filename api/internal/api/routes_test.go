@@ -423,6 +423,9 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		// api-v1 v1.129: a run's container, by its one-time token.
 		"handleSQLJobGet": true,
 		"handleSQLJobPut": true,
+		// api-v1 v1.133: the demo server, by the key of the Visitor questions page.
+		"handleVisitorChatSave":  true,
+		"handleVisitorChatsOpen": true,
 	}
 	// The removed v1.24 routes answer 410 to any signed-in caller.
 	gone := map[string]bool{"handleSharesGone": true, "handleApprovalsGone": true}
@@ -500,6 +503,11 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// protectionCaller, loadOwnUnlock and openUnlockRequest (protection.go)
 		// check the caller's role in the project (v1.103).
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "protectionCaller" || sel.Sel.Name == "loadOwnUnlock" || sel.Sel.Name == "openUnlockRequest") {
+			found = true
+		}
+		// visitorOwner and visitorOwnerStep (visitor_chats.go) let only the
+		// server's owner through (v1.133).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "visitorOwner" || sel.Sel.Name == "visitorOwnerStep") {
 			found = true
 		}
 		// sqlCaller (sql_http.go) checks the caller's role in the project, and

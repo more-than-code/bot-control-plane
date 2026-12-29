@@ -123,6 +123,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | link (in a mail) | 链接 | 連結 |
 | feedback, report (about Deploybot) | 反馈 | 意見回饋 |
 | code (of a report) | 代码 | 代碼 |
+| Visitor questions (the page) | 访客问题 | 訪客問題 |
+| visitor (of the website or the demo) | 访客 | 訪客 |
+| weekly summary | 每周总结 | 每週總結 |
 | assign (a domain to a project) | 分配 | 指派 |
 | verify (a domain) | 验证 | 驗證 |
 | lapsed (domain) | 已失效 | 已失效 |

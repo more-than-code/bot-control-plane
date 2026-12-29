@@ -249,6 +249,11 @@ func (s *Server) mailVisitorSummary(ctx context.Context, week time.Time) error {
 	if err != nil {
 		return err
 	}
+	// One email of the share of the host problems (account.Shares); with none
+	// left today it waits and is tried again.
+	if ok, _, err := s.problemEmailRun.limits.limiter(s.now).Allow(ctx, s.problemEmailDayRule(), "all"); err != nil || !ok {
+		return errors.Join(errors.New("no email left today"), err)
+	}
 	now := s.now()
 	if mine, err := s.Store.MailVisitorSummary(ctx, week, &now); err != nil || !mine {
 		return err

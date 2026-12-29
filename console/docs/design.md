@@ -379,6 +379,7 @@ src/routes/account/profile/  the person's name and picture (the kit's card) and 
 src/lib/activity-icons.ts    the icon of each kind of action
 src/routes/account/help/     Help and feedback: the kit's HelpPage with its report form and My reports, and a link to My chats
 src/routes/account/chats/    My chats: the kit's ChatsPage; without an assistant it goes to Help and feedback
+src/routes/visitor-questions/  what visitors ask the website's and the demo's assistant: the key, weekly summaries and kept chats, all as plain text, for the server's owner (`src/lib/visitor-questions.ts`)
 src/routes/feedback-connection/  where reports go and who sent one, for the server's owner
 src/lib/help.ts              openHelp: from a page where somebody can get stuck to the support agent, or to Help and feedback without one
 src/lib/assistant.svelte.ts  the support agent's one panel: which chat, whose account, sent report cards (api-v1 v1.116)

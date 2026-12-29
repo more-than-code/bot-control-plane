@@ -618,3 +618,12 @@ Spec `../../docs/spec-sql-runs.md`, DD 87zn. Code: `api/sql_http.go` (the person
 - **A change can end unknown.** When the container read its job and no valid answer came, the change may stand, so the reason is `unknown` and not `no_result`.
 - **A restore and a move wait for SQL** (`sqlGoing`), and SQL is refused while one of them waits or runs.
 - **`deploybot_query`**, the login for agents on Deploybot's own database, is made by hand (`migrations/deploybot_query.sql.example`). `TestQueryRoleClassifiesEveryColumn` fails when a migration adds a column that is in neither of its lists.
+
+## What visitors ask (api-v1 v1.133)
+
+Spec `docs/spec-visitor-questions.md`. `api/visitor_chats.go` has the routes and the hourly sweep, `api/visitor_summary.go` the weekly round, `api/visitor_summary_text.go` the email's words.
+
+- The two hand-over routes know no session: they take the key's hash (`visitorKey`), and the save checks it again in its own statement, so a key that was just removed saves nothing. The other routes go through `visitorOwner`, and the ones that need a passkey through `visitorOwnerStep`. No route changes a project, so none is under the guard of protected projects. The audit log gets the owner's changes, without text, and nothing for a hand-over.
+- Everything in these tables was written by strangers, or by a model that read them. It is data: no code acts on it, the console shows it as plain text, and `deploybot_query.sql.example` leaves its columns and the key's hash out.
+- Chats are listed by day and their random id, never by order of arrival. Search words travel in a body, so no address or log has them.
+- The summary comes from the kit (`visitorchat/chatsummary`), which checks each item and does the counting. A row claims its week before the model is asked, and the mail is marked before it is sent, so a restart makes and sends nothing twice. It is due for 48 hours. Its cost is metered apart from people's daily budget, and its email comes from the share of the emails about host problems (`account.Shares`).
