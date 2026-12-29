@@ -191,6 +191,10 @@ var activityKinds = map[string]string{
 	audit.ActionAssistantChatDelete: kindOther,
 	audit.ActionFeedbackConnect:     kindOther,
 	audit.ActionFeedbackDisconnect:  kindOther,
+	audit.ActionVisitorChatDelete:   kindOther,
+	audit.ActionVisitorChatsDelete:  kindOther,
+	audit.ActionVisitorKeyMake:      kindOther,
+	audit.ActionVisitorKeyRemove:    kindOther,
 
 	// Reads and checks.
 	audit.ActionReportLookup:           kindLeftOut,
