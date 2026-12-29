@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
+import { OutputGone } from '@more-than-code/product-kit-web/live-output';
 import { sshEffects } from '../src/lib/approval-pages.ts';
 import { sshWho } from '../src/lib/approval-who.ts';
-import { sessionOutput } from '../src/lib/host-session-output.ts';
-import { fingerprintOf, hostBlock, parseRelaySetup, passkeysOf, relayBody, relayChanges, relayFile, startScript } from '../src/lib/relay-setup.ts';
+import { readSessionLog, sessionOutput } from '../src/lib/host-session-output.ts';
+import { fingerprintOf, hostBlock, parseRelaySetup, passkeysOf, relayBody, relayChanges, relayFile, scriptSource, startScript } from '../src/lib/relay-setup.ts';
 import { parseHost } from '../src/lib/shape.ts';
 import { approvalFrom, approvalIsFor, approvalLink, parseSessionPage, parseSshAccess, sessionWhy } from '../src/lib/ssh-access.ts';
 import SessionPage from '../src/routes/host-session/[id]/+page.svelte';
@@ -107,7 +108,7 @@ describe('the way to the approval page and back', () => {
 
 describe('the monitor reads the API', () => {
 	const row = (over: object) => ({ number: 1, command: 'df -h', timeout_seconds: 60, state: 'done', exit_code: 0, stdout: { head: 'a', tail: '', cut: 0 }, stderr: { head: '', tail: '', cut: 0 }, started_at: AT, finished_at: AT, ...over });
-	const read = (commands: object[], over: object = {}) => sessionOutput({ ...answer, state: 'open', opened_at: AT, ends_at: AT, commands, ...over }).update;
+	const read = (commands: object[], over: object = {}) => sessionOutput({ ...answer, state: 'open', opened_at: AT, ends_at: AT, commands, ...over }, parseSessionPage).update;
 
 	test('commands become steps; a cut output keeps its two ends and its size', () => {
 		const { steps, next, now, ended } = read([row({}), row({ number: 2, state: 'running', exit_code: null, finished_at: null, stdout: { head: 'x', tail: 'z', cut: 9 } })]);
@@ -123,7 +124,7 @@ describe('the monitor reads the API', () => {
 	test('it goes on while there is more to read, also after the end', () => {
 		assert.equal(read([], { state: 'ended', more: true }).ended, false);
 		assert.equal(read([], { state: 'ended' }).ended, true);
-		assert.throws(() => sessionOutput({ ...answer, commands: [{ number: 1 }] }));
+		assert.throws(() => sessionOutput({ ...answer, commands: [{ number: 1 }] }, parseSessionPage));
 	});
 });
 
@@ -139,6 +140,31 @@ describe('SSH access on the host', () => {
 		const html = tab();
 		for (const part of [/SHA256:abc/, /198\.51\.100\.7/, /Never/, /Turn off/, /The disk is full/, /Claude/, /1 /]) assert.match(html, part);
 		assert.doesNotMatch(html, /rm it/);
+	});
+
+	test('every session that opened has its log, and one that never did has none', () => {
+		const logs = (...states: object[]) => tab({ sessions: states.map((over) => ({ ...session, user_name: 'Ada', client_name: 'Claude', ...over })) }).match(/aria-label="Log of the session from /g)?.length ?? 0;
+		assert.equal(logs({ state: 'open', opened_at: AT, ends_at: AT }, { state: 'ended', opened_at: AT, ended_at: AT, end_reason: 'asked' }), 2);
+		assert.equal(logs({ state: 'pending' }, { state: 'declined' }, { state: 'failed', failure: 'unreachable' }), 0);
+	});
+
+	test('the log is read through the host, so that every owner and admin gets it, with whose session it is', async () => {
+		const asked: string[] = [];
+		const seen: string[] = [];
+		const command = { number: 1, command: 'df -h', state: 'running', exit_code: null, stdout: { head: 'a', tail: '', cut: 0 }, stderr: { head: '', tail: '', cut: 0 }, started_at: AT, finished_at: null };
+		const payload = { ...session, state: 'open', opened_at: AT, ends_at: AT, user_name: 'Ada', client_name: 'Claude', commands: [command], since: AT, now: AT, more: false };
+		const answers = (status: number, body: object) => (async (url: string | URL | Request, init?: RequestInit) => {
+			asked.push(`${init?.method ?? 'GET'} ${url}`);
+			return Response.json(body, { status });
+		}) as typeof fetch;
+		const read = (fetchFn: typeof fetch, since: string | null) => readSessionLog(fetchFn, { host_id: HOST, session_id: SESSION }, since, new AbortController().signal, (now) => seen.push(`${now.client_name} ${now.state}`));
+		const good = answers(200, { code: 'ok', msg: '', payload });
+		const update = await read(good, null);
+		await read(good, '2026-12-29T08:00:00+13:00');
+		assert.deepEqual([update.steps?.[0].command, update.ended], ['df -h', false]);
+		assert.deepEqual(seen, ['Claude open', 'Claude open']);
+		assert.deepEqual(asked, [`GET /v1/hosts/${HOST}/ssh-access?session=${SESSION}`, `GET /v1/hosts/${HOST}/ssh-access?session=${SESSION}&since=2026-12-29T08%3A00%3A00%2B13%3A00`]);
+		await assert.rejects(read(answers(404, { code: 'not_found', msg: 'not found', payload: null }), null), OutputGone);
 	});
 
 	test('off: the block that ends the host’s trust, and no way to turn it on here', () => {
@@ -204,6 +230,11 @@ describe('the relay’s setup', () => {
 		for (const [version, sum] of [['', SUM], ["v1.0.0';id;'", SUM], ['v1.0.0', 'x'], ['v1.0.0', `${SUM}'`]]) assert.equal(startScript(scripts.server_start, version, sum, file), null);
 	});
 
+	test('the scripts can be read on GitHub at the release that is typed in, and only there', () => {
+		assert.equal(scriptSource(' v0.2.74 '), 'https://github.com/more-than-code/bot-control-plane/tree/v0.2.74/relay/scripts');
+		for (const bad of ['', 'main', 'v1.0.0/../x', 'v1.0']) assert.equal(scriptSource(bad), null);
+	});
+
 	test('nothing but checked values goes into the block that a host runs as root', () => {
 		const block = hostBlock(scripts.host_setup, { address: '198.51.100.7', ca_key: `${KEY} a comment` }, HOST);
 		assert.ok(block);
@@ -226,7 +257,7 @@ describe('the relay’s setup', () => {
 
 	test('the page: the form with what is held, what to compare, and the removal with its hosts', () => {
 		const html = draw(RelayPage, { data: { ...SHELL, org: ORG, setup, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
-		for (const part of [/demo-project/, /Awake/, /SHA256:abc/, /Turn it on again/, /Remove the relay/, /Compare before you use it/]) assert.match(html, part);
+		for (const part of [/demo-project/, /Awake/, /SHA256:abc/, /Turn it on again/, /Remove the relay/, /Compare before you use it/, /<dd[^>]*>https:\/\/approve\.example\.com<\/dd>/, /Fill in the release to get the link/]) assert.match(html, part);
 		const first = draw(RelayPage, { data: { ...SHELL, org: ORG, setup: { ...setup, relay: null }, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
 		assert.match(first, /Not set up/);
 		assert.doesNotMatch(first, /Remove the relay|Start script/);

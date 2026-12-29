@@ -23,12 +23,15 @@
 	let changes = $state.raw<RelayChange[]>([]);
 	/** After a removal: the hosts that go on trusting the key until the block has run there. */
 	let left = $state.raw<Relay | null>(null);
+	/** Counts the saves: the form then starts again from what is held, with nothing ticked. */
+	let round = $state(0);
 
 	async function changed(removed: Relay | null) {
 		const before = relay;
 		left = removed;
 		saved = removed == null;
 		await invalidate('org:relay');
+		round += 1;
 		changes = saved && relay ? relayChanges(before, relay) : [];
 		await tick();
 		document.getElementById('relay-result')?.focus();
@@ -62,7 +65,7 @@
 			</div>
 		</div>
 
-		{#key relay?.id}
+		{#key round}
 			<RelayForm orgId={data.org.id} {setup} hosts={data.hosts} onsaved={() => changed(null)} />
 		{/key}
 		{#if relay}

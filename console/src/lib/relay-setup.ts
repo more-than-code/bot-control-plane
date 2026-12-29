@@ -129,10 +129,18 @@ export function relayFile(relay: Relay, passkeys: Passkey[], api: string, approv
 	);
 }
 
+const RELEASE = /^v\d+\.\d+\.\d+$/;
+
+/** Where a release's scripts can be read on GitHub, because the ones here come from the API; null without a release. */
+export function scriptSource(version: string): string | null {
+	const release = version.trim();
+	return RELEASE.test(release) ? `https://github.com/more-than-code/bot-control-plane/tree/${release}/relay/scripts` : null;
+}
+
 /** The start script of the relay's server, or null while the release's version or SHA-256 is missing. */
 export function startScript(script: string, version: string, sha256: string, file: string): string | null {
 	const [release, sum] = [version.trim(), sha256.trim().toLowerCase()];
-	return /^v\d+\.\d+\.\d+$/.test(release) && /^[0-9a-f]{64}$/.test(sum) ? fill(script, { VERSION: release, SHA256: sum, RELAY_FILE: file }) : null;
+	return RELEASE.test(release) && /^[0-9a-f]{64}$/.test(sum) ? fill(script, { VERSION: release, SHA256: sum, RELAY_FILE: file }) : null;
 }
 
 /** The short name of a key, as the relay, `ssh-keygen -l` and the approval page show it. */

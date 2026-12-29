@@ -12,6 +12,7 @@
 	import { SESSION_TONE, sessionBadgeText, sessionWhy, type SshAccess, type SshSession } from '$lib/ssh-access';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
+	import SessionLog from './SessionLog.svelte';
 
 	/** Who can get in to this host over SSH, and what was done (api-v1 v1.135). */
 	let { ssh, message = null, hostName }: { ssh: SshAccess | null; message?: string | null; hostName: string } = $props();
@@ -21,7 +22,8 @@
 		{ key: 'state', label: t('common_status'), value: (row) => row.state, class: 'whitespace-normal break-words' },
 		{ key: 'who', label: t('sql_who'), value: (row) => row.client_name, class: 'whitespace-normal break-words' },
 		{ key: 'reason', label: t('ssh_reason'), value: (row) => row.reason, class: 'whitespace-normal break-words' },
-		{ key: 'minutes', label: t('ssh_length'), value: (row) => row.minutes }
+		{ key: 'minutes', label: t('ssh_length'), value: (row) => row.minutes },
+		{ key: 'actions', label: t('common_actions'), srLabel: true }
 	]);
 	const table = tableUrl('sshsessions');
 </script>
@@ -93,8 +95,10 @@
 					{t('sql_by_agent', { agent: row.client_name || t('prot_an_agent'), person: row.user_name || t('sql_by_gone') })}
 				{:else if column.key === 'reason'}
 					<bdi>{row.reason}</bdi>
-				{:else}
+				{:else if column.key === 'minutes'}
 					{t('ssh_minutes', { minutes: row.minutes })}
+				{:else if row.opened_at}
+					<SessionLog session={row} />
 				{/if}
 			{/snippet}
 		</DataTable>

@@ -152,6 +152,15 @@ export type SshAccess = {
 	omitted: number;
 };
 
+/** One session as the host's page lists it, with who asked. */
+export function parseSshSession(payload: unknown): SshSession | null {
+	const row = record(payload);
+	const session = row && parseSession(row);
+	const user_name = row && boundedText(row, 'user_name', 200);
+	const client_name = row && boundedText(row, 'client_name', 200);
+	return session && user_name != null && client_name != null ? { ...session, user_name, client_name } : null;
+}
+
 /** `GET /v1/hosts/{id}/ssh-access`. A session that does not fit is counted, not shown. */
 export function parseSshAccess(payload: unknown): SshAccess | null {
 	const rec = record(payload);
@@ -161,14 +170,7 @@ export function parseSshAccess(payload: unknown): SshAccess | null {
 	if (!rec || !state || !relay || since === undefined || last_login_at === undefined || !Array.isArray(rec.sessions)) return null;
 	const [address, fingerprint, relay_address, problem, removal] = [boundedText(rec, 'address', 60), boundedText(rec, 'fingerprint', 100), boundedText(rec, 'relay_address', 60), boundedText(rec, 'problem', 1000), rec.removal];
 	if (address == null || fingerprint == null || relay_address == null || problem == null || typeof removal !== 'string') return null;
-	const sessions: SshSession[] = [];
-	for (const item of rec.sessions) {
-		const row = record(item);
-		const session = row && parseSession(row);
-		const user_name = row && boundedText(row, 'user_name', 200);
-		const client_name = row && boundedText(row, 'client_name', 200);
-		if (session && user_name != null && client_name != null) sessions.push({ ...session, user_name, client_name });
-	}
+	const sessions = rec.sessions.map(parseSshSession).filter((session) => session != null);
 	return { state, since, address, fingerprint, relay_address, last_login_at, relay, problem, removal, sessions, omitted: rec.sessions.length - sessions.length };
 }
 

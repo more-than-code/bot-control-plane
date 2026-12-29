@@ -31,7 +31,7 @@ A value between `@` signs in a script is filled in for the person.
 }
 ```
 
-`deploybot-relay check -file relay.json` checks it and prints the short fingerprint of every passkey and host key. **Compare each value with the page it comes from**, not only with the console: the program's SHA-256 with GitHub's release page, the key with Google's page, the passkey with the approval page, a host's key with that host's own terminal.
+`deploybot-relay check -file relay.json` checks it and prints the short fingerprint of every passkey and host key. **Compare each value with the page it comes from**, not only with the console: the program's SHA-256 with GitHub's release page, the key with Google's page, the passkey with the approval page, a host's key with that host's own terminal, `rp_id` and `origin` with the address where you made the passkey. The scripts come from the console too: compare them with `relay/scripts/` at the same release on GitHub, where only the values between `@` signs may differ.
 
 A new file takes effect at a restart. It also turns on again every host that was turned off, so leave out a host that must stay off.
 

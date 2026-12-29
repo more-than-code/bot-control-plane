@@ -2,7 +2,7 @@ import { OutputGone, type OutputState, type OutputStep, type OutputText, type Ou
 import { ApiError, apiCall } from './api.ts';
 import { record } from './database-shape.ts';
 import { hostSessionPath } from './host-session-page.ts';
-import { parseSessionPage, sessionActive, type SessionPage } from './ssh-access.ts';
+import { parseSessionPage, parseSshSession, sessionActive, type HostSession, type SessionPage, type SshSession } from './ssh-access.ts';
 
 /** The API's word for how a command stands; its own time limit counts as stopped. */
 const STATE: Record<string, OutputState> = { running: 'running', done: 'done', timeout: 'stopped', stopped: 'stopped' };
@@ -32,23 +32,33 @@ function stepOf(value: unknown): OutputStep {
 }
 
 /** The API's answer in the form that the kit's panel reads: commands that changed, each whole. */
-export function sessionOutput(payload: unknown): { update: OutputUpdate; session: SessionPage } {
-	const session = parseSessionPage(payload);
+export function sessionOutput<S extends HostSession>(payload: unknown, parse: (payload: unknown) => S | null): { update: OutputUpdate; session: S } {
+	const session = parse(payload);
 	const rec = record(payload);
 	if (!session || !rec || !Array.isArray(rec.commands) || typeof rec.since !== 'string' || typeof rec.now !== 'string') throw new Error('unexpected answer');
 	const more = rec.more === true;
 	return { session, update: { next: rec.since, now: rec.now, more, ended: !more && !sessionActive(session), steps: rec.commands.map(stepOf) } };
 }
 
-/** Reads what changed; `seen` gets the session as it stood then. */
-export async function readSessionOutput(fetchFn: typeof fetch, id: string, since: string | null, signal: AbortSignal, seen: (session: SessionPage) => void): Promise<OutputUpdate> {
+async function read<S extends HostSession>(fetchFn: typeof fetch, path: string, parse: (payload: unknown) => S | null, signal: AbortSignal, seen: (session: S) => void): Promise<OutputUpdate> {
 	try {
-		const query = since == null ? '' : `?since=${encodeURIComponent(since)}`;
-		const { update, session } = sessionOutput(await apiCall(fetchFn, `${hostSessionPath(id)}/page${query}`, { signal }));
+		const { update, session } = sessionOutput(await apiCall(fetchFn, path, { signal }), parse);
 		seen(session);
 		return update;
 	} catch (err) {
 		if (err instanceof ApiError && [401, 403, 404].includes(err.status)) throw new OutputGone();
 		throw err;
 	}
+}
+
+/** Reads what changed, for the person who asked; `seen` gets the session as it stood then. */
+export function readSessionOutput(fetchFn: typeof fetch, id: string, since: string | null, signal: AbortSignal, seen: (session: SessionPage) => void): Promise<OutputUpdate> {
+	const query = since == null ? '' : `?since=${encodeURIComponent(since)}`;
+	return read(fetchFn, `${hostSessionPath(id)}/page${query}`, parseSessionPage, signal, seen);
+}
+
+/** The same from the host's side, for every owner and admin of its organization. */
+export function readSessionLog(fetchFn: typeof fetch, of: Pick<HostSession, 'host_id' | 'session_id'>, since: string | null, signal: AbortSignal, seen: (session: SshSession) => void): Promise<OutputUpdate> {
+	const query = since == null ? '' : `&since=${encodeURIComponent(since)}`;
+	return read(fetchFn, `/v1/hosts/${of.host_id}/ssh-access?session=${of.session_id}${query}`, parseSshSession, signal, seen);
 }

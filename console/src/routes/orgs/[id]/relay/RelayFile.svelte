@@ -4,7 +4,7 @@
 	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import { t } from '$lib/i18n';
-	import { fingerprintOf, passkeysOf, relayFile, startScript, type Relay, type RelaySetup } from '$lib/relay-setup';
+	import { fingerprintOf, passkeysOf, relayFile, scriptSource, startScript, type Relay, type RelaySetup } from '$lib/relay-setup';
 
 	/** The start script with the relay's file in it, put together here. What is typed here is never sent to Deploybot. */
 	let { relay, setup }: { relay: Relay; setup: RelaySetup } = $props();
@@ -14,6 +14,7 @@
 	let version = $state('');
 	let sha256 = $state('');
 	const passkeys = $derived(passkeysOf(entries));
+	const source = $derived(scriptSource(version));
 	const hosts = $derived(relay.hosts.filter((host) => !host.off_at));
 	const script = $derived(passkeys && passkeys.length > 0 && hosts.length > 0 ? startScript(setup.scripts.server_start, version, sha256, relayFile(relay, passkeys, location.origin, setup.approve_at)) : null);
 </script>
@@ -47,6 +48,8 @@
 		<dl class="grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
 			<dt class="text-muted-foreground">{t('relay_ca_key')}</dt>
 			<dd class="font-mono break-all" translate="no">{relay.fingerprint}</dd>
+			<dt class="text-muted-foreground">{t('relay_approve_at')}</dt>
+			<dd class="font-mono break-all" translate="no">{setup.approve_at}</dd>
 			{#each passkeys ?? [] as passkey (passkey.id)}
 				<dt class="text-muted-foreground">{t('relay_passkey')}</dt>
 				<dd class="font-mono break-all" translate="no">{#await fingerprintOf(passkey.key) then name}{name}{:catch}{t('relay_passkeys_bad')}{/await}</dd>
@@ -55,6 +58,8 @@
 				<dt class="text-muted-foreground wrap-anywhere">{host.name}</dt>
 				<dd class="font-mono break-all" translate="no">{#await fingerprintOf(host.host_key.split(' ')[1]) then name}{name}{/await}</dd>
 			{/each}
+			<dt class="text-muted-foreground">{t('relay_scripts')}</dt>
+			<dd>{#if source}<a class="break-all underline underline-offset-3" href={source} target="_blank" rel="noreferrer">{t('relay_scripts_link', { version: version.trim() })}</a>{:else}{t('relay_scripts_wait')}{/if}</dd>
 		</dl>
 	</div>
 	{#if script}
