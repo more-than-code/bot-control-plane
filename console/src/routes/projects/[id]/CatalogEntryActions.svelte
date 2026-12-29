@@ -7,11 +7,13 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import { RowMenu } from '@more-than-code/product-kit-web/row-menu';
 	import { t } from '$lib/i18n';
+	import { demoSeat } from '$lib/demo-seat.svelte';
 	import { CATALOG_CELL } from '$lib/catalog-copies';
 	import type { CatalogEditorState, ImageDeployState, ImageEditorState } from '$lib/project-action';
-	import { catalogEntryMenuId, entryMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
+	import { catalogEntryMenuId, demoMenuItems, entryMenuItems, type MenuKey, rowMenuItems } from '$lib/row-menu';
 	import { actionUrlFrom } from '$lib/url';
 	import CatalogDeployDialog from './CatalogDeployDialog.svelte';
+	import DemoActions, { type DemoRequest } from './DemoActions.svelte';
 	import DemoHistoryDialog from './DemoHistoryDialog.svelte';
 	import CatalogEntryDialog from './CatalogEntryDialog.svelte';
 	import CatalogImageDialog from './CatalogImageDialog.svelte';
@@ -76,13 +78,15 @@
 	} = $props();
 
 	const canEdit = $derived(canOwner || canAdmin);
-	/** The public demo's visitor: view only, so the deploys have a drawer of their own. */
+	/** The public demo's visitor: view only but for the demo's own five actions, so these and the deploys have drawers of their own. */
 	const demo = $derived(page.data.demo != null && entry.kind === 'image');
 	const deploys = $derived(entry.kind === 'image' && entry.my_actions.includes('deploy'));
 	/** api-v1 v1.45: a ghcr.io image's package versions, for owners and admins. */
 	const versionsImage = $derived(entry.kind === 'image' && canEdit ? ghcrRepository(entry.spec.image) : null);
 	const menuItems = $derived(
-		entryMenuItems({ name: entry.name, history: demo, deploy: deploys, edit: canEdit, owner: canOwner, versions: versionsImage != null })
+		demo
+			? demoMenuItems(entry.name, demoSeat.view)
+			: entryMenuItems({ name: entry.name, deploy: deploys, edit: canEdit, owner: canOwner, versions: versionsImage != null })
 	);
 	let showVersions = $state(false);
 	const menuId = $derived(catalogEntryMenuId(entry.id));
@@ -96,6 +100,8 @@
 
 	// The ⋯ menu opens Deploy and Edit (below `sm`) and Delete by bumping these counters.
 	let requests = $state({ history: 0, deploy: 0, edit: 0, delete: 0 });
+
+	let demoRequest = $state.raw<DemoRequest | null>(null);
 
 	// The section asks for this entry's Edit after cloning into it. The row may mount with the request already set
 	// (the reload that shows the new entry), so it starts from 0 rather than from the first value.
@@ -141,6 +147,11 @@
 	}
 
 	function onMenu(key: MenuKey) {
+		if (demo && key !== 'history') {
+			if (key === 'deploy' || key === 'restart' || key === 'rollback' || key === 'stop' || key === 'remove')
+				demoRequest = { action: key, n: (demoRequest?.n ?? 0) + 1 };
+			return;
+		}
 		if (key === 'permissions') {
 			// The drawer takes focus and closes back to the ⋯ button.
 			onPermissions?.();
@@ -164,7 +175,7 @@
 <fieldset disabled={rowBusy} class={CATALOG_CELL.actionsGroup} data-no-row-toggle>
 	<span class="max-sm:hidden" data-slot-deploy>
 		{#if entry.kind === 'image' && demo}
-			<DemoHistoryDialog {entry} {projectId} host={hosts[0] ?? null} openRequest={requests.history} fallbackFocusId={menuId} />
+			<DemoActions {entry} request={demoRequest} fallbackFocusId={menuId} />
 		{:else if entry.kind === 'image' && deploys}
 			<CatalogDeployDialog
 				{entry}
@@ -191,7 +202,9 @@
 		{/if}
 	</span>
 	<span class="max-sm:hidden" data-slot-edit>
-		{#if canEdit && entry.kind === 'program'}
+		{#if entry.kind === 'image' && demo}
+			<DemoHistoryDialog {entry} {projectId} host={hosts[0] ?? null} openRequest={requests.history} fallbackFocusId={menuId} />
+		{:else if canEdit && entry.kind === 'program'}
 			<CatalogEntryDialog
 				mode="edit"
 				{entry}
