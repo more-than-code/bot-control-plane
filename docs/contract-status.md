@@ -26,6 +26,6 @@ api-v1 v1.134 (what a person added to a report later: `additions`, each with `no
 
 api-v1 v1.135 (SSH relay: `/v1/orgs/{id}/relay`, `/v1/hosts/{id}/ssh-access`, `/v1/hosts/{id}/session-requests`, `/v1/host-sessions/{id}` and its routes, and the relay's connection `/relay/v1/ws`; migration 0083; spec `docs/spec-ssh-relay.md`, approved by Joe 2026-12-29, DD w45f) is implemented on dev (2026-12-29) in the API, the relay's program (`docs/relay.md`) and MCP. The approval page and the console follow.
 
-api-v1 v1.136 (`ssh_access` in `GET /v1/orgs/{id}/hosts`: whether a session can be asked for on the host, `ready`, `asleep`, `off` or `none`; no migration; same spec, DD w45f) is implemented on dev (2026-12-29) in the API and MCP.
-
 api-v1 v1.137 (many secrets in one entry: when an entry's secret values, with each line of a secret file as one, are more than 8,192 or 4 MiB, every log line, status text and error string of that entry reads `[REDACTED]`, and so does what an agent reads of a database when the project's values are, and the commands and outputs of a host session when those of one project of the organization are; no migration; no route or field changes; spec `docs/spec-log-secret-marker.md`, "Many secrets", DD 924n) is implemented on dev (2026-12-29) in the API.
+
+api-v1 v1.139 (`ssh_access` in `GET /v1/orgs/{id}/hosts`: whether a session can be asked for on the host, `ready`, `asleep`, `off` or `none`; no migration; same spec, DD w45f) is implemented on dev (2026-12-29) in the API and MCP.

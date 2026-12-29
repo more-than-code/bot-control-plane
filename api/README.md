@@ -658,7 +658,7 @@ api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The de
 
 ## SSH relay
 
-api-v1 v1.135 and v1.136 (`ssh_access` in an organization's hosts, for MCP) (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
+api-v1 v1.135 and v1.139 (`ssh_access` in an organization's hosts, for MCP) (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
 
 - **Setup**: `GET`, `PUT` and `DELETE /v1/orgs/{id}/relay`, for the server's owner on an organization they own, the last two with a passkey check. The setup says which server may connect and which hosts it is for; it opens nothing, because the relay goes by its own file. A host stays off in a new setup unless `"turn_on":true` says otherwise. An agent reads only `state` (`none`, `asleep`, `awake`) and `host_ids`. `BOT_API_SERVER_HOST` must be set: the host that runs Deploybot is refused.
 - **The relay** connects to `GET /relay/v1/ws` at `BOT_API_PUBLIC_ORIGIN` with an identity token of its Google server as `Authorization: Bearer`, made for the audience `<BOT_API_PUBLIC_ORIGIN>/relay/v1/ws?n=<random>`, at most five minutes old and used once. A reverse proxy must pass this path like `/agent/v1/ws`.
