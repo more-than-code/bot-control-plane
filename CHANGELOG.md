@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.2.73 — 2026-12-30
 - My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
 - On deploybot.dev, a link in the assistant's answer opens that page beside the open chat, and you can speak your question where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
 - Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
+- Four new MCP tools let an AI agent run commands on a host in a session you approve with your passkey: `request_host_session`, `run_host_command`, `get_host_session`, `end_host_session`. They need an SSH relay, which cannot be set up in the console yet; until then they say so.
 
 ## v0.2.72 — 2026-12-30
 - The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both. When it is used up, they say when they are back.
