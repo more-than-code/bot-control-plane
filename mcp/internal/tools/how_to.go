@@ -188,11 +188,12 @@ var howTos = []howTo{
 		Goal:  "Back up, restore or move a Postgres database",
 		Steps: []string{
 			"list_databases. If it is not there: save its URL as a secret (follow secret_value), then request_database_setup and get_database_request.",
+			"The organization has no backup storage yet: request_backup_storage with its S3 bucket.",
 			"A backup now, such as before a migration: run_database_backup. Proof that a backup works: run_restore_test.",
 			"Go back: list_database_backups, then request_restore; say how old the backup is.",
 			"To another host or a newer Postgres: request_database_move with mode rehearsal, then final.",
 		},
-		Person: "Opens the link and approves.",
+		Person: "Opens the link and approves. For the storage: makes the bucket and its key, and enters the key behind the link.",
 		Avoid:  "Dumping or loading the database by hand on the host.",
 	},
 	{

@@ -96,6 +96,18 @@ export function removalWho(me: Me, request: { org_id: string; org_name: string }
 	};
 }
 
+/** The organization whose backups go to the bucket a link names (docs/spec-backup-storage-link.md). */
+export function storageWho(me: Me, org: { id: string; name: string }): Who {
+	const owner = visibleName(requestOrgName(me, { org_id: org.id, org_name: org.name }));
+	return {
+		scope: 'organization',
+		owner,
+		affects: t('who_storage'),
+		role: orgRole(me, org.id, owner) ?? t('who_role_either', { name: owner }),
+		account: accountName(me.user)
+	};
+}
+
 /** The machines an agent asked to add (api-v1 v1.104); `project` is the access picked on the page. */
 export function hostApprovalWho(me: Me, request: { org_id: string; org_name: string }, project: string | null): Who {
 	return {

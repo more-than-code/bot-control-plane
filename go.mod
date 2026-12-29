@@ -12,7 +12,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/more-than-code/product-kit/server v0.83.0
+	github.com/more-than-code/product-kit/server v0.84.1
 	github.com/more-than-code/product-kit/server/llm v0.7.0
 	golang.org/x/crypto v0.57.0
 	golang.org/x/oauth2 v0.36.0

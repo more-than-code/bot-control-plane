@@ -141,7 +141,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 		Description: databaseRule + " Propose backups for a Postgres 17 or 18 database, or new settings for one in list_databases (repeat the settings that stay), and ask the signed-in person to approve them with one link, valid for 24 hours. " +
 			"Read list_hosts and list_env_sets first. The database URL must already be a secret of the project: save it with request_env_value, or copy it with request_env_copy. " +
 			"The person must be owner or admin of the project. Keeping copies for a shorter time than now also asks for their passkey. " +
-			"The organization needs a backup storage (an S3 bucket), which its owner or admin adds on the console; until then backups wait. " +
+			"The organization needs a backup storage (an S3 bucket), until then backups wait: request_backup_storage makes the link for it. " +
 			"The result has the link alone on its first line, then request_id and expires_at; post the link to the person. " + severalLinks + " " +
 			"Asking again for the same database replaces your earlier link. Check the outcome with get_database_request. Does not contact any host.",
 		Annotations: requestAnnotations(),

@@ -26,7 +26,7 @@ import (
 func setLimits(t testing.TB, srv *Server, env map[string]string) {
 	t.Helper()
 	l, err := limits.New(limits.Options{Store: srv.Store, Secrets: srv.Secrets, Now: srv.now, Log: srv.logger(),
-		Getenv: func(name string) string { return env[strings.ToLower(name)] }})
+		OnChange: srv.LimitsChanged, Getenv: func(name string) string { return env[strings.ToLower(name)] }})
 	if err != nil {
 		t.Fatal(err)
 	}
