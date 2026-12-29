@@ -646,6 +646,9 @@ func TestAssistantSettings(t *testing.T) {
 		}
 	}
 	prompt := assistantPrompt(false)
+	if !strings.Contains(prompt, "Deploybot is free to use. You bring your own server.") || !strings.Contains(prompt, "don't know about future plans") {
+		t.Error("the prompt does not say what Deploybot costs")
+	}
 	if n := len(prompt); n > 60_000 || !strings.Contains(prompt, "## How the safety model works") || !strings.Contains(prompt, "## v") {
 		t.Errorf("a prompt of %d bytes", n)
 	}

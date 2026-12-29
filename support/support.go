@@ -21,6 +21,10 @@ var facts string
 // again when that file changes.
 func Facts() string { return strings.TrimSpace(facts) }
 
+// PriceFact is what our AI chats say about the price (Joe, 2026-12-29), a line of
+// each prompt. Plans that are not decided are not a visitor's business.
+const PriceFact = `- Price: Deploybot is free to use. You bring your own server. In Simplified Chinese: Deploybot 可以免费使用，服务器由你自己准备。In Traditional Chinese: Deploybot 可以免費使用，伺服器由你自備。When asked whether it stays free, or about paid plans or later prices, say that you don't know about future plans.`
+
 // Client calls Anthropic's own address with this key, whatever the environment
 // says.
 func Client(key string) sdk.Client {
