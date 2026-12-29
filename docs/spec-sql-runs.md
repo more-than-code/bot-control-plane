@@ -78,7 +78,6 @@ A read-only transaction stops changes to data. It does not stop what a login may
 
 - **A privileged login** (a superuser, or a member of `pg_execute_server_program`, `pg_write_server_files` or `pg_read_server_files`) can run a command or read and write files on the database server from a `select`. `copy` is refused here, but functions and extensions such as `dblink` or `http` can reach out, too.
 - **`explain analyze` of `create table … as` or `select … into`** makes and fills its table, also in a read-only transaction: Postgres does not refuse this one. The `ROLLBACK` at the end of every read is what removes it (tested).
-- **A login that was given the server's file functions by hand** (`EXECUTE` on `pg_read_file`, `pg_read_binary_file` or `pg_ls_dir`) can read inside the database's data directory and is not seen as privileged, because the check looks at the superuser and the three roles.
 - Any login can end other sessions of the same user (`pg_terminate_backend`), reset statistics it owns, and take advisory locks for the length of the run. Behind a pooler in transaction mode a session-level advisory lock can outlast the run, because the pooler keeps the server's connection.
 - In Try, also: sequences move and stay moved, triggers run and can call out, and locks are held until the run ends.
 
