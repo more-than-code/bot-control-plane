@@ -15,7 +15,7 @@ const TITLES = {
 	'demo-console': 'Demo: opened the console',
 	'demo-chat': 'Demo: wrote to the assistant',
 	'demo-signup': 'Demo: went to create an account',
-	'site-chat': 'Site: opened the support chat'
+	'site-chat': 'Site: opened the assistant'
 };
 export type Counted = keyof typeof TITLES;
 

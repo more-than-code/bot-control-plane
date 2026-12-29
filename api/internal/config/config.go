@@ -362,7 +362,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	// api-v1 v1.116.
 	if cfg.AssistantConfigured() && !cfg.ConsoleEmbed {
-		return Config{}, fmt.Errorf("BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on: the support agent is in the console")
+		return Config{}, fmt.Errorf("BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on: the assistant is in the console")
 	}
 	if cfg.AssistantActions != "" && !validAssistantActions(cfg.AssistantActions) {
 		return Config{}, fmt.Errorf("BOT_ASSISTANT_ACTIONS must be off, owner or on")

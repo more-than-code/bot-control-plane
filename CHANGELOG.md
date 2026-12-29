@@ -1,7 +1,9 @@
 # Changelog
 
 ## Unreleased
-- The assistants can say what Deploybot costs: it is free to use, and you bring your own server.
+- The assistant can say what Deploybot costs: it is free to use, and you bring your own server.
+- The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
+- The assistant no longer shows the same button, or a report card, twice in one answer.
 - Help in the header is now Assistant, with a robot icon. The header's right side is icons only, your picture without your name. Help and feedback starts with the report form, and your chats have a page of their own.
 - For whoever runs the server: a form of Server settings opened by its link now says what the setting does, and leads back to the page it belongs to.
 - Run SQL on a project's database from its Databases tab, whoever hosts it, with a passkey. It only reads until you allow changes: try them first, undone, then run and keep.
@@ -33,7 +35,7 @@
 - The page where you enter a value for an agent says if it goes to a shared env set or to one catalog entry. After you save, a link opens the key where it is kept. MCP: links to an entry's own secret open on that secret.
 - No server yet? First steps links to demo.deploybot.dev: deploy a sample app to a real server, no account needed.
 - For whoever runs the server: the assistant in the console's Help can read logs, and can prepare a deploy, restart, stop or rollback that you confirm on a card. Both need its Claude API key; changes stay off until you choose who may ask for them, on the Server settings page.
-- For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The chat".
+- For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The demo's assistant".
 - For whoever runs the public demo: visitors can open their own demo project in the console, view only. It is off until `BOT_API_PROJECT_VIEW_CLIENTS` names the demo's client on the API and the demo has `DEMO_CONSOLE=true`. More: `demo/README.md`, "The visitor's console".
 - Migrations 0077 and 0079: migrate, then the API. Rolling back: the API first; both can stay. No bot-agent release is needed.
 
@@ -51,7 +53,7 @@
 - My reports in Help and feedback is a short list now: press a report to read it, add to it or delete it. Reports show their line breaks, not two odd characters; the ones you sent arrived as you wrote them.
 - On a host's page, Agent upgrades is one line that you open to see the list. It opens by itself when the last upgrade went wrong.
 - If you run your own server: save the robot check's keys, the agent release webhook's secret and the assistant's Claude API key on the Server settings page, with your passkey. They are used after the server restarts.
-- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you save a Claude API key; then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off`. More: `api/README.md`, "The support agent".
+- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you save a Claude API key; then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off`. More: `api/README.md`, "The assistant".
 - Migrations 0072 and 0074: migrate, then the API. Rolling back: the API first; both can stay. Their down files delete the assistant's chats and the saved keys. No bot-agent release is needed.
 
 ## v0.2.65 — 2026-12-27
