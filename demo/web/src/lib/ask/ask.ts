@@ -54,7 +54,8 @@ export function askFetch(
 		if (input === CONVERSATION_PATH) {
 			const answer = await send(input, init);
 			const read = answer.ok ? await answer.clone().json().catch(() => null) : null;
-			if (read?.messages?.length > 0) open = true;
+			// `running` alone: the first answer is still being written while the site's page changed.
+			if (read?.messages?.length > 0 || read?.running) open = true;
 			return answer;
 		}
 		if (input !== ASK_PATH) return send(input, init);

@@ -367,7 +367,7 @@ func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello
 			kept = true
 			continue
 		}
-		s.endHostSession(ctx, sess, nil, wire.ReasonLost)
+		_ = s.endHostSession(ctx, sess, nil, wire.ReasonLost)
 	}
 	unlock := s.relays.lock()
 	c.hello = hello
@@ -451,7 +451,7 @@ func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message)
 		if err != nil {
 			return err
 		}
-		s.endHostSession(ctx, sess, nil, m.Reason)
+		_ = s.endHostSession(ctx, sess, nil, m.Reason)
 	case wire.TypeOutput:
 		return s.Store.SetHostCommandOutput(ctx, m.Session, m.Result.Number, hostOutput(m.Result.Stdout, forms, true), hostOutput(m.Result.Stderr, forms, true), now)
 	case wire.TypeResult:
