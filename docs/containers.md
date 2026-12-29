@@ -1,6 +1,6 @@
 # Container images
 
-api-v1 v1.50 items 5 and 9 (umbrella spec `docs/spec-deploybot-on-containers.md` §3.1). One server image, built from a release tag and deployed only by digest (the images for database backups and for the public demo's sample app are separate: "Backup image" and "Demo app image" below). The console is built into the server binary (`docs/spec-console-embedded.md`); the Node console image `deploybot-console` is no longer built:
+api-v1 v1.50 items 5 and 9 (umbrella spec `docs/spec-deploybot-on-containers.md` §3.1). One server image, built from a release tag and deployed only by digest (the images for database backups, for copying volumes and for the public demo's sample app are separate: "Backup image", "Copy image" and "Demo app image" below). The console is built into the server binary (`docs/spec-console-embedded.md`); the Node console image `deploybot-console` is no longer built:
 
 | Image | Dockerfile | Contents |
 |-------|------------|----------|
@@ -67,6 +67,14 @@ The workflow runs when a change to the image's files is merged into `dev`. It bu
 The package is public, so hosts pull it without a login.
 
 Check a local build (needs Go) with `docker build -f build/docker/backup.Dockerfile -t backup:local . && scripts/check-backup-image.sh backup:local`.
+
+## Copy image
+
+`ghcr.io/more-than-code/deploybot-copy` (`build/docker/copy.Dockerfile`) copies a volume from one host to another (`docs/spec-volume-copy.md`). It holds one static Go program (`cmd/deploybot-copy`, package `volumecopy`) and the CA certificates, and nothing else. It runs as root, because a copy keeps every file's owner and mode, and gives up the rights it does not need when it starts (`volumecopy/rights.go`).
+
+Its workflow, `.github/workflows/copy-image.yml`, runs when a change to the image's files is merged into `dev`. It builds the image, checks it with `scripts/check-copy-image.sh` (two containers copy a volume with 20,000 files, other owners and access lists, in both directions, within the memory a run gets), pushes it for `linux/amd64` and `linux/arm64` under the commit's hash and prints the digest. Nothing uses that image until its digest is committed to the server code. An update of `golang.org/x/crypto`, `golang.org/x/sys` or `github.com/coder/websocket` in `go.mod` does not start the workflow: run it by hand after such a merge. After its first push the package has to be made public once, so that hosts pull it without a login.
+
+Check a local build (needs Go and root) with `docker build -f build/docker/copy.Dockerfile -t copy:local . && sudo scripts/check-copy-image.sh copy:local`.
 
 ## Demo app image
 
