@@ -101,15 +101,13 @@
 			</ApprovalView>
 			<form method="POST" action={actionUrl('approve', { code: data.code || undefined })} use:enhance class="my-4 grid gap-3">
 				<Input type="hidden" name="code" value={data.code} />
-				<Label class="grid gap-1.5" for="enroll-org">
+				<Label class="grid min-w-0 gap-1.5" for="enroll-org">
 					{t('common_organization')}
 					<Select.Root type="single" name="org_id" value={chosenOrg} onValueChange={(value) => ((orgId = value), (projectId = ''))}>
-						<Select.Trigger id="enroll-org" class="w-full">
-							{adminOrgs.find((org) => org.id === chosenOrg)?.name ?? t('shell_choose_org')}
-						</Select.Trigger>
-						<Select.Content>
+						<Select.Trigger id="enroll-org" class="w-full min-w-0"><span class="truncate">{adminOrgs.find((org) => org.id === chosenOrg)?.name ?? t('shell_choose_org')}</span></Select.Trigger>
+						<Select.Content class="max-w-[calc(100vw-2rem)]">
 							{#each adminOrgs as org (org.id)}
-								<Select.Item value={org.id} label={org.name}>{org.name}</Select.Item>
+								<Select.Item value={org.id} label={org.name}><span class="min-w-0 break-words whitespace-normal">{org.name}</span></Select.Item>
 							{/each}
 						</Select.Content>
 					</Select.Root>
