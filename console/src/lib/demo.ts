@@ -1,5 +1,6 @@
 import { t, type TextKey } from './i18n.ts';
 import { isRecord } from './shape.ts';
+import { isUuid } from './validate.ts';
 
 /**
  * The public demo's view of the console (docs/spec-public-demo.md, Parts B and C): a visitor's own project, view only
@@ -25,6 +26,8 @@ export type Demo = {
 	backUrl: string;
 	/** The visit comes with the assistant. */
 	chat: boolean;
+	/** The server the demo runs on, which has a page here. */
+	hostId: string | null;
 };
 
 /** The page came from the demo app. */
@@ -44,7 +47,7 @@ export function parseDemo(me: unknown, onDemoPage: boolean, now: number): Demo |
 	const { ends_in_seconds: seconds } = demo;
 	const backUrl = ownPath(demo.back_url);
 	if (!backUrl || typeof seconds !== 'number' || !Number.isFinite(seconds)) return null;
-	return { endsAt: now + Math.max(seconds, 0) * 1000, backUrl, chat: demo.chat === true };
+	return { endsAt: now + Math.max(seconds, 0) * 1000, backUrl, chat: demo.chat === true, hostId: typeof demo.host_id === 'string' && isUuid(demo.host_id) ? demo.host_id : null };
 }
 
 export function secondsLeft(demo: Demo, now: number): number {
@@ -64,15 +67,18 @@ export function countdown(seconds: number): string {
 export type DemoMove = 'stay' | 'cancel' | 'leave';
 
 /**
- * What to do with a navigation inside the demo's console: only the visitor's own project page is served there.
+ * What to do with a navigation inside the demo's console: only the visitor's own project and the demo's server have a
+ * page there.
  * Sign-in means that the visit has ended, and `/` is the demo page here, not the console's home: both load the demo
  * page. `/` is known by its address, because a link that reloads the page (`data-sveltekit-reload`) comes without a
  * route. `to` is null for another site.
  */
-export function demoMove(to: { url: Pick<URL, 'pathname'>; route: { id: string | null }; params: Record<string, string> | null } | null, projectIds: readonly string[]): DemoMove {
+export function demoMove(to: { url: Pick<URL, 'pathname'>; route: { id: string | null }; params: Record<string, string> | null } | null, projectIds: readonly string[], hostId: string | null): DemoMove {
 	if (to == null) return 'stay';
 	if (to.route.id === '/signin' || to.url.pathname === '/') return 'leave';
-	return to.route.id === '/projects/[id]' && projectIds.includes(to.params?.id ?? '') ? 'stay' : 'cancel';
+	const id = to.params?.id;
+	const served = id != null && ((to.route.id === '/projects/[id]' && projectIds.includes(id)) || (to.route.id === '/hosts/[id]' && id === hostId));
+	return served ? 'stay' : 'cancel';
 }
 
 const VERSIONS = ['v1', 'v2', 'broken'] as const;

@@ -15,6 +15,7 @@
 - In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
 - The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
 - The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
+- The console of the public demo has a Hosts tab: the server the demo runs on, what it is, and its charts for the last hour up to 7 days. Your own deploy shows in them.
 - Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
 
 ## v0.2.70 — 2026-12-29

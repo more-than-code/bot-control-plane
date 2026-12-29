@@ -59,12 +59,12 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	if err != nil {
 		return err
 	}
+	server := newMachine(bot, liveMachineTiming, p.visited, log)
 	var view *console
 	if cfg.Console {
 		p.project = bot.projectID
-		view = newConsole(cfg, p, g, consoleFiles)
+		view = newConsole(cfg, p, g, consoleFiles, server, newReadings(bot, readingsFor))
 	}
-	server := newMachine(bot, liveMachineTiming, p.visited, log)
 	joined := make(chan struct{}, 1)
 	srv, err := newServer(cfg, p, g, human, func() {
 		select {
