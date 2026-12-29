@@ -68,7 +68,7 @@ Projects come first (the common switch), organizations second.
 
 ### 3.0 The boundary: when a sheet, when a popover
 
-**One rule: the screen's width.** Below 640 px wide (Tailwind `sm`) the phone layout applies; from 640 px up nothing changes. The width decides because the problem is room, not the finger: a tablet or a touch laptop has room for a popover next to its button, and a narrow desktop window has not. The rule lives in one place (`$lib/phone.ts` for components that swap, `max-sm:` classes and one block in `src/app.css` for sizes), so no component picks its own boundary.
+**One rule: the screen's width.** Below 640 px wide (Tailwind `sm`) the phone layout applies; from 640 px up nothing changes. The width decides because the problem is room, not the finger: a tablet or a touch laptop has room for a popover next to its button, and a narrow desktop window has not. The rule lives in one place (the kit's `phone` for components that swap, `max-sm:` classes and one block in `src/app.css` for sizes), so no component picks its own boundary.
 
 | Element | Below 640 px | 640 px and wider |
 |---|---|---|
@@ -111,7 +111,7 @@ Below 640 px buttons, inputs, selects, tabs, theme toggles and icon buttons are 
 
 ### 3.5 Tabs
 
-One row, scrolls sideways, edge to edge, 40 px tabs; the current tab is scrolled into view.
+Below 640 px the tabs of a page are Product Kit's bottom tab bar (`AppNav`), as on SKF Cloud's Console: icon over label, one equal column per tab, never scrolling. Up to five tabs all show; past five the bar shows the first four and More, which opens a bottom sheet with the rest. The current tab, or More when the page is in its sheet, has a tinted pill and a bold label. A page with one tab shows no bar. (Joe, 2026-12-29; until then the tabs were one row that scrolled sideways.)
 
 ## 4. Work plan
 
