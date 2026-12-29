@@ -82,6 +82,8 @@ func (s *server) handler() http.Handler {
 	// The kit's chats make the same write check themselves.
 	mux.HandleFunc("POST /demo/chat", s.chatTurn)
 	mux.HandleFunc("POST /demo/chat/{turn}/stop", s.chatStop)
+	mux.HandleFunc("GET /demo/chat/conversation", s.chatRead)
+	mux.HandleFunc("POST /demo/chat/forget", s.chatForget)
 	s.asks.Mount(mux, "/demo/ask")
 	mux.HandleFunc("GET /demo/connect", s.connect)
 	mux.HandleFunc("GET /demo/callback", s.callback)

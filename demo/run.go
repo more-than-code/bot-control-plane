@@ -51,7 +51,11 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	bot := newDeploybot(cfg, g)
 	p := newPool(cfg, bot, liveTiming, log)
 	human := newTurnstile(cfg).human
-	chat, asks, err := newChats(cfg, human, log)
+	kept, err := newHandover(cfg, log)
+	if err != nil {
+		return err
+	}
+	chat, asks, err := newChats(cfg, human, kept.chats(), log)
 	if err != nil {
 		return err
 	}
@@ -81,6 +85,7 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 		defer close(working)
 		work(ctx, g, bot, p, server, joined, log)
 	}()
+	go kept.watch(ctx)
 
 	web := &http.Server{
 		Addr: cfg.Listen, Handler: srv.handler(),
@@ -100,6 +105,7 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	stop()
 	<-stopped
 	<-working
+	kept.close()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
