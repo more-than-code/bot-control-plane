@@ -1,0 +1,568 @@
+package relay
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/relay/wire"
+	"golang.org/x/crypto/ssh"
+)
+
+// Version is the program's release, set when it is built.
+var Version = "dev"
+
+const (
+	socketPath = "/relay/v1/ws"
+	pingEvery  = 5 * time.Second
+	writeWait  = 5 * time.Second
+	connectMax = 15 * time.Second
+	// lostAfter is how long a session outlives the connection to the API.
+	lostAfter = 30 * time.Second
+	// The server is switched off after idleOff without a session, and not
+	// before it has run for wakeFor.
+	idleOff = time.Hour
+	wakeFor = 15 * time.Minute
+	// nonceStay is how long it stays on, at least, for an approval that begins.
+	nonceStay = 10 * time.Minute
+)
+
+// Main is the program: `deploybot-relay [run|check] -file relay.json`. It
+// returns the exit code.
+func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	command := "run"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		command, args = args[0], args[1:]
+	}
+	flags := flag.NewFlagSet("deploybot-relay "+command, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	path := flags.String("file", "/etc/deploybot-relay/relay.json", "the relay's file")
+	state := flags.String("state", "/var/lib/deploybot-relay", "folder for what the relay remembers")
+	off := flags.String("off-file", "", "file to make when the server may go off; without it the server stays on")
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
+		return 2
+	}
+	fail := func(err error) int { fmt.Fprintln(stderr, "deploybot-relay:", err); return 1 }
+	if command == "version" {
+		fmt.Fprintln(stdout, Version)
+		return 0
+	}
+	file, err := readFile(*path)
+	if err != nil {
+		return fail(err)
+	}
+	switch command {
+	case "check":
+		file.describe(stdout)
+		return 0
+	case "run":
+	default:
+		fmt.Fprintln(stderr, "deploybot-relay: the commands are run, check and version")
+		return 2
+	}
+	r, err := newRelay(file, *state, slog.New(slog.NewJSONHandler(stdout, nil)))
+	if err != nil {
+		return fail(err)
+	}
+	if *off != "" {
+		r.powerOff = func() error { return os.WriteFile(*off, nil, 0o600) }
+	}
+	r.run(ctx)
+	return 0
+}
+
+func readFile(path string) (*File, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxFile {
+		return nil, errors.New("the relay's file is too long")
+	}
+	return ParseFile(data)
+}
+
+// describe prints what the person compares with the other pages.
+func (f *File) describe(w io.Writer) {
+	fmt.Fprintf(w, "file      %s\napi       %s\napproval  %s\nkey       %s\naddress   %s\n", f.sum, f.API, f.Origin, f.CAKey, f.Address)
+	for _, p := range f.Passkeys {
+		fmt.Fprintf(w, "passkey   %s\n", p.Fingerprint())
+	}
+	for _, h := range f.Hosts {
+		fmt.Fprintf(w, "host      %s  %s  %s\n", h.Name, h.Address, ssh.FingerprintSHA256(h.key))
+	}
+}
+
+// Relay is one run of the program.
+type Relay struct {
+	file     *File
+	google   *google
+	ca       signer
+	log      *slog.Logger
+	offPath  string
+	boot     string
+	client   *http.Client
+	powerOff func() error // nil keeps the server on
+	started  time.Time
+
+	mu     sync.Mutex
+	conn   *websocket.Conn // nil while the API is not reached
+	lost   time.Time       // since when
+	off    []uuid.UUID     // hosts refused until the file is replaced
+	nonces nonces
+	cur    *current // the one session, from its approval to its end
+	used   time.Time
+	write  sync.Mutex // one message at a time
+	logMu  sync.Mutex // and one line for Google
+}
+
+// current is the session that is opening or open. Its fields are guarded by
+// the relay's lock.
+type current struct {
+	id      uuid.UUID
+	host    *Host
+	passkey string
+	ends    time.Time
+	cancel  context.CancelFunc
+	login   *login // nil while it opens
+	why     string // the reason it ends, once somebody said one
+	last    *wire.Result
+	number  int // of the last command
+	running sync.WaitGroup
+	busy    bool
+}
+
+func newRelay(file *File, stateDir string, log *slog.Logger) (*Relay, error) {
+	r := &Relay{
+		file: file, google: newGoogle(file.CAKey), log: log, offPath: filepath.Join(stateDir, "off.json"), boot: uuid.NewString(),
+		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nonces: nonces{}, started: time.Now(), used: time.Now(), lost: time.Now(),
+	}
+	r.ca = func(ctx context.Context) (ssh.Signer, error) { return r.google.ca(ctx) }
+	return r, r.readOff()
+}
+
+// offState is what a restart must not forget: the hosts that were turned off.
+// It counts for one file only: turning a host on again takes a new one.
+type offState struct {
+	File  string      `json:"file"`
+	Hosts []uuid.UUID `json:"hosts"`
+}
+
+func (r *Relay) readOff() error {
+	data, err := os.ReadFile(r.offPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	var s offState
+	if err == nil {
+		err = json.Unmarshal(data, &s)
+	}
+	if err != nil {
+		// Without it a host that was turned off would be on again.
+		return fmt.Errorf("the hosts that are turned off cannot be read: %w", err)
+	}
+	if s.File == r.file.sum {
+		r.off = s.Hosts
+	}
+	return nil
+}
+
+// turnOff refuses the host from now on and ends its session. A host that is
+// not in the file is refused anyway.
+func (r *Relay) turnOff(host uuid.UUID) {
+	if !slices.ContainsFunc(r.file.Hosts, func(h Host) bool { return h.ID == host }) {
+		return
+	}
+	r.mu.Lock()
+	if !slices.Contains(r.off, host) {
+		r.off = append(r.off, host)
+	}
+	data, err := json.Marshal(offState{r.file.sum, r.off})
+	r.mu.Unlock()
+	if err == nil {
+		next := r.offPath + ".new"
+		if err = os.WriteFile(next, data, 0o600); err == nil {
+			err = os.Rename(next, r.offPath)
+		}
+	}
+	if err != nil {
+		r.log.Error("a host that was turned off is not remembered across a restart", "host_id", host, "err", err)
+	}
+	r.log.Info("host turned off", "host_id", host)
+	r.end(func(c *current) bool { return c.host.ID == host }, wire.ReasonHostOff)
+}
+
+// run keeps the relay connected until ctx is done.
+func (r *Relay) run(ctx context.Context) {
+	r.log.Info("relay started", "version", Version, "relay_id", r.file.RelayID, "file", r.file.sum, "hosts", len(r.file.Hosts), "off", len(r.off))
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go r.watch(ctx)
+	pause := time.Second
+	for ctx.Err() == nil {
+		began := time.Now()
+		err := r.connect(ctx)
+		if ctx.Err() != nil {
+			break
+		}
+		if time.Since(began) > time.Minute {
+			pause = time.Second
+		}
+		r.log.Warn("not connected to the API", "err", err, "again_in", pause.String())
+		select {
+		case <-ctx.Done():
+		case <-time.After(pause):
+		}
+		pause = min(2*pause, connectMax)
+	}
+	r.end(nil, wire.ReasonLost)
+	r.settle(5 * time.Second)
+}
+
+// settle waits a moment for the session to be gone from the host.
+func (r *Relay) settle(limit time.Duration) {
+	for until := time.Now().Add(limit); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
+		r.mu.Lock()
+		free := r.cur == nil
+		r.mu.Unlock()
+		if free {
+			return
+		}
+	}
+}
+
+// watch ends a session that lost the API and switches an idle server off.
+func (r *Relay) watch(ctx context.Context) {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		if r.step(time.Now()) {
+			r.log.Info("no session for a while: the server goes off")
+			if err := r.powerOff(); err != nil {
+				r.log.Error("the server does not go off", "err", err)
+			}
+			// It is stopped from outside. If not, it asks again later.
+			r.mu.Lock()
+			r.used = time.Now()
+			r.mu.Unlock()
+		}
+	}
+}
+
+// step does what is due at now and reports whether the server goes off.
+func (r *Relay) step(now time.Time) bool {
+	r.mu.Lock()
+	lost := r.conn == nil && now.Sub(r.lost) >= lostAfter
+	busy := r.cur != nil
+	if busy {
+		r.used = now
+	}
+	idle := !busy && r.powerOff != nil && now.Sub(r.used) >= idleOff && now.Sub(r.started) >= wakeFor
+	r.mu.Unlock()
+	if busy && lost {
+		r.end(nil, wire.ReasonLost)
+	}
+	return idle
+}
+
+// connect holds one connection to the API until it ends.
+func (r *Relay) connect(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	dial, stop := context.WithTimeout(ctx, connectMax)
+	defer stop()
+	token, err := r.google.identity(dial, r.file.API+socketPath)
+	if err != nil {
+		return fmt.Errorf("no identity token: %w", err)
+	}
+	ws, res, err := websocket.Dial(dial, r.file.API+socketPath, &websocket.DialOptions{HTTPClient: r.client, HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
+	if err != nil {
+		if res != nil {
+			return fmt.Errorf("the API answered %d", res.StatusCode)
+		}
+		return err
+	}
+	defer ws.CloseNow()
+	ws.SetReadLimit(wire.MaxMessage)
+	r.hello(ctx, ws)
+	defer func() {
+		r.mu.Lock()
+		r.conn, r.lost = nil, time.Now()
+		r.mu.Unlock()
+	}()
+	r.log.Info("connected to the API")
+	go func() {
+		defer cancel()
+		tick := time.NewTicker(pingEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			ping, stop := context.WithTimeout(ctx, pingEvery)
+			err := ws.Ping(ping)
+			stop()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	for {
+		_, data, err := ws.Read(ctx)
+		if err != nil {
+			return err
+		}
+		m, err := wire.Decode(data)
+		if err != nil {
+			return err
+		}
+		r.handle(m)
+	}
+}
+
+// hello says who this is and what goes on, before anything else is said. After
+// a short loss the API may have missed how things stand, so they are repeated.
+func (r *Relay) hello(ctx context.Context, ws *websocket.Conn) {
+	r.write.Lock()
+	defer r.write.Unlock()
+	r.mu.Lock()
+	h := wire.Hello{Relay: r.file.RelayID, Program: Version, Boot: r.boot, Hosts: []wire.HelloHost{}}
+	for _, host := range r.file.Hosts {
+		h.Hosts = append(h.Hosts, wire.HelloHost{ID: host.ID, Name: host.Name, Address: host.Address, Off: slices.Contains(r.off, host.ID)})
+	}
+	say := []wire.Message{{Type: wire.TypeHello, Hello: &h}}
+	if c := r.cur; c != nil {
+		h.Session = c.id
+		if c.login != nil {
+			say = append(say, c.opened())
+		}
+		if c.last != nil {
+			say = append(say, wire.Message{Type: wire.TypeResult, Session: c.id, Result: c.last})
+		}
+	}
+	r.conn = ws
+	r.mu.Unlock()
+	for _, m := range say {
+		r.put(ctx, ws, m)
+	}
+}
+
+func (c *current) opened() wire.Message {
+	return wire.Message{Type: wire.TypeOpened, Session: c.id, Until: c.ends, Passkey: c.passkey}
+}
+
+// say sends a message to the API, if it is there. What it misses, it hears
+// again in hello or finds out by itself.
+func (r *Relay) say(m wire.Message) {
+	r.write.Lock()
+	defer r.write.Unlock()
+	r.mu.Lock()
+	ws := r.conn
+	r.mu.Unlock()
+	if ws != nil {
+		r.put(context.Background(), ws, m)
+	}
+}
+
+func (r *Relay) put(ctx context.Context, ws *websocket.Conn, m wire.Message) {
+	data, err := wire.Encode(m)
+	if err == nil {
+		ctx, cancel := context.WithTimeout(ctx, writeWait)
+		defer cancel()
+		err = ws.Write(ctx, websocket.MessageText, data)
+	}
+	if err != nil {
+		r.log.Warn("message not sent", "type", m.Type, "err", err)
+		_ = ws.CloseNow()
+	}
+}
+
+// handle takes one message of the API. Nothing in it is trusted: a session
+// opens only through approve.
+func (r *Relay) handle(m wire.Message) {
+	switch m.Type {
+	case wire.TypeNonce:
+		r.mu.Lock()
+		now := time.Now()
+		if until := now.Add(nonceStay - idleOff); r.used.Before(until) {
+			r.used = until
+		}
+		text := r.nonces.make(m.Session, now)
+		r.mu.Unlock()
+		r.say(wire.Message{Type: wire.TypeNonce, Session: m.Session, Nonce: text})
+	case wire.TypeHostOff:
+		r.turnOff(m.HostID)
+	case wire.TypeOpen:
+		r.open(m.Session, *m.Open)
+	case wire.TypeRun:
+		r.command(m.Session, *m.Run)
+	case wire.TypeEnd:
+		r.end(func(c *current) bool { return c.id == m.Session }, wire.ReasonAsked)
+	}
+}
+
+func (r *Relay) refuse(session uuid.UUID, reason string, cause error) {
+	r.log.Warn("session refused", "session", session, "reason", reason, "err", cause)
+	r.say(wire.Message{Type: wire.TypeFailed, Session: session, Reason: reason})
+}
+
+// open checks the approval and starts the session.
+func (r *Relay) open(session uuid.UUID, in wire.Open) {
+	now := time.Now()
+	r.mu.Lock()
+	got, err := r.file.approve(r.nonces, session, in, now)
+	reason := wire.ReasonRefused
+	switch {
+	case err != nil:
+	case r.cur != nil:
+		reason, err = wire.ReasonBusy, errors.New("another session is open")
+	case slices.Contains(r.off, got.host.ID):
+		reason, err = wire.ReasonHostOff, errors.New("the host is turned off")
+	}
+	if err != nil {
+		r.mu.Unlock()
+		r.refuse(session, reason, err)
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &current{id: session, host: got.host, passkey: got.passkey, ends: now.Add(time.Duration(got.terms.Minutes) * time.Minute), cancel: cancel}
+	r.cur = c
+	r.mu.Unlock()
+	go r.hold(ctx, c)
+}
+
+// hold logs in and keeps the session until its end.
+func (r *Relay) hold(ctx context.Context, c *current) {
+	defer c.cancel()
+	r.note(c, "session opening", "")
+	l, failed := open(ctx, r.ca, c.id, c.host, r.file.Address, c.ends)
+	r.mu.Lock()
+	why := c.why
+	if failed != nil || why != "" {
+		r.cur, r.used = nil, time.Now()
+		r.mu.Unlock()
+		if l != nil {
+			l.close()
+		}
+		if failed == nil {
+			failed = &failure{why, errors.New("it ended while it opened")}
+		}
+		r.note(c, "session failed", failed.reason)
+		r.refuse(c.id, failed.reason, failed.cause)
+		return
+	}
+	c.login = l
+	r.mu.Unlock()
+	r.note(c, "session open", "")
+	r.say(c.opened())
+	end := time.NewTimer(time.Until(c.ends))
+	defer end.Stop()
+	select {
+	case <-l.gone:
+	case <-end.C:
+		l.close()
+	}
+	c.running.Wait()
+	r.mu.Lock()
+	reason := c.why
+	if reason == "" {
+		reason = wire.ReasonLost
+		if !time.Now().Before(c.ends.Add(-time.Second)) {
+			reason = wire.ReasonTime
+		}
+	}
+	r.cur, r.used = nil, time.Now()
+	r.mu.Unlock()
+	r.note(c, "session ended", reason)
+	r.say(wire.Message{Type: wire.TypeEnded, Session: c.id, Reason: reason})
+}
+
+// end ends the session if match accepts it; nil accepts any.
+func (r *Relay) end(match func(*current) bool, why string) {
+	r.mu.Lock()
+	c := r.cur
+	if c == nil || match != nil && !match(c) {
+		r.mu.Unlock()
+		return
+	}
+	if c.why == "" {
+		c.why = why
+	}
+	l := c.login
+	r.mu.Unlock()
+	c.cancel()
+	if l != nil {
+		l.close()
+	}
+}
+
+// command runs one command of the open session.
+func (r *Relay) command(session uuid.UUID, cmd wire.Run) {
+	r.mu.Lock()
+	c := r.cur
+	if c == nil || c.id != session || c.login == nil || c.why != "" {
+		r.mu.Unlock()
+		r.say(wire.Message{Type: wire.TypeEnded, Session: session, Reason: wire.ReasonLost})
+		return
+	}
+	// A number is run once, however often it comes.
+	if c.busy || cmd.Number <= c.number || cmd.Seconds < 1 || time.Duration(cmd.Seconds)*time.Second > wire.MaxTimeout {
+		r.mu.Unlock()
+		r.log.Warn("command refused", "session", session, "command", cmd.Number)
+		return
+	}
+	c.busy, c.number, c.last = true, cmd.Number, nil
+	c.running.Add(1)
+	l := c.login
+	r.mu.Unlock()
+	go func() {
+		defer c.running.Done()
+		res := l.run(cmd, func(so wire.Result) { r.say(wire.Message{Type: wire.TypeOutput, Session: session, Result: &so}) })
+		r.mu.Lock()
+		c.busy, c.last = false, &res
+		r.mu.Unlock()
+		r.say(wire.Message{Type: wire.TypeResult, Session: session, Result: &res})
+	}()
+}
+
+// note writes a session's start and end to the relay's own log and to
+// Google's, never a command or an output.
+func (r *Relay) note(c *current, what, reason string) {
+	r.log.Info(what, "session", c.id, "host", c.host.Name, "reason", reason, "passkey", c.passkey, "until", c.ends.UTC())
+	fields := map[string]any{"message": what, "session": c.id, "host": c.host.Name, "host_id": c.host.ID, "passkey": c.passkey, "until": c.ends.UTC().Format(time.RFC3339), "reason": reason}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*googleWait)
+		defer cancel()
+		r.logMu.Lock()
+		defer r.logMu.Unlock()
+		if err := r.google.log(ctx, fields); err != nil {
+			r.log.Warn("Google's log did not take a line", "err", err)
+		}
+	}()
+}
