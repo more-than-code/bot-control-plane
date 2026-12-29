@@ -21,7 +21,7 @@ Every setting the page shows today stays on it, in exactly one section:
 | Sign-in | | Robot check's two keys | Google, GitHub, account salt and the rest of today's group |
 | Hosts and agents | | Agent release webhook secret | Today's group "Agents and hosts" |
 | Secrets and logins | | | Today's group |
-| Server and database | | | Today's groups "Server" and "Database", without what moved above |
+| Server and database | The six added below | | Today's groups "Server" and "Database", without what moved above |
 
 ## The limits that become changeable
 
@@ -46,6 +46,17 @@ This is the list to approve. All of them exist as environment variables; the las
 | Additions for one person a day, `BOT_FEEDBACK_PERSON_DAY_ADDITIONS` | 10 | 1 | 1,000 |
 | Additions to one report, `BOT_FEEDBACK_REPORT_ADDITIONS` | 5 | 1 | 1,000 |
 
+**Added on 2026-12-29, 17:42Z**, by Joe's choice "Backups, SQL and AI agents" on a card (D10; `DEF-20261229-backups-sql-and-ai-agents-six-limits-can-34o5`). They stand in "Server and database" and count at once. How long a sign-in or an approval link lasts stays fixed.
+
+| Setting | Default | From | To |
+|---|---|---|---|
+| Backups, restores and tests asked for, for one database an hour, `BOT_API_DATABASE_MANUAL_RUNS_HOUR` | 6 | 1 | 100 |
+| Days a copy stays that no schedule made, `BOT_API_DATABASE_MANUAL_KEEP_DAYS` | 30 | 1 | 90, as for daily copies |
+| SQL runs on one database an hour, `BOT_API_SQL_RUNS_HOUR` | 60 | 1 | 1,000 |
+| SQL requests of one person's agents an hour, `BOT_API_SQL_REQUESTS_HOUR` | 20 | 1 | 1,000 |
+| Organizations one person's agents create a day, `BOT_API_AGENT_ORGS_DAY` | 5 | 1 | 1,000 |
+| Projects one person's agents create an hour, `BOT_API_AGENT_PROJECTS_HOUR` | 30 | 1 | 1,000 |
+
 The visitors' amount a day can be changed already and moves to its section. The two *new* largest values hold for a saved value only; a variable above them keeps working.
 
 ## Decisions
@@ -54,7 +65,7 @@ The visitors' amount a day can be changed already and moves to its section. The 
 |---|---|---|
 | D1 | Which value wins | For the limits: saved here, then the environment variable, then the default (Joe's choice on the kit's card). For keys, and for who the assistant prepares changes for, the server's file wins, as approved before. Everything view only comes from the server's file alone. |
 | D2 | The rule against weakening a guard | `spec-server-keys-in-console.md` keeps a limit on the host, with the visitors' amount as an accepted case. This spec accepts the sixteen above too, by name. What makes that safe: a largest value fixed in the code, the passkey for each Save, and the notice. The money is also bounded by the monthly limit of the Claude workspace. Sign-in guards, sizes and protocol values stay out. |
-| D3 | The passkey | The main page and the sections without limits ask when they open, as today. Going from the main page into a section and back asks nothing more. A direct link to one of the four sections with limits opens without the prompt and shows only that section's limits, their sources and what was spent; Save asks. That is what the link to the visitors' amount does today. Its keys and view-only rows appear after the passkey. Each Save needs a fresh check made for that section, used once, and never counts for a key. |
+| D3 | The passkey | The main page and the sections without limits ask when they open, as today. Going from the main page into a section and back asks nothing more. A direct link to one of the sections with limits (four, and "Server and database" since the six were added) opens without the prompt and shows only that section's limits, their sources and what was spent; Save asks. That is what the link to the visitors' amount does today. Its keys and view-only rows appear after the passkey. Each Save needs a fresh check made for that section, used once, and never counts for a key. |
 | D4 | When a limit counts | At once, without a restart. The visitors' amount: at the demo server's next question, about 3 minutes. Product Kit's assistant and account packages take their limits only at the start today; the change is asked for in pnm7. For a limit where it is missing at build time the page says "in use after a restart". |
 | D5 | A saved value that can't be used | Can't be opened, out of range, or it no longer fits the model's price: it is skipped, the variable or the default counts, and the page says why. It never stops the start and never means "no limit". When the database can't be read, the last values read go on counting. |
 | D6 | Checks across values | Only one: one answer must fit in both amounts for one person, as at the start today. Where two limits differ, the lower one simply counts first. |
@@ -134,5 +145,5 @@ Joe accepted these differences on 2026-12-29.
 Joe, 2026-12-29, on the card "Send you an email when a limit is raised on Server settings?": "Yes, only for a raise". Defect Drainer `DEF-20261229-email-the-owner-when-a-save-raises-a-lim-sp2w`. No contract change.
 
 - One email for each Save that raises at least one limit, to the owner, in the owner's language, with the old and new value of each raised limit and a link to its section. Limits lowered in the same Save are not in it; the bell shows all.
-- Raised means a larger amount or count, as the page marks it, and 0 messages a day, which is no limit. Removing a saved value counts too when what applies then is larger. The two waits between emails about problems never send one.
+- Raised means a larger amount or count, as the page marks it, and 0 messages a day, which is no limit. Removing a saved value counts too when what applies then is larger. A longer time for copies no schedule made counts too, since deleted data then stays longer. The two waits between emails about problems never send one.
 - It is one of the alarms that may go out past the share of the day's emails (`spec-signup-taken-address.md`). The Save stands whether or not the email could be sent.

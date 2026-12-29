@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/backup"
@@ -41,7 +42,10 @@ const (
 	msgSQLAllow       = "confirm with your passkey to let the agent read"
 )
 
-var sqlRequestRule = ratelimit.Rule{Kind: "sql-request", Window: time.Hour, Limit: 20}
+// sqlRequestRule limits the SQL requests of one person.
+func (s *Server) sqlRequestRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "sql-request", Window: time.Hour, Limit: limits.Count(s.limitValues(), limits.SQLRequests)}
+}
 
 func purposeSQLRequest(hash []byte) string { return purposeSQL + hex.EncodeToString(hash) }
 
@@ -105,7 +109,7 @@ func (s *Server) handleSQLRequestCreate(w http.ResponseWriter, r *http.Request) 
 		s.writeErr(w, err, false)
 		return
 	}
-	if ok, wait := s.limitAllow(r.Context(), &s.sqlLimits, sqlRequestRule, p.User.ID.String()); !ok {
+	if ok, wait := s.limitAllow(r.Context(), &s.sqlLimits, s.sqlRequestRule(), p.User.ID.String()); !ok {
 		writeRetryLimited(w, wait)
 		return
 	}

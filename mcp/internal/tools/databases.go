@@ -123,7 +123,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 		Title: "Back up a database now",
 		Description: "Start one backup of a database that is already set up, outside its schedule. It reads the database, stores one more encrypted copy and changes nothing in the database. " +
 			"Returns the queued run at once: a small database takes about a minute, and list_databases shows how it ended in last_run. " +
-			"Use it before a risky change, such as a migration, and wait until last_run is succeeded. At most 6 an hour for each database; a second one while one is waiting or running is refused. " +
+			"Use it before a risky change, such as a migration, and wait until last_run is succeeded. The server limits the runs an hour for each database; a second one while one is waiting or running is refused. " +
 			"Needs the owner or admin role on the project. The host runs it when it is online and has free memory.",
 		Annotations: backupAnnotations(),
 		InputSchema: json.RawMessage(runDatabaseBackupSchema),

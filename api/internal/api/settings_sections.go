@@ -313,7 +313,7 @@ func raisedLimits(before map[string]settings.View, changes []limitChange) []acco
 
 // limitsNotice is the bell item of a Save of limits.
 func limitsNotice(n notification, section string, changes []limitChange) notification {
-	names := map[string]string{config.SectionVisitorChats: "visitors' chats", config.SectionAssistant: "assistant", config.SectionEmail: "email", config.SectionReports: "reports about Deploybot"}
+	names := map[string]string{config.SectionVisitorChats: "visitors' chats", config.SectionAssistant: "assistant", config.SectionEmail: "email", config.SectionReports: "reports about Deploybot", config.SectionServer: "server and database"}
 	n.Kind, n.Label, n.Changes = "server_limits_saved", section, changes
 	n.Href = serverSettingsPage + "/" + section
 	n.Title = "Limits changed in Server settings: " + names[section]
