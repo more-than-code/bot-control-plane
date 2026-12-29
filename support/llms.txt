@@ -8,6 +8,8 @@ Website: https://deploybot.dev/ (basics for people: https://deploybot.dev/docs)
 
 Hosted service: console at https://console.deploybot.dev, MCP server at https://mcp.deploybot.dev/mcp, enrol server URL wss://api.deploybot.dev (the `--server` value for hosts). Sign-in is with Google, GitHub, or an email address and password. The source is public on GitHub, and you can self-host it.
 
+Public demo, no account needed: https://demo.deploybot.dev/ gives a person their own spot on a real server for 10 minutes. They deploy a small sample app, open it at its own address, and watch a broken version get rolled back. It is for people in a browser: it starts with a check for robots.
+
 ## How the safety model works
 
 - An MCP client acts as the signed-in user, with that user's role in each project, and no more.

@@ -210,7 +210,7 @@ func TestChatWorksOnlyTheVisitorsOwnSeat(t *testing.T) {
 		t.Fatalf("%d results: %v", len(s.saw), s.saw)
 	}
 	want(t, me.say("And the broken one, then go back"), 200, "")
-	last(2, "rolled_back", `"version":"v1"`)
+	last(2, "rolled_back", `"version":"v1"`, "failed its health check")
 	last(1, "no earlier version")
 	want(t, me.say("Now do it in another room"), 200, "")
 	for n := 2; n <= 4; n++ {
@@ -291,6 +291,29 @@ func TestChatOffTopicAndAskedAgain(t *testing.T) {
 	want(t, me.do("POST", "/demo/chat", `{"turn_id":"`+turnID(900001)+`","text":"What is a host?","retry":true}`, nil), 200, "")
 	if h := s.got[1].History; len(h) != 0 {
 		t.Errorf("a question asked again has itself before it: %v", h)
+	}
+}
+
+// The two questions the first version refused (DD 2vsy): the topic check and the
+// model must both be told that visitors leave the name out, and a refusal must
+// be readable for someone who writes Chinese.
+func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
+	for _, k := range []chatKind{visitChat, askChat} {
+		rules := k.rules(1)
+		topics := strings.Join(rules.Topics, "; ")
+		for _, want := range []string{"without naming it", "their own server", "Kubernetes"} {
+			if !strings.Contains(topics, want) {
+				t.Errorf("%s: the topics do not say %q", rules.Name, want)
+			}
+		}
+		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own"} {
+			if !strings.Contains(k.prompt(), want) {
+				t.Errorf("%s: the prompt does not say %q", rules.Name, want)
+			}
+		}
+		if !strings.Contains(rules.Refusal, "I can only help") || !strings.Contains(rules.Refusal, "我只能回答") {
+			t.Errorf("%s: the refusal is %q", rules.Name, rules.Refusal)
+		}
 	}
 }
 
