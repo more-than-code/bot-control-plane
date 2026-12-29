@@ -9,7 +9,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | English | Simplified (`zh-CN`) | Traditional (`zh-TW`) |
 |---|---|---|
 | host | 主机 | 主機 |
-| assistant (the support agent, in the header) | 助手 | 助理 |
+| Assistant (every AI chat of ours: in the console, in the demo, on deploybot.dev) | 助手 | 助理 |
 | chat (with the assistant) | 对话 | 對話 |
 | project | 项目 | 專案 |
 | demo (the public one) | 演示 | 示範 |
@@ -191,6 +191,14 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | Turn on, turn off | 开启、关闭 | 開啟、關閉 |
 | Replace (a saved key) | 替换 | 取代 |
 | Clear (a saved key) | 清除 | 清除 |
+
+## One name for the assistant
+
+Every AI chat of ours has one name, in every text a person can read: **Assistant**, 助手, 助理 (Joe, 2026-12-29). That
+holds for the console, the demo, `/ask` and deploybot.dev, for emails, docs and the Privacy Policy, and for what the
+assistant writes about itself (`support.AssistantName`). Do not write support chat, support agent, deploy chat, deploy
+agent or chatbot. "Chat" (对话, 對話) is one conversation, as in My chats. "AI agent" stays the person's own agent, which
+is something else. Code names such as the setting `support-agent` stay. `tests/i18n.test.ts` checks the texts.
 
 ## Not translated
 
