@@ -128,6 +128,12 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/sql-requests/{request_id}/approve",
 	"POST /v1/sql-requests/{request_id}/decline",
 	"POST /v1/sql-requests/{request_id}/end",
+	"PUT /v1/orgs/{id}/relay",
+	"DELETE /v1/orgs/{id}/relay",
+	"POST /v1/hosts/{id}/ssh-access/off",
+	"POST /v1/host-sessions/{id}/terms",
+	"POST /v1/host-sessions/{id}/approve",
+	"POST /v1/host-sessions/{id}/decline",
 	"POST /v1/reports/{id}/additions",
 	"DELETE /v1/reports/{id}",
 	"POST /v1/feedback-connection/connect",
@@ -162,6 +168,9 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/projects/{id}/databases/{name}/test",
 	"POST /v1/projects/{id}/database-requests",
 	"POST /v1/projects/{id}/sql-requests",
+	"POST /v1/hosts/{id}/session-requests",
+	"POST /v1/host-sessions/{id}/end",
+	"POST /v1/host-sessions/{id}/commands",
 	"POST /v1/reports",
 }
 
@@ -331,6 +340,12 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		}
 		_, stErr := w.mem.GetBackupStorage(ctx, sc.project.OrgID)
 		return fmt.Sprintf("%v %v", dbs, stErr)
+	}
+	relaySnap := func(t *testing.T) string {
+		t.Helper()
+		relay, err := w.mem.GetRelay(ctx, sc.project.OrgID)
+		sessions, sErr := w.mem.ListHostSessions(ctx, sc.host.ID, 10)
+		return fmt.Sprintf("%v %v %v %v", relay, err, sessions, sErr)
 	}
 	orgSnap := func(t *testing.T) string {
 		t.Helper()
@@ -600,6 +615,12 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/sql-requests/{request_id}/approve", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/approve", "", protectSnap},
 		{"POST /v1/sql-requests/{request_id}/decline", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/decline", "", protectSnap},
 		{"POST /v1/sql-requests/{request_id}/end", http.MethodPost, "/v1/sql-requests/" + strings.Repeat("A", 43) + "/end", "", protectSnap},
+		{"PUT /v1/orgs/{id}/relay", http.MethodPut, org + "/relay", `{}`, relaySnap},
+		{"DELETE /v1/orgs/{id}/relay", http.MethodDelete, org + "/relay", "", relaySnap},
+		{"POST /v1/hosts/{id}/ssh-access/off", http.MethodPost, "/v1/hosts/" + sc.host.ID.String() + "/ssh-access/off", "", relaySnap},
+		{"POST /v1/host-sessions/{id}/terms", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/terms", "", relaySnap},
+		{"POST /v1/host-sessions/{id}/approve", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/approve", "", relaySnap},
+		{"POST /v1/host-sessions/{id}/decline", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/decline", "", relaySnap},
 		{"POST /v1/reports/{id}/additions", http.MethodPost, "/v1/reports/" + uuid.NewString() + "/additions", `{}`, reportSnap},
 		{"DELETE /v1/reports/{id}", http.MethodDelete, "/v1/reports/" + uuid.NewString(), "", reportSnap},
 		{"POST /v1/feedback-connection/connect", http.MethodPost, "/v1/feedback-connection/connect", `{"credential":{}}`, reportSnap},

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
@@ -202,6 +203,15 @@ type Server struct {
 	unlockLimits lazyLimiter
 	// sqlLimits counts the SQL requests per person (sqlRequestRule).
 	sqlLimits lazyLimiter
+	// hostSessionLimits counts the host session requests per person.
+	hostSessionLimits lazyLimiter
+	// RelayAudience is what an SSH relay's token must be made for: the address
+	// of RelaySocket on this server (api-v1 v1.135). Empty refuses every relay.
+	RelayAudience string
+	// RelayKeys checks Google's signature; nil is Google's own keys.
+	RelayKeys     oidc.KeySet
+	relayKeysOnce sync.Once
+	relays        relayHub
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
@@ -497,6 +507,21 @@ func contractRoutes() []route {
 		{"POST /v1/sql-requests/{request_id}/approve", false, (*Server).handleSQLRequestApprove, delegatedDeny},
 		{"POST /v1/sql-requests/{request_id}/decline", false, (*Server).handleSQLRequestDecline, delegatedDeny},
 		{"POST /v1/sql-requests/{request_id}/end", false, (*Server).handleSQLRequestEnd, delegatedDeny},
+		// api-v1 v1.135 SSH relay: an agent asks for a session on a host and runs
+		// commands in it; the setup, the approval and the log are the person's.
+		{"GET /v1/orgs/{id}/relay", false, (*Server).handleRelayGet, delegatedAllow},
+		{"PUT /v1/orgs/{id}/relay", false, (*Server).handleRelayPut, delegatedDeny},
+		{"DELETE /v1/orgs/{id}/relay", false, (*Server).handleRelayDelete, delegatedDeny},
+		{"GET /v1/hosts/{id}/ssh-access", false, (*Server).handleSSHAccessGet, delegatedDenyRead},
+		{"POST /v1/hosts/{id}/ssh-access/off", false, (*Server).handleSSHAccessOff, delegatedDeny},
+		{"POST /v1/hosts/{id}/session-requests", false, (*Server).handleHostSessionCreate, delegatedAllow},
+		{"GET /v1/host-sessions/{id}", false, (*Server).handleHostSessionGet, delegatedAllow},
+		{"GET /v1/host-sessions/{id}/page", false, (*Server).handleHostSessionPage, delegatedDenyRead},
+		{"POST /v1/host-sessions/{id}/terms", false, (*Server).handleHostSessionTerms, delegatedDeny},
+		{"POST /v1/host-sessions/{id}/approve", false, (*Server).handleHostSessionApprove, delegatedDeny},
+		{"POST /v1/host-sessions/{id}/decline", false, (*Server).handleHostSessionDecline, delegatedDeny},
+		{"POST /v1/host-sessions/{id}/end", false, (*Server).handleHostSessionEnd, delegatedAllow},
+		{"POST /v1/host-sessions/{id}/commands", false, (*Server).handleHostSessionCommand, delegatedAllow},
 		// No session reaches these two: only the one-time token of a run's
 		// container, so the policy for an agent's session never applies.
 		{"GET /v1/sql-jobs/current", true, (*Server).handleSQLJobGet, delegatedAllow},

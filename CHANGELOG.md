@@ -17,7 +17,7 @@
 - The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
 - The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
 - The console of the public demo has a Hosts tab: the server the demo runs on, what it is, and its charts for the last hour up to 7 days. Your own deploy shows in them.
-- Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
+- Migrations 0082 and 0083: migrate, then the API, then MCP. Rolling back: the API first; they can stay.
 
 ## v0.2.70 — 2026-12-29
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
