@@ -84,8 +84,7 @@ func TestRequestBackupStorage(t *testing.T) {
 	}
 }
 
-// At the large providers a host can name a bucket too, which would not be the
-// one the page shows. console/tests/storage-link.test.ts has the same hosts.
+// The endpoint is the provider's address without a bucket name. console/tests/storage-link.test.ts has the same hosts.
 func TestStorageHostWithBucket(t *testing.T) {
 	for _, host := range []string{"acme.s3.amazonaws.com", "acme.s3.ap-southeast-2.amazonaws.com", "my.acme.s3.eu-west-1.amazonaws.com", "s3-acme.s3.eu-west-1.amazonaws.com", "s3.s3.eu-west-1.amazonaws.com", "acme.s3.cn-north-1.amazonaws.com.cn", "acme-1234.s3-accesspoint.eu-west-1.amazonaws.com", "acme.a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.r2.cloudflarestorage.com", "acme.syd1.digitaloceanspaces.com", "acme.s3.us-west-004.backblazeb2.com", "acme.s3.ap-southeast-2.wasabisys.com", "acme.storage.googleapis.com"} {
 		if (storagePlace{"https://" + host, "eu-west-1", "acme-backups"}).check() == nil {

@@ -35,7 +35,7 @@ export const load = async (event: RequestEvent): Promise<Loaded> => {
 };
 
 export const actions: Record<string, Action> = {
-	/** The key is always typed here: with it left out, the API would use the saved one for a bucket that a link named. */
+	/** The key is always typed here, never taken from the storage that is set. */
 	save: async (event: RequestEvent) => {
 		requireUser(event);
 		const form = await event.request.formData();

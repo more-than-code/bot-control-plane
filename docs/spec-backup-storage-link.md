@@ -22,9 +22,9 @@ The agent never sees the secret or the recovery key, and cannot save: `PUT` and 
 
 `/backup-storage/<org id>?endpoint=…&region=…&bucket=…`, a page of its own in the style of `/fill` (`ApprovalView`, `ApprovalGlance`, `ApprovalEffects`, `PageHeader`, all from Product Kit, already adopted).
 
-- Shown as facts, not as fields: organization, endpoint, region, bucket, each in full and never shortened; Save sends exactly what is shown. An endpoint with a path is refused here and by the tool, because the path could name another bucket than the one shown. At the large providers (AWS, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi, Google) a host with a bucket's name in it is refused for the same reason. The settings form still takes one. A wrong value is changed in the settings form, which the page links to.
+- Shown as facts, not as fields: organization, endpoint, region, bucket, each in full and never shortened; Save sends exactly what is shown. The endpoint is the provider's address without a path and without a bucket's name (checked for AWS, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi and Google); the name goes in bucket. The settings form takes other endpoints too. A wrong value is changed in the settings form, which the page links to.
 - What saving does: the backups of every project in this organization go to this bucket. When the organization already has a storage, the page shows the endpoint, region and bucket, now and new, marks what differs, and Save asks once more with both destinations named. If the storage was changed after the page opened, Save sends nothing and asks to reload.
-- Both key fields are always empty and required. The page never takes them from the storage that is set, so a link cannot move the backups to another bucket with the saved secret.
+- Both key fields are always empty and required. The page never takes them from the storage that is set.
 - The fields and the recovery key part come from `BackupStorageForm.svelte`, split so that both places use the same code. No second copy.
 - With a storage already set to exactly these values, the page says so and offers no form; a new key is entered in the settings form.
 - A value that is missing or not valid, the organization's id included (checked before any request): no form, one sentence, and the link to the settings form.
@@ -39,15 +39,16 @@ The agent never sees the secret or the recovery key, and cannot save: `PUT` and 
 
 The other fill links store a request in the database, because the agent's proposal has to be held until the person decides. Here nothing is secret in the proposal, and the API checks everything again at Save. The Add domain link (`domains.add`) works this way. It needs no table, route or expiry.
 
-The price: anyone can write such a link, not only the person's own agent. So the page treats the values as a proposal:
+So the page treats the values as a proposal, and the person decides:
 
-| Threat | Answer |
-|---|---|
-| A stranger's link names their own bucket | The page shows the host and bucket above the form and says that all backups will go there. The page says: go on only if you use the storage at this endpoint and the bucket there is your own; the replace question says it again. The try at Save is no protection here: a stranger can open their bucket to other accounts, and then a key with wide rights works. A key limited to one bucket, as our guide describes, fails. The stranger could not read the files, but would see database names, times and sizes, and could delete them. The API refuses an endpoint that is not a public https address. |
-| The secret reaches a stranger's server | The API signs requests with the secret and never sends it. This page always asks for the secret again. |
-| Backups go to the wrong place | Files are encrypted before they leave the host. Replacing a storage is confirmed on its own, with the old and new place named. The passkey alone is not that confirmation: a check from the last 5 minutes counts. |
-| Opening the link changes something | Opening only reads. Save is an ordinary console write with the CSRF rule and the passkey. |
-| A secret in the address | The tool has no field for one, and the page ignores every other parameter. |
+- It shows the organization, endpoint, region and bucket in full above the form, says that all backups will go there, and asks the person to go on only if they use the storage at this endpoint and the bucket there is their own.
+- It always asks for the access key and its secret. The API signs requests with the secret and never sends it.
+- Replacing a storage is confirmed on its own, with the old and new place named, besides the passkey.
+- Opening the link only reads. Save is an ordinary console write with the CSRF rule and the passkey.
+- The link holds no secret: the tool has no field for one, and the page ignores every other parameter.
+- Files are encrypted before they leave the host.
+
+The security review of this design is kept in the private repository deploybot-internal.
 
 ## Contract diff
 

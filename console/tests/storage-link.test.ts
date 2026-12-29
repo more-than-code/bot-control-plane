@@ -35,7 +35,7 @@ after(() => {
 afterEach(async () => void (await i18n.setLocale('en')));
 
 describe('the values in the link', () => {
-	test('only a whole, valid place counts; an endpoint with a path could hide another bucket', () => {
+	test('only a whole, valid place counts; an endpoint has no path', () => {
 		const parse = (over: Record<string, string>) => parseStoragePlace(new URL(link(over)).searchParams);
 		assert.deepEqual(parse({ secret: 'x', key_id: 'AKIA1234' }), PLACE, 'every other parameter is ignored');
 		for (const endpoint of [`${PLACE.endpoint}/other-bucket`, `${PLACE.endpoint}/`, 'http://s3.example.com', 'https://s3.example.com:8443', 'https://u@s3.example.com', 'https://s3.example.com?x=1', 'https://S3.example.com', 'https://localhost', '', `https://${'a'.repeat(200)}.com`]) {
@@ -151,7 +151,7 @@ describe('Save', () => {
 		assert.ok(findClientAction(new URL(`${link()}&/save`)));
 	});
 
-	test('without the key nothing is sent, so the saved one never opens a bucket that a link named', async () => {
+	test('without the key nothing is sent, and the saved one is not used', async () => {
 		const calls = installFetch(() => envelope({ storage: STORED }));
 		for (const over of [{ secret: '' }, { key_id: ' ' }]) assert.ok(isActionFailure(await actions.save(event({ form: { ...form, ...over } }))));
 		assert.equal(calls.length, 0);

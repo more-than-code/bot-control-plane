@@ -18,12 +18,9 @@ import (
 // the credentials and saves. Nothing is stored for it, and the API refuses
 // both writes to a delegated session.
 
-// The same rules as the API's objstore, which checks again at Save. An
-// endpoint with a path is refused here: the path could name another bucket
-// than the one the page shows. So could a host, at the providers in
-// storageProviderHost: there only the forms without a bucket pass. No list of
-// providers is complete, so the page also asks the person about the endpoint.
-// console/src/lib/storage-link.ts has the same patterns.
+// The same rules as the API's objstore, which checks again at Save. The
+// endpoint is the provider's address without a path or a bucket name; the name
+// goes in bucket. console/src/lib/storage-link.ts has the same patterns.
 var (
 	storageEndpointPattern = regexp.MustCompile(`^https://[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	storageProviderHost    = regexp.MustCompile(`(^|\.)(amazonaws\.com(\.cn)?|cloudflarestorage\.com|digitaloceanspaces\.com|backblazeb2\.com|wasabisys\.com|googleapis\.com)$`)
