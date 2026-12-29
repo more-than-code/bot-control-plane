@@ -148,6 +148,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | backup | 备份 | 備份 |
 | restore (a backup) | 恢复 | 復原 |
 | restore test | 恢复测试 | 復原測試 |
+| small copy (of a picture sent with a report) | 小尺寸副本 | 小尺寸副本 |
 | safety copy (before a restore) | 安全副本 | 安全複本 |
 | move (a database) | 迁移 | 遷移 |
 | rehearsal (of a move) | 演练 | 演練 |
