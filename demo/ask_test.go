@@ -175,6 +175,13 @@ func TestOnlyAskCanBeFramedAndOnlyByTheSite(t *testing.T) {
 	}
 }
 
+// The header has no button named Help; the page is an entry of the account menu (DD gf7o).
+func TestAskNamesTheHelpPageAsTheConsoleDoes(t *testing.T) {
+	if !strings.Contains(askInstructions, "Help and feedback in the account menu of the console") || strings.Contains(askInstructions, "under Help in the console") {
+		t.Fatal("the instructions must name Help and feedback in the account menu, not a Help button")
+	}
+}
+
 func TestAskPromptAndSetting(t *testing.T) {
 	if p := askPrompt(); !strings.Contains(p, "# Deploybot") || len(p) > 40_000 {
 		t.Errorf("the prompt has %d bytes", len(p))
