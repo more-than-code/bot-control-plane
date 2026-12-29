@@ -3,6 +3,8 @@
 ## Unreleased
 - The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both chats, and at that limit they say so and when they are back.
 - For whoever runs a demo: that amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars.
+- The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
+- On deploybot.dev, a link in the assistant's answer opens that page while the chat stays open beside it, and you can speak your question where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
 - Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 
 ## v0.2.71 — 2026-12-29

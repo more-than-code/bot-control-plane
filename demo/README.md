@@ -96,6 +96,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Its rules are in `ask.go`: no tools, messages of 500 characters, 10 answers at once, and the day's amount it shares with the other chat.
 - The human check comes before the first question, under its own name (`ask`), so a pass for one page is worth nothing on the other.
 - A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
+- A link in an answer to a page of deploybot.dev changes that site's page, and the chat stays open there (Product Kit's `SiteChat`, `site/v0.7.0`, with its script). `askInstructions` lists the pages the assistant may send people to; their addresses and section names are deploybot-site's, so a change there needs one here.
 - Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.
 - Its words are in `web/src/lib/ask/`, in the page's three languages ("Languages" below).
 
