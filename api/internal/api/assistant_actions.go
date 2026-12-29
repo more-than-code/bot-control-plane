@@ -493,7 +493,7 @@ func (s *Server) limitAssistantActions(ctx context.Context, userID uuid.UUID) er
 	if err != nil {
 		return errAssistantRead
 	}
-	if n >= assistantPreparedDay {
+	if n >= s.Assistant.personChanges {
 		return errAssistantChanges
 	}
 	return nil
