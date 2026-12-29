@@ -12,7 +12,7 @@
 - The console's assistant takes numbers, such as how many hosts you have, from Deploybot instead of counting itself, no longer doubts its own right answers, and says when the log of a refused deploy belongs to the container that ran before.
 - For whoever runs a server: the organization's page has a tab, SSH, beside Hosts, with the SSH relay. It was a link inside Hosts.
 - On a host's page, the tab SSH access is now called SSH, and it and Overview have an icon too.
-- The assistant takes a wish to see a page, such as "Show me the landing page". Some were refused.
+- The assistant takes a wish to see a page, such as "Show me the landing page". Some were refused. When it can't help with a question, it says so in your language only, not in English and Chinese together.
 - On a phone, the tabs of an organization, a project and a host sit in a bar at the bottom of the screen and no longer scroll sideways. Where there are more than five, More opens the rest.
 
 ## v0.2.74 — 2026-12-30
