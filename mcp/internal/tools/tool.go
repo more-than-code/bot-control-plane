@@ -33,6 +33,7 @@ const maxErrorBytes = 1024
 
 // Register adds the phase 1 tools and the catalog tools to server.
 func Register(server *mcp.Server, api *apiclient.Client) {
+	registerHowTo(server)
 	registerListOrgs(server, api)
 	registerListProjects(server, api)
 	registerCreateOrgProject(server, api)

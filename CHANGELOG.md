@@ -1,16 +1,21 @@
 # Changelog
 
 ## Unreleased
-- The owner of a Deploybot server can set up an SSH relay in the console: a small server that lets an AI agent run commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see every command and its output while it runs, with End now.
+- Your AI agent now finds the best way by itself. The new tool `how_to` tells it which Deploybot tools reach your goal, before it gives you steps to do by hand or takes over your screen or browser. It works with any agent that uses MCP.
+- When you need a password, for an app or another service, your agent has Deploybot make a strong one and sends you the link to copy it.
+- For whoever runs a server: six more limits can be changed on Server settings, under Server and database: backups by hand, SQL runs and SQL requests an hour, how long backups made by hand stay, and how many organizations and projects an AI agent creates. The values stay as they were. Each has a variable too (`api/README.md`). Before rolling back to an older version, check limits you lowered there: it does not know them.
+- For whoever runs a server: a Save on Server settings that raises a limit also sends the owner an email with the old and new values.
+- The demo page's chat stays in view.
+
+## v0.2.74 — 2026-12-30
+- The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.
 - A host's page has a tab, SSH access: who can get in, the sessions so far, each with its log, and Turn off.
-- For whoever runs a server: a session's default length, its number of commands, how long a request is valid, requests in an hour and how long commands are kept are settings, `BOT_RELAY_*`.
+- Server settings has a page for each section. There the server's owner changes the limits of the visitors' chats, the assistant, emails and reports. A saved value counts before the variable.
+- For whoever runs a server: limits on notice emails, reports and SSH sessions (`BOT_RELAY_*`) are now settings, at the same values. The key for the demo's kept chats moved to Server settings; a key in use stays valid.
+- The chats for visitors take plain questions more reliably, such as "How do I start?". Some were refused by chance. The note above the box is shorter, with a small button, Don't keep. It says the same as before.
 - In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
-- For whoever runs a server: limits on notice emails and reports are now settings, at the same values (`api/README.md`).
-- For whoever runs a server: Server settings has a page for each section, and the limits of the visitors' chats, the assistant, emails and reports can be changed there with your passkey. A saved value counts before the variable; removing it brings the variable or the default back. Before rolling back to an older version, check limits you lowered there: it does not know them.
-- For whoever runs a server: the key for the demo's kept chats moved to Server settings. A key in use stays valid.
-- The chats for visitors take plain questions more reliably, such as "How do I start?" and "What is a protected project?". Some were refused by chance.
-- The note above the box in the visitors' chats is two short lines with a small button, Don't keep. It says the same: the messages go to Anthropic, and the chat is kept and may be read unless you press it.
 - Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.
+- No migration and no bot-agent release is needed. A release now also holds the SSH relay's program. Before rolling back, check the limits you lowered on Server settings: an older version does not know them.
 
 ## v0.2.73 — 2026-12-30
 - My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.

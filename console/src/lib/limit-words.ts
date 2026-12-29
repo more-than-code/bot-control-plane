@@ -7,6 +7,8 @@ import { t } from './i18n';
 import { dollars, FEATURE_SECTIONS, type Limit, type SectionId, type ServerSettings } from './owner-settings';
 
 const DAY = 'visitor_chats_day_usd';
+/** A length of time that is a limit and not a wait: more of it is marked as a raise. */
+const KEEP = 'bot_api_database_manual_keep_days';
 /** Every limit, by section, in the page's order. The title is of the group of limits it stands in. */
 const LIMITS = {
 	[DAY]: ['srvlimit_visitor_day', 'usd', 'srvlimits_caps'],
@@ -25,11 +27,17 @@ const LIMITS = {
 	bot_feedback_day_reports: ['srvlimit_reports_day', 'count', 'srvlimits_counts'],
 	bot_feedback_person_day_reports: ['srvlimit_reports_person_day', 'count', 'srvlimits_counts'],
 	bot_feedback_person_day_additions: ['srvlimit_reports_person_additions', 'count', 'srvlimits_counts'],
-	bot_feedback_report_additions: ['srvlimit_reports_additions', 'count', 'srvlimits_counts']
+	bot_feedback_report_additions: ['srvlimit_reports_additions', 'count', 'srvlimits_counts'],
+	bot_api_database_manual_runs_hour: ['srvlimit_backups_hour', 'count', 'srvlimits_counts'],
+	bot_api_database_manual_keep_days: ['srvlimit_backups_keep', 'duration', 'srvlimits_keep'],
+	bot_api_sql_runs_hour: ['srvlimit_sql_runs', 'count', 'srvlimits_counts'],
+	bot_api_sql_requests_hour: ['srvlimit_sql_requests', 'count', 'srvlimits_counts'],
+	bot_api_agent_orgs_day: ['srvlimit_agent_orgs', 'count', 'srvlimits_counts'],
+	bot_api_agent_projects_hour: ['srvlimit_agent_projects', 'count', 'srvlimits_counts']
 } as const satisfies Record<string, readonly [string, Limit['kind'], string]>;
 type LimitKey = keyof typeof LIMITS;
 const KEYS = Object.keys(LIMITS) as LimitKey[];
-const TITLES = ['srvlimits_caps', 'srvlimits_counts', 'srvlimits_times'] as const;
+const TITLES = ['srvlimits_caps', 'srvlimits_counts', 'srvlimits_times', 'srvlimits_keep'] as const;
 
 /** What stands under a limit's name, for those whose name does not say it all. */
 const HINTS: Partial<Record<LimitKey, (value: string) => string>> = {
@@ -39,11 +47,15 @@ const HINTS: Partial<Record<LimitKey, (value: string) => string>> = {
 	bot_api_mail_hourly_cap: () => t('srvlimit_mail_hour_hint'),
 	bot_api_mail_daily_cap: () => t('srvlimit_mail_day_hint'),
 	bot_api_mail_notices_hour: () => t('srvlimit_mail_notices_hour_hint'),
-	bot_api_mail_problem_quiet_hours: () => t('srvlimit_mail_quiet_hint')
+	bot_api_mail_problem_quiet_hours: () => t('srvlimit_mail_quiet_hint'),
+	bot_api_database_manual_runs_hour: () => t('srvlimit_backups_hour_hint'),
+	bot_api_database_manual_keep_days: () => t('srvlimit_backups_keep_hint'),
+	bot_api_sql_runs_hour: () => t('srvlimit_sql_runs_hint'),
+	bot_api_sql_requests_hour: () => t('srvlimit_sql_requests_hint')
 };
 
 export function limitWords(): Record<string, ServerSettingWords> {
-	return Object.fromEntries(KEYS.map((key) => [key, { label: t(LIMITS[key][0]), hint: HINTS[key], ...(key === DAY ? { effect: t('srvlimit_visitor_effect') } : {}) }]));
+	return Object.fromEntries(KEYS.map((key) => [key, { label: t(LIMITS[key][0]), hint: HINTS[key], limit: key === KEEP ? true : undefined, ...(key === DAY ? { effect: t('srvlimit_visitor_effect') } : {}) }]));
 }
 
 /** The section's limits under their titles; a title without one of its limits is not drawn. */
@@ -79,7 +91,7 @@ export function sectionState(list: ServerSettings, id: SectionId): string {
 		'sign-in': features,
 		hosts: () => [pair(t('srvkeys_name_agent_release_webhook'), isSet('BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'))],
 		secrets: features,
-		server: () => [t('srvsec_view_only')]
+		server: () => [t('srvsec_backups_an_hour', { count: value('bot_api_database_manual_runs_hour') }), t('srvsec_sql_an_hour', { count: value('bot_api_sql_runs_hour') })]
 	} satisfies Record<SectionId, () => string[]>;
 	return said[id]().join(' · ');
 }

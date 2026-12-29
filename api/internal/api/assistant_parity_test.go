@@ -49,6 +49,7 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "change an entry's version", Agent: []string{"prepare_image_version"}, MCP: []string{"set_entry_image"}, Note: "the tag or digest, never the repository"},
 		{Action: "see the open page", Agent: []string{"current_page"}, Gap: "only the console has a page open"},
 		{Action: "open a page", Agent: []string{toolLinkPage}, Gap: "MCP results carry console_url"},
+		{Action: "find the best way to do something", MCP: []string{"how_to"}, Gap: "the ways named are MCP tools; the assistant shows a button to the console page"},
 		{Action: "see what is new", MCP: []string{"whats_new"}, Gap: "the newest releases are in the support agent's prompt"},
 	}
 	for gap, tools := range map[string]string{

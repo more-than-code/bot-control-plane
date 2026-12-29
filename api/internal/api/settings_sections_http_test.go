@@ -13,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/mail/mailtest"
 	"github.com/more-than-code/product-kit/server/settings"
 	"github.com/more-than-code/product-kit/server/usage"
 )
@@ -164,6 +165,68 @@ func TestSaveSeveralLimits(t *testing.T) {
 	}
 }
 
+// One email for a Save that raises a limit, with only what was raised, in the
+// owner's language; none for a Save that lowers, is refused or changes nothing.
+func TestEmailWhenALimitIsRaised(t *testing.T) {
+	k := newKeysWorld(t)
+	mails := &mailtest.Recorder{}
+	k.srv.Mail = mails
+	if err := k.mem.SetUserLanguage(t.Context(), k.owner.ID, store.LanguageSimplified); err != nil {
+		t.Fatal(err)
+	}
+	const section = config.SectionEmail
+	sent := func(what string, want int) {
+		t.Helper()
+		k.srv.protectionMails.runs.Wait()
+		if n := len(mails.Sent()); n != want {
+			t.Fatalf("%s: %d emails, want %d", what, n, want)
+		}
+	}
+	changes := []settings.Change{{Key: limits.MailNoticesHour, Value: new("50")}, {Key: limits.MailDay, Value: new("1500")}, {Key: limits.MailProblemGap, Value: new("15m")}}
+	k.ok(settingsSave, sectionBody(section, changes, k.changesCheck(section, changes)))
+	sent("one of three raised", 1)
+	m := mails.Sent()[0]
+	if m.To != k.owner.Email || !strings.Contains(m.Subject, "上限") || !strings.Contains(m.Text, "100 → 1,500") ||
+		strings.Count(m.Text, "→") != 1 || !strings.Contains(m.Text, "/server-settings/email") {
+		t.Fatalf("%q %q", m.Subject, m.Text)
+	}
+	k.saveLimit(section, limits.MailDay, "1500")
+	sent("the same value again", 1)
+	k.saveLimit(section, limits.MailDay, "200")
+	sent("lowered", 1)
+	k.refusedLimits("too large", section, []settings.Change{{Key: limits.MailDay, Value: new("100001"), Was: new("200")}}, limits.MailDay+" too_large")
+	sent("refused", 1)
+	// Removing a saved value that was lower than the default raises the limit.
+	k.saveLimit(section, limits.MailNoticesHour, "")
+	sent("a removal that raises", 2)
+	if text := mails.Sent()[1].Text; !strings.Contains(text, "50 → 60") {
+		t.Fatal(text)
+	}
+}
+
+// The section of the server's own limits has its name in the bell, and copies
+// kept longer send the email.
+func TestServerLimitsSaved(t *testing.T) {
+	k := newKeysWorld(t)
+	mails := &mailtest.Recorder{}
+	k.srv.Mail = mails
+	k.saveLimit(config.SectionServer, limits.DatabaseManualKeep, "14d")
+	k.saveLimit(config.SectionServer, limits.DatabaseManualKeep, "45d")
+	k.srv.protectionMails.runs.Wait()
+	if sent := mails.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "14 days → 45 days") {
+		t.Fatalf("%+v", sent)
+	}
+	notices, err := k.srv.serverSettingsNotices(t.Context(), k.owner.ID)
+	if err != nil || len(notices) != 2 {
+		t.Fatalf("%d notices %v", len(notices), err)
+	}
+	for _, n := range notices {
+		if n.Title != "Limits changed in Server settings: server and database" {
+			t.Fatalf("%q", n.Title)
+		}
+	}
+}
+
 func TestLimitsSavedAllOrNone(t *testing.T) {
 	k := newKeysWorld(t)
 	good, none, high, words := "50", "0", "100001", "many"
@@ -241,7 +304,7 @@ func TestSectionBeforeThePasskey(t *testing.T) {
 	k.restart()
 	all := map[string]bool{}
 	for _, section := range config.Sections() {
-		if !slices.Contains([]string{"visitor-chats", "assistant", "email", "reports"}, section) {
+		if !slices.Contains([]string{"visitor-chats", "assistant", "email", "reports", "server"}, section) {
 			k.advance(time.Minute)
 			k.refused("a section without limits", k.tok, settingsChallenge, `{"purpose":"save","section":"`+section+`"}`, http.StatusBadRequest, "validation")
 			continue
@@ -262,7 +325,7 @@ func TestSectionBeforeThePasskey(t *testing.T) {
 			t.Errorf("the visitors' chats in %s", section)
 		}
 	}
-	if len(all) != 17 {
+	if len(all) != 23 {
 		t.Fatalf("%d limits", len(all))
 	}
 }

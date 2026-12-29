@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -62,11 +63,13 @@ func TestAgentCreateLimits(t *testing.T) {
 		return w.do(tok, http.MethodPost, path, `{"name":"`+name+`"}`)
 	}
 
+	setLimits(t, w.srv, map[string]string{limits.AgentOrgs: "2", limits.AgentProjects: "3"})
+
 	// A refused body does not use up a create.
 	status, env := create(agent, "/v1/orgs", "")
 	mustHTTP(t, status, env, http.StatusBadRequest, "bad_request", "invalid name")
 	var org string
-	for n := range orgAgentRule.Limit {
+	for n := range 2 {
 		status, env = create(agent, "/v1/orgs", fmt.Sprintf("Org %d", n))
 		mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
 		org = objectPayload(t, env)["id"].(string)
@@ -78,7 +81,7 @@ func TestAgentCreateLimits(t *testing.T) {
 
 	// Projects have their own count.
 	path := "/v1/orgs/" + org + "/projects"
-	for n := range projectAgentRule.Limit {
+	for n := range 3 {
 		status, env = create(agent, path, fmt.Sprintf("P %d", n))
 		mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
 	}
@@ -87,7 +90,7 @@ func TestAgentCreateLimits(t *testing.T) {
 	status, env = create(console, path, "By hand")
 	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
 
-	now = now.Add(projectAgentRule.Window)
+	now = now.Add(time.Hour)
 	status, env = create(agent, path, "One more")
 	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
 	status, env = create(agent, "/v1/orgs", "One more")
