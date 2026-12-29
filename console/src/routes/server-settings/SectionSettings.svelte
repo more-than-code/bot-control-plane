@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { beforeNavigate } from '$app/navigation';
-	import { page } from '$app/state';
-	import { onMount, tick } from 'svelte';
-	import { Badge } from '@more-than-code/product-kit-web/badge';
+	import { onMount } from 'svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { ServerSettings } from '@more-than-code/product-kit-web/server-settings';
@@ -10,28 +8,22 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { formatWhen } from '$lib/format';
 	import { t } from '$lib/i18n';
-	import { dollars, FEATURE_SECTIONS, LIMIT_SECTIONS, loadSection, prepareLimits, saveLimits, sectionKeys, viewOnly, type LimitChange, type OpenSection, type SectionId } from '$lib/owner-settings';
+	import { dollars, loadSection, prepareLimits, saveLimits, type LimitChange, type SectionId, type OpenSection } from '$lib/owner-settings';
 	import { askPasskey, challengeFresh, type Prepared } from '$lib/passkey';
 	import { limitGroups, limitWords } from '$lib/limit-words';
 	import { settingsVisit } from '$lib/settings-visit.svelte';
 	import OpenSettings from './OpenSettings.svelte';
-	import SavedKeys from './SavedKeys.svelte';
-	import SettingsList from './SettingsList.svelte';
 
-	/**
-	 * One section: its state, its limits, the keys saved here, and what only the server's file changes. A link to one with
-	 * limits shows those without the passkey (D3 of the spec); the rest of the section comes after it.
-	 */
+	/** The limits of one part of the server, and what was spent of them. They show without the passkey; Save asks for it. */
 	let { id }: { id: SectionId } = $props();
 
 	const visit = settingsVisit();
-	/** What the link shows, until the list is there. */
+	/** What the page read itself, when it was not opened from the list. */
 	let open = $state.raw<OpenSection | null>(null);
 	let failed = $state('');
 	const list = $derived(visit.list);
 	const section = $derived(list ? list.sections.find((one) => one.id === id) : open?.section);
 	const chats = $derived(id === 'visitor-chats' ? (list ?? open)?.visitorChats : null);
-	const features = $derived(list?.features.filter((feature) => FEATURE_SECTIONS[feature.id] === id) ?? []);
 
 	/** What was spent, and what stands in the way. */
 	const lines = $derived.by(() => {
@@ -53,13 +45,8 @@
 	}
 
 	onMount(() => {
-		if (visit.done) void tick().then(() => document.getElementById('keys-done')?.focus());
-		// The key for the demo server is one of the things behind the passkey.
-		else if (LIMIT_SECTIONS.includes(id) && page.url.hash !== '#visitor-key') {
-			visit.stop();
-			if (!visit.list) void read();
-		} else visit.start();
-		return () => (visit.done = '');
+		visit.stop();
+		if (!visit.list) void read();
 	});
 
 	/** After a refusal for an old value: the values now, without a passkey. */
@@ -110,38 +97,17 @@
 		warned = true;
 		note = t('srvlimits_leave');
 	});
-
-	/** A key made or removed changes what the limit's row says; its limit is read again. */
-	async function visitorKey(on: boolean) {
-		if (list?.visitorChats) visit.list = { ...list, visitorChats: { ...list.visitorChats, key: on, now: on ? list.visitorChats.now : null } };
-		await reload().catch(() => {});
-	}
 </script>
 
 <div class="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
-	{#if visit.done}<div id="keys-done" tabindex="-1" class="outline-none"><Notice tone="success">{visit.done}</Notice></div>{/if}
-	{#if features.length > 0}
-		<ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-			{#each features as feature (feature.id)}
-				<li class="flex items-center gap-2">{t(`srvset_feature_${feature.id}`)} <Badge variant="outline" tone={feature.on ? 'success' : 'neutral'}>{t(feature.on ? 'common_on' : 'common_off')}</Badge></li>
-			{/each}
-		</ul>
-	{/if}
-	{#if section && lines.length > 0}<div class="grid max-w-prose gap-1 text-sm">{#each lines as line (line)}<p>{line}</p>{/each}</div>{/if}
-	{#if section && section.limits.length > 0}
+	{#if section}
+		{#if lines.length > 0}<div class="grid max-w-prose gap-1 text-sm">{#each lines as line (line)}<p>{line}</p>{/each}</div>{/if}
+		{#if chats && !chats.key}<div><Button href="/server-settings#visitor-key" variant="outline" class="max-sm:min-h-11">{t('visitq_key')}</Button></div>{/if}
 		<ServerSettings settings={section.limits} words={limitWords()} groups={limitGroups()} onsave={save} onreload={reload} note={note || t('srvlimits_passkey')} bind:dirty />
-	{/if}
-	{#if list}
-		{#if sectionKeys(list, id).length > 0 || chats}
-			<SavedKeys {list} section={id} onlost={visit.lost} oncleared={(next, group) => visit.changed(next, t(group === 'assistant-actions' ? 'srvkeys_actions_cleared_now' : 'srvkeys_cleared_now'))} onvisitorkey={visitorKey} />
-		{/if}
-		{#if viewOnly(list, id).length > 0}<SettingsList rows={viewOnly(list, id)} />{/if}
 	{:else if failed}
 		<Notice tone="error"><MessageText text={failed} /></Notice>
 		<div><Button type="button" variant="outline" class="max-sm:min-h-11" onclick={read}>{t('help_retry')}</Button></div>
-	{:else if open}
-		<OpenSettings {visit} says={t('srvsec_more')} />
-	{:else if visit.needsPasskey || visit.unsupported || !LIMIT_SECTIONS.includes(id) || visit.busy || visit.message}
+	{:else if visit.needsPasskey}
 		<OpenSettings {visit} says={t('srvset_asks')} />
 	{:else}
 		<p class="text-muted-foreground text-sm" role="status">{t('snippet_loading')}</p>

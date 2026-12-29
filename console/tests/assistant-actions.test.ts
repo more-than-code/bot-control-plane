@@ -199,8 +199,8 @@ describe('a change the assistant prepared', { concurrency: false }, () => {
 	});
 
 	test('the owner sees who it is on for; the choice is saved like a key, without a restart', async () => {
-		const list = (more: object) => parseServerSettings({ features: [], settings: [{ name: 'BOT_ASSISTANT_ACTIONS', section: 'assistant', secret: false, set: false, default: 'off', editable: true, ...more }] })!;
-		const show = (more: object) => text(render(SavedKeys as never, { props: { list: list(more), section: 'assistant', oncleared: () => {}, onvisitorkey: () => {}, onlost: () => false } as never }).body);
+		const list = (more: object) => parseServerSettings({ features: [], settings: [{ name: 'BOT_ASSISTANT_ACTIONS', group: 'server', secret: false, set: false, default: 'off', editable: true, ...more }] })!;
+		const show = (more: object) => text(render(SavedKeys as never, { props: { list: list(more), oncleared: () => {}, onvisitorkey: () => {}, onlost: () => false } as never }).body);
 		assert.equal(keyGroupOf('assistant-actions'), 'assistant-actions');
 		assert.deepEqual([actionChoice(list({})), actionChoice(list({ value: 'owner' })), actionChoice(list({ value: 'all' }))], ['off', 'owner', 'off']);
 		assert.equal(keyState(list({}), 'assistant-actions'), 'none');

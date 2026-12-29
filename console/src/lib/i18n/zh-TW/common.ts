@@ -75,7 +75,7 @@ export default {
 	value_generate: '產生',
 	value_kind: '類型',
 	value_other_kinds: '其他類型',
-	value_generate_help: '由 Deploybot 產生這個值。儲存後只會顯示一次。',
+	value_generate_help: '由 Deploybot 產生這個值。儲存後會顯示給你。',
 	value_password: '密碼，{length} 個字元',
 	value_hex: '十六進位，64 個字元',
 	value_base64url: 'Base64url，43 個字元'

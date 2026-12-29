@@ -109,7 +109,7 @@ var howTos = []howTo{
 		Goal:  "Get a strong password or key to paste into another service",
 		Steps: []string{
 			"Make it in Deploybot: create_env_set, or update_env_set for a set that exists, with a key that has generate (kind password unless the other service wants hex or base64url), then confirm. Pick the project and a clear name yourself.",
-			"list_env_sets, then post the key's console_url, where the person sees it once, or reveal_url to see it again. They copy it and paste it into the other service.",
+			"list_env_sets, then post the key's console_url: it opens the key's row, where the person presses Reveal once. To see it again later: reveal_url and Show value. They copy it and paste it into the other service.",
 			"An app of theirs uses the same key by name, so nobody types it twice. If nothing here needs it later, offer delete_env_set.",
 		},
 		Person: "Opens the link, copies the password and pastes it where it is needed.",

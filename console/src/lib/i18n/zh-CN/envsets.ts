@@ -73,11 +73,11 @@ export default {
 	envset_needs_js: '显示值需要 JavaScript。',
 
 	envset_reveal_title: '{key} 的值',
-	envset_reveal_once: '此值不会再次显示。',
+	envset_reveal_once: '之后，项目所有者或管理员可以用通行密钥再次显示它。',
 	envset_reveal_loading: '正在加载值…',
 	envset_reveal_ready: '{key} 的值已就绪',
 	envset_reveal_done: '完成，我已保存',
-	envset_reveal_failed: '无法显示该值。如果“显示一次”已消失，请编辑 {key} 设置新值。',
+	envset_reveal_failed: '无法显示该值。如果“显示一次”已消失，请使用 {key} 的“显示值”。',
 	envset_show_help: '通过通行密钥验证后，只向你显示。每次显示值都会记入审计日志。',
 	envset_show_checking: '正在检查你的通行密钥…',
 	envset_show_waiting: '正在等待你的通行密钥…',
@@ -97,7 +97,7 @@ export default {
 	envset_regen_redeploy: '请立即重新部署 {entries} 以使用新值；在此之前它们仍使用旧值。',
 
 	envset_link_gone: '此链接指向 {set} 中的 {key}，但该键已不在集合中。',
-	envset_link_reveal: '此链接指向 {key}：准备好后，请使用该行的“显示一次”。该值只显示一次。',
+	envset_link_reveal: '此链接指向 {key}：准备好后，请使用该行的“显示一次”。',
 	envset_link_show: '此链接指向 {key}：请使用该行的“显示值”。它会先要求验证通行密钥。',
 	envset_link_no_reveal: '此链接要求显示 {key}，但它的值已无法显示：已经显示过，或不是生成的值。请使用“重新生成”或“编辑”设置新值。',
 	envset_link_regenerate: '此链接指向 {key}：准备好后，请使用该行的“重新生成”。',

@@ -48,7 +48,7 @@ function checkedPath(path: string): string | null {
 
 /**
  * False for a call that asks for the passkey itself: a step on the account, a step that sends its own prompt's answer,
- * the Show value dialog, and a card of the assistant's chat, which shows that it waits for the passkey.
+ * the dialogs that show a value (`/reveal`), and a card of the assistant's chat, which shows that it waits for the passkey.
  */
 function asksForPasskey(path: string, body: unknown): boolean {
 	return !path.startsWith('/v1/me/') && !path.startsWith('/v1/assistant/actions/') && !path.endsWith('/reveal') && !(isRecord(body) && 'credential' in body);

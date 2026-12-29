@@ -72,11 +72,11 @@ export default {
 	envset_needs_js: 'Showing a value needs JavaScript.',
 
 	envset_reveal_title: 'Value of {key}',
-	envset_reveal_once: "You won't see this value again.",
+	envset_reveal_once: 'A project owner or admin can show it again later, with a passkey.',
 	envset_reveal_loading: 'Loading the value…',
 	envset_reveal_ready: 'Value ready for {key}',
 	envset_reveal_done: 'Done, I saved it',
-	envset_reveal_failed: 'The value could not be shown. If Reveal once is gone, edit {key} to set a new value.',
+	envset_reveal_failed: 'The value could not be shown. If Reveal once is gone, use Show value on {key}.',
 	envset_show_help: 'Shown only to you, after your passkey. Every value shown is in the audit log.',
 	envset_show_checking: 'Checking your passkeys…',
 	envset_show_waiting: 'Waiting for your passkey…',
@@ -96,7 +96,7 @@ export default {
 	envset_regen_redeploy: 'Redeploy {entries} now to use the new value; until then they keep the old one.',
 
 	envset_link_gone: 'This link points at {key} in {set}, which is not in the set any more.',
-	envset_link_reveal: 'This link points at {key}: use Reveal once on its row when you are ready. The value shows only once.',
+	envset_link_reveal: 'This link points at {key}: use Reveal once on its row when you are ready.',
 	envset_link_show: 'This link points at {key}: use Show value on its row. It asks for your passkey first.',
 	envset_link_no_reveal: 'This link asks to reveal {key}, but its value can no longer be shown: it was already revealed or was not generated. Use Regenerate or Edit to set a new one.',
 	envset_link_regenerate: 'This link points at {key}: use Regenerate on its row when you are ready.',

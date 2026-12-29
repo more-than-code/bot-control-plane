@@ -86,7 +86,7 @@
 						key.lastDay ? t('visitq_last', { date: formatDay(key.lastDay, 'UTC') }) : ''
 					].filter(Boolean).join(' · ')}
 				</p>
-				<div><Button href="/server-settings/visitor-chats#visitor-key" variant="outline" class="max-sm:min-h-11">{t('visitq_to_key')}</Button></div>
+				<div><Button href="/server-settings#visitor-key" variant="outline" class="max-sm:min-h-11">{t('visitq_to_key')}</Button></div>
 			</Card.Content>
 		</Card.Root>
 
