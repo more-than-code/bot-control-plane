@@ -350,7 +350,7 @@ Existing clients see no difference. The build reads the numbers again before it 
 
 ### Part C: more of the real console
 
-**Rev 2, 2026-12-29, adds deploying from the console (C9 to C11, and the words in C7).** Joe asked for it the same day, after approving Rev 1; he sees that part once more when the review of this plan has passed. Rev 1 was **approved by Joe on 2026-12-29** (decision card "Approve Hosts, Settings and the assistant in the demo's console?", answer "Approve as written"). Defect Drainer `DEF-20261229-demo-open-the-hosts-and-settings-tabs-in-srkn` (requirement). Tier 3: a user-visible flow. It changes B2 and B3; the rest of Part B stays. No contract version and no migration.
+**Rev 2, 2026-12-29, adds deploying from the console (C9 to C11, and the words in C7), and changes the strip (C12).** Joe asked for it the same day, after approving Rev 1; he sees that part once more when the review of this plan has passed. Rev 1 was **approved by Joe on 2026-12-29** (decision card "Approve Hosts, Settings and the assistant in the demo's console?", answer "Approve as written"). Defect Drainer `DEF-20261229-demo-open-the-hosts-and-settings-tabs-in-srkn` (requirement). Tier 3: a user-visible flow. It changes B2 and B3; the rest of Part B stays. No contract version and no migration.
 
 Joe, 2026-12-29: "Apart from the host tab added into that console for demo, any tab else like settings, so to make it more realistic." And: "how about also put that assistant icon in the header of that demo console, so user can chat from that place as well." And: "since we can deploy it from the demo page by clicking buttons or ask the assistant … we should also allow user to deploy the versions from the console, the demo console."
 
@@ -378,6 +378,7 @@ The picture is a sketch: its charts are made up, and the console's own component
 | C9 | How the console's actions are sent | **Through the demo page's own `POST /demo/action`**, unchanged: one of five action names and, for a deploy, one of three version names. The same cookie, write check, one action at a time and rate limit. `/v1` still answers no write, and the view-only token still only reads. |
 | C10 | Why not the real console's Deploy drawer | It deploys the image that the entry names, and choosing another image is the entry's edit form, with commands, ports, variables and files. That form can't be limited safely to three versions. So the demo has a small form of its own, made of the same Product Kit pieces and put in the same place. |
 | C11 | What stays closed | New entries, editing an entry, images by name, addresses, permissions, settings, and every action on the host. They are not shown. |
+| C12 | Is "Back to the demo" needed | **No, once the console can do everything the demo page can** (Joe asked on 2026-12-29; his answer to this proposal is open). The demo page is still open in its own tab. The strip then shows the time left, **Create your account** (a new tab, as on the demo page) and a small **End demo**, which asks first and uses the demo page's own `POST /demo/end`. Until then the link stays and must work: today it does nothing (`DEF-20261229-back-to-the-demo-does-nothing-in-the-dem-to59`). |
 
 **Where the data comes from.** The view-only token gets no new read.
 
@@ -399,7 +400,7 @@ The picture is a sketch: its charts are made up, and the console's own component
 
 **Setup, once.** An agent makes the env set in the 12 seat projects and adds it to their entry `app`, over MCP, after Joe's yes. It asks nothing of the VM. This comes before the new demo version, so that Settings is true from its first minute. `demo/entries/seat.json` holds the same.
 
-**Order.** After the server card of `docs/spec-host-provider.md`, which brings the readings and Product Kit's host card. Settings does not need it and can go first. Four pull requests: the actions, Settings, the assistant, then Hosts. They go out with a normal server release.
+**Order.** After the server card of `docs/spec-host-provider.md`, which brings the readings and Product Kit's host card. Settings does not need it and can go first. First the fix of the link "Back to the demo", by itself. Then four pull requests: the actions with the new strip, Settings, the assistant, then Hosts. They go out with a normal server release.
 
 **Rollback.** The older server image. The env sets do no harm.
 
@@ -418,9 +419,10 @@ The picture is a sketch: its charts are made up, and the console's own component
 4. Another host's id, an unknown `m` and an odd range are refused or replaced by a listed range, without a call to the API.
 5. "Deploy version 2" typed in the console's chat deploys the visitor's own app, and the open page shows it without a reload. Messages sent on both pages count together. When the visit ends, the chat ends on both.
 6. Each of the five actions works from the console and shows on the demo page, and the broken version is put back by itself, as on the demo page. Two actions at once: one runs. An unknown action or version is refused.
-7. No request goes to the signed-in assistant's routes, and `/v1` still answers no write.
-8. What Settings lists is what the seat's entry really has.
-9. The real console looks and works as before.
+7. "Back to the demo" opens the demo page for as long as it is there. After C12, "End demo" ends the visit on both pages, and "Create your account" leaves the visit running.
+8. No request goes to the signed-in assistant's routes, and `/v1` still answers no write.
+9. What Settings lists is what the seat's entry really has.
+10. The real console looks and works as before.
 
 **Tests, Part C:** the list by method and path; the marker test; one shared read for many visitors, none without one; a seat that ends between two requests; the fixed list equal to `demo/entries/seat.json`; the console's tabs, moves, actions and assistant with and without demo mode; the chat off.
 
