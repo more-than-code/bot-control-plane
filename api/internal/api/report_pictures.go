@@ -19,11 +19,12 @@ import (
 // Pictures of a report or an addition (api-v1 v1.119,
 // docs/spec-report-pictures.md). They come in the request with the text, go on
 // to Defect Drainer and are never stored, decoded or logged here. The kit
-// checks their type and takes out their metadata.
+// checks their type and takes out their metadata. Since v1.136 a small copy of
+// each may come with them, which is kept (report_copies.go).
 
 const (
 	maxReportPicture  = 5 << 20
-	maxReportFormBody = feedback.MaxPictures*maxReportPicture + maxReportBody + 16<<10 // and the parts' headers
+	maxReportFormBody = feedback.MaxPictures*(maxReportPicture+maxReportCopy) + maxReportBody + 16<<10 // and the parts' headers
 	// reportForms is how many requests with pictures are read or sent at once.
 	// Each is in memory as a whole, several times, and the API's container has
 	// 160 MB (docs/spec-report-pictures.md, "Load and abuse").
@@ -41,47 +42,51 @@ const (
 // additions fit in it, and one slow sender holds the place an hour a day at most.
 var reportFormRule = ratelimit.Rule{Kind: "report-form", Window: 24 * time.Hour, Limit: 30}
 
+// formPictures is what came with a text: the pictures for Defect Drainer, and
+// the small copies to keep, as many or none.
+type formPictures struct{ sent, copies [][]byte }
+
 // reportInput reads the body of a report or an addition, as JSON or as a form
 // with pictures, and takes the caller's place among the reports on their way.
 // name is the form's first part, which holds the JSON. done must be called when
 // ok; reportInput writes the refusal itself.
-func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal, name string) (body any, pictures [][]byte, done func(), ok bool) {
+func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal, name string) (body any, pictures formPictures, done func(), ok bool) {
 	kind, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if kind != "multipart/form-data" {
 		// The body first: a slow one must not hold a place.
 		if body, ok = reportBody(w, r); !ok {
-			return nil, nil, nil, false
+			return nil, formPictures{}, nil, false
 		}
 		done, ok = s.startReport(w, r, p)
-		return body, nil, done, ok
+		return body, formPictures{}, done, ok
 	}
 	if p.agent() {
 		s.failReport(w, &feedback.Invalid{Code: feedback.CodeInvalidBody})
-		return nil, nil, nil, false
+		return nil, formPictures{}, nil, false
 	}
 	f := s.Feedback
 	if f == nil {
 		s.failReport(w, feedback.ErrUnavailable)
-		return nil, nil, nil, false
+		return nil, formPictures{}, nil, false
 	}
 	// Its places first: a form is too large to read for someone who has to wait.
 	leave, ok := s.enterReport(w, p.User.ID)
 	if !ok {
-		return nil, nil, nil, false
+		return nil, formPictures{}, nil, false
 	}
 	select {
 	case f.forms <- struct{}{}:
 	default:
 		leave()
 		writeCode(w, "conflict", msgReportFormsBusy)
-		return nil, nil, nil, false
+		return nil, formPictures{}, nil, false
 	}
 	done = func() { <-f.forms; leave() }
 	// Last before the read: a request that found no place costs nothing.
 	if ok, wait := s.limitAllow(r.Context(), &s.reportFormLimits, reportFormRule, p.User.ID.String()); !ok {
 		done()
 		writeRetryLimited(w, wait)
-		return nil, nil, nil, false
+		return nil, formPictures{}, nil, false
 	}
 	// The last form's memory first: left as garbage it would add up with this one's.
 	debug.FreeOSMemory()
@@ -91,7 +96,7 @@ func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal
 	if err != nil {
 		done()
 		s.failReport(w, err)
-		return nil, nil, nil, false
+		return nil, formPictures{}, nil, false
 	}
 	return body, pictures, done, true
 }
@@ -106,45 +111,63 @@ func (s *Server) enterReport(w http.ResponseWriter, userID uuid.UUID) (leave fun
 }
 
 // readReportForm reads one part name with JSON, then up to feedback.MaxPictures
-// parts "picture". Its error is an *feedback.Invalid.
-func readReportForm(r io.Reader, boundary, name string) (body any, pictures [][]byte, err error) {
-	bad := &feedback.Invalid{Code: feedback.CodeInvalidBody}
+// parts "picture", then no part "copy" or one for each picture, in the same
+// order. Its error is an *feedback.Invalid.
+func readReportForm(r io.Reader, boundary, name string) (body any, pictures formPictures, err error) {
+	bad, badPictures := &feedback.Invalid{Code: feedback.CodeInvalidBody}, &feedback.Invalid{Code: feedback.CodeInvalidPictures}
+	refuse := func(err error) (any, formPictures, error) { return nil, formPictures{}, err }
 	if boundary == "" {
-		return nil, nil, bad
+		return refuse(bad)
 	}
 	form := multipart.NewReader(r, boundary)
 	for first := true; ; first = false {
 		part, err := form.NextRawPart()
 		if errors.Is(err, io.EOF) && !first {
+			if n := len(pictures.copies); n != 0 && n != len(pictures.sent) {
+				return refuse(badPictures)
+			}
 			return body, pictures, nil
 		}
 		switch {
 		case err != nil:
-			return nil, nil, bad
+			return refuse(bad)
 		case first:
 			if part.FormName() != name {
-				return nil, nil, bad
+				return refuse(bad)
 			}
 			raw, err := readPart(part, maxReportBody)
 			if err != nil || raw == nil {
-				return nil, nil, bad
+				return refuse(bad)
 			}
 			if body, err = jsjson.ParseBody(raw); err != nil {
-				return nil, nil, bad
+				return refuse(bad)
 			}
-		case part.FormName() != "picture":
-			return nil, nil, bad
-		case len(pictures) == feedback.MaxPictures:
-			return nil, nil, &feedback.Invalid{Code: feedback.CodeInvalidPictures}
+		case part.FormName() == "copy":
+			if len(pictures.copies) == len(pictures.sent) {
+				return refuse(badPictures)
+			}
+			raw, err := readPart(part, maxReportCopy)
+			if err != nil {
+				return refuse(bad)
+			}
+			picture, err := feedback.CheckCopy(raw, maxReportCopy, maxReportCopySide)
+			if err != nil {
+				return refuse(err)
+			}
+			pictures.copies = append(pictures.copies, picture)
+		case part.FormName() != "picture" || len(pictures.copies) > 0:
+			return refuse(bad)
+		case len(pictures.sent) == feedback.MaxPictures:
+			return refuse(badPictures)
 		default:
 			raw, err := readPart(part, maxReportPicture)
 			if err != nil {
-				return nil, nil, bad
+				return refuse(bad)
 			}
 			if raw == nil {
-				return nil, nil, &feedback.Invalid{Code: feedback.CodeInvalidPictures}
+				return refuse(badPictures)
 			}
-			pictures = append(pictures, raw)
+			pictures.sent = append(pictures.sent, raw)
 		}
 	}
 }

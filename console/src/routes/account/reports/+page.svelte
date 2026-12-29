@@ -16,7 +16,8 @@
 	import { timeZoneSource } from '$lib/time-zone';
 	import { randomUuid } from '$lib/uuid';
 
-	// The reports the person sent (api-v1 v1.115, v1.134; docs/spec-report-additions.md). The list and the cards are the kit's.
+	// The reports the person sent (api-v1 v1.115, v1.134; docs/spec-report-additions.md), with small copies of their pictures (v1.136, docs/spec-report-picture-copies.md). The list and the cards are the kit's.
+	let { data } = $props();
 	const zone = timeZoneSource();
 
 	/** `id` names the note, `newId` the report it becomes once the old one takes no more: each stays the same for every try. */
@@ -35,7 +36,7 @@
 		const now = adding;
 		if (!now) return;
 		addition = 'sending';
-		const result = await addToReport(now.report, now.id, note, now.pictures.files);
+		const result = await addToReport(now.report, now.id, note, await now.pictures.toSend(!!data.reportPictures));
 		if (adding === now) addition = result;
 		if (result === 'sent') await reload(); // the list then shows the note; the open report stays open
 	}
@@ -46,7 +47,7 @@
 		addition = 'sending';
 		asNew = true;
 		// A report needs details; with pictures alone, the old title says what it is about.
-		const result = await sendReport(now.newId, { kind: old.kind, title: old.title, details: note || old.title }, REPORTS_PAGE, now.pictures.files);
+		const result = await sendReport(now.newId, { kind: old.kind, title: old.title, details: note || old.title }, REPORTS_PAGE, await now.pictures.toSend(!!data.reportPictures));
 		if (adding === now) addition = result;
 		if (result === 'sent') await reload();
 	}
@@ -88,6 +89,11 @@
 	failedText={t('help_load_failed')}
 	retryLabel={t('help_retry')}
 	olderLabel={t('help_older')}
+	pictures={{
+		listLabel: t('help_pictures'),
+		openLabel: (picture) => t('help_picture_open', { picture: picture.label }),
+		goneText: t('help_picture_gone')
+	}}
 	additions={{
 		listLabel: t('help_added'),
 		addedLabel: (date) => t('help_added_on', { date }),
@@ -105,7 +111,7 @@
 				subject={report.title}
 				status={addition}
 				noteLabel={t('help_note')}
-				hint={t('help_note_hint')}
+				hint={t('help_note_hint') + (data.reportPictures ? t('help_hint_copies') : '')}
 				sendLabel={t('help_send')}
 				sendingLabel={t('help_sending')}
 				cancelLabel={t('common_cancel')}

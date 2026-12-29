@@ -238,21 +238,37 @@ func viewReport(r store.SentReport) reportView {
 	return reportView{ID: r.ID, Kind: r.Kind, Title: r.Title, Details: r.Details, CreatedAt: r.CreatedAt}
 }
 
-// listedReport is a report in the list, with what was added to it later (v1.134).
+// listedReport is a report in the list, with what was added to it later (v1.134)
+// and the pictures that can be shown (v1.136).
 type listedReport struct {
 	reportView
+	Pictures  []reportPictureView  `json:"pictures"`
 	Additions []reportAdditionView `json:"additions"`
 }
 
+// reportPictureView names a picture for GET /v1/reports/{id}/pictures/{picture_id}.
+type reportPictureView struct {
+	ID uuid.UUID `json:"id"`
+}
+
+func viewPictures(ids []uuid.UUID) []reportPictureView {
+	out := make([]reportPictureView, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, reportPictureView{id})
+	}
+	return out
+}
+
 type reportAdditionView struct {
-	Note      string    `json:"note"`
-	CreatedAt time.Time `json:"created_at"`
+	Note      string              `json:"note"`
+	CreatedAt time.Time           `json:"created_at"`
+	Pictures  []reportPictureView `json:"pictures"`
 }
 
 func viewListedReport(r store.SentReport) listedReport {
-	out := listedReport{reportView: viewReport(r), Additions: make([]reportAdditionView, 0, len(r.Additions))}
+	out := listedReport{reportView: viewReport(r), Pictures: viewPictures(r.Pictures), Additions: make([]reportAdditionView, 0, len(r.Additions))}
 	for _, a := range r.Additions {
-		out.Additions = append(out.Additions, reportAdditionView{Note: a.Note, CreatedAt: a.CreatedAt})
+		out.Additions = append(out.Additions, reportAdditionView{Note: a.Note, CreatedAt: a.CreatedAt, Pictures: viewPictures(a.Pictures)})
 	}
 	return out
 }
@@ -292,7 +308,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithValue(r.Context(), reportLanguage{}, language)
 	saved, err := s.Feedback.send(ctx, feedback.From{
 		UserID: userID, Reporter: role, Source: reportSource(report.Client), DailyLimit: reportsPerPerson,
-	}, report, pictures)
+	}, report, pictures.sent)
 	if err == nil && saved.Deleted {
 		err = feedback.ErrGone
 	}
@@ -303,6 +319,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 	// It is sent: the rest also when the person has gone.
 	ctx = context.WithoutCancel(ctx)
 	s.auditOK(ctx, p, store.AuditRow{Action: audit.ActionReportSend, Detail: map[string]any{"report": report.ID}})
+	s.ReportCopies.keep(ctx, p.User.ID, report.ID, "", pictures.copies)
 	sent, err := s.Store.GetReport(ctx, p.User.ID, report.ID)
 	if err != nil {
 		s.fail(w, err)
@@ -421,12 +438,14 @@ func (s *Server) handleReportAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	addition.ReportID = id
-	at, err := s.Feedback.add(r.Context(), p.User.ID.String(), addition, pictures)
+	at, err := s.Feedback.add(r.Context(), p.User.ID.String(), addition, pictures.sent)
 	if err != nil {
 		s.failReport(w, err)
 		return
 	}
-	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionReportAdd, Detail: map[string]any{"report": id}})
+	ctx := context.WithoutCancel(r.Context())
+	s.auditOK(ctx, p, store.AuditRow{Action: audit.ActionReportAdd, Detail: map[string]any{"report": id}})
+	s.ReportCopies.keep(ctx, p.User.ID, id, addition.ID, pictures.copies)
 	writeOK(w, http.StatusCreated, map[string]any{"id": addition.ID, "created_at": at})
 }
 
@@ -454,6 +473,7 @@ func (s *Server) handleReportDelete(w http.ResponseWriter, r *http.Request) {
 		s.failReport(w, err)
 		return
 	}
+	s.ReportCopies.deleteSoon()
 	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{Action: audit.ActionReportDelete, Detail: map[string]any{"report": id}})
 	writeOK(w, http.StatusOK, nil)
 }
