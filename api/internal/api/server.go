@@ -163,6 +163,12 @@ type Server struct {
 	Feedback *Feedback
 	// Assistant is the support agent (api-v1 v1.116), nil without its key.
 	Assistant *Assistant
+	// visitorLimits counts the visitors' chats handed over (api-v1 v1.133).
+	visitorLimits lazyLimiter
+	// visitorSummaryWait is until when a failed weekly summary is not tried again.
+	visitorSummaryWait time.Time
+	// sitePage reads deploybot.dev's landing page; nil is the real one. Tests only.
+	sitePage func(context.Context) string
 	// ConsoleEmbed is BOT_API_CONSOLE_EMBED=on (api-v1 v1.65): on the
 	// ConsoleOrigin host the API serves ConsoleFiles, the /auth browser
 	// routes and /v1 with the bot_session cookie (console.go).
@@ -274,6 +280,18 @@ func contractRoutes() []route {
 		{"GET " + feedbackCallbackPath, false, (*Server).handleFeedbackCallback, delegatedDenyRead},
 		{"DELETE /v1/feedback-connection", false, (*Server).handleFeedbackDisconnect, delegatedDeny},
 		{"GET /v1/feedback-connection/reports/{code}", false, (*Server).handleReportLookup, delegatedDenyRead},
+		// api-v1 v1.133: what visitors ask. The first two take only the demo
+		// server's key, so the policy for an agent's session never applies; the
+		// rest is the server's owner's.
+		{"POST /v1/visitor-chats", true, (*Server).handleVisitorChatSave, delegatedAllow},
+		{"GET /v1/visitor-chats/open", true, (*Server).handleVisitorChatsOpen, delegatedAllow},
+		{"POST /v1/visitor-chats/search", false, (*Server).handleVisitorChatSearch, delegatedDeny},
+		{"DELETE /v1/visitor-chats/{id}", false, (*Server).handleVisitorChatDelete, delegatedDeny},
+		{"DELETE /v1/visitor-chats", false, (*Server).handleVisitorChatsDelete, delegatedDeny},
+		{"GET /v1/visitor-chats/summaries", false, (*Server).handleVisitorSummaries, delegatedDenyRead},
+		{"GET /v1/visitor-chats/key", false, (*Server).handleVisitorKeyGet, delegatedDenyRead},
+		{"POST /v1/visitor-chats/key", false, (*Server).handleVisitorKeyMake, delegatedDeny},
+		{"DELETE /v1/visitor-chats/key", false, (*Server).handleVisitorKeyRemove, delegatedDeny},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},

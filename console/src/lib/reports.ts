@@ -31,7 +31,7 @@ function reportCall(name: string, body: object, pictures: Blob[]): CallInit {
 }
 
 /** Text of several lines: each line as `displayText` shows it, with the line breaks kept. */
-function displayLines(value: string, max: number): string {
+export function displayLines(value: string, max: number): string {
 	return value.slice(0, max).split(/\r\n?|\n/).map((line) => displayText(line, max)).join('\n');
 }
 
