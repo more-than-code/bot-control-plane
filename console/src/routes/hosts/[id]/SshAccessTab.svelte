@@ -29,7 +29,7 @@
 </script>
 
 <section class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" aria-labelledby="ssh-heading">
-	<h2 id="ssh-heading" class="text-lg font-semibold tracking-tight">{t('ssh_tab')}</h2>
+	<h2 id="ssh-heading" class="text-lg font-semibold tracking-tight">{t('ssh_heading')}</h2>
 	<p class="text-muted-foreground max-w-prose text-sm">{t('ssh_about')}</p>
 	{#if message}<Notice tone="error"><MessageText text={message} /></Notice>{/if}
 	{#if ssh}
