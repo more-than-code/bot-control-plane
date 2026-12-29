@@ -19,23 +19,38 @@ const TITLES = {
 };
 export type Counted = keyof typeof TITLES;
 
+/** The site a visitor came from, or '' for this one and for anything that is not a web page. */
+function siteOf(from: string): string {
+	try {
+		const { origin, protocol, hostname } = new URL(from);
+		return /^https?:$/.test(protocol) && hostname !== COUNTED_HOST ? origin : '';
+	} catch {
+		return '';
+	}
+}
+
 /** The request for one count. Of the page a visitor came from it names the site only, and never this one. */
 export function countUrl(what: Counted, from: string, screenWidth: number): string {
 	const query = new URLSearchParams({ p: what, t: TITLES[what], s: String(screenWidth) });
+	const site = siteOf(from);
 	if (!what.startsWith('/')) query.set('e', 'true');
-	else if (URL.canParse(from) && new URL(from).hostname !== COUNTED_HOST) query.set('r', new URL(from).origin);
+	else if (site) query.set('r', site);
 	return `${COUNT_ORIGIN}/count?${query}`;
 }
 
 const sent = new Set<Counted>();
 
-/** Counts a page or a step, once while the page is open. */
+/** Counts a page or a step, once while the page is open. It never throws: a count that fails is lost, and the demo goes on. */
 export function count(what: Counted): void {
-	if (location.hostname !== COUNTED_HOST || navigator.webdriver || sent.has(what)) return;
-	sent.add(what);
-	const url = countUrl(what, document.referrer, screen.width);
-	// keepalive: a link that leaves the page does not stop it. A count that fails is lost, and nobody needs to know.
-	fetch(url, { mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', keepalive: true }).catch(() => {});
+	try {
+		if (location.hostname !== COUNTED_HOST || navigator.webdriver || sent.has(what)) return;
+		sent.add(what);
+		const url = countUrl(what, document.referrer, screen.width);
+		// keepalive: a link that leaves the page does not stop it.
+		fetch(url, { mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', keepalive: true }).catch(() => {});
+	} catch {
+		// Nobody needs to know.
+	}
 }
 
 /** The steps a visitor has taken, from the server's state: a deploy counts from a button and from the assistant. */

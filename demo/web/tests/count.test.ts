@@ -11,7 +11,7 @@ test('the page view has a name no page of the site can have, and names only the 
 	const from = (referrer: string) => asked(countUrl('/demo.deploybot.dev', referrer, 390));
 	assert.deepEqual(from(''), { p: '/demo.deploybot.dev', t: 'Demo: page', s: '390' });
 	assert.equal(from('https://example.com/search?q=private#x').r, 'https://example.com');
-	assert.equal(from('not an address').r, undefined);
+	for (const other of ['not an address', 'android-app://com.example.mail/']) assert.equal(from(other).r, undefined, other);
 	// Coming back from the console: that address holds the visitor's project.
 	assert.doesNotMatch(countUrl('/demo.deploybot.dev', `https://demo.deploybot.dev/projects/${PROJECT}`, 390), /projects|0f6f3c1e|&r=/);
 });
@@ -63,6 +63,16 @@ test('it counts once per page, on the hosted demo only, without cookies or a ref
 	assert.deepEqual(calls.map(({ url }) => asked(url).p), ['demo-start', 'demo-chat']);
 	assert.equal(calls[0].init.credentials, 'omit');
 	assert.equal(calls[0].init.referrerPolicy, 'no-referrer');
+
+	// An older browser, such as Safari 16.4, has no URL.canParse; and whatever fails in a count, the page goes on.
+	const canParse = Object.getOwnPropertyDescriptor(URL, 'canParse')!;
+	t.after(() => Object.defineProperty(URL, 'canParse', canParse));
+	Reflect.deleteProperty(URL, 'canParse');
+	Object.defineProperty(globalThis, 'document', { value: { referrer: 'https://example.com/a' }, configurable: true });
+	count('/demo.deploybot.dev');
+	assert.equal(asked(calls[2].url).r, 'https://example.com');
+	Reflect.deleteProperty(globalThis, 'screen');
+	assert.doesNotThrow(() => count('demo-signup'));
 });
 
 test('the page may send to the counter, and still runs no script of it', () => {
