@@ -48,6 +48,9 @@ type config struct {
 	// chatKey is the chat's own Claude API key. Without it there is no chat.
 	chatKey   string
 	ChatModel string
+	// keepKey lets this server hand ended chats to the API, and do nothing
+	// else there. Without it no chat is kept.
+	keepKey string
 	// AskOff closes the chat of the page /ask alone.
 	AskOff bool
 	// Console shows visitors their own project in the real console, view only.
@@ -120,6 +123,7 @@ func configFrom(getenv func(string) string) (config, error) {
 		Console:   get("DEMO_CONSOLE") == "true",
 		chatKey:   get("DEMO_CHAT_API_KEY"),
 		ChatModel: get("DEMO_CHAT_MODEL"),
+		keepKey:   get("DEMO_KEEP_CHATS_KEY"),
 	}
 	switch get("DEMO_ASK") {
 	case "", "on":

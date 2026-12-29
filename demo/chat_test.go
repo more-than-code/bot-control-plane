@@ -42,6 +42,7 @@ type chatParts struct {
 	ask    func(context.Context, guardrail.Question) (guardrail.Answer, error)
 	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
 	tools  []agent.Tool
+	keep   *visitorchat.Keeper
 }
 
 func partsOf(p guardrailtest.Parts) chatParts {
@@ -56,7 +57,7 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 			c.Ask, c.Model = p.ask, p.model
 		}
 	}
-	visit, err := chatConfig(visitChat, cfg, log)
+	visit, err := chatConfig(visitChat, cfg, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 	if err != nil {
 		t.Fatal(err)
 	}
-	questions, err := askConfig(cfg, human, log)
+	questions, err := askConfig(cfg, human, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func newTalk(t *testing.T, s *script) (*app, *visitor) {
 }
 
 func TestChatKeepsTheGuardrailsRules(t *testing.T) {
-	settings, err := chatConfig(visitChat, testConfig(), quiet)
+	settings, err := chatConfig(visitChat, testConfig(), nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +404,7 @@ func TestChatPromptAndSettings(t *testing.T) {
 	cfg := testConfig()
 	withChat(&cfg)
 	cfg.ChatModel = "made-up"
-	if _, _, err := newChats(cfg, nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
+	if _, _, err := newChats(cfg, nil, nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
 		t.Errorf("%v", err)
 	}
 }
