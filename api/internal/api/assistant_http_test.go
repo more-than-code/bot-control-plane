@@ -272,6 +272,12 @@ func TestAssistantLooksUpAndAnswers(t *testing.T) {
 	if !strings.Contains(sent[1], aw.sc.host.Name) || !strings.Contains(sent[1], "tool_data") {
 		t.Fatalf("no host in %s", sent[1])
 	}
+	// Asked for something else, it answers in the person's language only (DD cboj).
+	for _, line := range []string{"- " + assistantRefusal, "- [zh-Hans] " + assistantRefusals["zh-Hans"], "- [zh-Hant] " + assistantRefusals["zh-Hant"]} {
+		if !strings.Contains(sent[0], line+`\n`) {
+			t.Errorf("the model was not told %q", line)
+		}
+	}
 	for _, hidden := range []string{testPAT, `\"programs\"`, `\"access_level\"`, `\"specs\"`} {
 		if strings.Contains(sent[1], hidden) {
 			t.Errorf("%s went to the model", hidden)

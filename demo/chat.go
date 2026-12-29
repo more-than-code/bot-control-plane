@@ -30,11 +30,15 @@ const (
 	// with its facts, the history, the message and six tool results.
 	chatCallTokens = 60_000
 
-	// The refusals are in two languages because the kit sends one fixed line,
-	// whatever language the visitor writes in.
-	chatRefusal = "I can only help with this demo and with Deploybot. 我只能回答与本演示和 Deploybot 有关的问题。"
+	chatRefusal = "I can only help with this demo and with Deploybot."
 	chatFailed  = "The assistant can't answer right now. The buttons still work."
 )
+
+// chatRefusals are chatRefusal for a visitor who writes in Chinese.
+var chatRefusals = map[string]string{
+	"zh-Hans": "我只能回答与本演示和 Deploybot 有关的问题。",
+	"zh-Hant": "我只能回答與本演示和 Deploybot 有關的問題。",
+}
 
 // unnamedTopic is a topic of both chats. The kit's topic check and the model
 // know only the topics, so this one says that a visitor of our own pages asks
@@ -75,6 +79,7 @@ func chatRules() guardrail.Rules {
 		Visitors:        true,
 		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, startTopic, wordTopic, abilityTopic, pageTopic, keyTopic},
 		Refusal:         chatRefusal,
+		Refusals:        chatRefusals,
 		Tools:           chatToolNames(),
 		MaxToolCalls:    chatToolCalls,
 		MaxToolChars:    chatToolChars,

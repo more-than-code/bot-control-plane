@@ -10,7 +10,7 @@
 - Showing a generated password for the first time in a protected project now asks for your passkey, then shows it. Before, it stopped with a message and never asked.
 - The box with a generated value says that a project owner or admin can show it again later, with a passkey. It said you would not see it again.
 - The console's assistant takes numbers, such as how many hosts you have, from Deploybot instead of counting itself, no longer doubts its own right answers, and says when the log of a refused deploy belongs to the container that ran before.
-- The assistant takes a wish to see a page, such as "Show me the landing page". Some were refused.
+- The assistant takes a wish to see a page, such as "Show me the landing page". Some were refused. When it can't help with a question, it says so in your language only, not in English and Chinese together.
 
 ## v0.2.74 — 2026-12-30
 - The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.
