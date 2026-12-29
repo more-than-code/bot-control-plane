@@ -31,6 +31,7 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
 | `DEMO_CONSOLE` | `true` shows visitors their own project in the real console ("The visitor's console" below). Anything else turns the button and the pages off. The API must name the demo account's client in `BOT_API_PROJECT_VIEW_CLIENTS` first. |
 | `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
+| `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
 | `DEMO_ASK` | `off` closes the chat of `/ask` alone. Default `on`. |
 
@@ -44,6 +45,8 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 | `POST /demo/session` | `{"turnstile": "…"}` takes a seat (200, the seat) or, when none is free or others wait, a place in line (202, `{line}`), and sets the session cookie (HttpOnly, SameSite=Strict). When it is the visitor's turn, the same call with an empty `turnstile` takes the seat held for them. |
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
 | `POST /demo/chat` | `{"turn_id": "<uuid>", "text": "…", "retry"?: true}`: one message, answered as the AI SDK's UI message stream (`text/event-stream`). Only within a visit. A proxy in front must not buffer it. |
+| `GET /demo/chat/conversation` | The chat of the visit as the page shows it when it opens, and `keep`: `off`, `on` or `no`. |
+| `POST /demo/chat/forget` | "Don't keep this chat", for good. |
 | `POST /demo/chat/{turn_id}/stop` | Ends the visitor's running answer. For any other turn it does nothing. |
 | `POST /demo/ask/start` | `{"turnstile": "…"}` opens a conversation at `/ask` and sets its cookie (HttpOnly, SameSite=Strict). It ends the browser's old one. |
 | `POST /demo/ask`, `POST /demo/ask/{turn_id}/stop` | As the two of `/demo/chat`, within such a conversation. |
@@ -66,7 +69,7 @@ First come, first served (`line.go`). A free seat is held for the first in line 
 
 Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
 
-- Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no text a visitor types reaches Deploybot.
+- Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no tool takes a text a visitor types. What happens to an ended chat: "Keeping chats" below.
 - A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.
 - What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
 - What was spent is counted in memory, so a restart starts the day's US$2 again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
@@ -90,6 +93,15 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
 - Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.
 - Its words are in `web/src/lib/ask/`, in the page's three languages ("Languages" below).
+
+## Keeping chats
+
+`keep.go`, on the kit's `visitorchat` Keeper; the design is `docs/spec-visitor-questions.md`. Both chats, the visit's and the one of `/ask`.
+
+- Nothing is kept without `DEMO_KEEP_CHATS_KEY`, and nothing until the API has answered `204` to `GET /v1/visitor-chats/open`. The server asks at its start and every 3 minutes. Only a `404` turns the keeping off again and drops what waits; any other answer changes nothing.
+- An ended chat waits here for a random time of up to 6 hours, at most 200 chats and 10 MB, and is then posted to `/v1/visitor-chats` without passwords, addresses and the other details `support.PrivateText` takes out. At an orderly stop the waiting ones go at once, within 3 seconds. A chat that is open at a restart is lost.
+- A chat goes only if its page showed the notice about keeping with every message, and nobody pressed "Don't keep this chat".
+- To turn it off: **Remove key** on the console's page. Before turning it on: the Privacy Policy says so.
 
 ## Languages
 

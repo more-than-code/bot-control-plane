@@ -14,8 +14,9 @@ import (
 
 // The chat of a visit (docs/spec-public-demo.md, "The chat"): the visitor asks
 // about Deploybot or tells it what to do with their own seat. Product Kit's
-// visitorchat runs it, under the rules below. Nothing of it is stored: a
-// conversation lives in memory with the seat and goes with it.
+// visitorchat runs it, under the rules below. A
+// conversation lives in memory with the seat and goes with it; keep.go says
+// when it is then kept for a while.
 
 const (
 	microUSD = 1_000_000
@@ -88,7 +89,7 @@ var visitChat = chatKind{rules: chatRules, perAddress: chatPerAddress, prompt: c
 
 // chatConfig is one chat's settings for the kit. Without the chat's key it is
 // off. The key goes into the model's client and nowhere else.
-func chatConfig(kind chatKind, cfg config, log *slog.Logger) (visitorchat.Config, error) {
+func chatConfig(kind chatKind, cfg config, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.Config, error) {
 	perCall, err := visitorchat.CallPrice(nil, cfg.ChatModel, chatCallTokens, chatReplyTokens)
 	if err != nil {
 		return visitorchat.Config{}, fmt.Errorf("DEMO_CHAT_MODEL: %w", err)
@@ -106,13 +107,14 @@ func chatConfig(kind chatKind, cfg config, log *slog.Logger) (visitorchat.Config
 		Header:      csrfHeader,
 		Client:      clientip.Resolver{Trusted: cfg.Proxies},
 		PerAddress:  kind.perAddress,
+		Keep:        keep,
 		Log:         log,
 	}, nil
 }
 
 // newChats makes the chat of a visit and the one of the page /ask.
-func newChats(cfg config, human personCheck, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page, error) {
-	visit, err := chatConfig(visitChat, cfg, log)
+func newChats(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page, error) {
+	visit, err := chatConfig(visitChat, cfg, keep, log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -120,7 +122,7 @@ func newChats(cfg config, human personCheck, log *slog.Logger) (*visitorchat.Cha
 	if err != nil {
 		return nil, nil, err
 	}
-	questions, err := askConfig(cfg, human, log)
+	questions, err := askConfig(cfg, human, keep, log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -148,4 +150,15 @@ func (s *server) chatTurn(w http.ResponseWriter, r *http.Request) {
 // has ended or never was.
 func (s *server) chatStop(w http.ResponseWriter, r *http.Request) {
 	s.chat.Stop(w, r, s.pool.talkOf(cookie(r, sessionCookie)))
+}
+
+// chatRead is GET /demo/chat/conversation: what the page shows when it opens,
+// and whether the chat is kept.
+func (s *server) chatRead(w http.ResponseWriter, r *http.Request) {
+	s.chat.Read(w, r, s.pool.talkOf(cookie(r, sessionCookie)))
+}
+
+// chatForget is POST /demo/chat/forget, "Don't keep this chat".
+func (s *server) chatForget(w http.ResponseWriter, r *http.Request) {
+	s.chat.Forget(w, r, s.pool.talkOf(cookie(r, sessionCookie)))
 }
