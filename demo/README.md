@@ -91,6 +91,24 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.
 - Its words are in `web/src/lib/ask/`, in English, Simplified and Traditional Chinese, with the terms of `console/docs/i18n-terms.md`.
 
+## Counting visits
+
+The page counts in the GoatCounter of deploybot.dev (`web/src/lib/count.ts`), so one dashboard shows the site and the demo. Its Privacy Policy, "Site visits", says so: a change to what is sent changes that text first.
+
+| Name in the dashboard | Counted when |
+|---|---|
+| `/demo.deploybot.dev` | the demo's page opens |
+| `demo-start` | a visitor has a seat (joining the line is not counted) |
+| `demo-deploy` | a visitor deploys, with a button or through the assistant |
+| `demo-console` | Open in the console is pressed |
+| `demo-chat` | a visitor writes to the page's assistant; that chat is always open, so there is no opening to count |
+| `demo-signup` | a link to create an account is pressed |
+| `site-chat` | `/ask` opens with its chat on. An event, not a page view: deploybot.dev has already counted its own page |
+
+- A request holds the name above, its title, the screen's width and, for the page, the site a visitor came from (its origin only). No cookie, no address of a page, no project, no text. The browser sends it to GoatCounter itself; none of GoatCounter's script runs here.
+- Each name is sent once while a page is open, and only on `demo.deploybot.dev`: a copy of the demo elsewhere counts nothing.
+- The visitor's console at `/projects/{id}` is the console's own build and has no counter.
+
 ## The demo account
 
 An admin of the 12 seat projects, and of nothing else. Someone signed in as that account opens `/demo/connect` once and approves on Deploybot's consent page. The server then checks with `list_projects` that the account is an admin of exactly the 12 seat projects (`demo-s01` to `demo-s12`) as their member, and is not in the organization that owns them (api-v1 v1.126 marks these twelve roles as outside, in migration 0078; adding the account to that organization ends the mark and the demo's sign-in, and only the database's operator can set it again). It keeps the grant only then, so nobody else can connect an account of their own. It makes the same check at every start, and gives out no seat before it passes.

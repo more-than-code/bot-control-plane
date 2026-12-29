@@ -8,6 +8,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { CHAT_MAX_LENGTH, CHAT_NOTICE, CHAT_PATH, chatLinks, problemText, STARTERS, stopPath, toolText } from '$lib/chat';
+	import { count } from '$lib/count';
 	import { SIGNUP_URL } from '$lib/site';
 	import {
 		act, actionText, appStatus, clock, CSRF_HEADER, isBusy, isDeployed, isUp, nextStep, refusalText, VERSION_NAMES,
@@ -29,7 +30,16 @@
 	let log = $state<HTMLElement>();
 
 	// The server keeps the conversation with the visit, so a turn carries only the new message.
-	const session = new ChatSession({ url: CHAT_PATH, stopUrl: stopPath, fetch: csrfFetch(CSRF_HEADER), onend: () => void onchange() });
+	const send = csrfFetch(CSRF_HEADER);
+	const session = new ChatSession({
+		url: CHAT_PATH,
+		stopUrl: stopPath,
+		fetch: (input, init) => {
+			count('demo-chat');
+			return send(input, init);
+		},
+		onend: () => void onchange()
+	});
 
 	const status = $derived(appStatus(seat));
 	const last = $derived(actionText(seat));
