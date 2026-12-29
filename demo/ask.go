@@ -35,7 +35,7 @@ func askRules() guardrail.Rules {
 	return guardrail.Rules{
 		Name:            "ask",
 		Visitors:        true,
-		Topics:          []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, abilityTopic, keyTopic},
+		Topics:          []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, startTopic, wordTopic, abilityTopic, keyTopic},
 		Refusal:         askRefusal,
 		MaxMessageChars: chatMessageChars,
 		MaxReplyTokens:  chatReplyTokens,

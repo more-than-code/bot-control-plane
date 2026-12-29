@@ -15,7 +15,6 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
-	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
@@ -34,6 +33,7 @@ import (
 	"github.com/more-than-code/product-kit/server/project"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/safefetch"
+	"github.com/more-than-code/product-kit/server/settings"
 )
 
 var errBadCursor = errors.New("bad cursor")
@@ -202,8 +202,9 @@ type Server struct {
 	objectsOnce   sync.Once
 	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
 	Mail mail.Sender
-	// MailShares is the emails of a day by kind; zero is the default's.
-	MailShares      account.Shares
+	// Limits are the limits the owner may change on the Server settings page
+	// (api-v1 v1.142); nil is the defaults, and nothing can be changed.
+	Limits          *settings.Settings
 	problemEmailRun problemEmailRun
 	// protectionMails is the emails about protected projects and passkeys
 	// (api-v1 v1.103).
@@ -221,11 +222,13 @@ type Server struct {
 	RelayKeys     oidc.KeySet
 	relayKeysOnce sync.Once
 	relays        relayHub
+	// HostSessions is what the sessions over a relay may use.
+	HostSessions HostSessionLimits
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
 	storageTries lazyLimiter
-	// reportFormLimits counts requests with pictures per person (reportFormRule).
+	// reportFormLimits counts requests with pictures per person (ReportLimits.formRule).
 	reportFormLimits lazyLimiter
 	// profileLimits counts the saved profile changes per person (profileRule).
 	profileLimits lazyLimiter
@@ -1070,6 +1073,9 @@ type hostView struct {
 	// SSHAccess is api-v1 v1.139, in the organization's list only: whether the
 	// relay reaches the host (sshReach).
 	SSHAccess string `json:"ssh_access,omitempty"`
+	// SSHSession is the host's session that is opening or open, for a person
+	// (api-v1 v1.140).
+	SSHSession *uuid.UUID `json:"ssh_session,omitempty"`
 }
 
 // withUpdateHint adds latest_agent_version (null when unset),

@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -34,14 +36,12 @@ const (
 	// sessionKeyHeader carries the key that only the asking agent holds.
 	sessionKeyHeader = "X-Session-Key"
 
-	defaultSessionMinutes = 30
 	// hostOpeningWait is how long the relay may take to log in.
 	hostOpeningWait = time.Minute
 	// hostEndGrace is how long after its end time the relay may still say how
 	// a session ended.
-	hostEndGrace     = 10 * time.Second
-	hostSessionTick  = 5 * time.Second
-	hostCommandsKeep = 90 * 24 * time.Hour
+	hostEndGrace    = 10 * time.Second
+	hostSessionTick = 5 * time.Second
 	// hostSinceSlack is what a reader gets twice, so that a change stored while
 	// it read is not missed.
 	hostSinceSlack = 2 * time.Second
@@ -50,10 +50,9 @@ const (
 
 	msgSessionAgent   = "only an agent connected over MCP asks for a session"
 	msgSessionReason  = "say why in reason: 1 to 200 characters of plain text"
-	msgSessionMinutes = "minutes must be 15 to 120"
 	msgSessionKey     = "the session key is missing or wrong; only the answer to the request held it"
 	msgSessionNotOpen = "the session is not open"
-	msgNoRelay        = "commands on a host are not available: this organization has no SSH relay, and one cannot be set up in the console yet"
+	msgNoRelay        = "commands on a host are not available: this organization has no SSH relay. The server's owner sets one up on the organization's Relay page"
 	msgNotOnRelay     = "this host is not set up for the relay, or it was turned off. The owner sets it up on the organization's Relay page"
 	msgHostRenamed    = "the host's name or address changed since the relay was set up; the owner puts a new file on the relay"
 	msgRelayAsleep    = "the relay is asleep; start its server in Google Cloud, it connects within a minute"
@@ -74,7 +73,18 @@ const (
 	endRelayChanged = "relay_changed"
 )
 
-var hostSessionRule = ratelimit.Rule{Kind: "host-session", Window: time.Hour, Limit: 10}
+// HostSessionLimits is what the sessions over a relay may use (config/relay.go).
+type HostSessionLimits struct {
+	Minutes      int           // a session's length when the agent names none
+	RequestTTL   time.Duration // how long a request can be answered
+	PersonHour   int           // requests of one person in an hour
+	Commands     int           // commands of one session
+	CommandsKeep time.Duration // how long commands and outputs are kept
+}
+
+func (l HostSessionLimits) rule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "host-session", Window: time.Hour, Limit: l.PersonHour}
+}
 
 func relayHostAddress(h store.RelayHost) string {
 	addr, err := netip.ParseAddr(h.Address)
@@ -163,7 +173,7 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	minutes, reason := defaultSessionMinutes, strings.TrimSpace(body.Reason)
+	minutes, reason := s.HostSessions.Minutes, strings.TrimSpace(body.Reason)
 	if body.Minutes != nil {
 		minutes = *body.Minutes
 	}
@@ -172,7 +182,7 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 		writeCode(w, "bad_request", msgSessionReason)
 		return
 	case minutes < wire.MinMinutes || minutes > wire.MaxMinutes:
-		writeCode(w, "bad_request", msgSessionMinutes)
+		writeCode(w, "bad_request", fmt.Sprintf("minutes must be %d to %d", wire.MinMinutes, wire.MaxMinutes))
 		return
 	}
 	if s.refuseOwnHost(w, host.ID) {
@@ -187,7 +197,7 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 		s.refuseOffRelay(w, code, msg, host.OrgID)
 		return
 	}
-	if ok, wait := s.limitAllow(r.Context(), &s.hostSessionLimits, hostSessionRule, p.User.ID.String()); !ok {
+	if ok, wait := s.limitAllow(r.Context(), &s.hostSessionLimits, s.HostSessions.rule(), p.User.ID.String()); !ok {
 		writeRetryLimited(w, wait)
 		return
 	}
@@ -198,14 +208,14 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 		if key, keyHash, err = secret.NewToken(); err == nil {
 			now := s.now()
 			sess := store.HostSession{ID: uuid.New(), Hash: hash, OrgID: host.OrgID, HostID: host.ID, UserID: idPtr(p.User.ID), Via: audit.ViaMCP,
-				GrantID: p.Session.GrantID, KeyHash: keyHash, Reason: reason, Minutes: minutes, CreatedAt: now, ExpiresAt: now.Add(store.HostSessionTTL)}
+				GrantID: p.Session.GrantID, KeyHash: keyHash, Reason: reason, Minutes: minutes, CreatedAt: now, ExpiresAt: now.Add(s.HostSessions.RequestTTL)}
 			if err := s.Store.CreateHostSession(r.Context(), sess); err != nil {
 				s.writeErr(w, err, false)
 				return
 			}
 			s.auditOK(context.WithoutCancel(r.Context()), p, hostSessionRow(sess, audit.ActionHostSessAsk, map[string]any{"minutes": minutes}))
 			writeOK(w, http.StatusCreated, map[string]any{
-				"request_id": plain, "session_key": key, "url": prefix + plain, "code": unlockCode(hash), "expires_at": sess.ExpiresAt.UTC(),
+				"request_id": plain, "session_key": key, "url": prefix + plain, "code": unlockCode(hash), "expires_at": sess.ExpiresAt.UTC(), "minutes": minutes,
 			})
 			return
 		}
@@ -246,7 +256,8 @@ type ownHostSession struct {
 
 // loadOwnHostSession is the caller's own session, while they are still owner
 // or admin of its organization. An agent reaches only the ones its own
-// connection asked for. Anything else is not_found.
+// connection asked for. Anything else is not_found. In the console the session
+// also answers to its own id: the approval page knows only that one.
 func (s *Server) loadOwnHostSession(w http.ResponseWriter, r *http.Request, consoleOnly bool) (ownHostSession, bool) {
 	var out ownHostSession
 	p, ok := s.require(w, r)
@@ -254,12 +265,15 @@ func (s *Server) loadOwnHostSession(w http.ResponseWriter, r *http.Request, cons
 		return out, false
 	}
 	id := r.PathValue("id")
-	hash, ok := requestHash(id, false)
-	if !ok {
-		writeCode(w, "not_found", "not found")
-		return out, false
+	var sess store.HostSession
+	var err error
+	if hash, ok := requestHash(id, false); ok {
+		sess, err = s.Store.GetHostSession(r.Context(), hash)
+	} else if own, bad := uuid.Parse(id); bad == nil && p.Session.Kind == store.KindConsole {
+		sess, err = s.Store.HostSessionByID(r.Context(), own)
+	} else {
+		err = store.ErrNotFound
 	}
-	sess, err := s.Store.GetHostSession(r.Context(), hash)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, err)
 		return out, false
@@ -404,7 +418,7 @@ func (s *Server) handleHostSessionGet(w http.ResponseWriter, r *http.Request) {
 	number := 0 // the newest
 	if want != "" {
 		n, err := strconv.Atoi(want)
-		if err != nil || n < 1 || n > store.MaxHostCommands {
+		if err != nil || n < 1 || n > math.MaxInt32 {
 			writeCode(w, "not_found", "this session has no such command")
 			return
 		}
@@ -773,7 +787,7 @@ func (s *Server) handleHostSessionCommand(w http.ResponseWriter, r *http.Request
 		return
 	}
 	seconds := int(min(limit, left) / time.Second)
-	number, err := s.Store.AddHostCommand(ctx, own.sess.ID, maskHostText(body.Command, forms), seconds, now)
+	number, err := s.Store.AddHostCommand(ctx, own.sess.ID, maskHostText(body.Command, forms), seconds, s.HostSessions.Commands, now)
 	switch {
 	case errors.Is(err, store.ErrConflict):
 		writeCode(w, "conflict", msgCommandBusy)
@@ -955,7 +969,7 @@ func (s *Server) SweepHostSessions(ctx context.Context) {
 	now := s.now()
 	unlock := s.relays.lock()
 	for id, a := range s.relays.asked {
-		if now.Sub(a.at) > store.HostSessionTTL {
+		if now.Sub(a.at) > s.HostSessions.RequestTTL {
 			delete(s.relays.asked, id)
 		}
 	}
@@ -1009,7 +1023,10 @@ func (s *Server) tellEnd(ctx context.Context, id uuid.UUID) {
 
 // SweepHostCommands empties the commands and outputs that are old enough.
 func (s *Server) SweepHostCommands(ctx context.Context) {
-	if err := s.Store.ForgetHostCommands(ctx, s.now().Add(-hostCommandsKeep)); err != nil {
+	if s.HostSessions.CommandsKeep <= 0 {
+		return // not set: never empty them all
+	}
+	if err := s.Store.ForgetHostCommands(ctx, s.now().Add(-s.HostSessions.CommandsKeep)); err != nil {
 		s.logger().Error("host commands not emptied", "sqlstate", dbErrCode(err))
 	}
 }

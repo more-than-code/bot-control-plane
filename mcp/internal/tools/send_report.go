@@ -24,7 +24,7 @@ func registerSendReport(server *mcp.Server, api *apiclient.Client) {
 			"Leave out passwords, keys, secret values, host names and addresses. " +
 			"The report carries their role, such as project member, not their name or email; whoever runs this Deploybot can see who sent it, to answer them. " +
 			"Returns id and the kind, title and details as they were sent, with anything that looked like a secret replaced: show these to the person. " +
-			"The same text again on the same day is the same report. At most 10 a day. " +
+			"The same text again on the same day is the same report. The server limits how many one person may send a day. " +
 			"In the console, under Help and feedback (console_url), the person sees their reports, adds to them and deletes them. Does not contact any host.",
 		Annotations: mutatingAnnotations(true),
 		InputSchema: feedback.DraftSchema(),
@@ -40,7 +40,7 @@ func registerSendReport(server *mcp.Server, api *apiclient.Client) {
 		_, payload, fail, apiErr := callStatusErr(ctx, api, http.MethodPost, "/v1/reports", nil, in)
 		if fail != nil {
 			if apiErr != nil && apiErr.Code == feedback.CodeRateLimited {
-				return toolError(apiErr.Code, "no more reports today: 10 a day for one person. Send it tomorrow, or give the person support@deploybot.dev to write to")
+				return toolError(apiErr.Code, "no more reports today: the server's limit for one day is reached. Send it tomorrow, or give the person support@deploybot.dev to write to")
 			}
 			return fail
 		}

@@ -145,8 +145,8 @@ export default {
 
 	chat_title: '或者請助理來做',
 	chat_help: '它可以替你按按鈕。',
-	chat_placeholder: '提問，或說出要做什麼',
-	chat_notice: '這是 AI 助理。你的訊息會傳送給 Anthropic 以產生回答。',
+	chat_placeholder: '請提問，勿填私人資訊',
+	chat_notice: 'AI 可能出錯。訊息會傳送給 Anthropic。',
 	chat_notice_deleted: '示範結束時，我們會刪除對話。',
 	chat_keep_late: '如需刪除，請寫信到 support@deploybot.dev，並註明日期和對話中的幾個詞。',
 	chat_start_steps: '一步一步帶我看示範',

@@ -65,6 +65,7 @@ type keysWorld struct {
 	cf    *fakeCloudflare
 	logs  *bytes.Buffer
 	host  config.Config
+	env   map[string]string // the variables of the limits, by key
 	owner store.User
 	tok   string
 	phone *passkeytest.Authenticator
@@ -110,6 +111,7 @@ func (k *keysWorld) restart() map[string]string {
 		}
 		return nil
 	}, k.srv.Log)
+	setLimits(k.t, k.srv, k.env)
 	k.srv.Saved, k.srv.Settings = saved, k.host.WithSaved(use).Settings()
 	return use
 }

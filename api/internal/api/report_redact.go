@@ -57,7 +57,7 @@ var reportRoutes = []string{
 	"/account/apps", "/account/chats", "/account/emails", "/account/help", "/account/passkeys", "/account/profile", "/account/reports", "/account/sign-in",
 	"/connect/{id}", "/copy/{id}", "/database/{id}", "/device", "/enroll", "/enroll/{id}", "/fill/{id}", "/fill-file/{id}",
 	"/invite/{id}", "/move/{id}", "/oauth/consent", "/remove/{id}", "/restore/{id}", "/setup/{id}", "/unlock/{id}",
-	"/feedback-connection", "/help/sign-in", "/server-settings", "/users",
+	"/feedback-connection", "/help/sign-in", "/server-settings", "/server-settings/{id}", "/users",
 }
 
 // reportRoute is the page's pattern, or "" for a page that is not listed: the

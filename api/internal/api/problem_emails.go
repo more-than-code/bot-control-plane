@@ -11,9 +11,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/settings"
 )
 
 // Emails about host problems (api-v1 v1.95, spec
@@ -25,21 +27,42 @@ const (
 	// problemEmailWait: a problem younger than this is not mailed yet, so
 	// hosts that only lost the server for a moment resolve first.
 	problemEmailWait = 2 * time.Minute
-	// problemEmailGap is the least time between two tries to one person.
-	problemEmailGap = 10 * time.Minute
-	// problemEmailQuiet: a problem that ends and comes back is not mailed
-	// again this soon after the last email about it.
-	problemEmailQuiet = 6 * time.Hour
 	// problemEmailTries is the most tries for one problem.
 	problemEmailTries = 3
 	// problemEmailDeadline bounds one run.
 	problemEmailDeadline = 10 * time.Minute
 )
 
-var (
-	problemEmailServerRule = ratelimit.Rule{Kind: "problem-email", Window: time.Hour, Limit: 60}
-	problemEmailPersonRule = ratelimit.Rule{Kind: "problem-email-to", Window: 24 * time.Hour, Limit: 20}
-)
+// NoticeLimits are the settings of the emails about host problems and about
+// protected projects. The two kinds count apart.
+type NoticeLimits struct {
+	// Hour is BOT_API_MAIL_NOTICES_HOUR, for the whole server, and PersonDay is
+	// BOT_API_MAIL_NOTICES_PERSON_DAY.
+	Hour, PersonDay int
+	// ProblemGap is the least time between two tries to one person.
+	ProblemGap time.Duration
+	// ProblemQuiet: a problem that ends and comes back is not mailed again
+	// this soon after the last email about it.
+	ProblemQuiet time.Duration
+}
+
+// NoticeLimitsOf reads them from the settings.
+func NoticeLimitsOf(v settings.Values) NoticeLimits {
+	return NoticeLimits{Hour: limits.Count(v, limits.MailNoticesHour), PersonDay: limits.Count(v, limits.MailNoticesPersonDay),
+		ProblemGap: limits.Length(v, limits.MailProblemGap), ProblemQuiet: limits.Length(v, limits.MailProblemQuiet)}
+}
+
+func (s *Server) noticeLimits() NoticeLimits {
+	return NoticeLimitsOf(s.limitValues())
+}
+
+func (l NoticeLimits) hourRule(kind string) ratelimit.Rule {
+	return ratelimit.Rule{Kind: kind, Window: time.Hour, Limit: l.Hour}
+}
+
+func (l NoticeLimits) personRule(kind string) ratelimit.Rule {
+	return ratelimit.Rule{Kind: kind + "-to", Window: 24 * time.Hour, Limit: l.PersonDay}
+}
 
 // problemEmailRun is the sender's state in this process.
 type problemEmailRun struct {
@@ -125,7 +148,7 @@ func (s *Server) mailProblems(ctx context.Context, now time.Time) error {
 	}
 	details := &problemNumbers{s: s, now: now}
 	for _, id := range ids {
-		due, records := dueProblems(id, theirs[id], past[id], now)
+		due, records := dueProblems(id, theirs[id], past[id], now, s.noticeLimits())
 		if len(due) == 0 {
 			continue
 		}
@@ -205,12 +228,12 @@ func (s *Server) mailableProblems(ctx context.Context, now time.Time) ([]hostPro
 
 // dueProblems is which of a person's open problems to mail now, given what
 // was tried before (D5), and the rows that record this try, not yet sent.
-// Nothing is due within problemEmailGap of the last try.
-func dueProblems(userID uuid.UUID, open []hostProblem, past []store.ProblemEmail, now time.Time) ([]hostProblem, []store.ProblemEmail) {
+// Nothing is due within l.ProblemGap of the last try.
+func dueProblems(userID uuid.UUID, open []hostProblem, past []store.ProblemEmail, now time.Time, l NoticeLimits) ([]hostProblem, []store.ProblemEmail) {
 	type key struct{ kind, subject string }
 	last := map[key]store.ProblemEmail{}
 	for _, e := range past {
-		if now.Sub(e.TriedAt) < problemEmailGap {
+		if now.Sub(e.TriedAt) < l.ProblemGap {
 			return nil, nil
 		}
 		last[key{e.Kind, e.Subject}] = e
@@ -226,7 +249,7 @@ func dueProblems(userID uuid.UUID, open []hostProblem, past []store.ProblemEmail
 				continue
 			}
 			tries = e.Tries + 1
-		case tried && e.SentAt != nil && now.Sub(*e.SentAt) < problemEmailQuiet:
+		case tried && e.SentAt != nil && now.Sub(*e.SentAt) < l.ProblemQuiet:
 			continue
 		}
 		due = append(due, p)
@@ -276,10 +299,7 @@ func (s *Server) problemEmailDayRule() ratelimit.Rule {
 
 // mailShares is the emails of a day by kind.
 func (s *Server) mailShares() account.Shares {
-	if s.MailShares == (account.Shares{}) {
-		return account.SharesOf(0)
-	}
-	return s.MailShares
+	return account.SharesOf(limits.Count(s.limitValues(), limits.MailDay))
 }
 
 // takeProblemEmail takes one email of the server's hour, of its day and of the
@@ -287,27 +307,28 @@ func (s *Server) mailShares() account.Shares {
 // it goes out later if it is still open. One run sends at a time, so nothing takes a slot between.
 func (s *Server) takeProblemEmail(ctx context.Context, userID uuid.UUID) bool {
 	run := &s.problemEmailRun
-	limits := run.limits.limiter(s.now)
-	if full, _, err := limits.Blocked(ctx, problemEmailServerRule, "all"); err != nil || full {
+	counts := run.limits.limiter(s.now)
+	hourRule, personRule := s.noticeLimits().hourRule("problem-email"), s.noticeLimits().personRule("problem-email")
+	if full, _, err := counts.Blocked(ctx, hourRule, "all"); err != nil || full {
 		if hour := s.now().Truncate(time.Hour); !hour.Equal(run.limited) {
 			run.limited = hour
-			s.logger().Warn("host problem emails stopped for this hour", "limit", problemEmailServerRule.Limit)
+			s.logger().Warn("host problem emails stopped for this hour (BOT_API_MAIL_NOTICES_HOUR)", "limit", hourRule.Limit)
 		}
 		return false
 	}
 	dayRule := s.problemEmailDayRule()
-	if full, _, err := limits.Blocked(ctx, dayRule, "all"); err != nil || full {
+	if full, _, err := counts.Blocked(ctx, dayRule, "all"); err != nil || full {
 		if day := s.now().Truncate(24 * time.Hour); !day.Equal(run.limitedDay) {
 			run.limitedDay = day
 			s.logger().Warn("host problem emails stopped for today (BOT_API_MAIL_DAILY_CAP)", "share", dayRule.Limit)
 		}
 		return false
 	}
-	if ok, _, err := limits.Allow(ctx, problemEmailPersonRule, userID.String()); err != nil || !ok {
+	if ok, _, err := counts.Allow(ctx, personRule, userID.String()); err != nil || !ok {
 		return false
 	}
-	for _, r := range []ratelimit.Rule{problemEmailServerRule, dayRule} {
-		if ok, _, err := limits.Allow(ctx, r, "all"); err != nil || !ok {
+	for _, r := range []ratelimit.Rule{hourRule, dayRule} {
+		if ok, _, err := counts.Allow(ctx, r, "all"); err != nil || !ok {
 			return false
 		}
 	}

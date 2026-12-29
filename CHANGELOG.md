@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.74 — 2026-12-30
+- The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.
+- A host's page has a tab, SSH access: who can get in, the sessions so far, each with its log, and Turn off.
+- Server settings has a page for each section. There the server's owner changes the limits of the visitors' chats, the assistant, emails and reports. A saved value counts before the variable.
+- For whoever runs a server: limits on notice emails, reports and SSH sessions (`BOT_RELAY_*`) are now settings, at the same values. The key for the demo's kept chats moved to Server settings; a key in use stays valid.
+- The chats for visitors take plain questions more reliably, such as "How do I start?". Some were refused by chance. The note above the box is shorter, with a small button, Don't keep. It says the same as before.
+- In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
+- Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.
+- No migration and no bot-agent release is needed. A release now also holds the SSH relay's program. Before rolling back, check the limits you lowered on Server settings: an older version does not know them.
+
 ## v0.2.73 — 2026-12-30
 - My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
 - On deploybot.dev, a link in the assistant's answer opens that page beside the open chat, and you can speak your question where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.

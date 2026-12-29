@@ -67,6 +67,8 @@ func newRelayFixture(t *testing.T) *relayFixture {
 		t.Fatal(err)
 	}
 	w.srv.ServerHostID, w.srv.RelayAudience = uuid.New(), relayAudience
+	// Other values than the settings' defaults.
+	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour}
 	w.srv.RelayKeys = &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{f.key.Public()}}
 	srv := httptest.NewServer(w.srv.RelaySocket())
 	t.Cleanup(srv.Close)
@@ -287,6 +289,9 @@ func (f *relayFixture) ask() askedSession {
 	if got["url"] != testConsoleOrigin+"/host-session/"+id || got["code"] == "" || strings.Contains(got["url"].(string), got["session_key"].(string)) {
 		f.t.Fatal(got)
 	}
+	if got["minutes"] != float64(f.srv.HostSessions.Minutes) {
+		f.t.Fatal(got)
+	}
 	return askedSession{"/v1/host-sessions/" + id, got["session_key"].(string)}
 }
 
@@ -393,7 +398,13 @@ func TestRelaySetup(t *testing.T) {
 	f.srv.ServerHostID = mine
 
 	id := f.put("")
-	got := f.want(f.tok, http.MethodGet, f.relayPath(), "", 200, "ok")["relay"].(map[string]any)
+	answer := f.want(f.tok, http.MethodGet, f.relayPath(), "", 200, "ok")
+	for name, holds := range map[string]string{"server_start": "@RELAY_FILE@", "host_setup": "@HOST_ID@", "host_remove": "deploybot-relay"} {
+		if !strings.Contains(answer["scripts"].(map[string]any)[name].(string), holds) {
+			t.Errorf("the script %s is not there", name)
+		}
+	}
+	got := answer["relay"].(map[string]any)
 	if got["state"] != "asleep" || !strings.HasPrefix(got["fingerprint"].(string), "SHA256:") || strings.Contains(got["ca_key"].(string), "comment") || len(got["hosts"].([]any)) != 1 {
 		t.Fatal(got)
 	}
@@ -526,16 +537,48 @@ func TestHostSessionRequest(t *testing.T) {
 	f.want(f.tok, http.MethodPost, a.path+"/decline", "", 200, "ok")
 	f.want(f.tok, http.MethodPost, a.path+"/decline", "", 409, "conflict")
 	b := f.ask()
-	f.later(store.HostSessionTTL)
+	f.later(f.srv.HostSessions.RequestTTL)
 	if f.state(b)["state"] != "expired" {
 		t.Fatal("not expired")
 	}
 	f.want(f.tok, http.MethodPost, b.path+"/terms", "", 409, "conflict")
-	f.later(-store.HostSessionTTL)
-	for range hostSessionRule.Limit - 2 {
+	f.later(-f.srv.HostSessions.RequestTTL)
+	for range f.srv.HostSessions.PersonHour - 2 {
 		f.ask()
 	}
 	f.want(f.agent, http.MethodPost, path, `{"reason":"r"}`, 429, "rate_limited")
+}
+
+// TestHostSessionSettings: the most commands of a session and how long they are
+// kept come from the settings.
+func TestHostSessionSettings(t *testing.T) {
+	f := newRelayFixture(t)
+	f.srv.HostSessions.Commands = 1
+	r := f.connectRelay(f.hello(f.put(""), "boot"))
+	a, session := f.open(r)
+	f.run(a, "id", 202, "ok")
+	r.next(wire.TypeRun)
+	zero := 0
+	r.say(wire.Message{Type: wire.TypeResult, Session: session, Result: &wire.Result{Number: 1, Exit: &zero, Stdout: wire.Output{Head: []byte("root")}}})
+	command := func() map[string]any {
+		return f.want(f.agent, http.MethodGet, a.path, "", 200, "ok", sessionKeyHeader, a.key)["command"].(map[string]any)
+	}
+	eventually(t, "the command ends", func() bool { return command()["state"] == "done" })
+	f.run(a, "ls", 409, "conflict")
+	sweep := func(d time.Duration, want string) {
+		t.Helper()
+		f.later(d)
+		f.srv.SweepHostCommands(context.Background())
+		if got := command(); got["command"] != want {
+			t.Fatal(got)
+		}
+	}
+	keep := f.srv.HostSessions.CommandsKeep
+	sweep(keep-time.Minute, "id")
+	f.srv.HostSessions.CommandsKeep = 0 // not set
+	sweep(2*time.Minute, "id")
+	f.srv.HostSessions.CommandsKeep = keep
+	sweep(0, "")
 }
 
 // TestHostSessionTakenBack: the end of a request that nobody answered closes
@@ -574,7 +617,7 @@ func TestHostSession(t *testing.T) {
 	old := f.terms(first)
 	f.want(f.tok, http.MethodPost, first.path+"/approve", hostApproval(old+" "), 409, "conflict")
 	parsed, err := wire.ParseTerms([]byte(old))
-	if err != nil || parsed.HostID != f.sc.host.ID || parsed.Address != "203.0.113.7:22" || parsed.Minutes != 30 || parsed.GrantID != f.grant || parsed.Agent != "Claude" || parsed.Relay != id {
+	if err != nil || parsed.HostID != f.sc.host.ID || parsed.Address != "203.0.113.7:22" || parsed.Minutes != 25 || parsed.GrantID != f.grant || parsed.Agent != "Claude" || parsed.Relay != id {
 		t.Fatalf("%+v %v", parsed, err)
 	}
 	f.run(first, "id", 409, "conflict")
@@ -614,10 +657,25 @@ func TestHostSession(t *testing.T) {
 		t.Fatal(page)
 	}
 	page = f.want(f.tok, http.MethodGet, a.path+"/page?since="+page["since"].(string), "", 200, "ok")
-	if len(page["commands"].([]any)) != 0 || page["state"] != "open" || page["seconds_left"] != 29*60.0 {
+	if len(page["commands"].([]any)) != 0 || page["state"] != "open" || page["seconds_left"] != 24*60.0 {
 		t.Fatal(page)
 	}
 	f.want(f.tok, http.MethodGet, a.path+"/page?since=x", "", 400, "bad_request")
+	// The approval page comes back with the session's own id. It is no way in
+	// for an agent or for another owner.
+	own := "/v1/host-sessions/" + session.String() + "/page"
+	if page = f.want(f.tok, http.MethodGet, own, "", 200, "ok"); page["session_id"] != session.String() || page["state"] != "open" {
+		t.Fatal(page)
+	}
+	f.want(f.agent, http.MethodGet, strings.TrimSuffix(own, "/page"), "", 404, "not_found")
+	f.want(f.world.token(f.admin.ID), http.MethodGet, own, "", 404, "not_found")
+	hosts := func(tok string) map[string]any {
+		t.Helper()
+		return f.want(tok, http.MethodGet, "/v1/orgs/"+f.sc.host.OrgID.String()+"/hosts", "", 200, "ok")["items"].([]any)[0].(map[string]any)
+	}
+	if hosts(f.tok)["ssh_session"] != session.String() || hosts(f.agent)["ssh_session"] != nil {
+		t.Fatal("the list does not show the open session to the person only")
+	}
 	zero := 0
 	r.say(wire.Message{Type: wire.TypeResult, Session: session, Result: &wire.Result{Number: 1, Exit: &zero, Stdout: wire.Output{Head: []byte("start " + relaySecret[:9]), Tail: []byte(relaySecret[9:] + " end\xff"), Cut: 5}}})
 	eventually(t, "the command ends", func() bool { return command()["state"] == "done" })

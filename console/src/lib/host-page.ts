@@ -39,6 +39,7 @@ import { setEdge } from '$lib/actions/edge-actions';
 import { applyHostFile, loadHostFiles, saveHostFile, saveSecretHostFile } from '$lib/actions/host-files';
 import { loadAgentUpgrades } from '$lib/actions/agent-upgrade';
 import { applyHostPolicy, loadHostPolicy } from '$lib/actions/host-policy';
+import { endHostSession, loadSshAccess, sshAccessOff } from '$lib/actions/ssh-actions';
 import { parseHostEdge } from '$lib/edge-shape';
 
 /** The load's event: `$lib/browser-event` (spec §12 A7). */
@@ -368,11 +369,14 @@ async function loadPolicy(event: LoadEvent, host: Host, range: RangeKey, process
 	};
 }
 
-/** Check (api-v1 v1.87): org owners and admins only; anyone else gets Overview. Nothing is read until the person presses the button. */
-async function loadCheck(host: Host, range: RangeKey, processSort: ProcessSort, accessLoad: Promise<AccessData>): Promise<HostPage> {
+/**
+ * Check (api-v1 v1.87) and SSH access: org owners and admins only; anyone else gets Overview. Check reads nothing until
+ * the person presses the button, and SSH access is read on every tab.
+ */
+async function loadCheck(tab: 'check' | 'ssh', host: Host, range: RangeKey, processSort: ProcessSort, accessLoad: Promise<AccessData>): Promise<HostPage> {
 	return {
 		host,
-		tab: 'check',
+		tab,
 		range,
 		processSort,
 		message: null,
@@ -444,19 +448,20 @@ export const load = async (event: LoadEvent) => {
 		const host = parseHost(await apiFetch(event, `/v1/hosts/${id}`));
 		if (!host) return present(event, blank(query.tab, query.range, query.processSort, 'The API returned an unexpected response.'));
 		const servicesShown = canSeeServices(event, host);
-		// Policy and Check are for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
-		const refused = ((query.tab === 'policy' || query.tab === 'check') && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
+		// Policy, Check and SSH access are for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
+		const refused = ((query.tab === 'policy' || query.tab === 'check' || query.tab === 'ssh') && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
 		// The public demo shows its server's Overview only: the other tabs would show other visitors' apps.
 		const tab = refused || event.locals.demo ? 'overview' : query.tab;
 		// Each section has one home (DD 7am4): Edge and Access on Policy, Alerts on Overview. Their reads run
 		// alongside the tab's own reads.
 		const access = loadAccess(event, host, tab === 'policy');
 		const alertsRead = tab === 'overview' && !event.locals.demo ? loadAlertSettings(event, host.id) : Promise.resolve({ alerts: null, alertsMessage: null });
+		const sshRead = !event.locals.demo && isOrgAdmin(event.locals.orgs, host.org_id) ? loadSshAccess(event, host.id) : Promise.resolve({ ssh: null, sshMessage: null });
 		const servicesRead = tab === 'services' ? readServices(event, host) : null;
 		let page: HostPage;
 		if (servicesRead) page = await loadServices(servicesRead, host, query.range, query.processSort, access);
 		else if (tab === 'processes') page = await loadProcesses(event, host, query.range, query.processSort, access);
-		else if (tab === 'check') page = await loadCheck(host, query.range, query.processSort, access);
+		else if (tab === 'check' || tab === 'ssh') page = await loadCheck(tab, host, query.range, query.processSort, access);
 		else if (tab === 'files') page = await loadFiles(event, host, query.range, query.processSort, access);
 		else if (tab === 'policy') page = await loadPolicy(event, host, query.range, query.processSort, access);
 		else page = await loadOverview(event, host, query.range, query.processSort, access, query.diskPath);
@@ -464,6 +469,7 @@ export const load = async (event: LoadEvent) => {
 			...present(event, {
 				...page,
 				...(await alertsRead),
+				...(await sshRead),
 				canEditAlerts: isOrgAdmin(event.locals.orgs, host.org_id) && host.revoked_at == null,
 				canSeeServices: servicesShown
 			}),
@@ -496,6 +502,8 @@ export const actions: Record<string, Action> = {
 	setAccess: setAccessAction('access'),
 	removeAccess: removeAccessAction('access'),
 	setEdge,
+	endHostSession,
+	sshAccessOff,
 	saveAlerts,
 	dockerUsage: checkDockerUsage,
 	check: checkHost,

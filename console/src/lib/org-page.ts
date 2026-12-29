@@ -5,6 +5,7 @@ import { t } from '$lib/i18n';
 import { handleRefusal } from '$lib/org-handle';
 import { cleanOrgMemberRole, orgTabOf, type OrgScope } from '$lib/org-view';
 import { removeAccessAction, revokeCredentialAction, setAccessAction } from '$lib/actions/access-actions';
+import { endHostSession } from '$lib/actions/ssh-actions';
 import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, verifyDomain } from '$lib/actions/edge-actions';
 import { parseDomainList } from '$lib/edge-shape';
 import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
@@ -104,6 +105,7 @@ export const load = async (event: RequestEvent) => {
 };
 
 export const actions: Record<string, Action> = {
+	endHostSession,
 	setAccess: setAccessAction('hosts'),
 	removeAccess: removeAccessAction('hosts'),
 	revokeCredential: revokeCredentialAction('hosts'),

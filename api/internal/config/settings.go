@@ -19,6 +19,40 @@ const (
 	groupAgents   = "agents"
 )
 
+// The sections of the page (api-v1 v1.142, docs/spec-settings-sections.md). An
+// id is also the page's address in the console.
+const (
+	SectionVisitorChats = "visitor-chats"
+	SectionAssistant    = "assistant"
+	SectionEmail        = "email"
+	SectionReports      = "reports"
+	SectionSignIn       = "sign-in"
+	SectionHosts        = "hosts"
+	SectionSecrets      = "secrets"
+	SectionServer       = "server"
+)
+
+// Sections is every section, in the order of the page.
+func Sections() []string {
+	return []string{SectionVisitorChats, SectionAssistant, SectionEmail, SectionReports, SectionSignIn, SectionHosts, SectionSecrets, SectionServer}
+}
+
+// section is the one a setting stands in.
+func (e settingEntry) section() string {
+	switch {
+	case strings.HasPrefix(e.name, "BOT_ASSISTANT_"):
+		return SectionAssistant
+	case strings.HasPrefix(e.name, "BOT_FEEDBACK_"), strings.HasPrefix(e.name, "BOT_FILES_"), strings.HasPrefix(e.name, "BOT_REPORT_"):
+		return SectionReports
+	case strings.HasPrefix(e.name, "BOT_RELAY_"):
+		return SectionHosts
+	}
+	return map[string]string{
+		groupServer: SectionServer, groupDatabase: SectionServer, groupSignIn: SectionSignIn,
+		groupMail: SectionEmail, groupSecrets: SectionSecrets, groupAgents: SectionHosts,
+	}[e.group]
+}
+
 // The two forms a secret can be set in.
 const (
 	SourceValue = "value"
@@ -30,6 +64,7 @@ const (
 type Setting struct {
 	Name    string `json:"name"`
 	Group   string `json:"group"`
+	Section string `json:"section"`
 	Secret  bool   `json:"secret"`
 	Set     bool   `json:"set"`
 	Source  string `json:"source,omitempty"`
@@ -53,9 +88,6 @@ func onOff(on bool) string {
 	return "off"
 }
 
-// usd writes an amount the way its setting takes it, such as 0.2.
-func usd(micro int64) string { return strconv.FormatFloat(float64(micro)/1e6, 'f', -1, 64) }
-
 // hideUser replaces the user name and password an address may carry with ***.
 // It cuts at the last @, so a badly written password is hidden whole.
 func hideUser(address string) string {
@@ -70,7 +102,8 @@ func hideUser(address string) string {
 	return scheme + "***" + address[at:]
 }
 
-// settingEntries is every setting of the running server. A Config field with
+// settingEntries is every setting of the running server but the limits its owner
+// changes on the page, which are in package limits. A Config field with
 // no entry fails TestEverySettingIsListed. OrgMappingFile has none on purpose:
 // only --migrate reads it, never the running server, and it is a file path.
 var settingEntries = []settingEntry{
@@ -96,12 +129,6 @@ var settingEntries = []settingEntry{
 	{name: "BOT_FEEDBACK_URL", group: groupServer, plain: func(c Config) string { return c.FeedbackURL }},
 	{name: "BOT_ASSISTANT_API_KEY", group: groupServer, secret: func(c Config) (bool, bool) { return c.AssistantAPIKey != "", c.AssistantAPIKeyFile != "" }},
 	{name: "BOT_ASSISTANT_MODEL", group: groupServer, def: DefaultAssistantModel, plain: func(c Config) string { return c.AssistantModel }},
-	{name: "BOT_ASSISTANT_DAY_BUDGET_USD", group: groupServer, def: strconv.Itoa(DefaultAssistantDayBudget), plain: func(c Config) string { return strconv.Itoa(c.AssistantDayBudget) }},
-	{name: "BOT_ASSISTANT_PERSON_DAY_MESSAGES", group: groupServer, def: strconv.Itoa(DefaultAssistantPersonMessages), plain: func(c Config) string { return strconv.Itoa(c.AssistantPersonMessages) }},
-	{name: "BOT_ASSISTANT_PERSON_DAY_CHANGES", group: groupServer, def: strconv.Itoa(DefaultAssistantPersonChanges), plain: func(c Config) string { return strconv.Itoa(c.AssistantPersonChanges) }},
-	{name: "BOT_ASSISTANT_PERSON_DAY_USD", group: groupServer, def: usd(DefaultAssistantPersonDay), plain: func(c Config) string { return usd(c.AssistantPersonDay) }},
-	{name: "BOT_ASSISTANT_PERSON_30_DAYS_USD", group: groupServer, def: usd(DefaultAssistantPerson30Days), plain: func(c Config) string { return usd(c.AssistantPerson30Days) }},
-	{name: "BOT_ASSISTANT_RUNNING", group: groupServer, def: strconv.Itoa(DefaultAssistantRunning), plain: func(c Config) string { return strconv.Itoa(c.AssistantRunning) }},
 	// No default here: an "off" on the host must count as set, over a value
 	// saved in the console.
 	{name: AssistantActionsName, group: groupServer, plain: func(c Config) string { return c.AssistantActions }},
@@ -112,6 +139,11 @@ var settingEntries = []settingEntry{
 	{name: FilesPasswordName, group: groupServer, secret: func(c Config) (bool, bool) { return c.FilesPassword != "", c.FilesPasswordFile != "" }},
 	{name: pictureSpacePersonName, group: groupServer, def: strconv.Itoa(DefaultPictureSpacePerson), plain: func(c Config) string { return strconv.Itoa(c.PictureSpacePerson) }},
 	{name: pictureSpaceAllName, group: groupServer, def: strconv.Itoa(DefaultPictureSpaceAll), plain: func(c Config) string { return strconv.Itoa(c.PictureSpaceAll) }},
+	{name: relaySessionMinutesName, group: groupServer, def: strconv.Itoa(DefaultRelaySessionMinutes), plain: func(c Config) string { return strconv.Itoa(c.RelaySessionMinutes) }},
+	{name: relayRequestMinutesName, group: groupServer, def: strconv.Itoa(DefaultRelayRequestMinutes), plain: func(c Config) string { return strconv.Itoa(c.RelayRequestMinutes) }},
+	{name: relayPersonRequestsName, group: groupServer, def: strconv.Itoa(DefaultRelayPersonRequests), plain: func(c Config) string { return strconv.Itoa(c.RelayPersonRequests) }},
+	{name: relaySessionCommandsName, group: groupServer, def: strconv.Itoa(DefaultRelaySessionCommands), plain: func(c Config) string { return strconv.Itoa(c.RelaySessionCommands) }},
+	{name: relayLogDaysName, group: groupServer, def: strconv.Itoa(DefaultRelayLogDays), plain: func(c Config) string { return strconv.Itoa(c.RelayLogDays) }},
 
 	// Both addresses hold a password.
 	{name: "DATABASE_URL", group: groupDatabase, secret: func(c Config) (bool, bool) { return c.DatabaseURL != "", false }},
@@ -130,20 +162,6 @@ var settingEntries = []settingEntry{
 	{name: "BOT_API_RESEND_API_KEY", group: groupMail, secret: func(c Config) (bool, bool) { return c.ResendAPIKey != "", c.ResendAPIKeyFile != "" }},
 	{name: "BOT_API_MAIL_FROM", group: groupMail, plain: func(c Config) string { return c.MailFrom }},
 	{name: "BOT_API_MAIL_REPLY_TO", group: groupMail, plain: func(c Config) string { return c.MailReplyTo }},
-	// The default is account.DefaultMailCap (TestSettingsMailCapDefault).
-	{name: "BOT_API_MAIL_HOURLY_CAP", group: groupMail, def: "300", plain: func(c Config) string {
-		if c.MailHourlyCap == 0 {
-			return ""
-		}
-		return strconv.Itoa(c.MailHourlyCap)
-	}},
-	// The default is account.DefaultDailyMails (TestSettingsMailCapDefault).
-	{name: "BOT_API_MAIL_DAILY_CAP", group: groupMail, def: "100", plain: func(c Config) string {
-		if c.MailDailyCap == 0 {
-			return ""
-		}
-		return strconv.Itoa(c.MailDailyCap)
-	}},
 
 	{name: "BOT_SECRETS_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SecretsKey != "", c.SecretsKeyFile != "" }},
 	{name: "BOT_SEAL_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SealKey != "", c.SealKeyFile != "" }},
@@ -180,7 +198,7 @@ var settingEntries = []settingEntry{
 func (c Config) Settings() []Setting {
 	out := make([]Setting, 0, len(settingEntries))
 	for _, e := range settingEntries {
-		s := Setting{Name: e.name, Group: e.group}
+		s := Setting{Name: e.name, Group: e.group, Section: e.section()}
 		if e.secret != nil {
 			s.Secret = true
 			value, file := e.secret(c)

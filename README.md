@@ -62,6 +62,7 @@ cd console && pnpm dev
 One tag (`vX.Y.Z`) covers the whole repo and produces one GitHub release:
 
 - `deploybot-server-<tag>-linux-amd64` and `-linux-arm64`, the server binary for the API and MCP, with the console built in;
+- `deploybot-relay-linux-amd64`, the program of the SSH relay ([docs/relay.md](docs/relay.md));
 - `SHA256SUMS` and `RELEASE.md` (the tag's `CHANGELOG.md` section). The release text adds the pushed image digests.
 
 Nobody tags by hand. When a release PR (the version commit: a new `CHANGELOG.md` heading and the same `console/package.json` version) merges into `main`, `.github/workflows/release.yml` runs the release gates, builds the bundle with `scripts/release-bundle.sh` and the server image twice each and compares them, pushes the image to `ghcr.io`, tags the commit and publishes the release. A push to `main` without a new version does nothing. Deploying stays a separate step. Design: bot-agent `docs/spec-release-workflow.md`.

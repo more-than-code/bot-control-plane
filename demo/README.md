@@ -31,7 +31,7 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
 | `DEMO_CONSOLE` | `true` shows visitors their own project in the real console ("The visitor's console" below). Anything else turns the button and the pages off. The API must name the demo account's client in `BOT_API_PROJECT_VIEW_CLIENTS` first. |
 | `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
-| `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept, and the console can't show or change the chats' daily limit. |
+| `DEMO_KEEP_CHATS_KEY` | The key for the demo server, made on the console's Server settings, a secret in the env set. Without it no chat is kept, and the console can't show or change the chats' daily limit. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
 | `DEMO_CHAT_DAY_USD` | What both chats together may cost in a UTC day, in US dollars, such as `2.50`. Default `5`. With `0` both rest. An amount saved on the console's Server settings page counts instead (`spending.go`). |
 | `DEMO_VISITS_DAY` | How many visits an address may start in a day (a visit is one seat). Default `10`. |
@@ -50,7 +50,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
 | `POST /demo/chat` | `{"turn_id": "<uuid>", "text": "…", "retry"?: true}`: one message, answered as the AI SDK's UI message stream (`text/event-stream`). Only within a visit. A proxy in front must not buffer it. |
 | `GET /demo/chat/conversation` | The chat of the visit as the page shows it when it opens, and `keep`: `off`, `on` or `no`. |
-| `POST /demo/chat/forget` | "Don't keep this chat", for good. |
+| `POST /demo/chat/forget` | "Don't keep", for good. |
 | `POST /demo/chat/{turn_id}/stop` | Ends the visitor's running answer. For any other turn it does nothing. |
 | `POST /demo/ask/start` | `{"turnstile": "…"}` opens a conversation at `/ask` and sets its cookie (HttpOnly, SameSite=Strict). It ends the browser's old one. |
 | `POST /demo/ask`, `POST /demo/ask/{turn_id}/stop` | As the two of `/demo/chat`, within such a conversation. |
@@ -81,7 +81,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 
 ## The visitor's console
 
-**Open in the console** shows a visitor their own project in the real console (`console.go`, spec Parts B and C). They can do there what the demo page's buttons do; the rest is view only. This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` and, for the demo's server, `/hosts/{id}` to the browser whose session holds that seat. Anyone else goes to the start page.
+**Open in the console** shows a visitor their own project in the real console (`console.go`, spec Parts B and C). They can do there what the demo page's buttons do; the rest is view only. This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` and, for the demo's server, `/hosts/{id}` to the browser whose session holds that seat. Anyone else goes to the start page. When the visit ends there, the console opens the start page with `?ended=time` or `?ended=early`; the page then shows the end message and "Create your account", and takes the word out of the address.
 
 - Of `/v1` it answers `me`, the project, its hosts, catalog, services and routes, the deploys of the entry `app` with their logs, the entry's status and log lines, and the demo's server with its charts and main disk. Every other path or method, each write included, is 404 and never reaches the API. Answers have the API's form, `{code, msg, payload}`.
 - `env-sets` is answered from `entries/seat-env.json`, once the entry uses that set. It says that `API_KEY` is a secret; its value never reaches this server.
@@ -89,7 +89,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
 - Deploy, Restart, Roll back, Stop, Remove and End demo in the console call this server's own `POST /demo/action` and `POST /demo/end`, and it follows them with `GET /demo/state`, all as the demo page does. The token never writes.
-- The assistant in the console's header is the demo page's chat, on the same `/demo/chat`: one conversation for both. When it opens it reads back what was said so far, and shows the same notice about keeping the chat and the same "Don't keep this chat". `me` says whether there is a chat.
+- The assistant in the console's header is the demo page's chat, on the same `/demo/chat`: one conversation for both. When it opens it reads back what was said so far, and shows the same notice about keeping the chat and the same "Don't keep". `me` says whether there is a chat.
 - The page's build and the console's both use `/_app/`; a file the page does not have comes from the console's.
 
 ## The landing page's assistant
@@ -109,7 +109,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 
 - Nothing is kept without `DEMO_KEEP_CHATS_KEY`, and nothing until the API has answered `204` to `GET /v1/visitor-chats/open`. The server asks at its start and every 3 minutes. Only a `404` turns the keeping off again and drops what waits; any other answer changes nothing.
 - An ended chat waits here for a random time of up to 6 hours, at most 200 chats and 10 MB, and is then posted to `/v1/visitor-chats` without passwords, addresses and the other details `support.PrivateText` takes out. At an orderly stop the waiting ones go at once, within 3 seconds. A chat that is open at a restart is lost.
-- A chat goes only if its page showed the notice about keeping with every message, and nobody pressed "Don't keep this chat".
+- A chat goes only if its page showed the notice about keeping with every message, and nobody pressed "Don't keep".
 - To turn it off: **Remove key** on the console's page. Before turning it on: the Privacy Policy says so.
 
 ## Languages

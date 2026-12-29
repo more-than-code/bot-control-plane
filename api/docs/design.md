@@ -45,9 +45,10 @@ migrations/                0001_app.sql, 0002_metrics.sql (TimescaleDB hypertabl
 | `BOT_API_GITHUB_SIGNIN_CLIENT_ID`, `BOT_API_GITHUB_SIGNIN_CLIENT_SECRET_FILE` | optional; the OAuth App of GitHub sign-in (api-v1 v1.97), not Connect GitHub's. The file has the same checks. Without both, or without `BOT_API_CONSOLE_ORIGIN` (the callback is `<origin>/auth/github/signin/callback`), GitHub sign-in is off |
 | `BOT_API_GITHUB_REFRESH` | optional; empty or `on` refreshes expiring Connect GitHub tokens (api-v1 v1.43), `off` refreshes none (stored material is kept). Any other value refuses startup with `BOT_API_GITHUB_REFRESH must be empty, on or off`. |
 | `BOT_API_CONSOLE_EMBED` | optional; empty or `off`, or `on`: the API serves the embedded console on the `BOT_API_CONSOLE_ORIGIN` host, with `bot_session` cookie sessions and the CSRF rule on `/v1` there (api-v1 v1.65, "Console served by the API" below). `on` needs a plain http(s) origin. |
-| `BOT_FEEDBACK_URL`, `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | optional; where reports about Deploybot go, and what seals that connection's token (api-v1 v1.115; `../README.md`, "Reports about Deploybot"). The address without a key, or without `BOT_API_CONSOLE_EMBED=on`, refuses startup |
+| `BOT_FEEDBACK_URL`, `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE`, `BOT_FEEDBACK_*` limits | optional; where reports about Deploybot go, what seals that connection's token, and how many are taken (api-v1 v1.115; `../README.md`, "Reports about Deploybot"). The address without a key, or without `BOT_API_CONSOLE_EMBED=on`, refuses startup |
 | `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL`, `BOT_FILES_PASSWORD` or `BOT_FILES_PASSWORD_FILE` | optional, all or none; the storage of the small copies of pictures sent with reports (api-v1 v1.136; `../README.md`, "Report pictures"). `BOT_REPORT_PICTURES_PERSON_MB` (50) and `BOT_REPORT_PICTURES_TOTAL_MB` (2048) limit their space |
 | `BOT_ASSISTANT_API_KEY` or `BOT_ASSISTANT_API_KEY_FILE`, `BOT_ASSISTANT_MODEL`, `BOT_ASSISTANT_DAY_BUDGET_USD`, `BOT_ASSISTANT_PERSON_*`, `BOT_ASSISTANT_RUNNING`, `BOT_ASSISTANT_TRIAL`, `BOT_ASSISTANT_ACTIONS` | optional; the assistant's model key, model (default `claude-haiku-5-5`) and daily budget (default 3, 1 to 100), what one person may use and how many answers run at once, whether only the owner has it (default on), and who it may prepare changes for (`off`, `owner` or `on`; empty leaves it to the Server settings page, where it starts off; api-v1 v1.124) (api-v1 v1.116; `../README.md`, "The assistant"). The key without `BOT_API_CONSOLE_EMBED=on`, or a model with no known price or too dear for one person's limit, refuses startup |
+| `BOT_RELAY_SESSION_MINUTES`, `BOT_RELAY_REQUEST_MINUTES`, `BOT_RELAY_PERSON_HOUR_REQUESTS`, `BOT_RELAY_SESSION_COMMANDS`, `BOT_RELAY_LOG_DAYS` | optional; what the sessions over an SSH relay may use (`../README.md`, "SSH relay") |
 | `BOT_API_ACCOUNTS_ADOPTION` | empty, or `approved`: lets the first start of api-v1 v1.126 move people into their projects' organizations (D38, "Accounts and visibility"). Any other value refuses startup |
 | `BOT_API_REGISTRY_ALLOW_PRIVATE` | dev only; `1` lifts the address and port checks on registry tag and digest lookups so a LAN registry can be used. HTTPS, the redirect limit, and the same-host rules still apply. Never set on us1. Startup logs a warning when it is on |
 
@@ -494,7 +495,7 @@ Spec `../../docs/spec-host-problem-emails.md`; migration 0058. Code: `internal/a
 
 - **When.** `SweepProblems` ends with `startProblemEmails`: a goroutine, never two at once, so a slow provider delays no detector. It mails open `host_offline` problems and `host_resource` ones for memory and disk that are at least 2 minutes old, on always-on hosts whose alerts are on.
 - **Who.** `ListProblemRecipients`: owners and admins with the switch on, a proven address and no disabled account; then `account.AddressCurrent`, the rule of the sign-in mails. The switch is `app.users.problem_emails`, read in `GET /v1/me` and set by `PUT /v1/me/problem-emails` (console sessions only, not audited, like the bell's read marks).
-- **Once.** `app.problem_emails` keeps, per person and problem subject, the newest problem tried, so a restart repeats nothing. `dueProblems` holds the rules: once per problem, three tries, 6 hours before the same subject is mailed again, 10 minutes between two emails to one person. The row is written after the provider answers.
+- **Once.** `app.problem_emails` keeps, per person and problem subject, the newest problem tried, so a restart repeats nothing. `dueProblems` holds the rules: once per problem, three tries, `BOT_API_MAIL_PROBLEM_QUIET_HOURS` before the same subject is mailed again, `BOT_API_MAIL_PROBLEM_GAP_MINUTES` between two emails to one person. The row is written after the provider answers.
 - **Limits** are in memory (one API process), apart from the sign-in mails' cap. Over one, nothing is recorded and the next sweep tries again.
 - **Text** comes from the kind and current numbers, never from the stored title: an org admin can add any user, so nothing a host words freely may reach a mailbox (`mailPathRe`). It is in one language (`problemTexts`).
 - **View-only token** (oauth-v1 v1.7, api-v1 v1.127, spec `../../docs/spec-public-demo.md` part B, migration 0079): `api/project_view.go`, `grantProjectView` in `auth/oauth.go`, `IssueProjectView` in both stores. The reads it may make are the list `projectViewRoutes`; a new one must be a delegated-readable `GET /v1/projects/{id}…`. `route()` looks the token up only there, under a hash of its own (`secret.ProjectViewHash`), so every other lookup, also in an older server, finds nothing. `projectAccess`, `entryGrants`, `isOrgAdmin` and `hostLookup` make the caller a plain viewer: a handler on the list must take the caller's role, grants and organization role from them.
@@ -532,12 +533,22 @@ Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/co
 
 Spec `../../docs/spec-server-keys-in-console.md`; migration 0074. Code: `internal/config/saved.go` (the list), `internal/api/server_keys.go`, `server_settings.go` in both stores.
 
-- **A short list.** `SavedGroups` holds the settings that may be saved, and `TestSavedGroupsAreTheApprovedOnes` pins it. A setting joins only if a wrong or stolen value cannot stop the start, sign someone in, open the stored secrets, choose where the server sends data, or weaken a guard (the spec's rule; the robot check is the one exception).
+- **A short list.** `SavedGroups` holds the settings that may be saved, and `TestSavedGroupsAreTheApprovedOnes` pins it. A setting joins only if a wrong or stolen value cannot stop the start, sign someone in, open the stored secrets, choose where the server sends data, or weaken a guard (the spec's rule; the robot check and the limits below are the exceptions).
 - **At the start.** `run` keeps the host's configuration as it was read, then `UseSavedSettings` answers the saved values to use. A group is all the host's or all the console's. It never fails the start.
 - **The passkey names what it is for.** The ceremony keeps `save|robot-check` or the like, so the check that opened the page cannot save, and one group's check cannot change the other.
 - **Order in a save:** the owner, the names, the passkey, the host and the values, and Cloudflare last. A refused save asks Cloudflare nothing (`TestSaveServerKeysRefusals`).
 - **Sealed** with the setting's name as associated data, so a value moved to another row does not open. `pending: restart` compares the sealed bytes with those read at the start.
 - **Cloudflare's "unknown secret"** comes from the kit only as the text of an error; `TestProveRobotCheckWithKit` fails when that text changes.
+
+### Limits changed in the console (api-v1 v1.142)
+
+Spec `../../docs/spec-settings-sections.md`; no migration. Code: `internal/limits` (the list, and the saved values sealed), `internal/api/settings_sections.go`.
+
+- **One list.** `limits.list` defines each limit once: section, kind, default, range, and when a saved value counts. Product Kit's `settings` package reads the variable, orders the three sources, checks and saves. `Config` no longer has these fields. `TestTheApprovedLimits` pins the list: a new limit there needs the owner's yes.
+- **Asked for when needed.** `Server.limitValues` answers the values in use now. Emails and reports ask at every use; the account service builds its mail caps again when they changed, and what was sent before still counts. Five of the assistant's are read once, because the kit's guard takes them at its start; their `effect` is `restart`.
+- **Order at the start.** The variables are checked before anything is saved or read; then the saved limits are loaded. A saved value is never a reason not to start. A database that cannot be read is, as before.
+- **Sealed** like the keys, under the variable's name. The kit compares the value the page showed, and the store swaps the sealed bytes, so two saves at once cannot both win. The audit row is written in the same transaction.
+- **The passkey** is bound to the section and to a digest of the changes.
 
 
 ## Protected projects (api-v1 v1.103)
@@ -629,7 +640,7 @@ Spec `docs/spec-visitor-questions.md`. `api/visitor_chats.go` has the routes and
 - Chats are listed by day and their random id, never by order of arrival. Search words travel in a body, so no address or log has them.
 - The summary comes from the kit (`visitorchat/chatsummary`), which checks each item and does the counting. A row claims its week before the model is asked, and the mail is marked before it is sent, so a restart makes and sends nothing twice. It is due for 48 hours. Its cost is metered apart from people's daily budget, and its email comes from the share of the emails about host problems (`account.Shares`).
 
-## SSH relay (api-v1 v1.135 and v1.139)
+## SSH relay (api-v1 v1.135, v1.139 and v1.140)
 
 Spec `../../docs/spec-ssh-relay.md`, DD w45f. Code: `api/relay_ws.go` (the relay's connection), `host_sessions.go` (requests, approval, commands, the watcher, masking), `relay_http.go` (setup and SSH access), `store/relay.go`, and the messages and terms both ends share in `../../relay/wire`.
 
@@ -642,3 +653,4 @@ Spec `../../docs/spec-ssh-relay.md`, DD w45f. Code: `api/relay_ws.go` (the relay
 - **Masking** takes the saved secrets of all projects of the organization, read when a command starts. The output so far is masked as a whole each time, also where a secret is cut or still being printed.
 - **Commands are stored before they are sent**, so one without an answer ends as `unknown`: it may have run. No log line or audit row has the text of a command or an output.
 - **The list of an organization's hosts says where a session can be asked for** (`ssh_access`, v1.139): `ready`, `asleep`, `off`, or `none`, also for the host that runs Deploybot. It is a hint for the agent; the request checks again.
+- **The blocks to paste come from the API** (`scripts` and `removal`, v1.140), out of the files in `relay/scripts`. The console fills in the setup's values and never writes a script itself.

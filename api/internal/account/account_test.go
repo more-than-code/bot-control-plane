@@ -59,6 +59,7 @@ type fixture struct {
 	mail *mailtest.Recorder
 	log  *bytes.Buffer
 	now  time.Time
+	caps account.Caps
 }
 
 func newFixture(t *testing.T, hourlyCap int) *fixture {
@@ -73,14 +74,14 @@ func newCheckedFixture(t *testing.T, hourlyCap int, check humancheck.Checker) *f
 	if check != nil {
 		human = &account.HumanCheck{SiteKey: "site", Checker: check}
 	}
-	f := &fixture{t: t, ctx: context.Background(), mail: &mailtest.Recorder{}, log: &bytes.Buffer{},
+	f := &fixture{t: t, ctx: context.Background(), caps: account.Caps{Hour: hourlyCap}, mail: &mailtest.Recorder{}, log: &bytes.Buffer{},
 		st: lockable{memstore.New(), map[uuid.UUID]bool{}}, now: time.Date(2026, 12, 22, 9, 5, 0, 0, time.UTC)}
 	clock := func() time.Time { return f.now }
 	log := slog.New(slog.NewTextHandler(f.log, nil))
 	var err error
 	f.svc, err = account.New(account.Options{
 		Store: f.st, Audit: audit.Writer{Store: f.st, Log: log, Now: clock}, Log: log, Now: clock,
-		Mail: &account.Mail{Sender: f.mail, Origin: origin + "/", Salt: []byte("0123456789abcdef"), HourlyCap: hourlyCap, HumanCheck: human},
+		Mail: &account.Mail{Sender: f.mail, Origin: origin + "/", Salt: []byte("0123456789abcdef"), Caps: func() account.Caps { return f.caps }, HumanCheck: human},
 	})
 	if err != nil {
 		t.Fatal(err)

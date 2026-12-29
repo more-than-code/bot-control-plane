@@ -73,12 +73,16 @@ type reportWorld struct {
 	phone   *passkeytest.Authenticator
 }
 
+// testReportLimits are not the defaults, so a limit that ignores its setting
+// fails a test.
+var testReportLimits = ReportLimits{Reports: 12, PersonReports: 7, PersonAdditions: 6, ReportAdditions: 4}
+
 func newReportWorld(t *testing.T) *reportWorld {
 	t.Helper()
 	pw := newPKWorld(t)
 	rw := &reportWorld{pkWorld: pw, dd: feedbacktest.NewDD(t), service: connecttest.NewService(t), phone: passkeytest.New(testConsoleOrigin)}
 	f, err := NewFeedback(FeedbackOptions{
-		URL: rw.service.URL, intake: rw.dd.URL, SealKey: testSealKey, ConsoleOrigin: testConsoleOrigin,
+		URL: rw.service.URL, intake: rw.dd.URL, SealKey: testSealKey, ConsoleOrigin: testConsoleOrigin, Limits: func() ReportLimits { return testReportLimits },
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return pw.at },
 	}, pw.mem.FeedbackReports(), pw.mem.FeedbackConnection())
 	if err != nil {
@@ -289,8 +293,8 @@ func TestReports(t *testing.T) {
 	rw.dd.Answer(nil)
 	rw.call(t, tok, http.MethodPost, "/v1/reports", reportJSON(late, "a", "b"), 201, "ok")
 
-	// Ten a day over the form and over MCP together, the deleted one included.
-	for i := range 7 {
+	// The day's reports over the form and over MCP together, the deleted one included.
+	for i := range testReportLimits.PersonReports - 3 {
 		rw.call(t, tok, http.MethodPost, "/v1/reports", reportJSON(uuid.NewString(), fmt.Sprint("n", i), "b"), 201, "ok")
 	}
 	rw.call(t, tok, http.MethodPost, "/v1/reports", reportJSON(uuid.NewString(), "eleven", "b"), 429, "rate_limited")
@@ -465,7 +469,7 @@ func TestNewFeedbackSettings(t *testing.T) {
 	d := feedback.Draft{Kind: "defect", Title: "a", Details: "b"}
 	ids := map[string]bool{}
 	for _, key := range []string{testSealKey, strings.Replace(testSealKey, "AAEC", "AAED", 1)} {
-		f, err := NewFeedback(FeedbackOptions{URL: "https://dd.example.com/", SealKey: key, ConsoleOrigin: testConsoleOrigin + "/", Log: slog.Default(), Now: time.Now},
+		f, err := NewFeedback(FeedbackOptions{URL: "https://dd.example.com/", SealKey: key, ConsoleOrigin: testConsoleOrigin + "/", Limits: func() ReportLimits { return testReportLimits }, Log: slog.Default(), Now: time.Now},
 			w.mem.FeedbackReports(), w.mem.FeedbackConnection())
 		if err != nil {
 			t.Fatal(err)
@@ -475,4 +479,75 @@ func TestNewFeedbackSettings(t *testing.T) {
 	if len(ids) != 2 {
 		t.Fatal("the draft ids do not depend on the key")
 	}
+}
+
+// How many additions a report and a person get are settings.
+func TestAdditionLimits(t *testing.T) {
+	rw := newReportWorld(t)
+	rw.connect(t)
+	add := func(report string, status int, code string) {
+		t.Helper()
+		rw.call(t, rw.tok, http.MethodPost, "/v1/reports/"+report+"/additions", `{"addition_id":"`+uuid.NewString()+`","note":"more"}`, status, code)
+	}
+	var reports []string
+	for range 3 {
+		reports = append(reports, uuid.NewString())
+		rw.call(t, rw.tok, http.MethodPost, "/v1/reports", reportJSON(reports[len(reports)-1], "a", "b"), 201, "ok")
+	}
+	for range testReportLimits.ReportAdditions {
+		add(reports[0], 201, "ok")
+	}
+	add(reports[0], 409, "report_full")
+	for range testReportLimits.PersonAdditions - testReportLimits.ReportAdditions {
+		add(reports[1], 201, "ok")
+	}
+	add(reports[2], 429, "rate_limited")
+}
+
+// A changed limit counts for the next report.
+func TestReportLimitsCountAtOnce(t *testing.T) {
+	rw := newReportWorld(t)
+	rw.connect(t)
+	now := ReportLimits{Reports: 100, PersonReports: 1, PersonAdditions: 1, ReportAdditions: 1}
+	f, err := NewFeedback(FeedbackOptions{URL: rw.service.URL, intake: rw.dd.URL, SealKey: testSealKey, ConsoleOrigin: testConsoleOrigin,
+		Limits: func() ReportLimits { return now }, Log: slog.New(slog.DiscardHandler), Now: func() time.Time { return rw.at }}, rw.mem.FeedbackReports(), rw.mem.FeedbackConnection())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rw.srv.Feedback = f
+	first := uuid.NewString()
+	send := func(id string, status int, code string) {
+		t.Helper()
+		rw.call(t, rw.tok, http.MethodPost, "/v1/reports", reportJSON(id, "a "+id, "b"), status, code)
+	}
+	add := func(status int, code string) {
+		t.Helper()
+		rw.call(t, rw.tok, http.MethodPost, "/v1/reports/"+first+"/additions", `{"addition_id":"`+uuid.NewString()+`","note":"more"}`, status, code)
+	}
+	send(first, 201, "ok")
+	send(uuid.NewString(), 429, "rate_limited")
+	now.PersonReports = 2
+	send(uuid.NewString(), 201, "ok")
+	add(201, "ok")
+	now.PersonAdditions = 5
+	add(409, "report_full")
+	now.ReportAdditions = 2
+	add(201, "ok")
+	now.PersonReports, now.Reports = 10, 2
+	send(uuid.NewString(), 503, "reports_unavailable")
+}
+
+// The server's own total holds over all people.
+func TestReportsOfTheServerLimit(t *testing.T) {
+	rw := newReportWorld(t)
+	rw.connect(t)
+	mira := rw.token(rw.user("mira@ex.com", "Mira").ID)
+	for i := range testReportLimits.Reports {
+		tok := rw.tok
+		if i >= testReportLimits.PersonReports {
+			tok = mira
+		}
+		rw.call(t, tok, http.MethodPost, "/v1/reports", reportJSON(uuid.NewString(), fmt.Sprint("n", i), "b"), 201, "ok")
+	}
+	rw.call(t, mira, http.MethodPost, "/v1/reports", reportJSON(uuid.NewString(), "over", "b"), 503, "reports_unavailable")
 }

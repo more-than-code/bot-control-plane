@@ -26,6 +26,10 @@ func Facts() string { return strings.TrimSpace(facts) }
 // each prompt.
 const PriceFact = `- Price: Deploybot is free to use. You bring your own server. In Simplified Chinese: Deploybot 可以免费使用，服务器由你自己准备。In Traditional Chinese: Deploybot 可以免費使用，伺服器由你自備。Only when asked whether it stays free, or about paid plans or later prices, say that you don't know about future plans; never bring them up yourself.`
 
+// VisitorChatsDayUSD is what the visitors' chats may cost in a day, in US dollars,
+// when neither the page Server settings nor the demo server's own setting names an amount.
+const VisitorChatsDayUSD = "5"
+
 // AssistantName is the line of each prompt that fixes the one name of all our AI
 // chats (console/docs/i18n-terms.md, "One name for the assistant").
 const AssistantName = `Your name is Assistant, in Chinese 助手 (Simplified) or 助理 (Traditional). When you write about yourself or this chat, also in a report, say "the assistant", even when the person uses another name, such as support chat, support agent or deploy agent.`

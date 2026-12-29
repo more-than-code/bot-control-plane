@@ -491,7 +491,8 @@ export function parseHost(value: unknown): Host | null {
 		update_available,
 		agent_upgrade_allowed,
 		agent_upgrade,
-		specs: parseHostSpecs(value.specs)
+		specs: parseHostSpecs(value.specs),
+		ssh_session: typeof value.ssh_session === 'string' && isUuid(value.ssh_session) ? value.ssh_session : null
 	};
 }
 

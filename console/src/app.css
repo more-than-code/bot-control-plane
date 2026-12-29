@@ -181,6 +181,10 @@
 	button[role='radio']:not([data-slot='radio-group-item']) {
 		min-width: 2.75rem;
 	}
+	/* The kit's small button in the line about keeping a chat brings its own 44 px touch area. */
+	[data-slot='chat-keep'] button {
+		min-height: 0;
+	}
 
 	/*
 	 * Dialogs and confirms come up from the bottom, full width, above the on-screen keyboard (§3.1;

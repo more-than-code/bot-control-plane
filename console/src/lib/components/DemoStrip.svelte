@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { beforeNavigate, invalidate } from '$app/navigation';
 	import { apiCall, isSignedOut } from '$lib/api';
-	import { countdown, DEMO_DATA, DEMO_REFRESH_MS, DEMO_WATCH_MS, demoActionText, demoMove, lastMinutes, parseDemo, secondsLeft, type Demo } from '$lib/demo';
+	import { countdown, DEMO_DATA, DEMO_REFRESH_MS, DEMO_WATCH_MS, demoActionText, demoMove, endUrl, lastMinutes, parseDemo, secondsLeft, type Demo } from '$lib/demo';
 	import { demoChat } from '$lib/demo-chat.svelte';
 	import { demoSeat } from '$lib/demo-seat.svelte';
 	import { startHostsRefresh } from '$lib/hosts-refresh';
@@ -27,7 +27,7 @@
 	const action = $derived(demoSeat.refused ? { text: t(demoSeat.refused), tone: 'error' as const } : demoActionText(demoSeat.view));
 
 	function leave() {
-		location.replace(current.backUrl);
+		location.replace(endUrl(current, performance.now()));
 	}
 
 	async function readSeat() {
