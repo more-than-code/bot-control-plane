@@ -1,6 +1,6 @@
 # SSH relay: an agent runs commands on a host in a session the person approves (api-v1 v1.135, migration 0083)
 
-Rev 2, 2026-12-29. **Waiting for Joe's approval; no code until then.** Rev 2 answers the independent security review of rev 1: an approval page and a passkey of their own, limits that the host itself holds, Deploybot's own server left out, and smaller points. Defect Drainer `DEF-20261126-agent-driven-break-glass-shell-for-hosts-w45f` (requirement, P2). Tier 3: new api-v1 routes, a migration, a new program that runs commands as root on hosts, four MCP tools, two console pages, a small site of its own for the approval, and a change to the release bundle. bot-control-plane only: bot-agent, the agent protocol and the root helper do not change.
+Rev 3, 2026-12-29. **Waiting for Joe's approval; no code until then.** Rev 3 names the direction and adds three points from the reviewer's second look (exact command text, the hand-over to the approval page, who publishes it) and an SSH access section on each host's page, which Joe asked for ("visibility is needed, but we may put it somewhere else"). Rev 2 answers the independent security review of rev 1: an approval page and a passkey of their own, limits that the host itself holds, Deploybot's own server left out, and smaller points. Defect Drainer `DEF-20261126-agent-driven-break-glass-shell-for-hosts-w45f` (requirement, P2). Tier 3: new api-v1 routes, a migration, a new program that runs commands as root on hosts, four MCP tools, two console pages, a small site of its own for the approval, and a change to the release bundle. bot-control-plane only: bot-agent, the agent protocol and the root helper do not change.
 
 Decided by Joe already:
 
@@ -55,12 +55,13 @@ sequenceDiagram
 
 ## The approval page
 
-`https://approve.deploybot.dev`, a small static site that Deploybot's server does not serve. Its source is `approve/` in this repository. Cloudflare Pages publishes it from `main`, as a project of its own.
+`https://approve.deploybot.dev`, a small static site that Deploybot's server does not serve. Its source is `approve/` in this repository. It is a Cloudflare Pages project of its own, built from `main`.
 
 - **It has its own passkey**, made on this site and used only to approve relay sessions. A passkey belongs to one address, so the console can't ask for this one and this site can't ask for the console's.
-- **It shows the terms and signs exactly those.** The console sends the person there with the terms after the `#` of the link, which a browser sends to no server. The page shows the host's name and address, the length, the reason, the agent's connection and the code. It computes the challenge from the text it shows, asks for the passkey, and returns to the console's own address with the answer after the `#`. It returns to no other address.
-- **A second page makes the passkey** and shows its public key and a short fingerprint, for the relay's file.
-- No scripts from anywhere else, no analytics, no storage, not to be framed (`frame-ancestors 'none'`), and no file that lets another address use its passkey. A test checks the headers and that the build loads nothing from outside.
+- **It shows the terms and signs exactly those.** The console sends the person there with the terms after the `#` of the link, which a browser sends to no server. The page shows the host's name and address, the length, the reason, the agent's connection and the code. It computes the challenge from the text it shows, asks for the passkey, and returns to the console's own address with the answer after the `#`. It returns to no other address. It reads the terms once, when it loads, and shows and signs that copy; if the link changes, it starts over. The host and the length stand above the reason, which has at most 200 characters.
+- **Joe publishes it.** Automatic publishing is off for this Pages project; a change goes live only when Joe publishes it in Cloudflare. The setup confirms that Deploybot's own server holds no login that can change `main` or the DNS of deploybot.dev.
+- **A second page makes the passkey** (a discoverable one, because the site stores nothing) and shows its public key and a short fingerprint, for the relay's file.
+- No scripts from anywhere else, no analytics, no storage, not to be framed (`frame-ancestors 'none'`), cut off from the page that opened it (`Cross-Origin-Opener-Policy: same-origin`), and no file that lets another address use its passkey. A test checks the headers and that the build loads nothing from outside.
 
 **The terms** are one line of JSON with a fixed order of fields: version, relay, request, host id, host name, host address, minutes, reason, agent connection (id and name), code, nonce. The challenge is the SHA-256 of a fixed label and exactly these bytes. The page and the relay each refuse text that does not come out the same when it is read and written again, a field they do not know, and a reason with characters that cannot be seen. One package (`relay/wire`) writes them, and both sides are tested with the same examples.
 
@@ -103,6 +104,8 @@ systemd-run --pipe --wait --collect --unit=deploybot-relay-<session>-<n> \
   -p RuntimeMaxSec=<limit> -- /bin/sh -c <command>
 ```
 
+systemd reads `$` in a command line itself, so the relay doubles every `$` before it hands the command over; the shell then gets the text the agent sent, unchanged.
+
 Tried on 2026-12-29 on Debian 12 (systemd 252, OpenSSH 9.2): output and exit code come back; a command with a child in the background and one started with `setsid` was gone after its own limit, after the guard was closed, after the connection was killed and at the end time.
 
 **It goes to sleep.** With no session for 60 minutes, and never sooner than 15 minutes after the start, the relay powers the server off. Its service user may do that and nothing else as root. The person starts it again in Google Cloud.
@@ -122,7 +125,7 @@ Tried on 2026-12-29 on Debian 12 (systemd 252, OpenSSH 9.2): output and exit cod
 
 **Each value is read where it is made**, not only from the console: the program's SHA-256 on GitHub's release page, the CA's public key on Google's page, the passkey on the approval page, a host's key in that host's own terminal. The console shows a short fingerprint of each and what changed since the last file, and `docs/relay.md` has comparing them as a step.
 
-**Once the relay is set up, no agent opens its Google project in the person's browser.** The person pastes a new file or script. This becomes a rule in `AGENTS.md`.
+**Once the relay is set up, no agent opens its Google project in the person's browser, publishes the approval page, or changes its Cloudflare project or its DNS record.** The person pastes a new file or script. This becomes a rule in `AGENTS.md`.
 
 A new version of the relay is a new start script and a restart. The relay does not update itself.
 
@@ -182,11 +185,19 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 ## Pages
 
+**SSH access**, a section of its own on each host's page, apart from the settings, for the organization's owners and admins:
+
+- **State:** not set up, on, or off, and since when. "On" means that the relay's file has this host. Deploybot can't look into the host's SSH settings, so the line below it says when a session last logged in, which is the proof that the host still trusts the key.
+- **The key** the host was set up to trust, as a short fingerprint, and the relay's address.
+- **Sessions:** who asked, why, when, how long, how it ended, and the log.
+- **Turn off:** Deploybot and the relay refuse every session on this host from that moment, and an open one ends. The relay remembers it across restarts. The host still holds the key until the removal block has run on it, so the section shows that block and says so. The console can't turn access on again: that takes a new file for the relay, put there by the person, as at the setup.
+- While a session is open, the host's page and the hosts list show it, with **End now**.
+
 **A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is asleep, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it shows the time left, the commands with their output, and **End now**.
 
 **The approval page** says: "The agent can run any command as root on this host. What it changes, starts or copies stays after the session ends. Its output goes to the agent's AI provider."
 
-**Relay**, `/orgs/<org>/relay`, linked from the organization's Hosts page for the server's owner: the state (awake, asleep), a short form (Google project, server id, service account, key, address), the hosts, the blocks to copy, and the past sessions. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
+**Relay**, `/orgs/<org>/relay`, linked from the organization's Hosts page for the server's owner: the state (awake, asleep), a short form (Google project, server id, service account, key, address), the hosts and the blocks to copy. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
 
 Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 
@@ -201,25 +212,26 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 | `POST /v1/host-sessions/{id}/terms`, `…/approve`, `…/decline` | the requester, console | refused |
 | `POST /v1/host-sessions/{id}/end` | the requester, an org owner or admin | allowed, for its own connection |
 | `POST /v1/host-sessions/{id}/commands` `{"session_key","command","timeout_seconds"}` | — | the connection that asked, with the key, while open; `202 {"command_id"}` |
-| `GET /v1/orgs/{id}/host-sessions` | org owner or admin | refused |
+| `GET /v1/hosts/{id}/ssh-access` (state, key, sessions) | org owner or admin | refused |
+| `POST /v1/hosts/{id}/ssh-access/off` | org owner or admin, console | refused |
 | `GET /relay/v1/ws` | the relay, with Google's token in the `Authorization` header | — |
 
 - States: `pending`, `opening`, `open`, `ended`, `declined`, `expired`, `failed` with a reason (`relay_asleep`, `approval_refused`, `unreachable`, `host_key_mismatch`, `login_refused`, `key_service`).
 - A request is valid for one hour. The request id is kept as a hash, as for unlocks.
 - `host_not_on_relay` (409) answers a request for a host that was not set up, with the console link for the owner.
 - Limits: 10 requests an hour per person, 300 commands per session.
-- Audit: `relay.set`, `relay.delete`, `relay.connect`, `host_session.request`, `.approve`, `.decline`, `.open`, `.end`, `.fail`, and `host_session.command` with the command's id, without its text.
+- Audit: `relay.set`, `relay.host_off`, `relay.delete`, `relay.connect`, `host_session.request`, `.approve`, `.decline`, `.open`, `.end`, `.fail`, and `host_session.command` with the command's id, without its text.
 - Every route chooses its `delegated` policy in `contractRoutes` and joins `delegated_routes_test.go`.
 
-**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `nonce`, `open`, `opened`, `run`, `result`, `end`, `ended`, `failed`. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
+**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `host_off`, `nonce`, `open`, `opened`, `run`, `result`, `end`, `ended`, `failed`. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
 
 **MCP tools:** `request_host_session`, `get_host_session`, `run_host_command`, `end_host_session`. `list_hosts` says for each host whether a relay can reach it. No tool approves a session or changes the relay.
 
 ## Database (migration 0083)
 
 - `app.relays`: organization (unique), Google project, server id, service account, key version, CA public key, address, last seen.
-- `app.relay_hosts`: relay, host (unique), address, port, host key.
-- `app.host_sessions`: request hash, code, organization, host, person, the agent's grant, the session key's hash, reason, minutes, state, failure, the approval passkey's fingerprint, opened, ends, ended and by whom.
+- `app.relay_hosts`: relay, host (unique), address, port, host key, last login, turned off when and by whom.
+- `app.host_sessions`: request hash, code, organization, host, person, how it was asked for (`via`), the agent's grant, the session key's hash, reason, minutes, state, failure, the approval passkey's fingerprint, opened, ends, ended and by whom.
 - `app.host_session_commands`: session, number, command, state, exit code, both outputs, cut marks, times. Command text and output are deleted after 90 days; the rest stays.
 
 New tables only. Explicit `deploybot_api` grants, a test as that role, memstore parity, and a run up, down and up again.
@@ -235,10 +247,20 @@ From Google's own pages, read on 2026-12-29: the server is $7.37 a month running
 | D1 | Where the relay's server stands | **Oregon (us-west1), not Melbourne as in the short plan.** Joe has seen the cost of both. Google's free server is offered there and not in Melbourne, so only the address and the key cost money, about $4 a month. Commands to Australian hosts take a fraction of a second longer. To be confirmed on the create form before anything is made |
 | D2 | How long a session is | 30 minutes unless the agent asks for another length, from 15 minutes to 2 hours |
 | D3 | What an agent may run in a session | Any command as root, without a tap for each one. A tap per command is safer and much slower; a fixed list would not cover the work this is for. What a command changes stays after the session |
-| D4 | Who can have a relay | Only you, for your own organizations, in this version. Other users get the phone path later |
+| D4 | Who can have a relay | Only you, for your own organizations, in this version. Other users follow in step 3 ("Where this goes") |
 | D5 | How long the log is kept | 90 days for commands and output, as for SQL runs |
-| D6 | Where a session is approved | **On a page of its own with its own passkey** (`approve.deploybot.dev`). It costs one more step per approval and a second passkey. The other choice is the console and its passkey, which makes the approval depend on Deploybot's server |
+| D6 | Where a session is approved | **On a page of its own with its own passkey** (`approve.deploybot.dev`). It costs one more step per approval and a second passkey, and you publish each change to that page yourself. The other choice is the console and its passkey, which makes the approval depend on Deploybot's server |
 | D7 | Deploybot's own server | Not reachable through the relay in this version, in line with the decision on reading its database (`docs/spec-sql-runs.md`, D7) |
+
+## Where this goes
+
+Joe, 2026-12-29: SSH access is something Deploybot offers to its users for their own hosts, "from the MCP tool and also from the web console". This version is the first of three steps, and nothing in it may block the other two:
+
+1. **This version:** Joe's hosts. An agent runs the commands through MCP; the console shows who can get in and what was run, and ends a session.
+2. **From the console:** the person asks for a session on the host's page, approves it the same way, and types commands into a box on the session's page. It uses the same requests, relay and log, so it needs a form, a command box and the routes opened to the console session that asked. A session therefore records from the start how it was asked for (`via`: agent or console). It is a command box, not a full terminal.
+3. **Other users' hosts:** each organization uses a relay of its own, in its own Google project with its own key, or the phone app, which signs without a relay. Nobody has to trust Deploybot with root. A relay, its hosts, passkeys and log therefore belong to an organization from the start, and the approval page is the same for everyone.
+
+Steps 2 and 3 get a revision of this spec and an approval of their own.
 
 ## Not in this version
 
@@ -255,7 +277,7 @@ A terminal, copying files (a small text file goes through a command), a second r
 1. Pull requests, in this order: the messages, the API and the migration; the relay program with an SSH server in its tests; the MCP tools; the approval site; the console pages; the release bundle (`deploybot-relay` for linux amd64, built twice and compared like the server). The path map gets a group for `relay/`, `cmd/deploybot-relay/` and `approve/`. The start script takes the program's SHA-256 from the release page; signing the bundle as bot-agent's is follow-up work.
 2. A server release. Without a relay row, nothing changes for anyone.
 3. The Google project, the key, the address and the server: Claude fills in the forms, Joe presses Create. The same for the approval site in Cloudflare. Joe pastes the relay's file and the host blocks himself.
-4. The first host, and the acceptance test below on it. Then the second.
+4. An independent security review of the code before it merges into `dev`, and of the setup before the first host. Then the first host, and the acceptance test below on it. Then the second.
 
 To stop at once, without Deploybot: stop the server and disable the key in Google Cloud. If the relay itself may have been broken into, also run the removal block on every host: that is what ends the hosts' trust in the key. To roll back: deploy the older server; the down file drops the four tables; the second block cleans a host.
 
@@ -276,5 +298,7 @@ Docs in the same pull requests: `api/README.md`, `api/docs/design.md`, `mcp/docs
 11. The host block run twice leaves one configuration; with a broken SSH configuration on the host it changes nothing; the removal block leaves nothing.
 12. Both pages at 390 px, in three languages, in light and dark.
 13. The host that runs Deploybot is refused at setup and at a request.
-14. The approval page shows every field of the terms it signs, returns only to the console, can't be framed, and loads nothing from another address.
+14. The approval page shows every field of the terms it signs, returns only to the console, can't be framed, and loads nothing from another address. A link changed after loading starts it over.
 15. Each signature leaves a line in Google's log and an email to the owner.
+16. A command with `$NAME`, `${NAME}`, `$(...)`, `$$`, `%`, quotes and backslashes gives the same output through the relay as in a plain `/bin/sh -c`.
+17. After **Turn off**, the open session ends and the relay itself refuses that host, also after its restart and when the API asks for it with a valid approval, until its file is replaced.
