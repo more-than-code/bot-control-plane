@@ -1,6 +1,6 @@
 # The visitors' chats' key on Server settings
 
-Rev 2, 2026-12-29. **Approved by Joe on 2026-12-29 ("Approve, move it").** Tier 3 because a flow in the console changes. Console only: no contract change, no migration, no API or demo server code. It replaces rev 1, which moved the key into the demo's env set.
+Rev 2, 2026-12-29. **Approved by Joe on 2026-12-29 ("Approve, move it").** Tier 3 because a flow in the console changes. Console only: no contract change, no migration, no demo server code; in the API only the sentence of one refusal, which named Visitor questions. It replaces rev 1, which moved the key into the demo's env set.
 
 Joe, 2026-12-29: "shall we keep it in a separate, dedicated entry like a visitor questions, or just keep it under account server settings? That's my question."
 
