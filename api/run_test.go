@@ -451,6 +451,17 @@ func TestAssistantLimitsComeFromTheSettings(t *testing.T) {
 	}
 }
 
+func TestNoticeAndReportLimitsComeFromTheSettings(t *testing.T) {
+	cfg := config.Config{MailNoticesHour: 1, MailNoticesPersonDay: 2, MailProblemGap: 3, MailProblemQuiet: 4,
+		FeedbackDayReports: 5, FeedbackPersonDayReports: 6, FeedbackPersonDayAdditions: 7, FeedbackReportAdditions: 8}
+	if got, want := api.NoticeLimitsOf(cfg), (api.NoticeLimits{Hour: 1, PersonDay: 2, ProblemGap: 3 * time.Minute, ProblemQuiet: 4 * time.Hour}); got != want {
+		t.Errorf("notices %+v", got)
+	}
+	if got, want := api.ReportLimitsOf(cfg), (api.ReportLimits{Reports: 5, PersonReports: 6, PersonAdditions: 7, ReportAdditions: 8}); got != want {
+		t.Errorf("reports %+v", got)
+	}
+}
+
 // A support agent key saved in the console never stops the start: one the
 // agent cannot start with is found here and skipped.
 func TestRunsWithSavedSupportKey(t *testing.T) {

@@ -27,7 +27,7 @@ The chats run in the demo server, a program of its own. The page belongs to the 
 |---|---|---|
 | D1 | Where the amount is saved | With the other settings saved in the console, sealed, in the table that exists. The page shows this one, since it is not a secret. |
 | D2 | Which amount counts | The one saved on the page. Without one, `DEMO_CHAT_DAY_USD` of the demo server. This is the other way round than for keys, where the host's file wins, because this variable belongs to another server. |
-| D3 | The connection | The key made on the page Visitor questions. Without it the page says that the demo server is not connected, names the variable, and links to Visitor questions. So changing the limit here works only while keeping visitors' chats is on. A second key only for this is not worth its steps. |
+| D3 | The connection | The key for the demo server, on the same page since `docs/spec-visitor-key-on-server-settings.md` (before: on Visitor questions). Without it the page says that the demo server is not connected and leads to the key. So changing the limit here works only while keeping visitors' chats is on. A second key only for this is not worth its steps. |
 | D4 | When it takes effect | At the demo server's next question to the API, at most about 3 minutes later. The page says "Saved. In use within 3 minutes", then shows the amount the demo server reports as in use. |
 | D5 | The API can't be reached | The demo server keeps the last amount it got. After a restart it uses its own variable until the API answers. |
 | D6 | Smallest and largest | 0 stops the answers, and the form says so before Save. Otherwise at least the price of one answer, which the demo server reports. No largest amount of ours: the monthly limit at Anthropic is the last guard. |

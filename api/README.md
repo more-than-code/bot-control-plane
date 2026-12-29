@@ -399,6 +399,10 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the
 | `BOT_API_MAIL_REPLY_TO` | Optional. |
 | `BOT_API_MAIL_HOURLY_CAP` | Optional, 1 to 100000: the most account mails an hour for the whole server. Default 300. |
 | `BOT_API_MAIL_DAILY_CAP` | Optional, 100 to 100000: the most emails of every kind in a UTC day. Default 100, Resend's free allowance. Set it to what your mail plan sends. |
+| `BOT_API_MAIL_NOTICES_HOUR` | Optional, 1 to 100000, default 60: the most emails about host problems in an hour for the whole server. Those about protected projects have the same number, counted apart. |
+| `BOT_API_MAIL_NOTICES_PERSON_DAY` | Optional, 1 to 1000, default 20: the same for one person in 24 hours. |
+| `BOT_API_MAIL_PROBLEM_GAP_MINUTES` | Optional, 1 to 1440, default 10: the least time between two emails about host problems to one person. |
+| `BOT_API_MAIL_PROBLEM_QUIET_HOURS` | Optional, 1 to 168, default 6: a problem that ends and comes back this soon after its last email is not mailed again. |
 | `BOT_API_TURNSTILE_SITE_KEY` | Optional, with the secret key: the captcha for busy days (below). The site key of a Cloudflare Turnstile widget; it is public. |
 | `BOT_API_TURNSTILE_SECRET_KEY` or `BOT_API_TURNSTILE_SECRET_KEY_FILE` | The widget's secret key. With only one of the two keys the API does not start. |
 
@@ -460,7 +464,7 @@ A Google account joins an account that already exists only when Google runs that
 
 ## Emails about host problems
 
-api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 30 % of `BOT_API_MAIL_DAILY_CAP` in a day; past that a problem still open is mailed the next day.
+api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most `BOT_API_MAIL_NOTICES_HOUR` of these emails leave in an hour, `BOT_API_MAIL_NOTICES_PERSON_DAY` a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 30 % of `BOT_API_MAIL_DAILY_CAP` in a day; past that a problem still open is mailed the next day.
 
 Every email is in one language, the person's (api-v1 v1.106, migration 0066): `app.users.language`, which the console saves, or English while it is null. A sign-up or reset mail takes the language of the page that asked.
 
@@ -512,7 +516,7 @@ api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). T
 | `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
 | `assistant-actions` (v1.124) | `BOT_ASSISTANT_ACTIONS`: `off`, `owner` or `on`; needs `BOT_API_CONSOLE_EMBED=on`. In effect at once, without a restart | `https://<console-host>/server-settings?set=assistant-actions` |
 | `report-pictures` (v1.136) | `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD`, always together; needs the reports (`BOT_FEEDBACK_URL`). See "Report pictures" | `https://<console-host>/server-settings?set=report-pictures&project=…&key=…&email=…`: the form shows these three filled in; the password is always typed |
-| `visitor-chats` (v1.138) | `VISITOR_CHATS_DAY_USD`: what the visitors' chats may cost in a day, in US dollars. Not a setting of the API's environment: the demo server takes it within a few minutes. Needs the key of Visitor questions (below) | `https://<console-host>/server-settings?set=visitor-chats` |
+| `visitor-chats` (v1.138) | `VISITOR_CHATS_DAY_USD`: what the visitors' chats may cost in a day, in US dollars. Not a setting of the API's environment: the demo server takes it within a few minutes. Needs the key for the demo server (below) | `https://<console-host>/server-settings?set=visitor-chats` |
 
 A saved value is used from the API's next start (`BOT_ASSISTANT_ACTIONS` at once). The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
@@ -535,6 +539,10 @@ api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A 
 |---|---|
 | `BOT_FEEDBACK_URL` | Defect Drainer's API origin, such as `https://api.defectdrainer.com`. Empty turns reports off. Needs `BOT_API_CONSOLE_EMBED=on` and a seal key. |
 | `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | Seals the connection's token in the database: `<id>:<32 random bytes in base64>`, for example `k1:` and the output of `openssl rand -base64 32` (the v1.50 value and file rules). Its own key, not `BOT_SECRETS_KEY`. When it is lost, the owner connects again. After a change of the key, an agent that tries the same report again can send it twice. |
+| `BOT_FEEDBACK_PERSON_DAY_REPORTS` | Reports of one person in 24 hours, the form and MCP together, 1 to 1000, default 10. |
+| `BOT_FEEDBACK_PERSON_DAY_ADDITIONS` | Additions of one person in 24 hours, 1 to 1000, default 10. |
+| `BOT_FEEDBACK_REPORT_ADDITIONS` | Additions one report takes, 1 to 1000, default 5. |
+| `BOT_FEEDBACK_DAY_REPORTS` | Reports of the whole server in 24 hours, 1 to 10000, default 50. |
 
 Then the server's owner connects it once on `/feedback-connection`. Until then, and after Defect Drainer ends the connection, `GET /v1/me` has no `reports` and sending answers `503 reports_unavailable`.
 
@@ -544,7 +552,7 @@ Then the server's owner connects it once on `/feedback-connection`. Until then, 
 - `POST /v1/reports/{id}/additions` (`{"addition_id","note"}`): `201 {"id","created_at"}`.
 - `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text and its pictures here.
 - Codes, with the text of Defect Drainer's error never passed on: `400 invalid_*`, `404 report_not_found`, `409 report_closed`, `409 report_full`, `410 report_gone`, `429 rate_limited`, `502 report_not_sent`, `503 reports_unavailable`; `409 conflict` while the caller's last report is still being sent.
-- Limits in 24 hours: 10 reports and 10 additions a person (the form and MCP together), 50 reports the server; 5 additions a report. At most 4 are on their way to Defect Drainer at once.
+- Limits: the `BOT_FEEDBACK_` settings above. A person's requests with pictures, refused ones too, stop at one and a half times their reports and additions together. At most 4 are on their way to Defect Drainer at once.
 - Defect Drainer learns the kind, the title and details after redaction, the page as a pattern (`/hosts/{id}`), the console version, the language and a role: `organization owner`, `organization admin` (of an organization that holds one of the person's projects), `project member` or `new user`. Never a name, an email address or an id. It answers with a code such as `7K4Q-M2XD`.
 
 For the server's owner only, `404 not_found` for anyone else:
@@ -707,7 +715,7 @@ api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). v1.130 adds cha
 
 ## What visitors ask
 
-api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key on the console's page Visitor questions.
+api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key for the demo server on the console's Server settings.
 
 - **Hand-over**: `POST /v1/visitor-chats {"id","chat","language","turns":[{"question","answer","end"}],"dropped"}` answers `204`, and `GET /v1/visitor-chats/open` answers `204` while chats are kept. These two and the next take only the key, as `Authorization: Bearer`; any other caller gets `404`. `chat` is `ask` or `demo`; `end` is `answered`, `refused`, `stopped` or `failed`. The API sets the day and takes out private details a second time (`support.PrivateText`).
 - **The day's budget** (v1.138, spec `../docs/spec-visitor-chat-limit-page.md`): `POST /v1/visitor-chats/spending {"amount","spent","least","resets_at"}`, with the same key, tells what the chats spent today and answers `{"amount"}`: the one saved on Server settings, or null. The last report is kept in memory and counts for 10 minutes.
