@@ -3,6 +3,8 @@ import { assistant, type HelpTopic } from './assistant.svelte';
 
 /** Help and feedback: the form for a report about Deploybot itself, and the reports the person sent. */
 export const HELP_PAGE = '/account/help';
+/** The person's own chats with the assistant. */
+export const CHATS_PAGE = '/account/chats';
 
 /** What the person needs help with, and in which project. */
 export type HelpAbout = { topic?: HelpTopic; projectId?: string };

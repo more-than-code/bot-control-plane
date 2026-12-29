@@ -54,7 +54,7 @@ func TestRedactReport(t *testing.T) {
 func TestReportRoute(t *testing.T) {
 	id := uuid.NewString()
 	for in, want := range map[string]string{
-		"/": "/", "/hosts/" + id: "/hosts/{id}", "/hosts/" + id + "/?tab=x": "/hosts/{id}", "/account/help#a": "/account/help",
+		"/": "/", "/hosts/" + id: "/hosts/{id}", "/hosts/" + id + "/?tab=x": "/hosts/{id}", "/account/help#a": "/account/help", "/account/chats": "/account/chats",
 		"/invite/s3cret-token": "/invite/{id}", "/projects": "/projects", "/projects/": "/projects",
 		"": "", "/hosts": "", "/hosts/a/b": "", "/acme-corp": "", "https://x/hosts/1": "", "/hosts//": "",
 	} {
