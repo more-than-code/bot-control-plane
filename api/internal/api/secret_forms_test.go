@@ -108,6 +108,40 @@ func TestHideFormsLikeByHand(t *testing.T) {
 	}
 }
 
+// The start of a text that a cut left with the end of a form.
+func TestMaskCutStart(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(3, 4))
+	word := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = "ab"[rnd.IntN(2)]
+		}
+		return string(b)
+	}
+	for range 5000 {
+		var values []string
+		for range 1 + rnd.IntN(8) {
+			values = append(values, word(secretRedactMin+rnd.IntN(10)))
+		}
+		text := word(rnd.IntN(30))
+		part := 0
+		for _, v := range values {
+			for n := secretRedactMin; n < len(v); n++ {
+				if strings.HasPrefix(text, v[len(v)-n:]) {
+					part = max(part, n)
+				}
+			}
+		}
+		want := hideByHand(text[part:], values)
+		if part > 0 {
+			want = redactedMarker + want
+		}
+		if got := maskCutStart(text, formsOf(values)); got != want {
+			t.Fatalf("%q cut before %q: %q, want %q", values, text, got, want)
+		}
+	}
+}
+
 func TestSecretFormsAreBounded(t *testing.T) {
 	line := func(i int) string { return fmt.Sprintf("%017d", i) }
 	lines := func(n int) []string {

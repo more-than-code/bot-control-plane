@@ -36,7 +36,7 @@ A string in a JSON secret that is no secret itself, such as an address, is hidde
 
 All forms are looked for in one pass over the text (`hideForms`), so the time of a read hardly depends on how many there are. Secrets that overlap in a line become one `[REDACTED]`.
 
-One set of forms is made of at most 8,192 different values and 4 MiB of them, where each line of a secret file counts as a value. Above either, the whole text reads `[REDACTED]`, as for the parts of env secrets. Sixteen private key files have about 500 lines, and a deploy task holds less than 1 MiB. The same holds for what an agent reads of a database (api-v1 v1.129), where the values are the whole project's.
+One set of forms is made of at most 8,192 different values and 4 MiB of them, where each line of a secret file counts as a value. Above either, the whole text reads `[REDACTED]`, as for the parts of env secrets. Sixteen private key files have about 500 lines, and a deploy task holds less than 1 MiB. The same holds for what an agent reads of a database (api-v1 v1.129), where the values are the whole project's, and for the commands and outputs of a host session (v1.135) when one project of the organization is above them.
 
 ## Limits
 
