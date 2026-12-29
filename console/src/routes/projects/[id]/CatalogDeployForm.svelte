@@ -510,7 +510,7 @@
 						<Button
 							type="button"
 							role="radio"
-							variant={hostId === host.id ? 'secondary' : 'outline'}
+							variant={hostId === host.id ? 'default' : 'outline'}
 							aria-checked={hostId === host.id}
 							class="h-auto w-full min-w-0 justify-start text-left whitespace-normal break-all"
 							disabled={busy}
