@@ -1,8 +1,8 @@
 # Changelog
 
 ## Unreleased
-- The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both chats, and at that limit they say so and when they are back.
-- For whoever runs a demo: that amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars. Server settings shows it with today's spending, and the owner can change it there with a passkey.
+- The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both. When it is used up, they say when they are back.
+- For whoever runs a demo: that amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars. The owner sees today's spending and changes it on Server settings, with a passkey.
 - For whoever runs a server: what one person may use of the assistant is now a setting: cost a day and in 30 days, messages and prepared changes a day, and answers at once. The values stay as they were. Names: `api/README.md`, "The assistant".
 - For whoever runs a demo: visits a day for an address, visits an hour in all, and joins of the line are settings too, with the same values as before.
 - The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
