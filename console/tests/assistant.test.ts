@@ -217,7 +217,7 @@ describe('the support agent', { concurrency: false }, () => {
 		const show = (on: boolean) => render(HelpPage as never, { props: { data: { reports: true, assistant: on } } as never }).body;
 		const link = /<a\b[^>]*href="\/account\/chats"[^>]*>[\s\S]*?<\/a>/;
 		assert.equal(text(show(true).match(link)?.[0] ?? ''), 'My chats');
-		assert.match(text(show(true)), /Send a report.*My reports/);
+		assert.match(text(show(true)), /My reports.*My chats.*Send a report/);
 		assert.doesNotMatch(text(show(true)), /Ask the assistant|Only you can read them/);
 		assert.doesNotMatch(show(false), /My chats|\/account\/chats/);
 		await i18n.setLocale('zh-CN');
