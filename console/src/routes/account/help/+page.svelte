@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { tick } from 'svelte';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Confirm } from '@more-than-code/product-kit-web/confirm';
 	import { HelpPage } from '@more-than-code/product-kit-web/help-page';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { ReportAdditionCard, ReportCard, type ReportAdditionStatus, type ReportDraft, type ReportPicture, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
 	import { ReportList, type SentReport } from '@more-than-code/product-kit-web/report-panel';
+	import { accountTrail } from '$lib/account-trail';
 	import { formatDay } from '$lib/format';
 	import { CHATS_PAGE, HELP_PAGE, pageBefore } from '$lib/help';
 	import { t, textParts } from '$lib/i18n';
@@ -104,7 +106,9 @@
 	<title>{t('help_title')} · Deploybot</title>
 </svelte:head>
 
+{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('help_title') })} />{/snippet}
 <HelpPage
+	{before}
 	title={t('help_title')}
 	subtitle={t('help_about')}
 	chats={data.assistant ? { href: CHATS_PAGE, label: t('assist_chats') } : undefined}

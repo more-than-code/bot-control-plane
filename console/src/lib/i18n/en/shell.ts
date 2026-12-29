@@ -1,4 +1,5 @@
 export default {
+	shell_account_menu: 'Account menu',
 	shell_profile: 'Profile',
 	shell_sign_in_methods: 'Sign-in methods',
 	shell_passkeys: 'Passkeys',
