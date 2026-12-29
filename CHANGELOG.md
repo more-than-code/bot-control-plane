@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
+- The assistant no longer shows the same button, or a report card, twice in one answer.
 - MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
 - For whoever runs the server: a page, Visitor questions, shows what people ask the assistant on the website and in the demo, with a weekly summary by email. It is off, and nothing is kept, until you make a key there.
 - Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.

@@ -39,7 +39,7 @@ const (
 	// The refusals are in two languages because the kit sends one fixed line,
 	// whatever language the visitor writes in.
 	chatRefusal = "I can only help with this demo and with Deploybot. 我只能回答与本演示和 Deploybot 有关的问题。"
-	chatFailed  = "The chat can't answer right now. The buttons still work."
+	chatFailed  = "The assistant can't answer right now. The buttons still work."
 )
 
 // unnamedTopic is a topic of both chats. The kit's topic check and the model
