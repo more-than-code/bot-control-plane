@@ -217,6 +217,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		Mail:               sender,
 		MailShares:         account.SharesOf(cfg.MailDailyCap),
 		ServerHostID:       cfg.ServerHost,
+		RelayAudience:      strings.TrimRight(cfg.PublicOrigin, "/") + api.RelaySocketPath,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
@@ -262,6 +263,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	root := http.NewServeMux()
 	root.Handle("GET /agent/v1/ws", hub)
+	root.Handle("GET "+api.RelaySocketPath, srv.RelaySocket())
 	root.Handle("/", srv.Handler())
 	log.Info("listening", "addr", cfg.Listen, "public_origin", cfg.PublicOrigin)
 	ctx, cancel := context.WithCancel(ctx)
@@ -293,6 +295,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	// api-v1 v1.50: in-flight deploy rows past their deadline become timeout.
 	go srv.RunImageOpSweep(ctx)
 	go srv.RunDatabaseSweep(ctx)
+	go srv.RunHostSessions(ctx)
 	go srv.RunDomainChecks(ctx)
 	go srv.RunAdoptionMails(ctx)
 	go srv.RunVisitorSummaries(ctx)
@@ -519,6 +522,7 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			// api-v1 v1.116: the support agent's chats are kept for 30 days, also
 			// after it is turned off.
 			srv.SweepAssistant(ctx)
+			srv.SweepHostCommands(ctx)
 			// api-v1 v1.133: visitors' chats are kept for 30 days, also after the
 			// key is removed.
 			srv.SweepVisitorChats(ctx)

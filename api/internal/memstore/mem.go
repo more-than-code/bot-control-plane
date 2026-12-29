@@ -126,6 +126,7 @@ type Mem struct {
 	copyRequests map[string]store.CopyRequest
 	// databases is made on first use; see databases.go.
 	databases *databaseState
+	relay     *relayState
 	// edge is domains, routes and host edges (api-v1 v1.35); see edge.go.
 	edge *edgeData
 	// notificationReads is user id → key → read_at (api-v1 v1.37 item 3).

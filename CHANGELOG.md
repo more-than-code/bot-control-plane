@@ -16,9 +16,10 @@
 - In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
 - The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
 - The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
+- The public demo opens in your browser's language again after you followed a link to it in another one. Only a language you pick in its header is kept.
 - The console of the public demo has a Hosts tab: the server the demo runs on, what it is, and its charts for the last hour up to 7 days. Your own deploy shows in them.
 - Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
-- Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
+- Migrations 0082 and 0083: migrate, then the API, then MCP. Rolling back: the API first; they can stay.
 
 ## v0.2.70 — 2026-12-29
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.

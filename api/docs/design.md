@@ -627,3 +627,16 @@ Spec `docs/spec-visitor-questions.md`. `api/visitor_chats.go` has the routes and
 - Everything in these tables was written by strangers, or by a model that read them. It is data: no code acts on it, the console shows it as plain text, and `deploybot_query.sql.example` leaves its columns and the key's hash out.
 - Chats are listed by day and their random id, never by order of arrival. Search words travel in a body, so no address or log has them.
 - The summary comes from the kit (`visitorchat/chatsummary`), which checks each item and does the counting. A row claims its week before the model is asked, and the mail is marked before it is sent, so a restart makes and sends nothing twice. It is due for 48 hours. Its cost is metered apart from people's daily budget, and its email comes from the share of the emails about host problems (`account.Shares`).
+
+## SSH relay (api-v1 v1.135)
+
+Spec `../../docs/spec-ssh-relay.md`, DD w45f. Code: `api/relay_ws.go` (the relay's connection), `host_sessions.go` (requests, approval, commands, the watcher, masking), `relay_http.go` (setup and SSH access), `store/relay.go`, and the messages and terms both ends share in `../../relay/wire`.
+
+- **The API passes on, the relay decides.** The terms carry a nonce of the relay; the relay checks them, the passkey's answer and its own file. Nothing in this API makes the relay open a session without them, so a field here (a host's address, `turn_on`) is for the pages and for refusing early.
+- **Who connects** is what Google says about the server: project, server id and service account of the setup, checked before the websocket is accepted. The random part of the audience makes each token new, because Google may answer the same audience with the same token again. One connection per relay; a second one is refused while the first answers pings.
+- **Live state is in memory** (`relayHub`): connections, the last terms of each request, and which run of the relay (`boot`) has which session. The rows are the record. After a restart of the API no session is known, so the watcher ends the open one and the relay is told when it connects.
+- **A session goes on after a short loss** only for the same run of the relay within `relayLostAfter`; otherwise it ends as `lost`.
+- **The watcher** (`SweepHostSessions`, every five seconds) ends a session whose person lost the role, whose agent's connection is gone, whose host was turned off or whose time is over. Signing out everywhere, removing the connection, a new setup and turning a host off end it at once, and every command checks again.
+- **A relay's answer is input from outside**: reasons are matched against a list, outputs become valid text, and a message about a session that is not its own is dropped.
+- **Masking** takes the saved secrets of all projects of the organization, read when a command starts. The output so far is masked as a whole each time, also where a secret is cut or still being printed.
+- **Commands are stored before they are sent**, so one without an answer ends as `unknown`: it may have run. No log line or audit row has the text of a command or an output.
