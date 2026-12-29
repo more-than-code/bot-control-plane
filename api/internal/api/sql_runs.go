@@ -76,6 +76,7 @@ var sqlReasons = map[string]string{
 	string(backup.ReasonStatementTimeout): "a statement took longer than 30 seconds and was ended",
 	string(backup.ReasonRowTooBig):        "one row is too big to show",
 	string(backup.ReasonLost):             "the connection to the database broke before the end",
+	string(backup.ReasonEncoding):         "a statement changed the client encoding, so the run stopped; nothing was kept",
 	string(backup.ReasonEnded):            "a statement ended the transaction, so the run stopped there; what ran before it may be kept",
 }
 

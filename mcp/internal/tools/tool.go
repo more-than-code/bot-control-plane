@@ -78,6 +78,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerSetupRequests(server, api)
 	registerRemovalRequests(server, api)
 	registerUnlockRequests(server, api)
+	registerSQL(server, api)
 	registerHostApprovals(server, api)
 	registerCopyRequests(server, api)
 	registerDatabases(server, api)
@@ -732,6 +733,11 @@ func present(payload json.RawMessage, summary string) *mcp.CallToolResult {
 	if note != "" {
 		summary = strings.TrimRight(summary, " ") + " " + note
 	}
+	return presentWhole(out, summary)
+}
+
+// presentWhole is present for a payload its caller bounded and redacted.
+func presentWhole(out json.RawMessage, summary string) *mcp.CallToolResult {
 	content := []mcp.Content{&mcp.TextContent{Text: summary}}
 	if trimmed := bytes.TrimSpace(out); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
 		// The text copy is compact JSON: clients that pass both copies to

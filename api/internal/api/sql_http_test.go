@@ -251,11 +251,12 @@ func TestSQLRun(t *testing.T) {
 	// The container has a name of its own, 64 MB, and only the link: neither
 	// the text nor the token is in anything but its secret values.
 	task := f.deploys()[0]
+	spec := task["spec"].(map[string]any)
 	raw, _ := json.Marshal(task)
-	if task["entry"] != "deploybot-backup-shop-sql" || strings.Contains(string(raw), "marker-text") {
+	if spec["entry"] != "deploybot-backup-shop-sql" || strings.Contains(string(raw), "marker-text") {
 		t.Fatalf("task %s", raw)
 	}
-	keys, _ := json.Marshal(task["secret_keys"])
+	keys, _ := json.Marshal(spec["secret_keys"])
 	for _, key := range []string{backup.EnvAPIToken, backup.EnvDatabaseURL, backup.EnvPassword} {
 		if !strings.Contains(string(keys), key) {
 			t.Errorf("%s is not a secret value", key)
@@ -547,6 +548,9 @@ func TestSQLAccessEnds(t *testing.T) {
 	t.Run("a lost role", func(t *testing.T) {
 		f := newSQLFixture(t)
 		admin := f.user("second@ex.com", "Second")
+		if _, err := seedOrgMember(ctx, f.mem, f.sc.project.OrgID, admin.ID, store.OrgRoleMember, f.owner.ID, f.at); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := f.mem.AddMember(ctx, f.sc.project.ID, admin.ID, "admin", f.owner.ID, f.at); err != nil {
 			t.Fatal(err)
 		}
