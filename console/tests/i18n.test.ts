@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
@@ -676,4 +676,21 @@ describe('the first visit follows the browser\'s language', () => {
 		assert.equal(await firstVisit(['zh-CN'], 'en'), 'en');
 		assert.equal(await firstVisit(['en-US'], 'zh-TW'), 'zh-TW');
 	});
+});
+
+// console/docs/i18n-terms.md, "One name for the assistant".
+test('every AI chat is called Assistant, in the console and on the demo page', () => {
+	const other = /\b(support|deploy|help|AI) chat\b|\b(support|deploy) (agent|assistant|bot)\b|\bchatbot\b|(支持|支援|客服|部署)(聊天|对话|對話|助手|助理|机器人|機器人)|智能助手|智慧助理/i;
+	const texts = ['../src/lib/i18n/', '../../demo/web/src/lib/i18n/', '../../demo/web/src/lib/ask/'].flatMap((dir) => {
+		const folder = new URL(dir, import.meta.url);
+		return readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts')).map((name) => new URL(name, folder));
+	});
+	assert.ok(texts.length > 20);
+	for (const file of texts) {
+		for (const line of readFileSync(file, 'utf8').split('\n')) {
+			if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+			// Only the words: a key may keep its code name.
+			assert.doesNotMatch(line.replace(/^\s*\w+:/, ''), other, `${file.pathname}: ${line.trim()}`);
+		}
+	}
 });

@@ -416,7 +416,7 @@ func (s *Server) proveSupportKey(ctx context.Context, key string) (code, msg str
 	case errors.Is(err, anthropic.ErrModelUnavailable):
 		return "validation", msgSupportKeyNoModel
 	}
-	s.logger().Warn("support agent key could not be checked", "err", err)
+	s.logger().Warn("the assistant's key could not be checked", "err", err)
 	return "unavailable", msgSupportKeyUnavailable
 }
 

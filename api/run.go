@@ -235,7 +235,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	if srv.Assistant != nil {
-		log.Info("support agent ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
+		log.Info("assistant ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -470,7 +470,7 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	}
 	// FromEnv refuses this for the host's key; a key saved in the console reaches it here.
 	if !cfg.ConsoleEmbed {
-		return nil, errors.New("the support agent needs the console in this server")
+		return nil, errors.New("the assistant needs the console in this server")
 	}
 	key, err := config.LoadAssistantAPIKey(cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile)
 	if err != nil {
