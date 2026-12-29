@@ -162,6 +162,14 @@ func (c *Client) DoStatusWithin(ctx context.Context, timeout time.Duration, toke
 	return c.do(ctx, token, method, path, query, body)
 }
 
+type headerKey struct{}
+
+// WithHeader has the calls made with the returned context send one more
+// header.
+func WithHeader(ctx context.Context, name, value string) context.Context {
+	return context.WithValue(ctx, headerKey{}, [2]string{name, value})
+}
+
 func (c *Client) do(ctx context.Context, token, method, path string, query url.Values, body any) (int, json.RawMessage, error) {
 	var rdr io.Reader
 	if body != nil {
@@ -183,6 +191,9 @@ func (c *Client) do(ctx context.Context, token, method, path string, query url.V
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
+	if more, ok := ctx.Value(headerKey{}).([2]string); ok {
+		req.Header.Set(more[0], more[1])
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -197,6 +208,9 @@ func (c *Client) do(ctx context.Context, token, method, path string, query url.V
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		return 0, nil, errors.New("api request failed")
+	}
+	if resp.StatusCode == http.StatusNoContent {
+		return resp.StatusCode, json.RawMessage("null"), nil
 	}
 	payload, err := decodeEnvelope(resp.StatusCode, data)
 	if err != nil {

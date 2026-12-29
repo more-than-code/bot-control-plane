@@ -211,6 +211,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 
 | Route | Who | From an agent (delegated) |
 |---|---|---|
+| `GET /v1/orgs/{id}/hosts`: `ssh_access`, whether a session can be asked for on the host (`ready`, `asleep`, `off`, `none`) | whoever may read the list | the same |
 | `GET`, `PUT`, `DELETE /v1/orgs/{id}/relay` | the server's owner who owns the organization, 5-minute passkey check for `PUT` and `DELETE` | `GET` answers only `state` and the hosts' ids; the others are refused |
 | `POST /v1/hosts/{id}/session-requests` `{"reason","minutes"}` | org owner or admin | allowed, and only for an agent: `201 {"request_id","session_key","url","code","expires_at"}`; the key is given once and kept as a hash |
 | `GET /v1/host-sessions/{id}` | the requester | allowed, for its own connection: state and time left; commands and output with the session key |

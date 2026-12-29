@@ -1056,6 +1056,9 @@ type hostView struct {
 	// AgentUpgradeAllowed and AgentUpgrade are api-v1 v1.48 item 4.
 	AgentUpgradeAllowed bool              `json:"agent_upgrade_allowed"`
 	AgentUpgrade        *agentUpgradeView `json:"agent_upgrade"`
+	// SSHAccess is api-v1 v1.136, in the organization's list only: whether the
+	// relay reaches the host (sshReach).
+	SSHAccess string `json:"ssh_access,omitempty"`
 }
 
 // withUpdateHint adds latest_agent_version (null when unset),

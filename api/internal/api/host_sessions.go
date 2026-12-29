@@ -103,6 +103,23 @@ func relayProblem(relay store.Relay, host store.Host, conn *relayConn) (code, ms
 	return "", ""
 }
 
+// sshReach says whether a session can be asked for on the host: ready, asleep
+// (the person starts the relay first), off (set up, but turned off or changed
+// since) or none.
+func (s *Server) sshReach(relay store.Relay, host store.Host) string {
+	conn := s.relays.conn(relay.ID)
+	if _, ok := relay.Host(host.ID); !ok || s.ServerHostID == uuid.Nil || host.ID == s.ServerHostID {
+		return "none"
+	}
+	if code, _ := relayProblem(relay, host, conn); code != "" {
+		return "off"
+	}
+	if conn == nil {
+		return "asleep"
+	}
+	return "ready"
+}
+
 // refuseOwnHost answers for the host that runs Deploybot itself.
 func (s *Server) refuseOwnHost(w http.ResponseWriter, hosts ...uuid.UUID) bool {
 	switch {

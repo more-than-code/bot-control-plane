@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- An AI agent can ask to run commands on a host through your own SSH relay, for example when its agent does not start. Nothing opens before you approve it with a passkey. The relay needs a setup first. MCP: `request_host_session`, `run_host_command`, `get_host_session`, `end_host_session`.
+
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
 - Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
