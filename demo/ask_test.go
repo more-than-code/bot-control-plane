@@ -160,6 +160,25 @@ func TestAskNamesTheHelpPageAsTheConsoleDoes(t *testing.T) {
 	}
 }
 
+// The page makes a link of an address up to the next space, so none may end in a mark.
+func TestAskNamesPagesOfTheSite(t *testing.T) {
+	_, list, _ := strings.Cut(askInstructions, "# Pages you can send them to")
+	list, _, _ = strings.Cut(list, "# How you write")
+	pages := 0
+	for _, word := range strings.Fields(list) {
+		if !strings.HasPrefix(word, "https://") {
+			continue
+		}
+		pages++
+		if !strings.HasPrefix(word, askSite+"/") || strings.HasSuffix(word, ".") || strings.HasSuffix(word, ",") {
+			t.Errorf("%q", word)
+		}
+	}
+	if pages != 12 {
+		t.Errorf("%d pages", pages)
+	}
+}
+
 func TestAskPromptAndSetting(t *testing.T) {
 	if p := askPrompt(); !strings.Contains(p, "# Deploybot") || len(p) > 40_000 {
 		t.Errorf("the prompt has %d bytes", len(p))

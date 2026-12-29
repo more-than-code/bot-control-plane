@@ -30,6 +30,14 @@ test('the first question waits for the human check, the next ones do not', async
 	assert.equal(checks, 1);
 });
 
+test('a page that comes back while the first answer is being written asks for no new check', async () => {
+	const s = server([200, { messages: [], running: { turn_id: 'x', text: 'Hi' } }]);
+	const send = askFetch(s.send, () => assert.fail('a second check'), none);
+	await send(`${ASK_PATH}/conversation`);
+	await send(ASK_PATH, question);
+	assert.deepEqual(s.paths(), [`${ASK_PATH}/conversation`, ASK_PATH]);
+});
+
 test('no question goes out when the check did not pass or did not load', async () => {
 	const s = server([403, { error: 'check_failed' }], [429, { error: 'rate_limited' }]);
 	const send = askFetch(s.send, async () => 'token', none);
