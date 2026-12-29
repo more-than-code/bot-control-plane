@@ -7,6 +7,7 @@ import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
 import Cpu from '@lucide/svelte/icons/cpu';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import DatabaseZap from '@lucide/svelte/icons/database-zap';
+import ImageOff from '@lucide/svelte/icons/image-off';
 import FileWarning from '@lucide/svelte/icons/file-warning';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LogIn from '@lucide/svelte/icons/log-in';
@@ -45,6 +46,7 @@ export function bellIcon(item: Notification) {
 	if (item.kind === 'project_received' || item.kind === 'project_passed') return UserCog;
 	if (item.kind.startsWith('project_')) return ShieldCheck;
 	if (item.kind.startsWith('sign_in_method_')) return LogIn;
+	if (item.kind.startsWith('report_pictures_')) return ImageOff;
 	return item.kind === 'host_update' || item.kind.startsWith('server_setting_') ? ServerCog : Sparkles;
 }
 
@@ -73,6 +75,8 @@ function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' |
 	if (item.kind === 'project_received' && item.project) return { title: t('bell_received', { project: item.project }), detail: t('bell_received_help') };
 	if (item.kind === 'project_passed' && item.project) return { title: t('bell_passed', { project: item.project }), detail: t('bell_passed_help') };
 	if (item.kind === 'password_reset') return { title: t('bell_password_reset'), detail: t('bell_password_reset_help') };
+	if (item.kind === 'report_pictures_failing') return { title: t('bell_pictures_failing'), detail: t('bell_pictures_failing_help') };
+	if (item.kind === 'report_pictures_full') return { title: t('bell_pictures_full'), detail: t('bell_pictures_full_help') };
 	const keys = item.kind === 'server_setting_saved' || item.kind === 'server_setting_cleared' ? keyGroupOf(item.label ?? null) : null;
 	if (keys === 'visitor-chats') {
 		const [from, to] = [item.amount_from, item.amount_to];

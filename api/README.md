@@ -515,12 +515,13 @@ api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). T
 | `agent-release-webhook` | `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` | `https://<console-host>/server-settings?set=agent-release-webhook` |
 | `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
 | `assistant-actions` (v1.124) | `BOT_ASSISTANT_ACTIONS`: `off`, `owner` or `on`; needs `BOT_API_CONSOLE_EMBED=on`. In effect at once, without a restart | `https://<console-host>/server-settings?set=assistant-actions` |
+| `report-pictures` (v1.136) | `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD`, always together; needs the reports (`BOT_FEEDBACK_URL`). See "Report pictures" | `https://<console-host>/server-settings?set=report-pictures&project=…&key=…&email=…`: the form shows these three filled in; the password is always typed |
 | `visitor-chats` (v1.138) | `VISITOR_CHATS_DAY_USD`: what the visitors' chats may cost in a day, in US dollars. Not a setting of the API's environment: the demo server takes it within a few minutes. Needs the key of Visitor questions (below) | `https://<console-host>/server-settings?set=visitor-chats` |
 
 A saved value is used from the API's next start (`BOT_ASSISTANT_ACTIONS` at once). The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
-- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only).
-- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. Answers the body of `read`. Since v1.138 that body, and the challenge's for `visitor-chats`, has `visitor_chats` `{key, connected, saved, in_use, spent, least, resets_at, reported_at}`, amounts in micro-USD. Errors: `validation` (400: a name, half a pair, a bad value, or a key that Cloudflare or Anthropic refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, or no answer from Cloudflare or Anthropic). A refused save changes nothing.
+- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only). For `report-pictures` it has `project`, the project saved now or "".
+- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. For `report-pictures` it signs in to the storage and puts, reads and deletes one small file. Answers the body of `read`. Since v1.138 that body, and the challenge's for `visitor-chats`, has `visitor_chats` `{key, connected, saved, in_use, spent, least, resets_at, reported_at}`, amounts in micro-USD. Errors: `validation` (400: a name, half a pair, a bad value, or a key or account that Cloudflare, Anthropic or Supabase refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, the reports off, or no answer from Cloudflare, Anthropic or Supabase). A refused save changes nothing.
 - `POST /v1/server-settings/clear` (`{"credential","group"}`): the same rules. The running API keeps the value until it restarts.
 - `read` and both answers add to a setting `origin` (`host` or `console`: where its value is now), `editable`, and `pending`: `restart` (changed since this process started) or `unused` with a `reason`: `host`, `unreadable` (another secrets key) or `invalid` (the server cannot run with it).
 
@@ -532,7 +533,7 @@ A saved value never stops the start: one that cannot be used is skipped with one
 
 ## Reports about Deploybot
 
-api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`. A report can carry up to 4 pictures (api-v1 v1.119, `../docs/spec-report-pictures.md`): they go straight on to Defect Drainer and are not stored here. One request with pictures is handled at a time: up to 20 MB, which takes about 75 MB of memory on the way. A person can send 30 a day, refused ones included.
+api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A person tells the people who run this server about a problem or an idea, from the console's Help and feedback page or with their agent (MCP `send_report`). Reports go to one Defect Drainer project through Product Kit (`server/feedback`, `server/oauth/connect`). Code: `internal/api/reports.go`, `feedback_connection.go`, `report_redact.go`, `internal/db/reports.go`. A report can carry up to 4 pictures (api-v1 v1.119, `../docs/spec-report-pictures.md`): they go straight on to Defect Drainer. Only small copies of them stay here, where they are set up ("Report pictures", below). One request with pictures is handled at a time: up to 20 MB, which takes about 75 MB of memory on the way. A person can send 30 a day, refused ones included.
 
 | Setting | |
 |---|---|
@@ -546,9 +547,10 @@ api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A 
 Then the server's owner connects it once on `/feedback-connection`. Until then, and after Defect Drainer ends the connection, `GET /v1/me` has no `reports` and sending answers `503 reports_unavailable`.
 
 - `POST /v1/reports` (`{"report_id","kind","title","details","client","route"?,"app_version"?}`): `201 {"id","kind","title","details","created_at"}`, the text as it was sent. `kind` is `defect` or `requirement`. The same `report_id` again answers the first report. From an MCP session the body is `{"kind","title","details"}` and the same text on the same day is the same report.
-- `GET /v1/reports?before=<next_cursor>`: the caller's own, 20 a page, without deleted ones.
+- `GET /v1/reports?before=<next_cursor>`: the caller's own, 20 a page, without deleted ones. Each report and each of its `additions` has `pictures`, a list of `{"id"}` (v1.136).
+- `GET /v1/reports/{id}/pictures/{picture_id}` (v1.136): the small copy, a JPEG, for the person who sent it only; `404 not_found`, or `503 unavailable` while the storage does not work. Never for an agent session.
 - `POST /v1/reports/{id}/additions` (`{"addition_id","note"}`): `201 {"id","created_at"}`.
-- `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text here.
+- `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text and its pictures here.
 - Codes, with the text of Defect Drainer's error never passed on: `400 invalid_*`, `404 report_not_found`, `409 report_closed`, `409 report_full`, `410 report_gone`, `429 rate_limited`, `502 report_not_sent`, `503 reports_unavailable`; `409 conflict` while the caller's last report is still being sent.
 - Limits: the `BOT_FEEDBACK_` settings above. A person's requests with pictures, refused ones too, stop at one and a half times their reports and additions together. At most 4 are on their way to Defect Drainer at once.
 - Defect Drainer learns the kind, the title and details after redaction, the page as a pattern (`/hosts/{id}`), the console version, the language and a role: `organization owner`, `organization admin` (of an organization that holds one of the person's projects), `project member` or `new user`. Never a name, an email address or an id. It answers with a code such as `7K4Q-M2XD`.
@@ -562,6 +564,59 @@ For the server's owner only, `404 not_found` for anyone else:
 - `GET /v1/feedback-connection/reports/{code}`: `{"items":[…]}`, the report with its sender's name and email, audited as `report.lookup`.
 
 `migrations/0071_reports.sql` adds `app.reports`, `app.report_additions` and `app.feedback_connection`. A deleted report keeps its row without its text, for the limits. `0071_reports.down.sql` (hand-run, after the API is rolled back) drops the three.
+
+### Report pictures
+
+api-v1 v1.136 (spec `../docs/spec-report-picture-copies.md`; migration 0084). My reports shows people the pictures they sent. The browser makes a small JPEG copy of each (at most 2,000 px and 500 KB), and the API keeps it, encrypted, in a private bucket of its own in a Supabase project. It is off until these settings are there; reports and their pictures go to Defect Drainer all the same, also while the storage does not work. Code: `internal/api/report_copies.go`, `internal/db/report_pictures.go`.
+
+| Setting | Meaning |
+|---|---|
+| `BOT_FILES_PROJECT` | The Supabase project's id, 20 small letters. The address is `https://<id>.supabase.co`. |
+| `BOT_FILES_KEY` | The project's publishable key (`sb_publishable_…`). |
+| `BOT_FILES_EMAIL`, `BOT_FILES_PASSWORD` or `BOT_FILES_PASSWORD_FILE` | The account the API signs in with. Its role must be `deploybot_storage`. |
+| `BOT_REPORT_PICTURES_PERSON_MB` | The most space one person's copies take, default 50. |
+| `BOT_REPORT_PICTURES_TOTAL_MB` | The most space all copies take, default 2048. Past either limit reports are sent without copies, and past this one the owner gets a notice. |
+
+The first four are set all together or not at all, on the host or in the console ("Keys saved in the console", `report-pictures`). The two limits are read on the host only.
+
+In a multipart `POST /v1/reports` or `…/additions`, `copy` parts follow the `picture` parts: as many as pictures and in their order, or none. Anything else answers `400 invalid_pictures` and nothing is sent. `GET /v1/me` has `reports.pictures: true` while copies are kept, and the console sends them, and says so above Send, only then.
+
+A file's name in the bucket is a random id. Each file has a key of its own, sealed with `BOT_SEAL_KEY` in `app.report_pictures`: without that row a file opens for nobody. A deleted report or account deletes the rows at once and puts the files on the list `app.files_to_delete`; the API deletes them at once and tries every 15 minutes until the storage took them. At its start and once an hour the API puts, reads and deletes a small file. While that fails it keeps, shows and deletes nothing, writes one log line and gives the owner a notice.
+
+**Setting up**, once, as `postgres` in the project's SQL editor. It touches nothing but this bucket and this role:
+
+```sql
+begin;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('deploybot-reports', 'deploybot-reports', false, 1048576, array['application/octet-stream']);
+create role deploybot_storage nologin noinherit;
+grant deploybot_storage to authenticator;
+grant usage on schema storage to deploybot_storage;
+grant select, insert, delete on storage.objects to deploybot_storage;
+grant select on storage.buckets to deploybot_storage;
+create policy deploybot_storage_select on storage.objects for select to deploybot_storage using (bucket_id = 'deploybot-reports');
+create policy deploybot_storage_insert on storage.objects for insert to deploybot_storage with check (bucket_id = 'deploybot-reports');
+create policy deploybot_storage_delete on storage.objects for delete to deploybot_storage using (bucket_id = 'deploybot-reports');
+create policy deploybot_storage_bucket on storage.buckets for select to deploybot_storage using (id = 'deploybot-reports');
+commit;
+```
+
+Then add the account in the dashboard (Authentication, Users, Add user, "Auto Confirm User"), with an address only you receive mail at and a long random password, and give it the role. This has to answer one row:
+
+```sql
+update auth.users set role = 'deploybot_storage' where email = '<the account>' returning email, role;
+```
+
+Email sign-in must be on in the project, and Supabase's own CAPTCHA protection off. After a new password, save the settings again and restart the API. To take the access away at once, delete the account; a token it already has works for up to an hour.
+
+**Cleaning up by hand.** The API never lists the bucket and never deletes a file for lack of a row. So files stay behind, opening for nobody, after the database came back from an older backup, after `BOT_FILES_PROJECT` changed, and after `0084_report_pictures.down.sql`. When nothing in the bucket is needed any more, empty it in the dashboard (Storage, `deploybot-reports`, Empty bucket), and no other bucket. To delete single files, compare the names in the bucket with `app.report_pictures.id` first:
+
+```bash
+curl -fsS -X DELETE "https://<project>.supabase.co/storage/v1/object/deploybot-reports" \
+  -H "Authorization: Bearer $TOKEN" -H "apikey: <publishable key>" -H "Content-Type: application/json" -d '{"prefixes":["<file name>"]}'
+```
+
+`migrations/0084_report_pictures.sql` adds `app.report_pictures` and `app.files_to_delete`. Migrate, then start the API: an older API ignores both. The down file (hand-run, after the API is rolled back) drops them, and with them every key.
 
 ## The assistant
 

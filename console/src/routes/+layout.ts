@@ -34,6 +34,8 @@ export type ShellData = {
 	owner?: boolean;
 	/** The server takes reports about Deploybot (api-v1 v1.115), so Help and feedback shows the form. */
 	reports?: boolean;
+	/** It keeps a small copy of the pictures sent with them (api-v1 v1.136), so My reports shows them. */
+	reportPictures?: boolean;
 	/** The support agent answers this account (api-v1 v1.116), so the header has the assistant. */
 	assistant?: boolean;
 	/** The assistant may prepare changes for this person (api-v1 v1.124). */
@@ -90,5 +92,5 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 		created_at: project.created_at
 	}));
 	// "What's new" in the account menu is a plain link with the version; unread releases are on the bell.
-	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner, reports: me.reports, assistant: me.assistant, assistantActions: me.assistantActions, demo };
+	return { user, orgs, projects, timeZone, whatsNew: { version: latestVersion() }, agentServerUrl: me.agentServerUrl, mcpUrl: me.mcpUrl, problemEmails: me.problemEmails, language: me.language, owner: me.owner, reports: me.reports, reportPictures: me.reportPictures, assistant: me.assistant, assistantActions: me.assistantActions, demo };
 };

@@ -223,6 +223,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
 		CheckSupportKey:    api.SupportKeyCheck(cfg.AssistantModel),
+		CheckReportFiles:   api.ReportFilesCheck(pool, log, now),
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
 		Settings:           hostCfg.WithSaved(fromConsole).Settings(),
 		Saved:              savedSettings,
@@ -232,6 +233,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	if srv.Feedback != nil {
 		log.Info("reports ready")
+	}
+	if srv.ReportCopies, err = reportCopies(cfg, pool, log, now); err != nil {
+		return err
+	}
+	if srv.ReportCopies != nil {
+		log.Info("report pictures are kept", "person_mb", cfg.PictureSpacePerson, "total_mb", cfg.PictureSpaceAll)
 	}
 	if srv.Assistant, err = supportAgent(cfg, pool, log, now); err != nil {
 		return err
@@ -300,6 +307,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	go srv.RunDomainChecks(ctx)
 	go srv.RunAdoptionMails(ctx)
 	go srv.RunVisitorSummaries(ctx)
+	if srv.ReportCopies != nil {
+		go srv.ReportCopies.Run(ctx)
+	}
 	startBackground(ctx, cfg, log, func() { hub.SetDeployHook(srv.DeployHook) }, srv.RunProblems, srv.RunGitHubRefresh)
 	if cfg.ServerHost == uuid.Nil && !cfg.ProblemsOff {
 		log.Info("metrics retention check is off: BOT_API_SERVER_HOST is not set")
@@ -449,8 +459,33 @@ func runsWith(c config.Config, pool *db.DB) error {
 	if _, err := humanCheck(c); err != nil {
 		return err
 	}
+	if _, err := reportCopies(c, pool, slog.Default(), nil); err != nil {
+		return err
+	}
 	_, err := supportAgent(c, pool, slog.Default(), nil)
 	return err
+}
+
+// reportCopies keeps small copies of the pictures in reports (api-v1 v1.136),
+// or is nil without reports or without the storage's settings.
+func reportCopies(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.ReportCopies, error) {
+	if !cfg.FilesConfigured() || cfg.FeedbackURL == "" {
+		return nil, nil
+	}
+	password, err := config.LoadFilesPassword(cfg.FilesPassword, cfg.FilesPasswordFile)
+	if err != nil {
+		return nil, err
+	}
+	files, err := api.ReportFiles(cfg.FilesProject, cfg.FilesKey, cfg.FilesEmail, password)
+	if err != nil {
+		return nil, err
+	}
+	key, err := config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	return api.NewReportCopies(api.ReportCopiesOptions{Files: files, SealKey: key, Log: log, Now: now,
+		Limits: store.ReportPictureLimits{Person: int64(cfg.PictureSpacePerson) << 20, All: int64(cfg.PictureSpaceAll) << 20}}, pool)
 }
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil

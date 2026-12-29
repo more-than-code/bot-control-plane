@@ -177,7 +177,7 @@ func (k *keysWorld) ok(path, body string) map[string]settingView {
 			Settings []settingView     `json:"settings"`
 		} `json:"payload"`
 	}
-	if err := json.Unmarshal([]byte(raw), &got); err != nil || len(got.Payload.Features) != 6 {
+	if err := json.Unmarshal([]byte(raw), &got); err != nil || len(got.Payload.Features) != 7 {
 		k.t.Fatalf("%v %s", err, raw)
 	}
 	out := map[string]settingView{}
