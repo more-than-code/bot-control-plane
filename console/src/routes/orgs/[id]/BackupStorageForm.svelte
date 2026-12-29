@@ -15,7 +15,7 @@
 	import { t } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
 	import { visibleName } from '$lib/request-shape';
-	import type { StoragePlace } from '$lib/storage-link';
+	import { placeKey, type StoragePlace } from '$lib/storage-link';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
 	/**
@@ -141,6 +141,7 @@
 		<Input type="hidden" name="endpoint" value={fixed.endpoint} />
 		<Input type="hidden" name="region" value={fixed.region} />
 		<Input type="hidden" name="bucket" value={fixed.bucket} />
+		<Input type="hidden" name="seen" value={placeKey(saved)} />
 	{:else}
 		{@render field('endpoint', t('bstore_endpoint'), t('bstore_endpoint_help'))}
 		<div class="grid gap-3 sm:grid-cols-2">

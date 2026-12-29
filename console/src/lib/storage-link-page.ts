@@ -3,9 +3,9 @@ import { parseBackupStorage, type BackupStorage } from './database-shape';
 import { formText } from './form';
 import { t } from './i18n';
 import { putBackupStorage } from './org-page';
-import { apiFetch, loadFailure, requireUser } from './request-api';
+import { actionFailure, apiFetch, loadFailure, requireUser } from './request-api';
 import { isOrgAdmin } from './roles';
-import { parseStoragePlace, samePlace, type StoragePlace } from './storage-link';
+import { parseStoragePlace, placeKey, samePlace, type StoragePlace } from './storage-link';
 import { isUuid } from './validate';
 
 /** `/backup-storage/[id]`, `[id]` an organization: opening it only reads, and Save is the settings form's own write. */
@@ -40,6 +40,13 @@ export const actions: Record<string, Action> = {
 		requireUser(event);
 		const form = await event.request.formData();
 		if (!formText(form, 'key_id').trim() || !formText(form, 'secret').trim()) return fail(400, { message: t('blink_key_missing') });
+		// Someone may have set another storage since the page opened: the person agreed to replace what they saw.
+		try {
+			const now = parseBackupStorage(await apiFetch(event, `/v1/orgs/${event.params.id}/backup-storage`));
+			if (now === undefined || placeKey(now) !== formText(form, 'seen')) return fail(409, { message: t('blink_changed') });
+		} catch (err) {
+			return actionFailure(event, err);
+		}
 		return (await putBackupStorage(event, form)) ?? { saved: true as const };
 	}
 };

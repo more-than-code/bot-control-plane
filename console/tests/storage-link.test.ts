@@ -5,7 +5,7 @@ import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { findClientAction } from '../src/lib/client-actions.ts';
 import { i18n } from '../src/lib/i18n.ts';
-import { parseStoragePlace } from '../src/lib/storage-link.ts';
+import { parseStoragePlace, placeKey } from '../src/lib/storage-link.ts';
 import { actions, load } from '../src/lib/storage-link-page.ts';
 import { switchLocation } from '../src/lib/switch-account.ts';
 import StoragePage from '../src/routes/backup-storage/[id]/+page.svelte';
@@ -45,6 +45,12 @@ describe('the values in the link', () => {
 		for (const region of ['', 'ap southeast', 'AP', 'a'.repeat(33)]) assert.equal(parse({ region }), null, region);
 		assert.equal(parseStoragePlace(new URL(`${link()}&bucket=second-bucket`).searchParams), null, 'a value given twice');
 		assert.equal(parseStoragePlace(new URLSearchParams()), null);
+	});
+
+	test('a host with a bucket in it does not count at the large providers', () => {
+		const parse = (host: string) => parseStoragePlace(new URL(link({ endpoint: `https://${host}` })).searchParams);
+		for (const host of ['acme.s3.amazonaws.com', 'acme.s3.ap-southeast-2.amazonaws.com', 'my.acme.s3.eu-west-1.amazonaws.com', 's3-acme.s3.eu-west-1.amazonaws.com', 's3.s3.eu-west-1.amazonaws.com', 'acme.s3.cn-north-1.amazonaws.com.cn', 'acme-1234.s3-accesspoint.eu-west-1.amazonaws.com', 'acme.a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.r2.cloudflarestorage.com', 'acme.syd1.digitaloceanspaces.com', 'acme.s3.us-west-004.backblazeb2.com', 'acme.s3.ap-southeast-2.wasabisys.com', 'acme.storage.googleapis.com']) assert.equal(parse(host), null, host);
+		for (const host of ['s3.amazonaws.com', 's3.ap-southeast-2.amazonaws.com', 's3.us-gov-west-1.amazonaws.com', 's3-us-west-2.amazonaws.com', 's3.dualstack.eu-west-1.amazonaws.com', 's3-fips.us-east-1.amazonaws.com', 's3.cn-north-1.amazonaws.com.cn', 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.r2.cloudflarestorage.com', 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.eu.r2.cloudflarestorage.com', 'syd1.digitaloceanspaces.com', 's3.us-west-004.backblazeb2.com', 's3.wasabisys.com', 's3.ap-southeast-2.wasabisys.com', 'storage.googleapis.com', 'minio.example.com']) assert.equal(parse(host)?.endpoint, `https://${host}`, host);
 	});
 
 	test('signing in as someone else comes back to the same link, without an action', () => {
@@ -88,8 +94,8 @@ describe('the page', () => {
 			assert.match(input(body, name), /type="hidden"/);
 			assert.ok(input(body, name).includes(`value="${value}"`), name);
 		}
-		assert.match(text(body), /Go on only if this is your own bucket\..*Access key ID Secret access key .*The AI agent never sees it\..*Make a recovery key Paste the recovery key back/);
-		checkCompact('storage', html, [/acme-backups/, /only if this is your own bucket/]);
+		assert.match(text(body), /Go on only if you use the storage at this endpoint and the bucket there is your own\..*Access key ID Secret access key .*The AI agent never sees it\..*Make a recovery key Paste the recovery key back/);
+		checkCompact('storage', html, [/acme-backups/, /the bucket there is your own/]);
 		assert.match(text(inFull(html)), /Approving for Home Lab Organization/);
 	});
 
@@ -97,7 +103,8 @@ describe('the page', () => {
 		const body = html({ storage: STORED });
 		assert.match(text(body), /acme-backups Now: old-backups/);
 		assert.equal(body.match(/data-changed/g)?.length, 1, 'only what differs');
-		assert.match(text(body), /This replaces the storage that is set now\./);
+		assert.match(text(body), /This replaces the storage that is set now\. Go on only if you use the storage at this endpoint/);
+		assert.ok(input(body, 'seen').includes(`value="${placeKey(STORED)}"`));
 		assert.equal(body.includes('AKIAOLD'), false);
 		assert.equal(text(body).includes('Leave empty'), false);
 		for (const name of ['key_id', 'secret']) assert.match(input(body, name), /\srequired/, name);
@@ -134,11 +141,13 @@ describe('the page', () => {
 
 describe('Save', () => {
 	const form = { ...PLACE, key_id: 'AKIANEW', secret: 'the-secret-value', recovery_key: PUBLIC };
+	const seen = placeKey(STORED);
 
 	test('it sends the key once, and is found by the form', async () => {
 		const calls = installFetch(() => envelope({ storage: STORED }));
-		assert.deepEqual(await actions.save(event({ form })), { saved: true });
-		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname, JSON.parse(call.body ?? '')]), [['PUT', `/v1/orgs/${ORG.id}/backup-storage`, form]]);
+		assert.deepEqual(await actions.save(event({ form: { ...form, seen } })), { saved: true });
+		assert.deepEqual(calls.map((call) => call.method), ['GET', 'PUT']);
+		assert.deepEqual(calls.slice(1).map((call) => [call.method, call.url.pathname, JSON.parse(call.body ?? '')]), [['PUT', `/v1/orgs/${ORG.id}/backup-storage`, form]]);
 		assert.ok(findClientAction(new URL(`${link()}&/save`)));
 	});
 
@@ -148,9 +157,20 @@ describe('Save', () => {
 		assert.equal(calls.length, 0);
 	});
 
+	test('a storage set or changed since the page opened is not replaced unasked', async () => {
+		const later = { ...STORED, bucket: 'set-meanwhile' };
+		for (const [storage, saw] of [[STORED, ''], [later, seen], [null, seen]] as const) {
+			const calls = installFetch(() => envelope({ storage }));
+			const refused = await actions.save(event({ form: { ...form, seen: saw } }));
+			assert.ok(isActionFailure(refused));
+			assert.match((refused.data as unknown as { message: string }).message, /changed after you opened this page/);
+			assert.deepEqual(calls.map((call) => call.method), ['GET']);
+		}
+	});
+
 	test('a refusal shows above the form, without the secret, and may ask for the passkey again', async () => {
-		installFetch(() => envelope(null, 403, 'step_up_required', 'Check your passkey'));
-		const refused = await actions.save(event({ form }));
+		installFetch((call) => (call.method === 'GET' ? envelope({ storage: null }) : envelope(null, 403, 'step_up_required', 'Check your passkey')));
+		const refused = await actions.save(event({ form: { ...form, seen: '' } }));
 		assert.ok(isActionFailure(refused));
 		const data = refused.data as unknown as { stepUp: boolean };
 		assert.equal(data.stepUp, true);

@@ -83,3 +83,18 @@ func TestRequestBackupStorage(t *testing.T) {
 		}
 	}
 }
+
+// At the large providers a host can name a bucket too, which would not be the
+// one the page shows. console/tests/storage-link.test.ts has the same hosts.
+func TestStorageHostWithBucket(t *testing.T) {
+	for _, host := range []string{"acme.s3.amazonaws.com", "acme.s3.ap-southeast-2.amazonaws.com", "my.acme.s3.eu-west-1.amazonaws.com", "s3-acme.s3.eu-west-1.amazonaws.com", "s3.s3.eu-west-1.amazonaws.com", "acme.s3.cn-north-1.amazonaws.com.cn", "acme-1234.s3-accesspoint.eu-west-1.amazonaws.com", "acme.a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.r2.cloudflarestorage.com", "acme.syd1.digitaloceanspaces.com", "acme.s3.us-west-004.backblazeb2.com", "acme.s3.ap-southeast-2.wasabisys.com", "acme.storage.googleapis.com"} {
+		if (storagePlace{"https://" + host, "eu-west-1", "acme-backups"}).check() == nil {
+			t.Errorf("%s passed", host)
+		}
+	}
+	for _, host := range []string{"s3.amazonaws.com", "s3.ap-southeast-2.amazonaws.com", "s3.us-gov-west-1.amazonaws.com", "s3-us-west-2.amazonaws.com", "s3.dualstack.eu-west-1.amazonaws.com", "s3-fips.us-east-1.amazonaws.com", "s3.cn-north-1.amazonaws.com.cn", "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.r2.cloudflarestorage.com", "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.eu.r2.cloudflarestorage.com", "syd1.digitaloceanspaces.com", "s3.us-west-004.backblazeb2.com", "s3.wasabisys.com", "s3.ap-southeast-2.wasabisys.com", "storage.googleapis.com", "minio.example.com"} {
+		if err := (storagePlace{"https://" + host, "eu-west-1", "acme-backups"}).check(); err != nil {
+			t.Errorf("%s: %v", host, err)
+		}
+	}
+}

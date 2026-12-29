@@ -20,9 +20,14 @@ import (
 
 // The same rules as the API's objstore, which checks again at Save. An
 // endpoint with a path is refused here: the path could name another bucket
-// than the one the page shows.
+// than the one the page shows. So could a host, at the providers in
+// storageProviderHost: there only the forms without a bucket pass. No list of
+// providers is complete, so the page also asks the person about the endpoint.
+// console/src/lib/storage-link.ts has the same patterns.
 var (
 	storageEndpointPattern = regexp.MustCompile(`^https://[a-z0-9-]+(\.[a-z0-9-]+)+$`)
+	storageProviderHost    = regexp.MustCompile(`(^|\.)(amazonaws\.com(\.cn)?|cloudflarestorage\.com|digitaloceanspaces\.com|backblazeb2\.com|wasabisys\.com|googleapis\.com)$`)
+	storagePlainHost       = regexp.MustCompile(`^(s3([.-](fips|dualstack|[a-z]{2,4}(-[a-z]+)+-[0-9]+))*\.amazonaws\.com(\.cn)?|[0-9a-f]{32}(\.[a-z]{2,10})?\.r2\.cloudflarestorage\.com|[a-z]{3}[0-9]\.digitaloceanspaces\.com|s3\.[a-z]{2,4}(-[a-z]+)+-[0-9]+\.backblazeb2\.com|s3(\.[a-z]{2,4}(-[a-z]+)+-[0-9]+)?\.wasabisys\.com|storage\.googleapis\.com)$`)
 	storageRegionPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	storageBucketPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 )
@@ -35,7 +40,7 @@ const requestBackupStorageSchema = `{
   "required": ["org_id", "endpoint", "region", "bucket"],
   "properties": {
     "org_id": {"type": "string", "format": "uuid", "description": "The organization (list_orgs, or a project's org_id in list_projects)."},
-    "endpoint": {"type": "string", "maxLength": 200, "description": "The storage's address in lowercase, https and without a path, such as https://s3.ap-southeast-2.amazonaws.com."},
+    "endpoint": {"type": "string", "maxLength": 200, "description": "The storage's address in lowercase, https, without a path and without the bucket's name, such as https://s3.ap-southeast-2.amazonaws.com."},
     "region": {"type": "string", "maxLength": 32, "description": "The bucket's region, such as ap-southeast-2."},
     "bucket": {"type": "string", "minLength": 3, "maxLength": 63, "description": "The bucket's name. Use a bucket of its own for backups."}
   }
@@ -51,12 +56,19 @@ func (p storagePlace) check() error {
 	switch {
 	case len(p.Endpoint) > maxStorageEndpoint || !storageEndpointPattern.MatchString(p.Endpoint):
 		return errors.New("endpoint must be https://<host> in lowercase, with no path, port or query")
+	case hostNamesBucket(p.Endpoint):
+		return errors.New("endpoint must be the provider's address without a bucket name in it, such as https://s3.ap-southeast-2.amazonaws.com; give the name in bucket")
 	case !storageRegionPattern.MatchString(p.Region):
 		return errors.New("region must be 1 to 32 lowercase letters, digits and dashes")
 	case !storageBucketPattern.MatchString(p.Bucket) || strings.Contains(p.Bucket, ".."):
 		return errors.New("bucket must be a bucket name: 3 to 63 lowercase letters, digits, dots and dashes")
 	}
 	return nil
+}
+
+func hostNamesBucket(endpoint string) bool {
+	host := strings.TrimPrefix(endpoint, "https://")
+	return storageProviderHost.MatchString(host) && !storagePlainHost.MatchString(host)
 }
 
 func registerBackupStorage(server *mcp.Server, api *apiclient.Client) {

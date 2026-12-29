@@ -13,6 +13,19 @@ const RULES: Record<keyof StoragePlace, { pattern: RegExp; max: number }> = {
 	bucket: { pattern: /^[a-z0-9](?!.*\.\.)[a-z0-9.-]{1,61}[a-z0-9]$/, max: 63 }
 };
 
+/**
+ * At these providers a host can name a bucket too, so only their forms without one pass. No list is complete: the page
+ * also asks the person about the endpoint. The MCP tool has the same patterns (`mcp/internal/tools/backup_storage.go`).
+ */
+const PROVIDER_HOST = /(^|\.)(amazonaws\.com(\.cn)?|cloudflarestorage\.com|digitaloceanspaces\.com|backblazeb2\.com|wasabisys\.com|googleapis\.com)$/;
+const PLAIN_HOST =
+	/^(s3([.-](fips|dualstack|[a-z]{2,4}(-[a-z]+)+-[0-9]+))*\.amazonaws\.com(\.cn)?|[0-9a-f]{32}(\.[a-z]{2,10})?\.r2\.cloudflarestorage\.com|[a-z]{3}[0-9]\.digitaloceanspaces\.com|s3\.[a-z]{2,4}(-[a-z]+)+-[0-9]+\.backblazeb2\.com|s3(\.[a-z]{2,4}(-[a-z]+)+-[0-9]+)?\.wasabisys\.com|storage\.googleapis\.com)$/;
+
+function hostNamesBucket(endpoint: string): boolean {
+	const host = endpoint.slice('https://'.length);
+	return PROVIDER_HOST.test(host) && !PLAIN_HOST.test(host);
+}
+
 /** The parameters of the link. Any other one is ignored. */
 export const STORAGE_PARAMS = ['endpoint', 'region', 'bucket'] as const;
 
@@ -23,9 +36,14 @@ export function parseStoragePlace(params: URLSearchParams): StoragePlace | null 
 		return value !== undefined && more === undefined && value.length <= RULES[name].max && RULES[name].pattern.test(value) ? value : null;
 	};
 	const [endpoint, region, bucket] = STORAGE_PARAMS.map(read);
-	return endpoint && region && bucket ? { endpoint, region, bucket } : null;
+	return endpoint && region && bucket && !hostNamesBucket(endpoint) ? { endpoint, region, bucket } : null;
 }
 
 export function samePlace(a: StoragePlace | null, b: StoragePlace | null): boolean {
 	return a != null && b != null && STORAGE_PARAMS.every((name) => a[name] === b[name]);
+}
+
+/** The storage the person saw when they pressed Save, '' for none. */
+export function placeKey(place: StoragePlace | null): string {
+	return place ? STORAGE_PARAMS.map((name) => place[name]).join(' ') : '';
 }
