@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -265,16 +266,16 @@ func hostSessionScenario(w relayWorld) {
 	}
 	w.must(st.EndHostSession(ctx, b.ID, &w.user, "asked", end))
 	w.is(st.EndHostSession(ctx, b.ID, nil, "time", end), store.ErrNotFound)
-	list, err := st.ListHostCommands(ctx, b.ID, time.Time{})
+	list, more, err := st.ListHostCommands(ctx, b.ID, time.Time{}, 1)
 	w.must(err)
-	if len(list) != 2 || list[0].State != store.HostCommandDone || *list[0].Exit != 3 || list[0].Stdout != done.Stdout || list[0].Stderr != done.Stderr || list[0].Command != "id" ||
+	if more || len(list) != 2 || list[0].State != store.HostCommandDone || *list[0].Exit != 3 || list[0].Stdout != done.Stdout || list[0].Stderr != done.Stderr || list[0].Command != "id" ||
 		list[1].State != store.HostCommandUnknown || list[1].Exit != nil || list[1].FinishedAt == nil {
 		w.t.Fatalf("commands %+v", list)
 	}
-	if got, err := st.ListHostCommands(ctx, b.ID, end.Add(time.Microsecond)); err != nil || len(got) != 0 {
+	if got, _, err := st.ListHostCommands(ctx, b.ID, end.Add(time.Microsecond), 1); err != nil || len(got) != 0 {
 		w.t.Fatalf("changed later %+v %v", got, err)
 	}
-	if got, err := st.ListHostCommands(ctx, b.ID, end); err != nil || len(got) != 2 {
+	if got, _, err := st.ListHostCommands(ctx, b.ID, end, 1); err != nil || len(got) != 2 {
 		w.t.Fatalf("changed since %+v %v", got, err)
 	}
 	if s := w.read(b.ID); s.State != store.HostSessionEnded || s.EndReason != "asked" || s.EndedBy == nil || *s.EndedBy != w.user {
@@ -296,9 +297,54 @@ func hostSessionScenario(w relayWorld) {
 		w.t.Fatalf("list %+v %v", got, err)
 	}
 
+	// One command alone, and a long log in parts by the size of its texts.
+	for number, want := range map[int]string{0: "sleep 9", 1: "id", 2: "sleep 9"} {
+		if got, err := st.GetHostCommand(ctx, b.ID, number); err != nil || got.Command != want {
+			w.t.Fatalf("command %d: %+v %v", number, got, err)
+		}
+	}
+	_, err = st.GetHostCommand(ctx, b.ID, 3)
+	w.is(err, store.ErrNotFound)
+	_, err = st.GetHostCommand(ctx, d.ID, 0)
+	w.is(err, store.ErrNotFound)
+	long := w.session(w.host, at.Add(3500*time.Millisecond))
+	w.must(st.CreateHostSession(ctx, long))
+	w.must(st.StartHostSession(ctx, long.ID, w.user, now))
+	w.must(st.HostSessionOpened(ctx, long.ID, "SHA256:x", now, now.Add(30*time.Minute)))
+	for i := 1; i <= 4; i++ { // 10 bytes each: the texts count in bytes, not in letters
+		at := now.Add(time.Duration(i) * time.Second)
+		n, err := st.AddHostCommand(ctx, long.ID, "id", 60, at)
+		w.must(err)
+		w.must(st.FinishHostCommand(ctx, long.ID, store.HostCommand{Number: n, State: store.HostCommandDone, Exit: &exit,
+			Stdout: store.HostOutput{Head: "é", Tail: "ab"}, Stderr: store.HostOutput{Head: "é", Tail: "ab"}, FinishedAt: &at}))
+	}
+	for _, c := range []struct {
+		since time.Time
+		max   int
+		want  []int
+		more  bool
+	}{
+		{time.Time{}, 40, []int{1, 2, 3, 4}, false},
+		{time.Time{}, 39, []int{1, 2, 3}, true},
+		{time.Time{}, 1, []int{1, 2}, true},
+		{now.Add(2 * time.Second), 1, []int{2, 3}, true},
+		{now.Add(3 * time.Second), 1, []int{3, 4}, false},
+	} {
+		got, more, err := st.ListHostCommands(ctx, long.ID, c.since, c.max)
+		w.must(err)
+		numbers := []int{}
+		for _, one := range got {
+			numbers = append(numbers, one.Number)
+		}
+		if more != c.more || !slices.Equal(numbers, c.want) {
+			w.t.Fatalf("since %v, %d bytes: %v %v", c.since, c.max, numbers, more)
+		}
+	}
+	w.must(st.EndHostSession(ctx, long.ID, nil, "time", end))
+
 	// The texts go after a while, the rest stays.
 	w.must(st.ForgetHostCommands(ctx, end))
-	list, err = st.ListHostCommands(ctx, b.ID, time.Time{})
+	list, _, err = st.ListHostCommands(ctx, b.ID, time.Time{}, 1)
 	w.must(err)
 	if list[0].Command != "" || list[0].Stdout != (store.HostOutput{Cut: 7}) || list[0].Stderr != (store.HostOutput{}) || *list[0].Exit != 3 || list[1].Command != "sleep 9" {
 		w.t.Fatalf("after forget %+v", list)

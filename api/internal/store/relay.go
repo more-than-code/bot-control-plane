@@ -204,9 +204,13 @@ type RelayStore interface {
 	// FinishHostCommand also ends it. Any other command is ErrNotFound.
 	SetHostCommandOutput(ctx context.Context, sessionID uuid.UUID, number int, stdout, stderr HostOutput, at time.Time) error
 	FinishHostCommand(ctx context.Context, sessionID uuid.UUID, in HostCommand) error
+	// GetHostCommand is one command of the session; number 0 is the newest.
+	GetHostCommand(ctx context.Context, sessionID uuid.UUID, number int) (HostCommand, error)
 	// ListHostCommands is the session's commands that changed at since or later,
-	// oldest first; the zero time is all of them.
-	ListHostCommands(ctx context.Context, sessionID uuid.UUID, since time.Time) ([]HostCommand, error)
+	// in the order of the changes; the zero time is all of them. It stops
+	// before the texts are over maxBytes, but not before the second command,
+	// and then says that there is more.
+	ListHostCommands(ctx context.Context, sessionID uuid.UUID, since time.Time, maxBytes int) (list []HostCommand, more bool, err error)
 	// ForgetHostCommands empties the texts of the commands started before
 	// before.
 	ForgetHostCommands(ctx context.Context, before time.Time) error

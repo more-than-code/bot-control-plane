@@ -341,7 +341,20 @@ func (m *Mem) FinishHostCommand(_ context.Context, sessionID uuid.UUID, in store
 	})
 }
 
-func (m *Mem) ListHostCommands(_ context.Context, sessionID uuid.UUID, since time.Time) ([]store.HostCommand, error) {
+func (m *Mem) GetHostCommand(_ context.Context, sessionID uuid.UUID, number int) (store.HostCommand, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := m.relayLocked().commands[sessionID]
+	if number == 0 {
+		number = len(list)
+	}
+	if number < 1 || number > len(list) {
+		return store.HostCommand{}, store.ErrNotFound
+	}
+	return list[number-1], nil
+}
+
+func (m *Mem) ListHostCommands(_ context.Context, sessionID uuid.UUID, since time.Time, maxBytes int) ([]store.HostCommand, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := []store.HostCommand{}
@@ -350,7 +363,15 @@ func (m *Mem) ListHostCommands(_ context.Context, sessionID uuid.UUID, since tim
 			out = append(out, c)
 		}
 	}
-	return out, nil
+	slices.SortStableFunc(out, func(a, b store.HostCommand) int { return a.ChangedAt.Compare(b.ChangedAt) })
+	size := 0
+	for i, c := range out {
+		size += len(c.Command) + len(c.Stdout.Head) + len(c.Stdout.Tail) + len(c.Stderr.Head) + len(c.Stderr.Tail)
+		if size > maxBytes && i >= 2 {
+			return out[:i], true, nil
+		}
+	}
+	return out, false, nil
 }
 
 func (m *Mem) ForgetHostCommands(_ context.Context, before time.Time) error {

@@ -271,14 +271,36 @@ WHERE session_id = $1::uuid AND number = $2 AND state = 'running'`,
 		in.State, in.Exit, in.FinishedAt)
 }
 
-func (d *DB) ListHostCommands(ctx context.Context, sessionID uuid.UUID, since time.Time) ([]store.HostCommand, error) {
-	return collect(ctx, d.pool, func(row pgx.Row) (store.HostCommand, error) {
+const hostCommandColumns = `c.number, c.command, c.seconds, c.state, c.exit_code, c.stdout, c.stdout_tail, c.stdout_cut, c.stderr, c.stderr_tail, c.stderr_cut, c.started_at, c.changed_at, c.finished_at`
+
+func hostCommandFields(c *store.HostCommand) []any {
+	return []any{&c.Number, &c.Command, &c.Seconds, &c.State, &c.Exit, &c.Stdout.Head, &c.Stdout.Tail, &c.Stdout.Cut,
+		&c.Stderr.Head, &c.Stderr.Tail, &c.Stderr.Cut, &c.StartedAt, &c.ChangedAt, &c.FinishedAt}
+}
+
+func (d *DB) GetHostCommand(ctx context.Context, sessionID uuid.UUID, number int) (store.HostCommand, error) {
+	var c store.HostCommand
+	return c, mapErr(d.pool.QueryRow(ctx, `
+SELECT `+hostCommandColumns+` FROM app.host_session_commands c
+WHERE c.session_id = $1::uuid AND ($2 = 0 OR c.number = $2) ORDER BY c.number DESC LIMIT 1`, sessionID.String(), number).Scan(hostCommandFields(&c)...))
+}
+
+func (d *DB) ListHostCommands(ctx context.Context, sessionID uuid.UUID, since time.Time, maxBytes int) ([]store.HostCommand, bool, error) {
+	total := 0
+	// The sizes choose the rows first, so only the texts of the answer are read.
+	list, err := collect(ctx, d.pool, func(row pgx.Row) (store.HostCommand, error) {
 		var c store.HostCommand
-		return c, mapErr(row.Scan(&c.Number, &c.Command, &c.Seconds, &c.State, &c.Exit, &c.Stdout.Head, &c.Stdout.Tail, &c.Stdout.Cut,
-			&c.Stderr.Head, &c.Stderr.Tail, &c.Stderr.Cut, &c.StartedAt, &c.ChangedAt, &c.FinishedAt))
+		return c, mapErr(row.Scan(append(hostCommandFields(&c), &total)...))
 	}, `
-SELECT number, command, seconds, state, exit_code, stdout, stdout_tail, stdout_cut, stderr, stderr_tail, stderr_cut, started_at, changed_at, finished_at
-FROM app.host_session_commands WHERE session_id = $1::uuid AND changed_at >= $2 ORDER BY number`, sessionID.String(), since)
+WITH sized AS (
+    SELECT number, row_number() OVER w AS place, count(*) OVER () AS total,
+        sum(octet_length(command) + octet_length(stdout) + octet_length(stdout_tail) + octet_length(stderr) + octet_length(stderr_tail)) OVER w AS size
+    FROM app.host_session_commands WHERE session_id = $1::uuid AND changed_at >= $2
+    WINDOW w AS (ORDER BY changed_at, number ROWS UNBOUNDED PRECEDING)
+)
+SELECT `+hostCommandColumns+`, s.total FROM sized s JOIN app.host_session_commands c ON c.session_id = $1::uuid AND c.number = s.number
+WHERE s.place <= 2 OR s.size <= $3 ORDER BY s.place`, sessionID.String(), since, maxBytes)
+	return list, len(list) < total, err
 }
 
 func (d *DB) ForgetHostCommands(ctx context.Context, before time.Time) error {

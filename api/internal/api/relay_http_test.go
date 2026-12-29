@@ -453,6 +453,12 @@ func TestRelayToken(t *testing.T) {
 	used := f.token(nil)
 	_, _ = f.dial(used)
 	refuse("a token used before", used)
+	// Only a relay that is set up fills the list of used tokens.
+	unlock := f.srv.relays.lock()
+	if n := len(f.srv.relays.used); n != 3 {
+		t.Errorf("%d used tokens are kept, want 3", n)
+	}
+	unlock()
 	// Nothing is taken from a connection that does not say hello as this relay.
 	data, _ := wire.Encode(wire.Message{Type: wire.TypeHello, Hello: f.hello(uuid.New(), "b")})
 	if err := ws.Write(context.Background(), websocket.MessageText, data); err != nil {
@@ -635,10 +641,22 @@ func TestHostSessionFails(t *testing.T) {
 	f.srv.SweepHostSessions(context.Background())
 	f.reaches(a, "failed", "unreachable")
 	r.next(wire.TypeEnd)
-	// A message about a session that is over changes nothing.
+	// A session that is over does not open, and the relay hears that.
 	r.say(wire.Message{Type: wire.TypeOpened, Session: uuid.MustParse(f.state(a)["session_id"].(string)), Until: f.srv.Now().Add(time.Hour)})
-	f.terms(f.ask()) // the relay's messages are handled in order
+	r.next(wire.TypeEnd)
 	f.reaches(a, "failed", "unreachable")
+	// One that ended while its approval was being passed on.
+	a = f.ask()
+	f.want(f.tok, http.MethodPost, a.path+"/approve", hostApproval(f.terms(a)), 202, "ok")
+	session := r.next(wire.TypeOpen).Session
+	if err := f.mem.EndHostSession(context.Background(), session, nil, wire.ReasonAsked, f.srv.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r.say(wire.Message{Type: wire.TypeOpened, Session: session, Until: f.srv.Now().Add(time.Hour)})
+	if m := r.next(wire.TypeEnd); m.Session != session {
+		t.Fatal(m)
+	}
+	f.reaches(a, "ended", "asked")
 }
 
 func TestHostSessionEnds(t *testing.T) {
@@ -747,6 +765,8 @@ func TestRelayReconnects(t *testing.T) {
 			hello.Session = session
 			r = f.connectRelay(hello)
 			if c.kept {
+				r.say(wire.Message{Type: wire.TypeOpened, Session: session, Until: f.srv.Now().Add(29 * time.Minute), Passkey: "SHA256:abc"})
+				f.terms(f.ask()) // the relay's messages are handled in order
 				f.srv.SweepHostSessions(context.Background())
 				f.run(a, "id", 202, "ok")
 				r.next(wire.TypeRun)

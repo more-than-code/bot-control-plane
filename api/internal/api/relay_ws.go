@@ -34,6 +34,7 @@ const (
 	relayWriteWait = 5 * time.Second
 	relayPing      = 5 * time.Second
 	relaySeenEvery = time.Minute
+	relayKeysWait  = 10 * time.Second
 	// relayLostAfter is how long a session outlives the relay's connection.
 	relayLostAfter = 30 * time.Second
 )
@@ -123,16 +124,19 @@ func (c *relayConn) send(ctx context.Context, m wire.Message) error {
 	return c.ws.Write(ctx, websocket.MessageText, data)
 }
 
-// relayIdentity is what Google says about the server that made the token.
-type relayIdentity struct{ project, server, account string }
+// relayIdentity is what Google says about the server that made the token, and
+// when that was.
+type relayIdentity struct {
+	project, server, account string
+	issued                   time.Time
+}
 
-// relayIdentity checks the token: Google's signature, the audience, the age,
-// and that it was not used before.
+// relayIdentity checks the token: Google's signature, the audience and the age.
 func (s *Server) relayIdentity(ctx context.Context, token string) (relayIdentity, error) {
 	var none relayIdentity
 	s.relayKeysOnce.Do(func() {
 		if s.RelayKeys == nil {
-			s.RelayKeys = oidc.NewRemoteKeySet(context.WithoutCancel(ctx), googleKeysURL)
+			s.RelayKeys = oidc.NewRemoteKeySet(oidc.ClientContext(context.WithoutCancel(ctx), &http.Client{Timeout: relayKeysWait}), googleKeysURL)
 		}
 	})
 	id, err := oidc.NewVerifier(googleIssuer, s.RelayKeys, &oidc.Config{SkipClientIDCheck: true, Now: s.now}).Verify(ctx, token)
@@ -165,7 +169,12 @@ func (s *Server) relayIdentity(ctx context.Context, token string) (relayIdentity
 	if err := id.Claims(&claims); err != nil || !claims.Verified || claims.Email == "" || claims.Google.Engine.Instance == "" || claims.Google.Engine.Project == "" {
 		return none, errors.New("not a token of a server")
 	}
-	key := sha256.Sum256([]byte(token))
+	return relayIdentity{claims.Google.Engine.Project, claims.Google.Engine.Instance, claims.Email, id.IssuedAt}, nil
+}
+
+// useRelayToken takes the token of a relay that is set up, once.
+func (s *Server) useRelayToken(token string, issued time.Time) bool {
+	key, now := sha256.Sum256([]byte(token)), s.now()
 	defer s.relays.lock()()
 	for k, until := range s.relays.used {
 		if now.After(until) {
@@ -173,10 +182,10 @@ func (s *Server) relayIdentity(ctx context.Context, token string) (relayIdentity
 		}
 	}
 	if _, again := s.relays.used[key]; again {
-		return none, errors.New("used before")
+		return false
 	}
-	s.relays.used[key] = id.IssuedAt.Add(relayTokenAge + relayClockSkew)
-	return relayIdentity{claims.Google.Engine.Project, claims.Google.Engine.Instance, claims.Email}, nil
+	s.relays.used[key] = issued.Add(relayTokenAge + relayClockSkew)
+	return true
 }
 
 // RelaySocket serves GET /relay/v1/ws.
@@ -207,6 +216,10 @@ func (s *Server) RelaySocket() http.Handler {
 		}
 		if err != nil {
 			s.fail(w, err)
+			return
+		}
+		if !s.useRelayToken(token, who.issued) {
+			refuse("used before")
 			return
 		}
 		ctx, stop := context.WithCancel(context.WithoutCancel(r.Context()))
@@ -406,13 +419,27 @@ func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message)
 		}
 		return nil
 	}
-	if live == nil || live.relay != c.relay.ID {
+	mine := live != nil && live.relay == c.relay.ID
+	now := s.now()
+	if m.Type == wire.TypeOpened {
+		if mine {
+			err := s.hostSessionOpened(ctx, m, now)
+			if !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			// The relay says it again when it connects again.
+			if sess, err := s.Store.HostSessionByID(ctx, m.Session); err != nil || sess.State == store.HostSessionOpen {
+				return err
+			}
+			s.forgetLive(m.Session)
+		}
+		// It ended while the relay was opening it.
+		return c.send(ctx, wire.Message{Type: wire.TypeEnd, Session: m.Session})
+	}
+	if !mine {
 		return nil
 	}
-	now := s.now()
 	switch m.Type {
-	case wire.TypeOpened:
-		return s.hostSessionOpened(ctx, m, now)
 	case wire.TypeFailed:
 		sess, err := s.Store.HostSessionByID(ctx, m.Session)
 		if err != nil {

@@ -344,22 +344,16 @@ func (s *Server) readHostCommands(w http.ResponseWriter, r *http.Request, sessio
 			return page, false
 		}
 	}
-	list, err := s.Store.ListHostCommands(r.Context(), sessionID, since)
+	// A long log comes in parts, in the order of the changes. A part has at
+	// least two commands, because the next one starts with this one's last.
+	list, more, err := s.Store.ListHostCommands(r.Context(), sessionID, since, hostReadMax)
 	if err != nil {
 		s.fail(w, err)
 		return page, false
 	}
 	page.Since = now.Add(-hostSinceSlack).UTC()
-	// A long log comes in parts, in the order of the changes. A part has at
-	// least two commands, because the next one starts with this one's last.
-	slices.SortStableFunc(list, func(a, b store.HostCommand) int { return a.ChangedAt.Compare(b.ChangedAt) })
-	size := 0
-	for i, c := range list {
-		size += len(c.Command) + len(c.Stdout.Head) + len(c.Stdout.Tail) + len(c.Stderr.Head) + len(c.Stderr.Tail)
-		if size > hostReadMax && i >= 2 {
-			list, page.More, page.Since = list[:i], true, list[i-1].ChangedAt.UTC()
-			break
-		}
+	if more {
+		page.More, page.Since = true, list[len(list)-1].ChangedAt.UTC()
 	}
 	slices.SortFunc(list, func(a, b store.HostCommand) int { return a.Number - b.Number })
 	page.Commands = viewHostCommands(list)
@@ -386,20 +380,25 @@ func (s *Server) handleHostSessionGet(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "forbidden", msgSessionKey)
 		return
 	}
-	list, err := s.Store.ListHostCommands(r.Context(), own.sess.ID, time.Time{})
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	n := len(list)
+	number := 0 // the newest
 	if want != "" {
-		if n, err = strconv.Atoi(want); err != nil || n < 1 || n > len(list) {
+		n, err := strconv.Atoi(want)
+		if err != nil || n < 1 || n > store.MaxHostCommands {
 			writeCode(w, "not_found", "this session has no such command")
 			return
 		}
+		number = n
 	}
-	if n > 0 {
-		out.Command = &viewHostCommands(list[n-1 : n])[0]
+	command, err := s.Store.GetHostCommand(r.Context(), own.sess.ID, number)
+	switch {
+	case err == nil:
+		out.Command = &viewHostCommands([]store.HostCommand{command})[0]
+	case !errors.Is(err, store.ErrNotFound):
+		s.fail(w, err)
+		return
+	case number > 0:
+		writeCode(w, "not_found", "this session has no such command")
+		return
 	}
 	writeOK(w, http.StatusOK, out)
 }
