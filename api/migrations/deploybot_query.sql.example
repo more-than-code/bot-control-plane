@@ -115,6 +115,12 @@ GRANT SELECT (id, host_id, version, outcome, stage, took_ms, applied_by, at) ON 
 GRANT SELECT (host_id, version, secret, size, key_version, created_by, created_at) ON app.host_file_versions TO deploybot_query;
 -- left out of app.host_file_versions: name, sha256, content, nonce, content_cipher
 GRANT SELECT (host_id, port, day, looks, seen_local, seen_private, seen_public) ON app.host_listener_activity TO deploybot_query;
+GRANT SELECT (session_id, number, seconds, state, exit_code, stdout_cut, stderr_cut, started_at, changed_at,
+    finished_at) ON app.host_session_commands TO deploybot_query;
+-- left out of app.host_session_commands: command, stdout, stdout_tail, stderr, stderr_tail
+GRANT SELECT (id, org_id, host_id, user_id, via, grant_id, minutes, state, failure, created_at, expires_at,
+    answered_at, opened_at, ends_at, ended_at, ended_by, end_reason) ON app.host_sessions TO deploybot_query;
+-- left out of app.host_sessions: id_hash, key_hash, reason, passkey
 GRANT SELECT (host_id, version, noticed_at) ON app.host_update_notices TO deploybot_query;
 GRANT SELECT (id, node_type, os, arch, always_on, agent_version, last_seen_at, enrolled_at, revoked_at,
     archived_at, org_id, host_files_status) ON app.hosts TO deploybot_query;
@@ -171,6 +177,10 @@ GRANT SELECT (project_id, host, key_version, updated_at, updated_by, access_expi
 GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at) ON app.registry_connect_requests TO deploybot_query;
 -- left out of app.registry_connect_requests: id_hash, reason
 GRANT SELECT (version, first_served_at) ON app.release_first_served TO deploybot_query;
+GRANT SELECT (host_id, relay_id, last_login_at, off_at, off_by) ON app.relay_hosts TO deploybot_query;
+-- left out of app.relay_hosts: address, port, host_key
+GRANT SELECT (id, org_id, created_at, updated_at, last_seen_at) ON app.relays TO deploybot_query;
+-- left out of app.relays: google_project, server_id, service_account, key_version, ca_key, address
 GRANT SELECT (user_id, org_id, state, created_at, expires_at, done_at) ON app.removal_requests TO deploybot_query;
 -- left out of app.removal_requests: id_hash, reason, items
 GRANT SELECT (user_id, report_id, addition_id, created_at) ON app.report_additions TO deploybot_query;

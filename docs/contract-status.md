@@ -23,3 +23,5 @@ api-v1 v1.132 (where a host runs: `provider`, `region` and `place` in `Host.spec
 api-v1 v1.133 (what visitors ask: `/v1/visitor-chats` and its routes, and the passkey prompt's actions `make_visitor_key`, `remove_visitor_key` and `delete_visitor_chats`; migration 0082; spec `docs/spec-visitor-questions.md`, approved by Joe 2026-12-29, DD 2wgo) is implemented on dev (2026-12-29) in the API, the console and the demo server. It is off until the owner makes a key.
 
 api-v1 v1.134 (what a person added to a report later: `additions`, each with `note` and `created_at`, in `GET /v1/reports`; no migration; spec `docs/spec-report-additions.md`, approved by Joe 2026-12-29, DD 25sn) is implemented on dev (2026-12-29) in the API and the console.
+
+api-v1 v1.135 (SSH relay: `/v1/orgs/{id}/relay`, `/v1/hosts/{id}/ssh-access`, `/v1/hosts/{id}/session-requests`, `/v1/host-sessions/{id}` and its routes, and the relay's connection `/relay/v1/ws`; migration 0083; spec `docs/spec-ssh-relay.md`, approved by Joe 2026-12-29, DD w45f) is implemented on dev (2026-12-29) in the API. The relay's program, the MCP tools, the approval page and the console follow.
