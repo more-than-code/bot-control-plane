@@ -98,17 +98,20 @@ A Go program, `cmd/deploybot-relay` with its code in `relay/`, in this repositor
 **The host holds the limit, not only the relay.** An SSH server looks at a certificate's end only at login, and a command can outlive its connection. So each session has a guard on the host: a systemd unit that lives as long as the relay's connection and at most until the end time. Every command runs in a unit of its own that is bound to the guard, with its own time limit. When the guard ends, systemd stops every command of the session with all its children, whether the end came from the clock, from **End now** or from a lost connection. The host drops a connection that has been silent for about 30 seconds, and the relay ends the session when it has lost the API for 30 seconds.
 
 ```
-systemd-run --pipe --wait --collect --unit=deploybot-relay-<session> -p RuntimeMaxSec=<time left> -- /bin/cat
+systemd-run --pipe --wait --collect --unit=deploybot-relay-<session> \
+  -p TimeoutStopSec=2 -p RuntimeMaxSec=<time left> -- /bin/cat
 systemd-run --pipe --wait --collect --unit=deploybot-relay-<session>-<n> \
   -p BindsTo=deploybot-relay-<session>.service -p After=deploybot-relay-<session>.service \
-  -p RuntimeMaxSec=<limit> -- /bin/sh -c <command>
+  -p TimeoutStopSec=2 -p RuntimeMaxSec=<limit> -- /bin/sh -c <command>
 ```
 
 systemd reads `$` in a command line itself, so the relay doubles every `$` before it hands the command over; the shell then gets the text the agent sent, unchanged.
 
 Tried on 2026-12-29 on Debian 12 (systemd 252, OpenSSH 9.2): output and exit code come back; a command with a child in the background and one started with `setsid` was gone after its own limit, after the guard was closed, after the connection was killed and at the end time.
 
-**It goes to sleep.** With no session for 60 minutes, and never sooner than 15 minutes after the start, the relay powers the server off. Its service user may do that and nothing else as root. The person starts it again in Google Cloud.
+Tried again with the program itself (`relay/realhost_test.go`). `TimeoutStopSec=2` was added because a command that ignores the first signal to stop otherwise runs on for up to 90 seconds. A silent network ends the session on the host after about half a minute (26 and 31 seconds in two runs) with the two `ClientAlive` values below; the ones first written here (10 and 3) took 81.
+
+**It goes to sleep.** With no session for 60 minutes, and never sooner than 15 minutes after the start, the relay powers the server off. An approval that begins keeps it on for at least 10 more minutes. It asks for that by making a file that systemd watches, and can ask for nothing else as root. The person starts it again in Google Cloud.
 
 ### Its server
 
@@ -116,7 +119,7 @@ Tried on 2026-12-29 on Debian 12 (systemd 252, OpenSSH 9.2): output and exit cod
 |---|---|
 | Size | e2-micro, 1 GB memory, 10 GB standard disk, Debian 13 |
 | Place | see decision D1 |
-| Project | a Google project of its own, with nothing else in it |
+| Project | Deploybot's existing Google project (Joe, 2026-12-29: "Can we use the existing one"). It belongs to no organization, only the owner has access, and it held only the Google sign-in client. It stays that way: no other server, service account or key goes into it, and the default service account that Google makes with the first server loses its role and is not used |
 | Firewall | nothing may come in, SSH included; the default rules are removed; project-wide SSH keys and the serial console are off |
 | Address | fixed, so a host's firewall and SSH server can allow this one address. It stays reserved as long as any host names it |
 | Identity | a service account of its own that may sign with this one key, read its public half and write log lines, nothing else |
@@ -143,11 +146,13 @@ Match User deploybot-relay
   TrustedUserCAKeys /etc/ssh/deploybot_relay_ca.pub
   AuthorizedPrincipalsFile /etc/ssh/deploybot_relay_principals
   AuthorizedKeysFile none
+  AuthorizedKeysCommand none
+  AuthorizedPrincipalsCommand none
   AuthenticationMethods publickey
   PermitTTY no
   DisableForwarding yes
-  ClientAliveInterval 10
-  ClientAliveCountMax 3
+  ClientAliveInterval 5
+  ClientAliveCountMax 2
 ```
 
 The trust in the CA is inside the `Match`, so it counts for this user only. Tried on 2026-12-29 with OpenSSH 9.2 on Debian 12: a certificate for this host works; one for another host, one past its end and one for `root` are refused, and so is a certificate valid for ten years with no address in it when it comes from another address.

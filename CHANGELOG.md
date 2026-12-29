@@ -1,8 +1,8 @@
 # Changelog
 
 ## Unreleased
-- My reports shows the pictures you sent with a report or added to it later, small, and larger when you press one. Deploybot keeps a small, encrypted copy of each that only you can open, and deletes it with the report. This starts once whoever runs the server has set up the storage.
-- For whoever runs the server: the storage for these copies is a private bucket in your own Supabase project, saved on Server settings (Report pictures). Reports still arrive without it. More: `api/README.md`, "Report pictures".
+- My reports shows the pictures you sent, once your server's owner has set up a place for them. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
+- For whoever runs the server: that place is a private bucket in your own Supabase project, saved on Server settings.
 - Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 
 ## v0.2.71 — 2026-12-29
