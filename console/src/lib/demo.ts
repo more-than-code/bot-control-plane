@@ -58,10 +58,12 @@ export type DemoMove = 'stay' | 'cancel' | 'leave';
 
 /**
  * What to do with a navigation inside the demo's console: only the visitor's own project page is served there.
- * Sign-in means that the visit has ended, so the browser goes back to the demo page. `to` is null for another site.
+ * Sign-in means that the visit has ended, and `/` is the demo page here, not the console's home: both load the demo
+ * page. `/` is known by its address, because a link that reloads the page (`data-sveltekit-reload`) comes without a
+ * route. `to` is null for another site.
  */
-export function demoMove(to: { route: { id: string | null }; params: Record<string, string> | null } | null, projectIds: readonly string[]): DemoMove {
+export function demoMove(to: { url: Pick<URL, 'pathname'>; route: { id: string | null }; params: Record<string, string> | null } | null, projectIds: readonly string[]): DemoMove {
 	if (to == null) return 'stay';
-	if (to.route.id === '/signin') return 'leave';
+	if (to.route.id === '/signin' || to.url.pathname === '/') return 'leave';
 	return to.route.id === '/projects/[id]' && projectIds.includes(to.params?.id ?? '') ? 'stay' : 'cancel';
 }

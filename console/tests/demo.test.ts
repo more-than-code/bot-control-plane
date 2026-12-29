@@ -52,12 +52,15 @@ describe('when the demo mode is on', () => {
 	});
 
 	test('a visitor stays on their own project; sign-in means that the visit is over', () => {
-		const to = (id: string | null, params: Record<string, string> = {}) => demoMove({ route: { id }, params }, [PROJECT.id]);
+		const to = (id: string | null, params: Record<string, string> = {}, pathname = '/x') => demoMove({ url: { pathname }, route: { id }, params }, [PROJECT.id]);
 		assert.equal(to('/projects/[id]', { id: PROJECT.id }), 'stay');
 		assert.equal(to('/projects/[id]', { id: HOST_ID }), 'cancel');
 		assert.equal(to('/hosts/[id]', { id: PROJECT.id }), 'cancel');
 		assert.equal(to(null), 'cancel');
 		assert.equal(to('/signin'), 'leave');
+		// "Back to the demo" reloads the page, so SvelteKit gives no route for it.
+		assert.equal(to(null, {}, '/'), 'leave');
+		assert.equal(to('/', {}, '/'), 'leave');
 		assert.equal(demoMove(null, []), 'stay');
 	});
 });
