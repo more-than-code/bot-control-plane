@@ -2,6 +2,7 @@
 	import { beforeNavigate, invalidate } from '$app/navigation';
 	import { apiCall, isSignedOut } from '$lib/api';
 	import { countdown, DEMO_DATA, DEMO_REFRESH_MS, DEMO_WATCH_MS, demoActionText, demoMove, lastMinutes, parseDemo, secondsLeft, type Demo } from '$lib/demo';
+	import { demoChat } from '$lib/demo-chat.svelte';
 	import { demoSeat } from '$lib/demo-seat.svelte';
 	import { startHostsRefresh } from '$lib/hosts-refresh';
 	import { t } from '$lib/i18n';
@@ -58,9 +59,9 @@
 		});
 	});
 
-	// While an action runs, wherever it began, it is followed closely; when it ends, the page shows the result at once.
+	// While an action runs, wherever it began, or the assistant works, it is followed closely; when it ends, the page shows the result at once.
 	$effect(() => {
-		if (!demoSeat.busy) return;
+		if (!demoSeat.busy && !demoChat.session?.busy) return;
 		const stop = startHostsRefresh({ doc: document, ms: DEMO_WATCH_MS, refresh: readSeat });
 		return () => {
 			stop();

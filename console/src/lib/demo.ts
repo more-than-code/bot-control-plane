@@ -12,6 +12,8 @@ const MARK = 'meta[name="deploybot-demo"]';
 export const DEMO_REFRESH_MS = 10_000;
 /** How often the page looks at the seat while an action runs, as the demo page does. */
 export const DEMO_WATCH_MS = 3_000;
+/** The demo app's write check asks for it (demo/server.go). */
+export const DEMO_CSRF_HEADER = 'X-Deploybot-Demo';
 /** The page's load depends on it (`invalidate`). */
 export const DEMO_DATA = 'demo:project';
 const LAST_SECONDS = 120;
@@ -21,6 +23,8 @@ export type Demo = {
 	endsAt: number;
 	/** The demo page on this origin. */
 	backUrl: string;
+	/** The visit comes with the assistant. */
+	chat: boolean;
 };
 
 /** The page came from the demo app. */
@@ -40,7 +44,7 @@ export function parseDemo(me: unknown, onDemoPage: boolean, now: number): Demo |
 	const { ends_in_seconds: seconds } = demo;
 	const backUrl = ownPath(demo.back_url);
 	if (!backUrl || typeof seconds !== 'number' || !Number.isFinite(seconds)) return null;
-	return { endsAt: now + Math.max(seconds, 0) * 1000, backUrl };
+	return { endsAt: now + Math.max(seconds, 0) * 1000, backUrl, chat: demo.chat === true };
 }
 
 export function secondsLeft(demo: Demo, now: number): number {
@@ -81,6 +85,8 @@ const ACTION_STATES = ['waiting', 'running', 'done', 'rolled_back', 'failed'] as
 export type DemoSeatView = {
 	/** `running`, `exited`, `missing`, …; empty before the demo's first look. */
 	container: string;
+	/** Where the app is, which the assistant may link to. */
+	address: string | null;
 	version: DemoVersion | null;
 	previous: DemoVersion | null;
 	action: { action: DemoAction; version: DemoVersion | null; state: (typeof ACTION_STATES)[number]; slow: boolean } | null;
@@ -96,6 +102,7 @@ export function parseDemoSeat(seat: unknown): DemoSeatView | null {
 	const state = oneOf(ACTION_STATES, raw?.state);
 	return {
 		container: seat.container,
+		address: typeof seat.address === 'string' && seat.address.startsWith('https://') ? seat.address : null,
 		version: oneOf(VERSIONS, seat.version),
 		previous: oneOf(VERSIONS, seat.previous),
 		action: action && state ? { action, version: oneOf(VERSIONS, raw?.version), state, slow: raw?.slow === true } : null
