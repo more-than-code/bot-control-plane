@@ -102,6 +102,7 @@ type console struct {
 	grant  *grant
 	api    string
 	hostID string
+	chat   bool // whether a visit comes with the chat
 	files  fs.FS
 	page   http.Handler
 	client *http.Client
@@ -110,7 +111,7 @@ type console struct {
 // newConsole reads the API of cfg with view-only tokens made from g.
 func newConsole(cfg config, p *pool, g *grant, files fs.FS) *console {
 	return &console{
-		pool: p, grant: g, api: cfg.APIOrigin, hostID: cfg.HostID, files: files,
+		pool: p, grant: g, api: cfg.APIOrigin, hostID: cfg.HostID, chat: cfg.chatKey != "", files: files,
 		page: webui.Handler(files, webui.Options{
 			Header: http.Header{"Content-Security-Policy": {headerCSP}},
 			Pages:  []string{"200.html", "index.html"},
@@ -294,7 +295,7 @@ func (c *console) me(_ context.Context, g glance, _ *http.Request) (any, error) 
 		"user":     map[string]any{"id": noOne, "name": "Demo visitor", "email": "", "avatar_url": nil},
 		"orgs":     []any{},
 		"projects": []projectView{{g.visit.project, g.slug, g.slug, "viewer", "member", g.began}},
-		"demo":     map[string]any{"ends_in_seconds": g.left.Seconds(), "back_url": "/"},
+		"demo":     map[string]any{"ends_in_seconds": g.left.Seconds(), "back_url": "/", "chat": c.chat},
 	}, nil
 }
 

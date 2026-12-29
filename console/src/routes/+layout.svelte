@@ -30,6 +30,7 @@
 	import PasskeyGate from '$lib/components/PasskeyGate.svelte';
 	import NotificationsBell from '$lib/components/NotificationsBell.svelte';
 	import { assistant } from '$lib/assistant.svelte';
+	import { demoChat } from '$lib/demo-chat.svelte';
 	import { HELP_PAGE, openHelp } from '$lib/help';
 	import { i18n, t } from '$lib/i18n';
 	import { isBareRoute } from '$lib/bare-route';
@@ -112,9 +113,11 @@
 	const bare = $derived(isBareRoute(page.route.id));
 	const menus = $derived(hasAccount && !bare);
 	const assistantButton = $derived(
-		hasAccount && data.assistant
-			? { label: t('assist_name'), icon: AssistantIcon, open: assistant.open, onclick: () => (assistant.open ? (assistant.open = false) : void openHelp()) }
-			: undefined
+		data.demo?.chat
+			? { label: t('assist_name'), icon: AssistantIcon, open: demoChat.open, onclick: () => void demoChat.toggle() }
+			: hasAccount && data.assistant
+				? { label: t('assist_name'), icon: AssistantIcon, open: assistant.open, onclick: () => (assistant.open ? (assistant.open = false) : void openHelp()) }
+				: undefined
 	);
 </script>
 
@@ -162,6 +165,9 @@
 {#if hasAccount}<PasskeyGate />{/if}
 {#if menus && assistant.session && assistant.Panel}
 	{@const Panel = assistant.Panel}
+	<Panel />
+{:else if data.demo?.chat && demoChat.Panel}
+	{@const Panel = demoChat.Panel}
 	<Panel />
 {/if}
 <!-- Success confirmations and problem alerts (spec-console-live-updates §0). Form errors stay inline next to what failed. -->
