@@ -145,6 +145,12 @@ export type HostSpecs = {
 	memory_bytes: number | null;
 	os_name: string | null;
 	kernel: string | null;
+	/** The cloud it runs at (api-v1 v1.132): `other` is a machine at none of them, null one that can't tell. */
+	provider: 'aws' | 'gcp' | 'azure' | 'alibaba' | 'other' | null;
+	/** The provider's own code, such as `ap-southeast-2`. */
+	region: string | null;
+	/** The region's place, null when the API does not know the region. `country` is a two-letter code. */
+	place: { city: string; country: string } | null;
 };
 
 export type Host = {
