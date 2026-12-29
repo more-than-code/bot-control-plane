@@ -85,6 +85,8 @@ describe('the support agent', { concurrency: false }, () => {
 		assert.equal(calls.length, 0);
 		assert.deepEqual(starters('host')[0], "My host doesn't show up. What should I check?");
 		assert.notDeepEqual(starters('host'), starters());
+		assert.deepEqual(starters(undefined, false), starters('project'));
+		assert.deepEqual(starters('host', false), starters('host'));
 	});
 
 	test('another account, a new chat and a deleted chat leave nothing of the last one', async () => {
