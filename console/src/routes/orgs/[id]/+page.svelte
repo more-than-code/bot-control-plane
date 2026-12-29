@@ -8,15 +8,17 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import MessageText from '$lib/components/MessageText.svelte';
+	import RefreshButton from '$lib/components/RefreshButton.svelte';
+	import Tabs from '$lib/components/Tabs.svelte';
 	import { accessFailureOf } from '$lib/host-access';
 	import { t } from '$lib/i18n';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import type { OrgActionData, OrgScope } from '$lib/org-view';
 	import { orgInWords, orgName } from '$lib/org-name';
+	import { orgSubtitle, orgTabs } from '$lib/org-tabs';
 	import { actionUrlFrom } from '$lib/url';
 	import BackupStorageCard from './BackupStorageCard.svelte';
 	import OrgDomainsSection from './OrgDomainsSection.svelte';
-	import OrgHead from './OrgHead.svelte';
 	import OrgHostsSection from './OrgHostsSection.svelte';
 	import OrgMembersSection from './OrgMembersSection.svelte';
 	import OrgProjectsSection from './OrgProjectsSection.svelte';
@@ -67,8 +69,9 @@
 	<PageHeader title={t('common_organization')} />
 	<Notice tone="error"><MessageText text={data.message ?? t('org_unavailable')} /></Notice>
 {:else}
-	<OrgHead org={data.org} canAdmin={data.canAdmin} ssh={data.owner === true && data.canOwner} current={scope}>
-		{#snippet buttons()}
+	<PageHeader title={name} subtitle={orgSubtitle(data.org)}>
+		{#snippet actions()}
+			<RefreshButton />
 			{#if scope === 'projects' && data.canAdmin}
 				<NewProject
 					action={actionUrlFrom(page.url, 'createProject')}
@@ -79,7 +82,8 @@
 				<AddHost projects={accessProjects} {hosts} />
 			{/if}
 		{/snippet}
-	</OrgHead>
+	</PageHeader>
+	<Tabs label={t('org_sections')} current={scope} items={orgTabs(data.org, { admin: data.canAdmin, ssh: data.owner === true && data.canOwner })} />
 	{#if refusedNote}
 		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}
