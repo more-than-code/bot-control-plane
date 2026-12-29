@@ -1,7 +1,9 @@
 # Changelog
 
 ## Unreleased
-- For whoever runs a server: the key that lets the demo hand over its visitors' chats is now made, replaced and removed on Server settings, above their daily limit. Visitor questions keeps the chats and links there. A key in use stays valid.
+- My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
+- For whoever runs a server: the key for the demo's kept chats is now on Server settings, above their daily limit. Visitor questions links there. A key in use stays valid.
+- Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 
 ## v0.2.72 — 2026-12-30
 - The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both. When it is used up, they say when they are back.

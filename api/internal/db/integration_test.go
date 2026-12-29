@@ -151,6 +151,8 @@ TRUNCATE TABLE
     app.env_retired_values,
     app.passkeys,
     app.passkey_removals,
+    app.report_pictures,
+    app.files_to_delete,
     app.report_additions,
     app.reports,
     app.assistant_messages,

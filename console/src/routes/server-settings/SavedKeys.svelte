@@ -41,7 +41,7 @@
 			if (!state) return [];
 			const onHost = state === 'host' || state === 'host_unused';
 			const choice = id === 'assistant-actions' && state !== 'unreadable' && state !== 'invalid' ? t(`srvkeys_actions_${actionChoice(list)}`) : null;
-			const help = state !== 'invalid' ? STATES[state].help : id === 'robot-check' ? 'srvkeys_invalid_robot_help' : id === 'support-agent' ? 'srvkeys_invalid_claude_help' : 'srvkeys_invalid_help';
+			const help = state !== 'invalid' ? STATES[state].help : id === 'robot-check' ? 'srvkeys_invalid_robot_help' : id === 'support-agent' ? 'srvkeys_invalid_claude_help' : id === 'report-pictures' ? 'srvkeys_invalid_pictures_help' : 'srvkeys_invalid_help';
 			const chats = id === 'visitor-chats' ? list.visitorChats : null;
 			const badge: TextKey = chats && state === 'none' ? 'srvkeys_day_badge' : STATES[state].badge;
 			return [{ id, ...STATES[state], badge, lines: chats ? dayLines(chats) : choice ? [t('srvkeys_actions_now', { who: choice }), ...(onHost ? [t(help)] : [])] : [t(help)], connect: chats?.key === false, onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];

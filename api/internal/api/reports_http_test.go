@@ -254,7 +254,7 @@ func TestReports(t *testing.T) {
 		var notes []string
 		for _, a := range additions {
 			addition := a.(map[string]any)
-			if _, err := time.Parse(time.RFC3339, addition["created_at"].(string)); err != nil || len(addition) != 2 {
+			if _, err := time.Parse(time.RFC3339, addition["created_at"].(string)); err != nil || len(addition) != 3 { // note, created_at, pictures
 				t.Fatalf("addition %v", addition)
 			}
 			notes = append(notes, addition["note"].(string))
