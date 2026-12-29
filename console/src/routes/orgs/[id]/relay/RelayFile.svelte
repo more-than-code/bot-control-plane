@@ -21,7 +21,7 @@
 
 <section class="grid min-w-0 gap-4" aria-labelledby="{uid}-title">
 	<div class="grid gap-1">
-		<h2 id="{uid}-title" class="text-lg font-semibold tracking-tight">{t('relay_file')}</h2>
+		<h3 id="{uid}-title" class="text-lg font-semibold tracking-tight">{t('relay_file')}</h3>
 		<p class="text-muted-foreground text-sm">{t('relay_file_about')}</p>
 	</div>
 	<div class="grid gap-1.5">
@@ -43,7 +43,7 @@
 		</div>
 	</div>
 	<div class="grid gap-2">
-		<h3 class="font-semibold">{t('relay_compare')}</h3>
+		<h4 class="font-semibold">{t('relay_compare')}</h4>
 		<p class="text-muted-foreground text-sm">{t('relay_compare_about')}</p>
 		<dl class="grid gap-x-4 gap-y-0.5 text-sm max-sm:[&>dd:not(:last-child)]:mb-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-2">
 			<dt class="text-muted-foreground">{t('relay_ca_key')}</dt>

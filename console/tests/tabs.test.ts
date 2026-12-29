@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { render } from 'svelte/server';
 import Tabs from '../src/lib/components/Tabs.svelte';
@@ -27,5 +28,18 @@ test('each project section tab shows an icon after its label', () => {
 		const link = html.slice(html.lastIndexOf('<a', at), html.indexOf('</a>', at));
 		assert.equal(link.includes(icon), true, `${label} icon`);
 		assert.equal(link.indexOf(label) < link.indexOf(icon), true, `${label} icon follows the label`);
+	}
+});
+
+test('every tab of the organization, project and host pages has an icon', () => {
+	const pages = { 'orgs/[id]/OrgHead': ['projects', 'ssh', 'settings'], 'projects/[id]/+page': ['catalog', 'databases'], 'hosts/[id]/+page': ['overview', 'services', 'policy', 'ssh'] };
+	for (const [route, expected] of Object.entries(pages)) {
+		const source = readFileSync(new URL(`../src/routes/${route}.svelte`, import.meta.url), 'utf8');
+		const keys = [...source.matchAll(/key: '([a-z-]+)', label: [^{}]*?, href: /g)].map((match) => match[1]);
+		for (const key of expected) assert.ok(keys.includes(key), `${route} ${key} is read`);
+		for (const key of keys) {
+			const html = render(Tabs, { props: { items: [{ key, label: key, href: '#' }], current: '', label: 'x' } }).body;
+			assert.match(html, /<svg/, `${route} ${key} icon`);
+		}
 	}
 });

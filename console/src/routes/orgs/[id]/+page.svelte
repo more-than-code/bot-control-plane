@@ -8,17 +8,15 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import MessageText from '$lib/components/MessageText.svelte';
-	import RefreshButton from '$lib/components/RefreshButton.svelte';
-	import Tabs from '$lib/components/Tabs.svelte';
 	import { accessFailureOf } from '$lib/host-access';
 	import { t } from '$lib/i18n';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import type { OrgActionData, OrgScope } from '$lib/org-view';
 	import { orgInWords, orgName } from '$lib/org-name';
-	import { roleName } from '$lib/roles';
 	import { actionUrlFrom } from '$lib/url';
 	import BackupStorageCard from './BackupStorageCard.svelte';
 	import OrgDomainsSection from './OrgDomainsSection.svelte';
+	import OrgHead from './OrgHead.svelte';
 	import OrgHostsSection from './OrgHostsSection.svelte';
 	import OrgMembersSection from './OrgMembersSection.svelte';
 	import OrgProjectsSection from './OrgProjectsSection.svelte';
@@ -59,17 +57,6 @@
 	const sectionMessage = $derived(action?.scope === scope && !action.field && !accessFailure ? (action.message ?? null) : null);
 	const fieldMessage = (field: OrgActionData['field']) => (action?.field === field ? (action?.message ?? null) : null);
 	const accessProjects = $derived(data.projects.items.map((project) => ({ id: project.id, name: project.name, slug: project.slug })));
-
-	const tabs = $derived(
-		data.org
-			? [
-					{ key: 'projects', label: t('shell_projects'), href: `/orgs/${data.org.id}?tab=projects` },
-					...(data.canAdmin ? [{ key: 'hosts', label: t('host_list'), href: `/orgs/${data.org.id}?tab=hosts` }] : []),
-					...(data.org.personal ? [] : [{ key: 'members', label: t('perm_members'), href: `/orgs/${data.org.id}?tab=members` }]),
-					...(data.canAdmin ? [{ key: 'settings', label: t('project_settings'), href: `/orgs/${data.org.id}?tab=settings` }] : [])
-				]
-			: []
-	);
 </script>
 
 <svelte:head>
@@ -80,16 +67,8 @@
 	<PageHeader title={t('common_organization')} />
 	<Notice tone="error"><MessageText text={data.message ?? t('org_unavailable')} /></Notice>
 {:else}
-	<PageHeader
-		title={name}
-		subtitle={data.org.personal
-			? t('org_subtitle_account')
-			: data.org.handle
-			? t('org_subtitle_handle', { handle: data.org.handle, role: roleName(data.org.role) })
-			: t('org_subtitle', { role: roleName(data.org.role) })}
-	>
-		{#snippet actions()}
-			<RefreshButton />
+	<OrgHead org={data.org} canAdmin={data.canAdmin} ssh={data.owner === true && data.canOwner} current={scope}>
+		{#snippet buttons()}
 			{#if scope === 'projects' && data.canAdmin}
 				<NewProject
 					action={actionUrlFrom(page.url, 'createProject')}
@@ -100,8 +79,7 @@
 				<AddHost projects={accessProjects} {hosts} />
 			{/if}
 		{/snippet}
-	</PageHeader>
-	<Tabs label={t('org_sections')} current={scope} items={tabs} />
+	</OrgHead>
 	{#if refusedNote}
 		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}
@@ -115,9 +93,6 @@
 			canAdmin={data.canAdmin}
 		/>
 	{:else if scope === 'hosts'}
-		{#if data.owner && data.canOwner}
-			<p class="mb-4 text-sm"><a class="underline underline-offset-3" href="/orgs/{data.org.id}/relay">{t('relay_title')}</a></p>
-		{/if}
 		<OrgHostsSection
 			{hosts}
 			omitted={data.hosts.omitted}

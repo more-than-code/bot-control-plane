@@ -259,6 +259,8 @@ describe('the relay’s setup', () => {
 		const html = draw(RelayPage, { data: { ...SHELL, org: ORG, setup, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
 		for (const part of [/demo-project/, /Awake/, /SHA256:abc/, /Turn it on again/, /Remove the relay/, /Compare before you use it/, /<dd[^>]*>https:\/\/approve\.example\.com<\/dd>/, /Fill in the release to get the link/]) assert.match(html, part);
 		const first = draw(RelayPage, { data: { ...SHELL, org: ORG, setup: { ...setup, relay: null }, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
+		// The organization's tab SSH access, open.
+		assert.match(html, /aria-current="page"[^>]*>SSH access/);
 		assert.match(first, /Not set up/);
 		assert.doesNotMatch(first, /Remove the relay|Start script/);
 	});

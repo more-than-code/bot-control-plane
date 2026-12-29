@@ -5,10 +5,12 @@
 	import Database from '@lucide/svelte/icons/database';
 	import FileCog from '@lucide/svelte/icons/file-cog';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
+	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 	import Library from '@lucide/svelte/icons/library';
 	import Server from '@lucide/svelte/icons/server';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 	import Users from '@lucide/svelte/icons/users';
 	import type { Component } from 'svelte';
 	import { stripScrollBy } from '$lib/phone';
@@ -40,11 +42,13 @@
 		hosts: Server,
 		catalog: Library,
 		databases: Database,
+		overview: LayoutDashboard,
 		processes: Cpu,
 		services: Boxes,
 		check: ClipboardCheck,
 		files: FileCog,
 		policy: ShieldCheck,
+		ssh: SquareTerminal,
 		members: Users,
 		settings: SettingsIcon
 	};

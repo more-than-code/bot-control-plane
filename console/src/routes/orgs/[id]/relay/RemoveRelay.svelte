@@ -10,7 +10,7 @@
 </script>
 
 <section class="grid justify-items-start gap-2" aria-labelledby="relay-remove">
-	<h2 id="relay-remove" class="text-lg font-semibold tracking-tight">{t('relay_remove')}</h2>
+	<h3 id="relay-remove" class="text-lg font-semibold tracking-tight">{t('relay_remove')}</h3>
 	<p class="text-muted-foreground text-sm">{t('relay_remove_about', { hosts: relay.hosts.map((host) => host.name).join(t('who_ssh_comma')) })}</p>
 	<ConfirmAction
 		id="remove-relay"
