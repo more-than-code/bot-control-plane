@@ -5,7 +5,7 @@ import en from '../src/lib/i18n/en.ts';
 import zhCN from '../src/lib/i18n/zh-CN.ts';
 import zhTW from '../src/lib/i18n/zh-TW.ts';
 import type { Translate } from '../src/lib/i18n.ts';
-import { runsOn, serverPlace, serverRows } from '../src/lib/server.ts';
+import { runsOn, serverCard } from '../src/lib/server.ts';
 
 /** `t()` in one language, with the forms of a count: node can't load the kit's own, which holds Svelte state. */
 const say = (table: Record<string, string>): Translate => (key, values = {}) => {
@@ -24,24 +24,25 @@ const UNKNOWN: Host = {
 	cpu_percent: null, memory_percent: null, disk_percent: null
 };
 
-test('the panel says where the server runs, how big it is and how busy', () => {
-	assert.equal(serverPlace(AZURE, t, 'en'), 'Microsoft Azure, Auckland, New Zealand');
-	assert.deepEqual(serverRows(AZURE, t), [
-		{ label: 'Size', value: '2 CPUs, 3.8 GB RAM, 36.5 GB disk' },
-		{ label: 'In use', value: 'CPU 1%, RAM 20%' },
-		{ label: 'System', value: 'SUSE Linux Enterprise Server 16.0' }
-	]);
-	assert.equal(serverRows(AZURE, say(zhCN))[0].value, '2 个 CPU、3.8 GB 内存、36.5 GB 磁盘');
-	assert.equal(serverPlace({ ...AZURE, place: { city: 'Singapore', country: 'SG' } }, t, 'en'), 'Microsoft Azure, Singapore');
-	assert.equal(serverPlace({ ...AZURE, place: null }, t, 'en'), 'Microsoft Azure');
+test("the server's card says where it runs, how big it is and how busy", () => {
+	assert.deepEqual(serverCard(AZURE, t, 'en'), {
+		provider: 'Microsoft Azure', location: ['Auckland', 'New Zealand'], region: 'newzealandnorth',
+		name: 'Linux server', noProvider: 'Provider and location not reported',
+		sizes: [
+			{ label: 'CPU', value: '2 CPUs', usage: { percent: 1.3, text: '1% in use' } },
+			{ label: 'RAM', value: '3.8 GB', usage: { percent: 19.5, text: '20% in use' } },
+			{ label: 'Disk', value: '36.5 GB', usage: { percent: null, text: 'No recent reading' } }
+		],
+		facts: [{ label: 'Processor', value: 'AMD EPYC 7763, 3.2 GHz' }, { label: 'System', value: 'SUSE Linux Enterprise Server 16.0' }]
+	});
 });
 
-test('what is not known is left out, never 0', () => {
-	assert.deepEqual(serverRows(UNKNOWN, t), []);
-	assert.equal(serverRows({ ...UNKNOWN, cpus: 1, cpu_percent: 0 }, t).map((row) => row.value).join('; '), '1 CPU; CPU 0%');
-	assert.equal(serverPlace(UNKNOWN, t, 'en'), 'Provider and location not reported');
-	assert.equal(serverPlace({ ...UNKNOWN, provider: 'other' }, t, 'en'), 'Not at a known cloud provider');
-	for (const table of [en, zhCN, zhTW]) assert.doesNotMatch(JSON.stringify([serverRows(AZURE, say(table)), serverPlace(AZURE, say(table), 'en')]), /undefined|[{]\w+[}]/);
+test('what is not known stays empty, never 0', () => {
+	const card = serverCard(UNKNOWN, t, 'en');
+	assert.equal(card.provider, null);
+	assert.deepEqual(card.sizes.map((size) => size.value), [null, null, null]);
+	assert.equal(serverCard({ ...UNKNOWN, provider: 'other' }, t, 'en').noProvider, 'Not at a known cloud provider');
+	for (const table of [en, zhCN, zhTW]) assert.doesNotMatch(JSON.stringify([serverCard(AZURE, say(table), 'en'), serverCard(UNKNOWN, say(table), 'en')]), /undefined|[{]\w+[}]/);
 });
 
 test('the start page names the cloud and the place, or says nothing', () => {
