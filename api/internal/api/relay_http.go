@@ -14,6 +14,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/relay/scripts"
 	"github.com/more-than-code/bot-control-plane/relay/wire"
 	"golang.org/x/crypto/ssh"
 )
@@ -163,11 +164,13 @@ func (s *Server) handleRelayGet(w http.ResponseWriter, r *http.Request) {
 		writeOK(w, http.StatusOK, map[string]any{"state": viewRelayState(relay, s.relays.conn(relay.ID)).State, "host_ids": ids})
 		return
 	}
-	if err != nil {
-		writeOK(w, http.StatusOK, map[string]any{"relay": nil})
-		return
+	out := map[string]any{"relay": nil, "approve_at": approveOrigin, "scripts": map[string]string{
+		"server_start": scripts.ServerStart, "host_setup": scripts.HostSetup, "host_remove": scripts.HostRemove,
+	}}
+	if err == nil {
+		out["relay"] = s.viewRelay(relay)
 	}
-	writeOK(w, http.StatusOK, map[string]any{"relay": s.viewRelay(relay)})
+	writeOK(w, http.StatusOK, out)
 }
 
 type relayBody struct {
@@ -343,8 +346,9 @@ func (s *Server) handleSSHAccessGet(w http.ResponseWriter, r *http.Request) {
 		LastLoginAt *time.Time         `json:"last_login_at"`
 		Relay       relayStateView     `json:"relay"`
 		Problem     string             `json:"problem"`
+		Removal     string             `json:"removal"` // the block that takes it away on the host
 		Sessions    []hostSessionEntry `json:"sessions"`
-	}{State: "not_set_up", Sessions: []hostSessionEntry{}}
+	}{State: "not_set_up", Removal: scripts.HostRemove, Sessions: []hostSessionEntry{}}
 	conn := s.relays.conn(relay.ID)
 	out.Relay = viewRelayState(relay, conn)
 	if entry, ok := relay.Host(host.ID); ok {

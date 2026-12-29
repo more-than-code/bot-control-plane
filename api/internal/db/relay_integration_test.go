@@ -127,7 +127,7 @@ func (w relayWorld) session(host uuid.UUID, at time.Time) store.HostSession {
 	_, hash, _ := secret.NewToken()
 	_, key, _ := secret.NewToken()
 	return store.HostSession{ID: uuid.New(), Hash: hash, OrgID: w.org, HostID: host, UserID: &w.user, Via: "mcp", GrantID: &w.agent.ID, KeyHash: key,
-		Reason: "fix", Minutes: 30, CreatedAt: at, ExpiresAt: at.Add(store.HostSessionTTL)}
+		Reason: "fix", Minutes: 30, CreatedAt: at, ExpiresAt: at.Add(time.Hour)}
 }
 
 func (w relayWorld) read(id uuid.UUID) store.HostSession {
@@ -231,7 +231,7 @@ func hostSessionScenario(w relayWorld) {
 	w.is(st.StartHostSession(ctx, b.ID, w.user, now), store.ErrRequestUsed)
 	w.is(st.DeclineHostSession(ctx, b.ID, w.user, now), store.ErrRequestUsed)
 	w.is(st.StartHostSession(ctx, c.ID, w.user, now), store.ErrConflict)
-	_, err = st.AddHostCommand(ctx, b.ID, "id", 60, now)
+	_, err = st.AddHostCommand(ctx, b.ID, "id", 60, 300, now)
 	w.is(err, store.ErrState)
 	w.must(st.HostSessionOpened(ctx, b.ID, "SHA256:x", now, now.Add(30*time.Minute)))
 	w.is(st.FailHostSession(ctx, b.ID, "unreachable"), store.ErrNotFound)
@@ -251,9 +251,9 @@ func hostSessionScenario(w relayWorld) {
 	}
 
 	// One command at a time.
-	n, err := st.AddHostCommand(ctx, b.ID, "id", 60, now)
+	n, err := st.AddHostCommand(ctx, b.ID, "id", 60, 300, now)
 	w.must(err)
-	_, err = st.AddHostCommand(ctx, b.ID, "ls", 60, now)
+	_, err = st.AddHostCommand(ctx, b.ID, "ls", 60, 300, now)
 	w.is(err, store.ErrConflict)
 	w.must(st.SetHostCommandOutput(ctx, b.ID, n, store.HostOutput{Head: "roo"}, store.HostOutput{}, now))
 	exit, end := 3, now.Add(time.Second)
@@ -261,7 +261,7 @@ func hostSessionScenario(w relayWorld) {
 	w.must(st.FinishHostCommand(ctx, b.ID, done))
 	w.is(st.FinishHostCommand(ctx, b.ID, done), store.ErrNotFound)
 	w.is(st.SetHostCommandOutput(ctx, b.ID, n, store.HostOutput{}, store.HostOutput{}, now), store.ErrNotFound)
-	if n, err = st.AddHostCommand(ctx, b.ID, "sleep 9", 60, end); err != nil || n != 2 {
+	if n, err = st.AddHostCommand(ctx, b.ID, "sleep 9", 60, 300, end); err != nil || n != 2 {
 		w.t.Fatal(n, err)
 	}
 	w.must(st.EndHostSession(ctx, b.ID, &w.user, "asked", end))
@@ -281,7 +281,7 @@ func hostSessionScenario(w relayWorld) {
 	if s := w.read(b.ID); s.State != store.HostSessionEnded || s.EndReason != "asked" || s.EndedBy == nil || *s.EndedBy != w.user {
 		w.t.Fatalf("ended %+v", s)
 	}
-	_, err = st.AddHostCommand(ctx, b.ID, "id", 60, end)
+	_, err = st.AddHostCommand(ctx, b.ID, "id", 60, 300, end)
 	w.is(err, store.ErrState)
 
 	// The next one may start, and fail.
@@ -313,7 +313,7 @@ func hostSessionScenario(w relayWorld) {
 	w.must(st.HostSessionOpened(ctx, long.ID, "SHA256:x", now, now.Add(30*time.Minute)))
 	for i := 1; i <= 4; i++ { // 10 bytes each: the texts count in bytes, not in letters
 		at := now.Add(time.Duration(i) * time.Second)
-		n, err := st.AddHostCommand(ctx, long.ID, "id", 60, at)
+		n, err := st.AddHostCommand(ctx, long.ID, "id", 60, 300, at)
 		w.must(err)
 		w.must(st.FinishHostCommand(ctx, long.ID, store.HostCommand{Number: n, State: store.HostCommandDone, Exit: &exit,
 			Stdout: store.HostOutput{Head: "é", Tail: "ab"}, Stderr: store.HostOutput{Head: "é", Tail: "ab"}, FinishedAt: &at}))

@@ -11,13 +11,6 @@ import (
 // Host sessions through an SSH relay (api-v1 v1.135, migration 0083, spec
 // docs/spec-ssh-relay.md).
 
-const (
-	// HostSessionTTL is how long a request for a session can be answered.
-	HostSessionTTL = time.Hour
-	// MaxHostCommands is the most commands of one session.
-	MaxHostCommands = 300
-)
-
 // States of a host session besides RequestPending, RequestDeclined and the
 // computed RequestExpired.
 const (
@@ -36,7 +29,7 @@ const (
 	HostCommandUnknown = "unknown" // no answer came: it may have run
 )
 
-// ErrTooManyHostCommands is a command past MaxHostCommands.
+// ErrTooManyHostCommands is a command past the most that AddHostCommand was given.
 var ErrTooManyHostCommands = errors.New("this session has run as many commands as one session may")
 
 // Relay is the one SSH relay of an organization.
@@ -199,7 +192,7 @@ type RelayStore interface {
 	// AddHostCommand stores a running command and gives it the next number. A
 	// session that is not open is ErrState, one that runs a command
 	// ErrConflict.
-	AddHostCommand(ctx context.Context, sessionID uuid.UUID, command string, seconds int, at time.Time) (int, error)
+	AddHostCommand(ctx context.Context, sessionID uuid.UUID, command string, seconds, most int, at time.Time) (int, error)
 	// SetHostCommandOutput replaces the outputs of a running command, and
 	// FinishHostCommand also ends it. Any other command is ErrNotFound.
 	SetHostCommandOutput(ctx context.Context, sessionID uuid.UUID, number int, stdout, stderr HostOutput, at time.Time) error

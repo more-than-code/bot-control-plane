@@ -411,7 +411,7 @@ func TestTools(t *testing.T) {
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
-			for _, phrase := range []string{"This tool opens nothing on its own: only the person can approve it, with their passkey.", "same code", "one hour", "Never post session_key", "get_host_session", "run_host_command", "ssh_access"} {
+			for _, phrase := range []string{"This tool opens nothing on its own: only the person can approve it, with their passkey.", "same code", "valid until expires_at", "Never post session_key", "get_host_session", "run_host_command", "ssh_access"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}

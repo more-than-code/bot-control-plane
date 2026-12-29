@@ -155,6 +155,18 @@ export function sqlWho(me: Me, request: { kind: 'access' | 'change'; project_id:
 	return forProject(me, request, t(request.kind === 'change' ? 'who_sqlchg' : 'who_sql', { database: request.database, project: request.project_name }));
 }
 
+/** The host an AI agent asks to run commands on (api-v1 v1.135), with the projects that live there. */
+export function sshWho(me: Me, session: { org_id: string; org_name: string; host_name: string; projects: Array<{ name: string; protected: boolean }> }): Who {
+	const names = session.projects.map(({ name, protected: guarded }) => t(guarded ? 'who_ssh_protected' : 'who_ssh_project', { project: name }));
+	return {
+		scope: 'organization',
+		owner: requestOrgName(me, session),
+		affects: names.length > 0 ? t('who_ssh_projects', { host: session.host_name, projects: names.join(t('who_ssh_comma')) }) : t('who_ssh', { host: session.host_name }),
+		role: orgRole(me, session.org_id, requestOrgName(me, session)) ?? t('who_role_either', { name: session.org_name }),
+		account: accountName(me.user)
+	};
+}
+
 /** An app or device that will act as the person: `/device` and `/oauth/consent`. */
 export function appWho(me: Me, app: string): Who {
 	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app: visibleName(app) }), role: t('who_yourself'), account: accountName(me.user) };
