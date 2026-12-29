@@ -15,6 +15,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/hostpolicy"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -1229,7 +1230,7 @@ func (s *Server) deleteOldBackups(ctx context.Context, db store.Database) {
 		s.logger().Error("runs not read", "sqlstate", dbErrCode(err))
 		return
 	}
-	old := slices.DeleteFunc(oldBackups(db, runs, tested, s.now()), func(run store.DatabaseRun) bool {
+	old := slices.DeleteFunc(oldBackups(db, runs, tested, limits.Length(s.limitValues(), limits.DatabaseManualKeep), s.now()), func(run store.DatabaseRun) bool {
 		return slices.ContainsFunc(active, func(r store.DatabaseRun) bool { return r.SourceRunID != nil && *r.SourceRunID == run.ID })
 	})
 	for _, run := range old[:min(len(old), backupDeletesOnce)] {

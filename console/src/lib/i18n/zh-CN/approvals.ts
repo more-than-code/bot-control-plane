@@ -58,7 +58,7 @@ export default {
 	appr_restore_writes: '{name} 中的数据会被替换',
 	appr_restore_starts: '你勾选的服务停止，然后开始恢复',
 	appr_restore_starts_detail: '恢复结束后，这些服务会再次启动。',
-	appr_restore_undo: '备份之后写入的内容只能从安全副本中找回，安全副本保留 30 天。',
+	appr_restore_undo: '备份之后写入的内容只能从安全副本中找回，安全副本会在一段时间后删除。',
 	appr_rehearsal_kind: '迁移演练',
 	appr_rehearsal_why: '把一个数据库复制到另一个尚未使用的数据库',
 	appr_rehearsal_run: '一次演练',

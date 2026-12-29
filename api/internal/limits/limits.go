@@ -44,6 +44,13 @@ const (
 	ReportsPersonDay          = "bot_feedback_person_day_reports"
 	ReportsPersonDayAdditions = "bot_feedback_person_day_additions"
 	ReportAdditions           = "bot_feedback_report_additions"
+
+	DatabaseManualRuns = "bot_api_database_manual_runs_hour"
+	DatabaseManualKeep = "bot_api_database_manual_keep_days"
+	SQLRuns            = "bot_api_sql_runs_hour"
+	SQLRequests        = "bot_api_sql_requests_hour"
+	AgentOrgs          = "bot_api_agent_orgs_day"
+	AgentProjects      = "bot_api_agent_projects_hour"
 )
 
 const usd = 1_000_000 // micro-USD
@@ -51,7 +58,7 @@ const usd = 1_000_000 // micro-USD
 func envName(key string) string { return strings.ToUpper(key) }
 
 // units are the variables that hold a plain number of a unit.
-var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h"}
+var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h", envName(DatabaseManualKeep): "d"}
 
 // list is every limit. The least and most of each are guards on what one Save
 // can do and stay in code (D2 of the spec); the values between them are the
@@ -71,8 +78,8 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 	count := func(key, section, def string, least, most int64) settings.Setting {
 		return settings.Setting{Key: key, Section: section, Kind: settings.Count, Env: envName(key), Default: def, Min: least, Max: most}
 	}
-	length := func(key, def string, least, most time.Duration) settings.Setting {
-		return settings.Setting{Key: key, Section: config.SectionEmail, Kind: settings.Duration, Env: envName(key), Default: def,
+	length := func(key, section, def string, least, most time.Duration) settings.Setting {
+		return settings.Setting{Key: key, Section: section, Kind: settings.Duration, Env: envName(key), Default: def,
 			Min: int64(least / time.Second), Max: int64(most / time.Second)}
 	}
 	messages := count(AssistantPersonMessages, config.SectionAssistant, "40", 0, 10_000)
@@ -97,13 +104,21 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		count(MailDay, config.SectionEmail, "100", 100, 100_000),
 		count(MailNoticesHour, config.SectionEmail, "60", 1, 100_000),
 		count(MailNoticesPersonDay, config.SectionEmail, "20", 1, 1000),
-		length(MailProblemGap, "10m", time.Minute, 24*time.Hour),
-		length(MailProblemQuiet, "6h", time.Hour, 168*time.Hour), // under store.ProblemEmailKeep, which remembers the last email
+		length(MailProblemGap, config.SectionEmail, "10m", time.Minute, 24*time.Hour),
+		length(MailProblemQuiet, config.SectionEmail, "6h", time.Hour, 168*time.Hour), // under store.ProblemEmailKeep, which remembers the last email
 
 		count(ReportsDay, config.SectionReports, "50", 1, 10_000),
 		count(ReportsPersonDay, config.SectionReports, "10", 1, 1000),
 		count(ReportsPersonDayAdditions, config.SectionReports, "10", 1, 1000),
 		count(ReportAdditions, config.SectionReports, "5", 1, 1000),
+
+		count(DatabaseManualRuns, config.SectionServer, "6", 1, 100),
+		// As long as a scheduled copy may stay.
+		length(DatabaseManualKeep, config.SectionServer, "30d", 24*time.Hour, store.KeepDailyDaysMax*24*time.Hour),
+		count(SQLRuns, config.SectionServer, "60", 1, 1000),
+		count(SQLRequests, config.SectionServer, "20", 1, 1000),
+		count(AgentOrgs, config.SectionServer, "5", 1, 1000),
+		count(AgentProjects, config.SectionServer, "30", 1, 1000),
 	}
 }
 

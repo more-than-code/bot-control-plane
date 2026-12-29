@@ -241,7 +241,7 @@ func TestSectionBeforeThePasskey(t *testing.T) {
 	k.restart()
 	all := map[string]bool{}
 	for _, section := range config.Sections() {
-		if !slices.Contains([]string{"visitor-chats", "assistant", "email", "reports"}, section) {
+		if !slices.Contains([]string{"visitor-chats", "assistant", "email", "reports", "server"}, section) {
 			k.advance(time.Minute)
 			k.refused("a section without limits", k.tok, settingsChallenge, `{"purpose":"save","section":"`+section+`"}`, http.StatusBadRequest, "validation")
 			continue
@@ -262,7 +262,7 @@ func TestSectionBeforeThePasskey(t *testing.T) {
 			t.Errorf("the visitors' chats in %s", section)
 		}
 	}
-	if len(all) != 17 {
+	if len(all) != 23 {
 		t.Fatalf("%d limits", len(all))
 	}
 }

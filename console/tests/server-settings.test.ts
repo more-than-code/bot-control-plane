@@ -162,7 +162,8 @@ describe('the Server settings page', { concurrency: false }, () => {
 			{ id: 'visitor-chats', limits: [limit('visitor_chats_day_usd', 'visitor-chats', 'usd', '5', { effect: 'elsewhere' })] },
 			{ id: 'assistant', limits: [limit('bot_assistant_day_budget_usd', 'assistant', 'usd', '20'), limit('bot_assistant_person_day_messages', 'assistant', 'count', '0')], spent: 1_230_000, resets_at: '2026-12-30T00:00:00Z' },
 			{ id: 'email', limits: [limit('bot_api_mail_daily_cap', 'email', 'count', '90'), limit('bot_api_mail_problem_gap_minutes', 'email', 'duration', '30m')] },
-			{ id: 'reports', limits: [limit('bot_feedback_day_reports', 'reports', 'count', '100')] }
+			{ id: 'reports', limits: [limit('bot_feedback_day_reports', 'reports', 'count', '100')] },
+			{ id: 'server', limits: [limit('bot_api_database_manual_runs_hour', 'server', 'count', '4'), limit('bot_api_database_manual_keep_days', 'server', 'duration', '14d'), limit('bot_api_sql_runs_hour', 'server', 'count', '40')] }
 		],
 		visitor_chats: { key: true, connected: true, spent: 420_000, resets_at: '2026-12-30T00:00:00Z' }
 	};
@@ -172,7 +173,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		const html = page(FULL);
 		assert.deepEqual([...html.matchAll(/href="\/server-settings\/([\w-]+)"/g)].map((match) => match[1]), [...SECTIONS]);
 		const said = text(html);
-		for (const row of ['Visitors’ chats US$5.00 a day · US$0.42 spent today', 'Assistant US$20.00 a day · US$1.23 spent today', 'Email Sending email: On · At most 90 emails a day', 'Sign-in Google sign-in: On · GitHub sign-in: Off', 'Hosts and agents Agent release webhook: Off', 'Server and database Set on the server only']) assert.ok(said.includes(row), `${row} in ${said}`);
+		for (const row of ['Visitors’ chats US$5.00 a day · US$0.42 spent today', 'Assistant US$20.00 a day · US$1.23 spent today', 'Email Sending email: On · At most 90 emails a day', 'Sign-in Google sign-in: On · GitHub sign-in: Off', 'Hosts and agents Agent release webhook: Off', 'Server and database At most 4 backups by hand an hour · 40 SQL runs an hour']) assert.ok(said.includes(row), `${row} in ${said}`);
 		assert.match(said, /Reports about Deploybot At most 100 reports a day/);
 		// No setting's value and no form: those are one press further.
 		assert.doesNotMatch(html, /BOT_|<table|<input/);
@@ -211,8 +212,9 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(chats, /Both chats together, a day .*30 days would cost US\$150\.00.*Visitor questions/);
 		assert.match(text(page({ ...FULL, visitor_chats: { key: false, connected: false } }, 'visitor-chats')), /first make the key for the demo server.*Make a key/);
 		setPageUrl(`${PAGE}/server`);
-		assert.match(text(page(FULL, 'server')), /Server and database .*DATABASE_URL/);
-		assert.match(text(page(undefined, 'server')), /ask for your passkey/);
+		assert.match(text(page(FULL, 'server')), /Server and database .*Limits .*Backups by hand of one database, an hour .*SQL runs on one database, an hour .*How long copies stay .*Backups made by hand .*never the newest three.*DATABASE_URL/);
+		setPageUrl(`${PAGE}/secrets`);
+		assert.match(text(page(undefined, 'secrets')), /ask for your passkey/);
 		await i18n.setLocale('zh-TW');
 		setPageUrl(`${PAGE}/email`);
 		assert.match(text(page(FULL, 'email')), /電子郵件 .*每天的全部電子郵件 .*寄給同一人的兩封問題郵件之間/);
@@ -241,7 +243,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		calls.length = 0;
 		await prepareLimits('email', changes);
 		const answered = { id: 'AQID', rawId: 'AQID', type: 'public-key', clientExtensionResults: {}, response: {} };
-		assert.equal((await saveLimits(answered, 'email', changes)).sections.length, 4);
+		assert.equal((await saveLimits(answered, 'email', changes)).sections.length, 5);
 		assert.deepEqual(calls.map((call) => [call.url.pathname.split('/').at(-1), JSON.parse(call.body ?? '{}')]), [
 			['challenge', { purpose: 'save', section: 'email', changes }],
 			['save', { credential: answered, section: 'email', changes }]

@@ -42,6 +42,13 @@ var approved = []struct {
 	{ReportsPersonDay, "reports", "10", "1", "1000", "6", "6", "7", false, settings.Now},
 	{ReportsPersonDayAdditions, "reports", "10", "1", "1000", "7", "7", "8", false, settings.Now},
 	{ReportAdditions, "reports", "5", "1", "1000", "8", "8", "9", false, settings.Now},
+	// Approved by Joe on 2026-12-29, 17:42Z.
+	{DatabaseManualRuns, "server", "6", "1", "100", "4", "4", "9", false, settings.Now},
+	{DatabaseManualKeep, "server", "30d", "1d", "90d", "14", "14d", "45d", false, settings.Now},
+	{SQLRuns, "server", "60", "1", "1000", "40", "40", "90", false, settings.Now},
+	{SQLRequests, "server", "20", "1", "1000", "10", "10", "25", false, settings.Now},
+	{AgentOrgs, "server", "5", "1", "1000", "2", "2", "7", false, settings.Now},
+	{AgentProjects, "server", "30", "1", "1000", "12", "12", "35", false, settings.Now},
 }
 
 type world struct {
@@ -180,6 +187,12 @@ func TestVariablesOutOfRange(t *testing.T) {
 		"BOT_FEEDBACK_PERSON_DAY_REPORTS":   {"0", "1001"},
 		"BOT_FEEDBACK_PERSON_DAY_ADDITIONS": {"0", "1001"},
 		"BOT_FEEDBACK_REPORT_ADDITIONS":     {"0", "1001"},
+		"BOT_API_DATABASE_MANUAL_RUNS_HOUR": {"0", "101"},
+		"BOT_API_DATABASE_MANUAL_KEEP_DAYS": {"0", "91", "30d"},
+		"BOT_API_SQL_RUNS_HOUR":             {"0", "1001"},
+		"BOT_API_SQL_REQUESTS_HOUR":         {"0", "1001"},
+		"BOT_API_AGENT_ORGS_DAY":            {"0", "1001"},
+		"BOT_API_AGENT_PROJECTS_HOUR":       {"0", "1001"},
 	} {
 		for _, v := range values {
 			_, err := New(Options{Getenv: func(n string) string { return map[string]string{name: v}[n] }, PerCall: perCall, Store: memstore.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
@@ -208,7 +221,7 @@ func TestValuesInTheirUnits(t *testing.T) {
 	w := newWorld(t)
 	w.env["BOT_API_MAIL_PROBLEM_GAP_MINUTES"], w.env["BOT_API_MAIL_PROBLEM_QUIET_HOURS"] = "90", "24"
 	v := w.start().Values()
-	if Length(v, MailProblemGap) != 90*time.Minute || Length(v, MailProblemQuiet) != 24*time.Hour || Count(v, MailDay) != 100 || USD(v, AssistantPersonDay) != 200_000 {
+	if Length(v, MailProblemGap) != 90*time.Minute || Length(v, MailProblemQuiet) != 24*time.Hour || Length(v, DatabaseManualKeep) != 30*24*time.Hour || Count(v, MailDay) != 100 || USD(v, AssistantPersonDay) != 200_000 {
 		t.Fatal("wrong units")
 	}
 }
