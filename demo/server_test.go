@@ -22,14 +22,15 @@ import (
 
 // app is a whole demo app against the fake Deploybot, over HTTP on both sides.
 type app struct {
-	t     *testing.T
-	web   http.Handler
-	pool  *pool
-	bot   *fakeBot
-	f     *fakeDeploybot
-	human error  // what the human check answers; nil passes
-	asked string // the action of the last human check
-	logs  syncBuffer
+	t      *testing.T
+	web    http.Handler
+	pool   *pool
+	charts *chartHost
+	bot    *fakeBot
+	f      *fakeDeploybot
+	human  error  // what the human check answers; nil passes
+	asked  string // the action of the last human check
+	logs   syncBuffer
 }
 
 type syncBuffer struct {
@@ -87,12 +88,13 @@ func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config
 		return token == "pass", a.human
 	}
 	chat, asks := parts.chats(t, cfg, human, log)
+	runsOn := newMachine(bot, fastMachineTiming, a.pool.visited, log)
+	a.charts = &chartHost{hostReader: bot}
 	var view *console
 	if cfg.Console {
 		a.pool.project = bot.projectID
-		view = newConsole(cfg, a.pool, g, consoleBuild)
+		view = newConsole(cfg, a.pool, g, consoleBuild, runsOn, newReadings(a.charts, readingsFor))
 	}
-	runsOn := newMachine(bot, fastMachineTiming, a.pool.visited, log)
 	srv, err := newServer(cfg, a.pool, g, human, func() { joined <- struct{}{} }, chat, asks, view, runsOn, log)
 	if err != nil {
 		t.Fatal(err)

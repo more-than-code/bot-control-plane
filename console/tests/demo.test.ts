@@ -7,10 +7,12 @@ import { browserEvent } from '../src/lib/browser-event.ts';
 import { demoSeat } from '../src/lib/demo-seat.svelte.ts';
 import { countdown, demoActionText, demoBlocked, demoBusy, demoMove, demoMoved, demoRefusal, isDemoPage, lastMinutes, parseDemo, parseDemoSeat, secondsLeft } from '../src/lib/demo.ts';
 import { demoProblemKey, demoToolKey, startDemoChat } from '../src/lib/demo-chat-session.ts';
+import { load as hostLoad } from '../src/lib/host-page.ts';
 import { load as projectLoad } from '../src/lib/project-page.ts';
 import { demoMenuItems } from '../src/lib/row-menu.ts';
 import RootLayout from '../src/routes/+layout.svelte';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
+import HostPage from '../src/routes/hosts/[id]/+page.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import { PROJECT, SHELL, USER, envelope, installFetch } from './harness.ts';
 import { page, setPageUrl, setRouteId } from './stubs/app-state.ts';
@@ -19,7 +21,12 @@ import { page, setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
 const VIEWER = { ...PROJECT, role: 'viewer' as const };
-const demo = { endsAt: performance.now() + 452_000, backUrl: '/', chat: false };
+/** The demo's server, as the demo app answers it (demo/console.go). */
+const HOST = {
+	id: HOST_ID, name: 'demo-host', status: 'online', node_type: '', os: '', arch: '', always_on: true, enrolled_at: '2026-12-29T00:00:00Z', last_seen_at: '2026-12-29T00:00:00Z', access_level: 'deploy',
+	specs: { provider: 'azure', region: 'newzealandnorth', place: { city: 'Auckland', country: 'NZ' }, cpus: 2, cpu_model: 'AMD EPYC 7763', cpu_mhz: 3244, memory_bytes: 4106027008, os_name: 'SLES 16.0' }
+};
+const demo = { endsAt: performance.now() + 452_000, backUrl: '/', chat: false, hostId: HOST_ID };
 
 afterEach(() => {
 	page.data = {};
@@ -29,8 +36,10 @@ describe('when the demo mode is on', () => {
 	const me = { demo: { ends_in_seconds: 452, back_url: '/' } };
 
 	test('only with the demo app\'s tag and `demo` in /v1/me', () => {
-		assert.deepEqual(parseDemo(me, true, 1000), { endsAt: 453_000, backUrl: '/', chat: false });
+		assert.deepEqual(parseDemo(me, true, 1000), { endsAt: 453_000, backUrl: '/', chat: false, hostId: null });
 		assert.equal(parseDemo({ demo: { ...me.demo, chat: true } }, true, 0)?.chat, true);
+		assert.equal(parseDemo({ demo: { ...me.demo, host_id: HOST_ID } }, true, 0)?.hostId, HOST_ID);
+		assert.equal(parseDemo({ demo: { ...me.demo, host_id: '../x' } }, true, 0)?.hostId, null);
 		assert.equal(parseDemo(me, false, 1000), null);
 		assert.equal(parseDemo({}, true, 1000), null);
 		assert.equal(isDemoPage({ querySelector: () => null }), false);
@@ -47,24 +56,26 @@ describe('when the demo mode is on', () => {
 	});
 
 	test('the clock', () => {
-		assert.equal(secondsLeft({ endsAt: 10_500, backUrl: '/', chat: false }, 10_000), 1);
-		assert.equal(secondsLeft({ endsAt: 9_000, backUrl: '/', chat: false }, 10_000), 0);
+		assert.equal(secondsLeft({ endsAt: 10_500, backUrl: '/', chat: false, hostId: null }, 10_000), 1);
+		assert.equal(secondsLeft({ endsAt: 9_000, backUrl: '/', chat: false, hostId: null }, 10_000), 0);
 		assert.equal(countdown(452), '7:32');
 		assert.equal(countdown(5), '0:05');
 		assert.deepEqual([121, 120].map(lastMinutes), [false, true]);
 	});
 
-	test('a visitor stays on their own project; sign-in means that the visit is over', () => {
-		const to = (id: string | null, params: Record<string, string> = {}, pathname = '/x') => demoMove({ url: { pathname }, route: { id }, params }, [PROJECT.id]);
+	test('a visitor stays on their own project and its server; sign-in means that the visit is over', () => {
+		const to = (id: string | null, params: Record<string, string> = {}, pathname = '/x') => demoMove({ url: { pathname }, route: { id }, params }, [PROJECT.id], HOST_ID);
 		assert.equal(to('/projects/[id]', { id: PROJECT.id }), 'stay');
 		assert.equal(to('/projects/[id]', { id: HOST_ID }), 'cancel');
+		assert.equal(to('/hosts/[id]', { id: HOST_ID }), 'stay');
 		assert.equal(to('/hosts/[id]', { id: PROJECT.id }), 'cancel');
+		assert.equal(to('/hosts/[id]'), 'cancel');
 		assert.equal(to(null), 'cancel');
 		assert.equal(to('/signin'), 'leave');
 		// "Back to the demo" reloads the page, so SvelteKit gives no route for it.
 		assert.equal(to(null, {}, '/'), 'leave');
 		assert.equal(to('/', {}, '/'), 'leave');
-		assert.equal(demoMove(null, []), 'stay');
+		assert.equal(demoMove(null, [], null), 'stay');
 	});
 });
 
@@ -111,12 +122,15 @@ describe('the project page', () => {
 		return Promise.resolve(projectLoad(browserEvent({ url, params: { id: PROJECT.id }, data: { ...SHELL, user: USER, ...data } }))).then((result) => ({ result, paths: calls.map((call) => call.url.pathname) }));
 	};
 
-	test('the Catalog tab or Settings, and only what they show is read', async () => {
-		for (const tab of ['', 'hosts', 'members', 'databases', 'catalog']) {
+	test('Catalog, Hosts or Settings, and only what they show is read', async () => {
+		for (const tab of ['', 'members', 'databases', 'catalog']) {
 			const { result, paths } = await load({ demo }, tab);
 			assert.equal(result.tab, 'catalog', tab);
 			assert.deepEqual(paths.sort(), ['', '/catalog', '/hosts', '/services'].map((end) => `/v1/projects/${PROJECT.id}${end}`), tab);
 		}
+		const hosts = await load({ demo }, 'hosts');
+		assert.equal(hosts.result.tab, 'hosts');
+		assert.deepEqual(hosts.paths.sort(), ['', '/hosts'].map((end) => `/v1/projects/${PROJECT.id}${end}`));
 		const { result, paths } = await load({ demo }, 'settings');
 		assert.equal(result.tab, 'settings');
 		assert.deepEqual(paths.sort(), ['', '/env-sets'].map((end) => `/v1/projects/${PROJECT.id}${end}`));
@@ -127,25 +141,76 @@ describe('the project page', () => {
 		assert.equal((await load({}, 'settings')).result.tab, 'hosts');
 	});
 
-	const page = (result: object, extra: object = { demo }) =>
+	const show = (result: object, extra: object = { demo }) =>
 		render(ProjectPage, { props: { data: { ...SHELL, ...result, ...extra } as never, form: null } as never }).body;
 
-	test('two tabs', async () => {
+	test('three tabs', async () => {
 		const { result } = await load({ demo }, 'catalog');
-		const html = page(result);
+		const html = show(result);
 		assert.match(html, /tab=catalog/);
 		assert.match(html, /tab=settings/);
-		assert.doesNotMatch(html, /tab=(hosts|databases|members)/);
+		assert.match(html, /tab=hosts/);
+		assert.doesNotMatch(html, /tab=(databases|members)/);
+	});
+
+	test('Hosts lists the server without its agent version', async () => {
+		page.data = { demo };
+		const { result } = await load({ demo }, 'hosts');
+		const html = show({ ...result, hosts: [HOST] });
+		assert.match(html, new RegExp(`href="/hosts/${HOST_ID}"[^>]*>demo-host<`));
+		assert.doesNotMatch(html, />Version</);
 	});
 
 	test('Settings shows the env set and no way to change anything', async () => {
 		const { result } = await load({ demo }, 'settings');
 		const key = { value: null, preview: null, reveal_pending: false, needs_value: false, generated: null };
 		const envSets = [{ name: 'app', keys: [{ ...key, key: 'APP_ENV', is_secret: false, value: 'demo' }, { ...key, key: 'API_KEY', is_secret: true }], updated_at: '2026-12-29T00:00:00Z', updated_by: USER.id, used_by: ['app'] }];
-		const html = page({ ...result, envSets });
+		const html = show({ ...result, envSets });
 		for (const text of [/In a project of your own you can change all of this\./, /APP_ENV/, />demo</, /API_KEY/, /Hidden\. Saved encrypted\./, /Used by app/, />Protection</]) assert.match(html, text);
 		const settings = html.slice(html.indexOf('In a project of your own'));
 		assert.doesNotMatch(settings, /<(form|input|button|a|select|textarea)[\s>]/);
+	});
+});
+
+describe('the server\'s page', () => {
+	const load = async (data: object, tab: string) => {
+		const own = `/v1/hosts/${HOST_ID}`;
+		const calls = installFetch((call) => {
+			if (call.url.pathname === own) return envelope(HOST);
+			if (call.url.pathname === `${own}/metrics`) return envelope({ m: call.url.searchParams.get('m'), step: 60, series: [] });
+			return envelope({ items: call.url.pathname === `${own}/disks` ? [{ path: '/', fstype: '', total: 36507222016 }] : [], next_cursor: null });
+		});
+		const url = new URL(`http://console.example/hosts/${HOST_ID}?tab=${tab}`);
+		setPageUrl(url.href);
+		const result = await hostLoad(browserEvent({ url, params: { id: HOST_ID }, data: { ...SHELL, user: USER, orgs: [], projects: [VIEWER], ...data }, fetch, depends: () => {} }) as never);
+		return { result, paths: [...new Set(calls.map((call) => call.url.pathname.replace(own, '')))].sort() };
+	};
+	const show = (result: object, data: object) => {
+		page.data = { ...SHELL, projects: [VIEWER], ...data };
+		return render(HostPage, { props: { data: result as never, form: null } as never }).body;
+	};
+
+	test('Overview only, whatever the address asks for, and only its three reads', async () => {
+		for (const tab of ['overview', 'processes', 'services', 'check', 'files', 'policy', '']) {
+			const { result, paths } = await load({ demo }, tab);
+			assert.equal(result.tab, 'overview', tab);
+			assert.deepEqual(paths, ['', '/disks', '/metrics'], tab);
+			assert.doesNotMatch(show(result, { demo }), /data-refused-tab/, tab);
+		}
+	});
+
+	test('what the server is and its charts, and nothing to press', async () => {
+		const { result } = await load({ demo }, 'overview');
+		const html = show(result, { demo });
+		for (const text of [/AMD EPYC 7763/, /SLES 16\.0/, /data-charts/, /range=7d/, new RegExp(`href="/projects/${PROJECT.id}\\?tab=hosts"`)]) assert.match(html, text);
+		assert.doesNotMatch(html, /<form|id="agent-upgrade"|tab=(processes|files|services)|href="\/projects"|Not reported/);
+	});
+
+	test('elsewhere the page is as before', async () => {
+		const { result, paths } = await load({}, 'overview');
+		assert.ok(paths.includes('/agent-upgrades') || paths.length > 3, paths.join());
+		const html = show(result, {});
+		for (const text of [/<form/, /id="agent-upgrade"/, /tab=processes/, /tab=files/]) assert.match(html, text);
 	});
 });
 
@@ -163,19 +228,17 @@ describe('an entry', () => {
 	const section = () =>
 		render(CatalogSection, { props: { canOwner: false, entries: [entry], omitted: 0, truncated: false, message: null, hosts: [], members: [], projectId: PROJECT.id, copies: { app: [copy] }, initialOpen: ['app'], serviceStates: {} } }).body;
 
-	test('has Deploy, its address and history, and its host is plain text', () => {
+	test('has Deploy, its address and history, and a link to its server', () => {
 		page.data = { demo };
 		const html = section();
 		assert.match(html, /aria-label="Deploy app"/);
 		assert.match(html, /aria-label="Address and history of app"/);
 		assert.doesNotMatch(html, /aria-label="Edit app"/);
-		assert.match(html, /demo-host/);
-		assert.doesNotMatch(html, /href="\/hosts\//);
+		assert.match(html, new RegExp(`href="/hosts/${HOST_ID}"[^>]*>demo-host<`));
 	});
 
-	test('elsewhere the host is a link and there is no such button', () => {
+	test('elsewhere there is no such button', () => {
 		const html = section();
-		assert.match(html, new RegExp(`href="/hosts/${HOST_ID}"`));
 		assert.doesNotMatch(html, /Address and history|aria-label="Deploy app"/);
 	});
 

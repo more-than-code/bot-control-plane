@@ -65,6 +65,39 @@ func TestVisitorsWordsAreNeverRepeated(t *testing.T) {
 	}
 }
 
+// Settings in the visitor's console says that the app gets a secret, so no
+// environment value may show in its pages, its health answer or its log.
+func TestEnvironmentIsNeverShown(t *testing.T) {
+	for _, k := range []string{"APP_ENV", "LOG_LEVEL", "API_KEY"} {
+		t.Setenv(k, "marker-"+k)
+	}
+	for version, l := range looks {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var log bytes.Buffer
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan int)
+		go func() { done <- serve(ctx, ln, l, &lines{w: &log, now: time.Now}) }()
+		shown := ""
+		for _, path := range []string{"/", "/health", "/env"} {
+			res, err := http.Get("http://" + ln.Addr().String() + path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(res.Body)
+			res.Body.Close()
+			shown += string(body)
+		}
+		stop()
+		<-done
+		if shown += log.String(); strings.Contains(shown, "marker-") || strings.Contains(shown, "API_KEY") {
+			t.Errorf("%s shows its environment: %s", version, shown)
+		}
+	}
+}
+
 func TestLogStaysShort(t *testing.T) {
 	var log bytes.Buffer
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
