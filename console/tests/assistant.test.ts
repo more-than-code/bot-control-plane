@@ -1,6 +1,7 @@
 // The assistant (docs/spec-support-agent.md, step 2; api-v1 v1.116). The chat screen is the kit's, tested
 // there; here is what the console sends, which answers it takes, and who sees it.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { after, afterEach, describe, test } from 'node:test';
 import { Chat } from '@more-than-code/product-kit-web/chat';
 import { createRawSnippet } from 'svelte';
@@ -85,6 +86,21 @@ describe('the support agent', { concurrency: false }, () => {
 		assert.equal(calls.length, 0);
 		assert.deepEqual(starters('host')[0], "My host doesn't show up. What should I check?");
 		assert.notDeepEqual(starters('host'), starters());
+		assert.deepEqual(starters(undefined, false), starters('project'));
+		assert.deepEqual(starters('host', false), starters('host'));
+	});
+
+	test('what it suggests follows the account, not a list the page itself has', async () => {
+		assistant.forAccount(USER.id, false, false);
+		assert.equal(assistant.hasProjects, false);
+		assistant.forAccount(USER.id, false, true);
+		assert.equal(assistant.hasProjects, true);
+		// An organization's page has `projects` of its own, an object, which hides the layout's in `page.data`.
+		// The panel draws nothing without a browser, so its source is read.
+		const source = (path: string) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8');
+		assert.match(await source('routes/+layout.svelte'), /assistant\.forAccount\(.*, \(data\.projects \?\? \[\]\)\.length > 0\)/);
+		const panel = await source('lib/components/AssistantPanel.svelte');
+		assert.ok(panel.includes('starters(assistant.topic, assistant.hasProjects)') && !panel.includes('page.data'));
 	});
 
 	test('another account, a new chat and a deleted chat leave nothing of the last one', async () => {
