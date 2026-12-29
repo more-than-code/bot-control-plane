@@ -121,7 +121,7 @@
 	{#if blocked}
 		<Notice tone="warning">{blocked}</Notice>
 		<div class="flex flex-wrap gap-2">
-			{#if day}<Button href="/visitor-questions" class="max-sm:min-h-11">{t('visitq_title')}</Button>{/if}
+			{#if day}<Button href="/server-settings#visitor-key" class="max-sm:min-h-11">{t('visitq_key')}</Button>{/if}
 			<Button href="/server-settings" variant="outline" class="max-sm:min-h-11">{t('srvset_title')}</Button>
 		</div>
 	{:else}

@@ -511,7 +511,7 @@ api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). T
 | `agent-release-webhook` | `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` | `https://<console-host>/server-settings?set=agent-release-webhook` |
 | `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
 | `assistant-actions` (v1.124) | `BOT_ASSISTANT_ACTIONS`: `off`, `owner` or `on`; needs `BOT_API_CONSOLE_EMBED=on`. In effect at once, without a restart | `https://<console-host>/server-settings?set=assistant-actions` |
-| `visitor-chats` (v1.138) | `VISITOR_CHATS_DAY_USD`: what the visitors' chats may cost in a day, in US dollars. Not a setting of the API's environment: the demo server takes it within a few minutes. Needs the key of Visitor questions (below) | `https://<console-host>/server-settings?set=visitor-chats` |
+| `visitor-chats` (v1.138) | `VISITOR_CHATS_DAY_USD`: what the visitors' chats may cost in a day, in US dollars. Not a setting of the API's environment: the demo server takes it within a few minutes. Needs the key for the demo server (below) | `https://<console-host>/server-settings?set=visitor-chats` |
 
 A saved value is used from the API's next start (`BOT_ASSISTANT_ACTIONS` at once). The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
@@ -652,7 +652,7 @@ api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). v1.130 adds cha
 
 ## What visitors ask
 
-api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key on the console's page Visitor questions.
+api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key for the demo server on the console's Server settings.
 
 - **Hand-over**: `POST /v1/visitor-chats {"id","chat","language","turns":[{"question","answer","end"}],"dropped"}` answers `204`, and `GET /v1/visitor-chats/open` answers `204` while chats are kept. These two and the next take only the key, as `Authorization: Bearer`; any other caller gets `404`. `chat` is `ask` or `demo`; `end` is `answered`, `refused`, `stopped` or `failed`. The API sets the day and takes out private details a second time (`support.PrivateText`).
 - **The day's budget** (v1.138, spec `../docs/spec-visitor-chat-limit-page.md`): `POST /v1/visitor-chats/spending {"amount","spent","least","resets_at"}`, with the same key, tells what the chats spent today and answers `{"amount"}`: the one saved on Server settings, or null. The last report is kept in memory and counts for 10 minutes.

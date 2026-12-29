@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- For whoever runs a server: the key that lets the demo hand over its visitors' chats is now made, replaced and removed on Server settings, above their daily limit. Visitor questions keeps the chats and links there. A key in use stays valid.
+
 ## v0.2.72 — 2026-12-30
 - The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both. When it is used up, they say when they are back.
 - The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.

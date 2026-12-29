@@ -39,7 +39,7 @@ export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean
  * in the demo server: `now` is its last report, null while it is not connected.
  */
 export type VisitorChats = {
-	/** The key of the page Visitor questions exists; the demo server asks with it. */
+	/** The demo server's key exists (`VisitorKey.svelte`); the demo server asks with it. */
 	key: boolean;
 	saved: number | null;
 	now: { inUse: number; spent: number; least: number; resetsAt: string } | null;

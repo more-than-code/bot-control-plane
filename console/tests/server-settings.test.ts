@@ -142,7 +142,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		]
 	});
 	const EDIT = { editable: true };
-	const shown = (answer: unknown) => render(SavedKeys as never, { props: { list: parseServerSettings(answer), oncleared: () => {}, onlost: () => false } as never }).body;
+	const shown = (answer: unknown) => render(SavedKeys as never, { props: { list: parseServerSettings(answer), oncleared: () => {}, onvisitorkey: () => {}, onlost: () => false } as never }).body;
 
 	test('what a group says, from its settings', () => {
 		const state = (site: object, secret: object, group: KeyGroupId = 'robot-check') => keyState(parseServerSettings(withKeys(site, secret, {}))!, group);
@@ -236,13 +236,13 @@ describe('the Server settings page', { concurrency: false }, () => {
 		const list = parseServerSettings({ ...ANSWER, settings: [...ANSWER.settings, { name: 'BOT_ASSISTANT_API_KEY', group: 'agents', secret: true, set: false, editable: true }] })!;
 		const ids = (html: string) => [...html.matchAll(/<section id="([\w-]+)"/g)].map((match) => match[1]);
 		assert.equal(hasSavedKeys(list), true);
-		assert.deepEqual(ids(render(SavedKeys as never, { props: { list, oncleared: () => {}, onlost: () => false } as never }).body), ['keys']);
+		assert.deepEqual(ids(render(SavedKeys as never, { props: { list, oncleared: () => {}, onvisitorkey: () => {}, onlost: () => false } as never }).body), ['keys']);
 		assert.deepEqual(ids(render(SettingsList as never, { props: { list } as never }).body), ['features', ...settingGroups(list).map((group) => group.id)]);
 		assert.deepEqual(settingGroups(list).map((group) => group.id), ['database', 'mail', 'secrets', 'agents']);
 		// An older server, where nothing can be saved: no section, so no entry.
 		const old = parseServerSettings(ANSWER)!;
 		assert.equal(hasSavedKeys(old), false);
-		assert.deepEqual(ids(render(SavedKeys as never, { props: { list: old, oncleared: () => {}, onlost: () => false } as never }).body), []);
+		assert.deepEqual(ids(render(SavedKeys as never, { props: { list: old, oncleared: () => {}, onvisitorkey: () => {}, onlost: () => false } as never }).body), []);
 	});
 
 	test('the site key that is sent is the one Cloudflare’s box was shown with', () => {
@@ -307,8 +307,12 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(text(row({ connected: false })), /has not reported for a while/);
 		assert.doesNotMatch(text(row({ connected: false })), /US\$/);
 		// Without the key there is nothing to set here, only the way to connect.
-		assert.match(row({ key: false, connected: false }), /href="\/visitor-questions"/);
+		assert.match(row({ key: false, connected: false }), /href="#visitor-key"/);
 		assert.doesNotMatch(row({ key: false, connected: false }), /set=visitor-chats/);
+		// The key itself is the row above the limit (docs/spec-visitor-key-on-server-settings.md).
+		assert.match(row({ key: true }), /id="visitor-key"[\s\S]*New key[\s\S]*Remove key[\s\S]*daily limit</);
+		assert.match(row({ key: false, connected: false }), /id="visitor-key"[\s\S]*Make a key/);
+		assert.doesNotMatch(row({ key: false, connected: false }), /Remove key|New key/);
 		// An older server does not have it.
 		assert.equal(keyState(parseServerSettings(ANSWER)!, 'visitor-chats'), null);
 	});

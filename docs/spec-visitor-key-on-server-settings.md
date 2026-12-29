@@ -1,6 +1,6 @@
 # The visitors' chats' key on Server settings
 
-Rev 2, 2026-12-29. **Waits for Joe's approval; not built.** Tier 3 because a flow in the console changes. Console only: no contract change, no migration, no API or demo server code. It replaces rev 1, which moved the key into the demo's env set.
+Rev 2, 2026-12-29. **Approved by Joe on 2026-12-29 ("Approve, move it").** Tier 3 because a flow in the console changes. Console only: no contract change, no migration, no API or demo server code. It replaces rev 1, which moved the key into the demo's env set.
 
 Joe, 2026-12-29: "shall we keep it in a separate, dedicated entry like a visitor questions, or just keep it under account server settings? That's my question."
 
@@ -20,7 +20,7 @@ The key works as it does today: the same routes, check and passkey. The key made
 
 | Where | Change |
 |---|---|
-| `server-settings` | A section with the key, moved out of `visitor-questions/+page.svelte` into its own component. It reads `GET /v1/visitor-chats/key` with the page. When that read fails, the section says so and the rest of the page works. |
+| `server-settings` | A section with the key, moved out of `visitor-questions/+page.svelte` into its own component. It reads `GET /v1/visitor-chats/key` with the page. When that read fails, the section says so and the rest of the page works. Whether there is a key comes with the page's own list. |
 | `SavedKeys.svelte`, `KeysForm.svelte` | Where the daily limit needs a key, the button leads to the key's section on the same page and no longer to Visitor questions. |
 | `visitor-questions` | The buttons and the key go; the button to Server settings comes. |
 | Texts | The ones that name Visitor questions as the place of the key, in English, Simplified and Traditional Chinese. |

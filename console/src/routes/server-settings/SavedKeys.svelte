@@ -10,9 +10,10 @@
 	import { t, type TextKey } from '$lib/i18n';
 	import { actionChoice, clearKeys, dollars, KEY_GROUP_IDS, keysRefusal, keyState, keyText, prepareSettings, type KeyGroupId, type KeyState, type ServerSettings, type VisitorChats } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
+	import VisitorKey from './VisitorKey.svelte';
 
 	/** The keys the owner can save here (api-v1 v1.118): where each one is now, and what can be done. */
-	let { list, oncleared, onlost }: { list: ServerSettings; oncleared: (list: ServerSettings, group: KeyGroupId) => void; onlost: (err: unknown) => boolean } = $props();
+	let { list, oncleared, onvisitorkey, onlost }: { list: ServerSettings; oncleared: (list: ServerSettings, group: KeyGroupId) => void; onvisitorkey: (on: boolean) => void; onlost: (err: unknown) => boolean } = $props();
 
 	const STATES: Record<KeyState, { badge: TextKey; tone: 'success' | 'neutral' | 'warning'; help: TextKey }> = {
 		host: { badge: 'srvkeys_state_host', tone: 'success', help: 'srvkeys_on_host_help' },
@@ -88,6 +89,7 @@
 		<ul class="divide-y border-y">
 			{#each rows as row (row.id)}
 				{@const name = t(keyText('name', row.id))}
+				{#if row.id === 'visitor-chats'}<VisitorKey on={list.visitorChats?.key === true} onchanged={onvisitorkey} {onlost} />{/if}
 				<li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-3">
 					<div class="grid min-w-0 max-w-prose flex-1 basis-72 gap-1 text-sm">
 						<h3 class="flex flex-wrap items-center gap-2 font-medium">{name} <Badge variant="outline" tone={row.tone}>{t(row.badge)}</Badge></h3>
@@ -98,7 +100,7 @@
 						{@const verb = t(row.saved ? 'srvkeys_replace' : 'srvkeys_set')}
 						<div class="flex flex-wrap gap-2">
 							{#if row.connect}
-								<Button href="/visitor-questions" variant="outline" class="max-sm:min-h-11">{t('visitq_title')}</Button>
+								<Button href="#visitor-key" variant="outline" class="max-sm:min-h-11">{t('visitq_key')}</Button>
 							{:else}
 								<Button href="/server-settings?set={row.id}" variant="outline" class="max-sm:min-h-11" aria-label={t('srvkeys_set_label', { action: verb, name })}>{verb}</Button>
 							{/if}

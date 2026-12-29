@@ -92,6 +92,11 @@
 		document.getElementById('keys-done')?.focus();
 	}
 
+	/** A key made or removed changes what the daily limit's row says, without a new read of the list. */
+	function visitorKey(on: boolean) {
+		if (list?.visitorChats) list = { ...list, visitorChats: { ...list.visitorChats, key: on, now: on ? list.visitorChats.now : null } };
+	}
+
 	function start() {
 		visit.abort();
 		visit = new AbortController();
@@ -143,7 +148,7 @@
 	<div class="grid grid-cols-[minmax(0,1fr)] gap-6">
 		{#if done}<div id="keys-done" tabindex="-1" class="outline-none"><Notice tone="success">{done}</Notice></div>{/if}
 		<SectionNav {sections} class="grid gap-6">
-			<SavedKeys {list} onlost={lost} oncleared={(next, id) => changed(next, said(id, 1))} />
+			<SavedKeys {list} onlost={lost} oncleared={(next, id) => changed(next, said(id, 1))} onvisitorkey={visitorKey} />
 			<SettingsList {list} />
 		</SectionNav>
 	</div>
