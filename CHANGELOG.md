@@ -5,6 +5,7 @@
 - For whoever runs a demo: that amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars.
 - For whoever runs a server: what one person may use of the assistant is now a setting: cost a day and in 30 days, messages and prepared changes a day, and answers at once. The values stay as they were. Names: `api/README.md`, "The assistant".
 - For whoever runs a demo: visits a day for an address, visits an hour in all, and joins of the line are settings too, with the same values as before.
+- Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.

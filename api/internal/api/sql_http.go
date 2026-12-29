@@ -668,24 +668,17 @@ func maskSQL(text string, forms []secretForm) string {
 	if len(forms) == 1 && forms[0] == hideAll {
 		return redactedMarker
 	}
-	for _, form := range forms {
-		text = strings.ReplaceAll(text, string(form), redactedMarker)
-	}
+	text = hideForms(text, forms)
 	body, cut := strings.CutSuffix(text, "…")
 	if !cut {
 		return text
 	}
-	part := 0
-	for _, form := range forms {
-		for n := min(len(form)-1, len(body)); n > part && n >= secretRedactMin; n-- {
-			if strings.HasSuffix(body, string(form)[:n]) {
-				part = n
-				break
-			}
+	for i := 0; i+secretRedactMin <= len(body); i++ {
+		// The forms that start with the end of body come right after it in order.
+		end := body[i:]
+		if next := formsUpTo(end, forms); next < len(forms) && strings.HasPrefix(forms[next].text, end) {
+			return body[:i] + redactedMarker + "…"
 		}
-	}
-	if part > 0 {
-		return body[:len(body)-part] + redactedMarker + "…"
 	}
 	return text
 }
