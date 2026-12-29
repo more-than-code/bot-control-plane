@@ -179,8 +179,12 @@ describe('the Check tab', () => {
 	test('a report: the time and counts, the note, and the sections in order below the button', () => {
 		const said = text(show({ report: REPORT }));
 		const order = ['Check this host', '6 found, 2 worth a look', 'This is not a security scan.', 'Worth a look · 2', 'Containers outside the catalog · 2', 'Programs Deploybot did not deploy · 2', 'Docker leftovers', '19 images no container uses, 361 MB could be freed · 1 stopped container'];
-		const at = order.map((part) => said.indexOf(part));
-		assert.ok(at.every((place, index) => place > (index ? at[index - 1] : -1)), JSON.stringify([at, said]));
+		// Each from the one before it: the list of the sections names them first.
+		let at = 0;
+		for (const part of order) {
+			at = said.indexOf(part, at);
+			assert.notEqual(at, -1, `${part} in ${said}`);
+		}
 		assert.match(said, /CPU 0\.4%, memory 1 MB Connections seen from a private network · last on 24 Dec/);
 		assert.equal(said.split('shop-console-prev').length - 1, 2, 'a marked row is repeated under Worth a look');
 	});

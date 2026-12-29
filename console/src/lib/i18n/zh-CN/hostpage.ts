@@ -45,6 +45,7 @@ export default {
 	hpage_no_disks: '没有磁盘。',
 	hpage_top: '占用最高的进程',
 	hpage_no_processes: '没有进程。',
+	hpage_charts: '图表',
 	hpage_charts_refresh: '此标签页可见时，图表每 30 秒刷新一次。',
 	hpage_disk_mount: '磁盘挂载点',
 	chart_cpu: 'CPU',

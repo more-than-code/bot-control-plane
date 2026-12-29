@@ -170,7 +170,7 @@
 {/if}
 {#if canAdmin}<ProtectionCard {project} {canProtect} {userId} {changers} />{/if}
 {#if canOwner}
-	<Card.Root class="mb-4">
+	<Card.Root id="settings-name" class="mb-4">
 		<Card.Header>
 			<Card.Title>{t('psettings_rename')}</Card.Title>
 		</Card.Header>
@@ -186,7 +186,7 @@
 			</form>
 		</Card.Content>
 	</Card.Root>
-	<Card.Root>
+	<Card.Root id="settings-delete">
 		<Card.Header>
 			<Card.Title>{t('catalog_delete')}</Card.Title>
 			<Card.Description>{t('psettings_hosts_stay')}</Card.Description>
