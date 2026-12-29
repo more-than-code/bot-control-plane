@@ -19,6 +19,7 @@
         "mcp/README.md",
         "console/README.md",
         "demo/README.md",
+        "approve/README.md",
         "console/tasks/**",
         ".agents/**",
         ".claude/**",
@@ -53,6 +54,12 @@
     {
       "name": "mcp-cli",
       "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/setup/**", "demo/webui/**"],
+      "except": ["**/.gitignore"],
+      "skip": ["db", "console", "charts"]
+    },
+    {
+      "name": "approve",
+      "paths": ["approve/site/**", "approve/tests/**"],
       "except": ["**/.gitignore"],
       "skip": ["db", "console", "charts"]
     },
