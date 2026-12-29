@@ -74,11 +74,12 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 
 ## The visitor's console
 
-**Open in the console** shows a visitor their own project in the real console, view only (`console.go`, spec Part B). This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` to the browser whose session holds that seat. Anyone else goes to the start page.
+**Open in the console** shows a visitor their own project in the real console (`console.go`, spec Parts B and C). They can do there what the demo page's buttons do; the rest is view only. This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` to the browser whose session holds that seat. Anyone else goes to the start page.
 
-- Of `/v1` it answers `me`, the project, its hosts, catalog, services and routes, the deploys of the entry `app` with their logs, and the entry's status and log lines. Every other path or method is 404 and never reaches the API. Answers have the API's form, `{code, msg, payload}`.
+- Of `/v1` it answers `me`, the project, its hosts, catalog, services and routes, the deploys of the entry `app` with their logs, and the entry's status and log lines. Every other path or method, each write included, is 404 and never reaches the API. Answers have the API's form, `{code, msg, payload}`.
 - Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
+- Deploy, Restart, Roll back, Stop, Remove and End demo in the console call this server's own `POST /demo/action` and `POST /demo/end`, and it follows them with `GET /demo/state`, all as the demo page does. The token never writes.
 - The page's build and the console's both use `/_app/`; a file the page does not have comes from the console's.
 
 ## The landing page's assistant

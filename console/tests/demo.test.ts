@@ -4,16 +4,16 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { CatalogAction, ImageEntry, ProjectServiceRow } from '../src/lib/api-types.ts';
 import { browserEvent } from '../src/lib/browser-event.ts';
-import { countdown, demoMove, isDemoPage, lastMinutes, parseDemo, secondsLeft } from '../src/lib/demo.ts';
+import { countdown, demoActionText, demoBlocked, demoBusy, demoMove, demoRefusal, isDemoPage, lastMinutes, parseDemo, parseDemoSeat, secondsLeft } from '../src/lib/demo.ts';
 import { load as projectLoad } from '../src/lib/project-page.ts';
-import { entryMenuItems } from '../src/lib/row-menu.ts';
+import { demoMenuItems } from '../src/lib/row-menu.ts';
 import RootLayout from '../src/routes/+layout.svelte';
 import CatalogSection from '../src/routes/projects/[id]/CatalogSection.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
 import { PROJECT, SHELL, USER, envelope, installFetch } from './harness.ts';
 import { page, setPageUrl, setRouteId } from './stubs/app-state.ts';
 
-// The public demo's view-only console, docs/spec-public-demo.md Part B.
+// The public demo's console, docs/spec-public-demo.md Parts B and C.
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
 const VIEWER = { ...PROJECT, role: 'viewer' as const };
@@ -76,9 +76,10 @@ describe('the frame', () => {
 	test('the strip, and no account menu, bell, help, header menus or link to the projects', () => {
 		const html = layout({ demo });
 		assert.match(html, /data-demo-strip/);
-		assert.match(html, /View only\./);
+		assert.match(html, /You can deploy versions of the app; the rest is view only\./);
 		assert.match(html, /Your demo ends in 7:3\d\./);
-		assert.match(html, /<a[^>]*href="\/"[^>]*>Back to the demo<\/a>/);
+		assert.match(html, /<a[^>]*href="https:\/\/console\.deploybot\.dev\/signup"[^>]*target="_blank"[^>]*>Create your account<\/a>/);
+		assert.match(html, /<button[^>]*>(<!--.*?-->)*End demo/);
 		assert.match(html, /data-slot="theme-switch"/);
 		assert.doesNotMatch(html, /aria-label="Account:|data-slot="notifications-bell"|aria-label="Organization and project"|href="\/projects"|aria-label="Help"/);
 	});
@@ -135,10 +136,12 @@ describe('an entry', () => {
 	const section = () =>
 		render(CatalogSection, { props: { canOwner: false, entries: [entry], omitted: 0, truncated: false, message: null, hosts: [], members: [], projectId: PROJECT.id, copies: { app: [copy] }, initialOpen: ['app'], serviceStates: {} } }).body;
 
-	test('has its address and history, and its host is plain text', () => {
+	test('has Deploy, its address and history, and its host is plain text', () => {
 		page.data = { demo };
 		const html = section();
+		assert.match(html, /aria-label="Deploy app"/);
 		assert.match(html, /aria-label="Address and history of app"/);
+		assert.doesNotMatch(html, /aria-label="Edit app"/);
 		assert.match(html, /demo-host/);
 		assert.doesNotMatch(html, /href="\/hosts\//);
 	});
@@ -146,10 +149,55 @@ describe('an entry', () => {
 	test('elsewhere the host is a link and there is no such button', () => {
 		const html = section();
 		assert.match(html, new RegExp(`href="/hosts/${HOST_ID}"`));
-		assert.doesNotMatch(html, /Address and history/);
+		assert.doesNotMatch(html, /Address and history|aria-label="Deploy app"/);
 	});
 
-	test('on a phone the ⋯ menu opens it', () => {
-		assert.deepEqual(entryMenuItems({ name: 'app', history: true, deploy: false, edit: false, owner: false }).map((item) => [item.key, item.phoneOnly]), [['history', true]]);
+	test('the ⋯ menu has the five actions, and nothing that edits', () => {
+		const items = demoMenuItems('app', parseDemoSeat({ container: 'running', version: 'v2', previous: 'v1' }));
+		assert.deepEqual(
+			items.map((item) => [item.key, item.phoneOnly, item.disabledReason ?? null]),
+			[['history', true, null], ['deploy', true, null], ['restart', false, null], ['rollback', false, null], ['stop', false, null], ['remove', false, null]]
+		);
+	});
+});
+
+describe('the five actions', () => {
+	const seat = (more: object) => parseDemoSeat({ container: 'running', version: 'v1', ...more });
+
+	test('a seat holds listed values only', () => {
+		assert.deepEqual(parseDemoSeat({ container: 'running', version: 'v9', previous: 'v1', address: 'x', action: { action: 'deploy', version: 'v2', state: 'running' } }), {
+			container: 'running', version: null, previous: 'v1', action: { action: 'deploy', version: 'v2', state: 'running', slow: false }
+		});
+		assert.equal(seat({ action: { action: 'edit', state: 'running' } })?.action, null);
+		for (const bad of [null, 'x', {}, { container: 5 }]) assert.equal(parseDemoSeat(bad), null);
+	});
+
+	test('what can run now', () => {
+		for (const state of ['waiting', 'running']) {
+			const busy = seat({ previous: 'v2', action: { action: 'stop', state } });
+			assert.equal(demoBusy(busy), true);
+			assert.equal(demoBlocked('deploy', busy), 'demo_refused_busy');
+		}
+		assert.equal(demoBusy(seat({ action: { action: 'stop', state: 'done' } })), false);
+		assert.equal(demoBlocked('rollback', seat({})), 'demo_refused_nothing_to_roll_back');
+		assert.equal(demoBlocked('stop', seat({ container: 'exited' })), 'demo_not_running');
+		assert.equal(demoBlocked('restart', seat({ container: 'exited' })), null);
+		assert.equal(demoBlocked('deploy', seat({ container: 'missing' })), null);
+		for (const action of ['restart', 'rollback', 'stop', 'remove'] as const) assert.equal(demoBlocked(action, seat({ container: 'missing' })), 'demo_refused_nothing_deployed');
+		assert.equal(demoBlocked('deploy', null), 'demo_refused_offline');
+	});
+
+	test('what the last one did', () => {
+		const said = (more: object) => demoActionText(seat(more))?.text;
+		assert.equal(said({}), undefined);
+		assert.equal(said({ action: { action: 'deploy', version: 'v2', state: 'running' } }), 'Deploying version 2 and checking its health.');
+		assert.equal(said({ version: 'v2', action: { action: 'deploy', version: 'v2', state: 'done' } }), 'Version 2 is live and passed its health check.');
+		assert.equal(said({ action: { action: 'deploy', version: 'broken', state: 'rolled_back' } }), 'The broken version failed its health check, so Deploybot put version 1 back by itself.');
+		assert.equal(said({ action: { action: 'rollback', state: 'done' } }), 'Version 1 is live again.');
+	});
+
+	test('why one was refused', () => {
+		assert.equal(demoRefusal('busy'), 'demo_refused_busy');
+		for (const odd of ['constructor', null, 5]) assert.equal(demoRefusal(odd), 'demo_refused_other');
 	});
 });
