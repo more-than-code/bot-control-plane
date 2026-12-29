@@ -76,6 +76,9 @@ func TestHowToResults(t *testing.T) {
 			Steps, Rules        []string
 		}
 		decodeStructured(t, res.StructuredContent, &one)
+		if !slices.Contains(one.Rules, howToConfirmRule) {
+			t.Errorf("%s does not say that confirm waits for the person's yes", item.Topic)
+		}
 		if res.IsError || one.Topic != item.Topic || one.Goal != item.Goal || len(one.Steps) == 0 || one.Person == "" || len(one.Rules) == 0 {
 			t.Errorf("%s: %#v", item.Topic, one)
 		}

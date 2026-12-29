@@ -27,10 +27,15 @@ type howTo struct {
 	Avoid string `json:"avoid,omitempty"`
 }
 
+// howToConfirmRule limits the rule to lead: the steps name confirm often, and
+// it is the person's yes that comes before it.
+const howToConfirmRule = "Call confirm only after the person has seen the plan and agreed to it. That holds for every confirm in the steps."
+
 // howToRules hold for every goal.
 var howToRules = []string{
 	"Take the first way that fits and lead: do not ask the person to choose between ways, or to know which one exists.",
 	"Do what a tool can do yourself. Leave the person only what a path names under person: usually to agree to a plan, or to open one link.",
+	howToConfirmRule,
 	"Propose names, versions and settings with a reason, and let the person correct them. Do not ask for a value you can read, work out or have generated.",
 	"Never use a browser, screen control, SSH or a terminal for something a tool here does.",
 	"Post a link as it is. Do not write out where to click.",
