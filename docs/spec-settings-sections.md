@@ -1,6 +1,6 @@
 # Server settings in sections, with limits the owner can change (api-v1 v1.142)
 
-Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29, 11:42Z, on a card: "Approve as written".** Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
+Rev 2, 2026-12-29 (what the build changed: "Rev 2" at the end). Rev 1 was **approved by Joe on 2026-12-29, 11:42Z, on a card: "Approve as written"**. Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
 
 Joe, 2026-12-29 (dictated): caps have "many moving parts", so an "environment setting is not that practical"; they should be "baked into server settings", where "the primary page, there is an entry, but the secondary page show all the details under this section". And: "You can let product kit design it, since maybe other products also need this kind of fine-grained control." On the kit's design Joe chose "Build it, saved value wins". That approved the kit's part; this spec was approved after it.
 
@@ -111,3 +111,18 @@ An older server ignores the saved limits it doesn't know: the variables or defau
 ## Not in it
 
 Limits for a single person, organization or plan; the limits still fixed in code; opening the assistant to everyone; a history page.
+
+## Rev 2: what the build changed
+
+Product Kit's release came after rev 1, and the contract follows its shape, so that its page works with it as it is. What the owner can do, see and is asked for is as approved.
+
+| Rev 1 | Built |
+|---|---|
+| A limit is `{name, kind, unit, value, source, …}`, money in micro-USD | The kit's `settings.View`: `key` (the variable's name in lower case), values as texts (`2.50`, `10m`), `source` `saved`, `server` or `default` |
+| Changes are `{name, value, was}` | `{key, value, was}` |
+| Refusals `validation` and `conflict` | The kit's `invalid_settings` with every field that is wrong, and `settings_changed` |
+| A check for the section | A check for the section and exactly the changes sent, so `challenge` takes `changes` too. Without them it answers the section only |
+| The limits "keep their place in `Config`" | They left it: `internal/limits` is their one place |
+| D4: at once, or "in use after a restart" | After a restart: the amounts, messages and answers at the same time of the assistant (five). At once: the other eleven |
+| D5: when the database can't be read, the last values go on counting | True while the server runs. At its start the database must answer, as before |
+| D6: one answer must fit in both amounts for one person | It is the smallest value of both |
