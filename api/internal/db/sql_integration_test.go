@@ -16,7 +16,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
 
-// SQL runs and requests (api-v1 v1.129, migration 0081).
+// SQL runs and requests (api-v1 v1.129 and v1.130, migration 0081).
 
 const sqlMigration = "0081_sql_runs.sql"
 
@@ -454,6 +454,66 @@ func sqlAccessScenario(w sqlWorld) {
 		DatabaseID: w.db.ID, GrantID: w.agent.ID, Kind: store.SQLRequestAccess, Login: store.SQLLoginRead, SeenHash: "seen"}), store.ErrNotFound)
 }
 
+// sqlChangeScenario: an agent's proposal and the run that the person's yes
+// starts (api-v1 v1.130).
+func sqlChangeScenario(w sqlWorld) {
+	st, ctx, at := w.st, w.ctx, w.at
+	stranger := w.parity.user("sqlc").ID
+	run := func() store.SQLRun {
+		r := w.run("change", "DELETE FROM a", nil, at)
+		r.GrantID = &w.agent.ID
+		return r
+	}
+	want := func(hash []byte, state string) {
+		w.t.Helper()
+		if r, err := st.GetSQLRequest(ctx, hash); err != nil || r.StateAt(at) != state {
+			w.t.Fatalf("state %s, want %s (%v)", r.StateAt(at), state, err)
+		}
+	}
+	change := w.request(store.SQLRequestChange, "DELETE FROM a", w.agent.ID, at)
+	r := run()
+	r.RequestHash = change
+	_, err := st.ApproveSQLChange(ctx, change, stranger, r, at)
+	w.is(err, store.ErrNotFound)
+	_, err = st.ApproveSQLChange(ctx, change, w.user, r, at.Add(store.SQLRequestTTL))
+	w.is(err, store.ErrRequestExpired)
+	elsewhere := r
+	elsewhere.DatabaseID = uuid.New()
+	_, err = st.ApproveSQLChange(ctx, change, w.user, elsewhere, at)
+	w.is(err, store.ErrInvalid)
+	access := w.request(store.SQLRequestAccess, "", w.agent.ID, at)
+	_, err = st.ApproveSQLChange(ctx, access, w.user, r, at)
+	w.is(err, store.ErrInvalid)
+
+	// While another run is going, neither the yes nor the run is saved.
+	busy := w.run("read", "SELECT 1", nil, at)
+	w.started(busy, at)
+	_, err = st.ApproveSQLChange(ctx, change, w.user, r, at)
+	w.is(err, store.ErrConflict)
+	want(change, store.RequestPending)
+	_, err = st.SQLRunByRequest(ctx, change)
+	w.is(err, store.ErrNotFound)
+	w.must(st.FinishSQLRun(ctx, busy.ID, nil, store.SQLFinish{Reason: "timeout"}, at))
+
+	req, err := st.ApproveSQLChange(ctx, change, w.user, r, at)
+	if err != nil || req.State != store.RequestApproved || req.AllowedUntil != nil {
+		w.t.Fatalf("approved %+v %v", req, err)
+	}
+	want(change, store.RequestApproved)
+	if got, err := st.SQLRunByRequest(ctx, change); err != nil || got.ID != r.ID || got.State != store.RunQueued || got.Agent() || !got.Writes() || got.ClientName != "sql" {
+		w.t.Fatalf("run %+v %v", got, err)
+	}
+	// It runs once, and it opens no reading.
+	_, err = st.ApproveSQLChange(ctx, change, w.user, run(), at)
+	w.is(err, store.ErrRequestUsed)
+	_, err = st.OpenSQLAccess(ctx, w.db.ID, w.agent.ID, at)
+	w.is(err, store.ErrNotFound)
+}
+
+func TestParitySQLChange(t *testing.T) {
+	runParity(t, func(p parity) { sqlChangeScenario(newSQLWorld(p)) })
+}
+
 func TestParitySQLRuns(t *testing.T) {
 	runParity(t, func(p parity) { sqlRunScenario(newSQLWorld(p)) })
 }
@@ -477,7 +537,7 @@ func TestSQLAsAPIRole(t *testing.T) {
 		t.Fatal("api login connect failed")
 	}
 	defer api.Close()
-	for _, scenario := range []func(sqlWorld){sqlRunScenario, sqlAccessScenario} {
+	for _, scenario := range []func(sqlWorld){sqlRunScenario, sqlAccessScenario, sqlChangeScenario} {
 		w := newSQLWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
 		w.st = api
 		scenario(w)

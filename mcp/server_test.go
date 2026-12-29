@@ -389,6 +389,15 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "request_sql_change":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"This tool changes nothing on its own: only the person can run the statements, in the console, with their passkey.", "24 hours", "same code", "get_sql_request", "migration", "WHERE"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
 		case tool.Name == "run_sql":
 			if !readOnly || !open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
@@ -561,7 +570,7 @@ func TestTools(t *testing.T) {
 		"request_env_value", "get_env_value_request", "request_file", "get_file_request",
 		"connect_registry", "get_registry_connect_request",
 		"propose_setup", "get_setup_request", "request_removal", "get_removal_request", "request_unlock", "get_unlock_request",
-		"request_sql_access", "get_sql_request", "run_sql",
+		"request_sql_access", "get_sql_request", "run_sql", "request_sql_change",
 		"request_host_approval", "get_host_approval_request", "request_env_copy", "get_env_copy_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
@@ -588,8 +597,9 @@ func TestTools(t *testing.T) {
 	// plus request_removal and get_removal_request (v1.101),
 	// plus request_unlock and get_unlock_request (v1.103).
 	// plus request_host_approval and get_host_approval_request (v1.104),
-	// plus send_report (v1.115), plus the three SQL tools (v1.129).
-	if len(seen) != 79 {
+	// plus send_report (v1.115), plus the three SQL tools (v1.129),
+	// plus request_sql_change (v1.130).
+	if len(seen) != 80 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 
