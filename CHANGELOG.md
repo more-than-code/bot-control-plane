@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 - Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.
 
 ## v0.2.71 — 2026-12-29
