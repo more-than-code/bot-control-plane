@@ -13,7 +13,7 @@ import (
 // The assistant of the landing page (deploybot-site docs/spec-site-chat.md):
 // the page /ask, which deploybot.dev shows in a frame. It answers questions and
 // has no tools, needs no visit and works while the demo is closed. It shares the
-// key and the code of a visit's chat, and neither its budget nor its cookie.
+// key, the code and the day's budget of a visit's chat, and not its cookie.
 
 const (
 	askPath   = "/ask"
@@ -25,30 +25,23 @@ const (
 	// Only the landing page may show /ask in a frame.
 	askSite = "https://deploybot.dev"
 
-	askMessages = 10 // in one conversation
-	askRunning  = 10
-	askDay      = 1 * microUSD
-	// What one address may do in a day.
-	askPerAddress = 20
-	askStarts     = 5
+	askRunning = 10
 
 	askRefusal = "I can only help with questions about Deploybot. 我只能回答与 Deploybot 有关的问题。"
 	askFailed  = "The assistant can't answer right now. You can write to support@deploybot.dev."
 )
 
-func askRules(perCall int64) guardrail.Rules {
+func askRules() guardrail.Rules {
 	return guardrail.Rules{
-		Name:                    "ask",
-		Visitors:                true,
-		Topics:                  []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, abilityTopic, keyTopic},
-		Refusal:                 askRefusal,
-		MaxMessageChars:         chatMessageChars,
-		MessagesPerConversation: askMessages,
-		MaxReplyTokens:          chatReplyTokens,
-		MaxHistory:              chatHistory,
-		MaxHistoryChars:         chatHistoryChars,
-		MaxRunning:              askRunning,
-		Spend:                   guardrail.Spend{Day: askDay, PerCall: perCall},
+		Name:            "ask",
+		Visitors:        true,
+		Topics:          []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, abilityTopic, keyTopic},
+		Refusal:         askRefusal,
+		MaxMessageChars: chatMessageChars,
+		MaxReplyTokens:  chatReplyTokens,
+		MaxHistory:      chatHistory,
+		MaxHistoryChars: chatHistoryChars,
+		MaxRunning:      askRunning,
 	}
 }
 
@@ -86,15 +79,15 @@ const askInstructions = `You are the assistant on Deploybot's website, https://d
 // askPrompt is the same for every visitor, so the provider's prompt cache holds.
 var askPrompt = sync.OnceValue(func() string { return askInstructions + support.Facts() })
 
-var askChat = chatKind{rules: askRules, perAddress: askPerAddress, prompt: askPrompt, failed: askFailed}
+var askChat = chatKind{rules: askRules, prompt: askPrompt, failed: askFailed}
 
 // askConfig is the page's settings for the kit, which holds its conversations
 // in memory (keep.go: what happens to an ended one).
-func askConfig(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.PageConfig, error) {
-	c, err := chatConfig(askChat, cfg, keep, log)
+func askConfig(cfg config, human personCheck, budget *guardrail.Budget, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.PageConfig, error) {
+	c, err := chatConfig(askChat, cfg, budget, keep, log)
 	c.Off = c.Off || cfg.AskOff
 	return visitorchat.PageConfig{
-		Config: c, Site: askSite, Cookie: askCookie, HumanCheck: human, Action: askAction, StartsPerAddress: askStarts,
+		Config: c, Site: askSite, Cookie: askCookie, HumanCheck: human, Action: askAction,
 	}, err
 }
 

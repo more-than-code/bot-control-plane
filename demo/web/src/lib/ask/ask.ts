@@ -31,7 +31,7 @@ export function askLink(address: string, here: string): 'external' | 'text' {
 type Words = typeof en;
 type Problem = { [Key in keyof Words]: Key extends `problem_${infer Code}` ? Code : never }[keyof Words];
 const PROBLEMS: readonly string[] = [
-	'check_failed', 'check_missing', 'unavailable', 'chat_limit', 'rate_limited', 'chat_resting', 'chat_full', 'chat_off', 'no_session'
+	'check_failed', 'check_missing', 'unavailable', 'rate_limited', 'chat_resting', 'chat_full', 'chat_off', 'no_session'
 ] satisfies Problem[];
 /** The key of the page's own sentence for a refusal; undefined leaves the kit's. */
 export const problemKey = (code: string | undefined): `problem_${Problem}` | undefined =>

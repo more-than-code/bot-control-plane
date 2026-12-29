@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both chats, and at that limit they say so and when they are back.
+- For whoever runs a demo: that amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars.
+
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
 - Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
