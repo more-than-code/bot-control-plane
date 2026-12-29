@@ -36,6 +36,7 @@ const (
 
 	msgDatabaseName     = "name must be 1 to 24 lowercase letters, digits and dashes, and not end in -, -prev or -old"
 	msgDatabaseURLRef   = "url_ref must name a secret as <set>.<KEY>"
+	msgDatabaseReadSame = "read_url_ref must name another secret than url_ref: the URL of a login that can only read"
 	msgDatabaseReadRef  = "read_url_ref must name a secret as <set>.<KEY>, or be empty"
 	msgDatabaseSQLName  = "a new database's name cannot end in -sql"
 	msgDatabaseNoSecret = "no secret %s in this project; save the database URL there first"
@@ -217,6 +218,9 @@ func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d sto
 	}
 	if level != "deploy" {
 		return msgDatabaseHost, nil
+	}
+	if d.ReadURLSet == d.URLSet && d.ReadURLKey == d.URLKey {
+		return msgDatabaseReadSame, nil
 	}
 	for _, ref := range [][2]string{{d.URLSet, d.URLKey}, {d.ReadURLSet, d.ReadURLKey}} {
 		if ref[0] == "" {

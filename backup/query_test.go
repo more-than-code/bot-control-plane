@@ -448,6 +448,30 @@ func TestDeploybotDatabase(t *testing.T) {
 	}
 	run("reader", ReasonDeploybot)
 	run("postgres", ReasonDeploybot)
+
+	// What the login can read decides: a read login by name that reads an
+	// address or a sign-in, by itself or through a role, stays out.
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := admin.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TABLE app.users (id int, email text); CREATE TABLE app.sessions (id int, token_hash bytea);
+		GRANT USAGE ON SCHEMA app TO reader; GRANT SELECT (id) ON app.users, app.sessions TO reader`)
+	run("reader", "")
+	for grant, revoke := range map[string]string{
+		"GRANT SELECT ON app.users TO reader":                                                "REVOKE SELECT ON app.users FROM reader; GRANT SELECT (id) ON app.users TO reader",
+		"GRANT SELECT (email) ON app.users TO reader":                                        "REVOKE SELECT (email) ON app.users FROM reader",
+		"GRANT SELECT (token_hash) ON app.sessions TO PUBLIC":                                "REVOKE SELECT (token_hash) ON app.sessions FROM PUBLIC",
+		"GRANT pg_read_all_data TO reader":                                                   "REVOKE pg_read_all_data FROM reader",
+		"GRANT SELECT ON app.users TO app; ALTER ROLE reader NOINHERIT; GRANT app TO reader": "REVOKE app FROM reader",
+	} {
+		exec(grant)
+		run("reader", ReasonDeploybot)
+		exec(revoke)
+		run("reader", "")
+	}
 }
 
 func TestTimeLimits(t *testing.T) {

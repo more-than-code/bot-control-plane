@@ -17,6 +17,8 @@
 -- the SHA-256 of the one-time token of the container and is cleared by its
 -- one write. result_nonce and result_ciphertext seal the rows until they are
 -- read or until result_until. statements holds counts only, never a value.
+-- session_id is the sign-in that started the run of a person, the only one
+-- that gets its rows. It has no foreign key: a sign-in may be gone first.
 -- privileged is null until the program saw the login. cleanup says that the
 -- host may still have the container.
 
@@ -68,6 +70,7 @@ CREATE TABLE app.sql_runs (
     database_id uuid NOT NULL,
     user_id uuid,
     grant_id uuid,
+    session_id uuid,
     request_hash bytea,
     via text NOT NULL,
     kind text NOT NULL,

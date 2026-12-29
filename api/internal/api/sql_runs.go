@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
+	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -52,6 +53,8 @@ const (
 	reasonSQLChanged  = "login_changed"
 	reasonSQLNoAccess = "access_ended"
 	reasonSQLAnswer   = "bad_answer"
+	reasonSQLRole     = "role_lost"
+	reasonSQLSame     = "same_login"
 )
 
 // sqlReasons is one sentence for each reason that means something else for a
@@ -61,10 +64,12 @@ var sqlReasons = map[string]string{
 	reasonMoveGone:    "the database was removed",
 	reasonSQLChanged:  "the database's settings or its secret changed before it started; run it again",
 	reasonSQLNoAccess: "the agent's read access ended before it started",
+	reasonSQLRole:     "the person may no longer run SQL here",
+	reasonSQLSame:     "the read login is the same login as the full one; save the URL of another login as the read login, or remove it from the database's settings",
 	reasonSQLAnswer:   "the host sent an answer that Deploybot does not accept",
 
 	string(backup.ReasonVersion):          "the server is older than Postgres 14",
-	string(backup.ReasonDeploybot):        "this is Deploybot's own database; an agent reads it only through a login that can only read",
+	string(backup.ReasonDeploybot):        "this is Deploybot's own database; an agent reads it only through a read login that cannot read accounts and sign-ins",
 	string(backup.ReasonTimeout):          "the run took longer than a minute and was ended",
 	string(backup.ReasonUnknown):          "the end of the run was lost, so it is not known whether the change was kept; look at the data before you run it again",
 	string(backup.ReasonTextEmpty):        "the text holds no statement",
@@ -106,6 +111,16 @@ func (s *Server) sqlSeen(ctx context.Context, db store.Database, writes bool) (d
 	if err != nil || reason != "" {
 		return "", "", reason, err
 	}
+	if login == store.SQLLoginRead {
+		// Without a value there is no full login to compare with.
+		full, missing, err := s.databaseURL(ctx, db)
+		if err != nil {
+			return "", "", "", err
+		}
+		if missing == "" && sameLogin(full, databaseURL) {
+			return "", "", reasonSQLSame, nil
+		}
+	}
 	networks, err := json.Marshal(nonNilStrings(db.Networks))
 	if err != nil {
 		return "", "", "", err
@@ -115,6 +130,26 @@ func (s *Server) sqlSeen(ctx context.Context, db store.Database, writes bool) (d
 		"url_ref": db.URLSet + "." + db.URLKey, "read_url_ref": db.ReadURLSet + "." + db.ReadURLKey, "login": login, "url": databaseURL,
 	})
 	return databaseURL, seen, "", err
+}
+
+// sameLogin says whether two connection URLs name the same login, or whether
+// that cannot be told. A pooler adds the project to the name: "app.project".
+func sameLogin(a, b string) bool {
+	x, y := urlLogin(a), urlLogin(b)
+	return x == "" || y == "" || x == y || strings.HasPrefix(x, y+".") || strings.HasPrefix(y, x+".")
+}
+
+// urlLogin is the login that a connection URL names, or "". A user in the
+// query wins, as it does for the program.
+func urlLogin(databaseURL string) string {
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		return ""
+	}
+	if user := u.Query().Get("user"); user != "" {
+		return user
+	}
+	return u.User.Username()
 }
 
 // sqlContainer is db under the name that the container of its SQL runs has.
@@ -222,6 +257,9 @@ func (s *Server) tryStartSQL(ctx context.Context, db store.Database, run store.S
 	if reason, err = s.sqlBlocked(ctx, db, host); err != nil || reason != "" {
 		return "", reason, nil, err
 	}
+	if ok, err := s.mayStillRunSQL(ctx, db, run); err != nil || !ok {
+		return "", reasonSQLRole, nil, err
+	}
 	databaseURL, seen, reason, err := s.sqlSeen(ctx, db, run.Writes())
 	if err != nil || reason != "" {
 		return "", reason, nil, err
@@ -263,6 +301,20 @@ func (s *Server) tryStartSQL(ctx context.Context, db store.Database, run store.S
 	}
 	run.HostID, run.SQLStart, run.State = host.ID, start, store.RunRunning
 	return "", "", func() bool { return s.performSQL(context.WithoutCancel(ctx), db, host, run, task) }, nil
+}
+
+// mayStillRunSQL says whether the person of a waiting run still has the role
+// for it. The run may have waited for minutes.
+func (s *Server) mayStillRunSQL(ctx context.Context, db store.Database, run store.SQLRun) (bool, error) {
+	if run.UserID == nil {
+		return false, nil
+	}
+	err := authz.Authorize(authz.WithLookup(ctx, s.lookup), *run.UserID, db.ProjectID, authz.CapMembers)
+	var denied *authz.Denied
+	if errors.As(err, &denied) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // sqlBlocked is why no SQL can run on db's host now, or "".
@@ -492,7 +544,7 @@ func sqlJobHash(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 // sqlQuery is what the container of run is told to do. The API reads its
 // answer against this and never against anything the host says.
 func sqlQuery(run store.SQLRun) backup.Query {
-	return backup.Query{V: 1, Kind: run.Kind, SQL: run.SQL, RefusePrivileged: run.Agent(), RefuseDeploybot: run.Agent() && run.Login == store.SQLLoginFull}
+	return backup.Query{V: 1, Kind: run.Kind, SQL: run.SQL, RefusePrivileged: run.Agent(), RefuseDeploybot: run.Agent()}
 }
 
 // handleSQLJobGet is GET /v1/sql-jobs/current: the statements of the run whose
@@ -593,6 +645,7 @@ func (s *Server) sqlAnswer(run store.SQLRun, body []byte, readErr error) (store.
 // loginKnown is the reasons after which the program has looked at the login.
 var loginKnown = map[backup.Reason]bool{
 	"": true, backup.ReasonFailed: true, backup.ReasonStatementTimeout: true, backup.ReasonRowTooBig: true, backup.ReasonEnded: true,
+	backup.ReasonEncoding: true,
 }
 
 // takeSQLRows opens and deletes the rows of a run. They are gone when nil.

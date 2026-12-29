@@ -167,6 +167,8 @@ func sqlRunScenario(w sqlWorld) {
 
 	// One at a time, for a database that is there and stays.
 	first := w.run("read", "SELECT 1", nil, at)
+	signIn := uuid.New()
+	first.SessionID = &signIn
 	w.must(st.QueueSQLRun(ctx, first))
 	w.is(st.QueueSQLRun(ctx, w.run("read", "SELECT 2", nil, at)), store.ErrConflict)
 	other := w.run("read", "SELECT 2", nil, at)
@@ -175,7 +177,7 @@ func sqlRunScenario(w sqlWorld) {
 
 	// Waiting, starting, back to waiting, starting again.
 	w.must(st.SetSQLRunWait(ctx, first.ID, "memory"))
-	if r, err := st.GetSQLRun(ctx, first.ID); err != nil || r.Wait != "memory" || r.State != store.RunQueued || r.UserEmail == "" || r.Agent() {
+	if r, err := st.GetSQLRun(ctx, first.ID); err != nil || r.Wait != "memory" || r.State != store.RunQueued || r.UserEmail == "" || r.Agent() || r.SessionID == nil || *r.SessionID != signIn {
 		w.t.Fatalf("waiting %+v %v", r, err)
 	}
 	_, job, _ := secret.NewToken()

@@ -71,7 +71,7 @@ func (m *Mem) queueSQLRunLocked(run store.SQLRun) error {
 		return store.ErrConflict
 	}
 	st.sqlRuns[run.ID] = store.SQLRun{
-		ID: run.ID, DatabaseID: run.DatabaseID, UserID: run.UserID, GrantID: run.GrantID, RequestHash: cloneBytes(run.RequestHash),
+		ID: run.ID, DatabaseID: run.DatabaseID, UserID: run.UserID, GrantID: run.GrantID, SessionID: run.SessionID, RequestHash: cloneBytes(run.RequestHash),
 		Via: run.Via, Kind: run.Kind, SQL: run.SQL, Login: run.Login, SeenHash: run.SeenHash, State: store.RunQueued,
 		HostID: run.HostID, CreatedAt: run.CreatedAt,
 	}

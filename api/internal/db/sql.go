@@ -14,7 +14,7 @@ import (
 // SQL runs and requests (api-v1 v1.129, migration 0081).
 
 const sqlRunSelect = `
-SELECT r.id, r.database_id, r.user_id, r.grant_id, r.request_hash, r.via, r.kind, r.sql, r.login, r.seen_hash, r.state, r.wait,
+SELECT r.id, r.database_id, r.user_id, r.grant_id, r.session_id, r.request_hash, r.via, r.kind, r.sql, r.login, r.seen_hash, r.state, r.wait,
        r.host_id, r.created_at, r.job_hash, r.job_read_at, r.task_id, r.started_at, r.deadline_at, r.finished_at,
        r.reason, r.code, r.message, r.error_statement, r.error_position, r.privileged, r.unguarded, r.statements, r.cleanup,
        COALESCE(u.email, ''), COALESCE(u.name, ''), COALESCE(c.name, '')
@@ -27,7 +27,7 @@ LEFT JOIN app.oauth_clients c ON c.id = g.client_id
 func scanSQLRun(row pgx.Row) (store.SQLRun, error) {
 	var v store.SQLRun
 	var statements []byte
-	err := row.Scan(&v.ID, &v.DatabaseID, &v.UserID, &v.GrantID, &v.RequestHash, &v.Via, &v.Kind, &v.SQL, &v.Login, &v.SeenHash, &v.State, &v.Wait,
+	err := row.Scan(&v.ID, &v.DatabaseID, &v.UserID, &v.GrantID, &v.SessionID, &v.RequestHash, &v.Via, &v.Kind, &v.SQL, &v.Login, &v.SeenHash, &v.State, &v.Wait,
 		&v.HostID, &v.CreatedAt, &v.JobHash, &v.JobReadAt, &v.TaskID, &v.StartedAt, &v.DeadlineAt, &v.FinishedAt,
 		&v.Reason, &v.Code, &v.Message, &v.Statement, &v.Position, &v.Privileged, &v.Unguarded, &statements, &v.Cleanup,
 		&v.UserEmail, &v.UserName, &v.ClientName)
@@ -70,10 +70,10 @@ SELECT EXISTS (SELECT 1 FROM app.database_runs WHERE database_id = $1::uuid AND 
 		return store.ErrDatabaseReplaced
 	}
 	return mapErr(exec(ctx, tx, `
-INSERT INTO app.sql_runs (id, database_id, user_id, grant_id, request_hash, via, kind, sql, login, seen_hash, state, host_id, created_at)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, 'queued', $11::uuid, $12)`,
+INSERT INTO app.sql_runs (id, database_id, user_id, grant_id, request_hash, via, kind, sql, login, seen_hash, state, host_id, created_at, session_id)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, 'queued', $11::uuid, $12, $13::uuid)`,
 		run.ID.String(), run.DatabaseID.String(), optID(run.UserID), optID(run.GrantID), run.RequestHash, run.Via, run.Kind, run.SQL,
-		run.Login, run.SeenHash, run.HostID.String(), run.CreatedAt))
+		run.Login, run.SeenHash, run.HostID.String(), run.CreatedAt, optID(run.SessionID)))
 }
 
 func (d *DB) GetSQLRun(ctx context.Context, id uuid.UUID) (store.SQLRun, error) {
