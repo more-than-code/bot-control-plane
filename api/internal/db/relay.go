@@ -226,7 +226,7 @@ UPDATE app.host_session_commands SET state = 'unknown', finished_at = $2, change
 	return mapErr(tx.Commit(ctx))
 }
 
-func (d *DB) AddHostCommand(ctx context.Context, sessionID uuid.UUID, command string, seconds int, at time.Time) (int, error) {
+func (d *DB) AddHostCommand(ctx context.Context, sessionID uuid.UUID, command string, seconds, most int, at time.Time) (int, error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return 0, mapErr(err)
@@ -244,7 +244,7 @@ func (d *DB) AddHostCommand(ctx context.Context, sessionID uuid.UUID, command st
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(number), 0) FROM app.host_session_commands WHERE session_id = $1::uuid`, sessionID.String()).Scan(&last); err != nil {
 		return 0, mapErr(err)
 	}
-	if last >= store.MaxHostCommands {
+	if last >= most {
 		return 0, store.ErrTooManyHostCommands
 	}
 	if err := exec(ctx, tx, `

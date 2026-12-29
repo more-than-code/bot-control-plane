@@ -21,6 +21,17 @@
 	display: none !important;
 }
 
+/* Late, so that it does not flash while the scripts load. */
+#not-running {
+	animation: late 0s 1s both;
+}
+
+@keyframes late {
+	from {
+		visibility: hidden;
+	}
+}
+
 body {
 	margin: 0 auto;
 	max-width: 36rem;

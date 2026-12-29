@@ -111,8 +111,11 @@ test('the headers', () => {
 	const headers = read('_headers');
 	assert.match(headers, /^\/\*\n/);
 	const csp = /Content-Security-Policy: (.*)/.exec(headers)[1].split('; ');
-	for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'", "require-trusted-types-for 'script'"]) assert.ok(csp.includes(rule), rule);
-	assert.doesNotMatch(csp.join(), /unsafe|\*|https?:/);
+	for (const rule of ["default-src 'none'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'", "require-trusted-types-for 'script'"]) assert.ok(csp.includes(rule), rule);
+	// Each script by its address: nothing else that this address might serve runs, and at any other address none does.
+	const scripts = readdirSync(site).filter((f) => f.endsWith('.js')).sort();
+	assert.deepEqual(csp.filter((r) => r.startsWith('script-src')), [`script-src ${scripts.map((f) => `https://approve.deploybot.dev/${f}`).join(' ')}`]);
+	assert.doesNotMatch(csp.filter((r) => !r.startsWith('script-src')).join(), /unsafe|\*|https?:/);
 	for (const line of ['Cross-Origin-Opener-Policy: same-origin', 'X-Frame-Options: DENY', 'Referrer-Policy: no-referrer', 'X-Content-Type-Options: nosniff']) assert.ok(headers.includes(`  ${line}\n`), line);
 });
 

@@ -44,6 +44,8 @@ func (e settingEntry) section() string {
 		return SectionAssistant
 	case strings.HasPrefix(e.name, "BOT_FEEDBACK_"), strings.HasPrefix(e.name, "BOT_FILES_"), strings.HasPrefix(e.name, "BOT_REPORT_"):
 		return SectionReports
+	case strings.HasPrefix(e.name, "BOT_RELAY_"):
+		return SectionHosts
 	}
 	return map[string]string{
 		groupServer: SectionServer, groupDatabase: SectionServer, groupSignIn: SectionSignIn,
@@ -137,6 +139,11 @@ var settingEntries = []settingEntry{
 	{name: FilesPasswordName, group: groupServer, secret: func(c Config) (bool, bool) { return c.FilesPassword != "", c.FilesPasswordFile != "" }},
 	{name: pictureSpacePersonName, group: groupServer, def: strconv.Itoa(DefaultPictureSpacePerson), plain: func(c Config) string { return strconv.Itoa(c.PictureSpacePerson) }},
 	{name: pictureSpaceAllName, group: groupServer, def: strconv.Itoa(DefaultPictureSpaceAll), plain: func(c Config) string { return strconv.Itoa(c.PictureSpaceAll) }},
+	{name: relaySessionMinutesName, group: groupServer, def: strconv.Itoa(DefaultRelaySessionMinutes), plain: func(c Config) string { return strconv.Itoa(c.RelaySessionMinutes) }},
+	{name: relayRequestMinutesName, group: groupServer, def: strconv.Itoa(DefaultRelayRequestMinutes), plain: func(c Config) string { return strconv.Itoa(c.RelayRequestMinutes) }},
+	{name: relayPersonRequestsName, group: groupServer, def: strconv.Itoa(DefaultRelayPersonRequests), plain: func(c Config) string { return strconv.Itoa(c.RelayPersonRequests) }},
+	{name: relaySessionCommandsName, group: groupServer, def: strconv.Itoa(DefaultRelaySessionCommands), plain: func(c Config) string { return strconv.Itoa(c.RelaySessionCommands) }},
+	{name: relayLogDaysName, group: groupServer, def: strconv.Itoa(DefaultRelayLogDays), plain: func(c Config) string { return strconv.Itoa(c.RelayLogDays) }},
 
 	// Both addresses hold a password.
 	{name: "DATABASE_URL", group: groupDatabase, secret: func(c Config) (bool, bool) { return c.DatabaseURL != "", false }},
