@@ -1,0 +1,118 @@
+package relay
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/relay/wire"
+)
+
+const (
+	nonceTTL = 5 * time.Minute
+	// maxNonces bounds the nonces kept at a time; the oldest goes first.
+	maxNonces = 50
+)
+
+// nonces are the ones this run of the relay made: one per request, in memory
+// only, so a restart voids them all.
+type nonces map[uuid.UUID]madeNonce
+
+type madeNonce struct {
+	text string
+	at   time.Time
+}
+
+// make returns a new nonce for the request and voids its last one.
+func (n nonces) make(session uuid.UUID, now time.Time) string {
+	for id, m := range n {
+		if now.Sub(m.at) >= nonceTTL {
+			delete(n, id)
+		}
+	}
+	if len(n) >= maxNonces {
+		var oldest uuid.UUID
+		for id, m := range n {
+			if oldest == uuid.Nil || m.at.Before(n[oldest].at) {
+				oldest = id
+			}
+		}
+		delete(n, oldest)
+	}
+	var b [32]byte
+	_, _ = rand.Read(b[:]) // never fails (crypto/rand)
+	text := base64.RawURLEncoding.EncodeToString(b[:])
+	n[session] = madeNonce{text, now}
+	return text
+}
+
+// take reports whether text is the request's nonce, and voids it either way.
+func (n nonces) take(session uuid.UUID, text string, now time.Time) bool {
+	m, ok := n[session]
+	delete(n, session)
+	return ok && now.Sub(m.at) < nonceTTL && subtle.ConstantTimeCompare([]byte(m.text), []byte(text)) == 1
+}
+
+// approved is a session that the relay may open.
+type approved struct {
+	terms   wire.Terms
+	host    *Host
+	passkey string // its fingerprint
+}
+
+// approve checks what the API passes on: the terms and the passkey's answer.
+// The error is for the relay's own log; the API hears only "refused".
+func (f *File) approve(n nonces, session uuid.UUID, open wire.Open, now time.Time) (approved, error) {
+	var out approved
+	text := []byte(open.Terms)
+	terms, err := wire.ParseTerms(text)
+	if err != nil {
+		return out, err
+	}
+	// The nonce is spent by the first try, whatever comes of it.
+	fresh := n.take(terms.Session, terms.Nonce, now)
+	host := f.host(terms.HostID)
+	switch {
+	case !fresh:
+		return out, errors.New("the nonce is not this relay's, is used or is old")
+	case terms.Session != session:
+		return out, errors.New("the terms are for another request")
+	case terms.Relay != f.RelayID:
+		return out, errors.New("the terms are for another relay")
+	case host == nil:
+		return out, errors.New("the host is not in the relay's file")
+	case host.Name != terms.Host || host.Address != terms.Address:
+		return out, errors.New("the host's name or address differs from the relay's file")
+	}
+	key, err := f.verify(wire.Challenge(text), open.Answer)
+	if err != nil {
+		return out, err
+	}
+	return approved{terms, host, key.Fingerprint()}, nil
+}
+
+// verify checks the passkey's answer to the challenge.
+func (f *File) verify(challenge []byte, answer json.RawMessage) (Passkey, error) {
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(answer)
+	if err != nil {
+		return Passkey{}, fmt.Errorf("the answer cannot be read: %w", err)
+	}
+	for _, p := range f.Passkeys {
+		if p.ID != base64.RawURLEncoding.EncodeToString(parsed.RawID) {
+			continue
+		}
+		err := parsed.Verify(base64.RawURLEncoding.EncodeToString(challenge), f.RPID, "", []string{f.Origin}, nil, nil,
+			protocol.TopOriginExplicitVerificationMode, false, true, true, p.raw, protocol.SignaturePolicy{})
+		if err != nil {
+			return Passkey{}, fmt.Errorf("the passkey's answer does not hold: %w", err)
+		}
+		return p, nil
+	}
+	return Passkey{}, errors.New("the passkey is not in the relay's file")
+}

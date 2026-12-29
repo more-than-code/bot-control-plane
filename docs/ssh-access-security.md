@@ -94,6 +94,6 @@ A second block takes all of it away again.
 
 ## More
 
-- The setup guide, `docs/relay.md`, comes with the relay itself.
+- The setup guide: [relay.md](relay.md).
 - The full design, with every check and limit: [spec-ssh-relay.md](spec-ssh-relay.md).
 - Passkeys on projects, and how to get back in: [spec-protected-projects.md](spec-protected-projects.md) and [deploybot.dev/docs/security](https://deploybot.dev/docs/security).

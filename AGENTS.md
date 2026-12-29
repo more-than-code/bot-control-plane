@@ -34,6 +34,8 @@ Release gates, run by the release workflow (`.github/workflows/release.yml`, whi
 
 The Deploybot project can be protected (api-v1 v1.103). Then a session that deploys a release, or upgrades the agent on its host, first asks for an unlock with the reason "Release vX.Y.Z" and posts the link and the code; Joe approves it with a passkey, for 30 minutes. A new route that changes something needs the guard of protected projects or a named exemption (`api/docs/design.md`, "Protected projects").
 
+Once the SSH relay is set up (`docs/relay.md`), no session opens its Google project in a person's browser, publishes the approval page, or changes its Cloudflare project or DNS record: the person does those steps.
+
 Sessions never approve a pending deployment and never change environments, secrets, rulesets or repository settings. A change to `.github/workflows/` or `scripts/release-bundle.sh` is Tier 3 and goes through a reviewed PR.
 
 Database access: one Postgres role and password per application, limited to its own database (CONNECT only there; no superuser, CREATEDB or CREATEROLE). Deploybot uses `deploybot_owner` (owns the schema), `deploybot_migrator` (runs migrations) and `deploybot_api` (the API at run time). The `postgres` superuser is for administration only, never for an application.

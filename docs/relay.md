@@ -1,0 +1,62 @@
+# The SSH relay
+
+The relay lets an agent run commands as root on a host for a limited time, after the person approved that session with a passkey. It is a small server of the person's own. What it does and why: `spec-ssh-relay.md`; how it is protected, for the people who use it: `ssh-access-security.md`. This page is for setting it up, running it and testing it.
+
+## The parts
+
+| Part | Where |
+|---|---|
+| The program `deploybot-relay` | `cmd/deploybot-relay`, `relay/` |
+| Its messages with the API, and the terms that are signed | `relay/wire` |
+| The start script of its server | `relay/scripts/server-start.sh` |
+| The block that sets a host up, and the one that takes it away | `relay/scripts/host-setup.sh`, `relay/scripts/host-remove.sh` |
+
+A value between `@` signs in a script is filled in for the person.
+
+## The relay's file
+
+`/etc/deploybot-relay/relay.json`, written by the start script. Nothing in it is secret, and nothing that comes from Deploybot changes it.
+
+```json
+{
+  "api": "https://console.example.com",
+  "relay_id": "…",
+  "rp_id": "approve.example.com",
+  "origin": "https://approve.example.com",
+  "passkeys": [{ "id": "…", "key": "…" }],
+  "ca_key": "projects/…/locations/…/keyRings/…/cryptoKeys/…/cryptoKeyVersions/1",
+  "address": "198.51.100.7",
+  "hosts": [{ "id": "…", "name": "web-1", "address": "203.0.113.7:22", "host_key": "ssh-ed25519 …" }]
+}
+```
+
+`deploybot-relay check -file relay.json` checks it and prints the short fingerprint of every passkey and host key. **Compare each value with the page it comes from**, not only with the console: the program's SHA-256 with GitHub's release page, the key with Google's page, the passkey with the approval page, a host's key with that host's own terminal.
+
+A new file takes effect at a restart. It also turns on again every host that was turned off, so leave out a host that must stay off.
+
+## Its server
+
+The start script runs at every start. It installs the program of one release if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session also go to Google's log, without commands.
+
+After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root.
+
+## A host
+
+Run the setup block as root on the host. It needs systemd 252, OpenSSH 9.2 and sudo. It checks the result before the SSH server uses it, puts the files back when something is not as expected, and can be run again. It ends with the host's key for the relay's file.
+
+The removal block ends the host's trust in the relay. Run it when a host no longer needs the relay, and on every host when the relay itself may have been broken into.
+
+## Stop it at once
+
+Stop the server and disable the key in Google Cloud. Neither needs Deploybot.
+
+## Tests
+
+`go test ./relay/...` runs the relay against an SSH server inside the test. The tests in `relay/realhost_test.go` need a real host, so they are behind a build tag. Run them after a change to the scripts or to how a session logs in, runs a command or ends:
+
+```bash
+docker run -d --name relay-host --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw <a Debian image with systemd, openssh-server, sudo and procps>
+DEPLOYBOT_TEST_RELAY_HOST=relay-host go test -count=1 -tags realhost -run TestReal ./relay
+```
+
+They check the setup and removal blocks, which certificates the host takes, that a command arrives as it was written, and that nothing of it runs a few seconds after its limit, the end of the session or a cut connection, and about half a minute after the network goes silent.
