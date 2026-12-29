@@ -13,6 +13,8 @@ export type Org = {
 	role: OrgRole;
 	/** The person's own account (api-v1 v1.126): nobody else can be in it. `$lib/org-name` words it. */
 	personal?: boolean;
+	/** What the account is called (api-v1 v1.131), only from `/v1/me`; `github` says the person signed up with GitHub. */
+	account?: { name: string; github: boolean } | null;
 	created_at: string;
 };
 

@@ -7,12 +7,14 @@ import { copyState, groupCopies } from '../src/lib/catalog-copies.ts';
 import { headerNav } from '../src/lib/header-nav.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { leavingProjects } from '../src/lib/leaving-projects.ts';
-import { byOrg, orgName, projectOrgName } from '../src/lib/org-name.ts';
+import { databaseWho, enrollWho, removalWho } from '../src/lib/approval-who.ts';
+import { creatableOrgs } from '../src/lib/actions/projects.ts';
+import { byOrg, orgInWords, orgName, projectOrgName } from '../src/lib/org-name.ts';
 import { load as orgLoad } from '../src/lib/org-page.ts';
 import { load as projectLoad } from '../src/lib/project-page.ts';
 import { ApiError } from '../src/lib/api-envelope.ts';
-import { parseCandidate, projectPeople, refusalText } from '../src/lib/project-people.ts';
-import { parseMember, parseOrg, parseOrgMember, parseProject } from '../src/lib/shape.ts';
+import { convertNote, parseCandidate, projectPeople, refusalText } from '../src/lib/project-people.ts';
+import { parseMe, parseMember, parseOrg, parseOrgMember, parseProject } from '../src/lib/shape.ts';
 import { parseViewedCopy, parseViewedDeploy, parseViewedEntry, parseViewedHost, parseViewedRoute, viewedRuntime } from '../src/lib/viewed-project.ts';
 import OrgPage from '../src/routes/orgs/[id]/+page.svelte';
 import ProjectPage from '../src/routes/projects/[id]/+page.svelte';
@@ -33,8 +35,65 @@ afterEach(async () => {
 	await i18n.setLocale('en');
 });
 
+/** The account's Settings tab; `account` is what `/v1/me` says it is called. */
+async function accountSettings(account: { name: string; github: boolean } | null, handle: string | null = null): Promise<string> {
+	installFetch((call) => envelope(call.url.pathname === `/v1/orgs/${ACCOUNT.id}` ? { ...ACCOUNT, handle } : { items: [], next_cursor: null }));
+	const url = `http://console.example/orgs/${ACCOUNT.id}?tab=settings`;
+	const loaded = pageData(await orgLoad(fakeEvent({ url, session: TOKEN, user: USER, orgs: [{ ...ACCOUNT, handle, account }], params: { id: ACCOUNT.id } }).event as never));
+	setPageUrl(url);
+	return render(OrgPage, { props: { data: loaded, form: null } as never }).body;
+}
+
+describe('the name of the account (api-v1 v1.131, docs/spec-account-name.md)', () => {
+	const EMAIL = 'ann@example.com';
+	const NAMED = { ...ACCOUNT, account: { name: EMAIL, github: false } };
+	const SAME = { ...ORG, id: id(501), name: EMAIL, role: 'owner' as const };
+	const me = { user: { name: 'Ann', email: EMAIL }, orgs: [SAME, NAMED], projects: [{ id: PROJECT.id, org_id: NAMED.id, org_name: ACCOUNT.name, role: 'owner' as const, via: 'member' as const }] };
+
+	test('comes from /v1/me and goes to the account alone; an odd one is none', () => {
+		const read = (account: unknown) => parseMe({ user: USER, projects: [], orgs: [ORG, ACCOUNT], account })?.orgs.map((org) => org.account);
+		assert.deepEqual(read({ name: 'ann-dev', github: true }), [undefined, { name: 'ann-dev', github: true }]);
+		for (const odd of [undefined, null, 'x', {}, { name: '' }, { name: 5 }]) assert.deepEqual(read(odd), [undefined, null]);
+	});
+
+	test('an organization called like the address comes after the account and never has its mark', () => {
+		const nav = headerNav({ path: `/orgs/${NAMED.id}`, orgs: [SAME, NAMED], projects: [] });
+		assert.deepEqual(nav.orgs.map((org) => [org.id, org.name, org.you === true]), [[NAMED.id, EMAIL, true], [SAME.id, EMAIL, false]]);
+		assert.equal(nav.org?.name, EMAIL);
+		assert.deepEqual(nav.createOrgs.map((org) => org.name), [`Your account (${EMAIL})`], 'a choice in a form says whose it is');
+		assert.equal(orgInWords(creatableOrgs([SAME, NAMED] as never)[0]), `Your account (${EMAIL})`);
+		assert.equal(orgInWords(SAME), EMAIL);
+	});
+
+	test('a decision says "Your account (…)" and never the stored name', async () => {
+		const request = { org_id: NAMED.id, org_name: ACCOUNT.name };
+		const database = { project_id: PROJECT.id, project_name: 'Web', org_name: ACCOUNT.name, host_name: 'pi4', name: 'main' };
+		for (const [locale, words] of [['en', `Your account (${EMAIL})`], ['zh-CN', `你的账户（${EMAIL}）`], ['zh-TW', `你的帳號（${EMAIL}）`]] as const) {
+			await i18n.setLocale(locale);
+			assert.equal(removalWho(me, request).owner, words);
+			assert.equal(enrollWho(me, NAMED.id, null).owner, words);
+			const who = databaseWho(me, database);
+			assert.ok(JSON.stringify(who).includes(words));
+			assert.equal(JSON.stringify(who).includes(ACCOUNT.name), false);
+		}
+	});
+
+	test('only someone who signed up with GitHub has a Username card, which never holds the address', async () => {
+		assert.doesNotMatch(plain(await accountSettings(NAMED.account)), /Username/);
+		const none = await accountSettings({ name: EMAIL, github: true });
+		assert.match(plain(none), /Username .*no username here yet/);
+		assert.equal(none.includes(`value="${EMAIL}"`), false);
+		assert.match(await accountSettings({ name: 'ann-dev', github: true }, 'ann-dev'), /name="handle"[^>]*value="ann-dev"|value="ann-dev"[^>]*name="handle"/);
+	});
+
+	test('turning it into an organization says where a username goes', () => {
+		assert.match(convertNote('ann-dev'), /Your username ann-dev goes to the organization/);
+		assert.doesNotMatch(convertNote(null), /username/);
+	});
+});
+
 describe('the account', () => {
-	test('is "Your account" everywhere, first in lists, and the API\'s name for it never shows', () => {
+	test('is "Your account" with an API that names it no better, first in lists, and its stored name never shows', () => {
 		assert.equal(orgName(ACCOUNT), 'Your account');
 		assert.equal(projectOrgName({ org_id: ACCOUNT.id, org_name: ACCOUNT.name }, [ACCOUNT]), 'Your account');
 		assert.equal(projectOrgName({ org_id: id(9), org_name: 'Acme' }, [ACCOUNT]), 'Acme', 'an organization the person is not in');
@@ -46,21 +105,22 @@ describe('the account', () => {
 		assert.equal(JSON.stringify(nav).includes(ACCOUNT.name), false);
 	});
 
-	test('its page has no members, rename or delete, and offers to turn it into an organization', async () => {
+	test('its page has no members, rename or delete, and turning it into an organization is not offered there', async () => {
 		const calls = installFetch((call) => envelope(call.url.pathname === `/v1/orgs/${ACCOUNT.id}` ? ACCOUNT : { items: [], next_cursor: null }));
 		const loaded = pageData(
 			await orgLoad(fakeEvent({ url: `http://console.example/orgs/${ACCOUNT.id}?tab=members`, session: TOKEN, user: USER, orgs: [ACCOUNT], params: { id: ACCOUNT.id } }).event as never)
 		);
-		assert.equal(loaded.tab, 'settings');
+		assert.equal(loaded.tab, 'projects');
 		assert.equal(calls.some((call) => call.url.pathname.endsWith('/members')), false);
+		const settings = await accountSettings(null);
 		setPageUrl(`http://console.example/orgs/${ACCOUNT.id}?tab=settings`);
-		const html = render(OrgPage, { props: { data: loaded, form: null } as never }).body;
+		const html = settings;
 		assert.match(plain(html), /Your account .*Only you can be in it/);
 		assert.equal(html.includes('?tab=members'), false);
 		assert.doesNotMatch(plain(html), /Delete organization|Rename organization|Ada's org/);
 		assert.doesNotMatch(plain(html), /[Tt]his organization/, 'every card speaks of the account');
 		assert.match(plain(html), /every project in your account/);
-		assert.match(plain(html), /[Tt]urn .*into an organization/);
+		assert.doesNotMatch(plain(html), /into an organization|Username/);
 	});
 });
 

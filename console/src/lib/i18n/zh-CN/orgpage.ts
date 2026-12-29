@@ -104,7 +104,9 @@ export default {
 	leaving_passes: '{owner} 将成为以下项目的所有者：{projects}。',
 	leaving_unread: '未能检查所有项目，所以可能还有更多。',
 	leaving_none: '没有项目角色会结束。',
-	account_share: '与他人协作',
-	account_share_about: '其他人不能加入你的账户。要共享其中的项目，请把它变成组织。之后你会得到一个新的空账户。',
+	account_username: '用户名',
+	account_username_about: '你的账户使用的名称。先到先得，组织的名称也算在内。',
+	account_username_none: '你用 GitHub 注册，在这里还没有用户名。在你选定用户名之前，账户会显示你的邮箱地址。',
+	account_username_goes: '你的用户名 {name} 会归该组织所有，即使你给组织取了别的名称。你的新账户会显示你的邮箱地址。',
 	account_no_delete: '你的账户不能在这里删除。'
 } satisfies Partial<Record<keyof typeof en, string>>;
