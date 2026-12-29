@@ -43,6 +43,7 @@
 		pages={[{ href: CHATS_PAGE, label: t('assist_chats') }, { href: HELP_PAGE, label: t('help_form') }]}
 		starters={starters(assistant.topic)}
 		maxLength={ASSISTANT_MAX_LENGTH}
+		dictation
 		toolLabel={toolText}
 		cards={{ propose_report: reportCard, link_page: linkCard, ...Object.fromEntries(PREPARE_TOOLS.map((tool) => [tool, changeCard])) }}
 		links={ASSISTANT_LINKS}
@@ -91,6 +92,7 @@
 			sentText={t('assist_report_sent')}
 			failedText={t('help_failed', { email: SUPPORT_EMAIL })}
 			limitedText={t('help_limited')}
+			dictation
 			onsend={(edited) => void send(card, state, edited)}
 			oncancel={() => assistant.reports.set(card.callId, { ...state, status: 'dropped' })}
 		/>

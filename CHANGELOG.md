@@ -13,6 +13,7 @@
 - My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
 - My reports has a page of its own, with a button near the top of Help and feedback, beside My chats.
 - You can paste a screenshot straight into the form for a report, or into Add more.
+- Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
 - In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
 - The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
 - The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
