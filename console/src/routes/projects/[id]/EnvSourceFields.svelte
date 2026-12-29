@@ -163,7 +163,7 @@
 					<Button
 						type="button"
 						role="radio"
-						variant={row.set === name ? 'secondary' : 'outline'}
+						variant={row.set === name ? 'default' : 'outline'}
 						aria-checked={row.set === name}
 						class="h-auto w-full min-w-0 justify-start text-left whitespace-normal break-all"
 						onclick={() => (secrets[index].set = name)}>{name}</Button>
@@ -175,7 +175,7 @@
 					<Button
 						type="button"
 						role="radio"
-						variant={row.name === key ? 'secondary' : 'outline'}
+						variant={row.name === key ? 'default' : 'outline'}
 						aria-checked={row.name === key}
 						class="h-auto w-full min-w-0 justify-start text-left whitespace-normal break-all"
 						onclick={() => (secrets[index].name = key)}>{key}</Button>
