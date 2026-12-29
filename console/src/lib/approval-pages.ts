@@ -16,7 +16,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -32,7 +32,8 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	host: { severity: 'medium', touches: ['access'], kind: 'appr_host_kind', why: 'appr_host_why' },
 	app: { severity: 'medium', touches: ['access'], kind: 'appr_app_kind', why: 'appr_app_why' },
 	unlock: { severity: 'medium', touches: ['access'], kind: 'appr_unlock_kind', why: 'appr_unlock_why' },
-	sql: { severity: 'medium', touches: ['data'], kind: 'appr_sql_kind', why: 'appr_sql_why' }
+	sql: { severity: 'medium', touches: ['data'], kind: 'appr_sql_kind', why: 'appr_sql_why' },
+	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -183,6 +184,17 @@ export function sqlEffects(request: Pick<SqlRequest, 'database' | 'minutes' | 'c
 		[null, t('appr_sql_writes')],
 		[null, t('appr_sql_starts')],
 		[t('appr_unlock_lasts', { minutes }), t('appr_sql_undo')]
+	);
+}
+
+/** The statements that an AI agent proposed run once and are kept (api-v1 v1.130). */
+export function sqlChangeEffects(request: Pick<SqlRequest, 'database'>): ApprovalEffect[] {
+	const { database } = request;
+	return rows(
+		[t('appr_sqlchg_run'), t('appr_sqlchg_run_detail'), 1],
+		[t('appr_sqlchg_writes', { database }), t('appr_sqlchg_writes_detail')],
+		[t('appr_sqlchg_starts'), t('appr_sqlchg_starts_detail')],
+		[t('appr_for_good'), t('appr_sqlchg_undo')]
 	);
 }
 

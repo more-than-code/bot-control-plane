@@ -145,7 +145,8 @@ func mutatingAnnotations(openWorld bool) *mcp.ToolAnnotations {
 // (request_env_value, request_file, connect_registry, propose_setup,
 // request_removal, request_host_approval, request_env_copy,
 // request_database_setup, request_restore, request_database_move,
-// request_unlock, request_sql_access). It is destructive because asking again replaces the
+// request_unlock, request_sql_access,
+// request_sql_change). It is destructive because asking again replaces the
 // earlier link (a second request_host_approval is refused instead), and not
 // idempotent because each call makes a new one. It
 // contacts no host.

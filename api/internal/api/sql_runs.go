@@ -71,7 +71,7 @@ var sqlReasons = map[string]string{
 	string(backup.ReasonVersion):          "the server is older than Postgres 14",
 	string(backup.ReasonDeploybot):        "this is Deploybot's own database; an agent reads it only through a read login that cannot read accounts and sign-ins",
 	string(backup.ReasonTimeout):          "the run took longer than a minute and was ended",
-	string(backup.ReasonUnknown):          "the connection was lost at the last moment, so it is not known whether the change was kept",
+	string(backup.ReasonUnknown):          "the end of the run was lost, so it is not known whether the change was kept; look at the data before you run it again",
 	string(backup.ReasonTextEmpty):        "the text holds no statement",
 	string(backup.ReasonTextLong):         "the text is longer than 20,000 characters",
 	string(backup.ReasonTextMany):         "the text holds more than 20 statements",
@@ -92,21 +92,21 @@ func sqlReason(code string) *noted {
 	return note(code, runReasons)
 }
 
-// sqlLogin is the login that reads use, and db with that login's secret as
-// its URL.
-func sqlLogin(db store.Database) (string, store.Database) {
-	if db.ReadURLSet == "" {
+// sqlLogin is the login that reads use, or that writes use, and db with that
+// login's secret as its URL.
+func sqlLogin(db store.Database, writes bool) (string, store.Database) {
+	if db.ReadURLSet == "" || writes {
 		return store.SQLLoginFull, db
 	}
 	db.URLSet, db.URLKey = db.ReadURLSet, db.ReadURLKey
 	return store.SQLLoginRead, db
 }
 
-// sqlSeen opens the login that reads use and names it, with every setting a
+// sqlSeen opens the login that sqlLogin picks and names it, with every setting a
 // person sees when they allow it: any change gives another hash. reason says
 // why there is no URL.
-func (s *Server) sqlSeen(ctx context.Context, db store.Database) (databaseURL, seen, reason string, err error) {
-	login, as := sqlLogin(db)
+func (s *Server) sqlSeen(ctx context.Context, db store.Database, writes bool) (databaseURL, seen, reason string, err error) {
+	login, as := sqlLogin(db, writes)
 	databaseURL, reason, err = s.databaseURL(ctx, as)
 	if err != nil || reason != "" {
 		return "", "", reason, err
@@ -260,7 +260,7 @@ func (s *Server) tryStartSQL(ctx context.Context, db store.Database, run store.S
 	if ok, err := s.mayStillRunSQL(ctx, db, run); err != nil || !ok {
 		return "", reasonSQLRole, nil, err
 	}
-	databaseURL, seen, reason, err := s.sqlSeen(ctx, db)
+	databaseURL, seen, reason, err := s.sqlSeen(ctx, db, run.Writes())
 	if err != nil || reason != "" {
 		return "", reason, nil, err
 	}
@@ -445,6 +445,9 @@ func sqlFinish(got imageCall) store.SQLFinish {
 
 // finishSQL ends a run unless it has ended. With a jobHash it is the
 // container's own write, and ended is false when it may not write.
+//
+// A change whose statements were read and whose answer never came may be kept:
+// only the container knew, and the store ends it as store.SQLUnknown.
 func (s *Server) finishSQL(run store.SQLRun, jobHash []byte, fin store.SQLFinish) (ended bool) {
 	err := s.settle(func(ctx context.Context) error {
 		err := s.Store.FinishSQLRun(ctx, run.ID, jobHash, fin, s.now())
@@ -605,6 +608,9 @@ func (s *Server) handleSQLJobPut(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sqlAnswer(run store.SQLRun, body []byte, readErr error) (store.SQLFinish, error) {
 	a, err := backup.ParseAnswer(body, sqlQuery(run))
 	if readErr != nil || err != nil {
+		if run.Kind == backup.QueryChange {
+			return store.SQLFinish{Reason: string(backup.ReasonUnknown)}, nil
+		}
 		return store.SQLFinish{Reason: reasonSQLAnswer}, nil
 	}
 	fin := store.SQLFinish{Reason: string(a.Reason), Code: a.Code, Message: strings.ToValidUTF8(strings.ReplaceAll(a.Message, "\x00", ""), ""),

@@ -13,6 +13,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | chat (with the assistant) | 对话 | 對話 |
 | project | 项目 | 專案 |
 | demo (the public one) | 演示 | 示範 |
+| line (of people waiting for the demo) | 排队 | 排隊 |
+| broken version (in the demo) | 有问题的版本 | 有問題的版本 |
 | organization | 组织 | 組織 |
 | Your account (the person's own place for projects) | 你的账户 | 你的帳號 |
 | You (the mark on the person's own account in the menu) | 你 | 你 |

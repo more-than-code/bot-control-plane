@@ -71,9 +71,23 @@ test('unlock: what the app can do, that it named itself, and the code; who may o
 	assert.doesNotMatch(html, /data-slot="approval-effects"/);
 });
 
+test('change a database: the statements in full, the try and the danger stay in view', () => {
+	const request = {
+		...project, kind: 'change', sql: "delete from orders\nwhere note = '<b>old</b>'", run: null, database: 'shop', login: { which: 'full', ref: 'app.URL', privileged: true }, code: 'ABCD-EFGH', until: null, blocked: '', minutes: 30,
+		client: { name: 'Claude', connected_at: AT, last_used_at: null, new: false }
+	};
+	const page = (over: object, view = 'form') => () => draw(SqlPage, { view, request: { ...request, ...over } });
+	checkCompact('sql change', page({}), [/delete from orders where note = '&lt;b>old&lt;\/b>'/, /Try first/, /Run and keep Decline/, /An AI agent wrote these statements/, /use files and run programs/, /The data in shop can change/, /ABCD-EFGH/], [story, /Expires/]);
+	const html = page({ blocked: 'its settings changed' })();
+	assert.match(html, /delete from orders/);
+	assert.doesNotMatch(html, /Try first|Run and keep/);
+	const run = { id: '77777777-7777-4777-8777-777777777777', kind: 'change', sql: 'x', via: 'console', state: 'failed', wait: null, reason: { code: 'unknown', msg: 'nobody saw the end' }, error: null, person: 'Ada', client_name: 'Claude', created_at: AT, unguarded: false, statements: [] };
+	assert.match(page({ state: 'approved', run }, 'approved')(), /nobody saw the end/);
+});
+
 test('read a database: what the agent will see, the login and the code; a blocked one can only be declined', () => {
 	const request = {
-		...project, database: 'shop', login: { which: 'read', ref: 'app.READ_URL', privileged: false }, code: 'ABCD-EFGH', until: null, blocked: '', minutes: 30,
+		...project, kind: 'access', sql: '', run: null, database: 'shop', login: { which: 'read', ref: 'app.READ_URL', privileged: false }, code: 'ABCD-EFGH', until: null, blocked: '', minutes: 30,
 		client: { name: 'Claude', connected_at: AT, last_used_at: null, new: true }
 	};
 	const page = (over: object) => () => draw(SqlPage, { view: 'form', request: { ...request, ...over } });

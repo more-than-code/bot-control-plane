@@ -1,7 +1,8 @@
 import type { KitMessages } from '@more-than-code/product-kit-web/i18n';
 
-/** What the page /ask shows of the kit's own text, in the console's words (console/src/lib/i18n/zh-TW/kit.ts). */
+/** What the demo's page and /ask show of the kit's own text, in the console's words (console/src/lib/i18n/zh-TW/kit.ts). */
 export default {
+	cancel: '取消',
 	chat_answer_ready: '回答已完成。',
 	chat_back: '{time} 恢復',
 	chat_busy: '助理仍在此對話中回答。你的訊息未傳送。',
@@ -20,6 +21,23 @@ export default {
 	chat_timeout: '這則回覆逾時，在此停止。再問一次即可繼續。',
 	chat_too_long: '你的訊息太長，未傳送。',
 	chat_unsent: '未傳送',
+	close: '關閉',
+	dismiss: '關閉',
+	hide_details: '隱藏詳細資料',
 	human_check: '請確認你是真人',
+	language: '語言',
+	language_failed: '無法載入此語言，請再試一次。',
+	loading: '載入中…',
+	more: '更多',
+	needs_action_prefix: '需要處理：',
+	pages: '頁面',
+	show_details: '顯示詳細資料',
+	show_more: '再顯示 {count} 項',
+	skip_to_content: '跳至主要內容',
+	technical_details: '技術詳細資料',
+	theme: '主題',
+	theme_dark: '深色',
+	theme_light: '淺色',
+	theme_system: '跟隨系統',
 	try_again: '再試一次'
 } satisfies KitMessages;

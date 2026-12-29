@@ -51,7 +51,8 @@ const unnamedTopic = "what people ask on Deploybot's own pages before and while 
 // written for AI agents, leaves out. Both chats' prompts hold it.
 const visitorFacts = `- To use Deploybot, a person needs at least one Linux server of their own, such as a Raspberry Pi, a VPS or a cloud VM. Deploybot does not rent out servers. The demo needs no server and no account.
 - Deploybot does not need Kubernetes and does not use it. It runs Docker containers, and programs as systemd services, on each server.
-- The program on the server, bot-agent, is for Linux only. There is none for Windows or macOS servers.`
+- The program on the server, bot-agent, is for Linux only. There is none for Windows or macOS servers.
+` + support.PriceFact
 
 // chatRules are Deploybot's rules for the kit's guardrail. perCall is the price
 // of the dearest model call.
