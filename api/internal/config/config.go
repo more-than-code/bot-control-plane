@@ -145,6 +145,17 @@ type Config struct {
 	AssistantDayBudget  int
 	AssistantActions    string
 	AssistantTrialOff   bool
+	// Where the small copies of the pictures in reports are kept (api-v1
+	// v1.136, files.go): a Supabase project's id and publishable key, and an
+	// account of it (BOT_FILES_PASSWORD or its _FILE form). The space they may
+	// take is in megabytes, for a person and for the whole server.
+	FilesProject       string
+	FilesKey           string
+	FilesEmail         string
+	FilesPassword      string
+	FilesPasswordFile  string
+	PictureSpacePerson int
+	PictureSpaceAll    int
 }
 
 // The support agent's defaults (docs/spec-support-agent.md, D15 and D16).
@@ -212,6 +223,8 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		AssistantAPIKeyFile:           strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY_FILE")),
 		AssistantModel:                strings.TrimSpace(getenv("BOT_ASSISTANT_MODEL")),
 		AssistantDayBudget:            DefaultAssistantDayBudget,
+		PictureSpacePerson:            DefaultPictureSpacePerson,
+		PictureSpaceAll:               DefaultPictureSpaceAll,
 	}
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
@@ -376,6 +389,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 			return Config{}, fmt.Errorf("BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100")
 		}
 		cfg.AssistantDayBudget = n
+	}
+	if err := cfg.loadFiles(getenv); err != nil {
+		return Config{}, err
 	}
 	// api-v1 v1.95: the links in mails open the console.
 	if cfg.MailConfigured() {

@@ -204,6 +204,10 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	if err != nil {
 		return nil, err
 	}
+	copies, err := s.reportCopiesNotices(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	open = append(pinned, open...)
 	releases := s.releaseNotices(s.now())
 	s.dateReleasesByFirstServed(ctx, releases)
@@ -214,6 +218,7 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	rest = append(rest, protection...)
 	rest = append(rest, passed...)
 	rest = append(rest, settings...)
+	rest = append(rest, copies...)
 	// Stable on equal at: releases dated the same day keep the CHANGELOG
 	// order (newest first; key order would put 0.2.37 above 0.2.38), then
 	// hosts in their list order.

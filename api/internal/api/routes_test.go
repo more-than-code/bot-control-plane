@@ -45,6 +45,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/assistant/actions/{id}/cancel",
 		"POST /v1/reports",
 		"GET /v1/reports",
+		"GET /v1/reports/{id}/pictures/{picture_id}",
 		"POST /v1/reports/{id}/additions",
 		"DELETE /v1/reports/{id}",
 		"GET /v1/feedback-connection",

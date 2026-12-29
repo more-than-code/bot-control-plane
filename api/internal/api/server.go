@@ -109,6 +109,9 @@ type Server struct {
 	// CheckSupportKey asks Anthropic whether a key can use the support agent's
 	// model, before the key is saved. It sends no message.
 	CheckSupportKey func(ctx context.Context, key string) error
+	// CheckReportFiles tries the storage of the report pictures with settings
+	// that are to be saved (api-v1 v1.136): ReportFilesCheck.
+	CheckReportFiles func(ctx context.Context, values map[string]string) error
 	// sweep is the problems sweep clock (start grace, hourly work).
 	sweep problemSweep
 	// GitHubRefreshOff is BOT_API_GITHUB_REFRESH=off (api-v1 v1.43 item 4):
@@ -162,6 +165,9 @@ type Server struct {
 	// Feedback sends the reports about Deploybot (api-v1 v1.115); nil without
 	// BOT_FEEDBACK_URL.
 	Feedback *Feedback
+	// ReportCopies keeps small copies of the pictures sent (api-v1 v1.136);
+	// nil without the settings of their storage.
+	ReportCopies *ReportCopies
 	// Assistant is the support agent (api-v1 v1.116), nil without its key.
 	Assistant *Assistant
 	// visitorLimits counts the visitors' chats handed over (api-v1 v1.133).
@@ -283,6 +289,7 @@ func contractRoutes() []route {
 		{"POST /v1/reports", false, (*Server).handleReportSend, delegatedAllow},
 		{"GET /v1/reports", false, (*Server).handleReportList, delegatedDenyRead},
 		{"POST /v1/reports/{id}/additions", false, (*Server).handleReportAdd, delegatedDeny},
+		{"GET /v1/reports/{id}/pictures/{picture_id}", false, (*Server).handleReportPicture, delegatedDenyRead},
 		{"DELETE /v1/reports/{id}", false, (*Server).handleReportDelete, delegatedDeny},
 		// The server's owner only: the connection the reports go through.
 		{"GET /v1/feedback-connection", false, (*Server).handleFeedbackConnection, delegatedDenyRead},

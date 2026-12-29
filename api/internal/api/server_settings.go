@@ -30,6 +30,7 @@ func (s *Server) settingsFeatures() []settingsFeature {
 		{"mail", s.Mail != nil},
 		{"connect_github", s.GitHub != nil},
 		{"stored_secrets", s.Secrets != nil},
+		{"report_pictures", s.ReportCopies.on()},
 	}
 }
 

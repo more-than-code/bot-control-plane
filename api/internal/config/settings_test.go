@@ -19,6 +19,7 @@ import (
 var shownFields = []string{
 	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "AccountsAdoptionApproved", "ProblemsOff", "ServerHost", "FeedbackURL",
 	"AssistantModel", "AssistantDayBudget", "AssistantTrialOff", "AssistantActions",
+	"FilesProject", "FilesKey", "FilesEmail", "PictureSpacePerson", "PictureSpaceAll",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap", "TurnstileSiteKey",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",

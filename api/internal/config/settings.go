@@ -98,6 +98,12 @@ var settingEntries = []settingEntry{
 	// saved in the console.
 	{name: AssistantActionsName, group: groupServer, plain: func(c Config) string { return c.AssistantActions }},
 	{name: "BOT_ASSISTANT_TRIAL", group: groupServer, def: "on", plain: func(c Config) string { return onOff(!c.AssistantTrialOff) }},
+	{name: FilesProjectName, group: groupServer, plain: func(c Config) string { return c.FilesProject }},
+	{name: FilesKeyName, group: groupServer, plain: func(c Config) string { return c.FilesKey }},
+	{name: FilesEmailName, group: groupServer, plain: func(c Config) string { return c.FilesEmail }},
+	{name: FilesPasswordName, group: groupServer, secret: func(c Config) (bool, bool) { return c.FilesPassword != "", c.FilesPasswordFile != "" }},
+	{name: pictureSpacePersonName, group: groupServer, def: strconv.Itoa(DefaultPictureSpacePerson), plain: func(c Config) string { return strconv.Itoa(c.PictureSpacePerson) }},
+	{name: pictureSpaceAllName, group: groupServer, def: strconv.Itoa(DefaultPictureSpaceAll), plain: func(c Config) string { return strconv.Itoa(c.PictureSpaceAll) }},
 
 	// Both addresses hold a password.
 	{name: "DATABASE_URL", group: groupDatabase, secret: func(c Config) (bool, bool) { return c.DatabaseURL != "", false }},

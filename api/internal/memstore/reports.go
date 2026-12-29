@@ -14,7 +14,9 @@ import (
 // Reports about Deploybot itself (api-v1 v1.115), as db/reports.go. The kit's
 // own in-memory stores hold them.
 
-func (m *Mem) FeedbackReports() feedback.FollowUpStore[*feedbacktest.MemTx] { return &m.reports }
+func (m *Mem) FeedbackReports() feedback.FollowUpStore[*feedbacktest.MemTx] {
+	return memReports{&m.reports, m}
+}
 
 func (m *Mem) FeedbackConnection() connect.Store { return &m.connection }
 
@@ -62,13 +64,16 @@ func (m *Mem) ListReports(_ context.Context, userID uuid.UUID, limit int, cursor
 	}
 	page, next := newestReports(found, limit, cursor)
 	added := m.reports.Additions()
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	out := make([]store.SentReport, 0, len(page))
 	for _, r := range page {
 		for _, a := range added {
 			if a.UserID == userID.String() && a.ReportID == r.ID {
-				r.Additions = append(r.Additions, store.ReportAddition{Note: a.Note, CreatedAt: a.CreatedAt})
+				r.Additions = append(r.Additions, store.ReportAddition{Note: a.Note, CreatedAt: a.CreatedAt, Pictures: m.picturesOf(userID, r.ID, a.ID)})
 			}
 		}
+		r.Pictures = m.picturesOf(userID, r.ID, "")
 		out = append(out, r.SentReport)
 	}
 	return out, next, nil
