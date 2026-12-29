@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -31,7 +32,9 @@ const (
 	msgSQLStepUp   = "confirm with your passkey to run SQL"
 	msgSQLGoing    = "SQL is already running on this database; try again in a moment"
 	msgSQLReplaced = "a restore or a move of this database is waiting or running; run SQL when it is done"
-	msgSQLMode     = "mode must be read"
+	msgSQLMode     = "mode must be read, try or change"
+	msgSQLKeep     = "confirm with your passkey to run this and keep it"
+	msgSQLReadOnly = "an agent only reads with this; propose a change with request_sql_change"
 	msgSQLAccess   = "no open read access to this database for this connection; ask for one with request_sql_access"
 	msgSQLOwn      = "this is Deploybot's own database; an agent reads it only through a login that can only read. Add one as read_url_ref in the database's settings"
 )
@@ -97,34 +100,42 @@ func (s *Server) sqlAccess(w http.ResponseWriter, r *http.Request, p principal, 
 // ownDatabaseShut says whether db is Deploybot's own and an agent would read
 // it through its full login, which it never may.
 func (s *Server) ownDatabaseShut(ctx context.Context, db store.Database) (bool, error) {
-	if login, _ := sqlLogin(db); login == store.SQLLoginRead {
+	if login, _ := sqlLogin(db, false); login == store.SQLLoginRead {
 		return false, nil
 	}
 	return s.isOwnDatabase(ctx, db)
 }
 
-// handleSQLRun is POST /v1/projects/{id}/databases/{name}/sql {"sql","mode"}.
+// handleSQLRun is POST /v1/projects/{id}/databases/{name}/sql {"sql","mode"},
+// with a "credential" for mode change: the answer to the prompt "sql_change"
+// for this database.
 func (s *Server) handleSQLRun(w http.ResponseWriter, r *http.Request) {
 	p, db, ok := s.sqlCaller(w, r, audit.ActionSQLRun)
 	if !ok {
 		return
 	}
 	var body struct {
-		SQL  string `json:"sql"`
-		Mode string `json:"mode"`
+		SQL        string          `json:"sql"`
+		Mode       string          `json:"mode"`
+		Credential json.RawMessage `json:"credential"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if body.Mode != backup.QueryRead {
+	switch {
+	case body.Mode != backup.QueryRead && !store.SQLWrites(body.Mode):
 		writeCode(w, "bad_request", msgSQLMode)
+		return
+	case p.agent() && store.SQLWrites(body.Mode):
+		s.auditDelegatedDenial(r, p, idPtr(db.ProjectID), idPtr(db.HostID), audit.ActionSQLRun)
+		writeCode(w, "forbidden", msgSQLReadOnly)
 		return
 	}
 	if _, err := backup.CheckSQL(body.Mode, body.SQL); err != nil {
-		writeCode(w, "bad_request", sqlTextProblem(err))
+		writeCode(w, "bad_request", sqlTextProblem(body.Mode, err))
 		return
 	}
-	s.queueSQL(w, r, p, db, body.Mode, body.SQL)
+	s.queueSQL(w, r, p, db, body.Mode, body.SQL, body.Credential)
 }
 
 // handleSQLTables is GET /v1/projects/{id}/databases/{name}/tables: it starts
@@ -132,12 +143,12 @@ func (s *Server) handleSQLRun(w http.ResponseWriter, r *http.Request) {
 // list, like any result.
 func (s *Server) handleSQLTables(w http.ResponseWriter, r *http.Request) {
 	if p, db, ok := s.sqlCaller(w, r, audit.ActionSQLRun); ok {
-		s.queueSQL(w, r, p, db, backup.QueryTables, "")
+		s.queueSQL(w, r, p, db, backup.QueryTables, "", nil)
 	}
 }
 
 // sqlTextProblem is what a person or an agent can put right in the text.
-func sqlTextProblem(err error) string {
+func sqlTextProblem(kind string, err error) string {
 	var text backup.TextError
 	if !errors.As(err, &text) {
 		return "the text cannot be read"
@@ -149,16 +160,22 @@ func sqlTextProblem(err error) string {
 	if text.Keyword != "" {
 		start = "starts with " + strings.ToUpper(text.Keyword)
 	}
-	return fmt.Sprintf("statement %d %s; a read takes SELECT, WITH, VALUES, TABLE, SHOW and EXPLAIN", text.Statement, start)
+	takes := "a read takes SELECT, WITH, VALUES, TABLE, SHOW and EXPLAIN"
+	if store.SQLWrites(kind) {
+		takes = "a change takes statements that read, change data or change tables. Deploybot itself begins and ends the transaction, and settings and COPY are left out"
+	}
+	return fmt.Sprintf("statement %d %s; %s", text.Statement, start, takes)
 }
 
-// queueSQL starts a run for a caller that sqlCaller let in.
-func (s *Server) queueSQL(w http.ResponseWriter, r *http.Request, p principal, db store.Database, kind, text string) {
+// queueSQL starts a run for a caller that sqlCaller let in. A person needs a
+// passkey check of the last minutes, and for a kept change credential, one
+// made for this step.
+func (s *Server) queueSQL(w http.ResponseWriter, r *http.Request, p principal, db store.Database, kind, text string, credential []byte) {
 	row := store.AuditRow{ProjectID: idPtr(db.ProjectID), HostID: idPtr(db.HostID), Action: audit.ActionSQLRun, Detail: map[string]any{"name": db.Name, "kind": kind}}
-	if !p.agent() && !s.passkeyChecked(w, r, p, row, msgSQLStepUp) {
+	if !p.agent() && kind != backup.QueryChange && !s.passkeyChecked(w, r, p, row, msgSQLStepUp) {
 		return
 	}
-	_, seen, reason, err := s.sqlSeen(r.Context(), db)
+	_, seen, reason, err := s.sqlSeen(r.Context(), db, store.SQLWrites(kind))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -184,13 +201,16 @@ func (s *Server) queueSQL(w http.ResponseWriter, r *http.Request, p principal, d
 			return
 		}
 	}
+	if kind == backup.QueryChange && !s.finishPrompt(w, r, p, purposeSQLChange(db.ProjectID, db.Name), credential, msgSQLKeep) {
+		return
+	}
 	if s.addSQLRun(w, r, p, run, row) {
 		writeOK(w, http.StatusAccepted, map[string]any{"run_id": run.ID})
 	}
 }
 
 func (s *Server) newSQLRun(p principal, db store.Database, kind, text, seen string) store.SQLRun {
-	login, _ := sqlLogin(db)
+	login, _ := sqlLogin(db, store.SQLWrites(kind))
 	run := store.SQLRun{ID: uuid.New(), DatabaseID: db.ID, UserID: idPtr(p.User.ID), Via: "console", Kind: kind, SQL: text, Login: login, SeenHash: seen,
 		HostID: db.HostID, CreatedAt: s.now()}
 	if p.agent() {
@@ -202,6 +222,14 @@ func (s *Server) newSQLRun(p principal, db store.Database, kind, text, seen stri
 // addSQLRun stores a waiting run within the hourly limit and audits it as
 // row. It writes the refusal.
 func (s *Server) addSQLRun(w http.ResponseWriter, r *http.Request, p principal, run store.SQLRun, row store.AuditRow) bool {
+	if !s.sqlRunAllowed(w, r, run) || !s.sqlQueued(w, s.Store.QueueSQLRun(r.Context(), run)) {
+		return false
+	}
+	s.auditSQLRun(r, p, run, row)
+	return true
+}
+
+func (s *Server) sqlRunAllowed(w http.ResponseWriter, r *http.Request, run store.SQLRun) bool {
 	n, err := s.Store.CountSQLRuns(r.Context(), run.DatabaseID, run.Agent(), s.now().Add(-time.Hour))
 	if err != nil {
 		s.fail(w, err)
@@ -209,23 +237,28 @@ func (s *Server) addSQLRun(w http.ResponseWriter, r *http.Request, p principal, 
 	}
 	if n >= sqlRunsPerHour {
 		writeRetryLimited(w, 5*time.Minute)
-		return false
 	}
-	switch err := s.Store.QueueSQLRun(r.Context(), run); {
+	return n < sqlRunsPerHour
+}
+
+// sqlQueued reports whether err, from adding a run, is nil. It writes the
+// refusal.
+func (s *Server) sqlQueued(w http.ResponseWriter, err error) bool {
+	switch {
 	case errors.Is(err, store.ErrConflict):
 		writeCode(w, "conflict", msgSQLGoing)
-		return false
 	case errors.Is(err, store.ErrDatabaseReplaced):
 		writeCode(w, "conflict", msgSQLReplaced)
-		return false
 	case err != nil:
 		s.writeErr(w, err, false)
-		return false
 	}
+	return err == nil
+}
+
+func (s *Server) auditSQLRun(r *http.Request, p principal, run store.SQLRun, row store.AuditRow) {
 	row.Detail["run"], row.Detail["login"], row.Detail["via"] = run.ID.String(), run.Login, run.Via
 	s.auditOK(context.WithoutCancel(r.Context()), p, row)
 	s.wakeDatabases()
-	return true
 }
 
 type sqlRunView struct {
@@ -375,7 +408,7 @@ func (s *Server) handleSQLRunGet(w http.ResponseWriter, r *http.Request) {
 // agentReads checks that the connection may read about db now, and is what to
 // hide from it. It writes the refusal.
 func (s *Server) agentReads(w http.ResponseWriter, r *http.Request, p principal, db store.Database) ([]secretForm, bool) {
-	_, seen, _, err := s.sqlSeen(r.Context(), db)
+	_, seen, _, err := s.sqlSeen(r.Context(), db, false)
 	if err != nil {
 		s.fail(w, err)
 		return nil, false
@@ -397,8 +430,8 @@ type sqlLoginView struct {
 	Privileged *bool  `json:"privileged"`
 }
 
-func (s *Server) viewSQLLogin(ctx context.Context, db store.Database, seen string) (sqlLoginView, error) {
-	login, as := sqlLogin(db)
+func (s *Server) viewSQLLogin(ctx context.Context, db store.Database, writes bool, seen string) (sqlLoginView, error) {
+	login, as := sqlLogin(db, writes)
 	v := sqlLoginView{Which: login, Ref: as.URLSet + "." + as.URLKey}
 	var err error
 	if seen != "" {
@@ -444,12 +477,23 @@ func (s *Server) handleSQLRunList(w http.ResponseWriter, r *http.Request) {
 		writeOK(w, http.StatusOK, map[string]any{"items": items})
 		return
 	}
-	_, seen, reason, err := s.sqlSeen(r.Context(), db)
+	_, seen, reason, err := s.sqlSeen(r.Context(), db, false)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	login, err := s.viewSQLLogin(r.Context(), db, seen)
+	login, err := s.viewSQLLogin(r.Context(), db, false, seen)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	// The login of a change can be missing while the one for reading is there.
+	_, writes, _, err := s.sqlSeen(r.Context(), db, true)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	changes, err := s.viewSQLLogin(r.Context(), db, true, writes)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -476,7 +520,7 @@ func (s *Server) handleSQLRunList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeOK(w, http.StatusOK, map[string]any{"items": items, "login": login, "access": access, "blocked": sqlReason(reason)})
+	writeOK(w, http.StatusOK, map[string]any{"items": items, "login": login, "change_login": changes, "access": access, "blocked": sqlReason(reason)})
 }
 
 // sqlBlockedNow is sqlBlocked for the database's host as it is now.

@@ -46,6 +46,13 @@ func (d *DB) QueueSQLRun(ctx context.Context, run store.SQLRun) error {
 		return mapErr(err)
 	}
 	defer tx.Rollback(ctx)
+	if err := queueSQLRunTx(ctx, tx, run); err != nil {
+		return err
+	}
+	return mapErr(tx.Commit(ctx))
+}
+
+func queueSQLRunTx(ctx context.Context, tx pgx.Tx, run store.SQLRun) error {
 	// The row lock keeps a removal, a restore and a move out until the run is in.
 	if _, err := scanDatabase(tx.QueryRow(ctx, databaseSelect+`
 WHERE d.id = $1::uuid AND `+liveDatabase+`
@@ -62,14 +69,11 @@ SELECT EXISTS (SELECT 1 FROM app.database_runs WHERE database_id = $1::uuid AND 
 	if replaced {
 		return store.ErrDatabaseReplaced
 	}
-	if err := exec(ctx, tx, `
+	return mapErr(exec(ctx, tx, `
 INSERT INTO app.sql_runs (id, database_id, user_id, grant_id, request_hash, via, kind, sql, login, seen_hash, state, host_id, created_at)
 VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, 'queued', $11::uuid, $12)`,
 		run.ID.String(), run.DatabaseID.String(), optID(run.UserID), optID(run.GrantID), run.RequestHash, run.Via, run.Kind, run.SQL,
-		run.Login, run.SeenHash, run.HostID.String(), run.CreatedAt); err != nil {
-		return mapErr(err)
-	}
-	return mapErr(tx.Commit(ctx))
+		run.Login, run.SeenHash, run.HostID.String(), run.CreatedAt))
 }
 
 func (d *DB) GetSQLRun(ctx context.Context, id uuid.UUID) (store.SQLRun, error) {
@@ -310,6 +314,23 @@ WHERE database_id = $1::uuid AND grant_id = $2::uuid AND allowed_until IS NOT NU
 		return mapErr(exec(ctx, tx, `
 UPDATE app.sql_requests SET state = 'approved', done_at = $2, allowed_until = $3 WHERE id_hash = $1`, hash, at, until))
 	})
+}
+
+func (d *DB) ApproveSQLChange(ctx context.Context, hash []byte, userID uuid.UUID, run store.SQLRun, at time.Time) (store.SQLRequest, error) {
+	return d.answerSQLRequest(ctx, hash, userID, at, func(tx pgx.Tx, req *store.SQLRequest) error {
+		if req.Kind != store.SQLRequestChange || run.DatabaseID != req.DatabaseID {
+			return store.ErrInvalid
+		}
+		if err := queueSQLRunTx(ctx, tx, run); err != nil {
+			return err
+		}
+		req.State, req.DoneAt = store.RequestApproved, &at
+		return mapErr(exec(ctx, tx, `UPDATE app.sql_requests SET state = 'approved', done_at = $2 WHERE id_hash = $1`, hash, at))
+	})
+}
+
+func (d *DB) SQLRunByRequest(ctx context.Context, hash []byte) (store.SQLRun, error) {
+	return scanSQLRun(d.pool.QueryRow(ctx, sqlRunSelect+`WHERE r.request_hash = $1 AND r.kind = 'change'`, hash))
 }
 
 func (d *DB) DeclineSQLRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error {

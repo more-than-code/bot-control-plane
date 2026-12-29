@@ -3,9 +3,11 @@ package api
 import (
 	"encoding/hex"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // Prompts for one step (api-v1 v1.103, docs/spec-protected-projects.md D13
@@ -19,6 +21,7 @@ const (
 	purposeUnprotect    = "protection off:"
 	purposeUnlock       = "unlock:"
 	purposeSQL          = "sql access:"
+	purposeSQLKeep      = "sql change:"
 	purposePasskeyAdd   = "passkey add"
 	purposePasskeyDrop  = "passkey remove:"
 	purposeMethodAdd    = "sign-in method add:"
@@ -30,6 +33,11 @@ func purposeProtection(projectID uuid.UUID, on bool) string {
 		return purposeProtect + projectID.String()
 	}
 	return purposeUnprotect + projectID.String()
+}
+
+// purposeSQLChange is for running statements on one database and keeping them.
+func purposeSQLChange(projectID uuid.UUID, database string) string {
+	return purposeSQLKeep + projectID.String() + "/" + database
 }
 
 func purposeUnlockRequest(hash []byte) string { return purposeUnlock + hex.EncodeToString(hash) }
@@ -83,7 +91,8 @@ func (s *Server) finishPrompt(w http.ResponseWriter, r *http.Request, p principa
 }
 
 // handlePasskeyPrompt is POST /v1/me/passkey-prompt: the prompt of a step on
-// the caller's own account. The route that carries out the step takes the
+// the caller's own account, or of a change to a database (sql_change, with
+// "<project id>/<database>" as its target). The route that carries out the step takes the
 // answer as "credential".
 func (s *Server) handlePasskeyPrompt(w http.ResponseWriter, r *http.Request) {
 	p, _, ok := s.passkeyCaller(w, r)
@@ -124,6 +133,10 @@ func accountPurpose(action, target string) (string, bool) {
 		return purposeMethodAdd + target, knownProvider(target)
 	case "remove_sign_in_method":
 		return purposeMethodRemove + target, knownProvider(target)
+	case "sql_change":
+		project, database, _ := strings.Cut(target, "/")
+		id, err := uuid.Parse(project)
+		return purposeSQLChange(id, database), err == nil && store.ValidDatabaseName(database)
 	case "connect_feedback":
 		return purposeFeedbackConnect, target == ""
 	case "disconnect_feedback":

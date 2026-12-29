@@ -162,6 +162,8 @@ var activityKinds = map[string]string{
 	audit.ActionSQLAccessApprove:               kindRequestAnswered,
 	audit.ActionSQLAccessDecline:               kindRequestAnswered,
 	audit.ActionSQLAccessEnd:                   kindRequestAnswered,
+	audit.ActionSQLChangeApprove:               kindRequestAnswered,
+	audit.ActionSQLChangeDecline:               kindRequestAnswered,
 
 	audit.ActionOAuthAuthorize:          kindAgentConnected,
 	audit.ActionDeviceApprove:           kindAgentConnected,
