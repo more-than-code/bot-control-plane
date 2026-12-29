@@ -307,7 +307,7 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	for _, k := range []chatKind{visitChat, askChat} {
 		rules := k.rules()
 		topics := strings.Join(rules.Topics, "; ")
-		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]", "where to sign up", "a protected project"} {
+		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]", "where to sign up", "a protected project", "the landing page"} {
 			if !strings.Contains(topics, want) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}
@@ -320,6 +320,13 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 		if !strings.Contains(rules.Refusal, "I can only help") || !strings.Contains(rules.Refusal, "我只能回答") {
 			t.Errorf("%s: the refusal is %q", rules.Name, rules.Refusal)
 		}
+	}
+}
+
+// DD cboj: "show me the landing page" was refused, and the page was on no list.
+func TestAskKnowsTheLandingPage(t *testing.T) {
+	if !strings.Contains(askPrompt(), "The landing page, when they ask for it or for the website: https://deploybot.dev/\n") {
+		t.Error("the prompt does not name the landing page's address")
 	}
 }
 
