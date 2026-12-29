@@ -7,6 +7,8 @@ package limits
 
 import (
 	"log/slog"
+	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -164,4 +166,26 @@ func USD(v settings.Values, key string) int64 {
 func Length(v settings.Values, key string) time.Duration {
 	d, _ := v.Duration(key)
 	return d
+}
+
+// Unlimited says whether value lifts the limit: 0 messages is no limit on them,
+// only the cost counts. For the visitors' chats 0 lets them rest.
+func Unlimited(key, value string) bool { return key == AssistantPersonMessages && value == "0" }
+
+// Raises says whether a change from one value to another lets more through: a
+// larger amount or count, as the page marks it, or no limit in place of one. A
+// length of time is a wait and not a limit.
+func Raises(key string, kind settings.Kind, from, to string) bool {
+	size := func(value string) int64 {
+		if Unlimited(key, value) {
+			return math.MaxInt64
+		}
+		if kind == settings.USD {
+			n, _ := price.ParseUSD(value)
+			return n
+		}
+		n, _ := strconv.ParseInt(value, 10, 64)
+		return n
+	}
+	return (kind == settings.USD || kind == settings.Count) && size(to) > size(from)
 }
