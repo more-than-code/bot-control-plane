@@ -1,6 +1,6 @@
 # Server settings in sections, with limits the owner can change (api-v1 v1.142)
 
-Rev 2, 2026-12-29 (what the build changed: "Rev 2" at the end). Rev 1 was **approved by Joe on 2026-12-29, 11:42Z, on a card: "Approve as written"**. Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
+Rev 3, 2026-12-29 (an email when a limit is raised: "Rev 3" at the end; Rev 2: what the build changed). Rev 1 was **approved by Joe on 2026-12-29, 11:42Z, on a card: "Approve as written"**. Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
 
 Joe, 2026-12-29 (dictated): caps have "many moving parts", so an "environment setting is not that practical"; they should be "baked into server settings", where "the primary page, there is an entry, but the secondary page show all the details under this section". And: "You can let product kit design it, since maybe other products also need this kind of fine-grained control." On the kit's design Joe chose "Build it, saved value wins". That approved the kit's part; this spec was approved after it.
 
@@ -59,7 +59,7 @@ The visitors' amount a day can be changed already and moves to its section. The 
 | D5 | A saved value that can't be used | Can't be opened, out of range, or it no longer fits the model's price: it is skipped, the variable or the default counts, and the page says why. It never stops the start and never means "no limit". When the database can't be read, the last values read go on counting. |
 | D6 | Checks across values | Only one: one answer must fit in both amounts for one person, as at the start today. Where two limits differ, the lower one simply counts first. |
 | D7 | Two open tabs | Save carries the value the page showed. If it changed since, nothing is saved and the page shows the new one. |
-| D8 | Who is told | One audit row and one bell notice for each Save, with the names and the old and new values. No email. A refused Save leaves an audit row. |
+| D8 | Who is told | One audit row and one bell notice for each Save, with the names and the old and new values. No email (changed by rev 3). A refused Save leaves an audit row. |
 | D9 | Agents | Refused on every route, as today. An agent gives Joe a link. |
 | D10 | Later limits | Those of `DEF-20261229-move-the-limits-that-are-still-fixed-in-lmc9` and the caps per chat and per address (`DEF-20261229-visitors-chats-settings-to-cap-spending-tv1i`) join this list by name, each with Joe's yes and no new page design. |
 
@@ -126,3 +126,13 @@ Product Kit's release came after rev 1, and the contract follows its shape, so t
 | D4: at once, or "in use after a restart" | After a restart: the amounts, messages and answers at the same time of the assistant (five). At once: the other eleven |
 | D5: when the database can't be read, the last values go on counting | True while the server runs. At its start the database must answer, as before |
 | D6: one answer must fit in both amounts for one person | It is the smallest value of both |
+
+Joe accepted these differences on 2026-12-29.
+
+## Rev 3: an email when a limit is raised
+
+Joe, 2026-12-29, on the card "Send you an email when a limit is raised on Server settings?": "Yes, only for a raise". Defect Drainer `DEF-20261229-email-the-owner-when-a-save-raises-a-lim-sp2w`. No contract change.
+
+- One email for each Save that raises at least one limit, to the owner, in the owner's language, with the old and new value of each raised limit and a link to its section. Limits lowered in the same Save are not in it; the bell shows all.
+- Raised means a larger amount or count, as the page marks it, and 0 messages a day, which is no limit. Removing a saved value counts too when what applies then is larger. The two waits between emails about problems never send one.
+- It is one of the alarms that may go out past the share of the day's emails (`spec-signup-taken-address.md`). The Save stands whether or not the email could be sent.
