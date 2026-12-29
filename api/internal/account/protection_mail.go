@@ -229,8 +229,8 @@ var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 	},
 	MailSupportKeySaved: {
 		store.LanguageEnglish: {
-			subject: "The Help assistant's key was saved on your Deploybot server",
-			body:    "A Claude API key for the assistant in Help was saved in Server settings. The server uses it after its next restart. From then on, chats with the assistant go to the Claude account this key belongs to.",
+			subject: "The assistant's key was saved on your Deploybot server",
+			body:    "A Claude API key for the assistant was saved in Server settings. The server uses it after its next restart. From then on, chats with the assistant go to the Claude account this key belongs to.",
 			button:  "Open Server settings",
 			ignore:  "If this was you, there is nothing to do. If it was not, clear the key on that page, remove passkeys you do not know and sign out everywhere.",
 		},
@@ -249,8 +249,8 @@ var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 	},
 	MailSupportKeyCleared: {
 		store.LanguageEnglish: {
-			subject: "The Help assistant's key was cleared on your Deploybot server",
-			body:    "The Claude API key of the assistant in Help was cleared in Server settings. The assistant goes off when the server restarts.",
+			subject: "The assistant's key was cleared on your Deploybot server",
+			body:    "The Claude API key of the assistant was cleared in Server settings. The assistant goes off when the server restarts.",
 			button:  "Open Server settings",
 			ignore:  "If this was you, there is nothing to do. If it was not, remove passkeys you do not know and sign out everywhere.",
 		},

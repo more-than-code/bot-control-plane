@@ -385,7 +385,8 @@ src/lib/assistant-chats.ts   past chats, and what the console accepts of the age
 src/lib/assistant-actions.ts the changes it prepares (api-v1 v1.124): the API's action as the kit's ChatAction card, the level and touches of each kind, Confirm, Cancel, and asking after one that still runs
 src/lib/assistant-words.ts   its starters, lookup and page names, limits, and the sites an answer may link to
 src/lib/components/AssistantPanel.svelte  the kit's ChatPanel with the console's words and cards
-src/lib/components/AssistantChats.svelte  Ask the assistant and My chats, on Help and feedback
+src/lib/components/AssistantChats.svelte  My chats, on Help and feedback below the form
+src/lib/components/AssistantIcon.svelte   the assistant's icon in the header (docs/brand.md)
 src/lib/reports.ts           the reports' API calls, in the kit's words
 src/lib/report-pictures.svelte.ts  the pictures of a report, kept in the browser until Send
 src/routes/users/            everyone with an account and how far each got, for the server's owner; [id]/ is one user

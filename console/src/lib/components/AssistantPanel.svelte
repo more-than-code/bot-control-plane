@@ -41,7 +41,7 @@
 	<ChatPanel
 		bind:open={assistant.open}
 		session={assistant.session}
-		title={t('assist_help')}
+		title={t('assist_name')}
 		placeholder={t('assist_placeholder')}
 		notice={t('assist_notice')}
 		{intro}
