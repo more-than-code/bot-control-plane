@@ -128,7 +128,8 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		// The agent ends every job after an hour, and the container needs a spare
 		// in it to end by itself.
 		length(CopyMinutes, config.SectionServer, "59m", 5*time.Minute, 59*time.Minute),
-		count(CopyItems, config.SectionServer, "2000000", 1000, 100_000_000),
+		// Each item takes memory on both hosts (volumecopy.Memory).
+		count(CopyItems, config.SectionServer, "2000000", 1000, 20_000_000),
 		count(CopyReserve, config.SectionServer, "10", 1, 100),
 		// What stands between the two servers may cut a connection that is
 		// quiet for longer.

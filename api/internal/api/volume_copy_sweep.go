@@ -35,8 +35,6 @@ const (
 	// copyRunKind stands for a copy where the code of backups asks for a kind
 	// of run. No row has it.
 	copyRunKind = "copy"
-	// copyMemoryMB is what the program needs for the largest list of files.
-	copyMemoryMB = 96
 	// copyStopSpare is how much longer a container may live than the program's
 	// own limit, so that the program ends itself first.
 	copyStopSpare = time.Minute
@@ -166,6 +164,7 @@ func (s *Server) copyWaits(ctx context.Context, c store.VolumeCopy) (wait, reaso
 			load[run.HostID] = load[run.HostID].with(run)
 		}
 	}
+	memory, _ := volumecopy.Memory(limits.Count(s.limitValues(), limits.CopyItems))
 	for _, id := range []uuid.UUID{c.Old.HostID, c.New.HostID} {
 		host, err := s.Store.GetHost(ctx, id)
 		if err != nil {
@@ -177,7 +176,7 @@ func (s *Server) copyWaits(ctx context.Context, c store.VolumeCopy) (wait, reaso
 		if load[id].runs > 0 {
 			return waitHostBusy, "", nil
 		}
-		if _, enough, err := s.hostRoom(ctx, id, store.DatabaseRun{Kind: copyRunKind}); err != nil || !enough {
+		if _, enough, err := s.hostRoom(ctx, id, store.DatabaseRun{Kind: copyRunKind}, memory); err != nil || !enough {
 			return waitMemory, "", err
 		}
 	}
@@ -474,12 +473,14 @@ func (s *Server) copySideTask(ctx context.Context, c *store.VolumeCopy, name str
 		return copyTask{}, err
 	}
 	values := s.limitValues()
+	items := limits.Count(values, limits.CopyItems)
+	memory, goLimit := volumecopy.Memory(items)
 	volume := c.ToVolume
 	if name == volumecopy.SideOld {
 		volume = c.Volume
 	}
 	raw := map[string]any{
-		"kind": "job", "image": copyImage, "memory_mb": copyMemoryMB,
+		"kind": "job", "image": copyImage, "memory_mb": memory,
 		"timeout_sec": c.LimitSec + int(copyStopSpare/time.Second),
 		"logging":     map[string]any{"max_size_mb": 1, "max_files": 1},
 		"volumes":     []any{map[string]any{"name": volume, "target": volumecopy.VolumeDir, "read_only": name == volumecopy.SideOld}},
@@ -488,8 +489,9 @@ func (s *Server) copySideTask(ctx context.Context, c *store.VolumeCopy, name str
 		volumecopy.EnvSide: name, volumecopy.EnvID: c.ID.String(), volumecopy.EnvAPILink: link, volumecopy.EnvAPIToken: token,
 		volumecopy.EnvTimeoutSec:   strconv.Itoa(c.LimitSec),
 		volumecopy.EnvHeartbeatSec: strconv.Itoa(int(limits.Length(values, limits.CopyHeartbeat) / time.Second)),
-		volumecopy.EnvMaxItems:     strconv.Itoa(limits.Count(values, limits.CopyItems)),
+		volumecopy.EnvMaxItems:     strconv.Itoa(items),
 		volumecopy.EnvReservePct:   strconv.Itoa(limits.Count(values, limits.CopyReserve)),
+		"GOMEMLIMIT":               strconv.FormatInt(goLimit, 10),
 	}
 	hidden := map[string]bool{volumecopy.EnvAPIToken: true}
 	if name == c.Listens && !side.Cleanup {

@@ -55,7 +55,7 @@ func registerVolumeCopies(server *mcp.Server, api *apiclient.Client) {
 			"For a Postgres database use request_database_move instead. " +
 			"The person must be owner or admin of the project. " +
 			"The result has the link alone on its first line, then request_id and expires_at; post the link to the person. " + severalLinks + " " +
-			"Asking again for the same new volume replaces your earlier link. Follow the copy with get_volume_copy_request. Does not contact any host.",
+			"Asking again for the same volume of the entry replaces your earlier link. Follow the copy with get_volume_copy_request. Does not contact any host.",
 		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(requestVolumeCopySchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {

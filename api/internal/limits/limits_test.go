@@ -49,9 +49,11 @@ var approved = []struct {
 	{SQLRequests, "server", "20", "1", "1000", "10", "10", "25", false, settings.Now},
 	// Approved by Joe on 2026-12-29 with docs/spec-volume-copy.md.
 	{CopyMinutes, "server", "59m", "5m", "59m", "30", "30m", "20m", false, settings.Now},
-	{CopyItems, "server", "2000000", "1000", "100000000", "5000", "5000", "9000", false, settings.Now},
+	{CopyItems, "server", "2000000", "1000", "20000000", "5000", "5000", "9000", false, settings.Now},
 	{CopyReserve, "server", "10", "1", "100", "15", "15", "20", false, settings.Now},
 	{CopyHeartbeat, "server", "20s", "5s", "1m", "15", "15s", "30s", false, settings.Now},
+	// Fixed at a day in the spec, and a setting since its review.
+	{CopyRequest, "server", "1d", "1h", "7d", "12", "12h", "36h", false, settings.Now},
 	{AgentOrgs, "server", "5", "1", "1000", "2", "2", "7", false, settings.Now},
 	{AgentProjects, "server", "30", "1", "1000", "12", "12", "35", false, settings.Now},
 }

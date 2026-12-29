@@ -148,7 +148,7 @@ Two modes, as for moving a database:
 - **A Postgres data folder is refused** (a `PG_VERSION` file at the top or one level down) with a pointer to `request_database_move`, which also works between processor types and versions. If the two servers have different processors, the page says so.
 - Named volumes only. Host folders and managed files are not volumes.
 - The volumes of Deploybot's own project are refused: it would stop itself.
-- On a host with little memory a copy waits like a backup run does, and never runs beside one.
+- Each container gets 96 MB of memory and 36 bytes more for each item that the limit allows, so 165 MB at the default: the old side remembers every item for its second look. On a host with less free memory a copy waits like a backup run does, and it never runs beside one.
 - **Limits that are ours are settings of the API,** each with a default, checked at startup and shown on the owner's Server settings page: the time limit of a run (up to the agent's hour), the free-space reserve (10%), the largest number of items (2 million), the interval of the sign of life (20 seconds), and how long a request can be answered (24 hours). The trial checks these defaults. Limits on unfinished connections are technical guards and stay in the program, each with its reason.
 
 ## Approving
@@ -230,7 +230,7 @@ One finding shaped the image: the agent's root helper refuses a task that asks f
 ## Acceptance
 
 1. A volume with SQLite, uploads and a `0600` key file moves between two hosts; the app starts on the new one and finds its data.
-2. A volume of 8 GB and 87,000 files moves in under an hour, with at most 96 MB of memory on each side.
+2. A volume of 8 GB and 87,000 files moves in under an hour, and 2 million items stay within the memory of their containers.
 3. It works with the old server listening, and with the new one listening while the old one has no web proxy.
 4. With the network blocked, no space, or a volume that is not empty, the copy ends in step 1 and the app never stops.
 5. Ending either container, cutting either container's network while it runs on, or ending the API, between each two steps and between each two parts of the end (compared, success stored, marker removed, route removed, container removed), leaves a complete new volume or an empty one, and the old app running again after a failure. After a stored success no file is ever removed.

@@ -552,7 +552,7 @@ The limits of `server` (Joe, 2026-12-29):
 | `BOT_API_AGENT_ORGS_DAY` | Organizations one person's agents create in a day, 1 to 1000, default 5. |
 | `BOT_API_AGENT_PROJECTS_HOUR` | Projects one person's agents create in an hour, 1 to 1000, default 30. |
 | `BOT_API_VOLUME_COPY_MINUTES` | Minutes a copy of a volume may take, comparing included, 5 to 59, default 59: the agent ends a job after an hour. |
-| `BOT_API_VOLUME_COPY_ITEMS` | Files, folders and links one copy may hold, 1000 to 100000000, default 2000000. The lists of both sides are kept in the containers' memory. |
+| `BOT_API_VOLUME_COPY_ITEMS` | Files, folders and links one copy may hold, 1000 to 20000000, default 2000000. It also decides the memory of the two containers: 165 MB each at the default, about 35 MB more for each further million. A copy waits until both hosts have it free. |
 | `BOT_API_VOLUME_COPY_RESERVE_PERCENT` | Free space the new host must have beyond the size of the volume, in percent of that size, 1 to 100, default 10. |
 | `BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS` | Seconds between signs of life on a copy's connection, 5 to 60, default 20. Shorter than any proxy between the hosts waits on a quiet connection. |
 | `BOT_API_VOLUME_COPY_REQUEST_HOURS` | Hours the link of a request for a copy can be answered, 1 to 168, default 24. |

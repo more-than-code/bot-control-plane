@@ -19,6 +19,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -484,7 +485,7 @@ func TestVolumeCopyFinal(t *testing.T) {
 		task := v.h.running()["spec"].(map[string]any)
 		spec := task["spec"].(map[string]any)
 		raw, _ := json.Marshal(spec)
-		if spec["memory_mb"] != float64(copyMemoryMB) || !strings.Contains(string(raw), `"read_only":`+map[bool]string{true: "true", false: "false"}[v.readOnly]) {
+		if spec["memory_mb"] != float64(165) || v.env["GOMEMLIMIT"] != "138412032" || !strings.Contains(string(raw), `"read_only":`+map[bool]string{true: "true", false: "false"}[v.readOnly]) {
 			t.Fatalf("%s", raw)
 		}
 		listens := v.h == f.old
@@ -865,8 +866,8 @@ func TestVolumeCopyOneContainer(t *testing.T) {
 	f.filled()
 	f.new.set(func() { f.new.keep = true })
 	f.new.exitWith(137)
-	f.old.exit(volumecopy.StateFailed, volumecopy.ReasonLost)
 	f.failed("out_of_memory")
+	f.old.exit(volumecopy.StateFailed, volumecopy.ReasonLost)
 	for range 20 {
 		f.srv.SweepDatabases(context.Background())
 		f.srv.databaseRuns.background.Wait()
@@ -876,6 +877,24 @@ func TestVolumeCopyOneContainer(t *testing.T) {
 	}
 	f.new.set(func() { f.new.keep = false })
 	f.until("cleanup", func() bool { return f.new.started() == 2 })
+}
+
+// A copy waits until a host has the memory that the limit on items asks for.
+func TestVolumeCopyWaitsForMemory(t *testing.T) {
+	f := newVCFixture(t)
+	free := memSample(165*mib+backupMemoryLeft, 1024*mib)
+	if _, err := f.mem.InsertBatch(t.Context(), f.new.host.ID, uuid.New(), free(f.at), f.at); err != nil {
+		t.Fatal(err)
+	}
+	setLimits(t, f.srv, map[string]string{limits.CopyItems: "2100000"})
+	f.start(store.VolumeCopyFinal)
+	f.srv.SweepDatabases(t.Context())
+	f.srv.databaseRuns.background.Wait()
+	if c := f.copied(); c.State != store.RunQueued || c.Wait != waitMemory {
+		t.Fatalf("%+v", c)
+	}
+	setLimits(t, f.srv, map[string]string{limits.CopyItems: "2000000"})
+	f.until("start", func() bool { return f.copied().State == store.RunRunning })
 }
 
 // An approved copy that can't start, or whose approval no longer fits, ends

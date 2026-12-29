@@ -1,9 +1,9 @@
 # Changelog
 
 ## Unreleased
-- Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.
 - Your AI agent now finds the best way by itself. The new tool `how_to` tells it which Deploybot tools reach your goal, before it gives you steps to do by hand or takes over your screen or browser. It works with any agent that uses MCP.
 - When you need a password, for an app or another service, your agent has Deploybot make a strong one and sends you the link to copy it.
+- Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.
 - For whoever runs a server: six more limits can be changed on Server settings, under Server and database: backups by hand, SQL runs and SQL requests an hour, how long backups made by hand stay, and how many organizations and projects an AI agent creates. The values stay as they were. Each has a variable too (`api/README.md`). Before rolling back to an older version, check limits you lowered there: it does not know them.
 - For whoever runs a server: a Save on Server settings that raises a limit also sends the owner an email with the old and new values.
 - Server settings is one page again, with the list of its sections beside it. Each part's limits have a row there with what counts now, and Change opens them.

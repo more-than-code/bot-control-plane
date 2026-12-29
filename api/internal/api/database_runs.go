@@ -433,7 +433,7 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 	if s.hostStatus(host) != "online" {
 		return waitHostOffline, "", nil, nil
 	}
-	slots, enough, err := s.hostRoom(ctx, host.ID, run)
+	slots, enough, err := s.hostRoom(ctx, host.ID, run, runMemoryMB(run))
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -542,9 +542,9 @@ func (s *Server) imageBlocks(ctx context.Context, projectID uuid.UUID, slug stri
 }
 
 // hostRoom is how many runs host may have at once with run as one of them,
-// and whether it has the memory for it. A host that reports no memory gets
+// and whether it has the memoryMB for it. A host that reports no memory gets
 // one run.
-func (s *Server) hostRoom(ctx context.Context, hostID uuid.UUID, run store.DatabaseRun) (slots int, enough bool, err error) {
+func (s *Server) hostRoom(ctx context.Context, hostID uuid.UUID, run store.DatabaseRun, memoryMB int) (slots int, enough bool, err error) {
 	stats, err := s.Store.HostResourceStats(ctx, store.ResourceMem, []uuid.UUID{hostID}, s.now())
 	if err != nil {
 		return 0, false, err
@@ -556,7 +556,7 @@ func (s *Server) hostRoom(ctx context.Context, hostID uuid.UUID, run store.Datab
 	if stats[0].Long.AvgTotal >= backupSmallHost && run.Kind == store.RunBackup {
 		slots = 2
 	}
-	return slots, stats[0].Last >= float64(runMemoryMB(run)<<20+backupMemoryLeft), nil
+	return slots, stats[0].Last >= float64(memoryMB<<20+backupMemoryLeft), nil
 }
 
 // runLimit is the program's time limit: three times the last good run, or
@@ -640,11 +640,8 @@ type backupTaskFrame struct {
 }
 
 func runMemoryMB(run store.DatabaseRun) int {
-	switch run.Kind {
-	case sqlRunKind:
+	if run.Kind == sqlRunKind {
 		return sqlMemoryMB
-	case copyRunKind:
-		return copyMemoryMB
 	}
 	if run.Kind == store.RunBackup || run.Kind == store.RunCheck || run.Step == store.StepSettle {
 		return backupMemoryMB
