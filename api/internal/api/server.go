@@ -203,7 +203,9 @@ type Server struct {
 	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
 	Mail mail.Sender
 	// MailShares is the emails of a day by kind; zero is the default's.
-	MailShares      account.Shares
+	MailShares account.Shares
+	// NoticeLimits bounds the emails to one person and in an hour.
+	NoticeLimits    NoticeLimits
 	problemEmailRun problemEmailRun
 	// protectionMails is the emails about protected projects and passkeys
 	// (api-v1 v1.103).
@@ -225,7 +227,7 @@ type Server struct {
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
 	storageTries lazyLimiter
-	// reportFormLimits counts requests with pictures per person (reportFormRule).
+	// reportFormLimits counts requests with pictures per person (ReportLimits.formRule).
 	reportFormLimits lazyLimiter
 	// profileLimits counts the saved profile changes per person (profileRule).
 	profileLimits lazyLimiter
