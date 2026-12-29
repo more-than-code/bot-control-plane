@@ -23,6 +23,19 @@ const (
 	relayMigrationDown = "0083_ssh_relay.down.sql"
 )
 
+func dropRelaySchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
+	t.Helper()
+	down, err := migrations.FS.ReadFile(relayMigrationDown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name = '` + relayMigration + `'`} {
+		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
+			t.Fatalf("0083 down: %v", err)
+		}
+	}
+}
+
 // TestRelayMigration runs 0083 up, down and up again on a test database.
 func TestRelayMigration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -70,15 +83,10 @@ SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app' AND ta
 		t.Fatal("connect failed")
 	}
 	defer conn.Close(ctx)
-	down, err := migrations.FS.ReadFile(relayMigrationDown)
-	if err != nil {
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
-	for _, sql := range []string{`SET ROLE deploybot_owner`, string(down), `DELETE FROM app.schema_migrations WHERE name = '` + relayMigration + `'`} {
-		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dropRelaySchema(t, ctx, conn)
 	if tables() != 0 {
 		t.Fatal("0083 after down")
 	}
