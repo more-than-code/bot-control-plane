@@ -21,7 +21,7 @@ import { EMAIL_METHOD } from './account';
 import type { Notification } from './api-types';
 import { formatWhen } from './format';
 import { t } from './i18n';
-import { keyGroupOf, keyText } from './owner-settings';
+import { dollars, keyGroupOf, keyText } from './owner-settings';
 import { needsAction, problemKindOf, rowTime, rowTitle } from './notifications';
 
 const PROBLEM_ICONS = {
@@ -74,6 +74,13 @@ function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' |
 	if (item.kind === 'project_passed' && item.project) return { title: t('bell_passed', { project: item.project }), detail: t('bell_passed_help') };
 	if (item.kind === 'password_reset') return { title: t('bell_password_reset'), detail: t('bell_password_reset_help') };
 	const keys = item.kind === 'server_setting_saved' || item.kind === 'server_setting_cleared' ? keyGroupOf(item.label ?? null) : null;
+	if (keys === 'visitor-chats') {
+		const [from, to] = [item.amount_from, item.amount_to];
+		return {
+			title: to != null ? t('bell_day_saved', { amount: dollars(to) }) : t('bell_key_cleared', { name: t(keyText('name', keys)) }),
+			detail: from != null ? t('bell_day_from_help', { amount: dollars(from) }) : t('bell_day_help')
+		};
+	}
 	if (keys) return { title: t(item.kind === 'server_setting_saved' ? 'bell_key_saved' : 'bell_key_cleared', { name: t(keyText('name', keys)) }), detail: t(keys === 'support-agent' && item.kind === 'server_setting_saved' ? 'bell_key_claude_help' : 'bell_key_help') };
 	// A second address with a password (api-v1 v1.112). Removing it leaves the password.
 	if (item.provider === EMAIL_METHOD && item.label) {

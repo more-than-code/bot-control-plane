@@ -23,6 +23,8 @@ func testConfig() config {
 		HostID:        "11111111-1111-4111-8111-111111111111",
 		Digests:       map[version]string{v1: digestOf("1"), v2: digestOf("2"), broken: digestOf("b")},
 		TurnstileSite: "site-key", turnstileKey: "turnstile-test", Open: true,
+		// Not the defaults, so a limit that ignores its setting fails a test.
+		VisitsDay: 8, VisitsHour: 70, JoinsHour: 15,
 	}
 }
 
