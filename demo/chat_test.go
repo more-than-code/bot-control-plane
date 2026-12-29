@@ -307,7 +307,7 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	for _, k := range []chatKind{visitChat, askChat} {
 		rules := k.rules()
 		topics := strings.Join(rules.Topics, "; ")
-		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]"} {
+		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]", "where to sign up", "a protected project"} {
 			if !strings.Contains(topics, want) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}

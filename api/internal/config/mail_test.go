@@ -37,6 +37,16 @@ func TestEmailSettings(t *testing.T) {
 		"BOT_ASSISTANT_PERSON_30_DAYS_USD": "4", "BOT_ASSISTANT_RUNNING": "8"}); err != nil || cfg.AssistantPersonMessages != 0 || cfg.AssistantPersonChanges != 5 || cfg.AssistantPersonDay != 350_000 || cfg.AssistantPerson30Days != 4_000_000 || cfg.AssistantRunning != 8 {
 		t.Fatalf("the assistant's limits, set: %v", err)
 	}
+	limits := func(c Config) [8]int {
+		return [8]int{c.MailNoticesHour, c.MailNoticesPersonDay, c.MailProblemGap, c.MailProblemQuiet, c.FeedbackDayReports, c.FeedbackPersonDayReports, c.FeedbackPersonDayAdditions, c.FeedbackReportAdditions}
+	}
+	if cfg, err := load(nil); err != nil || limits(cfg) != [8]int{60, 20, 10, 6, 50, 10, 10, 5} {
+		t.Fatalf("the limits of emails and reports, unset: %v %v", limits(cfg), err)
+	}
+	if cfg, err := load(map[string]string{"BOT_API_MAIL_NOTICES_HOUR": "1", "BOT_API_MAIL_NOTICES_PERSON_DAY": "2", "BOT_API_MAIL_PROBLEM_GAP_MINUTES": "3", "BOT_API_MAIL_PROBLEM_QUIET_HOURS": "4",
+		"BOT_FEEDBACK_DAY_REPORTS": "5", "BOT_FEEDBACK_PERSON_DAY_REPORTS": "6", "BOT_FEEDBACK_PERSON_DAY_ADDITIONS": "7", "BOT_FEEDBACK_REPORT_ADDITIONS": "8"}); err != nil || limits(cfg) != [8]int{1, 2, 3, 4, 5, 6, 7, 8} {
+		t.Fatalf("the limits of emails and reports, set: %v %v", limits(cfg), err)
+	}
 	// api-v1 v1.107: the check for a person is off, or has both its keys.
 	if cfg, err := load(map[string]string{"BOT_API_TURNSTILE_SITE_KEY": "site", "BOT_API_TURNSTILE_SECRET_KEY_FILE": "/etc/turnstile"}); err != nil || !cfg.HumanCheckConfigured() {
 		t.Fatalf("check for a person: %v", err)
@@ -84,6 +94,14 @@ func TestEmailSettings(t *testing.T) {
 		"files, an address":     {map[string]string{"BOT_FILES_PROJECT": "abcdefghijabcdefghi.", "BOT_FILES_PASSWORD": "s3cret-key"}, "BOT_FILES_PROJECT must be"},
 		"files, password twice": {map[string]string{"BOT_FILES_PASSWORD": "s3cret-key", "BOT_FILES_PASSWORD_FILE": "/etc/key"}, "are both set"},
 		"no space for pictures": {map[string]string{"BOT_REPORT_PICTURES_TOTAL_MB": "0"}, "BOT_REPORT_PICTURES_TOTAL_MB must be a whole number"},
+		"notices an hour":       {map[string]string{"BOT_API_MAIL_NOTICES_HOUR": "0"}, "BOT_API_MAIL_NOTICES_HOUR must be a whole number from 1 to 100000"},
+		"notices a person":      {map[string]string{"BOT_API_MAIL_NOTICES_PERSON_DAY": "x"}, "BOT_API_MAIL_NOTICES_PERSON_DAY must be a whole number"},
+		"problem gap":           {map[string]string{"BOT_API_MAIL_PROBLEM_GAP_MINUTES": "1441"}, "BOT_API_MAIL_PROBLEM_GAP_MINUTES must be a whole number from 1 to 1440"},
+		"problem quiet":         {map[string]string{"BOT_API_MAIL_PROBLEM_QUIET_HOURS": "169"}, "BOT_API_MAIL_PROBLEM_QUIET_HOURS must be a whole number from 1 to 168"},
+		"reports a day":         {map[string]string{"BOT_FEEDBACK_DAY_REPORTS": "0"}, "BOT_FEEDBACK_DAY_REPORTS must be a whole number from 1 to 10000"},
+		"reports a person":      {map[string]string{"BOT_FEEDBACK_PERSON_DAY_REPORTS": "0"}, "BOT_FEEDBACK_PERSON_DAY_REPORTS must be a whole number from 1 to 1000"},
+		"additions a person":    {map[string]string{"BOT_FEEDBACK_PERSON_DAY_ADDITIONS": "0"}, "BOT_FEEDBACK_PERSON_DAY_ADDITIONS must be a whole number from 1 to 1000"},
+		"additions a report":    {map[string]string{"BOT_FEEDBACK_REPORT_ADDITIONS": "0"}, "BOT_FEEDBACK_REPORT_ADDITIONS must be a whole number from 1 to 1000"},
 		"assistant, no console": {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_API_CONSOLE_EMBED": "off", "BOT_API_RESEND_API_KEY": "", "BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_MAIL_FROM": "",
 			"BOT_API_GOOGLE_CLIENT_ID": "id", "BOT_API_GOOGLE_CLIENT_SECRET": "s", "BOT_API_OAUTH_REDIRECT_URIS": "http://127.0.0.1/callback"}, "BOT_ASSISTANT_API_KEY needs BOT_API_CONSOLE_EMBED=on"},
 		"cap 0":             {map[string]string{"BOT_API_MAIL_HOURLY_CAP": "0"}, "BOT_API_MAIL_HOURLY_CAP"},

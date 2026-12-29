@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
+- For whoever runs a server: limits on notice emails and reports are now settings, at the same values (`api/README.md`).
+- For whoever runs a server: the key for the demo's kept chats moved to Server settings. A key in use stays valid.
+- The chats for visitors take plain questions more reliably, such as "How do I start?" and "What is a protected project?". Some were refused by chance.
 - Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.
 
 ## v0.2.73 — 2026-12-30
