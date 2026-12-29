@@ -18,6 +18,6 @@ api-v1 v1.130 (SQL on a project's database, changing: `mode` `try` and `change` 
 
 api-v1 v1.131 (what a person's own account is called: `account` with `name` and `github` in `GET /v1/me`, and a username for an account made with GitHub; no migration; spec `docs/spec-account-name.md`, approved by Joe 2026-12-29, DD vo5l) is implemented on dev (2026-12-29) in the API and the console.
 
-api-v1 v1.132 (where a host runs: `provider`, `region` and `place` in `Host.specs`; no migration; with agent-protocol v1.41, no release order; spec `docs/spec-host-provider.md`, approved by Joe 2026-12-29, DD 68t1) is implemented on dev (2026-12-29) in the API and MCP; the console and the demo page follow with Product Kit's host card.
+api-v1 v1.132 (where a host runs: `provider`, `region` and `place` in `Host.specs`; no migration; with agent-protocol v1.41, no release order; spec `docs/spec-host-provider.md`, approved by Joe 2026-12-29, DD 68t1) is implemented on dev (2026-12-29) in the API, MCP, the console and the demo page, the last two on Product Kit's host card.
 
 api-v1 v1.134 (what a person added to a report later: `additions`, each with `note` and `created_at`, in `GET /v1/reports`; no migration; spec `docs/spec-report-additions.md`, approved by Joe 2026-12-29, DD 25sn) is implemented on dev (2026-12-29) in the API and the console.

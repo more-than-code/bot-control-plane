@@ -4,6 +4,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import Film from '$lib/Film.svelte';
+	import { runsOn } from '$lib/server';
 	import { SIGNUP_URL } from '$lib/site';
 	import { refusalKey, takeSeat, type DemoState, type Ended } from '$lib/demo';
 	import { i18n, t, type TextKey } from '$lib/i18n';
@@ -16,6 +17,7 @@
 	let starting = $state(false);
 	let checkMissing = $state(false);
 	let problem = $state<TextKey | null>(null);
+	const server = $derived(runsOn(demo.host, t, i18n.locale));
 	const label = $derived(t(!demo.free ? 'start_join' : ended ? 'start_again' : 'start_button'));
 
 	function passed(value: string | null) {
@@ -42,6 +44,7 @@
 </script>
 
 <PageHeader title={t('title')} subtitle={t('start_subtitle')} />
+{#if server}<p class="text-muted-foreground text-sm">{server}</p>{/if}
 {#if ended}
 	<Notice tone="success" text={t(ended === 'time' ? 'start_ended_time' : 'start_ended_early')} />
 	<Button size="lg" class="max-sm:w-full" href={SIGNUP_URL}>{t('sign_up')}</Button>

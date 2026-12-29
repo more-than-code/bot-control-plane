@@ -150,4 +150,4 @@ cd demo/web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm
 scripts/build-console-embed.sh    # puts both pages into the embed folders before `go build`
 ```
 
-`demo/web` uses the console's `app.css`, brand files, packages and lockfile as they are; a test compares them, so a change there is copied here in the same pull request.
+`demo/web` uses the console's `app.css`, `server-facts.ts` (how a server's facts read), brand files, packages and lockfile as they are; a test compares them, so a change there is copied here in the same pull request.
