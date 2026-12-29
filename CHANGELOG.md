@@ -11,6 +11,9 @@
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 - Pages below a main page show where they are above the title, such as Account menu › Users. On a phone it is one link back. For whoever runs the server: Server settings lists its sections, so you can jump to one.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
+- The chats for visitors answer questions that leave out the name Deploybot, such as "Do I need Kubernetes?". When a chat can't help with something, it says so in English and Chinese.
+- The public demo's assistant says why the broken version was undone, shows log lines when asked, and no longer apologizes for right answers.
+- The public demo's chat ends level with the cards beside it on a wide screen, and long chats scroll inside it.
 
 ## v0.2.69 — 2026-12-29
 - Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.
