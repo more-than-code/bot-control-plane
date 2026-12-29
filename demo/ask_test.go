@@ -1,7 +1,6 @@
 package demo
 
 import (
-	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -33,14 +32,15 @@ func newQuestions(t *testing.T, s *script) (*app, *visitor) {
 }
 
 func TestAskKeepsTheGuardrailsRules(t *testing.T) {
-	settings, err := askConfig(testConfig(), nil, nil, quiet)
+	settings, err := askConfig(testConfig(), nil, nil, nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rules := settings.Rules
-	if len(rules.Tools) != 0 || rules.MessagesPerConversation != 10 || rules.Spend.Day != 1_000_000 {
+	if len(rules.Tools) != 0 || rules.Spend.Day != 5_000_000 {
 		t.Fatalf("%+v", rules)
 	}
+	rules.MessagesPerDay = testPerDay
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: rules,
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
@@ -101,50 +101,57 @@ func TestAskNeedsThePersonCheckAndItsOwnConversation(t *testing.T) {
 	}
 }
 
-func TestAskLimitsOfOneAddress(t *testing.T) {
+func TestAskHasNoLimitOnMessages(t *testing.T) {
 	_, me := newQuestions(t, &script{})
-	for range 2 {
+	for range 7 {
 		want(t, me.begin(), 200, "")
-		for range askMessages {
+		for range 12 {
 			want(t, me.question("Hello"), 200, "")
 		}
 	}
-	want(t, me.begin(), 200, "")
-	if r := me.question("Hello"); r.status != 429 || r.body["error"] != guardrail.CodeMessages || r.header.Get("Retry-After") == "" {
-		t.Fatalf("message 21 of the day: %d %v", r.status, r.body)
-	}
-	for range 2 {
-		want(t, me.begin(), 200, "")
-	}
-	if r := me.begin(); r.status != 429 || r.header.Get("Retry-After") == "" {
-		t.Fatalf("conversation 6 of the day: %d %v", r.status, r.body)
-	}
 }
 
-// askSpent is a day on which /ask has used up its budget and a visit's chat
-// nothing.
-type askSpent struct{}
-
-func (askSpent) Record(context.Context, usage.Row) error { return nil }
-
-func (askSpent) SpentSince(context.Context, string, time.Time) (int64, error) { return 0, nil }
-
-func (askSpent) GroupSpentSince(_ context.Context, plan string, _ time.Time) (int64, error) {
-	if plan == "ask" {
-		return askDay, nil
-	}
-	return 0, nil
-}
-
-func TestAskAndTheDemosChatHaveTheirOwnBudgets(t *testing.T) {
-	s := &script{}
-	a := newChatApp(t, fastTiming, chatParts{ask: ask("yes"), model: s.model, spent: askSpent{}}, withChat)
+func TestBothChatsShareTheDaysBudget(t *testing.T) {
+	s, spent := &script{}, &chatSpend{}
+	a := newChatApp(t, fastTiming, chatParts{ask: ask("yes"), model: s.model, spent: spent}, withChat)
 	a.ready()
 	me := &visitor{a: a, address: "198.51.100.1"}
 	want(t, me.join(), 200, "")
 	want(t, me.begin(), 200, "")
-	want(t, me.question("Hello"), 429, guardrail.CodeSpend)
+	want(t, me.question("Hello"), 200, "")
+	one := spent.micro
 	want(t, me.say("Hello"), 200, "")
+	if one <= 0 || spent.micro <= one {
+		t.Fatalf("spent %d, then %d", one, spent.micro)
+	}
+	spent.micro = chatDayDefault
+	want(t, me.question("Hello"), 429, guardrail.CodeSpend)
+	want(t, me.say("Hello"), 429, guardrail.CodeSpend)
+}
+
+func TestChatSpendCountsOneDay(t *testing.T) {
+	s, noon := &chatSpend{}, time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	add := func(at time.Time, plan string, micro int64) {
+		_ = s.Record(t.Context(), usage.Row{Plan: plan, CostMicroUSD: micro, At: at})
+	}
+	spent := func(at time.Time) int64 {
+		n, _ := s.GroupSpentSince(t.Context(), "ask", usage.Day(at).From)
+		return n
+	}
+	add(noon, "ask", 3)
+	add(noon, "demo", 4)
+	if n := spent(noon); n != 7 {
+		t.Errorf("both chats: %d", n)
+	}
+	next := noon.Add(24 * time.Hour)
+	if n := spent(next); n != 0 {
+		t.Errorf("a new day starts at %d", n)
+	}
+	add(next, "ask", 5)
+	add(noon, "ask", 100) // A call of the day before that ended late.
+	if n := spent(next); n != 5 {
+		t.Errorf("the next day: %d", n)
+	}
 }
 
 func TestAskOffAndWithoutTheKey(t *testing.T) {

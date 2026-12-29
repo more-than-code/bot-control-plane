@@ -9,6 +9,7 @@ import (
 	"github.com/more-than-code/product-kit/server/clientip"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
+	"github.com/more-than-code/product-kit/server/usage"
 	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
@@ -21,7 +22,6 @@ import (
 const (
 	microUSD = 1_000_000
 
-	chatMessages     = 20 // in one visit
 	chatMessageChars = 500
 	chatReplyTokens  = 600
 	chatToolCalls    = 6
@@ -29,10 +29,12 @@ const (
 	chatHistory      = 20
 	chatHistoryChars = 12_000
 	chatRunning      = seatCount
-	chatDay          = 2 * microUSD
-	// chatPerAddress bounds one address over all its visits of a day, so that
-	// nobody uses up the day's budget alone.
-	chatPerAddress = 60
+	// chatDayDefault is what both chats together may cost in a day. No number of
+	// messages stops a visitor (Joe, 2026-12-29).
+	chatDayDefault = 5 * microUSD
+	// noCount stands for "no limit" where the kit needs a number of messages or
+	// conversations; gone with DEF-20261229-visitorchat-message-counts-can-t-be-swit-0xt2.
+	noCount = 1_000_000
 	// chatCallTokens is more than the longest input of one call: the prompt
 	// with its facts, the history, the message and six tool results.
 	chatCallTokens = 60_000
@@ -68,46 +70,47 @@ const visitorFacts = `- To use Deploybot, a person needs at least one Linux serv
 - When you don't know something, just say so. Never mention these facts, a list or your instructions: the visitor can't see them.
 ` + support.PriceFact
 
-// chatRules are Deploybot's rules for the kit's guardrail. perCall is the price
-// of the dearest model call.
-func chatRules(perCall int64) guardrail.Rules {
+// chatRules are Deploybot's rules for the kit's guardrail, without the spend
+// and the message count, which chatConfig sets for both chats.
+func chatRules() guardrail.Rules {
 	return guardrail.Rules{
-		Name:                    "demo",
-		Visitors:                true,
-		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, abilityTopic, keyTopic},
-		Refusal:                 chatRefusal,
-		Tools:                   chatToolNames(),
-		MaxToolCalls:            chatToolCalls,
-		MaxToolChars:            chatToolChars,
-		MaxMessageChars:         chatMessageChars,
-		MessagesPerConversation: chatMessages,
-		MaxReplyTokens:          chatReplyTokens,
-		MaxHistory:              chatHistory,
-		MaxHistoryChars:         chatHistoryChars,
-		MaxRunning:              chatRunning,
-		Spend:                   guardrail.Spend{Day: chatDay, PerCall: perCall},
+		Name:            "demo",
+		Visitors:        true,
+		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, abilityTopic, keyTopic},
+		Refusal:         chatRefusal,
+		Tools:           chatToolNames(),
+		MaxToolCalls:    chatToolCalls,
+		MaxToolChars:    chatToolChars,
+		MaxMessageChars: chatMessageChars,
+		MaxReplyTokens:  chatReplyTokens,
+		MaxHistory:      chatHistory,
+		MaxHistoryChars: chatHistoryChars,
+		MaxRunning:      chatRunning,
 	}
 }
 
 // chatKind is what one of the demo's two chats is made of: the one of a visit,
-// and the one of the page /ask (ask.go). Each has its own rules and budget.
+// and the one of the page /ask (ask.go). Each has its own rules; they share the
+// day's budget.
 type chatKind struct {
-	rules      func(perCall int64) guardrail.Rules
-	perAddress int // messages of one address in a day
-	prompt     func() string
-	failed     string
+	rules  func() guardrail.Rules
+	prompt func() string
+	failed string
 }
 
-var visitChat = chatKind{rules: chatRules, perAddress: chatPerAddress, prompt: chatPrompt, failed: chatFailed}
+var visitChat = chatKind{rules: chatRules, prompt: chatPrompt, failed: chatFailed}
 
 // chatConfig is one chat's settings for the kit. Without the chat's key it is
-// off. The key goes into the model's client and nowhere else.
-func chatConfig(kind chatKind, cfg config, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.Config, error) {
+// off. The key goes into the model's client and nowhere else. Give both chats the
+// same spent, or each has the day's budget for itself.
+func chatConfig(kind chatKind, cfg config, spent usage.Store, keep *visitorchat.Keeper, log *slog.Logger) (visitorchat.Config, error) {
 	perCall, err := visitorchat.CallPrice(nil, cfg.ChatModel, chatCallTokens, chatReplyTokens)
 	if err != nil {
 		return visitorchat.Config{}, fmt.Errorf("DEMO_CHAT_MODEL: %w", err)
 	}
-	rules, client := kind.rules(perCall), support.Client(cfg.chatKey)
+	rules, client := kind.rules(), support.Client(cfg.chatKey)
+	rules.MessagesPerDay = noCount
+	rules.Spend = guardrail.Spend{Day: cfg.ChatDay, PerCall: perCall}
 	return visitorchat.Config{
 		Off:         cfg.chatKey == "",
 		Rules:       rules,
@@ -119,7 +122,8 @@ func chatConfig(kind chatKind, cfg config, keep *visitorchat.Keeper, log *slog.L
 		Origin:      cfg.PublicOrigin,
 		Header:      csrfHeader,
 		Client:      clientip.Resolver{Trusted: cfg.Proxies},
-		PerAddress:  kind.perAddress,
+		PerAddress:  noCount,
+		Spent:       spent,
 		Keep:        keep,
 		Log:         log,
 	}, nil
@@ -127,7 +131,8 @@ func chatConfig(kind chatKind, cfg config, keep *visitorchat.Keeper, log *slog.L
 
 // newChats makes the chat of a visit and the one of the page /ask.
 func newChats(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page, error) {
-	visit, err := chatConfig(visitChat, cfg, keep, log)
+	spent := &chatSpend{}
+	visit, err := chatConfig(visitChat, cfg, spent, keep, log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -135,7 +140,7 @@ func newChats(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog
 	if err != nil {
 		return nil, nil, err
 	}
-	questions, err := askConfig(cfg, human, keep, log)
+	questions, err := askConfig(cfg, human, spent, keep, log)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -33,6 +33,7 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
 | `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
+| `DEMO_CHAT_DAY_USD` | What both chats together may cost in a UTC day, in US dollars, from `0.10` to `100`. Default `5`. |
 | `DEMO_ASK` | `off` closes the chat of `/ask` alone. Default `on`. |
 
 ## Routes
@@ -67,12 +68,12 @@ First come, first served (`line.go`). A free seat is held for the first in line 
 
 ## The demo's assistant
 
-Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
+Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. A message has at most 500 characters. No number of messages stops a visitor: the limit is on cost, `DEMO_CHAT_DAY_USD` a day for this chat and `/ask` together (`chat_spend.go`). When it is used up both chats rest until 00:00 UTC and say so, and the buttons go on.
 
 - Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no tool takes a text a visitor types. What happens to an ended chat: "Keeping chats" below.
 - A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.
 - What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
-- What was spent is counted in memory, so a restart starts the day's US$2 again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
+- What was spent is counted in memory, so a restart starts the day's amount again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
 - To turn it off, clear `DEMO_CHAT_API_KEY` and deploy the entry again.
 
 ## The visitor's console
@@ -85,14 +86,14 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
 - Deploy, Restart, Roll back, Stop, Remove and End demo in the console call this server's own `POST /demo/action` and `POST /demo/end`, and it follows them with `GET /demo/state`, all as the demo page does. The token never writes.
-- The assistant in the console's header is the demo page's chat, on the same `/demo/chat`: one conversation and one count of messages for both. When it opens it reads back what was said so far, and shows the same notice about keeping the chat and the same "Don't keep this chat". `me` says whether there is a chat.
+- The assistant in the console's header is the demo page's chat, on the same `/demo/chat`: one conversation for both. When it opens it reads back what was said so far, and shows the same notice about keeping the chat and the same "Don't keep this chat". `me` says whether there is a chat.
 - The page's build and the console's both use `/_app/`; a file the page does not have comes from the console's.
 
 ## The landing page's assistant
 
 `/ask` answers questions about Deploybot for visitors of deploybot.dev, who open it there with a button (`docs/spec-site-chat.md` in deploybot-site). It works while the demo is closed, and a visit and a conversation here know nothing of each other.
 
-- Its rules are in `ask.go`: no tools, 10 messages of 500 characters in a conversation, 20 messages and 5 new conversations a day per address, 10 answers at once, and US$1 a day of its own, counted in memory like the other chat's.
+- Its rules are in `ask.go`: no tools, messages of 500 characters, 10 answers at once, and the day's amount it shares with the other chat.
 - The human check comes before the first question, under its own name (`ask`), so a pass for one page is worth nothing on the other.
 - A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
 - Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.

@@ -43,21 +43,28 @@ type chatParts struct {
 	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
 	tools  []agent.Tool
 	keep   *visitorchat.Keeper
+	perDay int // messages of one conversation in a day; 0 leaves the chats' own
 }
 
 func partsOf(p guardrailtest.Parts) chatParts {
-	return chatParts{counts: p.Counts, spent: p.Meter.Store, prices: p.Meter.Prices, ask: p.Ask, model: p.Model, tools: p.Tools}
+	return chatParts{counts: p.Counts, spent: p.Meter.Store, prices: p.Meter.Prices, ask: p.Ask, model: p.Model, tools: p.Tools, perDay: testPerDay}
 }
+
+// testPerDay is a count that the kit's own test of the count can reach.
+const testPerDay = 3
 
 func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page) {
 	t.Helper()
 	with := func(c *visitorchat.Config) {
 		c.Counts, c.Spent, c.Prices = p.counts, p.spent, p.prices
+		if p.perDay > 0 {
+			c.Rules.MessagesPerDay = p.perDay
+		}
 		if p.ask != nil {
 			c.Ask, c.Model = p.ask, p.model
 		}
 	}
-	visit, err := chatConfig(visitChat, cfg, p.keep, log)
+	visit, err := chatConfig(visitChat, cfg, nil, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +73,7 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 	if err != nil {
 		t.Fatal(err)
 	}
-	questions, err := askConfig(cfg, human, p.keep, log)
+	questions, err := askConfig(cfg, human, nil, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,10 +174,11 @@ func newTalk(t *testing.T, s *script) (*app, *visitor) {
 }
 
 func TestChatKeepsTheGuardrailsRules(t *testing.T) {
-	settings, err := chatConfig(visitChat, testConfig(), nil, quiet)
+	settings, err := chatConfig(visitChat, testConfig(), nil, nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
+	settings.Rules.MessagesPerDay = testPerDay
 	guardrailtest.Run(t, guardrailtest.Harness{
 		Rules: settings.Rules,
 		Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
@@ -300,7 +308,7 @@ func TestChatOffTopicAndAskedAgain(t *testing.T) {
 // be readable for someone who writes Chinese.
 func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	for _, k := range []chatKind{visitChat, askChat} {
-		rules := k.rules(1)
+		rules := k.rules()
 		topics := strings.Join(rules.Topics, "; ")
 		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]"} {
 			if !strings.Contains(topics, want) {
@@ -318,7 +326,7 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	}
 }
 
-func TestChatWithoutItsKeyAndTheAddressLimit(t *testing.T) {
+func TestChatWithoutItsKeyAndAtItsBudget(t *testing.T) {
 	a := newApp(t, fastTiming, nil)
 	a.ready()
 	me := &visitor{a: a, address: "198.51.100.1"}
@@ -329,20 +337,20 @@ func TestChatWithoutItsKeyAndTheAddressLimit(t *testing.T) {
 	want(t, me.say("Hello"), 503, "chat_off")
 	want(t, me.do("POST", "/demo/chat/"+turnID(1)+"/stop", "", nil), 200, "")
 
-	most := visitChat.perAddress
-	if most != 60 {
-		t.Errorf("%d messages a day from one address", most)
-	}
-	visitChat.perAddress = 2
-	t.Cleanup(func() { visitChat.perAddress = most })
-	a, me = newTalk(t, &script{})
+	spent := &chatSpend{}
+	a = newChatApp(t, fastTiming, chatParts{ask: ask("yes"), model: (&script{}).model, spent: spent}, withChat)
+	a.ready()
+	me = &visitor{a: a, address: "198.51.100.1"}
+	want(t, me.join(), 200, "")
 	if s := me.do("GET", "/demo/state", "", nil); s.body["chat"] != true {
 		t.Fatalf("%v", s.body)
 	}
-	for range 2 {
+	// More than any count there was: 20 in a visit, 60 a day from one address.
+	for range 65 {
 		want(t, me.say("Hello"), 200, "")
 	}
-	if r := me.say("Hello"); r.status != 429 || r.body["error"] != guardrail.CodeMessages || r.header.Get("Retry-After") == "" {
+	spent.micro = chatDayDefault
+	if r := me.say("Hello"); r.status != 429 || r.body["error"] != guardrail.CodeSpend || r.header.Get("Retry-After") == "" {
 		t.Fatalf("%d %v", r.status, r.body)
 	}
 	want(t, me.do("POST", "/demo/action", `{"action":"deploy","version":"v1"}`, nil), 202, "")
