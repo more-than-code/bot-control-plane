@@ -45,7 +45,7 @@ const (
 // unnamedTopic is a topic of both chats. The kit's topic check and the model
 // know only the topics, so this one says that a visitor of our own pages asks
 // about Deploybot without its name ("Do I need Kubernetes?").
-const unnamedTopic = "what people ask on Deploybot's own pages before and while they use it, most often without naming it: whether they need their own server, Kubernetes, Docker, a domain or special knowledge, which systems work, what it costs, how safe and reliable it is, how it compares with other tools, a problem with their server or deploy, and how to reach a person"
+const unnamedTopic = "what people ask on Deploybot's own pages before and while they use it, most often without naming it: whether they need their own server, Kubernetes, Docker, a domain or special knowledge, which systems work, what it costs, how safe and reliable it is, how it compares with other tools, a problem with their server or deploy, what to do about a password or key they pasted, and how to reach a person"
 
 // visitorFacts answers what visitors ask first and deploybot.dev's llms.txt,
 // written for AI agents, leaves out. Both chats' prompts hold it.
